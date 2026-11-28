@@ -3,6 +3,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
 import { asBookMedia } from '../../../core/services/api/book-media';
 import { MediaService, type Media } from '../../../core/services/api/media.service';
+import { PersonsApiService } from '../../../core/services/api/persons-api.service';
 import { MetadataEditApiService } from '../../../core/services/api/metadata-edit-api.service';
 import { MediaAdminService } from '../../../core/services/media-admin.service';
 import { MetadataEditorService, type EditorTarget } from '../../../core/services/metadata-editor.service';
@@ -39,6 +40,7 @@ export class MetadataEditorComponent {
   private readonly service = inject(MetadataEditorService);
   private readonly api = inject(MetadataEditApiService);
   private readonly mediaApi = inject(MediaService);
+  private readonly personsApi = inject(PersonsApiService);
   private readonly admin = inject(MediaAdminService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -172,6 +174,10 @@ export class MetadataEditorComponent {
     if (t.kind === 'media') {
       const fresh = await this.mediaApi.getOne(t.media.id, { force: true }).catch(() => null);
       t = { kind: 'media', media: fresh ?? t.media };
+    }
+    if (t.kind === 'person') {
+      const p = (await this.personsApi.getOne(t.person.id).catch(() => null))?.person;
+      if (p) t = { kind: 'person', person: { id: p.id, name: p.name, avatarUrl: p.avatarUrl, biography: p.biography, sortName: p.sortName, fieldSources: p.fieldSources } };
     }
     const model = modelOf(t);
     const sections = model.sections.map((i) => new EditSection(i.spec, i.entity, i.sources));

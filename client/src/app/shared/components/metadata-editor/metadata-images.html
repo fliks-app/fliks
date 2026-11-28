@@ -78,7 +78,7 @@
                 <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg outline-3 outline-primary outline-offset-2" [style.aspect-ratio]="ratio()">
                   <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="url | resolveUrl: 'thumb'" alt="" />
                   @if (currentSource(); as cs) {
-                    <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] truncate">{{ cs }}</span>
+                    <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)]"><span class="truncate">{{ cs }}</span></span>
                   }
                   @if (d.current.locked) {
                     <span class="badge badge-soft badge-warning absolute right-1.5 top-1.5" [attr.aria-label]="'metadata_editor.source.manual' | translate">
@@ -103,7 +103,7 @@
               >
                 <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg" [style.aspect-ratio]="ratio()">
                   <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="c.previewUrl | resolveUrl: 'thumb'" alt="" loading="lazy" />
-                  <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] truncate">{{ source(c) }}</span>
+                  <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)]"><span class="truncate">{{ source(c) }}</span></span>
                   @if (resolution(c); as r) {
                     <span class="absolute bottom-1.5 right-1.5 rounded-md bg-black/60 px-1.5 text-sm text-white">{{ r }}</span>
                   }
@@ -123,7 +123,7 @@
             }
           </div>
         }
-        @if (!shown().length) {
+        @if (!d.current.url && !shown().length) {
           <div class="mt-4 rounded-box bg-base-200 p-6 text-base-content/70" data-testid="no-candidates">{{ 'metadata_editor.no_candidates' | translate }}</div>
         }
       } @else if (loading()) {

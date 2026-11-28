@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Media } from '../../../core/services/api/media.service';
 import {
   EditSection,
+  editionSection,
   episodeSection,
   issueSection,
   mediaSection,
@@ -132,5 +133,14 @@ describe('EditSection', () => {
     const e = new EditSection(episodeSection({ id: 3 }), { title: 'Pilot', airDate: '2020-01-01', runtime: 40, overview: null });
     e.edit('runtime', 41);
     expect(e.body()).toEqual({ set: { runtime: 41 } });
+  });
+
+  it('edition translators are read and sent by name', () => {
+    const ed = { id: 9, family: 'text' } as Parameters<typeof editionSection>[0];
+    const e = new EditSection(editionSection(ed), { translators: [{ id: 1, name: 'A' }] }, { translators: { provider: null, locked: true } });
+    expect(e.values()['translators']).toEqual(['A']);
+    expect(e.isLocked('translators')).toBe(true);
+    e.edit('translators', ['A', 'B']);
+    expect(e.body()).toEqual({ set: { translators: ['A', 'B'] } });
   });
 });

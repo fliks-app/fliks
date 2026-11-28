@@ -2,13 +2,13 @@
   <app-modal-header flush [title]="model()?.title ?? ('metadata_editor.title' | translate)" />
   @if (model(); as m) {
     <div class="flex min-h-0 grow flex-col">
-      <div class="flex items-center gap-3 px-5 pt-3 sm:px-6">
+      <div class="flex shrink-0 items-center gap-3 px-5 pt-3 sm:px-6">
         @if (m.imageUrl; as img) {
           <img class="h-14 shrink-0 rounded-md object-cover" [src]="img | resolveUrl: 'thumb'" alt="" />
         }
         <p class="truncate text-sm text-base-content/70" data-testid="subtitle">{{ subtitle() }}</p>
       </div>
-      <div role="tablist" class="tabs tabs-border flex-nowrap overflow-x-auto px-2 pt-2" [attr.aria-label]="'metadata_editor.tabs' | translate">
+      <div role="tablist" class="tabs tabs-border shrink-0 flex-nowrap overflow-x-auto px-2 pt-2" [attr.aria-label]="'metadata_editor.tabs' | translate">
         @for (t of tabs(); track t) {
           <button
             type="button"
@@ -94,9 +94,9 @@
   }
   <app-modal-footer flush>
     @if (locked()) {
-      <span class="me-auto text-sm text-base-content/70" data-testid="locked-count">{{ 'metadata_editor.locked_count' | translate: { count: locked() } }}</span>
+      <span class="me-auto min-w-0 text-sm text-base-content/70" data-testid="locked-count">{{ 'metadata_editor.locked_count' | translate: { count: locked() } }}</span>
     }
-    <button type="button" class="btn btn-sm btn-ghost" [class.me-auto]="!locked()" [disabled]="saving() || !sections().length" data-testid="reset-all" (click)="resetAll()">
+    <button type="button" class="btn btn-sm btn-ghost whitespace-nowrap" [class.me-auto]="!locked()" [disabled]="saving() || !sections().length" data-testid="reset-all" (click)="resetAll()">
       {{ 'metadata_editor.reset_all' | translate }}
     </button>
     <button type="button" class="btn btn-sm btn-ghost" (click)="close()">{{ 'common.cancel' | translate }}</button>

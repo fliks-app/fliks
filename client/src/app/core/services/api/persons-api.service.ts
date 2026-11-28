@@ -13,6 +13,7 @@ export interface Person {
   name: string;
   avatarUrl: string | null;
   biography: string | null;
+  sortName?: string | null;
   birthday: string | null;
   deathday: string | null;
   placeOfBirth: string | null;

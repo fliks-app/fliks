@@ -129,11 +129,14 @@ describe('MetadataEditorComponent', () => {
     ]);
   });
 
-  it('edits a person without reading anything first', async () => {
-    const { service, http, settle, type, click } = setup();
+  it('edits a person with the locks the server reports', async () => {
+    const { service, http, el, settle, type, click } = setup();
     service.open({ kind: 'person', person: { id: 5, name: 'Nora', avatarUrl: null, biography: null } });
     await settle();
-    http.expectNone((r) => r.method === 'GET' && r.url.startsWith('/api/persons'));
+    http.expectOne('/api/persons/5').flush({ person: { id: 5, name: 'Nora', avatarUrl: null, biography: null, fieldSources: { name: { provider: null, locked: true } } }, cast: [], crew: [] });
+    await settle();
+    await settle();
+    expect(el.querySelector('[data-testid="locked-count"]')).not.toBeNull();
     type('input[type="text"]', 'Nora V');
     click('save');
     const req = http.expectOne((r) => r.method === 'PATCH' && r.url === '/api/persons/5/metadata');
@@ -143,6 +146,9 @@ describe('MetadataEditorComponent', () => {
   it('refuses a blank required field', async () => {
     const { service, http, settle, type, click } = setup();
     service.open({ kind: 'person', person: { id: 5, name: 'Nora', avatarUrl: null, biography: null } });
+    await settle();
+    http.expectOne('/api/persons/5').flush({ person: { id: 5, name: 'Nora', avatarUrl: null, biography: null, fieldSources: { name: { provider: null, locked: true } } }, cast: [], crew: [] });
+    await settle();
     await settle();
     type('input[type="text"]', '  ');
     click('save');
