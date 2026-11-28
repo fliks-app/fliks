@@ -1354,6 +1354,8 @@ name = "fliks-plugin-sdk-provider"
 version = "0.1.0"
 dependencies = [
  "fliks-plugin-sdk",
+ "serde",
+ "serde_json",
  "wasip2",
  "wit-bindgen 0.63.0",
 ]

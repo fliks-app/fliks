@@ -19,7 +19,10 @@ mod types;
 pub use language::{LanguageCache, Override};
 pub use orchestrator::{Key, prune_snapshots};
 use provider::Absent;
-pub use provider::{Call, EditionRef, LyricsHit, LyricsQuery, MetadataProvider, Search, Target};
+pub use provider::{
+    Call, CandidateSlot, EditionRef, ImageCandidate, ImageScope, LyricsHit, LyricsQuery,
+    MetadataProvider, Search, Target,
+};
 pub use routes::*;
 pub use search::*;
 pub use types::{Credits, MetaError, PersonDetails, Upstream};

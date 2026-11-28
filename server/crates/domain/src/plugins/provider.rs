@@ -13,7 +13,7 @@ pub const EXPORT: &str = "fliks:plugin/metadata-provider@3.0.0";
 /// The kinds of work a provider may serve (the documented set of the WIT `kind`).
 pub const KINDS: [&str; 5] = ["movie", "series", "book", "comic", "album"];
 /// The capabilities a kind lists, one per `metadata-provider` function family.
-pub const CAPABILITIES: [&str; 15] = [
+pub const CAPABILITIES: [&str; 16] = [
     "search",
     "work",
     "children",
@@ -26,6 +26,7 @@ pub const CAPABILITIES: [&str; 15] = [
     "lists",
     "scene",
     "lyrics",
+    "images",
     "artistSearch",
     "recordingSearch",
     "recordingReleases",
