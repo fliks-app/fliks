@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 export type DeviceTokenKind = 'opds' | 'kosync' | 'kobo' | 'subsonic' | 'api';
 
@@ -39,6 +40,7 @@ export type IssuedDeviceToken = DeviceToken & { token: string };
 @Injectable({ providedIn: 'root' })
 export class DeviceTokensApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
 
   list() {
     return firstValueFrom(this.http.get<DeviceToken[]>('/api/device-tokens'));
@@ -55,7 +57,9 @@ export class DeviceTokensApiService {
     return firstValueFrom(this.http.patch<DeviceToken>(`/api/device-tokens/${id}`, body));
   }
 
-  listAllApiKeys() {
+  /** Empty before `SERVER_SINCE.apiKeys`, which has no such route. */
+  async listAllApiKeys() {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.apiKeys))) return [];
     return firstValueFrom(this.http.get<AdminApiKey[]>('/api/admin/api-keys'));
   }
 

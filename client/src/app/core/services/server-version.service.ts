@@ -39,6 +39,7 @@ export const SERVER_SINCE = {
   autoApproval: '7.4.0',
   acquisitionStatus: '7.4.0',
   metadataEditor: '7.4.0',
+  apiKeys: '7.4.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
 } as const;
