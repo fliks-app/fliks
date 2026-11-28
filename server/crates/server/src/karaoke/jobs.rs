@@ -296,7 +296,7 @@ pub async fn failed(
     (file, meta, priority): (i32, Meta, i32),
     step: Step,
     failure: Failure,
-    rejected: Option<Aligned>,
+    rejected: Option<Box<Aligned>>,
 ) {
     tracing::warn!("karaoke {step:?} of item #{} failed: {failure}", meta.item);
     let err = JobError {

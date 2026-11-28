@@ -376,7 +376,7 @@ pub(super) struct Ran {
 pub(super) struct StepError {
     pub failure: Failure,
     /// The `Align` whose result was rejected (rule 18).
-    pub rejected: Option<Aligned>,
+    pub rejected: Option<Box<Aligned>>,
 }
 
 macro_rules! step_error_from {
@@ -768,7 +768,7 @@ async fn align(
     if a.matched < MIN_MATCHED {
         return Err(StepError {
             failure: Failure::low_match(a.matched),
-            rejected: Some(plan.stamp(a.matched, a.fallback.clone())),
+            rejected: Some(Box::new(plan.stamp(a.matched, a.fallback.clone()))),
         });
     }
     let src = plan.src;
