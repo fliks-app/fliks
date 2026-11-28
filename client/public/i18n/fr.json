@@ -5585,7 +5585,25 @@
     "cancel": "Annuler",
     "save": "Enregistrer",
     "library": "Bibliothèque",
-    "wants": "Souhaités en"
+    "wants": "Souhaités en",
+    "person": {
+      "on": "Nouveautés suivies",
+      "start": "Suivre les nouveautés",
+      "stop": "Ne plus suivre",
+      "hint": "Les nouveaux titres de cet auteur sont ajoutés à la bibliothèque et souhaités comme choisi."
+    },
+    "artist": {
+      "on": "Nouveautés suivies",
+      "start": "Suivre les nouveautés",
+      "stop": "Ne plus suivre",
+      "hint": "Les nouveaux albums de cet artiste sont ajoutés à la bibliothèque et souhaités comme choisi."
+    },
+    "series": {
+      "on": "Série surveillée",
+      "start": "Surveiller cette série",
+      "stop": "Ne plus surveiller",
+      "hint": "Les nouveaux tomes de cette série sont ajoutés à la bibliothèque et souhaités comme choisi."
+    }
   },
   "wanted": {
     "title": "Recherchés",

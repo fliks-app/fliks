@@ -5585,7 +5585,25 @@
     "cancel": "Abbrechen",
     "save": "Speichern",
     "library": "Bibliothek",
-    "wants": "Gewünscht als"
+    "wants": "Gewünscht als",
+    "person": {
+      "on": "Neuerscheinungen werden verfolgt",
+      "start": "Neuerscheinungen verfolgen",
+      "stop": "Nicht mehr folgen",
+      "hint": "Neue Titel dieser Autorin oder dieses Autors werden zur Bibliothek hinzugefügt und wie gewählt gewünscht."
+    },
+    "artist": {
+      "on": "Neuerscheinungen werden verfolgt",
+      "start": "Neuerscheinungen verfolgen",
+      "stop": "Nicht mehr folgen",
+      "hint": "Neue Alben dieser Künstlerin oder dieses Künstlers werden zur Bibliothek hinzugefügt und wie gewählt gewünscht."
+    },
+    "series": {
+      "on": "Serie wird beobachtet",
+      "start": "Serie beobachten",
+      "stop": "Nicht mehr beobachten",
+      "hint": "Neue Bände dieser Serie werden zur Bibliothek hinzugefügt und wie gewählt gewünscht."
+    }
   },
   "wanted": {
     "title": "Gesucht",

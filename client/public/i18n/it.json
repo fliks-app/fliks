@@ -5585,7 +5585,25 @@
     "cancel": "Annulla",
     "save": "Salva",
     "library": "Libreria",
-    "wants": "Desiderato come"
+    "wants": "Desiderato come",
+    "person": {
+      "on": "Novità seguite",
+      "start": "Segui le novità",
+      "stop": "Smetti di seguire",
+      "hint": "I nuovi titoli di questo autore vengono aggiunti alla libreria e desiderati come scelto."
+    },
+    "artist": {
+      "on": "Novità seguite",
+      "start": "Segui le novità",
+      "stop": "Smetti di seguire",
+      "hint": "I nuovi album di questo artista vengono aggiunti alla libreria e desiderati come scelto."
+    },
+    "series": {
+      "on": "Serie osservata",
+      "start": "Osserva questa serie",
+      "stop": "Smetti di osservare",
+      "hint": "I nuovi volumi di questa serie vengono aggiunti alla libreria e desiderati come scelto."
+    }
   },
   "wanted": {
     "title": "Cercati",

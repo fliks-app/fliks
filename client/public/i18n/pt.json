@@ -5585,7 +5585,25 @@
     "cancel": "Cancelar",
     "save": "Guardar",
     "library": "Biblioteca",
-    "wants": "Desejado como"
+    "wants": "Desejado como",
+    "person": {
+      "on": "A seguir novidades",
+      "start": "Seguir novidades",
+      "stop": "Deixar de seguir",
+      "hint": "Os novos títulos deste autor são adicionados à biblioteca e desejados como escolhido."
+    },
+    "artist": {
+      "on": "A seguir novidades",
+      "start": "Seguir novidades",
+      "stop": "Deixar de seguir",
+      "hint": "Os novos álbuns deste artista são adicionados à biblioteca e desejados como escolhido."
+    },
+    "series": {
+      "on": "A vigiar esta série",
+      "start": "Vigiar esta série",
+      "stop": "Deixar de vigiar",
+      "hint": "Os novos volumes desta série são adicionados à biblioteca e desejados como escolhido."
+    }
   },
   "wanted": {
     "title": "Procurados",
