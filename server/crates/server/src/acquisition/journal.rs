@@ -1,11 +1,28 @@
 //! The acquisition event journal (`plugins.md` rule 77): every search and transfer transition of a title and
 //! its units, appended here and read back as the per-unit status.
 use super::sweep::clean;
+use crate::http::{AppError, auth::Authed, validate::PathParams};
+use crate::libraries::accessible_library_ids;
+use crate::state::AppState;
+use axum::{
+    Router,
+    extract::{Query, State},
+    routing::get,
+};
 use chrono::{DateTime, SecondsFormat, Utc};
+use fliks_domain::acl::{Action, Subject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool, types::Json};
 use std::collections::{BTreeMap, HashMap};
+
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(media_journal))]
+pub struct Doc;
+
+pub fn router() -> Router<AppState> {
+    Router::new().route("/api/media/{id}/acquisition-journal", get(media_journal))
+}
 
 /// Rejection codes kept per search, by count.
 const TOP: usize = 3;
@@ -275,6 +292,8 @@ pub(super) struct Transition<'a> {
     pub season: Option<i32>,
     pub episode: Option<i32>,
     pub items: &'a [i32],
+    /// The book want `(family, language)` the transfer serves, `""` for any language.
+    pub want: Option<(&'a str, &'a str)>,
     pub queue: i32,
     pub kind: Kind,
     pub data: Value,
@@ -285,8 +304,8 @@ pub(super) async fn transition(tx: &mut PgConnection, t: Transition<'_>) -> sqlx
         let e = Event {
             media: t.media,
             unit,
-            family: None,
-            language: "",
+            family: t.want.map(|w| w.0),
+            language: t.want.map_or("", |w| w.1),
             kind: t.kind,
             queue: Some(t.queue),
             data: t.data.clone(),
@@ -296,25 +315,43 @@ pub(super) async fn transition(tx: &mut PgConnection, t: Transition<'_>) -> sqlx
     Ok(())
 }
 
-/// A user action on a transfer, on the whole title; a failed write is logged, never fatal.
-pub async fn record_action(db: &PgPool, media: i32, queue: i32, kind: Kind) {
+/// A user action on a transfer, on the units its queue row covers; a failed write is logged, never fatal.
+pub async fn record_action(db: &PgPool, queue: i32, kind: Kind) {
     let res = async {
         let mut c = db.acquire().await?;
-        let e = Event {
-            media,
-            unit: (None, None),
-            family: None,
-            language: "",
+        let row: (
+            i32,
+            Option<i32>,
+            Option<i32>,
+            Option<Vec<i32>>,
+            Option<String>,
+            Option<String>,
+        ) = sqlx::query_as(
+            r#"SELECT "mediaId", season, episode, "itemIds", family, language
+                   FROM acquisition_queue WHERE id = $1"#,
+        )
+        .bind(queue)
+        .fetch_one(&mut *c)
+        .await?;
+        let t = Transition {
+            media: row.0,
+            season: row.1,
+            episode: row.2,
+            items: row.3.as_deref().unwrap_or_default(),
+            want: row
+                .4
+                .as_deref()
+                .map(|f| (f, row.5.as_deref().unwrap_or(""))),
+            queue,
             kind,
-            queue: Some(queue),
             data: json!({}),
         };
-        record(&mut c, e).await
+        transition(&mut c, t).await
     }
     .await;
     if let Err(err) = res {
         tracing::warn!(
-            "acquisition: {} of media#{media} not recorded: {err}",
+            "acquisition: {} of queue#{queue} not recorded: {err}",
             kind.as_str()
         );
     }
@@ -418,7 +455,7 @@ pub async fn of_wants(
 #[derive(Default)]
 pub struct Status {
     units: HashMap<UnitKey, (Option<Value>, Option<Value>)>,
-    wants: HashMap<(String, String), Value>,
+    wants: HashMap<(String, String), (Option<Value>, Option<Value>)>,
 }
 
 impl Status {
@@ -428,10 +465,13 @@ impl Status {
         json!({"lastSearch": search, "transfer": transfer})
     }
 
-    /// A book's want: its latest search and the title's latest transfer (a transfer names no family).
+    /// A book's want: its latest search and latest transfer.
     pub fn want(&self, family: &str, language: &str) -> Value {
-        let search = self.wants.get(&(family.to_owned(), language.to_owned()));
-        let transfer = self.units.get(&(None, None)).and_then(|u| u.1.clone());
+        let (search, transfer) = self
+            .wants
+            .get(&(family.to_owned(), language.to_owned()))
+            .cloned()
+            .unwrap_or_default();
         json!({"lastSearch": search, "transfer": transfer})
     }
 }
@@ -445,18 +485,21 @@ pub async fn status(db: &PgPool, media: i32) -> sqlx::Result<Status> {
     .await?;
     let mut s = Status::default();
     for r in &rows {
-        let entry = s.units.entry((r.group_id, r.item_id)).or_default();
-        if r.kind == "search" {
-            entry.0.get_or_insert_with(|| search_wire(r));
-            if let Some(f) = &r.family {
-                s.wants
-                    .entry((f.clone(), r.language.clone()))
-                    .or_insert_with(|| search_wire(r));
+        let search = r.kind == "search";
+        let wire = || {
+            if search {
+                search_wire(r)
+            } else {
+                json!({"kind": r.kind, "at": iso(r.last_at), "queueId": r.queue_id})
             }
-        } else {
-            entry.1.get_or_insert_with(
-                || json!({"kind": r.kind, "at": iso(r.last_at), "queueId": r.queue_id}),
-            );
+        };
+        let slot = |e: &mut (Option<Value>, Option<Value>)| {
+            let cell = if search { &mut e.0 } else { &mut e.1 };
+            cell.get_or_insert_with(wire);
+        };
+        slot(s.units.entry((r.group_id, r.item_id)).or_default());
+        if let Some(f) = &r.family {
+            slot(s.wants.entry((f.clone(), r.language.clone())).or_default());
         }
     }
     Ok(s)
@@ -520,7 +563,7 @@ pub async fn events(
 ) -> sqlx::Result<Vec<JournalItem>> {
     let rows: Vec<Entry> = sqlx::query_as(
         r#"SELECT e."at", e."lastAt", e.repeat, e.kind, g."number" AS season, i."number" AS episode,
-                  e."itemId", e.data, CASE WHEN $4 THEN q.id END AS "queueId",
+                  e."itemId", CASE WHEN $4 THEN e.data ELSE e.data - 'error' END AS data, CASE WHEN $4 THEN q.id END AS "queueId",
                   CASE WHEN $4 THEN q.title END AS "sourceTitle", CASE WHEN $4 THEN q.quality END AS quality,
                   CASE WHEN $4 THEN q.size END AS size
            FROM acquisition_events e
@@ -589,12 +632,8 @@ fn id_of(v: &Value, key: &str) -> Option<i32> {
     v[key].as_i64().and_then(|n| i32::try_from(n).ok())
 }
 
-/// Sets `acquisition` on a video's detail: the media, each season and each episode.
-pub async fn attach_video(db: &PgPool, media: &mut Value) -> sqlx::Result<()> {
-    let Some(id) = id_of(media, "id") else {
-        return Ok(());
-    };
-    let s = status(db, id).await?;
+/// Sets `acquisition` on a media's detail: the media, and for a video each season and each episode.
+pub fn attach_video(media: &mut Value, s: &Status) {
     media["acquisition"] = s.unit(None, None);
     for season in media["seasons"].as_array_mut().into_iter().flatten() {
         let group = id_of(season, "id");
@@ -603,37 +642,71 @@ pub async fn attach_video(db: &PgPool, media: &mut Value) -> sqlx::Result<()> {
             e["acquisition"] = s.unit(group, id_of(e, "id"));
         }
     }
-    Ok(())
 }
 
 /// Sets `acquisition` on each track or issue of `units`, by its `itemId`.
-pub async fn attach_items(db: &PgPool, media: i32, units: &mut Value) -> sqlx::Result<()> {
-    let s = status(db, media).await?;
+pub fn attach_items(units: &mut Value, s: &Status) {
     for u in units.as_array_mut().into_iter().flatten() {
         u["acquisition"] = s.unit(None, id_of(u, "itemId"));
     }
-    Ok(())
 }
 
-/// Sets `acquisition` on each want of a book: `[{family, language, lastSearch, transfer}]`.
-pub async fn book_wants(db: &PgPool, media: i32) -> sqlx::Result<Value> {
-    let wants: Vec<(String, Option<String>)> = sqlx::query_as(
-        r#"SELECT family, language FROM wants WHERE "mediaId" = $1 ORDER BY family, language NULLS FIRST, id"#,
-    )
-    .bind(media)
-    .fetch_all(db)
-    .await?;
-    let s = status(db, media).await?;
-    Ok(wants
+/// The wants of a book: `[{family, language, hasFile, lastSearch, transfer}]`, `language` null for any.
+pub async fn book_wants(db: &PgPool, media: i32, s: &Status) -> sqlx::Result<Value> {
+    Ok(crate::media::wants::list(db, media)
+        .await?
         .into_iter()
-        .map(|(family, language)| {
-            let language = language.unwrap_or_default();
-            let mut w = s.want(&family, &language);
-            w["family"] = family.into();
-            w["language"] = language.into();
-            w
+        .map(|w| {
+            let mut v = s.want(&w.family, w.language.as_deref().unwrap_or_default());
+            v["family"] = w.family.into();
+            v["language"] = w.language.into();
+            v["hasFile"] = w.satisfied.into();
+            v
         })
         .collect())
+}
+
+/// The deepest page the endpoint serves.
+const MAX_PAGE: i64 = 10_000;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JournalQuery {
+    group_id: Option<i32>,
+    item_id: Option<i32>,
+    page: Option<i64>,
+    page_size: Option<i64>,
+}
+
+#[utoipa::path(get, path = "/api/media/{id}/acquisition-journal", responses((status = 200)))]
+pub async fn media_journal(
+    State(st): State<AppState>,
+    a: Authed,
+    id: Result<PathParams<i32>, AppError>,
+    Query(q): Query<JournalQuery>,
+) -> Result<axum::Json<Value>, AppError> {
+    a.require(Action::Read, Subject::Media)?;
+    let id = id?.0;
+    let libraries = accessible_library_ids(&st.db, &a).await?;
+    crate::libraries::assert_media_visible(&st.db, id, &libraries, &a.kinds).await?;
+    let size = q.page_size.unwrap_or(25).clamp(1, 100);
+    let number = q.page.unwrap_or(1).clamp(1, MAX_PAGE);
+    let who = Viewer {
+        grabber: a.perms.can(Action::Grab, &Subject::Media),
+        sees_names: a.perms.can(Action::Manage, &Subject::FliksRequest),
+        user: a.user.id,
+    };
+    let lines = crate::requests::timeline(&st.db, id, &who).await?;
+    let (items, total) = page(
+        &st.db,
+        id,
+        (q.group_id, q.item_id),
+        lines,
+        &who,
+        (((number - 1) * size) as usize, size as usize),
+    )
+    .await?;
+    Ok(axum::Json(json!({"items": items, "total": total})))
 }
 
 #[cfg(test)]

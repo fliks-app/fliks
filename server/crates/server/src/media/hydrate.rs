@@ -157,7 +157,12 @@ WHERE media.id = ANY($1)"#;
 }
 
 /// `MD`: the `MLI` shape without the derived fields, plus seasons (specials last) and metadata.
-pub async fn detail(db: &PgPool, id: i32, see_paths: bool) -> Result<Option<Value>, sqlx::Error> {
+pub async fn detail(
+    db: &PgPool,
+    id: i32,
+    see_paths: bool,
+    acq: &crate::acquisition::journal::Status,
+) -> Result<Option<Value>, sqlx::Error> {
     let Some(mut media) = items_view(db, &[id], see_paths, false).await?.pop() else {
         return Ok(None);
     };
@@ -207,7 +212,7 @@ pub async fn detail(db: &PgPool, id: i32, see_paths: bool) -> Result<Option<Valu
             obj.insert("deleteAt".into(), at.into());
         }
     }
-    crate::acquisition::journal::attach_video(db, &mut media).await?;
+    crate::acquisition::journal::attach_video(&mut media, acq);
     Ok(Some(media))
 }
 

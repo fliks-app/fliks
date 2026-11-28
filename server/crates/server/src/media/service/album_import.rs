@@ -121,7 +121,8 @@ pub(crate) async fn import_album(
         }
     }
     search_added(st, media).await;
-    let out = hydrate::detail(&st.db, media, paths_visible(&a.perms))
+    let acq = crate::acquisition::journal::status(&st.db, media).await?;
+    let out = hydrate::detail(&st.db, media, paths_visible(&a.perms), &acq)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(media))?;
     Ok((StatusCode::CREATED, Json(out)))
