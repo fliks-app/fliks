@@ -157,6 +157,12 @@ export interface ScopedLeaf {
   leaf: DownloadLeaf;
 }
 
+/** How many downloads the entry holds, whatever its shape. */
+export function countLeaves(progress: MediaDownloadProgress | undefined): number {
+  if (!progress) return 0;
+  return progress.seasons ? collectScopedLeaves(progress).length : (progress.leaves?.length ?? 0);
+}
+
 export function collectScopedLeaves(
   progress: MediaDownloadProgress,
   seasonFilter?: number[],

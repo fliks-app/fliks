@@ -8,7 +8,7 @@ const STEPS = ['search', 'download', 'import'] as const;
 
 const RING: Record<StepState, string> = {
   done: 'bg-success text-success-content',
-  active: 'bg-info text-info-content acq-pulse',
+  active: 'bg-info text-info-content animate-pulse',
   warn: 'bg-warning text-warning-content',
   fail: 'bg-error text-error-content',
   idle: 'bg-base-100 border-2 border-base-content/40 text-base-content/60',
@@ -22,7 +22,6 @@ const GLYPH: Partial<Record<StepState, string>> = { done: 'Check', active: 'Load
   selector: 'app-acquisition-stepper',
   imports: [LucideDynamicIcon, TranslatePipe],
   templateUrl: './acquisition-stepper.html',
-  styleUrl: './acquisition-stepper.css',
   host: { class: 'block' },
 })
 export class AcquisitionStepperComponent {

@@ -41,7 +41,9 @@ export interface UnitAcquisition {
 /** One want of a book: a family and a language have their own status. */
 export interface WantAcquisition extends UnitAcquisition {
   family: string;
-  language: string;
+  /** Null means any language. */
+  language: string | null;
+  hasFile: boolean;
 }
 
 export type JournalKind = 'search' | TransferKind | 'requested' | 'approved' | 'declined' | 'added';
@@ -65,10 +67,20 @@ export interface JournalPage {
   total: number;
 }
 
+export type ImportReasonCode =
+  | 'sample'
+  | 'archive_not_extracted'
+  | 'not_downloaded'
+  | 'not_media'
+  | 'not_wished'
+  | 'host_refused'
+  | 'imported'
+  | 'host_placed_nothing';
+
 export type ImportVerdict = 'imported' | 'refused' | 'skipped';
 
 /** What the plugin saw in a transfer's folder at import time. */
 export interface ImportReport {
-  files: { path: string; size: number | null; verdict: ImportVerdict; reason: string | null }[];
+  files: { path: string; size: number | null; verdict: ImportVerdict; code: ImportReasonCode; reason: string | null }[];
   log: string[];
 }

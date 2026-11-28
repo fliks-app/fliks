@@ -6473,7 +6473,8 @@
         "archive": "archive not extracted",
         "pending": "not downloaded yet",
         "not_media": "not a media file",
-        "not_wanted": "not a file wanted for this title"
+        "not_wanted": "not a file wanted for this title",
+        "placed_nothing": "the import placed nothing"
       }
     },
     "confirm": {
@@ -6492,7 +6493,8 @@
       "retry_import": "Import retry started",
       "manual_import": "Import restarted",
       "no_transfer": "No transfer in progress for this item",
-      "change_release": "Release blocklisted, searching again"
+      "change_release": "Release blocklisted, searching again",
+      "not_allowed": "You are not allowed to do this"
     },
     "unmonitored": {
       "title": "Not monitored",

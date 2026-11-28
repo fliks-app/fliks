@@ -114,15 +114,17 @@ export interface AcquisitionFormat {
 
 export interface AcquisitionInput {
   scope: AcquisitionScope;
-  /** Holds `media.grab` / `queue.manage`: release names, reasons and the admin actions. */
-  admin: boolean;
+  /** Holds `media.grab`: release names, reasons, searches, releases, history. */
+  canGrab: boolean;
+  /** Holds `queue.manage`: cancel, change release, retry and manual import. */
+  canManageQueue: boolean;
   /** False on a TV: no action at all. */
   interactive?: boolean;
   hasFile: boolean;
   monitored: boolean;
   unit: UnitAcquisition | null | undefined;
-  /** An episode reads its season's unit too. */
-  season?: UnitAcquisition | null;
+  /** The unit a part reads too: an episode its season, a track or issue its title. */
+  parent?: UnitAcquisition | null;
   /** In-flight leaves in scope; for an episode its own and its season's pack, for a season its pack and episodes. */
   leaves: readonly DownloadLeaf[];
   /** The episode a `leaves` entry belongs to is this one (episode scope), or the item (item scope). */
@@ -136,19 +138,15 @@ export interface AcquisitionInput {
   request?: { userName?: string | null; at?: string | null } | null;
   /** The viewer already asked to be told. */
   watching?: boolean;
+  /** False where the kind has no wants or profile editor to open (comics). */
+  editableProfile?: boolean;
   /** Whether the title can be requested (viewer without `media.create`). */
   canRequest?: boolean;
   now?: number;
 }
 
-/** Events that say a transfer is on, with the state each shows once no progress leaf reports it. */
+/** Transfer events that stay true without a progress leaf; a transfer in flight is told by the progress alone. */
 const TRANSFER_STATE: Partial<Record<Transfer['kind'], AcquisitionState>> = {
-  grabbed: 'queued',
-  started: 'queued',
-  stalled: 'stalled',
-  downloaded: 'importing',
-  retry_import: 'importing',
-  manual_import: 'importing',
   import_failed: 'import_failed',
   failed: 'failed',
 };
@@ -233,7 +231,7 @@ function latestEvent(i: AcquisitionInput): Latest | null {
     if (u?.transfer) events.push({ at: time(u.transfer.at), transfer: u.transfer, viaPack });
   };
   add(i.unit, false);
-  if (i.scope === 'episode') add(i.season, true);
+  if (i.scope === 'episode' || i.scope === 'item') add(i.parent, true);
   events.sort((a, b) => b.at - a.at);
   const lastSearch = events.find((e) => e.search)?.search ?? null;
   for (const e of events) {
@@ -244,7 +242,9 @@ function latestEvent(i: AcquisitionInput): Latest | null {
       continue;
     }
     const s = e.search!;
-    const state: AcquisitionState = s.outcome === 'grabbed' ? 'queued' : s.found > 0 && s.outcome === 'none' ? 'none_matched' : 'found_none';
+    // A grab with no leaf left is history too: the transfer is over.
+    if (s.outcome === 'grabbed') continue;
+    const state: AcquisitionState = s.found > 0 && s.outcome === 'none' ? 'none_matched' : 'found_none';
     return { state, at: e.at, search: s, transfer: null, lastSearch, viaPack: e.viaPack };
   }
   return null;
@@ -277,6 +277,9 @@ function leafState(leaves: DownloadLeaf[]): { state: AcquisitionState; percent: 
 const text = (key: string, params: Record<string, unknown> = {}, count: number | null = null): AcquisitionText => ({ key, params, count });
 const k = (state: string, part: string, admin: boolean, variant = '') => `acquisition.${state}.${part}${variant}${admin ? '' : '_viewer'}`;
 
+const GRAB_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['search', 'manual_search', 'view_releases', 'details', 'history']);
+const QUEUE_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['cancel', 'cancel_pack', 'change_release', 'retry_import', 'manual_import']);
+
 function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack: boolean; found: number }): AcquisitionAction[] {
   if (i.interactive === false) return [];
   const a = (id: AcquisitionActionId, lead: boolean, icon: string, labelKey = `acquisition.action.${id}`, params?: Record<string, unknown>): AcquisitionAction => ({
@@ -286,13 +289,17 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
     labelKey,
     ...(params ? { params } : {}),
   });
-  const unit = i.scope === 'episode' || i.scope === 'season' || i.scope === 'item';
+  const unit = i.scope === 'episode' || i.scope === 'season' || i.scope === 'item' || i.editableProfile === false;
+  const { canGrab: grab, canManageQueue: manage } = i;
+  const keep = (list: AcquisitionAction[]) => list.filter((x) => (QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : true));
   const search = a('search', true, 'RefreshCw', i.scope === 'episode' ? 'acquisition.action.search_episode' : 'acquisition.action.search_again');
-  if (!i.admin) {
+  if (!grab && !manage) {
     if (state === 'unmonitored') return i.canRequest ? [a('request', true, 'Plus')] : [];
     if (['never', 'found_none', 'none_matched', 'failed', 'import_failed'].includes(state) && !i.watching) return [a('notify', true, 'Bell')];
     return [];
   }
+  return keep(adminActions());
+  function adminActions(): AcquisitionAction[] {
   switch (state) {
     case 'unmonitored':
       return [a('monitor', true, 'Eye'), a('manual_search', false, 'List')];
@@ -312,11 +319,12 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
     case 'stalled':
       return [a('change_release', false, 'RefreshCw'), a('details', false, 'Info')];
     case 'failed':
-      return [a('search', true, 'RefreshCw', 'acquisition.action.search_other'), a('manual_search', false, 'List'), a('history', false, 'History')];
+      return [a('search', true, 'RefreshCw', 'acquisition.action.search_other'), a('details', false, 'Info'), a('manual_search', false, 'List'), a('history', false, 'History')];
     case 'import_failed':
       return [a('retry_import', true, 'RefreshCw'), a('details', false, 'Info'), a('manual_import', false, 'FolderOpen'), a('change_release', false, 'Ban', 'acquisition.action.blocklist')];
     default:
       return [];
+  }
   }
 }
 
@@ -355,7 +363,7 @@ function build(
   now: number,
   src: { flight: ReturnType<typeof leafState>; viaPack: boolean; latest: Latest | null },
 ): AcquisitionView {
-  const admin = i.admin;
+  const admin = i.canGrab;
   const layout = LAYOUT[state];
   const { flight, latest } = src;
   const search = latest?.search ?? null;

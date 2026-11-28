@@ -24,6 +24,8 @@ import { AddDialogComponent } from '../../shared/components/add-dialog/add-dialo
 import { serverMessage } from '../../core/utils/server-message';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { ToastService } from '../../core/services/toast.service';
+import { DownloadProgressService } from '../../core/services/download-progress.service';
+import { countLeaves } from '../../shared/utils/download-format';
 import { SseService } from '../../core/services/sse.service';
 import { MediaType } from '../../core/enums/media-type.enum';
 import { TvSectionDirective } from '../../shared/directives/tv-section.directive';
@@ -95,6 +97,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   private readonly confirmation = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
   private readonly sse = inject(SseService);
+  private readonly downloads = inject(DownloadProgressService);
   private readonly markersApi = inject(MarkersApiService);
   private readonly requestsApi = inject(RequestsService);
 
@@ -228,6 +231,21 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
       }
     });
 
+  /** A download that ends leaves no event of its own: the unit's server status is re-read once its leaf is gone. */
+  private leafSeen: { id: number | null; count: number } = { id: null, count: 0 };
+  private leafReload: ReturnType<typeof setTimeout> | undefined;
+  private readonly leafLoss = effect(() => {
+    const id = this.media()?.id ?? null;
+    const count = id == null ? 0 : countLeaves(this.downloads.progress().get(id));
+    untracked(() => {
+      if (id === this.leafSeen.id && count < this.leafSeen.count && !this.parked()) {
+        clearTimeout(this.leafReload);
+        this.leafReload = setTimeout(() => void this.reload(), 500);
+      }
+      this.leafSeen = { id, count };
+    });
+  });
+
   readonly media = signal<Media | null>(null);
   /** The page of the kind, loaded by the route's resolver before this component activates. */
   protected readonly kindPage: Type<unknown> | null = this.route.snapshot.data['page'] ?? null;
@@ -275,6 +293,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   }
 
   ngOnDestroy() {
+    clearTimeout(this.leafReload);
     this.backgroundService.release(this);
     // Evicted from the route cache while another page is on screen: the chrome
     // and scroll key already belong to that page, so leave them alone.

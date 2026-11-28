@@ -11,6 +11,9 @@
           @if (detail(); as d) {
             <p class="text-sm text-base-content/80 m-0 mt-0.5">{{ d }}</p>
           }
+          @if (releaseName(); as release) {
+            <p class="text-sm text-base-content/70 m-0 mt-0.5 break-all">{{ release }}</p>
+          }
         </div>
       </div>
       @if (stepper()) {

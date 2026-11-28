@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, resource, signal } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslateService } from '@ngx-translate/core';
 import { AcquisitionActionsService } from '../../../core/acquisition/acquisition-actions.service';
@@ -52,10 +52,16 @@ export class AcquisitionStatusComponent {
     const v = this.view();
     return v.state !== 'available' && !v.compact;
   });
+  /** The release of the season's pack, for those who may see queue rows; loaded once per queue row. */
+  private readonly queueId = computed(() => (this.variant() === 'banner' && this.views.canGrab() ? (this.facts().unit?.transfer?.queueId ?? null) : null));
+  protected readonly releaseName = resource({
+    params: () => this.queueId() ?? undefined,
+    loader: async () => (await this.actions.rowOf(this.facts().mediaId, this.facts().unit?.transfer))?.sourceTitle ?? null,
+  }).value;
   protected readonly busy = signal<ReadonlySet<AcquisitionActionId>>(new Set());
 
   /** The banner shows the stepper to admins only; the hero shows it to everyone. */
-  protected readonly stepper = computed(() => this.view().showStepper && (this.variant() === 'hero' || this.views.isAdmin()));
+  protected readonly stepper = computed(() => this.view().showStepper && (this.variant() === 'hero' || this.views.canGrab()));
 
   protected title(): string {
     this.translate.currentLang();

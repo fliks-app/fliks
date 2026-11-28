@@ -117,6 +117,7 @@ export class ComicVolumeComponent {
       hasFile: this.issues().some((i) => i.mediaFileId != null),
       monitored: m.monitored,
       unit: m.acquisition,
+      editableProfile: false,
       request: state?.requested ? { at: null } : null,
       canRequest: this.host.requestFlow.canRequest(),
       watching: state?.watching ?? false,
@@ -132,7 +133,7 @@ export class ComicVolumeComponent {
     return new Map(
       this.issues().map((i): [number, AcquisitionFacts] => [
         i.itemId,
-        { scope: 'item', mediaId: m.id, mediaType: 'comic', itemId: i.itemId, hasFile: i.mediaFileId != null, monitored: true, unit: i.acquisition },
+        { scope: 'item', mediaId: m.id, mediaType: 'comic', itemId: i.itemId, hasFile: i.mediaFileId != null, monitored: true, unit: i.acquisition, parent: m.acquisition },
       ]),
     );
   });
@@ -147,9 +148,6 @@ export class ComicVolumeComponent {
         break;
       case 'notify':
         void this.host.requestFlow.notifyMe();
-        break;
-      case 'edit_profile':
-        this.host.openProfiles();
         break;
     }
   }

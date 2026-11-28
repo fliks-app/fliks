@@ -4,7 +4,7 @@
   <div role="alert" class="alert alert-error alert-soft items-start">
     <svg [lucideIcon]="icons.FileX" class="size-5 shrink-0 mt-0.5"></svg>
     <div>
-      @if (row().statusMessage; as msg) {
+      @if (message(); as msg) {
         <p class="font-semibold m-0 break-words">{{ msg }}</p>
       }
       <p class="text-sm m-0 mt-0.5 opacity-80">{{ hintKey() | translate }}</p>
@@ -12,8 +12,10 @@
   </div>
 
   <dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-6 gap-y-1 mt-4 text-sm">
+    @if (release()) {
     <dt class="text-base-content/70">{{ 'acquisition.import_detail.release' | translate }}</dt>
-    <dd class="min-w-0 break-all mb-1 sm:mb-0">{{ row().sourceTitle }}</dd>
+    <dd class="min-w-0 break-all mb-1 sm:mb-0">{{ release() }}</dd>
+    }
     @if (folder(); as f) {
       <dt class="text-base-content/70">{{ 'acquisition.import_detail.folder' | translate }}</dt>
       <dd class="min-w-0 break-all mb-1 sm:mb-0">{{ f }}</dd>
@@ -25,7 +27,7 @@
   </dl>
 
   @if (report(); as r) {
-    @if (picking()) {
+    @if (picking() && retryable()) {
       <h4 class="font-semibold mt-5 mb-1">{{ 'acquisition.import_detail.pick_title' | translate }}</h4>
       <p class="text-sm text-base-content/70 mt-0 mb-2">{{ 'acquisition.import_detail.pick_hint' | translate }}</p>
     } @else {
@@ -80,7 +82,7 @@
       <button type="button" class="btn btn-primary gap-1.5" [disabled]="busy() || !selected().size" (click)="importSelected()">
         <svg [lucideIcon]="icons.FolderOpen" class="size-4"></svg>{{ 'acquisition.import_detail.pick_confirm' | translate }}
       </button>
-    } @else {
+    } @else if (retryable()) {
       <button type="button" class="btn btn-ghost gap-1.5" [disabled]="busy()" (click)="blocklist()">
         <svg [lucideIcon]="icons.Ban" class="size-4"></svg>{{ 'acquisition.import_detail.blocklist' | translate }}
       </button>

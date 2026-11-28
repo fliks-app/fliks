@@ -5,6 +5,7 @@ import type { Transfer } from '../services/api/acquisition.model';
 import type { AcquisitionActionId } from '../../shared/utils/acquisition-status';
 import { ReleaseGrabController } from '../../features/media-detail/release-grab-controller';
 import { AcquisitionApiService, type AcquisitionQueueRow } from '../services/api/acquisition-api.service';
+import { AuthService } from '../services/auth.service';
 import { ConfirmationService } from '../services/confirmation.service';
 import { ToastService } from '../services/toast.service';
 import { WantsStore, aimedWants, type AcquisitionBase } from './acquisition';
@@ -23,6 +24,7 @@ export interface AcquisitionActionContext {
 
 const OPEN = ['queued', 'active', 'stalled', 'paused', 'importing', 'import_failed'] as const;
 const IMPORT_FAILED = ['import_failed'] as const;
+const FAILED_KINDS: readonly string[] = ['failed', 'import_failed'];
 
 /** Runs the buttons of `app-acquisition-status`: release search and grab, queue actions, the history and import-detail modals.
  *  `monitor`, `request`, `notify`, `view_season` and `edit_profile` belong to the page and are never run here.
@@ -35,6 +37,7 @@ export class AcquisitionActionsService {
   private readonly modals = inject(AcquisitionModalsService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
+  private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
 
   async run(id: AcquisitionActionId, ctx: AcquisitionActionContext): Promise<void> {
@@ -82,11 +85,15 @@ export class AcquisitionActionsService {
       case 'history':
         return this.modals.openHistory(ctx);
       case 'details': {
-        const row = await this.rowFor(ctx, IMPORT_FAILED);
-        return row ? this.modals.openImportDetail(ctx, row) : this.modals.openDownloadDetail(ctx);
+        const t = ctx.transfer;
+        if (t?.queueId != null && FAILED_KINDS.includes(t.kind) && this.auth.hasPermission('queue.manage')) {
+          return this.modals.openImportDetail(ctx, t.queueId, await this.rowOf(ctx.base.mediaId, t));
+        }
+        return this.modals.openDownloadDetail(ctx);
       }
       case 'cancel':
       case 'cancel_pack': {
+        if (!this.canManage()) return;
         const row = await this.rowFor(ctx, OPEN);
         if (!row) return this.noTransfer();
         if (!(await this.confirm(id, row))) return;
@@ -95,18 +102,21 @@ export class AcquisitionActionsService {
         return;
       }
       case 'change_release': {
+        if (!this.canManage()) return;
         const row = await this.rowFor(ctx, OPEN);
         if (!row) return this.noTransfer();
         await this.changeRelease(row, base);
         return;
       }
       case 'retry_import': {
+        if (!this.canManage()) return;
         const row = await this.rowFor(ctx, IMPORT_FAILED);
         return row ? this.retryImport(row) : this.noTransfer();
       }
       case 'manual_import': {
+        if (!this.canManage()) return;
         const row = await this.rowFor(ctx, IMPORT_FAILED);
-        return row ? this.modals.openImportDetail(ctx, row, true) : this.noTransfer();
+        return row ? this.modals.openImportDetail(ctx, row.id, row, true) : this.noTransfer();
       }
       default:
         return;
@@ -131,10 +141,22 @@ export class AcquisitionActionsService {
     });
   }
 
+  private canManage(): boolean {
+    if (this.auth.hasPermission('queue.manage')) return true;
+    this.toast.warning(this.translate.instant('acquisition.toast.not_allowed'));
+    return false;
+  }
+
+  /** The transfer's queue row among the media's open rows; null when there is none or the caller lacks `media.grab`. */
+  async rowOf(mediaId: number, transfer: Transfer | null | undefined): Promise<AcquisitionQueueRow | null> {
+    const id = transfer?.queueId;
+    if (id == null || !this.auth.hasPermission('media.grab')) return null;
+    return (await this.api.queue(mediaId)).find((r) => r.id === id) ?? null;
+  }
+
   /** The open queue row of the unit's transfer, in one of `states`. */
   private async rowFor(ctx: AcquisitionActionContext, states: readonly string[]): Promise<AcquisitionQueueRow | null> {
-    const id = ctx.transfer?.queueId;
-    if (id == null) return null;
-    return (await this.api.queue(ctx.base.mediaId)).find((r) => r.id === id && states.includes(r.state)) ?? null;
+    const row = await this.rowOf(ctx.base.mediaId, ctx.transfer);
+    return row && states.includes(row.state) ? row : null;
   }
 }

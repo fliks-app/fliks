@@ -248,6 +248,7 @@ export class AlbumPageComponent {
           hasFile: t.hasFile,
           monitored: t.monitored,
           unit: t.acquisition,
+          parent: m.acquisition,
           request: this.isRequested(t) ? { at: null } : null,
         },
       ]),

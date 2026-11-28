@@ -10,16 +10,16 @@ import { ToastService } from '../../core/services/toast.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { DownloadManagerService, episodeLabel, type DownloadTarget } from '../../core/services/download-manager.service';
-import { AcquisitionModalsService } from '../../core/acquisition/acquisition-modals.service';
-import { AcquisitionViewService, acquisitionActionContext, type AcquisitionFacts } from '../../core/acquisition/acquisition-view';
+import type { AcquisitionFacts } from '../../core/acquisition/acquisition-view';
 import { isActive, nothingStartedKey } from '../../core/services/download-status';
 import type { MediaActionHandlers } from '../../core/plugin-ui/media-action-registry';
 import { hasProviderId } from '../../core/utils/media-identity';
 import { KIND_REGISTRY, kindOf } from '../../core/media-kinds';
+import { heroAcquisitionChip } from './acquisition-hero';
 import type { AcquisitionActionId } from '../../shared/utils/acquisition-status';
 import { heroDesktopLayout } from '../../shared/components/hero-base/hero-base';
 import { leavingLabel, scopedLeavingLabels } from '../../shared/utils/cleanup.util';
-import { DetailHeroComponent, type DetailHeroBadge } from '../../shared/components/detail-hero/detail-hero';
+import { DetailHeroComponent } from '../../shared/components/detail-hero/detail-hero';
 import { DownloadQualityModalComponent } from '../../shared/components/download-quality-modal/download-quality-modal';
 import { SubtitlesModalComponent } from '../../shared/components/subtitles-modal/subtitles-modal';
 import { SubtitleList } from '../../shared/components/subtitles-modal/subtitle-list';
@@ -57,8 +57,6 @@ export abstract class VideoWorkBase {
   protected readonly toast = inject(ToastService);
   protected readonly confirmation = inject(ConfirmationService);
   protected readonly downloadManager = inject(DownloadManagerService);
-  private readonly acquisitionViews = inject(AcquisitionViewService);
-  private readonly acquisitionModals = inject(AcquisitionModalsService);
   private readonly trackingModals = inject(TrackingModalService);
 
   protected readonly kinds = KIND_REGISTRY;
@@ -349,16 +347,12 @@ export abstract class VideoWorkBase {
     };
   });
 
+  private readonly chip = heroAcquisitionChip(() => this.titleFacts());
   /** Header chip of an upgrade in flight on a title that has its file. */
-  protected readonly headerBadge = computed<DetailHeroBadge | null>(() => {
-    const v = this.acquisitionViews.describe(this.titleFacts());
-    const c = v.compact ? v.chip : null;
-    // Non-interactive on TV: a focusable header button would add a second D-pad stop.
-    return c && { labelKey: c.labelKey, labelParams: c.params, percent: c.percent, badgeClass: c.badgeClass, busy: c.busy, clickable: !this.tv.isTv() };
-  });
+  protected readonly headerBadge = this.chip.badge;
 
   protected openDownloadDetailModal(): void {
-    this.acquisitionModals.openDownloadDetail(acquisitionActionContext(this.titleFacts()));
+    this.chip.open();
   }
 
   /** The buttons of `app-acquisition-status` that the page runs itself. */

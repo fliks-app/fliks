@@ -6,7 +6,7 @@ import { AcquisitionActionsService, type AcquisitionActionContext } from '../../
 import { AcquisitionModalsService } from '../../../core/acquisition/acquisition-modals.service';
 import { extractMessage } from '../../../core/interceptors/error.interceptor';
 import { AcquisitionApiService, type AcquisitionQueueRow } from '../../../core/services/api/acquisition-api.service';
-import type { ImportReport } from '../../../core/services/api/acquisition.model';
+import type { ImportReasonCode, ImportReport } from '../../../core/services/api/acquisition.model';
 import { ToastService } from '../../../core/services/toast.service';
 import { formatBytes } from '../../../core/utils/format-bytes';
 import { icons } from '../../icons';
@@ -14,13 +14,13 @@ import { ModalComponent } from '../modal';
 import { ModalFooterComponent } from '../modal-footer';
 import { ModalHeaderComponent } from '../modal-header';
 
-/** The plugin's verdict reasons that have a translation; any other text is shown as it came. */
-const REASON_KEYS: Record<string, string> = {
+const REASON_NOTES: Partial<Record<ImportReasonCode, string>> = {
   sample: 'sample',
-  'archive not extracted': 'archive',
-  'not downloaded yet': 'pending',
-  'not a media file': 'not_media',
-  'not a file this media wishes': 'not_wanted',
+  archive_not_extracted: 'archive',
+  not_downloaded: 'pending',
+  not_media: 'not_media',
+  not_wished: 'not_wanted',
+  host_placed_nothing: 'placed_nothing',
 };
 
 interface FileRow {
@@ -50,7 +50,8 @@ function commonFolder(paths: string[]): string | null {
 })
 export class AcquisitionImportDetailModalComponent implements OnInit {
   readonly ctx = input.required<AcquisitionActionContext>();
-  readonly row = input.required<AcquisitionQueueRow>();
+  readonly queueId = input.required<number>();
+  readonly row = input<AcquisitionQueueRow | null>(null);
   readonly manual = input(false);
 
   protected readonly modals = inject(AcquisitionModalsService);
@@ -66,6 +67,12 @@ export class AcquisitionImportDetailModalComponent implements OnInit {
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  private readonly failure = signal<{ error: string | null; release: string | null } | null>(null);
+
+  /** The open `import_failed` row: the only state the server lets the user retry or import by hand. */
+  protected readonly retryable = computed(() => this.row()?.state === 'import_failed');
+  protected readonly release = computed(() => this.row()?.sourceTitle ?? this.failure()?.release ?? null);
+  protected readonly message = computed(() => this.row()?.statusMessage ?? this.failure()?.error ?? null);
 
   protected readonly folder = computed(() => commonFolder((this.report()?.files ?? []).map((f) => f.path)));
 
@@ -82,7 +89,7 @@ export class AcquisitionImportDetailModalComponent implements OnInit {
   });
 
   protected readonly hintKey = computed(() =>
-    this.report()?.files.some((f) => f.reason === 'archive not extracted') ? 'acquisition.import_detail.hint_archive' : 'acquisition.import_detail.hint_default',
+    this.report()?.files.some((f) => f.code === 'archive_not_extracted') ? 'acquisition.import_detail.hint_archive' : 'acquisition.import_detail.hint_default',
   );
 
   protected readonly attemptDate = computed(() => {
@@ -98,19 +105,21 @@ export class AcquisitionImportDetailModalComponent implements OnInit {
   private async load(): Promise<void> {
     const { base } = this.ctx();
     const [report, journal] = await Promise.allSettled([
-      this.api.importReport(this.row().id),
+      this.api.importReport(this.queueId()),
       this.api.journal(base.mediaId, { groupId: base.groupId, itemId: base.itemId, page: 1, pageSize: 20 }),
     ]);
     this.report.set(report.status === 'fulfilled' ? report.value : { files: [], log: [] });
     if (journal.status === 'fulfilled') {
-      this.attempt.set(journal.value.items.find((e) => e.kind === 'import_failed' && e.queue?.id === this.row().id)?.at ?? null);
+      const items = journal.value.items.filter((e) => e.queue?.id === this.queueId());
+      this.attempt.set(items.find((e) => e.kind === 'import_failed' || e.kind === 'failed')?.at ?? null);
+      const failed = items.find((e) => e.kind === 'failed');
+      if (failed) this.failure.set({ error: typeof failed.data['error'] === 'string' ? failed.data['error'] : null, release: failed.queue?.sourceTitle ?? null });
     }
   }
 
   private note(f: ImportReport['files'][number]): string | null {
-    if (f.verdict === 'imported') return this.translate.instant('acquisition.import_detail.verdict_imported');
-    if (!f.reason) return null;
-    const key = REASON_KEYS[f.reason];
+    if (f.code === 'imported') return this.translate.instant('acquisition.import_detail.verdict_imported');
+    const key = REASON_NOTES[f.code];
     return key ? this.translate.instant(`acquisition.import_detail.reason.${key}`) : f.reason;
   }
 
@@ -125,13 +134,13 @@ export class AcquisitionImportDetailModalComponent implements OnInit {
 
   protected async retry(): Promise<void> {
     this.busy.set(true);
-    await this.actions.retryImport(this.row());
+    await this.actions.retryImport(this.row()!);
     this.modals.close();
   }
 
   protected async blocklist(): Promise<void> {
     this.busy.set(true);
-    if (await this.actions.changeRelease(this.row(), this.ctx().base)) this.modals.close();
+    if (await this.actions.changeRelease(this.row()!, this.ctx().base)) this.modals.close();
     else this.busy.set(false);
   }
 
@@ -139,7 +148,7 @@ export class AcquisitionImportDetailModalComponent implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.api.manualImport(this.row().id, [...this.selected()]);
+      await this.api.manualImport(this.queueId(), [...this.selected()]);
       this.toast.success(this.translate.instant('acquisition.toast.manual_import'));
       this.modals.close();
     } catch (e) {

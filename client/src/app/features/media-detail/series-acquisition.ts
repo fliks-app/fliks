@@ -41,7 +41,7 @@ export function seriesAcquisition(m: Media, viewer: SeriesViewer): SeriesAcquisi
         episodeNumber: e.episodeNumber,
         seasonEpisodeCount: s.episodes.length,
         unit: e.acquisition,
-        season: s.acquisition,
+        parent: s.acquisition,
         airDate: e.airDate,
         hasFile: e.hasFile,
         monitored: e.monitored && s.monitored,

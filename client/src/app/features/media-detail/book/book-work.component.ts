@@ -137,11 +137,10 @@ export class BookWorkComponent {
   /** The wants that still lack their file, each with the facts its status reads. */
   protected readonly pendingWants = computed(() => {
     const m = this.current();
-    const editions = this.book()?.editions ?? [];
     return (this.book()?.wants ?? [])
-      .filter((w) => !editions.some((e) => e.family === w.family && e.language === w.language && e.hasFile))
+      .filter((w) => !w.hasFile)
       .map((w) => ({
-        label: `${this.translate.instant('families.' + w.family)}, ${localizeLanguage(w.language, this.translate)}`,
+        label: `${this.translate.instant('families.' + w.family)}, ${w.language ? localizeLanguage(w.language, this.translate) : this.translate.instant('wants.any_language')}`,
         facts: { scope: 'want', mediaId: m.id, mediaType: 'book', hasFile: false, monitored: m.monitored, unit: w } satisfies AcquisitionFacts,
       }));
   });

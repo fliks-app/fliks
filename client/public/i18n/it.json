@@ -6473,7 +6473,8 @@
         "archive": "archivio non estratto",
         "pending": "non ancora scaricato",
         "not_media": "non è un file multimediale",
-        "not_wanted": "non è un file voluto per questo titolo"
+        "not_wanted": "non è un file voluto per questo titolo",
+        "placed_nothing": "l'importazione non ha collocato nulla"
       }
     },
     "confirm": {
@@ -6492,7 +6493,8 @@
       "retry_import": "Nuovo tentativo di importazione avviato",
       "manual_import": "Importazione riavviata",
       "no_transfer": "Nessun trasferimento in corso per questo elemento",
-      "change_release": "Release in lista nera, nuova ricerca"
+      "change_release": "Release in lista nera, nuova ricerca",
+      "not_allowed": "Non hai il permesso di farlo"
     },
     "unmonitored": {
       "title": "Non monitorato",

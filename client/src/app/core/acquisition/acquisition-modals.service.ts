@@ -4,7 +4,7 @@ import type { AcquisitionActionContext } from './acquisition-actions.service';
 
 export type AcquisitionModal =
   | { kind: 'history'; ctx: AcquisitionActionContext }
-  | { kind: 'import_detail'; ctx: AcquisitionActionContext; row: AcquisitionQueueRow; manual: boolean }
+  | { kind: 'import_detail'; ctx: AcquisitionActionContext; queueId: number; row: AcquisitionQueueRow | null; manual: boolean }
   | { kind: 'download'; ctx: AcquisitionActionContext };
 
 /** Which acquisition modal the page's `app-acquisition-modals` shows; one at a time. */
@@ -16,8 +16,8 @@ export class AcquisitionModalsService {
     this.current.set({ kind: 'history', ctx });
   }
 
-  openImportDetail(ctx: AcquisitionActionContext, row: AcquisitionQueueRow, manual = false): void {
-    this.current.set({ kind: 'import_detail', ctx, row, manual });
+  openImportDetail(ctx: AcquisitionActionContext, queueId: number, row: AcquisitionQueueRow | null, manual = false): void {
+    this.current.set({ kind: 'import_detail', ctx, queueId, row, manual });
   }
 
   openDownloadDetail(ctx: AcquisitionActionContext): void {

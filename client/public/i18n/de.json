@@ -6473,7 +6473,8 @@
         "archive": "Archiv nicht entpackt",
         "pending": "noch nicht heruntergeladen",
         "not_media": "keine Mediendatei",
-        "not_wanted": "keine für diesen Titel gewünschte Datei"
+        "not_wanted": "keine für diesen Titel gewünschte Datei",
+        "placed_nothing": "der Import hat nichts abgelegt"
       }
     },
     "confirm": {
@@ -6492,7 +6493,8 @@
       "retry_import": "Import-Wiederholung gestartet",
       "manual_import": "Import neu gestartet",
       "no_transfer": "Für dieses Element läuft keine Übertragung",
-      "change_release": "Release gesperrt, neue Suche"
+      "change_release": "Release gesperrt, neue Suche",
+      "not_allowed": "Dazu fehlt die Berechtigung"
     },
     "unmonitored": {
       "title": "Nicht überwacht",

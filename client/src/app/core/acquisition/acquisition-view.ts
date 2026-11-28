@@ -20,7 +20,7 @@ import { AcquisitionFormatService } from './acquisition-format';
 import type { AcquisitionActionContext } from './acquisition-actions.service';
 
 /** What a host knows about one unit; the viewer and the live progress are added by {@link AcquisitionViewService}. */
-export type AcquisitionFacts = Omit<AcquisitionInput, 'admin' | 'interactive' | 'leaves' | 'now' | 'itemId'> & {
+export type AcquisitionFacts = Omit<AcquisitionInput, 'canGrab' | 'canManageQueue' | 'interactive' | 'leaves' | 'now' | 'itemId'> & {
   mediaId: number;
   mediaType: MediaType;
   /** `item_groups.id` of the season. */
@@ -33,8 +33,8 @@ export type AcquisitionFacts = Omit<AcquisitionInput, 'admin' | 'interactive' | 
 export const PAGE_ACQUISITION_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['monitor', 'request', 'notify', 'view_season', 'edit_profile']);
 
 /** The one place an `AcquisitionInput` is assembled. */
-export function acquisitionInput(facts: AcquisitionFacts, leaves: readonly DownloadLeaf[], admin: boolean, interactive: boolean): AcquisitionInput {
-  return { ...facts, itemId: facts.itemId ?? undefined, leaves, admin, interactive };
+export function acquisitionInput(facts: AcquisitionFacts, leaves: readonly DownloadLeaf[], perms: { canGrab: boolean; canManageQueue: boolean }, interactive: boolean): AcquisitionInput {
+  return { ...facts, itemId: facts.itemId ?? undefined, leaves, ...perms, interactive };
 }
 
 /** The in-flight leaves a unit reads: a flat media's own, a series' all of them (title) or its season's (season, episode). */
@@ -49,7 +49,7 @@ export function acquisitionLeaves(progress: MediaDownloadProgress | undefined, f
 export function acquisitionActionContext(facts: AcquisitionFacts): AcquisitionActionContext {
   const level = facts.scope === 'title' || facts.scope === 'want' ? 'work' : facts.scope === 'season' ? 'group' : 'item';
   const base: AcquisitionBase = { mediaId: facts.mediaId, kind: facts.mediaType, level, groupId: facts.groupId ?? null, itemId: facts.itemId ?? null };
-  const transfers = [facts.unit?.transfer, facts.scope === 'episode' ? facts.season?.transfer : null].filter((t) => !!t);
+  const transfers = [facts.unit?.transfer, (facts.scope === 'episode' || facts.scope === 'item') ? facts.parent?.transfer : null].filter((t) => !!t);
   const transfer = transfers.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
   return { base, seasonNumber: facts.seasonNumber, episodeNumber: facts.episodeNumber, transfer };
 }
@@ -78,15 +78,19 @@ export class AcquisitionViewService {
   private readonly format = inject(AcquisitionFormatService);
   private readonly translate = inject(TranslateService);
 
-  /** Holds `media.grab` or `queue.manage`: release names, reasons and the admin actions. */
-  isAdmin(): boolean {
-    return this.auth.hasPermission('media.grab') || this.auth.hasPermission('queue.manage');
+  /** Holds `media.grab`: release names, reasons, searches, releases, history. */
+  canGrab(): boolean {
+    return this.auth.hasPermission('media.grab');
+  }
+
+  /** Holds `queue.manage`: cancel, change release, retry and manual import. */
+  canManageQueue(): boolean {
+    return this.auth.hasPermission('queue.manage');
   }
 
   describe(facts: AcquisitionFacts): AcquisitionView {
     this.translate.currentLang();
-    const admin = this.isAdmin();
     const leaves = acquisitionLeaves(this.downloads.progress().get(facts.mediaId), facts);
-    return describeAcquisition(acquisitionInput(facts, leaves, admin, !this.tv.isTv()), this.format.format);
+    return describeAcquisition(acquisitionInput(facts, leaves, { canGrab: this.canGrab(), canManageQueue: this.canManageQueue() }, !this.tv.isTv()), this.format.format);
   }
 }
