@@ -81,6 +81,6 @@ export type ImportVerdict = 'imported' | 'refused' | 'skipped';
 
 /** What the plugin saw in a transfer's folder at import time. */
 export interface ImportReport {
-  files: { path: string; size: number | null; verdict: ImportVerdict; code: ImportReasonCode; reason: string | null }[];
+  files: { path: string; size: number | null; verdict: ImportVerdict; code: ImportReasonCode | null; reason: string | null }[];
   log: string[];
 }

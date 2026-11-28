@@ -119,7 +119,7 @@ export class AcquisitionImportDetailModalComponent implements OnInit {
 
   private note(f: ImportReport['files'][number]): string | null {
     if (f.code === 'imported') return this.translate.instant('acquisition.import_detail.verdict_imported');
-    const key = REASON_NOTES[f.code];
+    const key = f.code ? REASON_NOTES[f.code] : null;
     return key ? this.translate.instant(`acquisition.import_detail.reason.${key}`) : f.reason;
   }
 
