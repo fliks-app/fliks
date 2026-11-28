@@ -1377,8 +1377,8 @@ dependencies = [
 
 [[package]]
 name = "fliks-engine-core"
-version = "1.31.4"
-source = "git+https://github.com/fliks-app/engine?tag=v1.31.4#90b4667ac4aecfb3144b29ec1e9ff925143abef5"
+version = "1.32.0"
+source = "git+https://github.com/fliks-app/engine?tag=v1.32.0#b13d700e8668817d6e8135ff21e2f968598cfd96"
 dependencies = [
  "serde",
  "serde_json",
