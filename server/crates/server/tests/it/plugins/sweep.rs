@@ -583,9 +583,11 @@ async fn a_search_shows_as_searching_and_clears_on_success_nothing_found_skip_an
     settle().await;
     assert_eq!(searching_seen(&mut rx), (true, 0));
 
-    // The grab is in flight: the next ask is skipped before it searches, and shows nothing.
+    // A target with no want is skipped before it searches, and shows nothing.
+    let mut unwanted = target(&h, 3).await;
+    unwanted.want = None;
     assert!(matches!(
-        h.st.plugins.acquire(&tg, false).await,
+        h.st.plugins.acquire(&unwanted, false).await,
         Outcome::Skipped(_)
     ));
     settle().await;

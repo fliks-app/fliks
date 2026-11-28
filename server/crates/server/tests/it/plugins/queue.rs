@@ -700,6 +700,10 @@ async fn the_import_report_and_manual_import_follow_the_row_and_the_journal_list
         )
         .await;
     assert_eq!((st, j["items"].as_array().unwrap().len()), (200, 1));
+    sqlx::query(r#"INSERT INTO library_user_access ("libraryId", "userId") SELECT 720, id FROM users WHERE username = 'user'"#)
+        .execute(&h.st.db)
+        .await
+        .unwrap();
     let (st, j) = h.call("GET", &path, Some(&h.user), None).await;
     assert_eq!(st, 200, "{j}");
     assert!(

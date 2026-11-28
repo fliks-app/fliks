@@ -108,7 +108,7 @@ async fn detail_lists_main_issues_then_annuals_by_decimal_sort(pool: PgPool) {
         c["issues"][1],
         json!({"itemId": 1, "mediaFileId": 1, "format": "cbz", "number": "1", "sort": 1, "annual": false,
                "kind": "issue", "title": "Start", "overview": null, "releaseDate": "2016-03-02", "pageCount": 24,
-               "progression": 1, "finished": true})
+               "progression": 1, "finished": true, "acquisition": {"lastSearch": null, "transfer": null}})
     );
     assert_eq!(c["issues"][2]["progression"], 0.25);
     assert_eq!(c["issues"][2]["mediaFileId"], Value::Null);

@@ -259,7 +259,19 @@ async fn units_of(
     items: &[i32],
 ) -> sqlx::Result<Vec<UnitKey>> {
     if !items.is_empty() {
-        return Ok(items.iter().map(|i| (None, Some(*i))).collect());
+        // A claimed item deleted meanwhile has no unit left to journal on.
+        let kept: Vec<i32> = sqlx::query_scalar(
+            r#"SELECT id FROM items WHERE "mediaId" = $1 AND id = ANY($2) ORDER BY id"#,
+        )
+        .bind(media)
+        .bind(items)
+        .fetch_all(&mut *tx)
+        .await?;
+        return Ok(if kept.is_empty() {
+            vec![(None, None)]
+        } else {
+            kept.into_iter().map(|i| (None, Some(i))).collect()
+        });
     }
     let Some(season) = season else {
         return Ok(vec![(None, None)]);
