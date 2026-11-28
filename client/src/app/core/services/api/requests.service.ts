@@ -209,6 +209,8 @@ export interface TitleRequestState {
   requestedByMe: boolean;
   /** The active row behind `requested`. */
   requestId: number | null;
+  /** When the active request was sent, null without one. */
+  requestedAt: string | null;
   /** The title's pending add rows, any requester, ascending. */
   /** Absent before `SERVER_SINCE.autoApproval`. */
   pendingRequestIds?: number[];

@@ -233,6 +233,9 @@
 
 <!-- Request modal - only relevant for users who can request (regular
      requesters). Profiles + libraries already loaded by media-detail. -->
+@if (requestFlow.canManage()) {
+  <app-request-approve-dialog />
+}
 @if (requestFlow.canRequest()) {
   <app-add-dialog (done)="requestFlow.onSubmitted()" />
 }

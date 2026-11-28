@@ -206,7 +206,7 @@ export class AlbumPageComponent {
       this.karaokeLive.update((m) => new Map(m).set(j.itemId, kept ? { state: j.state as 'queued' | 'running' | 'ready', stage: j.stage, progress: j.progress ?? null } : null));
     });
     effect(() => {
-      if (this.canRequest()) untracked(() => this.loadRequestState());
+      if (this.canRequest() || this.detailHost.requestFlow.canManage()) untracked(() => this.loadRequestState());
     });
   }
 
@@ -225,8 +225,9 @@ export class AlbumPageComponent {
       hasFile: this.tracks().some((t) => t.hasFile),
       monitored: m.monitored,
       unit: m.acquisition,
-      request: this.requestState()?.requested ? { at: null } : null,
+      request: this.requestState()?.requested ? { at: this.requestState()!.requestedAt } : null,
       canRequest: this.canRequest(),
+      canApprove: this.detailHost.requestFlow.canManage() && (this.requestState()?.pendingRequestIds?.length ?? 0) > 0,
       watching: this.requestState()?.watching ?? false,
     };
   });
@@ -249,7 +250,7 @@ export class AlbumPageComponent {
           monitored: t.monitored,
           unit: t.acquisition,
           parent: m.acquisition,
-          request: this.isRequested(t) ? { at: null } : null,
+          request: this.isRequested(t) ? { at: this.requestState()?.requestedAt ?? null } : null,
         },
       ]),
     );
@@ -279,6 +280,9 @@ export class AlbumPageComponent {
         break;
       case 'notify':
         void this.detailHost.requestFlow.notifyMe(this.requestState()?.requestId, () => this.requestAlbum(), () => this.loadRequestState());
+        break;
+      case 'approve':
+        void this.detailHost.requestFlow.approve(this.requestState()?.pendingRequestIds ?? [], () => this.loadRequestState());
         break;
       case 'edit_profile':
         this.openWants();

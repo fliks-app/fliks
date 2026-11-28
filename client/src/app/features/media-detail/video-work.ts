@@ -341,8 +341,9 @@ export abstract class VideoWorkBase {
       hasFile,
       monitored: m.monitored,
       unit: m.acquisition,
-      request: state?.requested ? { at: null } : null,
+      request: state?.requested ? { at: state.requestedAt } : null,
       canRequest: this.host.requestFlow.canRequest(),
+      canApprove: this.host.requestFlow.canApprove(),
       watching: state?.watching ?? false,
     };
   });
@@ -366,6 +367,9 @@ export abstract class VideoWorkBase {
         break;
       case 'notify':
         void this.host.requestFlow.notifyMe();
+        break;
+      case 'approve':
+        void this.host.requestFlow.approve();
         break;
       case 'edit_profile':
         this.host.openProfiles();

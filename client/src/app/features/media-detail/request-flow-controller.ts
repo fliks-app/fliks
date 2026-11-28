@@ -6,11 +6,14 @@ import type { RequestsService, TitleKey, TitleRequestState } from '../../core/se
 import type { AuthService } from '../../core/services/auth.service';
 import type { ConfirmationService } from '../../core/services/confirmation.service';
 import type { ToastService } from '../../core/services/toast.service';
+import type { RequestApproveDialogComponent } from '../requests/request-approve-dialog/request-approve-dialog.component';
 import type { AddDialogComponent } from '../../shared/components/add-dialog/add-dialog';
 
 export interface RequestFlowHost {
   media(): Media | null;
   addDialog(): AddDialogComponent | undefined;
+  approveDialog(): RequestApproveDialogComponent | undefined;
+  reload(): Promise<void>;
 }
 
 export interface RequestFlowDeps {
@@ -43,6 +46,9 @@ export class RequestFlowController {
 
   /** Manager view of an active request: approve and see who asked. */
   readonly canManage = computed(() => this.deps.auth.hasPermission('requests.manage'));
+
+  /** A manager and the title has a pending request to approve. */
+  readonly canApprove = computed(() => this.canManage() && (this.titleState()?.pendingRequestIds?.length ?? 0) > 0);
 
   /** Requester (no `media.delete`) can ask an admin to delete this library
    *  title. Admins with `media.delete` delete directly and never see it. */
@@ -81,7 +87,7 @@ export class RequestFlowController {
   /** Fetch what the viewer's gates depend on; admins skip the round-trips. */
   load(m: Media): void {
     const key = mediaTitleKey(m);
-    if (this.canRequest()) void this.loadTitleState(key, m.type);
+    if (this.canRequest() || this.canManage()) void this.loadTitleState(key, m.type);
     if (this.canRequestDeletion()) void this.loadDeleteRequestState(key, m.type);
   }
 
@@ -185,6 +191,17 @@ export class RequestFlowController {
     } catch {
       this.deps.toast.error(this.deps.translate.instant('requests.watch_error'));
     }
+  }
+
+  /** Approves the title's pending requests through the requests page's dialog, then reloads the page. */
+  async approve(ids: number[] = this.titleState()?.pendingRequestIds ?? [], done: () => void = () => this.onSubmitted()) {
+    try {
+      if (!(await this.host.approveDialog()?.approve(ids))) return;
+    } catch {
+      return; // the global interceptor toasts
+    }
+    await this.host.reload();
+    done();
   }
 
   /** Re-fetch on submit so the More-menu Demander disappears and the

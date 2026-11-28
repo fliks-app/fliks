@@ -6681,7 +6681,8 @@
       "history": "Histórico",
       "retry_import": "Repetir a importação",
       "manual_import": "Importação manual",
-      "blocklist": "Bloquear e procurar"
+      "blocklist": "Bloquear e procurar",
+      "approve": "Aprovar o pedido"
     },
     "step": {
       "search": "Pesquisa",

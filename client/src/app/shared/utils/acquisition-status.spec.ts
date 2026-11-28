@@ -318,6 +318,9 @@ describe('describeAcquisition: wording variants', () => {
     expect(view({ request: { at: at(-1) } }).detail?.key).toBe('acquisition.requested.detail');
     expect(view({ request: {}, canGrab: false, canManageQueue: false }).detail?.key).toBe('acquisition.requested.detail_nodate_viewer');
     expect(view({ request: { at: at(-1) }, canGrab: false, canManageQueue: false }).title.key).toBe('acquisition.requested.title_viewer');
+    expect(view({ request: {}, canApprove: true }).actions.map((x) => [x.id, x.lead])).toEqual([['approve', true]]);
+    expect(view({ request: {}, canApprove: true, canGrab: false, canManageQueue: false }).actions.map((x) => x.id)).toEqual(['approve']);
+    expect(view({ request: {}, canGrab: false, canManageQueue: false }).actions).toEqual([]);
   });
 });
 

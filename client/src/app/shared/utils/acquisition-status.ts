@@ -33,6 +33,7 @@ export type AcquisitionActionId =
   | 'edit_profile'
   | 'request'
   | 'notify'
+  | 'approve'
   | 'details'
   | 'cancel'
   | 'cancel_pack'
@@ -142,6 +143,8 @@ export interface AcquisitionInput {
   editableProfile?: boolean;
   /** Whether the title can be requested (viewer without `media.create`). */
   canRequest?: boolean;
+  /** The viewer holds `requests.manage` and the title has a pending request to approve. */
+  canApprove?: boolean;
   now?: number;
 }
 
@@ -293,6 +296,7 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
   const { canGrab: grab, canManageQueue: manage } = i;
   const keep = (list: AcquisitionAction[]) => list.filter((x) => (QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : true));
   const search = a('search', true, 'RefreshCw', i.scope === 'episode' ? 'acquisition.action.search_episode' : 'acquisition.action.search_again');
+  if (state === 'requested' && i.canApprove) return [a('approve', true, 'Check')];
   if (!grab && !manage) {
     if (state === 'unmonitored') return i.canRequest ? [a('request', true, 'Plus')] : [];
     if (['never', 'found_none', 'none_matched', 'failed', 'import_failed'].includes(state) && !i.watching) return [a('notify', true, 'Bell')];

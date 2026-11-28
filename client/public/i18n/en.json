@@ -6681,7 +6681,8 @@
       "history": "History",
       "retry_import": "Retry the import",
       "manual_import": "Manual import",
-      "blocklist": "Blocklist and search"
+      "blocklist": "Blocklist and search",
+      "approve": "Approve the request"
     },
     "step": {
       "search": "Search",

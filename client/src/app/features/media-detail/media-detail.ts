@@ -20,6 +20,7 @@ import { DefaultFocusDirective } from '../../shared/directives/default-focus.dir
 import { ReleasesModalComponent } from './components/releases-modal/releases-modal.component';
 import { MediaDetailProfilesModalComponent } from './components/media-detail-profiles-modal/media-detail-profiles-modal.component';
 import { MediaLibraryDialogComponent } from '../../shared/components/media-library-dialog/media-library-dialog';
+import { RequestApproveDialogComponent } from '../requests/request-approve-dialog/request-approve-dialog.component';
 import { AddDialogComponent } from '../../shared/components/add-dialog/add-dialog';
 import { serverMessage } from '../../core/utils/server-message';
 import { ConfirmationService } from '../../core/services/confirmation.service';
@@ -59,6 +60,7 @@ import { AcquisitionModalsComponent } from '../../shared/components/acquisition-
     MediaDetailProfilesModalComponent,
     MediaLibraryDialogComponent,
     AddDialogComponent,
+    RequestApproveDialogComponent,
     NgComponentOutlet,
     TvSectionDirective,
   ],
@@ -112,7 +114,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
     { media: this.mediaService, markers: this.markersApi, toast: this.toast, translate: this.translate },
   );
   readonly requestFlow = new RequestFlowController(
-    { media: () => this.media(), addDialog: () => this.addDialog() },
+    { media: () => this.media(), addDialog: () => this.addDialog(), approveDialog: () => this.approveDialog(), reload: () => this.reload() },
     {
       auth: this.auth,
       requests: this.requestsApi,
@@ -587,4 +589,5 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
 
   private readonly trackingModals = inject(TrackingModalService);
   private readonly addDialog = viewChild(AddDialogComponent);
+  private readonly approveDialog = viewChild(RequestApproveDialogComponent);
 }

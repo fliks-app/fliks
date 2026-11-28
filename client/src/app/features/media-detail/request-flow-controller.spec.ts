@@ -47,7 +47,7 @@ describe('RequestFlowController on a plugin-only title', () => {
     };
     const open = vi.fn();
     const c = new RequestFlowController(
-      { media: () => m, addDialog: () => ({ add: open }) as never },
+      { media: () => m, addDialog: () => ({ add: open }) as never, approveDialog: () => undefined, reload: async () => undefined },
       deps as never,
     );
     return { c, requests, open };

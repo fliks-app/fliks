@@ -118,8 +118,9 @@ export class ComicVolumeComponent {
       monitored: m.monitored,
       unit: m.acquisition,
       editableProfile: false,
-      request: state?.requested ? { at: null } : null,
+      request: state?.requested ? { at: state.requestedAt } : null,
       canRequest: this.host.requestFlow.canRequest(),
+      canApprove: this.host.requestFlow.canApprove(),
       watching: state?.watching ?? false,
     };
   });
@@ -148,6 +149,9 @@ export class ComicVolumeComponent {
         break;
       case 'notify':
         void this.host.requestFlow.notifyMe();
+        break;
+      case 'approve':
+        void this.host.requestFlow.approve();
         break;
     }
   }
