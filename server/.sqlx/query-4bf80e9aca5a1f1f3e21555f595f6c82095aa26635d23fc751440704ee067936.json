@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, \"userId\" AS owner, scopes AS \"scopes!: sqlx::types::Json<Vec<String>>\",\n                  (\"lastUsedAt\" IS NULL OR \"lastUsedAt\" < now() - interval '1 minute') AS \"stale!\"\n           FROM device_tokens\n           WHERE \"hash\" = $1 AND \"kind\"::text = 'api' AND (\"expiresAt\" IS NULL OR \"expiresAt\" > now())",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "device_tokens",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "device_tokens",
+            "name": "userId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scopes!: sqlx::types::Json<Vec<String>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "device_tokens",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stale!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "4bf80e9aca5a1f1f3e21555f595f6c82095aa26635d23fc751440704ee067936"
+}

@@ -1,7 +1,15 @@
 //! API keys (`device-tokens.md` rules 17-24, `auth.md` rules 88-91): scopes, owner bound, refusals.
 use crate::session;
+use axum::routing::get;
 use axum::{Router, body::Body, http::Request};
-use fliks_server::{config::Config, device_tokens, state::AppState, system};
+use fliks_engine_core::api::ResolveCredentialSource as Source;
+use fliks_server::{
+    config::Config,
+    device_tokens,
+    http::auth::{FileBoundAuthed, OptionalAuthed, StreamAuthed},
+    state::AppState,
+    system,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -20,6 +28,9 @@ async fn ctx(pool: PgPool) -> Ctx {
     let app = system::api()
         .merge(fliks_server::media::router())
         .merge(device_tokens::router())
+        .route("/t/stream", get(stream_route))
+        .route("/t/bound", get(bound_route))
+        .route("/t/optional", get(optional_route))
         .with_state(st.clone());
     Ctx { app, st, pool }
 }
@@ -124,6 +135,10 @@ impl Ctx {
         )
     }
 }
+
+async fn stream_route(_: StreamAuthed) {}
+async fn bound_route(_: FileBoundAuthed) {}
+async fn optional_route(_: OptionalAuthed) {}
 
 const COUNTS: &str = "/api/media/counts";
 
@@ -349,4 +364,104 @@ async fn the_admin_lists_and_revokes_every_key(pool: PgPool) {
     assert_eq!(c.session("DELETE", &uri, &admin, None).await.0, 204);
     assert_eq!(c.session("DELETE", &uri, &admin, None).await.0, 404);
     assert_eq!(c.key_call(COUNTS, &key).await, 401);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_key_in_the_cookie_or_on_a_media_extractor_is_401(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
+    let (_, key) = c.key(&jwt, json!(["media.read"])).await;
+    let cookie = [("cookie", format!("fliks_access={key}"))];
+    assert_eq!(c.send("GET", COUNTS, &cookie, None).await.0, 401, "cookie");
+    for uri in ["/t/stream", "/t/bound", "/t/optional", "/api/counts"] {
+        let bearer = [("authorization", format!("Bearer {key}"))];
+        assert_eq!(c.send("GET", uri, &bearer, None).await.0, 401, "{uri}");
+        let header = [("x-api-key", key.clone())];
+        assert_eq!(c.send("GET", uri, &header, None).await.0, 401, "{uri}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_demoted_admin_loses_the_manage_all_key(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (uid, jwt) = c.user("root", json!([]), true).await;
+    let (_, key) = c.key(&jwt, json!(["manage:all"])).await;
+    assert_eq!(c.key_call(COUNTS, &key).await, 200);
+    sqlx::query(r#"UPDATE users SET "isAdmin" = false WHERE id = $1"#)
+        .bind(uid)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(c.key_call(COUNTS, &key).await, 403);
+}
+
+#[sqlx::test(migrations = false)]
+async fn failed_keys_are_throttled_with_a_retry_after(pool: PgPool) {
+    let c = ctx(pool).await;
+    let bad = format!("fkd_{}", "0".repeat(64));
+    for _ in 0..5 {
+        assert_eq!(c.key_call(COUNTS, &bad).await, 401);
+    }
+    assert_eq!(c.key_call(COUNTS, &bad).await, 429);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_api_key_never_opens_the_data_plane(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
+    let (_, key) = c.key(&jwt, json!(["media.read"])).await;
+    for source in [
+        Source::Basic,
+        Source::Bearer,
+        Source::Cookie,
+        Source::Path,
+        Source::Query,
+    ] {
+        assert!(
+            device_tokens::lookup(&c.pool, &key, source)
+                .await
+                .unwrap()
+                .is_none(),
+            "{source:?}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn scopes_and_expiry_are_for_api_rows_and_the_admin_route_for_api_ids(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
+    let (_, admin) = c.user("root", json!(["users.manage"]), false).await;
+    let (s, opds) = c
+        .session(
+            "POST",
+            "/api/device-tokens",
+            &jwt,
+            Some(json!({"name": "o", "kind": "opds"})),
+        )
+        .await;
+    assert_eq!(s, 201);
+    let id = opds["id"].as_i64().unwrap();
+    let (s, _) = c
+        .session(
+            "PATCH",
+            &format!("/api/device-tokens/{id}"),
+            &jwt,
+            Some(json!({"scopes": ["media.read"]})),
+        )
+        .await;
+    assert_eq!(s, 400);
+    let (s, _) = c
+        .session(
+            "PATCH",
+            &format!("/api/device-tokens/{id}"),
+            &jwt,
+            Some(json!({"expiresAt": null})),
+        )
+        .await;
+    assert_eq!(s, 400);
+    let (s, _) = c
+        .session("DELETE", &format!("/api/admin/api-keys/{id}"), &admin, None)
+        .await;
+    assert_eq!(s, 404);
 }

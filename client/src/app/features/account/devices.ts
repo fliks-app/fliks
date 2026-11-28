@@ -1,7 +1,8 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { ApiKeyScopesComponent, scopeLabel } from './api-key-scopes';
+import { ApiKeyScopesComponent } from './api-key-scopes';
+import { scopeLabel } from '../../core/permissions';
 import { ModalComponent } from '../../shared/components/modal';
 import { ModalHeaderComponent } from '../../shared/components/modal-header';
 import { ModalFooterComponent } from '../../shared/components/modal-footer';
@@ -15,6 +16,7 @@ import {
 } from '../../core/services/api/device-tokens-api.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
+import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { ToastService } from '../../core/services/toast.service';
 
 /** Expiry choices of an API key, in days; `keep` leaves an edited key as it is. */
@@ -47,8 +49,15 @@ export class AccountDevicesComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly translate = inject(TranslateService);
+  private readonly serverVersion = inject(ServerVersionService);
 
-  readonly kinds: DeviceTokenKind[] = ['opds', 'kosync', 'kobo', 'subsonic', 'api'];
+  readonly kinds = computed<DeviceTokenKind[]>(() => [
+    'opds',
+    'kosync',
+    'kobo',
+    'subsonic',
+    ...(this.serverVersion.supports(SERVER_SINCE.apiKeys) ? (['api'] as const) : []),
+  ]);
   readonly expiryChoices = EXPIRY_CHOICES;
   readonly devices = signal<DeviceToken[]>([]);
   readonly issued = signal<IssuedDeviceToken | null>(null);
@@ -109,7 +118,10 @@ export class AccountDevicesComponent implements OnInit {
     if (!device || !name || !this.editScopes().length || this.busy()) return;
     this.busy.set(true);
     try {
-      const body: Parameters<DeviceTokensApiService['update']>[1] = { name, scopes: this.editScopes() };
+      const body: Parameters<DeviceTokensApiService['update']>[1] = { name };
+      const before = device.scopes ?? [];
+      const after = this.editScopes();
+      if (after.length !== before.length || after.some((s) => !before.includes(s))) body.scopes = after;
       if (this.editExpiry() !== 'keep') body.expiresAt = expiryIso(this.editExpiry());
       await this.api.update(device.id, body);
       this.editing.set(null);

@@ -193,24 +193,25 @@ pub struct ApiKey {
 
 /// The unexpired `api` row of the token `token`; a hit stamps `lastUsedAt` at most once a minute.
 pub async fn api_key(db: &PgPool, token: &str) -> Result<Option<ApiKey>, sqlx::Error> {
-    let row: Option<(i32, i32, sqlx::types::Json<Vec<String>>, bool)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            r#"SELECT id, "userId", scopes, {STALE} FROM device_tokens
-               WHERE "hash" = $1 AND "kind"::text = 'api' AND ("expiresAt" IS NULL OR "expiresAt" > now())"#
-        )))
-        .bind(hash(token))
-        .fetch_optional(db)
-        .await?;
-    let Some((id, owner, scopes, stale)) = row else {
+    let row = sqlx::query!(
+        r#"SELECT id, "userId" AS owner, scopes AS "scopes!: sqlx::types::Json<Vec<String>>",
+                  ("lastUsedAt" IS NULL OR "lastUsedAt" < now() - interval '1 minute') AS "stale!"
+           FROM device_tokens
+           WHERE "hash" = $1 AND "kind"::text = 'api' AND ("expiresAt" IS NULL OR "expiresAt" > now())"#,
+        hash(token)
+    )
+    .fetch_optional(db)
+    .await?;
+    let Some(r) = row else {
         return Ok(None);
     };
-    if stale {
-        touch(db, id).await?;
+    if r.stale {
+        touch(db, r.id).await?;
     }
     Ok(Some(ApiKey {
-        id,
-        owner,
-        scopes: scopes.0,
+        id: r.id,
+        owner: r.owner,
+        scopes: r.scopes.0,
     }))
 }
 

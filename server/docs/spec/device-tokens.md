@@ -45,7 +45,7 @@ Every route requires a session credential (`remote.md` rule on `SessionAuthed`):
 ## The `api` kind
 
 17. An `api` row is the long-lived key of an external service (a dashboard, Home Assistant, a bot). It always has an owner and acts as that owner (attribution, quotas, library ACL): the key only narrows. Columns `scopes jsonb` (an array, set exactly when the kind is `api`, `CK_device_tokens_scopes`) and `"expiresAt" timestamptz` (NULL is never, `api` rows only). Format, hash (rule 3, as `opds`), cap (rule 4), list, renew and delete are those of every kind.
-18. `scopes` are permission strings of the role catalogue (`roles.md` rules 12-13: the core ones and the active plugin grants) plus `manage:all`. A scope outside the catalogue, a scope the creator does not hold, or `manage:all` from a non-admin is 400 `device_tokens.error_scope`; duplicates are dropped. `expiresAt` must be in the future.
+18. `scopes` are permission strings of the role catalogue (`roles.md` rules 12-13: the core ones and the active plugin grants) plus `manage:all`. A scope outside the catalogue, a scope the creator's permissions do not cover (`Permissions::key_scopes`: `parties.manage` covers `parties.create`, `manage:all` needs an admin or a stored `manage:all`) is 400 `device_tokens.error_scope`; duplicates are dropped. `expiresAt` must be in the future.
 19. The effective permissions of a request are the key's scopes intersected with its owner's permissions, at every request (`auth.md` rule 91). A key accepts no `credentialSource` (rule 9): it never opens the engine data plane.
 20. The key is accepted only by the routes opened with `ApiAuthed` (`auth.md` rules 88-90), as `Authorization: Bearer` or `X-Api-Key`. Its failures are throttled by client network.
 21. An expired row is 401 and still listed (the client shows it as expired). `PATCH` narrows, extends or renames a key without changing its secret; `renew` rotates the secret and keeps scopes and expiry.
@@ -73,4 +73,4 @@ Every route requires a session credential (`remote.md` rule on `SessionAuthed`):
 | Commands | `POST /api/imports/library/{libraryId}/orphans/scan` | create `Media` (`media.create`) |
 | Commands | `POST /api/system/backup` | manage `all` (`manage:all`, admin owner only) |
 
-24. Not opened: personal routes (playlists, watchlist, social, watch progress), settings writes, users and roles, restart and restore, plugin routes. `GET /api/media/{id}` answers a key with its owner's own progress on the title (a key acts as its owner).
+24. Not opened: playlists, watchlist and social routes, settings writes, users and roles, restart and restore, plugin routes. A key acts on its owner's own account, so it sees the owner's watch state wherever a route above returns it (`GET /api/media` filters `onlyWatched`, `inProgress` and `requestedByMe`, the `watched` field, the progress in `GET /api/media/{id}`).

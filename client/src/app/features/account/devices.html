@@ -94,7 +94,7 @@
           [label]="'device_tokens.kind' | translate"
           size="sm"
         >
-          @for (k of kinds; track k) {
+          @for (k of kinds(); track k) {
             <option [value]="k">{{ 'device_tokens.kind_' + k | translate }}</option>
           }
         </app-select-field>
@@ -166,7 +166,7 @@
                 } @else if (d.expiresAt) {
                   {{ d.expiresAt | date: 'mediumDate' }}
                 } @else {
-                  -
+                  {{ 'device_tokens.expiry_never' | translate }}
                 }
               </td>
               <td class="text-right whitespace-nowrap">
@@ -214,7 +214,7 @@
     </app-select-field>
     <div>
       <p class="label-text font-medium mb-2">{{ 'device_tokens.scopes' | translate }}</p>
-      <app-api-key-scopes [selected]="editScopes()" (selectedChange)="editScopes.set($event)" />
+      <app-api-key-scopes [current]="editing()?.scopes ?? []" [selected]="editScopes()" (selectedChange)="editScopes.set($event)" />
     </div>
   </div>
   <app-modal-footer>

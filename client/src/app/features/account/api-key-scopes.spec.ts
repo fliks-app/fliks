@@ -20,12 +20,12 @@ function setup(user: { isAdmin: boolean; permissions: string[] }) {
   });
   const fixture = TestBed.createComponent(ApiKeyScopesComponent);
   fixture.detectChanges();
-  return fixture.componentInstance;
+  return { cmp: fixture.componentInstance, fixture };
 }
 
 describe('ApiKeyScopesComponent', () => {
   it('offers only what the user holds, plugin grants apart, and no full access', () => {
-    const cmp = setup({ isAdmin: false, permissions: ['media.read', 'requests.create', 'plugin:acme:thing'] });
+    const { cmp } = setup({ isAdmin: false, permissions: ['media.read', 'requests.create', 'plugin:acme:thing'] });
     expect(cmp.groups().map((g) => [g.id, g.permissions])).toEqual([
       ['media', ['media.read']],
       ['requests', ['requests.create']],
@@ -35,7 +35,7 @@ describe('ApiKeyScopesComponent', () => {
   });
 
   it('toggles a scope, and full access replaces the list', () => {
-    const cmp = setup({ isAdmin: true, permissions: [] });
+    const { cmp } = setup({ isAdmin: true, permissions: [] });
     cmp.toggle('media.read');
     expect(cmp.selected()).toEqual(['media.read']);
     cmp.toggle('media.read');
@@ -45,5 +45,30 @@ describe('ApiKeyScopesComponent', () => {
     expect(cmp.selected()).toEqual([FULL_ACCESS]);
     cmp.toggleFull();
     expect(cmp.selected()).toEqual([]);
+  });
+
+  it('keeps a scope the owner lost listed, removable and never addable', () => {
+    const { cmp, fixture } = setup({ isAdmin: false, permissions: ['media.read'] });
+    fixture.componentRef.setInput('current', ['media.read', 'media.edit']);
+    fixture.componentRef.setInput('selected', ['media.read', 'media.edit']);
+    expect(cmp.lost()).toEqual(['media.edit']);
+    cmp.toggle('media.edit');
+    expect(cmp.selected()).toEqual(['media.read']);
+    cmp.toggle('media.edit');
+    expect(cmp.selected()).toEqual(['media.read']);
+  });
+
+  it('renders the full access of a demoted admin, removable only', () => {
+    const { cmp, fixture } = setup({ isAdmin: false, permissions: ['media.read'] });
+    fixture.componentRef.setInput('current', [FULL_ACCESS]);
+    fixture.componentRef.setInput('selected', [FULL_ACCESS]);
+    fixture.detectChanges();
+    expect(cmp.showFull()).toBe(true);
+    expect(cmp.lost()).toEqual([]);
+    cmp.toggleFull();
+    expect(cmp.selected()).toEqual([]);
+    cmp.toggleFull();
+    expect(cmp.selected()).toEqual([]);
+    expect(fixture.nativeElement.querySelector('.checkbox-error')).not.toBeNull();
   });
 });

@@ -1,3 +1,5 @@
+import type { TranslateService } from '@ngx-translate/core';
+
 /** The includes a server grants only from `SERVER_SINCE.autoApproval`. */
 export const REQUEST_ADD_INCLUDES: Readonly<Record<string, readonly string[]>> = {
   'media.create': ['requests.create'],
@@ -29,4 +31,11 @@ export function holdsPermission(held: readonly string[], perm: string, requestAd
 /** The held permissions that include `perm`. */
 export function includedBy(held: Iterable<string>, perm: string): string[] {
   return [...held].filter((h) => PERMISSION_INCLUDES[h]?.includes(perm));
+}
+
+/** The label of a permission string, the raw string when no translation exists. */
+export function scopeLabel(translate: TranslateService, scope: string): string {
+  const key = `permissions.${scope}`;
+  const translated = translate.instant(key);
+  return translated !== key ? translated : scope;
 }

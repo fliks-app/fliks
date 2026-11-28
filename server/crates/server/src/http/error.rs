@@ -1,5 +1,5 @@
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header::RETRY_AFTER};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
@@ -15,6 +15,8 @@ pub struct AppError {
     key: Option<(String, Value)>,
     /// The body carries the generic text; `message` stays for logs, SSE `error` fields and job `errors[]`.
     hidden: bool,
+    /// Seconds for a `Retry-After` header.
+    retry_after: Option<u32>,
 }
 
 impl AppError {
@@ -26,6 +28,7 @@ impl AppError {
             with_message: false,
             key: None,
             hidden: false,
+            retry_after: None,
         }
     }
 
@@ -37,6 +40,7 @@ impl AppError {
             with_message: false,
             key: None,
             hidden: false,
+            retry_after: None,
         }
     }
 
@@ -48,12 +52,18 @@ impl AppError {
             with_message: true,
             key: None,
             hidden: false,
+            retry_after: None,
         }
     }
 
     /// Adds `key` and `params` to the body: the client translates them, `message` stays the fallback.
     pub fn keyed(mut self, key: &str, params: Value) -> Self {
         self.key = Some((key.to_owned(), params));
+        self
+    }
+
+    pub fn retry_after(mut self, secs: u32) -> Self {
+        self.retry_after = Some(secs);
         self
     }
 
@@ -124,7 +134,11 @@ impl IntoResponse for AppError {
             body["key"] = key.into();
             body["params"] = params;
         }
-        (self.status, Json(body)).into_response()
+        let mut res = (self.status, Json(body)).into_response();
+        if let Some(secs) = self.retry_after {
+            res.headers_mut().insert(RETRY_AFTER, secs.into());
+        }
+        res
     }
 }
 

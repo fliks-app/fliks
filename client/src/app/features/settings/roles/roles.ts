@@ -16,7 +16,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import { ModalHeaderComponent } from '../../../shared/components/modal-header';
 import { ModalFooterComponent } from '../../../shared/components/modal-footer';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
-import { PERMISSION_GROUPS, PERMISSION_INCLUDES, includedBy } from '../../../core/permissions';
+import { PERMISSION_GROUPS, PERMISSION_INCLUDES, includedBy, scopeLabel } from '../../../core/permissions';
 import { parsePluginGrant } from '../../../core/utils/plugin-grant';
 import { ModalComponent } from '../../../shared/components/modal';
 
@@ -228,9 +228,7 @@ export class RolesSettingsComponent implements OnInit {
 
   /** Human-readable permission label. */
   permLabel(perm: string): string {
-    const key = 'permissions.' + perm;
-    const translated = this.translate.instant(key);
-    return translated !== key ? translated : perm;
+    return scopeLabel(this.translate, perm);
   }
 
   /** A plugin may label its own grants; otherwise the raw name and the action it is limited to. */

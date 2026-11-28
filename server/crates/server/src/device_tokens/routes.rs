@@ -25,9 +25,6 @@ const MAX_NAME: usize = 80;
 const UNKNOWN: &str = "device_tokens.error_unknown";
 const BAD_SCOPE: &str = "device_tokens.error_scope";
 
-/// The `DeviceToken` columns, aliased to the struct's fields.
-const COLS: &str = r#"id, name, kind::text AS kind, "createdAt" AS created_at, "lastUsedAt" AS last_used_at, scopes, "expiresAt" AS expires_at"#;
-
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/device-tokens", get(list).post(create))
@@ -37,7 +34,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/api-keys/{id}", delete(admin_remove))
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceToken {
     id: i32,
@@ -109,8 +106,7 @@ async fn checked_scopes(
 ) -> Result<Vec<String>, AppError> {
     let mut known = roles::grantable(st).await?;
     known.push("manage:all".to_owned());
-    let own = a.role.as_ref().map_or(&[][..], |r| &r.permissions);
-    let held = Permissions::key_scopes(scopes, own, a.user.is_admin);
+    let held = Permissions::key_scopes(scopes, &a.perms);
     if scopes
         .iter()
         .any(|s| !known.contains(s) || !held.contains(s))
@@ -125,10 +121,13 @@ pub async fn list(
     State(st): State<AppState>,
     SessionAuthed(a): SessionAuthed,
 ) -> Result<Json<Vec<DeviceToken>>, AppError> {
-    let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"SELECT {COLS} FROM device_tokens WHERE "userId" = $1 ORDER BY id"#
-    )))
-    .bind(a.user.id)
+    let rows = sqlx::query_as!(
+        DeviceToken,
+        r#"SELECT id, name, kind::text AS "kind!", "createdAt" AS created_at, "lastUsedAt" AS last_used_at,
+           scopes AS "scopes: Jsonb<Vec<String>>", "expiresAt" AS expires_at
+           FROM device_tokens WHERE "userId" = $1 ORDER BY id"#,
+        a.user.id
+    )
     .fetch_all(&st.db)
     .await?;
     Ok(Json(rows))
@@ -163,7 +162,7 @@ pub async fn create(
         return Err(AppError::bad_request(errs));
     };
     let scopes = match &dto.scopes {
-        Some(s) => Some(Jsonb(checked_scopes(&st, &a, s).await?)),
+        Some(s) => Some(serde_json::json!(checked_scopes(&st, &a, s).await?)),
         None => None,
     };
     let (token, stored) = issue(kind);
@@ -185,17 +184,20 @@ pub async fn create(
     if held >= MAX_PER_USER {
         return Err(AppError::bad_request("device_tokens.error_too_many"));
     }
-    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let row = sqlx::query_as!(
+        DeviceToken,
         r#"INSERT INTO device_tokens ("userId", name, kind, "hash", "secret", scopes, "expiresAt")
-           VALUES ($1, $2, $3::text::device_token_kind, $4, $5, $6, $7) RETURNING {COLS}"#
-    )))
-    .bind(a.user.id)
-    .bind(name)
-    .bind(kind.as_str())
-    .bind(stored)
-    .bind(sealed)
-    .bind(scopes)
-    .bind(dto.expires_at)
+           VALUES ($1, $2, $3::text::device_token_kind, $4, $5, $6, $7)
+           RETURNING id, name, kind::text AS "kind!", "createdAt" AS created_at, "lastUsedAt" AS last_used_at,
+           scopes AS "scopes: Jsonb<Vec<String>>", "expiresAt" AS expires_at"#,
+        a.user.id,
+        name,
+        kind.as_str(),
+        stored,
+        sealed,
+        scopes,
+        dto.expires_at
+    )
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -232,20 +234,23 @@ pub async fn patch(
         return Err(AppError::bad_request(errs));
     }
     let scopes = match &dto.scopes {
-        Some(s) => Some(Jsonb(checked_scopes(&st, &a, s).await?)),
+        Some(s) => Some(serde_json::json!(checked_scopes(&st, &a, s).await?)),
         None => None,
     };
-    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let row = sqlx::query_as!(
+        DeviceToken,
         r#"UPDATE device_tokens SET name = COALESCE($3, name), scopes = COALESCE($4, scopes),
              "expiresAt" = CASE WHEN $5 THEN $6 ELSE "expiresAt" END
-           WHERE id = $1 AND "userId" = $2 RETURNING {COLS}"#
-    )))
-    .bind(id)
-    .bind(a.user.id)
-    .bind(name)
-    .bind(scopes)
-    .bind(dto.expires_at.is_some())
-    .bind(dto.expires_at.flatten())
+           WHERE id = $1 AND "userId" = $2
+           RETURNING id, name, kind::text AS "kind!", "createdAt" AS created_at, "lastUsedAt" AS last_used_at,
+           scopes AS "scopes: Jsonb<Vec<String>>", "expiresAt" AS expires_at"#,
+        id,
+        a.user.id,
+        name,
+        scopes,
+        dto.expires_at.is_some(),
+        dto.expires_at.flatten()
+    )
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(unknown)?;
@@ -270,14 +275,16 @@ pub async fn renew(
     .ok_or_else(unknown)?;
     let (token, stored) = issue(kind);
     let sealed = (kind == Kind::Subsonic).then(|| seal(&st.subsonic_key, a.user.id, &token));
-    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let row = sqlx::query_as!(
+        DeviceToken,
         r#"UPDATE device_tokens SET "hash" = $3, "secret" = $4, "lastUsedAt" = NULL WHERE id = $1 AND "userId" = $2
-           RETURNING {COLS}"#
-    )))
-    .bind(id)
-    .bind(a.user.id)
-    .bind(stored)
-    .bind(sealed)
+           RETURNING id, name, kind::text AS "kind!", "createdAt" AS created_at, "lastUsedAt" AS last_used_at,
+           scopes AS "scopes: Jsonb<Vec<String>>", "expiresAt" AS expires_at"#,
+        id,
+        a.user.id,
+        stored,
+        sealed
+    )
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(unknown)?;
@@ -325,29 +332,17 @@ pub struct AdminKey {
     owner: KeyOwner,
 }
 
-#[derive(sqlx::FromRow)]
-struct AdminRow {
-    id: i32,
-    name: String,
-    scopes: Jsonb<Vec<String>>,
-    created_at: DateTime<Utc>,
-    last_used_at: Option<DateTime<Utc>>,
-    expires_at: Option<DateTime<Utc>>,
-    owner_id: i32,
-    username: String,
-}
-
 #[utoipa::path(get, path = "/api/admin/api-keys", responses((status = 200)))]
 pub async fn admin_list(
     State(st): State<AppState>,
     SessionAuthed(a): SessionAuthed,
 ) -> Result<Json<Vec<AdminKey>>, AppError> {
     a.require(Action::Manage, Subject::User)?;
-    let rows: Vec<AdminRow> = sqlx::query_as(
-        r#"SELECT d.id, d.name, d.scopes, d."createdAt" AS created_at, d."lastUsedAt" AS last_used_at,
-                  d."expiresAt" AS expires_at, u.id AS owner_id, u.username
+    let rows = sqlx::query!(
+        r#"SELECT d.id, d.name, d.scopes AS "scopes!: Jsonb<Vec<String>>", d."createdAt" AS created_at,
+                  d."lastUsedAt" AS last_used_at, d."expiresAt" AS expires_at, u.id AS owner_id, u.username
            FROM device_tokens d JOIN users u ON u.id = d."userId"
-           WHERE d."kind"::text = 'api' ORDER BY d.id"#,
+           WHERE d."kind"::text = 'api' ORDER BY d.id"#
     )
     .fetch_all(&st.db)
     .await?;
@@ -376,11 +371,13 @@ pub async fn admin_remove(
     PathParams(id): PathParams<i32>,
 ) -> Result<StatusCode, AppError> {
     a.require(Action::Manage, Subject::User)?;
-    let gone = sqlx::query(r#"DELETE FROM device_tokens WHERE id = $1 AND "kind"::text = 'api'"#)
-        .bind(id)
-        .execute(&st.db)
-        .await?
-        .rows_affected();
+    let gone = sqlx::query!(
+        r#"DELETE FROM device_tokens WHERE id = $1 AND "kind"::text = 'api'"#,
+        id
+    )
+    .execute(&st.db)
+    .await?
+    .rows_affected();
     if gone == 0 {
         return Err(AppError::not_found(UNKNOWN));
     }

@@ -2,7 +2,8 @@
 //!
 //! Every extractor reads the token from cookie `fliks_access`, else `Authorization: Bearer`, else `?token=`
 //! (first non-empty wins, no fall-through on a bad one; a query token must be scoped), then loads the user,
-//! role and live session on every request.
+//! role and live session on every request. An API key (`fkd_`) comes as Bearer or `X-Api-Key` and only
+//! `ApiAuthed` takes it; every other extractor refuses it through its `KeyPolicy`.
 use super::{
     AppError, client_ip,
     cookies::{ACCESS_COOKIE, cookie_value},
@@ -285,11 +286,11 @@ impl Authed {
         kinds: Kinds,
         lang: Option<&'static str>,
     ) -> Self {
-        let perms = Permissions::for_key(
-            &key.scopes,
+        let owner = Permissions::from(
             role.as_ref().map_or(&[][..], |r| &r.permissions),
             user.is_admin,
         );
+        let perms = Permissions::for_key(&key.scopes, &owner);
         Self {
             user,
             role,
@@ -384,14 +385,33 @@ fn query_token(parts: &Parts) -> Option<String> {
         .map(|(_, v)| v)
 }
 
-/// First non-empty of cookie, Bearer, `?token=` (flagged true): an empty cookie is absent, a stale one shadows Bearer.
+/// Where a credential came from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Via {
+    Cookie,
+    Bearer,
+    Query,
+    ApiKeyHeader,
+}
+
+/// What an extractor does with an API key.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeyPolicy {
+    Allow,
+    /// 401, as for any credential the route does not take.
+    Unauthorized,
+    /// 403 `session_token_required`, as for a scoped token.
+    SessionRequired,
+}
+
+/// First non-empty of cookie, Bearer, `?token=`: an empty cookie is absent, a stale one shadows Bearer.
 /// `X-Api-Key` carries a key only, and a different value in another place is a 401.
-fn token_of(parts: &Parts) -> Result<Option<(String, bool)>, AppError> {
+fn token_of(parts: &Parts) -> Result<Option<(String, Via)>, AppError> {
     let found = cookie_value(&parts.headers, ACCESS_COOKIE)
         .filter(|t| !t.is_empty())
-        .or_else(|| bearer(&parts.headers).map(str::to_owned))
-        .map(|t| (t, false))
-        .or_else(|| query_token(parts).map(|t| (t, true)))
+        .map(|t| (t, Via::Cookie))
+        .or_else(|| bearer(&parts.headers).map(|t| (t.to_owned(), Via::Bearer)))
+        .or_else(|| query_token(parts).map(|t| (t, Via::Query)))
         .filter(|(t, _)| !t.is_empty());
     let Some(key) = parts
         .headers
@@ -404,7 +424,9 @@ fn token_of(parts: &Parts) -> Result<Option<(String, bool)>, AppError> {
     match found {
         Some((t, _)) if t != key => Err(unauthorized()),
         Some(f) => Ok(Some(f)),
-        None if key.starts_with(device_tokens::PREFIX) => Ok(Some((key.to_owned(), false))),
+        None if key.starts_with(device_tokens::PREFIX) => {
+            Ok(Some((key.to_owned(), Via::ApiKeyHeader)))
+        }
         None => Err(unauthorized()),
     }
 }
@@ -419,16 +441,23 @@ pub fn logout_token(headers: &HeaderMap) -> Option<String> {
 }
 
 /// `Ok(None)`: no token. Any failure after a token is present is 401.
-async fn authenticate(parts: &Parts, state: &AppState) -> Result<Option<Authed>, AppError> {
-    Ok(authenticate_bound(parts, state).await?.map(|(a, _)| a))
+async fn authenticate(
+    parts: &Parts,
+    state: &AppState,
+    keys: KeyPolicy,
+) -> Result<Option<Authed>, AppError> {
+    Ok(authenticate_bound(parts, state, keys)
+        .await?
+        .map(|(a, _)| a))
 }
 
 /// `authenticate` plus the media file the token is bound to (`mf`).
 async fn authenticate_bound(
     parts: &Parts,
     state: &AppState,
+    keys: KeyPolicy,
 ) -> Result<Option<(Authed, Option<u32>)>, AppError> {
-    let Some((token, in_query)) = token_of(parts)? else {
+    let Some((token, via)) = token_of(parts)? else {
         return Ok(None);
     };
     let kinds = Kinds::from_headers(&parts.headers);
@@ -438,10 +467,15 @@ async fn authenticate_bound(
         .and_then(|v| v.to_str().ok())
         .and_then(fliks_domain::metadata::language::supported);
     if token.starts_with(device_tokens::PREFIX) {
-        return key_authed(parts, state, &token, in_query, kinds, lang)
-            .await
-            .map(|a| Some((a, None)));
+        return match keys {
+            KeyPolicy::Allow => key_authed(parts, state, &token, via, kinds, lang)
+                .await
+                .map(|a| Some((a, None))),
+            KeyPolicy::Unauthorized => Err(unauthorized()),
+            KeyPolicy::SessionRequired => Err(AppError::forbidden("session_token_required")),
+        };
     }
+    let in_query = via == Via::Query;
     // A URL ends up in logs: only a scoped token may travel there.
     let claims = state
         .jwt
@@ -459,16 +493,16 @@ async fn authenticate_bound(
 }
 
 /// The owner of the API key `token`. A malformed or unknown key counts against the client network (`auth.md`
-/// rule 89); a URL ends up in logs, so a key never travels there.
+/// rule 90); a URL ends up in logs and a cookie rides along with a browser, so a key travels in neither.
 async fn key_authed(
     parts: &Parts,
     state: &AppState,
     token: &str,
-    in_query: bool,
+    via: Via,
     kinds: Kinds,
     lang: Option<&'static str>,
 ) -> Result<Authed, AppError> {
-    if !in_query
+    if matches!(via, Via::Bearer | Via::ApiKeyHeader)
         && device_tokens::well_formed(token)
         && let Some(key) = device_tokens::api_key(&state.db, token).await?
     {
@@ -489,14 +523,15 @@ async fn key_authed(
             StatusCode::TOO_MANY_REQUESTS,
             "Too many failed attempts, try again later",
         )
+        .retry_after(900)
     })
 }
 
-async fn required<S>(parts: &Parts, state: &S) -> Result<Authed, AppError>
+async fn required<S>(parts: &Parts, state: &S, keys: KeyPolicy) -> Result<Authed, AppError>
 where
     AppState: FromRef<S>,
 {
-    authenticate(parts, &AppState::from_ref(state))
+    authenticate(parts, &AppState::from_ref(state), keys)
         .await?
         .ok_or_else(unauthorized)
 }
@@ -508,8 +543,8 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        let a = required(parts, state).await?;
-        if a.scope.is_some() || a.api_key.is_some() {
+        let a = required(parts, state, KeyPolicy::Unauthorized).await?;
+        if a.scope.is_some() {
             return Err(unauthorized());
         }
         Ok(a)
@@ -523,8 +558,8 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        let a = required(parts, state).await?;
-        if a.scope == Some(TokenScope::Download) || a.api_key.is_some() {
+        let a = required(parts, state, KeyPolicy::Unauthorized).await?;
+        if a.scope == Some(TokenScope::Download) {
             return Err(unauthorized());
         }
         Ok(Self(a))
@@ -538,12 +573,10 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        let (auth, mf) = authenticate_bound(parts, &AppState::from_ref(state))
-            .await?
-            .ok_or_else(unauthorized)?;
-        if auth.api_key.is_some() {
-            return Err(unauthorized());
-        }
+        let (auth, mf) =
+            authenticate_bound(parts, &AppState::from_ref(state), KeyPolicy::Unauthorized)
+                .await?
+                .ok_or_else(unauthorized)?;
         let Some(scope) = auth.scope else {
             return Ok(Self {
                 auth,
@@ -568,8 +601,8 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        let a = required(parts, state).await?;
-        if a.scope.is_some() || a.api_key.is_some() {
+        let a = required(parts, state, KeyPolicy::SessionRequired).await?;
+        if a.scope.is_some() {
             return Err(AppError::forbidden("session_token_required"));
         }
         Ok(Self(a))
@@ -583,7 +616,7 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        let a = required(parts, state).await?;
+        let a = required(parts, state, KeyPolicy::Allow).await?;
         if a.scope.is_some() {
             return Err(unauthorized());
         }
@@ -598,8 +631,8 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        match authenticate(parts, &AppState::from_ref(state)).await? {
-            Some(a) if a.scope.is_some() || a.api_key.is_some() => Err(unauthorized()),
+        match authenticate(parts, &AppState::from_ref(state), KeyPolicy::Unauthorized).await? {
+            Some(a) if a.scope.is_some() => Err(unauthorized()),
             a => Ok(Self(a)),
         }
     }
@@ -612,10 +645,10 @@ pub async fn session_from_headers(
 ) -> Result<Authed, AppError> {
     let (mut parts, ()) = axum::http::Request::new(()).into_parts();
     parts.headers = headers.clone();
-    let a = authenticate(&parts, state)
+    let a = authenticate(&parts, state, KeyPolicy::SessionRequired)
         .await?
         .ok_or_else(unauthorized)?;
-    if a.scope.is_some() || a.api_key.is_some() {
+    if a.scope.is_some() {
         return Err(AppError::forbidden("session_token_required"));
     }
     Ok(a)

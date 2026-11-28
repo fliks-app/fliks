@@ -4,7 +4,7 @@
     <p class="text-sm text-base-content/60 mt-1">{{ 'device_tokens.admin_subtitle' | translate }}</p>
   </div>
   @if (keys().length) {
-    <div class="overflow-x-auto rounded-lg border border-base-200 scroll-ring-safe">
+    <div class="overflow-x-auto rounded-lg border border-base-200">
       <table class="table table-zebra">
         <thead>
           <tr>
@@ -35,7 +35,7 @@
                 } @else if (k.expiresAt) {
                   {{ k.expiresAt | date: 'mediumDate' }}
                 } @else {
-                  -
+                  {{ 'device_tokens.expiry_never' | translate }}
                 }
               </td>
               <td class="text-right whitespace-nowrap">

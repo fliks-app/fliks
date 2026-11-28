@@ -11,6 +11,7 @@ import { ConfirmationService } from '../../core/services/confirmation.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
+import { ServerVersionService } from '../../core/services/server-version.service';
 import { AccountDevicesComponent } from './devices';
 
 const row = (id: number): DeviceToken => ({
@@ -23,7 +24,7 @@ const row = (id: number): DeviceToken => ({
   expiresAt: null,
 });
 
-function setup(confirmed = true, base = '') {
+function setup(confirmed = true, base = '', apiKeys = true) {
   const api = {
     list: vi.fn(async () => [row(1)]),
     create: vi.fn(async (name: string) => ({ ...row(2), name, token: 'fkd_secret' })),
@@ -40,6 +41,7 @@ function setup(confirmed = true, base = '') {
       }),
       { provide: DeviceTokensApiService, useValue: api },
       { provide: AuthService, useValue: { user: () => ({ isAdmin: false, permissions: ['media.read'] }), hasPermission: (p: string) => p === 'media.read' } },
+      { provide: ServerVersionService, useValue: { supports: () => apiKeys } },
       { provide: ToastService, useValue: { success: vi.fn() } },
       { provide: ConfirmationService, useValue: { confirm: async () => confirmed } },
       { provide: ServerConfigService, useValue: { resolveUrl: (p: string) => base + p } },
@@ -135,12 +137,31 @@ describe('AccountDevicesComponent', () => {
     cmp.openEdit(key);
     cmp.editName.set(' Renamed ');
     await cmp.saveEdit();
-    expect(api.update).toHaveBeenCalledWith(7, { name: 'Renamed', scopes: ['media.read'] });
+    expect(api.update).toHaveBeenCalledWith(7, { name: 'Renamed' });
     expect(cmp.editing()).toBeNull();
     cmp.openEdit(key);
     cmp.editExpiry.set('never');
     await cmp.saveEdit();
-    expect(api.update).toHaveBeenLastCalledWith(7, { name: 'reader 7', scopes: ['media.read'], expiresAt: null });
+    expect(api.update).toHaveBeenLastCalledWith(7, { name: 'reader 7', expiresAt: null });
+  });
+
+  it('sends the scopes only when the selection changed, order aside', async () => {
+    const { api, cmp } = setup();
+    const key = { ...row(7), kind: 'api' as const, scopes: ['media.read', 'media.edit'] };
+    cmp.openEdit(key);
+    cmp.editScopes.set(['media.edit', 'media.read']);
+    await cmp.saveEdit();
+    expect(api.update).toHaveBeenLastCalledWith(7, { name: 'reader 7' });
+    cmp.openEdit(key);
+    cmp.editScopes.set(['media.read']);
+    await cmp.saveEdit();
+    expect(api.update).toHaveBeenLastCalledWith(7, { name: 'reader 7', scopes: ['media.read'] });
+  });
+
+  it('offers the API key kind only on a server that has the routes', () => {
+    expect(setup().cmp.kinds()).toContain('api');
+    TestBed.resetTestingModule();
+    expect(setup(true, '', false).cmp.kinds()).not.toContain('api');
   });
 
   it('flags an expired key and builds a curl line with the X-Api-Key header', () => {

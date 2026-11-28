@@ -4,7 +4,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AdminApiKey, DeviceTokensApiService } from '../../../core/services/api/device-tokens-api.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { scopeLabel } from '../../account/api-key-scopes';
+import { scopeLabel } from '../../../core/permissions';
 
 /** Every user's API keys, with revocation; shown on the users page to `users.manage`. */
 @Component({
