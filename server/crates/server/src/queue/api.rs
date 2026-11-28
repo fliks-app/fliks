@@ -165,7 +165,7 @@ pub async fn list_jobs(
     let rows = sqlx::query(
         r#"SELECT j.id, j.kind, j."mediaFileId", j.state, j.priority, j.attempt, j.failures, j.progress, j.paused,
              j."workerId", j."deviceId", CASE WHEN j.state = 'leased' THEN j."runsOn" END AS runs_on, j.error, j."inPath", j."inSize", j."outSize", j."createdAt", j."updatedAt",
-             CASE WHEN j.kind = 'separate' THEN COALESCE((SELECT i.title FROM item_parts ip
+             CASE WHEN j.kind IN ('separate', 'align', 'melody') THEN COALESCE((SELECT i.title FROM item_parts ip
                JOIN items i ON i.id = ip."itemId" WHERE ip."mediaFileId" = j."mediaFileId"
                ORDER BY ip.version, i.id LIMIT 1), m.title) ELSE m.title END AS title,
              m.id AS media_id, m.type::text AS media_type, m."libraryId" AS library_id,
@@ -313,6 +313,7 @@ pub async fn cancel(
     manage_jobs(&authed)?;
     super::control::require_job(&st, &authed, id).await?;
     if store::cancel(&st.db, id).await.map_err(db)? {
+        crate::karaoke::jobs::on_cancel(&st, id).await;
         Ok(Json(json!({})))
     } else {
         Err(AppError::conflict("the job is finished or being committed"))

@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use sqlx::types::Json as Jsonb;
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::Arc,
+    sync::{Arc, atomic::Ordering},
 };
 
 /// The language of a row: its `lang` when it is a code, else what the text says.
@@ -282,6 +282,17 @@ async fn stale(st: &AppState, models: Arc<ModelsResponse>) -> sqlx::Result<Vec<S
     .fetch_all(&st.db)
     .await?;
     let rejected = jobs::rejections(&st.db).await?;
+    let vocals: HashMap<i32, String> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"SELECT i.id, d."audioSha256" FROM items i JOIN track_details td ON td."itemId" = i.id
+           JOIN LATERAL ({}) f(file) ON true
+           JOIN derived_audio d ON d."mediaFileId" = f.file AND d.kind = 'vocals'
+           WHERE d."audioSha256" IS NOT NULL"#,
+        super::store::track_file_sql("i.id")
+    )))
+    .fetch_all(&st.db)
+    .await?
+    .into_iter()
+    .collect();
     let choice = choice(st).await;
     let lyrics = blocking(move || {
         let wants = Wants::of(&models);
@@ -292,7 +303,8 @@ async fn stale(st: &AppState, models: Arc<ModelsResponse>) -> sqlx::Result<Vec<S
         let mut found = vec![];
         for (item, mut rows) in by_item {
             lstore::sort(&mut rows);
-            let (plan, melody) = run::lyrics_outdated(&rows, &models, &choice, &wants);
+            let audio = vocals.get(&item).map(String::as_str);
+            let (plan, melody) = run::lyrics_outdated(&rows, &models, &choice, &wants, audio);
             let mut s = Stale::new(item);
             s.stages.melody = melody;
             if let Some(p) = plan {
@@ -477,19 +489,27 @@ pub async fn realign(
         return Err(super::unavailable());
     }
     let models = super::engine_models(&st).await.map_err(engine_err)?;
-    if jobs::realign_progress(&st.db).await?.0 {
-        return Err(super::refusal(
-            StatusCode::CONFLICT,
-            "karaoke_realign_running",
-        ));
+    let running = || super::refusal(StatusCode::CONFLICT, "karaoke_realign_running");
+    if st.karaoke.realigning.swap(true, Ordering::AcqRel) {
+        return Err(running());
     }
-    let tracks: Vec<Stale> = stale(&st, models)
-        .await?
-        .into_iter()
-        .filter(|s| s.stages.any())
-        .collect();
+    let listed = match jobs::realign_progress(&st.db).await {
+        Ok((true, ..)) => Err(running()),
+        Ok(_) => stale(&st, models).await.map_err(AppError::from),
+        Err(e) => Err(e.into()),
+    };
+    let tracks: Vec<Stale> = match listed {
+        Ok(all) => all.into_iter().filter(|s| s.stages.any()).collect(),
+        Err(e) => {
+            st.karaoke.realigning.store(false, Ordering::Release);
+            return Err(e);
+        }
+    };
     let n = tracks.len();
-    tokio::spawn(super::background::realign(st.clone(), tracks));
+    tokio::spawn(async move {
+        super::background::realign(st.clone(), tracks).await;
+        st.karaoke.realigning.store(false, Ordering::Release);
+    });
     Ok((StatusCode::ACCEPTED, Json(json!({ "tracks": n }))))
 }
 

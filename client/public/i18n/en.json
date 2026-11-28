@@ -5751,7 +5751,9 @@
       "progress_of": "Progress of {{title}}",
       "kind": {
         "verify": "Verification",
-        "separate": "Karaoke separation"
+        "separate": "Karaoke separation",
+        "align": "Karaoke lyrics sync",
+        "melody": "Karaoke melody"
       },
       "error_class": {
         "access": "Access denied",
@@ -6152,6 +6154,7 @@
     "latency_reset": "Reset",
     "needs_model": "Karaoke needs a voice separation model",
     "track_ready": "Ready for karaoke",
+    "octave_offset": "0",
     "tonics_major": "C D♭ D E♭ E F F♯ G A♭ A B♭ B",
     "tonics_minor": "Cm C♯m Dm E♭m Em Fm F♯m Gm G♯m Am B♭m Bm",
     "key_or": "{{a}} or {{b}}",

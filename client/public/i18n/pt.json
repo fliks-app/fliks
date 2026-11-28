@@ -5751,7 +5751,9 @@
       "progress_of": "Progresso de {{title}}",
       "kind": {
         "verify": "Verificação",
-        "separate": "Separação karaoke"
+        "separate": "Separação karaoke",
+        "align": "Sincronização da letra karaoke",
+        "melody": "Melodia karaoke"
       },
       "error_class": {
         "access": "Acesso negado",
@@ -6152,6 +6154,7 @@
     "latency_reset": "Repor",
     "needs_model": "O karaoke precisa de um modelo de separação da voz",
     "track_ready": "Pronto para karaoke",
+    "octave_offset": "-1",
     "tonics_major": "Dó Ré♭ Ré Mi♭ Mi Fá Fá♯ Sol Lá♭ Lá Si♭ Si",
     "tonics_minor": "Dóm Dó♯m Rém Mi♭m Mim Fám Fá♯m Solm Sol♯m Lám Si♭m Sim",
     "key_or": "{{a}} ou {{b}}",

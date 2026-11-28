@@ -5751,7 +5751,9 @@
       "progress_of": "Fortschritt von {{title}}",
       "kind": {
         "verify": "Prüfung",
-        "separate": "Karaoke-Trennung"
+        "separate": "Karaoke-Trennung",
+        "align": "Karaoke-Textsynchronisierung",
+        "melody": "Karaoke-Melodie"
       },
       "error_class": {
         "access": "Zugriff verweigert",
@@ -6152,6 +6154,7 @@
     "latency_reset": "Zurücksetzen",
     "needs_model": "Karaoke braucht ein Modell zur Stimmtrennung",
     "track_ready": "Bereit für Karaoke",
+    "octave_offset": "0",
     "tonics_major": "C D♭ D E♭ E F F♯ G A♭ A B H",
     "tonics_minor": "Cm C♯m Dm E♭m Em Fm F♯m Gm G♯m Am Bm Hm",
     "key_or": "{{a}} oder {{b}}",

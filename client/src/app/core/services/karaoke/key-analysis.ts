@@ -17,9 +17,10 @@ export function keyName(k: KaraokeKey, shift: number, names: { major: string[]; 
   return names[k.mode][pc(k.tonic + shift)] ?? '';
 }
 
-export function noteName(midi: number, names: string[]): string {
+/** `octaveOffset` is -1 where middle C is Do3 (solfège names) and 0 for scientific pitch (C4). */
+export function noteName(midi: number, names: string[], octaveOffset = 0): string {
   const m = Math.round(midi);
-  return `${names[pc(m)] ?? ''}${Math.floor(m / 12) - 1}`;
+  return `${names[pc(m)] ?? ''}${Math.floor(m / 12) - 1 + octaveOffset}`;
 }
 
 /** Whether the shifted song sits in the voice, an octave away included since scoring folds octaves; null with no voice range. */

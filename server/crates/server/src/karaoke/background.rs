@@ -118,7 +118,7 @@ async fn pass(st: &AppState) -> Result<usize, sqlx::Error> {
         return Ok(0);
     };
     // A job of an older model version would fail `model` on every up-to-date worker.
-    drop_stale_separations(&st.db, &super::remote::profile_of(&current)).await?;
+    drop_stale_separations(st, &super::remote::profile_of(&current)).await?;
     let budget = super::budget_bytes(st).await;
     let mut active: i64 = sqlx::query_scalar(
         r#"SELECT count(*) FROM jobs WHERE kind = ANY($1) AND state IN ('queued', 'leased') AND priority < $2"#,
@@ -149,20 +149,26 @@ async fn pass(st: &AppState) -> Result<usize, sqlx::Error> {
 }
 
 /// Deletes the pass's queued `separate` jobs of another profile than `profile`; how many.
-pub async fn drop_stale_separations(db: &sqlx::PgPool, profile: &str) -> sqlx::Result<u64> {
-    let n = sqlx::query(
+pub async fn drop_stale_separations(st: &AppState, profile: &str) -> sqlx::Result<u64> {
+    let dropped: Vec<(Option<i32>, serde_json::Value)> = sqlx::query_as(
         r#"DELETE FROM jobs WHERE kind = 'separate' AND state = 'queued' AND "profileHash" <> $1
-             AND priority < $2"#,
+             AND priority < $2 RETURNING "mediaFileId", payload"#,
     )
     .bind(profile)
     .bind(jobs::ATTENDED)
-    .execute(db)
-    .await?
-    .rows_affected();
-    if n > 0 {
+    .fetch_all(&st.db)
+    .await?;
+    if !dropped.is_empty() {
         crate::queue::watch::changed();
     }
-    Ok(n)
+    for (file, payload) in &dropped {
+        if let Some(f) = *file
+            && let Some(meta) = jobs::meta_of(st, payload, f).await
+        {
+            jobs::announce_end(st, meta.item, f).await;
+        }
+    }
+    Ok(dropped.len() as u64)
 }
 
 fn skip_list(k: &Shared) -> Vec<i32> {

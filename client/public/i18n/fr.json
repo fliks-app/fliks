@@ -5751,7 +5751,9 @@
       "progress_of": "Progression de {{title}}",
       "kind": {
         "verify": "Vérification",
-        "separate": "Séparation karaoké"
+        "separate": "Séparation karaoké",
+        "align": "Synchro des paroles karaoké",
+        "melody": "Mélodie karaoké"
       },
       "error_class": {
         "access": "Accès refusé",
@@ -6152,6 +6154,7 @@
     "latency_reset": "Réinitialiser",
     "needs_model": "Le karaoké a besoin d'un modèle de séparation de la voix",
     "track_ready": "Prêt pour le karaoké",
+    "octave_offset": "-1",
     "tonics_major": "Do Ré♭ Ré Mi♭ Mi Fa Fa♯ Sol La♭ La Si♭ Si",
     "tonics_minor": "Dom Do♯m Rém Mi♭m Mim Fam Fa♯m Solm Sol♯m Lam Si♭m Sim",
     "key_or": "{{a}} ou {{b}}",

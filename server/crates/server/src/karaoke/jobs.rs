@@ -179,8 +179,52 @@ enum Inserted {
     Other,
     /// The user holds [`MAX_PER_USER`] preparations.
     Busy,
-    /// A `DELETE` removed the step this one follows: the chain is over.
+    /// The step this one follows is gone (a `DELETE`) or its chain already went on.
     Dropped,
+}
+
+/// `jobs.result` of a step whose chain has not gone on yet: [`resume`] finds it after a crash.
+const CHAIN: &str = "chain";
+
+/// `result` marked [`CHAIN`], written with the step's end in the same transaction.
+pub fn chained(mut result: Value) -> Value {
+    result[CHAIN] = Value::Bool(true);
+    result
+}
+
+/// The chain of row `id` went on or ended.
+pub async fn settle(db: &sqlx::PgPool, id: i64) {
+    if let Err(e) = sqlx::query("UPDATE jobs SET result = result - $2 WHERE id = $1")
+        .bind(id)
+        .bind(CHAIN)
+        .execute(db)
+        .await
+    {
+        tracing::warn!("karaoke job {id} chain mark not cleared: {e}");
+    }
+}
+
+/// At start: the chains a crash stopped between a step's end and the next step go on.
+pub async fn resume(st: &AppState) -> sqlx::Result<()> {
+    let rows: Vec<(i64, String, Option<i32>, Value, i32)> = sqlx::query_as(
+        r#"SELECT id, kind, "mediaFileId", payload, priority FROM jobs WHERE kind = ANY($1)
+             AND state IN ('done', 'failed', 'skipped') AND result ? $2 ORDER BY id"#,
+    )
+    .bind(&KINDS[..])
+    .bind(CHAIN)
+    .fetch_all(&st.db)
+    .await?;
+    for (id, kind, file, payload, priority) in rows {
+        let chain = match (Step::of(&kind), file) {
+            (Some(step), Some(f)) => meta_of(st, &payload, f).await.map(|m| (step, f, m)),
+            _ => None,
+        };
+        match chain {
+            Some((step, f, meta)) => advance(st, f, meta, priority, (step, id)).await,
+            None => settle(&st.db, id).await,
+        }
+    }
+    Ok(())
 }
 
 /// Serialises the queueing of a file's steps with a `DELETE` of its track ([`cancel`]).
@@ -193,14 +237,14 @@ async fn lock_file(tx: &mut sqlx::PgConnection, file: i32) -> sqlx::Result<()> {
 }
 
 /// Inserts the row of `step`, replacing the finished row of the same step. A request (`after`
-/// `None`) counts the user's; a chain's next step needs the row of the step it follows.
+/// `None`) counts the user's; a chain's next step needs, and clears, the [`CHAIN`] mark of the row it follows.
 async fn insert(
     st: &AppState,
     file: i32,
     step: Step,
     meta: Meta,
     priority: i32,
-    after: Option<Step>,
+    after: Option<i64>,
 ) -> Result<Inserted, String> {
     let e = |e: sqlx::Error| e.to_string();
     let t = run::track(st, meta.item).await?;
@@ -222,16 +266,17 @@ async fn insert(
     let mut tx = st.db.begin().await.map_err(e)?;
     lock_file(&mut tx, file).await.map_err(e)?;
     if let Some(prev) = after {
-        let held: bool = sqlx::query_scalar(
-            r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = $2
-                 AND state IN ('done', 'failed', 'skipped'))"#,
+        let held = sqlx::query(
+            r#"UPDATE jobs SET result = result - $2 WHERE id = $1
+                 AND state IN ('done', 'failed', 'skipped') AND result ? $2"#,
         )
-        .bind(file)
-        .bind(prev.kind())
-        .fetch_one(&mut *tx)
+        .bind(prev)
+        .bind(CHAIN)
+        .execute(&mut *tx)
         .await
-        .map_err(e)?;
-        if !held {
+        .map_err(e)?
+        .rows_affected();
+        if held == 0 {
             return Ok(Inserted::Dropped);
         }
     }
@@ -307,10 +352,17 @@ async fn insert(
     Ok(Inserted::Yes)
 }
 
-/// A step ended `done` or for good: the next step with work is queued, else the viewers hear the end.
-pub async fn advance(st: &AppState, file: i32, meta: Meta, priority: i32, after: Step) {
+/// A step (its kind and row) ended `done` or for good: the next step with work is queued, else the
+/// viewers hear the end.
+pub async fn advance(
+    st: &AppState,
+    file: i32,
+    meta: Meta,
+    priority: i32,
+    (after, id): (Step, i64),
+) {
     let queued = match run::next_step(st, meta.item, file, meta.opts, Some(after)).await {
-        Ok(Some(step)) => match insert(st, file, step, meta, priority, Some(after)).await {
+        Ok(Some(step)) => match insert(st, file, step, meta, priority, Some(id)).await {
             Ok(Inserted::Dropped) => return,
             Ok(i) => matches!(i, Inserted::Yes | Inserted::Taken),
             Err(e) => {
@@ -324,6 +376,7 @@ pub async fn advance(st: &AppState, file: i32, meta: Meta, priority: i32, after:
             false
         }
     };
+    settle(&st.db, id).await;
     if !queued {
         announce_end(st, meta.item, file).await;
     }
@@ -347,7 +400,7 @@ pub async fn failed(
         message: failure.to_string(),
         stderr_tail: None,
     };
-    let result = json!({ "failure": failure, "rejected": rejected });
+    let result = chained(json!({ "failure": failure, "rejected": rejected }));
     if let Err(e) = queue_store::fail_with(&st.db, id, key, attempt, &err, Some(result)).await {
         return tracing::warn!("karaoke job {id} failure not recorded: {e}");
     }
@@ -360,7 +413,7 @@ pub async fn failed(
         .flatten();
     match state.as_deref() {
         Some("queued") => announce(st, meta.item, "queued", None, None).await,
-        Some("failed" | "skipped") => advance(st, file, meta, priority, step).await,
+        Some("failed" | "skipped") => advance(st, file, meta, priority, (step, id)).await,
         _ => {}
     }
 }
@@ -390,6 +443,24 @@ pub async fn cancel(db: &sqlx::PgPool, files: &[i32]) -> sqlx::Result<()> {
     tx.commit().await?;
     watch::changed();
     Ok(())
+}
+
+/// An admin cancelled row `id` (`/api/optimize/jobs/.../cancel`): a karaoke step's viewers hear its chain ended.
+pub async fn on_cancel(st: &AppState, id: i64) {
+    let row: Option<(Option<i32>, Value)> = sqlx::query_as(
+        r#"SELECT "mediaFileId", payload FROM jobs WHERE id = $1 AND kind = ANY($2)"#,
+    )
+    .bind(id)
+    .bind(&KINDS[..])
+    .fetch_optional(&st.db)
+    .await
+    .ok()
+    .flatten();
+    if let Some((Some(file), payload)) = row
+        && let Some(meta) = meta_of(st, &payload, file).await
+    {
+        announce_end(st, meta.item, file).await;
+    }
 }
 
 /// The track's active job as the state shows it.
@@ -604,7 +675,7 @@ pub async fn announce(
 }
 
 /// The chain ended: `ready` with every stem, `failed` after a failed `separate`, else `none`.
-async fn announce_end(st: &AppState, item: i32, file: i32) {
+pub(super) async fn announce_end(st: &AppState, item: i32, file: i32) {
     let state = if run::stems_present(st, file).await {
         "ready"
     } else if failures(&st.db, file)

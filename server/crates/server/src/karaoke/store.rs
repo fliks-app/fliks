@@ -47,6 +47,13 @@ impl Row {
     }
 }
 
+/// `audioSha256` of the vocals among `rows`, which the lyrics steps read.
+pub fn vocals_audio(rows: &[Row]) -> Option<&str> {
+    rows.iter()
+        .find(|r| r.kind == "vocals")
+        .and_then(|r| r.audio.as_deref())
+}
+
 pub fn dir() -> PathBuf {
     paths::cache_dir().join("karaoke")
 }
@@ -186,6 +193,7 @@ pub async fn commit_stems(
     db: &PgPool,
     (id, key, attempt): (i64, &str, i32),
     rows: &[New<'_>],
+    audio: Option<&Audio>,
 ) -> sqlx::Result<bool> {
     let mut tx = db.begin().await?;
     if !jobs::lock_leased(&mut tx, id, key, attempt).await? {
@@ -195,13 +203,52 @@ pub async fn commit_stems(
     for n in rows {
         old.extend(put_in(&mut tx, n).await?);
     }
-    jobs::done_in(&mut tx, id, None).await?;
+    if let (Some(a), Some(n)) = (audio, rows.first())
+        && seen(&mut tx, n.file, true).await? != a.seen
+    {
+        // A rescan saw the file change since the decode: its audio now is unknown, the stems stale.
+        let paths: Vec<&str> = rows.iter().map(|r| r.path).collect();
+        sqlx::query(
+            r#"UPDATE derived_audio SET "fileAudioSha256" = NULL WHERE "mediaFileId" = $1 AND path = ANY($2)"#,
+        )
+        .bind(n.file)
+        .bind(paths)
+        .execute(&mut *tx)
+        .await?;
+    }
+    jobs::done_in(
+        &mut tx,
+        id,
+        Some(super::jobs::chained(serde_json::json!({}))),
+    )
+    .await?;
     tx.commit().await?;
     crate::queue::watch::changed();
     for o in old {
         let _ = tokio::fs::remove_file(o).await;
     }
     Ok(true)
+}
+
+/// [`audio_sha256`] with the file as the rescan last recorded it (`media_files` size and mtime) before the decode.
+pub struct Audio {
+    pub sha256: String,
+    seen: Option<(i64, Option<i64>)>,
+}
+
+/// The `media_files` size and mtime of `file`, `share` locking the row against a rescan until the commit.
+async fn seen(
+    db: &mut sqlx::PgConnection,
+    file: i32,
+    share: bool,
+) -> sqlx::Result<Option<(i64, Option<i64>)>> {
+    let lock = if share { " FOR SHARE" } else { "" };
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"SELECT size, "mtimeMs" FROM media_files WHERE id = $1{lock}"#
+    )))
+    .bind(file)
+    .fetch_optional(db)
+    .await
 }
 
 /// Rule 12: SHA-256 of the file's audio as the engine's `Pcm` job decodes it (24 kHz mono), so a tag
@@ -211,7 +258,18 @@ pub async fn audio_sha256(
     file: i32,
     source: &Path,
     priority: JobPriority,
-) -> Result<String, EngineError> {
+) -> Result<Audio, EngineError> {
+    let seen = seen(
+        &mut *st
+            .db
+            .acquire()
+            .await
+            .map_err(|e| EngineError::Other(e.to_string()))?,
+        file,
+        false,
+    )
+    .await
+    .map_err(|e| EngineError::Other(e.to_string()))?;
     let io = |e: std::io::Error| EngineError::Other(e.to_string());
     let tmp = dir().join(HASHING);
     tokio::fs::create_dir_all(&tmp).await.map_err(io)?;
@@ -235,7 +293,10 @@ pub async fn audio_sha256(
     };
     let _ = tokio::fs::remove_file(&out).await;
     let digest = hashed?.1.finalize();
-    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(Audio {
+        sha256: digest.iter().map(|b| format!("{b:02x}")).collect(),
+        seen,
+    })
 }
 
 /// Where [`audio_sha256`] decodes, inside the stems folder; the sweep removes what a crash left.
@@ -254,7 +315,7 @@ pub async fn reidentify(st: &AppState, file: i32, source: &Path) -> sqlx::Result
         return Ok(());
     }
     let audio = match audio_sha256(st, file, source, JobPriority::Low).await {
-        Ok(h) => h,
+        Ok(a) => a.sha256,
         Err(e) => {
             tracing::warn!("audio of file #{file} not hashed again: {e}");
             return Ok(());

@@ -618,6 +618,7 @@ fn aligned(model: &str, text: &str) -> Aligned {
         text: text.into(),
         matched: 0.1,
         fallback: None,
+        audio: None,
     }
 }
 
@@ -625,6 +626,7 @@ fn pitched() -> Pitched {
     Pitched {
         by: want("pitch", "1"),
         analysis: None,
+        audio: None,
     }
 }
 
@@ -1019,7 +1021,7 @@ async fn a_cancelled_separation_sticks_and_a_stale_queued_one_is_dropped(pool: P
         .execute(&st.db)
         .await
         .unwrap();
-    let n = fliks_server::karaoke::drop_stale_separations(&st.db, &profile_of(&want("m", "3")))
+    let n = fliks_server::karaoke::drop_stale_separations(&st, &profile_of(&want("m", "3")))
         .await
         .unwrap();
     assert_eq!(n, 1);
@@ -1176,9 +1178,76 @@ async fn a_delete_removes_a_leased_step_and_its_commit_writes_nothing(pool: PgPo
         audio: Some("a"),
     };
     assert!(
-        !store::commit_stems(&st.db, (job, "k", 1), &[row])
+        !store::commit_stems(&st.db, (job, "k", 1), &[row], None)
             .await
             .unwrap()
     );
     assert!(store::rows(&st.db, 1).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rescan_during_a_separation_leaves_its_stems_outdated_and_the_end_marks_the_chain(
+    pool: PgPool,
+) {
+    let (st, lib) = ctx_engine(&pool).await;
+    let source = lib.path().join("1.flac");
+    let mut written = vec![];
+    for rescanned in [false, true] {
+        let job = separate_lease(&st).await;
+        let audio = store::audio_sha256(&st, 1, &source, fliks_engine_core::api::JobPriority::Low)
+            .await
+            .unwrap();
+        if rescanned {
+            sqlx::query("UPDATE media_files SET size = size + 1 WHERE id = 1")
+                .execute(&st.db)
+                .await
+                .unwrap();
+        }
+        let path = lib.path().join(format!("v-{rescanned}.opus"));
+        std::fs::write(&path, b"x").unwrap();
+        let row = New {
+            file: 1,
+            kind: "vocals",
+            model: "m",
+            model_version: "1",
+            provider: "cpu",
+            path: path.to_str().unwrap(),
+            size: 1,
+            duration_ms: 1,
+            revision: 1,
+            audio: Some(&audio.sha256),
+        };
+        assert!(
+            store::commit_stems(&st.db, (job, "k", 1), &[row], Some(&audio))
+                .await
+                .unwrap()
+        );
+        let r = store::rows(&st.db, 1).await.unwrap().remove(0);
+        assert_eq!(r.audio.as_deref(), Some(audio.sha256.as_str()));
+        assert_eq!(r.file_audio.is_none(), rescanned);
+        assert_eq!(r.current(Some(&m())), !rescanned);
+        written.push(job);
+    }
+    let marked: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM jobs WHERE result ? 'chain' ORDER BY id")
+            .fetch_all(&st.db)
+            .await
+            .unwrap();
+    let mut sorted = written.clone();
+    sorted.sort_unstable();
+    assert_eq!(marked, sorted);
+    // A row whose file is no track has no chain to carry on: its mark goes.
+    sqlx::query(r#"UPDATE jobs SET "mediaFileId" = 2 WHERE id = $1"#)
+        .bind(written[0])
+        .execute(&st.db)
+        .await
+        .unwrap();
+    fliks_server::karaoke::jobs::settle(&st.db, written[1]).await;
+    fliks_server::karaoke::jobs::resume(&st).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE result ? 'chain'")
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    store::invalidate_files(&st.db, &[1]).await.unwrap();
 }

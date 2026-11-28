@@ -82,6 +82,8 @@ pub struct Shared {
     pub(crate) wake: Notify,
     /// A karaoke-capable worker connected or an unattended chain ended: the pass tops the queue up.
     pub(crate) kick: Notify,
+    /// A re-process (rule 41) is being queued: its rows do not exist yet.
+    pub(crate) realigning: AtomicBool,
 }
 
 /// The engine's models, cached until the next model event or adoption: the engine stats every file.
@@ -116,6 +118,7 @@ impl Default for Shared {
             upcoming: Mutex::default(),
             wake: Notify::new(),
             kick: Notify::new(),
+            realigning: AtomicBool::new(false),
         }
     }
 }

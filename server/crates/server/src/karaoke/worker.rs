@@ -35,7 +35,14 @@ async fn work(st: AppState) {
         tracing::warn!("karaoke leases of the previous run not released: {e}");
     }
     let freed = Arc::new(Notify::new());
+    let mut resumed = false;
     loop {
+        if !resumed && !st.engine.engine_features().is_empty() {
+            resumed = jobs::resume(&st)
+                .await
+                .inspect_err(|e| tracing::warn!("karaoke chains not resumed: {e}"))
+                .is_ok();
+        }
         let woken = st.queue.wake.notified();
         tokio::pin!(woken);
         woken.as_mut().enable();
@@ -131,7 +138,7 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
             {
                 stop_unattended(st).await;
             }
-            jobs::advance(st, file, meta, priority, step).await;
+            jobs::advance(st, file, meta, priority, (step, t.id)).await;
         }
         Ok(_) => {}
         Err(e) => {

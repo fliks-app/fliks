@@ -5,6 +5,7 @@ import { Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KaraokeApiService } from '../../../core/services/api/karaoke-api.service';
 import type { KaraokeItemState } from '../../../core/services/api/karaoke.models';
+import { CastLyricsRelayService } from '../../../core/services/cast-lyrics-relay.service';
 import { LyricsApiService } from '../../../core/services/api/lyrics-api.service';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -41,6 +42,7 @@ async function create(structuredLyrics: unknown[] = [], state: KaraokeItemState 
       { provide: KaraokeService, useValue: session },
       { provide: KaraokeApiService, useValue: { cdgUrl: () => '/cdg' } },
       { provide: LyricsApiService, useValue: lyrics },
+      { provide: CastLyricsRelayService, useValue: { resend: () => undefined } },
       { provide: AudioPlayerService, useValue: audio },
       { provide: AuthService, useValue: { hasPermission: () => true } },
       { provide: DeviceService, useValue: { isTv: signal(false) } },

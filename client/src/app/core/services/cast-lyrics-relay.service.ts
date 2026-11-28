@@ -29,6 +29,11 @@ export class CastLyricsRelayService {
     });
   }
 
+  /** Sends the playing track's lyrics again, e.g. after a saved offset. */
+  resend(): void {
+    void this.push(this.itemId(), this.karaoke.stage());
+  }
+
   private async push(itemId: number | undefined, karaoke: boolean): Promise<void> {
     const seq = ++this.seq;
     if (itemId === undefined) return this.cast.sendFliks({ kind: 'lyrics_clear' });

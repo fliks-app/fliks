@@ -12,6 +12,7 @@ describe('key analysis', () => {
     expect(keyName({ tonic: 0, mode: 'major' }, -1, names)).toBe('B');
     expect(noteName(60, names.major)).toBe('C4');
     expect(noteName(57.4, names.major)).toBe('A3');
+    expect(noteName(60, 'Do Re Mi Fa Sol La Si'.split(' '), -1)).toBe('Do3');
   });
 
   it('fits the voice an octave away, not a span wider than it', () => {
