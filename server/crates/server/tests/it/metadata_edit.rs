@@ -29,7 +29,7 @@ async fn ctx(pool: &PgPool) -> (Router, String, String) {
         INSERT INTO items (id, "mediaId", "editionId", "groupId", "number", title) VALUES (1, 1, 1, 1, 1, 'Pilot');
         INSERT INTO items (id, "mediaId", "editionId", title) VALUES (2, 2, 2, 'Song'), (3, 4, 4, NULL);
         INSERT INTO track_details ("itemId", "mediaId", position) VALUES (2, 2, 1);
-        INSERT INTO persons (id, name) VALUES (1, 'Ann'), (2, 'Bob');
+        INSERT INTO persons (name) VALUES ('Ann'), ('Bob');
         INSERT INTO media_credits ("mediaId", "personId", role, position, character) VALUES (4, 1, 'cast', 0, 'Hero');
         "#,
     )

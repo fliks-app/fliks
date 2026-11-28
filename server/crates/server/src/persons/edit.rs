@@ -70,10 +70,12 @@ pub async fn patch_metadata(
     set_locked(&mut *tx, Owner::Person, id, &add, &drop).await?;
     tx.commit().await?;
     let mut out = person_json(&st.db, id).await?;
-    out["sortName"] = sqlx::query_scalar(r#"SELECT "sortName" FROM persons WHERE id = $1"#)
-        .bind(id)
-        .fetch_one(&st.db)
-        .await?;
+    let sort: Option<String> =
+        sqlx::query_scalar(r#"SELECT "sortName" FROM persons WHERE id = $1"#)
+            .bind(id)
+            .fetch_one(&st.db)
+            .await?;
+    out["sortName"] = sort.into();
     out["fieldSources"] = sources(&locked_names(&st.db, Owner::Person, id).await?);
     Ok(Json(out))
 }
