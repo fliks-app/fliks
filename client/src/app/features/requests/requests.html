@@ -118,7 +118,7 @@
                   type="button"
                   class="hidden sm:inline-flex btn btn-success btn-sm"
                   [disabled]="actionBusyId() === row.id"
-                  (click)="approveClicked(row)"
+                  (click)="approve(row)"
                 >
                   {{ 'requests.approve' | translate }}
                 </button>
@@ -135,7 +135,7 @@
                     type="button"
                     class="hidden sm:inline-flex btn btn-success btn-outline btn-sm"
                     [disabled]="actionBusyId() === row.id"
-                    (click)="approve(row.id, true)"
+                    (click)="approve(row, true)"
                   >
                     {{ 'requests.approve_album' | translate }}
                   </button>
@@ -338,7 +338,7 @@
                     type="button"
                     class="btn btn-success btn-sm"
                     [disabled]="actionBusyId() === row.id"
-                    (click)="approveClicked(row)"
+                    (click)="approve(row)"
                   >
                     {{ 'requests.approve' | translate }}
                   </button>
@@ -355,7 +355,7 @@
                       type="button"
                       class="btn btn-success btn-outline btn-sm"
                       [disabled]="actionBusyId() === row.id"
-                      (click)="approve(row.id, true)"
+                      (click)="approve(row, true)"
                     >
                       {{ 'requests.approve_album' | translate }}
                     </button>
@@ -460,7 +460,9 @@
   (monitorNewSeasonsChange)="edit.monitorNewSeasons.set($event)"
   (wantsChange)="edit.wants.set($event)"
   (dismissed)="edit.close()"
-  (save)="edit.mode() === 'approve' ? submitApprove() : saveEdit()"
+  (save)="saveEdit()"
 />
+
+<app-request-approve-dialog />
 
 <app-download-detail-modal #detailModal [progress]="detailProgress()" />

@@ -20,7 +20,7 @@ import { AcquisitionFormatService } from './acquisition-format';
 import type { AcquisitionActionContext } from './acquisition-actions.service';
 
 /** What a host knows about one unit; the viewer and the live progress are added by {@link AcquisitionViewService}. */
-export type AcquisitionFacts = Omit<AcquisitionInput, 'canGrab' | 'canManageQueue' | 'interactive' | 'leaves' | 'now' | 'itemId'> & {
+export type AcquisitionFacts = Omit<AcquisitionInput, 'canGrab' | 'canManageQueue' | 'canMonitor' | 'canEditProfile' | 'interactive' | 'leaves' | 'now' | 'itemId'> & {
   mediaId: number;
   mediaType: MediaType;
   /** `item_groups.id` of the season. */
@@ -33,7 +33,7 @@ export type AcquisitionFacts = Omit<AcquisitionInput, 'canGrab' | 'canManageQueu
 export const PAGE_ACQUISITION_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['monitor', 'request', 'notify', 'view_season', 'edit_profile']);
 
 /** The one place an `AcquisitionInput` is assembled. */
-export function acquisitionInput(facts: AcquisitionFacts, leaves: readonly DownloadLeaf[], perms: { canGrab: boolean; canManageQueue: boolean }, interactive: boolean): AcquisitionInput {
+export function acquisitionInput(facts: AcquisitionFacts, leaves: readonly DownloadLeaf[], perms: Pick<AcquisitionInput, 'canGrab' | 'canManageQueue' | 'canMonitor' | 'canEditProfile'>, interactive: boolean): AcquisitionInput {
   return { ...facts, itemId: facts.itemId ?? undefined, leaves, ...perms, interactive };
 }
 
@@ -88,9 +88,18 @@ export class AcquisitionViewService {
     return this.auth.hasPermission('queue.manage');
   }
 
+  /** Holds the permission the monitor toggle of the menu needs. */
+  canMonitor(): boolean {
+    return this.auth.hasPermission('settings.access');
+  }
+
+  canEditProfile(): boolean {
+    return this.auth.hasPermission('media.edit');
+  }
+
   describe(facts: AcquisitionFacts): AcquisitionView {
     this.translate.currentLang();
     const leaves = acquisitionLeaves(this.downloads.progress().get(facts.mediaId), facts);
-    return describeAcquisition(acquisitionInput(facts, leaves, { canGrab: this.canGrab(), canManageQueue: this.canManageQueue() }, !this.tv.isTv()), this.format.format);
+    return describeAcquisition(acquisitionInput(facts, leaves, { canGrab: this.canGrab(), canManageQueue: this.canManageQueue(), canMonitor: this.canMonitor(), canEditProfile: this.canEditProfile() }, !this.tv.isTv()), this.format.format);
   }
 }

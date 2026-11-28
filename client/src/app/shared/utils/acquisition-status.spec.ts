@@ -34,7 +34,7 @@ const search = (o: Partial<LastSearch> = {}): LastSearch => ({ at: at(-3), outco
 const transfer = (kind: TransferKind, hoursAgo = 1): Transfer => ({ kind, at: at(-hoursAgo), queueId: 1 });
 const unit = (o: Partial<UnitAcquisition> = {}): UnitAcquisition => ({ lastSearch: null, transfer: null, ...o });
 const leaf = (o: Partial<DownloadLeaf> = {}): DownloadLeaf => ({ percent: 45, state: 'active', ...o });
-const input = (o: Partial<AcquisitionInput> = {}): AcquisitionInput => ({ scope: 'title', canGrab: true, canManageQueue: true, hasFile: false, monitored: true, unit: null, leaves: [], now: NOW, ...o });
+const input = (o: Partial<AcquisitionInput> = {}): AcquisitionInput => ({ scope: 'title', canGrab: true, canManageQueue: true, canMonitor: true, canEditProfile: true, hasFile: false, monitored: true, unit: null, leaves: [], now: NOW, ...o });
 const view = (o: Partial<AcquisitionInput> = {}): AcquisitionView => describeAcquisition(input(o), fmt);
 const ids = (v: AcquisitionView) => v.actions.map((a) => a.id);
 

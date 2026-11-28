@@ -119,6 +119,10 @@ export interface AcquisitionInput {
   canGrab: boolean;
   /** Holds `queue.manage`: cancel, change release, retry and manual import. */
   canManageQueue: boolean;
+  /** Holds the permission the monitor toggle needs (the menu's `isAdmin`). */
+  canMonitor: boolean;
+  /** Holds `media.edit`: the profiles editor. */
+  canEditProfile: boolean;
   /** False on a TV: no action at all. */
   interactive?: boolean;
   hasFile: boolean;
@@ -294,7 +298,8 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
   });
   const unit = i.scope === 'episode' || i.scope === 'season' || i.scope === 'item' || i.editableProfile === false;
   const { canGrab: grab, canManageQueue: manage } = i;
-  const keep = (list: AcquisitionAction[]) => list.filter((x) => (QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : true));
+  const keep = (list: AcquisitionAction[]) =>
+    list.filter((x) => (QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : x.id === 'monitor' ? i.canMonitor : x.id === 'edit_profile' ? i.canEditProfile : true));
   const search = a('search', true, 'RefreshCw', i.scope === 'episode' ? 'acquisition.action.search_episode' : 'acquisition.action.search_again');
   if (state === 'requested' && i.canApprove) return [a('approve', true, 'Check')];
   if (!grab && !manage) {

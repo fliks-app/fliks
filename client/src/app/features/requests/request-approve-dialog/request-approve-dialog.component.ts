@@ -24,23 +24,18 @@ export class RequestApproveDialogComponent {
   private readonly libraries = signal<LibrarySummary[]>([]);
   protected readonly edit = new RequestEditFlow(() => this.modal(), () => this.libraries());
 
-  private settle: ((done: boolean) => void) | null = null;
+  private settle: ((row: FliksRequestRow | null) => void) | null = null;
 
   /** Approves the requests in turn, a video's one once its dialog is saved; a dismissed dialog skips that request. Resolves true when one was approved. */
   async approve(ids: number[]): Promise<boolean> {
     let any = false;
-    for (const id of ids) {
-      const row = await this.requests.get(id);
-      if (kindOf(row.mediaType).families.includes('video')) any = (await this.ask(row)) || any;
-      else {
-        await this.requests.approve(id);
-        any = true;
-      }
-    }
+    for (const id of ids) any = (await this.approveRow(await this.requests.get(id))) !== null || any;
     return any;
   }
 
-  private async ask(row: FliksRequestRow): Promise<boolean> {
+  /** Approves one request: a video's through the edit dialog, the other kinds directly with `body`. Resolves the updated row, or null when dismissed. */
+  async approveRow(row: FliksRequestRow, body: { wholeAlbum?: boolean } = {}): Promise<FliksRequestRow | null> {
+    if (!kindOf(row.mediaType).families.includes('video')) return this.requests.approve(row.id, body);
     if (!this.libraries().length) await this.loadChoices();
     return new Promise((resolve) => {
       this.settle = resolve;
@@ -64,20 +59,19 @@ export class RequestApproveDialogComponent {
     if (!row) return;
     this.edit.saving.set(true);
     try {
-      await this.requests.approve(row.id, this.edit.approveBody(row));
-      this.finish(true);
+      this.finish(await this.requests.approve(row.id, this.edit.approveBody(row)));
     } finally {
       this.edit.saving.set(false);
     }
   }
 
   protected dismiss(): void {
-    this.finish(false);
+    this.finish(null);
   }
 
-  private finish(done: boolean): void {
+  private finish(row: FliksRequestRow | null): void {
     this.edit.close();
-    this.settle?.(done);
+    this.settle?.(row);
     this.settle = null;
   }
 }
