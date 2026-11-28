@@ -315,18 +315,23 @@ pub(super) async fn transition(tx: &mut PgConnection, t: Transition<'_>) -> sqlx
     Ok(())
 }
 
+#[derive(FromRow)]
+struct QueueRow {
+    #[sqlx(rename = "mediaId")]
+    media: i32,
+    season: Option<i32>,
+    episode: Option<i32>,
+    #[sqlx(rename = "itemIds")]
+    items: Option<Vec<i32>>,
+    family: Option<String>,
+    language: Option<String>,
+}
+
 /// A user action on a transfer, on the units its queue row covers; a failed write is logged, never fatal.
 pub async fn record_action(db: &PgPool, queue: i32, kind: Kind) {
     let res = async {
         let mut c = db.acquire().await?;
-        let row: (
-            i32,
-            Option<i32>,
-            Option<i32>,
-            Option<Vec<i32>>,
-            Option<String>,
-            Option<String>,
-        ) = sqlx::query_as(
+        let row: QueueRow = sqlx::query_as(
             r#"SELECT "mediaId", season, episode, "itemIds", family, language
                    FROM acquisition_queue WHERE id = $1"#,
         )
@@ -334,14 +339,14 @@ pub async fn record_action(db: &PgPool, queue: i32, kind: Kind) {
         .fetch_one(&mut *c)
         .await?;
         let t = Transition {
-            media: row.0,
-            season: row.1,
-            episode: row.2,
-            items: row.3.as_deref().unwrap_or_default(),
+            media: row.media,
+            season: row.season,
+            episode: row.episode,
+            items: row.items.as_deref().unwrap_or_default(),
             want: row
-                .4
+                .family
                 .as_deref()
-                .map(|f| (f, row.5.as_deref().unwrap_or(""))),
+                .map(|f| (f, row.language.as_deref().unwrap_or(""))),
             queue,
             kind,
             data: json!({}),
