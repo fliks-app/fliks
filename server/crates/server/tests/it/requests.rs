@@ -2305,7 +2305,7 @@ async fn title_state_tells_pending_rows_only_and_names_the_requester_to_a_manage
     assert_eq!(admin["pendingBy"], "user", "{admin}");
     let approve = format!("/api/requests/{}/approve", rid(&asked));
     let (s, r) = call(&c, "POST", &approve, &c.admin, json!({})).await;
-    assert_eq!(s, 200, "{r}");
+    assert_eq!(s, 201, "{r}");
     let (_, after) = call(&c, "GET", uri, &c.user, json!(null)).await;
     assert!(
         after["requestedAt"].is_null() && after["pendingRequestIds"] == json!([]),
