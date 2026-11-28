@@ -344,8 +344,7 @@ async fn reopen(
     update(tx, id, f).await?;
     let want = grab.want.as_ref();
     sqlx::query(
-        r#"UPDATE acquisition_queue SET "itemIds" = COALESCE($2, "itemIds"), family = COALESCE($3, family),
-             language = CASE WHEN $3::text IS NULL THEN language ELSE $4 END WHERE id = $1"#,
+        r#"UPDATE acquisition_queue SET "itemIds" = $2, family = $3, language = $4 WHERE id = $1"#,
     )
     .bind(id)
     .bind(grab.items_col())
