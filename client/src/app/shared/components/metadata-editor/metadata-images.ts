@@ -81,11 +81,10 @@ export class MetadataImagesComponent {
     });
   }
 
-  /** The candidate showing now: the one whose preview is the stored image, else the first of a list that opens on it. */
-  protected isCurrent(c: ImageCandidate, i: number): boolean {
-    const url = this.data()?.current.url;
-    if (!url) return false;
-    return c.previewUrl === url || (i === 0 && !(this.data()?.candidates ?? []).some((x) => x.previewUrl === url));
+  /** The stored image's provider or origin; null where the server keeps no provenance. */
+  protected currentSource(): string | null {
+    const src = this.data()?.current.source;
+    return src ? (this.names()[src] ?? (src === 'file' ? this.translate.instant('metadata_editor.origin.file') : src)) : null;
   }
 
   protected source(c: ImageCandidate): string {

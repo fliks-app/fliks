@@ -221,6 +221,7 @@ export function editionSection(ed: BookEdition): SectionSpec {
       f('publisher', 'text', { half: true }),
       f('pageCount', 'number', { half: true }),
       f('narrators', 'chips'),
+      f('translators', 'chips'),
     ],
     read: (e) => ({
       language: str(e['language']),
@@ -228,6 +229,7 @@ export function editionSection(ed: BookEdition): SectionSpec {
       publisher: str(e['publisher']),
       pageCount: num(e['pageCount']),
       narrators: names(e['narrators']),
+      translators: names(e['translators']),
     }),
   };
 }
@@ -253,8 +255,6 @@ export class EditSection {
   readonly base = signal<Record<string, FieldValue>>({});
   readonly values = signal<Record<string, FieldValue>>({});
   readonly sources = signal<FieldSources>({});
-  /** False while the locks of the level cannot be read: only an edit's answer tells them. */
-  readonly known = signal(false);
   /** Fields the user locked with the button, without editing them. */
   private readonly pinned = signal<ReadonlySet<string>>(new Set());
   /** Fields the user freed: the next refresh fills them again. */
@@ -281,7 +281,6 @@ export class EditSection {
     this.base.set(read);
     this.values.set({ ...read });
     this.sources.set(sources ?? {});
-    if (sources) this.known.set(true);
     this.pinned.set(new Set());
     this.freed.set(new Set());
   }
@@ -313,12 +312,11 @@ export class EditSection {
     }
   }
 
-  /** Frees every lock of the level; while the locks are unknown (no read route), every field. */
+  /** Frees every lock of the level. */
   resetAll(): void {
     this.values.set({ ...this.base() });
     this.pinned.set(new Set());
-    const known = this.known();
-    this.freed.set(new Set(this.spec.fields.filter((fl) => !fl.readonly && (!known || this.sources()[fl.key]?.locked)).map((fl) => fl.key)));
+    this.freed.set(new Set(this.spec.fields.filter((fl) => !fl.readonly && this.sources()[fl.key]?.locked).map((fl) => fl.key)));
   }
 
   /** What `Save` sends; null when nothing changed. Edited and pinned fields lock, freed ones unlock. */
@@ -326,8 +324,7 @@ export class EditSection {
     const keys = new Set([...this.dirty(), ...this.pinned()]);
     const set: Record<string, unknown> = {};
     for (const fl of this.spec.fields) if (keys.has(fl.key)) set[fl.key] = toWire(fl, this.values()[fl.key]);
-    const known = this.known();
-    const unlock = [...this.freed()].filter((k) => !keys.has(k) && (!known || this.sources()[k]?.locked));
+    const unlock = [...this.freed()].filter((k) => !keys.has(k) && this.sources()[k]?.locked);
     const body: EditBody = {};
     if (Object.keys(set).length) body.set = set;
     if (unlock.length) body.unlock = unlock;

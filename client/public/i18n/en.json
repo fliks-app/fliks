@@ -1560,7 +1560,8 @@
       "format": "Format",
       "pageCount": "Pages",
       "narrators": "Narrators",
-      "credits": "Cast and crew"
+      "credits": "Cast and crew",
+      "translators": "Translators"
     },
     "option": {
       "status": {
@@ -1610,7 +1611,7 @@
     "language": "Language",
     "lang_all": "All",
     "lang_none": "Textless",
-    "current": "Current",
+    "current": "Current image",
     "restore": "Restore",
     "upload": "Upload",
     "capture": "Capture",

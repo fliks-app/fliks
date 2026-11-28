@@ -29,6 +29,7 @@ export interface ImageCandidate {
 }
 
 export interface ImageCandidates {
+  /** `source` is null for seasons, episodes and persons. */
   current: { url: string | null; source: string | null; locked: boolean };
   candidates: ImageCandidate[];
 }

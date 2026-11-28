@@ -30,7 +30,6 @@ export interface SlotSpec {
 export interface SectionInput {
   spec: SectionSpec;
   entity: Record<string, unknown>;
-  /** Absent where the server has no read of the locks. */
   sources?: FieldSources;
 }
 
@@ -83,7 +82,7 @@ export function modelOf(target: EditorTarget): EditorModel {
         detail: m.year ? String(m.year) : null,
         imageUrl: m.posterUrl,
         sections: [
-          { spec: mediaSection(m), entity: asRecord(m), sources: m.fieldSources as FieldSources | undefined },
+          { spec: mediaSection(m), entity: asRecord(m), sources: m.fieldSources },
           ...(book?.editions ?? []).map((e) => ({ spec: editionSection(e), entity: asRecord(e), sources: sourceMap(e.fieldSources) })),
         ],
         slots,
@@ -97,7 +96,7 @@ export function modelOf(target: EditorTarget): EditorModel {
         title: target.media.title,
         detail: String(target.season.seasonNumber),
         imageUrl: target.season.posterUrl,
-        sections: [{ spec: seasonSection(target.season), entity: asRecord(target.season) }],
+        sections: [{ spec: seasonSection(target.season), entity: asRecord(target.season), sources: target.season.fieldSources }],
         slots: [{ slot: 'poster', level: 'item-groups', id: target.season.id, shape: 'poster', lockField: 'posterUrl', captureFileId: null }],
         noImages: null,
         media: null,
@@ -108,7 +107,7 @@ export function modelOf(target: EditorTarget): EditorModel {
         title: target.episode.title ?? target.media.title,
         detail: `S${target.season.seasonNumber}E${target.episode.episodeNumber}`,
         imageUrl: target.episode.stillUrl ?? null,
-        sections: [{ spec: episodeSection(target.episode), entity: asRecord(target.episode) }],
+        sections: [{ spec: episodeSection(target.episode), entity: asRecord(target.episode), sources: target.episode.fieldSources }],
         slots: [{ slot: 'still', level: 'items', id: target.episode.id, shape: 'wide', lockField: 'stillUrl', captureFileId: fileOf(target.media, target.episode.id) }],
         noImages: null,
         media: null,
@@ -119,7 +118,7 @@ export function modelOf(target: EditorTarget): EditorModel {
         title: target.track.title,
         detail: target.media.title,
         imageUrl: target.media.posterUrl,
-        sections: [{ spec: trackSection(target.track), entity: asRecord(target.track) }],
+        sections: [{ spec: trackSection(target.track), entity: asRecord(target.track), sources: target.track.fieldSources }],
         slots: [],
         noImages: 'metadata_editor.no_images_track',
         media: null,
@@ -130,7 +129,7 @@ export function modelOf(target: EditorTarget): EditorModel {
         title: target.issue.title || target.media.title,
         detail: target.issue.number,
         imageUrl: null,
-        sections: [{ spec: issueSection(target.issue), entity: asRecord(target.issue) }],
+        sections: [{ spec: issueSection(target.issue), entity: asRecord(target.issue), sources: target.issue.fieldSources }],
         slots: [],
         noImages: 'metadata_editor.no_images_issue',
         media: null,
@@ -141,7 +140,7 @@ export function modelOf(target: EditorTarget): EditorModel {
         title: target.person.name,
         detail: null,
         imageUrl: target.person.avatarUrl,
-        sections: [{ spec: personSection(target.person), entity: asRecord(target.person) }],
+        sections: [{ spec: personSection(target.person), entity: asRecord(target.person), sources: target.person.fieldSources }],
         slots: [{ slot: 'photo', level: 'persons', id: target.person.id, shape: 'square', lockField: 'avatarUrl', captureFileId: null }],
         noImages: null,
         media: null,

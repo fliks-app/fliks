@@ -1,3 +1,4 @@
+import type { FieldSources } from './metadata-edit.models';
 import type { UnitAcquisition } from './acquisition.model';
 // Wire contract: plans/comics-contract.md
 
@@ -11,6 +12,7 @@ export interface ComicListInfo {
 
 export interface ComicIssue {
   itemId: number;
+  fieldSources?: FieldSources;
   /** Null: the issue is known but has no file. */
   mediaFileId: number | null;
   /** Archive format of the file; a PDF opens the PDF reader. */

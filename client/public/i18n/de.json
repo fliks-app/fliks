@@ -1560,7 +1560,8 @@
       "format": "Format",
       "pageCount": "Seiten",
       "narrators": "Sprecher",
-      "credits": "Besetzung"
+      "credits": "Besetzung",
+      "translators": "Übersetzer"
     },
     "option": {
       "status": {
@@ -1610,7 +1611,7 @@
     "language": "Sprache",
     "lang_all": "Alle",
     "lang_none": "Ohne Text",
-    "current": "Aktuell",
+    "current": "Aktuelles Bild",
     "restore": "Zurücksetzen",
     "upload": "Hochladen",
     "capture": "Aufnehmen",

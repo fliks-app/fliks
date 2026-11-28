@@ -64,7 +64,7 @@ export class MetadataEditorComponent {
     return m ? [this.translate.instant(`metadata_editor.kind.${m.kind}`), m.detail].filter(Boolean).join(' · ') : '';
   });
   protected readonly book = computed(() => asBookMedia(this.model()?.media ?? null)?.book ?? null);
-  protected readonly seriesLocked = computed(() => !!(this.model()?.media?.fieldSources as Record<string, { locked: boolean }> | undefined)?.['series']?.locked);
+  protected readonly seriesLocked = computed(() => !!this.model()?.media?.fieldSources?.['series']?.locked);
   protected readonly ids = computed(() => {
     const m = this.model()?.media;
     if (!m) return [];

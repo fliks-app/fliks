@@ -1560,7 +1560,8 @@
       "format": "Formato",
       "pageCount": "Páginas",
       "narrators": "Narradores",
-      "credits": "Reparto"
+      "credits": "Reparto",
+      "translators": "Traductores"
     },
     "option": {
       "status": {
@@ -1610,7 +1611,7 @@
     "language": "Idioma",
     "lang_all": "Todos",
     "lang_none": "Sin texto",
-    "current": "Actual",
+    "current": "Imagen actual",
     "restore": "Restablecer",
     "upload": "Subir",
     "capture": "Capturar",

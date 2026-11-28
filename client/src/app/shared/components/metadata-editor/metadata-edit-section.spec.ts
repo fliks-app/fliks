@@ -75,14 +75,14 @@ describe('EditSection', () => {
     expect(s.body()).toEqual({ unlock: ['overview'] });
   });
 
-  it('resets every locked field, and every field while the locks are unknown', () => {
+  it('resets every locked field', () => {
     const s = movieSection();
     s.edit('title', 'Beta');
     s.resetAll();
     expect(s.values()['title']).toBe('Alpha');
     expect(s.body()).toEqual({ unlock: ['overview'] });
 
-    const season = new EditSection(seasonSection({ id: 2 }), { overview: 'x', airDate: '2020-01-01' });
+    const season = new EditSection(seasonSection({ id: 2 }), { overview: 'x', airDate: '2020-01-01' }, { airDate: { provider: null, locked: true }, overview: { provider: null, locked: true } });
     season.resetAll();
     expect(season.body()).toEqual({ unlock: ['airDate', 'overview'] });
   });

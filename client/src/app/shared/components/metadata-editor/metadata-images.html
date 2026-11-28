@@ -71,19 +71,37 @@
         @if (capturing() && s.captureFileId; as fileId) {
           <app-metadata-capture [fileId]="fileId" [busy]="busy()" (capture)="takeFrame($event)" (cancel)="capturing.set(false)" />
         }
-        @if (shown().length) {
+        @if (d.current.url || shown().length) {
           <div class="-m-2 grid gap-4 p-2" [class]="cols()" data-testid="candidates">
-            @for (c of shown(); track c.id; let i = $index) {
+            @if (d.current.url; as url) {
+              <div class="text-left" data-testid="current-image">
+                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg outline-3 outline-primary outline-offset-2" [style.aspect-ratio]="ratio()">
+                  <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="url | resolveUrl: 'thumb'" alt="" />
+                  @if (currentSource(); as cs) {
+                    <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] truncate">{{ cs }}</span>
+                  }
+                  @if (d.current.locked) {
+                    <span class="badge badge-soft badge-warning absolute right-1.5 top-1.5" [attr.aria-label]="'metadata_editor.source.manual' | translate">
+                      <svg [lucideIcon]="icons.Lock" class="size-3.5"></svg>
+                    </span>
+                  }
+                </span>
+                <span class="mt-1.5 flex items-center gap-1 text-sm text-primary">
+                  <svg [lucideIcon]="icons.Check" class="size-4"></svg>
+                  {{ 'metadata_editor.current' | translate }}
+                </span>
+              </div>
+            }
+            @for (c of shown(); track c.id) {
               <button
                 type="button"
                 class="cand cursor-pointer text-left transition-transform hover:scale-[1.04] focus-visible:scale-[1.04] disabled:cursor-wait"
                 [disabled]="busy()"
-                [attr.aria-pressed]="isCurrent(c, i)"
                 [attr.aria-label]="source(c) + (resolution(c) ? ' ' + resolution(c) : '')"
                 data-testid="candidate"
                 (click)="pick(c)"
               >
-                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg" [class.outline-3]="isCurrent(c, i)" [class.outline-primary]="isCurrent(c, i)" [class.outline-offset-2]="isCurrent(c, i)" [style.aspect-ratio]="ratio()">
+                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg" [style.aspect-ratio]="ratio()">
                   <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="c.previewUrl | resolveUrl: 'thumb'" alt="" loading="lazy" />
                   <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] truncate">{{ source(c) }}</span>
                   @if (resolution(c); as r) {
@@ -94,12 +112,7 @@
                   @if (filterable() && c.language) {
                     <span class="uppercase">{{ c.language }}</span>
                   }
-                  @if (isCurrent(c, i)) {
-                    <span class="ms-auto flex items-center gap-1 text-primary">
-                      <svg [lucideIcon]="icons.Check" class="size-4"></svg>
-                      {{ 'metadata_editor.current' | translate }}
-                    </span>
-                  } @else if (c.score != null) {
+                  @if (c.score != null) {
                     <span class="ms-auto flex items-center gap-1">
                       <svg [lucideIcon]="icons.Star" class="size-3.5"></svg>
                       {{ c.score | number: '1.0-1' }}
@@ -109,8 +122,9 @@
               </button>
             }
           </div>
-        } @else {
-          <div class="rounded-box bg-base-200 p-6 text-base-content/70" data-testid="no-candidates">{{ 'metadata_editor.no_candidates' | translate }}</div>
+        }
+        @if (!shown().length) {
+          <div class="mt-4 rounded-box bg-base-200 p-6 text-base-content/70" data-testid="no-candidates">{{ 'metadata_editor.no_candidates' | translate }}</div>
         }
       } @else if (loading()) {
         <span class="loading loading-spinner"></span>

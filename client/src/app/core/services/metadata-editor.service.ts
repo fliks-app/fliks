@@ -2,6 +2,7 @@ import { Injectable, Injector, computed, inject, signal } from '@angular/core';
 import { AuthService } from './auth.service';
 import { ServerVersionService } from './server-version.service';
 import { MetadataEditApiService } from './api/metadata-edit-api.service';
+import type { FieldSources } from './api/metadata-edit.models';
 import { TvService } from './tv.service';
 import type { Media, Season, Episode } from './api/media.service';
 import type { Track } from './api/music.models';
@@ -14,7 +15,7 @@ export type EditorTarget =
   | { kind: 'episode'; media: Media; season: Season; episode: Episode }
   | { kind: 'track'; media: Media; track: Track }
   | { kind: 'issue'; media: Media; issue: ComicIssue }
-  | { kind: 'person'; person: { id: number; name: string; avatarUrl: string | null; biography: string | null; sortName?: string | null } };
+  | { kind: 'person'; person: { id: number; name: string; avatarUrl: string | null; biography: string | null; sortName?: string | null; fieldSources?: FieldSources } };
 
 /** App-wide broker for the metadata editor, shaped like {@link IdentifyModalService}: one layout dialog opened from any page. */
 @Injectable({ providedIn: 'root' })

@@ -1,3 +1,4 @@
+import type { FieldSources } from './metadata-edit.models';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -50,6 +51,7 @@ export interface CompanionFile {
 
 export interface Episode {
   id: number;
+  fieldSources?: FieldSources;
   episodeNumber: number;
   /** Last episode number for multi-episode files (S07E25-E26 → 26). null/absent = single. */
   endEpisodeNumber?: number | null;
@@ -69,6 +71,7 @@ export interface Episode {
 
 export interface Season {
   id: number;
+  fieldSources?: FieldSources;
   seasonNumber: number;
   monitored: boolean;
   preferredProvider?: string | null;
@@ -148,7 +151,7 @@ export interface Media {
   /** The sources to credit, on the detail only (`GET /api/media/:id`). */
   providers?: MediaProvider[];
   /** Which provider wrote each field, `null` for one edited by hand; on the detail only. */
-  fieldSources?: Record<string, string | null>;
+  fieldSources?: FieldSources;
   /** Resume progress 0-100 (movies only; 0 for series). */
   progressPercent?: number;
   preferredProvider?: string | null;

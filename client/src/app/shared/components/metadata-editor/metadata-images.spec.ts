@@ -23,7 +23,7 @@ const poster: SlotSpec = { slot: 'poster', level: 'media', id: 7, shape: 'poster
 const fanart: SlotSpec = { slot: 'fanart', level: 'media', id: 7, shape: 'wide', lockField: 'fanartUrl', captureFileId: 12 };
 
 const answer = (candidates: ImageCandidate[], locked = false): ImageCandidates => ({
-  current: { url: candidates[0] ? candidates[0].previewUrl : null, source: 'tmdb', locked },
+  current: { url: '/api/images/media/7/poster?v=abc', source: null, locked },
   candidates,
 });
 
@@ -57,6 +57,13 @@ describe('clock', () => {
 });
 
 describe('MetadataImagesComponent', () => {
+  it('shows the stored image as its own first tile, never matched to a candidate', async () => {
+    const { el } = await setup([poster], answer([cand('a', null)], true));
+    expect(el.querySelector('[data-testid="current-image"]')).toBeTruthy();
+    expect(el.querySelectorAll('[data-testid="candidate"]')).toHaveLength(1);
+    expect(el.querySelector('[data-testid="candidate"][aria-pressed]')).toBeNull();
+  });
+
   it('shows the language filter only when candidates carry languages', async () => {
     const withLang = await setup([poster], answer([cand('a', 'fr'), cand('b', null)]));
     expect(withLang.el.querySelectorAll('[data-testid="candidate"]')).toHaveLength(2);
