@@ -92,6 +92,10 @@
       "as": "admin",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": 6,
           "additionalFanartUrls": [],
           "alternativeTitles": [],

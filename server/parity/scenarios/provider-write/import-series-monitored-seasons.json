@@ -131,6 +131,10 @@
       "as": "admin",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": 1,
           "additionalFanartUrls": [],
           "alternativeTitles": [
@@ -214,9 +218,17 @@
           "runtime": 47,
           "seasons": [
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": "2008-01-20",
               "episodes": [
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": "2008-01-20",
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
@@ -231,6 +243,10 @@
                   "title": "Episode 1"
                 },
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": "2008-01-20",
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,
@@ -254,9 +270,17 @@
               "seasonNumber": 1
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": null,
               "episodes": [
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": "2008-01-20",
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,

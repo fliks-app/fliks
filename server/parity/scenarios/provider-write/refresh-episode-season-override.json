@@ -48,6 +48,10 @@
       "as": "admin",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": null,
           "additionalFanartUrls": [],
           "alternativeTitles": [],
@@ -95,9 +99,17 @@
           "runtime": null,
           "seasons": [
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": null,
               "episodes": [
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": "2008-01-20",
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
@@ -112,6 +124,10 @@
                   "title": "Pilot"
                 },
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 9,
@@ -135,6 +151,10 @@
               "seasonNumber": 1
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": null,
               "episodes": [],
               "id": 203,
@@ -146,6 +166,10 @@
               "seasonNumber": 2
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": null,
               "episodes": [],
               "id": 201,

@@ -25,6 +25,10 @@
           "languageProfileId": null,
           "libraryId": 1,
           "media": {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
             "addedById": null,
             "additionalFanartUrls": [],
             "alternativeTitles": [],

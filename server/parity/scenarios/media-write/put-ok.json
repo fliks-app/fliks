@@ -15,6 +15,10 @@
       },
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": null,
           "additionalFanartUrls": [],
           "alternativeTitles": [],

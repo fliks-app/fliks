@@ -111,10 +111,10 @@
             "videoProfile": "high",
             "width": 160
           },
+          "startAtSeconds": 1200,
           "tonemapping": false,
           "transcodeReasons": [],
-          "videoCopyStream": true,
-          "startAtSeconds": 1200
+          "videoCopyStream": true
         },
         "status": 201
       },
@@ -135,6 +135,7 @@
             "nowPlaying": {
               "audioTrackIndex": null,
               "autoplayBlocked": false,
+              "canShiftKey": null,
               "durationSeconds": null,
               "episodeId": null,
               "episodeLabel": null,

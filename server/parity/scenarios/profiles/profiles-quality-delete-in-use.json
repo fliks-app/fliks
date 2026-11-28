@@ -12,6 +12,7 @@
       "as": "admin",
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "#3b82f6",
           "defaultLanguageProfileId": 2,
           "defaultQualityProfileId": 1,
@@ -39,12 +40,11 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Movies",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/media/movies",
           "preferredProvider": null,
           "userIds": [
@@ -63,6 +63,10 @@
       "as": "admin",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": null,
           "additionalFanartUrls": [],
           "alternativeTitles": [],
@@ -309,6 +313,7 @@
       "as": "admin",
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "#3b82f6",
           "defaultLanguageProfileId": null,
           "defaultQualityProfileId": null,
@@ -336,12 +341,11 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Movies",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/media/movies",
           "preferredProvider": null,
           "userIds": [
@@ -360,6 +364,10 @@
       "as": "admin",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": null,
           "additionalFanartUrls": [],
           "alternativeTitles": [],
