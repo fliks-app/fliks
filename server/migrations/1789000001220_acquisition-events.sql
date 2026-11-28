@@ -36,3 +36,6 @@ ALTER TABLE "requests" ADD COLUMN "decidedAt" timestamptz;
 ALTER TABLE "requests" DISABLE TRIGGER set_updated_at;
 UPDATE "requests" SET "decidedAt" = "updatedAt" WHERE "approvedById" IS NOT NULL;
 ALTER TABLE "requests" ENABLE TRIGGER set_updated_at;
+
+-- The book want a transfer serves, so its events and status are told apart per want.
+ALTER TABLE "acquisition_queue" ADD COLUMN "family" text, ADD COLUMN "language" text;
