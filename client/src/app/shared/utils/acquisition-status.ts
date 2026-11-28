@@ -439,6 +439,22 @@ function build(
   };
 }
 
+/** The compact form of a view for a row's glyph column: a ring with a percent, a spinner while busy, else the state's icon. */
+export interface AcquisitionGlyph {
+  kind: 'progress' | 'spinner' | 'icon';
+  percent: number | null;
+  /** Key of the `icons` registry. */
+  icon: string;
+  tone: AcquisitionTone;
+}
+
+/** Null where the row has nothing to draw: a unit that has its file or is not wanted. */
+export function acquisitionGlyph(v: AcquisitionView): AcquisitionGlyph | null {
+  if (v.state === 'available' || v.state === 'unmonitored') return null;
+  const kind = v.percent != null && v.state === 'downloading' ? 'progress' : v.spin || v.state === 'importing' ? 'spinner' : 'icon';
+  return { kind, percent: kind === 'progress' ? v.percent : null, icon: v.icon, tone: v.tone };
+}
+
 /** A view that deserves the viewer's attention at a glance: a failure, a stall, a search that found nothing. */
 export function needsAttention(v: AcquisitionView): boolean {
   return v.tone === 'warning' || v.tone === 'error';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ArtistAlbum, Track } from '../../core/services/api/music.models';
-import { albumSubtitle, artistLine, formatDuration, groupByWork, discographyTab, discographyTabs, groupDiscs, groupReleases, rowStates, splitOrphans, toTrackRequest, versionChip } from './music-utils';
+import { albumSubtitle, artistLine, formatDuration, groupByWork, discographyTab, discographyTabs, groupDiscs, groupReleases, trackRowStates, splitOrphans, toTrackRequest, versionChip } from './music-utils';
 
 const track = (o: Partial<Track>): Track => ({
   itemId: 1, mediaFileId: 1, hasFile: true, monitored: true, orphaned: false, discNumber: 1, discTitle: null, position: 1,
@@ -75,9 +75,9 @@ describe('albumSubtitle', () => {
   });
 });
 
-describe('rowStates', () => {
-  const o = (x: Partial<Parameters<typeof rowStates>[1]> = {}) => ({ leaves: [], requested: () => false, admin: true, karaoke: () => null, ...x });
-  const kind = (t: Track, x = {}) => rowStates([t], o(x)).get(t.itemId)!;
+describe('trackRowStates', () => {
+  const o = (x: Partial<Parameters<typeof trackRowStates>[1]> = {}) => ({ requested: () => false, karaoke: () => null, ...x });
+  const kind = (t: Track, x = {}) => trackRowStates([t], o(x)).get(t.itemId)!;
   const none = { hasFile: false, monitored: false };
 
   it('is owned with a file, carrying the karaoke prep', () => {
@@ -85,20 +85,6 @@ describe('rowStates', () => {
     expect(kind(track({}), { karaoke: () => ({ state: 'running', stage: 'align', progress: 47.5 }) })).toEqual({ kind: 'owned', karaoke: { progress: 55 } });
     expect(kind(track({}), { karaoke: () => ({ state: 'ready', stage: null, progress: null }) })).toEqual({ kind: 'owned', karaoke: { ready: true } });
     expect(kind(track({}), { karaoke: () => ({ state: 'running', progress: 30 }) })).toEqual({ kind: 'owned', karaoke: { progress: null } });
-  });
-
-  it('is downloading when a leaf covers the track, with the mean percent or none when unknown', () => {
-    const leaves = [{ percent: 20, itemIds: [1] }, { percent: 60 }, { percent: 90, itemIds: [2] }];
-    expect(kind(track({ ...none }), { leaves })).toEqual({ kind: 'downloading', percent: 40 });
-    expect(kind(track({ ...none }), { leaves: [{ percent: null }] })).toEqual({ kind: 'downloading', percent: null });
-    expect(kind(track({ ...none, itemId: 3 }), { leaves: [{ percent: 5, itemIds: [1] }] }).kind).toBe('unwanted');
-  });
-
-  it('is failed for an admin and wanted for a requester when the last attempt failed', () => {
-    const t = track({ hasFile: false, monitored: true, lastAttempt: 'import_failed' });
-    expect(kind(t).kind).toBe('failed');
-    expect(kind(t, { admin: false }).kind).toBe('wanted');
-    expect(kind(track({ hasFile: false, monitored: true, lastAttempt: 'imported' })).kind).toBe('wanted');
   });
 
   it('is wanted when monitored or requested, else unwanted', () => {

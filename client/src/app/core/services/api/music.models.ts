@@ -99,8 +99,6 @@ export interface Track {
   monitored: boolean;
   orphaned: boolean;
   acquisition?: UnitAcquisition;
-  /** The newest finished acquisition covering the track (queue state). */
-  lastAttempt?: 'imported' | 'failed' | 'import_failed' | 'removed' | null;
   /** The karaoke prep under way, or `ready` once the stems exist; follows `karaoke.job_changed`. */
   karaoke?: { state: 'queued' | 'running' | 'ready'; stage?: KaraokeStage | null; progress: number | null } | null;
   discNumber: number;

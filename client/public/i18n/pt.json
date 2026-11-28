@@ -5905,7 +5905,6 @@
     "add_all": "Adicionar tudo",
     "request_album": "Pedir o álbum",
     "status_searching": "A pesquisar",
-    "status_failed": "Pesquisa falhada",
     "retry_search": "Repetir a pesquisa",
     "version_standard": "Padrão",
     "version_count_one": "{{count}} versão",

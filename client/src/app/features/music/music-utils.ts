@@ -148,37 +148,23 @@ export function splitOrphans(tracks: Track[]): { listed: Track[]; orphans: Track
   return { listed: tracks.filter((t) => !t.orphaned), orphans: tracks.filter((t) => t.orphaned) };
 }
 
-/** What a track row shows: one glyph per kind, the row dims unless owned. */
-export interface RowState {
-  kind: 'owned' | 'downloading' | 'wanted' | 'failed' | 'unwanted';
-  /** Downloading: null while no percent is known. */
-  percent?: number | null;
+/** What a track row draws beside its acquisition status: owned (with the karaoke prep), wanted, or unwanted and dimmed. */
+export interface TrackRowState {
+  kind: 'owned' | 'wanted' | 'unwanted';
   /** Owned: the karaoke prep ring (`progress` null when unknown), or `ready` once the track can be sung. */
   karaoke?: { progress: number | null } | { ready: true };
 }
 
-/** A download in flight; absent `itemIds` covers every track of the album. */
-export interface RowLeaf {
-  percent: number | null;
-  itemIds?: number[];
-}
-
-/** Merges the track, its downloads, its request and its karaoke prep into the one state the row draws. */
-export function rowStates(
+/** Merges the track, its request and its karaoke prep into the one state the row draws. */
+export function trackRowStates(
   tracks: Track[],
-  o: { leaves: RowLeaf[]; requested: (t: Track) => boolean; admin: boolean; karaoke: (t: Track) => Track['karaoke'] },
-): Map<number, RowState> {
-  const out = new Map<number, RowState>();
+  o: { requested: (t: Track) => boolean; karaoke: (t: Track) => Track['karaoke'] },
+): Map<number, TrackRowState> {
+  const out = new Map<number, TrackRowState>();
   for (const t of tracks) {
     const k = o.karaoke(t);
-    const covering = o.leaves.filter((l) => !l.itemIds || l.itemIds.includes(t.itemId));
-    const failed = t.lastAttempt === 'failed' || t.lastAttempt === 'import_failed';
-    let s: RowState;
+    let s: TrackRowState;
     if (t.hasFile) s = { kind: 'owned', ...(k ? { karaoke: k.state === 'ready' ? { ready: true as const } : { progress: k.stage && k.progress != null ? weightedProgress(k.stage, k.progress) : null } } : {}) };
-    else if (covering.length) {
-      const known = covering.flatMap((l) => (l.percent == null ? [] : [l.percent]));
-      s = { kind: 'downloading', percent: known.length < covering.length ? null : Math.round(known.reduce((a, p) => a + p, 0) / known.length) };
-    } else if (t.monitored && failed && o.admin) s = { kind: 'failed' };
     else s = { kind: t.monitored || o.requested(t) ? 'wanted' : 'unwanted' };
     out.set(t.itemId, s);
   }

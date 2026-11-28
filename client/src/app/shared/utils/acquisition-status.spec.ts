@@ -4,6 +4,7 @@ import type { LastSearch, Transfer, TransferKind, UnitAcquisition } from '../../
 import type { DownloadLeaf } from '../../core/services/download-progress.service';
 import { icons } from '../icons';
 import {
+  acquisitionGlyph,
   describeAcquisition,
   needsAttention,
   worthSummary,
@@ -579,5 +580,23 @@ describe('describeAcquisition: every emitted text and icon exists', () => {
 
   it('has the stepper names and the time-left text', () => {
     for (const k of ['acquisition.step.search', 'acquisition.step.download', 'acquisition.step.import', 'acquisition.left']) expect(flat.has(k)).toBe(true);
+  });
+});
+
+describe('acquisitionGlyph', () => {
+  it('draws nothing for a unit that has its file or is not wanted', () => {
+    expect(acquisitionGlyph(view({ hasFile: true }))).toBeNull();
+    expect(acquisitionGlyph(view({ monitored: false }))).toBeNull();
+  });
+
+  it('is a ring with the percent while downloading, a spinner while searching', () => {
+    expect(acquisitionGlyph(view({ leaves: [leaf({ percent: 40 })] }))).toMatchObject({ kind: 'progress', percent: 40 });
+    expect(acquisitionGlyph(view({ leaves: [leaf({ state: 'searching' })] }))).toMatchObject({ kind: 'spinner', percent: null });
+  });
+
+  it('is the icon and tone of the state otherwise', () => {
+    expect(acquisitionGlyph(view({ unit: unit({ lastSearch: search() }) }))).toMatchObject({ kind: 'icon', icon: 'SearchX', tone: 'warning' });
+    expect(acquisitionGlyph(view({ unit: unit({ transfer: transfer('failed') }) }))).toMatchObject({ kind: 'icon', tone: 'error' });
+    expect(acquisitionGlyph(view({}))).toMatchObject({ kind: 'icon', icon: 'Clock' });
   });
 });
