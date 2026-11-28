@@ -114,6 +114,14 @@ async fn forget(h: &H) {
     }
 }
 
+/// Holds off the scheduled sweep, which the first hour mark after boot runs over every target:
+/// these tests count each search the provider sees.
+fn hold_scheduled_sweep(h: &H) -> fliks_server::jobs::Claim {
+    h.st.jobs
+        .claim("AcquisitionSweep")
+        .expect("no sweep running")
+}
+
 async fn target(h: &H, media: u32) -> Target {
     let today = chrono::Local::now().date_naive();
     let q = CandidatesQuery {
@@ -135,6 +143,7 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
         return;
     };
     let h = harness(&s, "sweep", |_| {}).await;
+    let _tick = hold_scheduled_sweep(&h);
     allow_unsigned(&h).await;
     m["routes"].as_array_mut().unwrap().extend([
         json!({"method": "GET", "path": "/search/:id", "policy": "read:Settings"}),
@@ -367,10 +376,11 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
 async fn series(
     tag: &str,
     tune: impl Fn(&mut HostConfig) + Send + Sync + 'static,
-) -> Option<(H, Scratch, Vec<i32>)> {
+) -> Option<(H, Scratch, Vec<i32>, fliks_server::jobs::Claim)> {
     let (mut m, w) = fixture()?;
     let s = Scratch::create(tag).await?;
     let h = harness(&s, tag, tune).await;
+    let tick = hold_scheduled_sweep(&h);
     allow_unsigned(&h).await;
     m["routes"].as_array_mut().unwrap().extend([
         json!({"method": "GET", "path": "/search/:id/items/:itemId", "policy": "read:Settings"}),
@@ -401,7 +411,7 @@ async fn series(
         .fetch_all(&s.pool)
         .await
         .unwrap();
-    Some((h, s, items))
+    Some((h, s, items, tick))
 }
 
 async fn item_grabbed(h: &H, media: i32, item: i32) -> bool {
@@ -418,7 +428,7 @@ async fn item_grabbed(h: &H, media: i32, item: i32) -> bool {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_unit_ask_searches_and_grabs_only_that_episode() {
-    let Some((h, s, items)) = series("sweep_unit", |_| {}).await else {
+    let Some((h, s, items, _tick)) = series("sweep_unit", |_| {}).await else {
         return;
     };
     offer(&h, A, json!([release("a", 3)])).await;
@@ -444,7 +454,7 @@ async fn a_unit_ask_searches_and_grabs_only_that_episode() {
 /// A provider cooling answers 503: the target is asked again at the instant, and only that target.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cooling_unit_ask_is_asked_again_for_its_own_target() {
-    let Some((h, s, items)) = series("sweep_cooling", |_| {}).await else {
+    let Some((h, s, items, _tick)) = series("sweep_cooling", |_| {}).await else {
         return;
     };
     offer(&h, A, json!([release("a", 3)])).await;
@@ -478,7 +488,7 @@ async fn a_cooling_unit_ask_is_asked_again_for_its_own_target() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_busy_unit_ask_is_retried_for_its_own_target() {
     // One instance and no queue: a search while another call runs finds the provider busy.
-    let Some((h, s, items)) = series("sweep_busy", |c| {
+    let Some((h, s, items, _tick)) = series("sweep_busy", |c| {
         c.http_max = 1;
         c.http_queue = 0;
     })
