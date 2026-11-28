@@ -960,7 +960,7 @@ mod tests {
             ImportComplete => json!({"type":"import.complete","mediaId":1,"title":"t","seasonNumber":1}),
             ImportFailed => json!({"type":"import.failed","mediaId":1,"title":"t","error":"e"}),
             DownloadProgress => json!({"type":"download.progress","mediaId":1,"mediaType":"series","downloads":[
-                {"ref":"r","episodeNumber":3,"progress":0.5,"dlspeed":10,"eta":60,"state":"active"}]}),
+                {"ref":"r","episodeNumber":3,"progress":0.5,"dlspeed":10,"eta":60,"state":"active","size":1000}]}),
             StalledRemoved => json!({"type":"stalled.removed","title":"t"}),
             QueueUpdated => json!({"type":"queue.updated"}),
             ActivityChanged => json!({"type":"activity.changed"}),

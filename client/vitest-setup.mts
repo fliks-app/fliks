@@ -18,3 +18,8 @@ if (!frameKeepAlive.__frameKeepAlive) {
   unobserve() {}
   disconnect() {}
 };
+
+// jsdom implements neither: inert stubs, which a spec's vi.stubGlobal or spy replaces.
+const w = window as unknown as Record<string, unknown>;
+w['scrollTo'] ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};

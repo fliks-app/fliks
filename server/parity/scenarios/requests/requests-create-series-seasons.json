@@ -1,7 +1,8 @@
 {
   "ignore": [
     "$..createdAt",
-    "$..updatedAt"
+    "$..updatedAt",
+    "$..requestedAt"
   ],
   "name": "requests-create-series-seasons",
   "seed": "requests",

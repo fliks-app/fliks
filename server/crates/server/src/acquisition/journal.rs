@@ -259,7 +259,19 @@ async fn units_of(
     items: &[i32],
 ) -> sqlx::Result<Vec<UnitKey>> {
     if !items.is_empty() {
-        return Ok(items.iter().map(|i| (None, Some(*i))).collect());
+        // A claimed item deleted meanwhile has no unit left to journal on.
+        let kept: Vec<i32> = sqlx::query_scalar(
+            r#"SELECT id FROM items WHERE "mediaId" = $1 AND id = ANY($2) ORDER BY id"#,
+        )
+        .bind(media)
+        .bind(items)
+        .fetch_all(&mut *tx)
+        .await?;
+        return Ok(if kept.is_empty() {
+            vec![(None, None)]
+        } else {
+            kept.into_iter().map(|i| (None, Some(i))).collect()
+        });
     }
     let Some(season) = season else {
         return Ok(vec![(None, None)]);
@@ -315,18 +327,23 @@ pub(super) async fn transition(tx: &mut PgConnection, t: Transition<'_>) -> sqlx
     Ok(())
 }
 
+#[derive(FromRow)]
+struct QueueRow {
+    #[sqlx(rename = "mediaId")]
+    media: i32,
+    season: Option<i32>,
+    episode: Option<i32>,
+    #[sqlx(rename = "itemIds")]
+    items: Option<Vec<i32>>,
+    family: Option<String>,
+    language: Option<String>,
+}
+
 /// A user action on a transfer, on the units its queue row covers; a failed write is logged, never fatal.
 pub async fn record_action(db: &PgPool, queue: i32, kind: Kind) {
     let res = async {
         let mut c = db.acquire().await?;
-        let row: (
-            i32,
-            Option<i32>,
-            Option<i32>,
-            Option<Vec<i32>>,
-            Option<String>,
-            Option<String>,
-        ) = sqlx::query_as(
+        let row: QueueRow = sqlx::query_as(
             r#"SELECT "mediaId", season, episode, "itemIds", family, language
                    FROM acquisition_queue WHERE id = $1"#,
         )
@@ -334,14 +351,14 @@ pub async fn record_action(db: &PgPool, queue: i32, kind: Kind) {
         .fetch_one(&mut *c)
         .await?;
         let t = Transition {
-            media: row.0,
-            season: row.1,
-            episode: row.2,
-            items: row.3.as_deref().unwrap_or_default(),
+            media: row.media,
+            season: row.season,
+            episode: row.episode,
+            items: row.items.as_deref().unwrap_or_default(),
             want: row
-                .4
+                .family
                 .as_deref()
-                .map(|f| (f, row.5.as_deref().unwrap_or(""))),
+                .map(|f| (f, row.language.as_deref().unwrap_or(""))),
             queue,
             kind,
             data: json!({}),
@@ -862,5 +879,67 @@ mod tests {
         .unwrap();
         assert_eq!(prune(&db).await.unwrap(), 2);
         assert_eq!(count(&db).await, 2);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_page_merges_events_and_request_lines_newest_first(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        series(&db).await;
+        sqlx::raw_sql(
+            r#"INSERT INTO users (id, username, "isAdmin") VALUES (1, 'alice', false), (2, 'bob', true);
+               INSERT INTO requests ("mediaType", provider, "externalId", title, "userId", "mediaId", status,
+                                     "approvedById", "createdAt", "decidedAt") VALUES
+                 ('series', 'tmdb', '1', 'Show', 1, 1, 'approved', 1, now() - interval '10 hours', now() - interval '9 hours');
+               INSERT INTO requests ("mediaType", provider, "externalId", title, "userId", "mediaId", status,
+                                     "approvedById", "declinedReason", "createdAt", "decidedAt") VALUES
+                 ('series', 'tmdb', '1', 'Show', 1, 1, 'declined', 2, 'no room', now() - interval '8 hours', now() - interval '7 hours');
+               INSERT INTO acquisition_events ("mediaId", family, kind, at, "lastAt", data)
+                 VALUES (1, 'video', 'search', now() - interval '1 hour', now() - interval '1 hour', '{}')"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let who = |user, names| Viewer {
+            grabber: false,
+            sees_names: names,
+            user,
+        };
+        let manager = who(2, true);
+        let lines = crate::requests::timeline(&db, 1, &manager).await.unwrap();
+        let (items, total) = page(&db, 1, (None, None), lines, &manager, (0, 10))
+            .await
+            .unwrap();
+        let kinds: Vec<_> = items.iter().map(|i| i["kind"].as_str().unwrap()).collect();
+        assert_eq!(total, 5);
+        assert_eq!(
+            kinds,
+            ["search", "declined", "requested", "approved", "requested"]
+        );
+        assert_eq!(items[1]["request"]["reason"], "no room");
+        assert_eq!(items[1]["request"]["by"], "bob");
+        assert_eq!(items[3]["request"]["auto"], true);
+
+        let lines = crate::requests::timeline(&db, 1, &manager).await.unwrap();
+        let (items, total) = page(&db, 1, (None, None), lines, &manager, (1, 2))
+            .await
+            .unwrap();
+        let kinds: Vec<_> = items.iter().map(|i| i["kind"].as_str().unwrap()).collect();
+        assert_eq!((total, kinds), (5, vec!["declined", "requested"]));
+
+        let stranger = who(9, false);
+        let lines = crate::requests::timeline(&db, 1, &stranger).await.unwrap();
+        assert!(
+            lines
+                .iter()
+                .all(|l| l.request.as_ref().unwrap()["by"].is_null())
+        );
+        let (unit, total) = page(&db, 1, (Some(1), None), lines, &stranger, (0, 10))
+            .await
+            .unwrap();
+        assert_eq!(
+            (unit.len(), total),
+            (0, 0),
+            "a unit scope carries no request line"
+        );
     }
 }

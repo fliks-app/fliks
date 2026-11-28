@@ -88,6 +88,10 @@
       "as": "admin",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": 1,
           "additionalFanartUrls": [],
           "alternativeTitles": [],

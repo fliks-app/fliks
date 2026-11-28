@@ -14,6 +14,10 @@
       },
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": null,
           "additionalFanartUrls": [],
           "alternativeTitles": [],
@@ -74,9 +78,17 @@
           "runtime": null,
           "seasons": [
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": null,
               "episodes": [
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
@@ -91,6 +103,10 @@
                   "title": "Pilot"
                 },
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,
@@ -132,6 +148,10 @@
       "as": "admin",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": null,
           "additionalFanartUrls": [],
           "alternativeTitles": [],
@@ -192,9 +212,17 @@
           "runtime": null,
           "seasons": [
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": null,
               "episodes": [
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
@@ -209,6 +237,10 @@
                   "title": "Pilot"
                 },
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,

@@ -10,7 +10,7 @@ import { MEDIA_DETAIL_HOST } from '../media-detail-host';
 import type { RequestFlowController } from '../request-flow-controller';
 import { fakeHost } from '../video-work-test-setup';
 
-const requestFlow = { titleState: signal(null), canRequest: () => false } as unknown as RequestFlowController;
+const requestFlow = { titleState: signal(null), canRequest: () => false, canManage: () => false, canApprove: () => false } as unknown as RequestFlowController;
 
 /** Providers shared by the book work page specs: missing keys render as themselves. */
 export function bookSpecProviders(...extra: Provider[]): (Provider | EnvironmentProviders)[] {

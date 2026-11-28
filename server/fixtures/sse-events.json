@@ -9,7 +9,7 @@
   {"mediaId":2,"progress":50,"subtitleId":1,"type":"subtitle.translation_progress"},
   {"mediaId":1,"seasonNumber":1,"title":"t","type":"import.complete"},
   {"error":"e","mediaId":1,"title":"t","type":"import.failed"},
-  {"downloads":[{"dlspeed":10,"episodeNumber":3,"eta":60,"progress":0.5,"ref":"r","state":"active"}],"mediaId":1,"mediaType":"series","type":"download.progress"},
+  {"downloads":[{"dlspeed":10,"episodeNumber":3,"eta":60,"progress":0.5,"ref":"r","size":1000,"state":"active"}],"mediaId":1,"mediaType":"series","type":"download.progress"},
   {"title":"t","type":"stalled.removed"},
   {"type":"queue.updated"},
   {"type":"activity.changed"},

@@ -2,7 +2,8 @@
 use super::harness::*;
 use fliks_server::acquisition;
 use fliks_server::acquisition::sweep::{Outcome, Pick, Scope};
-use fliks_server::events::DomainEvent;
+use fliks_server::events::event::DownloadState;
+use fliks_server::events::{Bus, DomainEvent, SseEvent};
 use fliks_server::plugins::runtime::HostConfig;
 use fliks_server::plugins::runtime::fliks::plugin::types::{
     CandidatesQuery, Family, Target, UnitRef,
@@ -524,6 +525,74 @@ async fn a_busy_unit_ask_is_retried_for_its_own_target() {
     .await;
     assert_eq!(searched(&h, A).await, format!("{};", items[1]));
     assert!(!item_grabbed(&h, 3, items[0]).await && !item_grabbed(&h, 3, items[2]).await);
+    h.finish().await;
+    s.finish().await;
+}
+
+/// Whether the drained `download.progress` events list a searching entry, and the last one's searching count.
+fn searching_seen(rx: &mut tokio::sync::broadcast::Receiver<std::sync::Arc<Bus>>) -> (bool, usize) {
+    let (mut seen, mut last) = (false, 0);
+    while let Ok(bus) = rx.try_recv() {
+        if let Bus::Sse(SseEvent::DownloadProgress { downloads, .. }) = &*bus {
+            let n = downloads
+                .iter()
+                .filter(|d| d.state == DownloadState::Searching)
+                .count();
+            seen |= n > 0;
+            last = n;
+        }
+    }
+    (seen, last)
+}
+
+/// The searching entry shows while a target is searched and clears when the run ends, whatever its outcome.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_search_shows_as_searching_and_clears_on_success_nothing_found_skip_and_cooling() {
+    let Some((h, s, _)) = series("sweep_searching", |_| {}).await else {
+        return;
+    };
+    let tg = target(&h, 3).await;
+    let mut rx = h.st.hub.subscribe();
+    let settle = || tokio::time::sleep(Duration::from_millis(300));
+
+    // Nothing found.
+    offer(&h, A, json!([])).await;
+    assert_eq!(h.st.plugins.acquire(&tg, false).await, Outcome::NoRelease);
+    settle().await;
+    assert_eq!(searching_seen(&mut rx), (true, 0));
+    assert!(h.st.plugins.searching.media_ids().is_empty());
+
+    // A provider cooling.
+    let at = chrono::Utc::now() + chrono::Duration::hours(2);
+    h.set(&format!("plugin.{A}.cooling"), &at.to_rfc3339())
+        .await;
+    assert!(matches!(
+        h.st.plugins.acquire(&tg, false).await,
+        Outcome::Cooling(_)
+    ));
+    settle().await;
+    assert_eq!(searching_seen(&mut rx), (true, 0));
+    h.set(&format!("plugin.{A}.cooling"), "").await;
+
+    // A grab.
+    offer(&h, A, json!([release("a", 3)])).await;
+    assert!(matches!(
+        h.st.plugins.acquire(&tg, false).await,
+        Outcome::Grabbed(_)
+    ));
+    settle().await;
+    assert_eq!(searching_seen(&mut rx), (true, 0));
+
+    // A target with no want is skipped before it searches, and shows nothing.
+    let mut unwanted = target(&h, 3).await;
+    unwanted.want = None;
+    assert!(matches!(
+        h.st.plugins.acquire(&unwanted, false).await,
+        Outcome::Skipped(_)
+    ));
+    settle().await;
+    assert_eq!(searching_seen(&mut rx), (false, 0));
+    assert!(h.st.plugins.searching.media_ids().is_empty());
     h.finish().await;
     s.finish().await;
 }

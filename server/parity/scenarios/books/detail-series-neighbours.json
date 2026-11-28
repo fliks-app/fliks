@@ -6,6 +6,10 @@
       "as": "user",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": null,
           "additionalFanartUrls": [],
           "alternativeTitles": [],
@@ -75,7 +79,8 @@
                 "name": "Aaron Zed",
                 "sortName": null
               }
-            ]
+            ],
+            "wants": []
           },
           "createdAt": "2026-01-01T00:00:00.000Z",
           "digitalRelease": null,
