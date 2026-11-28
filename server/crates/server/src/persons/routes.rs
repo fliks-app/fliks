@@ -17,7 +17,7 @@ use axum::{
     Json, Router,
     extract::{Query, State},
     http::StatusCode,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use fliks_domain::{
     acl::{Action, Subject},
@@ -35,6 +35,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/persons/search", get(search))
         .route("/api/persons/resolve", post(resolve))
         .route("/api/persons/{id}", get(detail))
+        .route(
+            "/api/persons/{id}/metadata",
+            patch(super::edit::patch_metadata),
+        )
         .route("/api/persons/{id}/provider-credits", get(provider_credits))
         .route("/api/persons/{id}/bibliography", get(bibliography))
         .route("/api/persons/{id}/works", get(works))

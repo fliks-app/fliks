@@ -3,7 +3,9 @@ use crate::{
     images::{ImageStore, paths::Target},
     libraries::{accessible_library_ids, paths_visible},
     media::{
-        books, hydrate,
+        books,
+        field_sources::{Owner, locked_names},
+        hydrate,
         list::{fold, letter_filter},
     },
     metadata::{
@@ -38,7 +40,7 @@ pub struct Person {
     pub refreshed_ms: Option<i64>,
 }
 
-fn not_found(id: i32) -> AppError {
+pub(super) fn not_found(id: i32) -> AppError {
     AppError::not_found(format!("Person #{id} not found"))
 }
 
@@ -63,7 +65,7 @@ FROM persons p LEFT JOIN person_ids x ON x."personId" = p.id WHERE p.id = $1"#,
 }
 
 /// `Person` as the API serialises it (`persons.md` header).
-async fn person_json(db: &PgPool, id: i32) -> Result<Value, sqlx::Error> {
+pub(super) async fn person_json(db: &PgPool, id: i32) -> Result<Value, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('id', p.id, 'createdAt', iso_ms(p."createdAt"), 'updatedAt', iso_ms(p."updatedAt"),
     'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', p."avatarUrl", 'biography', p.biography,
@@ -246,7 +248,15 @@ async fn try_refresh(
             p.musicbrainz = Some(now.clone());
         }
     }
-    let avatar = match d.avatar_url.as_deref().filter(|u| !u.is_empty()) {
+    let locked = locked_names(db, Owner::Person, p.id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let free = |f: &str| !locked.iter().any(|l| l == f);
+    let avatar = match d
+        .avatar_url
+        .as_deref()
+        .filter(|u| !u.is_empty() && free("avatarUrl"))
+    {
         Some(url) => images.download_and_store(url, &Target::person(p.id)).await,
         None => None,
     };
@@ -260,14 +270,14 @@ async fn try_refresh(
 WHERE id = $1"#,
     )
     .bind(p.id)
-    .bind(&d.name)
+    .bind(d.name.as_ref().filter(|_| free("name")))
     .bind(&avatar)
-    .bind(&d.biography)
+    .bind(d.biography.as_ref().filter(|_| free("biography")))
     .bind(&d.birthday)
     .bind(&d.deathday)
     .bind(&d.place_of_birth)
     .bind(&d.known_for_department)
-    .bind(&d.sort_name)
+    .bind(d.sort_name.as_ref().filter(|_| free("sortName")))
     .bind(&d.disambiguation)
     .bind(&d.artist_type)
     .execute(db)

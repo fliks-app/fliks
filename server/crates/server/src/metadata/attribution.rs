@@ -29,17 +29,17 @@ pub async fn providers(db: &PgPool, media: i32) -> sqlx::Result<Vec<Value>> {
     Ok(out)
 }
 
-/// `{field: provider}` of the media, `null` for a field edited by hand.
+/// `{field: {provider, locked}}` of the media, `provider` `null` for a field edited by hand.
 pub async fn field_sources(db: &PgPool, media: i32) -> sqlx::Result<Value> {
-    let rows: Vec<(String, Option<String>)> = sqlx::query_as(
-        r#"SELECT field::text, provider::text FROM media_field_sources WHERE "mediaId" = $1 ORDER BY field"#,
+    let rows: Vec<(String, Option<String>, bool)> = sqlx::query_as(
+        r#"SELECT field::text, provider::text, locked FROM media_field_sources WHERE "mediaId" = $1 ORDER BY field"#,
     )
     .bind(media)
     .fetch_all(db)
     .await?;
     Ok(Value::Object(
         rows.into_iter()
-            .map(|(f, p)| (f, p.map_or(Value::Null, Value::from)))
+            .map(|(f, p, locked)| (f, json!({"provider": p, "locked": locked})))
             .collect::<Map<_, _>>(),
     ))
 }

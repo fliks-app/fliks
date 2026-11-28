@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE persons SET \"sortName\" = $2 WHERE id = $1 AND \"sortName\" IS NULL AND $2::text IS NOT NULL\n                 AND NOT 'sortName' = ANY(\"lockedFields\")",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68013e5c77e0cf85295d058db48be5fe35ef5c06ef8eed4fe2f2cef3082c1849"
+}

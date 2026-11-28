@@ -1,6 +1,9 @@
 //! The persons and credits half of `persistMediaMetadata` (`media-write.md` rule 58).
 use super::service::{Details, n, s};
-use crate::media::details;
+use crate::media::{
+    details,
+    field_sources::{Owner, locked_names},
+};
 use crate::{http::AppError, images::paths::Target, persons::service::Person, state::AppState};
 use fliks_domain::{external_id::Namespace, media::kind::MediaKind, metadata::field::Field};
 use futures_util::{StreamExt, stream};
@@ -147,6 +150,12 @@ async fn upsert_persons(
 async fn write_avatars(st: &AppState, jobs: Vec<AvatarJob>) {
     stream::iter(jobs)
         .for_each_concurrent(AVATAR_CONCURRENCY, |(id, name, avatar)| async move {
+            let locked = locked_names(&st.db, Owner::Person, id)
+                .await
+                .unwrap_or_default();
+            let free = |f: &str| !locked.iter().any(|l| l == f);
+            let name = name.filter(|_| free("name"));
+            let avatar = avatar.filter(|_| free("avatarUrl"));
             let local = match avatar {
                 Some(url) => st.images.download_and_store(&url, &Target::person(id)).await,
                 None => None,

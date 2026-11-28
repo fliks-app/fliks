@@ -1,16 +1,20 @@
 //! `/api/media` write routes and `DELETE /api/libraries/:id` (`docs/spec/media-write.md`).
-mod comic_edit;
 mod companions;
 mod delete;
+pub(crate) mod edit;
 mod import;
 mod metadata;
 mod relocate;
 mod tasks;
 mod update;
 
-pub use comic_edit::*;
 pub use companions::*;
 pub use delete::*;
+pub use edit::{
+    __path_patch_edition_metadata, __path_patch_group_metadata, __path_patch_item_metadata,
+    __path_patch_media_metadata, patch_edition_metadata, patch_group_metadata, patch_item_metadata,
+    patch_media_metadata,
+};
 pub use import::*;
 pub use metadata::*;
 pub use relocate::*;
@@ -52,8 +56,13 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
             post(refresh_episode),
         )
         .route("/api/media/{id}/rescan", post(rescan))
-        .route("/api/media/{id}/comic", patch(patch_volume))
-        .route("/api/comics/issues/{itemId}", patch(patch_issue))
+        .route("/api/media/{id}/metadata", patch(patch_media_metadata))
+        .route(
+            "/api/item-groups/{id}/metadata",
+            patch(patch_group_metadata),
+        )
+        .route("/api/items/{id}/metadata", patch(patch_item_metadata))
+        .route("/api/editions/{id}/metadata", patch(patch_edition_metadata))
         .route("/api/media/{id}/analyze", post(analyze))
         .route(
             "/api/media/{id}/files/{fileId}/companions",
