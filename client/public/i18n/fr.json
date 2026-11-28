@@ -938,7 +938,7 @@
     "cancel": "Annuler",
     "outdated": "Ce serveur doit être mis à jour pour que la connexion rapide fonctionne sans choisir d'utilisateur.",
     "pick_user": "Choisir un utilisateur",
-    "copied": "Code copié"
+    "copied": "Code copié dans le presse-papiers"
   },
   "pending_requests": {
     "title": "Demandes de connexion",

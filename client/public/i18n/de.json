@@ -938,7 +938,7 @@
     "cancel": "Abbrechen",
     "outdated": "Dieser Server muss aktualisiert werden, damit die Schnellverbindung ohne Benutzerauswahl funktioniert.",
     "pick_user": "Benutzer auswählen",
-    "copied": "Code kopiert"
+    "copied": "Code in die Zwischenablage kopiert"
   },
   "pending_requests": {
     "title": "Verbindungsanfragen",
