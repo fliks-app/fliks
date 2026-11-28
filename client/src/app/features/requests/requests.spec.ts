@@ -168,7 +168,7 @@ describe('RequestsComponent', () => {
     cmp.edit.languageProfileId.set(5);
     expect(cmp.edit.approveBody(row)).toEqual({ qualityProfileId: 2, languageProfileId: 5 });
     cmp.edit.monitorNewSeasons.set(false);
-    expect(cmp.edit.approveBody(row)).toEqual({ qualityProfileId: 2, monitorNewSeasons: false });
+    expect(cmp.edit.approveBody(row)).toEqual({ qualityProfileId: 2, languageProfileId: 5, monitorNewSeasons: false });
   });
 
   describe('approve all', () => {

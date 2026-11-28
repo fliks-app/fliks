@@ -73,13 +73,14 @@ export function videoSpecProviders(
   services: { media?: object; downloadManager?: object; route?: { id?: string; episodeId?: string; season?: string } } = {},
 ): (Provider | EnvironmentProviders)[] {
   const params = { get: (k: string) => (k === 'id' ? (services.route?.id ?? '42') : k === 'episodeId' ? (services.route?.episodeId ?? null) : null) };
+  const query = { get: () => services.route?.season ?? null };
   return [
     provideZonelessChangeDetection(),
     provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
     { provide: MEDIA_DETAIL_HOST, useValue: host },
     {
       provide: ActivatedRoute,
-      useValue: { paramMap: of(params), snapshot: { paramMap: params, queryParamMap: { get: () => services.route?.season ?? null } } },
+      useValue: { paramMap: of(params), queryParamMap: of(query), snapshot: { paramMap: params, queryParamMap: query } },
     },
     {
       provide: MediaService,

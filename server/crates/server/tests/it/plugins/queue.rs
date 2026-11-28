@@ -599,3 +599,116 @@ async fn queue_patches_reach_only_recipients_of_the_library_and_in_flight_reads_
     h.finish().await;
     s.finish().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_import_report_and_manual_import_follow_the_row_and_the_journal_lists_the_transfer() {
+    let Some((mut m, w)) = fixture() else { return };
+    let Some(s) = Scratch::create("queue_import").await else {
+        return;
+    };
+    let h = harness(&s, "queue_import", |_| {}).await;
+    allow_unsigned(&h).await;
+    for name in ["importReport", "manualImport"] {
+        m["routes"].as_array_mut().unwrap().push(
+            json!({"method": "POST", "path": format!("/qaction/{name}"), "policy": "read:Settings"}),
+        );
+    }
+    m["acquisition"] = json!({"queueActions": {
+        "importReport": "/qaction/importReport", "manualImport": "/qaction/manualImport"}});
+    assert_eq!(
+        h.install(&pack(&m, "0.1.0", &w, None)).await["status"],
+        "active"
+    );
+    let media = 720_050;
+    add_media(&h, media, "movie").await;
+    let post = async |id: i64, what: &str, admin: bool, body: Option<Value>| {
+        let who = if admin { &h.admin } else { &h.user };
+        h.call(
+            "POST",
+            &format!("/api/acquisition/queue/{id}/{what}"),
+            Some(who),
+            body,
+        )
+        .await
+    };
+    let id_of = |v: &[Value], r: &str| {
+        v.iter().find(|x| x["ref"] == r).unwrap()["id"]
+            .as_i64()
+            .unwrap()
+    };
+    let files = |f: &[&str]| Some(json!({ "files": f }));
+
+    // An open import_failed row: report (200), manual import (204, files reach the plugin).
+    report(&h, "a", "import-failed", media).await;
+    let a = id_of(&rows(&h, "queue").await, "a");
+    let (st, v) = post(a, "import-report", true, None).await;
+    assert_eq!(
+        (st, v["files"].clone(), v["log"].clone()),
+        (200, json!([]), json!([]))
+    );
+    assert_eq!(post(a, "manual-import", true, files(&[])).await.0, 400);
+    assert_eq!(
+        post(a, "manual-import", false, files(&["a.mkv"])).await.0,
+        403
+    );
+    assert_eq!(
+        post(a, "manual-import", true, files(&["a.mkv"])).await.0,
+        204
+    );
+    assert_eq!(
+        setting(&h, "qaction.manualImport").await.unwrap(),
+        json!({"files": ["a.mkv"], "ref": "a"})
+    );
+
+    // An active row: neither action applies.
+    report(&h, "b", "active", media).await;
+    let b = id_of(&rows(&h, "queue").await, "b");
+    assert_eq!(post(b, "import-report", true, None).await.0, 409);
+    assert_eq!(
+        post(b, "manual-import", true, files(&["b.mkv"])).await.0,
+        409
+    );
+
+    // A closed failed row: still reportable, never importable by hand.
+    report(&h, "c", "failed", media).await;
+    let c = id_of(&rows(&h, "history").await, "c");
+    assert_eq!(post(c, "import-report", true, None).await.0, 200);
+    assert_eq!(
+        post(c, "manual-import", true, files(&["c.mkv"])).await.0,
+        409
+    );
+
+    // The journal lists the milestones; the release only to a `media.grab` holder.
+    let path = format!("/api/media/{media}/acquisition-journal");
+    let (st, j) = h.call("GET", &path, Some(&h.admin), None).await;
+    assert_eq!(st, 200, "{j}");
+    let items = j["items"].as_array().unwrap();
+    assert_eq!(j["total"].as_u64().unwrap() as usize, items.len());
+    assert!(
+        items
+            .iter()
+            .any(|i| i["kind"] == "import_failed" && i["queue"]["id"] == a)
+    );
+    assert!(items.iter().any(|i| i["kind"] == "failed"));
+    assert!(items.iter().any(|i| i["kind"] == "manual_import"));
+    let (st, j) = h
+        .call(
+            "GET",
+            &format!("{path}?pageSize=1&page=2"),
+            Some(&h.admin),
+            None,
+        )
+        .await;
+    assert_eq!((st, j["items"].as_array().unwrap().len()), (200, 1));
+    let (st, j) = h.call("GET", &path, Some(&h.user), None).await;
+    assert_eq!(st, 200, "{j}");
+    assert!(
+        j["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["queue"].is_null())
+    );
+    h.finish().await;
+    s.finish().await;
+}

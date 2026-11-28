@@ -863,4 +863,66 @@ mod tests {
         assert_eq!(prune(&db).await.unwrap(), 2);
         assert_eq!(count(&db).await, 2);
     }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_page_merges_events_and_request_lines_newest_first(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        series(&db).await;
+        sqlx::raw_sql(
+            r#"INSERT INTO users (id, username, "isAdmin") VALUES (1, 'alice', false), (2, 'bob', true);
+               INSERT INTO requests ("mediaType", provider, "externalId", title, "userId", "mediaId", status,
+                                     "approvedById", "createdAt", "decidedAt") VALUES
+                 ('series', 'tmdb', '1', 'Show', 1, 1, 'approved', 1, now() - interval '10 hours', now() - interval '9 hours');
+               INSERT INTO requests ("mediaType", provider, "externalId", title, "userId", "mediaId", status,
+                                     "approvedById", "declinedReason", "createdAt", "decidedAt") VALUES
+                 ('series', 'tmdb', '1', 'Show', 1, 1, 'declined', 2, 'no room', now() - interval '8 hours', now() - interval '7 hours');
+               INSERT INTO acquisition_events ("mediaId", family, kind, at, "lastAt", data)
+                 VALUES (1, 'video', 'search', now() - interval '1 hour', now() - interval '1 hour', '{}')"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let who = |user, names| Viewer {
+            grabber: false,
+            sees_names: names,
+            user,
+        };
+        let manager = who(2, true);
+        let lines = crate::requests::timeline(&db, 1, &manager).await.unwrap();
+        let (items, total) = page(&db, 1, (None, None), lines, &manager, (0, 10))
+            .await
+            .unwrap();
+        let kinds: Vec<_> = items.iter().map(|i| i["kind"].as_str().unwrap()).collect();
+        assert_eq!(total, 5);
+        assert_eq!(
+            kinds,
+            ["search", "declined", "requested", "approved", "requested"]
+        );
+        assert_eq!(items[1]["request"]["reason"], "no room");
+        assert_eq!(items[1]["request"]["by"], "bob");
+        assert_eq!(items[3]["request"]["auto"], true);
+
+        let lines = crate::requests::timeline(&db, 1, &manager).await.unwrap();
+        let (items, total) = page(&db, 1, (None, None), lines, &manager, (1, 2))
+            .await
+            .unwrap();
+        let kinds: Vec<_> = items.iter().map(|i| i["kind"].as_str().unwrap()).collect();
+        assert_eq!((total, kinds), (5, vec!["declined", "requested"]));
+
+        let stranger = who(9, false);
+        let lines = crate::requests::timeline(&db, 1, &stranger).await.unwrap();
+        assert!(
+            lines
+                .iter()
+                .all(|l| l.request.as_ref().unwrap()["by"].is_null())
+        );
+        let (unit, total) = page(&db, 1, (Some(1), None), lines, &stranger, (0, 10))
+            .await
+            .unwrap();
+        assert_eq!(
+            (unit.len(), total),
+            (0, 0),
+            "a unit scope carries no request line"
+        );
+    }
 }
