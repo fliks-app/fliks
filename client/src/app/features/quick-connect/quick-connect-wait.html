@@ -8,7 +8,14 @@
         <span class="loading loading-spinner loading-lg text-primary"></span>
         <h1 class="card-title text-2xl">{{ 'quick_connect.waiting_title' | translate }}</h1>
         <p class="text-base-content/70">{{ 'quick_connect.waiting_subtitle' | translate }}</p>
-        <p class="font-mono text-5xl font-bold tracking-widest" aria-live="polite">{{ code() }}</p>
+        <button
+          type="button"
+          class="font-mono text-5xl font-bold tracking-widest cursor-pointer rounded-box px-2"
+          aria-live="polite"
+          (click)="copyCode()"
+        >
+          {{ code() }}
+        </button>
         <div class="divider my-1"></div>
         <p class="text-sm">
           {{ 'quick_connect.device_name' | translate: { name: deviceName() } }}

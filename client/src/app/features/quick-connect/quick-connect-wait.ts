@@ -9,9 +9,10 @@ import {
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
 import { SystemInfoService } from '../../core/services/system-info.service';
+import { ToastService } from '../../core/services/toast.service';
 import { getDeviceName, getOrCreateDeviceId } from '../../core/utils/device-info';
 
 const POLL_INTERVAL_MS = 2000;
@@ -29,6 +30,8 @@ export class QuickConnectWaitComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly systemInfo = inject(SystemInfoService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
 
   readonly view = signal<View>('starting');
   readonly deviceName = signal(getDeviceName());
@@ -163,6 +166,15 @@ export class QuickConnectWaitComponent implements OnInit, OnDestroy {
     if (this.countdownHandle) {
       clearInterval(this.countdownHandle);
       this.countdownHandle = null;
+    }
+  }
+
+  async copyCode() {
+    try {
+      await navigator.clipboard.writeText(this.code().replace(' ', ''));
+      this.toast.info(this.translate.instant('quick_connect.copied'));
+    } catch {
+      // No clipboard on plain-HTTP origins: the code stays readable on screen.
     }
   }
 

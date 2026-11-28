@@ -937,7 +937,8 @@
     "retry": "Riprova",
     "cancel": "Annulla",
     "outdated": "Questo server deve essere aggiornato perché la connessione rapida funzioni senza scegliere un utente.",
-    "pick_user": "Scegli un utente"
+    "pick_user": "Scegli un utente",
+    "copied": "Codice copiato"
   },
   "pending_requests": {
     "title": "Richieste di connessione",

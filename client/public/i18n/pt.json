@@ -937,7 +937,8 @@
     "retry": "Tentar novamente",
     "cancel": "Cancelar",
     "outdated": "Este servidor precisa de ser atualizado para que a ligação rápida funcione sem escolher um utilizador.",
-    "pick_user": "Escolher um utilizador"
+    "pick_user": "Escolher um utilizador",
+    "copied": "Código copiado"
   },
   "pending_requests": {
     "title": "Pedidos de ligação",

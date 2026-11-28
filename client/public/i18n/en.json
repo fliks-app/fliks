@@ -937,7 +937,8 @@
     "retry": "Retry",
     "cancel": "Cancel",
     "outdated": "This server needs an update before Quick Connect works without choosing a user.",
-    "pick_user": "Choose a user"
+    "pick_user": "Choose a user",
+    "copied": "Code copied"
   },
   "pending_requests": {
     "title": "Login requests",
