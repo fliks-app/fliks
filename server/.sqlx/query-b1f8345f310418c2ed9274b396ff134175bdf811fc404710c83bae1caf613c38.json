@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE requests SET \"mediaId\" = $2,\n        \"approvedById\" = CASE WHEN status = 'pending' AND $3::int IS NOT NULL THEN $3 ELSE \"approvedById\" END,\n        \"decidedAt\" = CASE WHEN status = 'pending' AND $3::int IS NOT NULL THEN now() ELSE \"decidedAt\" END,\n        status = CASE WHEN status = 'pending' THEN 'approved'::requests_status_enum ELSE status END\n        WHERE id = $1 AND status::text = ANY('{pending,approved,processing}')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1f8345f310418c2ed9274b396ff134175bdf811fc404710c83bae1caf613c38"
+}

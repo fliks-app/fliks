@@ -109,6 +109,8 @@ pub enum DownloadState {
     Stalled,
     Paused,
     Importing,
+    /// A core search or grab of the unit is running; no transfer exists yet.
+    Searching,
 }
 
 /// One download of a `download.progress` snapshot.
@@ -127,6 +129,8 @@ pub struct Download {
     pub dlspeed: Num,
     pub eta: Num,
     pub state: DownloadState,
+    /// Bytes of the release, null while unknown.
+    pub size: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

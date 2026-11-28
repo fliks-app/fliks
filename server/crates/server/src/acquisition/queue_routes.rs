@@ -1,4 +1,5 @@
 //! `/api/acquisition/queue` and `/api/acquisition/history` (`plugins.md` rules 73-74).
+use super::journal::{self, Kind};
 use crate::events::DomainEvent;
 use crate::http::{AppError, auth::Authed, validate::PathParams};
 use crate::libraries::accessible_library_ids;
@@ -25,6 +26,9 @@ use sqlx::FromRow;
     queue_pause,
     queue_resume,
     queue_retry_import,
+    queue_import_report,
+    queue_manual_import,
+    media_journal,
     queue_remove
 ))]
 pub struct Doc;
@@ -40,6 +44,15 @@ pub fn router() -> Router<AppState> {
             "/api/acquisition/queue/{id}/retry-import",
             post(queue_retry_import),
         )
+        .route(
+            "/api/acquisition/queue/{id}/import-report",
+            post(queue_import_report),
+        )
+        .route(
+            "/api/acquisition/queue/{id}/manual-import",
+            post(queue_manual_import),
+        )
+        .route("/api/media/{id}/acquisition-journal", get(media_journal))
         .route(
             "/api/acquisition/history",
             get(history_list).delete(history_clear),
@@ -227,6 +240,7 @@ pub async fn progress(State(st): State<AppState>, a: Authed) -> Result<Json<Valu
     .fetch_all(&st.db)
     .await?;
     media.extend(gates.media_ids());
+    media.extend(st.plugins.searching.media_ids());
     let visible: Vec<(i32, String)> = sqlx::query_as(
         r#"SELECT id, type FROM media WHERE id = ANY($1) AND "libraryId" = ANY($2) ORDER BY id"#,
     )
@@ -236,8 +250,7 @@ pub async fn progress(State(st): State<AppState>, a: Authed) -> Result<Json<Valu
     .await?;
     let mut out = Vec::with_capacity(visible.len());
     for (id, kind) in visible {
-        let mut downloads = super::queue::downloads(&st.db, id).await;
-        downloads.extend(gates.union(id));
+        let downloads = crate::plugins::events::snapshot(&st, id).await;
         if !downloads.is_empty() {
             out.push(json!({"mediaId": id, "mediaType": kind, "downloads": downloads}));
         }
@@ -307,6 +320,8 @@ fn action(name: &str) -> (&'static [&'static str], &'static str) {
         "pause" => (&["queued", "active", "stalled"], "pause"),
         "resume" => (&["paused"], "resume"),
         "retry-import" => (&["import_failed"], "retryImport"),
+        "manual-import" => (&["import_failed"], "manualImport"),
+        "import-report" => (&["import_failed", "failed"], "importReport"),
         _ => (
             &[
                 "queued",
@@ -321,23 +336,28 @@ fn action(name: &str) -> (&'static [&'static str], &'static str) {
     }
 }
 
-/// Calls the owning provider's route for `name` (rule 74); the row changes through its next `queue.set`.
-async fn act(
-    st: &AppState,
-    a: &Authed,
-    id: i32,
-    name: &str,
-    blocklist: Option<bool>,
-) -> Result<StatusCode, AppError> {
+/// A queue row an action targets: its provider, ref, media and the provider's route for the action.
+struct Target {
+    plugin: String,
+    r#ref: String,
+    media: i32,
+    route: String,
+}
+
+/// Looks up the row (404, also for a library the caller cannot open), checks the action's states (409) and the
+/// provider's route (409). The diagnosis and the manual import also see a closed row, so a refusal is a 409.
+async fn find(st: &AppState, a: &Authed, id: i32, name: &str) -> Result<Target, AppError> {
     a.require(Action::Manage, Subject::Queue)?;
     let (states, key) = action(name);
     let libraries = accessible_library_ids(&st.db, a).await?;
+    let closed_ok = matches!(name, "import-report" | "manual-import");
     let row: Option<(String, String, String, i32)> = sqlx::query_as(
         r#"SELECT q."pluginId", q."ref", q.state, q."mediaId" FROM acquisition_queue q JOIN media m ON m.id = q."mediaId"
-           WHERE q.id = $1 AND q."finishedAt" IS NULL AND m."libraryId" = ANY($2)"#,
+           WHERE q.id = $1 AND (q."finishedAt" IS NULL OR $3) AND q."deletedAt" IS NULL AND m."libraryId" = ANY($2)"#,
     )
     .bind(id)
     .bind(&libraries)
+    .bind(closed_ok)
     .fetch_optional(&st.db)
     .await?;
     let (plugin, r#ref, state, media) =
@@ -350,12 +370,18 @@ async fn act(
         .registry
         .queue_action_of(&plugin, key)
         .ok_or_else(|| AppError::conflict(format!("The provider offers no {name} action")))?;
-    let mut body = json!({"ref": r#ref});
-    if let Some(b) = blocklist {
-        body["blocklist"] = json!(b);
-    }
+    Ok(Target {
+        plugin,
+        r#ref,
+        media,
+        route,
+    })
+}
+
+/// POSTs the provider's action route with `body`; its answer is the route's JSON.
+async fn call(st: &AppState, t: &Target, body: Value) -> Result<Value, AppError> {
     st.plugins
-        .call_route(&plugin, "POST", route, vec![], body)
+        .call_route(&t.plugin, "POST", t.route.clone(), vec![], body)
         .await
         .map_err(|e| match e {
             crate::acquisition::sweep::RouteError::Unavailable => {
@@ -376,14 +402,69 @@ async fn act(
             crate::acquisition::sweep::RouteError::Failed(m) => {
                 AppError::with_message(StatusCode::BAD_GATEWAY, m)
             }
-        })?;
-    if blocklist == Some(true) {
+        })
+}
+
+/// Calls the owning provider's route for `name` (rule 74); the row changes through its next `queue.set`.
+/// `extra` holds the action's own body fields next to the `ref`.
+async fn act(
+    st: &AppState,
+    a: &Authed,
+    id: i32,
+    name: &str,
+    extra: Value,
+) -> Result<StatusCode, AppError> {
+    let t = find(st, a, id, name).await?;
+    let mut body = extra;
+    body["ref"] = json!(t.r#ref);
+    call(st, &t, body.clone()).await?;
+    let blocklist = body["blocklist"] == true;
+    let kind = match (name, blocklist) {
+        (_, true) => Some(Kind::Blocklisted),
+        ("retry-import", _) => Some(Kind::RetryImport),
+        ("manual-import", _) => Some(Kind::ManualImport),
+        _ => None,
+    };
+    if let Some(kind) = kind {
+        journal::record_action(&st.db, t.media, id, kind).await;
+    }
+    if blocklist {
         st.hub.emit_domain(DomainEvent::MediaAcquisitionRequested {
-            media_ids: vec![i64::from(media)],
+            media_ids: vec![i64::from(t.media)],
             reason: "blocklisted".into(),
         });
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Files and log lines of a report kept, so a provider cannot flood the client.
+const REPORT_FILES: usize = 1000;
+const REPORT_LOG: usize = 500;
+
+/// The report shape the client reads: only the declared fields, bounded.
+fn report(raw: &Value) -> Value {
+    let verdict = |v: &Value| match v.as_str() {
+        Some(v @ ("imported" | "refused" | "skipped")) => v.to_owned(),
+        _ => "skipped".to_owned(),
+    };
+    let files: Vec<Value> = raw["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(REPORT_FILES)
+        .map(|f| {
+            json!({"path": f["path"].as_str().unwrap_or_default(), "size": f["size"].as_i64(),
+                   "verdict": verdict(&f["verdict"]), "reason": f["reason"].as_str()})
+        })
+        .collect();
+    let log: Vec<&str> = raw["log"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .take(REPORT_LOG)
+        .collect();
+    json!({"files": files, "log": log})
 }
 
 #[utoipa::path(post, path = "/api/acquisition/queue/{id}/pause", responses((status = 204)))]
@@ -392,7 +473,7 @@ pub async fn queue_pause(
     a: Authed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
-    act(&st, &a, id?.0, "pause", None).await
+    act(&st, &a, id?.0, "pause", json!({})).await
 }
 
 #[utoipa::path(post, path = "/api/acquisition/queue/{id}/resume", responses((status = 204)))]
@@ -401,7 +482,7 @@ pub async fn queue_resume(
     a: Authed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
-    act(&st, &a, id?.0, "resume", None).await
+    act(&st, &a, id?.0, "resume", json!({})).await
 }
 
 #[utoipa::path(post, path = "/api/acquisition/queue/{id}/retry-import", responses((status = 204)))]
@@ -410,7 +491,7 @@ pub async fn queue_retry_import(
     a: Authed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
-    act(&st, &a, id?.0, "retry-import", None).await
+    act(&st, &a, id?.0, "retry-import", json!({})).await
 }
 
 #[utoipa::path(delete, path = "/api/acquisition/queue/{id}", responses((status = 204)))]
@@ -420,7 +501,92 @@ pub async fn queue_remove(
     id: Result<PathParams<i32>, AppError>,
     Query(p): Query<Page>,
 ) -> Result<StatusCode, AppError> {
-    act(&st, &a, id?.0, "remove", Some(p.blocklist.unwrap_or(false))).await
+    act(
+        &st,
+        &a,
+        id?.0,
+        "remove",
+        json!({"blocklist": p.blocklist.unwrap_or(false)}),
+    )
+    .await
+}
+
+#[utoipa::path(post, path = "/api/acquisition/queue/{id}/import-report", responses((status = 200)))]
+pub async fn queue_import_report(
+    State(st): State<AppState>,
+    a: Authed,
+    id: Result<PathParams<i32>, AppError>,
+) -> Result<Json<Value>, AppError> {
+    let t = find(&st, &a, id?.0, "import-report").await?;
+    let raw = call(&st, &t, json!({"ref": t.r#ref})).await?;
+    Ok(Json(report(&raw)))
+}
+
+#[derive(Deserialize)]
+pub struct ManualImport {
+    files: Vec<String>,
+}
+
+#[utoipa::path(post, path = "/api/acquisition/queue/{id}/manual-import", responses((status = 204)))]
+pub async fn queue_manual_import(
+    State(st): State<AppState>,
+    a: Authed,
+    id: Result<PathParams<i32>, AppError>,
+    Json(body): Json<ManualImport>,
+) -> Result<StatusCode, AppError> {
+    if body.files.is_empty() || body.files.len() > REPORT_FILES {
+        return Err(AppError::bad_request(format!(
+            "files must list 1-{REPORT_FILES} paths"
+        )));
+    }
+    act(
+        &st,
+        &a,
+        id?.0,
+        "manual-import",
+        json!({"files": body.files}),
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JournalQuery {
+    group_id: Option<i32>,
+    item_id: Option<i32>,
+    page: Option<i64>,
+    page_size: Option<i64>,
+}
+
+#[utoipa::path(get, path = "/api/media/{id}/acquisition-journal", responses((status = 200)))]
+pub async fn media_journal(
+    State(st): State<AppState>,
+    a: Authed,
+    id: Result<PathParams<i32>, AppError>,
+    Query(q): Query<JournalQuery>,
+) -> Result<Json<Value>, AppError> {
+    a.require(Action::Read, Subject::Media)?;
+    let id = id?.0;
+    let libraries = accessible_library_ids(&st.db, &a).await?;
+    crate::libraries::assert_media_visible(&st.db, id, &libraries, &a.kinds).await?;
+    let size = q.page_size.unwrap_or(25).clamp(1, 100);
+    let page = q.page.unwrap_or(1).max(1);
+    let who = journal::Viewer {
+        grabber: a.perms.can(Action::Grab, &Subject::Media),
+        sees_names: a.perms.can(Action::Manage, &Subject::FliksRequest),
+        user: a.user.id,
+    };
+    let lines = crate::requests::timeline(&st.db, id, &who).await?;
+    let (items, total) = journal::page(
+        &st.db,
+        id,
+        (q.group_id, q.item_id),
+        lines,
+        &who,
+        (((page - 1) * size) as usize, size as usize),
+    )
+    .await?;
+    Ok(Json(json!({"items": items, "total": total})))
 }
 
 #[cfg(test)]

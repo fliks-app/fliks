@@ -1,6 +1,6 @@
 //! Core-driven acquisition (`plugins.md` section K): the core asks every provider to search, ranks the
 //! answers and asks the best one's provider to grab.
-use super::attempts::{self, Tally};
+use super::journal::{self, Event, Kind, Tally};
 use super::{self as acquisition, picker};
 use crate::ingest::KeyedLocks;
 use crate::plugins::imports::host_err;
@@ -275,11 +275,10 @@ fn next_search(
     }
 }
 
-/// A cooling provider is waited for, not reported as failed.
-fn note_failure(tally: &mut Tally, id: &str, e: &RouteError) {
-    match e {
-        RouteError::Cooling(at) => tally.cool(*at),
-        _ => tally.failed.push(id.to_owned()),
+/// A cooling provider is waited for.
+fn note_failure(tally: &mut Tally, e: &RouteError) {
+    if let RouteError::Cooling(at) = e {
+        tally.cool(*at);
     }
 }
 
@@ -398,7 +397,7 @@ impl Plugins {
     }
 
     /// Searches, ranks across providers and grabs the best release of one target; `manual` when a user asked.
-    /// The outcome of a search is kept as the target's last attempt.
+    /// The outcome of a search is journaled on the target's unit.
     pub async fn acquire(&self, tg: &t::Target, manual: bool) -> Outcome {
         let mut tally = Tally::default();
         let out = self.search_and_grab(tg, manual, &mut tally).await;
@@ -422,26 +421,20 @@ impl Plugins {
             Utc::now(),
             self.sweep_interval_minutes().await,
         );
-        let failed = tally
-            .failed
-            .iter()
-            .map(|id| {
-                let name = self.registry.get(id);
-                let name = name.as_ref().and_then(|r| r.manifest["name"].as_str());
-                name.unwrap_or(id).to_owned()
-            })
-            .collect();
         let family = fliks_domain::media::family::Family::from(tg.family);
-        let language = tg.language.as_deref().unwrap_or_default();
-        attempts::record(
-            &self.db,
-            (tg.media_id as i32, family.as_str(), language),
-            outcome,
-            tally,
-            failed,
-            next_at,
-        )
-        .await;
+        let unit = tg.scope.first().map_or((None, None), |u| {
+            (u.group_id.map(|n| n as i32), u.item_id.map(|n| n as i32))
+        });
+        let e = Event {
+            media: tg.media_id as i32,
+            unit,
+            family: Some(family.as_str()),
+            language: tg.language.as_deref().unwrap_or_default(),
+            kind: Kind::Search,
+            queue: None,
+            data: journal::search_data(outcome, tally, next_at),
+        };
+        journal::record_search(&self.db, e).await;
         if let Outcome::Cooling(at) = out {
             self.wake_at(tg, *at);
         }
@@ -514,6 +507,18 @@ impl Plugins {
         if routes.is_empty() {
             return Outcome::Skipped("no provider");
         }
+        let numbers = tg
+            .scope
+            .first()
+            .filter(|_| tg.kind == "series")
+            .map_or((None, None), |u| {
+                (u.ref_.group.map(i64::from), u.ref_.number.map(|n| n as i64))
+            });
+        let ids = tg
+            .scope
+            .first()
+            .map_or((None, None), |u| (u.group_id, u.item_id));
+        let _searching = events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await;
         let mut query = vec![(
             "family".to_owned(),
             fliks_domain::media::family::Family::from(tg.family)
@@ -537,7 +542,7 @@ impl Plugins {
                 }
                 Err(e) => {
                     busy |= e.is_transient();
-                    note_failure(tally, &id, &e);
+                    note_failure(tally, &e);
                     tracing::warn!(
                         "acquisition: search of \"{}\" at \"{id}\" failed: {e}",
                         tg.title
@@ -798,10 +803,10 @@ mod tests {
             Some(at)
         );
         let mut t = Tally::default();
-        note_failure(&mut t, "p", &RouteError::Cooling(at));
-        assert!(t.failed.is_empty() && t.cooling == Some(at));
-        note_failure(&mut t, "p", &RouteError::Busy);
-        assert_eq!(t.failed, ["p"]);
+        note_failure(&mut t, &RouteError::Cooling(at));
+        assert_eq!(t.cooling, Some(at));
+        note_failure(&mut t, &RouteError::Busy);
+        assert_eq!(t.cooling, Some(at));
     }
 
     fn unit_ref(group: Option<u32>, number: Option<f64>, label: Option<&str>) -> t::UnitRef {

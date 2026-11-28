@@ -168,6 +168,7 @@ pub struct Plugins {
     pub sweeps: crate::acquisition::sweep::Sweeps,
     /// In-flight placeholders and the tracks a per-track grab holds, cleared with the plugin.
     pub progress: events::Progress,
+    pub searching: events::Searching,
     pub item_claims: crate::acquisition::queue::Claims,
     pub staging: staging::Staging,
     pub logs: Arc<logs::Logs>,
@@ -220,6 +221,7 @@ impl Plugins {
             pickers: crate::acquisition::picker::Pickers::default(),
             sweeps: crate::acquisition::sweep::Sweeps::default(),
             progress: events::Progress::default(),
+            searching: events::Searching::default(),
             item_claims: crate::acquisition::queue::Claims::default(),
             logs: Arc::default(),
             host: OnceLock::new(),

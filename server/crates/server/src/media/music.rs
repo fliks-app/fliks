@@ -126,6 +126,7 @@ FROM media m LEFT JOIN album_details ad ON ad."mediaId" = m.id WHERE m.id = $1"#
             t
         })
         .collect();
+    crate::acquisition::journal::attach_items(db, id, &mut detail["tracks"]).await?;
     Ok(detail)
 }
 

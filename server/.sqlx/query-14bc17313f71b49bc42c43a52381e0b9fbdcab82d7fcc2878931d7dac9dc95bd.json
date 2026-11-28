@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE requests SET status = 'approved', \"approvedById\" = $2, \"decidedAt\" = now(), \"declinedReason\" = NULL,\n        \"qualityProfileId\" = COALESCE($3, \"qualityProfileId\"),\n        \"languageProfileId\" = COALESCE($4, \"languageProfileId\"),\n        \"libraryId\" = COALESCE($5, \"libraryId\"),\n        \"folderId\" = CASE WHEN $6::int IS NOT NULL THEN $6 WHEN $5::int IS NOT NULL THEN NULL ELSE \"folderId\" END,\n        \"monitorNewSeasons\" = COALESCE($7, \"monitorNewSeasons\")\n        WHERE id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "14bc17313f71b49bc42c43a52381e0b9fbdcab82d7fcc2878931d7dac9dc95bd"
+}

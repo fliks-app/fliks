@@ -63,6 +63,24 @@
         }
       }
     },
+    "/api/acquisition/queue/{id}/import-report": {
+      "post": {
+        "tags": [],
+        "operationId": "queue_import_report",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/acquisition/queue/{id}/manual-import": {
+      "post": {
+        "tags": [],
+        "operationId": "queue_manual_import",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
     "/api/acquisition/queue/{id}/pause": {
       "post": {
         "tags": [],
@@ -2442,6 +2460,15 @@
         ],
         "summary": "`DELETE /api/media/:id` (rule 66): the folder goes after the response, contained (rule 70).",
         "operationId": "remove",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/media/{id}/acquisition-journal": {
+      "get": {
+        "tags": [],
+        "operationId": "media_journal",
         "responses": {
           "200": {}
         }

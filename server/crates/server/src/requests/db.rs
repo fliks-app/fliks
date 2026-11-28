@@ -468,10 +468,11 @@ pub struct New<'a> {
 pub async fn insert(db: impl PgExecutor<'_>, n: New<'_>) -> sqlx::Result<i32> {
     sqlx::query_scalar!(
         r#"INSERT INTO requests ("userId", kind, "mediaType", provider, "externalId", title, seasons, status,
-        "approvedById", "qualityProfileId", "languageProfileId", "libraryId", "folderId", "mediaId", "posterUrl", "fanartUrl", wants,
-        recordings, "monitorNewSeasons", "namespaceGeneration")
+        "approvedById", "decidedAt", "qualityProfileId", "languageProfileId", "libraryId", "folderId", "mediaId",
+        "posterUrl", "fanartUrl", wants, recordings, "monitorNewSeasons", "namespaceGeneration")
         VALUES ($1, $2::text::requests_kind_enum, $3, $4, $5, $6, $7,
-        $8::text::requests_status_enum, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
+        $8::text::requests_status_enum, $9, CASE WHEN $9::int IS NOT NULL THEN now() END,
+        $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
         (SELECT generation FROM provider_namespaces WHERE name = $4)) RETURNING id"#,
         n.user_id,
         n.kind,
@@ -701,7 +702,7 @@ pub async fn promote_watcher(tx: &mut PgConnection, id: i32, owner: i32) -> sqlx
 /// Declines a pending row; false when it is no longer pending.
 pub async fn decline(db: &PgPool, id: i32, by: i32, reason: Option<&str>) -> sqlx::Result<bool> {
     Ok(sqlx::query!(
-        r#"UPDATE requests SET status = 'declined', "approvedById" = $2, "declinedReason" = $3
+        r#"UPDATE requests SET status = 'declined', "approvedById" = $2, "decidedAt" = now(), "declinedReason" = $3
            WHERE id = $1 AND status = 'pending'"#,
         id,
         by,
@@ -721,7 +722,7 @@ pub async fn claim_approval(
     media_id: Option<i32>,
 ) -> sqlx::Result<bool> {
     let r = sqlx::query!(
-        r#"UPDATE requests SET status = 'approved', "approvedById" = $2, "declinedReason" = NULL,
+        r#"UPDATE requests SET status = 'approved', "approvedById" = $2, "decidedAt" = now(), "declinedReason" = NULL,
         "mediaId" = COALESCE($3, "mediaId") WHERE id = $1 AND status = 'pending'"#,
         id,
         by,
@@ -751,7 +752,7 @@ pub async fn claim_edited(
     e: &Edits,
 ) -> sqlx::Result<bool> {
     let r = sqlx::query!(
-        r#"UPDATE requests SET status = 'approved', "approvedById" = $2, "declinedReason" = NULL,
+        r#"UPDATE requests SET status = 'approved', "approvedById" = $2, "decidedAt" = now(), "declinedReason" = NULL,
         "qualityProfileId" = COALESCE($3, "qualityProfileId"),
         "languageProfileId" = COALESCE($4, "languageProfileId"),
         "libraryId" = COALESCE($5, "libraryId"),
@@ -792,7 +793,7 @@ pub async fn set_pending_profiles(
 /// Gives back the approval `by` claimed, unless the row moved on since.
 pub async fn rollback_to_pending(db: &PgPool, id: i32, by: i32) -> sqlx::Result<()> {
     sqlx::query!(
-        r#"UPDATE requests SET status = 'pending', "approvedById" = NULL
+        r#"UPDATE requests SET status = 'pending', "approvedById" = NULL, "decidedAt" = NULL
            WHERE id = $1 AND status = 'approved' AND "approvedById" = $2"#,
         id,
         by
@@ -817,7 +818,7 @@ pub async fn delete_claimed(db: &PgPool, id: i32, by: i32) -> sqlx::Result<()> {
 /// Gives back the approved ADD rows that never got a media within the hour: an import cut short by a restart.
 pub async fn reset_orphans(db: &PgPool) -> sqlx::Result<Vec<i32>> {
     sqlx::query_scalar(
-        r#"UPDATE requests SET status = 'pending', "approvedById" = NULL
+        r#"UPDATE requests SET status = 'pending', "approvedById" = NULL, "decidedAt" = NULL
            WHERE kind = 'add' AND status = 'approved' AND "mediaId" IS NULL
              AND "updatedAt" < now() - interval '1 hour' RETURNING id"#,
     )
@@ -904,6 +905,7 @@ pub async fn adopt(db: &PgPool, id: i32, media_id: i32, approver: Option<i32>) -
     sqlx::query!(
         r#"UPDATE requests SET "mediaId" = $2,
         "approvedById" = CASE WHEN status = 'pending' AND $3::int IS NOT NULL THEN $3 ELSE "approvedById" END,
+        "decidedAt" = CASE WHEN status = 'pending' AND $3::int IS NOT NULL THEN now() ELSE "decidedAt" END,
         status = CASE WHEN status = 'pending' THEN 'approved'::requests_status_enum ELSE status END
         WHERE id = $1 AND status::text = ANY('{pending,approved,processing}')"#,
         id,

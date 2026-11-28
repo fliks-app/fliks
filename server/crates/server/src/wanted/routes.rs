@@ -113,7 +113,6 @@ pub async fn wanted(
         kind,
         released,
         (offset, limit),
-        crate::acquisition::attempts::show_failed(&a),
     )
     .await?;
     Ok(Json(json!({"data": data, "total": total})))

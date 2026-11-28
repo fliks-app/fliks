@@ -4,7 +4,7 @@ use super::{
     dto::{self, CreateRequest, Field, UpdateRequest},
     rules, services,
 };
-use crate::acquisition::attempts;
+use crate::acquisition::journal;
 use crate::push::ReqRef;
 use crate::{
     events::DomainEvent,
@@ -1321,9 +1321,7 @@ async fn create_delete(st: &AppState, a: &Authed, dto: &CreateRequest) -> Res<Va
 pub async fn detail(st: &AppState, a: &Authed, row: &db::Req) -> Res<Map<String, Value>> {
     let mut json = row_json(st, row.id).await?;
     let last = match row.media_id {
-        Some(m) => attempts::latest_of(&st.db, &[m], attempts::show_failed(a))
-            .await?
-            .remove(&m),
+        Some(m) => journal::latest_of(&st.db, &[m]).await?.remove(&m),
         None => None,
     };
     put(&mut json, "lastSearch", last.unwrap_or_default());
@@ -1904,7 +1902,7 @@ pub async fn list(st: &AppState, a: &Authed, q: dto::List) -> Res<Value> {
     let offset = (q.page - 1).saturating_mul(q.limit);
     let mut data = db::rows(&st.db, &f, q.limit, offset).await?;
     let ids: Vec<i32> = data.iter().filter_map(linked_media).collect();
-    let mut found = attempts::latest_of(&st.db, &ids, attempts::show_failed(a)).await?;
+    let mut found = journal::latest_of(&st.db, &ids).await?;
     for r in &mut data {
         r["lastSearch"] = linked_media(r)
             .and_then(|m| found.remove(&m))

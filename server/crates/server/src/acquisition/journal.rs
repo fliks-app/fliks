@@ -1,0 +1,793 @@
+//! The acquisition event journal (`plugins.md` rule 77): every search and transfer transition of a title and
+//! its units, appended here and read back as the per-unit status.
+use super::sweep::clean;
+use chrono::{DateTime, SecondsFormat, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::{FromRow, PgConnection, PgPool, types::Json};
+use std::collections::{BTreeMap, HashMap};
+
+/// Rejection codes kept per search, by count.
+const TOP: usize = 3;
+
+/// Events older than this are pruned.
+const RETENTION_DAYS: i32 = 180;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Rejection {
+    pub code: String,
+    pub count: i32,
+}
+
+/// What one search saw, counted from the providers' answers before any truncation.
+#[derive(Default)]
+pub(super) struct Tally {
+    pub searched: bool,
+    pub found: i32,
+    pub eligible: i32,
+    codes: BTreeMap<String, i32>,
+    /// The earliest instant a cooling provider answers again.
+    pub cooling: Option<DateTime<Utc>>,
+}
+
+impl Tally {
+    /// Counts one provider's list: every release, the clean ones, the codes of the rest.
+    pub(super) fn count(&mut self, list: &Value) {
+        for r in list.as_array().into_iter().flatten() {
+            self.found += 1;
+            if clean(r) {
+                self.eligible += 1;
+                continue;
+            }
+            let mut codes: Vec<&str> = r["rejections"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c["code"].as_str())
+                .collect();
+            if codes.is_empty() {
+                if r["blocklisted"] == true {
+                    codes.push("BLOCKLISTED");
+                }
+                if r["allowed"] == false {
+                    codes.push("QUALITY_NOT_ALLOWED");
+                }
+            }
+            codes.sort_unstable();
+            codes.dedup();
+            for c in codes {
+                *self.codes.entry(c.to_owned()).or_default() += 1;
+            }
+        }
+    }
+
+    /// The earliest cooldown wins.
+    pub(super) fn cool(&mut self, at: DateTime<Utc>) {
+        self.cooling = Some(self.cooling.map_or(at, |c| c.min(at)));
+    }
+
+    fn top(&self) -> Vec<Rejection> {
+        let mut all: Vec<Rejection> = self
+            .codes
+            .iter()
+            .map(|(code, count)| Rejection {
+                code: code.clone(),
+                count: *count,
+            })
+            .collect();
+        all.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.code.cmp(&b.code)));
+        all.truncate(TOP);
+        all
+    }
+}
+
+/// The journal's event kinds, as stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Search,
+    Grabbed,
+    Started,
+    Stalled,
+    Downloaded,
+    ImportFailed,
+    Imported,
+    Failed,
+    Removed,
+    RetryImport,
+    ManualImport,
+    Blocklisted,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Search => "search",
+            Self::Grabbed => "grabbed",
+            Self::Started => "started",
+            Self::Stalled => "stalled",
+            Self::Downloaded => "downloaded",
+            Self::ImportFailed => "import_failed",
+            Self::Imported => "imported",
+            Self::Failed => "failed",
+            Self::Removed => "removed",
+            Self::RetryImport => "retry_import",
+            Self::ManualImport => "manual_import",
+            Self::Blocklisted => "blocklisted",
+        }
+    }
+
+    /// The event of a transfer entering `state`; none for a state that is no milestone.
+    pub(super) fn of_state(state: &str, new: bool) -> Option<Self> {
+        Some(match state {
+            "queued" | "paused" if new => Self::Grabbed,
+            "active" if new => Self::Started,
+            "stalled" => Self::Stalled,
+            "importing" => Self::Downloaded,
+            "import_failed" => Self::ImportFailed,
+            "imported" => Self::Imported,
+            "failed" => Self::Failed,
+            _ => return None,
+        })
+    }
+}
+
+/// A unit of a title: its season (group) and episode, track or issue (item); none for the whole title.
+pub type UnitKey = (Option<i32>, Option<i32>);
+
+pub struct Event<'a> {
+    pub media: i32,
+    pub unit: UnitKey,
+    pub family: Option<&'a str>,
+    pub language: &'a str,
+    pub kind: Kind,
+    pub queue: Option<i32>,
+    pub data: Value,
+}
+
+/// A search's `data`: what the providers answered and when the next search is due.
+pub(super) fn search_data(outcome: &str, tally: &Tally, next_at: Option<DateTime<Utc>>) -> Value {
+    json!({
+        "outcome": outcome,
+        "found": tally.found,
+        "eligible": tally.eligible,
+        "rejections": tally.top(),
+        "nextAt": next_at.map(iso),
+    })
+}
+
+/// Two searches are the same when outcome, counts and rejection codes agree (`nextAt` moves every pass).
+fn same_search(a: &Value, b: &Value) -> bool {
+    let codes = |v: &Value| -> Vec<String> {
+        v["rejections"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r["code"].as_str().map(str::to_owned))
+            .collect()
+    };
+    ["outcome", "found", "eligible"]
+        .iter()
+        .all(|k| a[k] == b[k])
+        && codes(a) == codes(b)
+}
+
+/// Appends an event; a search equal to its unit's latest one bumps that row instead (rule 77).
+pub async fn record(tx: &mut PgConnection, e: Event<'_>) -> sqlx::Result<()> {
+    if e.kind == Kind::Search {
+        let last: Option<(i32, Json<Value>)> = sqlx::query_as(
+            r#"SELECT id, data FROM acquisition_events
+               WHERE kind = 'search' AND "mediaId" = $1 AND "groupId" IS NOT DISTINCT FROM $2
+                 AND "itemId" IS NOT DISTINCT FROM $3 AND family IS NOT DISTINCT FROM $4 AND language = $5
+               ORDER BY "lastAt" DESC, id DESC LIMIT 1"#,
+        )
+        .bind(e.media)
+        .bind(e.unit.0)
+        .bind(e.unit.1)
+        .bind(e.family)
+        .bind(e.language)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some((id, _)) = last.filter(|(_, old)| same_search(&old.0, &e.data)) {
+            sqlx::query(
+                r#"UPDATE acquisition_events SET repeat = repeat + 1, "lastAt" = now(), data = $2 WHERE id = $1"#,
+            )
+            .bind(id)
+            .bind(Json(e.data))
+            .execute(tx)
+            .await?;
+            return Ok(());
+        }
+    }
+    sqlx::query(
+        r#"INSERT INTO acquisition_events ("mediaId", "groupId", "itemId", family, language, kind, "queueId", data)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"#,
+    )
+    .bind(e.media)
+    .bind(e.unit.0)
+    .bind(e.unit.1)
+    .bind(e.family)
+    .bind(e.language)
+    .bind(e.kind.as_str())
+    .bind(e.queue)
+    .bind(Json(e.data))
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Records a search; a failed write is logged, never fatal. Searches of a media serialise on its lock.
+pub(super) async fn record_search(db: &PgPool, e: Event<'_>) {
+    let media = e.media;
+    let res = async {
+        let mut tx = db.begin().await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+            .bind(format!("acquisition_events:{media}"))
+            .execute(&mut *tx)
+            .await?;
+        record(&mut tx, e).await?;
+        tx.commit().await
+    }
+    .await;
+    if let Err(err) = res {
+        tracing::warn!("acquisition: search of media#{media} not recorded: {err}");
+    }
+}
+
+/// The units a transfer covers: its tracks, else its episode, season or the whole title.
+async fn units_of(
+    tx: &mut PgConnection,
+    media: i32,
+    season: Option<i32>,
+    episode: Option<i32>,
+    items: &[i32],
+) -> sqlx::Result<Vec<UnitKey>> {
+    if !items.is_empty() {
+        return Ok(items.iter().map(|i| (None, Some(*i))).collect());
+    }
+    let Some(season) = season else {
+        return Ok(vec![(None, None)]);
+    };
+    let group: Option<i32> =
+        sqlx::query_scalar(r#"SELECT id FROM item_groups WHERE "mediaId" = $1 AND "number" = $2"#)
+            .bind(media)
+            .bind(season)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some(group) = group else {
+        return Ok(vec![(None, None)]);
+    };
+    let Some(episode) = episode else {
+        return Ok(vec![(Some(group), None)]);
+    };
+    let item: Option<i32> = sqlx::query_scalar(
+        r#"SELECT id FROM items WHERE "groupId" = $1 AND "number" = $2 ORDER BY id LIMIT 1"#,
+    )
+    .bind(group)
+    .bind(episode)
+    .fetch_optional(tx)
+    .await?;
+    Ok(vec![(Some(group), item)])
+}
+
+/// A transfer transition, recorded on every unit the transfer covers.
+pub(super) struct Transition<'a> {
+    pub media: i32,
+    pub season: Option<i32>,
+    pub episode: Option<i32>,
+    pub items: &'a [i32],
+    pub queue: i32,
+    pub kind: Kind,
+    pub data: Value,
+}
+
+pub(super) async fn transition(tx: &mut PgConnection, t: Transition<'_>) -> sqlx::Result<()> {
+    for unit in units_of(tx, t.media, t.season, t.episode, t.items).await? {
+        let e = Event {
+            media: t.media,
+            unit,
+            family: None,
+            language: "",
+            kind: t.kind,
+            queue: Some(t.queue),
+            data: t.data.clone(),
+        };
+        record(tx, e).await?;
+    }
+    Ok(())
+}
+
+/// A user action on a transfer, on the whole title; a failed write is logged, never fatal.
+pub async fn record_action(db: &PgPool, media: i32, queue: i32, kind: Kind) {
+    let res = async {
+        let mut c = db.acquire().await?;
+        let e = Event {
+            media,
+            unit: (None, None),
+            family: None,
+            language: "",
+            kind,
+            queue: Some(queue),
+            data: json!({}),
+        };
+        record(&mut c, e).await
+    }
+    .await;
+    if let Err(err) = res {
+        tracing::warn!(
+            "acquisition: {} of media#{media} not recorded: {err}",
+            kind.as_str()
+        );
+    }
+}
+
+/// Drops the events past the retention, keeping each unit's latest search.
+pub async fn prune(db: &PgPool) -> sqlx::Result<u64> {
+    sqlx::query(
+        r#"DELETE FROM acquisition_events e
+           WHERE e."lastAt" < now() - make_interval(days => $1)
+             AND NOT (e.kind = 'search' AND NOT EXISTS (
+               SELECT 1 FROM acquisition_events n
+               WHERE n.kind = 'search' AND n."mediaId" = e."mediaId" AND n."groupId" IS NOT DISTINCT FROM e."groupId"
+                 AND n."itemId" IS NOT DISTINCT FROM e."itemId" AND n.family IS NOT DISTINCT FROM e.family
+                 AND n.language = e.language AND (n."lastAt", n.id) > (e."lastAt", e.id)))"#,
+    )
+    .bind(RETENTION_DAYS)
+    .execute(db)
+    .await
+    .map(|r| r.rows_affected())
+}
+
+fn iso(d: DateTime<Utc>) -> String {
+    d.to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+#[derive(FromRow)]
+struct Row {
+    #[sqlx(rename = "mediaId")]
+    media_id: i32,
+    #[sqlx(rename = "groupId")]
+    group_id: Option<i32>,
+    #[sqlx(rename = "itemId")]
+    item_id: Option<i32>,
+    family: Option<String>,
+    language: String,
+    #[sqlx(rename = "lastAt")]
+    last_at: DateTime<Utc>,
+    kind: String,
+    #[sqlx(rename = "queueId")]
+    queue_id: Option<i32>,
+    data: Json<Value>,
+}
+
+/// The `lastSearch` wire object: times, counts and rejection codes only, the same for every viewer.
+fn search_wire(r: &Row) -> Value {
+    let d = &r.data.0;
+    json!({
+        "at": iso(r.last_at),
+        "outcome": d["outcome"],
+        "found": d["found"],
+        "eligible": d["eligible"],
+        "rejections": d["rejections"],
+        "nextAt": d["nextAt"],
+    })
+}
+
+const SELECT: &str = r#"SELECT "mediaId", "groupId", "itemId", family, language, "lastAt", kind, "queueId", data
+    FROM acquisition_events"#;
+
+/// The latest search of each of these media, whatever its unit or family.
+pub async fn latest_of(db: &PgPool, media: &[i32]) -> sqlx::Result<HashMap<i32, Value>> {
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"{SELECT} WHERE kind = 'search' AND "mediaId" = ANY($1) ORDER BY "mediaId", "lastAt" DESC, id DESC"#
+    )))
+    .bind(media)
+    .fetch_all(db)
+    .await?;
+    let mut out = HashMap::new();
+    for r in &rows {
+        out.entry(r.media_id).or_insert_with(|| search_wire(r));
+    }
+    Ok(out)
+}
+
+/// The latest search of these wants, by (media, family, language) with `''` for no language.
+pub async fn of_wants(
+    db: &PgPool,
+    media: &[i32],
+) -> sqlx::Result<HashMap<(i32, String, String), Value>> {
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"{SELECT} WHERE kind = 'search' AND "mediaId" = ANY($1) AND family IS NOT NULL
+           ORDER BY "mediaId", "lastAt" DESC, id DESC"#
+    )))
+    .bind(media)
+    .fetch_all(db)
+    .await?;
+    let mut out = HashMap::new();
+    for r in &rows {
+        let key = (
+            r.media_id,
+            r.family.clone().unwrap_or_default(),
+            r.language.clone(),
+        );
+        out.entry(key).or_insert_with(|| search_wire(r));
+    }
+    Ok(out)
+}
+
+/// The per-unit status of one media: each unit's latest search and latest transfer event.
+#[derive(Default)]
+pub struct Status {
+    units: HashMap<UnitKey, (Option<Value>, Option<Value>)>,
+    wants: HashMap<(String, String), Value>,
+}
+
+impl Status {
+    /// `{lastSearch, transfer}` of a unit, both null when it was never acquired.
+    pub fn unit(&self, group: Option<i32>, item: Option<i32>) -> Value {
+        let (search, transfer) = self.units.get(&(group, item)).cloned().unwrap_or_default();
+        json!({"lastSearch": search, "transfer": transfer})
+    }
+
+    /// A book's want: its latest search and the title's latest transfer (a transfer names no family).
+    pub fn want(&self, family: &str, language: &str) -> Value {
+        let search = self.wants.get(&(family.to_owned(), language.to_owned()));
+        let transfer = self.units.get(&(None, None)).and_then(|u| u.1.clone());
+        json!({"lastSearch": search, "transfer": transfer})
+    }
+}
+
+pub async fn status(db: &PgPool, media: i32) -> sqlx::Result<Status> {
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"{SELECT} WHERE "mediaId" = $1 ORDER BY "lastAt" DESC, id DESC"#
+    )))
+    .bind(media)
+    .fetch_all(db)
+    .await?;
+    let mut s = Status::default();
+    for r in &rows {
+        let entry = s.units.entry((r.group_id, r.item_id)).or_default();
+        if r.kind == "search" {
+            entry.0.get_or_insert_with(|| search_wire(r));
+            if let Some(f) = &r.family {
+                s.wants
+                    .entry((f.clone(), r.language.clone()))
+                    .or_insert_with(|| search_wire(r));
+            }
+        } else {
+            entry.1.get_or_insert_with(
+                || json!({"kind": r.kind, "at": iso(r.last_at), "queueId": r.queue_id}),
+            );
+        }
+    }
+    Ok(s)
+}
+
+/// One line of the journal endpoint: an acquisition event, or a request lifecycle line of the title.
+pub struct JournalItem {
+    pub at: DateTime<Utc>,
+    pub last_at: DateTime<Utc>,
+    pub repeat: i32,
+    pub kind: String,
+    /// Orders lines of the same instant, newest first.
+    pub rank: i32,
+    pub unit: Option<Value>,
+    pub data: Value,
+    pub queue: Option<Value>,
+    pub request: Option<Value>,
+}
+
+impl JournalItem {
+    fn wire(self) -> Value {
+        json!({"at": iso(self.at), "lastAt": iso(self.last_at), "repeat": self.repeat, "kind": self.kind,
+               "unit": self.unit, "data": self.data, "queue": self.queue, "request": self.request})
+    }
+}
+
+/// What the caller may see of the journal: transfer releases (`media.grab`) and requesters' names.
+pub struct Viewer {
+    pub grabber: bool,
+    pub sees_names: bool,
+    pub user: i32,
+}
+
+#[derive(FromRow)]
+struct Entry {
+    at: DateTime<Utc>,
+    #[sqlx(rename = "lastAt")]
+    last_at: DateTime<Utc>,
+    repeat: i32,
+    kind: String,
+    season: Option<i32>,
+    episode: Option<i32>,
+    #[sqlx(rename = "itemId")]
+    item_id: Option<i32>,
+    data: Json<Value>,
+    #[sqlx(rename = "queueId")]
+    queue_id: Option<i32>,
+    #[sqlx(rename = "sourceTitle")]
+    source_title: Option<String>,
+    quality: Option<String>,
+    size: Option<i64>,
+}
+
+/// The journal events of a media, or of one unit when `unit` names a group or an item, with the release
+/// of their transfer for a `media.grab` holder.
+pub async fn events(
+    db: &PgPool,
+    media: i32,
+    unit: UnitKey,
+    who: &Viewer,
+) -> sqlx::Result<Vec<JournalItem>> {
+    let rows: Vec<Entry> = sqlx::query_as(
+        r#"SELECT e."at", e."lastAt", e.repeat, e.kind, g."number" AS season, i."number" AS episode,
+                  e."itemId", e.data, CASE WHEN $4 THEN q.id END AS "queueId",
+                  CASE WHEN $4 THEN q.title END AS "sourceTitle", CASE WHEN $4 THEN q.quality END AS quality,
+                  CASE WHEN $4 THEN q.size END AS size
+           FROM acquisition_events e
+           LEFT JOIN item_groups g ON g.id = e."groupId"
+           LEFT JOIN items i ON i.id = e."itemId" AND i."groupId" IS NOT NULL
+           LEFT JOIN acquisition_queue q ON q.id = e."queueId"
+           WHERE e."mediaId" = $1 AND ($2::int IS NULL OR e."groupId" = $2) AND ($3::int IS NULL OR e."itemId" = $3)
+           ORDER BY e."lastAt" DESC, e.id DESC"#,
+    )
+    .bind(media)
+    .bind(unit.0)
+    .bind(unit.1)
+    .bind(who.grabber)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| JournalItem {
+            at: r.at,
+            last_at: r.last_at,
+            repeat: r.repeat,
+            kind: r.kind,
+            rank: 2,
+            unit: (r.season.is_some() || r.item_id.is_some()).then(
+                || json!({"seasonNumber": r.season, "episodeNumber": r.episode, "itemId": r.item_id}),
+            ),
+            data: r.data.0,
+            queue: r.queue_id.map(
+                |id| json!({"id": id, "sourceTitle": r.source_title, "quality": r.quality, "size": r.size}),
+            ),
+            request: None,
+        })
+        .collect())
+}
+
+/// The events of a media (or unit) merged with `lines`, the request lifecycle of its title, newest first,
+/// one page of them and the total. The lines belong to the title, so a unit scope has none.
+pub async fn page(
+    db: &PgPool,
+    media: i32,
+    unit: UnitKey,
+    lines: Vec<JournalItem>,
+    who: &Viewer,
+    (offset, limit): (usize, usize),
+) -> sqlx::Result<(Vec<Value>, usize)> {
+    let mut all = events(db, media, unit, who).await?;
+    if unit == (None, None) {
+        all.extend(lines);
+    }
+    all.sort_by(|a, b| {
+        (b.last_at, b.rank)
+            .cmp(&(a.last_at, a.rank))
+            .then(b.at.cmp(&a.at))
+    });
+    let total = all.len();
+    let items = all
+        .into_iter()
+        .skip(offset)
+        .take(limit)
+        .map(JournalItem::wire)
+        .collect();
+    Ok((items, total))
+}
+
+fn id_of(v: &Value, key: &str) -> Option<i32> {
+    v[key].as_i64().and_then(|n| i32::try_from(n).ok())
+}
+
+/// Sets `acquisition` on a video's detail: the media, each season and each episode.
+pub async fn attach_video(db: &PgPool, media: &mut Value) -> sqlx::Result<()> {
+    let Some(id) = id_of(media, "id") else {
+        return Ok(());
+    };
+    let s = status(db, id).await?;
+    media["acquisition"] = s.unit(None, None);
+    for season in media["seasons"].as_array_mut().into_iter().flatten() {
+        let group = id_of(season, "id");
+        season["acquisition"] = s.unit(group, None);
+        for e in season["episodes"].as_array_mut().into_iter().flatten() {
+            e["acquisition"] = s.unit(group, id_of(e, "id"));
+        }
+    }
+    Ok(())
+}
+
+/// Sets `acquisition` on each track or issue of `units`, by its `itemId`.
+pub async fn attach_items(db: &PgPool, media: i32, units: &mut Value) -> sqlx::Result<()> {
+    let s = status(db, media).await?;
+    for u in units.as_array_mut().into_iter().flatten() {
+        u["acquisition"] = s.unit(None, id_of(u, "itemId"));
+    }
+    Ok(())
+}
+
+/// Sets `acquisition` on each want of a book: `[{family, language, lastSearch, transfer}]`.
+pub async fn book_wants(db: &PgPool, media: i32) -> sqlx::Result<Value> {
+    let wants: Vec<(String, Option<String>)> = sqlx::query_as(
+        r#"SELECT family, language FROM wants WHERE "mediaId" = $1 ORDER BY family, language NULLS FIRST, id"#,
+    )
+    .bind(media)
+    .fetch_all(db)
+    .await?;
+    let s = status(db, media).await?;
+    Ok(wants
+        .into_iter()
+        .map(|(family, language)| {
+            let language = language.unwrap_or_default();
+            let mut w = s.want(&family, &language);
+            w["family"] = family.into();
+            w["language"] = language.into();
+            w
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rel(codes: &[&str]) -> Value {
+        json!({"allowed": true, "rejections": codes.iter().map(|c| json!({"code": c})).collect::<Vec<_>>()})
+    }
+
+    #[test]
+    fn it_counts_everything_found_and_keeps_the_top_three_codes() {
+        let mut t = Tally::default();
+        t.count(&json!([
+            rel(&[]),
+            rel(&["SIZE_TOO_HIGH", "LANGUAGE_NOT_ALLOWED"]),
+            rel(&["SIZE_TOO_HIGH"]),
+            rel(&["SIZE_TOO_HIGH", "MIN_SEEDERS"]),
+            rel(&["MIN_SEEDERS"]),
+            rel(&["TITLE_MISMATCH"]),
+            {"blocklisted": true, "allowed": true, "rejections": []},
+            {"allowed": false, "rejections": []},
+        ]));
+        t.count(&json!(null));
+        assert_eq!((t.found, t.eligible), (8, 1));
+        let top: Vec<_> = t.top().into_iter().map(|r| (r.code, r.count)).collect();
+        assert_eq!(
+            top,
+            [
+                ("SIZE_TOO_HIGH".to_owned(), 3),
+                ("MIN_SEEDERS".to_owned(), 2),
+                ("BLOCKLISTED".to_owned(), 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_earliest_cooldown_wins() {
+        let at = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+        let mut t = Tally::default();
+        t.cool(at("2026-01-01T10:00:00Z"));
+        t.cool(at("2026-01-01T08:00:00Z"));
+        t.cool(at("2026-01-01T09:00:00Z"));
+        assert_eq!(t.cooling, Some(at("2026-01-01T08:00:00Z")));
+    }
+
+    #[test]
+    fn a_search_repeats_on_outcome_counts_and_codes_not_on_next_at() {
+        let s = |outcome, found, codes: &[(&str, i32)], next| {
+            json!({"outcome": outcome, "found": found, "eligible": 0, "nextAt": next,
+                   "rejections": codes.iter().map(|(c, n)| json!({"code": c, "count": n})).collect::<Vec<_>>()})
+        };
+        let a = s("none", 4, &[("SIZE_TOO_HIGH", 4)], "t1");
+        assert!(same_search(
+            &a,
+            &s("none", 4, &[("SIZE_TOO_HIGH", 4)], "t2")
+        ));
+        assert!(!same_search(
+            &a,
+            &s("none", 5, &[("SIZE_TOO_HIGH", 4)], "t1")
+        ));
+        assert!(!same_search(
+            &a,
+            &s("busy", 4, &[("SIZE_TOO_HIGH", 4)], "t1")
+        ));
+        assert!(!same_search(&a, &s("none", 4, &[("MIN_SEEDERS", 4)], "t1")));
+    }
+
+    #[test]
+    fn a_state_change_records_its_milestone_only() {
+        assert_eq!(Kind::of_state("queued", true), Some(Kind::Grabbed));
+        assert_eq!(Kind::of_state("active", true), Some(Kind::Started));
+        assert_eq!(Kind::of_state("active", false), None);
+        assert_eq!(Kind::of_state("importing", false), Some(Kind::Downloaded));
+        assert_eq!(Kind::of_state("paused", false), None);
+    }
+
+    async fn series(db: &PgPool) {
+        sqlx::raw_sql(
+            r#"INSERT INTO libraries (name, "mediaTypes") VALUES ('l', '["series"]');
+               INSERT INTO media (id, title, type) VALUES (1, 'Show', 'series');
+               INSERT INTO editions (id, "mediaId", family) VALUES (1, 1, 'video');
+               INSERT INTO item_groups (id, "mediaId", "number") VALUES (1, 1, 1);
+               INSERT INTO items (id, "mediaId", "editionId", "groupId", "number") VALUES (1, 1, 1, 1, 1);"#,
+        )
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
+    fn search(unit: UnitKey, found: i32, next: &str) -> Event<'static> {
+        Event {
+            media: 1,
+            unit,
+            family: Some("video"),
+            language: "",
+            kind: Kind::Search,
+            queue: None,
+            data: json!({"outcome": "none", "found": found, "eligible": 0, "rejections": [], "nextAt": next}),
+        }
+    }
+
+    async fn count(db: &PgPool) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM acquisition_events")
+            .fetch_one(db)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_unit_search_collapses_repeats_and_keeps_other_units_apart(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        series(&db).await;
+        for (unit, found, next) in [
+            ((None, None), 0, "a"),
+            ((Some(1), Some(1)), 0, "a"),
+            ((Some(1), Some(1)), 0, "b"),
+            ((Some(1), Some(1)), 2, "c"),
+        ] {
+            record_search(&db, search(unit, found, next)).await;
+        }
+        assert_eq!(count(&db).await, 3);
+        let s = status(&db, 1).await.unwrap();
+        assert_eq!(s.unit(None, None)["lastSearch"]["found"], 0);
+        assert_eq!(s.unit(Some(1), Some(1))["lastSearch"]["found"], 2);
+        let (repeat, data): (i32, Json<Value>) = sqlx::query_as(
+            r#"SELECT repeat, data FROM acquisition_events WHERE "itemId" = 1 ORDER BY id LIMIT 1"#,
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!((repeat, data.0["nextAt"].as_str()), (2, Some("b")));
+        sqlx::query("DELETE FROM items WHERE id = 1")
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(count(&db).await, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn pruning_keeps_the_latest_search_of_a_unit(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        series(&db).await;
+        sqlx::raw_sql(
+            r#"INSERT INTO acquisition_events ("mediaId", family, kind, "lastAt", data) VALUES
+                 (1, 'video', 'search', now() - interval '400 days', '{}'),
+                 (1, 'video', 'search', now() - interval '300 days', '{}'),
+                 (1, NULL, 'grabbed', now() - interval '300 days', '{}'),
+                 (1, NULL, 'grabbed', now(), '{}')"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        assert_eq!(prune(&db).await.unwrap(), 2);
+        assert_eq!(count(&db).await, 2);
+    }
+}

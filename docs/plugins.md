@@ -141,8 +141,10 @@ each poll: entries are upserted by `ref` (its own stable id for a transfer), the
 from the list close as removed, and a transfer that finished is reported once with the state
 `imported` or `failed`. The core shows one Queue and one History page. To let a user act on an open
 entry, declare `acquisition.queueActions` in the manifest, each a `POST` route of the plugin:
-`{"pause": "/queue/pause", "resume": ..., "remove": ..., "retryImport": ...}`; the core calls it as
-the system with `{ref}` (`{ref, blocklist}` for `remove`) and the next `queue.set` shows the result.
+`{"pause": "/queue/pause", "resume": ..., "remove": ..., "retryImport": ..., "importReport": ..., "manualImport": ...}`;
+the core calls it as the system with `{ref}` (`{ref, blocklist}` for `remove`, `{ref, files}` for
+`manualImport`) and the next `queue.set` shows the result. `importReport` answers
+`{files: [{path, size, verdict: imported|refused|skipped, reason}], log: [string]}`.
 
 **`ui.configPages[]`** declares a page, discriminated on `kind`:
 

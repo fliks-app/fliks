@@ -82,5 +82,7 @@ FROM media m LEFT JOIN comic_details cd ON cd."mediaId" = m.id WHERE m.id = $1"#
     )
     .fetch_one(db)
     .await?;
+    let mut detail = detail;
+    crate::acquisition::journal::attach_items(db, id, &mut detail["issues"]).await?;
     Ok(detail)
 }
