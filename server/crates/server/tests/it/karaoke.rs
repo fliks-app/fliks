@@ -1178,7 +1178,7 @@ async fn a_delete_removes_a_leased_step_and_its_commit_writes_nothing(pool: PgPo
         audio: Some("a"),
     };
     assert!(
-        !store::commit_stems(&st.db, (job, "k", 1), &[row], None)
+        !store::commit_stems(&st.db, (job, "k", 1), &[row])
             .await
             .unwrap()
     );
@@ -1186,7 +1186,7 @@ async fn a_delete_removes_a_leased_step_and_its_commit_writes_nothing(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_rescan_during_a_separation_leaves_its_stems_outdated_and_the_end_marks_the_chain(
+async fn a_file_changed_during_a_separation_leaves_its_stems_outdated_and_the_end_marks_the_chain(
     pool: PgPool,
 ) {
     let (st, lib) = ctx_engine(&pool).await;
@@ -1194,14 +1194,28 @@ async fn a_rescan_during_a_separation_leaves_its_stems_outdated_and_the_end_mark
     let mut written = vec![];
     for rescanned in [false, true] {
         let job = separate_lease(&st).await;
+        let meta = std::fs::metadata(&source).unwrap();
+        let mtime = meta
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        sqlx::query(
+            r#"UPDATE jobs SET "inPath" = $2, "inSize" = $3, "inMtimeMs" = $4 WHERE id = $1"#,
+        )
+        .bind(job)
+        .bind(source.to_str().unwrap())
+        .bind(meta.len() as i64)
+        .bind(mtime)
+        .execute(&st.db)
+        .await
+        .unwrap();
         let audio = store::audio_sha256(&st, 1, &source, fliks_engine_core::api::JobPriority::Low)
             .await
             .unwrap();
         if rescanned {
-            sqlx::query("UPDATE media_files SET size = size + 1 WHERE id = 1")
-                .execute(&st.db)
-                .await
-                .unwrap();
+            std::fs::write(&source, b"another recording").unwrap();
         }
         let path = lib.path().join(format!("v-{rescanned}.opus"));
         std::fs::write(&path, b"x").unwrap();
@@ -1215,15 +1229,15 @@ async fn a_rescan_during_a_separation_leaves_its_stems_outdated_and_the_end_mark
             size: 1,
             duration_ms: 1,
             revision: 1,
-            audio: Some(&audio.sha256),
+            audio: Some(&audio),
         };
         assert!(
-            store::commit_stems(&st.db, (job, "k", 1), &[row], Some(&audio))
+            store::commit_stems(&st.db, (job, "k", 1), &[row])
                 .await
                 .unwrap()
         );
         let r = store::rows(&st.db, 1).await.unwrap().remove(0);
-        assert_eq!(r.audio.as_deref(), Some(audio.sha256.as_str()));
+        assert_eq!(r.audio.as_deref(), Some(audio.as_str()));
         assert_eq!(r.file_audio.is_none(), rescanned);
         assert_eq!(r.current(Some(&m())), !rescanned);
         written.push(job);
@@ -1243,7 +1257,7 @@ async fn a_rescan_during_a_separation_leaves_its_stems_outdated_and_the_end_mark
         .await
         .unwrap();
     fliks_server::karaoke::jobs::settle(&st.db, written[1]).await;
-    fliks_server::karaoke::jobs::resume(&st).await.unwrap();
+    assert!(fliks_server::karaoke::jobs::resume(&st).await);
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE result ? 'chain'")
         .fetch_one(&st.db)
         .await

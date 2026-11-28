@@ -38,10 +38,7 @@ async fn work(st: AppState) {
     let mut resumed = false;
     loop {
         if !resumed && !st.engine.engine_features().is_empty() {
-            resumed = jobs::resume(&st)
-                .await
-                .inspect_err(|e| tracing::warn!("karaoke chains not resumed: {e}"))
-                .is_ok();
+            resumed = jobs::resume(&st).await;
         }
         let woken = st.queue.wake.notified();
         tokio::pin!(woken);

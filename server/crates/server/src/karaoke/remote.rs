@@ -255,21 +255,19 @@ async fn commit(
         Ok(Json(json!({})))
     };
     let mut moved = vec![];
-    let mut identity = None;
     if let Some((f, _)) = item.filter(|_| wanted) {
         // The audio the stems are made from, hashed on the main engine (rule 12).
         let audio = match source_audio(st, f, (id, key, attempt)).await {
             Ok(a) => a,
             Err(e) => return fail(error(JobErrorClass::Engine, e)).await,
         };
-        moved = match move_stems(st, f, id, attempt, &out, &audio.sha256).await {
+        moved = match move_stems(st, f, id, attempt, &out, &audio).await {
             Ok(m) => m,
             Err(e) => return fail(error(JobErrorClass::Io, e)).await,
         };
-        identity = Some(audio);
     }
     let rows: Vec<store::New<'_>> = moved.iter().map(|(to, n)| n.as_new(to)).collect();
-    let committed = store::commit_stems(&st.db, (id, key, attempt), &rows, identity.as_ref()).await;
+    let committed = store::commit_stems(&st.db, (id, key, attempt), &rows).await;
     for name in STEM_NAMES {
         let _ = tokio::fs::remove_file(upload_path(id, attempt, name)).await;
     }
@@ -290,8 +288,12 @@ async fn commit(
         None => None,
     };
     match chain {
-        Some((f, meta)) => kjobs::advance(st, f, meta, priority, (Step::Separate, id)).await,
-        None => kjobs::settle(&st.db, id).await,
+        Some((f, meta)) => {
+            kjobs::advance(st, f, meta, priority, (Step::Separate, id)).await;
+        }
+        None => {
+            kjobs::settle(&st.db, id).await;
+        }
     }
     Ok(Json(json!({})))
 }
@@ -302,7 +304,7 @@ async fn source_audio(
     st: &AppState,
     file: i32,
     (id, key, attempt): (i64, &str, i32),
-) -> Result<store::Audio, String> {
+) -> Result<String, String> {
     let (path, _) = crate::ingest::post_import::file_path(st, file)
         .await
         .map_err(|e| e.to_string())?

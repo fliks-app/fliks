@@ -531,10 +531,10 @@ async fn separate(
             size: stem.bytes as i64,
             duration_ms,
             revision: s.revision,
-            audio: Some(&audio.sha256),
+            audio: Some(&audio),
         });
     }
-    let committed = store::commit_stems(&st.db, lease.fence(), &rows, Some(&audio)).await?;
+    let committed = store::commit_stems(&st.db, lease.fence(), &rows).await?;
     if committed {
         evict(st).await;
     } else {
@@ -686,12 +686,12 @@ fn align_media<'a>(
     }
 }
 
-/// The vocals stem of `file`, which the lyrics steps read.
-async fn vocals_of(st: &AppState, file: i32) -> Result<store::Row, Failure> {
-    store::rows(&st.db, file)
-        .await?
-        .into_iter()
+/// The vocals stem among a file's `stems`, which the lyrics steps read.
+fn vocals_path(stems: &[store::Row]) -> Result<PathBuf, Failure> {
+    stems
+        .iter()
         .find(|r| r.kind == "vocals")
+        .map(|r| PathBuf::from(&r.path))
         .ok_or_else(|| "the vocals stem is missing".into())
 }
 
@@ -707,14 +707,14 @@ async fn align(
     lstore::sort(&mut rows);
     let choice = aligner::choice(st).await;
     let rejected = super::jobs::rejected(&st.db, t.file).await?;
-    let vocals = vocals_of(st, t.file).await?;
-    let Some(plan) = align_plan(models, &choice, &rows, vocals.audio.as_deref())
+    let stems = store::rows(&st.db, t.file).await?;
+    let Some(plan) = align_plan(models, &choice, &rows, store::vocals_audio(&stems))
         .filter(|p| p.due(&rows, force) && (force || !p.refused(rejected.as_ref())))
     else {
         return finish_empty(st, lease, true).await;
     };
-    let vocals_path = PathBuf::from(&vocals.path);
-    let (media, voicing) = align_media(plan.quality, &t.path, &vocals_path);
+    let vocals = vocals_path(&stems)?;
+    let (media, voicing) = align_media(plan.quality, &t.path, &vocals);
     let kind = JobKind::Align {
         lines: plan
             .request
@@ -907,9 +907,9 @@ async fn melody(
     let Some(target) = melody_target(st, item).await? else {
         return finish_empty(st, lease, true).await;
     };
-    let vocals = vocals_of(st, t.file).await?;
-    let redo =
-        lease.meta.opts.repitch() || pitch_outdated(&target, Some(&want), vocals.audio.as_deref());
+    let stems = store::rows(&st.db, t.file).await?;
+    let audio = store::vocals_audio(&stems);
+    let redo = lease.meta.opts.repitch() || pitch_outdated(&target, Some(&want), audio);
     let Some(spans) = melody_spans(&target, redo) else {
         return finish_empty(st, lease, true).await;
     };
@@ -920,6 +920,7 @@ async fn melody(
     if spans.len() > MAX_MELODY_SPANS {
         return Err(Failure::LyricsTooLong.into());
     }
+    let vocals = vocals_path(&stems)?;
     let offset = i64::from(target.offset_ms);
     let req = JobRequest {
         kind: JobKind::Melody {
@@ -934,7 +935,7 @@ async fn melody(
         },
         media: MediaRef {
             media_file_id: t.file as u32,
-            path: vocals.path.clone(),
+            path: vocals.to_string_lossy().into_owned(),
         },
         priority: Some(lease.priority),
         force: false,
@@ -961,7 +962,7 @@ async fn melody(
             revision: m.revision,
         },
         analysis: m.analysis,
-        audio: vocals.audio.clone(),
+        audio: audio.map(str::to_owned),
     };
     let (id, key, attempt) = lease.fence();
     let mut tx = st.db.begin().await?;

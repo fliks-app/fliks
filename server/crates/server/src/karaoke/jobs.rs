@@ -192,39 +192,50 @@ pub fn chained(mut result: Value) -> Value {
     result
 }
 
-/// The chain of row `id` went on or ended.
-pub async fn settle(db: &sqlx::PgPool, id: i64) {
-    if let Err(e) = sqlx::query("UPDATE jobs SET result = result - $2 WHERE id = $1")
+/// The chain of row `id` went on or ended; false when another caller had cleared its mark already.
+pub async fn settle(db: &sqlx::PgPool, id: i64) -> bool {
+    sqlx::query("UPDATE jobs SET result = result - $2 WHERE id = $1 AND result ? $2")
         .bind(id)
         .bind(CHAIN)
         .execute(db)
         .await
-    {
-        tracing::warn!("karaoke job {id} chain mark not cleared: {e}");
-    }
+        .inspect_err(|e| tracing::warn!("karaoke job {id} chain mark not cleared: {e}"))
+        .is_ok_and(|r| r.rows_affected() > 0)
 }
 
-/// At start: the chains a crash stopped between a step's end and the next step go on.
-pub async fn resume(st: &AppState) -> sqlx::Result<()> {
-    let rows: Vec<(i64, String, Option<i32>, Value, i32)> = sqlx::query_as(
+/// At start: the chains a crash stopped between a step's end and the next step go on; false when
+/// some are left for a later try.
+pub async fn resume(st: &AppState) -> bool {
+    let rows: Vec<(i64, String, Option<i32>, Value, i32)> = match sqlx::query_as(
         r#"SELECT id, kind, "mediaFileId", payload, priority FROM jobs WHERE kind = ANY($1)
              AND state IN ('done', 'failed', 'skipped') AND result ? $2 ORDER BY id"#,
     )
     .bind(&KINDS[..])
     .bind(CHAIN)
     .fetch_all(&st.db)
-    .await?;
+    .await
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::warn!("karaoke chains not resumed: {e}");
+            return false;
+        }
+    };
+    let mut all = true;
     for (id, kind, file, payload, priority) in rows {
         let chain = match (Step::of(&kind), file) {
             (Some(step), Some(f)) => meta_of(st, &payload, f).await.map(|m| (step, f, m)),
             _ => None,
         };
-        match chain {
+        all &= match chain {
             Some((step, f, meta)) => advance(st, f, meta, priority, (step, id)).await,
-            None => settle(&st.db, id).await,
-        }
+            None => {
+                settle(&st.db, id).await;
+                true
+            }
+        };
     }
-    Ok(())
+    all
 }
 
 /// Serialises the queueing of a file's steps with a `DELETE` of its track ([`cancel`]).
@@ -353,17 +364,17 @@ async fn insert(
 }
 
 /// A step (its kind and row) ended `done` or for good: the next step with work is queued, else the
-/// viewers hear the end.
+/// viewers hear the end. False when the next step could not be read: the row keeps its mark.
 pub async fn advance(
     st: &AppState,
     file: i32,
     meta: Meta,
     priority: i32,
     (after, id): (Step, i64),
-) {
+) -> bool {
     let queued = match run::next_step(st, meta.item, file, meta.opts, Some(after)).await {
         Ok(Some(step)) => match insert(st, file, step, meta, priority, Some(id)).await {
-            Ok(Inserted::Dropped) => return,
+            Ok(Inserted::Dropped) => return true,
             Ok(i) => matches!(i, Inserted::Yes | Inserted::Taken),
             Err(e) => {
                 tracing::warn!("karaoke {step:?} of item #{} not queued: {e}", meta.item);
@@ -373,16 +384,18 @@ pub async fn advance(
         Ok(None) => false,
         Err(e) => {
             tracing::warn!("karaoke of item #{} stopped: {e}", meta.item);
-            false
+            announce_end(st, meta.item, file).await;
+            return false;
         }
     };
-    settle(&st.db, id).await;
-    if !queued {
+    // Only the caller that clears the mark speaks: a resume racing a live advance stays silent.
+    if settle(&st.db, id).await && !queued {
         announce_end(st, meta.item, file).await;
     }
     if priority < ATTENDED {
         st.karaoke.kick.notify_one();
     }
+    true
 }
 
 /// A leased step failed: routed by its class, keeping the failure and a rejection on the row (rule 8).
@@ -412,8 +425,13 @@ pub async fn failed(
         .ok()
         .flatten();
     match state.as_deref() {
-        Some("queued") => announce(st, meta.item, "queued", None, None).await,
-        Some("failed" | "skipped") => advance(st, file, meta, priority, (step, id)).await,
+        Some("queued") => {
+            settle(&st.db, id).await;
+            announce(st, meta.item, "queued", None, None).await;
+        }
+        Some("failed" | "skipped") => {
+            advance(st, file, meta, priority, (step, id)).await;
+        }
         _ => {}
     }
 }

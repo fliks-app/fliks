@@ -193,7 +193,6 @@ pub async fn commit_stems(
     db: &PgPool,
     (id, key, attempt): (i64, &str, i32),
     rows: &[New<'_>],
-    audio: Option<&Audio>,
 ) -> sqlx::Result<bool> {
     let mut tx = db.begin().await?;
     if !jobs::lock_leased(&mut tx, id, key, attempt).await? {
@@ -203,10 +202,10 @@ pub async fn commit_stems(
     for n in rows {
         old.extend(put_in(&mut tx, n).await?);
     }
-    if let (Some(a), Some(n)) = (audio, rows.first())
-        && seen(&mut tx, n.file, true).await? != a.seen
+    if let Some(n) = rows.first()
+        && changed_since_queued(&mut tx, id, n.file).await?
     {
-        // A rescan saw the file change since the decode: its audio now is unknown, the stems stale.
+        // The audio the file holds now is unknown: the stems are stale until it is hashed again.
         let paths: Vec<&str> = rows.iter().map(|r| r.path).collect();
         sqlx::query(
             r#"UPDATE derived_audio SET "fileAudioSha256" = NULL WHERE "mediaFileId" = $1 AND path = ANY($2)"#,
@@ -230,25 +229,27 @@ pub async fn commit_stems(
     Ok(true)
 }
 
-/// [`audio_sha256`] with the file as the rescan last recorded it (`media_files` size and mtime) before the decode.
-pub struct Audio {
-    pub sha256: String,
-    seen: Option<(i64, Option<i64>)>,
-}
-
-/// The `media_files` size and mtime of `file`, `share` locking the row against a rescan until the commit.
-async fn seen(
-    db: &mut sqlx::PgConnection,
+/// The file on disk differs from job `id`'s snapshot (none: nothing to compare). The share lock on its `media_files` row makes a
+/// rescan wait for the commit, so its re-identify sees the new stems.
+async fn changed_since_queued(
+    tx: &mut sqlx::PgConnection,
+    id: i64,
     file: i32,
-    share: bool,
-) -> sqlx::Result<Option<(i64, Option<i64>)>> {
-    let lock = if share { " FOR SHARE" } else { "" };
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"SELECT size, "mtimeMs" FROM media_files WHERE id = $1{lock}"#
-    )))
-    .bind(file)
-    .fetch_optional(db)
-    .await
+) -> sqlx::Result<bool> {
+    sqlx::query("SELECT 1 FROM media_files WHERE id = $1 FOR SHARE")
+        .bind(file)
+        .execute(&mut *tx)
+        .await?;
+    let (path, size, mtime): (Option<String>, Option<i64>, Option<i64>) =
+        sqlx::query_as(r#"SELECT "inPath", "inSize", "inMtimeMs" FROM jobs WHERE id = $1"#)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let Some(path) = path else {
+        return Ok(false);
+    };
+    let now = crate::queue::enqueue::snapshot(path.into()).await;
+    Ok(now.is_none_or(|n| Some(n.size) != size || Some(n.mtime_ms) != mtime))
 }
 
 /// Rule 12: SHA-256 of the file's audio as the engine's `Pcm` job decodes it (24 kHz mono), so a tag
@@ -258,18 +259,7 @@ pub async fn audio_sha256(
     file: i32,
     source: &Path,
     priority: JobPriority,
-) -> Result<Audio, EngineError> {
-    let seen = seen(
-        &mut *st
-            .db
-            .acquire()
-            .await
-            .map_err(|e| EngineError::Other(e.to_string()))?,
-        file,
-        false,
-    )
-    .await
-    .map_err(|e| EngineError::Other(e.to_string()))?;
+) -> Result<String, EngineError> {
     let io = |e: std::io::Error| EngineError::Other(e.to_string());
     let tmp = dir().join(HASHING);
     tokio::fs::create_dir_all(&tmp).await.map_err(io)?;
@@ -293,10 +283,7 @@ pub async fn audio_sha256(
     };
     let _ = tokio::fs::remove_file(&out).await;
     let digest = hashed?.1.finalize();
-    Ok(Audio {
-        sha256: digest.iter().map(|b| format!("{b:02x}")).collect(),
-        seen,
-    })
+    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Where [`audio_sha256`] decodes, inside the stems folder; the sweep removes what a crash left.
@@ -315,7 +302,7 @@ pub async fn reidentify(st: &AppState, file: i32, source: &Path) -> sqlx::Result
         return Ok(());
     }
     let audio = match audio_sha256(st, file, source, JobPriority::Low).await {
-        Ok(a) => a.sha256,
+        Ok(h) => h,
         Err(e) => {
             tracing::warn!("audio of file #{file} not hashed again: {e}");
             return Ok(());

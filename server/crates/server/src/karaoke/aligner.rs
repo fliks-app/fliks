@@ -475,6 +475,15 @@ pub async fn realign_count(State(st): State<AppState>, a: Authed) -> Result<Json
     })))
 }
 
+/// Holds `realigning` while a re-process is checked and queued, released however that ends.
+struct Realigning(AppState);
+
+impl Drop for Realigning {
+    fn drop(&mut self) {
+        self.0.karaoke.realigning.store(false, Ordering::Release);
+    }
+}
+
 #[utoipa::path(post, path = "/api/karaoke/realign", responses((status = 202), (status = 409), (status = 503)))]
 pub async fn realign(
     State(st): State<AppState>,
@@ -493,22 +502,19 @@ pub async fn realign(
     if st.karaoke.realigning.swap(true, Ordering::AcqRel) {
         return Err(running());
     }
-    let listed = match jobs::realign_progress(&st.db).await {
-        Ok((true, ..)) => Err(running()),
-        Ok(_) => stale(&st, models).await.map_err(AppError::from),
-        Err(e) => Err(e.into()),
-    };
-    let tracks: Vec<Stale> = match listed {
-        Ok(all) => all.into_iter().filter(|s| s.stages.any()).collect(),
-        Err(e) => {
-            st.karaoke.realigning.store(false, Ordering::Release);
-            return Err(e);
-        }
-    };
+    let guard = Realigning(st.clone());
+    if jobs::realign_progress(&st.db).await?.0 {
+        return Err(running());
+    }
+    let tracks: Vec<Stale> = stale(&st, models)
+        .await?
+        .into_iter()
+        .filter(|s| s.stages.any())
+        .collect();
     let n = tracks.len();
     tokio::spawn(async move {
-        super::background::realign(st.clone(), tracks).await;
-        st.karaoke.realigning.store(false, Ordering::Release);
+        super::background::realign(guard.0.clone(), tracks).await;
+        drop(guard);
     });
     Ok((StatusCode::ACCEPTED, Json(json!({ "tracks": n }))))
 }
