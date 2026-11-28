@@ -1,0 +1,54 @@
+<section class="flex flex-col gap-3">
+  <div>
+    <h2 class="text-xl font-bold">{{ 'device_tokens.admin_title' | translate }}</h2>
+    <p class="text-sm text-base-content/60 mt-1">{{ 'device_tokens.admin_subtitle' | translate }}</p>
+  </div>
+  @if (keys().length) {
+    <div class="overflow-x-auto rounded-lg border border-base-200 scroll-ring-safe">
+      <table class="table table-zebra">
+        <thead>
+          <tr>
+            <th>{{ 'device_tokens.col_name' | translate }}</th>
+            <th>{{ 'device_tokens.col_owner' | translate }}</th>
+            <th>{{ 'device_tokens.scopes' | translate }}</th>
+            <th>{{ 'device_tokens.col_last_used' | translate }}</th>
+            <th>{{ 'device_tokens.col_expires' | translate }}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (k of keys(); track k.id) {
+            <tr>
+              <td class="truncate max-w-48">{{ k.name }}</td>
+              <td>{{ k.owner.username }}</td>
+              <td class="text-sm text-base-content/60 max-w-64 truncate" [title]="scopeLabels(k)">{{ scopeLabels(k) }}</td>
+              <td class="whitespace-nowrap text-base-content/60">
+                @if (k.lastUsedAt) {
+                  {{ k.lastUsedAt | date: 'short' }}
+                } @else {
+                  {{ 'device_tokens.never_used' | translate }}
+                }
+              </td>
+              <td class="whitespace-nowrap text-base-content/60">
+                @if (expired(k)) {
+                  <span class="badge badge-error badge-sm">{{ 'device_tokens.expired' | translate }}</span>
+                } @else if (k.expiresAt) {
+                  {{ k.expiresAt | date: 'mediumDate' }}
+                } @else {
+                  -
+                }
+              </td>
+              <td class="text-right whitespace-nowrap">
+                <button type="button" class="btn btn-ghost btn-sm text-error" (click)="revoke(k)">
+                  {{ 'device_tokens.revoke' | translate }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p class="text-base-content/60">{{ 'device_tokens.admin_empty' | translate }}</p>
+  }
+</section>

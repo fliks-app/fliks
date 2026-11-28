@@ -1,0 +1,27 @@
+<div class="flex flex-col gap-3 scroll-ring-safe">
+  @if (isAdmin()) {
+    <label class="label cursor-pointer justify-start gap-2 rounded-lg border border-error/40 p-2">
+      <input type="checkbox" class="checkbox checkbox-error checkbox-sm" [checked]="full()" (change)="toggleFull()" />
+      <span class="flex flex-col">
+        <span class="label-text font-medium text-error">{{ 'device_tokens.scope_full' | translate }}</span>
+        <span class="text-sm text-base-content/60">{{ 'device_tokens.scope_full_hint' | translate }}</span>
+      </span>
+    </label>
+  }
+  @for (g of groups(); track g.id) {
+    <fieldset class="flex flex-col gap-1" [disabled]="full()">
+      <legend class="text-sm font-medium mb-1">{{ 'device_tokens.scope_group_' + g.id | translate }}</legend>
+      @for (p of g.permissions; track p) {
+        <label class="label cursor-pointer justify-start gap-2 py-1">
+          <input
+            type="checkbox"
+            class="checkbox checkbox-xs"
+            [checked]="full() || selected().includes(p)"
+            (change)="toggle(p)"
+          />
+          <span class="label-text text-sm">{{ label(p) }}</span>
+        </label>
+      }
+    </fieldset>
+  }
+</div>

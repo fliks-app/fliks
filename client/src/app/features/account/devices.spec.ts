@@ -8,6 +8,8 @@ import {
   DeviceTokensApiService,
 } from '../../core/services/api/device-tokens-api.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
+import { AuthService } from '../../core/services/auth.service';
+import { ToastService } from '../../core/services/toast.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { AccountDevicesComponent } from './devices';
 
@@ -17,6 +19,8 @@ const row = (id: number): DeviceToken => ({
   kind: 'opds',
   createdAt: '2026-11-02T10:00:00.000Z',
   lastUsedAt: null,
+  scopes: null,
+  expiresAt: null,
 });
 
 function setup(confirmed = true, base = '') {
@@ -24,6 +28,7 @@ function setup(confirmed = true, base = '') {
     list: vi.fn(async () => [row(1)]),
     create: vi.fn(async (name: string) => ({ ...row(2), name, token: 'fkd_secret' })),
     renew: vi.fn(async (id: number) => ({ ...row(id), token: 'fkd_renewed' })),
+    update: vi.fn(async (id: number) => ({ ...row(id), kind: 'api' as const, scopes: ['media.read'] })),
     revoke: vi.fn(async () => undefined),
   };
   TestBed.configureTestingModule({
@@ -34,6 +39,8 @@ function setup(confirmed = true, base = '') {
         loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
       }),
       { provide: DeviceTokensApiService, useValue: api },
+      { provide: AuthService, useValue: { user: () => ({ isAdmin: false, permissions: ['media.read'] }), hasPermission: (p: string) => p === 'media.read' } },
+      { provide: ToastService, useValue: { success: vi.fn() } },
       { provide: ConfirmationService, useValue: { confirm: async () => confirmed } },
       { provide: ServerConfigService, useValue: { resolveUrl: (p: string) => base + p } },
     ],
@@ -97,5 +104,50 @@ describe('AccountDevicesComponent', () => {
     expect(setup().cmp.subsonicServer()).toBe(location.origin);
     TestBed.resetTestingModule();
     expect(setup(true, 'https://fliks.example').cmp.subsonicServer()).toBe('https://fliks.example');
+  });
+
+  it('creates an API key with its scopes and a dated expiry, and needs a scope', async () => {
+    const { api, cmp } = setup();
+    cmp.name.set('Dashboard');
+    cmp.kind.set('api');
+    await cmp.create();
+    expect(api.create).not.toHaveBeenCalled();
+    cmp.scopes.set(['media.read']);
+    cmp.expiry.set('30');
+    await cmp.create();
+    const [name, kind, fields] = api.create.mock.calls[0] as unknown as [string, string, { scopes: string[]; expiresAt: string }];
+    expect([name, kind, fields.scopes]).toEqual(['Dashboard', 'api', ['media.read']]);
+    expect(Date.parse(fields.expiresAt) - Date.now()).toBeGreaterThan(29 * 86_400_000);
+  });
+
+  it('sends a null expiry for a key that never expires', async () => {
+    const { api, cmp } = setup();
+    cmp.name.set('Bot');
+    cmp.kind.set('api');
+    cmp.scopes.set(['media.read']);
+    await cmp.create();
+    expect(api.create).toHaveBeenCalledWith('Bot', 'api', { scopes: ['media.read'], expiresAt: null });
+  });
+
+  it('edits name and scopes, leaving the expiry out unless changed', async () => {
+    const { api, cmp } = setup();
+    const key = { ...row(7), kind: 'api' as const, scopes: ['media.read'] };
+    cmp.openEdit(key);
+    cmp.editName.set(' Renamed ');
+    await cmp.saveEdit();
+    expect(api.update).toHaveBeenCalledWith(7, { name: 'Renamed', scopes: ['media.read'] });
+    expect(cmp.editing()).toBeNull();
+    cmp.openEdit(key);
+    cmp.editExpiry.set('never');
+    await cmp.saveEdit();
+    expect(api.update).toHaveBeenLastCalledWith(7, { name: 'reader 7', scopes: ['media.read'], expiresAt: null });
+  });
+
+  it('flags an expired key and builds a curl line with the X-Api-Key header', () => {
+    const { cmp } = setup();
+    expect(cmp.expired({ ...row(1), expiresAt: '2020-01-01T00:00:00.000Z' })).toBe(true);
+    expect(cmp.expired({ ...row(1), expiresAt: '2999-01-01T00:00:00.000Z' })).toBe(false);
+    expect(cmp.expired(row(1))).toBe(false);
+    expect(cmp.curlExample('fkd_x')).toBe(`curl -H "X-Api-Key: fkd_x" ${location.origin}/api/system/version`);
   });
 });
