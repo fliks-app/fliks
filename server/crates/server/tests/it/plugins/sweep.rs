@@ -558,7 +558,7 @@ fn searching_seen(rx: &mut tokio::sync::broadcast::Receiver<std::sync::Arc<Bus>>
 /// The searching entry shows while a target is searched and clears when the run ends, whatever its outcome.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_search_shows_as_searching_and_clears_on_success_nothing_found_skip_and_cooling() {
-    let Some((h, s, _)) = series("sweep_searching", |_| {}).await else {
+    let Some((h, s, _, _)) = series("sweep_searching", |_| {}).await else {
         return;
     };
     let tg = target(&h, 3).await;
