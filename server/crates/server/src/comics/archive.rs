@@ -743,7 +743,7 @@ mod tests {
         assert_eq!(pages(&p).unwrap().len(), 1);
         assert_eq!(info(&p), Ok(Some(xml)));
         let link = zip(&[("p1.png", b"x.png".to_vec(), true, false)]);
-        assert_eq!(pages(&t.file("b.cbz", &link)).unwrap().len(), 0);
+        assert_eq!(page_count(&t.file("b.cbz", &link)), Err(Error::NoPages));
     }
 
     fn plain(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
