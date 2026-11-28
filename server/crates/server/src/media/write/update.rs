@@ -4,7 +4,7 @@ use crate::{
     events::{DomainEvent, SseEvent, event::GrabBest},
     http::{
         AppError,
-        auth::Authed,
+        auth::{ApiAuthed, Authed},
         validate::{PathParams, ValidJson},
     },
     ingest::{MediaRow, load_media},
@@ -525,10 +525,10 @@ pub async fn patch_profiles(
 
 /// `POST /api/media/:id/grab-best` (`plugins.md` rule 68): the sweep's search and grab for one target, run in
 /// the background (a search can outlast a proxy's timeout); the outcome comes as `acquisition.grab-best`.
-#[utoipa::path(post, path = "/api/media/{id}/grab-best", responses((status = 202)))]
+#[utoipa::path(post, path = "/api/media/{id}/grab-best", responses((status = 202)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn grab_best(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
     ValidJson(v): ValidJson<Value>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {

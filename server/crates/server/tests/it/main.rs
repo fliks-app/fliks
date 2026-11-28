@@ -2,6 +2,7 @@
 mod account_session;
 mod analyze_activity;
 mod annotations;
+mod api_keys;
 mod auth;
 mod auth_routes;
 mod backup_restore;

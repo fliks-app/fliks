@@ -178,6 +178,9 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         crate::device_tokens::create,
         crate::device_tokens::renew,
         crate::device_tokens::remove,
+        crate::device_tokens::patch,
+        crate::device_tokens::admin_list,
+        crate::device_tokens::admin_remove,
         crate::email::list,
         crate::email::create,
         crate::email::update,
@@ -570,6 +573,16 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc.merge(crate::plugins::routes::Doc::openapi());
     doc.merge(crate::acquisition::queue_routes::Doc::openapi());
     doc.merge(crate::acquisition::journal::Doc::openapi());
+    use utoipa::openapi::security::{ApiKey, ApiKeyValue, Http, HttpAuthScheme, SecurityScheme};
+    let components = doc.components.get_or_insert_with(Default::default);
+    components.add_security_scheme(
+        "bearerKey",
+        SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
+    );
+    components.add_security_scheme(
+        "headerKey",
+        SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::new("X-Api-Key"))),
+    );
     doc
 }
 

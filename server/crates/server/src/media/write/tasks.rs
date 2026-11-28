@@ -5,7 +5,7 @@ use crate::{
     events::{DomainEvent, SseEvent},
     http::{
         AppError,
-        auth::Authed,
+        auth::{ApiAuthed, Authed},
         validate::{PathParams, ValidJson, from_value},
     },
     ingest::{load_media, post_import, rescan},
@@ -20,10 +20,10 @@ use fliks_domain::acl::Action;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
-#[utoipa::path(post, path = "/api/media/{id}/rescan", responses((status = 201)))]
+#[utoipa::path(post, path = "/api/media/{id}/rescan", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn rescan(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {

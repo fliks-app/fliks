@@ -51,7 +51,15 @@
         "operationId": "queue_list",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/acquisition/queue/{id}": {
@@ -60,7 +68,15 @@
         "operationId": "queue_remove",
         "responses": {
           "204": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/acquisition/queue/{id}/import-report": {
@@ -87,7 +103,15 @@
         "operationId": "queue_pause",
         "responses": {
           "204": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/acquisition/queue/{id}/resume": {
@@ -96,13 +120,43 @@
         "operationId": "queue_resume",
         "responses": {
           "204": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/acquisition/queue/{id}/retry-import": {
       "post": {
         "tags": [],
         "operationId": "queue_retry_import",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/api/admin/api-keys": {
+      "get": {
+        "tags": [
+          "crate::device_tokens"
+        ],
+        "operationId": "admin_list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/admin/api-keys/{id}": {
+      "delete": {
+        "tags": [
+          "crate::device_tokens"
+        ],
+        "operationId": "admin_remove",
         "responses": {
           "204": {}
         }
@@ -883,6 +937,15 @@
         "responses": {
           "204": {}
         }
+      },
+      "patch": {
+        "tags": [
+          "crate::device_tokens"
+        ],
+        "operationId": "patch",
+        "responses": {
+          "200": {}
+        }
       }
     },
     "/api/device-tokens/{id}/renew": {
@@ -1101,7 +1164,15 @@
         "operationId": "scan",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/imports/lidarr": {
@@ -1593,7 +1664,15 @@
         "operationId": "list",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -2234,7 +2313,15 @@
         "operationId": "find",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -2403,7 +2490,15 @@
         "operationId": "calendar_entries",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/media/collections": {
@@ -2425,7 +2520,15 @@
         "operationId": "count",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/media/counts-by-library": {
@@ -2436,7 +2539,15 @@
         "operationId": "count_by_library",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/media/episodes/{episodeId}": {
@@ -2483,7 +2594,15 @@
         "operationId": "import_tmdb",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/media/leaving-soon": {
@@ -2527,7 +2646,15 @@
         "operationId": "recent",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/media/seasons/{seasonId}": {
@@ -2561,7 +2688,15 @@
         "operationId": "get_media",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -2726,7 +2861,15 @@
         "operationId": "grab_best",
         "responses": {
           "202": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/media/{id}/identify": {
@@ -2874,7 +3017,15 @@
         "operationId": "refresh",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/media/{id}/rescan": {
@@ -2885,7 +3036,15 @@
         "operationId": "rescan",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/media/{id}/series": {
@@ -3257,7 +3416,15 @@
         "operationId": "search_hits",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/metadata/trending/album": {
@@ -5622,7 +5789,15 @@
         "operationId": "list",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -5631,7 +5806,15 @@
         "operationId": "create",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/requests/allowance": {
@@ -5642,7 +5825,15 @@
         "operationId": "allowance",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/requests/auto-approval": {
@@ -5675,7 +5866,15 @@
         "operationId": "title_state",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/requests/{id}": {
@@ -5715,7 +5914,15 @@
         "operationId": "approve",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/requests/{id}/comments": {
@@ -5746,7 +5953,15 @@
         "operationId": "decline",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/requests/{id}/watch": {
@@ -6500,7 +6715,15 @@
         "operationId": "activity",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/system/backup": {
@@ -6511,7 +6734,15 @@
         "operationId": "backup_create",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/system/backups": {
@@ -6554,7 +6785,15 @@
         "operationId": "list",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/system/checks/run": {
@@ -6565,7 +6804,15 @@
         "operationId": "run_now",
         "responses": {
           "201": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/system/events": {
@@ -6611,7 +6858,15 @@
         "operationId": "health",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/system/liveness": {
@@ -6710,7 +6965,15 @@
         "operationId": "stats",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/system/streams": {
@@ -6721,7 +6984,15 @@
         "operationId": "streams",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/system/streams/{sessionId}/command": {
@@ -6774,7 +7045,15 @@
         "operationId": "update",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/system/version": {
@@ -6785,7 +7064,15 @@
         "operationId": "version",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/time": {
@@ -6921,7 +7208,15 @@
         "operationId": "wanted",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/works": {
@@ -7046,6 +7341,17 @@
             "type": "boolean"
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "bearerKey": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "headerKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Api-Key"
       }
     }
   }

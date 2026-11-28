@@ -1,7 +1,11 @@
 //! `/api/acquisition/queue` and `/api/acquisition/history` (`plugins.md` rules 73-74).
 use super::journal::{self, Kind};
 use crate::events::DomainEvent;
-use crate::http::{AppError, auth::Authed, validate::PathParams};
+use crate::http::{
+    AppError,
+    auth::{ApiAuthed, Authed},
+    validate::PathParams,
+};
 use crate::libraries::accessible_library_ids;
 use crate::state::AppState;
 use axum::{
@@ -256,10 +260,10 @@ pub async fn progress(State(st): State<AppState>, a: Authed) -> Result<Json<Valu
     Ok(Json(Value::Array(out)))
 }
 
-#[utoipa::path(get, path = "/api/acquisition/queue", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/acquisition/queue", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn queue_list(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     Query(p): Query<Page>,
 ) -> Result<Json<Value>, AppError> {
     list(&st, &a, &p, true).await
@@ -466,19 +470,19 @@ fn report(raw: &Value) -> Value {
     json!({"files": files, "log": log})
 }
 
-#[utoipa::path(post, path = "/api/acquisition/queue/{id}/pause", responses((status = 204)))]
+#[utoipa::path(post, path = "/api/acquisition/queue/{id}/pause", responses((status = 204)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn queue_pause(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
     act(&st, &a, id?.0, "pause", json!({})).await
 }
 
-#[utoipa::path(post, path = "/api/acquisition/queue/{id}/resume", responses((status = 204)))]
+#[utoipa::path(post, path = "/api/acquisition/queue/{id}/resume", responses((status = 204)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn queue_resume(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
     act(&st, &a, id?.0, "resume", json!({})).await
@@ -493,10 +497,10 @@ pub async fn queue_retry_import(
     act(&st, &a, id?.0, "retry-import", json!({})).await
 }
 
-#[utoipa::path(delete, path = "/api/acquisition/queue/{id}", responses((status = 204)))]
+#[utoipa::path(delete, path = "/api/acquisition/queue/{id}", responses((status = 204)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn queue_remove(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
     Query(p): Query<Page>,
 ) -> Result<StatusCode, AppError> {

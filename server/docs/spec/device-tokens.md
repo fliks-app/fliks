@@ -4,7 +4,7 @@ Scope: the credentials a device that cannot do a host login (an e-reader, an OPD
 
 ## Data
 
-1. `device_tokens("id" serial, "userId" -> users ON DELETE CASCADE, name text, kind device_token_kind, "hash" text UNIQUE, "createdAt", "lastUsedAt" NULL)`; `device_token_kind` is the enum `opds | kosync | kobo | subsonic`, extended with `ALTER TYPE ... ADD VALUE`. `IDX_device_tokens_userId` serves the cascade and the list.
+1. `device_tokens("id" serial, "userId" -> users ON DELETE CASCADE, name text, kind device_token_kind, "hash" text UNIQUE, "createdAt", "lastUsedAt" NULL)`; `device_token_kind` is the enum `opds | kosync | kobo | subsonic | api`, extended with `ALTER TYPE ... ADD VALUE`. `IDX_device_tokens_userId` serves the cascade and the list.
 2. A token is `fkd_` + 64 lowercase hex characters (32 bytes of OS randomness), shown once, in the answer of its creation or renewal. Only a hash is stored, never the token. **Exception: `subsonic`** (rule 15).
 3. The hash is `hex(sha256(secret))`, where `secret` is the token for `opds` and `kobo` and the lowercase hex MD5 of the token for `kosync`: a kosync client sends `x-auth-key` = MD5(password), and the password a user types is the token. So the kosync row can be found from `x-auth-key` alone, and a kosync token presented as itself never matches (rule 9).
 4. A user holds at most 20 tokens: the 21st creation is `400 device_tokens.error_too_many`.
@@ -16,11 +16,12 @@ Every route requires a session credential (`remote.md` rule on `SessionAuthed`):
 | Method path | Request | Response | Errors | Side effects |
 |---|---|---|---|---|
 | `GET /api/device-tokens` | none | `DeviceToken[]`, oldest first | 401, 403 | none |
-| `POST /api/device-tokens` | `{ name: string, 1..80 characters after trim, kind: 'opds' \| 'kosync' }`, unknown keys 400 | 201, `DeviceToken` + `token` | 400 validation, 400 `device_tokens.error_too_many` | INSERT |
-| `POST /api/device-tokens/:id/renew` | none | 201, `DeviceToken` + `token` | 404 `device_tokens.error_unknown` | UPDATE `hash`, clears `lastUsedAt` |
+| `POST /api/device-tokens` | `{ name: string, 1..80 characters after trim, kind, scopes?: string[], expiresAt?: ISO \| null }`, unknown keys 400; `scopes` required for `api` and refused for the other kinds | 201, `DeviceToken` + `token` | 400 validation, 400 `device_tokens.error_too_many`, 400 `device_tokens.error_scope` (rule 18) | INSERT |
+| `PATCH /api/device-tokens/:id` | `{ name?, scopes?, expiresAt? }` (`expiresAt: null` clears it); `scopes` and `expiresAt` on `api` rows only | 200, `DeviceToken` | 400 validation or `device_tokens.error_scope`, 404 `device_tokens.error_unknown` | UPDATE, the secret is unchanged |
+| `POST /api/device-tokens/:id/renew` | none | 201, `DeviceToken` + `token` | 404 `device_tokens.error_unknown` | UPDATE `hash`, clears `lastUsedAt`; `scopes` and `expiresAt` are kept |
 | `DELETE /api/device-tokens/:id` | none | 204 | 404 `device_tokens.error_unknown` | DELETE |
 
-`DeviceToken { id, name, kind, createdAt, lastUsedAt: ISO-8601 with ms | null }`; the hash is never serialised.
+`DeviceToken { id, name, kind, createdAt, lastUsedAt: ISO-8601 with ms | null, scopes: string[] | null (kind `api` only), expiresAt: ISO-8601 with ms | null (kind `api` only) }`; the hash is never serialised.
 
 5. Revoking or renewing takes effect in the database at once. The engine caches answers per credential and the plaintext is not kept, so `POST /v1/revoke { credential }` cannot be used, and `revokeOwner` would end the owner's playback sessions: the 30 s `ttlS` of an allow (rule 8) is the documented bound of a revocation.
 6. A token of a disabled user, or of a deleted one (cascade), resolves to nothing.
@@ -40,3 +41,35 @@ Every route requires a session credential (`remote.md` rule on `SessionAuthed`):
 14. A `subsonic` row is the app password of an OpenSubsonic client (`opensubsonic.md`): it is also the `apiKey`. Its `secret` is the token itself, the hash of rule 3 being `hex(sha256(token))` as for `opds`, so `p`, `p=enc:` and `apiKey` are found by hash.
 15. **Exception to rule 2.** Token-and-salt authentication (`t = md5(password + s)`) can only be checked against the cleartext password, so a `subsonic` row also stores it, encrypted, in `device_tokens."secret"` (`bytea`, NULL for every other kind by `CK_device_tokens_secret`): `nonce (12 bytes) || ChaCha20-Poly1305 ciphertext`, the user id as associated data, the key `sha256("fliks-subsonic-secrets:" + jwt secret)`. Rotating the JWT secret leaves the rows unreadable for `t`; they still verify by hash, and the user renews the password. The secret is never serialised, logged, or read outside `/rest` authentication; renewal replaces it with the hash. A renewal replaces the hash and the secret in one statement.
 16. A stream credential for a `subsonic` row is a stream token (`auth.md` rule 10) with the claims `dt` (the row id) and `ds` (the first 16 hex digits of its hash) and no session (`opensubsonic.md` rule 31). `POST /engine/resolve` accepts it as a JWT with the file bound by `mf`: the row must exist, be of kind `subsonic`, belong to `sub` and still carry the hash `ds` names (a renewal ends the credentials issued before it), and the owner be enabled, else a denial; it opens `stream` and `download` and nothing else, and answers with the device `ttlS` of rule 8. Deleting the row ends it within that TTL.
+
+## The `api` kind
+
+17. An `api` row is the long-lived key of an external service (a dashboard, Home Assistant, a bot). It always has an owner and acts as that owner (attribution, quotas, library ACL): the key only narrows. Columns `scopes jsonb` (an array, set exactly when the kind is `api`, `CK_device_tokens_scopes`) and `"expiresAt" timestamptz` (NULL is never, `api` rows only). Format, hash (rule 3, as `opds`), cap (rule 4), list, renew and delete are those of every kind.
+18. `scopes` are permission strings of the role catalogue (`roles.md` rules 12-13: the core ones and the active plugin grants) plus `manage:all`. A scope outside the catalogue, a scope the creator does not hold, or `manage:all` from a non-admin is 400 `device_tokens.error_scope`; duplicates are dropped. `expiresAt` must be in the future.
+19. The effective permissions of a request are the key's scopes intersected with its owner's permissions, at every request (`auth.md` rule 91). A key accepts no `credentialSource` (rule 9): it never opens the engine data plane.
+20. The key is accepted only by the routes opened with `ApiAuthed` (`auth.md` rules 88-90), as `Authorization: Bearer` or `X-Api-Key`. Its failures are throttled by client network.
+21. An expired row is 401 and still listed (the client shows it as expired). `PATCH` narrows, extends or renames a key without changing its secret; `renew` rotates the secret and keeps scopes and expiry.
+22. `GET /api/admin/api-keys` (`SessionAuthed` + `users.manage`) lists every `api` row, `id` order: `[{id, name, scopes, createdAt, lastUsedAt, expiresAt, owner: {id, username}}]`. `DELETE /api/admin/api-keys/:id` revokes one: 204, 404 `device_tokens.error_unknown` for an unknown or non-`api` row.
+23. The opened surface (`ApiAuthed`, each keeping the `require` it had; `fliks-server openapi` lists these with the `bearerKey` and `headerKey` security schemes):
+
+| Group | Routes | Requires (role permission) |
+|---|---|---|
+| Connection test | `GET /api/system/version` | none: any valid key |
+| Status | `GET /api/system/health`, `/api/system/checks`, `/api/system/stats`, `/api/system/update` | read `Settings` (`settings.access`) |
+| Status | `POST /api/system/checks/run` | manage `Settings` (`settings.access`) |
+| Now playing | `GET /api/system/streams`, `/api/system/activity` | read `Settings` (`settings.access`) |
+| Library | `GET /api/libraries` | read `Settings` (`settings.access`) |
+| Library | `GET /api/media`, `/api/media/{id}`, `/api/media/counts`, `/api/media/counts-by-library`, `/api/media/recently-added`, `/api/media/calendar`, `/api/wanted` | read `Media` (`media.read`) |
+| Queue | `GET /api/acquisition/queue` | grab `Media` (`media.grab`) |
+| Queue | `POST /api/acquisition/queue/{id}/pause`, `.../resume`; `DELETE /api/acquisition/queue/{id}` | manage `Queue` (`queue.manage`) |
+| Lookup and add | `GET /api/metadata/search/{kind}` | read `Media` (`media.read`) |
+| Lookup and add | `GET /api/requests/title-state`, `GET /api/requests/allowance`, `POST /api/requests` | create `FliksRequest` (`requests.create`) |
+| Lookup and add | `POST /api/media/import/tmdb` | create `Media` (`media.create`) |
+| Requests | `GET /api/requests` | read `FliksRequest` (`requests.create`) |
+| Requests | `POST /api/requests/{id}/approve`, `.../decline` | approve, decline `FliksRequest` (`requests.manage`) |
+| Commands | `POST /api/media/{id}/refresh`, `.../rescan` | update `Media` (`media.edit`) |
+| Commands | `POST /api/media/{id}/grab-best` | grab `Media` (`media.grab`) |
+| Commands | `POST /api/imports/library/{libraryId}/orphans/scan` | create `Media` (`media.create`) |
+| Commands | `POST /api/system/backup` | manage `all` (`manage:all`, admin owner only) |
+
+24. Not opened: personal routes (progress, playlists, watchlist, social), settings writes, users and roles, restart and restore, plugin routes, `GET /api/acquisition/progress` (it has no `require`).

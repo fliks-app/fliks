@@ -39,3 +39,5 @@ Scope: the per-work wants (family x language) of any media, the follows of an au
 ## Migration
 
 17. `1789000000470_follows.sql` creates the three tables with a non-partial index on every foreign key; it backfills nothing.
+
+**API keys.** `GET /api/wanted` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.

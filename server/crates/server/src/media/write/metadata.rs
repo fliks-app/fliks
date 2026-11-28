@@ -9,7 +9,7 @@ use crate::{
     events::{DomainEvent, SseEvent},
     http::{
         AppError,
-        auth::Authed,
+        auth::{ApiAuthed, Authed},
         validate::{PathParams, ValidJson},
     },
     images::paths::Target,
@@ -377,10 +377,10 @@ async fn identity(c: &mut PgConnection, id: i32) -> Result<Identity, AppError> {
 type Identity = (Vec<(String, String)>, Option<String>, Vec<Option<String>>);
 
 /// `POST /api/media/:id/refresh` (rule 52): `metadata.started` goes out before the claim.
-#[utoipa::path(post, path = "/api/media/{id}/refresh", responses((status = 201)))]
+#[utoipa::path(post, path = "/api/media/{id}/refresh", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn refresh(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let id = gate(&st, &a, Action::Update, id).await?;

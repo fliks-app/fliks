@@ -7,7 +7,11 @@ use super::{
     routes::{Pairs, Res, bare, fail, lang, stamp, unavailable, year},
 };
 use crate::{
-    http::{AppError, auth::Authed, validate::PathParams},
+    http::{
+        AppError,
+        auth::{ApiAuthed, Authed},
+        validate::PathParams,
+    },
     libraries::accessible_library_ids,
     state::AppState,
 };
@@ -356,10 +360,10 @@ async fn mark_state(
 }
 
 /// `GET /api/metadata/search/{kind}` with `kind` one of `movie`, `tv`, `book`, `comic`.
-#[utoipa::path(get, path = "/api/metadata/search/{kind}", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/metadata/search/{kind}", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn search_hits(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     seg: Result<PathParams<String>, AppError>,
     Query(q): Pairs,
 ) -> Res {

@@ -142,3 +142,5 @@ Parity scenarios (`server/parity/scenarios/metadata/`): `search-movie` (carries 
 ## Open questions
 
 None.
+
+**API keys.** `GET /api/metadata/search/:kind` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.

@@ -7,7 +7,7 @@ use crate::http::json::{Patch, present};
 use crate::{
     http::{
         AppError,
-        auth::Authed,
+        auth::{ApiAuthed, Authed},
         validate::{PathParams, ValidJson, int_param},
     },
     state::AppState,
@@ -184,8 +184,11 @@ pub async fn mine(State(st): State<AppState>, a: Authed) -> Result<Json<Vec<Summ
     Ok(Json(rows))
 }
 
-#[utoipa::path(get, path = "/api/libraries", responses((status = 200)))]
-pub async fn list(State(st): State<AppState>, a: Authed) -> Result<Json<Vec<Value>>, AppError> {
+#[utoipa::path(get, path = "/api/libraries", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn list(
+    State(st): State<AppState>,
+    ApiAuthed(a): ApiAuthed,
+) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let ids = accessible_library_ids(&st.db, &a).await?;
     if ids.is_empty() {

@@ -109,6 +109,40 @@ pub struct Permissions {
 impl Permissions {
     /// `is_admin` wins over the role (`User.permissions` getter); a stored `manage:all` is the same grant.
     pub fn from(perms: &[String], is_admin: bool) -> Self {
+        Self::build(perms, is_admin, true)
+    }
+
+    /// The scopes of an API key its owner holds: `manage:all` only from an admin, the rest by the role's
+    /// strings (`media.create` implies `requests.create`, as in `from`).
+    pub fn key_scopes(scopes: &[String], owner: &[String], owner_is_admin: bool) -> Vec<String> {
+        let held = |s: &str| {
+            if s == "manage:all" {
+                return owner_is_admin;
+            }
+            owner_is_admin
+                || owner
+                    .iter()
+                    .any(|x| x == s || (s == "requests.create" && x == "media.create"))
+        };
+        let mut out: Vec<String> = Vec::new();
+        for s in scopes.iter().filter(|s| held(s)) {
+            if !out.contains(s) {
+                out.push(s.clone());
+            }
+        }
+        out
+    }
+
+    /// An API key's permissions: its scopes the owner holds, and none of the grants every user has.
+    pub fn for_key(scopes: &[String], owner: &[String], owner_is_admin: bool) -> Self {
+        Self::build(
+            &Self::key_scopes(scopes, owner, owner_is_admin),
+            false,
+            false,
+        )
+    }
+
+    fn build(perms: &[String], is_admin: bool, unconditional: bool) -> Self {
         use Action::*;
         use Subject as S;
         let mut rules: Vec<(Action, Subject, Cond)> = Vec::new();
@@ -133,8 +167,10 @@ impl Permissions {
                 grant(a, S::Plugin(subject.to_owned()));
             }
         }
-        for a in [Read, Create, Update, Delete] {
-            grant(a, S::Playlist);
+        if unconditional {
+            for a in [Read, Create, Update, Delete] {
+                grant(a, S::Playlist);
+            }
         }
         if has("media.read") {
             for s in [
@@ -212,8 +248,10 @@ impl Permissions {
         if has("parties.manage") {
             grant(Manage, S::Party);
         }
-        rules.push((Read, S::User, Cond::Own));
-        rules.push((Update, S::User, Cond::Own));
+        if unconditional {
+            rules.push((Read, S::User, Cond::Own));
+            rules.push((Update, S::User, Cond::Own));
+        }
         if has("requests.create") {
             rules.push((Read, S::FliksRequest, Cond::Own));
             rules.push((Delete, S::FliksRequest, Cond::OwnPending));

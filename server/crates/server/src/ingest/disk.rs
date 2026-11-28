@@ -14,7 +14,7 @@ use crate::{
     },
     http::{
         AppError,
-        auth::{Authed, StreamAuthed},
+        auth::{ApiAuthed, Authed, StreamAuthed},
         validate::{PathParams, ValidJson},
     },
     libraries::{accessible_library_ids, paths_visible},
@@ -736,10 +736,10 @@ pub(crate) async fn linked_owners(
 }
 
 /// `POST /api/imports/library/:libraryId/orphans/scan` (rules 60, 70: ACL on the path).
-#[utoipa::path(post, path = "/api/imports/library/{libraryId}/orphans/scan", responses((status = 201)))]
+#[utoipa::path(post, path = "/api/imports/library/{libraryId}/orphans/scan", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn scan(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     a.require(Action::Create, Subject::Media)?;

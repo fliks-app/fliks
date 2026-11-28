@@ -149,3 +149,5 @@ Parity scenarios (`server/parity/scenarios/libraries/`): `mine` (admin, `user`, 
 ## Open questions
 
 none.
+
+**API keys.** `GET /api/libraries` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.
