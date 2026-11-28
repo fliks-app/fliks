@@ -264,35 +264,28 @@ async fn work_search_survives_characters_the_fold_expands(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_track_row_carries_the_last_closed_attempt_that_covers_it(pool: PgPool) {
+async fn a_track_row_carries_the_latest_transfer_event_of_its_unit(pool: PgPool) {
     let (app, t) = ctx(&pool).await;
     let last = |d: &Value| {
         d["album"]["tracks"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|r| r["lastAttempt"].clone())
+            .map(|r| r["acquisition"]["transfer"]["kind"].clone())
             .collect::<Vec<_>>()
     };
     let (_, d) = call(&app, &t, "GET", "/api/media/10", None).await;
     assert_eq!(last(&d), [Value::Null, Value::Null]);
     sqlx::raw_sql(
-        r#"INSERT INTO acquisition_queue ("pluginId", ref, "mediaId", "itemIds", "sourceId", "sourceName", title,
-             quality, method, state, "finishedAt", "deletedAt")
-           VALUES ('p', 'a', 10, NULL, 's', 'S', 't', 'q', 'auto', 'imported', now() - interval '3 min', NULL),
-                  ('p', 'b', 10, '{2}', 's', 'S', 't', 'q', 'auto', 'failed', now() - interval '2 min', NULL),
-                  ('p', 'c', 10, '{1}', 's', 'S', 't', 'q', 'auto', 'removed', now() - interval '1 min', now()),
-                  ('p', 'd', 10, '{1}', 's', 'S', 't', 'q', 'auto', 'active', NULL, NULL)"#,
+        r#"INSERT INTO acquisition_events ("mediaId", "itemId", kind, "lastAt")
+           VALUES (10, 1, 'grabbed', now() - interval '3 min'), (10, 1, 'imported', now() - interval '2 min'),
+                  (10, 2, 'failed', now() - interval '1 min')"#,
     )
     .execute(&pool)
     .await
     .unwrap();
     let (_, d) = call(&app, &t, "GET", "/api/media/10", None).await;
-    assert_eq!(
-        last(&d),
-        [json!("imported"), json!("failed")],
-        "a deleted or open row does not count; a whole-media row covers every track"
-    );
+    assert_eq!(last(&d), [json!("imported"), json!("failed")]);
 }
 
 #[sqlx::test(migrations = false)]

@@ -82,15 +82,24 @@ async fn searched(h: &H, id: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The media-level search event of a media: outcome, found, eligible, rejections, nextAt.
 async fn attempt(h: &H, media: i32) -> (String, i32, i32, Value, Option<String>) {
-    sqlx::query_as::<_, (String, i32, i32, sqlx::types::Json<Value>, Option<String>)>(
-        r#"SELECT outcome, found, eligible, rejections, "nextAt"::text FROM acquisition_attempts WHERE "mediaId" = $1"#,
+    let d: sqlx::types::Json<Value> = sqlx::query_scalar(
+        r#"SELECT data FROM acquisition_events WHERE "mediaId" = $1 AND kind = 'search'
+           ORDER BY "lastAt" DESC, id DESC LIMIT 1"#,
     )
     .bind(media)
     .fetch_one(&h.st.db)
     .await
-    .map(|(o, f, e, r, n)| (o, f, e, r.0, n))
-    .unwrap()
+    .unwrap();
+    let d = d.0;
+    (
+        d["outcome"].as_str().unwrap().to_owned(),
+        d["found"].as_i64().unwrap() as i32,
+        d["eligible"].as_i64().unwrap() as i32,
+        d["rejections"].clone(),
+        d["nextAt"].as_str().map(str::to_owned),
+    )
 }
 
 async fn forget(h: &H) {

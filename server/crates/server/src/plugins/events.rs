@@ -54,8 +54,16 @@ pub(super) async fn media_row(st: &AppState, id: i32) -> Option<(String, MediaKi
     Some((title, MediaKind::parse(&kind)?))
 }
 
-/// One `download.progress` to the media's viewers (`downloads` plus the queue's open rows); nothing when there are none.
-pub async fn push_progress(st: &AppState, media_id: i32, mut downloads: Vec<Download>) {
+/// What is in flight on a media: the queue's open rows, the grab placeholders and the running searches.
+pub async fn snapshot(st: &AppState, media_id: i32) -> Vec<Download> {
+    let mut downloads = crate::acquisition::queue::downloads(&st.db, media_id).await;
+    downloads.extend(st.plugins.progress.union(media_id));
+    downloads.extend(st.plugins.searching.union(media_id));
+    downloads
+}
+
+/// One `download.progress` to the media's viewers (its `snapshot`); nothing when there are none.
+pub async fn push_progress(st: &AppState, media_id: i32) {
     let recipients = viewers(st, Some(media_id)).await;
     if recipients.is_empty() {
         return;
@@ -63,7 +71,7 @@ pub async fn push_progress(st: &AppState, media_id: i32, mut downloads: Vec<Down
     let Some((_, media_type)) = media_row(st, media_id).await else {
         return;
     };
-    downloads.extend(crate::acquisition::queue::downloads(&st.db, media_id).await);
+    let downloads = snapshot(st, media_id).await;
     st.hub.emit_to_users(
         &recipients,
         SseEvent::DownloadProgress {
@@ -93,6 +101,84 @@ fn overlaps(d: &Download, season: Option<i32>, episode: Option<i32>) -> bool {
     let same =
         |a: Option<i64>, b: Option<i32>| a.is_none_or(|a| b.is_none_or(|b| a == i64::from(b)));
     same(d.season_number, season) && same(d.episode_number, episode)
+}
+
+/// The core searches running now, one entry per target; separate from the placeholders, which count as transfers.
+#[derive(Default)]
+pub struct Searching(Mutex<HashMap<i32, Vec<Download>>>);
+
+impl Searching {
+    pub fn union(&self, media: i32) -> Vec<Download> {
+        self.0.lock_clean().get(&media).cloned().unwrap_or_default()
+    }
+
+    pub fn media_ids(&self) -> Vec<i32> {
+        self.0.lock_clean().keys().copied().collect()
+    }
+
+    fn remove(&self, media: i32, r#ref: &str) {
+        let mut g = self.0.lock_clean();
+        if let Some(v) = g.get_mut(&media) {
+            if let Some(i) = v.iter().position(|d| d.r#ref == r#ref) {
+                v.remove(i);
+            }
+            if v.is_empty() {
+                g.remove(&media);
+            }
+        }
+    }
+}
+
+/// A running search of one target: listed in the progress snapshots until dropped, whatever ends it.
+pub struct SearchGuard {
+    st: AppState,
+    media: i32,
+    r#ref: String,
+}
+
+impl SearchGuard {
+    /// Lists the search of `unit` (`group`, `item` ids and the numbers a series' unit carries) and pushes it.
+    pub async fn begin(
+        st: &AppState,
+        media: i32,
+        (group, item): (Option<u32>, Option<u32>),
+        (season, episode): (Option<i64>, Option<i64>),
+    ) -> Self {
+        let id = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
+        let r#ref = format!("search:{}:{}", id(group), id(item));
+        let d = Download {
+            r#ref: r#ref.clone(),
+            season_number: season,
+            episode_number: episode,
+            item_ids: vec![],
+            progress: Num(0.0),
+            dlspeed: Num(0.0),
+            eta: Num(0.0),
+            state: DownloadState::Searching,
+            size: None,
+        };
+        st.plugins
+            .searching
+            .0
+            .lock_clean()
+            .entry(media)
+            .or_default()
+            .push(d);
+        push_progress(st, media).await;
+        Self {
+            st: st.clone(),
+            media,
+            r#ref,
+        }
+    }
+}
+
+impl Drop for SearchGuard {
+    fn drop(&mut self) {
+        self.st.plugins.searching.remove(self.media, &self.r#ref);
+        let (st, media) = (self.st.clone(), self.media);
+        tokio::spawn(async move { push_progress(&st, media).await });
+    }
 }
 
 /// The `acquisition.grabbed` placeholders (`plugins.md` rule 72): a transfer is in flight from the grab until
@@ -207,13 +293,13 @@ impl Progress {
     /// The plugin's placeholders plus one, pushed at once (`acquisition.grabbed`); the push after its time is up.
     async fn placeholder(&self, st: &AppState, plugin: &str, media_id: i32, d: Download) {
         self.hold(plugin, media_id, d, Instant::now());
-        push_progress(st, media_id, self.union(media_id)).await;
+        push_progress(st, media_id).await;
         let st = st.clone();
         tokio::spawn(async move {
             tokio::time::sleep(PLACEHOLDER_TTL).await;
             let gates = &st.plugins.progress;
             for id in gates.expire(Instant::now()) {
-                push_progress(&st, id, gates.union(id)).await;
+                push_progress(&st, id).await;
             }
         });
     }
@@ -221,7 +307,7 @@ impl Progress {
     /// The plugin stopped: its placeholders go and every media it held gets the set that remains.
     pub async fn forget(&self, st: &AppState, plugin: &str) {
         for id in self.retire(plugin) {
-            push_progress(st, id, self.union(id)).await;
+            push_progress(st, id).await;
         }
     }
 }
@@ -331,6 +417,7 @@ pub async fn publish(
                     dlspeed: Num(0.0),
                     eta: Num(0.0),
                     state: DownloadState::Queued,
+                    size: None,
                 };
                 st.plugins
                     .progress
@@ -414,6 +501,7 @@ mod tests {
             dlspeed: Num(0.0),
             eta: Num(0.0),
             state: DownloadState::Active,
+            size: None,
         }
     }
 

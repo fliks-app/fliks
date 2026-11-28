@@ -434,11 +434,11 @@ pub async fn score_any(
 }
 
 mod album;
-pub mod attempts;
 mod book;
 mod candidates;
 mod comic;
 mod create;
+pub mod journal;
 mod music;
 pub mod picker;
 pub mod queue;

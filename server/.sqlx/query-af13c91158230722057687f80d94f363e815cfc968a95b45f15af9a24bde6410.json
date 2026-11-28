@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE requests SET status = 'pending', \"approvedById\" = NULL, \"decidedAt\" = NULL\n           WHERE id = $1 AND status = 'approved' AND \"approvedById\" = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af13c91158230722057687f80d94f363e815cfc968a95b45f15af9a24bde6410"
+}

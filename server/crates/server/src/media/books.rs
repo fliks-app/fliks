@@ -176,6 +176,10 @@ ORDER BY ps."lastPlayedAt" DESC, ps.id DESC LIMIT 1"#,
     });
     if let Some(o) = book.as_object_mut() {
         o.insert("progress".into(), progress.unwrap_or(Value::Null));
+        o.insert(
+            "wants".into(),
+            crate::acquisition::journal::book_wants(db, id).await?,
+        );
     }
     Ok(book)
 }

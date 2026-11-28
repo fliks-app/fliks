@@ -207,6 +207,7 @@ pub async fn detail(db: &PgPool, id: i32, see_paths: bool) -> Result<Option<Valu
             obj.insert("deleteAt".into(), at.into());
         }
     }
+    crate::acquisition::journal::attach_video(db, &mut media).await?;
     Ok(Some(media))
 }
 

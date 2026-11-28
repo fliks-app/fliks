@@ -1,4 +1,5 @@
 //! The acquisition queue and history (`plugins.md` rules 69-75): what providers report, what readers see.
+use super::journal::{self, Kind, Transition};
 use crate::events::event::{AcquisitionQueue, Download, DownloadState};
 use crate::events::{Num, SseEvent};
 use crate::plugins::imports::{db_err, host_err};
@@ -6,6 +7,7 @@ use crate::plugins::runtime::{HostError, fliks::plugin::types as t};
 use crate::plugins::units;
 use crate::state::AppState;
 use fliks_domain::media::{family::Family, kind::MediaKind};
+use serde_json::json;
 use sqlx::{FromRow, PgPool};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -100,6 +102,8 @@ impl Fields {
 struct Open {
     id: i32,
     r#ref: String,
+    #[sqlx(rename = "itemIds")]
+    items: Option<Vec<i32>>,
     #[sqlx(flatten)]
     f: Fields,
 }
@@ -236,14 +240,15 @@ async fn insert(
     plugin: &str,
     e: &Entry,
     items: Option<Vec<i32>>,
-) -> Result<(), sqlx::Error> {
+) -> Result<i32, sqlx::Error> {
     let f = &e.f;
-    sqlx::query(
+    sqlx::query_scalar(
         r#"INSERT INTO acquisition_queue ("pluginId", "ref", "mediaId", season, episode, "sourceId", "sourceName",
              title, quality, method, "infoUrl", state, progress, size, "bytesPerSecond", eta, error, "finishedAt",
              "itemIds")
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-             CASE WHEN $18 THEN now() END, $19)"#,
+             CASE WHEN $18 THEN now() END, $19)
+           RETURNING id"#,
     )
     .bind(plugin)
     .bind(&e.r#ref)
@@ -264,9 +269,8 @@ async fn insert(
     .bind(&f.error)
     .bind(f.terminal())
     .bind(items)
-    .execute(tx)
-    .await?;
-    Ok(())
+    .fetch_one(tx)
+    .await
 }
 
 async fn update(tx: &mut sqlx::PgConnection, id: i32, f: &Fields) -> Result<(), sqlx::Error> {
@@ -306,14 +310,13 @@ async fn reopen(
     id: i32,
     f: &Fields,
     items: Option<Vec<i32>>,
-) -> Result<(), sqlx::Error> {
+) -> Result<i32, sqlx::Error> {
     update(tx, id, f).await?;
-    sqlx::query(r#"UPDATE acquisition_queue SET "itemIds" = $2 WHERE id = $1"#)
+    sqlx::query_scalar(r#"UPDATE acquisition_queue SET "itemIds" = $2 WHERE id = $1 RETURNING id"#)
         .bind(id)
         .bind(items)
-        .execute(tx)
-        .await?;
-    Ok(())
+        .fetch_one(tx)
+        .await
 }
 
 /// What one snapshot did: the rows it moved and the units its entries cover.
@@ -374,13 +377,15 @@ async fn reconcile(
             })
             .collect();
     let rows: Vec<Open> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"SELECT id, "ref", {COLUMNS} FROM acquisition_queue WHERE "pluginId" = $1 AND "finishedAt" IS NULL"#
+        r#"SELECT id, "ref", "itemIds", {COLUMNS} FROM acquisition_queue WHERE "pluginId" = $1 AND "finishedAt" IS NULL"#
     )))
     .bind(plugin)
     .fetch_all(&mut *tx)
     .await?;
-    let mut open: HashMap<String, (i32, Fields)> =
-        rows.into_iter().map(|o| (o.r#ref, (o.id, o.f))).collect();
+    let mut open: HashMap<String, (i32, Fields, Option<Vec<i32>>)> = rows
+        .into_iter()
+        .map(|o| (o.r#ref, (o.id, o.f, o.items)))
+        .collect();
     // A refused entry leaves its open row as it is: only a missing one closes.
     for r in keep {
         open.remove(r);
@@ -407,11 +412,16 @@ async fn reconcile(
         }
         applied.covered.push((e.f.media, e.f.season, e.f.episode));
         match open.remove(&e.r#ref) {
-            Some((id, old)) => {
+            Some((id, old, items)) => {
                 if old == e.f {
                     continue;
                 }
                 update(&mut tx, id, &e.f).await?;
+                if old.state != e.f.state
+                    && let Some(kind) = Kind::of_state(&e.f.state, false)
+                {
+                    note(&mut tx, id, &e.f, &items.unwrap_or_default(), kind).await?;
+                }
                 changes.updated.push(id);
                 changes.touch(old.media, false);
                 changes.touch(e.f.media, old.state != e.f.state);
@@ -436,25 +446,68 @@ async fn reconcile(
                         continue;
                     }
                 }
-                match removed {
-                    Some(id) => reopen(&mut tx, id, &e.f, claims.take(plugin, e.f.media)).await?,
-                    None => insert(&mut tx, plugin, &e, claims.take(plugin, e.f.media)).await?,
+                let items = claims.take(plugin, e.f.media);
+                let id = match removed {
+                    Some(id) => reopen(&mut tx, id, &e.f, items.clone()).await?,
+                    None => insert(&mut tx, plugin, &e, items.clone()).await?,
+                };
+                if let Some(kind) = Kind::of_state(&e.f.state, true) {
+                    note(&mut tx, id, &e.f, &items.unwrap_or_default(), kind).await?;
                 }
                 changes.touch(e.f.media, true);
             }
         }
     }
-    for (id, old) in open.values() {
+    for (id, old, items) in open.values() {
         sqlx::query(
             r#"UPDATE acquisition_queue SET state = 'removed', "finishedAt" = now() WHERE id = $1"#,
         )
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        let data = if old.state == "stalled" {
+            json!({"after": "stalled"})
+        } else {
+            json!({})
+        };
+        let t = Transition {
+            media: old.media,
+            season: old.season,
+            episode: old.episode,
+            items: items.as_deref().unwrap_or_default(),
+            queue: *id,
+            kind: Kind::Removed,
+            data,
+        };
+        journal::transition(&mut tx, t).await?;
         changes.touch(old.media, true);
     }
     tx.commit().await?;
     Ok(applied)
+}
+
+/// Journals a transfer entering a state; a failure carries the provider's error.
+async fn note(
+    tx: &mut sqlx::PgConnection,
+    queue: i32,
+    f: &Fields,
+    items: &[i32],
+    kind: Kind,
+) -> Result<(), sqlx::Error> {
+    let data = match (kind, &f.error) {
+        (Kind::ImportFailed | Kind::Failed, Some(error)) => json!({"error": error}),
+        _ => json!({}),
+    };
+    let t = Transition {
+        media: f.media,
+        season: f.season,
+        episode: f.episode,
+        items,
+        queue,
+        kind,
+        data,
+    };
+    journal::transition(tx, t).await
 }
 
 /// The refs whose open row a snapshot leaves alone: refused ones, unless a valid entry carries the ref.
@@ -535,7 +588,7 @@ async fn announce(st: &AppState, plugin: &str, changes: Changes) {
         return;
     }
     for media in &changes.media {
-        crate::plugins::events::push_progress(st, *media, st.plugins.progress.union(*media)).await;
+        crate::plugins::events::push_progress(st, *media).await;
     }
     let users = audience(st).await;
     // Rows to patch only when nothing joined or left the list and few changed; else the page reloads.
@@ -623,13 +676,14 @@ type Progress7 = (
     Option<f64>,
     Option<f64>,
     String,
+    Option<i64>,
 );
 
 /// The in-flight transfers of a media as a `download.progress` set.
 pub async fn downloads(db: &PgPool, media: i32) -> Vec<Download> {
     let rows: Vec<Progress7> =
         sqlx::query_as(
-            r#"SELECT "ref", season, episode, "itemIds", progress, "bytesPerSecond", eta, state FROM acquisition_queue
+            r#"SELECT "ref", season, episode, "itemIds", progress, "bytesPerSecond", eta, state, size FROM acquisition_queue
                WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND state = ANY($2) ORDER BY "pluginId", id"#,
         )
         .bind(media)
@@ -639,7 +693,7 @@ pub async fn downloads(db: &PgPool, media: i32) -> Vec<Download> {
         .unwrap_or_default();
     rows.into_iter()
         .filter_map(
-            |(r#ref, season, episode, items, progress, speed, eta, state)| {
+            |(r#ref, season, episode, items, progress, speed, eta, state, size)| {
                 Some(Download {
                     r#ref,
                     season_number: season.map(i64::from),
@@ -653,6 +707,7 @@ pub async fn downloads(db: &PgPool, media: i32) -> Vec<Download> {
                     dlspeed: Num(speed.unwrap_or(0.0)),
                     eta: Num(eta.unwrap_or(0.0)),
                     state: download_state(&state)?,
+                    size,
                 })
             },
         )
@@ -759,6 +814,40 @@ mod tests {
         c.forget("a");
         assert!(c.claimed("a", 1).is_empty());
         assert_eq!(c.claimed("b", 1), [6]);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_transfer_is_journaled_once_per_transition(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO libraries (name, "mediaTypes") VALUES ('l', '["movie"]');
+               INSERT INTO media (id, title, type) VALUES (1, 'Film', 'movie')"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let step = async |state: t::QueueState, present: bool| {
+            let mut e = entry("a");
+            e.state = state;
+            let entries = if present { vec![one(e)] } else { vec![] };
+            reconcile(&db, "p", &Claims::default(), entries, &HashSet::new())
+                .await
+                .unwrap();
+        };
+        step(t::QueueState::Active, true).await;
+        step(t::QueueState::Active, true).await;
+        step(t::QueueState::Stalled, true).await;
+        step(t::QueueState::Active, true).await;
+        step(t::QueueState::Importing, true).await;
+        step(t::QueueState::Importing, false).await;
+        let kinds: Vec<(String, Option<i32>)> =
+            sqlx::query_as(r#"SELECT kind, "queueId" FROM acquisition_events ORDER BY id"#)
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        let names: Vec<_> = kinds.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(names, ["started", "stalled", "downloaded", "removed"]);
+        assert!(kinds.iter().all(|(_, q)| q.is_some()));
     }
 
     #[test]

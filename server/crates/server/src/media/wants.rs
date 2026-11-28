@@ -228,7 +228,6 @@ pub async fn wanted(
     kind: Option<MediaKind>,
     released: Option<bool>,
     (offset, limit): (i64, i64),
-    show_failed: bool,
 ) -> sqlx::Result<(Vec<Wanted>, i64)> {
     let filter = format!(
         r#"FROM wants w JOIN media m ON m.id = w."mediaId"
@@ -261,7 +260,7 @@ pub async fn wanted(
         .fetch_one(db)
         .await?;
     let media: Vec<i32> = rows.iter().map(|w| w.media_id).collect();
-    let mut last = crate::acquisition::attempts::of_wants(db, &media, show_failed).await?;
+    let mut last = crate::acquisition::journal::of_wants(db, &media).await?;
     for w in &mut rows {
         let key = (
             w.media_id,

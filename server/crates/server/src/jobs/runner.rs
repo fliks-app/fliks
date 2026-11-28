@@ -81,6 +81,9 @@ pub fn spawn(st: &AppState) {
                 tracing::error!("subtitle provider stats prune: {e}");
             }
             crate::auth::prune_refresh_tokens(&db).await;
+            if let Err(e) = crate::acquisition::journal::prune(&db).await {
+                tracing::error!("acquisition events prune: {e}");
+            }
             qoe.purge_old().await;
         });
     });

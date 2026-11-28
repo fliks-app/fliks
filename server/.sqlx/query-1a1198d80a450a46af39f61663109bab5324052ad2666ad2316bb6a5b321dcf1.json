@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE requests SET status = 'approved', \"approvedById\" = $2, \"decidedAt\" = now(), \"declinedReason\" = NULL,\n        \"mediaId\" = COALESCE($3, \"mediaId\") WHERE id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1a1198d80a450a46af39f61663109bab5324052ad2666ad2316bb6a5b321dcf1"
+}

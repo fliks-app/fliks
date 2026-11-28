@@ -232,7 +232,7 @@ impl Registry {
         self.r().pickers.get(id).cloned()
     }
 
-    /// The route a provider declares for a queue action (`pause`, `resume`, `remove`, `retryImport`).
+    /// The route a provider declares for a queue action (`pause`, `resume`, `remove`, `retryImport`, `importReport`, `manualImport`).
     pub fn queue_action_of(&self, id: &str, action: &str) -> Option<String> {
         let t = self.r();
         Some(t.queue_actions.get(id)?.get(action)?.as_str()?.to_owned())
@@ -478,7 +478,14 @@ fn validate_release_picker(m: &Value, routes: &[Value]) -> Result<(), Fail> {
     Ok(())
 }
 
-pub const QUEUE_ACTIONS: [&str; 4] = ["pause", "resume", "remove", "retryImport"];
+pub const QUEUE_ACTIONS: [&str; 6] = [
+    "pause",
+    "resume",
+    "remove",
+    "retryImport",
+    "importReport",
+    "manualImport",
+];
 
 fn validate_queue_actions(m: &Value, routes: &[Value]) -> Result<(), Fail> {
     let Some(actions) = m["acquisition"].get("queueActions") else {
