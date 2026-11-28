@@ -4041,10 +4041,10 @@
           "faithful": "Mais fiel, maior"
         },
         "max_resolution": {
-          "source": "A da origem",
-          "2160": "2160p",
+          "720": "720p",
           "1080": "1080p",
-          "720": "720p"
+          "2160": "2160p",
+          "source": "A da origem"
         },
         "too_slow": {
           "hardware": "Passar à codificação por hardware",
@@ -4314,13 +4314,19 @@
     "admin": "Administrador"
   },
   "errors": {
-    "network": "Não foi possível contactar o servidor",
-    "starting": "O servidor está a iniciar, tente novamente dentro de instantes",
     "400": "Pedido inválido",
     "401": "Não autorizado: por favor, inicie sessão novamente",
     "403": "Acesso proibido",
     "404": "Recurso não encontrado",
     "409": "Conflito: o recurso já existe",
+    "422": "Dados inválidos",
+    "429": "Demasiados pedidos: tente novamente mais tarde",
+    "500": "Erro interno do servidor",
+    "502": "Gateway ou proxy inválido",
+    "503": "Serviço temporariamente indisponível",
+    "504": "Tempo de espera do servidor esgotado",
+    "network": "Não foi possível contactar o servidor",
+    "starting": "O servidor está a iniciar, tente novamente dentro de instantes",
     "already_running": "Isto já está em execução.",
     "username_taken": "Este nome de utilizador já está em uso.",
     "ambiguous_item": "Este título contém vários itens e nenhum foi escolhido.",
@@ -4343,12 +4349,6 @@
     "translation_rate_limited": "Quota ou limite de taxa da tradução atingido. Tente novamente mais tarde ou verifique o seu plano de API.",
     "translation_rate_limited_daily": "Quota diária de tradução atingida. Será reposta amanhã, tentar novamente antes não resolve.",
     "translation_too_large": "O servidor de tradução rejeitou o pedido por ser demasiado grande. Se estiver atrás de um proxy reverso, aumente o limite de tamanho do pedido.",
-    "422": "Dados inválidos",
-    "429": "Demasiados pedidos: tente novamente mais tarde",
-    "500": "Erro interno do servidor",
-    "502": "Gateway ou proxy inválido",
-    "503": "Serviço temporariamente indisponível",
-    "504": "Tempo de espera do servidor esgotado",
     "plugin_timeout": "O plugin demorou demasiado a responder. A pesquisa pode ainda estar a decorrer: tenta novamente dentro de um momento.",
     "plugin_unavailable": "O plugin não respondeu. Verifica se está em execução em Definições › Plugins.",
     "unknown": "Erro {{code}}"
@@ -5595,22 +5595,9 @@
     "upcoming": "Em breve",
     "load_error": "Não foi possível carregar a lista.",
     "empty": "Nada é procurado.",
-    "more": "Mostrar mais",
-    "col_last_search": "Última busca",
-    "not_searched": "Ainda não",
-    "last_search": "{{when}} · {{eligible}} de {{found}}"
+    "more": "Mostrar mais"
   },
   "last_search": {
-    "never": "Ainda não procurado.",
-    "found_none": "Procurado {{when}}: nenhuma release encontrada.",
-    "none_matched_one": "Procurado {{when}}: {{count}} release, nenhuma corresponde.",
-    "none_matched_other": "Procurado {{when}}: {{count}} releases, nenhuma corresponde.",
-    "none_matched_why_one": "Procurado {{when}}: {{count}} release, nenhuma corresponde ({{reasons}}).",
-    "none_matched_why_other": "Procurado {{when}}: {{count}} releases, nenhuma corresponde ({{reasons}}).",
-    "grabbed": "Encontrado {{when}}.",
-    "unanswered": "Procurado {{when}}. Uma fonte não respondeu, nova tentativa mais tarde.",
-    "failed": "{{names}} não respondeu.",
-    "next": "Próxima busca {{when}}.",
     "reason_other": "outros motivos",
     "reason": {
       "BLOCKLISTED": "bloqueadas",
@@ -6429,5 +6416,286 @@
     "follow_new_seasons": "Seguir as novas temporadas",
     "requested_by_count_one": "{{count}} pessoa pediu isto",
     "requested_by_count_other": "{{count}} pessoas pediram isto"
+  },
+  "acquisition": {
+    "history": {
+      "title": "Histórico de aquisição",
+      "empty": "Sem eventos.",
+      "error": "Não foi possível carregar o histórico."
+    },
+    "journal": {
+      "requested": "Pedido",
+      "requested_by": "Pedido por {{by}}",
+      "approved": "Pedido aceite",
+      "approved_by": "Aceite por {{by}}",
+      "approved_auto": "Aceite automaticamente",
+      "declined": "Pedido recusado",
+      "declined_by": "Recusado por {{by}}",
+      "declined_reason": "Recusado por {{by}}: {{reason}}",
+      "added": "Adicionado à biblioteca",
+      "search": "Pesquisa automática",
+      "search_grabbed": "{{found}} encontradas, {{eligible}} retidas",
+      "search_none": "Nenhuma release encontrada",
+      "search_none_matched": "{{found}} encontradas, nenhuma corresponde ({{reasons}})",
+      "search_none_matched_noreasons": "{{found}} encontradas, nenhuma corresponde",
+      "grabbed": "Release escolhida",
+      "started": "Transferência iniciada",
+      "stalled": "Transferência bloqueada",
+      "downloaded": "Transferência concluída",
+      "import_failed": "Importação falhada",
+      "failed": "Transferência falhada",
+      "imported": "Importado",
+      "removed": "Removido da fila",
+      "removed_stalled": "Descartada: transferência bloqueada",
+      "retry_import": "Importação repetida",
+      "manual_import": "Importação manual iniciada",
+      "blocklisted": "Release colocada na lista negra"
+    },
+    "import_detail": {
+      "title": "Falha na importação",
+      "release": "Release",
+      "folder": "Pasta",
+      "attempt": "Tentativa",
+      "content": "Conteúdo da pasta",
+      "log": "Registo técnico",
+      "no_report": "Não há relatório para esta importação.",
+      "hint_archive": "A pasta contém um arquivo que o Fliks não extrai.",
+      "hint_default": "Abra o conteúdo da pasta para ver porque cada ficheiro foi posto de lado.",
+      "retry": "Repetir a importação",
+      "manual": "Importação manual",
+      "blocklist": "Lista negra e pesquisar",
+      "back": "Voltar",
+      "pick_title": "Escolher os ficheiros a importar",
+      "pick_hint": "Marque os ficheiros a importar, os já importados ficam de fora.",
+      "pick_confirm": "Importar a seleção",
+      "verdict_imported": "importado",
+      "reason": {
+        "sample": "amostra",
+        "archive": "arquivo não extraído",
+        "pending": "ainda não transferido",
+        "not_media": "não é um ficheiro multimédia",
+        "not_wanted": "não é um ficheiro pretendido para este título"
+      }
+    },
+    "confirm": {
+      "cancel_title": "Cancelar a transferência?",
+      "cancel_message": "A transferência \"{{release}}\" será cancelada.",
+      "cancel_yes": "Cancelar",
+      "cancel_pack_title": "Cancelar o pacote?",
+      "cancel_pack_message": "O pacote \"{{release}}\" será cancelado para toda a temporada.",
+      "cancel_pack_yes": "Cancelar o pacote",
+      "change_release_title": "Mudar de release?",
+      "change_release_message": "\"{{release}}\" irá para a lista negra e será procurada outra release.",
+      "change_release_yes": "Mudar de release"
+    },
+    "toast": {
+      "cancelled": "Transferência cancelada",
+      "retry_import": "Nova tentativa de importação iniciada",
+      "manual_import": "Importação reiniciada",
+      "no_transfer": "Nenhuma transferência em curso para este elemento",
+      "change_release": "Release na lista negra, nova pesquisa"
+    },
+    "unmonitored": {
+      "title": "Não monitorizado",
+      "title_viewer": "Não disponível",
+      "detail": "Sem ficheiro, e o Fliks só o procura depois de ser monitorizado.",
+      "detail_viewer": "Isto não está na biblioteca. Pode pedi-lo.",
+      "line": "Não monitorizado",
+      "line_viewer": "Não disponível",
+      "short": "Não monitorizado",
+      "short_viewer": "Não disponível"
+    },
+    "upcoming": {
+      "title": "Previsto para {{date}}",
+      "title_viewer": "Previsto para {{date}}",
+      "line": "Previsto para {{date}}",
+      "line_viewer": "Previsto para {{date}}",
+      "short": "A {{date}}",
+      "short_viewer": "A {{date}}"
+    },
+    "never": {
+      "title": "Ainda não procurado",
+      "title_viewer": "Será procurado em breve",
+      "detail": "O Fliks fará a primeira pesquisa automática na próxima passagem.",
+      "detail_viewer": "O Fliks vai procurá-lo automaticamente.",
+      "line": "Ainda não procurado",
+      "line_viewer": "Será procurado em breve",
+      "short": "Ainda não procurado",
+      "short_viewer": "Será procurado em breve"
+    },
+    "searching": {
+      "title": "Pesquisa em curso",
+      "title_viewer": "Pesquisa em curso",
+      "detail": "O Fliks está a consultar os indexadores.",
+      "detail_viewer": "O Fliks está a procurar uma versão.",
+      "line": "Pesquisa em curso…",
+      "line_viewer": "Pesquisa em curso…",
+      "short": "A procurar…",
+      "short_viewer": "A procurar…"
+    },
+    "found_none": {
+      "title": "Não encontrado por agora",
+      "title_viewer": "Ainda não disponível",
+      "detail": "A última pesquisa ({{when}}) não encontrou nenhuma release.",
+      "detail_next": "A última pesquisa ({{when}}) não encontrou nenhuma release. Próxima tentativa {{next}}.",
+      "detail_viewer": "Ainda não foi encontrada nenhuma versão. O Fliks tenta novamente com regularidade.",
+      "line": "Não encontrado · procurado {{when}}",
+      "line_next": "Não encontrado · procurado {{when}}, próxima {{next}}",
+      "line_viewer": "Ainda não disponível",
+      "short": "Não encontrado",
+      "short_viewer": "Ainda não disponível"
+    },
+    "none_matched": {
+      "title_one": "{{count}} release, nenhuma corresponde",
+      "title_other": "{{count}} releases, nenhuma corresponde",
+      "title_viewer": "Ainda não disponível",
+      "detail": "Rejeitadas pelo perfil: {{reasons}}.",
+      "detail_noreasons": "Nenhuma passa os filtros do perfil.",
+      "detail_viewer": "Existem versões, mas ainda não servem. O Fliks tenta novamente com regularidade.",
+      "line_one": "{{count}} release, nenhuma corresponde{{why}} · procurado {{when}}",
+      "line_other": "{{count}} releases, nenhuma corresponde{{why}} · procurado {{when}}",
+      "line_next_one": "{{count}} release, nenhuma corresponde{{why}} · procurado {{when}}, próxima {{next}}",
+      "line_next_other": "{{count}} releases, nenhuma corresponde{{why}} · procurado {{when}}, próxima {{next}}",
+      "line_viewer": "Ainda não disponível",
+      "short": "Nada corresponde",
+      "short_viewer": "Ainda não disponível"
+    },
+    "requested": {
+      "title": "Pedido por {{user}}",
+      "title_nouser": "Pedido",
+      "title_viewer": "Pedido enviado",
+      "detail": "Pedido de {{date}} a aguardar aprovação. Aprová-lo inicia a pesquisa.",
+      "detail_nodate": "Pedido a aguardar aprovação. Aprová-lo inicia a pesquisa.",
+      "detail_viewer": "O seu pedido de {{date}} aguarda a aprovação de um administrador.",
+      "detail_nodate_viewer": "O seu pedido aguarda a aprovação de um administrador.",
+      "line": "Pedido a aguardar aprovação",
+      "line_viewer": "Pedido a aguardar aprovação",
+      "short": "Pedido",
+      "short_viewer": "Pedido"
+    },
+    "queued": {
+      "title": "Transferência na fila de espera",
+      "title_viewer": "Disponível em breve",
+      "detail": "Foi encontrada uma release. O cliente de transferências vai iniciá-la em breve.",
+      "detail_viewer": "Foi encontrada uma versão. A transferência vai começar em breve.",
+      "line": "Transferência na fila de espera",
+      "line_viewer": "Foi encontrada uma versão",
+      "short": "Na fila de espera",
+      "short_viewer": "Encontrado"
+    },
+    "downloading": {
+      "title": "A transferir{{pct}}",
+      "title_viewer": "A transferir{{pct}}",
+      "detail": "{{facts}}",
+      "detail_viewer": "Disponível em cerca de {{eta}}.",
+      "detail_soon_viewer": "Disponível em breve.",
+      "line": "A transferir{{pct}}{{left}}",
+      "line_viewer": "Chega em cerca de {{eta}}",
+      "line_soon_viewer": "Chega em breve",
+      "short": "{{percent}}{{left}}",
+      "short_viewer": "Em ~{{eta}}",
+      "short_soon_viewer": "Em breve"
+    },
+    "pack": {
+      "title": "A transferir com a temporada{{pct}}",
+      "title_viewer": "Chega com a temporada {{season}}",
+      "detail": "No pacote da temporada {{season}}: {{facts}}.",
+      "detail_viewer": "Disponível em cerca de {{eta}}, com o resto da temporada.",
+      "detail_soon_viewer": "Disponível em breve, com o resto da temporada.",
+      "line": "No pacote da temporada{{pct}}",
+      "line_viewer": "Chega com a temporada{{pct}}",
+      "line_soon_viewer": "Chega com a temporada{{pct}}",
+      "short": "Pacote da temporada{{pct}}",
+      "short_viewer": "Pacote da temporada{{pct}}",
+      "short_soon_viewer": "Pacote da temporada{{pct}}"
+    },
+    "season_pack": {
+      "title": "Pacote da temporada {{season}}{{pct}}",
+      "title_viewer": "A temporada {{season}} está a chegar{{pct}}",
+      "detail": "{{facts}}",
+      "detail_viewer": "Os episódios estarão disponíveis em cerca de {{eta}}.",
+      "detail_soon_viewer": "Os episódios estarão disponíveis em breve."
+    },
+    "stalled": {
+      "title": "Transferência bloqueada{{pct}}",
+      "title_viewer": "Transferência abrandada",
+      "detail": "Nenhuma fonte responde. Se nada avançar, o Fliks abandona esta release e procura outra.",
+      "detail_viewer": "A transferência está lenta, o Fliks trata disso.",
+      "line": "Bloqueado{{pct}}",
+      "line_viewer": "Transferência abrandada",
+      "short": "Bloqueado{{pct}}",
+      "short_viewer": "Abrandada"
+    },
+    "failed": {
+      "title": "A transferência falhou",
+      "title_viewer": "Ainda não disponível",
+      "detail": "A transferência não foi concluída ({{when}}). O Fliks procura outra release.",
+      "detail_next": "A transferência não foi concluída ({{when}}). Nova pesquisa {{next}}.",
+      "detail_viewer": "A transferência não foi concluída. O Fliks procura outra versão.",
+      "line": "Transferência falhada · {{when}}",
+      "line_next": "Transferência falhada · {{when}}, nova pesquisa {{next}}",
+      "line_viewer": "Ainda não disponível",
+      "short": "Transferência falhada",
+      "short_viewer": "Ainda não disponível"
+    },
+    "import_failed": {
+      "title": "Transferido, mas a importação falhou",
+      "title_viewer": "Ainda não disponível",
+      "detail": "O Fliks não conseguiu importar os ficheiros transferidos. Abra os detalhes para ver o motivo.",
+      "detail_viewer": "Ocorreu um problema, um administrador foi avisado.",
+      "line": "Importação falhada",
+      "line_viewer": "Ainda não disponível",
+      "short": "Importação falhada",
+      "short_viewer": "Ainda não disponível"
+    },
+    "importing": {
+      "title": "Importação em curso",
+      "title_viewer": "Quase pronto",
+      "detail": "A copiar para a biblioteca e a analisar o ficheiro.",
+      "detail_viewer": "Estará disponível dentro de momentos.",
+      "line": "Importação em curso",
+      "line_viewer": "Quase pronto",
+      "short": "Importação em curso",
+      "short_viewer": "Quase pronto"
+    },
+    "action": {
+      "monitor": "Monitorizar e procurar",
+      "search": "Procurar",
+      "search_again": "Procurar novamente",
+      "search_now": "Procurar agora",
+      "search_episode": "Procurar o episódio",
+      "search_other": "Procurar outra release",
+      "manual_search": "Pesquisa manual",
+      "view_releases_one": "Ver a release",
+      "view_releases_other": "Ver as {{count}} releases",
+      "edit_profile": "Editar o perfil",
+      "request": "Pedir",
+      "notify": "Avisar-me",
+      "details": "Detalhes",
+      "cancel": "Cancelar",
+      "cancel_pack_one": "Cancelar o pacote ({{count}} episódio)",
+      "cancel_pack_other": "Cancelar o pacote ({{count}} episódios)",
+      "view_season": "Ver a temporada",
+      "change_release": "Mudar de release",
+      "history": "Histórico",
+      "retry_import": "Repetir a importação",
+      "manual_import": "Importação manual",
+      "blocklist": "Bloquear e procurar"
+    },
+    "step": {
+      "search": "Pesquisa",
+      "download": "Transfe­rência",
+      "import": "Importação"
+    },
+    "left": "faltam {{eta}}",
+    "marker": {
+      "attention_one": "{{count}} item para verificar",
+      "attention_other": "{{count}} itens para verificar"
+    },
+    "summary": {
+      "episode": "T{{season}} · E{{episode}}",
+      "more_one": "e mais {{count}}",
+      "more_other": "e mais {{count}}"
+    }
   }
 }

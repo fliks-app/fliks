@@ -188,6 +188,8 @@ export class MediaCardComponent {
 
   // Progress
   readonly progressPercent = input(0);
+  /** Percent of a transfer bringing the card's file; shown as the bottom bar while the card has no playback progress. */
+  readonly transferPercent = input<number | null>(null);
 
   /** Suppress the media-derived status badge (top-left of the poster). */
   readonly hideStatusBar = input(false);

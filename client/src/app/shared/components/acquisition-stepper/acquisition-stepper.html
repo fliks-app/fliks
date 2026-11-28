@@ -1,0 +1,15 @@
+<ol class="flex gap-1 max-w-lg" [class.mx-auto]="!desktop()">
+  @for (s of steps(); track s.key) {
+    <li class="relative flex-1 flex flex-col items-center text-center min-w-0">
+      @if (!s.last) {
+        <span class="absolute top-3 left-[calc(50%+14px)] right-[calc(-50%+14px)] h-0.5" [class]="s.done ? 'bg-success/60' : 'bg-base-content/15'"></span>
+      }
+      <span class="relative z-10 grid place-items-center size-6 rounded-full" [class]="s.ring">
+        @if (s.glyph) {
+          <svg [lucideIcon]="icon(s.glyph)" class="size-3.5" [class.animate-spin]="s.spin" aria-hidden="true"></svg>
+        }
+      </span>
+      <span class="mt-1.5 text-sm hyphens-auto break-words max-w-full" [class]="s.todo ? 'text-base-content/60' : 'font-medium'">{{ s.key | translate }}</span>
+    </li>
+  }
+</ol>

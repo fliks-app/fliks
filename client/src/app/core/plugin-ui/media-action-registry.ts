@@ -31,7 +31,8 @@ export type CoreMediaActionId =
   | 'media.edit-series'
   | 'media.details'
   | 'media.request-deletion'
-  | 'media.report-problem';
+  | 'media.report-problem'
+  | 'media.acquisition-history';
 
 const CORE_MEDIA_ACTION_IDS: ReadonlySet<string> = new Set<CoreMediaActionId>([
   'media.recommend',
@@ -71,6 +72,7 @@ const CORE_MEDIA_ACTION_IDS: ReadonlySet<string> = new Set<CoreMediaActionId>([
   'media.delete',
   'media.request-deletion',
   'media.report-problem',
+  'media.acquisition-history',
 ]);
 
 /** Handlers a surface supplies; partial since card and detail menus each serve a subset, and an id without one is dropped. */

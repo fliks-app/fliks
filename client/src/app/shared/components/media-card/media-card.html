@@ -212,6 +212,10 @@
       <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
         <div class="h-full bg-primary" [style.width.%]="progressPercent()"></div>
       </div>
+    } @else if (transferPercent() !== null) {
+      <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/50">
+        <div class="h-full bg-info" [style.width.%]="transferPercent()"></div>
+      </div>
     }
 
     <!-- Bottom-right (desktop): like heart + actions button opening the same panel as TV menu / mobile long-press -->
@@ -265,6 +269,7 @@
         <p class="text-sm text-base-content/60 line-clamp-1">{{ _subtitle() }}</p>
       }
     }
+    <ng-content select="[cardCaption]" />
   </div>
   }
 

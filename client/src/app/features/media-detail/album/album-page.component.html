@@ -1,7 +1,7 @@
 @let m = media();
 @let a = album();
 
-<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="album" [media]="m" [actions]="actions()" [posterUrl]="coverUrl()" [menuSubtitle]="artistsText() || null" [overview]="m.overview || null" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()">
+<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="album" [media]="m" [actions]="actions()" [posterUrl]="coverUrl()" [menuSubtitle]="artistsText() || null" [overview]="m.overview || null" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()" [badge]="headerBadge()" (openDownloadDetail)="openDownloadDetail()">
   @if (a) {
     <p heroMeta class="flex flex-wrap gap-x-3 gap-y-1 text-base-content/70" data-testid="facts">
       @for (ar of a.artists; track ar.id; let last = $last) {
@@ -73,9 +73,7 @@
       </div>
     }
   </ng-container>
-  @if (isWanted(m)) {
-    <app-last-search class="mt-4 block" [search]="m.lastSearch" />
-  }
+  <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
 </app-detail-hero>
 
 <ng-template #addAll let-compact="compact">
@@ -137,6 +135,7 @@
             <app-track-download-glyph [itemId]="t.itemId" />
             <span class="truncate">{{ t.artists.length ? line(t.artists) : '' }}</span>
           </span>
+          <app-acquisition-line [facts]="trackFacts().get(t.itemId)!" />
         </span>
       </button>
       <span class="flex size-8 shrink-0 items-center justify-center" data-testid="track-state">

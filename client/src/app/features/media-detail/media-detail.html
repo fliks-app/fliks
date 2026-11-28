@@ -42,6 +42,7 @@
     <ng-container *ngComponentOutlet="kindPage; inputs: { media: m }" />
 
     <!-- Modals every kind shares -->
+    <app-acquisition-modals />
     <div>
       @if (profilesOpener.built()) {
         <app-media-detail-profiles-modal

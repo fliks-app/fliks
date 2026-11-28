@@ -1,3 +1,4 @@
+import type { UnitAcquisition } from './acquisition.model';
 // Wire contract: the F4 section of the music plan (tracks are named by `itemId`)
 
 import type { KaraokeStage } from './karaoke.models';
@@ -97,6 +98,7 @@ export interface Track {
   /** Wanted: an unwanted track of the release stays listed, greyed. */
   monitored: boolean;
   orphaned: boolean;
+  acquisition?: UnitAcquisition;
   /** The newest finished acquisition covering the track (queue state). */
   lastAttempt?: 'imported' | 'failed' | 'import_failed' | 'removed' | null;
   /** The karaoke prep under way, or `ready` once the stems exist; follows `karaoke.job_changed`. */

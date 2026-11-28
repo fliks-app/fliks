@@ -1,4 +1,5 @@
 import type { MediaType } from '../../enums/media-type.enum';
+import type { WantAcquisition } from './acquisition.model';
 import type { SearchHit } from './metadata.service';
 
 // Shared
@@ -26,6 +27,8 @@ export interface BookDetail {
   series: (SeriesRef & { previous: BookSibling | null; next: BookSibling | null })[];
   editions: BookEdition[];
   progress: { editionId: number; itemId: number; progression: number; lastPlayedAt: string } | null;
+  /** One status per want (format family and language): book searches have no edition unit. */
+  wants: WantAcquisition[];
 }
 export interface BookSibling { id: number; title: string; position: number | null }
 export interface BookEdition {

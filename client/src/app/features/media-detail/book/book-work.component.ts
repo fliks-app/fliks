@@ -22,8 +22,14 @@ import { BookSourcesComponent } from './book-sources.component';
 import { BookSeriesFormComponent } from './book-series-form.component';
 import { MediaWantsComponent } from '../../../shared/components/media-wants/media-wants';
 import { BookWorksRowComponent, type WorkItem } from './book-works-row.component';
-import { LastSearchComponent } from '../../../shared/components/last-search/last-search';
-import { isWanted } from '../media-wanted';
+import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
+import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
+import { AcquisitionViewService, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
+import { localizeLanguage } from '../../../core/utils/language.utils';
+import type { AcquisitionActionId, AcquisitionState } from '../../../shared/utils/acquisition-status';
+import { heroAcquisitionChip } from '../acquisition-hero';
+import { MEDIA_DETAIL_HOST } from '../media-detail-host';
+import { heroDesktopLayout } from '../../../shared/components/hero-base/hero-base';
 import { ModalComponent } from '../../../shared/components/modal';
 
 
@@ -37,11 +43,17 @@ function toItem(e: CollectionDetail['entries'][number]): WorkItem {
   };
 }
 
+/** The want that most needs the viewer's eye comes first. */
+const ATTENTION: AcquisitionState[] = [
+  'failed', 'import_failed', 'stalled', 'none_matched', 'found_none', 'never', 'searching', 'queued', 'downloading', 'importing', 'requested', 'upcoming', 'unmonitored',
+];
+
 /** The page of a book work, rendered by the media detail page for the `book` kind. */
 @Component({
   selector: 'app-book-work',
   imports: [
-    LastSearchComponent,
+    AcquisitionStatusComponent,
+    AcquisitionLineComponent,
     ModalComponent,
     ProviderAttributionComponent,
     RouterLink,
@@ -61,7 +73,9 @@ function toItem(e: CollectionDetail['entries'][number]): WorkItem {
 export class BookWorkComponent {
   /** The card handoff (list shape) until the full book lands. */
   readonly media = input.required<Media>();
-  protected readonly isWanted = isWanted;
+  protected readonly desktop = heroDesktopLayout();
+  private readonly host = inject(MEDIA_DETAIL_HOST);
+  private readonly acquisitionViews = inject(AcquisitionViewService);
 
   private readonly api = inject(BooksApiService);
   protected readonly like = new LikeController(
@@ -118,6 +132,43 @@ export class BookWorkComponent {
   protected continues(family: BookFormatFamily): boolean {
     const p = this.book()?.progress;
     return !!p && p.progression > 0 && this.book()!.editions.find((e) => e.id === p.editionId)?.family === family;
+  }
+
+  /** The wants that still lack their file, each with the facts its status reads. */
+  protected readonly pendingWants = computed(() => {
+    const m = this.current();
+    const editions = this.book()?.editions ?? [];
+    return (this.book()?.wants ?? [])
+      .filter((w) => !editions.some((e) => e.family === w.family && e.language === w.language && e.hasFile))
+      .map((w) => ({
+        label: `${this.translate.instant('families.' + w.family)}, ${localizeLanguage(w.language, this.translate)}`,
+        facts: { scope: 'want', mediaId: m.id, mediaType: 'book', hasFile: false, monitored: m.monitored, unit: w } satisfies AcquisitionFacts,
+      }));
+  });
+
+  /** The hero reads the want that most needs attention; once every want has its file, the title. */
+  protected readonly titleFacts = computed<AcquisitionFacts>(() => {
+    const m = this.current();
+    const rank = (f: AcquisitionFacts) => ATTENTION.indexOf(this.acquisitionViews.describe(f).state);
+    const worst = this.pendingWants()
+      .map((w) => w.facts)
+      .sort((a, b) => rank(a) - rank(b))[0];
+    return {
+      scope: 'title',
+      mediaId: m.id,
+      mediaType: 'book',
+      hasFile: !worst && !!this.book()?.editions.some((e) => e.hasFile),
+      monitored: m.monitored,
+      unit: worst?.unit ?? m.acquisition,
+    };
+  });
+  private readonly chip = heroAcquisitionChip(() => this.titleFacts());
+  protected readonly headerBadge = this.chip.badge;
+  protected readonly openDownloadDetail = this.chip.open;
+
+  protected onAcquisitionAct(id: AcquisitionActionId): void {
+    if (id === 'monitor') void this.host.toggleMonitored();
+    else if (id === 'edit_profile') this.openDialog(this.wantsOpen, this.wantsDialog());
   }
 
   protected readonly wantsOpen = signal(false);

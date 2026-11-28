@@ -8,7 +8,7 @@ import { kindOf } from '../../media-kinds';
 import { AuthService } from '../auth.service';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import { StorageScopeService } from '../storage-scope.service';
-import type { LastSearch } from './last-search.model';
+import type { LastSearch } from './acquisition.model';
 import type { WantSpec } from './wants-api.service';
 
 export interface RequestUser {

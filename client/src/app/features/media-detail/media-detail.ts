@@ -32,6 +32,7 @@ import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { ModalHeaderComponent } from '../../shared/components/modal-header';
 import { ModalFooterComponent } from '../../shared/components/modal-footer';
 import { ReleaseGrabController } from './release-grab-controller';
+import { AcquisitionActionsService } from '../../core/acquisition/acquisition-actions.service';
 import { WantsStore } from '../../core/acquisition/acquisition';
 import { DETAIL_HERO_HOST } from '../../shared/components/detail-hero/detail-hero';
 import { AnalyzeController } from './analyze-controller';
@@ -39,12 +40,14 @@ import { RequestFlowController } from './request-flow-controller';
 import { mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { MEDIA_DETAIL_HOST, type HandedEpisode, type MediaDetailHost } from './media-detail-host';
 import { ModalComponent } from '../../shared/components/modal';
+import { AcquisitionModalsComponent } from '../../shared/components/acquisition-modals/acquisition-modals';
 
 /** The route shell of every detail page: loads the title, owns the hero chrome, the scroll memory and the modals
  *  every kind shares, and renders the kind's page (`data.page`) with the loaded media. */
 @Component({
   selector: 'app-media-detail',
   imports: [
+    AcquisitionModalsComponent,
     ModalComponent,
     ModalFooterComponent,
     ModalHeaderComponent,
@@ -62,16 +65,14 @@ import { ModalComponent } from '../../shared/components/modal';
     { provide: MEDIA_DETAIL_HOST, useExisting: forwardRef(() => MediaDetailComponent) },
     { provide: DETAIL_HERO_HOST, useExisting: forwardRef(() => MediaDetailComponent) },
     ReleaseGrabController,
+    AcquisitionActionsService,
   ],
 })
 export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost, HeroPage {
   /** Holds the page's hero picture, which keeps the phone bar clear while it is under it. */
   private readonly heroHost: Element = inject(ElementRef).nativeElement;
   constructor() {
-    this.grabs.attach(
-      () => this.media(),
-      () => this.releasesModal(),
-    );
+    this.grabs.attach(() => this.releasesModal());
     // A refreshed media is the moment a want may have become satisfied.
     effect(() => {
       const id = this.media()?.id;

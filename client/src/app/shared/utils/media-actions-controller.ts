@@ -13,6 +13,7 @@ import { PluginUiRegistryService } from '../../core/plugin-ui/plugin-ui-registry
 import { withCoreAcquisition } from '../../core/plugin-ui/acquisition-contributions';
 import { resolveMenuContributions, type ResolvedMenuRow } from '../../core/plugin-ui/resolve-menu-contributions';
 import type { WhenContext } from '../../core/plugin-ui/when-evaluator';
+import { AcquisitionModalsService } from '../../core/acquisition/acquisition-modals.service';
 import { ReleaseGrabController } from '../../features/media-detail/release-grab-controller';
 import { AuthService } from '../../core/services/auth.service';
 import { DeviceService } from '../../core/services/device.service';
@@ -55,6 +56,7 @@ export class MediaActionsController {
   private readonly wantsStore = inject(WantsStore);
   private readonly grabs = inject(ReleaseGrabController);
   private readonly tracking = inject(TrackingModalService);
+  private readonly acquisitionModals = inject(AcquisitionModalsService);
 
   constructor(private readonly cfg: MediaActionsConfig) {}
 
@@ -113,6 +115,7 @@ export class MediaActionsController {
   private resolve(id: string): (() => void) | null {
     if (this.isSearch(id)) return () => void this.grabs.search(this.cfg.base(), aimedWants(this.acquisition()));
     if (this.isGrabBest(id)) return () => void this.grabs.grabBest(this.cfg.base(), aimedWants(this.acquisition()));
+    if (id === 'media.acquisition-history') return () => this.acquisitionModals.openHistory({ base: this.cfg.base() });
     const scope = id === `${ID_PREFIX[this.cfg.base().level]}.open-tracking` ? this.cfg.trackingScope?.() : null;
     if (scope) return () => this.tracking.open(this.cfg.base().mediaId, scope);
     return resolveMediaAction(id, this.cfg.handlers?.() ?? {});

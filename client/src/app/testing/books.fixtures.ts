@@ -37,6 +37,7 @@ export const bookDetailFixture: BookDetail = {
   series: [{ ...seriesRefFixture, previous: null, next: { id: 2, title: 'Book Two', position: 2 } }],
   editions: [textEditionFixture, audioEditionFixture],
   progress: { editionId: 101, itemId: 1001, progression: 0.25, lastPlayedAt: '2026-01-01T00:00:00Z' },
+  wants: [],
 };
 
 export const bookChaptersFixture: BookChapter[] = [

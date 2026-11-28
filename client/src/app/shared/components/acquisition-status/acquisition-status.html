@@ -1,0 +1,51 @@
+@if (shown()) {
+  @let v = view();
+  @if (variant() === 'banner') {
+    <div class="rounded-box border p-4" [class]="bannerTone[v.tone]">
+      <div class="flex items-start gap-3">
+        <span class="grid place-items-center size-9 rounded-full shrink-0 bg-base-100/60" [class]="toneText[v.tone]">
+          <svg [lucideIcon]="icon(v.icon)" class="size-5" [class.animate-spin]="v.spin" aria-hidden="true"></svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold m-0" [class]="toneText[v.tone]">{{ title() }}</p>
+          @if (detail(); as d) {
+            <p class="text-sm text-base-content/80 m-0 mt-0.5">{{ d }}</p>
+          }
+        </div>
+      </div>
+      @if (stepper()) {
+        <app-acquisition-stepper class="mt-3" [view]="v" />
+      }
+      @if (v.actions.length) {
+        <div appTvRow class="flex flex-wrap gap-2 mt-3">
+          @for (a of v.actions; track a.id) {
+            <button type="button" class="btn btn-sm btn-ghost gap-1.5" [disabled]="busy().has(a.id)" (click)="run(a)">
+              <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+              {{ label(a) }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  } @else {
+    @if (stepper()) {
+      <app-acquisition-stepper class="mt-5" [view]="v" [desktop]="desktop()" />
+    }
+    <p class="mt-4 text-sm m-0" [class.text-center]="!desktop()">
+      <span class="font-semibold" [class]="toneText[v.tone]">{{ title() }}</span>
+      @if (detail(); as d) {
+        <span class="text-base-content/70"> {{ d }}</span>
+      }
+    </p>
+    @if (v.actions.length) {
+      <div appTvRow class="flex flex-wrap gap-2 mt-3" [class.justify-center]="!desktop()">
+        @for (a of v.actions; track a.id) {
+          <button type="button" class="btn btn-sm gap-1.5" [class.btn-outline]="a.lead" [class.btn-ghost]="!a.lead" [disabled]="busy().has(a.id)" (click)="run(a)">
+            <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+            {{ label(a) }}
+          </button>
+        }
+      </div>
+    }
+  }
+}

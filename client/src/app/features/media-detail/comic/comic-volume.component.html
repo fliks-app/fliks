@@ -1,7 +1,7 @@
 @let m = media();
 @let c = comic();
 
-<app-detail-hero [title]="title()" [mediaId]="m.id" mediaType="comic" [media]="m" [actions]="actions()" [posterUrl]="m.posterUrl" [overview]="overview()" [progress]="progressPercent()" [progressText]="progressLabel()" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()">
+<app-detail-hero [title]="title()" [mediaId]="m.id" mediaType="comic" [media]="m" [actions]="actions()" [posterUrl]="m.posterUrl" [overview]="overview()" [progress]="progressPercent()" [progressText]="progressLabel()" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()" [badge]="headerBadge()" (openDownloadDetail)="openDownloadDetail()">
   @if (c) {
     <p heroMeta class="flex flex-wrap gap-x-3 text-base-content/70" data-testid="facts">
       @if (c.publisher) {
@@ -22,9 +22,7 @@
     </a>
   }
   <app-provider-attribution [providers]="m.providers" />
-  @if (isWanted(m)) {
-    <app-last-search class="mt-4 block" [search]="m.lastSearch" />
-  }
+  <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
 </app-detail-hero>
 
 <ng-template #issueRows let-issues let-kind="kind">
@@ -59,7 +57,10 @@
   <span class="w-24 shrink-0 font-medium tabular-nums">
     {{ ('comic.' + kind + '_number') | translate: { n: i.number } }}
   </span>
-  <span class="min-w-0 flex-1 truncate">{{ i.title }}</span>
+  <span class="min-w-0 flex-1">
+    <span class="block truncate">{{ i.title }}</span>
+    <app-acquisition-line [facts]="issueFacts().get(i.itemId)!" />
+  </span>
   @if (i.releaseDate) {
     <span class="hidden sm:inline text-sm text-base-content/60">{{ i.releaseDate | date: 'mediumDate' }}</span>
   }

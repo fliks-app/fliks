@@ -1,0 +1,140 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { TranslateService } from '@ngx-translate/core';
+import type { Transfer } from '../services/api/acquisition.model';
+import type { AcquisitionActionId } from '../../shared/utils/acquisition-status';
+import { ReleaseGrabController } from '../../features/media-detail/release-grab-controller';
+import { AcquisitionApiService, type AcquisitionQueueRow } from '../services/api/acquisition-api.service';
+import { ConfirmationService } from '../services/confirmation.service';
+import { ToastService } from '../services/toast.service';
+import { WantsStore, aimedWants, type AcquisitionBase } from './acquisition';
+import { AcquisitionModalsService } from './acquisition-modals.service';
+
+/** What an action of the status acts on: the unit and, for a series, its season and episode numbers. */
+export interface AcquisitionActionContext {
+  base: AcquisitionBase;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  /** The unit's newest transfer (an episode inside a pack passes its season's): the queue row actions act on. */
+  transfer?: Transfer | null;
+  /** Names the unit in the modals ("S03E05", an album title). */
+  title?: string;
+}
+
+const OPEN = ['queued', 'active', 'stalled', 'paused', 'importing', 'import_failed'] as const;
+const IMPORT_FAILED = ['import_failed'] as const;
+
+/** Runs the buttons of `app-acquisition-status`: release search and grab, queue actions, the history and import-detail modals.
+ *  `monitor`, `request`, `notify`, `view_season` and `edit_profile` belong to the page and are never run here.
+ *  The detail page provides its own instance, which is the one that reaches its `ReleaseGrabController`; elsewhere the searches do nothing. */
+@Injectable({ providedIn: 'root' })
+export class AcquisitionActionsService {
+  private readonly api = inject(AcquisitionApiService);
+  private readonly grabs = inject(ReleaseGrabController, { optional: true });
+  private readonly wants = inject(WantsStore);
+  private readonly modals = inject(AcquisitionModalsService);
+  private readonly confirmation = inject(ConfirmationService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+
+  async run(id: AcquisitionActionId, ctx: AcquisitionActionContext): Promise<void> {
+    try {
+      await this.dispatch(id, ctx);
+    } catch (e) {
+      // The error interceptor already toasted a failed request.
+      if (!(e instanceof HttpErrorResponse)) throw e;
+    }
+  }
+
+  async retryImport(row: AcquisitionQueueRow): Promise<void> {
+    try {
+      await this.api.retryImport(row.id);
+      this.toast.success(this.translate.instant('acquisition.toast.retry_import'));
+    } catch (e) {
+      // The error interceptor already toasted it.
+      if (!(e instanceof HttpErrorResponse)) throw e;
+    }
+  }
+
+  /** Blocklists the row's release and searches the unit again; false when the user declines. */
+  async changeRelease(row: AcquisitionQueueRow, base: AcquisitionBase): Promise<boolean> {
+    if (!(await this.confirm('change_release', row))) return false;
+    try {
+      await this.api.cancel(row.id, true);
+    } catch (e) {
+      // The error interceptor already toasted it.
+      if (e instanceof HttpErrorResponse) return false;
+      throw e;
+    }
+    this.toast.success(this.translate.instant('acquisition.toast.change_release'));
+    await this.grabs?.grabBest(base, this.aimed(base));
+    return true;
+  }
+
+  private async dispatch(id: AcquisitionActionId, ctx: AcquisitionActionContext): Promise<void> {
+    const { base } = ctx;
+    switch (id) {
+      case 'search':
+        return this.grabs?.grabBest(base, this.aimed(base));
+      case 'manual_search':
+      case 'view_releases':
+        return this.grabs?.search(base, this.aimed(base));
+      case 'history':
+        return this.modals.openHistory(ctx);
+      case 'details': {
+        const row = await this.rowFor(ctx, IMPORT_FAILED);
+        return row ? this.modals.openImportDetail(ctx, row) : this.modals.openDownloadDetail(ctx);
+      }
+      case 'cancel':
+      case 'cancel_pack': {
+        const row = await this.rowFor(ctx, OPEN);
+        if (!row) return this.noTransfer();
+        if (!(await this.confirm(id, row))) return;
+        await this.api.cancel(row.id, false);
+        this.toast.success(this.translate.instant('acquisition.toast.cancelled'));
+        return;
+      }
+      case 'change_release': {
+        const row = await this.rowFor(ctx, OPEN);
+        if (!row) return this.noTransfer();
+        await this.changeRelease(row, base);
+        return;
+      }
+      case 'retry_import': {
+        const row = await this.rowFor(ctx, IMPORT_FAILED);
+        return row ? this.retryImport(row) : this.noTransfer();
+      }
+      case 'manual_import': {
+        const row = await this.rowFor(ctx, IMPORT_FAILED);
+        return row ? this.modals.openImportDetail(ctx, row, true) : this.noTransfer();
+      }
+      default:
+        return;
+    }
+  }
+
+  private aimed(base: AcquisitionBase) {
+    return aimedWants({ level: base.level, wants: this.wants.wantsOf(base.mediaId) });
+  }
+
+  private noTransfer(): void {
+    this.toast.warning(this.translate.instant('acquisition.toast.no_transfer'));
+  }
+
+  private confirm(kind: 'cancel' | 'cancel_pack' | 'change_release', row: AcquisitionQueueRow): Promise<boolean> {
+    const t = (k: string, p?: object) => this.translate.instant(`acquisition.confirm.${k}`, p);
+    return this.confirmation.confirm({
+      title: t(`${kind}_title`),
+      message: t(`${kind}_message`, { release: row.sourceTitle }),
+      confirmLabel: t(`${kind}_yes`),
+      variant: 'danger',
+    });
+  }
+
+  /** The open queue row of the unit's transfer, in one of `states`. */
+  private async rowFor(ctx: AcquisitionActionContext, states: readonly string[]): Promise<AcquisitionQueueRow | null> {
+    const id = ctx.transfer?.queueId;
+    if (id == null) return null;
+    return (await this.api.queue(ctx.base.mediaId)).find((r) => r.id === id && states.includes(r.state)) ?? null;
+  }
+}

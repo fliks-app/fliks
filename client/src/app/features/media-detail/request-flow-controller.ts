@@ -175,6 +175,18 @@ export class RequestFlowController {
     });
   }
 
+  /** Follows the pending request `requestId`; without one, asking for the title is how the viewer gets told. */
+  async notifyMe(requestId: number | null | undefined = this.titleState()?.requestId, ask: () => void = () => this.openForMedia(), done: () => void = () => this.onSubmitted()) {
+    if (requestId == null) return ask();
+    try {
+      await this.deps.requests.watch(requestId);
+      this.deps.toast.success(this.deps.translate.instant('requests.watch_success'));
+      done();
+    } catch {
+      this.deps.toast.error(this.deps.translate.instant('requests.watch_error'));
+    }
+  }
+
   /** Re-fetch on submit so the More-menu Demander disappears and the
    *  season list flips its already-requested badges. */
   onSubmitted() {

@@ -45,8 +45,12 @@ import { TrackDownloadGlyphComponent } from '../../../shared/components/track-do
 import { mediaDetailLink } from '../../../core/media-kinds';
 import { asAlbumMedia, versionMeta } from './album-media';
 import { mediaTitleKey } from '../request-flow-controller';
-import { LastSearchComponent } from '../../../shared/components/last-search/last-search';
-import { isWanted } from '../media-wanted';
+import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
+import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
+import type { AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
+import type { AcquisitionActionId } from '../../../shared/utils/acquisition-status';
+import { heroAcquisitionChip } from '../acquisition-hero';
+import { MEDIA_DETAIL_HOST } from '../media-detail-host';
 import { ModalComponent } from '../../../shared/components/modal';
 
 interface DiscView {
@@ -59,7 +63,7 @@ interface DiscView {
   selector: 'app-album-page',
   imports: [
     ModalComponent,
-    LastSearchComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
+    AcquisitionStatusComponent, AcquisitionLineComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
     ModalHeaderComponent, MediaWantsComponent, MusicDownloadButtonComponent, AddDialogComponent, TvRowDirective, LucideDynamicIcon],
   templateUrl: './album-page.component.html',
   host: { class: 'block' },
@@ -69,8 +73,8 @@ export class AlbumPageComponent {
 
   /** The card handoff (list shape) until the full album lands. */
   readonly media = input.required<Media>();
-  protected readonly isWanted = isWanted;
 
+  private readonly detailHost = inject(MEDIA_DETAIL_HOST);
   private readonly music = inject(MusicApiService);
   private readonly likes = inject(LikesApiService);
   protected readonly player = inject(AudioPlayerService);
@@ -208,10 +212,60 @@ export class AlbumPageComponent {
       this.karaokeLive.update((m) => new Map(m).set(j.itemId, kept ? { state: j.state as 'queued' | 'running' | 'ready', stage: j.stage, progress: j.progress ?? null } : null));
     });
     effect(() => {
-      const key = this.titleKey();
-      if (!this.canRequest() || !key) return;
-      untracked(() => void this.requestsApi.getTitleState(key, 'album').then((s) => this.requestState.set(s), () => undefined));
+      if (this.canRequest()) untracked(() => this.loadRequestState());
     });
+  }
+
+  private loadRequestState(): void {
+    const key = this.titleKey();
+    if (key) void this.requestsApi.getTitleState(key, 'album').then((s) => this.requestState.set(s), () => undefined);
+  }
+
+  /** What the title's acquisition status reads. */
+  protected readonly titleFacts = computed<AcquisitionFacts>(() => {
+    const m = this.media();
+    return {
+      scope: 'title',
+      mediaId: m.id,
+      mediaType: 'album',
+      hasFile: this.tracks().some((t) => t.hasFile),
+      monitored: m.monitored,
+      unit: m.acquisition,
+      request: this.requestState()?.requested ? { at: null } : null,
+      canRequest: this.canRequest(),
+      watching: this.requestState()?.watching ?? false,
+    };
+  });
+  private readonly chip = heroAcquisitionChip(() => this.titleFacts());
+  protected readonly headerBadge = this.chip.badge;
+  protected readonly openDownloadDetail = this.chip.open;
+
+  /** Where each track without a file stands. */
+  protected readonly trackFacts = computed(() => {
+    const m = this.media();
+    return new Map(
+      this.tracks().map((t): [number, AcquisitionFacts] => [
+        t.itemId,
+        { scope: 'item', mediaId: m.id, mediaType: 'album', itemId: t.itemId, hasFile: t.hasFile, monitored: t.monitored, unit: t.acquisition },
+      ]),
+    );
+  });
+
+  protected onAcquisitionAct(id: AcquisitionActionId): void {
+    switch (id) {
+      case 'monitor':
+        void this.detailHost.toggleMonitored();
+        break;
+      case 'request':
+        this.requestAlbum();
+        break;
+      case 'notify':
+        void this.detailHost.requestFlow.notifyMe(this.requestState()?.requestId, () => this.requestAlbum(), () => this.loadRequestState());
+        break;
+      case 'edit_profile':
+        this.openWants();
+        break;
+    }
   }
 
   private openWants(): void {

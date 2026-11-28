@@ -2,22 +2,12 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { targetFor, type AcquisitionBase, type AcquisitionTarget } from '../../core/acquisition/acquisition';
 import { WORK_RELEASES_TITLE_KEY, releasesTitleKey } from '../../core/media-kinds';
-import type { Media } from '../../core/services/api/media.service';
 import type { Want } from '../../core/services/api/wants-api.service';
-import { DownloadProgressService } from '../../core/services/download-progress.service';
 import { serverMessage } from '../../core/utils/server-message';
 import type { ReleasesModalComponent } from './components/releases-modal/releases-modal.component';
 import { MediaDetailReleasePickerService, type MovieRelease } from './media-detail-release-picker.service';
 import { isUnprofiledReleaseError, releaseGrabBody } from './media-detail-release.utils';
 import { ReleaseSearchStreamService, type IndexerRosterEntry } from './release-search-stream.service';
-
-/** Season / episode a grab targets, matching the leaf its download lands under.
- *  Empty for anything else: a work, a volume, an issue. */
-type GrabScope = { seasonNumber?: number; episodeNumber?: number };
-
-/** How long a successful grab keeps the search phase while the download
- *  client's first tick makes its way over SSE. */
-const GRAB_HANDOFF_MS = 8000;
 
 const RELEASES_EMPTY = 'media_detail.releases_empty';
 
@@ -32,10 +22,8 @@ export function baseKey(b: AcquisitionBase): string {
 export class ReleaseGrabController {
   private readonly api = inject(MediaDetailReleasePickerService);
   private readonly stream = inject(ReleaseSearchStreamService);
-  private readonly progress = inject(DownloadProgressService);
   private readonly translate = inject(TranslateService);
 
-  private media: () => Media | null = () => null;
   private modal: () => ReleasesModalComponent | undefined = () => undefined;
 
   readonly target = signal<AcquisitionTarget | null>(null);
@@ -60,8 +48,7 @@ export class ReleaseGrabController {
   /** A pack of a group is scored by the plugin alone: the custom-format score means nothing for it. */
   readonly showCfScore = computed(() => this.target()?.level !== 'group');
 
-  attach(media: () => Media | null, modal: () => ReleasesModalComponent | undefined): void {
-    this.media = media;
+  attach(modal: () => ReleasesModalComponent | undefined): void {
     this.modal = modal;
   }
 
@@ -127,7 +114,7 @@ export class ReleaseGrabController {
     if (this.bestBusy().has(key) || !wants.length || !this.api.providersFor(base).length) return;
     this.bestBusy.update((s) => new Set(s).add(key));
     try {
-      await Promise.allSettled(wants.map((w) => this.withGrabPhase(base, () => this.api.grabBest(targetFor(base, w)))));
+      await Promise.allSettled(wants.map((w) => this.api.grabBest(targetFor(base, w))));
     } finally {
       this.bestBusy.update((s) => {
         const next = new Set(s);
@@ -143,41 +130,12 @@ export class ReleaseGrabController {
     if (!target || !pluginId) return;
     this.grabBusy.set(key);
     try {
-      await this.withGrabPhase(target, () => this.api.grab(pluginId, target, releaseGrabBody(r)));
+      await this.api.grab(pluginId, target, releaseGrabBody(r));
       this.grabState.update((s) => new Map(s).set(key, 'ok'));
     } catch {
       this.grabState.update((s) => new Map(s).set(key, 'error'));
     } finally {
       this.grabBusy.set(null);
     }
-  }
-
-  /** Run a grab with the header badge showing its search phase from the click.
-   *  The first progress event hands the badge to the real download; failure clears the phase. */
-  private async withGrabPhase<T>(base: AcquisitionBase, run: () => Promise<T>): Promise<T> {
-    const release = this.progress.markGrabbing({ mediaId: base.mediaId, mediaType: base.kind, ...this.scopeOf(base) });
-    try {
-      const out = await run();
-      // Keep the phase up until the download client's first SSE tick; only clears a leaf still `searching`.
-      setTimeout(release, GRAB_HANDOFF_MS);
-      return out;
-    } catch (err) {
-      release();
-      throw err;
-    }
-  }
-
-  private scopeOf(b: AcquisitionBase): GrabScope {
-    if (b.kind !== 'series') return {};
-    const seasons = this.media()?.seasons ?? [];
-    if (b.level === 'group') {
-      const s = seasons.find((x) => x.id === b.groupId);
-      return s ? { seasonNumber: s.seasonNumber } : {};
-    }
-    for (const s of seasons) {
-      const ep = s.episodes?.find((e) => e.id === b.itemId);
-      if (ep) return { seasonNumber: s.seasonNumber, episodeNumber: ep.episodeNumber };
-    }
-    return {};
   }
 }

@@ -1,0 +1,19 @@
+.acq-pulse {
+  animation: acq-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes acq-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 50%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acq-pulse {
+    animation: none;
+  }
+}

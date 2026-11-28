@@ -38,7 +38,8 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
-import { LastSearchComponent } from '../../shared/components/last-search/last-search';
+import { AcquisitionLineComponent } from '../../shared/components/acquisition-line/acquisition-line';
+import { requestAcquisitionFacts } from './request-acquisition';
 import { RequestPosterComponent } from './request-poster';
 import { RequestWantsComponent } from './request-wants/request-wants';
 import { RequestDeclineModalComponent } from './request-decline-modal/request-decline-modal.component';
@@ -73,7 +74,7 @@ const REQUEST_CHANGED_DEBOUNCE_MS = 300;
     TranslatePipe,
     TranslatePluralPipe,
     RouterLink,
-    LastSearchComponent,
+    AcquisitionLineComponent,
     RequestPosterComponent,
     RequestWantsComponent,
     ProblemsListComponent,
@@ -91,6 +92,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   protected readonly kinds = KIND_REGISTRY;
   protected readonly isTrackRequest = isTrackRequest;
   protected readonly awaitsSearch = awaitsSearch;
+  protected readonly acquisitionFacts = requestAcquisitionFacts;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly requestsService = inject(RequestsService);

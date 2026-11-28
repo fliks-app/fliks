@@ -24,15 +24,21 @@ import { ModalHeaderComponent } from '../../../shared/components/modal-header';
 import { readRoute } from '../../../core/services/media-start.service';
 import { asComicMedia, nextIssue } from './comic-media';
 import { issuePatch, issueReset, volumePatch, volumeReset } from './comic-edit';
-import { LastSearchComponent } from '../../../shared/components/last-search/last-search';
-import { isWanted } from '../media-wanted';
+import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
+import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
+import type { AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
+import type { AcquisitionActionId } from '../../../shared/utils/acquisition-status';
+import { heroAcquisitionChip } from '../acquisition-hero';
+import { MEDIA_DETAIL_HOST } from '../media-detail-host';
+import { heroDesktopLayout } from '../../../shared/components/hero-base/hero-base';
 import { ModalComponent } from '../../../shared/components/modal';
 
 /** The page of a comic volume, rendered by the media detail page for the `comic` kind. */
 @Component({
   selector: 'app-comic-volume',
   imports: [
-    LastSearchComponent,
+    AcquisitionStatusComponent,
+    AcquisitionLineComponent,
     ModalComponent,
     RouterLink,
     DatePipe,
@@ -52,7 +58,8 @@ export class ComicVolumeComponent {
 
   /** The card handoff (list shape) until the full volume lands. */
   readonly media = input.required<Media>();
-  protected readonly isWanted = isWanted;
+  protected readonly desktop = heroDesktopLayout();
+  private readonly host = inject(MEDIA_DETAIL_HOST);
 
   private readonly api = inject(ComicsApiService);
   protected readonly like = new LikeController(
@@ -99,6 +106,54 @@ export class ComicVolumeComponent {
     }),
   });
   protected readonly canAcquire = computed(() => this.issueActions.rows().length > 0);
+  /** What the volume's acquisition status reads. */
+  protected readonly titleFacts = computed<AcquisitionFacts>(() => {
+    const m = this.media();
+    const state = this.host.requestFlow.titleState();
+    return {
+      scope: 'title',
+      mediaId: m.id,
+      mediaType: 'comic',
+      hasFile: this.issues().some((i) => i.mediaFileId != null),
+      monitored: m.monitored,
+      unit: m.acquisition,
+      request: state?.requested ? { at: null } : null,
+      canRequest: this.host.requestFlow.canRequest(),
+      watching: state?.watching ?? false,
+    };
+  });
+  private readonly chip = heroAcquisitionChip(() => this.titleFacts());
+  protected readonly headerBadge = this.chip.badge;
+  protected readonly openDownloadDetail = this.chip.open;
+
+  /** Where each issue without a file stands. */
+  protected readonly issueFacts = computed(() => {
+    const m = this.media();
+    return new Map(
+      this.issues().map((i): [number, AcquisitionFacts] => [
+        i.itemId,
+        { scope: 'item', mediaId: m.id, mediaType: 'comic', itemId: i.itemId, hasFile: i.mediaFileId != null, monitored: true, unit: i.acquisition },
+      ]),
+    );
+  });
+
+  protected onAcquisitionAct(id: AcquisitionActionId): void {
+    switch (id) {
+      case 'monitor':
+        void this.host.toggleMonitored();
+        break;
+      case 'request':
+        this.host.requestFlow.openForMedia();
+        break;
+      case 'notify':
+        void this.host.requestFlow.notifyMe();
+        break;
+      case 'edit_profile':
+        this.host.openProfiles();
+        break;
+    }
+  }
+
   protected readonly editingVolume = signal(false);
   protected readonly editingIssue = signal<ComicIssue | null>(null);
   protected readonly saving = signal(false);

@@ -1,7 +1,7 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { RequestWatchComponent } from '../../requests/request-watch/request-watch.component';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import type { Episode, Media, Season } from '../../../core/services/api/media.service';
 import { LikesApiService } from '../../../core/services/api/likes-api.service';
@@ -11,9 +11,11 @@ import { episodeLabel, type DownloadTarget } from '../../../core/services/downlo
 import type { MediaActionHandlers } from '../../../core/plugin-ui/media-action-registry';
 import { SeasonLabelPipe } from '../../../core/pipes/season-label.pipe';
 import { serverMessage } from '../../../core/utils/server-message';
+import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
+import { AcquisitionSummaryComponent, type AcquisitionSummarySelection } from '../../../shared/components/acquisition-summary/acquisition-summary';
+import type { AcquisitionActionId } from '../../../shared/utils/acquisition-status';
 import { DetailHeroComponent } from '../../../shared/components/detail-hero/detail-hero';
 import { DetailSectionComponent } from '../../../shared/components/detail-section/detail-section';
-import { DownloadDetailModalComponent } from '../../../shared/components/download-detail-modal/download-detail-modal';
 import { DownloadQualityModalComponent } from '../../../shared/components/download-quality-modal/download-quality-modal';
 import { HorizontalScrollerComponent } from '../../../shared/components/horizontal-scroller';
 import { MediaCardComponent } from '../../../shared/components/media-card/media-card';
@@ -26,11 +28,11 @@ import { LikeController } from '../../../shared/utils/like-controller';
 import { MediaDetailSeasonsComponent } from '../components/media-detail-seasons/media-detail-seasons.component';
 import { MediaCastComponent } from '../components/media-cast/media-cast.component';
 import { EpisodeViewController } from '../episode-view-controller';
+import { heroAcquisitionChip } from '../acquisition-hero';
+import { seriesAcquisition } from '../series-acquisition';
 import { filterSeasonEpisodesOnDisk, seasonsVisibleWithDiskFilter } from '../media-detail.utils';
 import { VideoWorkBase, type TitlePlaybackState } from '../video-work';
 import type { MediaResumeInfo } from '../../../core/services/api/streaming-api.service';
-import { LastSearchComponent } from '../../../shared/components/last-search/last-search';
-import { MediaDownloadsComponent } from '../components/media-downloads/media-downloads.component';
 
 const LS_EPISODES_HAS_FILE_ONLY = 'fliks.mediaDetail.episodesHasFileOnly';
 
@@ -47,14 +49,13 @@ function readEpisodesHasFileOnlyFromStorage(): boolean {
 @Component({
   selector: 'app-series-work',
   imports: [
-    LastSearchComponent,
-    MediaDownloadsComponent,
+    AcquisitionStatusComponent,
+    AcquisitionSummaryComponent,
     RequestWatchComponent,
     TranslatePipe,
     SeasonLabelPipe,
     DetailHeroComponent,
     DetailSectionComponent,
-    DownloadDetailModalComponent,
     DownloadQualityModalComponent,
     HorizontalScrollerComponent,
     MediaCardComponent,
@@ -69,6 +70,7 @@ function readEpisodesHasFileOnlyFromStorage(): boolean {
 })
 export class SeriesWorkComponent extends VideoWorkBase {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly recommend = inject(RecommendService);
   private readonly optimizeModal = inject(OptimizeModalService);
 
@@ -119,6 +121,32 @@ export class SeriesWorkComponent extends VideoWorkBase {
     { spoilers: this.spoilers, translate: this.translate, watchedEpisodeIds: this.watched.episodeIds },
   );
 
+  /** The facts of every season and episode: the one place the page's acquisition statuses read from. */
+  protected readonly acquisition = computed(() => {
+    const flow = this.host.requestFlow;
+    return seriesAcquisition(this.media(), { canRequest: flow.canRequest(), watching: flow.titleState()?.watching ?? false, requestedSeasons: flow.requestedSeasons() });
+  });
+
+  protected readonly focusedEpisodeFacts = computed(() => {
+    const ep = this.focusedEpisode();
+    return ep ? (this.acquisition().episodes.get(ep.id) ?? null) : null;
+  });
+
+  private readonly episodeChip = heroAcquisitionChip(() => this.focusedEpisodeFacts() ?? this.titleFacts());
+  /** Header chip of an upgrade in flight on the episode on screen. */
+  protected readonly episodeBadge = this.episodeChip.badge;
+
+  protected override openDownloadDetailModal(): void {
+    if (this.episodeMode()) this.episodeChip.open();
+    else super.openDownloadDetailModal();
+  }
+
+  protected override onAcquisitionAct(id: AcquisitionActionId): void {
+    if (id !== 'view_season') return super.onAcquisitionAct(id);
+    const season = this.focusedSeason()?.seasonNumber;
+    void this.router.navigate(['/series', this.media().id], { queryParams: { season } });
+  }
+
   protected readonly episodeSeedLabel = computed(() => this.host.episodeSeed()?.label ?? null);
 
   /** An episode that is not in the tree is a page that does not exist. */
@@ -155,15 +183,6 @@ export class SeriesWorkComponent extends VideoWorkBase {
     return ep ? this.watched.episodeIds().has(ep.id) : null;
   });
 
-  /** Same chip as the series page, narrowed to that episode's own downloads or
-   *  the season pack that carries it: a sibling episode's grab stays off it. */
-  protected readonly episodeHeaderBadge = computed(() => {
-    const ep = this.focusedEpisode();
-    const season = this.focusedSeason();
-    if (!ep || !season) return null;
-    return this.downloadBadge({ seasonFilter: [season.seasonNumber], episodeFilter: ep.episodeNumber });
-  });
-
   /** Centre the "Plus de saison X" rail on the opened episode, catching cards that mount after the block's own centring. */
   private readonly scrollToFocusedEpisodeEffect = effect(() => {
     const active = this.focusedEpisode();
@@ -192,6 +211,34 @@ export class SeriesWorkComponent extends VideoWorkBase {
   private readonly keepSeasonVisibleEffect = effect(() => {
     this.media();
     untracked(() => this.playbackLoaded && this.syncActiveSeason(false));
+  });
+
+  private readonly seasonsEl = viewChild('seasons', { read: ElementRef<HTMLElement> });
+
+  /** A summary line: shows the season (and the episode) it is about. */
+  protected openAcquisition(sel: AcquisitionSummarySelection): void {
+    if (this.episodesHasFileOnly()) this.setEpisodesHasFileOnly(false);
+    this.selectSeason(sel.seasonId);
+    setTimeout(() => {
+      const row = sel.episodeId == null ? null : (document.getElementById(`episode-row-${sel.episodeId}`) ?? document.getElementById(`episode-${sel.episodeId}`));
+      (row ?? this.seasonsEl()?.nativeElement)?.scrollIntoView({ behavior: 'smooth', block: row ? 'center' : 'start' });
+    }, 50);
+  }
+
+  /** `?season=N` of "Voir la saison": a cached page is selected again here, a fresh one by the playback state. */
+  private readonly queryParams = toSignal(this.route.queryParamMap);
+
+  private requestedSeasonId(m: Media): number | null {
+    const n = Number(this.queryParams()?.get('season'));
+    return n ? (m.seasons?.find((s) => s.seasonNumber === n)?.id ?? null) : null;
+  }
+
+  private readonly requestedSeasonEffect = effect(() => {
+    this.queryParams();
+    untracked(() => {
+      const id = this.playbackLoaded && !this.episodeMode() ? this.requestedSeasonId(this.media()) : null;
+      if (id != null) this.selectSeason(id);
+    });
   });
 
   protected selectSeason(seasonId: number): void {
@@ -329,7 +376,7 @@ export class SeriesWorkComponent extends VideoWorkBase {
     }
     // Preselect the season of the in-progress episode (resumeInfo), else of the first unwatched
     // episode with a file (covers between-episodes, where resumeInfo is null).
-    const target = this.resumeSeasonId(m, resumeInfo, watchedSet);
+    const target = this.requestedSeasonId(m) ?? this.resumeSeasonId(m, resumeInfo, watchedSet);
     if (target != null) {
       this.activeSeasonId.set(target);
       this.persistActiveSeason(target);

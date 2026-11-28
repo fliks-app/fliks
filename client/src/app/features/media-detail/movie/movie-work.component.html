@@ -42,14 +42,10 @@
       <app-request-watch heroActions [state]="state" [canManage]="host.requestFlow.canManage()" (changed)="host.requestFlow.onSubmitted()" />
     }
   }
-  @if (isWanted(m)) {
-    <app-last-search class="mt-4 block" [search]="m.lastSearch" />
-  }
+  <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
 </app-detail-hero>
 
 <app-media-info-extra [media]="m" [directors]="directors()" />
-
-<app-media-downloads [mediaId]="m.id" />
 
 @if (collection(); as coll) {
   <app-detail-section [heading]="'media_detail.part_of' | translate: { name: coll.name }" persistKey="collection">
@@ -89,9 +85,6 @@
 
 @if (downloadOpener.built()) {
   <app-download-quality-modal #downloadModal [progress]="activeDownloadProgress()" (download)="onDownload($event)" (remove)="onRemoveDownload()" />
-}
-@if (downloadDetailOpener.built()) {
-  <app-download-detail-modal #downloadDetailModal [progress]="activeDownload()" />
 }
 
 <ng-template #movieRow let-items let-activeId="activeId">
