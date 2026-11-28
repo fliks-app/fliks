@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import type { ImportReport, JournalPage } from './acquisition.model';
 
 /** One open row of `GET /api/acquisition/queue`. */
@@ -23,8 +24,10 @@ export interface JournalQuery {
 @Injectable({ providedIn: 'root' })
 export class AcquisitionApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
 
-  journal(mediaId: number, q: JournalQuery): Promise<JournalPage> {
+  async journal(mediaId: number, q: JournalQuery): Promise<JournalPage> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.acquisitionStatus))) return { items: [], total: 0 };
     const params: Record<string, number> = { page: q.page, pageSize: q.pageSize };
     if (q.groupId != null) params['groupId'] = q.groupId;
     if (q.itemId != null) params['itemId'] = q.itemId;
@@ -40,14 +43,16 @@ export class AcquisitionApiService {
   }
 
   /** A hint panel: a failure leaves the modal with the error alone. */
-  importReport(queueId: number): Promise<ImportReport> {
+  async importReport(queueId: number): Promise<ImportReport> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.acquisitionStatus))) return { files: [], log: [] };
     return firstValueFrom(
       this.http.post<ImportReport>(`/api/acquisition/queue/${queueId}/import-report`, {}, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }),
     );
   }
 
   /** 204 once the plugin has taken the files; a host refusal is a 409 the modal shows itself. */
-  manualImport(queueId: number, files: string[]): Promise<void> {
+  async manualImport(queueId: number, files: string[]): Promise<void> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.acquisitionStatus))) return;
     return firstValueFrom(
       this.http.post<void>(`/api/acquisition/queue/${queueId}/manual-import`, { files }, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }),
     );

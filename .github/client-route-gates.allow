@@ -23,7 +23,3 @@
 # Cache-key prefixes in cache.interceptor.ts, which sends no request of its own.
 /api/home
 /api/home/featured
-# The acquisition status modals (history, import detail): the status UI itself has no data on an older server.
-/api/acquisition/queue/{}/import-report
-/api/acquisition/queue/{}/manual-import
-/api/media/{}/acquisition-journal

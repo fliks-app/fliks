@@ -5,6 +5,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { MediaStartService, leadFamily, readEdition, readRoute } from '../../../core/services/media-start.service';
 import { BooksApiService } from '../../../core/services/api/books-api.service';
 import type { BookFormatFamily, CollectionDetail } from '../../../core/services/api/books.models';
+import { pendingRequest } from '../../../core/services/api/requests.service';
 import { mediaDetailLink } from '../../../core/media-kinds';
 import type { Media } from '../../../core/services/api/media.service';
 import { remainingLabel } from '../../../core/utils/player.utils';
@@ -148,6 +149,7 @@ export class BookWorkComponent {
   /** The hero reads the want that most needs attention; once every want has its file, the title. */
   protected readonly titleFacts = computed<AcquisitionFacts>(() => {
     const m = this.current();
+    const state = this.host.requestFlow.titleState();
     const rank = (f: AcquisitionFacts) => ATTENTION.indexOf(this.acquisitionViews.describe(f).state);
     const worst = this.pendingWants()
       .map((w) => w.facts)
@@ -159,6 +161,10 @@ export class BookWorkComponent {
       hasFile: !worst && !!this.book()?.editions.some((e) => e.hasFile),
       monitored: m.monitored,
       unit: worst?.unit ?? m.acquisition,
+      request: pendingRequest(state),
+      canRequest: this.host.requestFlow.canRequest(),
+      canApprove: this.host.requestFlow.canApprove(),
+      watching: state?.watching ?? false,
     };
   });
   private readonly chip = heroAcquisitionChip(() => this.titleFacts());
@@ -166,8 +172,12 @@ export class BookWorkComponent {
   protected readonly openDownloadDetail = this.chip.open;
 
   protected onAcquisitionAct(id: AcquisitionActionId): void {
+    const flow = this.host.requestFlow;
     if (id === 'monitor') void this.host.toggleMonitored();
     else if (id === 'edit_profile') this.openDialog(this.wantsOpen, this.wantsDialog());
+    else if (id === 'request') flow.openForMedia();
+    else if (id === 'notify') void flow.notifyMe();
+    else if (id === 'approve') void flow.approve();
   }
 
   protected readonly wantsOpen = signal(false);

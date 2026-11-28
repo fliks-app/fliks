@@ -6523,7 +6523,13 @@
       "line": "Aún sin buscar",
       "line_viewer": "Se buscará pronto",
       "short": "Aún sin buscar",
-      "short_viewer": "Se buscará pronto"
+      "short_viewer": "Se buscará pronto",
+      "title_searched": "Sin descarga",
+      "detail_searched": "La última búsqueda ({{when}}) encontró un lanzamiento, pero no hay ninguna descarga en curso.",
+      "detail_searched_next": "La última búsqueda ({{when}}) encontró un lanzamiento, pero no hay ninguna descarga en curso. Próximo intento {{next}}.",
+      "line_searched": "Sin descarga · buscado {{when}}",
+      "line_searched_next": "Sin descarga · buscado {{when}}, próxima {{next}}",
+      "short_searched": "Sin descarga"
     },
     "searching": {
       "title": "Buscando",

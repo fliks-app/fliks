@@ -6523,7 +6523,13 @@
       "line": "Noch nicht gesucht",
       "line_viewer": "Wird bald gesucht",
       "short": "Noch nicht gesucht",
-      "short_viewer": "Wird bald gesucht"
+      "short_viewer": "Wird bald gesucht",
+      "title_searched": "Kein Download",
+      "detail_searched": "Die letzte Suche ({{when}}) hat eine Veröffentlichung gefunden, aber es läuft kein Download.",
+      "detail_searched_next": "Die letzte Suche ({{when}}) hat eine Veröffentlichung gefunden, aber es läuft kein Download. Nächster Versuch {{next}}.",
+      "line_searched": "Kein Download · gesucht {{when}}",
+      "line_searched_next": "Kein Download · gesucht {{when}}, nächste {{next}}",
+      "short_searched": "Kein Download"
     },
     "searching": {
       "title": "Suche läuft",

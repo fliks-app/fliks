@@ -32,6 +32,7 @@ import { heroAcquisitionChip } from '../acquisition-hero';
 import { MEDIA_DETAIL_HOST } from '../media-detail-host';
 import { heroDesktopLayout } from '../../../shared/components/hero-base/hero-base';
 import { ModalComponent } from '../../../shared/components/modal';
+import { pendingRequest } from '../../../core/services/api/requests.service';
 
 /** The page of a comic volume, rendered by the media detail page for the `comic` kind. */
 @Component({
@@ -118,7 +119,7 @@ export class ComicVolumeComponent {
       monitored: m.monitored,
       unit: m.acquisition,
       editableProfile: false,
-      request: state?.requested ? { at: state.requestedAt } : null,
+      request: pendingRequest(state),
       canRequest: this.host.requestFlow.canRequest(),
       canApprove: this.host.requestFlow.canApprove(),
       watching: state?.watching ?? false,

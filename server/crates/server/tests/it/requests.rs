@@ -2284,3 +2284,31 @@ async fn two_approvals_with_edits_apply_one(pool: PgPool) {
         "the winner's edits only"
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn title_state_tells_pending_rows_only_and_names_the_requester_to_a_manager(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (s, asked) = call(&c, "POST", "/api/requests", &c.user, movie(71)).await;
+    assert_eq!(s, 201, "{asked}");
+    let uri = "/api/requests/title-state?tmdbId=71&mediaType=movie";
+    let (_, own) = call(&c, "GET", uri, &c.user, json!(null)).await;
+    assert!(
+        own["requestedAt"].is_string() && own.get("pendingBy").is_none(),
+        "{own}"
+    );
+    let (_, other) = call(&c, "GET", uri, &c.other, json!(null)).await;
+    assert!(
+        other["requestedAt"].is_null() && other["pendingRequestIds"] == json!([]),
+        "{other}"
+    );
+    let (_, admin) = call(&c, "GET", uri, &c.admin, json!(null)).await;
+    assert_eq!(admin["pendingBy"], "user", "{admin}");
+    let approve = format!("/api/requests/{}/approve", rid(&asked));
+    let (s, r) = call(&c, "POST", &approve, &c.admin, json!({})).await;
+    assert_eq!(s, 201, "{r}");
+    let (_, after) = call(&c, "GET", uri, &c.user, json!(null)).await;
+    assert!(
+        after["requestedAt"].is_null() && after["pendingRequestIds"] == json!([]),
+        "{after}"
+    );
+}

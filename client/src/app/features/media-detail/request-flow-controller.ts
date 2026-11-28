@@ -163,9 +163,13 @@ export class RequestFlowController {
   private openModal(extra: { preselectedSeasons?: number[] }) {
     const m = this.host.media();
     const key = mediaTitleKey(m);
-    if (!m || !key || m.type === 'book') return;
+    if (!m || !key) return;
     const state = this.titleState();
     const [provider, externalId] = titleRef(key);
+    if (m.type === 'book') {
+      void this.host.addDialog()?.add({ kind: 'book', title: m.title, provider, externalId, alwaysAsk: true, requestedWants: state?.requestedWants });
+      return;
+    }
     void this.host.addDialog()?.add({
       kind: m.type,
       title: m.title,

@@ -184,7 +184,8 @@ export const TONE_TEXT: Record<AcquisitionTone, string> = {
   success: 'text-success',
 };
 
-const AVAILABLE_VIEW: AcquisitionView = {
+/** The view of a unit with nothing to say; also what an older server's unit reads. */
+export const HIDDEN_ACQUISITION_VIEW: AcquisitionView = {
   state: 'available',
   ...LAYOUT.available,
   spin: false,
@@ -240,7 +241,8 @@ function latestEvent(i: AcquisitionInput): Latest | null {
   add(i.unit, false);
   if (i.scope === 'episode' || i.scope === 'item') add(i.parent, true);
   events.sort((a, b) => b.at - a.at);
-  const lastSearch = events.find((e) => e.search)?.search ?? null;
+  const lastEvent = events.find((e) => e.search);
+  const lastSearch = lastEvent?.search ?? null;
   for (const e of events) {
     if (e.transfer) {
       const state = TRANSFER_STATE[e.transfer.kind];
@@ -249,12 +251,12 @@ function latestEvent(i: AcquisitionInput): Latest | null {
       continue;
     }
     const s = e.search!;
-    // A grab with no leaf left is history too: the transfer is over.
     if (s.outcome === 'grabbed') continue;
     const state: AcquisitionState = s.found > 0 && s.outcome === 'none' ? 'none_matched' : 'found_none';
     return { state, at: e.at, search: s, transfer: null, lastSearch, viaPack: e.viaPack };
   }
-  return null;
+  // Only grabs and finished transfers remain: nothing is in flight, the last search still says when.
+  return lastEvent ? { state: 'never', at: lastEvent.at, search: null, transfer: null, lastSearch, viaPack: lastEvent.viaPack } : null;
 }
 
 function leafState(leaves: DownloadLeaf[]): { state: AcquisitionState; percent: number | null; size: number | null; speed: number; eta: number } | null {
@@ -347,7 +349,7 @@ export function describeAcquisition(i: AcquisitionInput, fmt: AcquisitionFormat)
 
   if (i.hasFile) {
     // An upgrade in flight keeps the chip; a search or a stale transfer says nothing about a unit that has its file.
-    if (!flight || flight.state === 'searching') return AVAILABLE_VIEW;
+    if (!flight || flight.state === 'searching') return HIDDEN_ACQUISITION_VIEW;
     return { ...build(flight.state, i, fmt, now, { flight, viaPack: !own.length && pack.length > 0, latest: null }), compact: true, actions: [] };
   }
 
@@ -355,7 +357,7 @@ export function describeAcquisition(i: AcquisitionInput, fmt: AcquisitionFormat)
   if (flight) return build(flight.state, i, fmt, now, { flight, viaPack, latest: null });
 
   const latest = latestEvent(i);
-  if (latest && (latest.state === 'failed' || latest.state === 'import_failed' || latest.state === 'stalled' || latest.state === 'importing' || latest.state === 'queued')) {
+  if (latest && (latest.state === 'failed' || latest.state === 'import_failed')) {
     return build(latest.state, i, fmt, now, { flight: null, viaPack: latest.viaPack, latest });
   }
   if (i.request) return build('requested', i, fmt, now, { flight: null, viaPack: false, latest });
@@ -410,6 +412,7 @@ function build(
       if (admin && part === 'title' && !i.request?.userName) return '_nouser';
       return part === 'detail' && !params['date'] ? '_nodate' : '';
     }
+    if (state === 'never' && latest && admin) return part === 'detail' || part === 'line' ? (next ? '_searched_next' : '_searched') : '_searched';
     if (!admin) return part !== 'title' && state === 'downloading' && !etaS ? '_soon' : '';
     const failing = state === 'found_none' || state === 'none_matched' || state === 'failed';
     if (part === 'detail') {

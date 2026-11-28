@@ -3,6 +3,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { icons } from '../../shared/icons';
 import {
   describeAcquisition,
+  HIDDEN_ACQUISITION_VIEW,
   type AcquisitionAction,
   type AcquisitionActionId,
   type AcquisitionInput,
@@ -13,6 +14,7 @@ import { collectScopedLeaves } from '../../shared/utils/download-format';
 import type { MediaType } from '../enums/media-type.enum';
 import { translatePlural } from '../pipes/translate-plural.pipe';
 import { AuthService } from '../services/auth.service';
+import { SERVER_SINCE, ServerVersionService } from '../services/server-version.service';
 import { DownloadProgressService, type DownloadLeaf, type MediaDownloadProgress } from '../services/download-progress.service';
 import { TvService } from '../services/tv.service';
 import type { AcquisitionBase } from './acquisition';
@@ -30,7 +32,7 @@ export type AcquisitionFacts = Omit<AcquisitionInput, 'canGrab' | 'canManageQueu
 };
 
 /** The buttons the hosting page runs itself; every other one goes through `AcquisitionActionsService`. */
-export const PAGE_ACQUISITION_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['monitor', 'request', 'notify', 'view_season', 'edit_profile']);
+export const PAGE_ACQUISITION_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['monitor', 'request', 'notify', 'approve', 'view_season', 'edit_profile']);
 
 /** The one place an `AcquisitionInput` is assembled. */
 export function acquisitionInput(facts: AcquisitionFacts, leaves: readonly DownloadLeaf[], perms: Pick<AcquisitionInput, 'canGrab' | 'canManageQueue' | 'canMonitor' | 'canEditProfile'>, interactive: boolean): AcquisitionInput {
@@ -73,6 +75,7 @@ export function acquisitionIcon(name: string) {
 @Injectable({ providedIn: 'root' })
 export class AcquisitionViewService {
   private readonly auth = inject(AuthService);
+  private readonly serverVersion = inject(ServerVersionService);
   private readonly tv = inject(TvService);
   private readonly downloads = inject(DownloadProgressService);
   private readonly format = inject(AcquisitionFormatService);
@@ -99,6 +102,7 @@ export class AcquisitionViewService {
 
   describe(facts: AcquisitionFacts): AcquisitionView {
     this.translate.currentLang();
+    if (!this.serverVersion.supports(SERVER_SINCE.acquisitionStatus)) return HIDDEN_ACQUISITION_VIEW;
     const leaves = acquisitionLeaves(this.downloads.progress().get(facts.mediaId), facts);
     return describeAcquisition(acquisitionInput(facts, leaves, { canGrab: this.canGrab(), canManageQueue: this.canManageQueue(), canMonitor: this.canMonitor(), canEditProfile: this.canEditProfile() }, !this.tv.isTv()), this.format.format);
   }

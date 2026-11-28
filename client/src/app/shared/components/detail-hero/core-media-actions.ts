@@ -212,7 +212,7 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     weight: 1062,
     labelKey: 'acquisition.history.title',
     icon: 'history',
-    when: ['hasPermission:media.grab', '!isTv', 'surface:detail'],
+    when: ['hasPermission:media.grab', '!isTv', 'surface:detail', since('acquisitionStatus')],
     action: { kind: 'action', actionId: 'media.acquisition-history' },
   },
   {
