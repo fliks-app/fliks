@@ -50,6 +50,8 @@ import { PartyReconnectComponent } from '../../features/party/party-reconnect';
 import { OptimizeModalComponent } from '../components/optimize-modal/optimize-modal';
 import { ReportProblemDialogComponent } from '../components/report-problem-dialog/report-problem-dialog';
 import { ReportProblemService } from '../../core/services/report-problem.service';
+import { MetadataEditorComponent } from '../components/metadata-editor/metadata-editor';
+import { MetadataEditorService } from '../../core/services/metadata-editor.service';
 import { IdentifyModalHostComponent } from '../components/identify-modal-host/identify-modal-host';
 import { TrackingModalHostComponent } from '../components/tracking-modal-host/tracking-modal-host';
 import { WhatsNewModalComponent } from '../components/whats-new-modal/whats-new-modal';
@@ -100,6 +102,7 @@ const PAIRING_TTL_MS = 600_000;
     PartyReconnectComponent,
     TrackingModalHostComponent,
     IdentifyModalHostComponent,
+    MetadataEditorComponent,
     OptimizeModalComponent,
     ReportProblemDialogComponent,
     AppUpdateModalComponent,
@@ -130,6 +133,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   protected readonly party = inject(PartyService);
   protected readonly trackingModal = inject(TrackingModalService);
   protected readonly identifyModal = inject(IdentifyModalService);
+  protected readonly metadataEditor = inject(MetadataEditorService);
   protected readonly optimizeModal = inject(OptimizeModalService);
   protected readonly reportProblem = inject(ReportProblemService);
   protected readonly addToPlaylistSvc = inject(AddToPlaylistService);

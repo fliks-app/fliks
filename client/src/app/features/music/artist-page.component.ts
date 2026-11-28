@@ -19,6 +19,7 @@ import { MediaCardComponent } from '../../shared/components/media-card/media-car
 import { MediaGridComponent } from '../../shared/components/media-grid/media-grid';
 import { MusicDownloadButtonComponent } from '../../shared/components/music-download-button/music-download-button';
 import { MusicDownloadsService } from '../../core/services/music-downloads.service';
+import { MetadataEditorService } from '../../core/services/metadata-editor.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { CardSkeletonComponent } from '../../shared/components/card-skeleton';
 import { PersonHeaderComponent } from '../../shared/components/person-header/person-header';
@@ -44,6 +45,7 @@ export class ArtistPageComponent {
   private readonly api = inject(MusicApiService);
   private readonly downloads = inject(MusicDownloadsService);
   private readonly navbar = inject(NavbarService);
+  private readonly editor = inject(MetadataEditorService);
   private readonly router = inject(Router);
   private readonly player = inject(AudioPlayerService);
   private readonly requests = inject(RequestsService);
@@ -98,6 +100,13 @@ export class ArtistPageComponent {
         void this.load(id);
       });
     });
+    let seen = this.editor.saved();
+    effect(() => {
+      const n = this.editor.saved();
+      if (n === seen) return;
+      seen = n;
+      untracked(() => void this.load(this.id()));
+    });
     effect(() => {
       const name = this.data()?.artist.name;
       if (name) this.navbar.setPageTitle(name);
@@ -135,6 +144,13 @@ export class ArtistPageComponent {
       title: row.albumTitle ?? row.title,
       recording: { externalId: row.recordingId, albumExternalId: row.albumExternalId },
     });
+  }
+
+  protected readonly canEdit = this.editor.canEdit;
+
+  protected edit(): void {
+    const a = this.data()?.artist;
+    if (a) this.editor.open({ kind: 'person', person: { id: a.id, name: a.name, avatarUrl: a.imageUrl, biography: a.biography } });
   }
 
   protected goBack(): void {

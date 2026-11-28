@@ -3,6 +3,8 @@ import {
   signal,
   inject,
   OnInit,
+  effect,
+  untracked,
 } from '@angular/core';
 import { ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -10,6 +12,7 @@ import {
   PersonsApiService,
   PersonDetail,
 } from '../../core/services/api/persons-api.service';
+import { MetadataEditorService } from '../../core/services/metadata-editor.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
@@ -30,6 +33,8 @@ export class PersonDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly personsApi = inject(PersonsApiService);
   private readonly navbar = inject(NavbarService);
+  private readonly editor = inject(MetadataEditorService);
+  protected readonly canEdit = this.editor.canEdit;
 
   readonly detail = signal<PersonDetail | null>(null);
   readonly loading = signal(true);
@@ -39,8 +44,21 @@ export class PersonDetailComponent implements OnInit {
     (r) => r === this.route.snapshot.queryParamMap.get('role'),
   );
 
+  private seenSaved = this.editor.saved();
+  private readonly savedEffect = effect(() => {
+    const n = this.editor.saved();
+    if (n === this.seenSaved) return;
+    this.seenSaved = n;
+    untracked(() => void this.load(this.id));
+  });
+
   ngOnInit() {
     this.load(this.id);
+  }
+
+  protected edit(): void {
+    const p = this.detail()?.person;
+    if (p) this.editor.open({ kind: 'person', person: { id: p.id, name: p.name, avatarUrl: p.avatarUrl, biography: p.biography } });
   }
 
   goBack() {

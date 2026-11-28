@@ -38,6 +38,7 @@ export const SERVER_SINCE = {
   ocrRerun: '7.4.0',
   autoApproval: '7.4.0',
   acquisitionStatus: '7.4.0',
+  metadataEditor: '7.4.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
 } as const;

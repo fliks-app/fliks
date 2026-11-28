@@ -235,6 +235,12 @@
             (isSeasonLiked(selSeason.id) ? 'likes.unlike_season' : 'likes.like_season') | translate
           }}</span>
         </button>
+        @if (editor.canEdit()) {
+          <button type="button" class="dropdown-item text-white" data-testid="edit-season" (click)="editSeason(selSeason)">
+            <svg [lucideIcon]="icons.Pencil" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'media_detail.edit_details' | translate }}</span>
+          </button>
+        }
         @if (!tv.isTv() && !auth.sharingDisabled()) {
           <button
             type="button"

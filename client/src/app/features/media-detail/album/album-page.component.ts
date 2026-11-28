@@ -19,6 +19,7 @@ import { MusicApiService } from '../../../core/services/api/music-api.service';
 import type { AlbumCandidate, Track } from '../../../core/services/api/music.models';
 import { PartyService } from '../../../core/services/party/party.service';
 import { IdentifyModalService } from '../../../core/services/identify-modal.service';
+import { MetadataEditorService } from '../../../core/services/metadata-editor.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { CardActionsService, type CardAction } from '../../../core/services/card-actions.service';
 import { MediaActionsController } from '../../../shared/utils/media-actions-controller';
@@ -79,6 +80,7 @@ export class AlbumPageComponent {
   protected readonly player = inject(AudioPlayerService);
   private readonly playlists = inject(AddToPlaylistService);
   private readonly identifyModal = inject(IdentifyModalService);
+  private readonly editor = inject(MetadataEditorService);
   private readonly auth = inject(AuthService);
   private readonly requestsApi = inject(RequestsService);
   private readonly mediaApi = inject(MediaService);
@@ -119,6 +121,7 @@ export class AlbumPageComponent {
     'media.identify': () => void this.review(),
     'media.details': () => this.detailsDialog()?.nativeElement.showModal(),
     ...(this.auth.hasPermission('media.edit') && { 'media.edit-profiles': () => this.openWants() }),
+    ...(this.editor.canEdit() && { 'media.edit': () => this.editor.open({ kind: 'media', media: this.media() }) }),
   }));
   /** A missing track, or every one, is asked for by an album request. */
   private readonly titleKey = computed(() => mediaTitleKey(this.media()));
@@ -394,6 +397,7 @@ export class AlbumPageComponent {
         : []),
       ...(this.desktop() ? [] : [own(t.favourite ? 'music.unfavourite' : 'music.favourite', 'heart', () => void this.toggleFavourite(t))]),
       ...(this.creditGroups(t).length ? [own('music.credits', 'users', () => this.openCredits(t))] : []),
+      ...(this.editor.canEdit() ? [own('media_detail.edit_details', 'pencil', () => this.editor.open({ kind: 'track', media: this.media(), track: t }))] : []),
       ...this.trackActions.rows().map((r) => toCardAction(r)),
     ];
     this.cardActions.register({ actions, anchor, placement: 'button', title: t.title, subtitle: this.artistsText(), imageUrl: this.coverUrl(), imageAspect: 'square' });

@@ -1509,6 +1509,140 @@
     "monitor_episode": "Monitora l'episodio",
     "unmonitor_episode": "Non monitorare più l'episodio"
   },
+  "metadata_editor": {
+    "title": "Modifica metadati",
+    "tabs": "Sezioni",
+    "tab": {
+      "info": "Info",
+      "images": "Immagini",
+      "credits": "Cast",
+      "ids": "Identificativi"
+    },
+    "kind": {
+      "movie": "Film",
+      "series": "Serie",
+      "season": "Stagione",
+      "episode": "Episodio",
+      "album": "Album",
+      "track": "Traccia",
+      "book": "Libro",
+      "comic": "Fumetto",
+      "issue": "Numero",
+      "person": "Persona"
+    },
+    "field": {
+      "title": "Titolo",
+      "originalTitle": "Titolo originale",
+      "year": "Anno",
+      "runtime": "Durata (min)",
+      "releaseDates": "Date di uscita",
+      "rating": "Voto",
+      "genres": "Generi",
+      "alternativeTitles": "Titoli alternativi",
+      "overview": "Trama",
+      "status": "Stato",
+      "subtitle": "Sottotitolo",
+      "authors": "Autori",
+      "volume": "Volume",
+      "start_year": "Anno di inizio",
+      "publisher": "Editore",
+      "airDate": "Data di messa in onda",
+      "artists": "Artisti",
+      "trackNumber": "Numero traccia",
+      "discNumber": "Disco",
+      "number": "Numero",
+      "sort": "Posizione di ordinamento",
+      "kind": "Tipo",
+      "name": "Nome",
+      "sortName": "Nome di ordinamento",
+      "biography": "Biografia",
+      "language": "Lingua",
+      "format": "Formato",
+      "pageCount": "Pagine",
+      "narrators": "Narratori",
+      "credits": "Cast"
+    },
+    "option": {
+      "status": {
+        "tba": "In arrivo",
+        "announced": "Annunciata",
+        "continuing": "In corso",
+        "ended": "Conclusa",
+        "released": "Uscita",
+        "deleted": "Eliminata"
+      },
+      "kind": {
+        "issue": "Numero",
+        "annual": "Annuale",
+        "special": "Speciale"
+      }
+    },
+    "release": {
+      "releaseDate": "Uscita",
+      "inCinemas": "Al cinema",
+      "digitalRelease": "Digitale",
+      "physicalRelease": "Fisica"
+    },
+    "source": {
+      "manual": "Manuale",
+      "file": "File"
+    },
+    "lock": "Blocca (un aggiornamento non lo sostituisce più)",
+    "unlock": "Ripristina (un aggiornamento lo sostituisce)",
+    "remove": "Rimuovi",
+    "add": "Aggiungi…",
+    "edition": {
+      "text": "Edizione testo",
+      "audio": "Edizione audio"
+    },
+    "locked_count": "Campi bloccati: {{count}}",
+    "reset_all": "Ripristina tutto",
+    "saved": "Salvato",
+    "required": "Un campo obbligatorio è vuoto.",
+    "slots": "Posizioni",
+    "slot": {
+      "poster": "Locandina",
+      "fanart": "Sfondo",
+      "logo": "Logo",
+      "still": "Miniatura",
+      "photo": "Foto"
+    },
+    "language": "Lingua",
+    "lang_all": "Tutte",
+    "lang_none": "Senza testo",
+    "current": "Attuale",
+    "restore": "Ripristina",
+    "upload": "Carica",
+    "capture": "Cattura",
+    "no_provider_images": "Nessun fornitore ha un'immagine. Si usa l'immagine del file o una cattura finché non ne arriva una.",
+    "no_candidates": "Nessuna immagine. Caricane una.",
+    "image_too_large": "L'immagine supera i 5 MB.",
+    "no_images_track": "La traccia mostra la copertina del suo album.",
+    "no_images_issue": "Questo numero non ha un'immagine propria.",
+    "origin": {
+      "file": "File",
+      "embedded": "Incorporata nel file",
+      "capture": "Cattura video"
+    },
+    "capture_preview": "Fotogramma del video all'istante scelto",
+    "capture_position": "Istante della cattura",
+    "capture_prev": "Fotogramma precedente",
+    "capture_next": "Fotogramma successivo",
+    "capture_use": "Usa questa immagine",
+    "capture_unavailable": "Le miniature di questo video non sono disponibili.",
+    "credits_hint": "Elenco ordinato. L'intero blocco si blocca in una volta.",
+    "character": "Personaggio",
+    "role": {
+      "cast": "Interprete",
+      "crew": "Troupe"
+    },
+    "move_up": "Su",
+    "move_down": "Giù",
+    "add_person": "Aggiungi una persona",
+    "no_ids": "Nessun identificativo.",
+    "identify": "Reidentifica",
+    "refresh": "Aggiorna i metadati"
+  },
   "requests": {
     "title": "Richieste",
     "empty": "Nessuna richiesta",
@@ -5381,24 +5515,7 @@
     "special_number": "Speciale {{n}}",
     "specials": "Speciali",
     "edit": {
-      "volume": "Modifica volume",
-      "issue": "Modifica numero",
-      "title": "Titolo",
-      "publisher": "Editore",
-      "start_year": "Anno di inizio",
-      "volume_number": "Numero del volume",
-      "overview": "Trama",
-      "number": "Numero",
-      "sort": "Posizione di ordinamento",
-      "kind": "Tipo",
-      "kind_issue": "Numero",
-      "kind_annual": "Annuale",
-      "kind_special": "Speciale",
-      "release_date": "Data di uscita",
-      "saved": "Salvato",
-      "invalid_number": "Il numero è obbligatorio.",
-      "invalid_sort": "La posizione di ordinamento deve essere un numero tra -9999 e 9999.",
-      "reset": "Ripristina automatico"
+      "issue": "Modifica numero"
     }
   },
   "book_requests": {
