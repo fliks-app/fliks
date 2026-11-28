@@ -35,10 +35,12 @@ async fn work(st: AppState) {
         tracing::warn!("karaoke leases of the previous run not released: {e}");
     }
     let freed = Arc::new(Notify::new());
-    let mut resumed = false;
     loop {
-        if !resumed && !st.engine.engine_features().is_empty() {
-            resumed = jobs::resume(&st).await;
+        if !st.engine.engine_features().is_empty()
+            && st.karaoke.resume.swap(false, Ordering::Relaxed)
+            && !jobs::resume(&st).await
+        {
+            st.karaoke.resume.store(true, Ordering::Relaxed);
         }
         let woken = st.queue.wake.notified();
         tokio::pin!(woken);

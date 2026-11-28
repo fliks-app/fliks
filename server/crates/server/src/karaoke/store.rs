@@ -229,7 +229,7 @@ pub async fn commit_stems(
     Ok(true)
 }
 
-/// The file on disk differs from job `id`'s snapshot (none: nothing to compare). The share lock on its `media_files` row makes a
+/// The file on disk differs from job `id`'s snapshot. The share lock on its `media_files` row makes a
 /// rescan wait for the commit, so its re-identify sees the new stems.
 async fn changed_since_queued(
     tx: &mut sqlx::PgConnection,
@@ -248,8 +248,9 @@ async fn changed_since_queued(
     let Some(path) = path else {
         return Ok(false);
     };
+    // Gone from that path (a move by the layout): nothing to compare, a rescan of its new place decides.
     let now = crate::queue::enqueue::snapshot(path.into()).await;
-    Ok(now.is_none_or(|n| Some(n.size) != size || Some(n.mtime_ms) != mtime))
+    Ok(now.is_some_and(|n| Some(n.size) != size || Some(n.mtime_ms) != mtime))
 }
 
 /// Rule 12: SHA-256 of the file's audio as the engine's `Pcm` job decodes it (24 kHz mono), so a tag

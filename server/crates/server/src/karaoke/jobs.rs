@@ -383,8 +383,10 @@ pub async fn advance(
         },
         Ok(None) => false,
         Err(e) => {
-            tracing::warn!("karaoke of item #{} stopped: {e}", meta.item);
-            announce_end(st, meta.item, file).await;
+            tracing::warn!("karaoke of item #{} paused: {e}", meta.item);
+            st.karaoke
+                .resume
+                .store(true, std::sync::atomic::Ordering::Relaxed);
             return false;
         }
     };
