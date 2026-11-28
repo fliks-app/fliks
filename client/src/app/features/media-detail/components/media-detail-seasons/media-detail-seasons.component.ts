@@ -54,10 +54,19 @@ import { SeasonLabelPipe } from '../../../../core/pipes/season-label.pipe';
 import { ResolveUrlPipe } from '../../../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../../../../shared/directives/cached-src.directive';
 import { MediaActionsController } from '../../../../shared/utils/media-actions-controller';
+import { AcquisitionViewService, renderAcquisitionText } from '../../../../core/acquisition/acquisition-view';
+import { translatePlural } from '../../../../core/pipes/translate-plural.pipe';
+import { AcquisitionLineComponent } from '../../../../shared/components/acquisition-line/acquisition-line';
+import { AcquisitionStatusComponent } from '../../../../shared/components/acquisition-status/acquisition-status';
+import { needsAttention, packActive, packWorth, type AcquisitionView } from '../../../../shared/utils/acquisition-status';
+import type { SeriesAcquisition } from '../../series-acquisition';
 
 const LS_EPISODE_VIEW = 'fliks.mediaDetail.episodeView';
 
 type EpisodeView = 'grid' | 'list';
+
+/** What a season shows beside its name: its pack's progress, else a dot when something in it needs a look. */
+type SeasonMarker = { kind: 'pack'; percent: number; title: string } | { kind: 'attention'; title: string };
 
 function readEpisodeViewFromStorage(): EpisodeView {
   if (typeof localStorage === 'undefined') return 'grid';
@@ -70,7 +79,7 @@ function readEpisodeViewFromStorage(): EpisodeView {
 
 @Component({
   selector: 'app-media-detail-seasons',
-  imports: [TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective],
+  imports: [TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, AcquisitionStatusComponent],
   templateUrl: './media-detail-seasons.component.html',
 })
 export class MediaDetailSeasonsComponent {
@@ -87,7 +96,10 @@ export class MediaDetailSeasonsComponent {
   private readonly displaySettings = inject(DisplaySettingsService);
   private readonly downloads = inject(DownloadManagerService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly acquisitionViews = inject(AcquisitionViewService);
   readonly media = input.required<Media>();
+  /** The acquisition facts of each season and episode, built by the page. */
+  readonly acquisition = input<SeriesAcquisition | null>(null);
   readonly selectedSeason = input<Season | null>(null);
   readonly activeSeasonId = input.required<number | null>();
   readonly episodesHasFileOnly = input(false);
@@ -178,6 +190,56 @@ export class MediaDetailSeasonsComponent {
   readonly seasonSubOpen = signal<string | null>(null);
   readonly seasonActionPending = (actionId: string | undefined) =>
     this.seasonActions.isBusy(actionId) || this.seasonActions.isDisabled(actionId);
+
+  private describe(id: number, kind: 'seasons' | 'episodes'): AcquisitionView | null {
+    const facts = this.acquisition()?.[kind].get(id);
+    return facts ? this.acquisitionViews.describe(facts) : null;
+  }
+
+  /** The view of each missing episode on screen, for its progress bar. */
+  private readonly episodeViews = computed(() => {
+    const map = new Map<number, AcquisitionView>();
+    for (const e of this.filteredEpisodes()) {
+      const v = e.hasFile ? null : this.describe(e.id, 'episodes');
+      if (v) map.set(e.id, v);
+    }
+    return map;
+  });
+
+  /** Percent of the transfer bringing the episode, its own or its season's pack; null when none. */
+  episodeTransferPercent(ep: Episode): number | null {
+    return this.episodeViews().get(ep.id)?.percent ?? null;
+  }
+
+  episodeFacts(ep: Episode) {
+    return this.acquisition()?.episodes.get(ep.id) ?? null;
+  }
+
+  /** The selected season's pack, when it is in flight or failing. */
+  protected readonly packFacts = computed(() => {
+    const id = this.selectedSeason()?.id;
+    const view = id == null ? null : this.describe(id, 'seasons');
+    return view && packWorth(view) ? (this.acquisition()?.seasons.get(id!) ?? null) : null;
+  });
+
+  protected readonly seasonMarkers = computed(() => {
+    this.translate.currentLang();
+    const markers = new Map<number, SeasonMarker>();
+    for (const s of this.media().seasons ?? []) {
+      const pack = this.describe(s.id, 'seasons');
+      if (pack && packActive(pack)) {
+        markers.set(s.id, { kind: 'pack', percent: pack.percent ?? 0, title: pack.line ? renderAcquisitionText(this.translate, pack.line) : '' });
+        continue;
+      }
+      let count = pack && packWorth(pack) ? 1 : 0;
+      for (const e of s.episodes) {
+        const v = e.hasFile ? null : this.describe(e.id, 'episodes');
+        if (v && needsAttention(v) && !v.viaPack) count++;
+      }
+      if (count) markers.set(s.id, { kind: 'attention', title: translatePlural(this.translate, 'acquisition.marker.attention', count) });
+    }
+    return markers;
+  });
 
   /** Every episode with a file in the season is in the watched set. */
   seasonFullyWatched(season: Season | null): boolean {

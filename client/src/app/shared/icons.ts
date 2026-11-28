@@ -181,6 +181,12 @@ import {
   LucideZap,
   LucideZoomIn,
   LucideZoomOut,
+  LucideFileX,
+  LucideFilter,
+  LucideFolderOpen,
+  LucideHourglass,
+  LucideLayers,
+  LucideLoaderCircle,
 } from '@lucide/icons';
 
 // Every @lucide/icons entry carries its name; the two packages only differ in typing it as optional.
@@ -368,4 +374,10 @@ export const icons = named({
   Zap: LucideZap,
   ZoomIn: LucideZoomIn,
   ZoomOut: LucideZoomOut,
+  FileX: LucideFileX,
+  Filter: LucideFilter,
+  FolderOpen: LucideFolderOpen,
+  Hourglass: LucideHourglass,
+  Layers: LucideLayers,
+  LoaderCircle: LucideLoaderCircle,
 });

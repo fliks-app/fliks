@@ -1,4 +1,5 @@
-export type DownloadProgressState = 'queued' | 'active' | 'stalled' | 'paused' | 'importing';
+/** The wire states of a `download.progress` entry; `searching` is a search under way for a unit, before any transfer exists. */
+export type DownloadProgressState = 'queued' | 'active' | 'stalled' | 'paused' | 'importing' | 'searching';
 
-/** A leaf's UI phase: the wire vocabulary plus client-only `searching` (between pressing grab and a download existing). */
-export type ProgressPhase = DownloadProgressState | 'searching';
+/** A leaf's UI phase. */
+export type ProgressPhase = DownloadProgressState;

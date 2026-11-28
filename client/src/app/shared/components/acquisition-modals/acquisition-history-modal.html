@@ -1,0 +1,37 @@
+<dialog appModal boxClass="max-w-2xl" [shown]="true" (close)="modals.close()">
+  <app-modal-header [title]="'acquisition.history.title' | translate" />
+
+  @if (ctx().title) {
+    <p class="text-sm text-base-content/70 mt-0 mb-3">{{ ctx().title }}</p>
+  }
+
+  @if (rows().length) {
+    <ol class="relative border-l border-base-content/15 ml-2 flex flex-col gap-4">
+      @for (r of rows(); track r.key) {
+        <li class="pl-5 relative">
+          <span class="absolute -left-[13px] top-0 grid place-items-center size-6 rounded-full bg-base-200 border border-base-content/15" [class]="r.toneClass">
+            <svg [lucideIcon]="r.icon" class="size-3.5"></svg>
+          </span>
+          <div class="flex flex-wrap items-baseline gap-x-3">
+            <span class="font-medium">{{ r.title }}</span>
+            <span class="text-sm text-base-content/60">{{ r.date }}</span>
+          </div>
+          @if (r.detail; as d) {
+            <p class="m-0 text-sm text-base-content/70 break-words">{{ d }}</p>
+          }
+        </li>
+      }
+    </ol>
+    @if (canMore()) {
+      <button type="button" class="btn btn-ghost btn-sm mt-4" [disabled]="loading()" (click)="load()">
+        {{ 'common.show_more' | translate }}
+      </button>
+    }
+  } @else if (loading()) {
+    <div class="flex justify-center py-6"><span class="loading loading-spinner loading-md"></span></div>
+  } @else if (failed()) {
+    <p class="text-sm text-error">{{ 'acquisition.history.error' | translate }}</p>
+  } @else {
+    <p class="text-sm text-base-content/60">{{ 'acquisition.history.empty' | translate }}</p>
+  }
+</dialog>

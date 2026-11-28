@@ -77,8 +77,8 @@
       }
     </div>
 
-    @if (awaitsSearch()) {
-      <app-last-search [search]="request().lastSearch" />
+    @if (awaitsSearch() && acquisitionFacts(); as facts) {
+      <app-acquisition-line [facts]="facts" variant="short" />
     }
 
     @if (canManage() && request().status === 'pending') {

@@ -1,0 +1,20 @@
+@if (shown().length) {
+  <ul class="mt-4 m-0 p-0 list-none flex flex-col gap-1.5 text-sm" [class.items-center]="!desktop()">
+    @for (r of shown(); track r.key) {
+      <li appTvRow>
+        <button type="button" class="inline-flex items-start gap-2 text-left cursor-pointer hover:underline" (click)="select(r.facts)">
+          <span class="shrink-0 mt-0.5" [class]="toneText[r.view.tone]">
+            <svg [lucideIcon]="icon(r.view.icon)" class="size-4" [class.animate-spin]="r.view.spin" aria-hidden="true"></svg>
+          </span>
+          <span>
+            <span class="font-semibold">{{ label(r.facts) }}</span>
+            <span class="text-base-content/70"> {{ text(r.view) }}</span>
+          </span>
+        </button>
+      </li>
+    }
+    @if (hidden() > 0) {
+      <li class="text-base-content/70">{{ more() }}</li>
+    }
+  </ul>
+}

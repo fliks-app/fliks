@@ -9,7 +9,6 @@ import { icons } from '../../../shared/icons';
 import { translatePlural, TranslatePluralPipe } from '../../../core/pipes/translate-plural.pipe';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
-import { DownloadProgressService } from '../../../core/services/download-progress.service';
 import type { KaraokeJobChanged } from '../../../core/services/api/karaoke.models';
 import { SseService } from '../../../core/services/sse.service';
 import { MusicDownloadsService } from '../../../core/services/music-downloads.service';
@@ -35,8 +34,8 @@ import { HorizontalScrollerComponent } from '../../../shared/components/horizont
 import { FactsGridComponent, type Fact } from '../../../shared/components/facts-grid/facts-grid';
 import { LikeController } from '../../../shared/utils/like-controller';
 import {
-  artistLine, flashTrack, formatDuration, groupByWork, groupDiscs, rowStates, splitOrphans, toTrackRequest, versionChip,
-  type AlbumFacts, type Disc, type RowLeaf, type WorkSection,
+  artistLine, flashTrack, formatDuration, groupByWork, groupDiscs, splitOrphans, toTrackRequest, trackRowStates, versionChip,
+  type AlbumFacts, type Disc, type WorkSection,
 } from '../../music/music-utils';
 import { MusicDownloadButtonComponent } from '../../../shared/components/music-download-button/music-download-button';
 import { ModalHeaderComponent } from '../../../shared/components/modal-header';
@@ -45,8 +44,12 @@ import { TrackDownloadGlyphComponent } from '../../../shared/components/track-do
 import { mediaDetailLink } from '../../../core/media-kinds';
 import { asAlbumMedia, versionMeta } from './album-media';
 import { mediaTitleKey } from '../request-flow-controller';
-import { LastSearchComponent } from '../../../shared/components/last-search/last-search';
-import { isWanted } from '../media-wanted';
+import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
+import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
+import { AcquisitionViewService, acquisitionIcon, renderAcquisitionText, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
+import { TONE_TEXT, acquisitionGlyph, type AcquisitionActionId } from '../../../shared/utils/acquisition-status';
+import { heroAcquisitionChip } from '../acquisition-hero';
+import { MEDIA_DETAIL_HOST } from '../media-detail-host';
 import { ModalComponent } from '../../../shared/components/modal';
 
 interface DiscView {
@@ -59,7 +62,7 @@ interface DiscView {
   selector: 'app-album-page',
   imports: [
     ModalComponent,
-    LastSearchComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
+    AcquisitionStatusComponent, AcquisitionLineComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
     ModalHeaderComponent, MediaWantsComponent, MusicDownloadButtonComponent, AddDialogComponent, TvRowDirective, LucideDynamicIcon],
   templateUrl: './album-page.component.html',
   host: { class: 'block' },
@@ -69,8 +72,8 @@ export class AlbumPageComponent {
 
   /** The card handoff (list shape) until the full album lands. */
   readonly media = input.required<Media>();
-  protected readonly isWanted = isWanted;
 
+  private readonly detailHost = inject(MEDIA_DETAIL_HOST);
   private readonly music = inject(MusicApiService);
   private readonly likes = inject(LikesApiService);
   protected readonly player = inject(AudioPlayerService);
@@ -81,7 +84,7 @@ export class AlbumPageComponent {
   private readonly mediaApi = inject(MediaService);
   protected readonly party = inject(PartyService);
   protected readonly downloads = inject(MusicDownloadsService);
-  private readonly progress = inject(DownloadProgressService);
+  private readonly views = inject(AcquisitionViewService);
   protected readonly like = new LikeController(
     { media: () => this.media(), episodeMode: () => false, focusedEpisode: () => null },
     this.likes,
@@ -128,30 +131,25 @@ export class AlbumPageComponent {
 
   private readonly askedAll = signal(false);
   private readonly karaokeLive = linkedSignal<Media, Map<number, Track['karaoke']>>({ source: this.media, computation: () => new Map() });
-  private readonly leaves = computed<RowLeaf[]>(() =>
-    (this.progress.progress().get(this.media().id)?.leaves ?? []).map((l) => ({ percent: l.state === 'searching' ? null : l.percent, itemIds: l.itemIds })),
-  );
   private isRequested(t: Track): boolean {
     const s = this.requestState();
     return !!(this.askedAll() || s?.wholeAlbumRequested || (t.recordingId && (this.asked().has(t.recordingId) || s?.requestedRecordings?.includes(t.recordingId))));
   }
 
-  /** The one state per track the row draws: owned, downloading, wanted, failed or unwanted. */
+  /** The one state per track the row draws: owned, wanted or unwanted. */
   protected readonly rowState = computed(() =>
-    rowStates(this.tracks(), {
-      leaves: this.leaves(),
+    trackRowStates(this.tracks(), {
       requested: (t) => this.isRequested(t),
-      admin: this.auth.hasPermission('media.create'),
       karaoke: (t) => (this.karaokeLive().has(t.itemId) ? this.karaokeLive().get(t.itemId) : t.karaoke),
     }),
   );
   protected readonly unwantedCount = computed(() => [...this.rowState().values()].filter((s) => s.kind === 'unwanted').length);
   /** From the loaded album, not the live tracks: the controls stay once the last track is wanted. */
   protected readonly hasUnwanted = computed(() => (this.album()?.tracks ?? []).some((t) => !t.hasFile && !t.monitored && !t.orphaned));
-  /** Mean percent of the album's downloads; null while none is known, undefined when nothing downloads. */
+  /** Percent of the album's transfer in flight; null while none is known, undefined when nothing is in flight. */
   protected readonly albumProgress = computed(() => {
-    const e = this.progress.progress().get(this.media().id);
-    return e ? e.percent : undefined;
+    const v = this.views.describe(this.titleFacts());
+    return v.chip ? v.percent : undefined;
   });
 
   protected addTrack(t: Track): void {
@@ -208,10 +206,88 @@ export class AlbumPageComponent {
       this.karaokeLive.update((m) => new Map(m).set(j.itemId, kept ? { state: j.state as 'queued' | 'running' | 'ready', stage: j.stage, progress: j.progress ?? null } : null));
     });
     effect(() => {
-      const key = this.titleKey();
-      if (!this.canRequest() || !key) return;
-      untracked(() => void this.requestsApi.getTitleState(key, 'album').then((s) => this.requestState.set(s), () => undefined));
+      if (this.canRequest() || this.detailHost.requestFlow.canManage()) untracked(() => this.loadRequestState());
     });
+  }
+
+  private loadRequestState(): void {
+    const key = this.titleKey();
+    if (key) void this.requestsApi.getTitleState(key, 'album').then((s) => this.requestState.set(s), () => undefined);
+  }
+
+  /** What the title's acquisition status reads. */
+  protected readonly titleFacts = computed<AcquisitionFacts>(() => {
+    const m = this.media();
+    return {
+      scope: 'title',
+      mediaId: m.id,
+      mediaType: 'album',
+      hasFile: this.tracks().some((t) => t.hasFile),
+      monitored: m.monitored,
+      unit: m.acquisition,
+      request: this.requestState()?.requested ? { at: this.requestState()!.requestedAt } : null,
+      canRequest: this.canRequest(),
+      canApprove: this.detailHost.requestFlow.canManage() && (this.requestState()?.pendingRequestIds?.length ?? 0) > 0,
+      watching: this.requestState()?.watching ?? false,
+    };
+  });
+  private readonly chip = heroAcquisitionChip(() => this.titleFacts());
+  protected readonly headerBadge = this.chip.badge;
+  protected readonly openDownloadDetail = this.chip.open;
+
+  /** Where each track without a file stands. */
+  protected readonly trackFacts = computed(() => {
+    const m = this.media();
+    return new Map(
+      this.tracks().map((t): [number, AcquisitionFacts] => [
+        t.itemId,
+        {
+          scope: 'item',
+          mediaId: m.id,
+          mediaType: 'album',
+          itemId: t.itemId,
+          hasFile: t.hasFile,
+          monitored: t.monitored,
+          unit: t.acquisition,
+          parent: m.acquisition,
+          request: this.isRequested(t) ? { at: this.requestState()?.requestedAt ?? null } : null,
+        },
+      ]),
+    );
+  });
+
+  /** The compact form of each track's status, labelled with its short text. */
+  protected readonly trackGlyph = computed(
+    () =>
+      new Map(
+        [...this.trackFacts()].map(([id, facts]) => {
+          const v = this.views.describe(facts);
+          const g = acquisitionGlyph(v);
+          return [id, g && { ...g, label: v.short ? renderAcquisitionText(this.translate, v.short) : '' }];
+        }),
+      ),
+  );
+  protected readonly toneText = TONE_TEXT;
+  protected readonly icon = acquisitionIcon;
+
+  protected onAcquisitionAct(id: AcquisitionActionId): void {
+    switch (id) {
+      case 'monitor':
+        void this.detailHost.toggleMonitored();
+        break;
+      case 'request':
+        this.requestAlbum();
+        break;
+      case 'notify':
+        void this.detailHost.requestFlow.notifyMe(this.requestState()?.requestId, () => this.requestAlbum(), () => this.loadRequestState());
+        break;
+      case 'approve':
+        void this.detailHost.requestFlow.approve(this.requestState()?.pendingRequestIds ?? [], () => this.loadRequestState());
+        break;
+      case 'edit_profile':
+        this.openWants();
+        break;
+    }
   }
 
   private openWants(): void {
@@ -312,7 +388,7 @@ export class AlbumPageComponent {
       ...(this.downloads.available() && t.hasFile
         ? [own(this.downloads.itemIds().has(t.itemId) ? 'downloads.remove_from_device' : 'downloads.download', 'download', () => this.toggleDownload(t))]
         : []),
-      ...(this.rowState().get(t.itemId)?.kind === 'failed' && this.retrySearch()
+      ...(['failed', 'import_failed'].includes(this.views.describe(this.trackFacts().get(t.itemId)!).state) && this.retrySearch()
         ? [own('music.retry_search', 'search', this.retrySearch()!)]
         : []),
       ...(this.desktop() ? [] : [own(t.favourite ? 'music.unfavourite' : 'music.favourite', 'heart', () => void this.toggleFavourite(t))]),

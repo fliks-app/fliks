@@ -38,11 +38,13 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
-import { LastSearchComponent } from '../../shared/components/last-search/last-search';
+import { AcquisitionLineComponent } from '../../shared/components/acquisition-line/acquisition-line';
+import { requestAcquisitionFacts } from './request-acquisition';
 import { RequestPosterComponent } from './request-poster';
 import { RequestWantsComponent } from './request-wants/request-wants';
 import { RequestDeclineModalComponent } from './request-decline-modal/request-decline-modal.component';
 import { RequestViewDeclineModalComponent } from './request-view-decline-modal/request-view-decline-modal.component';
+import { RequestApproveDialogComponent } from './request-approve-dialog/request-approve-dialog.component';
 import { RequestEditModalComponent } from './request-edit-modal/request-edit-modal.component';
 import { ProblemsListComponent } from './problems-list/problems-list';
 import { RequestDeclineFlow, RequestEditFlow } from './request-flows';
@@ -73,13 +75,14 @@ const REQUEST_CHANGED_DEBOUNCE_MS = 300;
     TranslatePipe,
     TranslatePluralPipe,
     RouterLink,
-    LastSearchComponent,
+    AcquisitionLineComponent,
     RequestPosterComponent,
     RequestWantsComponent,
     ProblemsListComponent,
     RequestDeclineModalComponent,
     RequestViewDeclineModalComponent,
     RequestEditModalComponent,
+    RequestApproveDialogComponent,
     DropdownMenuComponent,
     RequestStatusBadgeComponent,
     DownloadDetailModalComponent, LucideDynamicIcon],
@@ -91,6 +94,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   protected readonly kinds = KIND_REGISTRY;
   protected readonly isTrackRequest = isTrackRequest;
   protected readonly awaitsSearch = awaitsSearch;
+  protected readonly acquisitionFacts = requestAcquisitionFacts;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly requestsService = inject(RequestsService);
@@ -146,6 +150,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   private readonly declineModal = viewChild(RequestDeclineModalComponent);
   private readonly viewDeclineModal = viewChild(RequestViewDeclineModalComponent);
   private readonly editModal = viewChild(RequestEditModalComponent);
+  private readonly approveDialog = viewChild(RequestApproveDialogComponent);
   private readonly detailModal = viewChild(DownloadDetailModalComponent);
 
   /** Media whose download-detail modal is open; its live progress is fed in. */
@@ -368,33 +373,14 @@ export class RequestsComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** A video's approval sets its library and profiles first; the other kinds have nothing to set. */
-  approveClicked(row: FliksRequestRow) {
-    if (kindOf(row.mediaType).families.includes('video')) this.edit.open(row, 'approve');
-    else void this.approve(row.id);
-  }
-
-  async approve(id: number, wholeAlbum = false) {
-    this.actionBusyId.set(id);
+  /** The shared approve dialog sets a video's library and profiles first; the other kinds have nothing to set. */
+  async approve(row: FliksRequestRow, wholeAlbum = false) {
+    this.actionBusyId.set(row.id);
     try {
-      const updated = await this.requestsService.approve(id, wholeAlbum ? { wholeAlbum } : {});
-      this.patchRow(updated);
+      const updated = await this.approveDialog()?.approveRow(row, wholeAlbum ? { wholeAlbum } : {});
+      if (updated) this.patchRow(updated);
     } finally {
       this.actionBusyId.set(null);
-    }
-  }
-
-  async submitApprove() {
-    const row = this.edit.row();
-    if (!row) return;
-    this.edit.saving.set(true);
-    try {
-      this.patchRow(await this.requestsService.approve(row.id, this.edit.approveBody(row)));
-      this.edit.close();
-    } catch {
-      // error toast handled by interceptor
-    } finally {
-      this.edit.saving.set(false);
     }
   }
 

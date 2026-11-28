@@ -13,6 +13,7 @@ const base: TitleRequestState = {
   requesterCount: 2,
   requestedByMe: false,
   requestId: 7,
+  requestedAt: null,
   pendingRequestIds: [7],
   wholeSeriesRequested: false,
   requestedSeasons: [],

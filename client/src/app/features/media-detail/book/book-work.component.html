@@ -1,7 +1,7 @@
 @let m = current();
 @let b = book();
 
-<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="book" [media]="m" [actions]="actions()" [posterUrl]="m.posterUrl" [overview]="m.overview" [progress]="percent() ?? 0" [progressText]="progressLabel()" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()">
+<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="book" [media]="m" [actions]="actions()" [posterUrl]="m.posterUrl" [overview]="m.overview" [progress]="percent() ?? 0" [progressText]="progressLabel()" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()" [badge]="headerBadge()" (openDownloadDetail)="openDownloadDetail()">
   @if (b) {
     <div heroMeta class="flex flex-col gap-2">
       @if (b.subtitle) {
@@ -99,8 +99,16 @@
     </ng-container>
   }
   <app-provider-attribution [providers]="m.providers" />
-  @if (isWanted(m)) {
-    <app-last-search class="mt-4 block" [search]="m.lastSearch" />
+  <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
+  @if (pendingWants().length > 1) {
+    <ul class="mt-3 flex flex-col gap-1" [class.items-center]="!desktop()" data-testid="wants">
+      @for (w of pendingWants(); track w.label) {
+        <li class="flex items-start gap-2 text-sm">
+          <span class="font-medium">{{ w.label }}</span>
+          <app-acquisition-line [facts]="w.facts" />
+        </li>
+      }
+    </ul>
   }
 </app-detail-hero>
 

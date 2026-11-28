@@ -20,10 +20,13 @@ import { DefaultFocusDirective } from '../../shared/directives/default-focus.dir
 import { ReleasesModalComponent } from './components/releases-modal/releases-modal.component';
 import { MediaDetailProfilesModalComponent } from './components/media-detail-profiles-modal/media-detail-profiles-modal.component';
 import { MediaLibraryDialogComponent } from '../../shared/components/media-library-dialog/media-library-dialog';
+import { RequestApproveDialogComponent } from '../requests/request-approve-dialog/request-approve-dialog.component';
 import { AddDialogComponent } from '../../shared/components/add-dialog/add-dialog';
 import { serverMessage } from '../../core/utils/server-message';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { ToastService } from '../../core/services/toast.service';
+import { DownloadProgressService } from '../../core/services/download-progress.service';
+import { countLeaves } from '../../shared/utils/download-format';
 import { SseService } from '../../core/services/sse.service';
 import { MediaType } from '../../core/enums/media-type.enum';
 import { TvSectionDirective } from '../../shared/directives/tv-section.directive';
@@ -32,6 +35,7 @@ import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { ModalHeaderComponent } from '../../shared/components/modal-header';
 import { ModalFooterComponent } from '../../shared/components/modal-footer';
 import { ReleaseGrabController } from './release-grab-controller';
+import { AcquisitionActionsService } from '../../core/acquisition/acquisition-actions.service';
 import { WantsStore } from '../../core/acquisition/acquisition';
 import { DETAIL_HERO_HOST } from '../../shared/components/detail-hero/detail-hero';
 import { AnalyzeController } from './analyze-controller';
@@ -39,12 +43,14 @@ import { RequestFlowController } from './request-flow-controller';
 import { mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { MEDIA_DETAIL_HOST, type HandedEpisode, type MediaDetailHost } from './media-detail-host';
 import { ModalComponent } from '../../shared/components/modal';
+import { AcquisitionModalsComponent } from '../../shared/components/acquisition-modals/acquisition-modals';
 
 /** The route shell of every detail page: loads the title, owns the hero chrome, the scroll memory and the modals
  *  every kind shares, and renders the kind's page (`data.page`) with the loaded media. */
 @Component({
   selector: 'app-media-detail',
   imports: [
+    AcquisitionModalsComponent,
     ModalComponent,
     ModalFooterComponent,
     ModalHeaderComponent,
@@ -54,6 +60,7 @@ import { ModalComponent } from '../../shared/components/modal';
     MediaDetailProfilesModalComponent,
     MediaLibraryDialogComponent,
     AddDialogComponent,
+    RequestApproveDialogComponent,
     NgComponentOutlet,
     TvSectionDirective,
   ],
@@ -62,16 +69,14 @@ import { ModalComponent } from '../../shared/components/modal';
     { provide: MEDIA_DETAIL_HOST, useExisting: forwardRef(() => MediaDetailComponent) },
     { provide: DETAIL_HERO_HOST, useExisting: forwardRef(() => MediaDetailComponent) },
     ReleaseGrabController,
+    AcquisitionActionsService,
   ],
 })
 export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost, HeroPage {
   /** Holds the page's hero picture, which keeps the phone bar clear while it is under it. */
   private readonly heroHost: Element = inject(ElementRef).nativeElement;
   constructor() {
-    this.grabs.attach(
-      () => this.media(),
-      () => this.releasesModal(),
-    );
+    this.grabs.attach(() => this.releasesModal());
     // A refreshed media is the moment a want may have become satisfied.
     effect(() => {
       const id = this.media()?.id;
@@ -94,6 +99,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   private readonly confirmation = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
   private readonly sse = inject(SseService);
+  private readonly downloads = inject(DownloadProgressService);
   private readonly markersApi = inject(MarkersApiService);
   private readonly requestsApi = inject(RequestsService);
 
@@ -108,7 +114,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
     { media: this.mediaService, markers: this.markersApi, toast: this.toast, translate: this.translate },
   );
   readonly requestFlow = new RequestFlowController(
-    { media: () => this.media(), addDialog: () => this.addDialog() },
+    { media: () => this.media(), addDialog: () => this.addDialog(), approveDialog: () => this.approveDialog(), reload: () => this.reload() },
     {
       auth: this.auth,
       requests: this.requestsApi,
@@ -227,6 +233,21 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
       }
     });
 
+  /** A download that ends leaves no event of its own: the unit's server status is re-read once its leaf is gone. */
+  private leafSeen: { id: number | null; count: number } = { id: null, count: 0 };
+  private leafReload: ReturnType<typeof setTimeout> | undefined;
+  private readonly leafLoss = effect(() => {
+    const id = this.media()?.id ?? null;
+    const count = id == null ? 0 : countLeaves(this.downloads.progress().get(id));
+    untracked(() => {
+      if (id === this.leafSeen.id && count < this.leafSeen.count && !this.parked()) {
+        clearTimeout(this.leafReload);
+        this.leafReload = setTimeout(() => void this.reload(), 500);
+      }
+      this.leafSeen = { id, count };
+    });
+  });
+
   readonly media = signal<Media | null>(null);
   /** The page of the kind, loaded by the route's resolver before this component activates. */
   protected readonly kindPage: Type<unknown> | null = this.route.snapshot.data['page'] ?? null;
@@ -274,6 +295,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   }
 
   ngOnDestroy() {
+    clearTimeout(this.leafReload);
     this.backgroundService.release(this);
     // Evicted from the route cache while another page is on screen: the chrome
     // and scroll key already belong to that page, so leave them alone.
@@ -567,4 +589,5 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
 
   private readonly trackingModals = inject(TrackingModalService);
   private readonly addDialog = viewChild(AddDialogComponent);
+  private readonly approveDialog = viewChild(RequestApproveDialogComponent);
 }

@@ -207,6 +207,15 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     })),
   },
   {
+    id: 'core.acquisition_history',
+    slot: 'media.actions',
+    weight: 1062,
+    labelKey: 'acquisition.history.title',
+    icon: 'history',
+    when: ['hasPermission:media.grab', '!isTv', 'surface:detail'],
+    action: { kind: 'action', actionId: 'media.acquisition-history' },
+  },
+  {
     // Everything that reconfigures or removes the title, one fold away from a
     // menu that is mostly used for the rows above it.
     id: 'core.advanced_group',

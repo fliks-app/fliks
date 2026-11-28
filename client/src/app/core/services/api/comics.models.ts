@@ -1,3 +1,4 @@
+import type { UnitAcquisition } from './acquisition.model';
 // Wire contract: plans/comics-contract.md
 
 // GET /api/media?type=comic list items carry `comic`
@@ -26,6 +27,7 @@ export interface ComicIssue {
   /** The caller's 0..1; null when never opened. */
   progression: number | null;
   finished: boolean;
+  acquisition?: UnitAcquisition;
 }
 
 // GET /api/media/:id of a comic carries `comic`

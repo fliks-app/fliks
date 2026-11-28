@@ -13,6 +13,8 @@ export type LeafKey = `ref:${string}` | `pending:${string}`;
 
 /** One in-flight download contributing to a media's download progress. */
 export interface DownloadLeaf {
+  /** The reporter's identity of the download (`search:<groupId>:<itemId>` for a search). */
+  ref?: string;
   percent: number; // 0–100
   state: ProgressPhase;
   /** The episode this download is for, when it names one. Held on the leaf
@@ -21,6 +23,8 @@ export interface DownloadLeaf {
   /** This download's own speed and ETA, per leaf because concurrent episodes tick independently. */
   dlspeed?: number;
   eta?: number;
+  /** Bytes of the release, null while unknown. */
+  size?: number | null;
   /** The items this download covers (album tracks); absent means the whole media. */
   itemIds?: number[];
 }
@@ -51,6 +55,7 @@ export interface DownloadProgressItem {
   progress: number; // 0–1
   dlspeed: number;
   eta: number;
+  size?: number | null;
   state: DownloadProgressState;
   itemIds?: number[];
 }
@@ -61,21 +66,6 @@ export interface DownloadProgressEvent {
   mediaId: number;
   mediaType: MediaType;
   downloads: DownloadProgressItem[];
-}
-
-/** A grab the user just started, before any download exists to report it. */
-interface GrabbingScope {
-  mediaType: MediaType;
-  seasonNumber?: number;
-  episodeNumber?: number;
-}
-
-function pendingKey(scope: GrabbingScope): LeafKey {
-  return `pending:${scope.seasonNumber ?? ''}:${scope.episodeNumber ?? ''}`;
-}
-
-function sameScope(a: GrabbingScope, b: { seasonNumber?: number; episodeNumber?: number }): boolean {
-  return a.seasonNumber === b.seasonNumber && a.episodeNumber === b.episodeNumber;
 }
 
 /** Folds every season leaf into the media-level state, percent, speed and ETA (callers pass at least one leaf).
@@ -101,6 +91,8 @@ function rollupSeasons(seasons: Map<number, SeasonProgress>): {
 
 function toLeaf(d: DownloadProgressItem): DownloadLeaf {
   return {
+    ref: d.ref,
+    size: d.size ?? null,
     percent: Math.round(d.progress * 100),
     state: d.state,
     episodeNumber: d.episodeNumber,
@@ -146,76 +138,23 @@ function toEntry(e: DownloadProgressEvent): MediaDownloadProgress | null {
 }
 
 /** App-wide store of in-flight download progress, fed by `download.progress` SSE events; status is derived on read via `download-format`.
- *  `reported` (server snapshots, replaced per media) stays apart from `grabbing` (local optimism), merged at read time. */
+ *  Snapshots are replaced per media. */
 @Injectable({ providedIn: 'root' })
 export class DownloadProgressService {
   /** Server truth. Never merged into, only replaced per media. */
   private readonly reported = signal<Map<number, MediaDownloadProgress>>(new Map());
 
-  /** Grabs started here that no snapshot has reported yet. */
-  private readonly grabbing = signal<Map<number, GrabbingScope[]>>(new Map());
-
-  readonly progress = computed(() => this.merged());
+  readonly progress = this.reported.asReadonly();
 
   private readonly http = inject(HttpClient);
   private readonly serverVersion = inject(ServerVersionService);
   /** Media a snapshot arrived for since the stream connected: a later read of the server's state must not replace them. */
   private readonly touched = new Set<number>();
 
-  private merged(): Map<number, MediaDownloadProgress> {
-    const reported = this.reported();
-    const grabbing = this.grabbing();
-    if (!grabbing.size) return reported;
-
-    const out = new Map(reported);
-    for (const [mediaId, scopes] of grabbing) {
-      if (!scopes.length) continue;
-      const cur = out.get(mediaId);
-      const mediaType = cur?.mediaType ?? scopes[0]!.mediaType;
-
-      if (!kindOf(mediaType).hasSeasons) {
-        // Nothing to place a movie placeholder under, and a reported movie already says more.
-        if (!cur) {
-          out.set(mediaId, {
-            mediaId,
-            mediaType,
-            percent: null,
-            state: 'searching',
-            dlspeed: 0,
-            eta: 0,
-          });
-        }
-        continue;
-      }
-
-      const seasons = new Map(cur?.seasons ?? []);
-      for (const scope of scopes) {
-        const seasonNumber = scope.seasonNumber ?? 0;
-        const leaves = new Map(seasons.get(seasonNumber)?.leaves ?? []);
-        leaves.set(pendingKey(scope), {
-          percent: 0,
-          state: 'searching',
-          episodeNumber: scope.episodeNumber,
-          dlspeed: 0,
-          eta: 0,
-        });
-        seasons.set(seasonNumber, { leaves });
-      }
-      out.set(mediaId, {
-        mediaId,
-        mediaType,
-        seasons,
-        ...rollupSeasons(seasons),
-      });
-    }
-    return out;
-  }
-
   /** Drop everything, for the SSE connect snapshot: `hydrate` re-states whatever is still in flight,
    *  and anything that ended while the stream was down never will. */
   reset(): void {
     if (this.reported().size) this.reported.set(new Map());
-    if (this.grabbing().size) this.grabbing.set(new Map());
     this.touched.clear();
   }
 
@@ -247,70 +186,10 @@ export class DownloadProgressService {
       }
       return new Map(prev).set(e.mediaId, entry);
     });
-
-    // A scope the snapshot now reports has a real download: the placeholder has been superseded.
-    this.dropGrabbing(e.mediaId, (scope) => e.downloads.some((d) => sameScope(scope, d)));
-  }
-
-  private dropGrabbing(mediaId: number, matches: (scope: GrabbingScope) => boolean): void {
-    this.grabbing.update((prev) => {
-      const scopes = prev.get(mediaId);
-      if (!scopes?.length) return prev;
-      const kept = scopes.filter((s) => !matches(s));
-      if (kept.length === scopes.length) return prev;
-      const next = new Map(prev);
-      if (kept.length) next.set(mediaId, kept);
-      else next.delete(mediaId);
-      return next;
-    });
-  }
-
-  /** Marks a grab as under way for a scope before any download exists; returns the release to call when the request settles, failed or not. */
-  markGrabbing(e: {
-    mediaId: number;
-    mediaType: MediaType;
-    seasonNumber?: number;
-    episodeNumber?: number;
-  }): () => void {
-    const scope: GrabbingScope = {
-      mediaType: e.mediaType,
-      seasonNumber: e.seasonNumber,
-      episodeNumber: e.episodeNumber,
-    };
-    // A download already reporting for this scope says strictly more than "searching".
-    if (this.reportsScope(e.mediaId, scope)) return () => undefined;
-
-    this.grabbing.update((prev) => {
-      const scopes = prev.get(e.mediaId) ?? [];
-      if (scopes.some((s) => sameScope(s, scope))) return prev;
-      return new Map(prev).set(e.mediaId, [...scopes, scope]);
-    });
-
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.dropGrabbing(e.mediaId, (s) => sameScope(s, scope));
-    };
-  }
-
-  /** Whether the server already reports a download covering this scope. */
-  private reportsScope(mediaId: number, scope: GrabbingScope): boolean {
-    const cur = this.reported().get(mediaId);
-    if (!cur) return false;
-    if (!cur.seasons || scope.seasonNumber == null) return true;
-    for (const leaf of cur.seasons.get(scope.seasonNumber)?.leaves.values() ?? []) {
-      if (leaf.episodeNumber === scope.episodeNumber) return true;
-    }
-    return false;
   }
 
   /** Retires progress for a finished import ahead of the next snapshot: one episode's leaf, a whole season, or the whole media. */
   clearMedia(mediaId: number, seasonNumber?: number, episodeNumber?: number): void {
-    this.dropGrabbing(
-      mediaId,
-      (s) => seasonNumber == null || (s.seasonNumber === seasonNumber && (episodeNumber == null || s.episodeNumber === episodeNumber)),
-    );
     this.reported.update((prev) => {
       const cur = prev.get(mediaId);
       if (!cur) return prev;

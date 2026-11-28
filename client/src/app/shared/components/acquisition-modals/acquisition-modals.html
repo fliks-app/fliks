@@ -1,0 +1,13 @@
+@if (modals.current(); as m) {
+  @switch (m.kind) {
+    @case ('history') {
+      <app-acquisition-history-modal [ctx]="m.ctx" />
+    }
+    @case ('import_detail') {
+      <app-acquisition-import-detail-modal [ctx]="m.ctx" [queueId]="m.queueId" [row]="m.row" [manual]="m.manual" />
+    }
+    @case ('download') {
+      <app-download-detail-modal [progress]="progress(m.ctx.base.mediaId)" />
+    }
+  }
+}

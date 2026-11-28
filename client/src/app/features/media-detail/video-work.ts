@@ -10,16 +10,17 @@ import { ToastService } from '../../core/services/toast.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { DownloadManagerService, episodeLabel, type DownloadTarget } from '../../core/services/download-manager.service';
-import { DownloadProgressService } from '../../core/services/download-progress.service';
+import type { AcquisitionFacts } from '../../core/acquisition/acquisition-view';
 import { isActive, nothingStartedKey } from '../../core/services/download-status';
 import type { MediaActionHandlers } from '../../core/plugin-ui/media-action-registry';
 import { hasProviderId } from '../../core/utils/media-identity';
 import { KIND_REGISTRY, kindOf } from '../../core/media-kinds';
-import { collectScopedLeaves, describeDownload } from '../../shared/utils/download-format';
+import { heroAcquisitionChip } from './acquisition-hero';
+import type { AcquisitionActionId } from '../../shared/utils/acquisition-status';
+import { heroDesktopLayout } from '../../shared/components/hero-base/hero-base';
 import { leavingLabel, scopedLeavingLabels } from '../../shared/utils/cleanup.util';
-import { DetailHeroComponent, type DetailHeroBadge } from '../../shared/components/detail-hero/detail-hero';
+import { DetailHeroComponent } from '../../shared/components/detail-hero/detail-hero';
 import { DownloadQualityModalComponent } from '../../shared/components/download-quality-modal/download-quality-modal';
-import { DownloadDetailModalComponent } from '../../shared/components/download-detail-modal/download-detail-modal';
 import { SubtitlesModalComponent } from '../../shared/components/subtitles-modal/subtitles-modal';
 import { SubtitleList } from '../../shared/components/subtitles-modal/subtitle-list';
 import { lazyModal } from '../../shared/utils/lazy-modal';
@@ -29,7 +30,6 @@ import type { TrackingScope } from '../../shared/components/tracking-status-moda
 import { libraryCast } from './components/media-cast/media-cast.component';
 import { WatchedController } from './watched-controller';
 import { MEDIA_DETAIL_HOST } from './media-detail-host';
-import { isWanted } from './media-wanted';
 
 type PendingDownload = DownloadTarget & { watched: boolean };
 
@@ -41,11 +41,11 @@ export interface TitlePlaybackState {
 }
 
 /** What the movie and series pages share: the title's files and playback state, cast, downloads, subtitles and the hero's menu.
- *  A page template must carry the hero, the subtitles modal and the two download modals (`#downloadModal`, `#downloadDetailModal`). */
+ *  A page template must carry the hero, the subtitles modal and the download modal (`#downloadModal`). */
 @Directive()
 export abstract class VideoWorkBase {
   readonly media = input.required<Media>();
-  protected readonly isWanted = isWanted;
+  protected readonly desktop = heroDesktopLayout();
 
   protected readonly host = inject(MEDIA_DETAIL_HOST);
   protected readonly mediaService = inject(MediaService);
@@ -57,7 +57,6 @@ export abstract class VideoWorkBase {
   protected readonly toast = inject(ToastService);
   protected readonly confirmation = inject(ConfirmationService);
   protected readonly downloadManager = inject(DownloadManagerService);
-  private readonly downloadProgress = inject(DownloadProgressService);
   private readonly trackingModals = inject(TrackingModalService);
 
   protected readonly kinds = KIND_REGISTRY;
@@ -328,41 +327,58 @@ export abstract class VideoWorkBase {
 
   // ── Downloads ──
 
-  /** Live download progress for the media on screen (null when not downloading). Fed by `download.progress` SSE + a one-shot seed on load. */
-  protected readonly activeDownload = computed(() => this.downloadProgress.progress().get(this.mediaId()) ?? null);
+  /** What the title's acquisition status reads; every video kind shares it. */
+  protected readonly titleFacts = computed<AcquisitionFacts>(() => {
+    const m = this.media();
+    const state = this.host.requestFlow.titleState();
+    const hasFile = kindOf(m.type).hasSeasons
+      ? (m.seasons ?? []).some((s) => s.episodes?.some((e) => e.hasFile))
+      : this.mediaFiles().length > 0;
+    return {
+      scope: 'title',
+      mediaId: m.id,
+      mediaType: m.type,
+      hasFile,
+      monitored: m.monitored,
+      unit: m.acquisition,
+      request: state?.requested ? { at: state.requestedAt } : null,
+      canRequest: this.host.requestFlow.canRequest(),
+      canApprove: this.host.requestFlow.canApprove(),
+      watching: state?.watching ?? false,
+    };
+  });
 
-  /** Header download chip: one download shows its own state, several show a count.
-   *  Downloads only; the monitored state has its own chip and menu entry. */
-  protected downloadBadge(scope: { seasonFilter?: number[]; episodeFilter?: number } = {}): DetailHeroBadge | null {
-    const progress = this.activeDownload();
-    if (!progress) return null;
-    // Non-interactive on TV: a focusable header button would add a second D-pad stop.
-    const clickable = !this.tv.isTv();
+  private readonly chip = heroAcquisitionChip(() => this.titleFacts());
+  /** Header chip of an upgrade in flight on a title that has its file. */
+  protected readonly headerBadge = this.chip.badge;
 
-    const leaves = progress.seasons ? collectScopedLeaves(progress, scope.seasonFilter, scope.episodeFilter) : [];
-    if (leaves.length > 1) {
-      return {
-        // Only ever reached with several, so the label needs no singular form.
-        labelKey: 'media_detail.downloads_in_progress',
-        labelParams: { count: leaves.length },
-        percent: null,
-        badgeClass: 'badge-info',
-        clickable,
-        busy: leaves.some((l) => l.leaf.state === 'searching'),
-      };
-    }
-
-    const d = describeDownload(progress, scope);
-    if (!d?.labelKey) return null;
-    return { labelKey: d.labelKey, labelParams: null, percent: d.percent, badgeClass: d.badgeClass, clickable, busy: d.busy };
+  protected openDownloadDetailModal(): void {
+    this.chip.open();
   }
 
-  protected readonly headerBadge = computed(() => this.downloadBadge());
+  /** The buttons of `app-acquisition-status` that the page runs itself. */
+  protected onAcquisitionAct(id: AcquisitionActionId): void {
+    switch (id) {
+      case 'monitor':
+        void this.toggleMonitored();
+        break;
+      case 'request':
+        this.host.requestFlow.openForMedia();
+        break;
+      case 'notify':
+        void this.host.requestFlow.notifyMe();
+        break;
+      case 'approve':
+        void this.host.requestFlow.approve();
+        break;
+      case 'edit_profile':
+        this.host.openProfiles();
+        break;
+    }
+  }
 
   protected readonly downloadModal = viewChild<DownloadQualityModalComponent>('downloadModal');
-  protected readonly downloadDetailModal = viewChild<DownloadDetailModalComponent>('downloadDetailModal');
   protected readonly downloadOpener = lazyModal(() => this.downloadModal());
-  protected readonly downloadDetailOpener = lazyModal(() => this.downloadDetailModal());
 
   /** The file the download button acts on. */
   protected downloadFileId(): number | null {
@@ -401,10 +417,6 @@ export abstract class VideoWorkBase {
     const fileId = this.downloadFileId();
     const task = this.fileDownload();
     if (fileId) this.downloadOpener.open((m) => void m.open(fileId, task?.quality ?? null));
-  }
-
-  protected openDownloadDetailModal(): void {
-    this.downloadDetailOpener.open((m) => m.open());
   }
 
   protected async onRemoveDownload(): Promise<void> {

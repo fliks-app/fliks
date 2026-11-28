@@ -18,6 +18,7 @@ import { WantsStore } from '../../../../core/acquisition/acquisition';
 import type { Want } from '../../../../core/services/api/wants-api.service';
 import { TrackingModalService } from '../../../../core/services/tracking-modal.service';
 import { ReleaseGrabController } from '../../release-grab-controller';
+import { DownloadProgressService } from '../../../../core/services/download-progress.service';
 
 const WANT = { id: 1, family: 'video', language: null, qualityProfileId: 4, folderId: null, satisfied: true } as Want;
 
@@ -86,6 +87,7 @@ async function createFixture(opts: FixtureOpts = {}): Promise<ComponentFixture<M
       { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
       { provide: TvService, useValue: { isTv: () => false } },
       { provide: DownloadManagerService, useValue: { tasks: signal([]) } },
+      { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
       { provide: AuthService, useValue: { hasPermission: () => false, sharingDisabled: () => false } },
       { provide: DeviceService, useValue: { input: () => 'mouse', isTouch: () => false } },
       { provide: PlayableMediaService, useValue: { play: () => Promise.resolve() } },

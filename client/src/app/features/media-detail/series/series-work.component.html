@@ -16,7 +16,6 @@
     [posterUrl]="ep.stillUrl ?? m.fanartUrl ?? null"
     posterMode="still"
     [originalLanguage]="m.metadata?.originalLanguage ?? null"
-    [badge]="episodeHeaderBadge()"
     [spoilerImage]="episodeSpoilerImage()"
     [spoilerOverview]="episodeSpoilerOverview()"
     [backRoute]="episodeView.episodeSeriesRoute()"
@@ -31,13 +30,18 @@
     [identified]="!unidentified()"
     [actions]="actions()"
     [download]="fileDownload()"
+    [badge]="episodeBadge()"
     [liked]="like.focusedLiked()"
     (selectedFileIdChange)="selectedFileId.set($event)"
     (openDownload)="openDownloadModal()"
     (openDownloadDetail)="openDownloadDetailModal()"
     (episodeWatchedToggled)="watched.onEpisodeToggledFromHeader($event)"
     (likeToggled)="like.toggle()"
-  />
+  >
+    @if (focusedEpisodeFacts(); as facts) {
+      <app-acquisition-status heroAcquisition [facts]="facts" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
+    }
+  </app-detail-hero>
 
   @if (focusedSeason(); as s) {
     @if (episodeView.currentSeasonEpisodes().length > 1) {
@@ -45,6 +49,7 @@
         [media]="m"
         [selectedSeason]="s"
         [activeSeasonId]="s.id"
+        [acquisition]="acquisition()"
         [filteredEpisodes]="episodeView.currentSeasonEpisodes()"
         [activeEpisodeId]="ep.id"
         [watchedEpisodeIds]="watched.episodeIds()"
@@ -147,7 +152,6 @@
     [identified]="!unidentified()"
     [actions]="actions()"
     [download]="fileDownload()"
-    [badge]="headerBadge()"
     [liked]="like.focusedLiked()"
     (selectedFileIdChange)="selectedFileId.set($event)"
     (openDownload)="openDownloadModal()"
@@ -160,14 +164,14 @@
         <app-request-watch heroActions [state]="state" [canManage]="host.requestFlow.canManage()" (changed)="host.requestFlow.onSubmitted()" />
       }
     }
-    @if (isWanted(m)) {
-      <app-last-search class="mt-4 block" [search]="m.lastSearch" />
-    }
+    <app-acquisition-summary heroAcquisition [facts]="acquisition().summary" [desktop]="desktop()" (selected)="openAcquisition($event)" />
   </app-detail-hero>
 
   @if (m.seasons?.length) {
     <app-media-detail-seasons
+      #seasons
       [media]="m"
+      [acquisition]="acquisition()"
       [selectedSeason]="activeSeason(m)"
       [watchedEpisodeIds]="watched.episodeIds()"
       [episodeProgress]="watched.episodeProgress()"
@@ -199,14 +203,9 @@
 
   <app-media-info-extra [media]="m" [directors]="directors()" />
 
-  <app-media-downloads [mediaId]="m.id" />
-
   <app-media-cast [cast]="castMembers()" />
 }
 
 @if (downloadOpener.built()) {
   <app-download-quality-modal #downloadModal [progress]="activeDownloadProgress()" (download)="onDownload($event)" (remove)="onRemoveDownload()" />
-}
-@if (downloadDetailOpener.built()) {
-  <app-download-detail-modal #downloadDetailModal [progress]="activeDownload()" />
 }

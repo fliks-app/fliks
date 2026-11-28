@@ -1,0 +1,97 @@
+<dialog appModal boxClass="max-w-2xl" [shown]="true" (close)="modals.close()">
+  <app-modal-header [title]="'acquisition.import_detail.title' | translate" />
+
+  <div role="alert" class="alert alert-error alert-soft items-start">
+    <svg [lucideIcon]="icons.FileX" class="size-5 shrink-0 mt-0.5"></svg>
+    <div>
+      @if (message(); as msg) {
+        <p class="font-semibold m-0 break-words">{{ msg }}</p>
+      }
+      <p class="text-sm m-0 mt-0.5 opacity-80">{{ hintKey() | translate }}</p>
+    </div>
+  </div>
+
+  <dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-6 gap-y-1 mt-4 text-sm">
+    @if (release()) {
+    <dt class="text-base-content/70">{{ 'acquisition.import_detail.release' | translate }}</dt>
+    <dd class="min-w-0 break-all mb-1 sm:mb-0">{{ release() }}</dd>
+    }
+    @if (folder(); as f) {
+      <dt class="text-base-content/70">{{ 'acquisition.import_detail.folder' | translate }}</dt>
+      <dd class="min-w-0 break-all mb-1 sm:mb-0">{{ f }}</dd>
+    }
+    @if (attemptDate(); as a) {
+      <dt class="text-base-content/70">{{ 'acquisition.import_detail.attempt' | translate }}</dt>
+      <dd class="min-w-0 mb-1 sm:mb-0">{{ a }}</dd>
+    }
+  </dl>
+
+  @if (report(); as r) {
+    @if (picking() && retryable()) {
+      <h4 class="font-semibold mt-5 mb-1">{{ 'acquisition.import_detail.pick_title' | translate }}</h4>
+      <p class="text-sm text-base-content/70 mt-0 mb-2">{{ 'acquisition.import_detail.pick_hint' | translate }}</p>
+    } @else {
+      <h4 class="font-semibold mt-5 mb-2">{{ 'acquisition.import_detail.content' | translate }}</h4>
+    }
+
+    @if (files().length) {
+      <ul class="rounded-box border border-base-content/10 text-sm max-h-[40vh] overflow-y-auto list-none m-0 p-0">
+        @for (f of files(); track f.path) {
+          <li class="flex items-center gap-3 px-3 py-2 border-t border-base-content/10 first:border-t-0">
+            @if (picking()) {
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm shrink-0"
+                [disabled]="f.imported"
+                [checked]="selected().has(f.path)"
+                [attr.aria-label]="f.name"
+                (change)="toggle(f.path, $any($event.target).checked)"
+              />
+            } @else {
+              <svg [lucideIcon]="f.video ? icons.Film : icons.FileText" class="size-4 shrink-0 text-base-content/70"></svg>
+            }
+            <span class="flex-1 min-w-0 truncate" [title]="f.path">{{ f.name }}</span>
+            @if (f.note; as n) {
+              <span class="text-base-content/70 shrink-0">{{ n }}</span>
+            }
+            <span class="tabular-nums text-base-content/70 shrink-0">{{ f.size }}</span>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="text-sm text-base-content/70 m-0">{{ 'acquisition.import_detail.no_report' | translate }}</p>
+    }
+
+    @if (!picking() && r.log.length) {
+      <details class="mt-4">
+        <summary class="cursor-pointer text-sm text-base-content/70">{{ 'acquisition.import_detail.log' | translate }}</summary>
+        <pre class="mt-2 rounded-box bg-base-300 p-3 text-sm overflow-x-auto">{{ r.log.join('\n') }}</pre>
+      </details>
+    }
+  } @else {
+    <div class="flex justify-center py-6"><span class="loading loading-spinner loading-md"></span></div>
+  }
+
+  @if (error(); as e) {
+    <p class="text-sm text-error mt-3 mb-0" role="alert">{{ e }}</p>
+  }
+
+  <app-modal-footer>
+    @if (picking()) {
+      <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="picking.set(false)">{{ 'acquisition.import_detail.back' | translate }}</button>
+      <button type="button" class="btn btn-primary gap-1.5" [disabled]="busy() || !selected().size" (click)="importSelected()">
+        <svg [lucideIcon]="icons.FolderOpen" class="size-4"></svg>{{ 'acquisition.import_detail.pick_confirm' | translate }}
+      </button>
+    } @else if (retryable()) {
+      <button type="button" class="btn btn-ghost gap-1.5" [disabled]="busy()" (click)="blocklist()">
+        <svg [lucideIcon]="icons.Ban" class="size-4"></svg>{{ 'acquisition.import_detail.blocklist' | translate }}
+      </button>
+      <button type="button" class="btn btn-ghost gap-1.5" [disabled]="busy() || !files().length" (click)="picking.set(true)">
+        <svg [lucideIcon]="icons.FolderOpen" class="size-4"></svg>{{ 'acquisition.import_detail.manual' | translate }}
+      </button>
+      <button type="button" class="btn btn-primary gap-1.5" [disabled]="busy()" (click)="retry()">
+        <svg [lucideIcon]="icons.RefreshCw" class="size-4"></svg>{{ 'acquisition.import_detail.retry' | translate }}
+      </button>
+    }
+  </app-modal-footer>
+</dialog>

@@ -1,7 +1,7 @@
 @let m = media();
 @let a = album();
 
-<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="album" [media]="m" [actions]="actions()" [posterUrl]="coverUrl()" [menuSubtitle]="artistsText() || null" [overview]="m.overview || null" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()">
+<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="album" [media]="m" [actions]="actions()" [posterUrl]="coverUrl()" [menuSubtitle]="artistsText() || null" [overview]="m.overview || null" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()" [badge]="headerBadge()" (openDownloadDetail)="openDownloadDetail()">
   @if (a) {
     <p heroMeta class="flex flex-wrap gap-x-3 gap-y-1 text-base-content/70" data-testid="facts">
       @for (ar of a.artists; track ar.id; let last = $last) {
@@ -73,9 +73,7 @@
       </div>
     }
   </ng-container>
-  @if (isWanted(m)) {
-    <app-last-search class="mt-4 block" [search]="m.lastSearch" />
-  }
+  <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
 </app-detail-hero>
 
 <ng-template #addAll let-compact="compact">
@@ -123,7 +121,8 @@
   <ng-template #row let-t>
     @let st = rowState().get(t.itemId)!;
     <li appTvRow class="group flex items-center gap-1 rounded-lg pe-1 transition-colors duration-500 hover:bg-base-200" [attr.data-track-id]="t.itemId" data-testid="track" [attr.data-state]="st.kind">
-      <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-2 text-left md:px-3 focus-visible:outline-2 disabled:cursor-default" [class.opacity-50]="st.kind !== 'owned'" [disabled]="!t.hasFile" (click)="play(t.itemId)" [attr.aria-label]="('music.play_track' | translate: { title: t.title })">
+      <div class="min-w-0 flex-1">
+      <button type="button" class="flex w-full min-w-0 items-center gap-3 rounded-lg py-2 text-left md:px-3 focus-visible:outline-2 disabled:cursor-default" [class.opacity-50]="st.kind !== 'owned'" [disabled]="!t.hasFile" (click)="play(t.itemId)" [attr.aria-label]="('music.play_track' | translate: { title: t.title })">
         <span class="hidden h-5 w-8 shrink-0 items-center justify-end tabular-nums text-base-content/60 md:flex" [class.text-primary]="t.itemId === playingItemId()">
           @if (t.itemId === playingItemId() && player.playing()) {
             <span class="flex h-4 items-end gap-0.5 motion-safe:*:animate-pulse" aria-hidden="true" data-testid="equalizer"><i class="block h-2 w-0.5 bg-current"></i><i class="block h-4 w-0.5 bg-current [animation-delay:150ms]"></i><i class="block h-3 w-0.5 bg-current [animation-delay:300ms]"></i></span>
@@ -139,7 +138,10 @@
           </span>
         </span>
       </button>
+      <app-acquisition-line class="pb-2 md:ps-14" [facts]="trackFacts().get(t.itemId)!" />
+      </div>
       <span class="flex size-8 shrink-0 items-center justify-center" data-testid="track-state">
+        @let g = trackGlyph().get(t.itemId);
         @switch (st.kind) {
           @case ('owned') {
             @if (st.karaoke; as k) {
@@ -150,21 +152,20 @@
               }
             }
           }
-          @case ('downloading') {
-            @if (st.percent != null) {
-              <span class="radial-progress text-primary" [style.--value]="st.percent" style="--size: 1.25rem; --thickness: 2px" role="progressbar" [attr.aria-valuenow]="st.percent" [attr.aria-label]="'downloads.downloading' | translate" data-testid="track-downloading"></span>
-            } @else {
-              <span class="loading loading-spinner loading-xs text-primary" role="progressbar" [attr.aria-label]="'downloads.downloading' | translate" data-testid="track-downloading"></span>
-            }
-          }
-          @case ('wanted') {
-            <svg [lucideIcon]="icons.Clock" class="size-5 text-base-content/60" role="img" [attr.aria-label]="(auto() ? 'music.status_searching' : 'music.status_requested') | translate" data-testid="track-wanted"></svg>
-          }
-          @case ('failed') {
-            <svg [lucideIcon]="icons.CircleAlert" class="size-5 text-error" role="img" [attr.aria-label]="'music.status_failed' | translate" data-testid="track-failed"></svg>
-          }
           @default {
-            @if (canRequest() && t.recordingId) {
+            @if (g) {
+              @switch (g.kind) {
+                @case ('progress') {
+                  <span class="radial-progress text-primary" [style.--value]="g.percent" style="--size: 1.25rem; --thickness: 2px" role="progressbar" [attr.aria-valuenow]="g.percent" [attr.aria-label]="g.label" data-testid="track-downloading"></span>
+                }
+                @case ('spinner') {
+                  <span class="loading loading-spinner loading-xs" [class]="toneText[g.tone]" role="progressbar" [attr.aria-label]="g.label" data-testid="track-downloading"></span>
+                }
+                @default {
+                  <svg [lucideIcon]="icon(g.icon)" class="size-5" [class]="toneText[g.tone]" role="img" [attr.aria-label]="g.label" [attr.data-testid]="g.tone === 'error' ? 'track-failed' : 'track-wanted'"></svg>
+                }
+              }
+            } @else if (canRequest() && t.recordingId) {
               <button type="button" class="flex size-8 cursor-pointer items-center justify-center rounded-full hover:bg-base-300 focus-visible:outline-2" (click)="addTrack(t)" [attr.aria-label]="(auto() ? 'music.add_track' : 'music.request_track') | translate" data-testid="track-add">
                 <svg [lucideIcon]="icons.Plus" class="size-5"></svg>
               </button>

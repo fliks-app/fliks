@@ -8,7 +8,7 @@ import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { abortable } from '../../utils/abortable';
 import { saveFile } from '../../plugins/save-file.plugin';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
-import type { LastSearch } from './last-search.model';
+import type { UnitAcquisition } from './acquisition.model';
 
 export interface QualityProfileBrief {
   id: number;
@@ -64,6 +64,7 @@ export interface Episode {
   stillUrl?: string | null;
   /** Set only while the episode is flagged for cleanup with a date. */
   deleteAt?: string | null;
+  acquisition?: UnitAcquisition;
 }
 
 export interface Season {
@@ -79,6 +80,7 @@ export interface Season {
   airDate?: string | null;
   /** Set only while the season is flagged for cleanup with a date. */
   deleteAt?: string | null;
+  acquisition?: UnitAcquisition;
   episodes: Episode[];
 }
 
@@ -157,8 +159,8 @@ export interface Media {
   metadata?: MediaMetadataBrief | null;
   /** Set only while the media is flagged for cleanup with a date. */
   deleteAt?: string | null;
-  /** The last automatic search, on the detail only; `null` is never searched. */
-  lastSearch?: LastSearch | null;
+  /** Latest search and transfer of the title, on the detail only. */
+  acquisition?: UnitAcquisition;
 }
 
 export type CutoffState =

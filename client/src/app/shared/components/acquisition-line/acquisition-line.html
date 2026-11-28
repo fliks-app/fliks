@@ -1,0 +1,25 @@
+@if (line()) {
+  @let v = view();
+  @let t = text();
+  @if (variant() === 'short') {
+    <p class="m-0 flex items-center gap-1.5 text-sm" [class]="toneText[v.tone]" [attr.title]="t">
+      <svg [lucideIcon]="icon(v.icon)" class="size-4 shrink-0" [class.animate-spin]="v.spin" aria-hidden="true"></svg>
+      <span class="truncate">{{ t }}</span>
+    </p>
+  } @else {
+    <p class="m-0 flex items-start gap-1.5 text-sm" [class]="toneText[v.tone]">
+      <svg [lucideIcon]="icon(v.icon)" class="size-4 shrink-0 mt-0.5" [class.animate-spin]="v.spin" aria-hidden="true"></svg>
+      <span>{{ t }}</span>
+    </p>
+  }
+  @if (rowActions().length) {
+    <div appTvRow class="flex flex-wrap gap-1 mt-1">
+      @for (a of rowActions(); track a.id) {
+        <button type="button" class="btn btn-sm btn-ghost gap-1.5 px-2" [disabled]="busy().has(a.id)" (click)="run(a)">
+          <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+          {{ label(a) }}
+        </button>
+      }
+    </div>
+  }
+}

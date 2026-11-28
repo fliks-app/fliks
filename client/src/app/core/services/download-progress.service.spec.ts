@@ -142,49 +142,6 @@ describe('DownloadProgressService — a snapshot replaces', () => {
   });
 });
 
-/**
- * A grab the user just clicked has no download to report it yet. It is held apart from the
- * reported set precisely so a snapshot, which replaces that set wholesale, cannot erase it.
- */
-describe('DownloadProgressService — markGrabbing', () => {
-  const scope = { mediaId: 1, mediaType: 'series' as const, seasonNumber: 1, episodeNumber: 8 };
-
-  it('shows the scope as searching from the click', () => {
-    const svc = make();
-    svc.markGrabbing(scope);
-    expect(svc.progress().get(1)?.state).toBe('searching');
-  });
-
-  it('the release drops it, so a failed search leaves no badge up', () => {
-    const svc = make();
-    svc.markGrabbing(scope)();
-    expect(svc.progress().has(1)).toBe(false);
-  });
-
-  it('VERDICT: a snapshot for another episode does not erase it', () => {
-    const svc = make();
-    svc.markGrabbing(scope);
-    series(svc, [download({ ref: 'aaa', seasonNumber: 1, episodeNumber: 3 })]);
-
-    expect(leafKeys(svc)).toEqual(['ref:aaa', 'pending:1:8']);
-  });
-
-  it('a snapshot reporting that very scope supersedes it', () => {
-    const svc = make();
-    svc.markGrabbing(scope);
-    series(svc, [download({ ref: 'aaa', seasonNumber: 1, episodeNumber: 8 })]);
-
-    expect(leafKeys(svc)).toEqual(['ref:aaa']);
-  });
-
-  it('says nothing when a download is already reporting for the scope', () => {
-    const svc = make();
-    series(svc, [download({ ref: 'aaa', seasonNumber: 1, episodeNumber: 8 })]);
-    svc.markGrabbing(scope);
-    expect(leafKeys(svc)).toEqual(['ref:aaa']);
-  });
-});
-
 /** `import.complete` retires a finished download ahead of the publisher's next snapshot. */
 describe('DownloadProgressService — clearMedia', () => {
   const twoEpisodes = (svc: DownloadProgressService) =>

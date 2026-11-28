@@ -235,19 +235,17 @@ describe('AlbumPageComponent', () => {
     expect(cells).toEqual([null, 'track-add', 'track-wanted']);
   });
 
-  it('draws a ring for a download covering the track and an alert for a failed search, which a requester sees as wanted', () => {
-    const t = [track(1, { hasFile: false, monitored: true }), track(2, { hasFile: false, monitored: true, lastAttempt: 'failed' })];
-    const first = setup(t, ['media.create']);
+  it('draws a ring for a download covering the track and the alert of a failed transfer from the acquisition status', () => {
+    const failed = { lastSearch: null, transfer: { kind: 'failed', at: new Date().toISOString(), queueId: 1 } } as never;
+    const t = [track(1, { hasFile: false, monitored: true }), track(2, { hasFile: false, monitored: true, acquisition: failed })];
+    const { fixture, el } = setup(t, ['media.create']);
     TestBed.inject(DownloadProgressService).applyProgress({ mediaId: 9, mediaType: 'album' as never, downloads: [{ ref: 'a', progress: 0.4, dlspeed: 0, eta: 0, state: 'active', itemIds: [1] }] });
-    first.fixture.detectChanges();
-    const states = [...first.el.querySelectorAll('[data-testid="track"]')].map((r) => r.getAttribute('data-state'));
-    expect(states).toEqual(['downloading', 'failed']);
-    expect(first.el.querySelector('[data-testid="track-downloading"]')!.getAttribute('aria-valuenow')).toBe('40');
-    expect(first.el.querySelector('[data-testid="album-progress"] progress')).not.toBeNull();
-    TestBed.resetTestingModule();
-    const user = setup(t, ['requests.create']);
-    expect(user.el.querySelector('[data-testid="track-failed"]')).toBeNull();
-    expect(user.el.querySelectorAll('[data-testid="track-wanted"]').length).toBe(2);
+    fixture.detectChanges();
+    const states = [...el.querySelectorAll('[data-testid="track"]')].map((r) => r.getAttribute('data-state'));
+    expect(states).toEqual(['wanted', 'wanted']);
+    expect(el.querySelector('[data-testid="track-downloading"]')!.getAttribute('aria-valuenow')).toBe('40');
+    expect(el.querySelector('[data-testid="track-failed"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="album-progress"] progress')).not.toBeNull();
   });
 
   it('lists the files outside the release apart from the tracklist', () => {

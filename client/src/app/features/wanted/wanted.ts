@@ -7,7 +7,8 @@ import { LocaleDatePipe } from '../../core/pipes/locale-date.pipe';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
 import { WantsApiService, type WantedRow } from '../../core/services/api/wants-api.service';
 import { localizeLanguage } from '../../core/utils/language.utils';
-import { formatRelativeTime } from '../../core/utils/relative-time';
+import type { AcquisitionFacts } from '../../core/acquisition/acquisition-view';
+import { AcquisitionLineComponent } from '../../shared/components/acquisition-line/acquisition-line';
 import { LoadFailedComponent } from '../../shared/components/load-failed/load-failed';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
 
@@ -16,7 +17,7 @@ const PAGE = 25;
 /** What the library still wants: each unsatisfied want of a monitored title, of any kind. */
 @Component({
   selector: 'app-wanted',
-  imports: [RouterLink, LoadFailedComponent, TranslatePipe, LocaleDatePipe, ResolveUrlPipe, CachedSrcDirective],
+  imports: [RouterLink, AcquisitionLineComponent, LoadFailedComponent, TranslatePipe, LocaleDatePipe, ResolveUrlPipe, CachedSrcDirective],
   templateUrl: './wanted.html',
 })
 export class WantedComponent {
@@ -50,12 +51,15 @@ export class WantedComponent {
     return code ? localizeLanguage(code, this.translate) : null;
   }
 
-  /** Age of the last search, then how many of the releases it found were eligible; "not yet" before the first one. */
-  protected lastSearch(r: WantedRow): string {
-    const s = r.lastSearch;
-    if (!s) return this.translate.instant('wanted.not_searched');
-    const when = formatRelativeTime(s.at, this.translate.currentLang() || 'en');
-    return this.translate.instant('wanted.last_search', { when, eligible: s.eligible, found: s.found });
+  protected facts(r: WantedRow): AcquisitionFacts {
+    return {
+      scope: r.type === 'book' ? 'want' : 'title',
+      mediaId: r.mediaId,
+      mediaType: r.type,
+      hasFile: false,
+      monitored: true,
+      unit: { lastSearch: r.lastSearch, transfer: null },
+    };
   }
 
   protected setKind(k: MediaType | null) {

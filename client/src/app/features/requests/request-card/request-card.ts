@@ -10,7 +10,8 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../../core/pipes/translate-plural.pipe';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
-import { LastSearchComponent } from '../../../shared/components/last-search/last-search';
+import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
+import { requestAcquisitionFacts } from '../request-acquisition';
 import { RequestPosterComponent } from '../request-poster';
 import { RequestWantsComponent } from '../request-wants/request-wants';
 import { RequestStatusBadgeComponent } from '../request-status-badge/request-status-badge.component';
@@ -24,7 +25,7 @@ import { KIND_REGISTRY, kindOf } from '../../../core/media-kinds';
 @Component({
   selector: 'app-request-card',
   imports: [
-    LastSearchComponent,
+    AcquisitionLineComponent,
     LocaleDatePipe,
     RouterLink,
     TranslatePipe,
@@ -66,6 +67,7 @@ export class RequestCardComponent {
 
   protected readonly trackRequest = computed(() => isTrackRequest(this.request()));
   protected readonly awaitsSearch = computed(() => awaitsSearch(this.request()));
+  protected readonly acquisitionFacts = computed(() => requestAcquisitionFacts(this.request()));
 
   protected readonly ariaLabel = computed(
     () => this.request().media?.title ?? this.request().title,

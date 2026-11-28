@@ -31,6 +31,9 @@
               ></progress>
             }
           </span>
+          @if (seasonMarkers().get(season.id); as marker) {
+            <ng-container *ngTemplateOutlet="seasonMarker; context: { $implicit: marker }" />
+          }
         </button>
       }
     </nav>
@@ -77,6 +80,9 @@
             }
           }
         </span>
+        @if (selSeason && seasonMarkers().get(selSeason.id); as marker) {
+          <ng-container *ngTemplateOutlet="seasonMarker; context: { $implicit: marker }" />
+        }
       </button>
       @for (season of displaySeasons(); track season.id) {
         <app-dropdown-option
@@ -345,6 +351,9 @@
   }
 
   @if (selSeason && isSeasonTabVisible(selSeason)) {
+    @if (!hideControls() && packFacts(); as pack) {
+      <app-acquisition-status variant="banner" [facts]="pack" />
+    }
     @if (!hideControls() && selSeason.overview) {
       <app-synopsis
         [text]="selSeason.overview"
@@ -389,8 +398,9 @@
                 [subtitle]="episodeCardSubtitle((ep.airDate | localeDate), ep.runtime)"
                 [seedMedia]="media()"
                 [topLeftBadge]="episodeBadgeLabel(ep)"
-                [status]="watchedEpisodeIds().has(ep.id) ? 'watched' : (!ep.hasFile ? 'missing' : null)"
+                [status]="watchedEpisodeIds().has(ep.id) ? 'watched' : null"
                 [progressPercent]="episodeProgress()[ep.id]"
+                [transferPercent]="episodeTransferPercent(ep)"
                 [downloadState]="downloadStateOf(ep)"
                 [link]="episodeRoute(ep)"
                 [playlistMediaId]="m.id"
@@ -423,6 +433,9 @@
                 <span class="text-sm text-base-content/60 tabular-nums">
                   {{ episodeCardSubtitle((ep.airDate | localeDate), ep.runtime) }}
                 </span>
+                @if (episodeFacts(ep); as facts) {
+                  <app-acquisition-line [facts]="facts" [actions]="true" />
+                }
               </div>
 
               <!-- One grid child, so the toggle rides in the synopsis cell rather
@@ -466,6 +479,7 @@
         <app-horizontal-scroller [items]="filteredEpisodes()" [trackBy]="episodeKey" [anchorIndex]="centerIndex()">
         <ng-template let-ep>
           <app-media-card [aspect]="'landscape'"
+            [widthClass]="hideControls() ? 'shrink-0 w-40 sm:w-56' : null"
             [posterMorph]="episodeMorph()"
             [id]="'episode-' + ep.id"
             [imageUrl]="ep.stillUrl ?? null"
@@ -473,9 +487,10 @@
             [subtitle]="episodeCardSubtitle((ep.airDate | localeDate), ep.runtime)"
             [seedMedia]="media()"
             [topLeftBadge]="episodeBadgeLabel(ep)"
-            [status]="watchedEpisodeIds().has(ep.id) ? 'watched' : (!ep.hasFile ? 'missing' : null)"
+            [status]="watchedEpisodeIds().has(ep.id) ? 'watched' : null"
             [progressPercent]="episodeProgress()[ep.id]"
-                [downloadState]="downloadStateOf(ep)"
+            [transferPercent]="episodeTransferPercent(ep)"
+            [downloadState]="downloadStateOf(ep)"
             [link]="episodeRoute(ep)"
             [playlistMediaId]="m.id"
             [playlistEpisodeId]="ep.id"
@@ -490,7 +505,11 @@
             [highlighted]="ep.id === activeEpisodeId()"
             (played)="playEpisode(ep)"
             (watchedToggled)="toggleEpisodeWatched.emit({ episode: ep, watched: $event })"
-          />
+          >
+            @if (episodeFacts(ep); as facts) {
+              <app-acquisition-line cardCaption variant="short" [facts]="facts" />
+            }
+          </app-media-card>
         </ng-template>
         </app-horizontal-scroller>
       </ng-template>
@@ -504,6 +523,22 @@
   </div>
 </section>
 </app-detail-section>
+
+<ng-template #seasonMarker let-marker>
+  @if (marker.kind === 'pack') {
+    <div
+      class="radial-progress text-info shrink-0"
+      style="--size: 1.25rem; --thickness: 2px"
+      role="progressbar"
+      [style.--value]="marker.percent"
+      [attr.aria-valuenow]="marker.percent"
+      [attr.aria-label]="marker.title"
+      [attr.title]="marker.title"
+    ></div>
+  } @else {
+    <span class="size-2.5 rounded-full bg-warning shrink-0" role="img" [attr.aria-label]="marker.title" [attr.title]="marker.title"></span>
+  }
+</ng-template>
 
 <ng-template #seasonThumb let-url let-size="size">
   <span class="relative grid aspect-[2/3] shrink-0 place-items-center overflow-hidden bg-base-content/10" [class]="size">

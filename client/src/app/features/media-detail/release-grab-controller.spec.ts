@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
-import { DownloadProgressService } from '../../core/services/download-progress.service';
 import type { Want } from '../../core/services/api/wants-api.service';
 import { MediaDetailReleasePickerService } from './media-detail-release-picker.service';
 import { ReleaseSearchStreamService } from './release-search-stream.service';
@@ -27,11 +26,10 @@ function setup() {
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
       { provide: MediaDetailReleasePickerService, useValue: api },
       { provide: ReleaseSearchStreamService, useValue: { run: (searches: { fetch: (id: string) => Promise<unknown[]> }[]) => searches[0].fetch('sid') } },
-      { provide: DownloadProgressService, useValue: { markGrabbing: () => () => undefined } },
     ],
   });
   const grabs = TestBed.inject(ReleaseGrabController);
-  grabs.attach(() => null, () => modal as never);
+  grabs.attach(() => modal as never);
   return { api, modal, grabs };
 }
 

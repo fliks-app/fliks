@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import type { MediaType } from '../../enums/media-type.enum';
 import type { MediaFamily } from '../../media-kinds';
-import type { LastSearch } from './last-search.model';
+import type { LastSearch } from './acquisition.model';
 
 export type WantFamily = 'text' | 'audio';
 
