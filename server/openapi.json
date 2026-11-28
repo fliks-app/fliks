@@ -707,18 +707,6 @@
         }
       }
     },
-    "/api/comics/issues/{itemId}": {
-      "patch": {
-        "tags": [
-          "media"
-        ],
-        "summary": "`PATCH /api/comics/issues/:itemId`: `number` (the label), `sort`, `kind`, `title`, `overview`,\n`releaseDate`. Each edited field is locked on the issue.",
-        "operationId": "patch_issue",
-        "responses": {
-          "200": {}
-        }
-      }
-    },
     "/api/comics/{itemId}/pages": {
       "get": {
         "tags": [
@@ -905,6 +893,18 @@
         "operationId": "renew",
         "responses": {
           "201": {}
+        }
+      }
+    },
+    "/api/editions/{id}/metadata": {
+      "patch": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`PATCH /api/editions/:id/metadata`: `language`, `publisher`, `pageCount`, `format`, `narrators`, `translators`.",
+        "operationId": "patch_edition_metadata",
+        "responses": {
+          "200": {}
         }
       }
     },
@@ -1235,6 +1235,30 @@
         "operationId": "map_user",
         "responses": {
           "201": {}
+        }
+      }
+    },
+    "/api/item-groups/{id}/metadata": {
+      "patch": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`PATCH /api/item-groups/:id/metadata`: `set` takes `overview` and `airDate`; `unlock` also `posterUrl`.",
+        "operationId": "patch_group_metadata",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/items/{id}/metadata": {
+      "patch": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`PATCH /api/items/:id/metadata`: the names of an episode, a track or a comic issue (the `set` of each kind).",
+        "operationId": "patch_item_metadata",
+        "responses": {
+          "200": {}
         }
       }
     },
@@ -2508,18 +2532,6 @@
         }
       }
     },
-    "/api/media/{id}/comic": {
-      "patch": {
-        "tags": [
-          "media"
-        ],
-        "summary": "`PATCH /api/media/:id/comic`: `title`, `overview`, `publisher`, `startYear`, `volume`. Each edited\nfield is locked, so a scan never fills it again.",
-        "operationId": "patch_volume",
-        "responses": {
-          "200": {}
-        }
-      }
-    },
     "/api/media/{id}/crew": {
       "get": {
         "tags": [
@@ -2641,6 +2653,18 @@
         ],
         "summary": "`PATCH /api/media/:id/library` (rule 29): a media with files moves them to the library's default folder.",
         "operationId": "patch_library",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/media/{id}/metadata": {
+      "patch": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`PATCH /api/media/:id/metadata`: each field of `set` is written and locked, each of `unlock` loses its lock.",
+        "operationId": "patch_media_metadata",
         "responses": {
           "200": {}
         }
@@ -4261,6 +4285,18 @@
         "operationId": "follow_delete",
         "responses": {
           "204": {}
+        }
+      }
+    },
+    "/api/persons/{id}/metadata": {
+      "patch": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "`PATCH /api/persons/:id/metadata`: `set` takes `name`, `sortName` and `biography`; `unlock` also `avatarUrl`.",
+        "operationId": "patch_metadata",
+        "responses": {
+          "200": {}
         }
       }
     },

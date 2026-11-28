@@ -10,7 +10,7 @@ use crate::{
     images::paths::{Target, Variant},
     ingest::record::file_records,
     media::{
-        field_sources,
+        field_sources::{self, Owner, locked_names},
         items::lock_versions,
         service::{
             fields::{Fields, apply, merge_unmatched},
@@ -330,14 +330,19 @@ fn work_specs(t: &Track) -> Vec<WorkSpec> {
 }
 
 async fn write_track(tx: &mut sqlx::PgConnection, item: i32, t: &Track) -> Result<(), AppError> {
-    sqlx::query(r#"UPDATE items SET title = $2 WHERE id = $1"#)
+    let locked = locked_names(&mut *tx, Owner::Item, item).await?;
+    let held = |f: &str| locked.iter().any(|l| l == f);
+    sqlx::query(r#"UPDATE items SET title = $2 WHERE id = $1 AND NOT $3"#)
         .bind(item)
         .bind(&t.title)
+        .bind(held("title"))
         .execute(&mut *tx)
         .await?;
     sqlx::query(
-        r#"UPDATE track_details SET position = $2, "discNumber" = $3, "discTitle" = COALESCE($4, "discTitle"),
-             "trackNumber" = COALESCE($5, "trackNumber"), label = COALESCE($6, label),
+        r#"UPDATE track_details SET position = $2,
+             "discNumber" = CASE WHEN $15 THEN "discNumber" ELSE $3 END, "discTitle" = COALESCE($4, "discTitle"),
+             "trackNumber" = CASE WHEN $16 THEN "trackNumber" ELSE COALESCE($5, "trackNumber") END,
+             label = COALESCE($6, label),
              "recordingMbid" = COALESCE($7::uuid, "recordingMbid"),
              "releaseTrackMbid" = COALESCE($8::uuid, "releaseTrackMbid"), isrc = COALESCE($9, isrc),
              "durationMs" = COALESCE("durationMs", $10), explicit = $11, gain = COALESCE(gain, $12),
@@ -358,9 +363,14 @@ async fn write_track(tx: &mut sqlx::PgConnection, item: i32, t: &Track) -> Resul
     .bind(t.gain.map(|g| g as f32))
     .bind(t.peak.map(|g| g as f32))
     .bind(t.popularity)
+    .bind(held("discNumber"))
+    .bind(held("trackNumber"))
     .execute(&mut *tx)
     .await?;
     for (role, list) in credit_roles(t) {
+        if role == "artist" && held("artists") {
+            continue;
+        }
         people::replace_track_credits(tx, item, role, &list).await?;
     }
     works::set_track_works(tx, item, &work_specs(t)).await?;

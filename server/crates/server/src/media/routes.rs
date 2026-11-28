@@ -199,26 +199,34 @@ pub async fn get_media(
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<Json<Value>, AppError> {
     let (id, acl) = gate(&st, &a, id).await?;
+    Ok(Json(full_detail(&st, &a, id, &acl).await?))
+}
+
+/// `GET /api/media/:id` as the caller reads it: the hydrated media, its kind's block, providers and sources.
+pub(crate) async fn full_detail(
+    st: &AppState,
+    a: &Authed,
+    id: i32,
+    acl: &[i32],
+) -> Result<Value, AppError> {
     let acq = crate::acquisition::journal::status(&st.db, id).await?;
     let mut media = hydrate::detail(&st.db, id, paths_visible(&a.perms), &acq)
         .await?
         .ok_or_else(|| media_not_found(id))?;
     if media["type"] == MediaKind::Book.as_str() {
-        let book = books::detail(&st.db, id, a.user.id, &acl, &acq).await?;
+        let book = books::detail(&st.db, id, a.user.id, acl, &acq).await?;
         media["book"] = book;
     } else if media["type"] == MediaKind::Comic.as_str() {
-        media["comic"] = comics::detail(&st.db, id, a.user.id, &acl, &acq).await?;
+        media["comic"] = comics::detail(&st.db, id, a.user.id, acl, &acq).await?;
     } else if media["type"] == MediaKind::Album.as_str() {
-        let mut album = music::detail(&st.db, id, a.user.id, &acl, &acq).await?;
-        crate::karaoke::tag_tracks(&st, &mut album).await?;
-        album["versions"] = crate::metadata::music::versions(&st, id, &acl)
-            .await?
-            .into();
+        let mut album = music::detail(&st.db, id, a.user.id, acl, &acq).await?;
+        crate::karaoke::tag_tracks(st, &mut album).await?;
+        album["versions"] = crate::metadata::music::versions(st, id, acl).await?.into();
         media["album"] = album;
     }
     media["providers"] = attribution::providers(&st.db, id).await?.into();
     media["fieldSources"] = attribution::field_sources(&st.db, id).await?;
-    Ok(Json(media))
+    Ok(media)
 }
 
 /// `Number(limit)`: finite and above 0 caps at 30, anything else is 12 (rule 53).

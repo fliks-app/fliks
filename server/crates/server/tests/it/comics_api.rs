@@ -227,23 +227,28 @@ async fn an_admin_edits_a_volume_and_locks_what_changed(pool: PgPool) {
     let (s, _) = patch(
         &app,
         &plain,
-        "/api/media/10/comic",
-        json!({"publisher": "X"}),
+        "/api/media/10/metadata",
+        json!({"set": {"publisher": "X"}}),
     )
     .await;
     assert_eq!(s, 403);
     let (s, v) = patch(
         &app,
         &admin,
-        "/api/media/10/comic",
-        json!({"title": " New Run ", "publisher": "Other", "startYear": 2015, "volume": 3, "overview": "About"}),
+        "/api/media/10/metadata",
+        json!({"set": {"title": " New Run ", "publisher": "Other", "year": 2015, "details": {"volume": 3}, "overview": "About"}}),
     )
     .await;
     assert_eq!(s, 200);
     assert_eq!(
-        (&v["publisher"], &v["startYear"], &v["volume"]),
+        (
+            &v["comic"]["publisher"],
+            &v["comic"]["startYear"],
+            &v["comic"]["volume"]
+        ),
         (&json!("Other"), &json!(2015), &json!(3))
     );
+    assert_eq!(v["fieldSources"]["title"]["locked"], true);
     let m = get(&app, &admin, "/api/media/10").await;
     assert_eq!(
         (&m["title"], &m["year"], &m["overview"]),
@@ -260,15 +265,27 @@ async fn an_admin_edits_a_volume_and_locks_what_changed(pool: PgPool) {
         locked,
         ["details", "overview", "publisher", "title", "year"]
     );
-    let (s, _) = patch(&app, &admin, "/api/media/10/comic", json!({"title": ""})).await;
-    assert_eq!(s, 400);
-    let (s, _) = patch(&app, &admin, "/api/media/10/comic", json!({"startYear": 0})).await;
+    let (s, _) = patch(
+        &app,
+        &admin,
+        "/api/media/10/metadata",
+        json!({"set": {"title": ""}}),
+    )
+    .await;
     assert_eq!(s, 400);
     let (s, _) = patch(
         &app,
         &admin,
-        "/api/media/12/comic",
-        json!({"publisher": "X"}),
+        "/api/media/10/metadata",
+        json!({"set": {"year": 0}}),
+    )
+    .await;
+    assert_eq!(s, 400);
+    let (s, _) = patch(
+        &app,
+        &admin,
+        "/api/media/12/metadata",
+        json!({"set": {"publisher": "X"}}),
     )
     .await;
     assert_eq!(s, 400);
@@ -277,29 +294,29 @@ async fn an_admin_edits_a_volume_and_locks_what_changed(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn an_admin_edits_an_issue_and_the_key_stays_unique(pool: PgPool) {
     let (app, admin, plain) = ctx(&pool).await;
-    let (s, _) = patch(&app, &plain, "/api/comics/issues/2", json!({"title": "X"})).await;
+    let (s, _) = patch(
+        &app,
+        &plain,
+        "/api/items/2/metadata",
+        json!({"set": {"title": "X"}}),
+    )
+    .await;
     assert_eq!(s, 403);
     let (s, v) = patch(
         &app,
         &admin,
-        "/api/comics/issues/2",
-        json!({"number": "2", "sort": 2, "kind": "special", "title": "Two", "releaseDate": "2016-04-05", "overview": "O"}),
+        "/api/items/2/metadata",
+        json!({"set": {"label": "2", "sort": 2, "kind": "special", "title": "Two", "airDate": "2016-04-05", "overview": "O"}}),
     )
     .await;
     assert_eq!(s, 200);
-    let i = v["issues"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|i| i["itemId"] == 2)
-        .unwrap();
     assert_eq!(
         (
-            &i["number"],
-            &json!(i["sort"].as_f64()),
-            &i["kind"],
-            &i["title"],
-            &i["releaseDate"]
+            &v["label"],
+            &json!(v["sort"].as_f64()),
+            &v["kind"],
+            &v["title"],
+            &v["airDate"]
         ),
         (
             &json!("2"),
@@ -309,48 +326,54 @@ async fn an_admin_edits_an_issue_and_the_key_stays_unique(pool: PgPool) {
             &json!("2016-04-05")
         )
     );
-    let locked: Vec<String> = sqlx::query_scalar(
-        r#"SELECT unnest("lockedFields") FROM comic_issues WHERE "itemId" = 2 ORDER BY 1"#,
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    assert_eq!(v["fieldSources"]["label"]["locked"], true);
+    let locked: Vec<String> =
+        sqlx::query_scalar(r#"SELECT unnest("lockedFields") FROM items WHERE id = 2 ORDER BY 1"#)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     assert_eq!(
         locked,
-        ["kind", "label", "overview", "releaseDate", "sort", "title"]
+        ["airDate", "kind", "label", "overview", "sort", "title"]
     );
-    let (s, _) = patch(&app, &admin, "/api/comics/issues/3", json!({"sort": 5})).await;
+    let (s, _) = patch(
+        &app,
+        &admin,
+        "/api/items/3/metadata",
+        json!({"set": {"sort": 5}}),
+    )
+    .await;
     assert_eq!(s, 200);
     let (s, _) = patch(
         &app,
         &admin,
-        "/api/comics/issues/3",
-        json!({"sort": 1, "kind": "annual"}),
+        "/api/items/3/metadata",
+        json!({"set": {"sort": 1, "kind": "annual"}}),
     )
     .await;
     assert_eq!(s, 409);
     let (s, _) = patch(
         &app,
         &admin,
-        "/api/comics/issues/3",
-        json!({"releaseDate": "x"}),
+        "/api/items/3/metadata",
+        json!({"set": {"airDate": "x"}}),
     )
     .await;
     assert_eq!(s, 400);
-    let (s, v) = patch(&app, &admin, "/api/comics/issues/3", json!({"title": null})).await;
+    let (s, v) = patch(
+        &app,
+        &admin,
+        "/api/items/3/metadata",
+        json!({"set": {"title": null}}),
+    )
+    .await;
     assert_eq!(s, 200);
-    assert!(
-        v["issues"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|i| i["itemId"] == 3 && i["title"].is_null())
-    );
+    assert!(v["title"].is_null());
     let (s, _) = patch(
         &app,
         &admin,
-        "/api/comics/issues/999",
-        json!({"title": "x"}),
+        "/api/items/999/metadata",
+        json!({"set": {"title": "x"}}),
     )
     .await;
     assert_eq!(s, 404);
@@ -360,22 +383,34 @@ async fn an_admin_edits_an_issue_and_the_key_stays_unique(pool: PgPool) {
 async fn unlock_caps_and_null_kind_are_refused_or_honoured(pool: PgPool) {
     let (app, admin, _) = ctx(&pool).await;
     let long = "x".repeat(501);
-    let (s, _) = patch(&app, &admin, "/api/media/10/comic", json!({"title": long})).await;
-    assert_eq!(s, 400);
-    let (s, _) = patch(&app, &admin, "/api/media/10/comic", json!({"title": "T"})).await;
-    assert_eq!(s, 200);
     let (s, _) = patch(
         &app,
         &admin,
-        "/api/media/10/comic",
-        json!({"title": "U", "unlock": ["title"]}),
+        "/api/media/10/metadata",
+        json!({"set": {"title": long}}),
     )
     .await;
     assert_eq!(s, 400);
     let (s, _) = patch(
         &app,
         &admin,
-        "/api/media/10/comic",
+        "/api/media/10/metadata",
+        json!({"set": {"title": "T"}}),
+    )
+    .await;
+    assert_eq!(s, 200);
+    let (s, _) = patch(
+        &app,
+        &admin,
+        "/api/media/10/metadata",
+        json!({"set": {"title": "U"}, "unlock": ["title"]}),
+    )
+    .await;
+    assert_eq!(s, 400);
+    let (s, _) = patch(
+        &app,
+        &admin,
+        "/api/media/10/metadata",
         json!({"unlock": ["bogus"]}),
     )
     .await;
@@ -383,7 +418,7 @@ async fn unlock_caps_and_null_kind_are_refused_or_honoured(pool: PgPool) {
     let (s, _) = patch(
         &app,
         &admin,
-        "/api/media/10/comic",
+        "/api/media/10/metadata",
         json!({"unlock": ["title"]}),
     )
     .await;
@@ -394,34 +429,34 @@ async fn unlock_caps_and_null_kind_are_refused_or_honoured(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(n, 0);
-    let (s, _) = patch(&app, &admin, "/api/comics/issues/2", json!({"kind": null})).await;
+    let (s, _) = patch(
+        &app,
+        &admin,
+        "/api/items/2/metadata",
+        json!({"set": {"kind": null}}),
+    )
+    .await;
     assert_eq!(s, 400);
     let (s, v) = patch(
         &app,
         &admin,
-        "/api/comics/issues/2",
-        json!({"overview": "O", "title": "T"}),
+        "/api/items/2/metadata",
+        json!({"set": {"overview": "O", "title": "T"}}),
     )
     .await;
     assert_eq!(s, 200);
-    let i = v["issues"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|i| i["itemId"] == 2)
-        .unwrap();
-    assert_eq!(i["overview"], "O");
+    assert_eq!(v["overview"], "O");
     let (s, v) = patch(
         &app,
         &admin,
-        "/api/comics/issues/2",
+        "/api/items/2/metadata",
         json!({"unlock": ["title", "overview"]}),
     )
     .await;
     assert_eq!(s, 200);
-    assert!(v["issues"].is_array());
+    assert_eq!(v["fieldSources"], json!({}));
     let locked: Vec<String> =
-        sqlx::query_scalar(r#"SELECT unnest("lockedFields") FROM comic_issues WHERE "itemId" = 2"#)
+        sqlx::query_scalar(r#"SELECT unnest("lockedFields") FROM items WHERE id = 2"#)
             .fetch_all(&pool)
             .await
             .unwrap();
@@ -441,8 +476,8 @@ async fn an_edit_waits_for_the_versions_lock_of_the_volume(pool: PgPool) {
         patch(
             &app,
             &admin,
-            "/api/media/10/comic",
-            json!({"publisher": "P"}),
+            "/api/media/10/metadata",
+            json!({"set": {"publisher": "P"}}),
         ),
     )
     .await;

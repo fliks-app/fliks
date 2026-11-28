@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items e SET\n             title = CASE WHEN 'title' = ANY(e.\"lockedFields\") THEN e.title ELSE COALESCE(v.title, e.title) END,\n             overview = CASE WHEN 'overview' = ANY(e.\"lockedFields\") THEN e.overview ELSE COALESCE(v.overview, e.overview) END,\n             \"airDate\" = CASE WHEN 'airDate' = ANY(e.\"lockedFields\") THEN e.\"airDate\" ELSE COALESCE(v.air::date, e.\"airDate\") END,\n             runtime = CASE WHEN 'runtime' = ANY(e.\"lockedFields\") THEN e.runtime ELSE COALESCE(v.runtime, e.runtime) END\n           FROM UNNEST($2::int[], $3::text[], $4::text[], $5::text[], $6::int[])\n             AS v(n, title, overview, air, runtime)\n           WHERE e.\"groupId\" = $1 AND e.\"number\" = v.n\n             AND (NOT 'title' = ANY(e.\"lockedFields\") AND e.title IS DISTINCT FROM COALESCE(v.title, e.title)\n               OR NOT 'overview' = ANY(e.\"lockedFields\") AND e.overview IS DISTINCT FROM COALESCE(v.overview, e.overview)\n               OR NOT 'airDate' = ANY(e.\"lockedFields\") AND e.\"airDate\" IS DISTINCT FROM COALESCE(v.air::date, e.\"airDate\")\n               OR NOT 'runtime' = ANY(e.\"lockedFields\") AND e.runtime IS DISTINCT FROM COALESCE(v.runtime, e.runtime))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f6169d1eeedb98e22d9a01b9523879c314c5d94860dd3e4f4c17a10da279ef5"
+}

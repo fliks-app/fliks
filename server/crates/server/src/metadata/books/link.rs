@@ -480,7 +480,8 @@ async fn person(
     let id = match found {
         Some(id) => {
             sqlx::query!(
-                r#"UPDATE persons SET "sortName" = $2 WHERE id = $1 AND "sortName" IS NULL AND $2::text IS NOT NULL"#,
+                r#"UPDATE persons SET "sortName" = $2 WHERE id = $1 AND "sortName" IS NULL AND $2::text IS NOT NULL
+                 AND NOT 'sortName' = ANY("lockedFields")"#,
                 id,
                 sort
             )

@@ -10,8 +10,7 @@
     {
       "as": "admin",
       "body": {
-        "overview": "New",
-        "title": "Renamed"
+        "monitored": true
       },
       "expect": {
         "body": {
@@ -63,7 +62,7 @@
           "minimumAvailability": "released",
           "monitored": true,
           "originalTitle": null,
-          "overview": "New",
+          "overview": "Work movie",
           "path": "/tmp/fliks-parity/s5-ingest/work/movies/Work Movie (2020)",
           "physicalRelease": null,
           "posterUrl": null,
@@ -75,7 +74,7 @@
           "runtime": null,
           "seasons": [],
           "status": "released",
-          "title": "Renamed",
+          "title": "Work Movie",
           "tmdbCollectionId": null,
           "tmdbCollectionName": null,
           "tmdbId": 5101,
@@ -84,6 +83,26 @@
           "year": 2020
         },
         "status": 200
+      },
+      "method": "PUT",
+      "path": "/api/media/101"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "overview": "New",
+        "title": "Renamed"
+      },
+      "expect": {
+        "body": {
+          "error": "Bad Request",
+          "message": [
+            "property overview should not exist",
+            "property title should not exist"
+          ],
+          "statusCode": 400
+        },
+        "status": 400
       },
       "method": "PUT",
       "path": "/api/media/101"

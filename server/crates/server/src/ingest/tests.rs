@@ -4661,7 +4661,7 @@ mod comic_ingest {
         comics::register(&c.st, m, &placed(&c, &["Moon Tales/Moon Tales 01.cbz"]))
             .await
             .unwrap();
-        sqlx::query(r#"UPDATE comic_issues SET "lockedFields" = '{title}' WHERE "mediaId" = $1"#)
+        sqlx::query(r#"UPDATE items SET "lockedFields" = '{title}' WHERE "mediaId" = $1"#)
             .bind(m)
             .execute(&c.st.db)
             .await

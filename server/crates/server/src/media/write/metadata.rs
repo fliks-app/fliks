@@ -459,12 +459,16 @@ async fn refresh_one_episode(st: &AppState, episode: i32) -> Result<(), AppError
         return Ok(());
     };
     sqlx::query!(
-        r#"UPDATE items SET title = COALESCE($2, title), overview = COALESCE($3, overview),
-             "airDate" = COALESCE($4::text::date, "airDate"), runtime = COALESCE($5, runtime)
-           WHERE id = $1 AND (title IS DISTINCT FROM COALESCE($2, title)
-             OR overview IS DISTINCT FROM COALESCE($3, overview)
-             OR "airDate" IS DISTINCT FROM COALESCE($4::text::date, "airDate")
-             OR runtime IS DISTINCT FROM COALESCE($5, runtime))"#,
+        r#"UPDATE items SET
+             title = CASE WHEN 'title' = ANY("lockedFields") THEN title ELSE COALESCE($2, title) END,
+             overview = CASE WHEN 'overview' = ANY("lockedFields") THEN overview ELSE COALESCE($3, overview) END,
+             "airDate" = CASE WHEN 'airDate' = ANY("lockedFields") THEN "airDate"
+                              ELSE COALESCE($4::text::date, "airDate") END,
+             runtime = CASE WHEN 'runtime' = ANY("lockedFields") THEN runtime ELSE COALESCE($5, runtime) END
+           WHERE id = $1 AND (NOT 'title' = ANY("lockedFields") AND title IS DISTINCT FROM COALESCE($2, title)
+             OR NOT 'overview' = ANY("lockedFields") AND overview IS DISTINCT FROM COALESCE($3, overview)
+             OR NOT 'airDate' = ANY("lockedFields") AND "airDate" IS DISTINCT FROM COALESCE($4::text::date, "airDate")
+             OR NOT 'runtime' = ANY("lockedFields") AND runtime IS DISTINCT FROM COALESCE($5, runtime))"#,
         episode,
         Some(ep.title.clone()).filter(|t| !t.is_empty()),
         ep.overview.clone().filter(|o| !o.is_empty()),
@@ -473,7 +477,13 @@ async fn refresh_one_episode(st: &AppState, episode: i32) -> Result<(), AppError
     )
     .execute(&st.db)
     .await?;
-    if let Some(s) = ep.still_url.filter(|s| !s.is_empty())
+    let still_locked = sqlx::query_scalar!(
+        r#"SELECT 'stillUrl' = ANY("lockedFields") AS "locked!" FROM items WHERE id = $1"#,
+        episode
+    )
+    .fetch_one(&st.db)
+    .await?;
+    if let Some(s) = ep.still_url.filter(|s| !s.is_empty() && !still_locked)
         && let Some(local) = st
             .images
             .download_and_store(&s, &Target::episode(episode))

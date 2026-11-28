@@ -147,8 +147,9 @@ async fn merge_issues(
     if !ids.is_empty() {
         sqlx::query(
             r#"UPDATE comic_issues ci SET label = u.label
-               FROM UNNEST($1::int[], $2::text[]) AS u(item, label)
-               WHERE ci."itemId" = u.item AND ci.kind <> 'special' AND NOT ('label' = ANY(ci."lockedFields"))"#,
+               FROM UNNEST($1::int[], $2::text[]) AS u(item, label), items i
+               WHERE ci."itemId" = u.item AND i.id = u.item AND ci.kind <> 'special'
+                 AND NOT ('label' = ANY(i."lockedFields"))"#,
         )
         .bind(&ids)
         .bind(&m_labels)
@@ -156,11 +157,10 @@ async fn merge_issues(
         .await?;
         sqlx::query(
             r#"UPDATE items i SET
-                 title = CASE WHEN 'title' = ANY(ci."lockedFields") THEN i.title ELSE COALESCE(u.title, i.title) END,
-                 "airDate" = CASE WHEN 'releaseDate' = ANY(ci."lockedFields") THEN i."airDate"
+                 title = CASE WHEN 'title' = ANY(i."lockedFields") THEN i.title ELSE COALESCE(u.title, i.title) END,
+                 "airDate" = CASE WHEN 'airDate' = ANY(i."lockedFields") THEN i."airDate"
                    ELSE COALESCE(u.date::date, i."airDate") END
                FROM UNNEST($1::int[], $2::text[], $3::text[]) AS u(item, title, date)
-               JOIN comic_issues ci ON ci."itemId" = u.item
                WHERE i.id = u.item"#,
         )
         .bind(&ids)

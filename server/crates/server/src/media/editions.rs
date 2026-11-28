@@ -52,6 +52,32 @@ pub async fn locked_fields(c: impl PgExecutor<'_>, edition: i32) -> sqlx::Result
     Ok(names.iter().filter_map(|n| Field::parse(n)).collect())
 }
 
+/// Locks `field` as a manual value: the next merge leaves it alone.
+pub async fn lock(c: impl PgExecutor<'_>, edition: i32, field: Field) -> sqlx::Result<()> {
+    sqlx::query(
+        r#"INSERT INTO edition_field_sources ("editionId", field, provider, locked) VALUES ($1, $2, NULL, true)
+           ON CONFLICT ("editionId", field) DO UPDATE SET provider = NULL, locked = true"#,
+    )
+    .bind(edition)
+    .bind(field.as_str())
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+/// Drops the lock of `fields`.
+pub async fn unlock(c: impl PgExecutor<'_>, edition: i32, fields: &[Field]) -> sqlx::Result<()> {
+    let names: Vec<&str> = fields.iter().map(|f| f.as_str()).collect();
+    sqlx::query(
+        r#"DELETE FROM edition_field_sources WHERE "editionId" = $1 AND field = ANY($2) AND locked"#,
+    )
+    .bind(edition)
+    .bind(&names)
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
 /// Replaces the unlocked rows of the fields `provenance` names; the rows of other fields stay, so a
 /// provider that wrote less than the one before does not erase what the latter wrote.
 pub async fn merge_field_sources(

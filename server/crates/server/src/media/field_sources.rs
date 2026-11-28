@@ -55,21 +55,72 @@ pub async fn lock(c: impl PgExecutor<'_>, media: i32, field: Field) -> sqlx::Res
     Ok(())
 }
 
-/// Marks `fields` as set by hand: no provider, not locked, so a provider refresh still replaces them
-/// and a file merge leaves them alone.
-pub async fn set_by_hand(c: &mut PgConnection, media: i32, fields: &[Field]) -> sqlx::Result<()> {
+/// Drops the lock of `fields`: the row goes, and the next refresh fills the field again.
+pub async fn unlock(c: impl PgExecutor<'_>, media: i32, fields: &[Field]) -> sqlx::Result<()> {
     let names: Vec<&str> = fields.iter().map(|f| f.as_str()).collect();
     sqlx::query(
-        r#"INSERT INTO media_field_sources ("mediaId", field, provider)
-           SELECT $1, f, NULL FROM UNNEST($2::text[]) AS t(f)
-           ON CONFLICT ("mediaId", field) DO UPDATE SET provider = NULL, "updatedAt" = now()
-           WHERE NOT media_field_sources.locked"#,
+        r#"DELETE FROM media_field_sources WHERE "mediaId" = $1 AND field = ANY($2) AND locked"#,
     )
     .bind(media)
     .bind(&names)
-    .execute(&mut *c)
+    .execute(c)
     .await?;
     Ok(())
+}
+
+/// The rows whose `lockedFields` array locks the fields a refresh must leave alone.
+#[derive(Clone, Copy)]
+pub enum Owner {
+    ItemGroup,
+    Item,
+    Person,
+}
+
+impl Owner {
+    const fn table(self) -> &'static str {
+        match self {
+            Self::ItemGroup => "item_groups",
+            Self::Item => "items",
+            Self::Person => "persons",
+        }
+    }
+}
+
+/// Adds `add` to the locked names of a row and removes `drop` from them.
+pub async fn set_locked(
+    c: impl PgExecutor<'_>,
+    owner: Owner,
+    id: i32,
+    add: &[&str],
+    drop: &[&str],
+) -> sqlx::Result<()> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"UPDATE {} SET "lockedFields" = ARRAY(SELECT DISTINCT f FROM unnest("lockedFields" || $2::text[]) f
+             WHERE f <> ALL($3::text[])) WHERE id = $1"#,
+        owner.table()
+    )))
+    .bind(id)
+    .bind(add)
+    .bind(drop)
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+/// The locked names of a row.
+pub async fn locked_names(
+    c: impl PgExecutor<'_>,
+    owner: Owner,
+    id: i32,
+) -> sqlx::Result<Vec<String>> {
+    let names: Option<Vec<String>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT "lockedFields" FROM {} WHERE id = $1"#,
+        owner.table()
+    )))
+    .bind(id)
+    .fetch_optional(c)
+    .await?;
+    Ok(names.unwrap_or_default())
 }
 
 /// The fields a file merge must leave alone: locked, set by hand or by a provider.

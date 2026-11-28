@@ -238,11 +238,11 @@ async fn lay_out(db: &PgPool, media: i32, rows: &[Row]) -> sqlx::Result<()> {
                     .await?;
                 sqlx::query(
                     r#"UPDATE items i SET
-                         title = CASE WHEN 'title' = ANY(ci."lockedFields") THEN i.title ELSE COALESCE(i.title, $2) END,
-                         overview = CASE WHEN 'overview' = ANY(ci."lockedFields") THEN i.overview ELSE COALESCE(i.overview, $3) END,
-                         "airDate" = CASE WHEN 'releaseDate' = ANY(ci."lockedFields") THEN i."airDate"
+                         title = CASE WHEN 'title' = ANY(i."lockedFields") THEN i.title ELSE COALESCE(i.title, $2) END,
+                         overview = CASE WHEN 'overview' = ANY(i."lockedFields") THEN i.overview ELSE COALESCE(i.overview, $3) END,
+                         "airDate" = CASE WHEN 'airDate' = ANY(i."lockedFields") THEN i."airDate"
                            ELSE COALESCE(i."airDate", $4::text::date) END
-                       FROM comic_issues ci WHERE ci."itemId" = i.id AND i.id = $1"#,
+                       WHERE i.id = $1"#,
                 )
                 .bind(i)
                 .bind(&n.title)

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET\n             title = CASE WHEN 'title' = ANY(\"lockedFields\") THEN title ELSE COALESCE($2, title) END,\n             overview = CASE WHEN 'overview' = ANY(\"lockedFields\") THEN overview ELSE COALESCE($3, overview) END,\n             \"airDate\" = CASE WHEN 'airDate' = ANY(\"lockedFields\") THEN \"airDate\"\n                              ELSE COALESCE($4::text::date, \"airDate\") END,\n             runtime = CASE WHEN 'runtime' = ANY(\"lockedFields\") THEN runtime ELSE COALESCE($5, runtime) END\n           WHERE id = $1 AND (NOT 'title' = ANY(\"lockedFields\") AND title IS DISTINCT FROM COALESCE($2, title)\n             OR NOT 'overview' = ANY(\"lockedFields\") AND overview IS DISTINCT FROM COALESCE($3, overview)\n             OR NOT 'airDate' = ANY(\"lockedFields\") AND \"airDate\" IS DISTINCT FROM COALESCE($4::text::date, \"airDate\")\n             OR NOT 'runtime' = ANY(\"lockedFields\") AND runtime IS DISTINCT FROM COALESCE($5, runtime))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Varchar",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8b7e5c2285725f2876092ba595833368c77f9d097fd23e589d945d5c814f93d4"
+}
