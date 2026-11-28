@@ -214,6 +214,28 @@ pub(crate) async fn emit_managers(st: &AppState, ev: crate::events::SseEvent) {
     }
 }
 
+/// A leased job's heartbeat, from a worker or the server's karaoke worker: the tracking page and a
+/// karaoke step's viewers see its progress.
+pub(crate) async fn beat_events(
+    st: &AppState,
+    id: i64,
+    progress: f64,
+    paused: bool,
+    runs_on: Option<String>,
+) {
+    emit_managers(
+        st,
+        crate::events::SseEvent::OptimizeJobProgress {
+            job_id: id,
+            progress: progress.into(),
+            paused,
+            runs_on,
+        },
+    )
+    .await;
+    crate::karaoke::jobs::on_beat(st, id, progress).await;
+}
+
 /// Recovery of `committing` jobs at boot, the lease sweep, the commits, the cleanup and the trash purge.
 pub fn spawn(st: &AppState) {
     watch::spawn(st);

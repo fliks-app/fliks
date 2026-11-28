@@ -32,6 +32,19 @@ pub fn version_of(m: &ModelInfo) -> &str {
     m.installed_version.as_deref().unwrap_or(&m.version)
 }
 
+/// A file's stems: what made them and the SHA-256 of the decoded audio they were made from.
+pub struct Stems<'a> {
+    pub by: Stamp,
+    pub audio: Option<&'a str>,
+}
+
+impl Stems<'_> {
+    /// [`Stamp::stale`], or made from other audio than the file's `audio` now (unknown on either side included).
+    pub fn stale(&self, want: &Stamp, audio: Option<&str>) -> bool {
+        self.by.stale(want) || self.audio.is_none() || self.audio != audio
+    }
+}
+
 /// `lyrics."alignedBy"` of a generated row, and the rejection of rule 18 in the same form.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Aligned {
@@ -140,6 +153,19 @@ mod tests {
         };
         assert!(!a.stale(&want, "ab"));
         assert!(a.stale(&want, "cd"), "the source text changed");
+    }
+
+    #[test]
+    fn stems_are_stale_once_the_file_audio_differs_or_is_unknown() {
+        let want = s("m", "2", 2);
+        let stems = |audio| Stems {
+            by: s("m", "2", 2),
+            audio,
+        };
+        assert!(!stems(Some("a")).stale(&want, Some("a")), "a tag edit");
+        assert!(stems(Some("a")).stale(&want, Some("b")), "other audio");
+        assert!(stems(Some("a")).stale(&want, None), "not hashed again");
+        assert!(stems(None).stale(&want, Some("a")), "made before the hash");
     }
 
     #[test]

@@ -110,10 +110,99 @@ async fn stem(st: &AppState, dir: &std::path::Path, file: i32, kind: &str, model
             size: 10,
             duration_ms: 200_000,
             revision: 1,
+            audio: Some("a"),
         },
     )
     .await
     .unwrap();
+}
+
+/// An engine whose `Pcm` jobs write a few bytes and end at once: what the stem identity decodes.
+async fn pcm_engine() -> String {
+    use axum::{http::StatusCode, response::IntoResponse};
+    use fliks_engine_core::api::{BgJobState, JobPriority, JobResult, JobSnapshot, PcmMeta};
+    let app = Router::new().fallback(|req: Request<Body>| async move {
+        let (method, path) = (req.method().to_string(), req.uri().path().to_owned());
+        let body = axum::body::to_bytes(req.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let ok = |v: Value| axum::Json(v).into_response();
+        match (method.as_str(), path.as_str()) {
+            ("GET", "/v1/hello") => ok(json!({"engineVersion": "0.2.0", "protocolVersion": 1,
+                "instanceId": "x", "features": ["events"]})),
+            ("GET", "/v1/config") => ok(json!({"revision": 1})),
+            ("PUT", "/v1/config") => ok(json!({})),
+            ("POST", "/v1/jobs") => {
+                let req: Value = serde_json::from_slice(&body).unwrap();
+                let out = req["kind"]["output"].as_str().unwrap();
+                std::fs::write(out, b"pcm").unwrap();
+                ok(json!({"jobId": hex(out)}))
+            }
+            ("GET", p) if p.starts_with("/v1/jobs/") => {
+                let out = unhex(p.trim_start_matches("/v1/jobs/"));
+                let snap = JobSnapshot {
+                    job_id: hex(&out),
+                    kind: "Pcm".into(),
+                    media_file_id: 1,
+                    priority: JobPriority::Low,
+                    state: BgJobState::Done,
+                    pct: 100.0,
+                    created_ms: 0.0,
+                    started_ms: None,
+                    ended_ms: None,
+                    result: Some(JobResult::Pcm {
+                        pcm: PcmMeta {
+                            path: out,
+                            bytes: 3.0,
+                            rate: 24_000,
+                            channels: 1,
+                        },
+                    }),
+                    error: None,
+                };
+                ok(serde_json::to_value(snap).unwrap())
+            }
+            _ => StatusCode::NOT_FOUND.into_response(),
+        }
+    });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    url
+}
+
+fn hex(s: &str) -> String {
+    s.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
+fn unhex(s: &str) -> String {
+    let bytes: Vec<u8> = (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect();
+    String::from_utf8(bytes).unwrap()
+}
+
+/// [`ctx`] on an engine that decodes (`pcm_engine`), the library in a real folder.
+async fn ctx_engine(pool: &PgPool) -> (AppState, Dir) {
+    let url = pcm_engine().await;
+    let _ = ctx(pool).await;
+    let lib = Dir::new();
+    std::fs::create_dir_all(lib.path()).unwrap();
+    std::fs::write(lib.path().join("1.flac"), b"x").unwrap();
+    sqlx::query("UPDATE library_folders SET path = $1")
+        .bind(lib.path().to_str().unwrap())
+        .execute(pool)
+        .await
+        .unwrap();
+    let cfg = Config::from_lookup(|k| match k {
+        "FLIKS_ENGINE_URL" => Some(url.clone()),
+        "FLIKS_ENGINE_TOKEN" => Some("tok".into()),
+        _ => None,
+    });
+    let st = AppState::new(pool.clone(), cfg, SECRET);
+    st.engine.start(pool.clone(), 4849).await;
+    (st, lib)
 }
 
 #[sqlx::test(migrations = false)]
@@ -241,7 +330,7 @@ async fn preparing_needs_the_setting_then_the_engine(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn stems_are_invalidated_by_a_replaced_file_and_evicted_by_the_budget(pool: PgPool) {
+async fn stems_are_outdated_by_other_audio_and_evicted_by_the_budget(pool: PgPool) {
     let (_app, st, _t) = ctx(&pool).await;
     let dir = Dir::new();
     for (file, model) in [(1, "old"), (2, "new")] {
@@ -259,20 +348,18 @@ async fn stems_are_invalidated_by_a_replaced_file_and_evicted_by_the_budget(pool
         store::KINDS
     );
     assert_eq!(store::rows(&st.db, 1).await.unwrap().len(), 2);
-    // Within 2 s the file is the same recording; beyond it the stems go.
-    assert_eq!(
-        store::invalidate_if_replaced(&st.db, 2, 201_500)
+    // Other audio in the file (a new recording) outdates the stems; unknown audio too.
+    for (file_audio, valid) in [(Some("b"), false), (None, false), (Some("a"), true)] {
+        sqlx::query(r#"UPDATE derived_audio SET "fileAudioSha256" = $1 WHERE "mediaFileId" = 2"#)
+            .bind(file_audio)
+            .execute(&st.db)
             .await
-            .unwrap(),
-        0
-    );
-    assert_eq!(
-        store::invalidate_if_replaced(&st.db, 2, 230_000)
-            .await
-            .unwrap(),
-        2
-    );
-    assert!(!dir.path().join("2-vocals.opus").exists());
+            .unwrap();
+        assert_eq!(
+            store::valid(&st.db, 2, &want("new", "1")).await.unwrap(),
+            valid
+        );
+    }
     // Rows younger than the grace are never evicted, even over the budget.
     assert_eq!(store::evict(&st.db, 0).await.unwrap(), 0);
     // A file goes whole, and a young row protects its siblings.
@@ -285,7 +372,7 @@ async fn stems_are_invalidated_by_a_replaced_file_and_evicted_by_the_budget(pool
         .execute(&st.db)
         .await
         .unwrap();
-    assert_eq!(store::evict(&st.db, 10).await.unwrap(), 2);
+    assert_eq!(store::evict(&st.db, 10).await.unwrap(), 4);
     assert_eq!(store::total(&st.db).await.unwrap(), 0);
 }
 
@@ -340,7 +427,7 @@ async fn a_melody_never_overwrites_a_lyrics_edit_made_while_it_ran(pool: PgPool)
         .unwrap();
     assert!(
         !fliks_server::karaoke::run::write_pitch(
-            &st.db,
+            &mut st.db.acquire().await.unwrap(),
             id,
             &snapshot("la la"),
             &notes,
@@ -357,7 +444,7 @@ async fn a_melody_never_overwrites_a_lyrics_edit_made_while_it_ran(pool: PgPool)
     assert_eq!(kept, doc("edited"));
     assert!(
         fliks_server::karaoke::run::write_pitch(
-            &st.db,
+            &mut st.db.acquire().await.unwrap(),
             id,
             &snapshot("edited"),
             &notes,
@@ -506,6 +593,7 @@ async fn import_row(st: &AppState, file: i32, kind: &str, provider: &str) {
             size: 10,
             duration_ms: 200_000,
             revision: 1,
+            audio: Some("a"),
         },
     )
     .await
@@ -686,6 +774,14 @@ async fn separate_lease(st: &AppState) -> i64 {
     .unwrap()
 }
 
+async fn job_state(st: &AppState, job: i64) -> String {
+    sqlx::query_scalar("SELECT state FROM jobs WHERE id = $1")
+        .bind(job)
+        .fetch_one(&st.db)
+        .await
+        .unwrap()
+}
+
 fn sha_of(b: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(b)
@@ -742,8 +838,8 @@ fn uploaded(job: i64, sha_vocals: Option<&str>) -> JobResultRequest {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_worker_result_stores_its_stems_without_the_guide_and_leaves_no_job(pool: PgPool) {
-    let (_app, st, _t) = ctx(&pool).await;
+async fn a_worker_result_stores_its_stems_without_the_guide_and_ends_the_job(pool: PgPool) {
+    let (st, _lib) = ctx_engine(&pool).await;
     let job = separate_lease(&st).await;
     let _ = result(&st, "k", job, uploaded(job, None)).await.unwrap();
     let rows = store::rows(&st.db, 1).await.unwrap();
@@ -754,13 +850,14 @@ async fn a_worker_result_stores_its_stems_without_the_guide_and_leaves_no_job(po
             .all(|r| r.provider == "cuda" && r.duration_ms == 12346)
     );
     assert!(rows.iter().all(|r| std::path::Path::new(&r.path).is_file()));
+    // The identity is the decoded audio's, the same for the stems and the file.
+    assert!(
+        rows.iter()
+            .all(|r| r.audio.as_deref() == Some(sha_of(b"pcm").as_str())
+                && r.audio == r.file_audio)
+    );
     assert!(!upload_path(job, 1, "vocals").exists());
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE id = $1")
-        .bind(job)
-        .fetch_one(&st.db)
-        .await
-        .unwrap();
-    assert_eq!(left, 0);
+    assert_eq!(job_state(&st, job).await, "done");
     store::invalidate_files(&st.db, &[1]).await.unwrap();
 }
 
@@ -789,7 +886,7 @@ async fn a_mismatched_stem_hash_stores_nothing_and_requeues_as_network(pool: PgP
 
 #[sqlx::test(migrations = false)]
 async fn a_track_already_valid_discards_the_uploads(pool: PgPool) {
-    let (_app, st, _t) = ctx(&pool).await;
+    let (st, _lib) = ctx_engine(&pool).await;
     let dir = Dir::new();
     for kind in store::KINDS {
         stem(&st, dir.path(), 1, kind, "m").await;
@@ -834,7 +931,7 @@ async fn a_track_with_a_queued_or_leased_separation_is_not_unprepared(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_commit_of_another_model_version_stores_nothing_and_deletes_the_job(pool: PgPool) {
+async fn a_commit_of_another_model_version_stores_nothing_and_ends_the_job(pool: PgPool) {
     let (_app, st, _t) = ctx(&pool).await;
     let job = separate_lease(&st).await;
     let current = want("m", "2");
@@ -843,12 +940,7 @@ async fn a_commit_of_another_model_version_stores_nothing_and_deletes_the_job(po
         .unwrap();
     assert!(store::rows(&st.db, 1).await.unwrap().is_empty());
     assert!(!upload_path(job, 1, "vocals").exists());
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE id = $1")
-        .bind(job)
-        .fetch_one(&st.db)
-        .await
-        .unwrap();
-    assert_eq!(left, 0);
+    assert_eq!(job_state(&st, job).await, "done");
     assert!(!st.queue.karaoke_blocked("k"));
 }
 
@@ -973,8 +1065,7 @@ async fn a_track_with_two_versions_is_prepared_and_reported_on_its_newest_file(p
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_lasting_failure_is_kept_reported_and_left_out_of_the_pass_until_a_delete(pool: PgPool) {
-    use fliks_server::karaoke::run::{Failure, Outcome};
+async fn a_failed_step_is_kept_reported_and_left_out_of_the_pass_until_a_delete(pool: PgPool) {
     let (app, st, t) = ctx(&pool).await;
     sqlx::raw_sql(
         r#"INSERT INTO roles (id, name, permissions) VALUES (60, 'Viewer', '["media.read"]');
@@ -984,8 +1075,23 @@ async fn a_lasting_failure_is_kept_reported_and_left_out_of_the_pass_until_a_del
     .execute(&st.db)
     .await
     .unwrap();
-    let failed: Result<Outcome, Failure> = Err("unreadable audio".into());
-    store::record(&st.db, 1, &failed).await.unwrap();
+    let failed = |kind: &str, result: Value| {
+        sqlx::query(
+            r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", state, error, result)
+               VALUES ($1, 1, '{"karaoke": {"item": 1, "align": true, "melody": true, "force": false,
+                 "separate": true}}', $2, 'failed', '{"class": "engine", "message": "x"}', $3)"#,
+        )
+        .bind(kind.to_owned())
+        .bind(profile_of(&m()))
+        .bind(result)
+        .execute(&st.db)
+    };
+    failed(
+        "separate",
+        json!({"failure": {"code": "failed", "message": "unreadable audio"}}),
+    )
+    .await
+    .unwrap();
     let (_, body) = call(&app, &t, "GET", "/api/items/1/karaoke", None).await;
     let state = json_of(&body);
     assert_eq!(state["state"], "failed");
@@ -1002,38 +1108,23 @@ async fn a_lasting_failure_is_kept_reported_and_left_out_of_the_pass_until_a_del
             .unwrap()
             .is_empty()
     );
-    // A passing failure does not keep the track out.
-    let down: Result<Outcome, Failure> = Err(Failure::EngineUnavailable {
-        message: "down".into(),
-    });
-    store::record(&st.db, 1, &down).await.unwrap();
+    // A rejection stays on its failed `align` row, which the aligner reads back (rule 18).
+    failed(
+        "align",
+        json!({"failure": {"code": "no_word_timed"}, "rejected": aligned("a", "t")}),
+    )
+    .await
+    .unwrap();
     assert_eq!(
-        store::unprepared(&st.db, &[], 10, &m(), false)
+        fliks_server::karaoke::jobs::rejected(&st.db, 1)
             .await
             .unwrap(),
-        [1]
-    );
-    // A rejection survives a run that did no lyrics step, and a success clears the error.
-    let rejected = Outcome {
-        lyrics_error: Some(Failure::NoWordTimed),
-        lyrics_ran: true,
-        rejected: Some(aligned("a", "t")),
-        ..Default::default()
-    };
-    store::record(&st.db, 1, &Ok(rejected)).await.unwrap();
-    store::record(&st.db, 1, &Ok(Outcome::default()))
-        .await
-        .unwrap();
-    let kept = store::failure(&st.db, 1).await.unwrap().unwrap();
-    assert_eq!(
-        (kept.rejected.map(|r| r.0), kept.error),
-        (Some(aligned("a", "t")), None)
+        Some(aligned("a", "t"))
     );
     let (_, body) = call(&app, &t, "GET", "/api/items/1/karaoke", None).await;
-    let state = json_of(&body);
     assert_eq!(
-        (&state["state"], &state["lyricsError"]),
-        (&json!("none"), &json!({"code": "no_word_timed"}))
+        json_of(&body)["lyricsError"],
+        json!({"code": "no_word_timed"})
     );
     assert_eq!(
         call(&app, &t, "DELETE", "/api/items/1/karaoke", None)
@@ -1041,5 +1132,43 @@ async fn a_lasting_failure_is_kept_reported_and_left_out_of_the_pass_until_a_del
             .0,
         204
     );
-    assert!(store::failure(&st.db, 1).await.unwrap().is_none());
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs")
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_delete_cancels_a_leased_step_and_its_commit_writes_nothing(pool: PgPool) {
+    let (app, st, t) = ctx(&pool).await;
+    let job = separate_lease(&st).await;
+    assert_eq!(
+        call(&app, &t, "DELETE", "/api/items/1/karaoke", None)
+            .await
+            .0,
+        204
+    );
+    assert_eq!(job_state(&st, job).await, "cancelled");
+    let dir = Dir::new();
+    let path = dir.path().join("v.opus");
+    std::fs::write(&path, b"x").unwrap();
+    let row = New {
+        file: 1,
+        kind: "vocals",
+        model: "m",
+        model_version: "1",
+        provider: "cpu",
+        path: path.to_str().unwrap(),
+        size: 1,
+        duration_ms: 1,
+        revision: 1,
+        audio: Some("a"),
+    };
+    assert!(
+        !store::commit_stems(&st.db, (job, "k", 1), &[row])
+            .await
+            .unwrap()
+    );
+    assert!(store::rows(&st.db, 1).await.unwrap().is_empty());
 }

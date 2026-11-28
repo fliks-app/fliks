@@ -1,15 +1,14 @@
-//! `derived_audio`: rows, eviction, invalidation and the file sweep (`docs/spec/karaoke.md` rules 11-15).
-use super::stale::{Aligned, Stamp};
-use crate::sync::MutexExt;
-use crate::{paths, state::AppState};
+//! `derived_audio`: rows, identity, eviction, invalidation and the file sweep (`docs/spec/karaoke.md` rules 11-15).
+use super::stale::{Stamp, Stems};
+use crate::{engine::EngineError, paths, queue::store as jobs, state::AppState};
+use fliks_engine_core::api::{JobKind, JobPriority, JobRequest, MediaRef};
+use sha2::Digest;
 use sqlx::PgPool;
 use std::path::{Path, PathBuf};
 
 pub const KINDS: [&str; 2] = ["vocals", "instrumental"];
 /// A row this young is in use by the run that made it: eviction leaves it.
 const EVICT_GRACE_MINUTES: i32 = 10;
-/// A drift above this between the file and its stems is a different recording (`music.md` rule 65).
-const REPLACED_TOLERANCE_MS: i32 = 2000;
 
 #[derive(sqlx::FromRow, Debug, Clone)]
 pub struct Row {
@@ -23,20 +22,28 @@ pub struct Row {
     #[sqlx(rename = "durationMs")]
     pub duration_ms: i32,
     pub revision: i32,
+    #[sqlx(rename = "audioSha256")]
+    pub audio: Option<String>,
+    #[sqlx(rename = "fileAudioSha256")]
+    pub file_audio: Option<String>,
 }
 
 impl Row {
-    fn stamp(&self) -> Stamp {
-        Stamp {
-            model: self.model.clone(),
-            version: self.model_version.clone(),
-            revision: self.revision.max(0) as u32,
+    fn stems(&self) -> Stems<'_> {
+        Stems {
+            by: Stamp {
+                model: self.model.clone(),
+                version: self.model_version.clone(),
+                revision: self.revision.max(0) as u32,
+            },
+            audio: self.audio.as_deref(),
         }
     }
 
-    /// Imported, or made as `want` would make it today.
+    /// Imported, or made as `want` would make it today from the file's audio now.
     pub fn current(&self, want: Option<&Stamp>) -> bool {
-        self.provider == IMPORT || want.is_some_and(|w| !self.stamp().stale(w))
+        self.provider == IMPORT
+            || want.is_some_and(|w| !self.stems().stale(w, self.file_audio.as_deref()))
     }
 }
 
@@ -50,7 +57,8 @@ pub fn file_dir(file: i32) -> PathBuf {
 
 pub async fn rows(db: &PgPool, file: i32) -> sqlx::Result<Vec<Row>> {
     sqlx::query_as(
-        r#"SELECT kind, model, "modelVersion", provider, path, size, "durationMs", revision
+        r#"SELECT kind, model, "modelVersion", provider, path, size, "durationMs", revision,
+             "audioSha256", "fileAudioSha256"
            FROM derived_audio WHERE "mediaFileId" = $1 ORDER BY kind"#,
     )
     .bind(file)
@@ -125,22 +133,14 @@ pub struct New<'a> {
     pub size: i64,
     pub duration_ms: i32,
     pub revision: u32,
+    /// [`audio_sha256`] of the source when the stem was made; `None` for an import.
+    pub audio: Option<&'a str>,
 }
 
 /// Replaces the row of `(file, kind)`; the file it named before is removed.
 pub async fn put(db: &PgPool, n: &New<'_>) -> sqlx::Result<()> {
-    put_all(db, std::slice::from_ref(n)).await
-}
-
-/// [`put`] of several rows in one transaction, so a failure leaves the earlier set whole.
-pub async fn put_all(db: &PgPool, rows: &[New<'_>]) -> sqlx::Result<()> {
-    let mut tx = db.begin().await?;
-    let mut old = vec![];
-    for n in rows {
-        old.extend(put_in(&mut tx, n).await?);
-    }
-    tx.commit().await?;
-    for o in old {
+    let old = put_in(&mut *db.acquire().await?, n).await?;
+    if let Some(o) = old {
         let _ = tokio::fs::remove_file(o).await;
     }
     Ok(())
@@ -156,11 +156,13 @@ pub async fn put_in(db: &mut sqlx::PgConnection, n: &New<'_>) -> sqlx::Result<Op
     .fetch_optional(&mut *db)
     .await?;
     sqlx::query(
-        r#"INSERT INTO derived_audio ("mediaFileId", kind, model, "modelVersion", provider, path, size, "durationMs", revision)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        r#"INSERT INTO derived_audio ("mediaFileId", kind, model, "modelVersion", provider, path, size, "durationMs",
+             revision, "audioSha256", "fileAudioSha256")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
            ON CONFLICT ("mediaFileId", kind) DO UPDATE SET model = EXCLUDED.model,
              "modelVersion" = EXCLUDED."modelVersion", provider = EXCLUDED.provider, path = EXCLUDED.path,
              size = EXCLUDED.size, "durationMs" = EXCLUDED."durationMs", revision = EXCLUDED.revision,
+             "audioSha256" = EXCLUDED."audioSha256", "fileAudioSha256" = EXCLUDED."fileAudioSha256",
              "lastUsedAt" = now()"#,
     )
     .bind(n.file)
@@ -172,9 +174,98 @@ pub async fn put_in(db: &mut sqlx::PgConnection, n: &New<'_>) -> sqlx::Result<Op
     .bind(n.size)
     .bind(n.duration_ms)
     .bind(n.revision as i32)
+    .bind(n.audio)
     .execute(&mut *db)
     .await?;
     Ok(old.filter(|o| o != n.path))
+}
+
+/// Records the stems a leased `separate` made and ends the job `done`, in one transaction held by its
+/// fence; false (nothing written) when the lease was lost or cancelled meanwhile.
+pub async fn commit_stems(
+    db: &PgPool,
+    (id, key, attempt): (i64, &str, i32),
+    rows: &[New<'_>],
+) -> sqlx::Result<bool> {
+    let mut tx = db.begin().await?;
+    if !jobs::lock_leased(&mut tx, id, key, attempt).await? {
+        return Ok(false);
+    }
+    let mut old = vec![];
+    for n in rows {
+        old.extend(put_in(&mut tx, n).await?);
+    }
+    jobs::done_in(&mut tx, id, None).await?;
+    tx.commit().await?;
+    crate::queue::watch::changed();
+    for o in old {
+        let _ = tokio::fs::remove_file(o).await;
+    }
+    Ok(true)
+}
+
+/// Rule 12: SHA-256 of the file's audio as the engine's `Pcm` job decodes it (24 kHz mono), so a tag
+/// edit keeps the identity and a new recording does not.
+pub async fn audio_sha256(
+    st: &AppState,
+    file: i32,
+    source: &Path,
+    priority: JobPriority,
+) -> Result<String, EngineError> {
+    let io = |e: std::io::Error| EngineError::Other(e.to_string());
+    let tmp = dir().join(HASHING);
+    tokio::fs::create_dir_all(&tmp).await.map_err(io)?;
+    let out = tmp.join(format!("{file}-{}.s16le", crate::config::random_hex(4)));
+    let req = JobRequest {
+        kind: JobKind::Pcm {
+            output: out.to_string_lossy().into_owned(),
+            rate: None,
+            channels: None,
+        },
+        media: MediaRef {
+            media_file_id: file as u32,
+            path: source.to_string_lossy().into_owned(),
+        },
+        priority: Some(priority),
+        force: false,
+    };
+    let hashed = match st.engine.run_job(&req, None).await {
+        Ok(_) => crate::queue::remote::hash_file(&out).await.map_err(io),
+        Err(e) => Err(e),
+    };
+    let _ = tokio::fs::remove_file(&out).await;
+    let digest = hashed?.1.finalize();
+    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Where [`audio_sha256`] decodes, inside the stems folder; the sweep removes what a crash left.
+const HASHING: &str = ".hashing";
+
+/// Rule 12: `file` changed on disk; the audio its generated stems are compared with is hashed again
+/// (`None` when that fails, which leaves them outdated).
+pub async fn reidentify(st: &AppState, file: i32, source: &Path) -> sqlx::Result<()> {
+    let generated: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM derived_audio WHERE "mediaFileId" = $1 AND provider <> 'import')"#,
+    )
+    .bind(file)
+    .fetch_one(&st.db)
+    .await?;
+    if !generated {
+        return Ok(());
+    }
+    let audio = match audio_sha256(st, file, source, JobPriority::Low).await {
+        Ok(h) => Some(h),
+        Err(e) => {
+            tracing::warn!("audio of file #{file} not hashed, its stems are outdated: {e}");
+            None
+        }
+    };
+    sqlx::query(r#"UPDATE derived_audio SET "fileAudioSha256" = $2 WHERE "mediaFileId" = $1"#)
+        .bind(file)
+        .bind(audio)
+        .execute(&st.db)
+        .await
+        .map(drop)
 }
 
 /// The file of a served stem.
@@ -251,6 +342,7 @@ pub async fn import(
             size,
             duration_ms,
             revision: 1,
+            audio: None,
         },
     )
     .await
@@ -280,46 +372,6 @@ pub async fn invalidate_files(db: &PgPool, files: &[i32]) -> sqlx::Result<u64> {
     .fetch_all(db)
     .await?;
     Ok(unlink(paths).await)
-}
-
-/// Rule 12: the audio of `file` now lasts `duration_ms`; its stems go when they were made on another length.
-pub async fn invalidate_if_replaced(db: &PgPool, file: i32, duration_ms: i32) -> sqlx::Result<u64> {
-    let paths = sqlx::query_scalar(
-        r#"DELETE FROM derived_audio WHERE "mediaFileId" = $1 AND abs("durationMs" - $2) > $3 RETURNING path"#,
-    )
-    .bind(file)
-    .bind(duration_ms)
-    .bind(REPLACED_TOLERANCE_MS)
-    .fetch_all(db)
-    .await?;
-    Ok(unlink(paths).await)
-}
-
-/// A `separate` job of `file` is in one of `states`.
-pub async fn worker_separating(db: &PgPool, file: i32, states: &[&str]) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = 'separate'
-                          AND state = ANY($2))"#,
-    )
-    .bind(file)
-    .bind(states)
-    .fetch_one(db)
-    .await
-}
-
-/// Deletes the queued `separate` jobs of `file`, for a request that runs the separation itself.
-pub async fn take_queued_separation(db: &PgPool, file: i32) -> sqlx::Result<u64> {
-    let n = sqlx::query(
-        r#"DELETE FROM jobs WHERE "mediaFileId" = $1 AND kind = 'separate' AND state = 'queued'"#,
-    )
-    .bind(file)
-    .execute(db)
-    .await?
-    .rows_affected();
-    if n > 0 {
-        crate::queue::watch::changed();
-    }
-    Ok(n)
 }
 
 /// Deletes the rows whose file is gone (a lost cache): they would report `ready` for stems that 404.
@@ -355,7 +407,8 @@ pub async fn total(db: &PgPool) -> sqlx::Result<i64> {
     .await
 }
 
-/// Rule 16: tracks lacking a stem current for `want` ([`Stamp::stale`]), then with `sync` those with lyrics and no word timing.
+/// Rule 16: tracks with no karaoke job running, lacking a stem current for `want` ([`Stems::stale`]),
+/// then with `sync` those with lyrics and no word timing.
 pub async fn unprepared(
     db: &PgPool,
     skip: &[i32],
@@ -369,22 +422,23 @@ pub async fn unprepared(
              SELECT i.id, f.file,
                (SELECT count(DISTINCT d.kind) FROM derived_audio d WHERE d."mediaFileId" = f.file
                   AND (d.provider = 'import' OR (d.model = $4 AND d."modelVersion" = $5
-                       AND d.revision >= $7))) AS held,
+                       AND d.revision >= $7 AND d."audioSha256" = d."fileAudioSha256"))) AS held,
                EXISTS (SELECT 1 FROM derived_audio d WHERE d."mediaFileId" = f.file) AS stale
              FROM items i JOIN track_details td ON td."itemId" = i.id
              JOIN LATERAL ({}) f(file) ON true
              WHERE i.id <> ALL($1)
-               AND NOT EXISTS (SELECT 1 FROM karaoke_failures kf WHERE kf."itemId" = i.id
-                               AND kf.error ->> 'code' = 'failed')) t
+               AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = f.file
+                               AND j.kind IN ('separate', 'align', 'melody') AND j.state IN ('queued', 'leased'))) t
            WHERE (held < {kinds}
                   AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = t.file AND j.kind = 'separate'
-                                  AND (j.state IN ('queued', 'leased')
-                                       OR (j.state IN ('cancelled', 'failed') AND j."profileHash" = $3))))
+                                  AND j.state IN ('cancelled', 'failed') AND j."profileHash" = $3))
               OR (held >= {kinds} AND $6
                   AND EXISTS (SELECT 1 FROM lyrics l WHERE l."itemId" = t.id AND l.kind = 'main'
                               AND l.source <> 'generated')
                   AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l."itemId" = t.id AND l.kind = 'main'
-                                  AND l.sync = 'word'))
+                                  AND l.sync = 'word')
+                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = t.file AND j.kind = 'align'
+                                  AND j.state IN ('cancelled', 'failed')))
            ORDER BY held >= {kinds}, stale, id DESC LIMIT $2"#,
         track_file_sql("i.id"),
         kinds = KINDS.len()
@@ -414,82 +468,6 @@ pub async fn ready_tracks(db: &PgPool, items: &[i32]) -> sqlx::Result<Vec<i32>> 
     .await
 }
 
-/// The recorded failures of a track (rule 8): wire `Failure` objects and the rejected lyrics.
-#[derive(sqlx::FromRow, Debug, Clone)]
-pub struct Recorded {
-    pub error: Option<serde_json::Value>,
-    #[sqlx(rename = "lyricsError")]
-    pub lyrics_error: Option<serde_json::Value>,
-    /// The `Align` that last rejected the lyrics.
-    pub rejected: Option<sqlx::types::Json<Aligned>>,
-}
-
-pub async fn failure(db: &PgPool, item: i32) -> sqlx::Result<Option<Recorded>> {
-    sqlx::query_as(
-        r#"SELECT error, "lyricsError", rejected FROM karaoke_failures
-           WHERE "itemId" = $1"#,
-    )
-    .bind(item)
-    .fetch_optional(db)
-    .await
-}
-
-/// The rejections of every track whose lyrics an aligner rejected.
-pub async fn rejections(db: &PgPool) -> sqlx::Result<Vec<(i32, sqlx::types::Json<Aligned>)>> {
-    sqlx::query_as(r#"SELECT "itemId", rejected FROM karaoke_failures WHERE rejected IS NOT NULL"#)
-        .fetch_all(db)
-        .await
-}
-
-/// Keeps what a run ended with: its failure, or none; the lyrics part only when a lyrics step ran.
-pub async fn record(
-    db: &PgPool,
-    item: i32,
-    done: &Result<super::run::Outcome, super::run::Failure>,
-) -> sqlx::Result<()> {
-    let json = |f: &super::run::Failure| serde_json::to_value(f).ok();
-    let (error, lyrics, lyrics_ran, rejected) = match done {
-        Err(e) => (json(e), None, false, None),
-        Ok(o) => (
-            None,
-            o.lyrics_error.as_ref().and_then(json),
-            o.lyrics_ran,
-            o.rejected.clone(),
-        ),
-    };
-    let mut tx = db.begin().await?;
-    sqlx::query(
-        r#"INSERT INTO karaoke_failures ("itemId", error, "lyricsError", rejected)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT ("itemId") DO UPDATE SET error = EXCLUDED.error,
-             "lyricsError" = CASE WHEN $5 THEN EXCLUDED."lyricsError" ELSE karaoke_failures."lyricsError" END,
-             rejected = CASE WHEN $5 THEN EXCLUDED.rejected ELSE karaoke_failures.rejected END"#,
-    )
-    .bind(item)
-    .bind(error)
-    .bind(lyrics)
-    .bind(rejected.map(sqlx::types::Json))
-    .bind(lyrics_ran)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query(
-        r#"DELETE FROM karaoke_failures WHERE "itemId" = $1 AND error IS NULL
-             AND "lyricsError" IS NULL AND rejected IS NULL"#,
-    )
-    .bind(item)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await
-}
-
-pub async fn forget_failure(db: &PgPool, item: i32) -> sqlx::Result<()> {
-    sqlx::query(r#"DELETE FROM karaoke_failures WHERE "itemId" = $1"#)
-        .bind(item)
-        .execute(db)
-        .await
-        .map(drop)
-}
-
 /// Rule 14: the file last used longest ago first, all its rows at once, until the total fits `budget` bytes.
 pub async fn evict(db: &PgPool, budget: i64) -> sqlx::Result<u64> {
     let mut removed = 0;
@@ -512,8 +490,15 @@ pub async fn evict(db: &PgPool, budget: i64) -> sqlx::Result<u64> {
     Ok(removed)
 }
 
-/// Rule 15: directories of vanished files and files no row names.
+/// Rule 15: directories of vanished files, files no row names and decodes a crash left.
 pub async fn sweep(st: &AppState) -> std::io::Result<()> {
+    if let Ok(mut left) = tokio::fs::read_dir(dir().join(HASHING)).await {
+        while let Some(f) = left.next_entry().await? {
+            if !is_young(&f.path()).await {
+                let _ = tokio::fs::remove_file(f.path()).await;
+            }
+        }
+    }
     let Ok(mut top) = tokio::fs::read_dir(dir()).await else {
         return Ok(());
     };
@@ -526,7 +511,15 @@ pub async fn sweep(st: &AppState) -> std::io::Result<()> {
         else {
             continue;
         };
-        if st.karaoke.separating.lock_clean().contains(&file) {
+        // A leased `separate` writes the folder (the engine, or a worker's commit).
+        let separating: bool = sqlx::query_scalar(
+            r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = 'separate' AND state = 'leased')"#,
+        )
+        .bind(file)
+        .fetch_one(&st.db)
+        .await
+        .map_err(std::io::Error::other)?;
+        if separating {
             continue;
         }
         let known: Vec<String> =

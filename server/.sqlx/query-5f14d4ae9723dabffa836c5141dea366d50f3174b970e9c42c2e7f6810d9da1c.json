@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET state = 'done', progress = 1, result = $2, \"leaseUntil\" = NULL,\n             \"finishedAt\" = now(), \"updatedAt\" = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f14d4ae9723dabffa836c5141dea366d50f3174b970e9c42c2e7f6810d9da1c"
+}
