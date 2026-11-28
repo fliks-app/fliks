@@ -7,6 +7,8 @@ description = "Guest SDK for Fliks provider plugins (the `provider` world of plu
 
 [dependencies]
 fliks-plugin-sdk = { path = ".." }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 wit-bindgen = "=0.63.0"
 # Pinned with the SDK: the world's WASI minor must stay 0.2.12.
 wasip2 = "=1.0.4"

@@ -45,6 +45,52 @@ impl<'a> Search<'a> {
     }
 }
 
+/// What a provider's images are of (`provider-plugins.md` rule 18d).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageScope {
+    Work,
+    Season(u32),
+    Episode(u32, u32),
+    Person,
+    Edition,
+}
+
+/// The slot an image candidate is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CandidateSlot {
+    Poster,
+    Fanart,
+    Logo,
+    Still,
+    Cover,
+    Photo,
+}
+
+impl CandidateSlot {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "poster" => Self::Poster,
+            "fanart" => Self::Fanart,
+            "logo" => Self::Logo,
+            "still" => Self::Still,
+            "cover" => Self::Cover,
+            "photo" => Self::Photo,
+            _ => return None,
+        })
+    }
+}
+
+/// One image a provider offers: an https `url` on its `imageHosts`, for `slot`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageCandidate {
+    pub url: String,
+    pub slot: CandidateSlot,
+    pub language: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub score: Option<f64>,
+}
+
 /// What an album search looks for besides the albums themselves (`metadata.md` rule 52).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Target {
@@ -260,6 +306,21 @@ pub trait MetadataProvider: Send + Sync {
         _p: Priority,
     ) -> Call<'a, Option<LyricsHit>> {
         Box::pin(async { Err(Upstream::new(Some(404), "the provider has no lyrics")) })
+    }
+    /// Whether `images` answers for `kind` (the `images` capability).
+    fn has_images(&self, _kind: MediaKind) -> bool {
+        false
+    }
+    /// The image candidates of `scope` of the work, person or edition `id` of this provider.
+    fn images<'a>(
+        &'a self,
+        _kind: MediaKind,
+        _id: &'a str,
+        _scope: ImageScope,
+        _lang: &'a Resolved,
+        _p: Priority,
+    ) -> Call<'a, Vec<ImageCandidate>> {
+        Box::pin(async { Err(Upstream::new(Some(404), "the provider has no images")) })
     }
     /// Chapters of an audio edition (`audnexus::Chapters` JSON); `None` when unsupported.
     fn fetch_chapters<'a>(

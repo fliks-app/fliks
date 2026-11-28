@@ -1,5 +1,5 @@
-//! Provider plugins: the `full-provider` world, which adds `metadata-provider`, `scene` and `lyrics-provider` to
-//! the `plugin` world (a provider without those capabilities is also a valid `provider` world).
+//! Provider plugins: the `full-provider` world, which adds `metadata-provider`, `scene`, `lyrics-provider` and
+//! `image-provider` to the `plugin` world (a provider without those capabilities is also a valid `provider` world).
 //! Its imports are those of `fliks_plugin_sdk::bindings`; only the new exports are generated here.
 
 pub mod bindings {
@@ -49,6 +49,7 @@ pub mod bindings {
     });
 }
 
+pub use bindings::exports::fliks::plugin::image_provider::ImageScope;
 pub use bindings::exports::fliks::plugin::lyrics_provider::{LyricsHit, LyricsQuery};
 pub use bindings::exports::fliks::plugin::metadata_provider::{
     Lang, ProviderError, SearchQuery, UpstreamError,
@@ -56,6 +57,26 @@ pub use bindings::exports::fliks::plugin::metadata_provider::{
 pub use bindings::exports::fliks::plugin::scene::ScenePair;
 #[doc(hidden)]
 pub use fliks_plugin_sdk as sdk;
+
+/// One entry of the list `fetch_images` answers; `slot` is `poster`, `fanart`, `logo`, `still`, `cover` or `photo`.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct ImageCandidate {
+    pub url: String,
+    pub slot: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+}
+
+/// The json `fetch_images` answers for a list of candidates.
+pub fn images_json(list: &[ImageCandidate]) -> String {
+    serde_json::to_string(list).expect("candidates serialize")
+}
 
 /// The `metadata-provider` export, one method per function. A record is a JSON document in the
 /// shape of the metadata specs; the host only calls what the manifest's `provider.kinds` declares.
@@ -142,6 +163,16 @@ pub trait MetadataProvider {
     }
     /// The lyrics of a track; none is a miss. Called only for a manifest that declares `lyrics` under `album`.
     fn fetch_lyrics(_q: LyricsQuery) -> Result<Option<LyricsHit>, ProviderError> {
+        Err(ProviderError::Unsupported)
+    }
+    /// The image candidates of `scope` as the json of [`images_json`]. Called only for a manifest that declares
+    /// `images` under the kind.
+    fn fetch_images(
+        _kind: String,
+        _id: fliks_plugin_sdk::ExternalId,
+        _scope: ImageScope,
+        _lang: Lang,
+    ) -> Result<String, ProviderError> {
         Err(ProviderError::Unsupported)
     }
 }
@@ -246,6 +277,16 @@ macro_rules! export_provider {
                 <$t as $crate::MetadataProvider>::fetch_lyrics(q)
             }
         }
+        impl $crate::bindings::exports::fliks::plugin::image_provider::Guest for __FliksProvider {
+            fn fetch_images(
+                kind: String,
+                id: $crate::sdk::ExternalId,
+                scope: $crate::ImageScope,
+                lang: $crate::Lang,
+            ) -> Result<String, $crate::ProviderError> {
+                <$t as $crate::MetadataProvider>::fetch_images(kind, id, scope, lang)
+            }
+        }
         // Native builds (unit tests, clippy) cannot link the component export names.
         #[cfg(target_arch = "wasm32")]
         $crate::bindings::__export_provider_world!(
@@ -256,6 +297,7 @@ macro_rules! export_provider {
         const _: () = {
             use $crate::bindings::exports::fliks::plugin::guest::Guest as G;
             use $crate::bindings::exports::fliks::plugin::metadata_provider::Guest as P;
+            use $crate::bindings::exports::fliks::plugin::image_provider::Guest as I;
             use $crate::bindings::exports::fliks::plugin::lyrics_provider::Guest as L;
             use $crate::bindings::exports::fliks::plugin::scene::Guest as S;
             let _ = (
@@ -282,6 +324,7 @@ macro_rules! export_provider {
                 <__FliksProvider as S>::scene_mapped_ids,
                 <__FliksProvider as S>::scene_mapping,
                 <__FliksProvider as L>::fetch_lyrics,
+                <__FliksProvider as I>::fetch_images,
             );
         };
     };

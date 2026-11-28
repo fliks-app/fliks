@@ -339,15 +339,20 @@ pub fn check_world(wasm: &[u8], provider: bool) -> Result<(), Error> {
         want.push("fliks:plugin/metadata-provider@3.0.0");
     }
     want.sort_unstable();
-    // A provider built from the `scene-provider` world also exports `scene`, one from `full-provider` `lyrics-provider` too.
+    // A provider built from the `scene-provider` world also exports `scene`, one from `full-provider` `lyrics-provider` and `image-provider` too.
     let mut with_scene = want.clone();
     with_scene.push("fliks:plugin/scene@3.0.0");
     with_scene.sort_unstable();
     let mut with_lyrics = with_scene.clone();
     with_lyrics.push("fliks:plugin/lyrics-provider@3.0.0");
     with_lyrics.sort_unstable();
-    let extended =
-        provider && (exports.iter().eq(with_scene.iter()) || exports.iter().eq(with_lyrics.iter()));
+    let mut with_images = with_lyrics.clone();
+    with_images.push("fliks:plugin/image-provider@3.0.0");
+    with_images.sort_unstable();
+    let extended = provider
+        && [&with_scene, &with_lyrics, &with_images]
+            .iter()
+            .any(|w| exports.iter().eq(w.iter()));
     if exports.iter().ne(want.iter()) && !extended {
         return Err(format!(
             "exports {} instead of {}",
