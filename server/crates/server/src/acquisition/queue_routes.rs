@@ -231,8 +231,12 @@ async fn list(st: &AppState, a: &Authed, p: &Page, open: bool) -> Result<Json<Va
 
 /// What is in flight now, one `download.progress` snapshot per media the caller can open: a client that
 /// connects late reads this and then follows the events.
-#[utoipa::path(get, path = "/api/acquisition/progress", responses((status = 200)))]
-pub async fn progress(State(st): State<AppState>, a: Authed) -> Result<Json<Value>, AppError> {
+#[utoipa::path(get, path = "/api/acquisition/progress", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn progress(
+    State(st): State<AppState>,
+    ApiAuthed(a): ApiAuthed,
+) -> Result<Json<Value>, AppError> {
+    a.require(Action::Read, Subject::Media)?;
     let libraries = accessible_library_ids(&st.db, &a).await?;
     let gates = &st.plugins.progress;
     let mut media: Vec<i32> = sqlx::query_scalar(

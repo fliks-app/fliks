@@ -42,7 +42,15 @@
         "operationId": "progress",
         "responses": {
           "200": {}
-        }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
       }
     },
     "/api/acquisition/queue": {

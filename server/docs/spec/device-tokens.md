@@ -60,6 +60,7 @@ Every route requires a session credential (`remote.md` rule on `SessionAuthed`):
 | Now playing | `GET /api/system/streams`, `/api/system/activity` | read `Settings` (`settings.access`) |
 | Library | `GET /api/libraries` | read `Settings` (`settings.access`) |
 | Library | `GET /api/media`, `/api/media/{id}`, `/api/media/counts`, `/api/media/counts-by-library`, `/api/media/recently-added`, `/api/media/calendar`, `/api/wanted` | read `Media` (`media.read`) |
+| Queue | `GET /api/acquisition/progress` | read `Media` (`media.read`) |
 | Queue | `GET /api/acquisition/queue` | grab `Media` (`media.grab`) |
 | Queue | `POST /api/acquisition/queue/{id}/pause`, `.../resume`; `DELETE /api/acquisition/queue/{id}` | manage `Queue` (`queue.manage`) |
 | Lookup and add | `GET /api/metadata/search/{kind}` | read `Media` (`media.read`) |
@@ -72,4 +73,4 @@ Every route requires a session credential (`remote.md` rule on `SessionAuthed`):
 | Commands | `POST /api/imports/library/{libraryId}/orphans/scan` | create `Media` (`media.create`) |
 | Commands | `POST /api/system/backup` | manage `all` (`manage:all`, admin owner only) |
 
-24. Not opened: personal routes (progress, playlists, watchlist, social), settings writes, users and roles, restart and restore, plugin routes, `GET /api/acquisition/progress` (it has no `require`).
+24. Not opened: personal routes (playlists, watchlist, social, watch progress), settings writes, users and roles, restart and restore, plugin routes. `GET /api/media/{id}` answers a key with its owner's own progress on the title (a key acts as its owner).
