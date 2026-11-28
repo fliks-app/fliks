@@ -53,4 +53,21 @@ describe('CastLyricsRelayService', () => {
     prepared.next(7);
     await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
+
+  it('sends the lyrics again on resend', async () => {
+    const get = vi.fn(async () => ({ structuredLyrics: [main(1, false)] }));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: LyricsApiService, useValue: { get } },
+        { provide: AudioPlayerService, useValue: { musicMode: signal(true), track: signal({ itemId: 7 }) } },
+        { provide: CastService, useValue: { isConnected: signal(true), sendFliks: () => undefined } },
+        { provide: KaraokeService, useValue: { stage: signal(false), prepared: new Subject<number>() } },
+      ],
+    });
+    const relay = TestBed.inject(CastLyricsRelayService);
+    TestBed.tick();
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    relay.resend();
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
 });

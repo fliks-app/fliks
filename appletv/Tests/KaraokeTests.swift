@@ -41,6 +41,13 @@ final class KaraokeTests: XCTestCase {
         XCTAssertGreaterThan(scoreSinger(two, frames: sing(0, 1000, 60) + sing(1000, 2000, 62), difficulty: .medium).lineBonus, 0)
     }
 
+    func testTrackStateDecodesAnErrorObject() throws {
+        let json = #"{"state":"failed","fileId":1,"stems":{},"lyrics":false,"melody":false,"error":{"code":"lyrics_not_found_in_vocals","matched":12,"min":40}}"#
+        let state = try JSONDecoder().decode(KaraokeAPI.TrackState.self, from: Data(json.utf8))
+        XCTAssertEqual(state.error?.code, "lyrics_not_found_in_vocals")
+        XCTAssertNil(state.error?.message)
+    }
+
     func testPitchBatchDecodeDropsTheMalformed() {
         let frames = decodePitchBatch(#"{"k":"pf","t":[0,20,40],"m":[600,-1,605]}"#)
         XCTAssertEqual(frames, [PitchFrame(t: 0, midi: 60), PitchFrame(t: 20, midi: nil), PitchFrame(t: 40, midi: 60.5)])

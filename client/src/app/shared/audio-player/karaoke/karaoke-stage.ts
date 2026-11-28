@@ -112,6 +112,7 @@ export class KaraokeStageComponent {
     if (!a) return null;
     const shift = this.targetKey();
     const t = (key: string, p?: object) => this.translate.instant(key, p) as string;
+    const octave = Number(t('karaoke.octave_offset'));
     const names = { major: t('karaoke.tonics_major').split(' '), minor: t('karaoke.tonics_minor').split(' ') };
     const named = (s: number) => {
       const k = a.key!;
@@ -125,7 +126,7 @@ export class KaraokeStageComponent {
     return {
       key: a.key ? (shift ? `${named(0)} → ${named(shift)}` : named(0)) : '',
       sure: !!a.key && a.key.confidence >= SURE_KEY,
-      range: t('karaoke.range', { low: noteName(a.lowMidi + shift, names.major), high: noteName(a.highMidi + shift, names.major) }),
+      range: t('karaoke.range', { low: noteName(a.lowMidi + shift, names.major, octave), high: noteName(a.highMidi + shift, names.major, octave) }),
       fits: fitsVoice(a, shift, this.karaoke.voiceRange()),
       details: details.filter(Boolean).join(' · '),
     };

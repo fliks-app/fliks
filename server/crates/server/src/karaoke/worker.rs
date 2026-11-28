@@ -36,6 +36,12 @@ async fn work(st: AppState) {
     }
     let freed = Arc::new(Notify::new());
     loop {
+        if !st.engine.engine_features().is_empty()
+            && st.karaoke.resume.swap(false, Ordering::Relaxed)
+            && !jobs::resume(&st).await
+        {
+            st.karaoke.resume.store(true, Ordering::Relaxed);
+        }
         let woken = st.queue.wake.notified();
         tokio::pin!(woken);
         woken.as_mut().enable();
@@ -131,7 +137,7 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
             {
                 stop_unattended(st).await;
             }
-            jobs::advance(st, file, meta, priority, step).await;
+            jobs::advance(st, file, meta, priority, (step, t.id)).await;
         }
         Ok(_) => {}
         Err(e) => {

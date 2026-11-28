@@ -1,6 +1,6 @@
 //! The karaoke steps `Separate`, `Align`, `Melody` (`docs/spec/karaoke.md` rules 13, 18, 19): what
 //! is left to do on a track, and the run of a step leased by the server's worker.
-use super::jobs::{Meta, Step};
+use super::jobs::{self, Meta, Step};
 use super::stale::{Aligned, Pitched, Stages, Stamp, Wants};
 use super::{aligner, store, worker};
 use crate::sync::MutexExt;
@@ -262,14 +262,11 @@ pub(super) async fn next_step(
     {
         return Ok(Some(Step::Separate));
     }
-    let vocals = store::rows(&st.db, file)
-        .await
-        .map_err(|e| e.to_string())?
-        .iter()
-        .any(|r| r.kind == "vocals");
-    if !vocals {
+    let stems = store::rows(&st.db, file).await.map_err(|e| e.to_string())?;
+    let Some(vocals) = stems.iter().find(|r| r.kind == "vocals") else {
         return Ok(None);
-    }
+    };
+    let audio = vocals.audio.as_deref();
     let caps = super::caps(st).await;
     let mut rows = lstore::list(&st.db, item)
         .await
@@ -281,7 +278,7 @@ pub(super) async fn next_step(
             .await
             .map_err(|e| e.to_string())?;
         let choice = aligner::choice(st).await;
-        if align_plan(&models, &choice, &rows).is_some_and(|p| {
+        if align_plan(&models, &choice, &rows, audio).is_some_and(|p| {
             p.due(&rows, opts.force) && (opts.force || !p.refused(rejected.as_ref()))
         }) {
             return Ok(Some(Step::Align));
@@ -292,7 +289,7 @@ pub(super) async fn next_step(
         && caps.melody
         && let Some(r) = melody_of(&rows)
     {
-        let redo = opts.repitch() || pitch_outdated(r, wants.melody.as_ref());
+        let redo = opts.repitch() || pitch_outdated(r, wants.melody.as_ref(), audio);
         if melody_spans(r, redo).is_some()
             && (!redo || !lstore::is_ultrastar(&st.db, r.id).await.unwrap_or(true))
         {
@@ -306,13 +303,14 @@ pub(super) async fn next_step(
 pub async fn outdated(st: &AppState, item: i32, models: &ModelsResponse) -> sqlx::Result<Stages> {
     let wants = Wants::of(models);
     let file = store::track_file(&st.db, item).await?;
-    let separate = match (file, &wants.separate) {
-        (Some(f), Some(w)) => store::rows(&st.db, f)
-            .await?
-            .iter()
-            .any(|r| !r.current(Some(w))),
-        _ => false,
+    let stems = match file {
+        Some(f) => store::rows(&st.db, f).await?,
+        None => vec![],
     };
+    let separate = wants
+        .separate
+        .as_ref()
+        .is_some_and(|w| stems.iter().any(|r| !r.current(Some(w))));
     let mut rows = lstore::list(&st.db, item).await?;
     lstore::sort(&mut rows);
     let choice = aligner::choice(st).await;
@@ -320,7 +318,8 @@ pub async fn outdated(st: &AppState, item: i32, models: &ModelsResponse) -> sqlx
         Some(f) => super::jobs::rejected(&st.db, f).await?,
         None => None,
     };
-    let (align, melody) = lyrics_outdated(&rows, models, &choice, &wants);
+    let (align, melody) =
+        lyrics_outdated(&rows, models, &choice, &wants, store::vocals_audio(&stems));
     Ok(Stages {
         separate,
         align: align.is_some_and(|p| !p.refused(rejected.as_ref())),
@@ -328,24 +327,26 @@ pub async fn outdated(st: &AppState, item: i32, models: &ModelsResponse) -> sqlx
     })
 }
 
-/// The plan of an outdated generated row, and whether the pitch is outdated, from rule 66's order.
+/// The plan of an outdated generated row, and whether the pitch is outdated, from rule 66's order;
+/// `vocals` the `audioSha256` of the vocals stem held.
 pub(super) fn lyrics_outdated<'a>(
     rows: &'a [lstore::Row],
     models: &ModelsResponse,
     choice: &aligner::Choice,
     wants: &Wants,
+    vocals: Option<&str>,
 ) -> (Option<AlignPlan<'a>>, bool) {
-    let align = align_plan(models, choice, rows).filter(|p| p.outdated(rows));
-    let melody = melody_of(rows).is_some_and(|r| pitch_outdated(r, wants.melody.as_ref()));
+    let align = align_plan(models, choice, rows, vocals).filter(|p| p.outdated(rows));
+    let melody = melody_of(rows).is_some_and(|r| pitch_outdated(r, wants.melody.as_ref(), vocals));
     (align, melody)
 }
 
-/// The row's pitch came from a `Melody` that `want` would not make today.
-fn pitch_outdated(r: &lstore::Row, want: Option<&Stamp>) -> bool {
+/// The row's pitch came from a `Melody` that `want` would not make today, or from other vocals.
+fn pitch_outdated(r: &lstore::Row, want: Option<&Stamp>, vocals: Option<&str>) -> bool {
     r.pitched_by
         .as_ref()
         .zip(want)
-        .is_some_and(|(p, w)| p.by.stale(w))
+        .is_some_and(|(p, w)| p.stale(w, vocals))
 }
 
 /// A step the server's worker leased.
@@ -397,7 +398,7 @@ pub(super) async fn execute(st: &AppState, lease: &Lease, step: Step) -> Result<
         .await
         .map_err(|message| Failure::Unsupported { message })?;
     if t.file != lease.file {
-        finish_empty(st, lease).await?;
+        finish_empty(st, lease, false).await?;
         return Ok(Ran {
             committed: false,
             provider: None,
@@ -411,13 +412,14 @@ pub(super) async fn execute(st: &AppState, lease: &Lease, step: Step) -> Result<
     }
 }
 
-/// Ends the lease `done` with nothing written: the step had no work left.
-async fn finish_empty(st: &AppState, lease: &Lease) -> Result<Ran, StepError> {
+/// Ends the lease `done` with nothing written: the step had no work left; `chain` when its chain goes on.
+async fn finish_empty(st: &AppState, lease: &Lease, chain: bool) -> Result<Ran, StepError> {
     let (id, key, attempt) = lease.fence();
     let mut tx = st.db.begin().await?;
     let committed = queue_store::lock_leased(&mut tx, id, key, attempt).await?;
     if committed {
-        queue_store::done_in(&mut tx, id, None).await?;
+        let result = chain.then(|| jobs::chained(serde_json::json!({})));
+        queue_store::done_in(&mut tx, id, result).await?;
         tx.commit().await?;
         crate::queue::watch::changed();
     }
@@ -467,7 +469,7 @@ async fn separate(
     let wants = Wants::of(models);
     let missing = to_separate(st, t.file, &wants, lease.meta.opts).await?;
     if missing.is_empty() {
-        return finish_empty(st, lease).await;
+        return finish_empty(st, lease, true).await;
     }
     let sep = wants
         .separate
@@ -604,6 +606,8 @@ pub(super) struct AlignPlan<'a> {
     /// The quality model, which reads the source audio.
     quality: bool,
     text: String,
+    /// `audioSha256` of the vocals stem it reads.
+    audio: Option<String>,
 }
 
 impl AlignPlan<'_> {
@@ -612,7 +616,7 @@ impl AlignPlan<'_> {
         rows.iter().find(|r| replaceable(r)).is_some_and(|g| {
             g.aligned_by
                 .as_ref()
-                .is_none_or(|a| a.stale(&self.want, &self.text))
+                .is_none_or(|a| a.stale(&self.want, &self.text, self.audio.as_deref()))
         })
     }
 
@@ -622,7 +626,7 @@ impl AlignPlan<'_> {
 
     /// The same aligner already rejected the same text (rule 18).
     pub(super) fn refused(&self, rejected: Option<&Aligned>) -> bool {
-        rejected.is_some_and(|r| !r.stale(&self.want, &self.text))
+        rejected.is_some_and(|r| !r.stale(&self.want, &self.text, self.audio.as_deref()))
     }
 
     /// The stamp of this plan's result.
@@ -632,6 +636,7 @@ impl AlignPlan<'_> {
             text: self.text.clone(),
             matched,
             fallback,
+            audio: self.audio.clone(),
         }
     }
 }
@@ -640,6 +645,7 @@ pub(super) fn align_plan<'a>(
     models: &ModelsResponse,
     choice: &aligner::Choice,
     rows: &'a [lstore::Row],
+    vocals: Option<&str>,
 ) -> Option<AlignPlan<'a>> {
     let src = align_source(rows)?;
     let doc = on_audio(&src.doc.0, src.offset_ms);
@@ -663,6 +669,7 @@ pub(super) fn align_plan<'a>(
         language,
         quality,
         want,
+        audio: vocals.map(str::to_owned),
     })
 }
 
@@ -679,13 +686,12 @@ fn align_media<'a>(
     }
 }
 
-/// The vocals stem of `file`, which the lyrics steps read.
-async fn vocals_of(st: &AppState, file: i32) -> Result<PathBuf, Failure> {
-    store::rows(&st.db, file)
-        .await?
-        .into_iter()
+/// The vocals stem among a file's `stems`, which the lyrics steps read.
+fn vocals_path(stems: &[store::Row]) -> Result<PathBuf, Failure> {
+    stems
+        .iter()
         .find(|r| r.kind == "vocals")
-        .map(|r| PathBuf::from(r.path))
+        .map(|r| PathBuf::from(&r.path))
         .ok_or_else(|| "the vocals stem is missing".into())
 }
 
@@ -701,12 +707,13 @@ async fn align(
     lstore::sort(&mut rows);
     let choice = aligner::choice(st).await;
     let rejected = super::jobs::rejected(&st.db, t.file).await?;
-    let Some(plan) = align_plan(models, &choice, &rows)
+    let stems = store::rows(&st.db, t.file).await?;
+    let Some(plan) = align_plan(models, &choice, &rows, store::vocals_audio(&stems))
         .filter(|p| p.due(&rows, force) && (force || !p.refused(rejected.as_ref())))
     else {
-        return finish_empty(st, lease).await;
+        return finish_empty(st, lease, true).await;
     };
-    let vocals = vocals_of(st, t.file).await?;
+    let vocals = vocals_path(&stems)?;
     let (media, voicing) = align_media(plan.quality, &t.path, &vocals);
     let kind = JobKind::Align {
         lines: plan
@@ -825,12 +832,8 @@ async fn align(
     )
     .await?;
     lstore::stamp_alignment(&mut tx, row, &stamp).await?;
-    queue_store::done_in(
-        &mut tx,
-        id,
-        Some(serde_json::json!({ "matched": a.matched })),
-    )
-    .await?;
+    let result = jobs::chained(serde_json::json!({ "matched": a.matched }));
+    queue_store::done_in(&mut tx, id, Some(result)).await?;
     tx.commit().await?;
     crate::queue::watch::changed();
     Ok(Ran {
@@ -899,23 +902,25 @@ async fn melody(
 ) -> Result<Ran, StepError> {
     let item = lease.meta.item;
     let Some(want) = Wants::of(models).melody else {
-        return finish_empty(st, lease).await;
+        return finish_empty(st, lease, true).await;
     };
     let Some(target) = melody_target(st, item).await? else {
-        return finish_empty(st, lease).await;
+        return finish_empty(st, lease, true).await;
     };
-    let redo = lease.meta.opts.repitch() || pitch_outdated(&target, Some(&want));
+    let stems = store::rows(&st.db, t.file).await?;
+    let audio = store::vocals_audio(&stems);
+    let redo = lease.meta.opts.repitch() || pitch_outdated(&target, Some(&want), audio);
     let Some(spans) = melody_spans(&target, redo) else {
-        return finish_empty(st, lease).await;
+        return finish_empty(st, lease, true).await;
     };
     // An UltraStar row's notes are authored: a forced run would replace them for good.
     if redo && lstore::is_ultrastar(&st.db, target.id).await? {
-        return finish_empty(st, lease).await;
+        return finish_empty(st, lease, true).await;
     }
     if spans.len() > MAX_MELODY_SPANS {
         return Err(Failure::LyricsTooLong.into());
     }
-    let vocals = vocals_of(st, t.file).await?;
+    let vocals = vocals_path(&stems)?;
     let offset = i64::from(target.offset_ms);
     let req = JobRequest {
         kind: JobKind::Melody {
@@ -957,6 +962,7 @@ async fn melody(
             revision: m.revision,
         },
         analysis: m.analysis,
+        audio: audio.map(str::to_owned),
     };
     let (id, key, attempt) = lease.fence();
     let mut tx = st.db.begin().await?;
@@ -969,7 +975,7 @@ async fn melody(
     if !write_pitch(&mut tx, target.id, &target.doc.0, &notes, &by).await? {
         tracing::info!("karaoke melody of item #{item} dropped: the lyrics changed meanwhile");
     }
-    queue_store::done_in(&mut tx, id, None).await?;
+    queue_store::done_in(&mut tx, id, Some(jobs::chained(serde_json::json!({})))).await?;
     tx.commit().await?;
     crate::queue::watch::changed();
     Ok(Ran {
@@ -1080,10 +1086,10 @@ mod tests {
             with_pitch(row(1, "generated", "word", false)),
             row(2, "lrclib", "line", false),
         ];
-        let plan = align_plan(&models, &choice, &done).unwrap();
+        let plan = align_plan(&models, &choice, &done, Some("a")).unwrap();
         let stamp = plan.stamp(0.9, None);
         done[0].aligned_by = Some(sqlx::types::Json(stamp.clone()));
-        let plan = align_plan(&models, &choice, &done).unwrap();
+        let plan = align_plan(&models, &choice, &done, Some("a")).unwrap();
         assert_eq!(
             plan.src.id, 2,
             "the source is read, never the generated row"
@@ -1097,27 +1103,34 @@ mod tests {
         assert!(plan.due(&older, false), "an older revision is outdated");
         let mut changed = done.clone();
         changed[1].doc.0.lines[0].text = "a c".into();
-        let edited = align_plan(&models, &choice, &changed).unwrap();
+        let edited = align_plan(&models, &choice, &changed, Some("a")).unwrap();
         assert!(edited.outdated(&changed), "the source text changed");
         assert!(edited.refused(Some(&edited.stamp(0.1, None))));
         assert!(!edited.refused(Some(&stamp)), "a rejection of another text");
+        let rerecorded = align_plan(&models, &choice, &done, Some("b")).unwrap();
+        assert!(rerecorded.due(&done, false), "vocals of a new recording");
     }
 
     #[test]
     fn the_pitch_is_outdated_only_when_a_melody_made_it() {
         let want = Wants::of(&models()).melody.unwrap();
         let mut r = with_pitch(row(1, "generated", "word", false));
-        assert!(!pitch_outdated(&r, Some(&want)), "authored pitch");
+        assert!(!pitch_outdated(&r, Some(&want), None), "authored pitch");
         let mut by = Pitched {
             by: want.clone(),
             analysis: None,
+            audio: Some("a".into()),
         };
         r.pitched_by = Some(sqlx::types::Json(by.clone()));
-        assert!(!pitch_outdated(&r, Some(&want)));
+        assert!(!pitch_outdated(&r, Some(&want), Some("a")));
+        assert!(
+            pitch_outdated(&r, Some(&want), Some("b")),
+            "a new recording"
+        );
         by.by.version = "0".into();
         r.pitched_by = Some(sqlx::types::Json(by));
-        assert!(pitch_outdated(&r, Some(&want)));
-        assert!(!pitch_outdated(&r, None), "nothing can redo it");
+        assert!(pitch_outdated(&r, Some(&want), None));
+        assert!(!pitch_outdated(&r, None, None), "nothing can redo it");
     }
 
     #[test]

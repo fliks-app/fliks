@@ -47,6 +47,13 @@ impl Row {
     }
 }
 
+/// `audioSha256` of the vocals among `rows`, which the lyrics steps read.
+pub fn vocals_audio(rows: &[Row]) -> Option<&str> {
+    rows.iter()
+        .find(|r| r.kind == "vocals")
+        .and_then(|r| r.audio.as_deref())
+}
+
 pub fn dir() -> PathBuf {
     paths::cache_dir().join("karaoke")
 }
@@ -195,13 +202,55 @@ pub async fn commit_stems(
     for n in rows {
         old.extend(put_in(&mut tx, n).await?);
     }
-    jobs::done_in(&mut tx, id, None).await?;
+    if let Some(n) = rows.first()
+        && changed_since_queued(&mut tx, id, n.file).await?
+    {
+        // The audio the file holds now is unknown: the stems are stale until it is hashed again.
+        let paths: Vec<&str> = rows.iter().map(|r| r.path).collect();
+        sqlx::query(
+            r#"UPDATE derived_audio SET "fileAudioSha256" = NULL WHERE "mediaFileId" = $1 AND path = ANY($2)"#,
+        )
+        .bind(n.file)
+        .bind(paths)
+        .execute(&mut *tx)
+        .await?;
+    }
+    jobs::done_in(
+        &mut tx,
+        id,
+        Some(super::jobs::chained(serde_json::json!({}))),
+    )
+    .await?;
     tx.commit().await?;
     crate::queue::watch::changed();
     for o in old {
         let _ = tokio::fs::remove_file(o).await;
     }
     Ok(true)
+}
+
+/// The file on disk differs from job `id`'s snapshot. The share lock on its `media_files` row makes a
+/// rescan wait for the commit, so its re-identify sees the new stems.
+async fn changed_since_queued(
+    tx: &mut sqlx::PgConnection,
+    id: i64,
+    file: i32,
+) -> sqlx::Result<bool> {
+    sqlx::query("SELECT 1 FROM media_files WHERE id = $1 FOR SHARE")
+        .bind(file)
+        .execute(&mut *tx)
+        .await?;
+    let (path, size, mtime): (Option<String>, Option<i64>, Option<i64>) =
+        sqlx::query_as(r#"SELECT "inPath", "inSize", "inMtimeMs" FROM jobs WHERE id = $1"#)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let Some(path) = path else {
+        return Ok(false);
+    };
+    // Gone from that path (a move by the layout): nothing to compare, a rescan of its new place decides.
+    let now = crate::queue::enqueue::snapshot(path.into()).await;
+    Ok(now.is_some_and(|n| Some(n.size) != size || Some(n.mtime_ms) != mtime))
 }
 
 /// Rule 12: SHA-256 of the file's audio as the engine's `Pcm` job decodes it (24 kHz mono), so a tag

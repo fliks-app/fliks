@@ -45,6 +45,12 @@ impl Stems<'_> {
     }
 }
 
+/// A lyrics step's result read vocals of other audio than the vocals stem holds now; unknown on
+/// either side (a result made before the identity, an imported stem) is not.
+pub fn audio_stale(made: Option<&str>, vocals: Option<&str>) -> bool {
+    made.zip(vocals).is_some_and(|(m, v)| m != v)
+}
+
 /// `lyrics."alignedBy"` of a generated row, and the rejection of rule 18 in the same form.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Aligned {
@@ -56,11 +62,14 @@ pub struct Aligned {
     /// Why the recogniser placed the words instead of the named CTC model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
+    /// `audioSha256` of the vocals stem it read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
 }
 
 impl Aligned {
-    pub fn stale(&self, want: &Stamp, text: &str) -> bool {
-        self.by.stale(want) || self.text != text
+    pub fn stale(&self, want: &Stamp, text: &str, vocals: Option<&str>) -> bool {
+        self.by.stale(want) || self.text != text || audio_stale(self.audio.as_deref(), vocals)
     }
 }
 
@@ -71,6 +80,15 @@ pub struct Pitched {
     pub by: Stamp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub analysis: Option<MelodyAnalysis>,
+    /// `audioSha256` of the vocals stem it read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+}
+
+impl Pitched {
+    pub fn stale(&self, want: &Stamp, vocals: Option<&str>) -> bool {
+        self.by.stale(want) || audio_stale(self.audio.as_deref(), vocals)
+    }
 }
 
 /// The stamps a new run would write, per step; `None` where no model of the kind is installed.
@@ -150,9 +168,17 @@ mod tests {
             text: "ab".into(),
             matched: 0.9,
             fallback: None,
+            audio: Some("a".into()),
         };
-        assert!(!a.stale(&want, "ab"));
-        assert!(a.stale(&want, "cd"), "the source text changed");
+        assert!(!a.stale(&want, "ab", Some("a")));
+        assert!(a.stale(&want, "cd", Some("a")), "the source text changed");
+        assert!(a.stale(&want, "ab", Some("b")), "a new recording");
+        assert!(!a.stale(&want, "ab", None), "an imported vocals stem");
+        let old = Aligned { audio: None, ..a };
+        assert!(
+            !old.stale(&want, "ab", Some("b")),
+            "made before the identity"
+        );
     }
 
     #[test]

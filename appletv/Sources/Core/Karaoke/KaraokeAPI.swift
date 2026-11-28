@@ -6,12 +6,15 @@ enum KaraokeAPI {
     struct Stem: Decodable { let size: Int; let durationMs: Int }
     struct Stems: Decodable { let vocals: Stem?; let instrumental: Stem? }
 
+    /// A failed run: a stable `code` (other params ignored), plus `message` for admins.
+    struct Failure: Decodable { let code: String; let message: String? }
+
     /// `GET /api/items/:id/karaoke`: the stems and word timings a track has, and the run preparing them.
     struct TrackState: Decodable {
         let state: String
         let stage: String?
         let progress: Double?
-        let error: String?
+        let error: Failure?
         let fileId: Int
         let stems: Stems
         let lyrics: Bool

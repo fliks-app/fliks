@@ -283,10 +283,17 @@ async fn commit(
     crate::queue::remote::sweep(st).await;
     run::evict(st).await;
     queue::emit_managers(st, SseEvent::OptimizeQueueChanged {}).await;
-    if let Some(f) = file
-        && let Some(meta) = kjobs::meta_of(st, payload, f).await
-    {
-        kjobs::advance(st, f, meta, priority, Step::Separate).await;
+    let chain = match file {
+        Some(f) => kjobs::meta_of(st, payload, f).await.map(|m| (f, m)),
+        None => None,
+    };
+    match chain {
+        Some((f, meta)) => {
+            kjobs::advance(st, f, meta, priority, (Step::Separate, id)).await;
+        }
+        None => {
+            kjobs::settle(&st.db, id).await;
+        }
     }
     Ok(Json(json!({})))
 }

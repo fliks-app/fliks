@@ -12,6 +12,7 @@ import { LyricsApiService } from '../../../core/services/api/lyrics-api.service'
 import type { LyricsFormat, LyricsKind, LyricsResponse, StructuredLyrics } from '../../../core/services/api/lyrics.models';
 import type { AudioOutput } from '../../../core/services/audio-player/audio-output';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
+import { CastLyricsRelayService } from '../../../core/services/cast-lyrics-relay.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { TvSectionDirective } from '../../directives/tv-section.directive';
@@ -41,6 +42,7 @@ export class LyricsPanelComponent {
   private readonly translate = inject(TranslateService);
   private readonly confirm = inject(ConfirmationService);
   private readonly local = inject(AudioPlayerService);
+  private readonly castRelay = inject(CastLyricsRelayService);
   protected readonly failure = (f: KaraokeFailure) => failureText(this.translate, f);
   protected readonly tv = inject(DeviceService).isTv;
   protected readonly canEdit = inject(AuthService).hasPermission('media.edit');
@@ -149,7 +151,10 @@ export class LyricsPanelComponent {
       this.offsetTimer = null;
       const sent = this.pendingOffset;
       void this.api.patch(id, { offsetMs: ms }).then(
-        () => this.pendingOffset === sent && (this.pendingOffset = null),
+        () => {
+          if (this.pendingOffset === sent) this.pendingOffset = null;
+          this.castRelay.resend();
+        },
         () => {
           if (this.pendingOffset === sent) this.pendingOffset = null;
           return this.reload();

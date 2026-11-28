@@ -221,6 +221,7 @@ pub async fn cancel_many(
     let mut done = vec![];
     for id in body.ids.into_iter().filter(|i| allowed.contains(i)) {
         if store::cancel(&st.db, id).await.map_err(db)? {
+            crate::karaoke::jobs::on_cancel(&st, id).await;
             done.push(id);
         }
     }
