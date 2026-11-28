@@ -67,7 +67,10 @@ export class FollowToggleComponent {
   protected readonly libraryId = signal<number | null>(null);
   protected readonly wants = signal<WantSpec[]>(DEFAULT_WANTS());
   private readonly defaultWants = () => (this.role() === 'artist' ? ARTIST_WANTS() : DEFAULT_WANTS());
-  protected readonly labels = computed(() => LABELS[this.kind() === 'person' ? this.role() : 'series']);
+  protected readonly labels = computed(() => {
+    if (this.kind() === 'series') return LABELS.series;
+    return LABELS[this.role()];
+  });
 
   /** Only an artist follow names its role: the author calls stay as they were. */
   private roleParam() {
