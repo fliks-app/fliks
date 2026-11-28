@@ -206,7 +206,7 @@ fn bad(m: &str) -> AppError {
     AppError::bad_request(m)
 }
 
-async fn hash_file(path: &Path) -> std::io::Result<(u64, Sha256)> {
+pub(crate) async fn hash_file(path: &Path) -> std::io::Result<(u64, Sha256)> {
     use tokio::io::AsyncReadExt;
     let mut f = tokio::fs::File::open(path).await?;
     let (mut len, mut hasher) = (0u64, Sha256::new());

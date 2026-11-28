@@ -49,6 +49,11 @@ pub struct New<'a> {
 
 /// The layer `(item, kind, lang, source)` replaced; its offset and `reviewed` stay while the text is the same.
 pub async fn upsert(db: &PgPool, n: &New<'_>) -> sqlx::Result<i32> {
+    upsert_in(&mut *db.acquire().await?, n).await
+}
+
+/// [`upsert`] on a caller's connection (a transaction).
+pub async fn upsert_in(db: &mut sqlx::PgConnection, n: &New<'_>) -> sqlx::Result<i32> {
     let written: Option<i32> = sqlx::query_scalar(
         r#"INSERT INTO lyrics ("itemId", "mediaFileId", kind, lang, sync, source, "sourceRef", "offsetMs",
              "audioDurationMs", doc, raw, reviewed)
@@ -81,7 +86,7 @@ pub async fn upsert(db: &PgPool, n: &New<'_>) -> sqlx::Result<i32> {
     .bind(Json(&n.parsed.doc))
     .bind(n.raw)
     .bind(n.reviewed)
-    .fetch_optional(db)
+    .fetch_optional(&mut *db)
     .await?;
     match written {
         Some(id) => Ok(id),
@@ -93,7 +98,7 @@ pub async fn upsert(db: &PgPool, n: &New<'_>) -> sqlx::Result<i32> {
             .bind(n.kind)
             .bind(n.lang)
             .bind(n.source)
-            .fetch_one(db)
+            .fetch_one(&mut *db)
             .await
         }
     }
@@ -101,7 +106,12 @@ pub async fn upsert(db: &PgPool, n: &New<'_>) -> sqlx::Result<i32> {
 
 /// Replaces the document of a row still holding `old` and unreviewed, and zeroes its offset (already
 /// folded into the times).
-pub async fn retime(db: &PgPool, id: i32, old: &Doc, new: &Doc) -> sqlx::Result<()> {
+pub async fn retime(
+    db: &mut sqlx::PgConnection,
+    id: i32,
+    old: &Doc,
+    new: &Doc,
+) -> sqlx::Result<()> {
     sqlx::query(
         r#"UPDATE lyrics SET doc = $3, "offsetMs" = 0 WHERE id = $1 AND NOT reviewed AND doc = $2"#,
     )
@@ -114,7 +124,11 @@ pub async fn retime(db: &PgPool, id: i32, old: &Doc, new: &Doc) -> sqlx::Result<
 }
 
 /// Records the `Align` that made the generated row `id`.
-pub async fn stamp_alignment(db: &PgPool, id: i32, by: &Aligned) -> sqlx::Result<()> {
+pub async fn stamp_alignment(
+    db: &mut sqlx::PgConnection,
+    id: i32,
+    by: &Aligned,
+) -> sqlx::Result<()> {
     sqlx::query(r#"UPDATE lyrics SET "alignedBy" = $2 WHERE id = $1"#)
         .bind(id)
         .bind(Json(by))

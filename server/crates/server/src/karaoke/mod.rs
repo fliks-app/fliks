@@ -2,10 +2,12 @@
 pub mod aligner;
 mod background;
 pub mod cdg;
+pub mod jobs;
 pub mod remote;
 pub mod run;
 pub mod stale;
 pub mod store;
+mod worker;
 
 use crate::sync::MutexExt;
 use crate::{
@@ -28,17 +30,14 @@ use axum::{
     routing::{get, post},
 };
 use fliks_domain::acl::{Action, Subject};
-use fliks_engine_core::api::{JobPriority, ModelKind, ModelsResponse};
+use fliks_engine_core::api::{ModelKind, ModelsResponse};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize},
-    },
+    sync::{Arc, Mutex, atomic::AtomicBool},
 };
-use tokio::sync::{Notify, Semaphore};
+use tokio::sync::Notify;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
@@ -52,8 +51,6 @@ pub fn upcoming(st: &AppState, party: i32) {
     }
 }
 
-/// Tracks prepared at once (rule 13); runs nobody asked for (the pass, the programme) share one.
-const SLOTS: usize = 2;
 const DEFAULT_BUDGET_MB: i64 = 4096;
 const MIN_BUDGET_MB: i64 = 256;
 const DEFAULT_VERIFIED: [&str; 4] = ["coreml", "cuda", "migraphx", "directml"];
@@ -71,30 +68,20 @@ const GPU_PROVIDERS: [&str; 10] = [
     "directml",
 ];
 
-/// In-memory state of the runs and of the background pass.
+/// In-memory state of the background pass.
 pub struct Shared {
-    pub(crate) runs: Mutex<HashMap<i32, run::RunState>>,
-    pub(crate) slots: Semaphore,
-    pub(crate) unattended: Semaphore,
-    /// Set when a `Separate` ran on the CPU: the pass rests until the next adoption or settings change.
+    /// Set when an unattended `Separate` ran on the CPU: the server's worker leaves them until the next
+    /// adoption or settings change.
     pub(crate) stopped: AtomicBool,
-    /// Files whose `Separate` is writing its folder: the sweep leaves them alone.
-    pub(crate) separating: Mutex<HashSet<i32>>,
-    /// Tracks the pass found nothing to do on or failed on for a passing reason, until its next wake.
+    /// Tracks the pass found nothing to do on, until its next adoption or settings change.
     pub(crate) skipped: Mutex<HashSet<i32>>,
     /// The engine's models with the generation they were read at; dropped on each model event.
     models: Mutex<(u64, Option<Arc<ModelsResponse>>)>,
     /// The upcoming programme rows each party with an open karaoke display had prepared last.
     pub(crate) upcoming: Mutex<HashMap<i32, Vec<i32>>>,
     pub(crate) wake: Notify,
-    /// A karaoke-capable worker connected: the pass runs, `stopped` stays as it is.
+    /// A karaoke-capable worker connected or an unattended chain ended: the pass tops the queue up.
     pub(crate) kick: Notify,
-    /// A re-alignment is running (rule 41).
-    pub(crate) realigning: AtomicBool,
-    /// Tracks of the running re-alignment, and how many are finished.
-    pub(crate) realign_total: AtomicUsize,
-    pub(crate) realign_done: AtomicUsize,
-    pub(crate) realign_results: Mutex<HashMap<i32, aligner::RealignResult>>,
 }
 
 /// The engine's models, cached until the next model event or adoption: the engine stats every file.
@@ -120,39 +107,15 @@ pub(crate) fn forget_models(st: &AppState) {
     m.1 = None;
 }
 
-/// Keeps a file out of the sweep until dropped.
-pub(crate) struct Separating(Arc<Shared>, i32);
-
-impl Separating {
-    pub(crate) fn new(shared: &Arc<Shared>, file: i32) -> Self {
-        shared.separating.lock_clean().insert(file);
-        Self(shared.clone(), file)
-    }
-}
-
-impl Drop for Separating {
-    fn drop(&mut self) {
-        self.0.separating.lock_clean().remove(&self.1);
-    }
-}
-
 impl Default for Shared {
     fn default() -> Self {
         Self {
-            runs: Mutex::default(),
-            slots: Semaphore::new(SLOTS),
-            unattended: Semaphore::new(1),
             stopped: AtomicBool::new(false),
-            separating: Mutex::default(),
             skipped: Mutex::default(),
             models: Mutex::default(),
             upcoming: Mutex::default(),
             wake: Notify::new(),
             kick: Notify::new(),
-            realigning: AtomicBool::new(false),
-            realign_total: AtomicUsize::new(0),
-            realign_done: AtomicUsize::new(0),
-            realign_results: Mutex::default(),
         }
     }
 }
@@ -407,20 +370,13 @@ fn failure_json(f: &Value, detail: bool) -> Value {
     v
 }
 
-/// A live run decides, then the stems, then a worker's job, then the recorded failure.
-fn derive_state(
-    run: Option<&run::RunState>,
-    ready: bool,
-    worker: Option<remote::WorkerJob>,
-    failed: bool,
-) -> &'static str {
-    match (run, worker) {
-        (Some(r), _) => r.state,
-        _ if ready => "ready",
-        (_, Some(w)) if w.leased => "running",
-        (_, Some(_)) => "queued",
-        _ if failed => "failed",
-        _ => "none",
+/// An active job decides, then the stems, then the last failure of a `separate`.
+fn derive_state(active: Option<&jobs::Active>, ready: bool, failed: bool) -> &'static str {
+    match active {
+        Some(a) => a.state(),
+        None if ready => "ready",
+        None if failed => "failed",
+        None => "none",
     }
 }
 
@@ -440,7 +396,6 @@ async fn state_of(st: &AppState, a: &Authed, item: i32) -> Result<Value, AppErro
     }
     let ready = store::KINDS.iter().all(|k| stems.contains_key(*k));
     let detail = a.user.is_admin || a.perms.can(Action::Manage, &Subject::Settings);
-    let run = st.karaoke.runs.lock_clean().get(&item).cloned();
     let lyrics = crate::lyrics::store::list(&st.db, item).await?;
     let target = run::melody_target(st, item).await?;
     let melody = target.as_ref().is_some_and(|r| run::has_pitch(&r.doc.0));
@@ -456,13 +411,14 @@ async fn state_of(st: &AppState, a: &Authed, item: i32) -> Result<Value, AppErro
         },
         None => false,
     };
-    let worker = match file {
-        Some(f) => remote::worker_job(st, f).await?,
-        None => None,
+    let (active, failures) = match file {
+        Some(f) => (
+            jobs::active(&st.db, f).await?,
+            jobs::failures(&st.db, f).await?,
+        ),
+        None => (None, jobs::Failures::default()),
     };
-    let recorded = store::failure(&st.db, item).await?;
-    let error = recorded.as_ref().and_then(|f| f.error.clone());
-    let state = derive_state(run.as_ref(), ready, worker, error.is_some());
+    let state = derive_state(active.as_ref(), ready, failures.separate.is_some());
     let mut out = json!({
         "state": state,
         "cdg": cdg,
@@ -477,27 +433,22 @@ async fn state_of(st: &AppState, a: &Authed, item: i32) -> Result<Value, AppErro
     if let Some(f) = file {
         out["fileId"] = json!(f);
     }
-    let (stage, progress) = match (&run, worker) {
-        (Some(r), _) => (r.stage, r.progress),
-        (None, Some(w)) if w.leased && !ready => (Some("separate"), w.progress),
-        _ => (None, None),
-    };
-    if let Some(s) = stage {
+    if let Some(s) = active.as_ref().and_then(jobs::Active::stage) {
         out["stage"] = json!(s);
     }
-    if let Some(p) = progress {
+    if let Some(p) = active.as_ref().and_then(|a| a.progress) {
         out["progress"] = json!(p);
     }
-    if let Some(e) = error.filter(|_| state == "failed") {
-        out["error"] = failure_json(&e, detail);
+    if let Some(e) = failures.separate.filter(|_| state == "failed") {
+        out["error"] = failure_json(&json!(e), detail);
     }
-    if let Some(e) = recorded.and_then(|f| f.lyrics_error) {
-        out["lyricsError"] = failure_json(&e, detail);
+    if let Some(e) = failures.lyrics {
+        out["lyricsError"] = failure_json(&json!(e), detail);
     }
     Ok(out)
 }
 
-/// Sets `karaoke` on each track of an album detail: its running job, `ready` when its stems exist, else null.
+/// Sets `karaoke` on each track of an album detail: its active job, `ready` when its stems exist, else null.
 pub(crate) async fn tag_tracks(st: &AppState, album: &mut Value) -> sqlx::Result<()> {
     let ids: Vec<i32> = album["tracks"]
         .as_array()
@@ -509,15 +460,15 @@ pub(crate) async fn tag_tracks(st: &AppState, album: &mut Value) -> sqlx::Result
         .await?
         .into_iter()
         .collect();
-    tag(album, &st.karaoke.runs.lock_clean(), &ready);
+    tag(album, &jobs::active_items(&st.db, &ids).await?, &ready);
     Ok(())
 }
 
-fn tag(album: &mut Value, runs: &HashMap<i32, run::RunState>, ready: &HashSet<i32>) {
+fn tag(album: &mut Value, active: &HashMap<i32, jobs::Active>, ready: &HashSet<i32>) {
     for t in album["tracks"].as_array_mut().into_iter().flatten() {
         let id = t["itemId"].as_i64().map(|i| i as i32);
-        t["karaoke"] = match id.and_then(|i| runs.get(&i)) {
-            Some(r) => json!({"state": r.state, "stage": r.stage, "progress": r.progress}),
+        t["karaoke"] = match id.and_then(|i| active.get(&i)) {
+            Some(a) => json!({"state": a.state(), "stage": a.stage(), "progress": a.progress}),
             None if id.is_some_and(|i| ready.contains(&i)) => {
                 json!({"state": "ready", "stage": null, "progress": null})
             }
@@ -582,24 +533,19 @@ pub async fn prepare(
         force: dto.force,
         separate: true,
     };
-    let priority = if a.perms.can(Action::Update, &Subject::Media) {
-        JobPriority::Normal
-    } else {
-        JobPriority::Low
-    };
-    let status = match run::start(&st, item, opts, priority, Some(a.user.id)).await {
-        run::Start::Started(_) => StatusCode::ACCEPTED,
-        run::Start::Idle => StatusCode::OK,
-        run::Start::Refused(run::Refusal::Busy) => {
+    let status = match jobs::enqueue(&st, item, opts, jobs::USER, Some(a.user.id), None).await {
+        jobs::Start::Queued => StatusCode::ACCEPTED,
+        jobs::Start::Idle => StatusCode::OK,
+        jobs::Start::Refused(jobs::Refusal::Busy) => {
             return Err(refusal(StatusCode::TOO_MANY_REQUESTS, "karaoke_busy"));
         }
-        run::Start::Refused(run::Refusal::Full) => {
+        jobs::Start::Refused(jobs::Refusal::Full) => {
             return Err(refusal(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "karaoke_storage_full",
             ));
         }
-        run::Start::Refused(run::Refusal::Unavailable) => return Err(unavailable()),
+        jobs::Start::Refused(jobs::Refusal::Unavailable) => return Err(unavailable()),
     };
     if let Some(f) = store::track_file(&st.db, item).await? {
         store::touch(&st.db, f).await?;
@@ -615,19 +561,20 @@ pub async fn remove(
 ) -> Result<StatusCode, AppError> {
     a.require(Action::Update, Subject::Media)?;
     crate::music::assert_track(&st, &a, item).await?;
-    run::cancel(&st, item).await;
     let files: Vec<i32> =
         sqlx::query_scalar(r#"SELECT "mediaFileId" FROM item_parts WHERE "itemId" = $1"#)
             .bind(item)
             .fetch_all(&st.db)
             .await?;
+    // First: a commit in progress holds its row, so what it wrote is deleted below.
+    jobs::cancel(&st.db, &files).await?;
     store::invalidate_files(&st.db, &files).await?;
     sqlx::query(r#"DELETE FROM lyrics WHERE "itemId" = $1 AND source = 'generated'"#)
         .bind(item)
         .execute(&st.db)
         .await?;
-    store::forget_failure(&st.db, item).await?;
     st.karaoke.skipped.lock_clean().remove(&item);
+    jobs::announce(&st, item, "none", None, None).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -752,7 +699,6 @@ pub(crate) async fn emit_model(st: &AppState, model: Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| (*s).to_owned()).collect()
@@ -799,39 +745,22 @@ mod tests {
         assert_eq!(failure_json(&other, false), json!({"code": "failed"}));
     }
 
-    fn run(user: Option<i32>, state: &'static str) -> run::RunState {
-        run::RunState {
-            state,
-            stage: None,
-            progress: None,
-            user,
-            viewers: Arc::from([]),
-            cancelled: Arc::default(),
-            job: None,
-        }
-    }
-
-    #[test]
-    fn a_caller_holds_two_runs_and_a_second_request_for_a_track_joins() {
-        let mut runs = HashMap::from([(1, run(Some(7), "queued")), (2, run(Some(7), "running"))]);
-        assert_eq!(run::admit(&runs, 3, Some(7)), run::Admit::Busy);
-        assert_eq!(run::admit(&runs, 3, Some(8)), run::Admit::Go);
-        assert_eq!(run::admit(&runs, 3, None), run::Admit::Go);
-        assert_eq!(run::admit(&runs, 1, Some(7)), run::Admit::Join);
-        assert_eq!(run::admit(&runs, 1, Some(8)), run::Admit::Join);
-        runs.remove(&2);
-        assert_eq!(run::admit(&runs, 3, Some(7)), run::Admit::Go);
-    }
-
     #[test]
     fn an_album_detail_tags_each_track_with_its_job_ready_or_null() {
-        let mut running = run(None, "running");
-        running.progress = Some(0.4);
-        running.stage = Some("align");
-        let runs = HashMap::from([(1, run(None, "queued")), (2, running)]);
+        let queued = jobs::Active {
+            leased: false,
+            kind: "separate".into(),
+            progress: None,
+        };
+        let running = jobs::Active {
+            leased: true,
+            kind: "align".into(),
+            progress: Some(40.0),
+        };
+        let active = HashMap::from([(1, queued), (2, running)]);
         let mut album =
             json!({"tracks": [{"itemId": 1}, {"itemId": 2}, {"itemId": 3}, {"itemId": 4}]});
-        tag(&mut album, &runs, &HashSet::from([2, 3]));
+        tag(&mut album, &active, &HashSet::from([2, 3]));
         let tag = |i: usize| album["tracks"][i]["karaoke"].clone();
         assert_eq!(
             tag(0),
@@ -839,7 +768,7 @@ mod tests {
         );
         assert_eq!(
             tag(1),
-            json!({"state": "running", "stage": "align", "progress": 0.4})
+            json!({"state": "running", "stage": "align", "progress": 40.0})
         );
         assert_eq!(
             tag(2),
@@ -899,40 +828,27 @@ mod tests {
 mod state_tests {
     use super::*;
 
-    fn run(state: &'static str) -> run::RunState {
-        run::RunState {
-            state,
-            stage: None,
-            progress: None,
-            user: None,
-            viewers: Vec::new().into(),
-            cancelled: Arc::default(),
-            job: None,
-        }
-    }
-
     #[test]
-    fn a_live_run_decides_then_the_stems_then_a_worker_then_the_recorded_failure() {
-        let leased = Some(remote::WorkerJob {
+    fn an_active_job_decides_then_the_stems_then_the_last_failure() {
+        let leased = jobs::Active {
             leased: true,
+            kind: "separate".into(),
             progress: Some(40.0),
-        });
-        let waiting = Some(remote::WorkerJob {
+        };
+        let waiting = jobs::Active {
             leased: false,
+            kind: "align".into(),
             progress: None,
-        });
+        };
         let cases = [
-            (Some("running"), true, None, false, "running"),
-            (Some("queued"), false, waiting, true, "queued"),
-            (None, true, leased, true, "ready"),
-            (None, false, leased, true, "running"),
-            (None, false, waiting, true, "queued"),
-            (None, false, None, true, "failed"),
-            (None, false, None, false, "none"),
+            (Some(&leased), true, false, "running"),
+            (Some(&waiting), false, true, "queued"),
+            (None, true, true, "ready"),
+            (None, false, true, "failed"),
+            (None, false, false, "none"),
         ];
-        for (r, ready, worker, failed, want) in cases {
-            let r = r.map(run);
-            assert_eq!(derive_state(r.as_ref(), ready, worker, failed), want);
+        for (active, ready, failed, want) in cases {
+            assert_eq!(derive_state(active, ready, failed), want);
         }
     }
 }

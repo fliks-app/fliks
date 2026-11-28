@@ -600,8 +600,8 @@ async fn a_restore_blocked_on_the_row_lock_loses_to_a_purge_that_committed_first
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_user_request_takes_over_a_queued_separation_and_leaves_a_leased_one(pool: PgPool) {
-    use crate::karaoke::{remote, store};
+async fn a_karaoke_delete_removes_a_queued_step_and_a_leased_one(pool: PgPool) {
+    use crate::karaoke::jobs;
     let w = world(pool, json!([])).await;
     sqlx::query("UPDATE jobs SET state = 'done'")
         .execute(&w.st.db)
@@ -609,46 +609,36 @@ async fn a_user_request_takes_over_a_queued_separation_and_leaves_a_leased_one(p
         .unwrap();
     sqlx::query(
         r#"INSERT INTO jobs (id, kind, "mediaFileId", payload, "profileHash", state)
-           VALUES (2, 'separate', $1, '{}'::jsonb, 'h', 'queued')"#,
+           VALUES (2, 'align', $1, '{}'::jsonb, 'h', 'queued')"#,
     )
     .bind(w.file)
     .execute(&w.st.db)
     .await
     .unwrap();
-    // No eligible worker: the queued job shows nothing, and the takeover removes it.
-    assert_eq!(remote::worker_job(&w.st, w.file).await.unwrap(), None);
-    assert_eq!(
-        store::take_queued_separation(&w.st.db, w.file)
-            .await
-            .unwrap(),
-        1
-    );
-    // A leased job is a worker's: it runs, and the takeover leaves it.
+    let active = jobs::active(&w.st.db, w.file).await.unwrap().unwrap();
+    assert_eq!((active.state(), active.stage()), ("queued", None));
+    jobs::cancel(&w.st.db, &[w.file]).await.unwrap();
+    assert_eq!(jobs::active(&w.st.db, w.file).await.unwrap(), None);
+    // A leased step is cancelled, so its worker's heartbeat and fenced commit see it.
     sqlx::query(
-        r#"INSERT INTO jobs (id, kind, "mediaFileId", payload, "profileHash", state, attempt, "workerId", "leaseUntil")
-           VALUES (3, 'separate', $1, '{}'::jsonb, 'h', 'leased', 1, 'w', now() + interval '1 minute')"#,
+        r#"INSERT INTO jobs (id, kind, "mediaFileId", payload, "profileHash", state, attempt, "workerId", "leaseUntil", progress)
+           VALUES (3, 'separate', $1, '{}'::jsonb, 'h', 'leased', 1, 'w', now() + interval '1 minute', 0.5)"#,
     )
     .bind(w.file)
     .execute(&w.st.db)
     .await
     .unwrap();
-    assert!(
-        remote::worker_job(&w.st, w.file)
-            .await
-            .unwrap()
-            .is_some_and(|j| j.leased)
-    );
+    let active = jobs::active(&w.st.db, w.file).await.unwrap().unwrap();
     assert_eq!(
-        store::take_queued_separation(&w.st.db, w.file)
-            .await
-            .unwrap(),
-        0
+        (active.state(), active.stage(), active.progress),
+        ("running", Some("separate"), Some(50.0))
     );
-    assert!(
-        store::worker_separating(&w.st.db, w.file, &["leased"])
-            .await
-            .unwrap()
-    );
+    jobs::cancel(&w.st.db, &[w.file]).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE id = 3")
+        .fetch_one(&w.st.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }
 
 #[sqlx::test(migrations = false)]

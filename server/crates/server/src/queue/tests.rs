@@ -476,3 +476,81 @@ async fn a_state_change_without_a_wake_up_is_announced_by_the_fallback(pool: PgP
     .await;
     assert!(seen.is_ok(), "the cancellation was announced");
 }
+
+/// A karaoke step on a fresh media file of its own (one active job per file).
+async fn karaoke_job(pool: &PgPool, kind: &str, priority: i32) -> i64 {
+    sqlx::query_scalar(
+        r#"WITH f AS (INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality)
+                      VALUES (1, 1, md5(random()::text), 1, 'FLAC') RETURNING id)
+           INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority)
+           SELECT $1, f.id, '{}', 'h', $2 FROM f RETURNING id"#,
+    )
+    .bind(kind)
+    .bind(priority)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_server_karaoke_worker_keeps_a_slot_for_requests_and_workers_never_lease_lyrics_steps(
+    pool: PgPool,
+) {
+    crate::db::migrate(&pool).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
+           INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+           INSERT INTO media (id, title, type) VALUES (1, 'M', 'album')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let want = |separate_unattended, open| store::KaraokeWant {
+        key: "server:karaoke",
+        slots: 2,
+        attended: 1,
+        separate_unattended,
+        open,
+    };
+    let take = |w| {
+        let pool = pool.clone();
+        async move { store::take_karaoke(&pool, &w).await.unwrap().map(|t| t.id) }
+    };
+    let align = karaoke_job(&pool, "align", -1).await;
+    let melody = karaoke_job(&pool, "melody", -1).await;
+    let separate = karaoke_job(&pool, "separate", -1).await;
+    // A remote worker never gets a lyrics step, even on its cpu lane with `karaoke`.
+    let mut w = want_karaoke();
+    w.karaoke = true;
+    assert_eq!(
+        store::take(&pool, &w).await.unwrap().map(|t| t.id),
+        Some(separate)
+    );
+    sqlx::query(r#"UPDATE jobs SET state = 'queued', "workerId" = NULL WHERE id = $1"#)
+        .bind(separate)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Unattended steps wait while the queue is closed; an unattended separate only where allowed.
+    assert_eq!(take(want(false, false)).await, None);
+    assert_eq!(take(want(false, true)).await, Some(align));
+    // The second slot is kept for a request.
+    assert_eq!(take(want(true, true)).await, None);
+    let asked = karaoke_job(&pool, "separate", 2).await;
+    assert_eq!(take(want(false, false)).await, Some(asked));
+    assert_eq!(take(want(true, true)).await, None, "both slots held");
+    assert_eq!(state(&pool, melody).await, "queued");
+}
+
+fn want_karaoke() -> Want<'static> {
+    Want {
+        key: "w",
+        device: "cpu",
+        hw: &[],
+        sw: &[],
+        fallback: &[],
+        max_jobs: 4,
+        local: true,
+        karaoke: false,
+    }
+}

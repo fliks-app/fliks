@@ -1,7 +1,6 @@
 //! `/engine/workers/hello` and `/engine/jobs/*` (`PROTOCOL.md`, "Worker protocol").
 use super::{Principal, Worker, WorkerAuth, settings, store, tokens};
 use crate::{
-    events::SseEvent,
     http::{
         AppError,
         validate::{PathParams, ValidJson},
@@ -307,17 +306,7 @@ pub async fn heartbeat(
         super::remote::sweep(&st).await;
         return Err(conflict());
     };
-    super::emit_managers(
-        &st,
-        SseEvent::OptimizeJobProgress {
-            job_id: id,
-            progress: req.progress.into(),
-            paused: req.paused,
-            runs_on: req.device_id.clone(),
-        },
-    )
-    .await;
-    crate::karaoke::remote::heartbeat(&st, id, req.progress).await;
+    super::beat_events(&st, id, req.progress, req.paused, req.device_id.clone()).await;
     Ok(Json(JobHeartbeatResponse {
         lease_until: beat.lease_until.timestamp_millis() as f64,
         cancel: beat.cancel,

@@ -1,10 +1,11 @@
 //! Separation on optimization workers: eligibility and the commit of their stems (`karaoke.md` rules 16-17).
+use super::jobs::{self as kjobs, Step};
 use super::stale::{Stamp, Wants};
 use super::{run, store, verified_providers};
 use crate::{
     events::SseEvent,
     http::AppError,
-    queue::{self, Principal, Worker, enqueue::snapshot, store as jobs, watch},
+    queue::{self, Principal, Worker, store as jobs, watch},
     settings,
     state::AppState,
 };
@@ -47,52 +48,6 @@ pub async fn eligible(st: &AppState, key: &str, w: &Worker) -> bool {
     )
 }
 
-/// The file's `separate` job a worker holds, or one waiting while a worker could take it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WorkerJob {
-    pub leased: bool,
-    /// The worker's percent, 0 to 100, once it reported one.
-    pub progress: Option<f64>,
-}
-
-pub async fn worker_job(st: &AppState, file: i32) -> sqlx::Result<Option<WorkerJob>> {
-    let job: Option<(String, Option<f32>)> = sqlx::query_as(
-        r#"SELECT state, progress FROM jobs WHERE "mediaFileId" = $1 AND kind = 'separate'
-             AND state IN ('queued', 'leased') ORDER BY state = 'leased' DESC LIMIT 1"#,
-    )
-    .bind(file)
-    .fetch_optional(&st.db)
-    .await?;
-    Ok(match job {
-        Some((state, p)) if state == "leased" => Some(WorkerJob {
-            leased: true,
-            progress: p.filter(|p| *p > 0.0).map(|p| f64::from(p) * 100.0),
-        }),
-        Some(_) if eligible_workers(st).await > 0 => Some(WorkerJob {
-            leased: false,
-            progress: None,
-        }),
-        _ => None,
-    })
-}
-
-/// A worker's heartbeat on a `separate` job: the track's viewers see its progress.
-pub async fn heartbeat(st: &AppState, id: i64, progress: f64) {
-    let file: Option<i32> = sqlx::query_scalar(
-        r#"SELECT "mediaFileId" FROM jobs WHERE id = $1 AND kind = 'separate' AND state = 'leased'"#,
-    )
-    .bind(id)
-    .fetch_optional(&st.db)
-    .await
-    .ok()
-    .flatten();
-    if let Some(f) = file
-        && let Ok(Some(item)) = store::track_of(&st.db, f).await
-    {
-        run::announce_worker(st, item, progress.clamp(0.0, 1.0) * 100.0).await;
-    }
-}
-
 /// Live workers that take `Separate` jobs now.
 pub async fn eligible_workers(st: &AppState) -> usize {
     let mut n = 0;
@@ -110,54 +65,6 @@ pub async fn current_model(st: &AppState) -> Option<Stamp> {
 
 pub fn profile_of(want: &Stamp) -> String {
     format!("karaoke:{}:{}:{}", want.model, want.version, want.revision)
-}
-
-/// Queues the separation of a track's file; `false` when its stems are valid or a job of it is active.
-pub async fn enqueue(st: &AppState, item: i32) -> Result<bool, String> {
-    let t = run::track(st, item).await?;
-    let info = t.info.clone().ok_or("the file was not probed")?;
-    let sep = current_model(st)
-        .await
-        .ok_or("no separation model is installed")?;
-    if store::valid(&st.db, t.file, &sep)
-        .await
-        .map_err(|e| e.to_string())?
-    {
-        return Ok(false);
-    }
-    let snap = snapshot(t.path.clone())
-        .await
-        .ok_or("the file is not readable")?;
-    let payload = json!({
-        "info": info,
-        "model": sep.model,
-        "modelVersion": sep.version,
-        "providers": verified_providers(st).await,
-    });
-    let job: Option<i64> = sqlx::query_scalar(
-        r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, "inPath", "inSize",
-             "inMtimeMs", "inDev", "inIno")
-           VALUES ('separate', $1, $2, $3, -1, $4, $5, $6, $7, $8)
-           ON CONFLICT ("mediaFileId") WHERE "mediaFileId" IS NOT NULL
-             AND state IN ('queued', 'leased', 'staged', 'committing') DO NOTHING
-           RETURNING id"#,
-    )
-    .bind(t.file)
-    .bind(payload)
-    .bind(profile_of(&sep))
-    .bind(&snap.path)
-    .bind(snap.size)
-    .bind(snap.mtime_ms)
-    .bind(snap.dev)
-    .bind(snap.ino)
-    .fetch_optional(&st.db)
-    .await
-    .map_err(|e| e.to_string())?;
-    if job.is_some() {
-        watch::changed();
-        st.queue.wake.notify_waiters();
-    }
-    Ok(job.is_some())
 }
 
 fn error(class: JobErrorClass, message: impl Into<String>) -> JobError {
@@ -193,8 +100,8 @@ pub async fn result_for(
 ) -> Result<Json<Value>, AppError> {
     let attempt = req.attempt as i32;
     let conflict = || AppError::bare(axum::http::StatusCode::CONFLICT);
-    let file: Option<i32> = sqlx::query_scalar(
-        r#"SELECT "mediaFileId" FROM jobs
+    let (file, payload, priority): (Option<i32>, Value, i32) = sqlx::query_as(
+        r#"SELECT "mediaFileId", payload, priority FROM jobs
            WHERE id = $1 AND "workerId" = $2 AND attempt = $3 AND state = 'leased'"#,
     )
     .bind(id)
@@ -210,7 +117,17 @@ pub async fn result_for(
         (true, _, None) => error(JobErrorClass::Engine, "separate result without stems"),
         (true, _, Some(out)) => match verify(st, id, attempt, &out).await {
             Some(e) => e,
-            None => return commit(st, key, (id, attempt), file, out, current).await,
+            None => {
+                return commit(
+                    st,
+                    key,
+                    (id, attempt),
+                    (file, &payload, priority),
+                    out,
+                    current,
+                )
+                .await;
+            }
         },
     };
     if e.class == JobErrorClass::Model && !is_current(st, id, current).await {
@@ -303,7 +220,7 @@ async fn commit(
     st: &AppState,
     key: &str,
     (id, attempt): (i64, i32),
-    file: Option<i32>,
+    (file, payload, priority): (Option<i32>, &Value, i32),
     out: fliks_engine_core::api::SeparateOutput,
     current: Option<&Stamp>,
 ) -> Result<Json<Value>, AppError> {
@@ -330,89 +247,72 @@ async fn commit(
             "karaoke worker stems discarded: no current track or model"
         );
     }
-    let _separating = item
-        .filter(|_| wanted)
-        .map(|(f, _)| super::Separating::new(&st.karaoke, f));
-    let moved = match item {
-        Some((f, _)) if wanted => match move_stems(st, f, id, attempt, &out).await {
-            Ok(m) => m,
-            Err(e) => {
-                let e = error(JobErrorClass::Io, e);
-                if jobs::fail(&st.db, id, key, attempt, &e).await.map_err(db)?
-                    == jobs::Settled::Stale
-                {
-                    return Err(conflict());
-                }
-                after_failure(st).await;
-                return Ok(Json(json!({})));
-            }
-        },
-        _ => vec![],
-    };
-    let mut tx = st.db.begin().await.map_err(db)?;
-    let mut old = vec![];
-    let mut stored = Ok(());
-    for (to, n) in &moved {
-        match store::put_in(&mut tx, &n.as_new(to)).await {
-            Ok(o) => old.extend(o),
-            Err(e) => {
-                stored = Err(e);
-                break;
-            }
+    let fail = |e: JobError| async move {
+        if jobs::fail(&st.db, id, key, attempt, &e).await.map_err(db)? == jobs::Settled::Stale {
+            return Err(conflict());
         }
+        after_failure(st).await;
+        Ok(Json(json!({})))
+    };
+    let mut moved = vec![];
+    if let Some((f, _)) = item.filter(|_| wanted) {
+        // The audio the stems are made from, hashed on the main engine (rule 12).
+        let audio = match source_audio(st, f, (id, key, attempt)).await {
+            Ok(a) => a,
+            Err(e) => return fail(error(JobErrorClass::Engine, e)).await,
+        };
+        moved = match move_stems(st, f, id, attempt, &out, &audio).await {
+            Ok(m) => m,
+            Err(e) => return fail(error(JobErrorClass::Io, e)).await,
+        };
     }
-    let held = match stored {
-        Ok(()) => sqlx::query(
-            r#"DELETE FROM jobs WHERE id = $1 AND "workerId" = $2 AND attempt = $3 AND state = 'leased'"#,
-        )
-        .bind(id)
-        .bind(key)
-        .bind(attempt)
-        .execute(&mut *tx)
-        .await
-        .map(|r| r.rows_affected() > 0),
-        Err(e) => Err(e),
-    };
-    let committed = match held {
-        Ok(true) => tx.commit().await.map(|()| true),
-        other => other,
-    };
+    let rows: Vec<store::New<'_>> = moved.iter().map(|(to, n)| n.as_new(to)).collect();
+    let committed = store::commit_stems(&st.db, (id, key, attempt), &rows).await;
+    for name in STEM_NAMES {
+        let _ = tokio::fs::remove_file(upload_path(id, attempt, name)).await;
+    }
     if !matches!(committed, Ok(true)) {
         for (to, _) in &moved {
             let _ = tokio::fs::remove_file(to).await;
         }
-        for name in STEM_NAMES {
-            let _ = tokio::fs::remove_file(upload_path(id, attempt, name)).await;
-        }
         return Err(committed.map_err(db).err().unwrap_or_else(conflict));
-    }
-    for o in old {
-        let _ = tokio::fs::remove_file(o).await;
     }
     if out.provider == "cpu" && !settings::flag(&st.db, "karaoke.background_cpu", false).await {
         st.queue.block_karaoke(key);
     }
-    for name in STEM_NAMES {
-        let _ = tokio::fs::remove_file(upload_path(id, attempt, name)).await;
-    }
     crate::queue::remote::sweep(st).await;
-    watch::changed();
     run::evict(st).await;
-    st.karaoke.kick.notify_one();
     queue::emit_managers(st, SseEvent::OptimizeQueueChanged {}).await;
-    if let Some((_, item)) = item.filter(|_| wanted) {
-        match run::start(st, item, run::Opts::ALL, JobPriority::Low, None).await {
-            run::Start::Idle => run::announce_ready(st, item).await,
-            run::Start::Refused(r) => {
-                tracing::warn!(
-                    "karaoke lyrics of item #{item} not started after a worker commit: {r:?}"
-                );
-                run::announce_ready(st, item).await;
-            }
-            run::Start::Started(_) => {}
-        }
+    if let Some(f) = file
+        && let Some(meta) = kjobs::meta_of(st, payload, f).await
+    {
+        kjobs::advance(st, f, meta, priority, Step::Separate).await;
     }
     Ok(Json(json!({})))
+}
+
+/// [`store::audio_sha256`] of `file` as the library holds it now; the lease is renewed meanwhile,
+/// the worker having stopped its heartbeats.
+async fn source_audio(
+    st: &AppState,
+    file: i32,
+    (id, key, attempt): (i64, &str, i32),
+) -> Result<String, String> {
+    let (path, _) = crate::ingest::post_import::file_path(st, file)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("the file has no contained path")?;
+    let decode = store::audio_sha256(st, file, &path, JobPriority::Normal);
+    tokio::pin!(decode);
+    let every = std::time::Duration::from_secs(u64::from(jobs::HEARTBEAT_S));
+    loop {
+        tokio::select! {
+            r = &mut decode => return r.map_err(|e| e.to_string()),
+            () = tokio::time::sleep(every) => {
+                let _ = jobs::heartbeat(&st.db, id, key, attempt, 1.0, false, None).await;
+            }
+        }
+    }
 }
 
 fn stamp_of(out: &fliks_engine_core::api::SeparateOutput) -> Stamp {
@@ -433,6 +333,7 @@ pub struct Moved {
     duration_ms: i32,
     file: i32,
     revision: u32,
+    audio: String,
 }
 
 impl Moved {
@@ -447,6 +348,7 @@ impl Moved {
             size: self.size,
             duration_ms: self.duration_ms,
             revision: self.revision,
+            audio: Some(&self.audio),
         }
     }
 }
@@ -458,6 +360,7 @@ async fn move_stems(
     id: i64,
     attempt: i32,
     out: &fliks_engine_core::api::SeparateOutput,
+    audio: &str,
 ) -> Result<Vec<(String, Moved)>, String> {
     let missing = store::missing(&st.db, file, Some(&stamp_of(out)))
         .await
@@ -495,6 +398,7 @@ async fn move_stems(
                 duration_ms: (out.duration_seconds * 1000.0).round() as i32,
                 file,
                 revision: out.revision,
+                audio: audio.to_owned(),
             },
         ));
     }

@@ -1,45 +1,35 @@
 //! The engine feed, the sweep and the background pass (`docs/spec/karaoke.md` rules 6, 15-17).
+use super::jobs::{self, Start};
+use super::run::Opts;
 use super::{Shared, aligner, gpu_provider, run, store, verified_providers};
 use crate::sync::MutexExt;
 use crate::{engine::Feed, settings, state::AppState};
-use fliks_engine_core::api::{EngineEvent, JobPriority};
+use fliks_engine_core::api::EngineEvent;
 use std::{sync::atomic::Ordering, time::Duration};
 
 const WAKE_EVERY: Duration = Duration::from_secs(600);
+/// Unattended karaoke jobs the pass keeps queued or running.
 const PER_WAKE: i64 = 20;
 /// Programme rows prepared ahead of the playing one while the party's karaoke display is open.
 const UPCOMING: usize = 5;
 
-/// Where the pass sends `Separate`: to the optimization workers when one takes it, else to the main engine.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Route {
-    Workers,
-    Local,
-}
-
-/// Rule 16, minus the budget: where the pass runs now, `None` when it must not (queue pause included).
-pub async fn route(st: &AppState) -> Option<Route> {
-    if !settings::flag(&st.db, "karaoke.enabled", false).await
-        || !settings::flag(&st.db, "karaoke.background", true).await
-        || !super::caps(st).await.separate
-    {
-        return None;
-    }
-    match crate::queue::settings::load(&st.db).await {
-        Ok(q) if !q.paused && q.open_now() => {}
-        _ => return None,
-    }
-    if super::remote::eligible_workers(st).await > 0 {
-        return Some(Route::Workers);
-    }
+/// The server's worker may take an unattended `separate`: a verified GPU provider or `background_cpu`,
+/// and no unwanted CPU run since the last adoption or settings change.
+pub async fn separates_here(st: &AppState) -> bool {
     let features = st.engine.engine_features();
-    let local = settings::flag(&st.db, "karaoke.background_cpu", false).await
-        || gpu_provider(&features, &verified_providers(st).await).is_some();
-    (local && !st.karaoke.stopped.load(Ordering::Relaxed)).then_some(Route::Local)
+    (settings::flag(&st.db, "karaoke.background_cpu", false).await
+        || gpu_provider(&features, &verified_providers(st).await).is_some())
+        && !st.karaoke.stopped.load(Ordering::Relaxed)
 }
 
+/// Rule 16, minus the budget: the pass runs (queue pause and window included) and a worker, remote or
+/// this server's, takes its separations.
 pub async fn allowed(st: &AppState) -> bool {
-    route(st).await.is_some()
+    settings::flag(&st.db, "karaoke.enabled", false).await
+        && settings::flag(&st.db, "karaoke.background", true).await
+        && super::caps(st).await.separate
+        && matches!(crate::queue::settings::load(&st.db).await, Ok(q) if !q.paused && q.open_now())
+        && (separates_here(st).await || super::remote::eligible_workers(st).await > 0)
 }
 
 pub fn spawn(st: &AppState) {
@@ -54,6 +44,7 @@ pub fn spawn(st: &AppState) {
     });
     tokio::spawn(follow(st.clone()));
     tokio::spawn(pass_loop(st.clone()));
+    super::worker::spawn(st);
 }
 
 /// Re-emits the engine's model events; any of them, or a gap in the feed, drops the cached models.
@@ -101,7 +92,7 @@ async fn pass_loop(st: AppState) {
             }
             aligner::auto_download(&st).await;
         }
-        // A batch that prepared a track is followed by the next one at once.
+        // A pass that queued a track tops the queue up again at once.
         again = match pass(&st).await {
             Ok(n) => n > 0,
             Err(e) => {
@@ -118,28 +109,53 @@ fn restart(k: &Shared) {
     k.skipped.lock_clean().clear();
 }
 
-/// Rules 16 and 17: one batch until a run reports an unwanted CPU; the tracks it prepared locally.
+/// Rules 16 and 17: keeps [`PER_WAKE`] unattended chains queued; how many it queued.
 async fn pass(st: &AppState) -> Result<usize, sqlx::Error> {
-    match route(st).await {
-        None => Ok(0),
-        Some(Route::Workers) => pass_workers(st).await.map(|()| 0),
-        Some(Route::Local) => {
-            // A job no worker took runs here now.
-            sqlx::query("DELETE FROM jobs WHERE kind = 'separate' AND state = 'queued'")
-                .execute(&st.db)
-                .await?;
-            crate::queue::watch::changed();
-            pass_local(st).await
+    if !allowed(st).await {
+        return Ok(0);
+    }
+    let Some(current) = super::remote::current_model(st).await else {
+        return Ok(0);
+    };
+    // A job of an older model version would fail `model` on every up-to-date worker.
+    drop_stale_separations(&st.db, &super::remote::profile_of(&current)).await?;
+    let budget = super::budget_bytes(st).await;
+    let mut active: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM jobs WHERE kind = ANY($1) AND state IN ('queued', 'leased') AND priority < $2"#,
+    )
+    .bind(&jobs::KINDS[..])
+    .bind(jobs::ATTENDED)
+    .fetch_one(&st.db)
+    .await?;
+    let sync = super::caps(st).await.align;
+    let mut queued = 0;
+    for item in store::unprepared(&st.db, &skip_list(&st.karaoke), PER_WAKE, &current, sync).await?
+    {
+        if active >= PER_WAKE || store::total(&st.db).await? >= budget / 10 * 9 {
+            break;
+        }
+        match jobs::enqueue(st, item, Opts::ALL, jobs::BACKGROUND, None, None).await {
+            Start::Queued => {
+                active += 1;
+                queued += 1;
+            }
+            // Nothing to do or refused: left alone until the next adoption or settings change.
+            _ => {
+                st.karaoke.skipped.lock_clean().insert(item);
+            }
         }
     }
+    Ok(queued)
 }
 
-/// Deletes queued `separate` jobs of another profile than `profile`; how many.
+/// Deletes the pass's queued `separate` jobs of another profile than `profile`; how many.
 pub async fn drop_stale_separations(db: &sqlx::PgPool, profile: &str) -> sqlx::Result<u64> {
     let n = sqlx::query(
-        r#"DELETE FROM jobs WHERE kind = 'separate' AND state = 'queued' AND "profileHash" <> $1"#,
+        r#"DELETE FROM jobs WHERE kind = 'separate' AND state = 'queued' AND "profileHash" <> $1
+             AND priority < $2"#,
     )
     .bind(profile)
+    .bind(jobs::ATTENDED)
     .execute(db)
     .await?
     .rows_affected();
@@ -147,82 +163,6 @@ pub async fn drop_stale_separations(db: &sqlx::PgPool, profile: &str) -> sqlx::R
         crate::queue::watch::changed();
     }
     Ok(n)
-}
-
-/// Queues the tracks for the workers, keeping at most `PER_WAKE` separation jobs active.
-async fn pass_workers(st: &AppState) -> Result<(), sqlx::Error> {
-    let Some(current) = super::remote::current_model(st).await else {
-        return Ok(());
-    };
-    let profile = super::remote::profile_of(&current);
-    // A job of an older model version would fail `model` on every up-to-date worker.
-    drop_stale_separations(&st.db, &profile).await?;
-    let budget = super::budget_bytes(st).await;
-    let mut active: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM jobs WHERE kind = 'separate' AND state IN ('queued', 'leased')",
-    )
-    .fetch_one(&st.db)
-    .await?;
-    for item in
-        store::unprepared(&st.db, &skip_list(&st.karaoke), PER_WAKE, &current, false).await?
-    {
-        // A local run took the track over: queueing it again would separate it twice.
-        if st.karaoke.runs.lock_clean().contains_key(&item) {
-            continue;
-        }
-        if active >= PER_WAKE || store::total(&st.db).await? >= budget / 10 * 9 {
-            break;
-        }
-        match super::remote::enqueue(st, item).await {
-            Ok(true) => active += 1,
-            Ok(false) => {
-                st.karaoke.skipped.lock_clean().insert(item);
-            }
-            Err(e) => {
-                tracing::warn!("karaoke separation of item #{item} not queued: {e}");
-                st.karaoke.skipped.lock_clean().insert(item);
-            }
-        }
-    }
-    Ok(())
-}
-
-async fn pass_local(st: &AppState) -> Result<usize, sqlx::Error> {
-    let budget = super::budget_bytes(st).await;
-    let Some(current) = super::remote::current_model(st).await else {
-        return Ok(0);
-    };
-    let sync = super::caps(st).await.align;
-    let tracks =
-        store::unprepared(&st.db, &skip_list(&st.karaoke), PER_WAKE, &current, sync).await?;
-    let mut prepared = 0;
-    for item in tracks {
-        if store::total(&st.db).await? >= budget / 10 * 9 || route(st).await != Some(Route::Local) {
-            break;
-        }
-        let run::Start::Started(handle) =
-            run::start(st, item, run::Opts::ALL, JobPriority::Low, None).await
-        else {
-            st.karaoke.skipped.lock_clean().insert(item);
-            continue;
-        };
-        match handle.await {
-            Ok(Ok(out))
-                if out.provider.as_deref() == Some("cpu")
-                    && !settings::flag(&st.db, "karaoke.background_cpu", false).await =>
-            {
-                st.karaoke.stopped.store(true, Ordering::Relaxed);
-                tracing::info!("karaoke background pass stopped: the engine ran on the CPU");
-                return Ok(prepared);
-            }
-            Ok(Ok(_)) => prepared += 1,
-            // A lasting failure is recorded and leaves `unprepared`; a passing one waits for the next wake.
-            _ => {
-                st.karaoke.skipped.lock_clean().insert(item);
-            }
-        }
-    }
-    Ok(prepared)
 }
 
 fn skip_list(k: &Shared) -> Vec<i32> {
@@ -247,10 +187,10 @@ pub async fn prepare_upcoming(st: &AppState, party: i32) {
         last.insert(party, items.clone());
     }
     for item in items {
-        if let run::Start::Refused(r) =
-            run::start(st, item, run::Opts::ALL, JobPriority::Normal, None).await
+        if let Start::Refused(r) =
+            jobs::enqueue(st, item, Opts::ALL, jobs::PROGRAMME, None, None).await
         {
-            tracing::debug!("karaoke of programme item #{item} not started: {r:?}");
+            tracing::debug!("karaoke of programme item #{item} not queued: {r:?}");
         }
     }
 }
@@ -268,41 +208,29 @@ async fn upcoming_tracks(st: &AppState, party: i32) -> sqlx::Result<Vec<i32>> {
     .await
 }
 
-async fn may_separate_here(st: &AppState) -> bool {
-    route(st).await == Some(Route::Local)
-        && store::total(&st.db).await.unwrap_or(i64::MAX) < super::budget_bytes(st).await / 10 * 9
-}
-
-/// Rule 41: re-processes the outdated tracks one at a time; a result is replaced only by a new one.
+/// Rule 41: queues the re-processing of the outdated tracks as one batch of unattended chains.
 pub(super) async fn realign(st: AppState, items: Vec<aligner::Stale>) {
-    st.karaoke
-        .realign_total
-        .store(items.len(), Ordering::SeqCst);
-    st.karaoke.realign_done.store(0, Ordering::SeqCst);
+    let batch = chrono::Utc::now().timestamp_millis();
+    // Stems are separated again only where some worker may separate in the background.
+    let separate = (separates_here(&st).await || super::remote::eligible_workers(&st).await > 0)
+        && store::total(&st.db).await.unwrap_or(i64::MAX) < super::budget_bytes(&st).await / 10 * 9;
     for stale in items {
         let item = stale.item;
-        // Stems are separated again on the main engine only where the local pass may.
-        let opts = run::Opts {
-            separate: may_separate_here(&st).await,
-            ..run::Opts::ALL
+        let present = match store::track_file(&st.db, item).await {
+            Ok(Some(f)) => run::stems_present(&st, f).await,
+            _ => false,
         };
-        let outcome = if !opts.separate && !run::stems_present(&st, item).await {
-            None
-        } else {
-            match run::start(&st, item, opts, JobPriority::Low, None).await {
-                run::Start::Started(handle) => {
-                    Some(handle.await.unwrap_or_else(|e| Err(e.to_string().into())))
-                }
-                _ => None,
-            }
+        if !separate && !present {
+            continue;
+        }
+        let opts = Opts {
+            separate,
+            ..Opts::ALL
         };
-        st.karaoke
-            .realign_results
-            .lock_clean()
-            .insert(item, aligner::result_of(outcome));
-        st.karaoke.realign_done.fetch_add(1, Ordering::SeqCst);
+        if let Start::Refused(r) =
+            jobs::enqueue(&st, item, opts, jobs::BACKGROUND, None, Some(batch)).await
+        {
+            tracing::debug!("karaoke re-processing of item #{item} not queued: {r:?}");
+        }
     }
-    st.karaoke.realign_total.store(0, Ordering::SeqCst);
-    st.karaoke.realign_done.store(0, Ordering::SeqCst);
-    st.karaoke.realigning.store(false, Ordering::SeqCst);
 }

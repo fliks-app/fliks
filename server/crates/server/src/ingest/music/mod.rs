@@ -287,11 +287,8 @@ pub async fn refresh(
             continue;
         };
         let mtime = mtime_ms(&meta);
-        if r.size == meta.len() as i64
-            && mtime.is_some()
-            && r.mtime_ms == mtime
-            && r.probe_version == Some(PROBE_VERSION)
-        {
+        let same_bytes = r.size == meta.len() as i64 && mtime.is_some() && r.mtime_ms == mtime;
+        if same_bytes && r.probe_version == Some(PROBE_VERSION) {
             found.push((r.id, abs, None));
             continue;
         }
@@ -313,8 +310,8 @@ pub async fn refresh(
         .execute(&st.db)
         .await
         .map_err(|e| e.to_string())?;
-        if let Some(ms) = p.info.duration_seconds.map(|s| (s * 1000.0) as i32) {
-            crate::karaoke::store::invalidate_if_replaced(&st.db, r.id, ms)
+        if !same_bytes {
+            crate::karaoke::store::reidentify(st, r.id, &abs)
                 .await
                 .map_err(|e| e.to_string())?;
         }

@@ -1,28 +1,29 @@
-//! Preparation of a track: `Separate`, `Align`, `Melody` (`docs/spec/karaoke.md` rules 13, 18, 19).
+//! The karaoke steps `Separate`, `Align`, `Melody` (`docs/spec/karaoke.md` rules 13, 18, 19): what
+//! is left to do on a track, and the run of a step leased by the server's worker.
+use super::jobs::{Meta, Step};
 use super::stale::{Aligned, Pitched, Stages, Stamp, Wants};
-use super::{aligner, store};
+use super::{aligner, store, worker};
 use crate::sync::MutexExt;
 use crate::{
-    engine::EngineError, events::SseEvent, ingest::post_import::file_path, lyrics::store as lstore,
-    state::AppState,
+    engine::EngineError, ingest::post_import::file_path, lyrics::store as lstore,
+    queue::store as queue_store, state::AppState,
 };
 use fliks_domain::lyrics::{self as dl, Parsed, Sync, karaoke as kd};
 use fliks_engine_core::api::{
-    AlignLine, JobKind, JobPriority, JobRequest, JobResult, MediaInfo, MediaRef, MelodySpan,
-    ModelInfo, ModelKind, ModelState, ModelsResponse, job_errors,
+    AlignLine, JobErrorClass, JobKind, JobPriority, JobRequest, JobResult, MediaInfo, MediaRef,
+    MelodySpan, ModelInfo, ModelKind, ModelState, ModelsResponse, job_errors,
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 /// A line found at this share of its words gives its start to the source row.
 const SNAP_MATCHED: f64 = 0.8;
 const MAX_MELODY_SPANS: usize = 100_000;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Opts {
     pub align: bool,
     pub melody: bool,
@@ -30,22 +31,6 @@ pub struct Opts {
     pub force: bool,
     /// Separate again stems that are present but outdated (rule 12a); false runs the lyrics steps on them.
     pub separate: bool,
-}
-
-/// A queued or running preparation; it leaves the map when it ends.
-#[derive(Clone)]
-pub struct RunState {
-    pub state: &'static str,
-    pub stage: Option<&'static str>,
-    pub progress: Option<f64>,
-    /// Who asked; `None` for the background pass and the party programme.
-    pub user: Option<i32>,
-    /// The users `karaoke.job_changed` goes to.
-    pub viewers: Arc<[i32]>,
-    /// Set by a `DELETE` of the track; every write of the run holds it, so none lands after.
-    pub(crate) cancelled: Arc<tokio::sync::Mutex<bool>>,
-    /// The engine job running now, which that `DELETE` cancels.
-    pub(crate) job: Option<String>,
 }
 
 impl Opts {
@@ -61,19 +46,6 @@ impl Opts {
     fn repitch(self) -> bool {
         self.force && !self.align
     }
-}
-
-/// What a run learned that the background pass and the failure record act on.
-#[derive(Default)]
-pub struct Outcome {
-    pub provider: Option<String>,
-    pub lyrics_error: Option<Failure>,
-    /// Share of the lyrics found in the vocals, when that was too low to save the alignment.
-    pub rejected_match: Option<f64>,
-    /// `Align` or `Melody` ran: the lyrics part of the record is replaced.
-    pub lyrics_ran: bool,
-    /// The `Align` whose result was rejected.
-    pub rejected: Option<Aligned>,
 }
 
 /// Why a step failed; `code` and its params are the wire form, the `Display` text is for logs.
@@ -114,9 +86,18 @@ impl Failure {
         }
     }
 
-    /// A failure the same file would meet again: the background pass leaves the track alone.
-    pub fn permanent(&self) -> bool {
-        matches!(self, Self::Failed { .. })
+    /// How the queue routes it (`queue::store::next_after`): what the same input meets again fails at
+    /// once, an absent engine and anything else are retried.
+    pub fn class(&self) -> JobErrorClass {
+        match self {
+            Self::LyricsNotFoundInVocals { .. }
+            | Self::LyricsTooLong
+            | Self::NoWordTimed
+            | Self::ModelMissing { .. }
+            | Self::Unsupported { .. } => JobErrorClass::Unsupported,
+            Self::EngineUnavailable { .. } => JobErrorClass::Network,
+            Self::Cancelled | Self::Failed { .. } => JobErrorClass::Engine,
+        }
     }
 
     /// The engine's typed `<code>: <text>` errors, else `Failed`.
@@ -187,46 +168,8 @@ impl std::fmt::Display for Failure {
     }
 }
 
-/// Most queued or running runs one caller holds (rule 13).
-const MAX_RUNS_PER_USER: usize = 2;
 /// Align results matching fewer lyric words than this are not saved (rule 18).
 pub(super) const MIN_MATCHED: f64 = 0.17;
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Refusal {
-    Busy,
-    Full,
-    Unavailable,
-}
-
-pub enum Start {
-    Started(tokio::task::JoinHandle<Result<Outcome, Failure>>),
-    /// Already running, or nothing left to run.
-    Idle,
-    Refused(Refusal),
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Admit {
-    Join,
-    Busy,
-    Go,
-}
-
-pub(super) fn admit(runs: &HashMap<i32, RunState>, item: i32, user: Option<i32>) -> Admit {
-    if runs.contains_key(&item) {
-        return Admit::Join;
-    }
-    let held = runs
-        .values()
-        .filter(|r| user.is_some() && r.user == user)
-        .count();
-    if held >= MAX_RUNS_PER_USER {
-        Admit::Busy
-    } else {
-        Admit::Go
-    }
-}
 
 pub struct Track {
     pub file: i32,
@@ -273,98 +216,13 @@ pub fn installed_model(models: &[ModelInfo], kind: ModelKind) -> Option<&ModelIn
     installed.clone().find(|m| m.default).or(installed.next())
 }
 
-fn event(item: i32, state: &str, stage: Option<&str>, progress: Option<f64>) -> SseEvent {
-    SseEvent::KaraokeJobChanged {
-        item_id: i64::from(item),
-        state: state.to_owned(),
-        stage: stage.map(str::to_owned),
-        progress: progress.map(Into::into),
-    }
-}
-
-/// Applies `f` to the run of `item` and tells its viewers; a no-op once the run is gone.
-fn update(st: &AppState, item: i32, f: impl FnOnce(&mut RunState)) {
-    let (ev, viewers) = {
-        let mut runs = st.karaoke.runs.lock_clean();
-        let Some(r) = runs.get_mut(&item) else { return };
-        f(r);
-        (event(item, r.state, r.stage, r.progress), r.viewers.clone())
-    };
-    st.hub.emit_to_users(&viewers, ev);
-}
-
-/// Tells the viewers of a track that its stems are done and nothing is left to run.
-pub async fn announce_ready(st: &AppState, item: i32) {
-    let ev = event(item, "ready", None, None);
-    st.hub.emit_to_users(&viewers(st, item).await, ev);
-}
-
-/// A worker's progress on the track's `Separate`, 0 to 100.
-pub async fn announce_worker(st: &AppState, item: i32, progress: f64) {
-    let ev = event(item, "running", Some("separate"), Some(progress));
-    st.hub.emit_to_users(&viewers(st, item).await, ev);
-}
-
-fn stage(st: &AppState, item: i32, stage: &'static str) {
-    update(st, item, |r| {
-        r.state = "running";
-        r.stage = Some(stage);
-        r.progress = None;
-    });
-}
-
-/// The engine already sends a job's percent at most once a second.
-fn progress(st: &AppState, item: i32, which: &'static str) -> crate::engine::Progress {
-    let st = st.clone();
-    Arc::new(move |pct| {
-        update(&st, item, |r| {
-            r.state = "running";
-            r.stage = Some(which);
-            r.progress = Some(pct);
-        });
-    })
-}
-
-/// Enabled readers of the track's library, plus the users who see every library.
-async fn viewers(st: &AppState, item: i32) -> Arc<[i32]> {
-    let ids = sqlx::query_scalar::<_, i32>(
-        r#"SELECT u.id FROM users u LEFT JOIN roles r ON r.id = u."roleId"
-           WHERE u.enabled AND (u."isAdmin" OR r.permissions ? 'manage:all'
-             OR (r.permissions ? 'media.read' AND EXISTS (
-               SELECT 1 FROM items i JOIN media m ON m.id = i."mediaId"
-               JOIN editions e ON e.id = i."editionId"
-               JOIN library_user_access a ON a."libraryId" = m."libraryId"
-               WHERE i.id = $1 AND a."userId" = u.id)))
-           ORDER BY u.id"#,
-    )
-    .bind(item)
-    .fetch_all(&st.db)
-    .await
-    .unwrap_or_else(|e| {
-        tracing::error!(error = %e, "karaoke event audience");
-        vec![]
-    });
-    ids.into()
-}
-
-/// The track's file has a stem of every kind, current or not; false when unknown.
-pub(super) async fn stems_present(st: &AppState, item: i32) -> bool {
-    let Ok(Some(file)) = store::track_file(&st.db, item).await else {
-        return false;
-    };
+/// `file` has a stem of every kind, current or not; false when unknown.
+pub(super) async fn stems_present(st: &AppState, file: i32) -> bool {
     store::rows(&st.db, file).await.is_ok_and(|rows| {
         store::KINDS
             .iter()
             .all(|k| rows.iter().any(|r| r.kind == *k))
     })
-}
-
-/// What a run would do.
-#[derive(Debug, PartialEq, Eq)]
-enum Work {
-    None,
-    Stems,
-    Lyrics,
 }
 
 /// The kinds `Separate` makes for `opts`: without `separate`, only the ones with no stem at all.
@@ -385,54 +243,70 @@ async fn to_separate(
         .collect())
 }
 
-/// `Separate` lacks a kind, or an asked step has work, its feature and model.
-async fn pending(st: &AppState, item: i32, file: Option<i32>, opts: Opts) -> Work {
-    let Some(file) = file else { return Work::Stems };
-    let Ok(models) = super::engine_models(st).await else {
-        return Work::Stems;
-    };
+/// The first step of `opts` after `after` with work on `item`'s `file`: `Separate` lacks a kind, or
+/// a lyrics step has work, its feature and model (they need the vocals stem).
+pub(super) async fn next_step(
+    st: &AppState,
+    item: i32,
+    file: i32,
+    opts: Opts,
+    after: Option<Step>,
+) -> Result<Option<Step>, String> {
+    let models = super::engine_models(st).await.map_err(|e| e.to_string())?;
     let wants = Wants::of(&models);
-    match to_separate(st, file, &wants, opts).await {
-        Ok(m) if m.is_empty() => {}
-        _ => return Work::Stems,
+    if after.is_none()
+        && !to_separate(st, file, &wants, opts)
+            .await
+            .map_err(|e| e.to_string())?
+            .is_empty()
+    {
+        return Ok(Some(Step::Separate));
+    }
+    let vocals = store::rows(&st.db, file)
+        .await
+        .map_err(|e| e.to_string())?
+        .iter()
+        .any(|r| r.kind == "vocals");
+    if !vocals {
+        return Ok(None);
     }
     let caps = super::caps(st).await;
-    let Ok(mut rows) = lstore::list(&st.db, item).await else {
-        return Work::Stems;
-    };
-    lstore::sort(&mut rows);
-    let rejected = store::failure(&st.db, item)
+    let mut rows = lstore::list(&st.db, item)
         .await
-        .ok()
-        .flatten()
-        .and_then(|f| f.rejected.map(|r| r.0));
-    let choice = aligner::choice(st).await;
-    let align = opts.align
-        && caps.align
-        && align_plan(&models, &choice, &rows).is_some_and(|p| {
+        .map_err(|e| e.to_string())?;
+    lstore::sort(&mut rows);
+    let later = |s: Step| after.is_none_or(|a| a < s);
+    if later(Step::Align) && opts.align && caps.align {
+        let rejected = super::jobs::rejected(&st.db, file)
+            .await
+            .map_err(|e| e.to_string())?;
+        let choice = aligner::choice(st).await;
+        if align_plan(&models, &choice, &rows).is_some_and(|p| {
             p.due(&rows, opts.force) && (opts.force || !p.refused(rejected.as_ref()))
-        });
-    let melody = opts.melody
-        && caps.melody
-        && match melody_of(&rows) {
-            Some(r) => {
-                let redo = opts.repitch() || pitch_outdated(r, wants.melody.as_ref());
-                melody_spans(r, redo).is_some()
-                    && (!redo || !lstore::is_ultrastar(&st.db, r.id).await.unwrap_or(true))
-            }
-            None => false,
-        };
-    if align || melody {
-        Work::Lyrics
-    } else {
-        Work::None
+        }) {
+            return Ok(Some(Step::Align));
+        }
     }
+    if later(Step::Melody)
+        && opts.melody
+        && caps.melody
+        && let Some(r) = melody_of(&rows)
+    {
+        let redo = opts.repitch() || pitch_outdated(r, wants.melody.as_ref());
+        if melody_spans(r, redo).is_some()
+            && (!redo || !lstore::is_ultrastar(&st.db, r.id).await.unwrap_or(true))
+        {
+            return Ok(Some(Step::Melody));
+        }
+    }
+    Ok(None)
 }
 
 /// The steps of `item` holding an outdated result (rule 12a), as the next run would see them.
 pub async fn outdated(st: &AppState, item: i32, models: &ModelsResponse) -> sqlx::Result<Stages> {
     let wants = Wants::of(models);
-    let separate = match (store::track_file(&st.db, item).await?, &wants.separate) {
+    let file = store::track_file(&st.db, item).await?;
+    let separate = match (file, &wants.separate) {
         (Some(f), Some(w)) => store::rows(&st.db, f)
             .await?
             .iter()
@@ -442,9 +316,10 @@ pub async fn outdated(st: &AppState, item: i32, models: &ModelsResponse) -> sqlx
     let mut rows = lstore::list(&st.db, item).await?;
     lstore::sort(&mut rows);
     let choice = aligner::choice(st).await;
-    let rejected = store::failure(&st.db, item)
-        .await?
-        .and_then(|f| f.rejected.map(|r| r.0));
+    let rejected = match file {
+        Some(f) => super::jobs::rejected(&st.db, f).await?,
+        None => None,
+    };
     let (align, melody) = lyrics_outdated(&rows, models, &choice, &wants);
     Ok(Stages {
         separate,
@@ -473,289 +348,102 @@ fn pitch_outdated(r: &lstore::Row, want: Option<&Stamp>) -> bool {
         .is_some_and(|(p, w)| p.by.stale(w))
 }
 
-/// Registers the run and spawns it, unless it joins a running one, has nothing to do, or the caller is over a limit.
-pub async fn start(
-    st: &AppState,
-    item: i32,
-    opts: Opts,
-    priority: JobPriority,
-    user: Option<i32>,
-) -> Start {
-    if st.karaoke.runs.lock_clean().contains_key(&item) {
-        return Start::Idle;
+/// A step the server's worker leased.
+pub(super) struct Lease {
+    pub id: i64,
+    pub attempt: i32,
+    pub file: i32,
+    pub meta: Meta,
+    pub priority: JobPriority,
+    /// Set once the heartbeat saw a cancel or a lost lease, with the engine job running now.
+    pub engine: Arc<Mutex<(bool, Option<String>)>>,
+    pub progress: crate::engine::Progress,
+}
+
+impl Lease {
+    fn fence(&self) -> (i64, &'static str, i32) {
+        (self.id, worker::KEY, self.attempt)
     }
-    let file = match store::track_file(&st.db, item).await {
-        Ok(f) => f,
-        Err(e) => {
-            tracing::warn!("karaoke of track #{item} not started: {e}");
-            return Start::Refused(Refusal::Unavailable);
-        }
-    };
-    // A leased worker job is separating the file; a queued one is the pass's, which a request takes over.
-    if let Some(f) = file {
-        let states: &[&str] = if user.is_some() {
-            &["leased"]
-        } else {
-            &["queued", "leased"]
-        };
-        match store::worker_separating(&st.db, f, states).await {
-            Ok(false) => {}
-            Ok(true) => return Start::Idle,
-            Err(e) => {
-                tracing::warn!("karaoke of track #{item} not started: {e}");
-                return Start::Refused(Refusal::Unavailable);
+}
+
+/// How a step ended: `committed` false when its lease was lost or deleted before the commit, or when
+/// the track moved to another file (its own chain goes on).
+pub(super) struct Ran {
+    pub committed: bool,
+    /// The provider that ran a `Separate`.
+    pub provider: Option<String>,
+}
+
+pub(super) struct StepError {
+    pub failure: Failure,
+    /// The `Align` whose result was rejected (rule 18).
+    pub rejected: Option<Box<Aligned>>,
+}
+
+macro_rules! step_error_from {
+    ($($t:ty),*) => {$(
+        impl From<$t> for StepError {
+            fn from(e: $t) -> Self {
+                Self { failure: e.into(), rejected: None }
             }
         }
-    }
-    let work = pending(st, item, file, opts).await;
-    if work == Work::None {
-        return Start::Idle;
-    }
-    if work == Work::Stems && !super::caps(st).await.separate {
-        return Start::Refused(Refusal::Unavailable);
-    }
-    if user.is_some() && work == Work::Stems {
-        match store::total(&st.db).await {
-            Ok(total) if total >= super::budget_bytes(st).await.saturating_mul(2) => {
-                return Start::Refused(Refusal::Full);
-            }
-            Ok(_) => {}
-            Err(e) => {
-                tracing::warn!("karaoke of track #{item} not started: {e}");
-                return Start::Refused(Refusal::Unavailable);
-            }
-        }
-    }
-    let viewers = viewers(st, item).await;
-    {
-        let mut runs = st.karaoke.runs.lock_clean();
-        match admit(&runs, item, user) {
-            Admit::Join => return Start::Idle,
-            Admit::Busy => return Start::Refused(Refusal::Busy),
-            Admit::Go => {}
-        }
-        runs.insert(
-            item,
-            RunState {
-                state: "queued",
-                stage: None,
-                progress: None,
-                user,
-                viewers,
-                cancelled: Arc::default(),
-                job: None,
-            },
-        );
-    }
-    // After admission, so a refused request deletes nothing; a lease won meanwhile ends the run.
-    if let (Some(f), Some(_)) = (file, user) {
-        let _ = store::take_queued_separation(&st.db, f).await;
-        if store::worker_separating(&st.db, f, &["leased"])
-            .await
-            .unwrap_or(false)
-        {
-            st.karaoke.runs.lock_clean().remove(&item);
-            return Start::Idle;
-        }
-    }
-    update(st, item, |_| {});
-    let st = st.clone();
-    Start::Started(tokio::spawn(async move {
-        // Unattended runs share one slot, so a user's request always finds the other.
-        let _lane = match user {
-            None => Some(st.karaoke.unattended.acquire().await),
-            Some(_) => None,
-        };
-        let _slot = st.karaoke.slots.acquire().await;
-        let inner = st.clone();
-        let done = tokio::spawn(async move { steps(&inner, item, opts, priority).await })
-            .await
-            .unwrap_or_else(|e| Err(format!("the run stopped: {e}").into()));
-        finish(&st, item, &done).await;
-        done
-    }))
+    )*};
 }
+step_error_from!(Failure, EngineError, sqlx::Error, String, &str);
 
-/// Records the outcome, ends the run and tells its viewers.
-async fn finish(st: &AppState, item: i32, done: &Result<Outcome, Failure>) {
-    if let Err(e) = done {
-        tracing::warn!("karaoke of item #{item} failed: {e}");
+/// Runs a leased step and commits what it made under the lease's fence.
+pub(super) async fn execute(st: &AppState, lease: &Lease, step: Step) -> Result<Ran, StepError> {
+    let t = track(st, lease.meta.item)
+        .await
+        .map_err(|message| Failure::Unsupported { message })?;
+    if t.file != lease.file {
+        finish_empty(st, lease).await?;
+        return Ok(Ran {
+            committed: false,
+            provider: None,
+        });
     }
-    if !matches!(done, Err(Failure::Cancelled))
-        && let Err(e) = store::record(&st.db, item, done).await
-    {
-        tracing::warn!("karaoke failure of item #{item} not recorded: {e}");
-    }
-    let viewers = st
-        .karaoke
-        .runs
-        .lock_clean()
-        .remove(&item)
-        .map(|r| r.viewers);
-    let state = match done {
-        Ok(_) => "ready",
-        Err(Failure::Cancelled) => "none",
-        Err(_) => "failed",
-    };
-    if let Some(v) = viewers {
-        st.hub.emit_to_users(&v, event(item, state, None, None));
+    let models = super::engine_models(st).await?;
+    match step {
+        Step::Separate => separate(st, lease, &t, &models).await,
+        Step::Align => align(st, lease, &t, &models).await,
+        Step::Melody => melody(st, lease, &t, &models).await,
     }
 }
 
-/// The run's `DELETE` came: stop before the next step.
-async fn check(st: &AppState, item: i32) -> Result<(), Failure> {
-    let flag = st
-        .karaoke
-        .runs
-        .lock_clean()
-        .get(&item)
-        .map(|r| r.cancelled.clone());
-    match flag {
-        Some(f) if *f.lock().await => Err(Failure::Cancelled),
-        _ => Ok(()),
+/// Ends the lease `done` with nothing written: the step had no work left.
+async fn finish_empty(st: &AppState, lease: &Lease) -> Result<Ran, StepError> {
+    let (id, key, attempt) = lease.fence();
+    let mut tx = st.db.begin().await?;
+    let committed = queue_store::lock_leased(&mut tx, id, key, attempt).await?;
+    if committed {
+        queue_store::done_in(&mut tx, id, None).await?;
+        tx.commit().await?;
+        crate::queue::watch::changed();
     }
+    Ok(Ran {
+        committed,
+        provider: None,
+    })
 }
 
-/// Holds the run's cancel flag for a write; `Cancelled` once a `DELETE` set it.
-async fn write_gate(
-    st: &AppState,
-    item: i32,
-) -> Result<Option<tokio::sync::OwnedMutexGuard<bool>>, Failure> {
-    let flag = st
-        .karaoke
-        .runs
-        .lock_clean()
-        .get(&item)
-        .map(|r| r.cancelled.clone());
-    let Some(flag) = flag else { return Ok(None) };
-    let g = flag.lock_owned().await;
-    if *g {
-        return Err(Failure::Cancelled);
-    }
-    Ok(Some(g))
-}
-
-/// Submits `req`, keeping its id on the run for a `DELETE` to cancel.
-async fn run_job(
-    st: &AppState,
-    item: i32,
-    req: &JobRequest,
-    which: &'static str,
-) -> Result<JobResult, Failure> {
+/// Submits `req`, keeping its id on the lease for the heartbeat to cancel.
+async fn run_job(st: &AppState, lease: &Lease, req: &JobRequest) -> Result<JobResult, Failure> {
     let id = st.engine.submit_job(req).await?;
-    if let Some(r) = st.karaoke.runs.lock_clean().get_mut(&item) {
-        r.job = Some(id.clone());
-    }
-    if check(st, item).await.is_err() {
+    let stopped = {
+        let mut g = lease.engine.lock_clean();
+        g.1 = Some(id.clone());
+        g.0
+    };
+    if stopped {
         let _ = st.engine.cancel_job(&id).await;
     }
     let done = st
         .engine
-        .wait_job(id, req, Some(progress(st, item, which)))
+        .wait_job(id, req, Some(lease.progress.clone()))
         .await;
-    if let Some(r) = st.karaoke.runs.lock_clean().get_mut(&item) {
-        r.job = None;
-    }
+    lease.engine.lock_clean().1 = None;
     Ok(done?)
-}
-
-/// Cancels the run of `item`, if any, and waits for a write in progress to end.
-pub(crate) async fn cancel(st: &AppState, item: i32) {
-    let flag = st
-        .karaoke
-        .runs
-        .lock_clean()
-        .get(&item)
-        .map(|r| r.cancelled.clone());
-    let Some(flag) = flag else { return };
-    *flag.lock().await = true;
-    let job = st
-        .karaoke
-        .runs
-        .lock_clean()
-        .get(&item)
-        .and_then(|r| r.job.clone());
-    if let Some(job) = job
-        && let Err(e) = st.engine.cancel_job(&job).await
-    {
-        tracing::warn!("karaoke job {job} not cancelled: {e}");
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Step {
-    Align,
-    Melody,
-}
-
-async fn steps(
-    st: &AppState,
-    item: i32,
-    opts: Opts,
-    priority: JobPriority,
-) -> Result<Outcome, Failure> {
-    check(st, item).await?;
-    let t = track(st, item).await?;
-    let models = super::engine_models(st).await?;
-    let wants = Wants::of(&models);
-    let missing = to_separate(st, t.file, &wants, opts).await?;
-    let mut out = Outcome::default();
-    if !missing.is_empty() {
-        let sep = wants
-            .separate
-            .as_ref()
-            .ok_or_else(|| Failure::ModelMissing {
-                message: "no separation model is installed".into(),
-            })?;
-        out.provider = Some(separate(st, item, &t, &sep.model, &missing, priority).await?);
-        evict(st).await;
-    }
-    let vocals = store::rows(&st.db, t.file)
-        .await?
-        .into_iter()
-        .find(|r| r.kind == "vocals")
-        .map(|r| PathBuf::from(r.path))
-        .ok_or("the vocals stem is missing")?;
-    let caps = super::caps(st).await;
-    for step in [Step::Align, Step::Melody] {
-        let res = match step {
-            Step::Align if opts.align && caps.align => {
-                check(st, item).await?;
-                align(
-                    st, item, &t, &vocals, &models, opts.force, priority, &mut out,
-                )
-                .await
-            }
-            Step::Melody if opts.melody && caps.melody => match &wants.melody {
-                Some(want) => {
-                    check(st, item).await?;
-                    melody(
-                        st,
-                        item,
-                        &t,
-                        &vocals,
-                        want,
-                        opts.repitch(),
-                        priority,
-                        &mut out,
-                    )
-                    .await
-                }
-                None => Ok(()),
-            },
-            _ => Ok(()),
-        };
-        match res {
-            Ok(()) => {}
-            Err(Failure::Cancelled) => return Err(Failure::Cancelled),
-            Err(e) => {
-                tracing::warn!("karaoke {step:?} of item #{item} failed: {e}");
-                out.lyrics_ran = true;
-                out.lyrics_error.get_or_insert(e);
-            }
-        }
-    }
-    Ok(out)
 }
 
 /// Rule 14, then the sweep of rule 15.
@@ -769,18 +457,26 @@ pub async fn evict(st: &AppState) {
     }
 }
 
-/// Makes the `missing` stems; the provider that ran the network.
+/// Makes the missing stems, written straight into the stems folder, with the source's audio identity.
 async fn separate(
     st: &AppState,
-    item: i32,
+    lease: &Lease,
     t: &Track,
-    model: &str,
-    missing: &[&'static str],
-    priority: JobPriority,
-) -> Result<String, Failure> {
+    models: &ModelsResponse,
+) -> Result<Ran, StepError> {
+    let wants = Wants::of(models);
+    let missing = to_separate(st, t.file, &wants, lease.meta.opts).await?;
+    if missing.is_empty() {
+        return finish_empty(st, lease).await;
+    }
+    let sep = wants
+        .separate
+        .as_ref()
+        .ok_or_else(|| Failure::ModelMissing {
+            message: "no separation model is installed".into(),
+        })?;
     let info = t.info.clone().ok_or("the file was not probed")?;
-    stage(st, item, "separate");
-    let _separating = super::Separating::new(&st.karaoke, t.file);
+    let audio = store::audio_sha256(st, t.file, &t.path, lease.priority).await?;
     let dir = store::file_dir(t.file);
     tokio::fs::create_dir_all(&dir)
         .await
@@ -793,17 +489,16 @@ async fn separate(
                 .into_owned()
         })
     };
-    let providers = super::verified_providers(st).await;
     let req = JobRequest {
         kind: JobKind::Separate {
             info,
-            model: Some(model.to_owned()),
+            model: Some(sep.model.clone()),
             vocals: at("vocals"),
             instrumental: at("instrumental"),
             guide: None,
             guide_vocals_gain: None,
             bitrate_kbps: None,
-            providers: Some(providers),
+            providers: Some(super::verified_providers(st).await),
             model_version: None,
             input_token: None,
         },
@@ -811,10 +506,10 @@ async fn separate(
             media_file_id: t.file as u32,
             path: t.path.to_string_lossy().into_owned(),
         },
-        priority: Some(priority),
+        priority: Some(lease.priority),
         force: false,
     };
-    let JobResult::Separate { separate: s } = run_job(st, item, &req, "separate").await? else {
+    let JobResult::Separate { separate: s } = run_job(st, lease, &req).await? else {
         return Err("the engine answered another result".into());
     };
     let duration_ms = (s.duration_seconds * 1000.0).round() as i32;
@@ -834,11 +529,21 @@ async fn separate(
             size: stem.bytes as i64,
             duration_ms,
             revision: s.revision,
+            audio: Some(&audio),
         });
     }
-    let _gate = write_gate(st, item).await?;
-    store::put_all(&st.db, &rows).await?;
-    Ok(s.provider)
+    let committed = store::commit_stems(&st.db, lease.fence(), &rows).await?;
+    if committed {
+        evict(st).await;
+    } else {
+        for r in &rows {
+            let _ = tokio::fs::remove_file(r.path).await;
+        }
+    }
+    Ok(Ran {
+        committed,
+        provider: Some(s.provider),
+    })
 }
 
 fn ms(v: i64) -> u32 {
@@ -974,30 +679,35 @@ fn align_media<'a>(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// The vocals stem of `file`, which the lyrics steps read.
+async fn vocals_of(st: &AppState, file: i32) -> Result<PathBuf, Failure> {
+    store::rows(&st.db, file)
+        .await?
+        .into_iter()
+        .find(|r| r.kind == "vocals")
+        .map(|r| PathBuf::from(r.path))
+        .ok_or_else(|| "the vocals stem is missing".into())
+}
+
 async fn align(
     st: &AppState,
-    item: i32,
+    lease: &Lease,
     t: &Track,
-    vocals: &Path,
     models: &ModelsResponse,
-    force: bool,
-    priority: JobPriority,
-    out: &mut Outcome,
-) -> Result<(), Failure> {
+) -> Result<Ran, StepError> {
+    let item = lease.meta.item;
+    let force = lease.meta.opts.force;
     let mut rows = lstore::list(&st.db, item).await?;
     lstore::sort(&mut rows);
     let choice = aligner::choice(st).await;
-    let Some(plan) = align_plan(models, &choice, &rows).filter(|p| p.due(&rows, force)) else {
-        return Ok(());
+    let rejected = super::jobs::rejected(&st.db, t.file).await?;
+    let Some(plan) = align_plan(models, &choice, &rows)
+        .filter(|p| p.due(&rows, force) && (force || !p.refused(rejected.as_ref())))
+    else {
+        return finish_empty(st, lease).await;
     };
-    let rejected = store::failure(&st.db, item)
-        .await?
-        .and_then(|f| f.rejected.map(|r| r.0));
-    if !force && plan.refused(rejected.as_ref()) {
-        return Ok(());
-    }
-    let (media, voicing) = align_media(plan.quality, &t.path, vocals);
+    let vocals = vocals_of(st, t.file).await?;
+    let (media, voicing) = align_media(plan.quality, &t.path, &vocals);
     let kind = JobKind::Align {
         lines: plan
             .request
@@ -1021,21 +731,20 @@ async fn align(
         return Err(if e.contains("at most") {
             Failure::LyricsTooLong
         } else {
-            e.into()
-        });
+            Failure::Unsupported { message: e }
+        }
+        .into());
     }
-    stage(st, item, "align");
-    out.lyrics_ran = true;
     let req = JobRequest {
         kind,
         media: MediaRef {
             media_file_id: t.file as u32,
             path: media.to_string_lossy().into_owned(),
         },
-        priority: Some(priority),
+        priority: Some(lease.priority),
         force: false,
     };
-    let JobResult::Align { align: a } = run_job(st, item, &req, "align").await? else {
+    let JobResult::Align { align: a } = run_job(st, lease, &req).await? else {
         return Err("the engine answered another result".into());
     };
     let placed: Vec<kd::Placed> = a
@@ -1060,15 +769,23 @@ async fn align(
         .collect();
     let doc = kd::from_alignment(&plan.doc, &plan.request, &placed);
     if doc.lines.is_empty() {
-        return Err(Failure::NoWordTimed);
+        return Err(Failure::NoWordTimed.into());
     }
     if a.matched < MIN_MATCHED {
-        out.rejected_match = Some(a.matched);
-        out.rejected = Some(plan.stamp(a.matched, a.fallback.clone()));
-        return Err(Failure::low_match(a.matched));
+        return Err(StepError {
+            failure: Failure::low_match(a.matched),
+            rejected: Some(Box::new(plan.stamp(a.matched, a.fallback.clone()))),
+        });
     }
     let src = plan.src;
-    let _gate = write_gate(st, item).await?;
+    let (id, key, attempt) = lease.fence();
+    let mut tx = st.db.begin().await?;
+    if !queue_store::lock_leased(&mut tx, id, key, attempt).await? {
+        return Ok(Ran {
+            committed: false,
+            provider: None,
+        });
+    }
     // A line-synced source follows the audio: lines the engine found take its time, the others the fit.
     if src.sync == "line" && !src.reviewed {
         let fitted = match a.lrc_fit {
@@ -1083,12 +800,12 @@ async fn align(
             .collect();
         let snapped = kd::snapped(&fitted, &plan.request, &found);
         if snapped != src.doc.0 {
-            lstore::retime(&st.db, src.id, &src.doc.0, &snapped).await?;
+            lstore::retime(&mut tx, src.id, &src.doc.0, &snapped).await?;
         }
     }
     let stamp = plan.stamp(a.matched, a.fallback.clone());
-    let id = lstore::upsert(
-        &st.db,
+    let row = lstore::upsert_in(
+        &mut tx,
         &lstore::New {
             item,
             file: Some(t.file),
@@ -1107,8 +824,19 @@ async fn align(
         },
     )
     .await?;
-    lstore::stamp_alignment(&st.db, id, &stamp).await?;
-    Ok(())
+    lstore::stamp_alignment(&mut tx, row, &stamp).await?;
+    queue_store::done_in(
+        &mut tx,
+        id,
+        Some(serde_json::json!({ "matched": a.matched })),
+    )
+    .await?;
+    tx.commit().await?;
+    crate::queue::watch::changed();
+    Ok(Ran {
+        committed: true,
+        provider: None,
+    })
 }
 
 /// The first word-synced main row of rule 66's order.
@@ -1137,13 +865,13 @@ pub fn has_pitch(d: &dl::Doc) -> bool {
 
 /// Writes the pitch of `notes` and its stamp into row `id` only if its `doc` is still `snapshot`; false when it moved.
 pub async fn write_pitch(
-    db: &sqlx::PgPool,
+    db: &mut sqlx::PgConnection,
     id: i32,
     snapshot: &dl::Doc,
     notes: &[Vec<kd::Note>],
     by: &Pitched,
 ) -> sqlx::Result<bool> {
-    let mut tx = db.begin().await?;
+    let mut tx = sqlx::Connection::begin(db).await?;
     let current: Option<sqlx::types::Json<dl::Doc>> =
         sqlx::query_scalar("SELECT doc FROM lyrics WHERE id = $1 FOR UPDATE")
             .bind(id)
@@ -1163,33 +891,31 @@ pub async fn write_pitch(
     Ok(true)
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn melody(
     st: &AppState,
-    item: i32,
+    lease: &Lease,
     t: &Track,
-    vocals: &Path,
-    want: &Stamp,
-    repitch: bool,
-    priority: JobPriority,
-    out: &mut Outcome,
-) -> Result<(), Failure> {
-    let Some(target) = melody_target(st, item).await? else {
-        return Ok(());
+    models: &ModelsResponse,
+) -> Result<Ran, StepError> {
+    let item = lease.meta.item;
+    let Some(want) = Wants::of(models).melody else {
+        return finish_empty(st, lease).await;
     };
-    let redo = repitch || pitch_outdated(&target, Some(want));
+    let Some(target) = melody_target(st, item).await? else {
+        return finish_empty(st, lease).await;
+    };
+    let redo = lease.meta.opts.repitch() || pitch_outdated(&target, Some(&want));
     let Some(spans) = melody_spans(&target, redo) else {
-        return Ok(());
+        return finish_empty(st, lease).await;
     };
     // An UltraStar row's notes are authored: a forced run would replace them for good.
     if redo && lstore::is_ultrastar(&st.db, target.id).await? {
-        return Ok(());
+        return finish_empty(st, lease).await;
     }
     if spans.len() > MAX_MELODY_SPANS {
-        return Err(Failure::LyricsTooLong);
+        return Err(Failure::LyricsTooLong.into());
     }
-    stage(st, item, "melody");
-    out.lyrics_ran = true;
+    let vocals = vocals_of(st, t.file).await?;
     let offset = i64::from(target.offset_ms);
     let req = JobRequest {
         kind: JobKind::Melody {
@@ -1206,10 +932,10 @@ async fn melody(
             media_file_id: t.file as u32,
             path: vocals.to_string_lossy().into_owned(),
         },
-        priority: Some(priority),
+        priority: Some(lease.priority),
         force: false,
     };
-    let JobResult::Melody { melody: m } = run_job(st, item, &req, "melody").await? else {
+    let JobResult::Melody { melody: m } = run_job(st, lease, &req).await? else {
         return Err("the engine answered another result".into());
     };
     let notes: Vec<Vec<kd::Note>> = m
@@ -1232,19 +958,33 @@ async fn melody(
         },
         analysis: m.analysis,
     };
-    let _gate = write_gate(st, item).await?;
-    if !write_pitch(&st.db, target.id, &target.doc.0, &notes, &by).await? {
+    let (id, key, attempt) = lease.fence();
+    let mut tx = st.db.begin().await?;
+    if !queue_store::lock_leased(&mut tx, id, key, attempt).await? {
+        return Ok(Ran {
+            committed: false,
+            provider: None,
+        });
+    }
+    if !write_pitch(&mut tx, target.id, &target.doc.0, &notes, &by).await? {
         tracing::info!("karaoke melody of item #{item} dropped: the lyrics changed meanwhile");
     }
-    Ok(())
+    queue_store::done_in(&mut tx, id, None).await?;
+    tx.commit().await?;
+    crate::queue::watch::changed();
+    Ok(Ran {
+        committed: true,
+        provider: None,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     #[tokio::test]
-    async fn a_database_error_during_admission_is_a_refusal_not_idle() {
+    async fn a_database_error_when_queueing_is_a_refusal_not_idle() {
         let pool = sqlx::PgPool::connect_lazy("postgres://unused@localhost/unused").unwrap();
         pool.close().await;
         let st = AppState::new(
@@ -1252,8 +992,11 @@ mod tests {
             crate::config::Config::from_lookup(|_| None),
             "0123456789abcdef0123456789abcdef",
         );
-        let start = start(&st, 1, Opts::ALL, JobPriority::Normal, Some(1)).await;
-        assert!(matches!(start, Start::Refused(Refusal::Unavailable)));
+        let start = super::super::jobs::enqueue(&st, 1, Opts::ALL, 2, Some(1), None).await;
+        assert_eq!(
+            start,
+            super::super::jobs::Start::Refused(super::super::jobs::Refusal::Unavailable)
+        );
     }
 
     fn row(id: i32, source: &str, sync: &str, reviewed: bool) -> lstore::Row {
@@ -1423,8 +1166,12 @@ mod tests {
             Failure::from(EngineError::NotRunning),
             Failure::EngineUnavailable { .. }
         ));
-        assert!(job("failed", "bad audio").permanent());
-        assert!(!Failure::from(EngineError::NotRunning).permanent());
+        assert_eq!(job("failed", "bad audio").class(), JobErrorClass::Engine);
+        assert_eq!(
+            Failure::from(EngineError::NotRunning).class(),
+            JobErrorClass::Network
+        );
+        assert_eq!(Failure::low_match(0.1).class(), JobErrorClass::Unsupported);
         let wire = serde_json::to_value(job("failed", "model_missing: m")).unwrap();
         assert_eq!(wire["code"], "model_missing");
     }

@@ -80,6 +80,7 @@ pub struct Taken {
     pub id: i64,
     pub attempt: i32,
     pub kind: String,
+    pub priority: i32,
     pub payload: Value,
     pub in_path: Option<String>,
     pub media_file_id: Option<i32>,
@@ -174,9 +175,9 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
         return Ok(None);
     }
     let rows = sqlx::query!(
-        r#"SELECT id, kind, "inPath" AS in_path, "inSize" AS in_size, "mediaFileId" AS media_file_id FROM jobs
+        r#"SELECT id, kind, priority, "inPath" AS in_path, "inSize" AS in_size, "mediaFileId" AS media_file_id FROM jobs
            WHERE state = 'queued' AND "notBefore" <= now() AND (kind <> 'verify' OR $4)
-             AND (kind <> 'separate' OR $6)
+             AND (kind <> 'separate' OR $6) AND kind NOT IN ('align', 'melody')
              AND ($4 OR (payload #>> '{plan,level}' IS DISTINCT FROM 'metadata'
                   AND CASE WHEN jsonb_typeof(payload #> '{plan,extraSubtitles}') = 'array'
                        THEN jsonb_array_length(payload #> '{plan,extraSubtitles}') ELSE 0 END = 0))
@@ -196,7 +197,7 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
     let mut trash: Option<HashMap<u64, i64>> = None;
     let mut chosen = None;
     for r in rows {
-        let (id, kind, in_path) = (r.id, r.kind, r.in_path);
+        let (id, kind, in_path, priority) = (r.id, r.kind, r.in_path, r.priority);
         if kind == "optimize" {
             let need = r.in_size.unwrap_or(0);
             if trash.is_none() {
@@ -216,25 +217,13 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
                 }
             }
         }
-        chosen = Some((id, kind, in_path, r.media_file_id));
+        chosen = Some((id, kind, in_path, r.media_file_id, priority));
         break;
     }
-    let Some((id, kind, in_path, media_file_id)) = chosen else {
+    let Some((id, kind, in_path, media_file_id, priority)) = chosen else {
         return Ok(None);
     };
-    let row = sqlx::query!(
-        r#"WITH old AS (SELECT "stagedPath" FROM jobs WHERE id = $1)
-           UPDATE jobs SET state = 'leased', attempt = attempt + 1, "workerId" = $2, "deviceId" = $3, "runsOn" = NULL,
-             "leaseUntil" = now() + make_interval(secs => $4), "startedAt" = now(),
-             progress = 0, paused = false, "updatedAt" = now()
-           WHERE id = $1 RETURNING attempt, payload, (SELECT "stagedPath" FROM old) AS old"#,
-        id,
-        w.key,
-        w.device,
-        f64::from(LEASE_S)
-    )
-    .fetch_one(&mut *tx)
-    .await?;
+    let row = lease_in(&mut tx, id, w.key, w.device).await?;
     let attempt = row.attempt;
     let staged = match (kind == "optimize", in_path.as_deref().and_then(parent_of)) {
         (true, Some(dir)) => Some(
@@ -257,12 +246,137 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
         id,
         attempt,
         kind,
+        priority,
         payload: row.payload,
         in_path,
         media_file_id,
         old_staged: row.old.filter(|o| Some(o) != staged.as_ref()),
         staged_path: staged,
     }))
+}
+
+struct Leased {
+    attempt: i32,
+    payload: Value,
+    old: Option<String>,
+}
+
+/// The lease of a queued row chosen under `FOR UPDATE`.
+async fn lease_in(
+    tx: &mut Transaction<'_, Postgres>,
+    id: i64,
+    key: &str,
+    device: &str,
+) -> sqlx::Result<Leased> {
+    sqlx::query_as!(
+        Leased,
+        r#"WITH old AS (SELECT "stagedPath" FROM jobs WHERE id = $1)
+           UPDATE jobs SET state = 'leased', attempt = attempt + 1, "workerId" = $2, "deviceId" = $3, "runsOn" = NULL,
+             "leaseUntil" = now() + make_interval(secs => $4), "startedAt" = now(),
+             progress = 0, paused = false, "updatedAt" = now()
+           WHERE id = $1 RETURNING attempt, payload, (SELECT "stagedPath" FROM old) AS old"#,
+        id,
+        key,
+        device,
+        f64::from(LEASE_S)
+    )
+    .fetch_one(&mut **tx)
+    .await
+}
+
+/// What the server's own karaoke worker may lease now (`karaoke::worker`).
+pub struct KaraokeWant<'a> {
+    pub key: &'a str,
+    pub slots: i64,
+    /// Priorities from this one up are a request someone waits for; the others share one slot.
+    pub attended: i32,
+    /// An unattended `separate` may run here (the local pass may separate).
+    pub separate_unattended: bool,
+    /// Queue not paused and inside its window: unattended jobs may start.
+    pub open: bool,
+}
+
+/// The best queued karaoke step for the server's worker, leased like a worker's job.
+pub async fn take_karaoke(pool: &PgPool, w: &KaraokeWant<'_>) -> sqlx::Result<Option<Taken>> {
+    let mut tx = pool.begin().await?;
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtext($1))",
+        format!("take:{}", w.key)
+    )
+    .execute(&mut *tx)
+    .await?;
+    let held = sqlx::query!(
+        r#"SELECT count(*) AS "all!", count(*) FILTER (WHERE priority < $2) AS "unattended!"
+           FROM jobs WHERE state = 'leased' AND "workerId" = $1"#,
+        w.key,
+        w.attended
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if held.all >= w.slots {
+        return Ok(None);
+    }
+    let floor = if held.unattended > 0 {
+        w.attended
+    } else {
+        i32::MIN
+    };
+    let row = sqlx::query!(
+        r#"SELECT id, kind, priority, "inPath" AS in_path, "mediaFileId" AS media_file_id FROM jobs
+           WHERE state = 'queued' AND "notBefore" <= now() AND kind IN ('separate', 'align', 'melody')
+             AND priority >= $1 AND (priority >= $2 OR ($3 AND (kind <> 'separate' OR $4)))
+           ORDER BY priority DESC, id LIMIT 1 FOR UPDATE SKIP LOCKED"#,
+        floor,
+        w.attended,
+        w.open,
+        w.separate_unattended
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(r) = row else { return Ok(None) };
+    let l = lease_in(&mut tx, r.id, w.key, CPU_DEVICE).await?;
+    tx.commit().await?;
+    super::watch::changed();
+    Ok(Some(Taken {
+        id: r.id,
+        attempt: l.attempt,
+        kind: r.kind,
+        priority: r.priority,
+        payload: l.payload,
+        in_path: r.in_path,
+        media_file_id: r.media_file_id,
+        staged_path: None,
+        old_staged: None,
+    }))
+}
+
+/// Locks a leased row for its commit; false when the fence no longer holds (cancelled, re-leased).
+pub async fn lock_leased(
+    tx: &mut Transaction<'_, Postgres>,
+    id: i64,
+    key: &str,
+    attempt: i32,
+) -> sqlx::Result<bool> {
+    Ok(lock_fenced(tx, id, key, attempt)
+        .await?
+        .is_some_and(|r| r.state == "leased"))
+}
+
+/// Ends a row [`lock_leased`] holds: `done`, with what it made.
+pub async fn done_in(
+    tx: &mut Transaction<'_, Postgres>,
+    id: i64,
+    result: Option<Value>,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        r#"UPDATE jobs SET state = 'done', progress = 1, result = $2, "leaseUntil" = NULL,
+             "finishedAt" = now(), "updatedAt" = now() WHERE id = $1"#,
+        id,
+        result
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Instance hello: leases of `key` not in `held` go back to the queue; `held` entries the queue does not
@@ -506,6 +620,18 @@ pub async fn fail(
     attempt: i32,
     err: &JobError,
 ) -> sqlx::Result<Settled> {
+    fail_with(pool, id, key, attempt, err, None).await
+}
+
+/// [`fail`], keeping `result` (what the attempt learned) on the row.
+pub async fn fail_with(
+    pool: &PgPool,
+    id: i64,
+    key: &str,
+    attempt: i32,
+    err: &JobError,
+    result: Option<Value>,
+) -> sqlx::Result<Settled> {
     let mut tx = pool.begin().await?;
     let Some(row) = lock_fenced(&mut tx, id, key, attempt).await? else {
         return Ok(Settled::Stale);
@@ -529,14 +655,15 @@ pub async fn fail(
              "notBefore" = CASE WHEN $2 = 'queued' THEN now() + make_interval(secs => $5) ELSE "notBefore" END,
              "workerId" = CASE WHEN $2 = 'queued' THEN NULL ELSE "workerId" END,
              "deviceId" = CASE WHEN $2 = 'queued' THEN NULL ELSE "deviceId" END,
-             "leaseUntil" = NULL, progress = 0,
+             "leaseUntil" = NULL, progress = 0, result = COALESCE($6, result),
              "finishedAt" = CASE WHEN $2 = 'queued' THEN NULL ELSE now() END, "updatedAt" = now()
            WHERE id = $1"#,
         id,
         state,
         error,
         real,
-        delay as f64
+        delay as f64,
+        result
     )
     .execute(&mut *tx)
     .await?;

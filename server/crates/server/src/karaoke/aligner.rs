@@ -1,9 +1,8 @@
 //! The aligner of a language, the library's languages and the re-alignment (`docs/spec/karaoke.md` rules 38-41).
 use super::run;
-use super::stale::{Aligned, Stages, Stamp, Wants};
-use super::{engine_err, manage_settings};
+use super::stale::{Stages, Stamp, Stems, Wants};
+use super::{engine_err, jobs, manage_settings};
 use crate::lyrics::store as lstore;
-use crate::sync::MutexExt;
 use crate::{
     http::{AppError, auth::Authed},
     settings,
@@ -22,7 +21,7 @@ use serde_json::{Value, json};
 use sqlx::types::Json as Jsonb;
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Arc, atomic::Ordering},
+    sync::Arc,
 };
 
 /// The language of a row: its `lang` when it is a code, else what the text says.
@@ -248,8 +247,9 @@ pub(super) async fn auto_download(st: &AppState) {
 async fn stale(st: &AppState, models: Arc<ModelsResponse>) -> sqlx::Result<Vec<Stale>> {
     let mut out: BTreeMap<i32, Stale> = BTreeMap::new();
     if let Some(want) = Wants::of(&models).separate {
-        let stems: Vec<(i32, String, String, i32)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            r#"SELECT i.id, d.model, d."modelVersion", d.revision
+        type Row = (i32, String, String, i32, Option<String>, Option<String>);
+        let stems: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            r#"SELECT i.id, d.model, d."modelVersion", d.revision, d."audioSha256", d."fileAudioSha256"
                FROM items i JOIN track_details td ON td."itemId" = i.id
                JOIN LATERAL ({}) f(file) ON true
                JOIN derived_audio d ON d."mediaFileId" = f.file AND d.provider <> 'import'"#,
@@ -257,13 +257,16 @@ async fn stale(st: &AppState, models: Arc<ModelsResponse>) -> sqlx::Result<Vec<S
         )))
         .fetch_all(&st.db)
         .await?;
-        for (item, model, version, revision) in stems {
-            let made = Stamp {
-                model,
-                version,
-                revision: revision.max(0) as u32,
+        for (item, model, version, revision, audio, file_audio) in stems {
+            let made = Stems {
+                by: Stamp {
+                    model,
+                    version,
+                    revision: revision.max(0) as u32,
+                },
+                audio: audio.as_deref(),
             };
-            if made.stale(&want) {
+            if made.stale(&want, file_audio.as_deref()) {
                 out.entry(item)
                     .or_insert_with(|| Stale::new(item))
                     .stages
@@ -278,11 +281,7 @@ async fn stale(st: &AppState, models: Arc<ModelsResponse>) -> sqlx::Result<Vec<S
     )))
     .fetch_all(&st.db)
     .await?;
-    let rejected: HashMap<i32, Aligned> = super::store::rejections(&st.db)
-        .await?
-        .into_iter()
-        .map(|(i, r)| (i, r.0))
-        .collect();
+    let rejected = jobs::rejections(&st.db).await?;
     let choice = choice(st).await;
     let lyrics = blocking(move || {
         let wants = Wants::of(&models);
@@ -344,8 +343,8 @@ impl Stale {
     }
 }
 
-/// The last re-alignment attempt of a track in this process; a rejection is also recorded (rule 8).
-#[derive(Clone, serde::Serialize)]
+/// The outcome of the last re-processing of a track, read from its jobs.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub(crate) struct RealignResult {
     status: &'static str,
     matched: Option<f64>,
@@ -353,22 +352,24 @@ pub(crate) struct RealignResult {
     at: i64,
 }
 
-/// `None` is a track the run skipped: busy, or without stems where this server may not separate.
-pub(super) fn result_of(run: Option<Result<run::Outcome, run::Failure>>) -> RealignResult {
-    let (status, matched, error) = match run {
-        None => ("skipped", None, None),
-        Some(Err(e)) => ("failed", None, Some(e)),
-        Some(Ok(o)) => match (o.rejected_match, o.lyrics_error) {
+impl RealignResult {
+    /// A rejection (its share matched) wins over a failure, else the chain ended `ok`.
+    pub(crate) fn new(
+        rejected: Option<f64>,
+        failure: Option<run::Failure>,
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> Self {
+        let (status, matched, error) = match (rejected, failure) {
             (Some(m), _) => ("rejected", Some(m), None),
             (None, Some(e)) => ("failed", None, Some(e)),
             (None, None) => ("ok", None, None),
-        },
-    };
-    RealignResult {
-        status,
-        matched,
-        error,
-        at: chrono::Utc::now().timestamp(),
+        };
+        Self {
+            status,
+            matched,
+            error,
+            at: at.map_or(0, |t| t.timestamp()),
+        }
     }
 }
 
@@ -416,7 +417,7 @@ pub async fn realign_items(
     .bind(&ids)
     .fetch_all(&st.db)
     .await?;
-    let results = st.karaoke.realign_results.lock_clean();
+    let results = jobs::realign_results(&st.db, &ids).await?;
     let items: Vec<Value> = page
         .into_iter()
         .map(|s| {
@@ -446,6 +447,8 @@ pub async fn realign_count(State(st): State<AppState>, a: Authed) -> Result<Json
     let models = super::engine_models(&st).await.map_err(engine_err)?;
     let all = stale(&st, models).await?;
     let count = |f: fn(&Stages) -> bool| all.iter().filter(|s| f(&s.stages)).count();
+    let (running, total, done) = jobs::realign_progress(&st.db).await?;
+    let (total, done) = if running { (total, done) } else { (0, 0) };
     Ok(Json(json!({
         "tracks": count(|s| s.any()),
         "refused": all.iter().filter(|s| s.refused).count(),
@@ -454,9 +457,9 @@ pub async fn realign_count(State(st): State<AppState>, a: Authed) -> Result<Json
             "align": count(|s| s.align),
             "melody": count(|s| s.melody),
         },
-        "running": st.karaoke.realigning.load(Ordering::SeqCst),
-        "total": st.karaoke.realign_total.load(Ordering::SeqCst),
-        "done": st.karaoke.realign_done.load(Ordering::SeqCst),
+        "running": running,
+        "total": total,
+        "done": done,
     })))
 }
 
@@ -474,19 +477,17 @@ pub async fn realign(
         return Err(super::unavailable());
     }
     let models = super::engine_models(&st).await.map_err(engine_err)?;
-    if st.karaoke.realigning.swap(true, Ordering::SeqCst) {
+    if jobs::realign_progress(&st.db).await?.0 {
         return Err(super::refusal(
             StatusCode::CONFLICT,
             "karaoke_realign_running",
         ));
     }
-    let tracks = match stale(&st, models).await {
-        Ok(t) => t.into_iter().filter(|s| s.stages.any()).collect::<Vec<_>>(),
-        Err(e) => {
-            st.karaoke.realigning.store(false, Ordering::SeqCst);
-            return Err(e.into());
-        }
-    };
+    let tracks: Vec<Stale> = stale(&st, models)
+        .await?
+        .into_iter()
+        .filter(|s| s.stages.any())
+        .collect();
     let n = tracks.len();
     tokio::spawn(super::background::realign(st.clone(), tracks));
     Ok((StatusCode::ACCEPTED, Json(json!({ "tracks": n }))))
@@ -600,25 +601,12 @@ mod tests {
     }
 
     #[test]
-    fn the_last_attempt_is_ok_rejected_failed_or_skipped() {
-        let out = |rejected_match, lyrics_error| run::Outcome {
-            rejected_match,
-            lyrics_error,
-            ..Default::default()
-        };
-        let status = |r| result_of(r).status;
-        assert_eq!(status(Some(Ok(out(None, None)))), "ok");
-        assert_eq!(
-            status(Some(Ok(out(Some(0.18), Some("x".into()))))),
-            "rejected"
-        );
-        assert_eq!(status(Some(Ok(out(None, Some("x".into()))))), "failed");
-        assert_eq!(status(Some(Err("engine".into()))), "failed");
-        assert_eq!(status(None), "skipped");
-        assert_eq!(
-            result_of(Some(Ok(out(Some(0.18), None)))).matched,
-            Some(0.18)
-        );
+    fn the_last_attempt_is_rejected_else_failed_else_ok() {
+        let status = |r, f| RealignResult::new(r, f, None).status;
+        assert_eq!(status(None, None), "ok");
+        assert_eq!(status(Some(0.1), Some("x".into())), "rejected");
+        assert_eq!(status(None, Some("x".into())), "failed");
+        assert_eq!(RealignResult::new(Some(0.1), None, None).matched, Some(0.1));
     }
 
     #[test]
