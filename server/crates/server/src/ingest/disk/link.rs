@@ -608,7 +608,7 @@ pub(super) fn series_folder_of(file: &Path, folder: &str, scan_root: Option<&str
 }
 
 /// `findLocalArtwork` (rule 68): one `readdir`, case-insensitive, read only.
-pub(super) fn local_artwork(dir: &Path, base: Option<&str>, base_only: bool) -> mw::Artwork {
+pub(crate) fn local_artwork(dir: &Path, base: Option<&str>, base_only: bool) -> mw::Artwork {
     let names: Vec<String> = fs::read_dir(dir)
         .into_iter()
         .flatten()

@@ -3,5 +3,6 @@ mod edit;
 mod routes;
 pub mod service;
 
+pub(crate) use edit::assert_credited;
 pub use edit::{__path_patch_metadata, patch_metadata};
 pub use routes::*;

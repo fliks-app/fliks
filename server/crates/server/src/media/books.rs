@@ -136,6 +136,9 @@ pub(crate) async fn detail(
       'narrators', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName") ORDER BY c.position, c.id)
           FROM media_credits c JOIN persons p ON p.id = c."personId"
           WHERE c."editionId" = e.id AND c.role = 'narrator'), '[]'::jsonb),
+      'translators', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName") ORDER BY c.position, c.id)
+          FROM media_credits c JOIN persons p ON p.id = c."personId"
+          WHERE c."editionId" = e.id AND c.role = 'translator'), '[]'::jsonb),
       'hasFile', EXISTS (SELECT 1 FROM items i JOIN item_parts ip ON ip."itemId" = i.id WHERE i."editionId" = e.id),
       'fileIds', COALESCE((SELECT jsonb_agg(g.id ORDER BY g.version, g.position, g.id)
           FROM (SELECT ip."mediaFileId" AS id, min(ip.version) AS version, min(ip.position) AS position

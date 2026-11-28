@@ -737,7 +737,8 @@ pub(super) async fn season_json(st: &AppState, a: &Authed, id: i32) -> Result<Va
     let mut s = sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('id', s.id, 'createdAt', iso_ms(s."createdAt"), 'updatedAt', iso_ms(s."updatedAt"),
              'seasonNumber', s."number", 'monitored', s.monitored, 'preferredProvider', s."preferredProvider",
-             'posterUrl', s."posterUrl", 'overview', s.overview, 'airDate', s."airDate", 'mediaId', s."mediaId")
+             'posterUrl', s."posterUrl", 'overview', s.overview, 'airDate', s."airDate", 'mediaId', s."mediaId",
+             'fieldSources', locked_sources(s."lockedFields"))
              AS "j!: Value" FROM item_groups s WHERE s.id = $1"#,
         id
     )
@@ -757,7 +758,7 @@ pub(super) async fn episode_json(st: &AppState, id: i32) -> Result<Value, AppErr
              'episodeNumber', e."number", 'endEpisodeNumber', e."endNumber", 'title', e.title,
              'overview', e.overview, 'airDate', e."airDate", 'runtime', e.runtime, 'monitored', e.monitored,
              'hasFile', EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id), 'stillUrl', e."stillUrl", 'markersScannedAt', iso_ms(e."markersScannedAt"),
-             'seasonId', e."groupId") AS "j!: Value" FROM items e WHERE e.id = $1"#,
+             'seasonId', e."groupId", 'fieldSources', locked_sources(e."lockedFields")) AS "j!: Value" FROM items e WHERE e.id = $1"#,
         id
     )
     .fetch_one(&st.db)

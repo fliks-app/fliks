@@ -149,13 +149,22 @@ fn decode(bytes: &[u8]) -> Option<DynamicImage> {
 
 /// The image re-encoded as an upright JPEG at its own size.
 pub fn to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
+    upright(bytes, false)
+}
+
+/// `to_jpeg` for a logo: a PNG, so its transparency survives.
+pub fn to_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    upright(bytes, true)
+}
+
+fn upright(bytes: &[u8], png: bool) -> Option<Vec<u8>> {
     let mut decoder = bounded_reader(bytes)?.into_decoder().ok()?;
     let orientation = decoder.orientation().ok();
     let mut img = DynamicImage::from_decoder(decoder).ok()?;
     if let Some(o) = orientation {
         img.apply_orientation(o);
     }
-    encode(&img, false)
+    encode(&img, png)
 }
 
 /// `width` wide with the source's `(w, h)` aspect, or `None` when that would enlarge it.

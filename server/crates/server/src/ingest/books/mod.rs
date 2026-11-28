@@ -23,7 +23,7 @@ use fliks_domain::{
     media::{family::Family, kind::MediaKind},
     metadata::limiter::Priority,
 };
-use fliks_engine_core::api::{JobKind, JobPriority, JobRequest, MediaFamily, MediaRef, MediaTags};
+use fliks_engine_core::api::{JobPriority, MediaFamily, MediaRef, MediaTags};
 use serde_json::{Map, Value};
 use sqlx::{PgConnection, PgPool};
 use std::{
@@ -1057,20 +1057,16 @@ async fn store_embedded_cover(st: &AppState, media: i32, file: i32) -> Result<()
     let Some((path, Some(info))) = file_path(st, file).await.map_err(|e| e.to_string())? else {
         return Ok(());
     };
-    let req = JobRequest {
-        kind: JobKind::Cover { info },
-        media: MediaRef {
-            media_file_id: file as u32,
-            path: path.to_string_lossy().into_owned(),
-        },
-        priority: Some(JobPriority::Low),
-        force: false,
+    let file_ref = MediaRef {
+        media_file_id: file as u32,
+        path: path.to_string_lossy().into_owned(),
     };
-    st.engine
-        .run_job(&req, None)
+    let cover = st
+        .engine
+        .embedded_cover(file_ref, info, JobPriority::Low)
         .await
         .map_err(|e| e.to_string())?;
-    if let Some(bytes) = st.engine.cover(file).await.map_err(|e| e.to_string())? {
+    if let Some(bytes) = cover {
         store_cover(st, media, &bytes).await;
     }
     Ok(())

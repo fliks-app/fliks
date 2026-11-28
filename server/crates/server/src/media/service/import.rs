@@ -220,6 +220,12 @@ pub async fn import_title(
         for (sid, stills, poster) in stills {
             refresh::download_season_images(&st2, sid, stills, poster).await;
         }
+        crate::media::write::artwork::auto::fill(
+            &st2,
+            id,
+            crate::media::write::artwork::auto::When::Refresh,
+        )
+        .await;
     });
     if let Some(m) = load_media(&st.db, id).await? {
         crate::requests::Lifecycle::of(st)

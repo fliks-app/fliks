@@ -71,7 +71,8 @@ pub(super) async fn person_json(db: &PgPool, id: i32) -> Result<Value, sqlx::Err
     'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', p."avatarUrl", 'biography', p.biography,
     'birthday', p.birthday, 'deathday', p.deathday, 'placeOfBirth', p."placeOfBirth",
     'knownForDepartment', p."knownForDepartment", 'departments', p.departments,
-    'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt")) AS "json!: Value"
+    'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt"),
+    'fieldSources', locked_sources(p."lockedFields")) AS "json!: Value"
 FROM persons p LEFT JOIN person_ids x ON x."personId" = p.id WHERE p.id = $1"#,
         id
     )

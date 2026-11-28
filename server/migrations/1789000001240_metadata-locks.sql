@@ -22,3 +22,9 @@ FROM "comic_issues" ci
 WHERE ci."itemId" = i.id AND ci."lockedFields" <> '{}';
 ALTER TABLE "items" ENABLE TRIGGER set_updated_at;
 ALTER TABLE "comic_issues" DROP COLUMN "lockedFields";
+
+-- The wire form of a `lockedFields` array: every name is a manual value, locked.
+CREATE FUNCTION locked_sources(names text[]) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT COALESCE(jsonb_object_agg(n, jsonb_build_object('provider', NULL, 'locked', true)), '{}'::jsonb)
+  FROM unnest(names) n
+$$;

@@ -66,6 +66,8 @@ Scope: the `/api/images/*` serving routes: two for stored images, one proxy for 
 22. 200 headers: `Content-Type` of the served format (`image/jpeg`, `image/png`, `image/webp`, `image/gif`), `Cache-Control: public, max-age=604800`, `X-Content-Type-Options: nosniff`. No `ETag`, no range support.
 23. Answers are kept in memory keyed by `(size, url)`, at most 64 MiB in total, the oldest evicted first; concurrent requests for one key share one fetch. Nothing is written to disk: a title that enters the library gets its stored copy from the image store. Fetches run at most 4 at a time, apart from the store's download slots, so a page of results never waits on a library scan.
 
+23a. The write side of artwork has routes of its own (`media-write.md` rules 110-111): candidates, pick, upload and frame capture per level, all through `ImageStore`.
+
 ## SQL
 
 none. The serving routes never touch the database.

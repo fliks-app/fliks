@@ -183,6 +183,11 @@ impl Queue {
                     .await
             {
                 crate::subtitles::scheduler::on_media_file_imported(st, media, id, episode).await;
+                if !bulk {
+                    use crate::media::write::artwork::auto::{When, fill};
+                    let st = st.clone();
+                    tokio::spawn(async move { fill(&st, media, When::Import).await });
+                }
             }
             st.hub.activity().remove(&key);
             let (done, total) = {

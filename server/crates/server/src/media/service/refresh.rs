@@ -1,5 +1,6 @@
 //! Provider refresh (rules 51-58): provider data from the metadata service, rows written here.
 use super::fields::{Fields, apply, merge_unmatched};
+use crate::media::write::artwork::auto::{When, fill};
 use crate::media::{
     details::{drop_details, set_release_dates, set_tmdb_collection},
     field_sources::merge_field_sources,
@@ -378,6 +379,8 @@ async fn refresh_metadata_with(
             });
         }
     }
+    let st = st.clone();
+    tokio::spawn(async move { fill(&st, id, When::Refresh).await });
     Ok(found)
 }
 

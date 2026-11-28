@@ -1238,6 +1238,48 @@
         }
       }
     },
+    "/api/item-groups/{id}/images/{slot}": {
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "group_pick",
+        "responses": {
+          "200": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "group_upload",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/item-groups/{id}/images/{slot}/candidates": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "group_candidates",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/item-groups/{id}/images/{slot}/candidates/{candidateId}/preview": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "group_preview",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/item-groups/{id}/metadata": {
       "patch": {
         "tags": [
@@ -1245,6 +1287,59 @@
         ],
         "summary": "`PATCH /api/item-groups/:id/metadata`: `set` takes `overview` and `airDate`; `unlock` also `posterUrl`.",
         "operationId": "patch_group_metadata",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/items/{id}/images/{slot}": {
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "item_pick",
+        "responses": {
+          "200": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "item_upload",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/items/{id}/images/{slot}/candidates": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "item_candidates",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/items/{id}/images/{slot}/candidates/{candidateId}/preview": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "item_preview",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/items/{id}/images/{slot}/still": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "item_still",
         "responses": {
           "200": {}
         }
@@ -2643,6 +2738,59 @@
         "operationId": "identify",
         "responses": {
           "201": {}
+        }
+      }
+    },
+    "/api/media/{id}/images/{slot}": {
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "media_pick",
+        "responses": {
+          "200": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "media_upload",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/media/{id}/images/{slot}/candidates": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "media_candidates",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/media/{id}/images/{slot}/candidates/{candidateId}/preview": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "media_preview",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/media/{id}/images/{slot}/still": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "media_still",
+        "responses": {
+          "200": {}
         }
       }
     },
@@ -4285,6 +4433,48 @@
         "operationId": "follow_delete",
         "responses": {
           "204": {}
+        }
+      }
+    },
+    "/api/persons/{id}/images/{slot}": {
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "person_pick",
+        "responses": {
+          "200": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "person_upload",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/persons/{id}/images/{slot}/candidates": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "person_candidates",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/persons/{id}/images/{slot}/candidates/{candidateId}/preview": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "person_preview",
+        "responses": {
+          "200": {}
         }
       }
     },

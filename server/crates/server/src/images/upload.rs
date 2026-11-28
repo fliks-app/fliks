@@ -69,8 +69,24 @@ pub async fn read_image(
     multipart: Result<Multipart, MultipartRejection>,
     what: &str,
 ) -> Result<Vec<u8>, AppError> {
+    read_as(multipart, what, false).await
+}
+
+/// `read_image` re-encoded as a PNG, for a logo.
+pub async fn read_logo(
+    multipart: Result<Multipart, MultipartRejection>,
+    what: &str,
+) -> Result<Vec<u8>, AppError> {
+    read_as(multipart, what, true).await
+}
+
+async fn read_as(
+    multipart: Result<Multipart, MultipartRejection>,
+    what: &str,
+    png: bool,
+) -> Result<Vec<u8>, AppError> {
     let (_, bytes) = read_file(multipart).await?;
-    let jpeg = tokio::task::spawn_blocking(move || {
+    let out = tokio::task::spawn_blocking(move || {
         let format = ImageReader::new(Cursor::new(&bytes))
             .with_guessed_format()
             .ok()
@@ -79,12 +95,18 @@ pub async fn read_image(
             format,
             Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)
         )
-        .then(|| store::to_jpeg(&bytes))
+        .then(|| {
+            if png {
+                store::to_png(&bytes)
+            } else {
+                store::to_jpeg(&bytes)
+            }
+        })
         .flatten()
     })
     .await
     .map_err(|e| AppError::internal(e.to_string()))?;
-    jpeg.ok_or_else(|| AppError::bad_request(format!("{what} must be a JPEG, PNG or WebP image")))
+    out.ok_or_else(|| AppError::bad_request(format!("{what} must be a JPEG, PNG or WebP image")))
 }
 
 pub async fn write(dir: &str, name: impl Display, bytes: &[u8]) -> Result<(), AppError> {

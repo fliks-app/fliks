@@ -64,6 +64,9 @@ pub const TICKED: [&str; 3] = ["SubtitleSearch", "SubtitleUpgrade", "Acquisition
 /// Run at boot only (rule 27): not listed, not triggerable.
 pub const STALE_PROBES: &str = "RescanStaleProbes";
 
+/// Run at boot until it has run to its end (rule 36): not listed, not triggerable.
+pub const FILL_IMAGES: &str = "FillMissingImages";
+
 /// Housekeeping tick of rule 26: not listed, not triggerable.
 pub const PRUNE_CRON: &str = "0 03 * * *";
 

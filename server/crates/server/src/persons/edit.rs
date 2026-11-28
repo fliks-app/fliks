@@ -19,17 +19,9 @@ use serde_json::Value;
 
 const MAX_BIOGRAPHY: usize = 20_000;
 
-/// `PATCH /api/persons/:id/metadata`: `set` takes `name`, `sortName` and `biography`; `unlock` also `avatarUrl`.
-#[utoipa::path(patch, path = "/api/persons/{id}/metadata", responses((status = 200)))]
-pub async fn patch_metadata(
-    State(st): State<AppState>,
-    a: Authed,
-    id: Result<PathParams<i32>, AppError>,
-    ValidJson(v): ValidJson<Value>,
-) -> Result<Json<Value>, AppError> {
-    a.require(Action::Update, Subject::Media)?;
-    let PathParams(id) = id?;
-    let libs = accessible_library_ids(&st.db, &a).await?;
+/// 404 unless a media the caller reads credits the person.
+pub(crate) async fn assert_credited(st: &AppState, a: &Authed, id: i32) -> Result<(), AppError> {
+    let libs = accessible_library_ids(&st.db, a).await?;
     let credited: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM media_credits c JOIN media m ON m.id = c."mediaId"
                            WHERE c."personId" = $1 AND m."libraryId" = ANY($2))
@@ -40,9 +32,20 @@ pub async fn patch_metadata(
     .bind(&libs)
     .fetch_one(&st.db)
     .await?;
-    if !credited {
-        return Err(not_found(id));
-    }
+    if credited { Ok(()) } else { Err(not_found(id)) }
+}
+
+/// `PATCH /api/persons/:id/metadata`: `set` takes `name`, `sortName` and `biography`; `unlock` also `avatarUrl`.
+#[utoipa::path(patch, path = "/api/persons/{id}/metadata", responses((status = 200)))]
+pub async fn patch_metadata(
+    State(st): State<AppState>,
+    a: Authed,
+    id: Result<PathParams<i32>, AppError>,
+    ValidJson(v): ValidJson<Value>,
+) -> Result<Json<Value>, AppError> {
+    a.require(Action::Update, Subject::Media)?;
+    let PathParams(id) = id?;
+    assert_credited(&st, &a, id).await?;
     let e = parse(
         v,
         &["name", "sortName", "biography"],

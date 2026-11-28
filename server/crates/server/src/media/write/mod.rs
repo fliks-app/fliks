@@ -1,4 +1,5 @@
 //! `/api/media` write routes and `DELETE /api/libraries/:id` (`docs/spec/media-write.md`).
+pub(crate) mod artwork;
 mod companions;
 mod delete;
 pub(crate) mod edit;
@@ -8,6 +9,16 @@ mod relocate;
 mod tasks;
 mod update;
 
+pub use artwork::{
+    __path_group_candidates, __path_group_pick, __path_group_preview, __path_group_upload,
+    __path_item_candidates, __path_item_pick, __path_item_preview, __path_item_still,
+    __path_item_upload, __path_media_candidates, __path_media_pick, __path_media_preview,
+    __path_media_still, __path_media_upload, __path_person_candidates, __path_person_pick,
+    __path_person_preview, __path_person_upload, group_candidates, group_pick, group_preview,
+    group_upload, item_candidates, item_pick, item_preview, item_still, item_upload,
+    media_candidates, media_pick, media_preview, media_still, media_upload, person_candidates,
+    person_pick, person_preview, person_upload,
+};
 pub use companions::*;
 pub use delete::*;
 pub use edit::{
@@ -36,7 +47,8 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 pub fn routes(r: Router<AppState>) -> Router<AppState> {
-    r.route("/api/media", post(create))
+    artwork::routes(r)
+        .route("/api/media", post(create))
         .route("/api/media/import/tmdb", post(import_tmdb))
         .route("/api/media/import", post(import_media))
         .route("/api/media/bulk", patch(bulk))
