@@ -37,6 +37,7 @@ export const SERVER_SINCE = {
   remoteImages: '7.2.0',
   ocrRerun: '7.3.2',
   autoApproval: '7.3.2',
+  metadataEditor: '7.4.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
 } as const;

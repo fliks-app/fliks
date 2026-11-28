@@ -1,0 +1,120 @@
+@if (!slot()) {
+  <div class="flex items-center gap-3 rounded-box bg-base-200 p-6 text-base-content/70" data-testid="no-images">
+    <svg [lucideIcon]="icons.AlertCircle" class="size-5 shrink-0"></svg>
+    {{ (noImages() ?? 'metadata_editor.no_images_track') | translate }}
+  </div>
+} @else {
+  @let s = slot()!;
+  <div class="flex flex-col gap-5 @2xl:flex-row">
+    @if (slots().length > 1) {
+      <div role="tablist" class="-m-2 flex gap-2 overflow-x-auto p-2 @2xl:w-44 @2xl:shrink-0 @2xl:flex-col @2xl:overflow-visible" [attr.aria-label]="'metadata_editor.slots' | translate">
+        @for (sl of slots(); track sl.slot; let i = $index) {
+          <button
+            type="button"
+            role="tab"
+            class="btn shrink-0 @2xl:justify-start"
+            [class.btn-primary]="i === index()"
+            [class.btn-ghost]="i !== index()"
+            [attr.aria-selected]="i === index()"
+            [attr.data-testid]="'slot-' + sl.slot"
+            (click)="index.set(i)"
+          >
+            {{ 'metadata_editor.slot.' + sl.slot | translate }}
+          </button>
+        }
+      </div>
+    }
+    <div class="min-w-0 grow">
+      @if (data(); as d) {
+        @if (!fromProvider()) {
+          <div role="alert" class="alert alert-soft alert-info mb-4" data-testid="no-provider">
+            <svg [lucideIcon]="icons.ScanLine" class="size-5"></svg>
+            <span>{{ 'metadata_editor.no_provider_images' | translate }}</span>
+          </div>
+        }
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          @if (filterable()) {
+            <div class="join" role="group" [attr.aria-label]="'metadata_editor.language' | translate">
+              <button type="button" class="btn btn-sm join-item" [class.btn-active]="lang() === 'all'" (click)="lang.set('all')">{{ 'metadata_editor.lang_all' | translate }}</button>
+              @for (l of languages(); track l) {
+                <button type="button" class="btn btn-sm join-item uppercase" [class.btn-active]="lang() === l" (click)="lang.set(l)">{{ l }}</button>
+              }
+              @if (hasTextless()) {
+                <button type="button" class="btn btn-sm join-item" [class.btn-active]="lang() === NONE" (click)="lang.set(NONE)">{{ 'metadata_editor.lang_none' | translate }}</button>
+              }
+            </div>
+          }
+          <div class="ms-auto flex flex-wrap items-center gap-2">
+            @if (d.current.locked) {
+              <span class="badge badge-soft badge-warning gap-1" data-testid="image-locked">
+                <svg [lucideIcon]="icons.Lock" class="size-3.5"></svg>
+                {{ 'metadata_editor.source.manual' | translate }}
+              </span>
+              <button type="button" class="btn btn-sm btn-ghost" [disabled]="busy()" data-testid="image-unlock" (click)="unlock()">
+                <svg [lucideIcon]="icons.RotateCcw" class="size-4"></svg>
+                {{ 'metadata_editor.restore' | translate }}
+              </button>
+            }
+            <input #file type="file" class="hidden" accept="image/jpeg,image/png,image/webp" data-testid="image-file" (change)="upload(file)" />
+            <button type="button" class="btn btn-sm btn-ghost" [disabled]="busy()" data-testid="image-upload" (click)="file.click()">
+              <svg [lucideIcon]="icons.Upload" class="size-4"></svg>
+              {{ 'metadata_editor.upload' | translate }}
+            </button>
+            @if (canCapture()) {
+              <button type="button" class="btn btn-sm" [class.btn-accent]="capturing()" [class.btn-ghost]="!capturing()" [attr.aria-pressed]="capturing()" data-testid="image-capture" (click)="capturing.set(!capturing())">
+                <svg [lucideIcon]="icons.ScanLine" class="size-4"></svg>
+                {{ 'metadata_editor.capture' | translate }}
+              </button>
+            }
+          </div>
+        </div>
+        @if (capturing() && s.captureFileId; as fileId) {
+          <app-metadata-capture [fileId]="fileId" [busy]="busy()" (capture)="takeFrame($event)" (cancel)="capturing.set(false)" />
+        }
+        @if (shown().length) {
+          <div class="-m-2 grid gap-4 p-2" [class]="cols()" data-testid="candidates">
+            @for (c of shown(); track c.id; let i = $index) {
+              <button
+                type="button"
+                class="cand cursor-pointer text-left transition-transform hover:scale-[1.04] focus-visible:scale-[1.04] disabled:cursor-wait"
+                [disabled]="busy()"
+                [attr.aria-pressed]="isCurrent(c, i)"
+                [attr.aria-label]="source(c) + (resolution(c) ? ' ' + resolution(c) : '')"
+                data-testid="candidate"
+                (click)="pick(c)"
+              >
+                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg" [class.outline-3]="isCurrent(c, i)" [class.outline-primary]="isCurrent(c, i)" [class.outline-offset-2]="isCurrent(c, i)" [style.aspect-ratio]="ratio()">
+                  <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="c.previewUrl | resolveUrl: 'thumb'" alt="" loading="lazy" />
+                  <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] truncate">{{ source(c) }}</span>
+                  @if (resolution(c); as r) {
+                    <span class="absolute bottom-1.5 right-1.5 rounded-md bg-black/60 px-1.5 text-sm text-white">{{ r }}</span>
+                  }
+                </span>
+                <span class="mt-1.5 flex items-center gap-2 text-sm text-base-content/70">
+                  @if (filterable() && c.language) {
+                    <span class="uppercase">{{ c.language }}</span>
+                  }
+                  @if (isCurrent(c, i)) {
+                    <span class="ms-auto flex items-center gap-1 text-primary">
+                      <svg [lucideIcon]="icons.Check" class="size-4"></svg>
+                      {{ 'metadata_editor.current' | translate }}
+                    </span>
+                  } @else if (c.score != null) {
+                    <span class="ms-auto flex items-center gap-1">
+                      <svg [lucideIcon]="icons.Star" class="size-3.5"></svg>
+                      {{ c.score | number: '1.0-1' }}
+                    </span>
+                  }
+                </span>
+              </button>
+            }
+          </div>
+        } @else {
+          <div class="rounded-box bg-base-200 p-6 text-base-content/70" data-testid="no-candidates">{{ 'metadata_editor.no_candidates' | translate }}</div>
+        }
+      } @else if (loading()) {
+        <span class="loading loading-spinner"></span>
+      }
+    </div>
+  </div>
+}

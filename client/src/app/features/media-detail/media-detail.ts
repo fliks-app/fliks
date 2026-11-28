@@ -4,6 +4,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { MediaAdminService } from '../../core/services/media-admin.service';
 import { IdentifyModalService } from '../../core/services/identify-modal.service';
+import { MetadataEditorService } from '../../core/services/metadata-editor.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MediaService, Media } from '../../core/services/api/media.service';
@@ -85,6 +86,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   }
 
   private readonly identifyModalService = inject(IdentifyModalService);
+  private readonly metadataEditor = inject(MetadataEditorService);
   private readonly admin = inject(MediaAdminService);
   private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
@@ -574,6 +576,18 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   onIdentified() {
     void this.reload();
   }
+
+  private seenSaved = -1;
+  private readonly savedEffect = effect(() => {
+    const n = this.metadataEditor.saved();
+    if (this.seenSaved < 0) {
+      this.seenSaved = n;
+      return;
+    }
+    if (n === this.seenSaved) return;
+    this.seenSaved = n;
+    void this.reload();
+  });
 
   /** Re-read media after an external change; forced because server events invalidate no cache entry. */
   async reload() {

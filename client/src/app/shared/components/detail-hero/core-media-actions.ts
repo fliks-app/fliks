@@ -169,16 +169,6 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
       when: ['hasPermission:media.edit', '!isEpisode'],
       action: { kind: 'action', actionId: 'media.edit-sources' },
     },
-    {
-      // Only the book page handles it.
-      id: 'core.edit_series',
-      slot: 'media.actions',
-      weight: 31,
-      labelKey: 'books_work.series_edit',
-      icon: 'list-plus',
-      when: ['hasPermission:media.edit', '!isEpisode'],
-      action: { kind: 'action', actionId: 'media.edit-series' },
-    },
     ],
   },
   {
@@ -333,7 +323,7 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     action: { kind: 'action', actionId: 'media.edit-subtitles' },
   },
   {
-    // Edits the title's own fields (a comic volume); each kind supplies the handler.
+    // Opens the metadata editor; each kind page supplies the handler.
     id: 'core.edit',
     slot: 'media.actions',
     weight: 650,

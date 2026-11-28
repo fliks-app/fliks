@@ -1,0 +1,48 @@
+<div class="mb-4 flex flex-col gap-4 rounded-box bg-base-200 p-4 sm:flex-row" data-testid="capture">
+  @if (failed()) {
+    <p class="text-base-content/70">{{ 'metadata_editor.capture_unavailable' | translate }}</p>
+    <button type="button" class="btn btn-sm btn-ghost ms-auto" (click)="cancel.emit()">{{ 'common.cancel' | translate }}</button>
+  } @else if (tile(); as t) {
+    <div
+      class="w-full shrink-0 overflow-hidden rounded-box bg-base-300 sm:w-80"
+      [style.aspect-ratio]="t.ratio"
+      [style.background-image]="'url(' + spriteUrl() + ')'"
+      [style.background-size]="t.size"
+      [style.background-position]="t.position"
+      role="img"
+      [attr.aria-label]="'metadata_editor.capture_preview' | translate"
+      data-testid="capture-preview"
+    ></div>
+    <div class="flex min-w-0 grow flex-col gap-3">
+      <input
+        type="range"
+        class="range range-primary range-sm w-full"
+        min="0"
+        [max]="duration()"
+        step="1"
+        [value]="at()"
+        [attr.aria-label]="'metadata_editor.capture_position' | translate"
+        (input)="at.set(+$any($event.target).value)"
+      />
+      <div class="flex items-center gap-2 text-sm">
+        <span class="font-mono" data-testid="capture-time">{{ clock(at()) }}</span>
+        <span class="opacity-60">/ {{ clock(duration()) }}</span>
+        <button type="button" class="btn btn-ghost btn-sm btn-square ms-auto" [attr.aria-label]="'metadata_editor.capture_prev' | translate" (click)="step(-1)">
+          <svg [lucideIcon]="icons.ChevronLeft" class="size-4"></svg>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'metadata_editor.capture_next' | translate" (click)="step(1)">
+          <svg [lucideIcon]="icons.ChevronRight" class="size-4"></svg>
+        </button>
+      </div>
+      <div class="mt-auto flex gap-2">
+        <button type="button" class="btn btn-sm btn-ghost" (click)="cancel.emit()">{{ 'common.cancel' | translate }}</button>
+        <button type="button" class="btn btn-sm btn-primary ms-auto" [disabled]="busy()" data-testid="capture-use" (click)="capture.emit(at())">
+          <svg [lucideIcon]="icons.Check" class="size-4"></svg>
+          {{ 'metadata_editor.capture_use' | translate }}
+        </button>
+      </div>
+    </div>
+  } @else {
+    <span class="loading loading-spinner"></span>
+  }
+</div>

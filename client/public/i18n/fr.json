@@ -1508,6 +1508,140 @@
     "monitor_episode": "Surveiller l'épisode",
     "unmonitor_episode": "Ne plus surveiller l'épisode"
   },
+  "metadata_editor": {
+    "title": "Modifier les métadonnées",
+    "tabs": "Sections",
+    "tab": {
+      "info": "Infos",
+      "images": "Images",
+      "credits": "Distribution",
+      "ids": "Identifiants"
+    },
+    "kind": {
+      "movie": "Film",
+      "series": "Série",
+      "season": "Saison",
+      "episode": "Épisode",
+      "album": "Album",
+      "track": "Piste",
+      "book": "Livre",
+      "comic": "BD",
+      "issue": "Numéro",
+      "person": "Personne"
+    },
+    "field": {
+      "title": "Titre",
+      "originalTitle": "Titre original",
+      "year": "Année",
+      "runtime": "Durée (min)",
+      "releaseDates": "Sorties",
+      "rating": "Note",
+      "genres": "Genres",
+      "alternativeTitles": "Titres alternatifs",
+      "overview": "Synopsis",
+      "status": "Statut",
+      "subtitle": "Sous-titre",
+      "authors": "Auteurs",
+      "volume": "Volume",
+      "start_year": "Année de début",
+      "publisher": "Éditeur",
+      "airDate": "Date de diffusion",
+      "artists": "Artistes",
+      "trackNumber": "Numéro de piste",
+      "discNumber": "Disque",
+      "number": "Numéro",
+      "sort": "Position de tri",
+      "kind": "Type",
+      "name": "Nom",
+      "sortName": "Nom de tri",
+      "biography": "Biographie",
+      "language": "Langue",
+      "format": "Format",
+      "pageCount": "Pages",
+      "narrators": "Narrateurs",
+      "credits": "Distribution"
+    },
+    "option": {
+      "status": {
+        "tba": "À venir",
+        "announced": "Annoncée",
+        "continuing": "En cours",
+        "ended": "Terminée",
+        "released": "Sortie",
+        "deleted": "Supprimée"
+      },
+      "kind": {
+        "issue": "Numéro",
+        "annual": "Annuel",
+        "special": "Hors-série"
+      }
+    },
+    "release": {
+      "releaseDate": "Sortie",
+      "inCinemas": "Cinéma",
+      "digitalRelease": "Numérique",
+      "physicalRelease": "Physique"
+    },
+    "source": {
+      "manual": "Manuel",
+      "file": "Fichier"
+    },
+    "lock": "Verrouiller (un rafraîchissement ne le remplace plus)",
+    "unlock": "Rétablir (un rafraîchissement le remplace)",
+    "remove": "Retirer",
+    "add": "Ajouter…",
+    "edition": {
+      "text": "Édition texte",
+      "audio": "Édition audio"
+    },
+    "locked_count": "Champs verrouillés : {{count}}",
+    "reset_all": "Tout rétablir",
+    "saved": "Enregistré",
+    "required": "Un champ obligatoire est vide.",
+    "slots": "Emplacements",
+    "slot": {
+      "poster": "Affiche",
+      "fanart": "Fond",
+      "logo": "Logo",
+      "still": "Vignette",
+      "photo": "Photo"
+    },
+    "language": "Langue",
+    "lang_all": "Toutes",
+    "lang_none": "Sans texte",
+    "current": "Actuelle",
+    "restore": "Rétablir",
+    "upload": "Importer",
+    "capture": "Capturer",
+    "no_provider_images": "Aucune image chez les fournisseurs. L'image du fichier ou une capture est utilisée tant qu'un fournisseur n'en propose pas.",
+    "no_candidates": "Aucune image. Importez-en une.",
+    "image_too_large": "L'image dépasse 5 Mo.",
+    "no_images_track": "La piste affiche la pochette de son album.",
+    "no_images_issue": "Ce numéro n'a pas d'image propre.",
+    "origin": {
+      "file": "Fichier",
+      "embedded": "Intégrée au fichier",
+      "capture": "Capture vidéo"
+    },
+    "capture_preview": "Image de la vidéo à l'instant choisi",
+    "capture_position": "Instant de la capture",
+    "capture_prev": "Image précédente",
+    "capture_next": "Image suivante",
+    "capture_use": "Utiliser cette image",
+    "capture_unavailable": "Les vignettes de cette vidéo ne sont pas disponibles.",
+    "credits_hint": "Liste ordonnée. Le bloc entier se verrouille d'un coup.",
+    "character": "Personnage",
+    "role": {
+      "cast": "Interprète",
+      "crew": "Équipe"
+    },
+    "move_up": "Monter",
+    "move_down": "Descendre",
+    "add_person": "Ajouter une personne",
+    "no_ids": "Aucun identifiant.",
+    "identify": "Ré-identifier",
+    "refresh": "Rafraîchir les métadonnées"
+  },
   "requests": {
     "approve_album": "Approuver l'album entier",
     "tracks_of_one": "{{count}} titre sur {{total}}",
@@ -5380,24 +5514,7 @@
     "special_number": "Spécial {{n}}",
     "specials": "Spéciaux",
     "edit": {
-      "volume": "Modifier le volume",
-      "issue": "Modifier le numéro",
-      "title": "Titre",
-      "publisher": "Éditeur",
-      "start_year": "Année de début",
-      "volume_number": "Numéro de volume",
-      "overview": "Résumé",
-      "number": "Numéro",
-      "sort": "Position de tri",
-      "kind": "Type",
-      "kind_issue": "Numéro",
-      "kind_annual": "Annuel",
-      "kind_special": "Hors-série",
-      "release_date": "Date de parution",
-      "saved": "Enregistré",
-      "invalid_number": "Le numéro est requis.",
-      "invalid_sort": "La position de tri doit être un nombre entre -9999 et 9999.",
-      "reset": "Rétablir l'automatique"
+      "issue": "Modifier le numéro"
     }
   },
   "book_requests": {
