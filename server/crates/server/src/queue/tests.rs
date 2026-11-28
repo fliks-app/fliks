@@ -480,8 +480,8 @@ async fn a_state_change_without_a_wake_up_is_announced_by_the_fallback(pool: PgP
 /// A karaoke step on a fresh media file of its own (one active job per file).
 async fn karaoke_job(pool: &PgPool, kind: &str, priority: i32) -> i64 {
     sqlx::query_scalar(
-        r#"WITH f AS (INSERT INTO media_files ("folderId", "relativePath", size, quality)
-                      VALUES (1, md5(random()::text), 1, 'FLAC') RETURNING id)
+        r#"WITH f AS (INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality)
+                      VALUES (1, 1, md5(random()::text), 1, 'FLAC') RETURNING id)
            INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority)
            SELECT $1, f.id, '{}', 'h', $2 FROM f RETURNING id"#,
     )
@@ -499,7 +499,8 @@ async fn the_server_karaoke_worker_keeps_a_slot_for_requests_and_workers_never_l
     crate::db::migrate(&pool).await.unwrap();
     sqlx::raw_sql(
         r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
-           INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m')"#,
+           INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+           INSERT INTO media (id, title, type) VALUES (1, 'M', 'album')"#,
     )
     .execute(&pool)
     .await

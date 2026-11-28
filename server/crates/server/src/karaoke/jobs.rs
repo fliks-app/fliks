@@ -135,58 +135,72 @@ pub async fn enqueue(
         user,
         realign,
     };
-    match insert(st, file, step, meta, priority, true).await {
+    match insert(st, file, step, meta, priority, None).await {
         Ok(Inserted::Yes) => Start::Queued,
         Ok(Inserted::Taken) => Start::Idle,
         Ok(Inserted::Busy) => Start::Refused(Refusal::Busy),
+        Ok(Inserted::Other | Inserted::Dropped) => refused("another job holds the file".into()),
         Err(e) => refused(e),
     }
 }
 
-/// Whether the file has an active karaoke job, raising a queued one to `priority`.
+/// Whether the file has an active karaoke job, raising it to `priority`; a leased one passes the
+/// priority to the next steps of its chain.
 async fn raise(db: &sqlx::PgPool, file: i32, priority: i32) -> sqlx::Result<bool> {
-    let state: Option<String> = sqlx::query_scalar(
-        r#"SELECT state FROM jobs WHERE "mediaFileId" = $1 AND kind = ANY($2)
-             AND state IN ('queued', 'leased') LIMIT 1"#,
+    let active: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = ANY($2)
+             AND state IN ('queued', 'leased'))"#,
     )
     .bind(file)
     .bind(&KINDS[..])
-    .fetch_optional(db)
+    .fetch_one(db)
     .await?;
-    if state.as_deref() == Some("queued") {
-        let n = sqlx::query(
-            r#"UPDATE jobs SET priority = $2, "updatedAt" = now() WHERE "mediaFileId" = $1
-                 AND kind = ANY($3) AND state = 'queued' AND priority < $2"#,
-        )
-        .bind(file)
-        .bind(priority)
-        .bind(&KINDS[..])
-        .execute(db)
-        .await?
-        .rows_affected();
-        if n > 0 {
-            watch::changed();
-        }
+    let n = sqlx::query(
+        r#"UPDATE jobs SET priority = $2, "updatedAt" = now() WHERE "mediaFileId" = $1
+             AND kind = ANY($3) AND state IN ('queued', 'leased') AND priority < $2"#,
+    )
+    .bind(file)
+    .bind(priority)
+    .bind(&KINDS[..])
+    .execute(db)
+    .await?
+    .rows_affected();
+    if n > 0 {
+        watch::changed();
     }
-    Ok(state.is_some())
+    Ok(active)
 }
 
 enum Inserted {
     Yes,
-    /// The file has an active job.
+    /// The file has an active karaoke job.
     Taken,
+    /// Another kind of job (optimize, verify) holds the file.
+    Other,
     /// The user holds [`MAX_PER_USER`] preparations.
     Busy,
+    /// A `DELETE` removed the step this one follows: the chain is over.
+    Dropped,
 }
 
-/// Inserts the row of `step`, replacing the finished row of the same step; `capped` counts the user's.
+/// Serialises the queueing of a file's steps with a `DELETE` of its track ([`cancel`]).
+async fn lock_file(tx: &mut sqlx::PgConnection, file: i32) -> sqlx::Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("karaoke-file:{file}"))
+        .execute(tx)
+        .await
+        .map(drop)
+}
+
+/// Inserts the row of `step`, replacing the finished row of the same step. A request (`after`
+/// `None`) counts the user's; a chain's next step needs the row of the step it follows.
 async fn insert(
     st: &AppState,
     file: i32,
     step: Step,
     meta: Meta,
     priority: i32,
-    capped: bool,
+    after: Option<Step>,
 ) -> Result<Inserted, String> {
     let e = |e: sqlx::Error| e.to_string();
     let t = run::track(st, meta.item).await?;
@@ -206,7 +220,22 @@ async fn insert(
         .await
         .ok_or("the file is not readable")?;
     let mut tx = st.db.begin().await.map_err(e)?;
-    if let Some(u) = meta.user.filter(|_| capped) {
+    lock_file(&mut tx, file).await.map_err(e)?;
+    if let Some(prev) = after {
+        let held: bool = sqlx::query_scalar(
+            r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = $2
+                 AND state IN ('done', 'failed', 'skipped'))"#,
+        )
+        .bind(file)
+        .bind(prev.kind())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(e)?;
+        if !held {
+            return Ok(Inserted::Dropped);
+        }
+    }
+    if let Some(u) = meta.user.filter(|_| after.is_none()) {
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
             .bind(format!("karaoke-user:{u}"))
             .execute(&mut *tx)
@@ -256,7 +285,20 @@ async fn insert(
     .await
     .map_err(e)?;
     if id.is_none() {
-        return Ok(Inserted::Taken);
+        let karaoke: bool = sqlx::query_scalar(
+            r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = ANY($2)
+                 AND state IN ('queued', 'leased'))"#,
+        )
+        .bind(file)
+        .bind(&KINDS[..])
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(e)?;
+        return Ok(if karaoke {
+            Inserted::Taken
+        } else {
+            Inserted::Other
+        });
     }
     tx.commit().await.map_err(e)?;
     watch::changed();
@@ -268,7 +310,8 @@ async fn insert(
 /// A step ended `done` or for good: the next step with work is queued, else the viewers hear the end.
 pub async fn advance(st: &AppState, file: i32, meta: Meta, priority: i32, after: Step) {
     let queued = match run::next_step(st, meta.item, file, meta.opts, Some(after)).await {
-        Ok(Some(step)) => match insert(st, file, step, meta, priority, false).await {
+        Ok(Some(step)) => match insert(st, file, step, meta, priority, Some(after)).await {
+            Ok(Inserted::Dropped) => return,
             Ok(i) => matches!(i, Inserted::Yes | Inserted::Taken),
             Err(e) => {
                 tracing::warn!("karaoke {step:?} of item #{} not queued: {e}", meta.item);
@@ -322,25 +365,29 @@ pub async fn failed(
     }
 }
 
-/// Rule 13: a `DELETE` of the track; the finished and queued rows go, a leased one is cancelled (its
-/// heartbeat stops the work, its fenced commit writes nothing).
+/// Rule 13: a `DELETE` of the track removes its rows, a leased one included: its worker's next
+/// heartbeat stops the work and its fenced commit writes nothing.
 pub async fn cancel(db: &sqlx::PgPool, files: &[i32]) -> sqlx::Result<()> {
+    let mut files = files.to_vec();
+    files.sort_unstable();
+    let mut tx = db.begin().await?;
+    for f in &files {
+        lock_file(&mut tx, *f).await?;
+    }
+    // A commit under way holds its row: waiting for it lets the delete see its `done`.
     sqlx::query(
-        r#"DELETE FROM jobs WHERE "mediaFileId" = ANY($1) AND kind = ANY($2) AND state <> 'leased'"#,
+        r#"SELECT id FROM jobs WHERE "mediaFileId" = ANY($1) AND kind = ANY($2) FOR UPDATE"#,
     )
-    .bind(files)
+    .bind(&files)
     .bind(&KINDS[..])
-    .execute(db)
+    .fetch_all(&mut *tx)
     .await?;
-    sqlx::query(
-        r#"UPDATE jobs SET state = 'cancelled', "finishedAt" = now(), "updatedAt" = now(),
-             error = '{"class":"cancelled","message":"the karaoke of the track was deleted"}'::jsonb
-           WHERE "mediaFileId" = ANY($1) AND kind = ANY($2) AND state = 'leased'"#,
-    )
-    .bind(files)
-    .bind(&KINDS[..])
-    .execute(db)
-    .await?;
+    sqlx::query(r#"DELETE FROM jobs WHERE "mediaFileId" = ANY($1) AND kind = ANY($2)"#)
+        .bind(&files)
+        .bind(&KINDS[..])
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     watch::changed();
     Ok(())
 }

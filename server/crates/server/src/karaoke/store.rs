@@ -242,7 +242,7 @@ pub async fn audio_sha256(
 const HASHING: &str = ".hashing";
 
 /// Rule 12: `file` changed on disk; the audio its generated stems are compared with is hashed again
-/// (`None` when that fails, which leaves them outdated).
+/// (kept as it was when the decode fails).
 pub async fn reidentify(st: &AppState, file: i32, source: &Path) -> sqlx::Result<()> {
     let generated: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM derived_audio WHERE "mediaFileId" = $1 AND provider <> 'import')"#,
@@ -254,10 +254,10 @@ pub async fn reidentify(st: &AppState, file: i32, source: &Path) -> sqlx::Result
         return Ok(());
     }
     let audio = match audio_sha256(st, file, source, JobPriority::Low).await {
-        Ok(h) => Some(h),
+        Ok(h) => h,
         Err(e) => {
-            tracing::warn!("audio of file #{file} not hashed, its stems are outdated: {e}");
-            None
+            tracing::warn!("audio of file #{file} not hashed again: {e}");
+            return Ok(());
         }
     };
     sqlx::query(r#"UPDATE derived_audio SET "fileAudioSha256" = $2 WHERE "mediaFileId" = $1"#)

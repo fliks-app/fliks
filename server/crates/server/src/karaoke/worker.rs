@@ -55,10 +55,13 @@ async fn work(st: AppState) {
 }
 
 async fn take(st: &AppState) -> Option<queue_store::Taken> {
-    if st.engine.engine_features().is_empty() {
+    if st.engine.engine_features().is_empty()
+        || !settings::flag(&st.db, "karaoke.enabled", false).await
+    {
         return None;
     }
-    let open = matches!(queue::settings::load(&st.db).await, Ok(q) if !q.paused && q.open_now());
+    let open = settings::flag(&st.db, "karaoke.background", true).await
+        && matches!(queue::settings::load(&st.db).await, Ok(q) if !q.paused && q.open_now());
     let want = queue_store::KaraokeWant {
         key: KEY,
         slots: SLOTS,
@@ -111,7 +114,14 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
     let ran = tokio::spawn(async move { run::execute(&inner, &lease, step).await }).await;
     hb.abort();
     let ran = ran.unwrap_or_else(|e| Err(Failure::from(format!("the run stopped: {e}")).into()));
-    let chain = (file, meta, t.priority);
+    // A request that joined the chain meanwhile raised the row: its next steps follow.
+    let priority: i32 = sqlx::query_scalar("SELECT priority FROM jobs WHERE id = $1")
+        .bind(t.id)
+        .fetch_optional(&st.db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(t.priority);
     match ran {
         Ok(r) if r.committed => {
             if step == Step::Separate
@@ -119,13 +129,36 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
                 && r.provider.as_deref() == Some("cpu")
                 && !settings::flag(&st.db, "karaoke.background_cpu", false).await
             {
-                st.karaoke.stopped.store(true, Ordering::Relaxed);
-                tracing::info!("karaoke background separation stopped: the engine ran on the CPU");
+                stop_unattended(st).await;
             }
-            jobs::advance(st, file, meta, t.priority, step).await;
+            jobs::advance(st, file, meta, priority, step).await;
         }
         Ok(_) => {}
-        Err(e) => jobs::failed(st, fence, chain, step, e.failure, e.rejected).await,
+        Err(e) => {
+            let chain = (file, meta, priority);
+            jobs::failed(st, fence, chain, step, e.failure, e.rejected).await;
+        }
+    }
+}
+
+/// Rule 17: no more unattended `separate` here; queued ones no remote worker can take are dropped.
+async fn stop_unattended(st: &AppState) {
+    st.karaoke.stopped.store(true, Ordering::Relaxed);
+    tracing::info!("karaoke background separation stopped: the engine ran on the CPU");
+    if super::remote::eligible_workers(st).await > 0 {
+        return;
+    }
+    let dropped: Vec<serde_json::Value> = sqlx::query_scalar(
+        r#"DELETE FROM jobs WHERE kind = 'separate' AND state = 'queued' AND priority < $1
+           RETURNING payload"#,
+    )
+    .bind(jobs::ATTENDED)
+    .fetch_all(&st.db)
+    .await
+    .unwrap_or_default();
+    queue::watch::changed();
+    for item in dropped.iter().filter_map(|p| p["karaoke"]["item"].as_i64()) {
+        jobs::announce(st, item as i32, "none", None, None).await;
     }
 }
 

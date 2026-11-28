@@ -366,7 +366,8 @@ impl Lease {
     }
 }
 
-/// How a step ended: `committed` false when its lease was lost or cancelled before the commit.
+/// How a step ended: `committed` false when its lease was lost or deleted before the commit, or when
+/// the track moved to another file (its own chain goes on).
 pub(super) struct Ran {
     pub committed: bool,
     /// The provider that ran a `Separate`.
@@ -392,10 +393,15 @@ step_error_from!(Failure, EngineError, sqlx::Error, String, &str);
 
 /// Runs a leased step and commits what it made under the lease's fence.
 pub(super) async fn execute(st: &AppState, lease: &Lease, step: Step) -> Result<Ran, StepError> {
-    let t = track(st, lease.meta.item).await?;
+    let t = track(st, lease.meta.item)
+        .await
+        .map_err(|message| Failure::Unsupported { message })?;
     if t.file != lease.file {
-        // A newer version became the track's file: its own chain prepares it.
-        return finish_empty(st, lease).await;
+        finish_empty(st, lease).await?;
+        return Ok(Ran {
+            committed: false,
+            provider: None,
+        });
     }
     let models = super::engine_models(st).await?;
     match step {
@@ -725,7 +731,7 @@ async fn align(
         return Err(if e.contains("at most") {
             Failure::LyricsTooLong
         } else {
-            e.into()
+            Failure::Unsupported { message: e }
         }
         .into());
     }

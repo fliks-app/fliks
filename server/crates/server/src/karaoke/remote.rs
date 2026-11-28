@@ -257,7 +257,7 @@ async fn commit(
     let mut moved = vec![];
     if let Some((f, _)) = item.filter(|_| wanted) {
         // The audio the stems are made from, hashed on the main engine (rule 12).
-        let audio = match source_audio(st, f).await {
+        let audio = match source_audio(st, f, (id, key, attempt)).await {
             Ok(a) => a,
             Err(e) => return fail(error(JobErrorClass::Engine, e)).await,
         };
@@ -291,15 +291,28 @@ async fn commit(
     Ok(Json(json!({})))
 }
 
-/// [`store::audio_sha256`] of `file` as the library holds it now.
-async fn source_audio(st: &AppState, file: i32) -> Result<String, String> {
+/// [`store::audio_sha256`] of `file` as the library holds it now; the lease is renewed meanwhile,
+/// the worker having stopped its heartbeats.
+async fn source_audio(
+    st: &AppState,
+    file: i32,
+    (id, key, attempt): (i64, &str, i32),
+) -> Result<String, String> {
     let (path, _) = crate::ingest::post_import::file_path(st, file)
         .await
         .map_err(|e| e.to_string())?
         .ok_or("the file has no contained path")?;
-    store::audio_sha256(st, file, &path, JobPriority::Low)
-        .await
-        .map_err(|e| e.to_string())
+    let decode = store::audio_sha256(st, file, &path, JobPriority::Normal);
+    tokio::pin!(decode);
+    let every = std::time::Duration::from_secs(u64::from(jobs::HEARTBEAT_S));
+    loop {
+        tokio::select! {
+            r = &mut decode => return r.map_err(|e| e.to_string()),
+            () = tokio::time::sleep(every) => {
+                let _ = jobs::heartbeat(&st.db, id, key, attempt, 1.0, false, None).await;
+            }
+        }
+    }
 }
 
 fn stamp_of(out: &fliks_engine_core::api::SeparateOutput) -> Stamp {

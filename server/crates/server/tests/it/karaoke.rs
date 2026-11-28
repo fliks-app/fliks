@@ -129,7 +129,7 @@ async fn pcm_engine() -> String {
         let ok = |v: Value| axum::Json(v).into_response();
         match (method.as_str(), path.as_str()) {
             ("GET", "/v1/hello") => ok(json!({"engineVersion": "0.2.0", "protocolVersion": 1,
-                "instanceId": "x", "features": ["events"]})),
+                "instanceId": "x", "features": ["probe", "capabilities", "events"]})),
             ("GET", "/v1/config") => ok(json!({"revision": 1})),
             ("PUT", "/v1/config") => ok(json!({})),
             ("POST", "/v1/jobs") => {
@@ -843,7 +843,12 @@ async fn a_worker_result_stores_its_stems_without_the_guide_and_ends_the_job(poo
     let job = separate_lease(&st).await;
     let _ = result(&st, "k", job, uploaded(job, None)).await.unwrap();
     let rows = store::rows(&st.db, 1).await.unwrap();
-    assert_eq!(rows.len(), 2);
+    let error: Option<Value> = sqlx::query_scalar("SELECT error FROM jobs WHERE id = $1")
+        .bind(job)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2, "{error:?}");
     assert!(!upload_path(job, 1, "guide").exists());
     assert!(
         rows.iter()
@@ -1140,7 +1145,7 @@ async fn a_failed_step_is_kept_reported_and_left_out_of_the_pass_until_a_delete(
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_delete_cancels_a_leased_step_and_its_commit_writes_nothing(pool: PgPool) {
+async fn a_delete_removes_a_leased_step_and_its_commit_writes_nothing(pool: PgPool) {
     let (app, st, t) = ctx(&pool).await;
     let job = separate_lease(&st).await;
     assert_eq!(
@@ -1149,7 +1154,12 @@ async fn a_delete_cancels_a_leased_step_and_its_commit_writes_nothing(pool: PgPo
             .0,
         204
     );
-    assert_eq!(job_state(&st, job).await, "cancelled");
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE id = $1")
+        .bind(job)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
     let dir = Dir::new();
     let path = dir.path().join("v.opus");
     std::fs::write(&path, b"x").unwrap();

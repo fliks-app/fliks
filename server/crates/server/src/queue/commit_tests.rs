@@ -600,7 +600,7 @@ async fn a_restore_blocked_on_the_row_lock_loses_to_a_purge_that_committed_first
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_karaoke_delete_removes_a_queued_step_and_cancels_a_leased_one(pool: PgPool) {
+async fn a_karaoke_delete_removes_a_queued_step_and_a_leased_one(pool: PgPool) {
     use crate::karaoke::jobs;
     let w = world(pool, json!([])).await;
     sqlx::query("UPDATE jobs SET state = 'done'")
@@ -634,11 +634,11 @@ async fn a_karaoke_delete_removes_a_queued_step_and_cancels_a_leased_one(pool: P
         ("running", Some("separate"), Some(50.0))
     );
     jobs::cancel(&w.st.db, &[w.file]).await.unwrap();
-    let state: String = sqlx::query_scalar("SELECT state FROM jobs WHERE id = 3")
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE id = 3")
         .fetch_one(&w.st.db)
         .await
         .unwrap();
-    assert_eq!(state, "cancelled");
+    assert_eq!(left, 0);
 }
 
 #[sqlx::test(migrations = false)]
