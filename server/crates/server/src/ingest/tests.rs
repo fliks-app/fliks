@@ -3382,10 +3382,10 @@ mod book_ingest {
         let id = b["mediaId"].as_i64().unwrap() as i32;
         let (s, b) = call(
             &c,
-            "PUT",
-            &format!("/api/media/{id}"),
+            "PATCH",
+            &format!("/api/media/{id}/metadata"),
             &c.admin,
-            json!({"title": "Hand Title"}),
+            json!({"set": {"title": "Hand Title"}}),
         )
         .await;
         assert_eq!(s, 200, "{b}");
