@@ -6,6 +6,10 @@
       "as": "admin",
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": null,
           "additionalFanartUrls": [],
           "alternativeTitles": [],
@@ -183,6 +187,10 @@
               "updatedAt": "2026-01-01T00:00:00.000Z"
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "episodes": [
@@ -207,6 +215,10 @@
                   "updatedAt": "2026-01-01T00:00:00.000Z"
                 },
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": "2000-01-01",
                   "createdAt": "2026-01-01T00:00:00.000Z",
                   "endEpisodeNumber": null,
@@ -233,10 +245,18 @@
               "updatedAt": "2026-01-01T00:00:00.000Z"
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "airDate": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "episodes": [
                 {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
                   "airDate": "2000-01-01",
                   "createdAt": "2026-01-01T00:00:00.000Z",
                   "endEpisodeNumber": null,
