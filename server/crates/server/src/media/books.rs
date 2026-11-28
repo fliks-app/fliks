@@ -101,6 +101,7 @@ pub(crate) async fn detail(
     id: i32,
     uid: i32,
     acl: &[i32],
+    acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {
     let mut book = sqlx::query_scalar!(
         r#"SELECT jsonb_build_object(
@@ -178,7 +179,7 @@ ORDER BY ps."lastPlayedAt" DESC, ps.id DESC LIMIT 1"#,
         o.insert("progress".into(), progress.unwrap_or(Value::Null));
         o.insert(
             "wants".into(),
-            crate::acquisition::journal::book_wants(db, id).await?,
+            crate::acquisition::journal::book_wants(db, id, acq).await?,
         );
     }
     Ok(book)

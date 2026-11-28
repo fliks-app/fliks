@@ -199,16 +199,17 @@ pub async fn get_media(
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<Json<Value>, AppError> {
     let (id, acl) = gate(&st, &a, id).await?;
-    let mut media = hydrate::detail(&st.db, id, paths_visible(&a.perms))
+    let acq = crate::acquisition::journal::status(&st.db, id).await?;
+    let mut media = hydrate::detail(&st.db, id, paths_visible(&a.perms), &acq)
         .await?
         .ok_or_else(|| media_not_found(id))?;
     if media["type"] == MediaKind::Book.as_str() {
-        let book = books::detail(&st.db, id, a.user.id, &acl).await?;
+        let book = books::detail(&st.db, id, a.user.id, &acl, &acq).await?;
         media["book"] = book;
     } else if media["type"] == MediaKind::Comic.as_str() {
-        media["comic"] = comics::detail(&st.db, id, a.user.id, &acl).await?;
+        media["comic"] = comics::detail(&st.db, id, a.user.id, &acl, &acq).await?;
     } else if media["type"] == MediaKind::Album.as_str() {
-        let mut album = music::detail(&st.db, id, a.user.id, &acl).await?;
+        let mut album = music::detail(&st.db, id, a.user.id, &acl, &acq).await?;
         crate::karaoke::tag_tracks(&st, &mut album).await?;
         album["versions"] = crate::metadata::music::versions(&st, id, &acl)
             .await?

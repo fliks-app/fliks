@@ -54,6 +54,7 @@ pub(crate) async fn detail(
     id: i32,
     uid: i32,
     acl: &[i32],
+    acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {
     let detail = sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('publisher', cd.publisher, 'startYear', cd."startYear", 'volume', cd.volume,
@@ -83,6 +84,6 @@ FROM media m LEFT JOIN comic_details cd ON cd."mediaId" = m.id WHERE m.id = $1"#
     .fetch_one(db)
     .await?;
     let mut detail = detail;
-    crate::acquisition::journal::attach_items(db, id, &mut detail["issues"]).await?;
+    crate::acquisition::journal::attach_items(&mut detail["issues"], acq);
     Ok(detail)
 }

@@ -1,6 +1,7 @@
 //! Core-driven acquisition (`plugins.md` section K): the core asks every provider to search, ranks the
 //! answers and asks the best one's provider to grab.
 use super::journal::{self, Event, Kind, Tally};
+use super::queue::Grab;
 use super::{self as acquisition, picker};
 use crate::ingest::KeyedLocks;
 use crate::plugins::imports::host_err;
@@ -400,7 +401,11 @@ impl Plugins {
     /// The outcome of a search is journaled on the target's unit.
     pub async fn acquire(&self, tg: &t::Target, manual: bool) -> Outcome {
         let mut tally = Tally::default();
-        let out = self.search_and_grab(tg, manual, &mut tally).await;
+        // Held until the search is journaled, so the unit never shows neither searching nor searched.
+        let mut searching = None;
+        let out = self
+            .search_and_grab(tg, manual, &mut tally, &mut searching)
+            .await;
         if tally.searched {
             self.remember(tg, &out, &tally).await;
         }
@@ -463,7 +468,13 @@ impl Plugins {
         });
     }
 
-    async fn search_and_grab(&self, tg: &t::Target, manual: bool, tally: &mut Tally) -> Outcome {
+    async fn search_and_grab(
+        &self,
+        tg: &t::Target,
+        manual: bool,
+        tally: &mut Tally,
+        searching: &mut Option<events::SearchGuard>,
+    ) -> Outcome {
         if tg
             .want
             .as_ref()
@@ -518,7 +529,7 @@ impl Plugins {
             .scope
             .first()
             .map_or((None, None), |u| (u.group_id, u.item_id));
-        let _searching = events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await;
+        *searching = Some(events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await);
         let mut query = vec![(
             "family".to_owned(),
             fliks_domain::media::family::Family::from(tg.family)
@@ -563,17 +574,30 @@ impl Plugins {
                 "language": tg.language,
                 "method": if manual { "manual" } else { "auto" },
             });
-            // A one-track album target is held for the queue row the grab leads to.
-            let items: Vec<i32> = match tg.scope.as_slice() {
-                [u] if tg.kind == "album" => u.item_id.map(|i| i as i32).into_iter().collect(),
-                _ => vec![],
+            // A one-item target (track, issue) or a book want is held for the queue row the grab leads to.
+            let held = match tg.scope.as_slice() {
+                [u] if tg.kind != "series" => Grab {
+                    items: u.item_id.map(|i| i as i32).into_iter().collect(),
+                    want: None,
+                },
+                _ if tg.kind == "book" => Grab {
+                    items: vec![],
+                    want: Some((
+                        fliks_domain::media::family::Family::from(tg.family)
+                            .as_str()
+                            .to_owned(),
+                        tg.language.clone().unwrap_or_default(),
+                    )),
+                },
+                _ => Grab::default(),
             };
             let media = tg.media_id as i32;
-            if !items.is_empty() {
-                self.item_claims.claim(&id, media, items.clone());
+            let holds = !held.is_empty();
+            if holds {
+                self.item_claims.claim(&id, media, held);
             }
             let grabbed = self.sweep_call(&id, "POST", grab, vec![], body).await;
-            if !items.is_empty() && !matches!(grabbed, Ok(_) | Err(RouteError::TimedOut)) {
+            if holds && !matches!(grabbed, Ok(_) | Err(RouteError::TimedOut)) {
                 self.item_claims.unclaim(&id, media);
             }
             match grabbed {

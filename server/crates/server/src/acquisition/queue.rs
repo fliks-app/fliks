@@ -19,11 +19,29 @@ const MAX_PATCH: usize = 100;
 /// A per-track grab holds its items for this long while the provider's first queue entry is awaited.
 const CLAIM_TTL: std::time::Duration = std::time::Duration::from_secs(600);
 
-/// The tracks a per-track grab holds, keyed by `(plugin, media)`.
+/// What a grab holds for the queue row that follows: its tracks or issues, or the book want it serves.
+#[derive(Clone, Default)]
+pub struct Grab {
+    pub items: Vec<i32>,
+    /// `(family, language)`, `""` for any language.
+    pub want: Option<(String, String)>,
+}
+
+impl Grab {
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.want.is_none()
+    }
+
+    fn items_col(&self) -> Option<&[i32]> {
+        (!self.items.is_empty()).then_some(&self.items[..])
+    }
+}
+
+/// The grabs in flight, keyed by `(plugin, media)`.
 #[derive(Default)]
 pub struct Claims(std::sync::Mutex<Held>);
 
-type Held = HashMap<(String, i32), (Vec<i32>, std::time::Instant)>;
+type Held = HashMap<(String, i32), (Grab, std::time::Instant)>;
 
 impl Claims {
     fn map(&self) -> std::sync::MutexGuard<'_, Held> {
@@ -31,11 +49,11 @@ impl Claims {
         self.0.lock_clean()
     }
 
-    /// Holds the tracks `plugin` is about to grab on `media`, for the queue row that follows.
-    pub fn claim(&self, plugin: &str, media: i32, items: Vec<i32>) {
+    /// Holds what `plugin` is about to grab on `media`, for the queue row that follows.
+    pub fn claim(&self, plugin: &str, media: i32, grab: Grab) {
         self.map().insert(
             (plugin.to_owned(), media),
-            (items, std::time::Instant::now()),
+            (grab, std::time::Instant::now()),
         );
     }
 
@@ -52,16 +70,16 @@ impl Claims {
     /// The tracks held for `plugin` on `media`, as the wire carries them.
     pub fn claimed(&self, plugin: &str, media: i32) -> Vec<i64> {
         match self.map().get(&(plugin.to_owned(), media)) {
-            Some((items, at)) if at.elapsed() < CLAIM_TTL => {
-                items.iter().map(|i| i64::from(*i)).collect()
+            Some((g, at)) if at.elapsed() < CLAIM_TTL => {
+                g.items.iter().map(|i| i64::from(*i)).collect()
             }
             _ => vec![],
         }
     }
 
-    fn take(&self, plugin: &str, media: i32) -> Option<Vec<i32>> {
-        let (items, at) = self.map().remove(&(plugin.to_owned(), media))?;
-        (at.elapsed() < CLAIM_TTL).then_some(items)
+    fn take(&self, plugin: &str, media: i32) -> Option<Grab> {
+        let (grab, at) = self.map().remove(&(plugin.to_owned(), media))?;
+        (at.elapsed() < CLAIM_TTL).then_some(grab)
     }
 }
 
@@ -104,8 +122,17 @@ struct Open {
     r#ref: String,
     #[sqlx(rename = "itemIds")]
     items: Option<Vec<i32>>,
+    family: Option<String>,
+    language: Option<String>,
     #[sqlx(flatten)]
     f: Fields,
+}
+
+impl Open {
+    fn want(&self) -> Option<(&str, &str)> {
+        let f = self.family.as_deref()?;
+        Some((f, self.language.as_deref().unwrap_or_default()))
+    }
 }
 
 #[derive(Debug)]
@@ -239,15 +266,16 @@ async fn insert(
     tx: &mut sqlx::PgConnection,
     plugin: &str,
     e: &Entry,
-    items: Option<Vec<i32>>,
+    grab: &Grab,
 ) -> Result<i32, sqlx::Error> {
     let f = &e.f;
+    let want = grab.want.as_ref();
     sqlx::query_scalar(
         r#"INSERT INTO acquisition_queue ("pluginId", "ref", "mediaId", season, episode, "sourceId", "sourceName",
              title, quality, method, "infoUrl", state, progress, size, "bytesPerSecond", eta, error, "finishedAt",
-             "itemIds")
+             "itemIds", family, language)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-             CASE WHEN $18 THEN now() END, $19)
+             CASE WHEN $18 THEN now() END, $19, $20, $21)
            RETURNING id"#,
     )
     .bind(plugin)
@@ -268,7 +296,9 @@ async fn insert(
     .bind(f.eta)
     .bind(&f.error)
     .bind(f.terminal())
-    .bind(items)
+    .bind(grab.items_col())
+    .bind(want.map(|w| &w.0))
+    .bind(want.map(|w| &w.1))
     .fetch_one(tx)
     .await
 }
@@ -304,19 +334,26 @@ async fn update(tx: &mut sqlx::PgConnection, id: i32, f: &Fields) -> Result<(), 
     Ok(())
 }
 
-/// A removed row that returns: its fields and the tracks of its new grab replace the old ones.
+/// A removed row that returns: its fields replace the old ones, and the tracks or want of its new grab, if any.
 async fn reopen(
     tx: &mut sqlx::PgConnection,
     id: i32,
     f: &Fields,
-    items: Option<Vec<i32>>,
-) -> Result<i32, sqlx::Error> {
+    grab: &Grab,
+) -> Result<(), sqlx::Error> {
     update(tx, id, f).await?;
-    sqlx::query_scalar(r#"UPDATE acquisition_queue SET "itemIds" = $2 WHERE id = $1 RETURNING id"#)
-        .bind(id)
-        .bind(items)
-        .fetch_one(tx)
-        .await
+    let want = grab.want.as_ref();
+    sqlx::query(
+        r#"UPDATE acquisition_queue SET "itemIds" = COALESCE($2, "itemIds"), family = COALESCE($3, family),
+             language = CASE WHEN $3::text IS NULL THEN language ELSE $4 END WHERE id = $1"#,
+    )
+    .bind(id)
+    .bind(grab.items_col())
+    .bind(want.map(|w| &w.0))
+    .bind(want.map(|w| &w.1))
+    .execute(tx)
+    .await?;
+    Ok(())
 }
 
 /// What one snapshot did: the rows it moved and the units its entries cover.
@@ -377,15 +414,12 @@ async fn reconcile(
             })
             .collect();
     let rows: Vec<Open> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"SELECT id, "ref", "itemIds", {COLUMNS} FROM acquisition_queue WHERE "pluginId" = $1 AND "finishedAt" IS NULL"#
+        r#"SELECT id, "ref", "itemIds", family, language, {COLUMNS} FROM acquisition_queue WHERE "pluginId" = $1 AND "finishedAt" IS NULL"#
     )))
     .bind(plugin)
     .fetch_all(&mut *tx)
     .await?;
-    let mut open: HashMap<String, (i32, Fields, Option<Vec<i32>>)> = rows
-        .into_iter()
-        .map(|o| (o.r#ref, (o.id, o.f, o.items)))
-        .collect();
+    let mut open: HashMap<String, Open> = rows.into_iter().map(|o| (o.r#ref.clone(), o)).collect();
     // A refused entry leaves its open row as it is: only a missing one closes.
     for r in keep {
         open.remove(r);
@@ -412,19 +446,20 @@ async fn reconcile(
         }
         applied.covered.push((e.f.media, e.f.season, e.f.episode));
         match open.remove(&e.r#ref) {
-            Some((id, old, items)) => {
-                if old == e.f {
+            Some(o) => {
+                if o.f == e.f {
                     continue;
                 }
-                update(&mut tx, id, &e.f).await?;
-                if old.state != e.f.state
+                update(&mut tx, o.id, &e.f).await?;
+                if o.f.state != e.f.state
                     && let Some(kind) = Kind::of_state(&e.f.state, false)
                 {
-                    note(&mut tx, id, &e.f, &items.unwrap_or_default(), kind).await?;
+                    let items = o.items.as_deref().unwrap_or_default();
+                    note(&mut tx, o.id, &e.f, items, o.want(), kind).await?;
                 }
-                changes.updated.push(id);
-                changes.touch(old.media, false);
-                changes.touch(e.f.media, old.state != e.f.state);
+                changes.updated.push(o.id);
+                changes.touch(o.f.media, false);
+                changes.touch(e.f.media, o.f.state != e.f.state);
             }
             None => {
                 let last = last_closed(&mut tx, plugin, &e.r#ref).await?;
@@ -446,41 +481,45 @@ async fn reconcile(
                         continue;
                     }
                 }
-                let items = claims.take(plugin, e.f.media);
-                let id = match removed {
-                    Some(id) => reopen(&mut tx, id, &e.f, items.clone()).await?,
-                    None => insert(&mut tx, plugin, &e, items.clone()).await?,
-                };
-                if let Some(kind) = Kind::of_state(&e.f.state, true) {
-                    note(&mut tx, id, &e.f, &items.unwrap_or_default(), kind).await?;
+                let grab = claims.take(plugin, e.f.media).unwrap_or_default();
+                match removed {
+                    Some(id) => reopen(&mut tx, id, &e.f, &grab).await?,
+                    None => {
+                        let id = insert(&mut tx, plugin, &e, &grab).await?;
+                        if let Some(kind) = Kind::of_state(&e.f.state, true) {
+                            let want = grab.want.as_ref().map(|w| (w.0.as_str(), w.1.as_str()));
+                            note(&mut tx, id, &e.f, &grab.items, want, kind).await?;
+                        }
+                    }
                 }
                 changes.touch(e.f.media, true);
             }
         }
     }
-    for (id, old, items) in open.values() {
+    for o in open.values() {
         sqlx::query(
             r#"UPDATE acquisition_queue SET state = 'removed', "finishedAt" = now() WHERE id = $1"#,
         )
-        .bind(id)
+        .bind(o.id)
         .execute(&mut *tx)
         .await?;
-        let data = if old.state == "stalled" {
+        let data = if o.f.state == "stalled" {
             json!({"after": "stalled"})
         } else {
             json!({})
         };
         let t = Transition {
-            media: old.media,
-            season: old.season,
-            episode: old.episode,
-            items: items.as_deref().unwrap_or_default(),
-            queue: *id,
+            media: o.f.media,
+            season: o.f.season,
+            episode: o.f.episode,
+            items: o.items.as_deref().unwrap_or_default(),
+            want: o.want(),
+            queue: o.id,
             kind: Kind::Removed,
             data,
         };
         journal::transition(&mut tx, t).await?;
-        changes.touch(old.media, true);
+        changes.touch(o.f.media, true);
     }
     tx.commit().await?;
     Ok(applied)
@@ -492,6 +531,7 @@ async fn note(
     queue: i32,
     f: &Fields,
     items: &[i32],
+    want: Option<(&str, &str)>,
     kind: Kind,
 ) -> Result<(), sqlx::Error> {
     let data = match (kind, &f.error) {
@@ -503,6 +543,7 @@ async fn note(
         season: f.season,
         episode: f.episode,
         items,
+        want,
         queue,
         kind,
         data,
@@ -707,7 +748,7 @@ pub async fn downloads(db: &PgPool, media: i32) -> Vec<Download> {
                     dlspeed: Num(speed.unwrap_or(0.0)),
                     eta: Num(eta.unwrap_or(0.0)),
                     state: download_state(&state)?,
-                    size,
+                    size: size.filter(|n| *n > 0),
                 })
             },
         )
@@ -809,8 +850,22 @@ mod tests {
     #[test]
     fn a_stopped_plugin_loses_its_claims() {
         let c = Claims::default();
-        c.claim("a", 1, vec![5]);
-        c.claim("b", 1, vec![6]);
+        c.claim(
+            "a",
+            1,
+            Grab {
+                items: vec![5],
+                want: None,
+            },
+        );
+        c.claim(
+            "b",
+            1,
+            Grab {
+                items: vec![6],
+                want: None,
+            },
+        );
         c.forget("a");
         assert!(c.claimed("a", 1).is_empty());
         assert_eq!(c.claimed("b", 1), [6]);

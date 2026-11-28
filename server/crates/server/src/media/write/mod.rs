@@ -107,7 +107,8 @@ pub async fn entity_or_404(st: &AppState, a: &Authed, id: i32) -> Result<Value, 
 }
 
 pub async fn detail_or_404(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppError> {
-    hydrate::detail(&st.db, id, paths_visible(&a.perms))
+    let acq = crate::acquisition::journal::status(&st.db, id).await?;
+    hydrate::detail(&st.db, id, paths_visible(&a.perms), &acq)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(id))
 }

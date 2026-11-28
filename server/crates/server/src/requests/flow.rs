@@ -414,10 +414,22 @@ pub async fn title_state(st: &AppState, a: &Authed, key: &TitleKey) -> Res<Value
     state["requesterCount"] = json!(people.len());
     state["watching"] = json!(pairs.iter().any(|p| p.1 == a.user.id));
     state["requestedByMe"] = json!(active.iter().any(|r| r.user_id == a.user.id));
-    // an auto-approved create absorbs these (rule 12c)
+    let own: Vec<i32> = active
+        .iter()
+        .filter(|r| r.user_id == a.user.id)
+        .map(|r| r.id)
+        .collect();
+    let at: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar(r#"SELECT min("createdAt") FROM requests WHERE id = ANY($1)"#)
+            .bind(&own)
+            .fetch_one(&mut *conn)
+            .await?;
+    state["requestedAt"] =
+        json!(at.map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)));
+    // An adder absorbs (rule 12c) and a manager decides every pending row; others see their own ids only.
     let mut pending: Vec<i32> = active
         .iter()
-        .filter(|r| r.status == "pending")
+        .filter(|r| r.status == "pending" && (can_choose(a) || r.user_id == a.user.id))
         .map(|r| r.id)
         .collect();
     pending.sort_unstable();
@@ -574,7 +586,8 @@ pub async fn media_entity(st: &AppState, a: &Authed, media_id: i32) -> Res<Value
     {
         return Ok(Value::Null);
     }
-    let mut m = hydrate::detail(&st.db, media_id, paths_visible(&a.perms))
+    let acq = crate::acquisition::journal::status(&st.db, media_id).await?;
+    let mut m = hydrate::detail(&st.db, media_id, paths_visible(&a.perms), &acq)
         .await?
         .unwrap_or(Value::Null);
     if let Some(o) = m.as_object_mut() {

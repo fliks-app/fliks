@@ -74,6 +74,7 @@ pub(crate) async fn detail(
     id: i32,
     uid: i32,
     acl: &[i32],
+    acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {
     let sql = format!(
         r#"SELECT jsonb_build_object(
@@ -126,7 +127,7 @@ FROM media m LEFT JOIN album_details ad ON ad."mediaId" = m.id WHERE m.id = $1"#
             t
         })
         .collect();
-    crate::acquisition::journal::attach_items(db, id, &mut detail["tracks"]).await?;
+    crate::acquisition::journal::attach_items(&mut detail["tracks"], acq);
     Ok(detail)
 }
 

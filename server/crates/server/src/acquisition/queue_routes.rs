@@ -28,7 +28,6 @@ use sqlx::FromRow;
     queue_retry_import,
     queue_import_report,
     queue_manual_import,
-    media_journal,
     queue_remove
 ))]
 pub struct Doc;
@@ -52,7 +51,6 @@ pub fn router() -> Router<AppState> {
             "/api/acquisition/queue/{id}/manual-import",
             post(queue_manual_import),
         )
-        .route("/api/media/{id}/acquisition-journal", get(media_journal))
         .route(
             "/api/acquisition/history",
             get(history_list).delete(history_clear),
@@ -426,7 +424,7 @@ async fn act(
         _ => None,
     };
     if let Some(kind) = kind {
-        journal::record_action(&st.db, t.media, id, kind).await;
+        journal::record_action(&st.db, id, kind).await;
     }
     if blocklist {
         st.hub.emit_domain(DomainEvent::MediaAcquisitionRequested {
@@ -454,7 +452,8 @@ fn report(raw: &Value) -> Value {
         .take(REPORT_FILES)
         .map(|f| {
             json!({"path": f["path"].as_str().unwrap_or_default(), "size": f["size"].as_i64(),
-                   "verdict": verdict(&f["verdict"]), "reason": f["reason"].as_str()})
+                   "verdict": verdict(&f["verdict"]), "reason": f["reason"].as_str(),
+                   "code": f["code"].as_str()})
         })
         .collect();
     let log: Vec<&str> = raw["log"]
@@ -547,46 +546,6 @@ pub async fn queue_manual_import(
         json!({"files": body.files}),
     )
     .await
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct JournalQuery {
-    group_id: Option<i32>,
-    item_id: Option<i32>,
-    page: Option<i64>,
-    page_size: Option<i64>,
-}
-
-#[utoipa::path(get, path = "/api/media/{id}/acquisition-journal", responses((status = 200)))]
-pub async fn media_journal(
-    State(st): State<AppState>,
-    a: Authed,
-    id: Result<PathParams<i32>, AppError>,
-    Query(q): Query<JournalQuery>,
-) -> Result<Json<Value>, AppError> {
-    a.require(Action::Read, Subject::Media)?;
-    let id = id?.0;
-    let libraries = accessible_library_ids(&st.db, &a).await?;
-    crate::libraries::assert_media_visible(&st.db, id, &libraries, &a.kinds).await?;
-    let size = q.page_size.unwrap_or(25).clamp(1, 100);
-    let page = q.page.unwrap_or(1).max(1);
-    let who = journal::Viewer {
-        grabber: a.perms.can(Action::Grab, &Subject::Media),
-        sees_names: a.perms.can(Action::Manage, &Subject::FliksRequest),
-        user: a.user.id,
-    };
-    let lines = crate::requests::timeline(&st.db, id, &who).await?;
-    let (items, total) = journal::page(
-        &st.db,
-        id,
-        (q.group_id, q.item_id),
-        lines,
-        &who,
-        (((page - 1) * size) as usize, size as usize),
-    )
-    .await?;
-    Ok(Json(json!({"items": items, "total": total})))
 }
 
 #[cfg(test)]

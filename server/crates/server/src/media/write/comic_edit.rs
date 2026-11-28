@@ -200,7 +200,10 @@ pub async fn patch_volume(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(comics::detail(&st.db, id, a.user.id, &libs).await?))
+    let acq = crate::acquisition::journal::status(&st.db, id).await?;
+    Ok(Json(
+        comics::detail(&st.db, id, a.user.id, &libs, &acq).await?,
+    ))
 }
 
 /// `PATCH /api/comics/issues/:itemId`: `number` (the label), `sort`, `kind`, `title`, `overview`,
@@ -337,5 +340,8 @@ pub async fn patch_issue(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(comics::detail(&st.db, media, a.user.id, &libs).await?))
+    let acq = crate::acquisition::journal::status(&st.db, media).await?;
+    Ok(Json(
+        comics::detail(&st.db, media, a.user.id, &libs, &acq).await?,
+    ))
 }
