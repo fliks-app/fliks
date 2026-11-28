@@ -74,7 +74,7 @@ export class AcquisitionImportDetailModalComponent implements OnInit {
     return (this.report()?.files ?? []).map((f) => ({
       path: f.path,
       name: folder ? f.path.slice(folder.length + 1) : f.path,
-      size: formatBytes(f.size),
+      size: f.size == null ? '' : formatBytes(f.size),
       note: this.note(f),
       imported: f.verdict === 'imported',
       video: /\.(mkv|mp4|avi|m4v|mov|ts|webm)$/i.test(f.path),

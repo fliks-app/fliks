@@ -56,7 +56,8 @@ export interface JournalEntry {
   data: Record<string, unknown>;
   /** Null for a caller without `media.grab`. */
   queue: { id: number; sourceTitle: string; quality: string | null; size: number | null } | null;
-  request: { id: number; by: string; auto: boolean; reason: string | null } | null;
+  /** `by` is null unless the caller manages requests or made this one. */
+  request: { id: number; by: string | null; auto: boolean | null; reason: string | null } | null;
 }
 
 export interface JournalPage {
@@ -68,6 +69,6 @@ export type ImportVerdict = 'imported' | 'refused' | 'skipped';
 
 /** What the plugin saw in a transfer's folder at import time. */
 export interface ImportReport {
-  files: { path: string; size: number; verdict: ImportVerdict; reason: string | null }[];
+  files: { path: string; size: number | null; verdict: ImportVerdict; reason: string | null }[];
   log: string[];
 }

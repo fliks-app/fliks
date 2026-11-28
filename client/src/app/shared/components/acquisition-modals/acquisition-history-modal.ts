@@ -122,11 +122,16 @@ export class AcquisitionHistoryModalComponent implements OnInit {
     const d = e.data;
     switch (e.kind) {
       case 'requested':
-        return e.request ? this.t('requested_by', { by: e.request.by }) : null;
+        return e.request?.by ? this.t('requested_by', { by: e.request.by }) : null;
       case 'approved':
-        return e.request ? this.t(e.request.auto ? 'approved_auto' : 'approved_by', { by: e.request.by }) : null;
-      case 'declined':
-        return e.request ? this.t(e.request.reason ? 'declined_reason' : 'declined_by', { by: e.request.by, reason: e.request.reason }) : null;
+        if (e.request?.auto) return this.t('approved_auto');
+        return e.request?.by ? this.t('approved_by', { by: e.request.by }) : null;
+      case 'declined': {
+        const r = e.request;
+        if (!r) return null;
+        if (!r.by) return r.reason;
+        return this.t(r.reason ? 'declined_reason' : 'declined_by', { by: r.by, reason: r.reason });
+      }
       case 'search': {
         const found = Number(d['found'] ?? 0);
         if (d['outcome'] === 'grabbed') return this.t('search_grabbed', { found, eligible: Number(d['eligible'] ?? 0) });
