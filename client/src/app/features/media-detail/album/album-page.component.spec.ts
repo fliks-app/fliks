@@ -228,7 +228,7 @@ describe('AlbumPageComponent', () => {
       ['requests.create'],
       { preferredProvider: 'musicbrainz', externalIds: [{ provider: 'musicbrainz', value: 'rel1' }] } as Partial<Media>,
     );
-    http.expectOne((r) => r.url === '/api/requests/title-state').flush({ requested: false, wholeAlbumRequested: false, requestedRecordings: ['r3'] });
+    http.expectOne((r) => r.url === '/api/requests/title-state').flush({ requested: false, wholeAlbumRequested: false, requestedRecordings: ['r3'], pendingRequestIds: [1] });
     await fixture.whenStable();
     fixture.detectChanges();
     const cells = [...el.querySelectorAll('[data-testid="track-state"]')].map((c) => c.firstElementChild?.getAttribute('data-testid') ?? null);

@@ -15,6 +15,7 @@ import { DownloadManagerService } from '../../core/services/download-manager.ser
 import { DownloadProgressService } from '../../core/services/download-progress.service';
 import { RecommendService } from '../../core/services/recommend.service';
 import { SpoilerService } from '../../core/services/spoiler.service';
+import { ServerVersionService } from '../../core/services/server-version.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { TvService } from '../../core/services/tv.service';
@@ -78,6 +79,7 @@ export function videoSpecProviders(
     provideZonelessChangeDetection(),
     provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
     { provide: MEDIA_DETAIL_HOST, useValue: host },
+    { provide: ServerVersionService, useValue: { supports: () => true } },
     {
       provide: ActivatedRoute,
       useValue: { paramMap: of(params), queryParamMap: of(query), snapshot: { paramMap: params, queryParamMap: query } },
