@@ -6523,7 +6523,13 @@
       "line": "Non ancora cercato",
       "line_viewer": "Sarà cercato a breve",
       "short": "Non ancora cercato",
-      "short_viewer": "Sarà cercato a breve"
+      "short_viewer": "Sarà cercato a breve",
+      "title_searched": "Nessun download",
+      "detail_searched": "L'ultima ricerca ({{when}}) ha trovato una release, ma nessun download è in corso.",
+      "detail_searched_next": "L'ultima ricerca ({{when}}) ha trovato una release, ma nessun download è in corso. Prossimo tentativo {{next}}.",
+      "line_searched": "Nessun download · cercato {{when}}",
+      "line_searched_next": "Nessun download · cercato {{when}}, prossima {{next}}",
+      "short_searched": "Nessun download"
     },
     "searching": {
       "title": "Ricerca in corso",

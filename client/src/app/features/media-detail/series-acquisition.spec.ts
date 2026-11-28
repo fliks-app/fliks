@@ -20,7 +20,7 @@ const media = {
   ],
 } as unknown as Media;
 
-const viewer = { canRequest: true, watching: false, requestedSeasons: [2] };
+const viewer = { canRequest: true, watching: false, pendingSeasons: [2] };
 
 describe('seriesAcquisition', () => {
   const acq = seriesAcquisition(media, viewer);

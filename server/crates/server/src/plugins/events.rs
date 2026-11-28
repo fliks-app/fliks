@@ -150,7 +150,7 @@ impl SearchGuard {
             r#ref: r#ref.clone(),
             season_number: season,
             episode_number: episode,
-            item_ids: vec![],
+            item_ids: item.map(|i| vec![i64::from(i)]).unwrap_or_default(),
             progress: Num(0.0),
             dlspeed: Num(0.0),
             eta: Num(0.0),

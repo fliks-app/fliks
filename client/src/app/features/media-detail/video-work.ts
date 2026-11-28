@@ -30,6 +30,7 @@ import type { TrackingScope } from '../../shared/components/tracking-status-moda
 import { libraryCast } from './components/media-cast/media-cast.component';
 import { WatchedController } from './watched-controller';
 import { MEDIA_DETAIL_HOST } from './media-detail-host';
+import { pendingRequest } from '../../core/services/api/requests.service';
 
 type PendingDownload = DownloadTarget & { watched: boolean };
 
@@ -341,7 +342,7 @@ export abstract class VideoWorkBase {
       hasFile,
       monitored: m.monitored,
       unit: m.acquisition,
-      request: state?.requested ? { at: state.requestedAt } : null,
+      request: pendingRequest(state),
       canRequest: this.host.requestFlow.canRequest(),
       canApprove: this.host.requestFlow.canApprove(),
       watching: state?.watching ?? false,

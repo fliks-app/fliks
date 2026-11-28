@@ -414,7 +414,12 @@ pub async fn title_state(st: &AppState, a: &Authed, key: &TitleKey) -> Res<Value
     state["requesterCount"] = json!(people.len());
     state["watching"] = json!(pairs.iter().any(|p| p.1 == a.user.id));
     state["requestedByMe"] = json!(active.iter().any(|r| r.user_id == a.user.id));
-    let own: Vec<i32> = active
+    // An adder absorbs (rule 12c) and a manager decides every pending row; others see their own only.
+    let pending_rows: Vec<&db::Req> = active
+        .iter()
+        .filter(|r| r.status == "pending" && (can_choose(a) || r.user_id == a.user.id))
+        .collect();
+    let own: Vec<i32> = pending_rows
         .iter()
         .filter(|r| r.user_id == a.user.id)
         .map(|r| r.id)
@@ -426,14 +431,29 @@ pub async fn title_state(st: &AppState, a: &Authed, key: &TitleKey) -> Res<Value
             .await?;
     state["requestedAt"] =
         json!(at.map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)));
-    // An adder absorbs (rule 12c) and a manager decides every pending row; others see their own ids only.
-    let mut pending: Vec<i32> = active
-        .iter()
-        .filter(|r| r.status == "pending" && (can_choose(a) || r.user_id == a.user.id))
-        .map(|r| r.id)
-        .collect();
+    let mut pending: Vec<i32> = pending_rows.iter().map(|r| r.id).collect();
     pending.sort_unstable();
     state["pendingRequestIds"] = json!(pending);
+    let mut pending_seasons: Vec<i64> = pending_rows
+        .iter()
+        .flat_map(|r| r.scope().unwrap_or_default().to_vec())
+        .collect();
+    pending_seasons.sort_unstable();
+    pending_seasons.dedup();
+    state["pendingSeasons"] = json!(pending_seasons);
+    if can_manage(a) {
+        let first = pending_rows.first().map(|r| r.user_id);
+        let by: Option<String> = match first {
+            Some(uid) => {
+                sqlx::query_scalar("SELECT username FROM users WHERE id = $1")
+                    .bind(uid)
+                    .fetch_optional(&mut *conn)
+                    .await?
+            }
+            None => None,
+        };
+        state["pendingBy"] = json!(by);
+    }
     if super::is_work(key.media_type) {
         let wants: Vec<&WantSpec> = active
             .iter()

@@ -116,6 +116,22 @@ describe('describeAcquisition: state', () => {
     expect(view({ unit: unit({ lastSearch: search({ outcome: 'grabbed', found: 3, eligible: 1 }) }) }).state).toBe('never');
   });
 
+  it('a grabbed search whose transfer was removed reads its time and next run, not never searched', () => {
+    const u = unit({ lastSearch: search({ at: at(-5), outcome: 'grabbed', found: 3, eligible: 1, nextAt: at(2) }), transfer: transfer('removed', 1) });
+    const v = view({ unit: u });
+    expect(v.state).toBe('never');
+    expect([v.title.key, v.detail?.key, v.line?.key, v.short?.key]).toEqual(['acquisition.never.title_searched', 'acquisition.never.detail_searched_next', 'acquisition.never.line_searched_next', 'acquisition.never.short_searched']);
+    expect(v.detail?.params).toMatchObject({ when: 'when:-5h', next: 'when:2h' });
+    expect(view({ unit: unit({ lastSearch: search({ outcome: 'grabbed' }) }) }).detail?.key).toBe('acquisition.never.detail_searched');
+    expect(view({ unit: u, canGrab: false, canManageQueue: false }).title.key).toBe('acquisition.never.title_viewer');
+  });
+
+  it('an approved request is no request: the search or the transfer tells where the unit stands', () => {
+    expect(view({ request: null, unit: unit({ lastSearch: search() }) }).state).toBe('found_none');
+    expect(view({ request: null }).state).toBe('never');
+    expect(view({ request: null, unit: unit({ transfer: transfer('failed') }) }).state).toBe('failed');
+  });
+
   it.each<TransferKind>(['grabbed', 'started', 'stalled', 'downloaded', 'retry_import', 'manual_import'])('transfer %s with no leaf is not in flight', (kind) => {
     expect(view({ unit: unit({ transfer: transfer(kind) }) }).state).toBe('never');
   });

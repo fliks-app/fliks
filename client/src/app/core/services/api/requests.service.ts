@@ -8,6 +8,7 @@ import { kindOf } from '../../media-kinds';
 import { AuthService } from '../auth.service';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import { StorageScopeService } from '../storage-scope.service';
+import type { AcquisitionInput } from '../../../shared/utils/acquisition-status';
 import type { LastSearch } from './acquisition.model';
 import type { WantSpec } from './wants-api.service';
 
@@ -199,6 +200,11 @@ export interface KindAllowance {
 /** Kinds without a limit are absent. */
 export type RequestAllowance = Partial<Record<MediaType, KindAllowance>>;
 
+/** The pending request the acquisition status shows; an approved one is told by the search and the transfer. */
+export function pendingRequest(s: TitleRequestState | null | undefined): AcquisitionInput['request'] {
+  return s?.pendingRequestIds?.length ? { userName: s.pendingBy ?? null, at: s.requestedAt } : null;
+}
+
 /** Aggregate active-request state for a title across all users (no requester identity); drives the "already requested" gate and the series season/profile-lock UI. */
 export interface TitleRequestState {
   requested: boolean;
@@ -214,6 +220,10 @@ export interface TitleRequestState {
   /** The title's pending add rows, any requester, ascending. */
   /** Absent before `SERVER_SINCE.autoApproval`. */
   pendingRequestIds?: number[];
+  /** Seasons of those pending rows. */
+  pendingSeasons?: number[];
+  /** Who sent the first pending request; only for a `requests.manage` holder. */
+  pendingBy?: string | null;
   wholeSeriesRequested: boolean;
   requestedSeasons: number[];
   profilesLocked: boolean;

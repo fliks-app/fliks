@@ -6523,7 +6523,13 @@
       "line": "Not searched yet",
       "line_viewer": "Searched soon",
       "short": "Not searched yet",
-      "short_viewer": "Searched soon"
+      "short_viewer": "Searched soon",
+      "title_searched": "Nothing downloading",
+      "detail_searched": "The last search ({{when}}) found a release, but nothing is downloading.",
+      "detail_searched_next": "The last search ({{when}}) found a release, but nothing is downloading. Next attempt {{next}}.",
+      "line_searched": "Nothing downloading · searched {{when}}",
+      "line_searched_next": "Nothing downloading · searched {{when}}, next {{next}}",
+      "short_searched": "Nothing downloading"
     },
     "searching": {
       "title": "Searching",

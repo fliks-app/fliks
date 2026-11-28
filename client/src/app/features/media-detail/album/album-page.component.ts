@@ -14,7 +14,7 @@ import { SseService } from '../../../core/services/sse.service';
 import { MusicDownloadsService } from '../../../core/services/music-downloads.service';
 import { LikesApiService } from '../../../core/services/api/likes-api.service';
 import { MediaService, type Media } from '../../../core/services/api/media.service';
-import { RequestsService, titleRef, type TitleRequestState } from '../../../core/services/api/requests.service';
+import { RequestsService, pendingRequest, titleRef, type TitleRequestState } from '../../../core/services/api/requests.service';
 import { MusicApiService } from '../../../core/services/api/music-api.service';
 import type { AlbumCandidate, Track } from '../../../core/services/api/music.models';
 import { PartyService } from '../../../core/services/party/party.service';
@@ -165,6 +165,7 @@ export class AlbumPageComponent {
     this.asked.update((s) => new Set([...s, ...ids]));
     if (!ids.length) this.askedAll.set(true);
     this.pendingRecording = null;
+    this.loadRequestState();
   }
 
   protected requestAlbum(): void {
@@ -225,9 +226,9 @@ export class AlbumPageComponent {
       hasFile: this.tracks().some((t) => t.hasFile),
       monitored: m.monitored,
       unit: m.acquisition,
-      request: this.requestState()?.requested ? { at: this.requestState()!.requestedAt } : null,
+      request: pendingRequest(this.requestState()),
       canRequest: this.canRequest(),
-      canApprove: this.detailHost.requestFlow.canManage() && (this.requestState()?.pendingRequestIds?.length ?? 0) > 0,
+      canApprove: this.detailHost.requestFlow.canManage() && !!pendingRequest(this.requestState()),
       watching: this.requestState()?.watching ?? false,
     };
   });
@@ -250,7 +251,7 @@ export class AlbumPageComponent {
           monitored: t.monitored,
           unit: t.acquisition,
           parent: m.acquisition,
-          request: this.isRequested(t) ? { at: this.requestState()?.requestedAt ?? null } : null,
+          request: this.isRequested(t) ? pendingRequest(this.requestState()) : null,
         },
       ]),
     );

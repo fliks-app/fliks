@@ -124,7 +124,7 @@ export class SeriesWorkComponent extends VideoWorkBase {
   /** The facts of every season and episode: the one place the page's acquisition statuses read from. */
   protected readonly acquisition = computed(() => {
     const flow = this.host.requestFlow;
-    return seriesAcquisition(this.media(), { canRequest: flow.canRequest(), watching: flow.titleState()?.watching ?? false, requestedSeasons: flow.requestedSeasons() });
+    return seriesAcquisition(this.media(), { canRequest: flow.canRequest(), watching: flow.titleState()?.watching ?? false, pendingSeasons: flow.titleState()?.pendingSeasons ?? [] });
   });
 
   protected readonly focusedEpisodeFacts = computed(() => {

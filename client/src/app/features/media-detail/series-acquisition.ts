@@ -12,7 +12,7 @@ export interface SeriesAcquisition {
 export interface SeriesViewer {
   canRequest: boolean;
   watching: boolean;
-  requestedSeasons: readonly number[];
+  pendingSeasons: readonly number[];
 }
 
 export function seriesAcquisition(m: Media, viewer: SeriesViewer): SeriesAcquisition {
@@ -21,7 +21,7 @@ export function seriesAcquisition(m: Media, viewer: SeriesViewer): SeriesAcquisi
   const summary: AcquisitionFacts[] = [];
   const missing: AcquisitionFacts[] = [];
   for (const s of m.seasons ?? []) {
-    const request = viewer.requestedSeasons.includes(s.seasonNumber) ? { at: null } : null;
+    const request = viewer.pendingSeasons.includes(s.seasonNumber) ? { at: null } : null;
     const common = { mediaId: m.id, mediaType: m.type, groupId: s.id, seasonNumber: s.seasonNumber, request, canRequest: viewer.canRequest, watching: viewer.watching };
     const season: AcquisitionFacts = {
       ...common,
