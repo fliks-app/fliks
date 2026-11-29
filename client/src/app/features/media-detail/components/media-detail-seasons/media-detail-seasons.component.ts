@@ -24,6 +24,7 @@ import { HorizontalScrollerComponent } from '../../../../shared/components/horiz
 import { centerRailOnCard } from '../../../../shared/utils/center-rail';
 import { MediaCardComponent } from '../../../../shared/components/media-card/media-card';
 import { DropdownMenuComponent } from '../../../../shared/components/dropdown-menu';
+import { PopoverMenuComponent } from '../../../../shared/components/popover-menu';
 import { DropdownOptionComponent } from '../../../../shared/components/dropdown-option/dropdown-option';
 import { TvRowDirective } from '../../../../shared/directives/tv-row.directive';
 import { SynopsisComponent } from '../../../../shared/components/synopsis/synopsis';
@@ -80,7 +81,7 @@ function readEpisodeViewFromStorage(): EpisodeView {
 
 @Component({
   selector: 'app-media-detail-seasons',
-  imports: [TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, AcquisitionStatusComponent],
+  imports: [TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, AcquisitionStatusComponent],
   templateUrl: './media-detail-seasons.component.html',
 })
 export class MediaDetailSeasonsComponent {
@@ -188,8 +189,36 @@ export class MediaDetailSeasonsComponent {
   });
 
   readonly seasonActionItems = this.seasonActions.rows;
-  /** The season menu's open submenu, unfolded in place: the menu is a plain dropdown on desktop and a sheet on phones. */
+  readonly seasonMenuOpen = signal(false);
   readonly seasonSubOpen = signal<string | null>(null);
+  readonly seasonSubAnchor = signal<HTMLElement | null>(null);
+  /** Touch and TV menus are a sheet, where a submenu replaces the list instead of flying out beside it. */
+  readonly menuSheet = computed(() => this.tv.isTv() || this.device.isTouch());
+  readonly sheetSeasonSub = computed(() => {
+    const open = this.seasonSubOpen();
+    return this.menuSheet() && open ? this.seasonActionItems().find((i) => i.id === open && i.children?.length) : undefined;
+  });
+
+  toggleSeasonSub(id: string, anchor: HTMLElement): void {
+    if (this.seasonSubOpen() === id) return this.closeSeasonSub();
+    this.seasonSubAnchor.set(anchor);
+    this.seasonSubOpen.set(id);
+  }
+
+  closeSeasonSub(): void {
+    this.seasonSubOpen.set(null);
+    this.seasonSubAnchor.set(null);
+  }
+
+  closeSeasonMenu(): void {
+    this.closeSeasonSub();
+    this.seasonMenuOpen.set(false);
+  }
+
+  /** A picked row closes the menu; the toggle row and padding clicks leave it open. */
+  closeSeasonMenuOnItem(event: Event): void {
+    if ((event.target as HTMLElement | null)?.closest('a, button')) this.closeSeasonMenu();
+  }
   readonly seasonActionPending = (actionId: string | undefined) =>
     this.seasonActions.isBusy(actionId) || this.seasonActions.isDisabled(actionId);
 
