@@ -4,6 +4,8 @@ use crate::{AppState, http::auth::load_users, libraries::visibility_of};
 use fliks_domain::acl::{Action, Permissions, Subject};
 use std::sync::Arc;
 
+type MediaRow = (Option<i32>, String, Option<i16>);
+
 pub fn init(st: &AppState) {
     let st = st.clone();
     st.hub
@@ -21,7 +23,7 @@ async fn allowed(st: &AppState, scope: Scope, users: Vec<i32>) -> Vec<i32> {
     };
     let media = match scope {
         Scope::Media(id) => {
-            let row: Result<Option<(Option<i32>, String, Option<i16>)>, _> =
+            let row: Result<Option<MediaRow>, _> =
                 sqlx::query_as(r#"SELECT "libraryId", type, "ageRating" FROM media WHERE id = $1"#)
                     .bind(id)
                     .fetch_optional(&st.db)

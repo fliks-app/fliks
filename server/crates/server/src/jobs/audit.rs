@@ -210,7 +210,8 @@ pub async fn execute<T: JobBody, E: Display>(
     failed: &str,
     work: impl Future<Output = Result<T, E>>,
 ) {
-    st.hub.emit(SseEvent::CommandStarted { name: name.into() });
+    st.hub
+        .emit_admin(SseEvent::CommandStarted { name: name.into() });
     let (status, recorded) = match work.await {
         Ok(out) => ("completed", finish(&st.db, id, out.into_body()).await),
         Err(e) => {
@@ -221,7 +222,7 @@ pub async fn execute<T: JobBody, E: Display>(
     if let Err(e) = recorded {
         tracing::error!("Command {name}: cannot record {status}: {e}");
     }
-    st.hub.emit(SseEvent::CommandCompleted {
+    st.hub.emit_admin(SseEvent::CommandCompleted {
         name: name.into(),
         status: status.into(),
     });

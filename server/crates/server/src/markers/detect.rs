@@ -366,7 +366,7 @@ async fn run_detection(
     let id = activity_id(season);
     let run = async {
         mark_running(&st.db, cmd).await.map_err(|e| e.to_string())?;
-        st.hub.emit(SseEvent::CommandStarted {
+        st.hub.emit_admin(SseEvent::CommandStarted {
             name: COMMAND.into(),
         });
         let subject = subject(&info);
@@ -404,7 +404,7 @@ async fn run_detection(
     };
     match run {
         Ok((intros, outros)) => {
-            st.hub.emit(SseEvent::CommandCompleted {
+            st.hub.emit_admin(SseEvent::CommandCompleted {
                 name: COMMAND.into(),
                 status: "completed".into(),
             });
@@ -421,7 +421,7 @@ async fn run_detection(
         Err(e) => {
             tracing::error!("IntroDetection failed for season #{season}: {e}");
             match fail(&st.db, cmd, &e).await {
-                Ok(()) => st.hub.emit(SseEvent::CommandCompleted {
+                Ok(()) => st.hub.emit_admin(SseEvent::CommandCompleted {
                     name: COMMAND.into(),
                     status: "failed".into(),
                 }),

@@ -336,6 +336,11 @@ impl Hub {
         self.emit_scoped(scope, ev);
     }
 
+    /// To the settings readers, in order with the scoped frames of the same task.
+    pub fn emit_admin(&self, ev: SseEvent) {
+        self.emit_scoped(Scope::Settings, ev);
+    }
+
     pub fn connected_users(&self) -> Vec<i32> {
         let mut users: Vec<i32> = self.lock().conns.values().map(|c| c.user).collect();
         users.sort_unstable();
