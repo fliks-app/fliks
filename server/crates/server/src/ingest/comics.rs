@@ -72,9 +72,13 @@ async fn probe(
         return (None, None, None);
     }
     let p = abs.to_path_buf();
-    let Some(Ok(read)) = crate::comics::blocking_ingest(move || archive::probe(&p, first)).await
-    else {
-        return (None, None, None);
+    let read = match crate::comics::blocking_ingest(move || archive::probe(&p, first)).await {
+        Some(Ok(read)) => read,
+        Some(Err(e)) => {
+            tracing::warn!(file = %abs.display(), "archive unreadable: {e:?}");
+            return (None, None, None);
+        }
+        None => return (None, None, None),
     };
     (
         i32::try_from(read.pages).ok(),

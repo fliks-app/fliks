@@ -5703,7 +5703,25 @@
     "cancel": "Cancelar",
     "save": "Guardar",
     "library": "Biblioteca",
-    "wants": "Deseado como"
+    "wants": "Deseado como",
+    "person": {
+      "on": "Siguiendo novedades",
+      "start": "Seguir novedades",
+      "stop": "Dejar de seguir",
+      "hint": "Los títulos nuevos de este autor se añaden a la biblioteca y se desean como se haya elegido."
+    },
+    "artist": {
+      "on": "Siguiendo novedades",
+      "start": "Seguir novedades",
+      "stop": "Dejar de seguir",
+      "hint": "Los álbumes nuevos de este artista se añaden a la biblioteca y se desean como se haya elegido."
+    },
+    "series": {
+      "on": "Vigilando esta serie",
+      "start": "Vigilar esta serie",
+      "stop": "Dejar de vigilar",
+      "hint": "Los volúmenes nuevos de esta serie se añaden a la biblioteca y se desean como se haya elegido."
+    }
   },
   "wanted": {
     "title": "Buscados",

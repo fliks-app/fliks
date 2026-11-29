@@ -5703,7 +5703,25 @@
     "cancel": "Cancel",
     "save": "Save",
     "library": "Library",
-    "wants": "Wished as"
+    "wants": "Wished as",
+    "person": {
+      "on": "Following new releases",
+      "start": "Follow new releases",
+      "stop": "Stop following",
+      "hint": "New titles by this author are added to the library and wished as chosen."
+    },
+    "artist": {
+      "on": "Following new releases",
+      "start": "Follow new releases",
+      "stop": "Stop following",
+      "hint": "New albums by this artist are added to the library and wished as chosen."
+    },
+    "series": {
+      "on": "Watching this series",
+      "start": "Watch this series",
+      "stop": "Stop watching",
+      "hint": "New volumes of this series are added to the library and wished as chosen."
+    }
   },
   "wanted": {
     "title": "Wanted",

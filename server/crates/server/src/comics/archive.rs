@@ -191,6 +191,11 @@ fn open_zip(path: &Path) -> Result<ZipFile, Error> {
     ZipArchive::new(BufReader::new(f)).map_err(|_| Error::Corrupt)
 }
 
+/// A mode without file-type bits (Python's `zipfile` writes `0o600`) is a regular file.
+fn is_regular(mode: Option<u32>) -> bool {
+    mode.is_none_or(|m| matches!(m & 0o170000, 0 | 0o100000))
+}
+
 /// The pages of a zip as `(entry index, name)` in reading order.
 fn zip_names(z: &mut ZipFile) -> Result<Vec<(usize, String)>, Error> {
     if z.len() > MAX_ENTRIES {
@@ -199,8 +204,7 @@ fn zip_names(z: &mut ZipFile) -> Result<Vec<(usize, String)>, Error> {
     let mut out = vec![];
     for i in 0..z.len() {
         let f = z.by_index_raw(i).map_err(|_| Error::Corrupt)?;
-        let kind = f.unix_mode().map_or(0o100000, |m| m & 0o170000);
-        if f.is_dir() || kind != 0o100000 {
+        if f.is_dir() || !is_regular(f.unix_mode()) {
             continue;
         }
         if let Some(n) = f.name().ok().and_then(|n| page_name(&n)) {
@@ -610,8 +614,9 @@ pub fn info(path: &Path) -> Result<Option<Vec<u8>>, Error> {
             }
             for i in 0..z.len() {
                 let f = z.by_index_raw(i).map_err(|_| Error::Corrupt)?;
-                let regular = f.unix_mode().map_or(0o100000, |m| m & 0o170000) == 0o100000;
-                if f.is_dir() || !regular || !f.name().ok().is_some_and(|n| info_name(&n).is_some())
+                if f.is_dir()
+                    || !is_regular(f.unix_mode())
+                    || !f.name().ok().is_some_and(|n| info_name(&n).is_some())
                 {
                     continue;
                 }
@@ -715,6 +720,30 @@ mod tests {
             }
         }
         w.finish().unwrap().into_inner()
+    }
+
+    fn mode_zero(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
+        let mut w = ZipWriter::new(Cursor::new(vec![]));
+        for (n, b) in entries {
+            let o = SimpleFileOptions::default().unix_permissions(0o600);
+            w.start_file(*n, o).unwrap();
+            w.write_all(b).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn an_entry_without_type_bits_is_a_regular_file() {
+        let t = Tmp::new("mode0");
+        let xml = b"<ComicInfo/>".to_vec();
+        let p = t.file(
+            "a.cbz",
+            &mode_zero(&[("p1.png", png(1, 1)), ("ComicInfo.xml", xml.clone())]),
+        );
+        assert_eq!(pages(&p).unwrap().len(), 1);
+        assert_eq!(info(&p), Ok(Some(xml)));
+        let link = zip(&[("p1.png", b"x.png".to_vec(), true, false)]);
+        assert_eq!(page_count(&t.file("b.cbz", &link)), Err(Error::NoPages));
     }
 
     fn plain(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {

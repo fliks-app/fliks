@@ -53,6 +53,11 @@ const prefixes = new Set();
 for (const m of text.matchAll(/['"`]([a-zA-Z][a-zA-Z0-9_.]*[._])(?:['"`]|\$\{|\{|\\\()/g)) prefixes.add(m[1]);
 const prefixList = [...prefixes];
 
+// `x + '.suffix'` with no literal before it hides the key from this sweep: spell the full key.
+const concatenated = [...text.matchAll(/(?<![\w'"`.)\]]|\+\s*)[a-zA-Z_][\w.]*(?:\([^()]*\))?\s*\+\s*['"](\.[a-zA-Z][\w.]*)['"]/g)];
+for (const m of concatenated) console.error(`concatenated key: ${m[0]}`);
+if (concatenated.length) failed = true;
+
 const unused = [...locales.en.keys()].filter((key) => {
   const base = key.replace(/_(one|other)$/, '');
   return !text.includes(base) && !prefixList.some((p) => base.startsWith(p));

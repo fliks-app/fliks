@@ -18,7 +18,26 @@ const DEFAULT_WANTS = (): WantSpec[] => [
   { family: 'text', language: null },
   { family: 'audio', language: null },
 ];
-const PERSON_PREFIXES = { author: 'follows.person', artist: 'follows.artist' } as const;
+const LABELS = {
+  author: {
+    on: 'follows.person.on',
+    start: 'follows.person.start',
+    stop: 'follows.person.stop',
+    hint: 'follows.person.hint',
+  },
+  artist: {
+    on: 'follows.artist.on',
+    start: 'follows.artist.start',
+    stop: 'follows.artist.stop',
+    hint: 'follows.artist.hint',
+  },
+  series: {
+    on: 'follows.series.on',
+    start: 'follows.series.start',
+    stop: 'follows.series.stop',
+    hint: 'follows.series.hint',
+  },
+} as const;
 const ARTIST_WANTS = (): WantSpec[] => [{ family: 'audio', language: null }];
 
 /** Follow the new releases of an author, or watch a series: where new titles land and what they are wished in. */
@@ -48,7 +67,10 @@ export class FollowToggleComponent {
   protected readonly libraryId = signal<number | null>(null);
   protected readonly wants = signal<WantSpec[]>(DEFAULT_WANTS());
   private readonly defaultWants = () => (this.role() === 'artist' ? ARTIST_WANTS() : DEFAULT_WANTS());
-  protected readonly prefix = computed(() => this.kind() === 'person' ? PERSON_PREFIXES[this.role()] : 'follows.series');
+  protected readonly labels = computed(() => {
+    if (this.kind() === 'series') return LABELS.series;
+    return LABELS[this.role()];
+  });
 
   /** Only an artist follow names its role: the author calls stay as they were. */
   private roleParam() {

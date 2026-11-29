@@ -2,23 +2,23 @@
   <div class="flex flex-col gap-3" data-testid="follow-toggle">
     <div class="flex flex-wrap items-center gap-2">
       @if (current()) {
-        <span class="badge badge-success badge-outline" data-testid="following">{{ prefix() + '.on' | translate }}</span>
+        <span class="badge badge-success badge-outline" data-testid="following">{{ labels().on | translate }}</span>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="follow-edit" (click)="open()">
           {{ 'follows.edit' | translate }}
         </button>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="follow-stop" [disabled]="busy()" (click)="stop()">
-          {{ prefix() + '.stop' | translate }}
+          {{ labels().stop | translate }}
         </button>
       } @else {
         <button type="button" class="btn btn-outline btn-sm" data-testid="follow-start" (click)="open()">
-          {{ prefix() + '.start' | translate }}
+          {{ labels().start | translate }}
         </button>
       }
     </div>
 
     @if (editing()) {
       <div class="flex flex-col gap-3 rounded-lg bg-base-200 p-3 max-w-md" data-testid="follow-panel">
-        <p class="text-sm text-base-content/70">{{ prefix() + '.hint' | translate }}</p>
+        <p class="text-sm text-base-content/70">{{ labels().hint | translate }}</p>
         @if (libraries().length > 1) {
           <label class="form-control w-full">
             <span class="label-text text-base-content/60">{{ 'follows.library' | translate }}</span>
