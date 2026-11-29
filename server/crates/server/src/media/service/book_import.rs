@@ -287,10 +287,13 @@ async fn book_from(
         .work(ns, MediaKind::Book, value, &lang, c.prio)
         .await
         .map_err(|e| meta_error(ns, e))?;
-    Ok((
-        create_plugin_book(st, c, Some(&record), "", None).await?,
-        true,
-    ))
+    let lock = lock_work(st, ns, value).await?;
+    if let Some(h) = held(&st.db, ns, value, &[], None).await? {
+        return Ok((h.media, false));
+    }
+    let media = create_plugin_book(st, c, Some(&record), "", None).await?;
+    lock.commit().await?;
+    Ok((media, true))
 }
 
 /// What the creation core writes with a volume's book, in its transaction: its entry in the series

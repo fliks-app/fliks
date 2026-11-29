@@ -102,7 +102,7 @@ pub async fn plugin_works(
         };
         if st.metadata.get(ns).is_none() {
             // Not registered (yet, or any more): the book waits instead of being stamped without its work.
-            return Err(Upstream::outage(format!("the provider of {ns} is not served")).into());
+            return Err(Upstream::new(None, format!("the provider of {ns} is not served")).into());
         }
         if !st.metadata.serves(ns, MediaKind::Book) {
             continue;
