@@ -1650,7 +1650,8 @@
       "pageCount": "Páginas",
       "narrators": "Narradores",
       "credits": "Reparto",
-      "translators": "Traductores"
+      "translators": "Traductores",
+      "contentRating": "Clasificación"
     },
     "option": {
       "status": {
@@ -3478,7 +3479,10 @@
       "included_in": "Incluido en «{{name}}»",
       "includes": "Incluye: {{names}}",
       "permission_unavailable": "ya no declarado",
-      "group_books": "Libros"
+      "group_books": "Libros",
+      "tab_permissions": "Permisos",
+      "tab_libraries": "Bibliotecas",
+      "tab_limits": "Límites"
     },
     "auto_approval": {
       "title": "Reglas de aprobación automática",
@@ -4570,6 +4574,34 @@
       "accent_orange": "Naranja",
       "accent_red": "Rojo",
       "accent_pink": "Rosa"
+    },
+    "limits": {
+      "playback": "Reproducción",
+      "content": "Contenido",
+      "downloads": "Descargas sin conexión",
+      "max_streams": "Reproducciones simultáneas",
+      "max_transcodes": "Transcodificaciones simultáneas",
+      "max_height": "Calidad máxima",
+      "max_bitrate": "Tasa de bits máxima por flujo",
+      "max_age": "Edad máxima",
+      "unrated_visible": "Mostrar títulos sin clasificación",
+      "downloads_allowed": "Descargas permitidas",
+      "downloads_concurrent": "Descargas simultáneas",
+      "downloads_per_period": "Descargas por periodo",
+      "download_period_days": "Duración del periodo (días)",
+      "download_rate": "Velocidad de descarga por usuario",
+      "unlimited": "Ilimitado",
+      "unlimited_quality": "Sin límite",
+      "all_ages": "Todas",
+      "content_hint": "Ocultos por defecto cuando se fija una edad máxima. La clasificación mostrada sigue siendo la del país.",
+      "inherited": "{{value}} ({{source}})",
+      "source_role": "rol",
+      "source_user": "usuario",
+      "source_default": "por defecto",
+      "custom": "Personalizado",
+      "back_to_role": "Volver al rol",
+      "user_title": "Límites personalizados",
+      "user_hint": "Un campo vacío usa el valor del rol. Los administradores nunca tienen límites."
     }
   },
   "roles": {

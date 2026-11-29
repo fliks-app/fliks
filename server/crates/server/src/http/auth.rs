@@ -11,6 +11,7 @@ use super::{
     kinds::Kinds,
 };
 use crate::{
+    access::{Limits, Policy},
     auth_token::TokenScope,
     device_tokens::{self, ApiKey},
     state::AppState,
@@ -97,6 +98,16 @@ pub struct UserRow {
     pub session_kinds: Option<Vec<String>>,
     /// Push categories this user does not want, any device.
     pub push_muted: Vec<String>,
+    /// The user's own overrides of the role's limits; `None` inherits (`roles.md` rule 17).
+    pub limits: Limits,
+}
+
+impl UserRow {
+    /// Whether the account is never limited: `isAdmin` or a role holding `manage:all`.
+    pub fn unlimited(&self, role: Option<&RoleRow>) -> bool {
+        Permissions::from(role.map_or(&[][..], |r| &r.permissions), self.is_admin)
+            .can(Action::Manage, &Subject::All)
+    }
 }
 
 /// A `roles` row.
@@ -111,6 +122,7 @@ pub struct RoleRow {
     pub name: String,
     pub permissions: Vec<String>,
     pub is_default: bool,
+    pub limits: Limits,
 }
 
 /// The user (if any) of `id` with its role, only when enabled: one query, no caching.
@@ -170,6 +182,28 @@ async fn load_rows(
         u."sessionSync" AS session_sync, u."sessionKinds" AS session_kinds,
         u."pushMuted" AS "push_muted!",
         u."whatsNewEnabled" AS whats_new_enabled, u."whatsNewSeen" AS whats_new_seen,
+        u."maxStreams" AS u_max_streams,
+        u."maxTranscodes" AS u_max_transcodes,
+        u."maxBitrateKbps" AS u_max_bitrate_kbps,
+        u."maxHeight" AS u_max_height,
+        u."maxAge" AS u_max_age,
+        u."downloadsConcurrent" AS u_downloads_concurrent,
+        u."downloadsPerPeriod" AS u_downloads_per_period,
+        u."downloadPeriodDays" AS u_download_period_days,
+        u."downloadRateKbps" AS u_download_rate_kbps,
+        u."unratedVisible" AS u_unrated_visible,
+        u."downloadsAllowed" AS u_downloads_allowed,
+        r."maxStreams" AS "r_max_streams?",
+        r."maxTranscodes" AS "r_max_transcodes?",
+        r."maxBitrateKbps" AS "r_max_bitrate_kbps?",
+        r."maxHeight" AS "r_max_height?",
+        r."maxAge" AS "r_max_age?",
+        r."downloadsConcurrent" AS "r_downloads_concurrent?",
+        r."downloadsPerPeriod" AS "r_downloads_per_period?",
+        r."downloadPeriodDays" AS "r_download_period_days?",
+        r."downloadRateKbps" AS "r_download_rate_kbps?",
+        r."unratedVisible" AS "r_unrated_visible?",
+        r."downloadsAllowed" AS "r_downloads_allowed?",
         r."id" AS "role_row_id?", r."createdAt" AS "role_created_at?", r."updatedAt" AS "role_updated_at?",
         r."name" AS "role_name?", r."permissions" AS "role_permissions?: Json<Vec<String>>", r."isDefault" AS "role_is_default?"
     FROM users u LEFT JOIN roles r ON r."id" = u."roleId"
@@ -193,6 +227,19 @@ async fn load_rows(
                 name: r.role_name.unwrap_or_default(),
                 permissions: r.role_permissions.map(|p| p.0).unwrap_or_default(),
                 is_default: r.role_is_default.unwrap_or_default(),
+                limits: Limits {
+                    max_streams: r.r_max_streams,
+                    max_transcodes: r.r_max_transcodes,
+                    max_bitrate_kbps: r.r_max_bitrate_kbps,
+                    max_height: r.r_max_height,
+                    max_age: r.r_max_age,
+                    downloads_concurrent: r.r_downloads_concurrent,
+                    downloads_per_period: r.r_downloads_per_period,
+                    download_period_days: r.r_download_period_days,
+                    download_rate_kbps: r.r_download_rate_kbps,
+                    unrated_visible: r.r_unrated_visible,
+                    downloads_allowed: r.r_downloads_allowed,
+                },
             });
             let user = UserRow {
                 id: r.id,
@@ -230,6 +277,19 @@ async fn load_rows(
                 whats_new_seen: r.whats_new_seen,
                 session_kinds: r.session_kinds,
                 push_muted: r.push_muted,
+                limits: Limits {
+                    max_streams: r.u_max_streams,
+                    max_transcodes: r.u_max_transcodes,
+                    max_bitrate_kbps: r.u_max_bitrate_kbps,
+                    max_height: r.u_max_height,
+                    max_age: r.u_max_age,
+                    downloads_concurrent: r.u_downloads_concurrent,
+                    downloads_per_period: r.u_downloads_per_period,
+                    download_period_days: r.u_download_period_days,
+                    download_rate_kbps: r.u_download_rate_kbps,
+                    unrated_visible: r.u_unrated_visible,
+                    downloads_allowed: r.u_downloads_allowed,
+                },
             };
             (user, role)
         })
@@ -301,6 +361,23 @@ impl Authed {
             kinds,
             lang,
         }
+    }
+
+    /// Whether the caller is unlimited: `isAdmin` or `manage:all`.
+    pub fn unlimited(&self) -> bool {
+        self.user.is_admin || self.perms.can(Action::Manage, &Subject::All)
+    }
+
+    /// What applies to the caller (`access::policy`), from the rows already loaded.
+    pub fn policy(&self) -> Policy {
+        let role = self.role.as_ref().map(|r| &r.limits);
+        Policy::resolve(&self.user.limits, role, self.unlimited())
+    }
+
+    /// Whether an age limit applies: the external discover and search rows of movies and series carry no rating, so
+    /// they are withheld.
+    pub fn age_limited(&self) -> bool {
+        self.policy().max_age().is_some()
     }
 
     /// The session a token minted for this caller is bound to; a device-token owner has none.

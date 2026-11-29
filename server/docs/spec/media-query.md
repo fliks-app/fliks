@@ -50,7 +50,7 @@ Every route requires a credential (JWT or API key) and the policy `ability.can(A
 
 ### B. Library ACL
 
-11. Every route except `qualities` builds `vis = visibility(user)` once (libraries rules 30 and 34: the library grants, plus the age limit, none for now). Per-media routes then run `assert_media_accessible(:id, vis)` first (libraries rule 32): no row, `libraryId IS NULL` (also for admins) or a media hidden by `vis` = 404 `Media #<id> not found` (same body for missing and denied). The SQL clause is `media_visible(m."libraryId", m.type, m."ageRating", $libs, $max_age, $unrated)` (libraries rule 34).
+11. Every route except `qualities` builds `vis = visibility(user)` once (libraries rules 30 and 34: the library grants, plus the age limit of the caller's policy, `roles.md` rule 18). Per-media routes then run `assert_media_accessible(:id, vis)` first (libraries rule 32): no row, `libraryId IS NULL` (also for admins) or a media hidden by `vis` = 404 `Media #<id> not found` (same body for missing and denied). The SQL clause is `media_visible(m."libraryId", m.type, m."ageRating", $libs, $max_age, $unrated)` (libraries rule 34).
 12. Empty `ids`: list = `{ data: [], total: 0 }`, `recently-added` = `[]`, `counts` = `{ movies: 0, series: 0 }`, `counts-by-library` = `{}`, `genres` / `collections` = `[]` (early return), `calendar` = `[]`. The handlers short-circuit to these bodies. Media with `libraryId IS NULL` match no ACL clause and never appear in any list, count or calendar.
 13. Any `libraryId` filter (list, recently-added, genres, collections) narrows **inside** the ACL (AND), never widens it. Per-media routes check only the target media; `similar` and `collection` candidates are restricted to the source media's library (accessible because the source passed the gate), `cast`/`crew` persons carry no ACL.
 
@@ -410,6 +410,7 @@ CREATE TRIGGER media_search_vector BEFORE INSERT OR UPDATE OF title, "originalTi
 74. `GET :id/collection` with no collection answers 200 with an empty body (rules 10, 57); `metadata` bigints (`budget`, `revenue`) are strings; only the exact string `true` is a true boolean query parameter (rule 5); `streams` answers `[]` when the engine is down (rule 61).
 75. The library-ACL helpers (`accessible_library_ids`, `assert_media_accessible`, the per-library counts) are shared with `counts.md` and the plugin object guards (libraries rules 30-36).
 76. `GET /api/media-files/:mediaFileId` names the media and episode owning a file, for a player opened on a bare `/watch/<fileId>`: file ACL (rule 59), then the owner's kind visibility (`assert_media_visible`).
+77. Every media shape (`MLI`, the detail, the playlist item media) carries `contentRating: string|null` (the country label of the picked certification) and `ageRating: number|null` (its minimum age in years, `null` = unrated), read from `media."contentRating"` and `media."ageRating"`. Only movies and series are rated; an episode has no rating of its own and follows its series. `metadata.md` rule 57 fills them.
 
 ## Events
 

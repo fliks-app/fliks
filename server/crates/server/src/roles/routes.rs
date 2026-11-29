@@ -1,5 +1,6 @@
 use super::{db, grants};
 use crate::{
+    access::LimitsPatch,
     http::{
         AppError,
         auth::Authed,
@@ -27,6 +28,8 @@ struct RawDto {
     is_default: Option<Value>,
     #[serde(default, deserialize_with = "present")]
     default_library_ids: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    limits: Option<Value>,
 }
 
 fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
@@ -39,6 +42,7 @@ struct Dto {
     permissions: Option<Vec<String>>,
     is_default: Option<bool>,
     default_library_ids: Option<Vec<i32>>,
+    limits: Option<LimitsPatch>,
 }
 
 fn int(v: &Value) -> Option<i64> {
@@ -105,6 +109,16 @@ impl Dto {
                 if !matches!(other, Some(Value::Array(_))) {
                     msgs.push("defaultLibraryIds must be an array".into());
                 }
+            }
+        }
+
+        match raw.limits {
+            None => {}
+            Some(Value::Null) => msgs.push("limits must be an object".into()),
+            Some(v) => {
+                let p: LimitsPatch = from_value(v)?;
+                p.validate(true)?;
+                dto.limits = Some(p);
             }
         }
 
@@ -204,11 +218,16 @@ pub(crate) async fn create(
         return Err(AppError::conflict(NAME_TAKEN));
     }
     let is_default = dto.is_default.unwrap_or(false);
+    let mut tx = st.db.begin().await?;
     if is_default {
-        db::clear_default(&st.db).await?;
+        db::clear_default(&mut tx).await?;
     }
-    let id = db::insert(&st.db, &name, &perms, is_default).await?;
-    db::set_libraries(&st.db, id, &dto.default_library_ids.unwrap_or_default()).await?;
+    let id = db::insert(&mut tx, &name, &perms, is_default).await?;
+    db::set_libraries(&mut tx, id, &dto.default_library_ids.unwrap_or_default()).await?;
+    if let Some(limits) = &dto.limits {
+        limits.apply(&mut tx, "roles", id).await?;
+    }
+    tx.commit().await?;
     let mut role = one(&st, id).await?.json(paths_visible(&a.perms));
     // The freshly loaded libraries carry no profile-id columns here (`roles-create-ok`).
     for lib in role["defaultLibraries"]
@@ -249,11 +268,12 @@ pub(crate) async fn update(
     {
         return Err(AppError::conflict(NAME_TAKEN));
     }
+    let mut tx = st.db.begin().await?;
     if dto.is_default == Some(true) {
-        db::clear_default(&st.db).await?;
+        db::clear_default(&mut tx).await?;
     }
     db::update(
-        &st.db,
+        &mut tx,
         id,
         name.as_deref(),
         dto.permissions.as_deref(),
@@ -261,8 +281,12 @@ pub(crate) async fn update(
     )
     .await?;
     if let Some(ids) = &dto.default_library_ids {
-        db::set_libraries(&st.db, id, ids).await?;
+        db::set_libraries(&mut tx, id, ids).await?;
     }
+    if let Some(limits) = &dto.limits {
+        limits.apply(&mut tx, "roles", id).await?;
+    }
+    tx.commit().await?;
     if dto.permissions.is_some() {
         crate::livetv::session::revoke_lost_access(&st).await;
     }

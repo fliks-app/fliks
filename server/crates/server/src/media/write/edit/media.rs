@@ -44,6 +44,7 @@ fn editable(kind: MediaKind) -> &'static [Field] {
             ReleaseDates,
             Collection,
             Credits,
+            Certifications,
         ],
         MediaKind::Series => &[
             Title,
@@ -56,6 +57,7 @@ fn editable(kind: MediaKind) -> &'static [Field] {
             Status,
             AlternativeTitles,
             Credits,
+            Certifications,
         ],
         MediaKind::Album => &[Title, Overview, Year, Genres],
         MediaKind::Book => &[Title, Subtitle, Overview, Year, Rating, Genres, Authors],
@@ -239,6 +241,18 @@ async fn write(
             sqlx::query(r#"UPDATE media SET rating = $2 WHERE id = $1"#)
                 .bind(id)
                 .bind(v)
+                .execute(c)
+                .await?;
+        }
+        Field::Certifications => {
+            let v = text(b, k, true, fliks_domain::rating::MAX_LEN)?.flatten();
+            let age = v
+                .as_deref()
+                .and_then(|v| fliks_domain::rating::age("US", v));
+            sqlx::query(r#"UPDATE media SET "contentRating" = $2, "ageRating" = $3 WHERE id = $1"#)
+                .bind(id)
+                .bind(v)
+                .bind(age)
                 .execute(c)
                 .await?;
         }

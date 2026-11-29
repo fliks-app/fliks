@@ -484,6 +484,7 @@ pub(super) async fn episode_recipients(
     st: &AppState,
     media: i32,
     library: Option<i32>,
+    age: Option<i16>,
 ) -> sqlx::Result<Vec<i32>> {
     let watchers: Vec<i32> = sqlx::query_scalar(
         r#"SELECT ps."userId" FROM playback_states ps JOIN items i ON i.id = ps."itemId"
@@ -507,9 +508,11 @@ pub(super) async fn episode_recipients(
             continue;
         };
         let reads = match library {
-            Some(l) => crate::libraries::acl::accessible_library_ids(&st.db, &a)
-                .await?
-                .contains(&l),
+            Some(l) => {
+                crate::libraries::visibility(&st.db, &a)
+                    .await?
+                    .allows(Some(l), "series", age)
+            }
             None => true,
         };
         if reads {
@@ -525,16 +528,16 @@ async fn build(st: &AppState, media: i32) -> sqlx::Result<Option<(Vec<i32>, Noti
     if count == 0 {
         return Ok(None);
     }
-    let row: Option<(String, Option<i32>)> = sqlx::query_as(
-        r#"SELECT title, "libraryId" FROM media WHERE id = $1 AND type::text = 'series'"#,
+    let row: Option<(String, Option<i32>, Option<i16>)> = sqlx::query_as(
+        r#"SELECT title, "libraryId", "ageRating" FROM media WHERE id = $1 AND type::text = 'series'"#,
     )
     .bind(media)
     .fetch_optional(&st.db)
     .await?;
-    let Some((title, library)) = row else {
+    let Some((title, library, age)) = row else {
         return Ok(None);
     };
-    let to = episode_recipients(st, media, library).await?;
+    let to = episode_recipients(st, media, library, age).await?;
     let url = media_url(media, MediaKind::Series);
     let mut n = match (count, seasons.len()) {
         (1, _) => {
@@ -715,7 +718,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(
-            episode_recipients(&st, media, None).await.unwrap(),
+            episode_recipients(&st, media, None, None).await.unwrap(),
             [a, mixed]
         );
     }
@@ -770,7 +773,7 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(
-                episode_recipients(&st, media, None).await.unwrap(),
+                episode_recipients(&st, media, None, None).await.unwrap(),
                 expected
             );
         }

@@ -130,6 +130,9 @@ export interface Media {
    *  Mixed with {@link fanartUrl} for the randomised page background. */
   additionalFanartUrls: string[];
   rating: number;
+  /** The country rating text, e.g. "PG-13". */
+  contentRating?: string | null;
+  ageRating?: number | null;
   genres?: string[];
   runtime: number;
   releaseDate?: string | null;

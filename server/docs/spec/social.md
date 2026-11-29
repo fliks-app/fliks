@@ -198,6 +198,7 @@ SSE, delivered to **one user only** (`emitToUser`), after the DB write succeeded
 
 48. Non-integer or out-of-range ids and filters, `libraryId`, unknown media/season/episode ids on likes and `POST /recommend`, unknown profile/user ids, null on non-nullable fields, `GET /recommendations` `limit` (rule 38): 400 (standard body) or 404 (`Media|Season|Episode #<id> not found` / 404 U), never 500.
 49. `GET /users/:userId/followers` and `/following` apply the same gate as `profile`/`stats` (section D): a viewer or target with `shareDisabled` (non-self) answers 404 U, a disabled target 404 U, and listed users with `enabled = false` are omitted.
+50. `POST /recommend` also requires the media to be visible to the recipient under the recipient's own library grants and age limit (`libraries.md` rule 34); a title the recipient cannot see answers 404 `User #<id> not found`, like an unknown recipient, with no SSE event and no push.
 50. Profile `topGenres` is computed over the target's history restricted to the viewer's accessible library ids (as `recentlyWatched` and `likes` are).
 51. `GET /recommendations` ("popular among people I follow") counts only followed users whose `shareWatchHistory` is true (the target's own opt-in, as for `recentlyWatched`).
 52. `search` and `connectable` order by `lower(username) ASC, id ASC` before `LIMIT 30`, so the returned 30 do not depend on the database collation; parity compares the arrays order-insensitively.

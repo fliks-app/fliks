@@ -72,6 +72,8 @@ pub struct TitleFacts {
     pub genre_ids: Option<Vec<i32>>,
     pub year: Option<i32>,
     pub season_count: Option<i32>,
+    /// The certification label and minimum age for the metadata region; `None` when the provider gives none.
+    pub rating: Option<(String, Option<i16>)>,
 }
 
 /// The local `/api/images/request/<key>/...` paths of a title's art (rule 16).

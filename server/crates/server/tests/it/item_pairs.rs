@@ -70,11 +70,13 @@ async fn ctx(pool: PgPool) -> Ctx {
         }
     };
     let (me, friend) = (user("u", false).await, user("v", true).await);
-    sqlx::query(r#"INSERT INTO library_user_access ("userId", "libraryId") VALUES ($1, 1)"#)
-        .bind(me)
-        .execute(&pool)
-        .await
-        .unwrap();
+    for who in [me, friend] {
+        sqlx::query(r#"INSERT INTO library_user_access ("userId", "libraryId") VALUES ($1, 1)"#)
+            .bind(who)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
     Ctx {
         token: session::token(&st, me, "u").await,
         app: app::router(st, None, "/nonexistent".into(), None),

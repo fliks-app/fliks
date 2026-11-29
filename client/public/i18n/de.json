@@ -1650,7 +1650,8 @@
       "pageCount": "Seiten",
       "narrators": "Sprecher",
       "credits": "Besetzung",
-      "translators": "Übersetzer"
+      "translators": "Übersetzer",
+      "contentRating": "Altersfreigabe"
     },
     "option": {
       "status": {
@@ -3478,7 +3479,10 @@
       "included_in": "Enthalten in „{{name}}“",
       "includes": "Enthält: {{names}}",
       "permission_unavailable": "nicht mehr deklariert",
-      "group_books": "Bücher"
+      "group_books": "Bücher",
+      "tab_permissions": "Berechtigungen",
+      "tab_libraries": "Bibliotheken",
+      "tab_limits": "Limits"
     },
     "auto_approval": {
       "title": "Automatische Genehmigungsregeln",
@@ -4570,6 +4574,34 @@
       "accent_orange": "Orange",
       "accent_red": "Rot",
       "accent_pink": "Rosa"
+    },
+    "limits": {
+      "playback": "Wiedergabe",
+      "content": "Inhalt",
+      "downloads": "Offline-Downloads",
+      "max_streams": "Gleichzeitige Wiedergaben",
+      "max_transcodes": "Gleichzeitige Transkodierungen",
+      "max_height": "Maximale Qualität",
+      "max_bitrate": "Maximale Bitrate pro Stream",
+      "max_age": "Höchstalter",
+      "unrated_visible": "Titel ohne Altersfreigabe anzeigen",
+      "downloads_allowed": "Downloads erlaubt",
+      "downloads_concurrent": "Gleichzeitige Downloads",
+      "downloads_per_period": "Downloads pro Zeitraum",
+      "download_period_days": "Dauer des Zeitraums (Tage)",
+      "download_rate": "Downloadrate pro Nutzer",
+      "unlimited": "Unbegrenzt",
+      "unlimited_quality": "Keine Begrenzung",
+      "all_ages": "Alle",
+      "content_hint": "Standardmäßig ausgeblendet, wenn ein Höchstalter gesetzt ist. Angezeigt wird weiterhin die Freigabe des Landes.",
+      "inherited": "{{value}} ({{source}})",
+      "source_role": "Rolle",
+      "source_user": "Nutzer",
+      "source_default": "Standard",
+      "custom": "Angepasst",
+      "back_to_role": "Zurück zur Rolle",
+      "user_title": "Limits überschreiben",
+      "user_hint": "Ein leeres Feld übernimmt den Wert der Rolle. Administratoren werden nie begrenzt."
     }
   },
   "roles": {

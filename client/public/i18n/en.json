@@ -1650,7 +1650,8 @@
       "pageCount": "Pages",
       "narrators": "Narrators",
       "credits": "Cast and crew",
-      "translators": "Translators"
+      "translators": "Translators",
+      "contentRating": "Content rating"
     },
     "option": {
       "status": {
@@ -3478,7 +3479,10 @@
       "included_in": "Included in \"{{name}}\"",
       "includes": "Includes: {{names}}",
       "permission_unavailable": "no longer declared",
-      "group_books": "Books"
+      "group_books": "Books",
+      "tab_permissions": "Permissions",
+      "tab_libraries": "Libraries",
+      "tab_limits": "Limits"
     },
     "auto_approval": {
       "title": "Auto-approval rules",
@@ -4570,6 +4574,34 @@
       "accent_orange": "Orange",
       "accent_red": "Red",
       "accent_pink": "Pink"
+    },
+    "limits": {
+      "playback": "Playback",
+      "content": "Content",
+      "downloads": "Offline downloads",
+      "max_streams": "Simultaneous streams",
+      "max_transcodes": "Simultaneous transcodes",
+      "max_height": "Maximum quality",
+      "max_bitrate": "Maximum bitrate per stream",
+      "max_age": "Maximum age",
+      "unrated_visible": "Show unrated titles",
+      "downloads_allowed": "Downloads allowed",
+      "downloads_concurrent": "Simultaneous downloads",
+      "downloads_per_period": "Downloads per period",
+      "download_period_days": "Period length (days)",
+      "download_rate": "Download rate per user",
+      "unlimited": "Unlimited",
+      "unlimited_quality": "No limit",
+      "all_ages": "All",
+      "content_hint": "Hidden by default when a maximum age is set. The rating shown stays the country's own.",
+      "inherited": "{{value}} ({{source}})",
+      "source_role": "role",
+      "source_user": "custom",
+      "source_default": "default",
+      "custom": "Custom",
+      "back_to_role": "Back to role",
+      "user_title": "Limit overrides",
+      "user_hint": "An empty field uses the role's value. Administrators are never limited."
     }
   },
   "roles": {

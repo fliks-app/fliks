@@ -8,6 +8,7 @@ mod lists;
 pub mod music;
 mod orchestrator;
 mod provider;
+pub(crate) mod ratings;
 mod routes;
 #[cfg(any(test, feature = "parity"))]
 pub mod scene_stub;

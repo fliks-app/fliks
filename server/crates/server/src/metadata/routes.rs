@@ -158,6 +158,9 @@ async fn listed(
 ) -> Res {
     a.require(Action::Read, Subject::Media)?;
     let kind = MediaKind::from_tv(tv);
+    if a.age_limited() {
+        return Ok(Json(json!([])));
+    }
     let Some(id) = st.metadata.lister(kind) else {
         return Ok(Json(json!([])));
     };
@@ -278,7 +281,13 @@ fn target(st: &AppState, provider: &str, id: &str) -> Result<(Namespace, String)
 
 pub(crate) type Ids = Result<PathParams<(String, String)>, AppError>;
 
-async fn details(st: &AppState, a: &Authed, p: Namespace, kind: MediaKind, id: &str) -> Res {
+async fn work(
+    st: &AppState,
+    a: &Authed,
+    p: Namespace,
+    kind: MediaKind,
+    id: &str,
+) -> Result<Value, AppError> {
     let l = lang(st, a).await?;
     let v = st
         .metadata
@@ -286,10 +295,26 @@ async fn details(st: &AppState, a: &Authed, p: Namespace, kind: MediaKind, id: &
         .fetch_work(kind, id, &l, Priority::Interactive)
         .await
         .map_err(|e| fail(p, &e, true))?;
-    Ok(Json(v))
+    if a.age_limited() {
+        let age = v
+            .get("certifications")
+            .and_then(|c| fliks_domain::rating::resolve(c, &l.region));
+        // An age-limited caller reads only a title whose rating the provider gives and the limit admits.
+        if !age.is_some_and(|(_, age)| a.policy().admits(kind.as_str(), age)) {
+            return Err(AppError::not_found("Title not found"));
+        }
+    }
+    Ok(v)
+}
+
+async fn details(st: &AppState, a: &Authed, p: Namespace, kind: MediaKind, id: &str) -> Res {
+    Ok(Json(work(st, a, p, kind, id).await?))
 }
 
 async fn seasons_of(st: &AppState, a: &Authed, p: Namespace, id: &str, stubs: bool) -> Res {
+    if a.age_limited() {
+        work(st, a, p, MediaKind::Series, id).await?;
+    }
     let l = lang(st, a).await?;
     let (go, series) = (Priority::Interactive, MediaKind::Series);
     let provider = st.metadata.of(p);

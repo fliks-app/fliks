@@ -1650,7 +1650,8 @@
       "pageCount": "Pages",
       "narrators": "Narrateurs",
       "credits": "Distribution",
-      "translators": "Traducteurs"
+      "translators": "Traducteurs",
+      "contentRating": "Classification"
     },
     "option": {
       "status": {
@@ -3478,7 +3479,10 @@
       "included_in": "Inclus dans « {{name}} »",
       "includes": "Inclut : {{names}}",
       "permission_unavailable": "n'est plus déclarée",
-      "group_books": "Livres"
+      "group_books": "Livres",
+      "tab_permissions": "Permissions",
+      "tab_libraries": "Bibliothèques",
+      "tab_limits": "Limites"
     },
     "auto_approval": {
       "title": "Règles d'approbation automatique",
@@ -4570,6 +4574,34 @@
       "accent_orange": "Orange",
       "accent_red": "Rouge",
       "accent_pink": "Rose"
+    },
+    "limits": {
+      "playback": "Lecture",
+      "content": "Contenu",
+      "downloads": "Téléchargements hors ligne",
+      "max_streams": "Lectures simultanées",
+      "max_transcodes": "Transcodages simultanés",
+      "max_height": "Qualité maximale",
+      "max_bitrate": "Débit maximal par flux",
+      "max_age": "Âge maximal",
+      "unrated_visible": "Afficher les titres sans classification",
+      "downloads_allowed": "Téléchargements autorisés",
+      "downloads_concurrent": "Téléchargements simultanés",
+      "downloads_per_period": "Téléchargements par période",
+      "download_period_days": "Durée de la période (jours)",
+      "download_rate": "Débit par utilisateur",
+      "unlimited": "Illimité",
+      "unlimited_quality": "Sans limite",
+      "all_ages": "Tous",
+      "content_hint": "Masqués par défaut quand un âge maximal est choisi. La classification affichée reste celle du pays.",
+      "inherited": "{{value}} ({{source}})",
+      "source_role": "rôle",
+      "source_user": "personnalisé",
+      "source_default": "par défaut",
+      "custom": "Personnalisé",
+      "back_to_role": "Revenir au rôle",
+      "user_title": "Surcharge des limites",
+      "user_hint": "Un champ vide reprend la valeur du rôle. Les administrateurs ne sont jamais limités."
     }
   },
   "roles": {

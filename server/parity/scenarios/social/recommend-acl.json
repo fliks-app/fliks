@@ -72,7 +72,12 @@
         "recipientId": 3
       },
       "expect": {
-        "status": 201
+        "body": {
+          "error": "Not Found",
+          "message": "User #3 not found",
+          "statusCode": 404
+        },
+        "status": 404
       },
       "method": "POST",
       "path": "/api/social/recommend"
@@ -96,7 +101,7 @@
           {
             "episodeId": null,
             "fanartUrl": null,
-            "id": 2,
+            "id": 1,
             "label": null,
             "liked": false,
             "mediaId": 3,
@@ -125,7 +130,7 @@
           {
             "episodeId": null,
             "fanartUrl": null,
-            "id": 2,
+            "id": 1,
             "label": null,
             "mediaId": 3,
             "mediaType": "movie",
@@ -139,24 +144,6 @@
             "seasonId": null,
             "stillUrl": null,
             "title": "Parity Movie 03"
-          },
-          {
-            "episodeId": null,
-            "fanartUrl": null,
-            "id": 1,
-            "label": null,
-            "mediaId": 18,
-            "mediaType": "series",
-            "message": null,
-            "posterUrl": null,
-            "recipient": {
-              "avatar": null,
-              "id": 3,
-              "username": "readonly"
-            },
-            "seasonId": null,
-            "stillUrl": null,
-            "title": "Parity Series A"
           }
         ],
         "status": 200

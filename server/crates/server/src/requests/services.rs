@@ -52,6 +52,13 @@ async fn details_of(st: &AppState, key: &TitleKey) -> Result<Value, String> {
 /// `genreIds` is read when the provider serves them, else the genre criteria cannot match.
 pub async fn title_facts(st: &AppState, key: &TitleKey) -> Result<TitleFacts, String> {
     let d = details_of(st, key).await?;
+    let region = st
+        .metadata
+        .lang
+        .resolve(None)
+        .await
+        .map_err(|e| e.to_string())?
+        .region;
     let n = |k: &str| {
         d.get(k)
             .and_then(Value::as_i64)
@@ -66,6 +73,9 @@ pub async fn title_facts(st: &AppState, key: &TitleKey) -> Result<TitleFacts, St
         }),
         year: n("year"),
         season_count: n("seasonCount"),
+        rating: d
+            .get("certifications")
+            .and_then(|c| fliks_domain::rating::resolve(c, &region)),
     })
 }
 

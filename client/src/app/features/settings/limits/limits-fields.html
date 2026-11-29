@@ -1,0 +1,98 @@
+@for (section of sections; track section.title; let first = $first) {
+  @if (!first && !override()) {
+    <div class="divider my-0"></div>
+  }
+  <h4 class="font-semibold" [class.mt-2]="override()">{{ section.title | translate }}</h4>
+  <div class="grid sm:grid-cols-2 gap-x-8 gap-y-4">
+    @for (field of section.fields; track field.key) {
+      <fieldset class="fieldset p-0">
+        <legend class="fieldset-legend flex items-center gap-2">
+          {{ field.label | translate }}
+          @if (override() && get(field.key) !== null) {
+            <span class="badge badge-primary">{{ 'settings.limits.custom' | translate }}</span>
+          }
+        </legend>
+        <div class="flex items-center gap-2">
+          @switch (field.kind) {
+            @case ('int') {
+              <input
+                type="number"
+                min="1"
+                class="input input-bordered w-full"
+                [placeholder]="inherited(field)"
+                [ngModel]="num(field)"
+                (ngModelChange)="setNum(field, $event)"
+              />
+            }
+            @case ('rate') {
+              <label class="input input-bordered w-full">
+                <input
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  [placeholder]="inherited(field)"
+                  [ngModel]="num(field)"
+                  (ngModelChange)="setNum(field, $event)"
+                />
+                <span class="text-base-content/60">Mb/s</span>
+              </label>
+            }
+            @case ('height') {
+              <select class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
+                <option [ngValue]="null">{{ override() ? inherited(field) : ('settings.limits.unlimited_quality' | translate) }}</option>
+                @for (h of heights; track h) {
+                  <option [ngValue]="h">{{ h }}p</option>
+                }
+              </select>
+            }
+            @case ('age') {
+              @if (override()) {
+                <select class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
+                  <option [ngValue]="null">{{ inherited(field) }}</option>
+                  <option [ngValue]="noLimit">{{ 'settings.limits.all_ages' | translate }}</option>
+                  @for (a of ages; track a) {
+                    <option [ngValue]="a">{{ a }}</option>
+                  }
+                </select>
+              } @else {
+                <div class="join">
+                  <button type="button" class="btn join-item" [class.btn-primary]="get(field.key) === null" (click)="set(field.key, null)">
+                    {{ 'settings.limits.all_ages' | translate }}
+                  </button>
+                  @for (a of ages; track a) {
+                    <button type="button" class="btn join-item" [class.btn-primary]="get(field.key) === a" (click)="set(field.key, a)">{{ a }}</button>
+                  }
+                </div>
+              }
+            }
+            @case ('bool') {
+              @if (override()) {
+                <select class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
+                  <option [ngValue]="null">{{ inherited(field) }}</option>
+                  <option [ngValue]="true">{{ 'common.yes' | translate }}</option>
+                  <option [ngValue]="false">{{ 'common.no' | translate }}</option>
+                </select>
+              } @else {
+                <input type="checkbox" class="toggle toggle-primary" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)" />
+              }
+            }
+          }
+          @if (override() && get(field.key) !== null) {
+            <button
+              type="button"
+              class="btn btn-ghost btn-square"
+              [attr.aria-label]="'settings.limits.back_to_role' | translate"
+              [title]="'settings.limits.back_to_role' | translate"
+              (click)="set(field.key, null)"
+            >
+              <svg [lucideIcon]="icons.RotateCcw" class="h-4 w-4"></svg>
+            </button>
+          }
+        </div>
+      </fieldset>
+    }
+  </div>
+  @if (section.title === 'settings.limits.content' && !override()) {
+    <p class="text-sm text-base-content/60">{{ 'settings.limits.content_hint' | translate }}</p>
+  }
+}

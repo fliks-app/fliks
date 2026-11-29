@@ -24,6 +24,7 @@ pub mod plugins;
 pub mod profiles;
 pub mod push;
 pub mod qoe;
+pub mod rating;
 pub mod recommend;
 pub mod refresh;
 pub mod release;

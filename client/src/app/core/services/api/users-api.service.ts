@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ProfileVisibility } from '../auth.service';
 import type { MediaType } from '../../enums/media-type.enum';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
+import type { EffectiveLimits, UserLimits } from './roles-api.service';
 import { serverMessage } from '../../utils/server-message';
 
 /** The server's English reply to a wrong `currentPassword`. */
@@ -28,6 +29,8 @@ export interface UserRow extends QuotaLimits {
   roleId: number | null;
   role: string | null;
   isAdmin: boolean;
+  /** Permissions held through the role; `manage:all` for an admin. */
+  permissions?: string[];
   enabled: boolean;
   requirePasswordChange: boolean;
   createdAt: string;
@@ -42,6 +45,8 @@ export interface UserRow extends QuotaLimits {
   hasPassword?: boolean;
   /** Absent from a server older than `SERVER_SINCE.whatsNew`. */
   whatsNewEnabled?: boolean;
+  limits?: UserLimits;
+  effectiveLimits?: EffectiveLimits;
 }
 
 export interface CreateUserBody {
@@ -65,6 +70,8 @@ export interface UpdateUserBody extends QuotaLimits {
   requirePasswordChange?: boolean;
   libraryIds?: number[];
   quotaPeriodDays?: number;
+  /** Partial overrides; null on a key goes back to the role. */
+  limits?: Partial<UserLimits>;
   /** Self-editable: preferred library display order (library ids). */
   libraryOrder?: number[];
   /** Self-editable: library ids hidden from the home page and sidebar. */

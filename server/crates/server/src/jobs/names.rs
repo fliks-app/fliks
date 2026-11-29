@@ -67,6 +67,9 @@ pub const STALE_PROBES: &str = "RescanStaleProbes";
 /// Run at boot until it has run to its end (rule 36): not listed, not triggerable.
 pub const FILL_IMAGES: &str = "FillMissingImages";
 
+/// Run at boot until it has run to its end (rule 37): not listed, not triggerable.
+pub const RATINGS_BACKFILL: &str = "RatingsBackfill";
+
 /// Housekeeping tick of rule 26: not listed, not triggerable.
 pub const PRUNE_CRON: &str = "0 03 * * *";
 

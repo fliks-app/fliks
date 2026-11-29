@@ -74,6 +74,11 @@ impl Details {
         Some((id, self.tmdb_collection_name.as_deref().unwrap_or_default()))
     }
 
+    /// The record's certification for `region` and its minimum age (`fliks_domain::rating`).
+    pub fn content_rating(&self, region: &str) -> Option<(String, Option<i16>)> {
+        fliks_domain::rating::resolve(self.raw.get("certifications")?, region)
+    }
+
     pub fn from_value(v: &Value) -> Self {
         Self {
             tmdb_id: n(v, "tmdbId"),
@@ -161,6 +166,8 @@ pub struct Found {
     /// The media's locked fields, left out of `details`.
     pub locked: Vec<Field>,
     pub provenance: Provenance,
+    /// The metadata region the record was read for, which picks its certification.
+    pub region: String,
 }
 
 /// What `importMedia` / `importFromTmdb` look up (`media-write.md` rules 16-17).
@@ -428,6 +435,7 @@ pub async fn import(st: &AppState, l: Lookup, prio: Priority) -> Result<Found, A
         seasons,
         locked: vec![],
         provenance,
+        region: lang.region,
     })
 }
 
@@ -786,7 +794,34 @@ pub async fn for_media(st: &AppState, media_id: i32, prio: Priority) -> Result<F
         seasons,
         locked,
         provenance,
+        region: lang.region,
     })
+}
+
+/// What the ratings backfill reads of a media's provider record.
+pub struct Certified {
+    /// The record has a `certifications` key (a provider that delivers them), whatever it holds.
+    pub carried: bool,
+    /// The provider, label and minimum age of the entry for the media's metadata region.
+    pub rating: Option<(Namespace, String, Option<i16>)>,
+}
+
+/// The certification a media's provider lists (the ratings backfill): one record read, no seasons.
+pub async fn certification(
+    st: &AppState,
+    media_id: i32,
+    prio: Priority,
+) -> Result<Certified, AppError> {
+    let m = load(st, media_id).await?;
+    let lib = library(st, m.library_id).await?;
+    let lang = language(st, lib.as_ref()).await?;
+    let media = resolve_provider(st, &m, lib.as_ref(), &lang, None, prio).await?;
+    let record = read_record(st, media.0, m.kind, &media.1, &lang, prio, true).await?;
+    let carried = record.contains_key("certifications");
+    let rating = Details::from_value(&Value::Object(record))
+        .content_rating(&lang.region)
+        .map(|(value, age)| (media.0, value, age));
+    Ok(Certified { carried, rating })
 }
 
 /// Rule 55: the episode as its season's provider lists it; `None` when the provider has no such episode.

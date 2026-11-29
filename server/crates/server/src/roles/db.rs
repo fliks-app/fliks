@@ -1,9 +1,10 @@
 use super::grants::PERMISSIONS;
+use crate::access::Limits;
 use crate::http::json::iso_ms;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use sqlx::{PgPool, types::Json};
+use sqlx::{PgConnection, PgPool, types::Json};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +40,7 @@ pub struct Role {
     pub is_default: bool,
     pub default_libraries: Vec<Library>,
     pub default_library_ids: Vec<i32>,
+    pub limits: Limits,
 }
 
 impl Role {
@@ -61,6 +63,17 @@ struct RoleRow {
     name: String,
     permissions: Json<Vec<String>>,
     is_default: bool,
+    max_streams: Option<i32>,
+    max_transcodes: Option<i32>,
+    max_bitrate_kbps: Option<i32>,
+    max_height: Option<i32>,
+    max_age: Option<i16>,
+    downloads_concurrent: Option<i32>,
+    downloads_per_period: Option<i32>,
+    download_period_days: Option<i32>,
+    download_rate_kbps: Option<i32>,
+    unrated_visible: bool,
+    downloads_allowed: bool,
 }
 
 /// Roles (all, or one) with their default libraries, library id ascending (`roles.md` rule 3).
@@ -68,7 +81,18 @@ async fn load(pool: &PgPool, id: Option<i32>) -> sqlx::Result<Vec<Role>> {
     let rows = sqlx::query_as!(
         RoleRow,
         r#"SELECT id, "createdAt" AS created_at, "updatedAt" AS updated_at, name,
-                  permissions AS "permissions: Json<Vec<String>>", "isDefault" AS is_default
+                  permissions AS "permissions: Json<Vec<String>>", "isDefault" AS is_default,
+                  "maxStreams" AS max_streams,
+                  "maxTranscodes" AS max_transcodes,
+                  "maxBitrateKbps" AS max_bitrate_kbps,
+                  "maxHeight" AS max_height,
+                  "maxAge" AS max_age,
+                  "downloadsConcurrent" AS downloads_concurrent,
+                  "downloadsPerPeriod" AS downloads_per_period,
+                  "downloadPeriodDays" AS download_period_days,
+                  "downloadRateKbps" AS download_rate_kbps,
+                  "unratedVisible" AS unrated_visible,
+                  "downloadsAllowed" AS downloads_allowed
            FROM roles WHERE $1::int4 IS NULL OR id = $1 ORDER BY name ASC"#,
         id
     )
@@ -120,6 +144,19 @@ async fn load(pool: &PgPool, id: Option<i32>) -> sqlx::Result<Vec<Role>> {
                 name: r.name,
                 permissions: r.permissions.0,
                 is_default: r.is_default,
+                limits: Limits {
+                    max_streams: r.max_streams,
+                    max_transcodes: r.max_transcodes,
+                    max_bitrate_kbps: r.max_bitrate_kbps,
+                    max_height: r.max_height,
+                    max_age: r.max_age,
+                    downloads_concurrent: r.downloads_concurrent,
+                    downloads_per_period: r.downloads_per_period,
+                    download_period_days: r.download_period_days,
+                    download_rate_kbps: r.download_rate_kbps,
+                    unrated_visible: Some(r.unrated_visible),
+                    downloads_allowed: Some(r.downloads_allowed),
+                },
                 default_library_ids: default_libraries.iter().map(|l| l.id).collect(),
                 default_libraries,
             }
@@ -144,15 +181,15 @@ pub async fn name_taken(pool: &PgPool, name: &str) -> sqlx::Result<bool> {
     .await
 }
 
-pub async fn clear_default(pool: &PgPool) -> sqlx::Result<()> {
+pub async fn clear_default(c: &mut PgConnection) -> sqlx::Result<()> {
     sqlx::query!(r#"UPDATE roles SET "isDefault" = false, "updatedAt" = now() WHERE "isDefault""#)
-        .execute(pool)
+        .execute(c)
         .await?;
     Ok(())
 }
 
 pub async fn insert(
-    pool: &PgPool,
+    c: &mut PgConnection,
     name: &str,
     permissions: &[String],
     is_default: bool,
@@ -164,12 +201,12 @@ pub async fn insert(
         permissions,
         is_default
     )
-    .fetch_one(pool)
+    .fetch_one(c)
     .await
 }
 
 pub async fn update(
-    pool: &PgPool,
+    c: &mut PgConnection,
     id: i32,
     name: Option<&str>,
     permissions: Option<&[String]>,
@@ -184,18 +221,18 @@ pub async fn update(
         permissions,
         is_default
     )
-    .execute(pool)
+    .execute(c)
     .await?;
     Ok(())
 }
 
 /// Replaces the join set; ids with no library are dropped (`roles.md` rules 6-7).
-pub async fn set_libraries(pool: &PgPool, id: i32, library_ids: &[i32]) -> sqlx::Result<()> {
+pub async fn set_libraries(c: &mut PgConnection, id: i32, library_ids: &[i32]) -> sqlx::Result<()> {
     sqlx::query!(
         r#"DELETE FROM role_default_libraries WHERE "roleId" = $1"#,
         id
     )
-    .execute(pool)
+    .execute(&mut *c)
     .await?;
     sqlx::query!(
         r#"INSERT INTO role_default_libraries ("roleId", "libraryId")
@@ -203,7 +240,7 @@ pub async fn set_libraries(pool: &PgPool, id: i32, library_ids: &[i32]) -> sqlx:
         id,
         library_ids
     )
-    .execute(pool)
+    .execute(c)
     .await?;
     Ok(())
 }

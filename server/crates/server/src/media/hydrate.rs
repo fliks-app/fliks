@@ -43,6 +43,7 @@ pub async fn items_view(
   || jsonb_build_object(
     'additionalFanartUrls', to_jsonb(media."additionalFanartUrls"),
     'metadataRefreshedAt', iso_ms(media."metadataRefreshedAt"), 'rating', media.rating, 'genres', media.genres,
+    'contentRating', media."contentRating", 'ageRating', media."ageRating",
     'tmdbCollectionId', coll.tmdb_id, 'tmdbCollectionName', coll.name,
     'runtime', media.runtime, 'releaseDate', dates.release_date, 'inCinemas', dates.cinema_date,
     'digitalRelease', dates.digital_date, 'physicalRelease', dates.physical_date,

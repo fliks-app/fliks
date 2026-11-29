@@ -188,6 +188,14 @@ pub async fn recommend(
     );
     let vis = visibility(&st.db, &a).await?;
     let title = assert_targets(&st.db, &vis, dto.media_id, season, episode).await?;
+    // A title the recipient may not see answers like an unknown user: no event, no push.
+    let theirs = crate::requests::services::visibility_of_user(&st, to.id).await?;
+    if crate::libraries::assert_media_accessible(&st.db, dto.media_id, &theirs)
+        .await
+        .is_err()
+    {
+        return Err(user_not_found(to.id));
+    }
     let message = dto
         .message
         .as_deref()
