@@ -53,6 +53,8 @@ pub struct AppState {
     pub push: Arc<crate::push::Push>,
     /// Encrypts the secrets of `subsonic` device tokens (`device-tokens.md` rule 15).
     pub subsonic_key: Arc<[u8]>,
+    /// The parents of a series request whose children are being imported (`requests.md` rule 59).
+    pub series_imports: Arc<crate::ingest::KeyedLocks<i32>>,
 }
 
 impl AppState {
@@ -118,6 +120,7 @@ impl AppState {
             ))
             .to_vec()
             .into(),
+            series_imports: Arc::default(),
             push: Arc::new(crate::push::Push::new(&cfg)),
             cfg: Arc::new(cfg),
             db,

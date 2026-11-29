@@ -47,6 +47,14 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
         get(preview_book),
     )
     .route(
+        "/api/metadata/{provider}/book/{externalId}/series",
+        get(super::series::series_of),
+    )
+    .route(
+        "/api/metadata/{provider}/series/{externalId}",
+        get(super::series::series_get),
+    )
+    .route(
         "/api/media/{id}/sources",
         get(sources_get).put(sources_put).delete(sources_delete),
     )
@@ -60,7 +68,7 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
     )
 }
 
-fn meta_fail(p: Namespace, e: MetaError) -> AppError {
+pub(super) fn meta_fail(p: Namespace, e: MetaError) -> AppError {
     match e {
         MetaError::Upstream(e) => fail(p, &e, true),
         MetaError::Db(e) => e.into(),
@@ -444,7 +452,9 @@ pub(crate) async fn identify_to(
         let v = edition_id(&st.namespaces(), provider, value).ok_or_else(|| {
             AppError::bad_request(format!("value is not a {provider} edition id"))
         })?;
-        let work = identify::work_of(st, &[(provider, v.clone())], &lang, GO).await;
+        let work = identify::work_of(st, &[(provider, v.clone())], &lang, GO)
+            .await
+            .unwrap_or(None);
         (work, Some((provider, v)))
     };
     if let Some(work) = work.as_deref() {
@@ -643,6 +653,7 @@ async fn write_series(st: &AppState, g: &Gate, entry: Option<(Pick<'_>, Option<&
     st.hub.emit(SseEvent::MetadataRefreshed {
         media_id: i64::from(media),
         title,
+        manual: true,
     });
     Ok(Json(json!({ "series": series })))
 }

@@ -186,6 +186,18 @@ describe('describeAcquisition: state', () => {
   });
 });
 
+describe('describeAcquisition: awaiting metadata', () => {
+  it('a file-less book never enriched waits, ahead of a request and a missing search', () => {
+    expect(view({ awaitingMetadata: true, request: {} }).state).toBe('awaiting_metadata');
+    expect(view({ awaitingMetadata: true }).actions).toEqual([]);
+  });
+
+  it('a transfer in flight and a file keep their own state', () => {
+    expect(view({ awaitingMetadata: true, leaves: [leaf()] }).state).toBe('downloading');
+    expect(view({ awaitingMetadata: true, hasFile: true }).state).toBe('available');
+  });
+});
+
 describe('describeAcquisition: layout', () => {
   const layout: [AcquisitionState, Partial<Parameters<typeof view>[0]>, number, string][] = [
     ['unmonitored', { monitored: false }, 0, 'idle'],
@@ -193,6 +205,7 @@ describe('describeAcquisition: layout', () => {
     ['found_none', { unit: unit({ lastSearch: search() }) }, 0, 'warn'],
     ['none_matched', { unit: unit({ lastSearch: search({ found: 2 }) }) }, 0, 'warn'],
     ['requested', { request: {} }, 0, 'idle'],
+    ['awaiting_metadata', { awaitingMetadata: true }, 0, 'active'],
     ['queued', { leaves: [leaf({ state: 'queued' })] }, 1, 'active'],
     ['downloading', { leaves: [leaf()] }, 1, 'active'],
     ['stalled', { leaves: [leaf({ state: 'stalled' })] }, 1, 'warn'],
@@ -565,7 +578,7 @@ describe('describeAcquisition: every emitted text and icon exists', () => {
           for (const tr of transfers) {
             for (const leaves of leafSets) {
               for (const request of requests) {
-                for (const extra of [{}, { monitored: false }, { airDate: at(30) }, { hasFile: true }, { watching: true, canRequest: true }]) {
+                for (const extra of [{}, { monitored: false }, { airDate: at(30) }, { hasFile: true }, { watching: true, canRequest: true }, { awaitingMetadata: true }]) {
                   const v = view({
                     scope,
                     canGrab: admin,
@@ -607,10 +620,10 @@ describe('describeAcquisition: every emitted text and icon exists', () => {
     expect(count).toBeGreaterThan(1000);
     expect([...new Set(missing)]).toEqual([]);
     expect([...seen].sort()).toEqual(
-      ['available', 'downloading', 'failed', 'found_none', 'import_failed', 'importing', 'never', 'none_matched', 'queued', 'requested', 'searching', 'stalled', 'unmonitored', 'upcoming'].sort(),
+      ['available', 'awaiting_metadata', 'downloading', 'failed', 'found_none', 'import_failed', 'importing', 'never', 'none_matched', 'queued', 'requested', 'searching', 'stalled', 'unmonitored', 'upcoming'].sort(),
     );
     expect([...families].sort()).toEqual(
-      ['downloading', 'failed', 'found_none', 'import_failed', 'importing', 'never', 'none_matched', 'pack', 'queued', 'requested', 'searching', 'season_pack', 'stalled', 'unmonitored', 'upcoming'].sort(),
+      ['awaiting_metadata', 'downloading', 'failed', 'found_none', 'import_failed', 'importing', 'never', 'none_matched', 'pack', 'queued', 'requested', 'searching', 'season_pack', 'stalled', 'unmonitored', 'upcoming'].sort(),
     );
   });
 

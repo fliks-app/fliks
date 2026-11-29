@@ -209,7 +209,7 @@ impl PluginRt {
         wait: Duration,
         p: Priority,
         f: impl for<'a> FnOnce(&'a mut Inst) -> BoxFuture<'a, wasmtime::Result<R>> + Send + 'static,
-    ) -> Result<(R, Option<Arc<crate::plugins::outbound::Gate>>), CallError> {
+    ) -> Result<(R, Option<crate::plugins::outbound::Last>), CallError> {
         let lane = self
             .provider
             .as_ref()

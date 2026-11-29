@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM requests WHERE \"mediaId\" = $1 AND kind = 'add'\n        AND status::text = ANY('{pending,approved,processing}')) AS \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "57a47e799217639eea1f4353a70b0712009521e9e7852f2f7c747d704b00d8db"
+}

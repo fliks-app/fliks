@@ -94,7 +94,7 @@ async fn a_provider_plugin_answers_through_the_trait() {
     );
     let bad = Search::text(MediaKind::Series, "scalars", None);
     let e = p.search(&bad, &lang, GO).await.unwrap_err();
-    assert_eq!(e.status, Some(502), "a list of non-objects");
+    assert_eq!(e.status, None, "a list of non-objects");
     let e = p.fetch_person("1", &lang, GO).await.unwrap_err();
     assert_eq!(e.status, Some(404), "undeclared call");
     assert_eq!(md.resolve(None, MediaKind::Series), Some(Ns::TMDB));
@@ -111,9 +111,9 @@ async fn answers_are_validated_and_errors_mapped() {
         return;
     };
     for (id, status) in [
-        ("not-json", Some(502)),
-        ("array", Some(502)),
-        ("huge", Some(502)),
+        ("not-json", None),
+        ("array", None),
+        ("huge", None),
         ("unsupported", Some(404)),
         ("limited", Some(429)),
         ("upstream", Some(503)),
@@ -121,7 +121,74 @@ async fn answers_are_validated_and_errors_mapped() {
     ] {
         let e = work(&h, MediaKind::Series, id, &lang).await.unwrap_err();
         assert_eq!(e.status, status, "{id}: {}", e.reason());
+        assert_eq!(
+            e.is_outage(),
+            !matches!(id, "unsupported" | "trap" | "not-json" | "array" | "huge"),
+            "{id}"
+        );
     }
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transport_failure_a_plugin_reports_is_an_outage() {
+    let Some((s, h, lang)) = up(
+        "pvtrans",
+        |_| {},
+        |m| m["network"] = json!({"internal": true}),
+    )
+    .await
+    else {
+        return;
+    };
+    let e = work(&h, MediaKind::Series, "transport", &lang)
+        .await
+        .unwrap_err();
+    assert!(e.status.is_none() && e.is_outage(), "{}", e.reason());
+    let e = work(&h, MediaKind::Series, "invalid", &lang)
+        .await
+        .unwrap_err();
+    assert!(e.status.is_none() && !e.is_outage(), "{}", e.reason());
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_body_cut_after_the_headers_is_a_transport_failure() {
+    let Some((s, h, lang)) = up(
+        "pvbody",
+        |_| {},
+        |m| m["network"] = json!({"internal": true}),
+    )
+    .await
+    else {
+        return;
+    };
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        use std::io::Write;
+        let (mut c, _) = l.accept().unwrap();
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nabc");
+    });
+    let e = work(&h, MediaKind::Series, &format!("body-{port}"), &lang)
+        .await
+        .unwrap_err();
+    assert!(e.status.is_none() && e.is_outage(), "{}", e.reason());
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_address_is_no_transport_failure() {
+    let Some((s, h, lang)) = up("pvdenied", |_| {}, |_| {}).await else {
+        return;
+    };
+    let e = work(&h, MediaKind::Series, "transport", &lang)
+        .await
+        .unwrap_err();
+    assert!(e.status.is_none() && !e.is_outage(), "{}", e.reason());
     h.finish().await;
     s.finish().await;
 }
@@ -295,7 +362,7 @@ async fn a_recording_releases_answer_is_checked() {
             .recording_releases(Ns::MUSICBRAINZ, bad, GO)
             .await
             .unwrap_err();
-        assert_eq!(e.status, Some(502), "{bad}");
+        assert_eq!(e.status, None, "{bad}");
     }
     let e = p
         .recording_releases(Ns::MUSICBRAINZ, "gone", GO)
@@ -388,11 +455,7 @@ async fn lists_go_through_the_plugin_and_are_validated() {
     assert_eq!(list(tv, "genres", &[]).await.unwrap()[0]["name"], "Action");
     for name in ["popular", "upcoming"] {
         let (id, e) = list(tv, name, &[]).await.unwrap_err();
-        assert_eq!(
-            (id, e.status),
-            (Ns::TMDB, Some(502)),
-            "{name}: a malformed list"
-        );
+        assert_eq!((id, e.status), (Ns::TMDB, None), "{name}: a malformed list");
     }
     let (_, e) = list(MediaKind::Movie, "trending", &[]).await.unwrap_err();
     assert_eq!(e.status, Some(404), "undeclared for the kind");
@@ -444,6 +507,28 @@ async fn kept_data_without_a_schema_holds_its_signer() {
     );
     let r = h.install(&pack(&m, "0.1.0", &w, Some(&test_key()))).await;
     assert_eq!(r["status"], "active", "the same signer adopts: {r}");
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_daily_quota_is_refused_beside_path_limits() {
+    let Some((s, h, lang)) = up(
+        "pvlimits",
+        |_| {},
+        |m| {
+            m["provider"]["limits"]["paths"] =
+                json!([{"prefix": "/a", "ratePerSec": 1, "burst": 1}]);
+        },
+    )
+    .await
+    else {
+        return;
+    };
+    let e = work(&h, MediaKind::Series, "limits", &lang)
+        .await
+        .unwrap_err();
+    assert_eq!(e.reason(), "ERR_VALIDATION");
     h.finish().await;
     s.finish().await;
 }

@@ -1,9 +1,6 @@
 //! Linking disk files to media: the orphan relink, the import confirm and the unmatched-media find or create.
 use super::*;
-use crate::{
-    ingest::books,
-    media::service::book_import::{book_or_held, held_book_in},
-};
+use crate::{ingest::books, media::service::book_import::book_or_held, metadata::books::held};
 use fliks_domain::{
     external_id::Namespace,
     media::{family::Family, wants::WantSpec},
@@ -526,10 +523,12 @@ pub(super) async fn find_or_import(
     let on_edition =
         d.media_type == MediaKind::Book && matches!(ns, Namespace::Core(_)) && !ns.is_unique();
     let vis = crate::libraries::visibility(&st.db, a).await?;
-    let readable = vis.libs.clone();
     let lookup = async || -> Result<Option<MediaRow>, AppError> {
         let id = if on_edition {
-            held_book_in(&st.db, ns, &ext, &readable).await?
+            match held(&st.db, ns, &ext, &[], None).await? {
+                Some(h) => h.readable_in(&st.db, &vis).await?.map(|h| h.media),
+                None => None,
+            }
         } else if ns.is_unique() {
             crate::media::external_ids::find(&st.db, d.media_type, ns, &ext).await?
         } else {
@@ -576,7 +575,7 @@ pub(super) async fn find_or_import(
             prio: d.priority,
         };
         match on_edition {
-            true => book_or_held(st, &creation, &readable).await,
+            true => book_or_held(st, &creation, &vis.libs).await,
             false => mw::create_identified(st, &creation)
                 .await
                 .map(|id| (id, true)),

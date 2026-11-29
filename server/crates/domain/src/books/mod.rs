@@ -3,3 +3,4 @@ pub mod filename;
 pub mod isbn;
 pub mod opf;
 pub mod package;
+pub mod provider;

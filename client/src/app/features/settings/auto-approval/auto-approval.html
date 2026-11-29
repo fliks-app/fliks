@@ -240,7 +240,7 @@
         @if (showMaxSeasons()) {
           <label class="form-control">
             <span class="label-text">{{
-              'settings.auto_approval.field_max_seasons' | translate
+              (maxIsVolumes() ? 'settings.auto_approval.field_max_volumes' : 'settings.auto_approval.field_max_seasons') | translate
             }}</span>
             <input
               type="number"
@@ -251,7 +251,7 @@
               (ngModelChange)="setNumber('maxSeasons', $event)"
             />
             <span class="block text-sm leading-tight text-base-content/60 mt-1">
-              {{ 'settings.auto_approval.max_seasons_hint' | translate }}
+              {{ (maxIsVolumes() ? 'settings.auto_approval.max_volumes_hint' : 'settings.auto_approval.max_seasons_hint') | translate }}
             </span>
           </label>
         }

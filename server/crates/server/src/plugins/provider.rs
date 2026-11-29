@@ -1,6 +1,6 @@
 //! A provider plugin as a `MetadataProvider` (`docs/spec/provider-plugins.md`): calls on its
 //! `provider` lane, errors mapped by rule 15, records validated by rule 14.
-use super::outbound::Gate;
+use super::outbound::Last;
 use super::runtime::{
     Budget, CallError, Inst, PluginRt, State, fliks::plugin::types::ExternalId, wit_images,
     wit_lyrics, wit_provider as wit,
@@ -29,7 +29,7 @@ use std::sync::{Arc, atomic::Ordering};
 use std::time::Duration;
 
 /// The gate of the latest request of an export, if it made one.
-type Seen = Option<Arc<Gate>>;
+type Seen = Option<Last>;
 
 /// Rule 49: a call that arrives while the provider starts waits this long for `ready`.
 const READY_WAIT: Duration = Duration::from_secs(30);
@@ -52,6 +52,7 @@ struct Block {
     find_by: Vec<String>,
     edition: Vec<String>,
     chapters: Vec<String>,
+    series: Vec<String>,
     scene: Vec<String>,
     image_hosts: Vec<String>,
     /// `snapshotTtlSecs`: a resource it does not name is zero.
@@ -91,6 +92,7 @@ impl Block {
             find_by: strs(&b["findBy"]),
             edition: strs(&b["editionNamespaces"]),
             chapters: strs(&b["chapterNamespaces"]),
+            series: strs(&b["seriesNamespaces"]),
             scene: strs(&b["sceneNamespaces"]),
             image_hosts: strs(&b["imageHosts"]),
             ttl: b["snapshotTtlSecs"]
@@ -112,10 +114,7 @@ pub struct PluginProvider {
 }
 
 fn bad(why: &str) -> Upstream {
-    Upstream::new(
-        Some(502),
-        format!("provider answered a malformed record: {why}"),
-    )
+    Upstream::new(None, format!("provider answered a malformed record: {why}"))
 }
 
 fn undeclared() -> Upstream {
@@ -220,6 +219,8 @@ impl PluginProvider {
                 &self.block.own(),
                 &self.known.get(),
             );
+            let series: Vec<&str> = self.block.series.iter().map(String::as_str).collect();
+            let n = n + provider::sanitize_series(o, &series, &self.known.get());
             if n > 0 {
                 tracing::warn!(
                     "plugin \"{}\": {n} id(s) of a record dropped",
@@ -400,14 +401,14 @@ impl PluginProvider {
         let cfg_gen = self.rt.config_gen();
         match self.rt.provider_call(budget, READY_WAIT, p, f).await {
             Ok((Ok(r), seen)) => Ok((r, seen)),
-            Ok((Err(e), seen)) => Err(self.upstream(e, cfg_gen, seen.as_deref())),
+            Ok((Err(e), seen)) => Err(self.upstream(e, cfg_gen, seen.as_ref())),
             Err(e) => Err(call_error(e)),
         }
     }
 
     /// `cfg_gen`: the settings generation the call began under; a 401 of an older one is stale. `seen`: the
-    /// gate of the export's latest request, the one a `rate-limited` is about.
-    fn upstream(&self, e: wit::ProviderError, cfg_gen: u64, seen: Option<&Gate>) -> Upstream {
+    /// export's latest request: its gate (a `rate-limited` is about it) and whether it failed in transport.
+    fn upstream(&self, e: wit::ProviderError, cfg_gen: u64, seen: Option<&Last>) -> Upstream {
         use wit::ProviderError as E;
         match e {
             E::NotFound | E::Unsupported => Upstream::new(Some(404), "not found"),
@@ -419,10 +420,13 @@ impl PluginProvider {
                 Upstream::new(Some(401), "unauthorized")
             }
             E::RateLimited(retry) => {
-                if let (Some(secs), Some(gate)) = (retry, seen) {
-                    gate.pause_secs(secs);
+                if let (Some(secs), Some(last)) = (retry, seen) {
+                    last.pause_secs(secs);
                 }
                 Upstream::new(Some(429), "rate limited")
+            }
+            E::Upstream(u) if u.status.is_none() && seen.is_some_and(Last::transport_failed) => {
+                Upstream::outage(u.message)
             }
             E::Upstream(u) => Upstream::new(u.status, u.message),
         }
@@ -450,6 +454,10 @@ impl MetadataProvider for PluginProvider {
     fn serves_persons_of(&self, kind: MediaKind, ns: Namespace) -> bool {
         self.declares(Some(kind), "person")
             && (self.key == ns || self.block.find_by.iter().any(|n| n == ns.as_str()))
+    }
+
+    fn series_namespaces(&self) -> &[String] {
+        &self.block.series
     }
 
     fn limits(&self) -> Limits {
@@ -1066,6 +1074,7 @@ impl Plugins {
                         .allow_hosts(id, provider.image_hosts().to_vec(), bundled);
                     let scene = provider.has_scene();
                     app.metadata.add_plugin(Arc::new(provider));
+                    crate::ingest::books::wake_drain(app);
                     if scene {
                         crate::scene::spawn_boot_refresh(app);
                     }

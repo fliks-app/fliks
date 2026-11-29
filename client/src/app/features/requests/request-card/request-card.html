@@ -47,6 +47,10 @@
       <app-request-wants [wants]="request().wants!" />
     }
 
+    @if (request().progress) {
+      <app-request-volumes [request]="request()" [folded]="false" />
+    }
+
     @if (trackRequest()) {
       <p class="text-sm text-base-content/70 m-0" data-testid="request-tracks">
         {{ (request().trackCount ? 'requests.tracks_of' : 'requests.tracks_count') | translatePlural: request().recordings!.length : { total: request().trackCount } }}

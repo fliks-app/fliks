@@ -685,6 +685,12 @@ impl host::Host for Ctx {
                     "limits need ratePerSec in (0, 1000], burst 1 to 1000 and dailyQuota of at least 1",
                 ));
             }
+            if daily_quota.is_some() && gate.has_paths() {
+                return Err(host_err(
+                    "ERR_VALIDATION",
+                    "dailyQuota and limits.paths are exclusive",
+                ));
+            }
             gate.set_limits(rate_per_sec, burst, daily_quota);
             Ok(())
         })

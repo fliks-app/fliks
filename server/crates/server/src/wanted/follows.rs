@@ -245,19 +245,28 @@ pub async fn follow_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The series name when the collection holds a readable book.
+/// The series name when the collection holds a readable book, or a series id and no book at all, or the
+/// caller watches it.
 async fn series_name(st: &AppState, a: &Authed, id: i32) -> Result<String, AppError> {
     let vis = visibility(&st.db, a).await?;
+    let listed = !crate::metadata::books::series::series_ids(st, &st.db, &[id])
+        .await?
+        .is_empty();
     sqlx::query_scalar(
-        r#"SELECT c.name FROM collections c WHERE c.id = $1 AND EXISTS (
-             SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
-             WHERE e."collectionId" = c.id AND m.type = 'book'
-               AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4))"#,
+        r#"SELECT c.name FROM collections c WHERE c.id = $1 AND (
+             EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
+                     WHERE e."collectionId" = c.id AND m.type = 'book'
+                       AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4))
+             OR ($6 AND NOT EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
+                                 WHERE e."collectionId" = c.id AND m.type = 'book'))
+             OR EXISTS (SELECT 1 FROM series_watches w WHERE w."collectionId" = c.id AND w."userId" = $5))"#,
     )
     .bind(id)
     .bind(&vis.libs)
     .bind(vis.max_age)
     .bind(vis.unrated)
+    .bind(a.user.id)
+    .bind(listed)
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(|| AppError::not_found(format!("Collection #{id} not found")))
@@ -294,10 +303,14 @@ pub async fn watch_put(
     ValidJson(v): ValidJson<Value>,
 ) -> Res {
     let id = id?.0;
+    series_name(&st, &a, id).await?;
+    let p = read_put(&st, &a, v, true, MediaKind::Book).await?;
+    if !crate::metadata::books::series::link_listing(&st, id).await? {
+        return Err(AppError::bad_request("errors.series_not_listable"));
+    }
     let mut tx = st.db.begin().await?;
     crate::media::service::orphans::hold(&mut tx).await?;
     series_name(&st, &a, id).await?;
-    let p = read_put(&st, &a, v, true, MediaKind::Book).await?;
     let wants = p
         .wants
         .as_deref()

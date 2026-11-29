@@ -139,7 +139,7 @@ Audience legend: B = broadcast to every connection; U(x) = connections of user x
 | 21 | `player.command` | C (the session's `sseConnectionId` when still connected), else U(session owner) | `{sessionId: string, mediaFileId: number, userId: number, action: 'pause'|'play'|'stop'|'message', message?: string}` |
 | 22 | `markers.season.completed` | B | `{mediaId: number, seasonId: number, seasonNumber: number, introsDetected: number}` |
 | 23 | `metadata.started` | B | `{mediaId: number, title: string}` |
-| 24 | `metadata.refreshed` | B | `{mediaId: number, title: string}` |
+| 24 | `metadata.refreshed` | B | `{mediaId: number, title: string, manual: boolean}` |
 | 25 | `metadata.failed` | B | `{mediaId: number, title: string, error: string}` |
 | 26 | `watch-history.import.started` | B | `{serverId: number, serverName: string}` |
 | 27 | `watch-history.import.completed` | B | `{serverId, serverName, users: number, usersCreated: number, imported: number, skipped: number, errors: string[], errorCount: number}` (the first 50 failure messages and the total) |

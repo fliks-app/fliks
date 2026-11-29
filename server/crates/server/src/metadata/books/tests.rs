@@ -43,7 +43,15 @@ pub(crate) struct Fake {
     /// The kinds served besides books, none by default.
     kinds: Vec<MediaKind>,
     pub(crate) delay: std::time::Duration,
+    /// `seriesNamespaces` and the listing each series id answers.
+    pub(crate) series_ns: Vec<String>,
+    pub(crate) listings: HashMap<String, Value>,
+    pub(crate) ttl: std::time::Duration,
     pub(crate) calls: Arc<Mutex<Vec<String>>>,
+    /// The status `find_by` fails with.
+    pub(crate) find_fails: Option<u16>,
+    /// Works answering a statusless upstream error that is no outage (a record the plugin cannot parse).
+    pub(crate) invalid: Vec<String>,
 }
 
 impl Fake {
@@ -95,6 +103,31 @@ impl MetadataProvider for Fake {
     fn limits(&self) -> Limits {
         Limits::new(100.0, 100)
     }
+    fn series_namespaces(&self) -> &[String] {
+        &self.series_ns
+    }
+    fn snapshot_ttl(&self, _: &str) -> Option<std::time::Duration> {
+        Some(self.ttl)
+    }
+    fn has_lists(&self, _: MediaKind) -> bool {
+        !self.listings.is_empty()
+    }
+    fn list<'a>(
+        &'a self,
+        _: MediaKind,
+        _: &'a str,
+        params: &'a [(String, String)],
+        _: &'a Resolved,
+        _: Priority,
+    ) -> Call<'a, Value> {
+        self.log("list");
+        let id = params
+            .iter()
+            .find(|(k, _)| k == "id")
+            .map(|(_, v)| v.as_str());
+        let r = id.and_then(|i| self.listings.get(i)).cloned();
+        Box::pin(async move { r.ok_or_else(|| Upstream::new(Some(404), "no series")) })
+    }
     fn search<'a>(
         &'a self,
         _: &'a Search<'a>,
@@ -121,8 +154,12 @@ impl MetadataProvider for Fake {
         }
         let r = self.works.get(id).cloned();
         let delay = self.delay;
+        let invalid = self.invalid.iter().any(|w| w == id);
         Box::pin(async move {
             tokio::time::sleep(delay).await;
+            if invalid {
+                return Err(Upstream::new(None, "no title"));
+            }
             r.ok_or_else(|| Upstream::new(Some(404), "no work"))
         })
     }
@@ -154,6 +191,9 @@ impl MetadataProvider for Fake {
         _: Priority,
     ) -> Call<'a, Option<(String, MediaKind)>> {
         self.log("find_by");
+        if let Some(status) = self.find_fails {
+            return Box::pin(async move { Err(Upstream::new(Some(status), "refused")) });
+        }
         let r = self
             .finds
             .get(&(s, id.to_owned()))
@@ -815,4 +855,341 @@ async fn an_unanchored_book_keeps_its_provider_record_over_its_file(db: PgPool) 
             ["Sol"]
         );
     }
+}
+
+/// Two books of one series, both at `positions`, in a library; the first holds `OL1W`.
+async fn volumes(db: &PgPool, positions: [i32; 2]) -> (i32, (i32, i32)) {
+    library(db, 1).await;
+    let held = holder_in(db, 1).await;
+    let (dup, ed) = book_in(db, 1).await;
+    sqlx::query("INSERT INTO collections (id, name) VALUES (1, 'Cycle')")
+        .execute(db)
+        .await
+        .unwrap();
+    for (m, p) in [(held, positions[0]), (dup, positions[1])] {
+        sqlx::query(r#"INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (1, $1, $2)"#)
+            .bind(m)
+            .bind(p)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+    (held, (dup, ed))
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_volumes_sharing_a_work_stay_two_and_a_duplicate_keeps_its_series_entry(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let st = state(&db, vec![anchor()]);
+    let (held, (dup, ed)) = volumes(&db, [1, 2]).await;
+    attach(&st, dup, Some(ed), &matched(&[]), P).await.unwrap();
+    let alive: i64 = sqlx::query_scalar("SELECT count(*) FROM media")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(alive, 2, "another position of the series is another book");
+    sqlx::query(r#"UPDATE collection_entries SET position = 1 WHERE "mediaId" = $1"#)
+        .bind(dup)
+        .execute(&db)
+        .await
+        .unwrap();
+    attach(&st, dup, Some(ed), &matched(&[]), P).await.unwrap();
+    let left: Vec<(i32, Option<String>)> = sqlx::query_as(
+        r#"SELECT "mediaId", position::text FROM collection_entries WHERE "collectionId" = 1"#,
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(left.len(), 1, "same position: a duplicate, absorbed");
+    assert_eq!(left[0].0, held, "the holder keeps the series entry");
+}
+
+/// The anchor's work `OL1W` carries `entries` as its series; the media sits in the listed series `9` at 5.
+async fn listed_attach(db: &PgPool, entries: Value) -> i32 {
+    let (f, _, series) = super::route_tests::sample();
+    let mut ol = anchor();
+    ol.works.insert(
+        "OL1W".into(),
+        json!({"title": "Alpha", "series": entries.to_string().replace("SERIES", series.as_str())
+            .parse::<Value>().unwrap()}),
+    );
+    let st = state(db, vec![ol, f]);
+    st.plugins.namespaces.edit(|k| {
+        k.declare("fliks.sample:work", "Work", "^[0-9]+$", "preserve");
+        k.declare("fliks.sample:series", "Series", "^[0-9]+$", "preserve");
+    });
+    let media = book(db).await;
+    sqlx::query("INSERT INTO collections (id, name) VALUES (9, 'Cycle')")
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (9, 'fliks.sample:series', '9')"#)
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (9, $1, 5)"#,
+    )
+    .bind(media)
+    .execute(db)
+    .await
+    .unwrap();
+    attach(&st, media, None, &matched(&[]), P).await.unwrap();
+    media
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_listed_series_keeps_its_position_and_ignores_the_other_series_ids(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let media = listed_attach(
+        &db,
+        json!([{"name": "Other", "position": "1", "id": "8", "namespace": "SERIES"},
+               {"name": "Cycle", "position": "2", "id": "9", "namespace": "SERIES"}]),
+    )
+    .await;
+    let rows: Vec<(i32, Option<String>)> = sqlx::query_as(
+        r#"SELECT "collectionId", position::text FROM collection_entries WHERE "mediaId" = $1"#,
+    )
+    .bind(media)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(rows, [(9, Some("5".into()))]);
+    let others: i64 = sqlx::query_scalar("SELECT count(*) FROM collections WHERE id <> 9")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(others, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_merge_never_nulls_a_position(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let media = listed_attach(
+        &db,
+        json!([{"name": "Cycle", "id": "9", "namespace": "SERIES"}]),
+    )
+    .await;
+    let at: Option<String> =
+        sqlx::query_scalar(r#"SELECT position::text FROM collection_entries WHERE "mediaId" = $1"#)
+            .bind(media)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(at.as_deref(), Some("5"));
+}
+
+const FIVE: [&str; 5] = [
+    "9780306406157",
+    "9781861972712",
+    "9780140449136",
+    "9780743273565",
+    "9780679783268",
+];
+
+/// A file-less book holding the plugin work `1` and an edition with no id, as the creation core makes it.
+async fn volume(st: &AppState, db: &PgPool) -> (i32, i32) {
+    super::route_tests::declare(st).await;
+    let media = book(db).await;
+    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', 'fliks.sample:work', '1')"#)
+        .bind(media)
+        .execute(db)
+        .await
+        .unwrap();
+    (media, edition(db, media, "text").await)
+}
+
+async fn stamped(db: &PgPool, media: i32) -> (bool, bool) {
+    sqlx::query_as(
+        r#"SELECT "metadataRefreshedAt" IS NOT NULL, monitored FROM media WHERE id = $1"#,
+    )
+    .bind(media)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_fileless_volume_is_enriched_unanchored_with_at_most_three_isbns(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (mut f, _, _) = super::route_tests::sample();
+    f.works.get_mut("1").unwrap()["isbn13"] = json!(FIVE);
+    let st = state(&db, vec![anchor(), f]);
+    let (media, ed) = volume(&st, &db).await;
+    crate::ingest::books::identify_media(&st, media)
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(stamped(&db, media).await, (true, true));
+    let title: String = sqlx::query_scalar("SELECT title FROM media WHERE id = $1")
+        .bind(media)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(title, "Alpha");
+    let linked = strings(
+        &db,
+        r#"SELECT value FROM edition_external_ids WHERE "editionId" = $1 AND provider = 'isbn'"#,
+        ed,
+    )
+    .await;
+    assert_eq!(linked.len(), 3);
+    assert!(strings(&db, r#"SELECT value FROM media_external_ids WHERE "mediaId" = $1 AND provider = 'openlibrary'"#, media).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_fileless_volume_the_anchor_knows_by_isbn_is_anchored(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (f, _, _) = super::route_tests::sample();
+    let ol = anchor().find(Namespace::ISBN, ISBN, "OL1W");
+    let st = state(&db, vec![ol, f]);
+    let (media, _) = volume(&st, &db).await;
+    crate::ingest::books::identify_media(&st, media)
+        .await
+        .ok()
+        .unwrap();
+    let work = strings(
+        &db,
+        r#"SELECT value FROM media_external_ids WHERE "mediaId" = $1 AND provider = 'openlibrary'"#,
+        media,
+    )
+    .await;
+    assert_eq!(work, ["OL1W"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_outage_leaves_a_fileless_volume_unstamped_and_a_missing_work_unmonitors_it(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (mut f, _, _) = super::route_tests::sample();
+    f.broken = true;
+    let st = state(&db, vec![anchor(), f]);
+    let (media, _) = volume(&st, &db).await;
+    let err = crate::ingest::books::identify_media(&st, media)
+        .await
+        .err()
+        .unwrap();
+    assert!(err.retry);
+    assert_eq!(stamped(&db, media).await, (false, true));
+
+    let (mut f, _, _) = super::route_tests::sample();
+    f.works.clear();
+    let st = state(&db, vec![anchor(), f]);
+    crate::ingest::books::identify_media(&st, media)
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(stamped(&db, media).await, (true, false));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_wake_during_a_pass_queues_one_more_and_an_outage_ends_the_pass(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (mut f, _, _) = super::route_tests::sample();
+    f.broken = true;
+    let st = state(&db, vec![anchor(), f]);
+    let (media, _) = volume(&st, &db).await;
+    crate::ingest::books::wake_drain(&st);
+    crate::ingest::books::wake_drain(&st);
+    for _ in 0..50 {
+        if !st.ingest.drain.lock_clean().running {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(
+        !st.ingest.drain.lock_clean().running,
+        "the outage ended the pass"
+    );
+    assert_eq!(stamped(&db, media).await, (false, true));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_forbidden_find_by_neither_ends_the_pass_nor_stalls_a_file_import(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (f, _, _) = super::route_tests::sample();
+    let mut gb = Fake::new(Namespace::GOOGLEBOOKS);
+    gb.find_fails = Some(403);
+    let st = state(&db, vec![anchor(), gb, f]);
+    let (media, _) = volume(&st, &db).await;
+    crate::ingest::books::wake_drain(&st);
+    for _ in 0..50 {
+        if !st.ingest.drain.lock_clean().running {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(stamped(&db, media).await, (true, true));
+    let strong = BookHints {
+        isbns: vec![ISBN.into()],
+        ..hints()
+    };
+    assert!(identify(&st, &strong, P).await.is_ok());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_cold_volume_held_under_an_open_library_id_is_absorbed_without_a_search(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (f, _, _) = super::route_tests::sample();
+    let ol = anchor().find(Namespace::ISBN, ISBN, "OL1W");
+    let searches = ol.calls.clone();
+    let st = state(&db, vec![ol, f]);
+    library(&db, 1).await;
+    let held = holder_in(&db, 1).await;
+    let (media, _) = volume(&st, &db).await;
+    sqlx::query(r#"UPDATE media SET "libraryId" = 1 WHERE id = $1"#)
+        .bind(media)
+        .execute(&db)
+        .await
+        .unwrap();
+    let owner = crate::ingest::books::identify_media(&st, media)
+        .await
+        .ok()
+        .unwrap();
+    let gone: i64 = sqlx::query_scalar("SELECT count(*) FROM media WHERE id = $1")
+        .bind(media)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!((owner, gone), (held, 0));
+    assert!(!searches.lock_clean().iter().any(|c| c == "search"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn held_answers_by_id_alone_for_the_callers_that_pass_no_isbn_or_position(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    library(&db, 1).await;
+    let holder = holder_in(&db, 1).await;
+    let got = super::held(&db, Namespace::OPENLIBRARY, "OL1W", &[], None)
+        .await
+        .unwrap();
+    assert_eq!(
+        got,
+        Some(super::Held {
+            media: holder,
+            by: super::By::Id
+        })
+    );
+    let none = super::held(&db, Namespace::OPENLIBRARY, "OL2W", &[], None)
+        .await
+        .unwrap();
+    assert_eq!(none, None);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_work_snapshot_within_its_ttl_is_served_without_a_call(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (f, work, _) = super::route_tests::sample();
+    let calls = f.calls.clone();
+    let st = state(&db, vec![f]);
+    let lang = fliks_domain::metadata::language::resolve(None, None);
+    for _ in 0..2 {
+        st.metadata
+            .work(work, MediaKind::Book, "1", &lang, P)
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        calls.lock_clean().iter().filter(|c| *c == "work").count(),
+        1
+    );
 }

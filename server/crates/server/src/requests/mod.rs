@@ -1,15 +1,18 @@
 //! `/api/requests/*`, `/api/auto-approval-rules/*` and the request lifecycle (`docs/spec/requests.md`).
 mod db;
-pub(crate) use db::{IN_FLIGHT, lock_titles, lock_user_quota};
+pub(crate) use db::{IN_FLIGHT, link_if_unlinked, lock_titles, lock_user_quota};
 #[cfg(test)]
 mod book_tests;
 pub(crate) mod dto;
 pub(crate) mod flow;
 mod lifecycle;
 mod routes;
+pub(crate) mod series;
 mod timeline;
 pub use timeline::timeline;
 mod rules;
+#[cfg(test)]
+mod series_tests;
 pub mod services;
 #[cfg(test)]
 mod tests;

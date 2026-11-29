@@ -245,10 +245,11 @@ pub async fn stats(
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let mut counts = crate::media::aggregates::kind_counts(&st.db, None).await?;
-    let pending =
-        sqlx::query_scalar::<_, i32>("SELECT count(*)::int FROM requests WHERE status = 'pending'")
-            .fetch_one(&st.db)
-            .await?;
+    let pending = sqlx::query_scalar::<_, i32>(
+        r#"SELECT count(*)::int FROM requests WHERE status = 'pending' AND "parentId" IS NULL"#,
+    )
+    .fetch_one(&st.db)
+    .await?;
     let libs: Vec<(String, String)> = sqlx::query_as(
         r#"SELECT l.name, lf.path FROM libraries l
            JOIN library_folders lf ON lf."libraryId" = l.id ORDER BY l.name ASC, l.id ASC, lf.position, lf.id"#,

@@ -254,7 +254,6 @@ async fn boot(
     push::init(&state);
     account_session::spawn(&state).await;
     media::service::recover(&state).await;
-    ingest::books::backfill_unmatched(&state).await;
     ingest::books::merge::resume_backfills(&state).await;
     tokio::spawn({
         let st = state.clone();
@@ -285,6 +284,7 @@ async fn boot(
         tracing::warn!("metadata provider order not loaded: {e}");
     }
     state.plugins.boot().await;
+    ingest::books::wake_drain(&state);
     Ok((state, app))
 }
 

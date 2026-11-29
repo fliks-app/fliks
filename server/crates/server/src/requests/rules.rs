@@ -36,6 +36,8 @@ pub struct Ctx {
     pub season_count: Option<i64>,
     /// The editions a book request asks for; empty for a video title.
     pub wants: Vec<WantSpec>,
+    /// A series request of books: the caller's live volumes of the series plus the new ones.
+    pub volumes: Option<i64>,
 }
 
 fn texts<'a>(c: &'a Value, key: &str) -> Vec<&'a str> {
@@ -107,7 +109,12 @@ pub fn matches(c: &Value, ctx: &Ctx) -> bool {
     if !excluded.is_empty() && has_any(&excluded) != Some(false) {
         return false;
     }
-    if let Some(max) = c["maxSeasons"].as_i64()
+    let cap = c["maxSeasons"].as_i64();
+    if let Some(volumes) = ctx.volumes {
+        if cap.is_none_or(|max| volumes > max) {
+            return false;
+        }
+    } else if let Some(max) = cap
         && ctx.media_type.has_seasons()
         && ctx.season_count.is_none_or(|n| n > max)
     {
@@ -192,11 +199,13 @@ pub async fn candidates(st: &AppState, a: &Authed, dto: &CreateRequest) -> Res<C
     })
 }
 
-/// A rule reading nothing beyond the requester and the media type approves every create it can match.
-fn unconditional(c: &Value) -> bool {
+/// A rule reading nothing beyond the requester and the media type approves every create it can match;
+/// `maxSeasons` caps only a kind with seasons (a single book ignores it).
+fn unconditional(c: &Value, kind: MediaKind) -> bool {
     c.as_object().is_some_and(|o| {
         o.iter().all(|(k, v)| {
             matches!(k.as_str(), "userIds" | "roleIds" | "mediaType")
+                || (k == "maxSeasons" && !kind.has_seasons())
                 || v.is_null()
                 || v.as_array().is_some_and(Vec::is_empty)
         })
@@ -219,7 +228,7 @@ pub async fn auto_kinds(st: &AppState, a: &Authed) -> Res<Value> {
         kinds.retain(|k| {
             rules
                 .iter()
-                .any(|r| unconditional(&r.criteria.0) && could_match(&r.criteria.0, a, *k))
+                .any(|r| unconditional(&r.criteria.0, *k) && could_match(&r.criteria.0, a, *k))
         });
     }
     let names: Vec<&str> = kinds.iter().map(|k| k.as_str()).collect();
@@ -234,6 +243,27 @@ impl Candidates {
 
     /// `shouldAutoApprove`: the first enabled rule that matches wins. An empty `seasons` is no scope.
     pub fn approves(&self, a: &Authed, dto: &CreateRequest, library_id: i32) -> bool {
+        self.decide(a, dto, library_id, None)
+    }
+
+    /// A series request of books: a rule must set `maxSeasons`, which caps `volumes`.
+    pub fn approves_volumes(
+        &self,
+        a: &Authed,
+        dto: &CreateRequest,
+        library_id: i32,
+        volumes: i64,
+    ) -> bool {
+        self.decide(a, dto, library_id, Some(volumes))
+    }
+
+    fn decide(
+        &self,
+        a: &Authed,
+        dto: &CreateRequest,
+        library_id: i32,
+        volumes: Option<i64>,
+    ) -> bool {
         if self.adder {
             tracing::info!(
                 "Auto-approving {} {} for user {}: media.create",
@@ -258,6 +288,7 @@ impl Candidates {
                 .map(|s| s.len() as i64)
                 .or_else(|| facts.and_then(|f| f.season_count).map(i64::from)),
             wants: dto.wants.clone().unwrap_or_default(),
+            volumes,
         };
         let hit = self.rules.iter().find(|r| matches(&r.criteria.0, &ctx));
         if let Some(r) = hit {
@@ -349,16 +380,20 @@ pub async fn rule_remove(
 #[cfg(test)]
 mod tests {
     use super::unconditional;
+    use fliks_domain::media::kind::MediaKind;
     use serde_json::json;
 
     #[test]
     fn only_requester_and_kind_criteria_are_unconditional() {
-        assert!(unconditional(&json!({})));
+        let (tv, book) = (MediaKind::Series, MediaKind::Book);
+        assert!(unconditional(&json!({}), tv));
         assert!(unconditional(
-            &json!({"roleIds": [2], "mediaType": "movie", "libraryIds": []})
+            &json!({"roleIds": [2], "mediaType": "movie", "libraryIds": []}),
+            tv
         ));
-        assert!(!unconditional(&json!({"libraryIds": [1]})));
-        assert!(!unconditional(&json!({"maxSeasons": 2})));
-        assert!(!unconditional(&json!([])));
+        assert!(!unconditional(&json!({"libraryIds": [1]}), tv));
+        assert!(!unconditional(&json!({"maxSeasons": 2}), tv));
+        assert!(unconditional(&json!({"maxSeasons": 2}), book));
+        assert!(!unconditional(&json!([]), tv));
     }
 }

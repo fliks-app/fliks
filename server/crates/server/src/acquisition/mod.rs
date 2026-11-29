@@ -461,8 +461,8 @@ mod tests {
         sqlx::raw_sql(
             r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'B', '["book"]');
                INSERT INTO library_folders ("libraryId", path) VALUES (1, '/b');
-               INSERT INTO media (id, title, type, "libraryId", monitored)
-                 SELECT n, 'b' || n, 'book', 1, true FROM generate_series(3, 102) n"#,
+               INSERT INTO media (id, title, type, "libraryId", monitored, "metadataRefreshedAt")
+                 SELECT n, 'b' || n, 'book', 1, true, now() FROM generate_series(3, 102) n"#,
         )
         .execute(&db)
         .await
@@ -761,10 +761,10 @@ INSERT INTO library_folders ("libraryId", path) VALUES (1, '/m');
         sqlx::raw_sql(
             r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
                INSERT INTO library_folders ("libraryId", path) VALUES (1, '/m');
-               INSERT INTO media (id, title, type, "libraryId", monitored) VALUES
-                 (10, 'Shared Title', 'book', 1, true),
-                 (11, 'Shared Title', 'comic', 1, true),
-                 (12, 'Shared Title', 'movie', 1, true)"#,
+               INSERT INTO media (id, title, type, "libraryId", monitored, "metadataRefreshedAt") VALUES
+                 (10, 'Shared Title', 'book', 1, true, now()),
+                 (11, 'Shared Title', 'comic', 1, true, now()),
+                 (12, 'Shared Title', 'movie', 1, true, now())"#,
         )
         .execute(&db)
         .await

@@ -17,6 +17,7 @@ use crate::{
         books::{identify, link},
     },
     state::AppState,
+    sync::MutexExt,
 };
 use fliks_domain::{
     language::normalize_language_code,
@@ -888,6 +889,10 @@ async fn merge_editions(
         })
     });
     for c in candidates {
+        if c.file.is_none() {
+            media = merge_fileless(st, media, c.edition, prio).await?;
+            continue;
+        }
         let (Some(file), Some(rel)) = (c.file, c.rel) else {
             continue;
         };
@@ -959,6 +964,50 @@ async fn merge_editions(
     Ok(media)
 }
 
+/// A file-less edition merges from its ids and plugin work; a first merge with no provider record unmonitors it.
+async fn merge_fileless(
+    st: &AppState,
+    media: i32,
+    edition: i32,
+    prio: Priority,
+) -> Result<i32, IdentifyError> {
+    let first: bool =
+        sqlx::query_scalar(r#"SELECT "metadataRefreshedAt" IS NULL FROM media WHERE id = $1"#)
+            .bind(media)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(|e| IdentifyError::permanent(media, e.to_string()))?
+            .unwrap_or(false);
+    let m = link::stored(&st.db, media, Some(edition))
+        .await
+        .ok()
+        .flatten();
+    let backed = link::attach_outcome(st, media, Some(edition), m.as_ref(), None, prio).await;
+    let owner = match crate::media::editions::of(&st.db, edition).await {
+        Ok(Some((owner, _))) => owner,
+        _ => media,
+    };
+    let backed = backed.map_err(|e| IdentifyError::of(owner, edition, "attach", e))?;
+    if first && !backed {
+        if let Err(e) = crate::media::service::set_media_monitored(st, &[owner], false).await {
+            tracing::warn!("book #{owner} not unmonitored: {e}");
+        }
+    } else if first && owner == media && stamped(&st.db, media).await {
+        crate::media::service::search_added(st, media).await;
+    }
+    Ok(owner)
+}
+
+async fn stamped(db: &PgPool, media: i32) -> bool {
+    sqlx::query_scalar(r#"SELECT "metadataRefreshedAt" IS NOT NULL FROM media WHERE id = $1"#)
+        .bind(media)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false)
+}
+
 /// The file record of a book file: an EPUB's package, an audio file's tags, else its name.
 pub(crate) async fn record_of(
     family: Family,
@@ -980,29 +1029,97 @@ pub(crate) async fn record_of(
     }
 }
 
-/// Boot sweep: media with files, no id and no merge yet get their files merged, one at a time.
-/// A merge stamps `metadataRefreshedAt`, so each media leaves the sweep once it has been merged.
-pub async fn backfill_unmatched(st: &AppState) {
-    let ids = sqlx::query!(
-        r#"SELECT m.id, m.type FROM media m
-           WHERE m."metadataRefreshedAt" IS NULL
-             AND NOT EXISTS (SELECT 1 FROM media_external_ids x WHERE x."mediaId" = m.id)
-             AND EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
-           ORDER BY m.id"#
+/// The wait before a drain pass that met an outage runs again.
+const DRAIN_RETRY: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Asks for a pass over the media no merge stamped yet; a request during a pass queues one
+/// more, so volumes created meanwhile do not wait for the next tick.
+pub fn wake_drain(st: &AppState) {
+    {
+        let mut d = st.ingest.drain.lock_clean();
+        if d.running {
+            d.pending = true;
+            return;
+        }
+        d.running = true;
+    }
+    let st = st.clone();
+    tokio::spawn(async move {
+        loop {
+            let outage = drain_pass(&st).await;
+            let mut d = st.ingest.drain.lock_clean();
+            if outage || !d.pending {
+                *d = Default::default();
+                drop(d);
+                if outage {
+                    tokio::spawn(async move {
+                        tokio::time::sleep(DRAIN_RETRY).await;
+                        wake_drain(&st);
+                    });
+                }
+                return;
+            }
+            d.pending = false;
+        }
+    });
+}
+
+/// One pass over the media no merge stamped yet, at background priority; answers whether an outage ended it.
+async fn drain_pass(st: &AppState) -> bool {
+    let rows: Vec<(i32, String, bool)> = sqlx::query_as(
+        r#"SELECT m.id, m.type, EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
+           FROM media m WHERE m."metadataRefreshedAt" IS NULL AND (
+             (EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
+              AND NOT EXISTS (SELECT 1 FROM media_external_ids x WHERE x."mediaId" = m.id)
+              AND (m.type <> 'book' OR m."settledAt" IS NULL OR m."settledAt" < (
+                    SELECT max(f."createdAt") FROM media_files f WHERE f."mediaId" = m.id)))
+             OR (m.type = 'book' AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
+                 AND EXISTS (SELECT 1 FROM editions e WHERE e."mediaId" = m.id)))
+           ORDER BY m.id"#,
     )
     .fetch_all(&st.db)
     .await
     .unwrap_or_default();
-    let st = st.clone();
-    tokio::spawn(async move {
-        for r in ids {
-            if r.r#type == "book" {
-                settled(&st, r.id).await;
-            } else if let Err(e) = crate::media::service::fields::merge_unmatched(&st, r.id).await {
-                tracing::warn!("Backfill[media #{}]: file merge failed: {e}", r.id);
+    for (id, kind, has_file) in rows {
+        if kind != "book" {
+            if let Err(e) = crate::media::service::fields::merge_unmatched(st, id).await {
+                tracing::warn!("Drain[media #{id}]: file merge failed: {e}");
+            }
+        } else if has_file {
+            if !st.ingest.settle.pending(id) {
+                st.ingest.settle.schedule(st, id);
+            }
+        } else {
+            match merge_editions(st, id, false, Priority::Background).await {
+                Ok(owner) => announce_enriched(st, owner).await,
+                Err(e) if e.retry => {
+                    tracing::warn!("Drain[book #{id}]: {}", e.cause);
+                    return true;
+                }
+                Err(e) => tracing::warn!("Drain[book #{id}]: {}", e.cause),
             }
         }
-    });
+    }
+    false
+}
+
+/// The clients of a stamped book reload; one still unstamped (nothing to merge) is left.
+async fn announce_enriched(st: &AppState, media: i32) {
+    let row: Option<(String, bool)> = sqlx::query_as(
+        r#"SELECT title, "metadataRefreshedAt" IS NOT NULL FROM media WHERE id = $1"#,
+    )
+    .bind(media)
+    .fetch_optional(&st.db)
+    .await
+    .ok()
+    .flatten();
+    if let Some((title, true)) = row {
+        st.hub.emit(crate::events::SseEvent::MetadataRefreshed {
+            media_id: i64::from(media),
+            title,
+            manual: false,
+        });
+    }
 }
 
 /// Settles a book once its post-import work is done (`post_import::settled`); false when it asked to run again.

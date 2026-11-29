@@ -114,6 +114,7 @@ export class BookPreviewComponent implements OnInit, OnDestroy {
       externalId: this.externalId(),
       title: book.title,
       alwaysAsk: true,
+      series: true,
       requestedWants: this.requested(),
     });
   }
@@ -125,7 +126,7 @@ export class BookPreviewComponent implements OnInit, OnDestroy {
 
   private async loadRequested() {
     try {
-      this.requested.set((await this.requests.getBookTitleState(this.externalId())).requestedWants ?? []);
+      this.requested.set((await this.requests.getBookTitleState(this.externalId(), this.provider())).requestedWants ?? []);
     } catch { /* the note is optional, the server refuses a duplicate anyway */ }
   }
 

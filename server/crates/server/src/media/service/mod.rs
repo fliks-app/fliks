@@ -14,6 +14,7 @@ mod remove;
 
 pub use album_import::import_album_for_request;
 pub use book_import::import_book_for_request;
+pub(crate) use book_import::{add_wants, create_volume};
 pub use identified::*;
 pub use import::*;
 pub use monitored::*;

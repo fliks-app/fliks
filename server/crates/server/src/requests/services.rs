@@ -224,7 +224,7 @@ pub async fn import_title(
             .map_err(|e| port(e.into()))?;
         return import_book_for_request(
             st,
-            &spec.title.external_id,
+            (spec.title.provider, &spec.title.external_id),
             spec.wants.as_deref().unwrap_or_default(),
             (spec.library_id, spec.folder_id),
             (added_by, &readable),
@@ -267,20 +267,45 @@ pub async fn remove_media(st: &AppState, media_id: i32) -> Result<Removed, PortE
 }
 
 /// `NotificationsService.dispatch`: fire and forget; `user` is the matching user notification (`push.md`).
+/// What `notify` fired in a test: the event, the title and whether a user push went with it.
+#[cfg(test)]
+pub(super) static SENT: std::sync::Mutex<Vec<(&'static str, String, bool)>> =
+    std::sync::Mutex::new(Vec::new());
+
 pub fn notify(
     st: &AppState,
     event: &'static str,
     payload: Map<String, Value>,
     user: Option<crate::push::ReqRef>,
 ) {
+    #[cfg(test)]
+    crate::sync::MutexExt::lock_clean(&SENT).push((
+        event,
+        payload
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        user.is_some(),
+    ));
     if let Some(r) = user {
         crate::push::request_event(st, event, &payload, r);
     }
     notifications::dispatch(&st.db, event, payload);
 }
 
-/// `request.changed` for each row (`requests.md` rule 54), the status read after the write.
+/// `request.changed` for each row (`requests.md` rule 54), the status read after the write; the parents of
+/// the volume requests among `ids` are recomputed first (rule 61).
 pub async fn announce(st: &AppState, ids: &[i32]) {
+    if ids.is_empty() {
+        return;
+    }
+    super::series::settle(st, ids).await;
+    announce_rows(st, ids).await;
+}
+
+/// `announce` without the parents' recompute.
+pub(super) async fn announce_rows(st: &AppState, ids: &[i32]) {
     if ids.is_empty() {
         return;
     }

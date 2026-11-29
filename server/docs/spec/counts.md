@@ -25,7 +25,7 @@ No 403 exists: each counter applies its own ability check inside the service and
 
 ### B. `pendingRequests`
 
-5. Scope: `ability.can(Action.Manage, FliksRequest)` = permission `requests.manage` or `manage:all`: counts every request with `status = 'pending'`; otherwise only the caller's own (`userId = user.id`). The check is class-level (auth rule 26: any rule of that action on the subject), `requests.create` alone grants `create/read/update/delete` with conditions but NOT `manage`, so a plain requester gets the own-scope branch.
+5. Children of a series request (`"parentId"` set, `requests.md` rule 62) never count: only the parent does. Scope: `ability.can(Action.Manage, FliksRequest)` = permission `requests.manage` or `manage:all`: counts every request with `status = 'pending'`; otherwise only the caller's own (`userId = user.id`). The check is class-level (auth rule 26: any rule of that action on the subject), `requests.create` alone grants `create/read/update/delete` with conditions but NOT `manage`, so a plain requester gets the own-scope branch.
 6. No permission is needed for the own-scope count: a user with neither `requests.create` nor `requests.manage` still gets the count of their own pending requests (normally 0; non-zero after losing the permission). Not a leak: own rows only.
 7. The own-scope filter is on the column `"userId"`. A request with `userId IS NULL` (column is nullable in the schema, FK is `ON DELETE CASCADE` so none arise in practice) counts only for managers.
 

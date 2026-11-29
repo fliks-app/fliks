@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM requests c JOIN requests p ON p.id = c.\"parentId\"\n        WHERE p.\"userId\" = $1 AND p.\"mediaType\" = $2 AND p.provider = $3 AND p.\"externalId\" = $4\n        AND p.kind = 'add' AND c.status::text = ANY('{approved,processing,available}')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "88ba2e72c49f02abe9b4708c916fa405290089d97ea925432c1c7ea747ebac87"
+}

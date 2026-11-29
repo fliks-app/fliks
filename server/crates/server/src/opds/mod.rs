@@ -447,7 +447,7 @@ pub async fn series_one(
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
     let vis = visibility(&st.db, &a).await?;
-    let d = series::detail(&st.db, id, a.user.id, &vis, &Kinds::all())
+    let d = series::detail(&st, id, a.user.id, &vis, &Kinds::all())
         .await?
         .ok_or_else(|| missing("Series", id))?;
     let all: Vec<i32> = d["entries"]

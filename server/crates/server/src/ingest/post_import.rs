@@ -448,6 +448,11 @@ impl Settle {
         }
     }
 
+    /// Whether a settle of the media is already waiting.
+    pub fn pending(&self, media_id: i32) -> bool {
+        self.timers.lock_clean().contains_key(&media_id)
+    }
+
     /// Drops the pending settle of a media whose caller settles it itself.
     pub fn cancel(&self, media_id: i32) {
         if let Some(t) = self.timers.lock_clean().remove(&media_id) {

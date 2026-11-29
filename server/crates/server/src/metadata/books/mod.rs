@@ -1,11 +1,13 @@
 //! The identify and attach seams of books (`docs/spec/book-metadata.md`).
 pub mod absorb;
+mod holding;
 pub mod identify;
 pub mod link;
 pub mod merge;
 #[cfg(test)]
-mod route_tests;
+pub(crate) mod route_tests;
 pub mod routes;
+pub mod series;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -19,6 +21,8 @@ use fliks_domain::{
     metadata::{language::Resolved, limiter::Priority},
 };
 use serde_json::{Map, Value};
+
+pub use holding::{By, Held, MAX_ISBNS, all_isbns, held, isbns};
 
 const PAGES: u32 = 3;
 
@@ -116,38 +120,6 @@ pub(crate) async fn author_works(
                 Some(o) => id.as_deref().is_some_and(|i| i.eq_ignore_ascii_case(o)),
                 None => same_name(n, name),
             })
-        },
-    )
-    .await
-}
-
-/// The works of a series: the hits whose first series is named `name`.
-pub(crate) async fn series_works(
-    st: &AppState,
-    lang: &Resolved,
-    name: &str,
-    author: Option<&str>,
-    prio: Priority,
-) -> Result<Vec<Map<String, Value>>, Upstream> {
-    works_paged(
-        st,
-        lang,
-        prio,
-        |page| Search {
-            kind: MediaKind::Book,
-            query: name,
-            year: None,
-            title: Some(name),
-            author,
-            author_id: None,
-            isbn: None,
-            language: None,
-            page,
-        },
-        |r| {
-            r.get("series")
-                .and_then(|s| s.as_array()?.first()?.get("name")?.as_str())
-                .is_some_and(|n| same_name(n, name))
         },
     )
     .await

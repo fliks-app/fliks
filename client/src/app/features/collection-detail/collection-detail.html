@@ -28,7 +28,7 @@
               [imageUrl]="t.entry.media.posterUrl"
               [title]="t.entry.media.title"
               [subtitle]="t.entry.media.year?.toString()"
-              [topLeftBadge]="t.entry.positionLabel ? '#' + t.entry.positionLabel : undefined"
+              [topLeftBadge]="volume(t.entry)"
               [status]="t.entry.media.watched ? 'watched' : null"
               [progressPercent]="t.entry.media.progressPercent"
               [highlighted]="t.entry.media.id === d.nextUp"

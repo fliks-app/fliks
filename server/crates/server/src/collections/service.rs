@@ -1,4 +1,10 @@
-use crate::{http::kinds::Kinds, libraries::Visibility, media::books};
+use crate::{
+    http::kinds::Kinds,
+    libraries::Visibility,
+    media::books,
+    metadata::books::series::{collection_of_ids_listing, held_listed, number, series_ids},
+    state::AppState,
+};
 use fliks_domain::media::kind::MediaKind;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -60,14 +66,65 @@ fn missing_positions(spans: &[(f64, f64)]) -> Vec<i64> {
         .collect()
 }
 
+/// The positions the series listing has and no book holds, when the collection holds a series id of a
+/// plugin that answers; `None` falls back on the owned positions.
+async fn listed_missing(
+    st: &AppState,
+    collection: i32,
+    external_ids: &Value,
+    vis: &Visibility,
+) -> sqlx::Result<Option<Vec<Value>>> {
+    let Some(listing) = collection_of_ids_listing(st, external_ids).await else {
+        return Ok(None);
+    };
+    let (work_ns, volumes) = listing;
+    let Ok(lang) = st.metadata.lang.resolve(None).await else {
+        return Ok(None);
+    };
+    let mut missing: Vec<f64> = vec![];
+    for v in &volumes {
+        let Some(n) = number(&v.position) else {
+            continue;
+        };
+        let held = match held_listed(st, work_ns, v, Some(collection), &lang)
+            .await?
+            .1
+        {
+            Some(h) => h.readable_in(&st.db, vis).await?,
+            None => None,
+        };
+        if held.is_none() && !missing.contains(&n) {
+            missing.push(n);
+        }
+    }
+    missing.sort_by(f64::total_cmp);
+    Ok(Some(missing.into_iter().map(num).collect()))
+}
+
+/// Whether an empty collection still shows: it holds a series id and no book at all, or the caller watches it.
+async fn listed_unowned(st: &AppState, id: i32, uid: i32) -> sqlx::Result<bool> {
+    let listed = !series_ids(st, &st.db, &[id]).await?.is_empty();
+    sqlx::query_scalar(
+        r#"SELECT ($3 AND NOT EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
+                                      WHERE e."collectionId" = $1 AND m.type = 'book'))
+               OR EXISTS (SELECT 1 FROM series_watches w WHERE w."collectionId" = $1 AND w."userId" = $2)"#,
+    )
+    .bind(id)
+    .bind(uid)
+    .bind(listed)
+    .fetch_one(&st.db)
+    .await
+}
+
 /// `books-api.md` A8; `None` when the collection has no entry the caller can read.
 pub async fn detail(
-    db: &PgPool,
+    st: &AppState,
     id: i32,
     uid: i32,
     vis: &Visibility,
     kinds: &Kinds,
 ) -> Result<Option<Value>, sqlx::Error> {
+    let db = &st.db;
     let Some(head) = sqlx::query!(
         r#"SELECT c.name AS "name!",
   COALESCE((SELECT jsonb_agg(jsonb_build_object('provider', x.provider, 'value', x.value) ORDER BY x.provider)
@@ -96,7 +153,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
     )
     .fetch_all(db)
     .await?;
-    if rows.is_empty() {
+    if rows.is_empty() && !listed_unowned(st, id, uid).await? {
         return Ok(None);
     }
     let ids: Vec<i32> = rows.iter().map(|r| r.media_id).collect();
@@ -105,6 +162,13 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         .iter()
         .filter_map(|r| r.position.map(|p| (p, r.position_end.unwrap_or(p))))
         .collect();
+    let missing = match listed_missing(st, id, &head.external_ids, vis).await? {
+        Some(m) => m,
+        None => missing_positions(&spans)
+            .into_iter()
+            .map(Value::from)
+            .collect(),
+    };
     let mut next_up = None;
     let entries: Vec<Value> = rows
         .into_iter()
@@ -121,7 +185,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         .collect();
     Ok(Some(json!({
         "id": id, "name": head.name, "externalIds": head.external_ids, "entries": entries,
-        "missingPositions": missing_positions(&spans), "nextUp": next_up,
+        "missingPositions": missing, "nextUp": next_up,
     })))
 }
 
@@ -136,5 +200,55 @@ mod tests {
         assert!(missing_positions(&[]).is_empty());
         assert_eq!(missing_positions(&[(0.0, 0.0)]), Vec::<i64>::new());
         assert_eq!(missing_positions(&[(1e9, 1e9)]).len(), MAX_MISSING as usize);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn missing_positions_come_from_the_listing_and_fall_back_when_it_is_down(db: PgPool) {
+        use crate::metadata::books::{
+            route_tests::{declare, sample},
+            tests::state,
+        };
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'B', '["book"]');
+               INSERT INTO media (id, title, type, "libraryId") VALUES (1, 'One', 'book', 1), (2, 'Three', 'book', 1);
+               INSERT INTO collections (id, name) VALUES (1, 'Cycle');
+               INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (1, 'fliks.sample:series', '9');
+               INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (1, 1, 1), (1, 2, 3);"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let (mut f, _, _) = sample();
+        f.listings.insert(
+            "9".into(),
+            json!([{"externalId": "1", "position": "1"}, {"externalId": "2", "position": "2"},
+                   {"externalId": "6", "position": "4"}]),
+        );
+        let st = state(&db, vec![f]);
+        declare(&st).await;
+        sqlx::query("INSERT INTO media_external_ids (\"mediaId\", kind, provider, value) VALUES (1, 'book', 'fliks.sample:work', '1')")
+            .execute(&db)
+            .await
+            .unwrap();
+        let ask = async |st: &AppState| {
+            detail(st, 1, 1, &Visibility::in_libs(vec![1]), &Kinds::all())
+                .await
+                .unwrap()
+                .unwrap()["missingPositions"]
+                .clone()
+        };
+        assert_eq!(
+            ask(&st).await,
+            json!([2, 4]),
+            "the listing names the volumes no book holds"
+        );
+        let down = state(&db, vec![]);
+        declare(&down).await;
+        assert_eq!(
+            ask(&down).await,
+            json!([2]),
+            "the owned positions answer when the plugin is down"
+        );
     }
 }

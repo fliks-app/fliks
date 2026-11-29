@@ -2,7 +2,8 @@
 use super::{Metadata, Upstream};
 use crate::sync::MutexExt;
 use fliks_domain::{
-    external_id::Namespace,
+    books::provider::{Volumes, volumes},
+    external_id::{Namespace, Namespaces},
     media::kind::MediaKind,
     metadata::{language::Resolved, limiter::Priority},
 };
@@ -11,6 +12,9 @@ use std::time::{Duration, SystemTime};
 
 /// A stored list younger than this answers without calling the provider.
 const FRESH: Duration = Duration::from_secs(3600);
+
+/// Most copies the stale map keeps; the oldest goes first.
+const STALE_CAP: usize = 512;
 
 impl Metadata {
     /// The first available provider of the kind's order that serves lists.
@@ -56,9 +60,18 @@ impl Metadata {
         }
         match self.of(id).list(kind, name, params, lang, p).await {
             Ok(v) => {
-                self.stale
-                    .lock_clean()
-                    .insert(key, (SystemTime::now(), v.clone()));
+                let mut stale = self.stale.lock_clean();
+                while stale.len() >= STALE_CAP && !stale.contains_key(&key) {
+                    let Some(oldest) = stale
+                        .iter()
+                        .min_by_key(|(_, (at, _))| *at)
+                        .map(|(k, _)| k.clone())
+                    else {
+                        break;
+                    };
+                    stale.remove(&oldest);
+                }
+                stale.insert(key, (SystemTime::now(), v.clone()));
                 Ok(v)
             }
             Err(e) => match self.stale.lock_clean().get(&key) {
@@ -69,6 +82,35 @@ impl Metadata {
                 None => Err((id, e)),
             },
         }
+    }
+
+    /// The volumes of the series `id` of `ns`, listed by the plugin that declares `ns`; an unavailable or
+    /// absent plugin is an outage.
+    pub async fn series_listing(
+        &self,
+        known: &Namespaces,
+        ns: Namespace,
+        id: &str,
+        lang: &Resolved,
+        p: Priority,
+    ) -> Result<Volumes, Upstream> {
+        let plugin = self
+            .plugin_of(ns)
+            .filter(|k| self.available(*k))
+            .ok_or_else(|| Upstream::outage("no provider lists this series"))?;
+        let id = known
+            .normalize(ns, id)
+            .ok_or_else(|| Upstream::new(Some(404), "not a series id"))?;
+        let params = [
+            ("namespace".to_owned(), ns.as_str().to_owned()),
+            ("id".to_owned(), id),
+        ];
+        let list = self
+            .list(plugin, MediaKind::Book, "series", &params, lang, p)
+            .await
+            .map_err(|(_, e)| e)?;
+        let list = list.as_array().map_or(&[][..], Vec::as_slice);
+        Ok(volumes(list, known, plugin))
     }
 }
 
@@ -222,5 +264,29 @@ mod tests {
         let week = vec![("window".to_owned(), "week".to_owned())];
         assert!(ask("trending", week).await.is_err(), "another key is cold");
         assert!(ask("discover", vec![]).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_stale_map_drops_its_oldest_copy_at_the_cap() {
+        let pool = sqlx::PgPool::connect_lazy("postgres://unused").unwrap();
+        let md = Metadata::new(pool);
+        md.add_plugin(Arc::new(Lists(AtomicBool::new(false), AtomicUsize::new(0))));
+        let lang = fliks_domain::metadata::language::resolve(None, None);
+        for n in 0..STALE_CAP + 3 {
+            let params = vec![("page".to_owned(), n.to_string())];
+            md.list(
+                Namespace::TMDB,
+                MediaKind::Movie,
+                "popular",
+                &params,
+                &lang,
+                Priority::Interactive,
+            )
+            .await
+            .unwrap();
+        }
+        let stale = md.stale.lock_clean();
+        assert_eq!(stale.len(), STALE_CAP);
+        assert!(!stale.keys().any(|k| k.contains(r#"("page", "0")"#)));
     }
 }

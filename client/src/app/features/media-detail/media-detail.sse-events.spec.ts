@@ -117,6 +117,16 @@ describe('MediaDetailComponent: SSE events', () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  it('an automatic refresh reloads the page without a toast', () => {
+    const { fixture, toast, mediaService } = createHarness();
+    fixture.componentInstance.media.set(MOVIE);
+
+    sse().deliver({ type: 'metadata.refreshed', mediaId: MEDIA_ID, manual: false });
+
+    expect(mediaService.getOne).toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it('an import followed at once by queue.updated still reloads the page', () => {
     const { fixture, mediaService } = createHarness();
     fixture.componentInstance.media.set(MOVIE);

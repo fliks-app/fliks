@@ -193,8 +193,23 @@ pub fn request_event(st: &AppState, event: &'static str, payload: &Map<String, V
     let title = payload.get("title").cloned().unwrap_or(Value::Null);
     let st = st.clone();
     tokio::spawn(async move {
-        let url = |own: bool| match r.media {
-            Some((id, kind)) if own => media_url(id, kind),
+        // a series request opens its collection
+        let collection: Option<i32> = match r.media {
+            None => sqlx::query_scalar(
+                r#"SELECT x."collectionId" FROM requests q
+                   JOIN collection_external_ids x ON x.provider = q.provider AND x.value = q."externalId"
+                   WHERE q.id = $1 AND EXISTS (SELECT 1 FROM requests c WHERE c."parentId" = q.id)"#,
+            )
+            .bind(r.id)
+            .fetch_optional(&st.db)
+            .await
+            .ok()
+            .flatten(),
+            Some(_) => None,
+        };
+        let url = |own: bool| match (r.media, collection) {
+            (Some((id, kind)), _) if own => media_url(id, kind),
+            (None, Some(c)) if own => format!("/collections/{c}"),
             _ => "/requests".to_owned(),
         };
         let mut n = match event {

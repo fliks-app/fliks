@@ -5,7 +5,7 @@ import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { abortable } from '../../utils/abortable';
 import type { Media } from './media.service';
 import type {
-  BookChapter, BookImportBody, BookSeriesPut, BookPreview, BookSearchResult, BookSourceDelete, BookSourcePut,
+  BookChapter, BookImportBody, BookSeriesOf, SeriesListing, BookSeriesPut, BookPreview, BookSearchResult, BookSourceDelete, BookSourcePut,
   BookSources, CollectionDetail, CollectionSummary, PersonListItem, PersonWorks,
 } from './books.models';
 
@@ -47,6 +47,15 @@ export class BooksApiService {
 
   preview(provider: string, externalId: string) {
     return firstValueFrom(this.http.get<BookPreview>(`/api/metadata/${provider}/book/${externalId}`));
+  }
+
+  seriesOf(provider: string, externalId: string) {
+    return firstValueFrom(this.http.get<BookSeriesOf>(`/api/metadata/${provider}/book/${encodeURIComponent(externalId)}/series`, { context: QUIET }));
+  }
+
+  seriesListing(namespace: string, id: string, libraryId: number | null) {
+    const params: Params = libraryId == null ? {} : { libraryId };
+    return firstValueFrom(this.http.get<SeriesListing>(`/api/metadata/${namespace}/series/${encodeURIComponent(id)}`, { params, context: QUIET }));
   }
 
   import(body: BookImportBody) {

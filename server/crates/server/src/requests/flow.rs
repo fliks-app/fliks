@@ -2,7 +2,7 @@
 use super::{
     Art, ImportSpec, PortError, TitleKey, db,
     dto::{self, CreateRequest, Field, UpdateRequest},
-    rules, services,
+    rules, series, services,
 };
 use crate::acquisition::journal;
 use crate::push::ReqRef;
@@ -27,7 +27,7 @@ use std::{sync::LazyLock, time::Duration};
 
 pub type Res<T> = Result<T, AppError>;
 
-static QUOTA_TURNS: LazyLock<KeyedLocks<i32>> = LazyLock::new(KeyedLocks::default);
+pub(super) static QUOTA_TURNS: LazyLock<KeyedLocks<i32>> = LazyLock::new(KeyedLocks::default);
 
 const ART_WAIT: Duration = Duration::from_secs(5);
 
@@ -54,7 +54,7 @@ pub fn can_choose(a: &Authed) -> bool {
 }
 
 /// Rule 13: the limit of a kind, 0 for unlimited; an adder has no quota.
-fn quota_limit(a: &Authed, kind: MediaKind) -> i32 {
+pub(super) fn quota_limit(a: &Authed, kind: MediaKind) -> i32 {
     if is_adder(a) {
         0
     } else {
@@ -76,7 +76,7 @@ pub fn not_found(id: i32) -> AppError {
 }
 
 /// Only the libraries the caller may reach can be named explicitly (rule 11 step 3).
-async fn assert_can_use_library(st: &AppState, a: &Authed, library_id: i32) -> Res<()> {
+pub(super) async fn assert_can_use_library(st: &AppState, a: &Authed, library_id: i32) -> Res<()> {
     if is_super(a)
         || accessible_library_ids(&st.db, a)
             .await?
@@ -122,7 +122,7 @@ pub async fn pending_count(
 ) -> sqlx::Result<i32> {
     sqlx::query_scalar(
         r#"SELECT count(*)::int FROM requests
-           WHERE status = 'pending' AND ($1 OR "userId" = $2) AND "mediaType" = ANY($3)
+           WHERE status = 'pending' AND "parentId" IS NULL AND ($1 OR "userId" = $2) AND "mediaType" = ANY($3)
              AND ($4::int[] IS NULL OR "libraryId" IS NULL OR "libraryId" = ANY($4) OR "userId" = $2)"#,
     )
     .bind(all)
@@ -150,7 +150,11 @@ pub async fn gate(st: &AppState, a: &Authed, id: i32) -> Res<db::Req> {
     Ok(row)
 }
 
-async fn resolve_sole_library(st: &AppState, a: &Authed, media_type: MediaKind) -> Res<i32> {
+pub(super) async fn resolve_sole_library(
+    st: &AppState,
+    a: &Authed,
+    media_type: MediaKind,
+) -> Res<i32> {
     let ids = accessible_library_ids(&st.db, a).await?;
     let found = db::libraries_accepting(&st.db, media_type, Some(&ids)).await?;
     match found.as_slice() {
@@ -174,7 +178,11 @@ fn quota_period(a: &Authed) -> i32 {
 
 /// Rule 13: the ADD requests of the window still pending or approved count against the limit; the
 /// caller holds the user's quota lock, so the count is still true at the insert.
-async fn check_quota(tx: &mut PgConnection, a: &Authed, media_type: MediaKind) -> Res<()> {
+pub(super) async fn check_quota(
+    tx: &mut PgConnection,
+    a: &Authed,
+    media_type: MediaKind,
+) -> Res<()> {
     let limit = quota_limit(a, media_type);
     if limit == 0 {
         return Ok(());
@@ -431,8 +439,12 @@ pub async fn title_state(st: &AppState, a: &Authed, key: &TitleKey) -> Res<Value
             .await?;
     state["requestedAt"] =
         json!(at.map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)));
-    let mut pending: Vec<i32> = pending_rows.iter().map(|r| r.id).collect();
+    let mut pending: Vec<i32> = pending_rows
+        .iter()
+        .map(|r| r.parent_id.unwrap_or(r.id))
+        .collect();
     pending.sort_unstable();
+    pending.dedup();
     state["pendingRequestIds"] = json!(pending);
     let mut pending_seasons: Vec<i64> = pending_rows
         .iter()
@@ -481,14 +493,24 @@ pub async fn title_state(st: &AppState, a: &Authed, key: &TitleKey) -> Res<Value
         _ => true,
     };
     state["requestId"] = match state["requested"].as_bool() {
-        Some(true) => json!(active.iter().find(makes_requested).map(|r| r.id)),
+        Some(true) => json!(
+            active
+                .iter()
+                .find(makes_requested)
+                .map(|r| r.parent_id.unwrap_or(r.id))
+        ),
         _ => Value::Null,
     };
     Ok(state)
 }
 
 /// Ids Postgres would reject as a foreign key violation answer 400 instead of 500.
-async fn assert_exist(st: &AppState, q: Option<i32>, l: Option<i32>, lib: Option<i32>) -> Res<()> {
+pub(super) async fn assert_exist(
+    st: &AppState,
+    q: Option<i32>,
+    l: Option<i32>,
+    lib: Option<i32>,
+) -> Res<()> {
     if let Some(lib) = lib
         && !db::library_exists(&st.db, lib).await?
     {
@@ -580,7 +602,7 @@ async fn want_tracks(st: &AppState, media: i32, recordings: &[String], held: boo
 }
 
 /// The saved row as 4.x returns it: relation ids and public identities, `media` joined by title.
-async fn row_json(st: &AppState, id: i32) -> Res<Map<String, Value>> {
+pub(super) async fn row_json(st: &AppState, id: i32) -> Res<Map<String, Value>> {
     let f = db::Filter {
         id: Some(id),
         user_id: None,
@@ -617,11 +639,11 @@ pub async fn media_entity(st: &AppState, a: &Authed, media_id: i32) -> Res<Value
     Ok(m)
 }
 
-fn put(o: &mut Map<String, Value>, k: &str, v: Value) {
+pub(super) fn put(o: &mut Map<String, Value>, k: &str, v: Value) {
     o.insert(k.into(), v);
 }
 
-fn id_obj(id: Option<i32>) -> Value {
+pub(super) fn id_obj(id: Option<i32>) -> Value {
     id.map_or(Value::Null, |i| json!({ "id": i }))
 }
 
@@ -650,7 +672,7 @@ struct Added {
 }
 
 /// A request handler is dropped when its client leaves; the post-commit work runs in a task so it completes.
-async fn settled<T>(task: tokio::task::JoinHandle<Res<T>>) -> Res<T> {
+pub(super) async fn settled<T>(task: tokio::task::JoinHandle<Res<T>>) -> Res<T> {
     task.await
         .map_err(|e| AppError::internal(format!("request task failed: {e}")))?
 }
@@ -928,6 +950,25 @@ pub async fn create(st: &AppState, a: &Authed, mut dto: CreateRequest) -> Res<Va
         dto.language_profile_id = None;
     }
     let key = dto.key();
+    if key.media_type == MediaKind::Book {
+        if st.metadata.plugin_of(key.provider).is_some() {
+            if dto.volumes.is_none() {
+                return Err(series::not_a_work());
+            }
+            return series::create(st, a, dto).await;
+        }
+        if dto.volumes.is_some() {
+            return Err(AppError::bad_request("volumes applies to a series request"));
+        }
+        if key.provider != crate::metadata::books::ANCHOR
+            && !st.metadata.serves(key.provider, MediaKind::Book)
+        {
+            return Err(AppError::bad_request(format!(
+                "The {} provider does not serve books",
+                key.provider
+            )));
+        }
+    }
     if let Some(p) = st.metadata.get(key.provider)
         && key.media_type.is_video()
         && !p.supports(key.media_type)
@@ -1032,7 +1073,7 @@ pub async fn create(st: &AppState, a: &Authed, mut dto: CreateRequest) -> Res<Va
         let left = rest(&dto, &clashing, all_seasons.as_deref())?;
         absorbed = clashing
             .iter()
-            .filter(|r| r.status == "pending")
+            .filter(|r| r.status == "pending" && r.parent_id.is_none())
             .cloned()
             .collect();
         match left {
@@ -1154,6 +1195,7 @@ pub async fn create(st: &AppState, a: &Authed, mut dto: CreateRequest) -> Res<Va
                     wants: dto.wants.as_deref(),
                     recordings: dto.recordings.as_deref(),
                     monitor_new_seasons: dto.monitor_new_seasons,
+                    parent_id: None,
                 },
             )
             .await
@@ -1265,7 +1307,7 @@ async fn remember_track_count(st: &AppState, id: i32, key: &TitleKey, library: i
 }
 
 /// Rule 16: at most 5 s on the art, none when not `wait`; the download goes on in the background after that.
-async fn art_wait(st: &AppState, id: i32, key: TitleKey, wait: bool) -> Option<Art> {
+pub(super) async fn art_wait(st: &AppState, id: i32, key: TitleKey, wait: bool) -> Option<Art> {
     let st = st.clone();
     let task = tokio::spawn(async move {
         match services::request_art(&st, &key).await {
@@ -1333,6 +1375,7 @@ async fn create_delete(st: &AppState, a: &Authed, dto: &CreateRequest) -> Res<Va
             wants: None,
             recordings: None,
             monitor_new_seasons: None,
+            parent_id: None,
         },
     )
     .await?;
@@ -1417,6 +1460,7 @@ async fn set_wants(
 
 pub async fn update(st: &AppState, a: &Authed, id: i32, dto: UpdateRequest) -> Res<Value> {
     let row = gate(st, a, id).await?;
+    series::assert_not_child(&row)?;
     if row.status != "pending" {
         return Err(AppError::forbidden("Only pending requests can be updated"));
     }
@@ -1453,6 +1497,9 @@ pub async fn update(st: &AppState, a: &Authed, id: i32, dto: UpdateRequest) -> R
             "An album request wants the audio family",
         ));
     }
+    if library.map(some_id) == Some(None) && series::is_parent(st, &row).await? {
+        return Err(AppError::bad_request("errors.series_library_required"));
+    }
     if let Some(Some(l)) = library {
         assert_can_use_library(st, a, l).await?;
     }
@@ -1479,6 +1526,7 @@ pub async fn update(st: &AppState, a: &Authed, id: i32, dto: UpdateRequest) -> R
     {
         return Err(AppError::forbidden("Only pending requests can be updated"));
     }
+    db::patch_children(&mut tx, id, dto.wants.as_deref(), library.and_then(some_id)).await?;
     tx.commit().await?;
     let row = db::find(&st.db, id).await?.ok_or_else(|| not_found(id))?;
     let mut json = detail(st, a, &row).await?;
@@ -1500,6 +1548,7 @@ pub async fn update(st: &AppState, a: &Authed, id: i32, dto: UpdateRequest) -> R
 
 pub async fn remove(st: &AppState, a: &Authed, id: i32) -> Res<()> {
     let row = gate(st, a, id).await?;
+    series::assert_not_child(&row)?;
     if !can_manage(a) {
         if row.status != "pending" {
             return Err(AppError::forbidden(
@@ -1539,6 +1588,7 @@ async fn cancel_own(st: &AppState, row: &db::Req) -> Res<()> {
 /// Rule 53: follow an in-flight request of someone else; a joiner whose auto-approval rule matches approves it.
 pub async fn watch(st: &AppState, a: &Authed, id: i32) -> Res<Value> {
     let row = db::find(&st.db, id).await?.ok_or_else(|| not_found(id))?;
+    series::assert_not_child(&row)?;
     assert_can_access_request_library(st, a, row.library_id, row.user_id).await?;
     if !a.kinds.has(row.media_type) {
         return Err(not_found(id));
@@ -1562,6 +1612,7 @@ pub async fn watch(st: &AppState, a: &Authed, id: i32) -> Res<Value> {
         library_id: row.library_id,
         folder_id: row.folder_id,
         monitor_new_seasons: row.monitor_new_seasons,
+        volumes: None,
     };
     let candidates = rules::candidates(st, a, &dto).await?;
     let mut tx = st.db.begin().await?;
@@ -1577,7 +1628,10 @@ pub async fn watch(st: &AppState, a: &Authed, id: i32) -> Res<Value> {
     };
     db::watch_add(&mut *tx, id, a.user.id).await?;
     tx.commit().await?;
-    if row.status == "pending" && candidates.approves(a, &dto, row.library_id.unwrap_or_default()) {
+    if row.status == "pending"
+        && !series::is_parent(st, &row).await?
+        && candidates.approves(a, &dto, row.library_id.unwrap_or_default())
+    {
         match settled(tokio::spawn(approve_add(
             st.clone(),
             a.user.id,
@@ -1606,6 +1660,7 @@ async fn pending_row(st: &AppState, a: &Authed, id: i32) -> Res<db::Req> {
         return Err(forbidden());
     }
     let row = db::find(&st.db, id).await?.ok_or_else(|| not_found(id))?;
+    series::assert_not_child(&row)?;
     assert_can_access_request_library(st, a, row.library_id, row.user_id).await?;
     if row.status != "pending" {
         return Err(AppError::conflict("Request is not pending"));
@@ -1619,6 +1674,7 @@ pub async fn approve(st: &AppState, a: &Authed, id: i32, body: dto::Approve) -> 
     if row.kind == "delete" {
         return approve_delete(st, a, &row).await;
     }
+    let parent = series::is_parent(st, &row).await?;
     if body.whole && row.media_type != MediaKind::Album {
         return Err(AppError::bad_request(
             "wholeAlbum applies to an album request",
@@ -1632,7 +1688,7 @@ pub async fn approve(st: &AppState, a: &Authed, id: i32, body: dto::Approve) -> 
             "A book or album request takes its profiles per want",
         ));
     }
-    if e.monitor_new_seasons.is_some() && !row.media_type.has_seasons() {
+    if e.monitor_new_seasons.is_some() && !row.media_type.has_seasons() && !parent {
         return Err(AppError::bad_request(
             "monitorNewSeasons applies to a series request",
         ));
@@ -1654,6 +1710,15 @@ pub async fn approve(st: &AppState, a: &Authed, id: i32, body: dto::Approve) -> 
             "Library \"{name}\" does not accept {}",
             row.media_type
         )));
+    }
+    if parent {
+        return settled(tokio::spawn(series::approve(
+            st.clone(),
+            a.user.id,
+            row,
+            body.edits,
+        )))
+        .await;
     }
     settled(tokio::spawn(approve_add(
         st.clone(),
@@ -1833,9 +1898,19 @@ async fn approve_delete(st: &AppState, a: &Authed, row: &db::Req) -> Res<Value> 
 
 pub async fn decline(st: &AppState, a: &Authed, id: i32, reason: Option<String>) -> Res<Value> {
     let row = pending_row(st, a, id).await?;
+    // the title lock keeps a series absorb from adding pending children under the declined parent
+    let mut lock = st.db.begin().await?;
+    sqlx::query("SET LOCAL lock_timeout = '10s'")
+        .execute(&mut *lock)
+        .await?;
+    db::lock_titles(&mut lock, &[row.key()])
+        .await
+        .map_err(|e| lock_err(e, true))?;
     if !db::decline(&st.db, id, a.user.id, reason.as_deref()).await? {
         return Err(AppError::conflict("Request is not pending"));
     }
+    series::decline_children(st, id, a.user.id, reason.as_deref()).await?;
+    lock.commit().await?;
     services::announce(st, &[id]).await;
     let event = if row.kind == "delete" {
         "request.delete.declined"
@@ -1859,6 +1934,7 @@ pub async fn decline(st: &AppState, a: &Authed, id: i32, reason: Option<String>)
 
 pub async fn comment_add(st: &AppState, a: &Authed, id: i32, message: &str) -> Res<Value> {
     let row = gate(st, a, id).await?;
+    series::assert_not_child(&row)?;
     let mut comment = db::comment_insert(&st.db, row.id, a.user.id, message).await?;
     let full = row_json(st, row.id).await?;
     let mut request = Map::new();
@@ -1893,6 +1969,7 @@ pub async fn comment_add(st: &AppState, a: &Authed, id: i32, message: &str) -> R
 
 pub async fn comments(st: &AppState, a: &Authed, id: i32) -> Res<Vec<Value>> {
     let row = gate(st, a, id).await?;
+    series::assert_not_child(&row)?;
     Ok(db::comments(&st.db, row.id).await?)
 }
 
@@ -1904,6 +1981,7 @@ pub async fn comment_remove(st: &AppState, a: &Authed, comment_id: i32) -> Res<(
         return Err(forbidden());
     }
     if let Some(row) = db::find(&st.db, c.request_id).await? {
+        series::assert_not_child(&row)?;
         assert_can_access_request_library(st, a, row.library_id, row.user_id).await?;
     }
     Ok(db::comment_delete(&st.db, c.id).await?)

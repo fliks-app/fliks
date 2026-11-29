@@ -130,6 +130,7 @@
       [items]="seriesItems()"
       [currentId]="m.id"
       persistKey="book-series"
+      [seriesLink]="['/collections', s.id]"
     />
   }
   @if (authorItems().length && b.authors[0]; as a) {

@@ -1,9 +1,6 @@
 //! `media.resolveOrCreate` (`plugins.md` rule 57).
 use super::*;
-use crate::media::{
-    external_ids,
-    service::{book_import::held_book, import_in},
-};
+use crate::media::{external_ids, service::import_in};
 use crate::metadata::books::ANCHOR;
 use crate::plugins::imports::{db_err, host_err};
 use crate::plugins::runtime::HostError;
@@ -57,7 +54,9 @@ pub async fn resolve_or_create(
     let mut found = None;
     for (ns, value) in &entries {
         found = match kind {
-            MediaKind::Book => held_book(&st.db, *ns, value).await,
+            MediaKind::Book => crate::metadata::books::held(&st.db, *ns, value, &[], None)
+                .await
+                .map(|h| h.map(|h| h.media)),
             MediaKind::Album => held_album(&st.db, *ns, value).await,
             _ => external_ids::find(&mut *tx, kind, *ns, value).await,
         }

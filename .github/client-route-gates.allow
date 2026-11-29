@@ -27,3 +27,6 @@
 /api/auth/branding
 /api/settings/branding/logo
 /api/plugins/{}/update-policy
+# Series routes of the unreleased bookSeries feature: callers are gated by RequestsService.seriesRequests.
+/api/metadata/{}/book/{}/series
+/api/metadata/{}/series/{}

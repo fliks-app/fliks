@@ -58,7 +58,7 @@ pub async fn detail(
     a.require(Action::Read, Subject::Media)?;
     let id = id?.0;
     let vis = visibility(&st.db, &a).await?;
-    service::detail(&st.db, id, a.user.id, &vis, &a.kinds)
+    service::detail(&st, id, a.user.id, &vis, &a.kinds)
         .await?
         .map(Json)
         .ok_or_else(|| AppError::not_found(format!("Collection #{id} not found")))

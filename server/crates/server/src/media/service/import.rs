@@ -724,7 +724,9 @@ pub(crate) async fn duplicate_ref(
     value: &str,
 ) -> Result<(), AppError> {
     let held = match media_type {
-        MediaKind::Book => super::book_import::held_book(&st.db, ns, value).await?,
+        MediaKind::Book => crate::metadata::books::held(&st.db, ns, value, &[], None)
+            .await?
+            .map(|h| h.media),
         _ => external_ids::holder(&st.db, media_type, ns, value).await?,
     };
     match held {

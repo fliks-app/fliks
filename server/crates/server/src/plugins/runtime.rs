@@ -344,12 +344,12 @@ impl Ctx {
     }
 
     /// The gate of the latest outbound request of the export in progress.
-    pub fn last_gate(&self) -> Option<Arc<super::outbound::Gate>> {
+    pub fn last_gate(&self) -> Option<super::outbound::Last> {
         let own = self
             .out
             .last_refused
             .load(std::sync::atomic::Ordering::SeqCst);
-        self.out.last.clone().filter(|_| !own)
+        (!own).then(|| self.out.last.clone()).flatten()
     }
 
     /// Starts a provider export: no request of an earlier one counts.

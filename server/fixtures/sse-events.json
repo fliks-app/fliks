@@ -23,7 +23,7 @@
   {"action":"message","mediaFileId":1,"message":"m","sessionId":"s","type":"player.command","userId":2},
   {"introsDetected":4,"mediaId":1,"seasonId":2,"seasonNumber":3,"type":"markers.season.completed"},
   {"mediaId":1,"title":"t","type":"metadata.started"},
-  {"mediaId":1,"title":"t","type":"metadata.refreshed"},
+  {"manual":true,"mediaId":1,"title":"t","type":"metadata.refreshed"},
   {"error":"e","mediaId":1,"title":"t","type":"metadata.failed"},
   {"serverId":1,"serverName":"s","type":"watch-history.import.started"},
   {"errorCount":1,"errors":["e"],"imported":2,"serverId":1,"serverName":"s","skipped":3,"type":"watch-history.import.completed","unmapped":[{"externalId":"x","provider":"emby:1","username":"u"}],"unmappedCount":1,"users":1,"usersCreated":0},

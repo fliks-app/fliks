@@ -36,24 +36,31 @@ pub struct BookMatch {
     pub confidence: u8,
 }
 
-/// The anchor work the first provider that knows one of the edition ids names.
+/// The anchor work the first provider that knows one of the edition ids names; an outage only when none
+/// named it and the anchor's own lookup failed with one.
 pub async fn work_of(
     st: &AppState,
     edition: &[(Namespace, String)],
     lang: &Resolved,
     p: Priority,
-) -> Option<String> {
+) -> Result<Option<String>, Upstream> {
     let providers = merge::providers(&st.metadata);
+    let mut outage = None;
     for (ns, v) in edition {
         for pr in &providers {
             match st.metadata.of(*pr).find_by(*ns, v, lang, p).await {
-                Ok(Some((id, _))) if work_id(&id).is_some() => return work_id(&id),
+                Ok(Some((id, _))) if work_id(&id).is_some() => return Ok(work_id(&id)),
                 Ok(_) => {}
-                Err(e) => tracing::warn!("{pr} lookup of {ns}:{v} skipped: {e}"),
+                Err(e) => {
+                    tracing::warn!("{pr} lookup of {ns}:{v} skipped: {e}");
+                    if *pr == ANCHOR && e.is_outage() {
+                        outage = Some(e);
+                    }
+                }
             }
         }
     }
-    None
+    outage.map_or(Ok(None), Err)
 }
 
 pub async fn identify(
@@ -92,7 +99,7 @@ pub async fn identify(
         confidence: 100,
     };
 
-    if let Some(work) = work_of(st, &edition, &lang, p).await {
+    if let Some(work) = work_of(st, &edition, &lang, p).await? {
         return Ok(Some(found(work, &edition)));
     }
 

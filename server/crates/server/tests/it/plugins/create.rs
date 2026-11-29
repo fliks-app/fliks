@@ -540,7 +540,7 @@ async fn a_plugin_namespace_creates_one_book_with_both_wants() {
         .fetch_one(&s.pool)
         .await
         .unwrap();
-    assert_eq!(editions, 0, "ingest makes the editions");
+    assert_eq!(editions, 1, "the creation gives the book its edition");
     s.finish().await;
 }
 
