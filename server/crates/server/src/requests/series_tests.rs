@@ -1164,7 +1164,10 @@ async fn a_work_held_in_another_library_is_not_taken_for_the_target_one(pool: Pg
                 (plugin(), "3"),
                 &[spec(Family::Text, "fr")],
                 (Some(1), None),
-                (Some(3), &crate::libraries::Visibility::in_libs(readable.to_vec())),
+                (
+                    Some(3),
+                    &crate::libraries::Visibility::in_libs(readable.to_vec()),
+                ),
             )
             .await
             .map_err(|e| e.status().as_u16())
