@@ -151,22 +151,51 @@
     "/api/admin/api-keys": {
       "get": {
         "tags": [
-          "crate::device_tokens"
+          "crate::api_keys"
         ],
-        "operationId": "admin_list",
+        "operationId": "list",
         "responses": {
           "200": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::api_keys"
+        ],
+        "operationId": "create",
+        "responses": {
+          "201": {}
         }
       }
     },
     "/api/admin/api-keys/{id}": {
       "delete": {
         "tags": [
-          "crate::device_tokens"
+          "crate::api_keys"
         ],
-        "operationId": "admin_remove",
+        "operationId": "remove",
         "responses": {
           "204": {}
+        }
+      },
+      "patch": {
+        "tags": [
+          "crate::api_keys"
+        ],
+        "operationId": "patch",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/admin/api-keys/{id}/renew": {
+      "post": {
+        "tags": [
+          "crate::api_keys"
+        ],
+        "operationId": "renew",
+        "responses": {
+          "201": {}
         }
       }
     },
@@ -963,15 +992,6 @@
         "operationId": "remove",
         "responses": {
           "204": {}
-        }
-      },
-      "patch": {
-        "tags": [
-          "crate::device_tokens"
-        ],
-        "operationId": "patch",
-        "responses": {
-          "200": {}
         }
       }
     },
@@ -5902,15 +5922,7 @@
         "operationId": "create",
         "responses": {
           "201": {}
-        },
-        "security": [
-          {
-            "bearerKey": []
-          },
-          {
-            "headerKey": []
-          }
-        ]
+        }
       }
     },
     "/api/requests/allowance": {
@@ -5921,15 +5933,7 @@
         "operationId": "allowance",
         "responses": {
           "200": {}
-        },
-        "security": [
-          {
-            "bearerKey": []
-          },
-          {
-            "headerKey": []
-          }
-        ]
+        }
       }
     },
     "/api/requests/auto-approval": {
@@ -5962,15 +5966,7 @@
         "operationId": "title_state",
         "responses": {
           "200": {}
-        },
-        "security": [
-          {
-            "bearerKey": []
-          },
-          {
-            "headerKey": []
-          }
-        ]
+        }
       }
     },
     "/api/requests/{id}": {
@@ -6010,15 +6006,7 @@
         "operationId": "approve",
         "responses": {
           "201": {}
-        },
-        "security": [
-          {
-            "bearerKey": []
-          },
-          {
-            "headerKey": []
-          }
-        ]
+        }
       }
     },
     "/api/requests/{id}/comments": {
@@ -6049,15 +6037,7 @@
         "operationId": "decline",
         "responses": {
           "201": {}
-        },
-        "security": [
-          {
-            "bearerKey": []
-          },
-          {
-            "headerKey": []
-          }
-        ]
+        }
       }
     },
     "/api/requests/{id}/watch": {

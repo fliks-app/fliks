@@ -10,6 +10,11 @@ fn seasonal_array() -> String {
     format!("ARRAY[{}]::text[]", names.join(", "))
 }
 
+/// `uid` as a `predicate` argument: `NULL` for a caller without a user (an API key), which has watched nothing.
+pub(crate) fn viewer(uid: Option<i32>) -> String {
+    uid.map_or_else(|| "NULL".to_owned(), |u| u.to_string())
+}
+
 /// Seasonal: every on-disk item of its groups above 0 is completed; a comic: every on-disk issue is completed;
 /// any other: one item is completed.
 /// `uid` is a user id, a bound parameter or a column, never user text; `m` aliases the media row.

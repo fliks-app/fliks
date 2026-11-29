@@ -219,4 +219,4 @@ Creating or importing a book: `book-metadata.md` (import with `type: 'book'`, `a
 
 None.
 
-**API keys.** `POST /api/media/import/tmdb`, `/api/media/:id/refresh`, `/rescan` and `/grab-best` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.
+**API keys.** `POST /api/media/import/tmdb`, `/api/media/:id/refresh`, `/rescan` and `/grab-best` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `api-keys.md` rule 9.

@@ -1212,6 +1212,8 @@ pub struct Filter<'a> {
     pub kinds: Option<&'a [String]>,
     /// An age-limited viewer: a request whose library title is out of their visibility is left out.
     pub visibility: Option<&'a Visibility>,
+    /// Only a media of these libraries is embedded (a key's, `api-keys.md` rule 7); `None` is any.
+    pub media_libraries: Option<&'a [i32]>,
 }
 
 pub async fn count(db: &PgPool, f: &Filter<'_>) -> sqlx::Result<i64> {
@@ -1307,6 +1309,8 @@ LEFT JOIN users u ON u.id = r."userId"
 LEFT JOIN users ab ON ab.id = r."approvedById"
 LEFT JOIN media m ON m.id = (SELECT e."mediaId" FROM media_external_ids e
   WHERE e.kind = r."mediaType" AND e.provider = r.provider AND e.value = r."externalId"
+    AND ($18::int[] IS NULL OR EXISTS (SELECT 1 FROM media v
+      WHERE v.id = e."mediaId" AND v."libraryId" = ANY($18)))
   ORDER BY e."mediaId" LIMIT 1)
 LEFT JOIN wants w ON w."mediaId" = m.id AND w.family = 'video'
 LEFT JOIN LATERAL (SELECT max(value) FILTER (WHERE provider = $10)::int AS tmdb,
@@ -1347,7 +1351,8 @@ ORDER BY (r.status = 'pending') DESC, r."createdAt" DESC, r.id ASC LIMIT $8 OFFS
         f.kinds,
         f.visibility.map(|v| v.libs.as_slice()),
         f.visibility.and_then(|v| v.max_age),
-        f.visibility.is_some_and(|v| v.unrated)
+        f.visibility.is_some_and(|v| v.unrated),
+        f.media_libraries
     )
     .fetch_all(db)
     .await

@@ -4,7 +4,7 @@ use crate::{
     events::{DomainEvent, SseEvent, event::GrabBest},
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         validate::{PathParams, ValidJson},
     },
     ingest::{MediaRow, load_media},
@@ -528,7 +528,7 @@ pub async fn patch_profiles(
 #[utoipa::path(post, path = "/api/media/{id}/grab-best", responses((status = 202)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn grab_best(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
     ValidJson(v): ValidJson<Value>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
@@ -566,7 +566,7 @@ pub async fn grab_best(
     if targets.is_empty() {
         return Err(AppError::not_found("nothing to acquire for this target"));
     }
-    let user = a.user.id;
+    let user = a.user_id();
     // The request's own scope, echoed so the client matches the outcome to its call.
     let scope = json!({"mediaId": id, "family": v["family"], "groupId": num("groupId"), "itemId": num("itemId")});
     tokio::spawn(async move {
@@ -587,7 +587,7 @@ pub async fn grab_best(
         }
         let (_, outcome, detail) = best;
         st.hub.emit_to_users(
-            &[user],
+            user.as_slice(),
             SseEvent::AcquisitionGrabBest {
                 payload: GrabBest {
                     scope,

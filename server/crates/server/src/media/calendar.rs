@@ -46,13 +46,13 @@ pub async fn calendar(
     p: &Calendar,
     vis: &Visibility,
     declared: &Kinds,
-    uid: i32,
+    uid: Option<i32>,
 ) -> Result<Vec<Value>, AppError> {
-    if vis.is_empty() {
+    if vis.is_empty() || (p.requested_by_me && uid.is_none()) {
         return Ok(vec![]);
     }
     let (start, end) = window(p);
-    let added_by = p.requested_by_me.then_some(uid);
+    let added_by = uid.filter(|_| p.requested_by_me);
     let mut out: Vec<Value> = vec![];
 
     if p.media_type.is_none_or(|t| !t.has_seasons()) {
@@ -232,7 +232,7 @@ mod tests {
             &params(None, false),
             &Visibility::in_libs(vec![1]),
             &Kinds::all(),
-            1,
+            Some(1),
         )
         .await
         .unwrap();
@@ -270,7 +270,7 @@ mod tests {
             &params(Some(MediaKind::Comic), true),
             &Visibility::in_libs(vec![1]),
             &Kinds::all(),
-            1,
+            Some(1),
         )
         .await
         .unwrap();
@@ -280,7 +280,7 @@ mod tests {
             &params(Some(MediaKind::Movie), false),
             &Visibility::in_libs(vec![1]),
             &Kinds::all(),
-            1,
+            Some(1),
         )
         .await
         .unwrap();

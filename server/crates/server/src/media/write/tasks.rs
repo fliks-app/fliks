@@ -5,7 +5,7 @@ use crate::{
     events::{DomainEvent, SseEvent},
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         validate::{PathParams, ValidJson, from_value},
     },
     ingest::{load_media, post_import, rescan},
@@ -23,7 +23,7 @@ use std::collections::HashMap;
 #[utoipa::path(post, path = "/api/media/{id}/rescan", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn rescan(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
@@ -32,15 +32,17 @@ pub async fn rescan(
     let media = load_media(&st.db, id)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(id))?;
-    let user = a.user.id;
+    let user = a.user_id();
     tracing::info!("Rescan requested for media #{id} \"{}\"", media.title);
-    st.hub.emit_to_user(
-        user,
-        SseEvent::RescanStarted {
-            media_id: i64::from(id),
-            title: media.title.clone(),
-        },
-    );
+    if let Some(user) = user {
+        st.hub.emit_to_user(
+            user,
+            SseEvent::RescanStarted {
+                media_id: i64::from(id),
+                title: media.title.clone(),
+            },
+        );
+    }
     let key = format!("Rescan:{id}");
     let subj = crate::events::Subject::media(id, &media.title, Some(media.media_type));
     if !st
@@ -59,18 +61,20 @@ pub async fn rescan(
         let title = media.title.clone();
         match r {
             Ok(c) => {
-                st2.hub.emit_to_user(
-                    user,
-                    SseEvent::RescanCompleted {
-                        media_id: i64::from(id),
-                        title,
-                        added: c.added,
-                        removed: c.removed,
-                        updated: c.updated,
-                        subtitle_removed_missing: Some(c.subtitle_removed_missing),
-                        subtitle_removed_duplicates: Some(c.subtitle_removed_duplicates),
-                    },
-                );
+                if let Some(user) = user {
+                    st2.hub.emit_to_user(
+                        user,
+                        SseEvent::RescanCompleted {
+                            media_id: i64::from(id),
+                            title,
+                            added: c.added,
+                            removed: c.removed,
+                            updated: c.updated,
+                            subtitle_removed_missing: Some(c.subtitle_removed_missing),
+                            subtitle_removed_duplicates: Some(c.subtitle_removed_duplicates),
+                        },
+                    );
+                }
                 if let Some(lib) = media.library_id {
                     st2.hub.emit_domain(DomainEvent::LibraryScanCompleted {
                         library_id: i64::from(lib),
@@ -82,14 +86,16 @@ pub async fn rescan(
             }
             Err(e) => {
                 tracing::error!("Rescan of media #{id} failed: {e:?}");
-                st2.hub.emit_to_user(
-                    user,
-                    SseEvent::RescanFailed {
-                        media_id: i64::from(id),
-                        title,
-                        error: e.text(),
-                    },
-                );
+                if let Some(user) = user {
+                    st2.hub.emit_to_user(
+                        user,
+                        SseEvent::RescanFailed {
+                            media_id: i64::from(id),
+                            title,
+                            error: e.text(),
+                        },
+                    );
+                }
             }
         }
     });

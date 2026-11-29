@@ -3,7 +3,7 @@ use super::journal::{self, Kind};
 use crate::events::DomainEvent;
 use crate::http::{
     AppError,
-    auth::{ApiAuthed, Authed},
+    auth::{ApiAuthed, Authed, Caller},
     validate::PathParams,
 };
 use crate::libraries::{Visibility, visibility};
@@ -172,7 +172,12 @@ pub(super) async fn rows_by_id(db: &sqlx::PgPool, ids: &[i32], vis: &Visibility)
     rows.into_iter().map(wire).collect()
 }
 
-async fn list(st: &AppState, a: &Authed, p: &Page, open: bool) -> Result<Json<Value>, AppError> {
+async fn list(
+    st: &AppState,
+    a: &impl Caller,
+    p: &Page,
+    open: bool,
+) -> Result<Json<Value>, AppError> {
     a.require(Action::Grab, Subject::Media)?;
     let vis = visibility(&st.db, a).await?;
     let (page, size) = p.window();
@@ -239,10 +244,7 @@ async fn list(st: &AppState, a: &Authed, p: &Page, open: bool) -> Result<Json<Va
 /// What is in flight now, one `download.progress` snapshot per media the caller can open: a client that
 /// connects late reads this and then follows the events.
 #[utoipa::path(get, path = "/api/acquisition/progress", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
-pub async fn progress(
-    State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
-) -> Result<Json<Value>, AppError> {
+pub async fn progress(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let vis = visibility(&st.db, &a).await?;
     let gates = &st.plugins.progress;
@@ -277,7 +279,7 @@ pub async fn progress(
 #[utoipa::path(get, path = "/api/acquisition/queue", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn queue_list(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     Query(p): Query<Page>,
 ) -> Result<Json<Value>, AppError> {
     list(&st, &a, &p, true).await
@@ -368,7 +370,7 @@ struct Target {
 
 /// Looks up the row (404, also for a library the caller cannot open), checks the action's states (409) and the
 /// provider's route (409). The diagnosis and the manual import also see a closed row, so a refusal is a 409.
-async fn find(st: &AppState, a: &Authed, id: i32, name: &str) -> Result<Target, AppError> {
+async fn find(st: &AppState, a: &impl Caller, id: i32, name: &str) -> Result<Target, AppError> {
     a.require(Action::Manage, Subject::Queue)?;
     let (states, key) = action(name);
     let vis = visibility(&st.db, a).await?;
@@ -434,7 +436,7 @@ async fn call(st: &AppState, t: &Target, body: Value) -> Result<Value, AppError>
 /// `extra` holds the action's own body fields next to the `ref`.
 async fn act(
     st: &AppState,
-    a: &Authed,
+    a: &impl Caller,
     id: i32,
     name: &str,
     extra: Value,
@@ -496,7 +498,7 @@ fn report(raw: &Value) -> Value {
 #[utoipa::path(post, path = "/api/acquisition/queue/{id}/pause", responses((status = 204)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn queue_pause(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
     act(&st, &a, id?.0, "pause", json!({})).await
@@ -505,7 +507,7 @@ pub async fn queue_pause(
 #[utoipa::path(post, path = "/api/acquisition/queue/{id}/resume", responses((status = 204)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn queue_resume(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
     act(&st, &a, id?.0, "resume", json!({})).await
@@ -523,7 +525,7 @@ pub async fn queue_retry_import(
 #[utoipa::path(delete, path = "/api/acquisition/queue/{id}", responses((status = 204)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn queue_remove(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
     Query(p): Query<Page>,
 ) -> Result<StatusCode, AppError> {

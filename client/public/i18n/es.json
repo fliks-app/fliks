@@ -434,34 +434,7 @@
     "renewed": "Token renovado",
     "revoked": "Token revocado",
     "error_unknown": "Ese dispositivo ya no existe.",
-    "error_too_many": "Has alcanzado el límite de dispositivos. Revoca uno primero.",
-    "kind_api": "Clave de API (servicio externo)",
-    "api_hint": "La clave se envía en la cabecera X-Api-Key de cada petición. Solo lleva los permisos elegidos, nunca más que su propietario. Ejemplo:",
-    "curl_label": "Petición de API para {{name}}",
-    "expiry": "Caduca",
-    "expiry_never": "Nunca",
-    "expiry_30": "En 30 días",
-    "expiry_90": "En 90 días",
-    "expiry_365": "En 1 año",
-    "expiry_keep": "Mantener la caducidad actual",
-    "scopes": "Permisos",
-    "scope_full": "Acceso total",
-    "scope_full_hint": "Todo lo que puede hacer un administrador. Pensado para un servicio de plena confianza.",
-    "scope_not_held": "Ya no la tiene",
-    "col_expires": "Caduca",
-    "expired": "Caducada",
-    "edit": "Editar",
-    "edit_title": "Editar clave de API",
-    "save": "Guardar",
-    "cancel": "Cancelar",
-    "saved": "Clave de API guardada",
-    "col_owner": "Propietario",
-    "admin_title": "Claves de API",
-    "admin_subtitle": "Todas las claves de API de todos los usuarios.",
-    "admin_empty": "Aún no hay claves de API.",
-    "admin_revoke_title": "¿Revocar esta clave de API?",
-    "admin_revoke_message": "La clave «{{name}}» de {{username}} deja de funcionar de inmediato.",
-    "error_scope": "La clave pide un permiso que tu cuenta no tiene."
+    "error_too_many": "Has alcanzado el límite de dispositivos. Revoca uno primero."
   },
   "spoilers": {
     "title": "Protección contra spoilers",
@@ -2666,7 +2639,8 @@
       "karaoke": "Karaoke",
       "acquisition": "Búsqueda automática",
       "lyrics": "Letras",
-      "appearance": "Apariencia"
+      "appearance": "Apariencia",
+      "api_keys": "Claves de API"
     },
     "engine": {
       "title": "Motor de streaming remoto",
@@ -4563,7 +4537,8 @@
       "general": "nombre del servidor idioma url puerto",
       "live_tv_settings": "iptv epg sintonizador canales",
       "lyrics": "letras karaoke canciones",
-      "karaoke": "letras canciones cantar"
+      "karaoke": "letras canciones cantar",
+      "api_keys": "integracion token servicio externo webhook"
     },
     "appearance": {
       "title": "Apariencia",
@@ -4613,6 +4588,50 @@
       "back_to_role": "Volver al rol",
       "user_title": "Límites personalizados",
       "user_hint": "Un campo vacío usa el valor del rol. Los administradores nunca tienen límites."
+    },
+    "api_keys": {
+      "title": "Claves de API",
+      "subtitle": "Claves de todo el sistema para servicios externos. Solo los administradores las crean y gestionan. Una clave solo ve los permisos y las bibliotecas que se le dan.",
+      "empty": "Aún no hay ninguna clave de API.",
+      "add": "Crear una clave de API",
+      "name": "Nombre",
+      "name_placeholder": "Panel de control",
+      "scopes": "Permisos",
+      "scope_full": "Acceso completo",
+      "scope_full_hint": "Todo lo que puede hacer un administrador. Para un servicio de plena confianza.",
+      "libraries": "Bibliotecas",
+      "libraries_hint": "La clave solo ve los medios de las bibliotecas marcadas.",
+      "no_libraries": "Ninguna",
+      "expiry": "Caduca",
+      "expiry_never": "Nunca",
+      "expiry_30": "En 30 días",
+      "expiry_90": "En 90 días",
+      "expiry_365": "En 1 año",
+      "expiry_keep": "Mantener la caducidad actual",
+      "col_name": "Nombre",
+      "col_last_used": "Último uso",
+      "col_expires": "Caduca",
+      "col_created": "Creada",
+      "never_used": "Nunca",
+      "expired": "Caducada",
+      "edit_title": "Editar la clave de API",
+      "saved": "Clave de API guardada",
+      "create": "Crear",
+      "renew": "Renovar",
+      "renew_title": "¿Renovar esta clave de API?",
+      "renew_message": "La clave actual deja de funcionar de inmediato. El servicio necesita la nueva.",
+      "renew_expired": "Esta clave ha caducado: la nueva también será rechazada hasta que cambie su caducidad.",
+      "renewed": "Clave de API renovada",
+      "revoke": "Revocar",
+      "revoke_title": "¿Revocar esta clave de API?",
+      "revoke_message": "La clave «{{name}}» deja de funcionar de inmediato.",
+      "revoked": "Clave de API revocada",
+      "created_title": "Copia esta clave ahora",
+      "created_hint": "Solo se muestra una vez.",
+      "token_label": "Clave de {{name}}",
+      "dismiss": "Hecho",
+      "api_hint": "Envía la clave en la cabecera X-Api-Key de cada petición, o como token Bearer. Ejemplo:",
+      "curl_label": "Petición de API para {{name}}"
     }
   },
   "roles": {
@@ -7091,5 +7110,10 @@
       "more_one": "y {{count}} más",
       "more_other": "y {{count}} más"
     }
+  },
+  "api_keys": {
+    "error_scope": "Un permiso de la clave no existe.",
+    "error_library": "Una biblioteca de la clave no existe.",
+    "error_unknown": "Esa clave de API ya no existe."
   }
 }

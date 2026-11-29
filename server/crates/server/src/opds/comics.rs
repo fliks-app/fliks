@@ -94,7 +94,7 @@ pub async fn volume_list(
     (id, title, href, up): (&str, String, &str, &str),
     page: i64,
 ) -> Result<Response, AppError> {
-    let (ids, total) = find_ids(&st.db, s, vis, &Kinds::all(), uid).await?;
+    let (ids, total) = find_ids(&st.db, s, vis, &Kinds::all(), Some(uid)).await?;
     let feed = Feed {
         id: id.to_owned(),
         title,

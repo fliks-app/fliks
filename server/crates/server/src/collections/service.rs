@@ -157,7 +157,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         return Ok(None);
     }
     let ids: Vec<i32> = rows.iter().map(|r| r.media_id).collect();
-    let mut media = books::summaries(db, &ids, uid, vis).await?;
+    let mut media = books::summaries(db, &ids, Some(uid), vis).await?;
     let spans: Vec<(f64, f64)> = rows
         .iter()
         .filter_map(|r| r.position.map(|p| (p, r.position_end.unwrap_or(p))))

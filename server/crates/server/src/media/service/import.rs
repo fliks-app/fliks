@@ -13,7 +13,7 @@ use crate::media::{
 };
 use crate::{
     events::DomainEvent,
-    http::{AppError, auth::Authed},
+    http::{AppError, auth::Caller},
     images::paths::{Target as Art, Variant},
     ingest::load_media,
     libraries::accessible_library_ids,
@@ -40,7 +40,7 @@ pub struct Target {
 /// Rule 14: the library (or the sole one accepting `type`) among the caller's libraries.
 pub async fn resolve_target(
     st: &AppState,
-    a: &Authed,
+    a: &impl Caller,
     media_type: MediaKind,
     library_id: Option<i32>,
     folder_id: Option<i32>,

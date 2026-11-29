@@ -182,9 +182,11 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         crate::device_tokens::create,
         crate::device_tokens::renew,
         crate::device_tokens::remove,
-        crate::device_tokens::patch,
-        crate::device_tokens::admin_list,
-        crate::device_tokens::admin_remove,
+        crate::api_keys::list,
+        crate::api_keys::create,
+        crate::api_keys::patch,
+        crate::api_keys::renew,
+        crate::api_keys::remove,
         crate::email::list,
         crate::email::create,
         crate::email::update,
@@ -630,6 +632,7 @@ fn api() -> Router<AppState> {
         .merge(remote::router())
         .merge(crate::account_session::router())
         .merge(crate::device_tokens::router())
+        .merge(crate::api_keys::router())
         .merge(crate::email::router())
         .merge(crate::kobo::router())
         .merge(crate::abs::router())

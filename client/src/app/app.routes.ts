@@ -8,6 +8,7 @@ import { passwordChangeGuard } from './core/guards/password-change.guard';
 import { noTvGuard } from './core/guards/no-tv.guard';
 import { desktopGuard } from './core/guards/desktop.guard';
 import { pluginViewGuard } from './core/guards/plugin-view.guard';
+import { FULL_ACCESS } from './core/permissions';
 import { permissionGuard } from './core/guards/permission.guard';
 import { SERVER_SINCE, ServerVersionService } from './core/services/server-version.service';
 import { ProfileContextService } from './features/profile/profile-context.service';
@@ -625,6 +626,7 @@ export const routes: Routes = [
           },
           { path: 'users', canActivate: [permissionGuard('users.manage')], loadComponent: () => import('./features/settings/users/users').then((m) => m.UsersSettingsComponent) },
           { path: 'roles', canActivate: [permissionGuard('roles.manage')], loadComponent: () => import('./features/settings/roles/roles').then((m) => m.RolesSettingsComponent) },
+          { path: 'api-keys', canActivate: [permissionGuard(FULL_ACCESS)], loadComponent: () => import('./features/settings/api-keys/api-keys').then((m) => m.ApiKeysSettingsComponent) },
           { path: 'sso', canActivate: [isAdminGuard], loadComponent: () => import('./features/settings/sso/sso').then((m) => m.SsoSettingsComponent) },
           { path: 'acquisition', loadComponent: () => import('./features/settings/acquisition/acquisition-settings').then((m) => m.AcquisitionSettingsComponent) },
           { path: 'lyrics', loadComponent: () => import('./features/settings/lyrics/lyrics-settings').then((m) => m.LyricsSettingsComponent) },

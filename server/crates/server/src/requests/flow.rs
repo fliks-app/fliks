@@ -8,7 +8,10 @@ use crate::acquisition::journal;
 use crate::push::ReqRef;
 use crate::{
     events::DomainEvent,
-    http::{AppError, auth::Authed},
+    http::{
+        AppError,
+        auth::{Authed, Caller},
+    },
     ingest::KeyedLocks,
     libraries::{accessible_library_ids, paths_visible},
     media::hydrate,
@@ -39,8 +42,8 @@ impl From<PortError> for AppError {
 }
 
 /// `ability.can(Manage, FliksRequest)`: `requests.manage` or `manage:all`.
-pub fn can_manage(a: &Authed) -> bool {
-    a.perms.can(Action::Manage, &Subject::FliksRequest)
+pub fn can_manage(a: &impl Caller) -> bool {
+    a.perms().can(Action::Manage, &Subject::FliksRequest)
 }
 
 /// `media.create`: an adder, whose every create is approved (rule 29).
@@ -62,9 +65,10 @@ pub(super) fn quota_limit(a: &Authed, kind: MediaKind) -> i32 {
     }
 }
 
-/// Every library is reachable: an admin or `manage:all`.
-pub fn is_super(a: &Authed) -> bool {
-    a.perms.can(Action::Manage, &Subject::All)
+/// Every library is reachable: an admin or `manage:all` user. A key only reaches its own libraries.
+pub fn is_super(a: &impl Caller) -> bool {
+    a.user()
+        .is_some_and(|u| u.perms.can(Action::Manage, &Subject::All))
 }
 
 fn forbidden() -> AppError {
@@ -615,6 +619,7 @@ pub(super) async fn row_json(st: &AppState, id: i32) -> Res<Map<String, Value>> 
         media_type: None,
         kinds: None,
         visibility: None,
+        media_libraries: None,
     };
     match db::rows(&st.db, &f, 1, 0).await?.into_iter().next() {
         Some(Value::Object(o)) => Ok(o),
@@ -1995,9 +2000,10 @@ fn linked_media(row: &Value) -> Option<i32> {
 }
 
 /// `GET /api/requests` scoping (rule 9).
-pub async fn list(st: &AppState, a: &Authed, q: dto::List) -> Res<Value> {
+/// A key owns no request: it lists them only with `requests.manage`.
+pub async fn list(st: &AppState, a: &impl Caller, q: dto::List) -> Res<Value> {
     let (user_id, libraries) = if !can_manage(a) {
-        (Some(a.user.id), None)
+        (Some(a.user_id().ok_or_else(forbidden)?), None)
     } else {
         let libraries = if is_super(a) {
             None
@@ -2007,7 +2013,7 @@ pub async fn list(st: &AppState, a: &Authed, q: dto::List) -> Res<Value> {
         };
         (q.user_id.filter(|u| *u != 0), libraries)
     };
-    let kinds = a.kinds.names();
+    let kinds = a.kinds().names();
     let vis = crate::libraries::visibility(&st.db, a).await?;
     let f = db::Filter {
         id: None,
@@ -2019,6 +2025,7 @@ pub async fn list(st: &AppState, a: &Authed, q: dto::List) -> Res<Value> {
         media_type: q.media_type,
         kinds: Some(&kinds),
         visibility: (can_manage(a) && vis.max_age.is_some()).then_some(&vis),
+        media_libraries: libraries.as_deref().filter(|_| a.user().is_none()),
     };
     let offset = (q.page - 1).saturating_mul(q.limit);
     let mut data = db::rows(&st.db, &f, q.limit, offset).await?;

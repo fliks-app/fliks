@@ -1,6 +1,9 @@
 //! `GET /api/system/metrics`: Prometheus text exposition (`docs/spec/system.md` rules 49-51).
 use crate::{
-    http::{AppError, auth::ApiAuthed},
+    http::{
+        AppError,
+        auth::{ApiAuthed, Caller},
+    },
     state::AppState,
 };
 use axum::{
@@ -202,12 +205,9 @@ async fn gauges(st: &AppState, out: &mut String) -> Result<(), AppError> {
 }
 
 #[utoipa::path(get, path = "/api/system/metrics", responses((status = 200, content_type = "text/plain")), security(("bearerKey" = []), ("headerKey" = [])))]
-pub async fn metrics(
-    State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
-) -> Result<Response, AppError> {
+pub async fn metrics(State(st): State<AppState>, a: ApiAuthed) -> Result<Response, AppError> {
     a.require(Action::Read, Subject::Settings)?;
-    if !a.user.is_admin {
+    if !a.unlimited() {
         return Err(AppError::forbidden("Forbidden resource"));
     }
     let mut out = String::new();

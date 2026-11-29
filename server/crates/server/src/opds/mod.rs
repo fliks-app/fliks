@@ -188,7 +188,7 @@ async fn listed(
     s: &Search,
     vis: &Visibility,
 ) -> Result<(Vec<i32>, i64), AppError> {
-    Ok(find_ids(&st.db, s, vis, &Kinds::all(), uid).await?)
+    Ok(find_ids(&st.db, s, vis, &Kinds::all(), Some(uid)).await?)
 }
 
 #[utoipa::path(get, path = "/api/opds", responses((status = 200)))]

@@ -21,7 +21,7 @@ const ARTISTS: &str = r#"SELECT jsonb_build_object('id', p.id, 'name', p.name, '
 pub(crate) async fn attach_list_info(
     db: &PgPool,
     data: &mut [Value],
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
 ) -> Result<(), sqlx::Error> {
     let ids = album_ids(data);
@@ -75,7 +75,7 @@ WHERE m.id = ANY($1)"#
 pub(crate) async fn detail(
     db: &PgPool,
     id: i32,
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
     acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {
@@ -141,7 +141,7 @@ FROM media m LEFT JOIN album_details ad ON ad."mediaId" = m.id WHERE m.id = $1"#
 /// `TrackRow` of each readable track of `items`, in that order; the caller's favourite and plays.
 pub(crate) async fn track_rows(
     db: &PgPool,
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
     items: &[i32],
 ) -> Result<Vec<Value>, sqlx::Error> {
@@ -198,7 +198,7 @@ WHERE i.id = ANY($3) AND media_visible(m."libraryId", m.type, m."ageRating", $2,
 /// The `track` object of a playlist item, by track item id.
 pub(crate) async fn playlist_tracks(
     db: &PgPool,
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
     items: &[i32],
 ) -> Result<HashMap<i32, Value>, sqlx::Error> {

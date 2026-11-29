@@ -1,5 +1,8 @@
 import type { TranslateService } from '@ngx-translate/core';
 
+/** The permission of an unlimited admin. */
+export const FULL_ACCESS = 'manage:all';
+
 /** The includes a server grants only from `SERVER_SINCE.autoApproval`. */
 export const REQUEST_ADD_INCLUDES: Readonly<Record<string, readonly string[]>> = {
   'media.create': ['requests.create'],

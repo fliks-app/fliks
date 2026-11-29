@@ -434,34 +434,7 @@
     "renewed": "Jeton renouvelé",
     "revoked": "Jeton révoqué",
     "error_unknown": "Cet appareil n'existe plus.",
-    "error_too_many": "Vous avez atteint la limite d'appareils. Révoquez-en un d'abord.",
-    "kind_api": "Clé d'API (service externe)",
-    "api_hint": "La clé est envoyée dans l'en-tête X-Api-Key de chaque requête. Elle ne porte que les permissions choisies, jamais plus que son propriétaire. Exemple :",
-    "curl_label": "Requête d'API pour {{name}}",
-    "expiry": "Expiration",
-    "expiry_never": "Jamais",
-    "expiry_30": "Dans 30 jours",
-    "expiry_90": "Dans 90 jours",
-    "expiry_365": "Dans 1 an",
-    "expiry_keep": "Garder l'expiration actuelle",
-    "scopes": "Permissions",
-    "scope_full": "Accès complet",
-    "scope_full_hint": "Tout ce qu'un administrateur peut faire. Réservé à un service de toute confiance.",
-    "scope_not_held": "Plus détenue",
-    "col_expires": "Expire",
-    "expired": "Expirée",
-    "edit": "Modifier",
-    "edit_title": "Modifier la clé d'API",
-    "save": "Enregistrer",
-    "cancel": "Annuler",
-    "saved": "Clé d'API enregistrée",
-    "col_owner": "Propriétaire",
-    "admin_title": "Clés d'API",
-    "admin_subtitle": "Toutes les clés d'API de tous les utilisateurs.",
-    "admin_empty": "Aucune clé d'API.",
-    "admin_revoke_title": "Révoquer cette clé d'API ?",
-    "admin_revoke_message": "La clé « {{name}} » de {{username}} cesse de fonctionner immédiatement.",
-    "error_scope": "La clé demande une permission que votre compte n'a pas."
+    "error_too_many": "Vous avez atteint la limite d'appareils. Révoquez-en un d'abord."
   },
   "spoilers": {
     "title": "Protection anti-divulgâchage",
@@ -2666,7 +2639,8 @@
       "karaoke": "Karaoké",
       "acquisition": "Recherche automatique",
       "lyrics": "Paroles",
-      "appearance": "Apparence"
+      "appearance": "Apparence",
+      "api_keys": "Clés d'API"
     },
     "engine": {
       "title": "Moteur de streaming distant",
@@ -4563,7 +4537,8 @@
       "general": "nom du serveur langue url port",
       "live_tv_settings": "iptv epg tuner chaînes",
       "lyrics": "paroles karaoké chansons",
-      "karaoke": "paroles chansons chant"
+      "karaoke": "paroles chansons chant",
+      "api_keys": "integration jeton service externe webhook"
     },
     "appearance": {
       "title": "Apparence",
@@ -4613,6 +4588,50 @@
       "back_to_role": "Revenir au rôle",
       "user_title": "Surcharge des limites",
       "user_hint": "Un champ vide reprend la valeur du rôle. Les administrateurs ne sont jamais limités."
+    },
+    "api_keys": {
+      "title": "Clés d'API",
+      "subtitle": "Clés globales pour les services externes. Seuls les administrateurs les créent et les gèrent. Une clé ne voit que les permissions et les bibliothèques qui lui sont données.",
+      "empty": "Aucune clé d'API pour le moment.",
+      "add": "Créer une clé d'API",
+      "name": "Nom",
+      "name_placeholder": "Tableau de bord",
+      "scopes": "Permissions",
+      "scope_full": "Accès complet",
+      "scope_full_hint": "Tout ce qu'un administrateur peut faire. Pour un service de confiance totale.",
+      "libraries": "Bibliothèques",
+      "libraries_hint": "La clé ne voit que les médias des bibliothèques cochées.",
+      "no_libraries": "Aucune",
+      "expiry": "Expire",
+      "expiry_never": "Jamais",
+      "expiry_30": "Dans 30 jours",
+      "expiry_90": "Dans 90 jours",
+      "expiry_365": "Dans 1 an",
+      "expiry_keep": "Garder l'expiration actuelle",
+      "col_name": "Nom",
+      "col_last_used": "Dernière utilisation",
+      "col_expires": "Expiration",
+      "col_created": "Créée",
+      "never_used": "Jamais",
+      "expired": "Expirée",
+      "edit_title": "Modifier la clé d'API",
+      "saved": "Clé d'API enregistrée",
+      "create": "Créer",
+      "renew": "Renouveler",
+      "renew_title": "Renouveler cette clé d'API ?",
+      "renew_message": "La clé actuelle cesse de fonctionner immédiatement. Le service a besoin de la nouvelle.",
+      "renew_expired": "Cette clé a expiré : la nouvelle sera aussi refusée tant que vous ne modifiez pas son expiration.",
+      "renewed": "Clé d'API renouvelée",
+      "revoke": "Révoquer",
+      "revoke_title": "Révoquer cette clé d'API ?",
+      "revoke_message": "La clé « {{name}} » cesse de fonctionner immédiatement.",
+      "revoked": "Clé d'API révoquée",
+      "created_title": "Copiez cette clé maintenant",
+      "created_hint": "Elle n'est affichée qu'une seule fois.",
+      "token_label": "Clé de {{name}}",
+      "dismiss": "Terminé",
+      "api_hint": "Envoyez la clé dans l'en-tête X-Api-Key de chaque requête, ou comme jeton Bearer. Exemple :",
+      "curl_label": "Requête d'API pour {{name}}"
     }
   },
   "roles": {
@@ -7091,5 +7110,10 @@
       "more_one": "et {{count}} autre",
       "more_other": "et {{count}} autres"
     }
+  },
+  "api_keys": {
+    "error_scope": "Une permission de la clé n'existe pas.",
+    "error_library": "Une bibliothèque de la clé n'existe pas.",
+    "error_unknown": "Cette clé d'API n'existe plus."
   }
 }

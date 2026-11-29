@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.id, k.scopes AS \"scopes!: Jsonb<Vec<String>>\",\n                  ARRAY(SELECT \"libraryId\" FROM api_key_libraries WHERE \"apiKeyId\" = k.id) AS \"libraries!\",\n                  (k.\"lastUsedAt\" IS NULL OR k.\"lastUsedAt\" < now() - interval '1 minute') AS \"stale!\"\n           FROM api_keys k WHERE k.\"hash\" = $1 AND (k.\"expiresAt\" IS NULL OR k.\"expiresAt\" > now())",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scopes!: Jsonb<Vec<String>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "libraries!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "stale!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "bfc3cd69ea48fb81f220091f9a3e434aa6e853e624f2299be5fcd1b6c5c60b3d"
+}

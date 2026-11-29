@@ -6,7 +6,7 @@ use super::{
 use crate::{
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         validate::PathParams,
     },
     libraries::{Visibility, assert_media_visible, media_not_found, paths_visible, visibility},
@@ -56,20 +56,20 @@ pub fn router() -> Router<AppState> {
 /// Guards run before the pipes: 401, then 403, then the id's 400, then the library ACL's 404.
 async fn gate(
     st: &AppState,
-    a: &Authed,
+    a: &impl Caller,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<(i32, Visibility), AppError> {
     a.require(Action::Read, Subject::Media)?;
     let PathParams(id) = id?;
     let vis = visibility(&st.db, a).await?;
-    assert_media_visible(&st.db, id, &vis, &a.kinds).await?;
+    assert_media_visible(&st.db, id, &vis, a.kinds()).await?;
     Ok((id, vis))
 }
 
 #[utoipa::path(get, path = "/api/media", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn find(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     Query(q): Pairs,
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
@@ -79,9 +79,9 @@ pub async fn find(
         &st.db,
         &p,
         &vis,
-        &a.kinds,
-        a.user.id,
-        paths_visible(&a.perms),
+        a.kinds(),
+        a.user_id(),
+        paths_visible(a.perms()),
     )
     .await?;
     Ok(Json(json!({"data": page.data, "total": page.total})))
@@ -90,7 +90,7 @@ pub async fn find(
 #[utoipa::path(get, path = "/api/media/recently-added", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn recent(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     Query(q): Pairs,
 ) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Media)?;
@@ -101,33 +101,30 @@ pub async fn recent(
             &st.db,
             &p,
             &vis,
-            &a.kinds,
-            a.user.id,
-            paths_visible(&a.perms),
+            a.kinds(),
+            a.user_id(),
+            paths_visible(a.perms()),
         )
         .await?,
     ))
 }
 
 #[utoipa::path(get, path = "/api/media/counts", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
-pub async fn count(
-    State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
-) -> Result<Json<Value>, AppError> {
+pub async fn count(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let vis = visibility(&st.db, &a).await?;
-    Ok(Json(aggregates::counts(&st.db, &vis, &a.kinds).await?))
+    Ok(Json(aggregates::counts(&st.db, &vis, a.kinds()).await?))
 }
 
 #[utoipa::path(get, path = "/api/media/counts-by-library", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn count_by_library(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
 ) -> Result<Json<aggregates::ByLibrary>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let vis = visibility(&st.db, &a).await?;
     Ok(Json(
-        aggregates::counts_by_library(&st.db, &vis, &a.kinds).await?,
+        aggregates::counts_by_library(&st.db, &vis, a.kinds()).await?,
     ))
 }
 
@@ -181,14 +178,14 @@ pub async fn collection_list(
 #[utoipa::path(get, path = "/api/media/calendar", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn calendar_entries(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     Query(q): Pairs,
 ) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let p = Calendar::parse(&q)?;
     let vis = visibility(&st.db, &a).await?;
     Ok(Json(
-        cal::calendar(&st.db, &p, &vis, &a.kinds, a.user.id).await?,
+        cal::calendar(&st.db, &p, &vis, a.kinds(), a.user_id()).await?,
     ))
 }
 
@@ -208,7 +205,7 @@ pub async fn track(
 #[utoipa::path(get, path = "/api/media/{id}", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn get_media(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<Json<Value>, AppError> {
     let (id, vis) = gate(&st, &a, id).await?;
@@ -218,23 +215,23 @@ pub async fn get_media(
 /// `GET /api/media/:id` as the caller reads it: the hydrated media, its kind's block, providers and sources.
 pub(crate) async fn full_detail(
     st: &AppState,
-    a: &Authed,
+    a: &impl Caller,
     id: i32,
     vis: &Visibility,
 ) -> Result<Value, AppError> {
     let acq = crate::acquisition::journal::status(&st.db, id).await?;
-    let mut media = hydrate::detail(&st.db, id, paths_visible(&a.perms), &acq)
+    let mut media = hydrate::detail(&st.db, id, paths_visible(a.perms()), &acq)
         .await?
         .ok_or_else(|| media_not_found(id))?;
     if media["type"] == MediaKind::Book.as_str() {
-        let book = books::detail(&st.db, id, a.user.id, vis, &acq).await?;
+        let book = books::detail(&st.db, id, a.user_id(), vis, &acq).await?;
         media["book"] = book;
     } else if media["type"] == MediaKind::Comic.as_str() {
-        media["comic"] = comics::detail(&st.db, id, a.user.id, vis, &acq).await?;
+        media["comic"] = comics::detail(&st.db, id, a.user_id(), vis, &acq).await?;
     } else if media["type"] == MediaKind::Podcast.as_str() {
-        media["podcast"] = podcasts::detail(&st.db, id, a.user.id, vis, &acq).await?;
+        media["podcast"] = podcasts::detail(&st.db, id, a.user_id(), vis, &acq).await?;
     } else if media["type"] == MediaKind::Album.as_str() {
-        let mut album = music::detail(&st.db, id, a.user.id, vis, &acq).await?;
+        let mut album = music::detail(&st.db, id, a.user_id(), vis, &acq).await?;
         crate::karaoke::tag_tracks(st, &mut album).await?;
         album["versions"] = crate::metadata::music::versions(st, id, vis).await?.into();
         media["album"] = album;

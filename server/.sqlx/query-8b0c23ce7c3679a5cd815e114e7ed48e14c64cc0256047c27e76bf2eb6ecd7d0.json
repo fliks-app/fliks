@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.id, d.name, d.scopes AS \"scopes!: Jsonb<Vec<String>>\", d.\"createdAt\" AS created_at,\n                  d.\"lastUsedAt\" AS last_used_at, d.\"expiresAt\" AS expires_at, u.id AS owner_id, u.username\n           FROM device_tokens d JOIN users u ON u.id = d.\"userId\"\n           WHERE d.\"kind\"::text = 'api' ORDER BY d.id",
+  "query": "SELECT k.id, k.name, k.scopes AS \"scopes!: Jsonb<Vec<String>>\",\n                  ARRAY(SELECT \"libraryId\" FROM api_key_libraries WHERE \"apiKeyId\" = k.id ORDER BY \"libraryId\")\n                    AS \"library_ids!\",\n                  k.\"createdAt\" AS created_at, k.\"lastUsedAt\" AS last_used_at, k.\"expiresAt\" AS expires_at\n           FROM api_keys k WHERE $1::int IS NULL OR k.id = $1 ORDER BY k.id",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "device_tokens",
+            "table": "api_keys",
             "name": "id"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "device_tokens",
+            "table": "api_keys",
             "name": "name"
           }
         }
@@ -31,80 +31,65 @@
         "type_info": "Jsonb",
         "origin": {
           "Table": {
-            "table": "device_tokens",
+            "table": "api_keys",
             "name": "scopes"
           }
         }
       },
       {
         "ordinal": 3,
+        "name": "library_ids!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "device_tokens",
+            "table": "api_keys",
             "name": "createdAt"
           }
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "last_used_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "device_tokens",
+            "table": "api_keys",
             "name": "lastUsedAt"
           }
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "expires_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "device_tokens",
+            "table": "api_keys",
             "name": "expiresAt"
-          }
-        }
-      },
-      {
-        "ordinal": 6,
-        "name": "owner_id",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "id"
-          }
-        }
-      },
-      {
-        "ordinal": 7,
-        "name": "username",
-        "type_info": "Varchar",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "username"
           }
         }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Int4"
+      ]
     },
     "nullable": [
       false,
       false,
-      true,
+      false,
+      null,
       false,
       true,
-      true,
-      false,
-      false
+      true
     ]
   },
-  "hash": "1e00ef82036193c9445885fab21ef79384fe555fe59218eddf1e674c643f1d5a"
+  "hash": "8b0c23ce7c3679a5cd815e114e7ed48e14c64cc0256047c27e76bf2eb6ecd7d0"
 }

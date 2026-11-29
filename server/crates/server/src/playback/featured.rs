@@ -40,7 +40,7 @@ pub async fn featured(
             exclude_dismissed: true,
             exclude: picks.iter().map(|(id, _)| *id).collect(),
         };
-        let ids = list::recent_ids(db, &recent, vis, kinds, user).await?;
+        let ids = list::recent_ids(db, &recent, vis, kinds, Some(user)).await?;
         picks.extend(ids.into_iter().map(|id| (id, None)));
     }
     let ids: Vec<i32> = picks.iter().map(|(id, _)| *id).collect();

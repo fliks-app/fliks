@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM api_key_libraries WHERE \"apiKeyId\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2ceeee78fa4a4adeeeaef0962bc729894f07e0cb75c66f2a99cf13b6a3548291"
+}

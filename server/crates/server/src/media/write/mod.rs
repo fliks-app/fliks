@@ -34,7 +34,11 @@ pub use update::*;
 
 use super::hydrate;
 use crate::{
-    http::{AppError, auth::Authed, validate::PathParams},
+    http::{
+        AppError,
+        auth::{Authed, Caller},
+        validate::PathParams,
+    },
     libraries::{assert_media_accessible, paths_visible, visibility},
     state::AppState,
 };
@@ -93,7 +97,7 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
 /// Guards before pipes: 403, then the id's 400, then the per-media gate's 404.
 async fn gate(
     st: &AppState,
-    a: &Authed,
+    a: &impl Caller,
     action: Action,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<i32, AppError> {
@@ -121,8 +125,8 @@ pub async fn entity(db: &PgPool, id: i32, see_paths: bool) -> Result<Option<Valu
     Ok(Some(v))
 }
 
-pub async fn entity_or_404(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppError> {
-    entity(&st.db, id, paths_visible(&a.perms))
+pub async fn entity_or_404(st: &AppState, a: &impl Caller, id: i32) -> Result<Value, AppError> {
+    entity(&st.db, id, paths_visible(a.perms()))
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(id))
 }

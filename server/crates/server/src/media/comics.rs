@@ -16,7 +16,7 @@ fn comic_ids(data: &[Value]) -> Vec<i32> {
 pub(crate) async fn attach_list_info(
     db: &PgPool,
     data: &mut [Value],
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
 ) -> Result<(), sqlx::Error> {
     let ids = comic_ids(data);
@@ -55,7 +55,7 @@ FROM media m LEFT JOIN comic_details cd ON cd."mediaId" = m.id WHERE m.id = ANY(
 pub(crate) async fn detail(
     db: &PgPool,
     id: i32,
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
     acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {

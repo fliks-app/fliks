@@ -16,8 +16,7 @@ pub use sealed::{open, seal};
 /// The SELECT column that says `lastUsedAt` is due a stamp (`touch` writes at most once a minute).
 const STALE: &str = r#"("lastUsedAt" IS NULL OR "lastUsedAt" < now() - interval '1 minute')"#;
 
-pub(crate) const PREFIX: &str = "fkd_";
-const TOKEN_LEN: usize = PREFIX.len() + 64;
+const PREFIX: &str = "fkd_";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -25,17 +24,15 @@ pub enum Kind {
     Kosync,
     Kobo,
     Subsonic,
-    Api,
     Abs,
 }
 
 impl Kind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 5] = [
         Self::Opds,
         Self::Kosync,
         Self::Kobo,
         Self::Subsonic,
-        Self::Api,
         Self::Abs,
     ];
 
@@ -45,7 +42,6 @@ impl Kind {
             Self::Kosync => "kosync",
             Self::Kobo => "kobo",
             Self::Subsonic => "subsonic",
-            Self::Api => "api",
             Self::Abs => "abs",
         }
     }
@@ -65,7 +61,7 @@ impl Kind {
             Self::Opds => &[Source::Basic],
             Self::Kosync => &[],
             Self::Kobo => &[Source::Path],
-            Self::Subsonic | Self::Api | Self::Abs => &[],
+            Self::Subsonic | Self::Abs => &[],
         }
     }
 
@@ -74,7 +70,7 @@ impl Kind {
     pub fn opens(self, purpose: Purpose) -> bool {
         match self {
             Self::Opds => !matches!(purpose, Purpose::Live | Purpose::Probe),
-            Self::Kosync | Self::Api => false,
+            Self::Kosync => false,
             Self::Kobo => purpose == Purpose::Download,
             Self::Subsonic | Self::Abs => matches!(purpose, Purpose::Stream | Purpose::Download),
         }
@@ -92,7 +88,7 @@ impl Kind {
                     .collect(),
             ),
             Self::Abs => Some(vec![Family::Audio]),
-            Self::Kosync | Self::Subsonic | Self::Api => None,
+            Self::Kosync | Self::Subsonic => None,
         }
     }
 
@@ -100,7 +96,7 @@ impl Kind {
     fn secret(self, token: &str) -> String {
         match self {
             Self::Kosync => hex(&Md5::digest(token)),
-            Self::Opds | Self::Kobo | Self::Subsonic | Self::Api | Self::Abs => token.to_owned(),
+            Self::Opds | Self::Kobo | Self::Subsonic | Self::Abs => token.to_owned(),
         }
     }
 }
@@ -122,11 +118,16 @@ pub fn issue(kind: Kind) -> (String, String) {
 
 /// `fkd_` + 64 lowercase hex: anything else cannot be a token, so it costs no lookup.
 pub fn well_formed(s: &str) -> bool {
-    s.len() == TOKEN_LEN
-        && s.strip_prefix(PREFIX).is_some_and(|h| {
-            h.bytes()
+    shaped(s, PREFIX)
+}
+
+/// `prefix` + 64 lowercase hex.
+pub(crate) fn shaped(s: &str, prefix: &str) -> bool {
+    s.strip_prefix(prefix).is_some_and(|h| {
+        h.len() == 64
+            && h.bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        })
+    })
 }
 
 /// The owner and kind of the token `secret` when its kind opens the data plane through `source`; a hit stamps
@@ -197,37 +198,6 @@ pub async fn owner_of(
         touch(db, id).await?;
     }
     Ok(Some((id, owner)))
-}
-
-/// A live `api` row: its id, owner and granted scopes (`device-tokens.md` rules 17-21).
-pub struct ApiKey {
-    pub id: i32,
-    pub owner: i32,
-    pub scopes: Vec<String>,
-}
-
-/// The unexpired `api` row of the token `token`; a hit stamps `lastUsedAt` at most once a minute.
-pub async fn api_key(db: &PgPool, token: &str) -> Result<Option<ApiKey>, sqlx::Error> {
-    let row = sqlx::query!(
-        r#"SELECT id, "userId" AS owner, scopes AS "scopes!: sqlx::types::Json<Vec<String>>",
-                  ("lastUsedAt" IS NULL OR "lastUsedAt" < now() - interval '1 minute') AS "stale!"
-           FROM device_tokens
-           WHERE "hash" = $1 AND "kind"::text = 'api' AND ("expiresAt" IS NULL OR "expiresAt" > now())"#,
-        hash(token)
-    )
-    .fetch_optional(db)
-    .await?;
-    let Some(r) = row else {
-        return Ok(None);
-    };
-    if r.stale {
-        touch(db, r.id).await?;
-    }
-    Ok(Some(ApiKey {
-        id: r.id,
-        owner: r.owner,
-        scopes: r.scopes.0,
-    }))
 }
 
 /// A `subsonic` row: its id, owner, and the sealed secret (`device-tokens.md` rule 15).
@@ -402,7 +372,7 @@ mod tests {
         for bad in [
             "",
             "fkd_",
-            &good[..TOKEN_LEN - 1],
+            &good[..good.len() - 1],
             &format!("{good}0"),
             &good.to_uppercase(),
             &format!("{PREFIX}{}", "g".repeat(64)),

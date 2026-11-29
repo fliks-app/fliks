@@ -274,7 +274,7 @@ pub async fn items(
         .map(|r| r.track_item)
         .collect();
     let mut tracks =
-        crate::media::music::playlist_tracks(&st.db, a.user.id, &vis, &track_items).await?;
+        crate::media::music::playlist_tracks(&st.db, Some(a.user.id), &vis, &track_items).await?;
     Ok(Json(
         rows.into_iter()
             .map(|r| {

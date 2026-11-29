@@ -434,34 +434,7 @@
     "renewed": "Token renovado",
     "revoked": "Token revogado",
     "error_unknown": "Esse dispositivo já não existe.",
-    "error_too_many": "Atingiu o limite de dispositivos. Revogue um primeiro.",
-    "kind_api": "Chave de API (serviço externo)",
-    "api_hint": "A chave é enviada no cabeçalho X-Api-Key de cada pedido. Tem apenas as permissões escolhidas, nunca mais do que o seu proprietário. Exemplo:",
-    "curl_label": "Pedido de API para {{name}}",
-    "expiry": "Expira",
-    "expiry_never": "Nunca",
-    "expiry_30": "Em 30 dias",
-    "expiry_90": "Em 90 dias",
-    "expiry_365": "Em 1 ano",
-    "expiry_keep": "Manter a expiração atual",
-    "scopes": "Permissões",
-    "scope_full": "Acesso total",
-    "scope_full_hint": "Tudo o que um administrador pode fazer. Pensado para um serviço de total confiança.",
-    "scope_not_held": "Já não possuída",
-    "col_expires": "Expira",
-    "expired": "Expirada",
-    "edit": "Editar",
-    "edit_title": "Editar chave de API",
-    "save": "Guardar",
-    "cancel": "Cancelar",
-    "saved": "Chave de API guardada",
-    "col_owner": "Proprietário",
-    "admin_title": "Chaves de API",
-    "admin_subtitle": "Todas as chaves de API de todos os utilizadores.",
-    "admin_empty": "Ainda não há chaves de API.",
-    "admin_revoke_title": "Revogar esta chave de API?",
-    "admin_revoke_message": "A chave \"{{name}}\" de {{username}} deixa de funcionar de imediato.",
-    "error_scope": "A chave pede uma permissão que a sua conta não tem."
+    "error_too_many": "Atingiu o limite de dispositivos. Revogue um primeiro."
   },
   "spoilers": {
     "title": "Proteção contra spoilers",
@@ -2666,7 +2639,8 @@
       "karaoke": "Karaoke",
       "acquisition": "Pesquisa automática",
       "lyrics": "Letras",
-      "appearance": "Aparência"
+      "appearance": "Aparência",
+      "api_keys": "Chaves de API"
     },
     "engine": {
       "title": "Motor de streaming remoto",
@@ -4563,7 +4537,8 @@
       "general": "nome do servidor idioma url porta",
       "live_tv_settings": "iptv epg sintonizador canais",
       "lyrics": "letras karaoke canções",
-      "karaoke": "letras canções cantar"
+      "karaoke": "letras canções cantar",
+      "api_keys": "integracao token servico externo webhook"
     },
     "appearance": {
       "title": "Aparência",
@@ -4613,6 +4588,50 @@
       "back_to_role": "Voltar à função",
       "user_title": "Limites personalizados",
       "user_hint": "Um campo vazio usa o valor da função. Os administradores nunca são limitados."
+    },
+    "api_keys": {
+      "title": "Chaves de API",
+      "subtitle": "Chaves de todo o sistema para serviços externos. Só os administradores as criam e gerem. Uma chave só vê as permissões e as bibliotecas que lhe são dadas.",
+      "empty": "Ainda não há nenhuma chave de API.",
+      "add": "Criar uma chave de API",
+      "name": "Nome",
+      "name_placeholder": "Painel de controlo",
+      "scopes": "Permissões",
+      "scope_full": "Acesso total",
+      "scope_full_hint": "Tudo o que um administrador pode fazer. Para um serviço de total confiança.",
+      "libraries": "Bibliotecas",
+      "libraries_hint": "A chave só vê os media das bibliotecas marcadas.",
+      "no_libraries": "Nenhuma",
+      "expiry": "Expira",
+      "expiry_never": "Nunca",
+      "expiry_30": "Em 30 dias",
+      "expiry_90": "Em 90 dias",
+      "expiry_365": "Em 1 ano",
+      "expiry_keep": "Manter a expiração atual",
+      "col_name": "Nome",
+      "col_last_used": "Última utilização",
+      "col_expires": "Expiração",
+      "col_created": "Criada",
+      "never_used": "Nunca",
+      "expired": "Expirada",
+      "edit_title": "Editar a chave de API",
+      "saved": "Chave de API guardada",
+      "create": "Criar",
+      "renew": "Renovar",
+      "renew_title": "Renovar esta chave de API?",
+      "renew_message": "A chave atual deixa de funcionar de imediato. O serviço precisa da nova.",
+      "renew_expired": "Esta chave expirou: a nova também será recusada até alterar a sua validade.",
+      "renewed": "Chave de API renovada",
+      "revoke": "Revogar",
+      "revoke_title": "Revogar esta chave de API?",
+      "revoke_message": "A chave «{{name}}» deixa de funcionar de imediato.",
+      "revoked": "Chave de API revogada",
+      "created_title": "Copie esta chave agora",
+      "created_hint": "Só é mostrada uma vez.",
+      "token_label": "Chave de {{name}}",
+      "dismiss": "Concluído",
+      "api_hint": "Envie a chave no cabeçalho X-Api-Key de cada pedido, ou como token Bearer. Exemplo:",
+      "curl_label": "Pedido de API para {{name}}"
     }
   },
   "roles": {
@@ -7091,5 +7110,10 @@
       "more_one": "e mais {{count}}",
       "more_other": "e mais {{count}}"
     }
+  },
+  "api_keys": {
+    "error_scope": "Uma permissão da chave não existe.",
+    "error_library": "Uma biblioteca da chave não existe.",
+    "error_unknown": "Essa chave de API já não existe."
   }
 }

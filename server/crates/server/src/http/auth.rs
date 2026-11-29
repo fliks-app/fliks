@@ -2,7 +2,7 @@
 //!
 //! Every extractor reads the token from cookie `fliks_access`, else `Authorization: Bearer`, else `?token=`
 //! (first non-empty wins, no fall-through on a bad one; a query token must be scoped), then loads the user,
-//! role and live session on every request. An API key (`fkd_`) comes as Bearer or `X-Api-Key` and only
+//! role and live session on every request. A system API key (`fka_`) comes as Bearer or `X-Api-Key` and only
 //! `ApiAuthed` takes it; every other extractor refuses it through its `KeyPolicy`.
 use super::{
     AppError, client_ip,
@@ -12,8 +12,8 @@ use super::{
 };
 use crate::{
     access::{Limits, Policy},
+    api_keys,
     auth_token::TokenScope,
-    device_tokens::{self, ApiKey},
     state::AppState,
 };
 use axum::{
@@ -305,8 +305,6 @@ pub struct Authed {
     pub scope: Option<TokenScope>,
     /// The `sessions` row of the token; `None` for an owner resolved from a device token.
     pub session: Option<i32>,
-    /// The `device_tokens` row of an API key; `None` for a session token.
-    pub api_key: Option<i32>,
     /// The kinds the client declared (`X-Fliks-Kinds`); every kind off the request path.
     pub kinds: Kinds,
     /// The supported UI language the client declared (`X-Fliks-Language`), for provider metadata.
@@ -332,32 +330,6 @@ impl Authed {
             perms,
             scope,
             session,
-            api_key: None,
-            kinds,
-            lang,
-        }
-    }
-
-    /// The owner of API key `key` with the key's permissions: its scopes the owner holds.
-    fn for_key(
-        user: UserRow,
-        role: Option<RoleRow>,
-        key: &ApiKey,
-        kinds: Kinds,
-        lang: Option<&'static str>,
-    ) -> Self {
-        let owner = Permissions::from(
-            role.as_ref().map_or(&[][..], |r| &r.permissions),
-            user.is_admin,
-        );
-        let perms = Permissions::for_key(&key.scopes, &owner);
-        Self {
-            user,
-            role,
-            perms,
-            scope: None,
-            session: None,
-            api_key: Some(key.id),
             kinds,
             lang,
         }
@@ -429,9 +401,102 @@ impl FileBoundAuthed {
     }
 }
 
-/// `Authed` for the routes opened to external services: a session token or an API key (`auth.md` rule 88).
+/// The caller of a route opened to external services: a session token or a system API key (`auth.md` rule 88).
 #[derive(Debug, Clone)]
-pub struct ApiAuthed(pub Authed);
+pub enum ApiAuthed {
+    User(Box<Authed>),
+    Key(KeyAuthed),
+}
+
+/// A request made with a system API key: no user, its scopes and its libraries only (`api-keys.md`).
+#[derive(Debug, Clone)]
+pub struct KeyAuthed {
+    pub id: i32,
+    pub perms: Permissions,
+    pub libraries: Vec<i32>,
+    pub kinds: Kinds,
+    pub lang: Option<&'static str>,
+}
+
+/// Who a caller is, for the code shared by session and key requests.
+pub enum Principal<'a> {
+    User(&'a Authed),
+    Key(&'a KeyAuthed),
+}
+
+/// What the routes opened to API keys read of their caller.
+pub trait Caller {
+    fn principal(&self) -> Principal<'_>;
+
+    fn perms(&self) -> &Permissions {
+        match self.principal() {
+            Principal::User(a) => &a.perms,
+            Principal::Key(k) => &k.perms,
+        }
+    }
+
+    fn kinds(&self) -> &Kinds {
+        match self.principal() {
+            Principal::User(a) => &a.kinds,
+            Principal::Key(k) => &k.kinds,
+        }
+    }
+
+    fn lang(&self) -> Option<&'static str> {
+        match self.principal() {
+            Principal::User(a) => a.lang,
+            Principal::Key(k) => k.lang,
+        }
+    }
+
+    /// The signed-in user; `None` for a key.
+    fn user(&self) -> Option<&Authed> {
+        match self.principal() {
+            Principal::User(a) => Some(a),
+            Principal::Key(_) => None,
+        }
+    }
+
+    fn user_id(&self) -> Option<i32> {
+        self.user().map(|a| a.user.id)
+    }
+
+    /// `isAdmin` or `manage:all`; a key holds it only as a scope.
+    fn unlimited(&self) -> bool {
+        match self.principal() {
+            Principal::User(a) => a.unlimited(),
+            Principal::Key(k) => k.perms.can(Action::Manage, &Subject::All),
+        }
+    }
+
+    /// A key carries no age limit.
+    fn age_limited(&self) -> bool {
+        self.user().is_some_and(Authed::age_limited)
+    }
+
+    fn require(&self, action: Action, subject: Subject) -> Result<(), AppError> {
+        if self.perms().can(action, &subject) {
+            Ok(())
+        } else {
+            Err(AppError::forbidden("Forbidden resource"))
+        }
+    }
+}
+
+impl Caller for Authed {
+    fn principal(&self) -> Principal<'_> {
+        Principal::User(self)
+    }
+}
+
+impl Caller for ApiAuthed {
+    fn principal(&self) -> Principal<'_> {
+        match self {
+            Self::User(a) => Principal::User(a),
+            Self::Key(k) => Principal::Key(k),
+        }
+    }
+}
 
 /// No credentials at all is `None`; credentials that fail are still 401, never downgraded to anonymous.
 #[derive(Debug, Clone)]
@@ -471,10 +536,9 @@ enum Via {
     ApiKeyHeader,
 }
 
-/// What an extractor does with an API key.
+/// What an extractor that takes no API key answers to one.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum KeyPolicy {
-    Allow,
     /// 401, as for any credential the route does not take.
     Unauthorized,
     /// 403 `session_token_required`, as for a scoped token.
@@ -501,9 +565,7 @@ fn token_of(parts: &Parts) -> Result<Option<(String, Via)>, AppError> {
     match found {
         Some((t, _)) if t != key => Err(unauthorized()),
         Some(f) => Ok(Some(f)),
-        None if key.starts_with(device_tokens::PREFIX) => {
-            Ok(Some((key.to_owned(), Via::ApiKeyHeader)))
-        }
+        None if key.starts_with(api_keys::PREFIX) => Ok(Some((key.to_owned(), Via::ApiKeyHeader))),
         None => Err(unauthorized()),
     }
 }
@@ -537,56 +599,70 @@ async fn authenticate_bound(
     let Some((token, via)) = token_of(parts)? else {
         return Ok(None);
     };
-    let kinds = Kinds::from_headers(&parts.headers);
+    if token.starts_with(api_keys::PREFIX) {
+        return Err(match keys {
+            KeyPolicy::Unauthorized => unauthorized(),
+            KeyPolicy::SessionRequired => AppError::forbidden("session_token_required"),
+        });
+    }
+    session_authed(parts, state, &token, via).await.map(Some)
+}
+
+/// The kinds and language the client declared (`X-Fliks-Kinds`, `X-Fliks-Language`).
+fn client_hints(parts: &Parts) -> (Kinds, Option<&'static str>) {
     let lang = parts
         .headers
         .get("x-fliks-language")
         .and_then(|v| v.to_str().ok())
         .and_then(fliks_domain::metadata::language::supported);
-    if token.starts_with(device_tokens::PREFIX) {
-        return match keys {
-            KeyPolicy::Allow => key_authed(parts, state, &token, via, kinds, lang)
-                .await
-                .map(|a| Some((a, None))),
-            KeyPolicy::Unauthorized => Err(unauthorized()),
-            KeyPolicy::SessionRequired => Err(AppError::forbidden("session_token_required")),
-        };
-    }
+    (Kinds::from_headers(&parts.headers), lang)
+}
+
+/// The user of the session token `token` and the media file it is bound to (`mf`).
+async fn session_authed(
+    parts: &Parts,
+    state: &AppState,
+    token: &str,
+    via: Via,
+) -> Result<(Authed, Option<u32>), AppError> {
+    let (kinds, lang) = client_hints(parts);
     let in_query = via == Via::Query;
     // A URL ends up in logs: only a scoped token may travel there.
     let claims = state
         .jwt
-        .verify(&token)
+        .verify(token)
         .filter(|c| c.live.is_none() && (!in_query || c.may_travel_in_url(parts.uri.path())))
         .ok_or_else(unauthorized)?;
     let sid = claims.sid.ok_or_else(unauthorized)?;
     let (user, role) = load_session_user(&state.db, claims.sub, sid)
         .await?
         .ok_or_else(unauthorized)?;
-    Ok(Some((
+    Ok((
         Authed::new(user, role, claims.scope, Some(sid), kinds, lang),
         claims.mf,
-    )))
+    ))
 }
 
-/// The owner of the API key `token`. A malformed or unknown key counts against the client network (`auth.md`
+/// The system API key `token`. A malformed or unknown key counts against the client network (`auth.md`
 /// rule 90); a URL ends up in logs and a cookie rides along with a browser, so a key travels in neither.
 async fn key_authed(
     parts: &Parts,
     state: &AppState,
     token: &str,
     via: Via,
-    kinds: Kinds,
-    lang: Option<&'static str>,
-) -> Result<Authed, AppError> {
+) -> Result<KeyAuthed, AppError> {
     if matches!(via, Via::Bearer | Via::ApiKeyHeader)
-        && device_tokens::well_formed(token)
-        && let Some(key) = device_tokens::api_key(&state.db, token).await?
+        && api_keys::well_formed(token)
+        && let Some(key) = api_keys::find(&state.db, token).await?
     {
-        let (user, role) = load_enabled(&state.db, key.owner)
-            .await?
-            .ok_or_else(unauthorized)?;
-        return Ok(Authed::for_key(user, role, &key, kinds, lang));
+        let (kinds, lang) = client_hints(parts);
+        return Ok(KeyAuthed {
+            id: key.id,
+            perms: Permissions::for_key(&key.scopes),
+            libraries: key.libraries,
+            kinds,
+            lang,
+        });
     }
     let peer = parts
         .extensions
@@ -693,11 +769,15 @@ where
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
-        let a = required(parts, state, KeyPolicy::Allow).await?;
-        if a.scope.is_some() {
-            return Err(unauthorized());
+        let st = AppState::from_ref(state);
+        let (token, via) = token_of(parts)?.ok_or_else(unauthorized)?;
+        if token.starts_with(api_keys::PREFIX) {
+            return key_authed(parts, &st, &token, via).await.map(Self::Key);
         }
-        Ok(Self(a))
+        match session_authed(parts, &st, &token, via).await? {
+            (a, _) if a.scope.is_none() => Ok(Self::User(Box::new(a))),
+            _ => Err(unauthorized()),
+        }
     }
 }
 

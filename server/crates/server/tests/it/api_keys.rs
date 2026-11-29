@@ -1,12 +1,13 @@
-//! API keys (`device-tokens.md` rules 17-24, `auth.md` rules 88-91): scopes, owner bound, refusals.
+//! System API keys (`api-keys.md`, `auth.md` rules 88-91): admin managed, scopes, libraries, refusals.
 use crate::session;
 use axum::routing::get;
 use axum::{Router, body::Body, http::Request};
-use fliks_engine_core::api::ResolveCredentialSource as Source;
 use fliks_server::{
+    api_keys,
     config::Config,
-    device_tokens,
+    device_tokens, events,
     http::auth::{FileBoundAuthed, OptionalAuthed, StreamAuthed},
+    requests,
     state::AppState,
     system,
 };
@@ -28,6 +29,9 @@ async fn ctx(pool: PgPool) -> Ctx {
     let app = system::api()
         .merge(fliks_server::media::router())
         .merge(device_tokens::router())
+        .merge(api_keys::router())
+        .merge(requests::router())
+        .merge(events::router())
         .route("/t/stream", get(stream_route))
         .route("/t/bound", get(bound_route))
         .route("/t/optional", get(optional_route))
@@ -118,14 +122,14 @@ impl Ctx {
         .0
     }
 
-    /// A key of the user holding `jwt` with `scopes`; returns its id and token.
-    async fn key(&self, jwt: &str, scopes: Value) -> (i64, String) {
+    /// A key made by the admin session `jwt` with `scopes` over `libraries`; returns its id and token.
+    async fn key(&self, jwt: &str, scopes: Value, libraries: Value) -> (i64, String) {
         let (s, made) = self
             .session(
                 "POST",
-                "/api/device-tokens",
+                KEYS,
                 jwt,
-                Some(json!({"name": "k", "kind": "api", "scopes": scopes})),
+                Some(json!({"name": "k", "scopes": scopes, "libraryIds": libraries})),
             )
             .await;
         assert_eq!(s, 201, "{made}");
@@ -134,6 +138,18 @@ impl Ctx {
             made["token"].as_str().unwrap().to_owned(),
         )
     }
+
+    /// Libraries 1 and 2 holding media 10 and 11.
+    async fn media(&self) {
+        sqlx::raw_sql(
+            r#"INSERT INTO libraries (id, name) VALUES (1, 'L1'), (2, 'L2');
+               INSERT INTO media (id, title, type, "libraryId", "folderName")
+                 VALUES (10, 'Alpha', 'movie', 1, 'a'), (11, 'Beta', 'movie', 2, 'b');"#,
+        )
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
 }
 
 async fn stream_route(_: StreamAuthed) {}
@@ -141,66 +157,247 @@ async fn bound_route(_: FileBoundAuthed) {}
 async fn optional_route(_: OptionalAuthed) {}
 
 const COUNTS: &str = "/api/media/counts";
+const KEYS: &str = "/api/admin/api-keys";
 
 #[sqlx::test(migrations = false)]
-async fn a_key_needs_the_scope_and_the_owner_to_keep_it(pool: PgPool) {
+async fn only_an_unlimited_admin_manages_keys(pool: PgPool) {
     let c = ctx(pool).await;
-    let (uid, jwt) = c
-        .user("a", json!(["media.read", "requests.create"]), false)
+    let (_, manager) = c
+        .user("m", json!(["users.manage", "settings.access"]), false)
         .await;
-    let (_, bare) = c.key(&jwt, json!(["requests.create"])).await;
-    assert_eq!(c.key_call(COUNTS, &bare).await, 403, "no scope");
-    let (_, key) = c.key(&jwt, json!(["media.read"])).await;
-    assert_eq!(c.key_call(COUNTS, &key).await, 200);
-    let demoted = c.role("none", json!([])).await;
-    sqlx::query(r#"UPDATE users SET "roleId" = $2 WHERE id = $1"#)
-        .bind(uid)
-        .bind(demoted)
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    assert_eq!(c.key_call(COUNTS, &key).await, 403, "owner demoted");
+    let (_, root) = c.user("root", json!([]), true).await;
+    let (_, full) = c.user("full", json!(["manage:all"]), false).await;
+    let body = json!({"name": "k", "scopes": ["media.read"], "libraryIds": []});
+    assert_eq!(c.session("GET", KEYS, &manager, None).await.0, 403);
+    assert_eq!(
+        c.session("POST", KEYS, &manager, Some(body.clone()))
+            .await
+            .0,
+        403
+    );
+    assert_eq!(c.session("POST", KEYS, &full, Some(body)).await.0, 201);
+    let (s, list) = c.session("GET", KEYS, &root, None).await;
+    assert_eq!(s, 200);
+    assert_eq!(list[0]["scopes"], json!(["media.read"]));
+    assert_eq!(list[0]["libraryIds"], json!([]));
+    assert!(list[0].get("owner").is_none() && list[0].get("token").is_none());
 }
 
 #[sqlx::test(migrations = false)]
-async fn an_expired_deleted_or_disabled_key_is_401(pool: PgPool) {
+async fn scopes_come_from_the_catalogue_and_libraries_must_exist(pool: PgPool) {
     let c = ctx(pool).await;
-    let (uid, jwt) = c.user("a", json!(["media.read"]), false).await;
-    let (id, key) = c.key(&jwt, json!(["media.read"])).await;
+    c.media().await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    let (s, body) = c
+        .session(
+            "POST",
+            KEYS,
+            &root,
+            Some(json!({"name": "k", "scopes": ["nope"], "libraryIds": []})),
+        )
+        .await;
+    assert_eq!(
+        (s, body["message"].as_str()),
+        (400, Some("api_keys.error_scope"))
+    );
+    let (s, body) = c
+        .session(
+            "POST",
+            KEYS,
+            &root,
+            Some(json!({"name": "k", "scopes": ["media.read"], "libraryIds": [9]})),
+        )
+        .await;
+    assert_eq!(
+        (s, body["message"].as_str()),
+        (400, Some("api_keys.error_library"))
+    );
+    let (s, _) = c
+        .session(
+            "POST",
+            KEYS,
+            &root,
+            Some(json!({"name": "k", "scopes": [], "libraryIds": []})),
+        )
+        .await;
+    assert_eq!(s, 400, "scopes required");
+    let (s, _) = c
+        .session(
+            "POST",
+            KEYS,
+            &root,
+            Some(json!({"name": "k", "scopes": ["media.read"], "libraryIds": [], "expiresAt": "2000-01-01T00:00:00.000Z"})),
+        )
+        .await;
+    assert_eq!(s, 400, "past expiry");
+    let (_, key) = c
+        .key(&root, json!(["manage:all", "manage:all"]), json!([1, 1]))
+        .await;
+    let (_, list) = c.session("GET", KEYS, &root, None).await;
+    assert_eq!(list[0]["scopes"], json!(["manage:all"]));
+    assert_eq!(list[0]["libraryIds"], json!([1]));
     assert_eq!(c.key_call(COUNTS, &key).await, 200);
-    sqlx::query(r#"UPDATE device_tokens SET "expiresAt" = now() - interval '1 minute'"#)
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_key_holds_its_scopes_only_and_outlives_its_creator(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (uid, root) = c.user("root", json!([]), true).await;
+    let (_, bare) = c.key(&root, json!(["requests.create"]), json!([])).await;
+    assert_eq!(c.key_call(COUNTS, &bare).await, 403, "no scope");
+    let (_, key) = c.key(&root, json!(["media.read"]), json!([])).await;
+    assert_eq!(c.key_call(COUNTS, &key).await, 200);
+    assert_eq!(
+        c.key_call("/api/system/health", &key).await,
+        403,
+        "no settings scope"
+    );
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(uid)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(c.key_call(COUNTS, &key).await, 200, "no owner");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_key_sees_the_media_of_its_libraries_only(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.media().await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    let (_, key) = c.key(&root, json!(["media.read"]), json!([1])).await;
+    assert_eq!(c.key_call("/api/media/10", &key).await, 200);
+    assert_eq!(c.key_call("/api/media/11", &key).await, 404);
+    let bearer = [("authorization", format!("Bearer {key}"))];
+    let (s, page) = c.send("GET", "/api/media", &bearer, None).await;
+    assert_eq!(s, 200);
+    let ids: Vec<i64> = page["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, [10]);
+    let (s, page) = c
+        .send("GET", "/api/media?onlyWatched=true", &bearer, None)
+        .await;
+    assert_eq!(
+        (s, page["total"].as_i64()),
+        (200, Some(0)),
+        "a key has watched nothing"
+    );
+    let (_, none) = c.key(&root, json!(["media.read"]), json!([])).await;
+    assert_eq!(c.key_call("/api/media/10", &none).await, 404);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_expired_or_deleted_key_is_401(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    let (id, key) = c.key(&root, json!(["media.read"]), json!([])).await;
+    assert_eq!(c.key_call(COUNTS, &key).await, 200);
+    sqlx::query(r#"UPDATE api_keys SET "expiresAt" = now() - interval '1 minute'"#)
         .execute(&c.pool)
         .await
         .unwrap();
     assert_eq!(c.key_call(COUNTS, &key).await, 401, "expired");
-    sqlx::query(r#"UPDATE device_tokens SET "expiresAt" = NULL"#)
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    sqlx::query(r#"UPDATE users SET enabled = false WHERE id = $1"#)
-        .bind(uid)
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    assert_eq!(c.key_call(COUNTS, &key).await, 401, "disabled owner");
-    sqlx::query(r#"UPDATE users SET enabled = true WHERE id = $1"#)
-        .bind(uid)
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    let (s, _) = c
-        .session("DELETE", &format!("/api/device-tokens/{id}"), &jwt, None)
-        .await;
-    assert_eq!(s, 204);
+    let (_, list) = c.session("GET", KEYS, &root, None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1, "still listed");
+    let uri = format!("{KEYS}/{id}");
+    assert_eq!(c.session("DELETE", &uri, &root, None).await.0, 204);
+    assert_eq!(c.session("DELETE", &uri, &root, None).await.0, 404);
     assert_eq!(c.key_call(COUNTS, &key).await, 401, "deleted");
+}
+
+#[sqlx::test(migrations = false)]
+async fn patch_and_renew_change_the_key_in_place(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.media().await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    let (id, key) = c.key(&root, json!(["media.read"]), json!([1])).await;
+    let uri = format!("{KEYS}/{id}");
+    let (s, row) = c
+        .session(
+            "PATCH",
+            &uri,
+            &root,
+            Some(json!({"name": "n", "libraryIds": [2]})),
+        )
+        .await;
+    assert_eq!(
+        (s, row["name"].as_str(), &row["libraryIds"]),
+        (200, Some("n"), &json!([2]))
+    );
+    assert_eq!(
+        c.key_call("/api/media/10", &key).await,
+        404,
+        "same secret, moved"
+    );
+    assert_eq!(c.key_call("/api/media/11", &key).await, 200);
+    let (s, _) = c
+        .session(
+            "PATCH",
+            &uri,
+            &root,
+            Some(json!({"scopes": ["media.edit"]})),
+        )
+        .await;
+    assert_eq!(s, 200);
+    assert_eq!(c.key_call(COUNTS, &key).await, 403, "narrowed");
+    let (s, row) = c
+        .session(
+            "PATCH",
+            &uri,
+            &root,
+            Some(json!({"expiresAt": "2999-01-01T00:00:00.000Z"})),
+        )
+        .await;
+    assert_eq!(
+        (s, row["expiresAt"].as_str()),
+        (200, Some("2999-01-01T00:00:00.000Z"))
+    );
+    let (s, renewed) = c
+        .session("POST", &format!("{uri}/renew"), &root, None)
+        .await;
+    assert_eq!(s, 201);
+    assert_eq!(renewed["scopes"], json!(["media.edit"]));
+    assert_eq!(renewed["libraryIds"], json!([2]));
+    assert_eq!(renewed["expiresAt"], "2999-01-01T00:00:00.000Z");
+    assert!(renewed["token"].as_str().unwrap().starts_with("fka_"));
+    assert_eq!(
+        c.key_call(COUNTS, &key).await,
+        401,
+        "the old secret is gone"
+    );
+    let (s, row) = c
+        .session("PATCH", &uri, &root, Some(json!({"expiresAt": null})))
+        .await;
+    assert_eq!((s, &row["expiresAt"]), (200, &Value::Null));
+    assert_eq!(
+        c.session(
+            "PATCH",
+            &format!("{KEYS}/999"),
+            &root,
+            Some(json!({"name": "x"}))
+        )
+        .await
+        .0,
+        404
+    );
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_key_reaches_only_the_routes_that_opted_in(pool: PgPool) {
     let c = ctx(pool).await;
-    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
-    let (_, key) = c.key(&jwt, json!(["media.read"])).await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    let (_, key) = c.key(&root, json!(["manage:all"]), json!([])).await;
     let bearer = [("authorization", format!("Bearer {key}"))];
+    let (s, body) = c.send("GET", KEYS, &bearer, None).await;
+    assert_eq!(
+        (s, body["message"].as_str()),
+        (403, Some("session_token_required")),
+        "keys never manage keys"
+    );
     let (s, body) = c.send("GET", "/api/device-tokens", &bearer, None).await;
     assert_eq!(
         (s, body["message"].as_str()),
@@ -213,16 +410,15 @@ async fn a_key_reaches_only_the_routes_that_opted_in(pool: PgPool) {
     );
     assert_eq!(
         c.send("GET", "/api/system/version", &bearer, None).await.0,
-        200,
-        "no permission needed"
+        200
     );
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_key_travels_in_a_header_never_in_the_url(pool: PgPool) {
     let c = ctx(pool).await;
-    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
-    let (_, key) = c.key(&jwt, json!(["media.read"])).await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    let (_, key) = c.key(&root, json!(["media.read"]), json!([])).await;
     assert_eq!(
         c.send("GET", COUNTS, &[("x-api-key", key.clone())], None)
             .await
@@ -237,7 +433,7 @@ async fn a_key_travels_in_a_header_never_in_the_url(pool: PgPool) {
     );
     let other = [
         ("x-api-key", key.clone()),
-        ("authorization", format!("Bearer {jwt}")),
+        ("authorization", format!("Bearer {root}")),
     ];
     assert_eq!(
         c.send("GET", COUNTS, &other, None).await.0,
@@ -245,132 +441,17 @@ async fn a_key_travels_in_a_header_never_in_the_url(pool: PgPool) {
         "two different credentials"
     );
     assert_eq!(
-        c.send("GET", COUNTS, &[("x-api-key", jwt)], None).await.0,
+        c.send("GET", COUNTS, &[("x-api-key", root)], None).await.0,
         401,
         "a JWT is no key"
     );
 }
 
 #[sqlx::test(migrations = false)]
-async fn scopes_are_checked_against_the_owner_and_the_catalogue(pool: PgPool) {
-    let c = ctx(pool).await;
-    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
-    let (_, admin) = c.user("root", json!([]), true).await;
-    for scopes in [
-        json!(["media.edit"]),
-        json!(["manage:all"]),
-        json!(["nope"]),
-    ] {
-        let (s, body) = c
-            .session(
-                "POST",
-                "/api/device-tokens",
-                &jwt,
-                Some(json!({"name": "k", "kind": "api", "scopes": scopes})),
-            )
-            .await;
-        assert_eq!(
-            (s, body["message"].as_str()),
-            (400, Some("device_tokens.error_scope")),
-            "{scopes}"
-        );
-    }
-    let (s, _) = c
-        .session(
-            "POST",
-            "/api/device-tokens",
-            &jwt,
-            Some(json!({"name": "k", "kind": "opds", "scopes": ["media.read"]})),
-        )
-        .await;
-    assert_eq!(s, 400, "scopes only for api");
-    let (s, _) = c
-        .session(
-            "POST",
-            "/api/device-tokens",
-            &jwt,
-            Some(json!({"name": "k", "kind": "api"})),
-        )
-        .await;
-    assert_eq!(s, 400, "scopes required for api");
-    let (_, full) = c.key(&admin, json!(["manage:all"])).await;
-    assert_eq!(c.key_call(COUNTS, &full).await, 200);
-}
-
-#[sqlx::test(migrations = false)]
-async fn patch_and_renew_keep_the_key_narrow(pool: PgPool) {
-    let c = ctx(pool).await;
-    let (_, jwt) = c
-        .user("a", json!(["media.read", "media.edit"]), false)
-        .await;
-    let (id, key) = c.key(&jwt, json!(["media.read"])).await;
-    let uri = format!("/api/device-tokens/{id}");
-    let (s, row) = c
-        .session(
-            "PATCH",
-            &uri,
-            &jwt,
-            Some(json!({"name": "n", "scopes": ["media.edit"]})),
-        )
-        .await;
-    assert_eq!((s, row["name"].as_str()), (200, Some("n")));
-    assert_eq!(c.key_call(COUNTS, &key).await, 403, "same secret, narrowed");
-    let (s, row) = c
-        .session(
-            "PATCH",
-            &uri,
-            &jwt,
-            Some(json!({"expiresAt": "2999-01-01T00:00:00.000Z"})),
-        )
-        .await;
-    assert_eq!(
-        (s, row["expiresAt"].as_str()),
-        (200, Some("2999-01-01T00:00:00.000Z"))
-    );
-    let (s, renewed) = c.session("POST", &format!("{uri}/renew"), &jwt, None).await;
-    assert_eq!(s, 201);
-    assert_eq!(renewed["scopes"], json!(["media.edit"]));
-    assert_eq!(renewed["expiresAt"], "2999-01-01T00:00:00.000Z");
-    assert_eq!(
-        c.key_call(COUNTS, &key).await,
-        401,
-        "the old secret is gone"
-    );
-    let (s, _) = c
-        .session(
-            "PATCH",
-            &uri,
-            &jwt,
-            Some(json!({"expiresAt": "2000-01-01T00:00:00.000Z"})),
-        )
-        .await;
-    assert_eq!(s, 400, "past expiry");
-}
-
-#[sqlx::test(migrations = false)]
-async fn the_admin_lists_and_revokes_every_key(pool: PgPool) {
-    let c = ctx(pool).await;
-    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
-    let (_, admin) = c.user("root", json!(["users.manage"]), false).await;
-    let (id, key) = c.key(&jwt, json!(["media.read"])).await;
-    assert_eq!(
-        c.session("GET", "/api/admin/api-keys", &jwt, None).await.0,
-        403
-    );
-    let (s, list) = c.session("GET", "/api/admin/api-keys", &admin, None).await;
-    assert_eq!((s, list[0]["owner"]["username"].as_str()), (200, Some("a")));
-    assert_eq!(list[0]["scopes"], json!(["media.read"]));
-    let uri = format!("/api/admin/api-keys/{id}");
-    assert_eq!(c.session("DELETE", &uri, &admin, None).await.0, 204);
-    assert_eq!(c.session("DELETE", &uri, &admin, None).await.0, 404);
-    assert_eq!(c.key_call(COUNTS, &key).await, 401);
-}
-
-#[sqlx::test(migrations = false)]
 async fn a_key_in_the_cookie_or_on_a_media_extractor_is_401(pool: PgPool) {
     let c = ctx(pool).await;
-    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
-    let (_, key) = c.key(&jwt, json!(["media.read"])).await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    let (_, key) = c.key(&root, json!(["media.read"]), json!([])).await;
     let cookie = [("cookie", format!("fliks_access={key}"))];
     assert_eq!(c.send("GET", COUNTS, &cookie, None).await.0, 401, "cookie");
     for uri in ["/t/stream", "/t/bound", "/t/optional", "/api/counts"] {
@@ -382,23 +463,9 @@ async fn a_key_in_the_cookie_or_on_a_media_extractor_is_401(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_demoted_admin_loses_the_manage_all_key(pool: PgPool) {
-    let c = ctx(pool).await;
-    let (uid, jwt) = c.user("root", json!([]), true).await;
-    let (_, key) = c.key(&jwt, json!(["manage:all"])).await;
-    assert_eq!(c.key_call(COUNTS, &key).await, 200);
-    sqlx::query(r#"UPDATE users SET "isAdmin" = false WHERE id = $1"#)
-        .bind(uid)
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    assert_eq!(c.key_call(COUNTS, &key).await, 403);
-}
-
-#[sqlx::test(migrations = false)]
 async fn failed_keys_are_throttled_with_a_retry_after(pool: PgPool) {
     let c = ctx(pool).await;
-    let bad = format!("fkd_{}", "0".repeat(64));
+    let bad = format!("fka_{}", "0".repeat(64));
     for _ in 0..5 {
         assert_eq!(c.key_call(COUNTS, &bad).await, 401);
     }
@@ -406,62 +473,141 @@ async fn failed_keys_are_throttled_with_a_retry_after(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn an_api_key_never_opens_the_data_plane(pool: PgPool) {
+async fn a_device_token_is_no_api_key(pool: PgPool) {
     let c = ctx(pool).await;
-    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
-    let (_, key) = c.key(&jwt, json!(["media.read"])).await;
-    for source in [
-        Source::Basic,
-        Source::Bearer,
-        Source::Cookie,
-        Source::Path,
-        Source::Query,
-    ] {
-        assert!(
-            device_tokens::lookup(&c.pool, &key, source)
-                .await
-                .unwrap()
-                .is_none(),
-            "{source:?}"
-        );
-    }
-}
-
-#[sqlx::test(migrations = false)]
-async fn scopes_and_expiry_are_for_api_rows_and_the_admin_route_for_api_ids(pool: PgPool) {
-    let c = ctx(pool).await;
-    let (_, jwt) = c.user("a", json!(["media.read"]), false).await;
-    let (_, admin) = c.user("root", json!(["users.manage"]), false).await;
+    let (_, root) = c.user("root", json!([]), true).await;
     let (s, opds) = c
         .session(
             "POST",
             "/api/device-tokens",
-            &jwt,
+            &root,
             Some(json!({"name": "o", "kind": "opds"})),
         )
         .await;
     assert_eq!(s, 201);
-    let id = opds["id"].as_i64().unwrap();
+    let token = opds["token"].as_str().unwrap();
+    assert_eq!(c.key_call(COUNTS, token).await, 401);
+    assert_eq!(
+        c.send("GET", COUNTS, &[("x-api-key", token.to_owned())], None)
+            .await
+            .0,
+        401
+    );
     let (s, _) = c
         .session(
-            "PATCH",
-            &format!("/api/device-tokens/{id}"),
-            &jwt,
-            Some(json!({"scopes": ["media.read"]})),
+            "POST",
+            "/api/device-tokens",
+            &root,
+            Some(json!({"name": "a", "kind": "api"})),
         )
         .await;
-    assert_eq!(s, 400);
-    let (s, _) = c
-        .session(
-            "PATCH",
-            &format!("/api/device-tokens/{id}"),
-            &jwt,
-            Some(json!({"expiresAt": null})),
-        )
-        .await;
-    assert_eq!(s, 400);
-    let (s, _) = c
-        .session("DELETE", &format!("/api/admin/api-keys/{id}"), &admin, None)
-        .await;
-    assert_eq!(s, 404);
+    assert_eq!(s, 400, "no api kind");
+}
+
+/// Requests of `root` on libraries 1, 1 and 2; the second names media 11 of library 2.
+async fn requests_fixture(c: &Ctx) {
+    sqlx::raw_sql(
+        r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES (11, 'movie', 'tmdb', '71');
+           INSERT INTO requests ("userId", kind, "mediaType", provider, "externalId", title, status, "libraryId")
+             SELECT u.id, 'add', 'movie', 'tmdb', r.ext, r.title, 'pending', r.lib
+             FROM users u, (VALUES ('70', 'R1', 1), ('71', 'R1b', 1), ('72', 'R2', 2)) AS r(ext, title, lib)
+             WHERE u.username = 'root';"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_key_lists_the_requests_of_its_libraries_only(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.media().await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    requests_fixture(&c).await;
+    let (_, body) = c.session("GET", "/api/requests", &root, None).await;
+    assert_eq!(body["total"], 3);
+    assert_eq!(
+        body["data"][1]["media"]["id"], 11,
+        "a session sees every media"
+    );
+    for scopes in [json!(["manage:all"]), json!(["requests.manage"])] {
+        let (_, key) = c.key(&root, scopes.clone(), json!([1])).await;
+        let bearer = [("authorization", format!("Bearer {key}"))];
+        let (s, body) = c.send("GET", "/api/requests", &bearer, None).await;
+        let rows = body["data"].as_array().unwrap();
+        let titles: Vec<&str> = rows.iter().map(|r| r["title"].as_str().unwrap()).collect();
+        assert_eq!(
+            (s, titles, &body["total"]),
+            (200, vec!["R1", "R1b"], &json!(2)),
+            "{scopes}"
+        );
+        assert_eq!(
+            rows[1]["media"],
+            Value::Null,
+            "media 11 is outside the key's libraries"
+        );
+    }
+    let (_, key) = c.key(&root, json!(["requests.create"]), json!([1])).await;
+    assert_eq!(c.key_call("/api/requests", &key).await, 403);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_key_reads_the_status_of_its_libraries_only(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.media().await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    requests_fixture(&c).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO library_folders ("libraryId", path) VALUES (1, '/nonexistent/one'), (2, '/nonexistent/two')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let (_, key) = c.key(&root, json!(["settings.access"]), json!([1])).await;
+    let bearer = [("authorization", format!("Bearer {key}"))];
+    let labels = |b: &Value| -> Vec<String> {
+        b["diskSpace"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["label"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (_, all) = c.session("GET", "/api/system/stats", &root, None).await;
+    assert_eq!(
+        (&all["movies"], &all["pendingRequests"], labels(&all)),
+        (&json!(2), &json!(3), vec!["L1".to_owned(), "L2".to_owned()])
+    );
+    let (s, mine) = c.send("GET", "/api/system/stats", &bearer, None).await;
+    assert_eq!(
+        (s, &mine["movies"], &mine["pendingRequests"], labels(&mine)),
+        (200, &json!(1), &json!(2), vec!["L1".to_owned()])
+    );
+
+    let subject = |media_id: Option<i64>| events::Subject {
+        title: "t".into(),
+        media_id,
+        ..Default::default()
+    };
+    let activity = c.st.hub.activity();
+    activity.upsert_pending("in", "x", Some(subject(Some(10))), None);
+    activity.upsert_pending("out", "x", Some(subject(Some(11))), None);
+    activity.upsert_pending("bare", "x", None, None);
+    activity.upsert_pending("titled", "x", Some(subject(None)), None);
+    activity.upsert_pending("child", "x", Some(subject(Some(10))), Some("out".into()));
+    let ids = |b: &Value| -> Vec<String> {
+        b["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (_, all) = c.session("GET", "/api/system/activity", &root, None).await;
+    assert_eq!(ids(&all), ["in", "out", "bare", "titled"]);
+    let (s, mine) = c.send("GET", "/api/system/activity", &bearer, None).await;
+    assert_eq!(
+        (s, ids(&mine), &mine["total"]),
+        (200, vec!["in".to_owned(), "bare".to_owned()], &json!(2))
+    );
 }

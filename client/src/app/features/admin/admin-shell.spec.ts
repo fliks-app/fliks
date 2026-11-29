@@ -146,16 +146,23 @@ function createFixture(opts: { isAdmin?: boolean; permissions?: string[]; entrie
 const ALL_PERMISSIONS = ['users.manage', 'roles.manage', 'media.read'];
 
 describe('AdminShellComponent — sidebar characterisation', () => {
-  // Entries gate on the permission their own pages need; the one exception is Single sign-on, admin only.
+  // Entries gate on the permission their own pages need; Single sign-on and API keys are admin only.
   it('renders the unchanged 8-section sidebar for a non-admin holding every permission', () => {
     const fixture = createFixture({ isAdmin: false, permissions: ALL_PERMISSIONS });
     expect(readSidebar(fixture)).toEqual(BASELINE_SIDEBAR);
   });
 
-  it('adds Single sign-on, and only that, for an admin', () => {
+  it('adds Single sign-on and API keys, and only those, for an admin', () => {
     const expected = BASELINE_SIDEBAR.map((s) =>
       s.label === 'admin.section_users'
-        ? { ...s, links: [...s.links, { label: 'settings.nav.sso', href: '/admin/settings/sso' }] }
+        ? {
+            ...s,
+            links: [
+              ...s.links,
+              { label: 'settings.nav.sso', href: '/admin/settings/sso' },
+              { label: 'settings.nav.api_keys', href: '/admin/settings/api-keys' },
+            ],
+          }
         : s,
     );
     expect(readSidebar(createFixture({ isAdmin: true, permissions: ALL_PERMISSIONS }))).toEqual(expected);

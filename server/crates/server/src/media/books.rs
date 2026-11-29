@@ -24,7 +24,7 @@ fn book_ids(data: &[Value]) -> Vec<i32> {
 pub(crate) async fn attach_list_info(
     db: &PgPool,
     data: &mut [Value],
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
 ) -> Result<(), sqlx::Error> {
     let ids = book_ids(data);
@@ -73,7 +73,7 @@ FROM media m WHERE m.id = ANY($1)"#,
 pub(crate) async fn summaries(
     db: &PgPool,
     ids: &[i32],
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
 ) -> Result<HashMap<i32, Value>, sqlx::Error> {
     let rows = sqlx::query!(
@@ -101,7 +101,7 @@ FROM media m WHERE m.id = ANY($1)"#,
 pub(crate) async fn detail(
     db: &PgPool,
     id: i32,
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
     acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {
