@@ -3,6 +3,7 @@ pub mod access;
 pub mod account_session;
 pub mod acquisition;
 pub mod annotations;
+pub mod api_keys;
 pub mod app;
 pub mod atomic_file;
 pub mod auth;

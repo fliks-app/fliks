@@ -79,7 +79,7 @@ pub async fn tracks(
     if let Some(list) = wanted {
         let ids = parse_ids(&list)?;
         return Ok(Json(Value::Array(
-            track_rows(&st.db, uid, &vis, &ids).await?,
+            track_rows(&st.db, Some(uid), &vis, &ids).await?,
         )));
     }
     let cursor = match after {
@@ -143,7 +143,7 @@ WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
         .push_bind(if after.is_some() { 0 } else { offset });
     let ids: Vec<i32> = qb.build_query_scalar().fetch_all(&st.db).await?;
     Ok(Json(Value::Array(
-        track_rows(&st.db, uid, &vis, &ids).await?,
+        track_rows(&st.db, Some(uid), &vis, &ids).await?,
     )))
 }
 
@@ -365,7 +365,7 @@ pub async fn recently_played(
     .fetch_all(&st.db)
     .await?;
     let mut data = hydrate::items_view(&st.db, &ids, paths_visible(&a.perms), true).await?;
-    attach_list_info(&st.db, &mut data, a.user.id, &vis).await?;
+    attach_list_info(&st.db, &mut data, Some(a.user.id), &vis).await?;
     Ok(Json(Value::Array(data)))
 }
 

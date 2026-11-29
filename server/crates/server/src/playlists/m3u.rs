@@ -240,7 +240,7 @@ pub async fn export_m3u(
             .await?
         }
     };
-    let tracks = crate::media::music::track_rows(&st.db, a.user.id, &vis, &ids).await?;
+    let tracks = crate::media::music::track_rows(&st.db, Some(a.user.id), &vis, &ids).await?;
     let paths: HashMap<i32, String> = sqlx::query_as(
         r#"SELECT i.id, f."relativePath" FROM items i
            JOIN media_files f ON f.id = track_file(i.id)

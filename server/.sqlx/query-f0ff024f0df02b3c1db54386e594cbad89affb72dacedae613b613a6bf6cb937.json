@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE api_keys SET name = COALESCE($2, name), scopes = COALESCE($3, scopes),\n             \"expiresAt\" = CASE WHEN $4 THEN $5 ELSE \"expiresAt\" END\n           WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Jsonb",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0ff024f0df02b3c1db54386e594cbad89affb72dacedae613b613a6bf6cb937"
+}

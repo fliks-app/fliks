@@ -3,7 +3,7 @@ use super::{Upstream, mark_existing, search_hits, trending_album};
 use crate::{
     http::{
         AppError,
-        auth::Authed,
+        auth::{Authed, Caller},
         validate::{PathParams, int_param},
     },
     state::AppState,
@@ -120,8 +120,8 @@ pub(crate) fn stamp(records: &mut [Value], ns: Namespace, kind: MediaKind) {
 }
 
 /// The viewer's language for provider answers, else the global setting.
-pub(crate) async fn lang(st: &AppState, a: &Authed) -> Result<Resolved, AppError> {
-    Ok(st.metadata.lang.for_viewer(a.lang).await?)
+pub(crate) async fn lang(st: &AppState, a: &impl Caller) -> Result<Resolved, AppError> {
+    Ok(st.metadata.lang.for_viewer(a.lang()).await?)
 }
 
 /// Whether the TMDB provider answers (a client keys a request by `tmdbId` only then), and the available

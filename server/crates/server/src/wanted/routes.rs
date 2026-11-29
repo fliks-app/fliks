@@ -2,7 +2,7 @@ use super::follows;
 use crate::{
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         validate::{PathParams, ValidJson},
     },
     libraries::{assert_media_accessible, visibility},
@@ -89,7 +89,7 @@ pub async fn wants_put(
 #[utoipa::path(get, path = "/api/wanted", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn wanted(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     Query(q): Query<Vec<(String, String)>>,
 ) -> Res {
     a.require(Action::Read, Subject::Media)?;
@@ -109,7 +109,7 @@ pub async fn wanted(
     let (data, total) = wants::wanted(
         &st.db,
         &vis,
-        &a.kinds.names(),
+        &a.kinds().names(),
         kind,
         released,
         (offset, limit),

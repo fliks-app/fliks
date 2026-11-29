@@ -9,7 +9,7 @@ use super::{
 use crate::{
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         validate::PathParams,
     },
     libraries::visibility,
@@ -172,7 +172,7 @@ fn candidates(kind: MediaKind, h: &Value) -> Vec<(String, String)> {
 /// the caller can read that holds one of its ids (a book's edition ids count, through a readable edition).
 pub(crate) async fn mark_existing(
     db: &PgPool,
-    a: &Authed,
+    a: &impl Caller,
     kind: MediaKind,
     hits: &mut [Value],
 ) -> Result<(), AppError> {
@@ -279,7 +279,7 @@ pub(crate) async fn mark_existing(
 /// Sets `state` and `requestStatus` of each hit (`docs/spec/metadata.md` rule 53).
 async fn mark_state(
     db: &PgPool,
-    a: &Authed,
+    a: &impl Caller,
     kind: MediaKind,
     hits: &mut [Value],
     refs: &[Vec<(String, String)>],
@@ -327,7 +327,7 @@ async fn mark_state(
         .unzip();
     // the caller's newest request of each title, and the newest in-flight one of anyone else
     let mut asked: Vec<(String, String, String, bool)> = vec![];
-    if !ps.is_empty() && a.user.id != 0 {
+    if !ps.is_empty() && a.user_id() != Some(0) {
         asked = sqlx::query_as(
             r#"SELECT DISTINCT ON (r.provider, r."externalId", mine) r.provider, r."externalId", r.status::text, mine
                FROM requests r
@@ -340,7 +340,7 @@ async fn mark_state(
                  AND (r.provider, r."externalId") IN (SELECT * FROM unnest($3::text[], $4::text[]))
                ORDER BY r.provider, r."externalId", mine, r."createdAt" DESC, r.id DESC"#,
         )
-        .bind(a.user.id)
+        .bind(a.user_id())
         .bind(kind.as_str())
         .bind(&ps)
         .bind(&vs)
@@ -373,7 +373,7 @@ async fn mark_state(
 #[utoipa::path(get, path = "/api/metadata/search/{kind}", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn search_hits(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     seg: Result<PathParams<String>, AppError>,
     Query(q): Pairs,
 ) -> Res {
@@ -456,7 +456,7 @@ pub async fn search_hits(
             let walk = Walk {
                 target,
                 cut: Some(PROVIDER_CUT),
-                lang: a.lang,
+                lang: a.lang(),
             };
             let (mut hits, degraded) =
                 walk_with(&st, order, &search, Priority::Interactive, &walk).await?;
@@ -490,7 +490,7 @@ fn target_hit(
 
 async fn mark_target(
     db: &PgPool,
-    a: &Authed,
+    a: &impl Caller,
     kind: MediaKind,
     target: Option<Target>,
     hits: &mut [Value],
@@ -613,7 +613,7 @@ async fn mark_artists(db: &PgPool, hits: &mut [Value]) -> Result<(), AppError> {
 
 /// Marks the release group of each recording hit like an album hit, and the track a readable library holds
 /// of it: `existingMediaId` (its album), `state` and, once it has a part, `trackId`.
-async fn mark_recordings(db: &PgPool, a: &Authed, hits: &mut [Value]) -> Result<(), AppError> {
+async fn mark_recordings(db: &PgPool, a: &impl Caller, hits: &mut [Value]) -> Result<(), AppError> {
     let mut albums: Vec<Value> = hits.iter_mut().map(|h| h["album"].take()).collect();
     mark_existing(db, a, MediaKind::Album, &mut albums).await?;
     for (h, album) in hits.iter_mut().zip(albums) {
@@ -677,13 +677,13 @@ async fn mark_recordings(db: &PgPool, a: &Authed, hits: &mut [Value]) -> Result<
 /// the hit's release or release group, whole or naming the recording.
 async fn recording_requests(
     db: &PgPool,
-    a: &Authed,
+    a: &impl Caller,
     hits: &[Value],
 ) -> Result<HashMap<String, String>, AppError> {
     let mut asked = HashMap::new();
-    if a.user.id == 0 {
+    let Some(uid) = a.user_id().filter(|u| *u != 0) else {
         return Ok(asked);
-    }
+    };
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let cols = |f: &dyn Fn(&Value) -> String| hits.iter().map(f).collect::<Vec<_>>();
     let rows: Vec<(String, String)> = sqlx::query_as(
@@ -696,7 +696,7 @@ async fn recording_requests(
              AND (r.recordings IS NULL OR h.rec = ANY(r.recordings))
            ORDER BY h.rec, r."createdAt" DESC, r.id DESC"#,
     )
-    .bind(a.user.id)
+    .bind(uid)
     .bind(cols(&|h| text(&h["externalId"])))
     .bind(cols(&|h| text(&h["provider"])))
     .bind(cols(&|h| text(&h["album"]["externalId"])))

@@ -1,13 +1,21 @@
 //! Library ACL (`libraries.md` rules 30-34), shared by every route that reads library-scoped data.
 use crate::{
     access::{Policy, policy::policy},
-    http::{AppError, auth::Authed, kinds::Kinds},
+    http::{
+        AppError,
+        auth::{Caller, Principal},
+        kinds::Kinds,
+    },
 };
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
-/// Every library id for admins and `manage:all`, else the user's `library_user_access` rows; `[]` means no access.
-pub async fn accessible_library_ids(db: &PgPool, a: &Authed) -> Result<Vec<i32>, sqlx::Error> {
-    library_ids_of(db, a.user.id, a.unlimited()).await
+/// Every library id for admins and `manage:all`, else the user's `library_user_access` rows, or a key's
+/// libraries; `[]` means no access.
+pub async fn accessible_library_ids(db: &PgPool, a: &impl Caller) -> Result<Vec<i32>, sqlx::Error> {
+    match a.principal() {
+        Principal::User(u) => library_ids_of(db, u.user.id, u.unlimited()).await,
+        Principal::Key(k) => Ok(k.libraries.clone()),
+    }
 }
 
 /// The ids behind `accessible_library_ids`, for callers that hold a user row instead of an `Authed`.
@@ -98,12 +106,13 @@ impl Visibility {
     }
 }
 
-/// The caller's visibility, built once per request.
-pub async fn visibility(db: &PgPool, a: &Authed) -> Result<Visibility, sqlx::Error> {
-    Ok(Visibility::under(
-        accessible_library_ids(db, a).await?,
-        &a.policy(),
-    ))
+/// The caller's visibility, built once per request; a key has no age limit.
+pub async fn visibility(db: &PgPool, a: &impl Caller) -> Result<Visibility, sqlx::Error> {
+    let libs = accessible_library_ids(db, a).await?;
+    Ok(match a.user() {
+        Some(u) => Visibility::under(libs, &u.policy()),
+        None => Visibility::in_libs(libs),
+    })
 }
 
 /// `visibility` for callers that hold a user row instead of an `Authed`; `all` is `isAdmin` or `manage:all`.

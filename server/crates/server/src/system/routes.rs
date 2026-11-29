@@ -2,7 +2,7 @@ use super::{backup, logs, restore, update::UpdateStatus};
 use crate::{
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         validate::{ValidJson, int_query},
     },
     libraries,
@@ -23,7 +23,7 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 /// A dump holds every secret, so the backup routes need `manage:all`.
-fn manage_all(a: &Authed) -> Result<(), AppError> {
+fn manage_all(a: &impl Caller) -> Result<(), AppError> {
     a.require(Action::Manage, Subject::All)
 }
 
@@ -53,10 +53,7 @@ pub struct Health {
 }
 
 #[utoipa::path(get, path = "/api/system/health", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
-pub async fn health(
-    State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
-) -> Result<Json<Health>, AppError> {
+pub async fn health(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Health>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let probe = sqlx::query("SELECT 1").execute(&st.db).await;
     let ok = probe.is_ok();
@@ -223,7 +220,7 @@ pub async fn version(_: ApiAuthed) -> Json<Value> {
 #[utoipa::path(get, path = "/api/system/update", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn update(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
 ) -> Result<Json<UpdateStatus>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     Ok(Json(st.system.update.check().await))
@@ -239,10 +236,7 @@ pub struct DiskSpace {
 }
 
 #[utoipa::path(get, path = "/api/system/stats", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
-pub async fn stats(
-    State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
-) -> Result<Json<Value>, AppError> {
+pub async fn stats(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let mut counts = crate::media::aggregates::kind_counts(&st.db, None).await?;
     let pending = sqlx::query_scalar::<_, i32>(
@@ -279,10 +273,7 @@ pub async fn stats(
 }
 
 #[utoipa::path(post, path = "/api/system/backup", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
-pub async fn backup_create(
-    State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
-) -> Result<Response, AppError> {
+pub async fn backup_create(State(st): State<AppState>, a: ApiAuthed) -> Result<Response, AppError> {
     manage_all(&a)?;
     let made =
         detached(async move { backup::create(&st.cfg, &st.db, &backup::dir()).await }).await?;

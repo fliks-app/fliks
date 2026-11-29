@@ -1,7 +1,10 @@
 //! `GET /api/system/checks` and `POST /api/system/checks/run`.
 use super::{CHECKED, db, run};
 use crate::{
-    http::{AppError, auth::ApiAuthed},
+    http::{
+        AppError,
+        auth::{ApiAuthed, Caller},
+    },
     state::AppState,
 };
 use axum::{
@@ -21,10 +24,7 @@ async fn body(st: &AppState) -> Result<Value, AppError> {
 }
 
 #[utoipa::path(get, path = "/api/system/checks", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
-pub async fn list(
-    State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
-) -> Result<Json<Value>, AppError> {
+pub async fn list(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     Ok(Json(body(&st).await?))
 }
@@ -32,7 +32,7 @@ pub async fn list(
 #[utoipa::path(post, path = "/api/system/checks/run", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn run_now(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     a.require(Action::Manage, Subject::Settings)?;
     run(&st).await?;

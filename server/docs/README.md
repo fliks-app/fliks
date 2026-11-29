@@ -33,6 +33,7 @@ OPDS: [`spec/opds.md`](spec/opds.md) (OPDS 1.2 catalogue on device tokens: route
 OpenSubsonic: [`spec/opensubsonic.md`](spec/opensubsonic.md) (the `/rest` music API: auth, envelope, ids, endpoints, stream credential).
 
 Device tokens: [`spec/device-tokens.md`](spec/device-tokens.md) (credentials of readers and sync apps, hashing, scope, resolve by token).
+API keys: [`spec/api-keys.md`](spec/api-keys.md) (system keys of external services: admin routes, scopes, libraries, opened routes).
 Audiobookshelf API: [`spec/abs.md`](spec/abs.md) (the `/abs` API of the official Audiobookshelf apps over audio editions: login, libraries, items, play session, progress, track redirects).
 
 Kobo sync: [`spec/kobo.md`](spec/kobo.md) (emulated Kobo store API on a `kobo` device token: library, covers, reading state, shelves, optional store proxy).

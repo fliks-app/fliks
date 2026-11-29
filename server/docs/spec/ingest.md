@@ -260,4 +260,4 @@ Book files: `book-ingest.md`.
 
 None.
 
-**API keys.** `POST /api/imports/library/:libraryId/orphans/scan` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.
+**API keys.** `POST /api/imports/library/:libraryId/orphans/scan` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `api-keys.md` rule 9.

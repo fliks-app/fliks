@@ -64,7 +64,7 @@ pub(crate) async fn import_comic(
     let mut out = hydrate::detail(&st.db, media, paths_visible(&a.perms), &acq)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(media))?;
-    out["comic"] = comics::detail(&st.db, media, a.user.id, &vis, &acq).await?;
+    out["comic"] = comics::detail(&st.db, media, Some(a.user.id), &vis, &acq).await?;
     Ok((StatusCode::CREATED, Json(out)))
 }
 

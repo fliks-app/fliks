@@ -14,7 +14,7 @@ use crate::{
     },
     http::{
         AppError,
-        auth::{ApiAuthed, Authed, StreamAuthed},
+        auth::{ApiAuthed, Authed, Caller, StreamAuthed},
         validate::{PathParams, ValidJson},
     },
     libraries::{accessible_library_ids, paths_visible},
@@ -798,7 +798,7 @@ pub(crate) async fn linked_owners(
 #[utoipa::path(post, path = "/api/imports/library/{libraryId}/orphans/scan", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn scan(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     a.require(Action::Create, Subject::Media)?;
@@ -823,7 +823,7 @@ pub async fn scan(
         );
     }
     let mut v = scanned_json(&resolve(&lib.path, "/"), Some(&lib.folders), scanned);
-    if !paths_visible(&a.perms)
+    if !paths_visible(&a.perms())
         && let Some(o) = v.as_object_mut()
     {
         o.remove("libraryPath");

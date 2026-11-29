@@ -4,7 +4,7 @@ use crate::{
     events::{SseEvent, event::PlayerAction},
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         json::iso_ms,
         validate::{PathParams, ValidJson, from_value},
     },
@@ -375,7 +375,7 @@ async fn live_tv_rows(st: &AppState, host_hw: &str) -> Vec<ActiveStream> {
 #[utoipa::path(get, path = "/api/system/streams", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn streams(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
 ) -> Result<Json<Vec<ActiveStream>>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let host_hw = st.stream.hardware.hw_accel();

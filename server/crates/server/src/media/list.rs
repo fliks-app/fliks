@@ -56,7 +56,7 @@ fn push_scope(
     p: &Search,
     vis: &Visibility,
     kinds: &Kinds,
-    uid: i32,
+    uid: Option<i32>,
     cutoff: Option<&QualityMap>,
     today: NaiveDate,
 ) {
@@ -184,7 +184,7 @@ fn push_scope(
         let not = if p.only_watched { "" } else { "NOT " };
         qb.push(format!(
             " AND {not}({})",
-            super::watched::predicate(uid, "media")
+            super::watched::predicate(super::watched::viewer(uid), "media")
         ));
     }
     if p.requested_by_me {
@@ -196,7 +196,7 @@ fn push_scope(
 }
 
 /// `books-api.md` A1; `Search::parse` already refused these keys unless the type is exactly book.
-fn push_book_filters(qb: &mut QueryBuilder<Postgres>, p: &Search, uid: i32) {
+fn push_book_filters(qb: &mut QueryBuilder<Postgres>, p: &Search, uid: Option<i32>) {
     if let Some(f) = &p.format {
         qb.push(" AND EXISTS (SELECT 1 FROM editions e JOIN items i ON i.\"editionId\" = e.id JOIN item_parts ip ON ip.\"itemId\" = i.id WHERE e.\"mediaId\" = media.id AND e.family = ")
             .push_bind(f.clone());
@@ -226,7 +226,7 @@ fn push_book_filters(qb: &mut QueryBuilder<Postgres>, p: &Search, uid: i32) {
     if p.in_progress {
         qb.push(format!(
             " AND NOT ({}) AND EXISTS (SELECT 1 FROM playback_states ps JOIN items i ON i.id = ps.\"itemId\" JOIN editions e ON e.id = i.\"editionId\" WHERE ps.\"userId\" = ",
-            super::watched::predicate(uid, "media")
+            super::watched::predicate(super::watched::viewer(uid), "media")
         ));
         qb.push_bind(uid).push(
             " AND i.\"mediaId\" = media.id AND ps.completed = false AND (ps.\"positionSeconds\" > 0 OR ps.progression > 0)",
@@ -343,7 +343,7 @@ pub async fn find_all(
     p: &Search,
     vis: &Visibility,
     kinds: &Kinds,
-    uid: i32,
+    uid: Option<i32>,
     see_paths: bool,
 ) -> Result<Page, sqlx::Error> {
     let (page_ids, total) = select_ids(db, p, vis, kinds, uid, !p.skip_total).await?;
@@ -361,7 +361,7 @@ pub(crate) async fn find_ids(
     p: &Search,
     vis: &Visibility,
     kinds: &Kinds,
-    uid: i32,
+    uid: Option<i32>,
 ) -> Result<(Vec<i32>, i64), sqlx::Error> {
     let (page_ids, total) = select_ids(db, p, vis, kinds, uid, true).await?;
     Ok((page_ids, total.unwrap_or_default()))
@@ -373,7 +373,7 @@ async fn select_ids(
     p: &Search,
     vis: &Visibility,
     kinds: &Kinds,
-    uid: i32,
+    uid: Option<i32>,
     with_total: bool,
 ) -> Result<(Vec<i32>, Option<i64>), sqlx::Error> {
     if vis.is_empty() {
@@ -441,7 +441,7 @@ async fn attach_watched(
     db: &PgPool,
     data: &mut [Value],
     ids: &[i32],
-    uid: i32,
+    uid: Option<i32>,
 ) -> Result<(), sqlx::Error> {
     let by_id = watched_map(db, ids, uid).await?;
     for item in data.iter_mut() {
@@ -464,7 +464,7 @@ async fn attach_watched(
 pub(crate) async fn watched_map(
     db: &PgPool,
     ids: &[i32],
-    uid: i32,
+    uid: Option<i32>,
 ) -> Result<HashMap<i32, (bool, i32)>, sqlx::Error> {
     let rows: Vec<(i32, bool, i32)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT m.id::int, ({}), ({}) FROM media m WHERE m.id = ANY($2::int[])",
@@ -487,7 +487,7 @@ pub async fn recently_added(
     p: &Recent,
     vis: &Visibility,
     kinds: &Kinds,
-    uid: i32,
+    uid: Option<i32>,
     see_paths: bool,
 ) -> Result<Vec<Value>, sqlx::Error> {
     let page_ids = recent_ids(db, p, vis, kinds, uid).await?;
@@ -504,7 +504,7 @@ pub(crate) async fn recent_ids(
     p: &Recent,
     vis: &Visibility,
     kinds: &Kinds,
-    uid: i32,
+    uid: Option<i32>,
 ) -> Result<Vec<i32>, sqlx::Error> {
     if vis.is_empty() || p.limit == 0 {
         return Ok(vec![]);
@@ -526,7 +526,7 @@ pub(crate) async fn recent_ids(
     if p.exclude_watched {
         qb.push(format!(
             " AND NOT ({})",
-            super::watched::predicate(uid, "media")
+            super::watched::predicate(super::watched::viewer(uid), "media")
         ));
     }
     if p.requested_by_me {
@@ -631,7 +631,7 @@ mod tests {
                     ..Default::default()
                 };
                 let vis = super::Visibility::in_libs(vec![1]);
-                let page = super::find_all(&pool, &p, &vis, &super::Kinds::all(), 1, false)
+                let page = super::find_all(&pool, &p, &vis, &super::Kinds::all(), Some(1), false)
                     .await
                     .unwrap();
                 (page.data.len(), page.total)

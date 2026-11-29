@@ -589,7 +589,7 @@ ORDER BY c.name, c.id, e.position NULLS LAST, e."mediaId""#,
     )
     .fetch_all(db)
     .await?;
-    let media = books::summaries(db, &works, uid, vis).await?;
+    let media = books::summaries(db, &works, Some(uid), vis).await?;
     let num = crate::collections::service::num;
     let mut series: Vec<Value> = vec![];
     let mut last = None;
@@ -832,7 +832,7 @@ async fn popular(
         .await?
     };
     let items: Vec<i32> = owned.iter().map(|(_, i)| *i).collect();
-    let rows = crate::media::music::track_rows(&st.db, a.user.id, vis, &items).await?;
+    let rows = crate::media::music::track_rows(&st.db, Some(a.user.id), vis, &items).await?;
     let track_of = |recording: &str| {
         let item = owned.iter().find(|(r, _)| r == recording)?.1;
         rows.iter().find(|r| r["itemId"] == item).cloned()

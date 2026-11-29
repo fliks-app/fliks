@@ -135,7 +135,7 @@ pub(crate) async fn import_book(
     let mut media = hydrate::detail(&st.db, id, paths_visible(&a.perms), &acq)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(id))?;
-    media["book"] = books::detail(&st.db, id, a.user.id, &vis, &acq).await?;
+    media["book"] = books::detail(&st.db, id, Some(a.user.id), &vis, &acq).await?;
     Ok((StatusCode::CREATED, Json(media)))
 }
 

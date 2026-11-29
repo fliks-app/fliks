@@ -390,7 +390,7 @@ type Identity = (Vec<(String, String)>, Option<String>, Vec<Option<String>>);
 #[utoipa::path(post, path = "/api/media/{id}/refresh", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn refresh(
     State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
+    a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let id = gate(&st, &a, Action::Update, id).await?;

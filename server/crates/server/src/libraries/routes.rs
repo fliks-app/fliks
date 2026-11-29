@@ -7,7 +7,7 @@ use crate::http::json::{Patch, present};
 use crate::{
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         validate::{PathParams, ValidJson, int_param},
     },
     state::AppState,
@@ -187,19 +187,16 @@ pub async fn mine(State(st): State<AppState>, a: Authed) -> Result<Json<Vec<Summ
 }
 
 #[utoipa::path(get, path = "/api/libraries", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
-pub async fn list(
-    State(st): State<AppState>,
-    ApiAuthed(a): ApiAuthed,
-) -> Result<Json<Vec<Value>>, AppError> {
+pub async fn list(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let ids = accessible_library_ids(&st.db, &a).await?;
     if ids.is_empty() {
         return Ok(Json(vec![]));
     }
     let mut libs = db::list(&st.db, &ids).await?;
-    libs.retain(|l| a.kinds.sees_library(&l.media_types.0));
+    libs.retain(|l| a.kinds().sees_library(&l.media_types.0));
     let rows = db::detail(&st.db, libs).await?;
-    let paths = db::paths_visible(&a.perms);
+    let paths = db::paths_visible(&a.perms());
     Ok(Json(rows.into_iter().map(|r| r.json(paths)).collect()))
 }
 

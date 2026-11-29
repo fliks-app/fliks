@@ -203,4 +203,4 @@ Not parity-testable (Rust tests against an in-process TMDB and image stub, `serv
 
 None.
 
-**API keys.** `GET|POST /api/requests`, `GET /api/requests/title-state|allowance` and `POST /api/requests/:id/approve|decline` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.
+**API keys.** `GET /api/requests` accepts an API key (`ApiAuthed`, `auth.md` rules 88-91) holding `requests.manage`: a key owns no request, so it lists those of its libraries. Creating, approving or declining a request needs a user (`api-keys.md` rule 10).
