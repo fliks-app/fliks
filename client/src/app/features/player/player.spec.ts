@@ -28,6 +28,7 @@ import { OfflineStorageService } from '../../core/services/offline-storage.servi
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { AutoDownloadService } from '../../core/services/auto-download.service';
 import { NetworkService } from '../../core/services/network.service';
+import { SpeedTestService } from '../../core/services/speed-test.service';
 import { DownloadCacheService } from '../../core/services/download-cache.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
@@ -393,6 +394,7 @@ async function createHarness(opts: {
       },
       { provide: AutoDownloadService, useValue: { onItemCompleted: vi.fn(async () => {}) } },
       { provide: NetworkService, useValue: { isOnline: () => true } },
+      { provide: SpeedTestService, useValue: { measureIfStale: vi.fn(async () => {}) } },
       { provide: DownloadCacheService, useValue: { load: vi.fn(() => []) } },
     ],
   });

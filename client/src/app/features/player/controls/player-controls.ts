@@ -318,7 +318,7 @@ export class PlayerControlsComponent {
     return buildChapterRows(this.chapters(), this.introMarker(), this.outroMarker()).map((r) => ({
       ...r,
       thumb: meta && url
-        ? { ...spriteTile(meta, r.start, PlayerControlsComponent.CHAPTER_THUMB_W / meta.thumbWidth), 'background-image': `url(${url})` }
+        ? { ...spriteTile(meta, Math.ceil(r.start / meta.interval) * meta.interval, PlayerControlsComponent.CHAPTER_THUMB_W / meta.thumbWidth), 'background-image': `url(${url})` }
         : null,
     }));
   });

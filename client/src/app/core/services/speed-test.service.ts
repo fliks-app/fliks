@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { Injectable, inject, signal } from '@angular/core';
 import { StreamingApiService } from './api/streaming-api.service';
 import { NetworkService } from './network.service';
@@ -13,6 +14,9 @@ interface Run {
   bytes: number;
   maxMs: number;
 }
+
+/** `short` read too little to say anything; `unavailable` is a server without the route or a failed request. */
+export type SpeedResult = { bps: number } | { error: 'offline' | 'short' | 'unavailable' | 'aborted' };
 
 export const AUTO_RUN: Run = { bytes: 25 * MB, maxMs: 10_000 };
 export const MANUAL_RUN: Run = { bytes: 100 * MB, maxMs: 30_000 };
@@ -31,28 +35,35 @@ export class SpeedTestService {
   /** Rate so far, in bits per second. */
   readonly rateBps = signal(0);
 
-  /** Runs before a play when the stored estimate is a week old and the link is not metered. */
-  async measureIfStale(): Promise<void> {
-    if (!this.settings.get().autoSpeedTest || this.isMetered()) return;
-    const at = this.quality.bandwidthStoredAt();
+  /** Runs before a play when the last attempt is a week old and the link is not metered; aborts with `signal`. */
+  async measureIfStale(signal?: AbortSignal): Promise<void> {
+    if (!this.settings.get().autoSpeedTest || (await this.isMetered())) return;
+    const at = this.quality.speedTestAttemptedAt();
     if (at !== null && Date.now() - at < STALE_MS) return;
-    await this.measure(AUTO_RUN);
+    await this.measure(AUTO_RUN, signal);
   }
 
-  /** The measured rate in bps (stored), or null when the server has no speed test or the run read too little. */
-  async measure(run: Run): Promise<number | null> {
-    if (this.running()) return null;
+  /** The measured rate (stored as the ABR seed), or why the run gave none. A run aborted by `signal` leaves no trace. */
+  async measure(run: Run, signal?: AbortSignal): Promise<SpeedResult> {
+    if (this.running()) return { error: 'aborted' };
     this.running.set(true);
     this.progress.set(0);
     this.rateBps.set(0);
+    const ctl = new AbortController();
+    const onAbort = () => ctl.abort();
+    signal?.addEventListener('abort', onAbort);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctl.abort();
+    }, run.maxMs);
+    let got = 0;
+    let first = 0;
     try {
       const { url, init } = this.api.speedTestRequest(run.bytes);
-      const res = await fetch(url, init);
-      if (!res.ok || !res.body) return null;
+      const res = await fetch(url, { ...init, signal: ctl.signal });
+      if (!res.ok || !res.body) return this.finish({ error: 'unavailable' });
       const reader = res.body.getReader();
-      let got = 0;
-      let first = 0;
-      const deadline = Date.now() + run.maxMs;
       // Timing starts at the first chunk, so the round trip does not count against the rate.
       for (;;) {
         const { done, value } = await reader.read();
@@ -63,24 +74,35 @@ export class SpeedTestService {
         const elapsed = now - first;
         if (elapsed > 0) this.rateBps.set((got * 8000) / elapsed);
         this.progress.set(Math.min(1, (got + 1) / run.bytes));
-        if (Date.now() >= deadline) {
-          await reader.cancel();
-          break;
-        }
       }
-      if (got < MIN_BYTES) return null;
-      const bps = this.rateBps();
-      this.quality.rememberBandwidth(bps);
-      return bps;
     } catch {
-      return null;
+      if (signal?.aborted) return { error: 'aborted' };
+      if (!timedOut) return this.finish({ error: this.network.isOnline() ? 'unavailable' : 'offline' });
     } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       this.running.set(false);
     }
+    if (got < MIN_BYTES) return this.finish({ error: 'short' });
+    const bps = this.rateBps();
+    this.quality.rememberBandwidth(bps);
+    return this.finish({ bps });
   }
 
-  private isMetered(): boolean {
+  private finish(result: SpeedResult): SpeedResult {
+    this.quality.markSpeedTest('bps' in result);
+    return result;
+  }
+
+  private async isMetered(): Promise<boolean> {
     const c = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
-    return !!c?.saveData || c?.type === 'cellular' || this.network.connectionType() === 'cellular';
+    if (c?.saveData || c?.type === 'cellular') return true;
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const { Network } = await import('@capacitor/network');
+      return (await Network.getStatus()).connectionType === 'cellular';
+    } catch {
+      return false;
+    }
   }
 }
