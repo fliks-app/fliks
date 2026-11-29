@@ -36,7 +36,8 @@
               "deviceProfileExtensions",
               "hlsSubtitleRequest",
               "muxedAudioRendition",
-              "sessionReplaces"
+              "sessionReplaces",
+              "subtitleTranscribe"
             ],
             "hiddenLibraryIds": [],
             "hideSpoilers": false,
