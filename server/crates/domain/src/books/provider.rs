@@ -20,16 +20,23 @@ pub struct Volumes {
     pub dropped: usize,
 }
 
-/// A range (`1-3`, `2 – 4`) is an omnibus, not a volume to want.
+/// A label naming several volumes (`1-3`, `2 – 4`, `1, 2, 5`, `1+9`, `1 & 2`) is an omnibus, not a volume to
+/// want; `3`, `10.5`, `10,5` and `33A` are one volume.
 fn is_range(p: &str) -> bool {
-    p.split_once(['-', '\u{2013}', '\u{2014}'])
-        .is_some_and(|(a, b)| {
-            a.trim().starts_with(|c: char| c.is_ascii_digit())
-                && b.trim().starts_with(|c: char| c.is_ascii_digit())
-        })
+    let digit_first = |s: &str| s.trim().starts_with(|c: char| c.is_ascii_digit());
+    let decimal_comma = p.split_once(',').is_some_and(|(a, b)| {
+        !a.is_empty()
+            && !b.is_empty()
+            && a.chars().all(|c| c.is_ascii_digit())
+            && b.chars().all(|c| c.is_ascii_digit())
+    });
+    (p.contains(',') && !decimal_comma)
+        || p.contains(['+', '&'])
+        || p.split_once(['-', '\u{2013}', '\u{2014}'])
+            .is_some_and(|(a, b)| digit_first(a) && digit_first(b))
 }
 
-/// The label of a `position` (a string or a number), `None` when empty, over 32 characters or a range.
+/// The label of a `position` (a string or a number), `None` when empty, over 32 characters or several volumes.
 fn position(v: &Value) -> Option<String> {
     let p = match v {
         Value::String(s) => s.trim().to_owned(),
@@ -70,6 +77,16 @@ pub fn volumes(list: &[Value], known: &Namespaces, ns: Namespace) -> Volumes {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_label_naming_several_volumes_is_dropped() {
+        for many in ["1-3", "2 \u{2013} 4", "1, 2, 5, 9", "1+9", "1 & 2", "1,2,3"] {
+            assert!(is_range(many), "{many}");
+        }
+        for one in ["3", "10.5", "10,5", "33A", "Omega", "0"] {
+            assert!(!is_range(one), "{one}");
+        }
+    }
 
     #[test]
     fn a_listing_keeps_valid_volumes_and_drops_ranges_repeats_and_bad_ids() {

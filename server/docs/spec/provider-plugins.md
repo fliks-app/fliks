@@ -167,7 +167,7 @@ The `comic` kind declares `search`, `work` and `children` (`comics.md` rules 38-
 
 ## Series listings
 
-63. `seriesNamespaces` (book providers). `list(book, "series", [("namespace", ns), ("id", id)])` answers `[{externalId, position}]`, one entry per volume of the series, `externalId` in the provider's registry namespace (rule 28) and `position` a label; the host drops a range position and an entry with a bad id and keeps at most 2000 (`book-metadata.md` rule 28). A record's `series` entry `{name, position, id, namespace}` keeps its `namespace` only when the answering plugin declares it in `seriesNamespaces`. A provider that serves series declares a `work` `snapshotTtlSecs`, so volume details are read from the snapshots.
+63. `seriesNamespaces` (book providers). `list(book, "series", [("namespace", ns), ("id", id)])` answers `[{externalId, position}]`, one entry per volume of the series, `externalId` in the provider's registry namespace (rule 28) and `position` a label; the host drops a position naming several volumes (`1-3`, `1, 2, 5`, `1+9`) and an entry with a bad id and keeps at most 2000 (`book-metadata.md` rule 28). A record's `series` entry `{name, position, id, namespace}` keeps its `namespace` only when the answering plugin declares it in `seriesNamespaces`. A provider that serves series declares a `work` `snapshotTtlSecs`, so volume details are read from the snapshots.
 
 ## Vectors/parity
 
