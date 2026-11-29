@@ -14,6 +14,7 @@ use crate::{
     metadata::books::{ANCHOR, author_works, series::series_volumes, text, work_id},
     state::AppState,
 };
+use axum::http::StatusCode;
 use chrono::NaiveDate;
 use fliks_domain::{
     acl::{Action, Subject},
@@ -403,7 +404,7 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
         return Ok(true);
     }
     if let (Source::Series { collection }, Some(volume)) = (&job.source, &found.volume) {
-        let (_, created) = create_volume(
+        let made = create_volume(
             st,
             *collection,
             ns,
@@ -413,8 +414,12 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
             Some(job.user),
             true,
         )
-        .await?;
-        return Ok(created);
+        .await;
+        return match made {
+            Ok((_, created)) => Ok(created),
+            Err(e) if e.status() == StatusCode::CONFLICT => Ok(false),
+            Err(e) => Err(e),
+        };
     }
     create_book(
         st,

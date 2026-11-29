@@ -21,7 +21,7 @@ use crate::{
             ANCHOR, By, held,
             identify::{BookMatch, work_of},
             isbns,
-            link::{attach, discovered, replace_credits, stored},
+            link::{attach, discovered, position, replace_credits, stored},
             merge, people,
             series::held_volume,
             text, work_id,
@@ -43,6 +43,7 @@ use fliks_domain::{
     metadata::limiter::Priority,
 };
 use serde_json::Value;
+use sqlx::PgConnection;
 
 const FIELDS: [&str; 6] = [
     "type",
@@ -286,16 +287,29 @@ async fn book_from(
         .work(ns, MediaKind::Book, value, &lang, c.prio)
         .await
         .map_err(|e| meta_error(ns, e))?;
-    Ok((create_plugin_book(st, c, Some(&record), "").await?, true))
+    Ok((
+        create_plugin_book(st, c, Some(&record), "", None).await?,
+        true,
+    ))
+}
+
+/// What the creation core writes with a volume's book, in its transaction: its entry in the series
+/// `collection` at `position`, and the ledger row when `ledger`.
+pub(crate) struct Member<'a> {
+    pub collection: i32,
+    pub position: &'a str,
+    pub ledger: bool,
 }
 
 /// The one way a plugin work becomes a book: its `snapshot` (else a record titled `title`), the `c.id` work
-/// id and the ISBNs the selector keeps, on a book with an edition the merge walks.
+/// id and the ISBNs the selector keeps, on a book with an edition the merge walks; `member` is written in
+/// the same transaction.
 pub(crate) async fn create_plugin_book(
     st: &AppState,
     c: &Creation<'_>,
     snapshot: Option<&Value>,
     title: &str,
+    member: Option<Member<'_>>,
 ) -> Result<i32, AppError> {
     let (ns, value) = c.id;
     let record = match snapshot {
@@ -318,7 +332,9 @@ pub(crate) async fn create_plugin_book(
         .map(|i| (Namespace::ISBN, i))
         .collect();
     let edition = (family_of(&record), linked);
-    Ok(insert_unanchored(st, c, &record, ns, own, edition).await?.0)
+    Ok(insert_unanchored(st, c, &record, ns, own, edition, member)
+        .await?
+        .0)
 }
 
 /// Takes the advisory lock that serialises the creation of one provider work; it ends with the transaction.
@@ -391,8 +407,19 @@ async fn volume_in(
         Err(e) => return Err(meta_error(ns, e)),
     };
     if let Some(h) = held_volume(&st.db, ns, volume, record.as_ref(), Some(collection)).await? {
-        if h.by != By::Position {
-            let mut c = st.db.acquire().await?;
+        let mut c = st.db.acquire().await?;
+        let link = match h.by {
+            By::Id => true,
+            By::Isbn => !sqlx::query_scalar::<_, bool>(
+                r#"SELECT EXISTS (SELECT 1 FROM media_external_ids WHERE "mediaId" = $1 AND provider = $2)"#,
+            )
+            .bind(h.media)
+            .bind(ns.as_str())
+            .fetch_one(&mut *c)
+            .await?,
+            By::Position => false,
+        };
+        if link {
             external_ids::link(
                 &mut c,
                 &st.namespaces(),
@@ -403,8 +430,20 @@ async fn volume_in(
             )
             .await?;
         }
-        enter_volume(&st.db, collection, h.media, volume).await?;
+        enter_volume(&mut c, collection, h.media, &volume.position).await?;
         return Ok((h.media, false));
+    }
+    if discovered {
+        let seen: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM discovered_works WHERE provider = $1 AND value = $2)",
+        )
+        .bind(ns.as_str())
+        .bind(&volume.external_id)
+        .fetch_one(&st.db)
+        .await?;
+        if seen {
+            return Err(AppError::conflict(TAKEN));
+        }
     }
     let name: String = sqlx::query_scalar("SELECT name FROM collections WHERE id = $1")
         .bind(collection)
@@ -427,45 +466,33 @@ async fn volume_in(
         },
         record.as_ref(),
         &format!("{name} {}", volume.position),
+        Some(Member {
+            collection,
+            position: &volume.position,
+            ledger: discovered,
+        }),
     )
     .await?;
-    enter_volume(&st.db, collection, id, volume).await?;
-    if discovered {
-        sqlx::query(
-            r#"INSERT INTO discovered_works (provider, value, "mediaId") VALUES ($1, $2, $3)
-               ON CONFLICT DO NOTHING"#,
-        )
-        .bind(ns.as_str())
-        .bind(&volume.external_id)
-        .bind(id)
-        .execute(&st.db)
-        .await?;
-    }
     Ok((id, true))
 }
 
 /// Puts the book in the series at the volume's position, leaving an entry it already has.
 async fn enter_volume(
-    db: &sqlx::PgPool,
+    c: &mut PgConnection,
     collection: i32,
     media: i32,
-    v: &Volume,
+    label: &str,
 ) -> sqlx::Result<()> {
-    let label = v.position.trim();
-    let number = label
-        .replace(',', ".")
-        .parse::<f64>()
-        .ok()
-        .filter(|n| n.is_finite() && *n >= 0.0);
+    let (number, label) = position(label);
     sqlx::query(
         r#"INSERT INTO collection_entries ("collectionId", "mediaId", position, "positionLabel")
            VALUES ($1, $2, $3::text::numeric, $4) ON CONFLICT ON CONSTRAINT "UQ_collection_entries" DO NOTHING"#,
     )
     .bind(collection)
     .bind(media)
-    .bind(number.map(|n| n.to_string()))
-    .bind(number.is_none().then_some(label))
-    .execute(db)
+    .bind(number)
+    .bind(label)
+    .execute(c)
     .await?;
     Ok(())
 }
@@ -535,9 +562,16 @@ async fn create_from_edition(
         ),
         (Some(work), None) => (create_book(st, &new_book(c, work)).await?, None),
         (None, None) => {
-            let (id, e) =
-                insert_unanchored(st, c, record, *from, c.links.clone(), (family, ids.clone()))
-                    .await?;
+            let (id, e) = insert_unanchored(
+                st,
+                c,
+                record,
+                *from,
+                c.links.clone(),
+                (family, ids.clone()),
+                None,
+            )
+            .await?;
             (id, Some(e))
         }
     };
@@ -633,6 +667,7 @@ async fn insert_unanchored(
     pref: Namespace,
     own: Vec<(Namespace, String)>,
     edition: (Family, Vec<(Namespace, String)>),
+    member: Option<Member<'_>>,
 ) -> Result<(i32, i32), AppError> {
     let target = c.target;
     let title = text(record, "title").ok_or_else(|| {
@@ -682,6 +717,20 @@ async fn insert_unanchored(
     .await?;
     for (ns, value) in &ids {
         external_ids::link_edition(&mut tx, &known, edition, id, *ns, value).await?;
+    }
+    if let Some(m) = member {
+        enter_volume(&mut tx, m.collection, id, m.position).await?;
+        if m.ledger {
+            sqlx::query(
+                r#"INSERT INTO discovered_works (provider, value, "mediaId") VALUES ($1, $2, $3)
+                   ON CONFLICT DO NOTHING"#,
+            )
+            .bind(c.id.0.as_str())
+            .bind(c.id.1)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
     }
     tx.commit().await?;
     announce(
