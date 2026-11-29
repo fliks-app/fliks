@@ -1,0 +1,210 @@
+<div class="max-w-4xl flex flex-col gap-6">
+  <div>
+    <h1 class="text-2xl font-bold">{{ 'settings.api_keys.title' | translate }}</h1>
+    <p class="text-sm text-base-content/60 mt-1">{{ 'settings.api_keys.subtitle' | translate }}</p>
+  </div>
+
+  @if (issued(); as t) {
+    <div class="alert alert-warning items-start" data-testid="api-key-issued">
+      <div class="flex-1 min-w-0 flex flex-col gap-2">
+        <p class="font-medium">{{ 'settings.api_keys.created_title' | translate }}</p>
+        <p class="text-sm">{{ 'settings.api_keys.created_hint' | translate }}</p>
+        <div class="flex gap-2 items-center">
+          <input
+            class="input input-bordered input-sm flex-1 min-w-0 font-mono"
+            readonly
+            [value]="t.token"
+            [attr.aria-label]="'settings.api_keys.token_label' | translate: { name: t.name }"
+          />
+          @if (canCopy) {
+            <button type="button" class="btn btn-sm shrink-0" (click)="copy(t.token)">
+              {{ 'common.copy' | translate }}
+            </button>
+          }
+        </div>
+        <p class="text-sm">{{ 'settings.api_keys.api_hint' | translate }}</p>
+        <div class="flex gap-2 items-center">
+          <input
+            class="input input-bordered input-sm flex-1 min-w-0 font-mono"
+            readonly
+            [value]="curlExample(t.token)"
+            [attr.aria-label]="'settings.api_keys.curl_label' | translate: { name: t.name }"
+          />
+          @if (canCopy) {
+            <button type="button" class="btn btn-sm shrink-0" (click)="copy(curlExample(t.token))">
+              {{ 'common.copy' | translate }}
+            </button>
+          }
+        </div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="issued.set(null)">
+        {{ 'settings.api_keys.dismiss' | translate }}
+      </button>
+    </div>
+  }
+
+  <div class="card bg-base-100 border border-base-200">
+    <div class="card-body gap-4">
+      <h2 class="card-title text-base">{{ 'settings.api_keys.add' | translate }}</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <app-input-field
+          [value]="name()"
+          (valueChange)="name.set($event)"
+          [label]="'settings.api_keys.name' | translate"
+          [placeholder]="'settings.api_keys.name_placeholder' | translate"
+          size="sm"
+        />
+        <app-select-field
+          [value]="expiry()"
+          (valueChange)="expiry.set($event)"
+          [label]="'settings.api_keys.expiry' | translate"
+          size="sm"
+        >
+          @for (e of expiryChoices; track e) {
+            <option [value]="e">{{ 'settings.api_keys.expiry_' + e | translate }}</option>
+          }
+        </app-select-field>
+      </div>
+      <div>
+        <p class="label-text font-medium mb-2">{{ 'settings.api_keys.scopes' | translate }}</p>
+        <app-api-key-scopes [selected]="scopes()" (selectedChange)="scopes.set($event)" [pluginGrants]="pluginGrants()" />
+      </div>
+      <ng-container *ngTemplateOutlet="libraryPicker; context: { $implicit: libraryIds }" />
+      <div class="card-actions justify-end">
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          data-testid="api-key-create"
+          [disabled]="busy() || !name().trim() || !scopes().length"
+          (click)="create()"
+        >
+          @if (busy()) {
+            <span class="loading loading-spinner loading-xs"></span>
+          }
+          {{ 'settings.api_keys.create' | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  @if (keys().length) {
+    <div class="overflow-x-auto scroll-ring-safe">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>{{ 'settings.api_keys.col_name' | translate }}</th>
+            <th>{{ 'settings.api_keys.scopes' | translate }}</th>
+            <th>{{ 'settings.api_keys.libraries' | translate }}</th>
+            <th>{{ 'settings.api_keys.col_last_used' | translate }}</th>
+            <th>{{ 'settings.api_keys.col_expires' | translate }}</th>
+            <th>{{ 'settings.api_keys.col_created' | translate }}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (k of keys(); track k.id) {
+            <tr data-testid="api-key-row">
+              <td class="truncate max-w-48">{{ k.name }}</td>
+              <td class="text-sm text-base-content/60 max-w-64 truncate" [title]="scopeLabels(k)">{{ scopeLabels(k) }}</td>
+              <td class="text-sm text-base-content/60 max-w-48 truncate" [title]="libraryLabels(k)">
+                {{ k.libraryIds.length ? libraryLabels(k) : ('settings.api_keys.no_libraries' | translate) }}
+              </td>
+              <td class="whitespace-nowrap text-base-content/60">
+                @if (k.lastUsedAt) {
+                  {{ k.lastUsedAt | date: 'short' }}
+                } @else {
+                  {{ 'settings.api_keys.never_used' | translate }}
+                }
+              </td>
+              <td class="whitespace-nowrap text-base-content/60">
+                @if (expired(k)) {
+                  <span class="badge badge-error badge-sm">{{ 'settings.api_keys.expired' | translate }}</span>
+                } @else if (k.expiresAt) {
+                  {{ k.expiresAt | date: 'mediumDate' }}
+                } @else {
+                  {{ 'settings.api_keys.expiry_never' | translate }}
+                }
+              </td>
+              <td class="whitespace-nowrap text-base-content/60">{{ k.createdAt | date: 'mediumDate' }}</td>
+              <td class="text-right whitespace-nowrap">
+                <button type="button" class="btn btn-ghost btn-sm" (click)="openEdit(k)">
+                  {{ 'common.edit' | translate }}
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="renew(k)">
+                  {{ 'settings.api_keys.renew' | translate }}
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm text-error" data-testid="api-key-revoke" (click)="revoke(k)">
+                  {{ 'settings.api_keys.revoke' | translate }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p class="text-base-content/60">{{ 'settings.api_keys.empty' | translate }}</p>
+  }
+</div>
+
+<ng-template #libraryPicker let-selected>
+  <div>
+    <p class="label-text font-medium">{{ 'settings.api_keys.libraries' | translate }}</p>
+    <p class="text-sm text-base-content/60 mt-1">{{ 'settings.api_keys.libraries_hint' | translate }}</p>
+    <div class="flex flex-col gap-1 mt-2 max-h-40 overflow-auto border border-base-200 rounded p-2 scroll-ring-safe">
+      @for (l of libraries(); track l.id) {
+        <label class="label cursor-pointer gap-2 justify-start py-1">
+          <input
+            type="checkbox"
+            class="checkbox checkbox-sm"
+            [attr.data-testid]="'api-key-library-' + l.id"
+            [checked]="selected().includes(l.id)"
+            (change)="toggleLibrary(selected, l.id)"
+          />
+          <span class="label-text">{{ l.name }}</span>
+        </label>
+      }
+    </div>
+  </div>
+</ng-template>
+
+<dialog appModal boxClass="max-w-md" [shown]="!!editing()" (close)="editing.set(null)">
+  <app-modal-header [title]="'settings.api_keys.edit_title' | translate" />
+  <div class="flex flex-col gap-4">
+    <app-input-field
+      [value]="editName()"
+      (valueChange)="editName.set($event)"
+      [label]="'settings.api_keys.name' | translate"
+      size="sm"
+    />
+    <app-select-field
+      [value]="editExpiry()"
+      (valueChange)="editExpiry.set($event)"
+      [label]="'settings.api_keys.expiry' | translate"
+      size="sm"
+    >
+      <option value="keep">{{ 'settings.api_keys.expiry_keep' | translate }}</option>
+      @for (e of expiryChoices; track e) {
+        <option [value]="e">{{ 'settings.api_keys.expiry_' + e | translate }}</option>
+      }
+    </app-select-field>
+    <div>
+      <p class="label-text font-medium mb-2">{{ 'settings.api_keys.scopes' | translate }}</p>
+      <app-api-key-scopes [selected]="editScopes()" (selectedChange)="editScopes.set($event)" [pluginGrants]="pluginGrants()" />
+    </div>
+    <ng-container *ngTemplateOutlet="libraryPicker; context: { $implicit: editLibraryIds }" />
+  </div>
+  <app-modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="editing.set(null)">
+      {{ 'common.cancel' | translate }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary"
+      [disabled]="busy() || !editName().trim() || !editScopes().length"
+      (click)="saveEdit()"
+    >
+      {{ 'common.save' | translate }}
+    </button>
+  </app-modal-footer>
+</dialog>

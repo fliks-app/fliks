@@ -434,34 +434,7 @@
     "renewed": "Token renewed",
     "revoked": "Token revoked",
     "error_unknown": "That device no longer exists.",
-    "error_too_many": "You have reached the limit of devices. Revoke one first.",
-    "kind_api": "API key (external service)",
-    "api_hint": "The key is sent in the X-Api-Key header of each request. It holds only the selected permissions, never more than its owner. Example:",
-    "curl_label": "API request for {{name}}",
-    "expiry": "Expires",
-    "expiry_never": "Never",
-    "expiry_30": "In 30 days",
-    "expiry_90": "In 90 days",
-    "expiry_365": "In 1 year",
-    "expiry_keep": "Keep the current expiry",
-    "scopes": "Permissions",
-    "scope_full": "Full access",
-    "scope_full_hint": "Everything an administrator can do. Meant for a service that is fully trusted.",
-    "scope_not_held": "No longer held",
-    "col_expires": "Expires",
-    "expired": "Expired",
-    "edit": "Edit",
-    "edit_title": "Edit API key",
-    "save": "Save",
-    "cancel": "Cancel",
-    "saved": "API key saved",
-    "col_owner": "Owner",
-    "admin_title": "API keys",
-    "admin_subtitle": "Every API key of every user.",
-    "admin_empty": "No API key yet.",
-    "admin_revoke_title": "Revoke this API key?",
-    "admin_revoke_message": "The key \"{{name}}\" of {{username}} stops working at once.",
-    "error_scope": "The key asks for a permission your account does not hold."
+    "error_too_many": "You have reached the limit of devices. Revoke one first."
   },
   "spoilers": {
     "title": "Spoiler protection",
@@ -2666,7 +2639,8 @@
       "karaoke": "Karaoke",
       "acquisition": "Automatic search",
       "lyrics": "Lyrics",
-      "appearance": "Appearance"
+      "appearance": "Appearance",
+      "api_keys": "API keys"
     },
     "engine": {
       "title": "Remote streaming engine",
@@ -4563,7 +4537,8 @@
       "general": "server name language url port",
       "live_tv_settings": "iptv epg tuner channels",
       "lyrics": "karaoke songs",
-      "karaoke": "lyrics songs singing"
+      "karaoke": "lyrics songs singing",
+      "api_keys": "integration token external service webhook"
     },
     "appearance": {
       "title": "Appearance",
@@ -4613,6 +4588,49 @@
       "back_to_role": "Back to role",
       "user_title": "Limit overrides",
       "user_hint": "An empty field uses the role's value. Administrators are never limited."
+    },
+    "api_keys": {
+      "title": "API keys",
+      "subtitle": "System-wide keys for external services. Only administrators create and manage them. A key sees only the permissions and libraries it is given.",
+      "empty": "No API key yet.",
+      "add": "Create an API key",
+      "name": "Name",
+      "name_placeholder": "Dashboard",
+      "scopes": "Permissions",
+      "scope_full": "Full access",
+      "scope_full_hint": "Everything an administrator can do. Meant for a service that is fully trusted.",
+      "libraries": "Libraries",
+      "libraries_hint": "The key only sees media of the checked libraries.",
+      "no_libraries": "None",
+      "expiry": "Expires",
+      "expiry_never": "Never",
+      "expiry_30": "In 30 days",
+      "expiry_90": "In 90 days",
+      "expiry_365": "In 1 year",
+      "expiry_keep": "Keep the current expiry",
+      "col_name": "Name",
+      "col_last_used": "Last used",
+      "col_expires": "Expires",
+      "col_created": "Created",
+      "never_used": "Never",
+      "expired": "Expired",
+      "edit_title": "Edit API key",
+      "saved": "API key saved",
+      "create": "Create",
+      "renew": "Renew",
+      "renew_title": "Renew this API key?",
+      "renew_message": "The current key stops working at once. The service needs the new one.",
+      "renewed": "API key renewed",
+      "revoke": "Revoke",
+      "revoke_title": "Revoke this API key?",
+      "revoke_message": "The key \"{{name}}\" stops working at once.",
+      "revoked": "API key revoked",
+      "created_title": "Copy this key now",
+      "created_hint": "It is shown only once.",
+      "token_label": "Key for {{name}}",
+      "dismiss": "Done",
+      "api_hint": "Send the key in the X-Api-Key header of each request, or as a Bearer token. Example:",
+      "curl_label": "API request for {{name}}"
     }
   },
   "roles": {
@@ -7091,5 +7109,10 @@
       "more_one": "and {{count}} more",
       "more_other": "and {{count}} more"
     }
+  },
+  "api_keys": {
+    "error_scope": "A permission of the key does not exist.",
+    "error_library": "A library of the key does not exist.",
+    "error_unknown": "That API key no longer exists."
   }
 }

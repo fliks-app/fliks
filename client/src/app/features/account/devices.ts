@@ -1,11 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { ApiKeyScopesComponent } from './api-key-scopes';
-import { scopeLabel } from '../../core/permissions';
-import { ModalComponent } from '../../shared/components/modal';
-import { ModalHeaderComponent } from '../../shared/components/modal-header';
-import { ModalFooterComponent } from '../../shared/components/modal-footer';
 import { InputFieldComponent } from '../../shared/components/forms/input-field/input-field';
 import { SelectFieldComponent } from '../../shared/components/forms/select-field/select-field';
 import {
@@ -19,16 +14,7 @@ import { ServerConfigService } from '../../core/services/server-config.service';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { ToastService } from '../../core/services/toast.service';
 
-/** Expiry choices of an API key, in days; `keep` leaves an edited key as it is. */
-export const EXPIRY_CHOICES = ['never', '30', '90', '365'] as const;
-export type ExpiryChoice = (typeof EXPIRY_CHOICES)[number] | 'keep';
-
-function expiryIso(choice: ExpiryChoice): string | null {
-  if (choice === 'never' || choice === 'keep') return null;
-  return new Date(Date.now() + Number(choice) * 86_400_000).toISOString();
-}
-
-/** Tokens for e-readers, reading apps and external services; the plaintext is shown once, at creation or renewal. */
+/** Tokens for e-readers and reading apps; the plaintext is shown once, at creation or renewal. */
 @Component({
   selector: 'app-account-devices',
   imports: [
@@ -36,10 +22,6 @@ function expiryIso(choice: ExpiryChoice): string | null {
     TranslatePipe,
     InputFieldComponent,
     SelectFieldComponent,
-    ApiKeyScopesComponent,
-    ModalComponent,
-    ModalHeaderComponent,
-    ModalFooterComponent,
   ],
   templateUrl: './devices.html',
 })
@@ -57,20 +39,12 @@ export class AccountDevicesComponent implements OnInit {
     'kobo',
     'subsonic',
     ...(this.serverVersion.supports(SERVER_SINCE.absApi) ? (['abs'] as const) : []),
-    ...(this.serverVersion.supports(SERVER_SINCE.apiKeys) ? (['api'] as const) : []),
   ]);
-  readonly expiryChoices = EXPIRY_CHOICES;
   readonly devices = signal<DeviceToken[]>([]);
   readonly issued = signal<IssuedDeviceToken | null>(null);
   readonly name = signal('');
   readonly kind = signal<DeviceTokenKind>('opds');
   readonly busy = signal(false);
-  readonly scopes = signal<string[]>([]);
-  readonly expiry = signal<ExpiryChoice>('never');
-  readonly editing = signal<DeviceToken | null>(null);
-  readonly editName = signal('');
-  readonly editScopes = signal<string[]>([]);
-  readonly editExpiry = signal<ExpiryChoice>('keep');
 
   ngOnInit(): void {
     void this.load();
@@ -86,67 +60,17 @@ export class AccountDevicesComponent implements OnInit {
 
   async create(): Promise<void> {
     const name = this.name().trim();
-    const isApi = this.kind() === 'api';
-    if (!name || this.busy() || (isApi && !this.scopes().length)) return;
+    if (!name || this.busy()) return;
     this.busy.set(true);
     try {
-      this.issued.set(
-        isApi
-          ? await this.api.create(name, 'api', { scopes: this.scopes(), expiresAt: expiryIso(this.expiry()) })
-          : await this.api.create(name, this.kind()),
-      );
+      this.issued.set(await this.api.create(name, this.kind()));
       this.name.set('');
-      this.scopes.set([]);
-      this.expiry.set('never');
       await this.load();
     } catch {
       // Errors are surfaced by the global HTTP interceptor.
     } finally {
       this.busy.set(false);
     }
-  }
-
-  openEdit(device: DeviceToken): void {
-    this.editName.set(this.translate.instant(device.name));
-    this.editScopes.set(device.scopes ?? []);
-    this.editExpiry.set('keep');
-    this.editing.set(device);
-  }
-
-  async saveEdit(): Promise<void> {
-    const device = this.editing();
-    const name = this.editName().trim();
-    if (!device || !name || !this.editScopes().length || this.busy()) return;
-    this.busy.set(true);
-    try {
-      const body: Parameters<DeviceTokensApiService['update']>[1] = { name };
-      const before = device.scopes ?? [];
-      const after = this.editScopes();
-      if (after.length !== before.length || after.some((s) => !before.includes(s))) body.scopes = after;
-      if (this.editExpiry() !== 'keep') body.expiresAt = expiryIso(this.editExpiry());
-      await this.api.update(device.id, body);
-      this.editing.set(null);
-      this.toast.success(this.translate.instant('device_tokens.saved'));
-      await this.load();
-    } catch {
-      // Errors are surfaced by the global HTTP interceptor.
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  expired(device: DeviceToken): boolean {
-    return !!device.expiresAt && Date.parse(device.expiresAt) <= Date.now();
-  }
-
-  scopeLabels(device: DeviceToken): string {
-    return (device.scopes ?? []).map((s) => scopeLabel(this.translate, s)).join(', ');
-  }
-
-  /** A ready request against the version route, which any valid key may call. */
-  curlExample(token: string): string {
-    const url = new URL(this.serverConfig.resolveUrl('/api/system/version'), location.origin).href;
-    return `curl -H "X-Api-Key: ${token}" ${url}`;
   }
 
   async renew(device: DeviceToken): Promise<void> {

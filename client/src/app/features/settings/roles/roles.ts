@@ -16,10 +16,9 @@ import { ToastService } from '../../../core/services/toast.service';
 import { ModalHeaderComponent } from '../../../shared/components/modal-header';
 import { ModalFooterComponent } from '../../../shared/components/modal-footer';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
-import { PERMISSION_GROUPS, PERMISSION_INCLUDES, includedBy, scopeLabel } from '../../../core/permissions';
+import { PERMISSION_GROUPS, PERMISSION_INCLUDES, includedBy, scopeLabel, FULL_ACCESS } from '../../../core/permissions';
 import { parsePluginGrant } from '../../../core/utils/plugin-grant';
 import { LimitsFieldsComponent } from '../limits/limits-fields';
-import { FULL_ACCESS } from '../../account/api-key-scopes';
 import { ModalComponent } from '../../../shared/components/modal';
 
 /** `read:plugin:fliks.download:queue`, or the bare subject, split for display. */

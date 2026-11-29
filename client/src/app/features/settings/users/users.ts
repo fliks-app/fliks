@@ -23,7 +23,6 @@ import { formatRelativeTime } from '../../../core/utils/relative-time';
 import { ModalHeaderComponent } from '../../../shared/components/modal-header';
 import { ModalFooterComponent } from '../../../shared/components/modal-footer';
 import { EnabledSwitchComponent } from '../../../shared/components/enabled-switch';
-import { AdminApiKeysComponent } from './admin-api-keys';
 import { ModalComponent } from '../../../shared/components/modal';
 
 @Component({
@@ -37,7 +36,6 @@ import { ModalComponent } from '../../../shared/components/modal';
     RouterLink,
     TranslatePipe,
     EnabledSwitchComponent,
-    AdminApiKeysComponent,
   ],
   templateUrl: './users.html',
 })
