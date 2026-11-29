@@ -110,6 +110,15 @@ describe('AudioPlayerService on the native player', () => {
     expect(plugin['clearStems']).toHaveBeenCalled();
   });
 
+  it('pushes the crossfade with the gain, and again when the preference changes', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    await vi.waitFor(() => expect(plugin['attach']).toHaveBeenCalled());
+    expect(plugin['setGain']).toHaveBeenLastCalledWith(expect.objectContaining({ crossfade: 0 }));
+    audio.setCrossfade(6);
+    expect(plugin['setGain']).toHaveBeenLastCalledWith({ mode: 'track', preamp: 0, duck: 1, crossfade: 6 });
+    expect(JSON.parse(localStorage.getItem('fliks.audio.prefs')!)).toMatchObject({ crossfade: 6 });
+  });
+
   it('attaches with the device profile and hands the music queue over without resolving streams', async () => {
     const audio = TestBed.inject(AudioPlayerService);
     await vi.waitFor(() => expect(plugin['attach']).toHaveBeenCalled());

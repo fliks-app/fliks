@@ -5654,7 +5654,10 @@
     "repeat_all": "Répétition : tout",
     "repeat_one": "Répétition : une piste",
     "favourite": "Favori",
-    "preamp": "Ajustement du niveau"
+    "preamp": "Ajustement du niveau",
+    "crossfade": "Fondu enchaîné",
+    "crossfade_off": "Désactivé",
+    "crossfade_seconds": "{{n}} s"
   },
   "audio_player": {
     "open": "Ouvrir le lecteur",

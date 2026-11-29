@@ -266,9 +266,12 @@ describe('CastService up next', () => {
     expect(sent).toHaveBeenCalledWith({
       kind: 'queue_next',
       media: expect.objectContaining({ url: load().url, customData: expect.objectContaining({ itemId: 4, sid: 's4', title: 't' }) }),
+      crossfadeS: 0,
     });
+    svc.queueNext({ ...load(), itemId: 5, sid: 's5' }, 6);
+    expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'queue_next', crossfadeS: 6 }));
     svc.queueNext(null);
-    expect(sent).toHaveBeenLastCalledWith({ kind: 'queue_next', media: null });
+    expect(sent).toHaveBeenLastCalledWith({ kind: 'queue_next', media: null, crossfadeS: 0 });
   });
 });
 

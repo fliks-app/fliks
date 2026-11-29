@@ -139,6 +139,7 @@ final class MusicHost {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newCachedThreadPool();
     private final AudioGainProcessor gain = new AudioGainProcessor();
+    private final AudioGainProcessor incomingGain = new AudioGainProcessor();
     private final FliksApi api;
     private final MusicCatalog catalog;
     private final ExoPlayer exo;
@@ -179,6 +180,7 @@ final class MusicHost {
     private int preamp;
     private double duck = 1;
     private final StemCompanions stems;
+    private final Crossfade crossfade;
 
     private MusicHost(Context context) {
         this.context = context;
@@ -187,23 +189,14 @@ final class MusicHost {
         preamp = prefs.getInt("preamp", 0);
         api = FliksApi.shared(context);
         catalog = new MusicCatalog(context, api);
-        DefaultRenderersFactory renderers = new DefaultRenderersFactory(context) {
-            @Override
-            protected AudioSink buildAudioSink(Context c, boolean enableFloat, boolean enableParams) {
-                return new DefaultAudioSink.Builder(c)
-                        .setEnableFloatOutput(enableFloat)
-                        .setEnableAudioTrackPlaybackParams(enableParams)
-                        .setAudioProcessors(new AudioProcessor[]{gain})
-                        .build();
-            }
-        };
         DataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setDefaultRequestProperties(Collections.singletonMap("X-Fliks-Client", FliksApi.CLIENT))
                 .setAllowCrossProtocolRedirects(true);
         DataSource.Factory source = new ResolvingDataSource.Factory(new DefaultDataSource.Factory(context, http), this::resolve);
         DefaultMediaSourceFactory base = new DefaultMediaSourceFactory(context).setDataSourceFactory(source);
-        exo = new ExoPlayer.Builder(context, renderers)
-                .setMediaSourceFactory(new TrackSourceFactory(base))
+        TrackSourceFactory tracks = new TrackSourceFactory(base);
+        exo = new ExoPlayer.Builder(context, renderers(gain))
+                .setMediaSourceFactory(tracks)
                 .setAudioAttributes(new AudioAttributes.Builder()
                         .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
                 .setSeekBackIncrementMs(15_000)
@@ -216,6 +209,27 @@ final class MusicHost {
         face = new NativeFace(context, api, io, main, this::onRemote);
         exo.addListener(new Listener());
         stems = new StemCompanions(context, source, exo, this::applyGain, () -> emit("stems", new JSObject().put("state", "failed")));
+        crossfade = new Crossfade(context, exo, renderers(incomingGain), tracks, this::crossfadeAllowed, this::applyGain);
+        crossfade.setSeconds(prefs.getInt("crossfade", 0));
+    }
+
+    private DefaultRenderersFactory renderers(AudioGainProcessor processor) {
+        return new DefaultRenderersFactory(context) {
+            @Override
+            protected AudioSink buildAudioSink(Context c, boolean enableFloat, boolean enableParams) {
+                return new DefaultAudioSink.Builder(c)
+                        .setEnableFloatOutput(enableFloat)
+                        .setEnableAudioTrackPlaybackParams(enableParams)
+                        .setAudioProcessors(new AudioProcessor[]{processor})
+                        .build();
+            }
+        };
+    }
+
+    /** Repeat one, audiobook parts, stems and a party driving the audio hard-cut. */
+    private boolean crossfadeAllowed() {
+        return exo.getRepeatMode() != Player.REPEAT_MODE_ONE && !player.routed && !stems.active()
+                && itemOf(exo.getCurrentMediaItem()) != null;
     }
 
     // ---- web layer ----
@@ -248,11 +262,12 @@ final class MusicHost {
         prefs.edit().putString("deviceProfile", profile).apply();
     }
 
-    void setGain(String mode, int preamp, double duck) {
+    void setGain(String mode, int preamp, double duck, int crossfadeSeconds) {
         this.mode = mode;
         this.preamp = preamp;
         this.duck = duck;
-        prefs.edit().putString("replayGain", mode).putInt("preamp", preamp).apply();
+        prefs.edit().putString("replayGain", mode).putInt("preamp", preamp).putInt("crossfade", crossfadeSeconds).apply();
+        crossfade.setSeconds(crossfadeSeconds);
         applyGain();
     }
 
@@ -400,6 +415,7 @@ final class MusicHost {
         beat(false);
         face.leave(sessionKey);
         stems.clear();
+        crossfade.cancel();
         edit(() -> {
             exo.stop();
             exo.clearMediaItems();
@@ -812,7 +828,15 @@ final class MusicHost {
     // ---- gain ----
 
     private void applyGain() {
-        MediaItem cur = exo.getCurrentMediaItem();
+        float factor = factorOf(exo.getCurrentMediaItem());
+        gain.setFactor((float) (factor * duck) * stems.mainLevel() * crossfade.outLevel());
+        stems.setVolumes((float) (factor * duck));
+        MediaItem next = crossfade.item();
+        incomingGain.setFactor(next == null ? 0f : (float) (factorOf(next) * duck) * crossfade.inLevel());
+    }
+
+    /** ReplayGain of a track, before ducking and the fade. */
+    private float factorOf(@Nullable MediaItem cur) {
         Bundle x = cur == null ? null : cur.mediaMetadata.extras;
         float factor = 1f;
         if (x != null && !"off".equals(mode)) {
@@ -824,8 +848,7 @@ final class MusicHost {
                 factor = (float) (peak > 0 && f * peak > 1 ? 1 / peak : f);
             }
         }
-        gain.setFactor((float) (factor * duck) * stems.mainLevel());
-        stems.setVolumes((float) (factor * duck));
+        return factor;
     }
 
     private boolean singleAlbum() {
@@ -881,6 +904,7 @@ final class MusicHost {
 
         @Override
         public void onIsPlayingChanged(boolean playing) {
+            if (!playing && crossfade.handingOver()) return;
             main.removeCallbacks(tick);
             playedAt = System.currentTimeMillis();
             if (playing) {
@@ -894,6 +918,7 @@ final class MusicHost {
 
         @Override
         public void onPlaybackStateChanged(int state) {
+            if (state == Player.STATE_BUFFERING && crossfade.handingOver()) return;
             emitState();
             if (state == Player.STATE_ENDED) emitPosition();
         }
