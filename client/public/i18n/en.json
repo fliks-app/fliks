@@ -344,7 +344,8 @@
       "privacy": "Privacy",
       "spoilers": "Spoilers",
       "devices": "Devices",
-      "email_devices": "E-mail devices"
+      "email_devices": "E-mail devices",
+      "connections": "Connected accounts"
     },
     "recommendations": {
       "reset_title": "Reset dismissed recommendations",
@@ -357,6 +358,31 @@
       "reset_success_one": "{{count}} recommendation restored.",
       "reset_success_other": "{{count}} recommendations restored."
     }
+  },
+  "account_links": {
+    "title": "Connected accounts",
+    "intro": "Link a service to sync what you have watched, in both directions. Nothing is sent until you connect it.",
+    "empty": "No service can be connected yet.",
+    "connected_badge": "Connected",
+    "disconnected_badge": "Not connected",
+    "connect": "Connect",
+    "disconnect": "Disconnect",
+    "cancel": "Cancel",
+    "save": "Save",
+    "synced": "Last sync: {{date}}",
+    "count_one": "{{count}} title",
+    "count_other": "{{count}} titles",
+    "device_hint": "Open the address below and enter the code.",
+    "qr_alt": "QR code of the activation address",
+    "waiting": "Waiting for validation",
+    "api_key": "API key",
+    "api_key_hint": "Found in your account on the service.",
+    "connected": "Account connected",
+    "disconnected": "Account disconnected",
+    "expired": "The code has expired. Start again.",
+    "denied": "The connection was refused.",
+    "disconnect_title": "Disconnect this account?",
+    "disconnect_message": "{{name}} will stop syncing what you have watched. Your history on both sides is kept."
   },
   "device_tokens": {
     "title": "Devices",

@@ -106,11 +106,16 @@ fn mark_defaults(page: &mut Value, p: &Registered) {
 impl Plugins {
     fn may_read(&self, id: &str, page: &Value, perms: &Permissions) -> bool {
         let kind = page["kind"].as_str();
-        if kind != Some("table") && kind != Some("providers") {
+        if !matches!(kind, Some("table" | "providers" | "account-link")) {
             // A form page edits settings, which only the admin area (`settings.access`) shows.
             return perms.can(Action::Manage, &Subject::Settings);
         }
-        let list = page["list"].as_str().unwrap_or_default();
+        let list = if kind == Some("account-link") {
+            page["routes"]["status"].as_str()
+        } else {
+            page["list"].as_str()
+        }
+        .unwrap_or_default();
         self.registry
             .resolve(id, "GET", list)
             .is_some_and(|r| self.registry.allows(id, &r.route.policy, perms))

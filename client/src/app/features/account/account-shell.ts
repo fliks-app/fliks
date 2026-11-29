@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { SettingsDrawerComponent, type SettingsNavItem } from '../../shared/components/settings-drawer/settings-drawer';
+import { PluginUiRegistryService } from '../../core/plugin-ui/plugin-ui-registry.service';
 import { icons } from '../../shared/icons';
 
 const item = (id: string, icon: SettingsNavItem['icon'], route = id): SettingsNavItem => ({
@@ -18,7 +19,10 @@ const item = (id: string, icon: SettingsNavItem['icon'], route = id): SettingsNa
 export class AccountShellComponent {
   protected readonly icons = icons;
 
-  protected readonly sections = [{
+  private readonly pluginUi = inject(PluginUiRegistryService);
+
+  /** Connected accounts exist only while a plugin contributes a card to them. */
+  protected readonly sections = computed(() => [{
     id: 'account',
     items: [
       item('general', icons.SlidersHorizontal),
@@ -27,6 +31,7 @@ export class AccountShellComponent {
       item('spoilers', icons.EyeOff),
       item('devices', icons.TabletSmartphone),
       item('email_devices', icons.Mail, 'email-devices'),
+      ...(this.pluginUi.contributionsFor('account.connections').length ? [item('connections', icons.Link)] : []),
     ],
-  }];
+  }]);
 }

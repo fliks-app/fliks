@@ -584,6 +584,10 @@ impl Plugins {
             .bind(id)
             .execute(&self.db)
             .await?;
+        sqlx::query(r#"DELETE FROM plugin_user_links WHERE "pluginId" = $1"#)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
         if let Some(wasm) = super::archive::read(&pkg.archive)
             .ok()
             .and_then(|a| a.get("plugin.wasm").map(super::archive::sha256_hex))

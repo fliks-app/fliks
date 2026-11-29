@@ -80,7 +80,7 @@ const PROCESS_KEYS: [&str; 13] = [
     "checklist",
     "network",
 ];
-pub const SCOPES: [&str; 10] = [
+pub const SCOPES: [&str; 12] = [
     "media:read",
     "media:create",
     "acquisition:candidates",
@@ -91,6 +91,8 @@ pub const SCOPES: [&str; 10] = [
     "config:rw",
     "playlists:write",
     "notify:users",
+    "watched:read",
+    "watched:write",
 ];
 
 fn s(v: &Value) -> Option<&str> {
@@ -365,6 +367,16 @@ fn shaped_page(v: &Value) -> bool {
     match v.get("kind").and_then(Value::as_str) {
         Some("table") => v["list"].is_string() && v["columns"].is_array(),
         Some("providers") => v["list"].is_string() && v["implementations"].is_string(),
+        Some("account-link") => {
+            let device = v["mode"] == "device";
+            (device || v["mode"] == "apiKey")
+                && v["routes"].as_object().is_some_and(|r| {
+                    ["status", "start", "disconnect"]
+                        .into_iter()
+                        .chain(device.then_some("poll"))
+                        .all(|k| r.get(k).is_some_and(Value::is_string))
+                })
+        }
         _ => v["fields"]
             .as_array()
             .is_some_and(|f| f.iter().all(shaped_form_item)),

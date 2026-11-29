@@ -233,6 +233,17 @@ manifest `i18n`, shown in each device's language with English as the fallback, a
 the plugin's category. A plugin sends at most 10 per hour, then gets `ERR_RATE_LIMITED`. The import
 is new in a release: a plugin that uses it states that release as the lower bound of its `fliks` range.
 
+### Syncing watched state
+
+A plugin that mirrors the watch history of a service uses the scopes `watched:read` and `watched:write`
+(`fliks_plugin_sdk::watched`) and a card in Account > Connected accounts. The card is a contribution in
+the slot `account.connections` routing to a config page of kind `account-link` (`mode` `device` with the
+routes `status`, `start`, `poll` and `disconnect`, or `apiKey` without `poll`), all declared with the
+policy `read:Media` so every user may call them. The core records the user's consent
+(`linked_users`), checks it on every call and logs the plays a plugin writes with their origin, so a play
+pulled from one service is never pushed to another. The calls are new in a release: a plugin that uses
+them states that release as the lower bound of its `fliks` range.
+
 ### Ingest and scoring shapes
 
 `library.ingest` and `releases.score` changed shape in the same release: `transfer` has a third

@@ -575,6 +575,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc.merge(markers::Doc::openapi());
     doc.merge(subtitles::Doc::openapi());
     doc.merge(crate::plugins::routes::Doc::openapi());
+    doc.merge(crate::plugins::links::Doc::openapi());
     doc.merge(crate::acquisition::queue_routes::Doc::openapi());
     doc.merge(crate::acquisition::journal::Doc::openapi());
     use utoipa::openapi::security::{ApiKey, ApiKeyValue, Http, HttpAuthScheme, SecurityScheme};
@@ -669,6 +670,7 @@ fn api() -> Router<AppState> {
         .merge(subtitles::router())
         .merge(livetv::router())
         .merge(crate::plugins::routes::router())
+        .merge(crate::plugins::links::router())
 }
 
 async fn unowned(req: Request) -> Response {

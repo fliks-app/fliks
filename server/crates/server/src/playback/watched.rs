@@ -22,6 +22,48 @@ async fn log_play(db: &PgPool, user: i32, item: i32) -> sqlx::Result<()> {
     .map(drop)
 }
 
+/// Completes `item` at `at` for a play a plugin synced (`plugins.md` rule 81), logged with `source`: `false` when it
+/// already is, at that instant or later.
+pub async fn complete_synced(
+    db: &PgPool,
+    user: i32,
+    item: i32,
+    at: DateTime<Utc>,
+    source: &str,
+) -> sqlx::Result<bool> {
+    let mut tx = db.begin().await?;
+    let written: Option<i32> = sqlx::query_scalar(
+        r#"INSERT INTO playback_states ("userId", "itemId", completed, "lastPlayedAt", "playedAt")
+           VALUES ($1, $2, true, $3, $3)
+           ON CONFLICT ("userId", "itemId") DO UPDATE SET
+             completed = true, "positionSeconds" = 0, "hiddenFromContinueWatching" = false,
+             "lastPlayedAt" = GREATEST(playback_states."lastPlayedAt", EXCLUDED."lastPlayedAt"),
+             "playedAt" = GREATEST(playback_states."playedAt", EXCLUDED."playedAt")
+           WHERE NOT COALESCE(playback_states.completed AND playback_states."playedAt" >= EXCLUDED."playedAt", false)
+           RETURNING id"#,
+    )
+    .bind(user)
+    .bind(item)
+    .bind(at)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if written.is_none() {
+        return Ok(false);
+    }
+    sqlx::query(
+        r#"INSERT INTO playback_history ("userId", "itemId", "playedAt", "source") VALUES ($1, $2, $3, $4)"#,
+    )
+    .bind(user)
+    .bind(item)
+    .bind(at)
+    .bind(source)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    remove_watched_from_auto_playlists(db, user, &[item]).await;
+    Ok(true)
+}
+
 /// Appends a row per episode with a file the user has not completed: of `season`, else of the
 /// series' regular seasons.
 async fn log_uncompleted_episodes(

@@ -344,7 +344,8 @@
       "privacy": "Confidentialité",
       "spoilers": "Divulgâchage",
       "devices": "Appareils",
-      "email_devices": "Appareils e-mail"
+      "email_devices": "Appareils e-mail",
+      "connections": "Comptes connectés"
     },
     "recommendations": {
       "reset_title": "Réinitialiser les recommandations masquées",
@@ -357,6 +358,31 @@
       "reset_success_one": "{{count}} recommandation restaurée.",
       "reset_success_other": "{{count}} recommandations restaurées."
     }
+  },
+  "account_links": {
+    "title": "Comptes connectés",
+    "intro": "Reliez un service pour synchroniser ce que vous avez vu, dans les deux sens. Rien n'est envoyé tant que vous ne le connectez pas.",
+    "empty": "Aucun service ne peut être connecté pour le moment.",
+    "connected_badge": "Connecté",
+    "disconnected_badge": "Non connecté",
+    "connect": "Connecter",
+    "disconnect": "Déconnecter",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "synced": "Dernière synchronisation : {{date}}",
+    "count_one": "{{count}} titre",
+    "count_other": "{{count}} titres",
+    "device_hint": "Ouvrez l'adresse ci-dessous et saisissez le code.",
+    "qr_alt": "QR code de l'adresse d'activation",
+    "waiting": "En attente de validation",
+    "api_key": "Clé d'API",
+    "api_key_hint": "Disponible dans votre compte sur le service.",
+    "connected": "Compte connecté",
+    "disconnected": "Compte déconnecté",
+    "expired": "Le code a expiré. Recommencez.",
+    "denied": "La connexion a été refusée.",
+    "disconnect_title": "Déconnecter ce compte ?",
+    "disconnect_message": "{{name}} ne synchronisera plus ce que vous avez vu. Votre historique est conservé des deux côtés."
   },
   "device_tokens": {
     "title": "Appareils",

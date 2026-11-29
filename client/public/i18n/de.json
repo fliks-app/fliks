@@ -344,7 +344,8 @@
       "privacy": "Datenschutz",
       "spoilers": "Spoiler",
       "devices": "Geräte",
-      "email_devices": "E-Mail-Geräte"
+      "email_devices": "E-Mail-Geräte",
+      "connections": "Verbundene Konten"
     },
     "recommendations": {
       "reset_title": "Ausgeblendete Empfehlungen zurücksetzen",
@@ -357,6 +358,31 @@
       "reset_success_one": "{{count}} Empfehlung wiederhergestellt.",
       "reset_success_other": "{{count}} Empfehlungen wiederhergestellt."
     }
+  },
+  "account_links": {
+    "title": "Verbundene Konten",
+    "intro": "Verknüpfe einen Dienst, um Gesehenes in beide Richtungen abzugleichen. Es wird nichts gesendet, bevor du ihn verbindest.",
+    "empty": "Noch kein Dienst kann verbunden werden.",
+    "connected_badge": "Verbunden",
+    "disconnected_badge": "Nicht verbunden",
+    "connect": "Verbinden",
+    "disconnect": "Trennen",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "synced": "Letzter Abgleich: {{date}}",
+    "count_one": "{{count}} Titel",
+    "count_other": "{{count}} Titel",
+    "device_hint": "Öffne die Adresse unten und gib den Code ein.",
+    "qr_alt": "QR-Code der Aktivierungsadresse",
+    "waiting": "Warte auf Bestätigung",
+    "api_key": "API-Schlüssel",
+    "api_key_hint": "Du findest ihn in deinem Konto beim Dienst.",
+    "connected": "Konto verbunden",
+    "disconnected": "Konto getrennt",
+    "expired": "Der Code ist abgelaufen. Starte neu.",
+    "denied": "Die Verbindung wurde abgelehnt.",
+    "disconnect_title": "Dieses Konto trennen?",
+    "disconnect_message": "{{name}} gleicht Gesehenes nicht mehr ab. Dein Verlauf bleibt auf beiden Seiten erhalten."
   },
   "device_tokens": {
     "title": "Geräte",

@@ -326,6 +326,7 @@ impl Registry {
         validate_release_picker(m, &routes_json)?;
         validate_queue_actions(m, &routes_json)?;
         validate_player(m, &routes_json)?;
+        validate_account_links(m, &routes_json)?;
         validate_view_targets(id, m)?;
         self.check_i18n(id, m)?;
         if !process {
@@ -528,6 +529,39 @@ fn validate_player(m: &Value, routes: &[Value]) -> Result<(), Fail> {
                 "ui.player.preRollRoute \"{route}\" is not declared as a POST route in routes[]"
             ),
         ));
+    }
+    Ok(())
+}
+
+/// The routes of an `account-link` page: declared with their method and readable by every user (rule 10).
+fn validate_account_links(m: &Value, routes: &[Value]) -> Result<(), Fail> {
+    let pages = m["ui"]["configPages"].as_array().into_iter().flatten();
+    for page in pages.filter(|p| p["kind"] == "account-link") {
+        for (key, method) in [
+            ("status", "GET"),
+            ("start", "POST"),
+            ("poll", "POST"),
+            ("disconnect", "POST"),
+        ] {
+            let Some(path) = page["routes"][key].as_str() else {
+                continue;
+            };
+            let route = routes.iter().find(|r| {
+                r["path"].as_str() == Some(path)
+                    && r["method"]
+                        .as_str()
+                        .is_some_and(|x| x.eq_ignore_ascii_case(method))
+            });
+            if route.is_none_or(|r| r["policy"] != "read:Media") {
+                return Err(fail(
+                    "invalid-account-link",
+                    format!(
+                        "configPages.{}.routes.{key} \"{path}\" is not declared as a {method} route with the policy read:Media in routes[]",
+                        page["id"].as_str().unwrap_or_default()
+                    ),
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -815,6 +849,27 @@ mod tests {
             assert_eq!(f.reason, "invalid-queue-actions");
         }
         assert!(validate_queue_actions(&json!({}), routes).is_ok());
+    }
+
+    #[test]
+    fn account_link_routes_are_declared_for_every_user() {
+        let routes = json!([
+            {"method":"GET","path":"/s","policy":"read:Media"},
+            {"method":"POST","path":"/p","policy":"read:Media"},
+            {"method":"POST","path":"/a","policy":"manage:Settings"}
+        ]);
+        let routes = routes.as_array().unwrap();
+        let page = |r: Value| json!({"ui":{"configPages":[{"id":"l","kind":"account-link","mode":"device","routes":r}]}});
+        let ok = page(json!({"status":"/s","start":"/p","poll":"/p","disconnect":"/p"}));
+        assert!(validate_account_links(&ok, routes).is_ok());
+        for bad in [
+            json!({"status":"/p","start":"/p","poll":"/p","disconnect":"/p"}),
+            json!({"status":"/s","start":"/a","poll":"/p","disconnect":"/p"}),
+            json!({"status":"/s","start":"/x","poll":"/p","disconnect":"/p"}),
+        ] {
+            let f = validate_account_links(&page(bad), routes).unwrap_err();
+            assert_eq!(f.reason, "invalid-account-link");
+        }
     }
 
     #[test]

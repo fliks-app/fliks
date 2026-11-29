@@ -1,0 +1,73 @@
+<div class="card bg-base-200" data-testid="connection-card">
+  <div class="card-body gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="font-semibold truncate">{{ labelKey() | translate }}</h2>
+      @if (status()) {
+        @if (connected()) {
+          <span class="badge badge-success badge-sm shrink-0">{{ 'account_links.connected_badge' | translate }}</span>
+        } @else {
+          <span class="badge badge-ghost badge-sm shrink-0">{{ 'account_links.disconnected_badge' | translate }}</span>
+        }
+      }
+    </div>
+
+    @if (page().descriptionKey; as key) {
+      <p class="text-base-content/60 text-sm">{{ key | translate }}</p>
+    }
+    @if (connected()) {
+      @if (status()?.syncedAt; as at) {
+        <p class="text-base-content/60 text-sm">
+          {{ 'account_links.synced' | translate: { date: (at | date: 'medium') } }}
+          @if (status()?.count !== undefined) {
+            · {{ 'account_links.count' | translatePlural: (status()?.count ?? 0) }}
+          }
+        </p>
+      }
+    }
+
+    @if (device(); as d) {
+      <div class="card bg-base-300 max-w-md w-full mx-auto" data-testid="connection-device">
+        <div class="card-body items-center text-center gap-3">
+          <p class="text-base-content/60 text-sm">{{ 'account_links.device_hint' | translate }}</p>
+          <div class="font-mono text-3xl tracking-[.3em]" data-testid="connection-code">{{ d.userCode }}</div>
+          @if (qr(); as src) {
+            <img class="w-28 h-28 rounded-box bg-white" [src]="src" [alt]="'account_links.qr_alt' | translate" />
+          }
+          <a class="link text-sm break-all" [href]="d.verificationUrl" target="_blank" rel="noopener noreferrer">{{ d.verificationUrl }}</a>
+          <div class="flex items-center gap-2 text-base-content/60 text-sm">
+            <span class="loading loading-dots loading-sm"></span>{{ 'account_links.waiting' | translate }}
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="cancel()">{{ 'account_links.cancel' | translate }}</button>
+        </div>
+      </div>
+    } @else if (entering()) {
+      <div class="flex flex-col gap-3" data-testid="connection-key">
+        <app-input-field
+          [(value)]="apiKey"
+          type="password"
+          size="sm"
+          [label]="'account_links.api_key' | translate"
+          [hint]="'account_links.api_key_hint' | translate"
+        />
+        <div class="card-actions">
+          <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !apiKey().trim()" (click)="submitKey()">
+            {{ 'account_links.save' | translate }}
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="cancel()">{{ 'account_links.cancel' | translate }}</button>
+        </div>
+      </div>
+    } @else if (status()) {
+      <div class="card-actions">
+        @if (connected()) {
+          <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="disconnect()">
+            {{ 'account_links.disconnect' | translate }}
+          </button>
+        } @else {
+          <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="connect()">
+            {{ 'account_links.connect' | translate }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+</div>

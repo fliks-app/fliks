@@ -344,7 +344,8 @@
       "privacy": "Privacy",
       "spoilers": "Spoiler",
       "devices": "Dispositivi",
-      "email_devices": "Dispositivi e-mail"
+      "email_devices": "Dispositivi e-mail",
+      "connections": "Account collegati"
     },
     "recommendations": {
       "reset_title": "Reimposta i consigli nascosti",
@@ -357,6 +358,31 @@
       "reset_success_one": "{{count}} consiglio ripristinato.",
       "reset_success_other": "{{count}} consigli ripristinati."
     }
+  },
+  "account_links": {
+    "title": "Account collegati",
+    "intro": "Collega un servizio per sincronizzare ciò che hai visto, in entrambe le direzioni. Non viene inviato nulla finché non lo colleghi.",
+    "empty": "Nessun servizio può ancora essere collegato.",
+    "connected_badge": "Collegato",
+    "disconnected_badge": "Non collegato",
+    "connect": "Collega",
+    "disconnect": "Scollega",
+    "cancel": "Annulla",
+    "save": "Salva",
+    "synced": "Ultima sincronizzazione: {{date}}",
+    "count_one": "{{count}} titolo",
+    "count_other": "{{count}} titoli",
+    "device_hint": "Apri l'indirizzo qui sotto e inserisci il codice.",
+    "qr_alt": "Codice QR dell'indirizzo di attivazione",
+    "waiting": "In attesa di conferma",
+    "api_key": "Chiave API",
+    "api_key_hint": "La trovi nel tuo account sul servizio.",
+    "connected": "Account collegato",
+    "disconnected": "Account scollegato",
+    "expired": "Il codice è scaduto. Ricomincia.",
+    "denied": "Il collegamento è stato rifiutato.",
+    "disconnect_title": "Scollegare questo account?",
+    "disconnect_message": "{{name}} non sincronizzerà più ciò che hai visto. La tua cronologia resta su entrambi i lati."
   },
   "device_tokens": {
     "title": "Dispositivi",
