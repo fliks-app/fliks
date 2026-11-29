@@ -446,6 +446,64 @@ impl Ids {
     }
 }
 
+/// Sets the ids (`tmdb`, `tvdb`, `imdb`) of the episodes `items` (by item id), dropping the ones an item no
+/// longer lists and the ones another item of the same media held for the same value; other namespaces and
+/// malformed values are skipped.
+pub async fn set_item_ids(
+    c: &mut PgConnection,
+    items: &[(i32, &[(String, String)])],
+) -> sqlx::Result<()> {
+    let mut rows = std::collections::BTreeMap::new();
+    for (item, list) in items {
+        for (p, v) in *list {
+            let Some(
+                core @ (ExternalProvider::Tmdb | ExternalProvider::Tvdb | ExternalProvider::Imdb),
+            ) = ExternalProvider::parse(p)
+            else {
+                continue;
+            };
+            let Some(v) = core.normalize(v) else { continue };
+            rows.insert((*item, core.as_str()), v);
+        }
+    }
+    let ids: Vec<i32> = rows.keys().map(|k| k.0).collect();
+    let provs: Vec<&str> = rows.keys().map(|k| k.1).collect();
+    let vals: Vec<&String> = rows.values().collect();
+    sqlx::query!(
+        r#"INSERT INTO item_external_ids ("itemId", provider, value)
+           SELECT * FROM UNNEST($1::int[], $2::text[], $3::text[])
+           ON CONFLICT ("itemId", provider) DO UPDATE SET value = EXCLUDED.value
+           WHERE item_external_ids.value IS DISTINCT FROM EXCLUDED.value"#,
+        &ids,
+        &provs as &[&str],
+        &vals as &[&String]
+    )
+    .execute(&mut *c)
+    .await?;
+    let all: Vec<i32> = items.iter().map(|i| i.0).collect();
+    sqlx::query(
+        r#"DELETE FROM item_external_ids e WHERE e."itemId" = ANY($1)
+             AND NOT EXISTS (SELECT 1 FROM UNNEST($2::int[], $3::text[]) v(i, p)
+                             WHERE v.i = e."itemId" AND v.p = e.provider)"#,
+    )
+    .bind(&all)
+    .bind(&ids)
+    .bind(&provs)
+    .execute(&mut *c)
+    .await?;
+    sqlx::query(
+        r#"DELETE FROM item_external_ids e USING items o, UNNEST($1::int[], $2::text[], $3::text[]) v(i, p, val)
+           WHERE e.provider = v.p AND e.value = v.val AND e."itemId" <> v.i
+             AND o.id = e."itemId" AND o."mediaId" = (SELECT "mediaId" FROM items WHERE id = v.i)"#,
+    )
+    .bind(&ids)
+    .bind(&provs)
+    .bind(&vals)
+    .execute(&mut *c)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -777,62 +835,4 @@ mod tests {
         ];
         assert_eq!(refs(&db, m).await.unwrap(), want);
     }
-}
-
-/// Sets the ids (`tmdb`, `tvdb`, `imdb`) of the episodes `items` (by item id), dropping the ones an item no
-/// longer lists and the ones another item of the same media held for the same value; other namespaces and
-/// malformed values are skipped.
-pub async fn set_item_ids(
-    c: &mut PgConnection,
-    items: &[(i32, &[(String, String)])],
-) -> sqlx::Result<()> {
-    let mut rows = std::collections::BTreeMap::new();
-    for (item, list) in items {
-        for (p, v) in *list {
-            let Some(
-                core @ (ExternalProvider::Tmdb | ExternalProvider::Tvdb | ExternalProvider::Imdb),
-            ) = ExternalProvider::parse(p)
-            else {
-                continue;
-            };
-            let Some(v) = core.normalize(v) else { continue };
-            rows.insert((*item, core.as_str()), v);
-        }
-    }
-    let ids: Vec<i32> = rows.keys().map(|k| k.0).collect();
-    let provs: Vec<&str> = rows.keys().map(|k| k.1).collect();
-    let vals: Vec<&String> = rows.values().collect();
-    sqlx::query!(
-        r#"INSERT INTO item_external_ids ("itemId", provider, value)
-           SELECT * FROM UNNEST($1::int[], $2::text[], $3::text[])
-           ON CONFLICT ("itemId", provider) DO UPDATE SET value = EXCLUDED.value
-           WHERE item_external_ids.value IS DISTINCT FROM EXCLUDED.value"#,
-        &ids,
-        &provs as &[&str],
-        &vals as &[&String]
-    )
-    .execute(&mut *c)
-    .await?;
-    let all: Vec<i32> = items.iter().map(|i| i.0).collect();
-    sqlx::query(
-        r#"DELETE FROM item_external_ids e WHERE e."itemId" = ANY($1)
-             AND NOT EXISTS (SELECT 1 FROM UNNEST($2::int[], $3::text[]) v(i, p)
-                             WHERE v.i = e."itemId" AND v.p = e.provider)"#,
-    )
-    .bind(&all)
-    .bind(&ids)
-    .bind(&provs)
-    .execute(&mut *c)
-    .await?;
-    sqlx::query(
-        r#"DELETE FROM item_external_ids e USING items o, UNNEST($1::int[], $2::text[], $3::text[]) v(i, p, val)
-           WHERE e.provider = v.p AND e.value = v.val AND e."itemId" <> v.i
-             AND o.id = e."itemId" AND o."mediaId" = (SELECT "mediaId" FROM items WHERE id = v.i)"#,
-    )
-    .bind(&ids)
-    .bind(&provs)
-    .bind(&vals)
-    .execute(&mut *c)
-    .await?;
-    Ok(())
 }

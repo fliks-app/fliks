@@ -331,7 +331,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly hasMusic = computed(() => !!this.library()?.mediaTypes.includes('album'));
   readonly hasPodcasts = computed(() => !!this.library()?.mediaTypes.includes('podcast'));
   protected readonly addPodcastOpen = signal(false);
-  protected readonly canAddPodcast = computed(() => this.hasPodcasts() && this.auth.hasPermission('media.create') && !this.isTv());
+  protected readonly canAddPodcast = computed(() => this.hasPodcasts() && this.auth.hasPermission('media.create') && this.auth.hasPermission('media.edit') && !this.isTv());
   readonly hasBooks = computed(() => !!this.library()?.mediaTypes.includes('book'));
   /** Book filters and sorts need `type=book`, so only a library of books alone gets them. */
   readonly bookOnly = computed(() => {

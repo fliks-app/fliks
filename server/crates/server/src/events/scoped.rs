@@ -3,6 +3,7 @@ use super::{Hub, Scope};
 use crate::{
     http::auth::load_users,
     libraries::{Visibility, visibility_of},
+    sync::MutexExt,
 };
 use fliks_domain::acl::{Action, Permissions, Subject};
 use sqlx::PgPool;
@@ -36,7 +37,7 @@ pub fn hub(db: PgPool) -> Hub {
                 let (db, cache) = (db.clone(), cache.clone());
                 Box::pin(async move { allowed(&db, &cache, scope, users).await })
             }),
-            Arc::new(move || stale.lock().unwrap_or_else(|e| e.into_inner()).clear()),
+            Arc::new(move || stale.lock_clean().clear()),
         );
     }
     hub
@@ -49,7 +50,7 @@ async fn recipient(db: &PgPool, cache: &Cache, id: i32) -> Option<Arc<Recipient>
             .filter(|(at, _)| at.elapsed() < RECIPIENT_TTL)
             .map(|(_, r)| r.clone())
     };
-    if let Some(r) = fresh(&cache.lock().unwrap_or_else(|e| e.into_inner())) {
+    if let Some(r) = fresh(&cache.lock_clean()) {
         return Some(r);
     }
     let rows = load_users(db, Some(id), true).await.ok()?;
@@ -63,10 +64,7 @@ async fn recipient(db: &PgPool, cache: &Cache, id: i32) -> Option<Arc<Recipient>
         settings: perms.can(Action::Read, &Subject::Settings),
         vis: visibility_of(db, id, all).await.ok()?,
     });
-    cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, (Instant::now(), r.clone()));
+    cache.lock_clean().insert(id, (Instant::now(), r.clone()));
     Some(r)
 }
 
