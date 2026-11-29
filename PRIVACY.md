@@ -128,7 +128,11 @@ examples:
   the plugin you link receives it, only for your own account, and
   nothing is sent until you connect it; *Disconnect* stops it at once
   and removes your consent. What the service keeps is governed by its
-  own privacy policy.
+  own privacy policy. The plugin keeps the account's access token in its
+  own tables on your server: *Disconnect* asks it to forget the token, but
+  uninstalling the plugin without deleting its data, or deleting your
+  user, leaves that token in place until an administrator removes the
+  plugin's data.
 
 These calls leave **your server directly**, under your configuration
 and your responsibility. None of them are routed through any server

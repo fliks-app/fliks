@@ -345,7 +345,7 @@ async fn series_with_episode(c: &Ctx, library: i32) -> (i32, i32, i32) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn the_season_toggle_keeps_played_at(pool: PgPool) {
+async fn the_season_toggle_stamps_played_at(pool: PgPool) {
     let c = ctx(pool).await;
     let lib = c
         .id(r#"INSERT INTO libraries (name) VALUES ('l') RETURNING id"#)
@@ -367,7 +367,7 @@ async fn the_season_toggle_keeps_played_at(pool: PgPool) {
             .await
             .unwrap();
     assert!(completed);
-    assert_eq!(played.unwrap().format("%Y").to_string(), "2025");
+    assert!(played.unwrap() > chrono::Utc::now() - chrono::Duration::minutes(1));
 }
 
 #[sqlx::test(migrations = false)]

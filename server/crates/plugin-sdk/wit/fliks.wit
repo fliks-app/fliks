@@ -368,9 +368,8 @@ interface notify {
   notify-users: func(audience: notify-audience, notification: notification) -> result<_, host-error>;
 }
 
-/// An optional import: a plugin that calls it needs a Fliks that links it and says so in its manifest `fliks`.
-/// Completions of the users who linked this plugin on their Connected accounts page; every call but `linked-users`
-/// answers `ERR_DENIED` for a user who has not.
+/// Optional import (the manifest `fliks` names the release): completions of the users who linked this plugin;
+/// every call but `linked-users` answers `ERR_DENIED` for a user who has not.
 interface watched {
   use types.{host-error, external-id};
 
@@ -385,15 +384,15 @@ interface watched {
   /// `next-after-id` is the cursor of the next call; fewer plays than `limit` is the end.
   record watch-page { plays: list<watch-play>, next-after-id: u64 }
 
-  /// The users who linked this plugin; needs `watched:read`.
+  /// The users who linked this plugin; needs `watched:read` or `watched:write`.
   /// Since fliks 7.4.0.
   linked-users: func() -> result<list<u32>, host-error>;
   /// The completions the core logged for `user-id` with a history id above `after-id`, oldest first, at most `limit`
   /// (1 to 500); only plays the user made on this server, never one a plugin wrote; needs `watched:read`.
   /// Since fliks 7.4.0.
   watched-list: func(user-id: u32, after-id: u64, limit: u32) -> result<watch-page, host-error>;
-  /// Marks the title `play` names completed for `user-id` at `played-at-ms`; false when nothing changed (no title
-  /// matches, or it is already completed at that instant or later); needs `watched:write`.
+  /// Marks the titles `play` names, in the libraries `user-id` can open, completed at `played-at-ms`; false when nothing
+  /// changed (no title matches, or each has a play at that instant or later); needs `watched:write`.
   /// Since fliks 7.4.0.
   watched-set: func(user-id: u32, play: watch-play) -> result<bool, host-error>;
 }

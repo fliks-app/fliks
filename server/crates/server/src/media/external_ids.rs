@@ -62,6 +62,28 @@ pub async fn find(
     .await
 }
 
+/// Every media of `kind` in `libraries` holding `value` for `provider`, as its id or as the alias of a merged id.
+pub async fn all_in_libraries(
+    db: impl PgExecutor<'_>,
+    kind: MediaKind,
+    provider: Namespace,
+    value: &str,
+    libraries: &[i32],
+) -> sqlx::Result<Vec<i32>> {
+    sqlx::query_scalar(
+        r#"SELECT m.id FROM media m WHERE m."libraryId" = ANY($4) AND m.id IN (
+             SELECT "mediaId" FROM media_external_ids WHERE kind = $1 AND provider = $2 AND value = $3
+             UNION SELECT "mediaId" FROM media_external_id_aliases WHERE kind = $1 AND provider = $2 AND value = $3)
+           ORDER BY m.id"#,
+    )
+    .bind(kind.as_str())
+    .bind(provider.as_str())
+    .bind(value)
+    .bind(libraries)
+    .fetch_all(db)
+    .await
+}
+
 /// The media of `kind` holding `value` when exactly one does: an id held twice (non-unique namespaces)
 /// names no single title.
 pub async fn holder(

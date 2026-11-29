@@ -1,4 +1,17 @@
-import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
@@ -20,6 +33,8 @@ export class ConnectionCardComponent implements OnInit {
   private readonly confirmation = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly pluginId = input.required<string>();
   readonly page = input.required<AccountLinkConfigPage>();
@@ -41,13 +56,24 @@ export class ConnectionCardComponent implements OnInit {
     const code = qrcode(0, 'M');
     code.addData(url);
     code.make();
-    return code.createDataURL(4, 2);
+    return `data:image/svg+xml,${encodeURIComponent(code.createSvgTag({ cellSize: 4, margin: 16, scalable: true }))}`;
   });
 
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private panelOpen = false;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stopPolling());
+    // The focused button leaves with the panel: a remote must land on Cancel, then back on the action.
+    effect(() => {
+      const open = this.device() !== null;
+      if (open === this.panelOpen) return;
+      this.panelOpen = open;
+      afterNextRender(
+        () => this.host.nativeElement.querySelector<HTMLElement>(open ? '[data-focus="cancel"]' : '[data-focus="action"]')?.focus(),
+        { injector: this.injector },
+      );
+    });
   }
 
   ngOnInit(): void {
@@ -140,6 +166,7 @@ export class ConnectionCardComponent implements OnInit {
     if (Date.now() >= deadline) return this.fail('account_links.expired');
     try {
       const poll = await this.api.poll(this.pluginId(), this.page());
+      if (this.device() !== device) return;
       if (poll.status === 'pending') return this.schedule(poll.interval ?? device.interval, deadline);
       if (poll.status === 'linked') {
         this.cancel();
@@ -148,7 +175,7 @@ export class ConnectionCardComponent implements OnInit {
       this.fail(poll.status === 'denied' ? 'account_links.denied' : 'account_links.expired');
     } catch {
       // The interceptor surfaces the error; the code stays unusable once a poll failed.
-      this.cancel();
+      if (this.device() === device) this.cancel();
     }
   }
 

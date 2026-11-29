@@ -8,48 +8,16 @@ use fliks_domain::media::{
     finish::{self, Standing},
 };
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 
-/// Appends one `playback_history` row (`cleanup.md` rule 6a).
-async fn log_play(db: &PgPool, user: i32, item: i32) -> sqlx::Result<()> {
-    sqlx::query!(
-        r#"INSERT INTO playback_history ("userId", "itemId") VALUES ($1, $2)"#,
-        user,
-        item
-    )
-    .execute(db)
-    .await
-    .map(drop)
-}
-
-/// Completes `item` at `at` for a play a plugin synced (`plugins.md` rule 81), logged with `source`: `false` when it
-/// already is, at that instant or later.
-pub async fn complete_synced(
-    db: &PgPool,
+/// Appends one `playback_history` row at the instant the state was stamped (`cleanup.md` rule 6a).
+async fn log_play(
+    db: impl PgExecutor<'_>,
     user: i32,
     item: i32,
     at: DateTime<Utc>,
-    source: &str,
-) -> sqlx::Result<bool> {
-    let mut tx = db.begin().await?;
-    let written: Option<i32> = sqlx::query_scalar(
-        r#"INSERT INTO playback_states ("userId", "itemId", completed, "lastPlayedAt", "playedAt")
-           VALUES ($1, $2, true, $3, $3)
-           ON CONFLICT ("userId", "itemId") DO UPDATE SET
-             completed = true, "positionSeconds" = 0, "hiddenFromContinueWatching" = false,
-             "lastPlayedAt" = GREATEST(playback_states."lastPlayedAt", EXCLUDED."lastPlayedAt"),
-             "playedAt" = GREATEST(playback_states."playedAt", EXCLUDED."playedAt")
-           WHERE NOT COALESCE(playback_states.completed AND playback_states."playedAt" >= EXCLUDED."playedAt", false)
-           RETURNING id"#,
-    )
-    .bind(user)
-    .bind(item)
-    .bind(at)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if written.is_none() {
-        return Ok(false);
-    }
+    source: Option<&str>,
+) -> sqlx::Result<()> {
     sqlx::query(
         r#"INSERT INTO playback_history ("userId", "itemId", "playedAt", "source") VALUES ($1, $2, $3, $4)"#,
     )
@@ -57,10 +25,49 @@ pub async fn complete_synced(
     .bind(item)
     .bind(at)
     .bind(source)
-    .execute(&mut *tx)
+    .execute(db)
+    .await
+    .map(drop)
+}
+
+/// Completes `item` at `at` for a play a plugin synced (`plugins.md` rule 81), logged with `source`: `false` when a
+/// history row at that instant or later exists. A state already played at or after `at` keeps its resume point.
+pub async fn complete_synced(
+    db: &PgPool,
+    user: i32,
+    item: i32,
+    at: DateTime<Utc>,
+    source: &str,
+) -> sqlx::Result<bool> {
+    let _one = serialise(user, item).await;
+    let seen: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM playback_history
+                          WHERE "userId" = $1 AND "itemId" = $2 AND "playedAt" >= $3)"#,
+    )
+    .bind(user)
+    .bind(item)
+    .bind(at)
+    .fetch_one(db)
     .await?;
-    tx.commit().await?;
-    remove_watched_from_auto_playlists(db, user, &[item]).await;
+    if seen {
+        return Ok(false);
+    }
+    let ahead: bool = sqlx::query_scalar(
+        r#"SELECT COALESCE((SELECT "lastPlayedAt" >= $3 FROM playback_states
+                            WHERE "userId" = $1 AND "itemId" = $2), false)"#,
+    )
+    .bind(user)
+    .bind(item)
+    .bind(at)
+    .fetch_one(db)
+    .await?;
+    if !ahead {
+        write_state(db, user, &Watch::synced(item), None, at, true, true).await?;
+    }
+    log_play(db, user, item, at, Some(source)).await?;
+    if !ahead {
+        remove_watched_from_auto_playlists(db, user, &[item]).await;
+    }
     Ok(true)
 }
 
@@ -71,19 +78,21 @@ async fn log_uncompleted_episodes(
     user: i32,
     media: i32,
     season: Option<i32>,
+    at: DateTime<Utc>,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
-        r#"INSERT INTO playback_history ("userId", "itemId")
-           SELECT $1, e.id FROM items e JOIN item_groups s ON s.id = e."groupId"
+    sqlx::query(
+        r#"INSERT INTO playback_history ("userId", "itemId", "playedAt")
+           SELECT $1, e.id, $4 FROM items e JOIN item_groups s ON s.id = e."groupId"
            WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id)
              AND CASE WHEN $3::int IS NULL THEN s."mediaId" = $2 AND s."number" > 0
                       ELSE s.id = $3 END
              AND NOT EXISTS (SELECT 1 FROM playback_states ps
                              WHERE ps."userId" = $1 AND ps."itemId" = e.id AND ps.completed)"#,
-        user,
-        media,
-        season
     )
+    .bind(user)
+    .bind(media)
+    .bind(season)
+    .bind(at)
     .execute(db)
     .await
     .map(drop)
@@ -132,35 +141,39 @@ pub async fn toggle_watched(
                 .unwrap_or(0.0));
         }
     }
+    let at = Utc::now();
     match &existing {
         Some(e) => {
-            sqlx::query!(
+            sqlx::query(
                 r#"UPDATE playback_states
-                   SET completed = $2, "lastPlayedAt" = now(), "positionSeconds" = $3,
-                       "durationSeconds" = $4, "mediaFileId" = COALESCE($5, "mediaFileId")
+                   SET completed = $2, "lastPlayedAt" = $3,
+                       "playedAt" = CASE WHEN $2 THEN $3 ELSE "playedAt" END, "positionSeconds" = $4,
+                       "durationSeconds" = $5, "mediaFileId" = COALESCE($6, "mediaFileId")
                    WHERE id = $1"#,
-                e.id,
-                completing,
-                position,
-                duration,
-                file
             )
+            .bind(e.id)
+            .bind(completing)
+            .bind(at)
+            .bind(position)
+            .bind(duration)
+            .bind(file)
             .execute(db)
             .await
             .map_err(fk)?;
         }
         None => {
-            sqlx::query!(
+            sqlx::query(
                 r#"INSERT INTO playback_states
                      ("userId", "itemId", "mediaFileId", "positionSeconds", "durationSeconds",
-                      completed, "lastPlayedAt")
-                   VALUES ($1, $2, $3, $4, $5, true, now())"#,
-                user,
-                item,
-                file,
-                position,
-                duration
+                      completed, "lastPlayedAt", "playedAt")
+                   VALUES ($1, $2, $3, $4, $5, true, $6, $6)"#,
             )
+            .bind(user)
+            .bind(item)
+            .bind(file)
+            .bind(position)
+            .bind(duration)
+            .bind(at)
             .execute(db)
             .await
             .map_err(fk)?;
@@ -170,7 +183,7 @@ pub async fn toggle_watched(
         .await?
         .ok_or_else(|| AppError::internal("playback state vanished"))?;
     if completing {
-        log_play(db, user, item).await?;
+        log_play(db, user, item, at, None).await?;
         remove_watched_from_auto_playlists(db, user, &[item]).await;
     }
     if existing.is_some() {
@@ -210,11 +223,12 @@ pub async fn toggle_series_watched(
         .await
         .map(drop);
     }
-    log_uncompleted_episodes(db, user, media, None).await?;
-    sqlx::query!(
+    let at = Utc::now();
+    log_uncompleted_episodes(db, user, media, None, at).await?;
+    sqlx::query(
         r#"INSERT INTO playback_states
              ("userId", "itemId", "mediaFileId",
-              "positionSeconds", "durationSeconds", completed, "lastPlayedAt")
+              "positionSeconds", "durationSeconds", completed, "lastPlayedAt", "playedAt")
            SELECT $1::int4, e.id,
                   (SELECT p."mediaFileId" FROM item_parts p
                     WHERE p."itemId" = e.id
@@ -228,7 +242,8 @@ pub async fn toggle_series_watched(
                     0
                   ),
                   true,
-                  NOW()
+                  $3,
+                  $3
            FROM items e
            JOIN item_groups s ON s.id = e."groupId"
            WHERE s."mediaId" = $2
@@ -238,10 +253,12 @@ pub async fn toggle_series_watched(
            DO UPDATE SET
              completed = true,
              "positionSeconds" = 0,
-             "lastPlayedAt" = NOW()"#,
-        user,
-        media
+             "lastPlayedAt" = $3,
+             "playedAt" = $3"#,
     )
+    .bind(user)
+    .bind(media)
+    .bind(at)
     .execute(db)
     .await?;
     let done: Vec<i32> = sqlx::query_scalar!(
@@ -277,13 +294,14 @@ pub async fn toggle_season_watched(
         .await
         .map(drop);
     }
-    log_uncompleted_episodes(db, user, media, Some(season)).await?;
-    let inserted: Vec<i32> = sqlx::query_scalar!(
+    let at = Utc::now();
+    log_uncompleted_episodes(db, user, media, Some(season), at).await?;
+    let inserted: Vec<i32> = sqlx::query_scalar(
         r#"INSERT INTO playback_states
              ("userId", "itemId", "mediaFileId", "positionSeconds",
-              "durationSeconds", completed, "lastPlayedAt")
+              "durationSeconds", completed, "lastPlayedAt", "playedAt")
            SELECT $1::int4, e.id, f.id, 0,
-                  COALESCE((f."streamInfo"->>'durationSeconds')::float8, 0), true, now()
+                  COALESCE((f."streamInfo"->>'durationSeconds')::float8, 0), true, $3, $3
            FROM items e
            CROSS JOIN LATERAL (SELECT mf.id, mf."streamInfo" FROM media_files mf
                                JOIN item_parts p ON p."mediaFileId" = mf.id
@@ -292,11 +310,12 @@ pub async fn toggle_season_watched(
            ON CONFLICT ("userId", "itemId") DO UPDATE SET
              "mediaFileId" = EXCLUDED."mediaFileId", "positionSeconds" = 0,
              "durationSeconds" = EXCLUDED."durationSeconds", completed = true,
-             "hiddenFromContinueWatching" = false, "lastPlayedAt" = now()
+             "hiddenFromContinueWatching" = false, "lastPlayedAt" = $3, "playedAt" = $3
            RETURNING "itemId""#,
-        user,
-        season
     )
+    .bind(user)
+    .bind(season)
+    .bind(at)
     .fetch_all(db)
     .await?;
     remove_watched_from_auto_playlists(db, user, &inserted).await;
@@ -335,6 +354,26 @@ pub struct Watch {
     pub clear_locator: bool,
     /// The state a device kept on its own: a later one replaces `completed`, an offline replay keeps it.
     pub external: bool,
+}
+
+impl Watch {
+    /// A completion a plugin synced: no position, no file, nothing of the playback surface.
+    fn synced(item: i32) -> Self {
+        Self {
+            position: 0.0,
+            duration: 0.0,
+            file: 0,
+            item,
+            episode: None,
+            client_played_at: None,
+            family: Family::Video,
+            last_chapter_start: None,
+            progression: None,
+            locator: None,
+            clear_locator: false,
+            external: true,
+        }
+    }
 }
 
 /// The video rule: also the zone in which every beat of any family is written.
@@ -400,7 +439,7 @@ async fn write_state(
              completed = EXCLUDED.completed, "hiddenFromContinueWatching" = false,
              "lastPlayedAt" = EXCLUDED."lastPlayedAt",
              "playedAt" = CASE WHEN $8 THEN $7 ELSE playback_states."playedAt" END,
-             "mediaFileId" = EXCLUDED."mediaFileId",
+             "mediaFileId" = COALESCE(EXCLUDED."mediaFileId", playback_states."mediaFileId"),
              progression = COALESCE($9, playback_states.progression),
              locator = CASE WHEN $11 THEN NULL ELSE COALESCE($10, playback_states.locator) END
            RETURNING "updatedAt""#,
@@ -421,8 +460,13 @@ async fn write_state(
 }
 
 /// Completes the other items the file plays, and returns those that were not completed yet.
-async fn complete_covered(db: &PgPool, user: i32, w: &Watch) -> sqlx::Result<Vec<i32>> {
-    sqlx::query_scalar!(
+async fn complete_covered(
+    db: &PgPool,
+    user: i32,
+    w: &Watch,
+    at: DateTime<Utc>,
+) -> sqlx::Result<Vec<i32>> {
+    sqlx::query_scalar(
         r#"WITH cov AS (
              SELECT p."itemId" AS id FROM item_parts p JOIN items i ON i.id = p."itemId"
              WHERE p."mediaFileId" = $2 AND p."itemId" <> $3 AND i."groupId" IS NOT NULL),
@@ -431,17 +475,18 @@ async fn complete_covered(db: &PgPool, user: i32, w: &Watch) -> sqlx::Result<Vec
                WHERE ps."userId" = $1 AND ps."itemId" = cov.id AND ps.completed)),
            done AS (
              INSERT INTO playback_states ("userId", "itemId", "mediaFileId",
-               "positionSeconds", "durationSeconds", completed, "lastPlayedAt")
-             SELECT $1, cov.id, $2, 0, $4, true, now() FROM cov
+               "positionSeconds", "durationSeconds", completed, "lastPlayedAt", "playedAt")
+             SELECT $1, cov.id, $2, 0, $4, true, $5, $5 FROM cov
              ON CONFLICT ("userId", "itemId")
-             DO UPDATE SET completed = true, "positionSeconds" = 0, "lastPlayedAt" = now()
+             DO UPDATE SET completed = true, "positionSeconds" = 0, "lastPlayedAt" = $5, "playedAt" = $5
              RETURNING 1)
-           SELECT id AS "id!" FROM fresh"#,
-        user,
-        w.file,
-        w.item,
-        w.duration
+           SELECT id FROM fresh"#,
     )
+    .bind(user)
+    .bind(w.file)
+    .bind(w.item)
+    .bind(w.duration)
+    .bind(at)
     .fetch_all(db)
     .await
 }
@@ -503,11 +548,11 @@ pub async fn record_watch(
     } else {
         w
     };
+    let at = replay.unwrap_or_else(Utc::now);
     let write = |file: Option<i32>| async move {
         if stale {
             return Ok(None);
         }
-        let at = replay.unwrap_or_else(Utc::now);
         write_state(db, user, w, file, at, completed, watched)
             .await
             .map(Some)
@@ -523,11 +568,11 @@ pub async fn record_watch(
     }
     let written = saved?;
     if completed && !was_completed && !stale {
-        log_play(db, user, w.item).await?;
+        log_play(db, user, w.item, at, None).await?;
         let mut done = vec![w.item];
         if w.episode.is_some() {
-            for id in complete_covered(db, user, w).await? {
-                log_play(db, user, id).await?;
+            for id in complete_covered(db, user, w, at).await? {
+                log_play(db, user, id, at, None).await?;
                 done.push(id);
             }
         }

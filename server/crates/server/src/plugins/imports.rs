@@ -85,6 +85,19 @@ fn bound(sh: &super::runtime::Shared, method: &str, need: &[&str]) -> Result<(),
     Ok(())
 }
 
+fn bound_any(sh: &super::runtime::Shared, method: &str, need: &[&str]) -> Result<(), HostError> {
+    if need.iter().any(|s| sh.scopes.iter().any(|x| x == s)) {
+        return Ok(());
+    }
+    Err(host_err(
+        "ERR_DENIED",
+        format!(
+            "plugin \"{}\" needs one of the scopes {need:?} for \"{method}\"",
+            sh.id
+        ),
+    ))
+}
+
 impl Ctx {
     fn app(&self) -> Result<AppState, HostError> {
         self.sh
@@ -136,16 +149,13 @@ impl Ctx {
     }
 }
 
-/// Runs a host method with its binding check on `$scope`s, deadline and counters.
+/// Runs a host method with its binding check, deadline and counters: all of the `$scope`s, or with `any =` one of them.
 macro_rules! call {
-    ($self:ident, $method:literal, [$($scope:literal),*], $deadline:expr, $body:expr) => {
-        call!($self, $method, scopes = &[$($scope),*], $deadline, $body)
-    };
-    ($self:ident, $method:literal, scopes = $need:expr, $deadline:expr, $body:expr) => {{
+    (@run $self:ident, $method:literal, $check:ident($need:expr), $deadline:expr, $body:expr) => {{
         let started = Instant::now();
         let sh = $self.sh.clone();
         let r = async {
-            bound(&sh, $method, $need)?;
+            $check(&sh, $method, $need)?;
             match tokio::time::timeout($deadline, $body).await {
                 Ok(r) => r,
                 Err(_) => Err(host_err(
@@ -157,6 +167,15 @@ macro_rules! call {
         .await;
         $self.track($method, started, r)
     }};
+    ($self:ident, $method:literal, [$($scope:literal),*], $deadline:expr, $body:expr) => {
+        call!(@run $self, $method, bound(&[$($scope),*]), $deadline, $body)
+    };
+    ($self:ident, $method:literal, scopes = $need:expr, $deadline:expr, $body:expr) => {
+        call!(@run $self, $method, bound($need), $deadline, $body)
+    };
+    ($self:ident, $method:literal, any = $need:expr, $deadline:expr, $body:expr) => {
+        call!(@run $self, $method, bound_any($need), $deadline, $body)
+    };
 }
 
 /// Runs `work` as a task of its own: the caller's deadline only stops waiting, never the placement.
@@ -195,7 +214,7 @@ impl watched::Host for Ctx {
         call!(
             self,
             "watched.linkedUsers",
-            ["watched:read"],
+            any = &["watched:read", "watched:write"],
             HOST_CALL,
             async {
                 super::watched::linked_users(&app?.db, &id)
