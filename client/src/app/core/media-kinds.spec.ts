@@ -14,7 +14,7 @@ import {
 
 describe('media kind registry', () => {
   it('describes every kind', () => {
-    expect(MEDIA_KINDS).toEqual(['movie', 'series', 'book', 'comic', 'album']);
+    expect(MEDIA_KINDS).toEqual(['movie', 'series', 'book', 'comic', 'album', 'podcast']);
     expect(KIND_REGISTRY.album).toMatchObject({ segment: 'albums', providerSegment: 'album', families: ['audio'] });
     expect(KIND_REGISTRY.comic).toMatchObject({ segment: 'comics', providerSegment: 'comic', hasSeasons: false });
     expect(KIND_REGISTRY.book).toMatchObject({ segment: 'books', providerSegment: 'book', hasSeasons: false });
@@ -23,7 +23,7 @@ describe('media kind registry', () => {
   });
 
   it('plays an album and a book in the audio player, a video kind or an unknown one elsewhere', () => {
-    expect(['album', 'book', 'movie', 'series', 'comic', 'podcast', null].map(playsInAudioPlayer)).toEqual([true, true, false, false, false, false, false]);
+    expect(['album', 'book', 'movie', 'series', 'comic', 'podcast', 'tape', null].map(playsInAudioPlayer)).toEqual([true, true, false, false, false, true, false, false]);
   });
 
   it('builds detail links', () => {
@@ -51,12 +51,12 @@ describe('canMarkWatched', () => {
     expect(canMarkWatched({ type: 'series' })).toBe(true);
     expect(canMarkWatched({ type: 'movie', files: [{}] })).toBe(true);
     expect(canMarkWatched({ type: 'movie', files: [] })).toBe(false);
-    for (const type of ['book', 'comic', 'album'] as const) expect(canMarkWatched({ type, files: [{}] })).toBe(false);
+    for (const type of ['book', 'comic', 'album', 'podcast'] as const) expect(canMarkWatched({ type, files: [{}] })).toBe(false);
   });
 });
 
 describe('a kind the client predates', () => {
-  const unknown = 'podcast' as never;
+  const unknown = 'tape' as never;
   it('has no watched toggle and falls back on the movie descriptor', () => {
     expect(canMarkWatched({ type: unknown, files: [{}] })).toBe(false);
     expect(kindOf(unknown)).toBe(KIND_REGISTRY.movie);
