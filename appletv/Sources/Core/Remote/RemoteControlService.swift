@@ -21,6 +21,9 @@ struct RemoteAck: Encodable, Equatable {
     /// Read by `PlaybackService` to stamp the heartbeat so a polled target can
     /// be linked to its live session.
     private(set) var targetId: String?
+
+    /// Names this device to the server on playback-info, so its sessions count as one stream.
+    var deviceHeaders: [String: String] { targetId.map { ["X-Fliks-Sse-Connection": "polled:\($0)"] } ?? [:] }
     private var pollTask: Task<Void, Never>?
     /// Echoed by every beat as `lastCmdId`, the ack a controller waits on; a `load` is acked by the player it starts.
     @ObservationIgnored private(set) var lastAppliedCmdId: String?

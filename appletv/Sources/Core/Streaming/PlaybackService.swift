@@ -205,7 +205,8 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             body: DeviceProfileBuilder.build(
                 needsHlsSubtitles: needsHlsSubtitles,
                 supportsMuxedAudioRendition: AuthService.shared.hasServerFeature("muxedAudioRendition")
-            )
+            ),
+            headers: RemoteControlService.shared.deviceHeaders
         )
         // Stopped or restarted while the server answered: its session is nobody's, so release it.
         guard gen == generation else {
