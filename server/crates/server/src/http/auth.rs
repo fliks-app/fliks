@@ -404,7 +404,7 @@ impl FileBoundAuthed {
 /// The caller of a route opened to external services: a session token or a system API key (`auth.md` rule 88).
 #[derive(Debug, Clone)]
 pub enum ApiAuthed {
-    User(Authed),
+    User(Box<Authed>),
     Key(KeyAuthed),
 }
 
@@ -775,7 +775,7 @@ where
             return key_authed(parts, &st, &token, via).await.map(Self::Key);
         }
         match session_authed(parts, &st, &token, via).await? {
-            (a, _) if a.scope.is_none() => Ok(Self::User(a)),
+            (a, _) if a.scope.is_none() => Ok(Self::User(Box::new(a))),
             _ => Err(unauthorized()),
         }
     }

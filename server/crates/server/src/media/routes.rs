@@ -79,9 +79,9 @@ pub async fn find(
         &st.db,
         &p,
         &vis,
-        &a.kinds(),
+        a.kinds(),
         a.user_id(),
-        paths_visible(&a.perms()),
+        paths_visible(a.perms()),
     )
     .await?;
     Ok(Json(json!({"data": page.data, "total": page.total})))
@@ -101,9 +101,9 @@ pub async fn recent(
             &st.db,
             &p,
             &vis,
-            &a.kinds(),
+            a.kinds(),
             a.user_id(),
-            paths_visible(&a.perms()),
+            paths_visible(a.perms()),
         )
         .await?,
     ))
@@ -113,7 +113,7 @@ pub async fn recent(
 pub async fn count(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let vis = visibility(&st.db, &a).await?;
-    Ok(Json(aggregates::counts(&st.db, &vis, &a.kinds()).await?))
+    Ok(Json(aggregates::counts(&st.db, &vis, a.kinds()).await?))
 }
 
 #[utoipa::path(get, path = "/api/media/counts-by-library", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
@@ -124,7 +124,7 @@ pub async fn count_by_library(
     a.require(Action::Read, Subject::Media)?;
     let vis = visibility(&st.db, &a).await?;
     Ok(Json(
-        aggregates::counts_by_library(&st.db, &vis, &a.kinds()).await?,
+        aggregates::counts_by_library(&st.db, &vis, a.kinds()).await?,
     ))
 }
 

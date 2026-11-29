@@ -823,7 +823,7 @@ pub async fn scan(
         );
     }
     let mut v = scanned_json(&resolve(&lib.path, "/"), Some(&lib.folders), scanned);
-    if !paths_visible(&a.perms())
+    if !paths_visible(a.perms())
         && let Some(o) = v.as_object_mut()
     {
         o.remove("libraryPath");

@@ -196,7 +196,7 @@ pub async fn list(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Vec<V
     let mut libs = db::list(&st.db, &ids).await?;
     libs.retain(|l| a.kinds().sees_library(&l.media_types.0));
     let rows = db::detail(&st.db, libs).await?;
-    let paths = db::paths_visible(&a.perms());
+    let paths = db::paths_visible(a.perms());
     Ok(Json(rows.into_iter().map(|r| r.json(paths)).collect()))
 }
 
