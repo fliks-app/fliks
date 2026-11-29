@@ -167,12 +167,38 @@ export interface AccountLinkConfigPage extends ConfigPageBase {
   descriptionKey?: string;
 }
 
+/** A core-implemented button; a `data` plugin executes no code of its own, so this is the only way it can offer one. */
+export interface FormCoreAction {
+  id: string;
+  labelKey: string;
+  actionId: FormActionId;
+}
+
+/** Sends the chosen file as the raw body of `route` (POST, declared by the plugin) and toasts `successKey`. */
+export interface FormUploadAction {
+  kind: 'upload';
+  id: string;
+  labelKey: string;
+  route: string;
+  method: 'POST';
+  /** The file input's `accept` filter, e.g. `.opml,.xml`. */
+  accept?: string;
+  maxBytes: number;
+  successKey: string;
+}
+
+/** Saves the answer of `route` (GET, declared by the plugin) under its `Content-Disposition` filename. */
+export interface FormDownloadAction {
+  kind: 'download';
+  id: string;
+  labelKey: string;
+  route: string;
+}
+
 export interface FormConfigPage extends ConfigPageBase {
   kind?: 'form';
   fields: FormItem[];
-  /** Buttons core implements on the plugin's behalf. A `data` plugin executes no code of its
-   *  own, so this is the only way it can offer an action at all. */
-  actions?: { id: string; labelKey: string; actionId: FormActionId }[];
+  actions?: (FormCoreAction | FormUploadAction | FormDownloadAction)[];
 }
 
 /** One search/grab pair the core release picker calls for a given context. */

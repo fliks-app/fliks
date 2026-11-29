@@ -4908,6 +4908,7 @@
     "implementations_load_error": "Não foi possível carregar os tipos de fornecedor: alguns campos abaixo podem estar em falta.",
     "webhook_test_ok_one": "Evento de teste entregue a {{count}} ponto de entrada.",
     "webhook_test_ok_other": "Evento de teste entregue a {{count}} pontos de entrada.",
+    "file_too_large": "Este ficheiro excede {{max}} KiB.",
     "webhook_test_unconfigured": "Nenhum ponto de entrada configurado: nada foi enviado.",
     "webhook_test_failed": "A entrega de teste falhou: {{detail}}"
   },

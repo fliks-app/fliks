@@ -4908,6 +4908,7 @@
     "implementations_load_error": "Couldn't load the provider types: some fields may be missing below.",
     "webhook_test_ok_one": "Test event delivered to {{count}} endpoint.",
     "webhook_test_ok_other": "Test event delivered to {{count}} endpoints.",
+    "file_too_large": "This file is over {{max}} KiB.",
     "webhook_test_unconfigured": "No endpoint configured yet: nothing was sent.",
     "webhook_test_failed": "Test delivery failed: {{detail}}"
   },

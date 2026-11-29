@@ -38,8 +38,10 @@ import {
   FORM_ACTION_IDS,
   TABLE_ROW_ACTION_IDS,
   type FieldDef,
-  type FormActionId,
   type FormConfigPage,
+  type FormCoreAction,
+  type FormDownloadAction,
+  type FormUploadAction,
   type FormItem,
   type TableRowActionId,
 } from '@fliks/plugin-ui';
@@ -49,6 +51,7 @@ function isTableRowActionId(value: string): value is TableRowActionId {
   return (TABLE_ROW_ACTION_IDS as readonly string[]).includes(value);
 }
 import { AnyConfigPage, ProvidersView, TableView, isFormView, isProvidersView, isTableView } from './view-kinds.types';
+import { safeFileName, saveFile } from '../../core/plugins/save-file.plugin';
 import { isMediaKind, mediaDetailLink, kindOf } from '../../core/media-kinds';
 
 type UnavailableReason = 'unknown_plugin' | 'unknown_view';
@@ -231,11 +234,76 @@ export class PluginViewComponent {
 
   /** An unknown id renders nothing: a `data` plugin cannot ship code, so core is the only
    *  thing that can act. `FormActionId` is the whole catalogue. */
-  formActions(page: FormConfigPage): { id: string; labelKey: string; actionId: FormActionId }[] {
-    return (page.actions ?? []).filter((a) => (FORM_ACTION_IDS as readonly string[]).includes(a.actionId));
+  formActions(page: FormConfigPage): FormCoreAction[] {
+    return (page.actions ?? []).filter(
+      (a): a is FormCoreAction => 'actionId' in a && (FORM_ACTION_IDS as readonly string[]).includes(a.actionId),
+    );
   }
 
-  async runFormAction(action: { id: string; labelKey: string; actionId: FormActionId }): Promise<void> {
+  /** Hidden on TV: no file picker or save target there. */
+  fileActions(page: FormConfigPage): (FormUploadAction | FormDownloadAction)[] {
+    if (this.tv.isTv()) return [];
+    return (page.actions ?? []).filter(
+      (a): a is FormUploadAction | FormDownloadAction => 'kind' in a && (a.kind === 'upload' || a.kind === 'download'),
+    );
+  }
+
+  runFileAction(action: FormUploadAction | FormDownloadAction): void {
+    if (action.kind === 'download') {
+      void this.download(action);
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (action.accept) input.accept = action.accept;
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (file) void this.upload(action, file);
+    };
+    input.click();
+  }
+
+  private pluginRoute(route: string): string {
+    return `/api/plugins/${this.pluginId()}${route}`;
+  }
+
+  private async upload(action: FormUploadAction, file: File): Promise<void> {
+    if (file.size > action.maxBytes) {
+      this.toast.error(this.translate.instant('plugin_view.file_too_large', { max: Math.floor(action.maxBytes / 1024) }));
+      return;
+    }
+    this.formActionBusy.set(action.id);
+    try {
+      await firstValueFrom(
+        this.http.post(this.pluginRoute(action.route), file, { headers: { 'Content-Type': 'application/octet-stream' } }),
+      );
+      this.toast.success(this.translate.instant(action.successKey));
+    } catch {
+      // surfaced by the global error interceptor
+    } finally {
+      this.formActionBusy.set(null);
+    }
+  }
+
+  private async download(action: FormDownloadAction): Promise<void> {
+    this.formActionBusy.set(action.id);
+    try {
+      const res = await firstValueFrom(
+        this.http.get(this.pluginRoute(action.route), { responseType: 'blob', observe: 'response' }),
+      );
+      const cd = res.headers.get('Content-Disposition') ?? '';
+      const star = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1];
+      const plain = /filename="?([^";]+)"?/i.exec(cd)?.[1];
+      const name = safeFileName(star ? decodeURIComponent(star) : (plain ?? ''), action.id);
+      await saveFile(res.body as Blob, name);
+    } catch {
+      // surfaced by the global error interceptor
+    } finally {
+      this.formActionBusy.set(null);
+    }
+  }
+
+  async runFormAction(action: FormCoreAction): Promise<void> {
     this.formActionBusy.set(action.id);
     try {
       const res = await firstValueFrom(

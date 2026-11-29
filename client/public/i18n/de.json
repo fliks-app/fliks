@@ -4908,6 +4908,7 @@
     "implementations_load_error": "Die Anbietertypen konnten nicht geladen werden: einige Felder unten fehlen möglicherweise.",
     "webhook_test_ok_one": "Testereignis an {{count}} Endpunkt geliefert.",
     "webhook_test_ok_other": "Testereignis an {{count}} Endpunkte geliefert.",
+    "file_too_large": "Diese Datei ist größer als {{max}} KiB.",
     "webhook_test_unconfigured": "Noch kein Endpunkt konfiguriert: es wurde nichts gesendet.",
     "webhook_test_failed": "Testzustellung fehlgeschlagen: {{detail}}"
   },

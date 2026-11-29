@@ -99,6 +99,14 @@
                 {{ action.labelKey | translate }}
               </button>
             }
+            @for (action of fileActions(page); track action.id) {
+              <button type="button" class="btn btn-outline" [disabled]="formActionBusy() === action.id" (click)="runFileAction(action)">
+                @if (formActionBusy() === action.id) {
+                  <span class="loading loading-spinner loading-sm"></span>
+                }
+                {{ action.labelKey | translate }}
+              </button>
+            }
           </div>
         </div>
       }

@@ -624,7 +624,16 @@ pub async fn proxy(State(st): State<AppState>, a: Authed, req: Request) -> Res {
                 "request entity too large",
             ))
         })?;
-    let json = json_body(&parts.headers, &bytes).await?;
+    let raw = parts
+        .headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|c| c.trim().eq_ignore_ascii_case("application/octet-stream"));
+    let body = if raw {
+        bytes.to_vec()
+    } else {
+        serde_json::to_vec(&json_body(&parts.headers, &bytes).await?).unwrap_or_default()
+    };
     let query: Vec<(String, String)> = parts
         .uri
         .query()
@@ -640,7 +649,7 @@ pub async fn proxy(State(st): State<AppState>, a: Authed, req: Request) -> Res {
         method: parts.method.as_str().to_owned(),
         path: sub.clone(),
         query,
-        body: serde_json::to_vec(&json).unwrap_or_default(),
+        body,
         principal: Principal::Delegated(a.user.id as u32),
     };
     let res = match rt.http(req, false).await {

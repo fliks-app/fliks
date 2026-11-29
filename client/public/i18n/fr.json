@@ -4908,6 +4908,7 @@
     "implementations_load_error": "Impossible de charger les types de fournisseur : certains champs peuvent manquer ci-dessous.",
     "webhook_test_ok_one": "Événement de test livré à {{count}} point d’entrée.",
     "webhook_test_ok_other": "Événement de test livré à {{count}} points d’entrée.",
+    "file_too_large": "Ce fichier dépasse {{max}} Kio.",
     "webhook_test_unconfigured": "Aucun point d’entrée configuré : rien n’a été envoyé.",
     "webhook_test_failed": "Échec de la livraison de test : {{detail}}"
   },
