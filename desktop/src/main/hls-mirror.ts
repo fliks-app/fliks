@@ -2,7 +2,7 @@ import { createWriteStream, promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { ClientRequest } from 'node:http';
-import { CAPACITY_TRIES, retryAfterMs } from './download-parse';
+import { CAPACITY_TRIES, retryAfterMs } from './download-parse.ts';
 
 // Mirror a transcoded HLS stream to disk so mpv can play it back offline, the
 // desktop equivalent of iOS's .movpkg / Android's ExoPlayer cache. Fetches the
