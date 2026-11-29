@@ -426,6 +426,7 @@ async fn run(
                 audio_stream_index: audio_index(q.audio_stream_index.as_deref(), audio_count),
                 pitch_semitones: q.pitch_semitones.map(f64::from),
             },
+            caps: Default::default(),
         },
         owner_id: Some(a.user.id.to_string()),
         client: client.clone(),
@@ -436,6 +437,13 @@ async fn run(
         source_version: held.version.clone(),
         subtitle_renditions: renditions,
         replaces: q.replaces,
+        owner_limit: None,
+        device_key: None,
+        transcode_limit: None,
+        max_height: None,
+        max_bitrate_bps: None,
+        rate_bps: None,
+        max_concurrent: None,
     };
     let fps = file
         .info

@@ -128,6 +128,8 @@ pub async fn grant_answer(
         path: None,
         owner_id: None,
         format: None,
+        rate_bps: None,
+        max_concurrent: None,
         ttl_s: Some(MAX_TTL_S),
         parts: vec![],
     };
