@@ -1138,7 +1138,8 @@ mod resolve {
         let (_, b) = ask(f[3], &w.member.1, "download").await;
         assert_eq!(
             b,
-            json!({"allow": true, "ownerId": owner, "ttlS": 60.0, "path": dir("b.epub"), "format": "application/epub+zip"})
+            json!({"allow": true, "ownerId": owner, "ttlS": 60.0, "path": dir("b.epub"), "format": "application/epub+zip",
+                   "rateBps": 0, "maxConcurrent": 0})
         );
         let (_, b) = ask(w.file, &w.member.1, "stream").await;
         assert!(
