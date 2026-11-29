@@ -201,17 +201,19 @@ fn sealing_key(st: &AppState, kind: Kind) -> &[u8] {
 /// The token an Audiobookshelf login hands out: the user's one login-issued `abs` row, created on the first
 /// login and read back from its sealed secret afterwards (`abs.md` rule 4).
 pub async fn abs_login_token(st: &AppState, user: i32, name: &str) -> Result<String, AppError> {
+    let mut tx = st.db.begin().await?;
+    lock_user(&mut tx, user).await?;
     let held: Option<(i32, Vec<u8>)> = sqlx::query_as(
         r#"SELECT id, "secret" FROM device_tokens
            WHERE "userId" = $1 AND "kind"::text = 'abs' AND "secret" IS NOT NULL ORDER BY id LIMIT 1"#,
     )
     .bind(user)
-    .fetch_optional(&st.db)
+    .fetch_optional(&mut *tx)
     .await?;
     let Some((id, blob)) = held else {
-        return Ok(insert(st, user, name, Kind::Abs, None, None, true)
-            .await?
-            .token);
+        let issued = insert_in(&mut tx, st, user, name, Kind::Abs, None, None, true).await?;
+        tx.commit().await?;
+        return Ok(issued.token);
     };
     if let Some(token) = open(&st.abs_secret_key, user, &blob) {
         return Ok(token);
@@ -224,9 +226,18 @@ pub async fn abs_login_token(st: &AppState, user: i32, name: &str) -> Result<Str
     .bind(id)
     .bind(stored)
     .bind(seal(&st.abs_secret_key, user, &token))
-    .execute(&st.db)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(token)
+}
+
+/// The user row serialises two creations, so the cap and the one-login-row rule hold.
+async fn lock_user(tx: &mut sqlx::PgConnection, user: i32) -> Result<(), sqlx::Error> {
+    sqlx::query_scalar!(r#"SELECT id FROM users WHERE id = $1 FOR UPDATE"#, user)
+        .fetch_one(tx)
+        .await
+        .map(drop)
 }
 
 async fn insert(
@@ -238,13 +249,27 @@ async fn insert(
     expires_at: Option<DateTime<Utc>>,
     sealed: bool,
 ) -> Result<Issued, AppError> {
+    let mut tx = st.db.begin().await?;
+    lock_user(&mut tx, user).await?;
+    let issued = insert_in(&mut tx, st, user, name, kind, scopes, expires_at, sealed).await?;
+    tx.commit().await?;
+    Ok(issued)
+}
+
+/// Inserts under the caller's lock on the user row.
+#[allow(clippy::too_many_arguments)]
+async fn insert_in(
+    tx: &mut sqlx::PgConnection,
+    st: &AppState,
+    user: i32,
+    name: &str,
+    kind: Kind,
+    scopes: Option<serde_json::Value>,
+    expires_at: Option<DateTime<Utc>>,
+    sealed: bool,
+) -> Result<Issued, AppError> {
     let (token, stored) = issue(kind);
     let sealed = sealed.then(|| seal(sealing_key(st, kind), user, &token));
-    let mut tx = st.db.begin().await?;
-    // The user row serialises two creations, so the cap holds.
-    sqlx::query_scalar!(r#"SELECT id FROM users WHERE id = $1 FOR UPDATE"#, user)
-        .fetch_one(&mut *tx)
-        .await?;
     let held = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM device_tokens WHERE "userId" = $1"#,
         user
@@ -270,7 +295,6 @@ async fn insert(
     )
     .fetch_one(&mut *tx)
     .await?;
-    tx.commit().await?;
     Ok(Issued { row, token })
 }
 

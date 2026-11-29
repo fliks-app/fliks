@@ -31,6 +31,8 @@ const POLLED_QUEUE_MAX: usize = 20;
 const BUS_CAPACITY: usize = 4096;
 /// Frames a stream may lag behind; past it the connection is closed and the client reconnects.
 const CONN_QUEUE_MAX: usize = 1024;
+/// Scoped frames waiting for their recipients; a frame past it is dropped with a warning.
+const SCOPED_QUEUE_MAX: usize = 4096;
 
 /// What a connection (or polled target) knows about itself; absent query params stay `None`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -147,7 +149,7 @@ type FanOut = Arc<dyn Fn(&SseEvent, i32) + Send + Sync>;
 type UsersHook = Arc<dyn Fn(&SseEvent, &[i32]) + Send + Sync>;
 
 /// Who may receive a frame that names library content; resolved per recipient by the registered resolver.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
     /// Users whose `Visibility` allows this media.
     Media(i32),
@@ -156,12 +158,34 @@ pub enum Scope {
 }
 
 /// Narrows the connected users to those allowed `Scope`.
+pub type Invalidate = Arc<dyn Fn() + Send + Sync>;
+
 pub type ScopeResolver =
     Arc<dyn Fn(Scope, Vec<i32>) -> Pin<Box<dyn Future<Output = Vec<i32>> + Send>> + Send + Sync>;
 
+/// Within a batch only the last `task.progress` of a command and scope survives; every other frame keeps its place.
+fn coalesce(batch: Vec<(Scope, SseEvent)>) -> Vec<(Scope, SseEvent)> {
+    let key = |(scope, ev): &(Scope, SseEvent)| match ev {
+        SseEvent::TaskProgress { command, .. } => Some((*scope, command.clone())),
+        _ => None,
+    };
+    let last: HashMap<_, _> = batch
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| key(f).map(|k| (k, i)))
+        .collect();
+    batch
+        .into_iter()
+        .enumerate()
+        .filter(|(i, f)| key(f).is_none_or(|k| last[&k] == *i))
+        .map(|(_, f)| f)
+        .collect()
+}
+
 pub struct Shared {
     inner: Mutex<Inner>,
-    scoped: Mutex<Option<mpsc::UnboundedSender<(Scope, SseEvent)>>>,
+    scoped: Mutex<Option<mpsc::Sender<(Scope, SseEvent)>>>,
+    invalidate_scopes: Mutex<Option<Invalidate>>,
     bus: broadcast::Sender<Arc<Bus>>,
     domain: broadcast::Sender<Arc<DomainEvent>>,
     fan_out: Mutex<Option<FanOut>>,
@@ -238,6 +262,7 @@ impl Hub {
         Self(Arc::new_cyclic(|w| Shared {
             inner: Mutex::default(),
             scoped: Mutex::new(None),
+            invalidate_scopes: Mutex::new(None),
             bus: broadcast::channel(BUS_CAPACITY).0,
             domain: broadcast::channel(BUS_CAPACITY).0,
             fan_out: Mutex::new(None),
@@ -304,25 +329,44 @@ impl Hub {
     }
 
     /// Set once at boot. Scoped frames queue here in emit order and a worker resolves their recipients,
-    /// so a sync caller never awaits and frames never overtake each other.
-    pub fn register_scope_resolver(&self, resolve: ScopeResolver) {
-        let (tx, mut rx) = mpsc::unbounded_channel::<(Scope, SseEvent)>();
+    /// so a sync caller never awaits and frames never overtake each other. `invalidate` drops what the
+    /// resolver caches (see `invalidate_scopes`).
+    pub fn register_scope_resolver(&self, resolve: ScopeResolver, invalidate: Invalidate) {
+        let (tx, mut rx) = mpsc::channel::<(Scope, SseEvent)>(SCOPED_QUEUE_MAX);
         *self.0.scoped.lock_clean() = Some(tx);
+        *self.0.invalidate_scopes.lock_clean() = Some(invalidate);
         let hub = Arc::downgrade(&self.0);
         tokio::spawn(async move {
-            while let Some((scope, ev)) = rx.recv().await {
+            while let Some(first) = rx.recv().await {
                 let Some(shared) = hub.upgrade() else { break };
                 let hub = Hub(shared);
-                let allowed = resolve(scope, hub.connected_users()).await;
-                hub.emit_to_users(&allowed, ev);
+                let mut batch = vec![first];
+                while let Ok(next) = rx.try_recv() {
+                    batch.push(next);
+                }
+                for (scope, ev) in coalesce(batch) {
+                    let allowed = resolve(scope, hub.connected_users()).await;
+                    hub.emit_to_users(&allowed, ev);
+                }
             }
         });
     }
 
-    /// To the connected users `scope` admits; dropped when no resolver is registered (fail closed).
+    /// A grant, role, policy or library write: the resolver forgets what it cached about the recipients.
+    pub fn invalidate_scopes(&self) {
+        let invalidate = self.0.invalidate_scopes.lock_clean().clone();
+        if let Some(invalidate) = invalidate {
+            invalidate();
+        }
+    }
+
+    /// To the connected users `scope` admits; dropped when no resolver is registered (fail closed)
+    /// or the queue is full.
     pub fn emit_scoped(&self, scope: Scope, ev: SseEvent) {
-        if let Some(tx) = &*self.0.scoped.lock_clean() {
-            let _ = tx.send((scope, ev));
+        if let Some(tx) = &*self.0.scoped.lock_clean()
+            && tx.try_send((scope, ev)).is_err()
+        {
+            tracing::warn!("Scoped event queue full or closed: frame dropped");
         }
     }
 
@@ -1735,6 +1779,125 @@ mod tests {
         got(&mut tab);
         hub.release_polled_target(1, "dev#native");
         assert_eq!(got(&mut tab), [CHANGED, "remote.command"]);
+    }
+
+    fn progress(command: &str, current: f64) -> SseEvent {
+        SseEvent::TaskProgress {
+            command: command.into(),
+            current: current.into(),
+            total: 10.0.into(),
+            message: String::new(),
+            subject: None,
+        }
+    }
+
+    /// Registers a resolver admitting only `admit`; returns how many frames it was asked about.
+    fn resolver_for(hub: &Hub, admit: Vec<i32>) -> Arc<AtomicUsize> {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let n = asked.clone();
+        hub.register_scope_resolver(
+            Arc::new(move |_, users| {
+                n.fetch_add(1, Ordering::SeqCst);
+                let admit = admit.clone();
+                Box::pin(async move { users.into_iter().filter(|u| admit.contains(u)).collect() })
+            }),
+            Arc::new(|| {}),
+        );
+        asked
+    }
+
+    #[tokio::test]
+    async fn a_scoped_frame_reaches_only_the_users_the_resolver_admits() {
+        let hub = Hub::new();
+        resolver_for(&hub, vec![1]);
+        let mut seen = hub.connect(1, Identity::default());
+        let mut hidden = hub.connect(2, Identity::default());
+        got(&mut seen);
+        got(&mut hidden);
+        hub.emit_scoped(Scope::Media(7), SseEvent::QueueUpdated {});
+        tokio::task::yield_now().await;
+        tokio::task::yield_now().await;
+        assert_eq!(got(&mut seen), ["queue.updated"]);
+        assert!(got(&mut hidden).is_empty());
+    }
+
+    #[tokio::test]
+    async fn scoped_frames_arrive_in_emit_order() {
+        let hub = Hub::new();
+        resolver_for(&hub, vec![1]);
+        let mut c = hub.connect(1, Identity::default());
+        got(&mut c);
+        hub.emit_admin(SseEvent::CommandStarted { name: "c".into() });
+        hub.emit_scoped(Scope::Media(1), SseEvent::QueueUpdated {});
+        hub.emit_admin(SseEvent::CommandCompleted {
+            name: "c".into(),
+            status: "completed".into(),
+        });
+        tokio::task::yield_now().await;
+        tokio::task::yield_now().await;
+        assert_eq!(
+            got(&mut c),
+            ["command.started", "queue.updated", "command.completed"]
+        );
+    }
+
+    #[tokio::test]
+    async fn task_progress_coalesces_per_command_and_keeps_the_other_frames() {
+        let hub = Hub::new();
+        let asked = resolver_for(&hub, vec![1]);
+        let mut c = hub.connect(1, Identity::default());
+        got(&mut c);
+        for i in 0..5 {
+            hub.emit_task(progress("a", f64::from(i)));
+            hub.emit_task(progress("b", f64::from(i)));
+        }
+        hub.emit_admin(SseEvent::CommandStarted { name: "c".into() });
+        tokio::task::yield_now().await;
+        tokio::task::yield_now().await;
+        assert_eq!(
+            got(&mut c),
+            ["task.progress", "task.progress", "command.started"]
+        );
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn a_scoped_frame_without_a_resolver_is_dropped() {
+        let hub = Hub::new();
+        let mut c = hub.connect(1, Identity::default());
+        got(&mut c);
+        hub.emit_scoped(Scope::Settings, SseEvent::QueueUpdated {});
+        assert!(got(&mut c).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_full_scoped_queue_drops_the_frame_not_the_caller() {
+        let hub = Hub::new();
+        let (tx, _rx) = mpsc::channel(1);
+        *hub.0.scoped.lock_clean() = Some(tx);
+        hub.emit_scoped(Scope::Settings, SseEvent::QueueUpdated {});
+        hub.emit_scoped(Scope::Settings, SseEvent::QueueUpdated {});
+    }
+
+    #[test]
+    fn invalidating_without_a_resolver_is_a_no_op() {
+        let hub = Hub::new();
+        hub.invalidate_scopes();
+    }
+
+    #[tokio::test]
+    async fn invalidating_calls_the_resolvers_hook() {
+        let hub = Hub::new();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let n = hits.clone();
+        hub.register_scope_resolver(
+            Arc::new(|_, users| Box::pin(async move { users })),
+            Arc::new(move || {
+                n.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        hub.invalidate_scopes();
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 
     #[test]

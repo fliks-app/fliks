@@ -44,7 +44,7 @@ Every route requires a session credential (`remote.md` rule on `SessionAuthed`):
 
 ## The `abs` kind
 
-16a. An `abs` row is the credential of an Audiobookshelf app (`abs.md`): the token is the `token` the app keeps and sends as `Authorization: Bearer` or `?token=` on `/abs` only. Format, hash (rule 3, as `opds`), cap (rule 4), list, renew and delete are those of every kind; a renewal ends the app's access and the stream credentials issued before it (rule 16). `POST /abs/login` with the account password also inserts the user's login-issued row, named by the key `device_tokens.abs_default_name`, under the same cap, once: it carries a sealed secret (rule 15) that later logins read back (`abs.md` rule 4). A renewal of that row reseals the new token.
+16a. An `abs` row is the credential of an Audiobookshelf app (`abs.md`): the token is the `token` the app keeps and sends as `Authorization: Bearer` or `?token=` on `/abs` only. Format, hash (rule 3, as `opds`), cap (rule 4), list, renew and delete are those of every kind; a renewal ends the app's access and the stream credentials issued before it (rule 16). `POST /abs/login` with the account password also inserts the user's login-issued row, named by the key `device_tokens.abs_default_name`, under the same cap, once (the user row is locked around the lookup and the insert, and the partial unique index `UQ_device_tokens_abs_login` on `("userId") WHERE kind = 'abs' AND secret IS NOT NULL` refuses a second one): it carries a sealed secret (rule 15) that later logins read back (`abs.md` rule 4). A renewal of that row reseals the new token.
 
 ## The `api` kind
 

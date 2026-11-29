@@ -114,6 +114,7 @@ pub async fn create(
     )
     .await?;
     tx.commit().await?;
+    st.hub.invalidate_scopes();
     Ok((StatusCode::CREATED, public(&st.db, id).await?))
 }
 
@@ -203,6 +204,7 @@ pub async fn update(
     };
     db::apply_access(&mut tx, id, access).await?;
     tx.commit().await?;
+    st.hub.invalidate_scopes();
 
     if role_changing || enabled_changing || password_changed {
         st.hub.drop_connections_for_user(id);

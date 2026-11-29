@@ -119,7 +119,7 @@ Scope: the `commands` table and its audit wrapper (`run_audited`), the cron runn
 
 ## Events
 
-Emitted (all broadcast, `events-hub.md` rows 3, 15, 16, 14): `command.started {name}`, `command.completed {name, status:'completed'|'failed'}`, `task.progress {command, current, total, message, subject?}`, `activity.changed` (via the activity registry). Consumed: none.
+Emitted (`events-hub.md` rows 3, 15, 16, 14; scoped, rule 17a): `command.started {name}`, `command.completed {name, status:'completed'|'failed'}`, `task.progress {command, current, total, message, subject?}`, `activity.changed` (via the activity registry). Consumed: none.
 
 ## Settings keys
 
