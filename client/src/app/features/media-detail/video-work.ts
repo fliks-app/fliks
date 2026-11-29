@@ -4,6 +4,7 @@ import { MediaService, type Media, type MediaCastEntry, type MediaCrewEntry, typ
 import type { CacheRead } from '../../core/interceptors/cache.interceptor';
 import { StreamingApiService, type MediaResumeInfo } from '../../core/services/api/streaming-api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { MetadataEditorService } from '../../core/services/metadata-editor.service';
 import { SpoilerService } from '../../core/services/spoiler.service';
 import { TvService } from '../../core/services/tv.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -51,6 +52,7 @@ export abstract class VideoWorkBase {
   protected readonly host = inject(MEDIA_DETAIL_HOST);
   protected readonly mediaService = inject(MediaService);
   protected readonly auth = inject(AuthService);
+  protected readonly editor = inject(MetadataEditorService);
   protected readonly spoilers = inject(SpoilerService);
   protected readonly translate = inject(TranslateService);
   protected readonly streamingApi = inject(StreamingApiService);
@@ -311,6 +313,7 @@ export abstract class VideoWorkBase {
       'media.monitor-series-all': () => void this.host.setMonitored(true),
       'media.monitor-series-future': () => void this.host.setMonitored(false, true),
       'media.monitor-series-none': () => void this.host.setMonitored(false),
+      ...(this.editor.canEdit() && { 'media.edit': () => this.editor.open({ kind: 'media', media: this.media() }) }),
       'media.edit-profiles': () => this.host.openProfiles(),
       'media.edit-library': () => this.host.openLibrary(),
       'media.delete': () => void this.host.deleteMedia(),

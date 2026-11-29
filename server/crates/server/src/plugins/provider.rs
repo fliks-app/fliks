@@ -2,13 +2,13 @@
 //! `provider` lane, errors mapped by rule 15, records validated by rule 14.
 use super::outbound::Gate;
 use super::runtime::{
-    Budget, CallError, Inst, PluginRt, State, fliks::plugin::types::ExternalId, wit_lyrics,
-    wit_provider as wit,
+    Budget, CallError, Inst, PluginRt, State, fliks::plugin::types::ExternalId, wit_images,
+    wit_lyrics, wit_provider as wit,
 };
 use super::{Plugins, packages};
 use crate::metadata::{
-    Call, Credits, EditionRef, LyricsHit, LyricsQuery, MetadataProvider, PersonDetails, Search,
-    Target, Upstream,
+    Call, CandidateSlot, Credits, EditionRef, ImageCandidate, ImageScope, LyricsHit, LyricsQuery,
+    MetadataProvider, PersonDetails, Search, Target, Upstream,
 };
 use fliks_domain::{
     comics::provider as comics,
@@ -334,6 +334,37 @@ impl PluginProvider {
         self.array(&seen, &json)
     }
 
+    /// An image candidate whose url is https on `imageHosts` (and their subdomains for a bundled plugin) and
+    /// whose slot is known; anything else is `None`.
+    fn candidate(&self, e: &Value) -> Option<ImageCandidate> {
+        let url = e["url"].as_str()?;
+        let u = reqwest::Url::parse(url)
+            .ok()
+            .filter(|u| u.scheme() == "https")?;
+        let host = u.host_str()?;
+        let internal = self.rt.is_internal();
+        self.block
+            .image_hosts
+            .iter()
+            .any(|h| {
+                host == h
+                    || (internal
+                        && host
+                            .strip_suffix(h.as_str())
+                            .is_some_and(|p| p.ends_with('.')))
+            })
+            .then_some(())?;
+        let n = |k: &str| e[k].as_u64().and_then(|n| u32::try_from(n).ok());
+        Some(ImageCandidate {
+            url: url.to_owned(),
+            slot: CandidateSlot::parse(e["slot"].as_str()?)?,
+            language: e["language"].as_str().map(str::to_owned),
+            width: n("width"),
+            height: n("height"),
+            score: e["score"].as_f64().filter(|s| s.is_finite()),
+        })
+    }
+
     fn own(&self, value: &str) -> ExternalId {
         ExternalId {
             provider: self.key.as_str().to_owned(),
@@ -404,10 +435,12 @@ impl MetadataProvider for PluginProvider {
     }
 
     fn supports(&self, kind: MediaKind) -> bool {
-        self.block
-            .kinds
-            .iter()
-            .any(|(k, caps)| *k == kind && caps.iter().any(|c| c != "scene" && c != "lyrics"))
+        self.block.kinds.iter().any(|(k, caps)| {
+            *k == kind
+                && caps
+                    .iter()
+                    .any(|c| c != "scene" && c != "lyrics" && c != "images")
+        })
     }
 
     fn has_persons(&self) -> bool {
@@ -849,6 +882,56 @@ impl MetadataProvider for PluginProvider {
                 None => Ok(None),
             };
             self.checked(&seen, checked)
+        }
+        .boxed()
+    }
+
+    fn has_images(&self, kind: MediaKind) -> bool {
+        self.declares(Some(kind), "images")
+    }
+
+    fn images<'a>(
+        &'a self,
+        kind: MediaKind,
+        id: &'a str,
+        scope: ImageScope,
+        lang: &'a Resolved,
+        p: Priority,
+    ) -> Call<'a, Vec<ImageCandidate>> {
+        async move {
+            self.has(Some(kind), "images")?;
+            let (id, lang) = (self.own(id), lang_of(lang));
+            let scope = match scope {
+                ImageScope::Work => wit_images::ImageScope::Work,
+                ImageScope::Season(s) => wit_images::ImageScope::Season(s),
+                ImageScope::Episode(s, e) => wit_images::ImageScope::Episode((s, e)),
+                ImageScope::Person => wit_images::ImageScope::Person,
+                ImageScope::Edition => wit_images::ImageScope::Edition,
+            };
+            let (json, seen) = self
+                .call(false, p, move |i| {
+                    Box::pin(async move {
+                        let (g, s) = i.images();
+                        g.call_fetch_images(s, &kind.as_str().to_owned(), &id, scope, &lang)
+                            .await
+                    })
+                })
+                .await?;
+            let v = self.checked(&seen, parse(&json, true))?;
+            let list = v.as_array().expect("an array");
+            if list.len() > MAX_LIST {
+                return self.checked(&seen, Err(bad("too many images")));
+            }
+            let found: Vec<_> = list.iter().filter_map(|e| self.candidate(e)).collect();
+            if found.len() < list.len() {
+                tracing::warn!(
+                    "provider {} dropped {} of {} image candidates",
+                    self.key.as_str(),
+                    list.len() - found.len(),
+                    list.len()
+                );
+            }
+            self.checked(&seen, Ok(found))
         }
         .boxed()
     }

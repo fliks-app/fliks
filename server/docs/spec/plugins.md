@@ -680,6 +680,18 @@ interface lyrics-provider {
   fetch-lyrics: func(q: lyrics-query) -> result<option<lyrics-hit>, provider-error>;
 }
 
+/// An optional export of a provider that declares the `images` capability under a kind.
+interface image-provider {
+  use types.{kind, external-id, json};
+  use metadata-provider.{provider-error, lang};
+
+  /// What the images are of: the work itself, a season or an episode of a series, a person or an edition.
+  variant image-scope { work, season(u32), episode(tuple<u32, u32>), person, edition }
+  /// A json list of `{ url, slot, language?, width?, height?, score? }`; `slot` is one of `poster fanart logo still
+  /// cover photo`, `url` an https address on the plugin's `imageHosts`.
+  fetch-images: func(kind: kind, id: external-id, scope: image-scope, lang: lang) -> result<json, provider-error>;
+}
+
 world plugin {
   include wasi:cli/imports@0.2.12;
   import wasi:http/types@0.2.12;
@@ -701,11 +713,12 @@ world scene-provider {
   export scene;
 }
 
-/// The world a provider built with the SDK exports: `metadata-provider`, `scene` and `lyrics-provider`; the host
-/// reads the last two only for a manifest that declares the capability.
+/// The world a provider built with the SDK exports: `metadata-provider`, `scene`, `lyrics-provider` and
+/// `image-provider`; the host reads the last three only for a manifest that declares the capability.
 world full-provider {
   include scene-provider;
   export lyrics-provider;
+  export image-provider;
 }
 ```
 

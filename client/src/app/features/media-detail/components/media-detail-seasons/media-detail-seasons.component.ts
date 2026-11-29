@@ -53,6 +53,7 @@ import { LocaleDatePipe } from '../../../../core/pipes/locale-date.pipe';
 import { SeasonLabelPipe } from '../../../../core/pipes/season-label.pipe';
 import { ResolveUrlPipe } from '../../../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../../../../shared/directives/cached-src.directive';
+import { MetadataEditorService } from '../../../../core/services/metadata-editor.service';
 import { MediaActionsController } from '../../../../shared/utils/media-actions-controller';
 import { AcquisitionViewService, renderAcquisitionText } from '../../../../core/acquisition/acquisition-view';
 import { translatePlural } from '../../../../core/pipes/translate-plural.pipe';
@@ -90,6 +91,7 @@ export class MediaDetailSeasonsComponent {
   private readonly addToPlaylist = inject(AddToPlaylistService);
   private readonly translate = inject(TranslateService);
   readonly tv = inject(TvService);
+  protected readonly editor = inject(MetadataEditorService);
   readonly auth = inject(AuthService);
   private readonly spoilers = inject(SpoilerService);
   private readonly device = inject(DeviceService);
@@ -306,11 +308,18 @@ export class MediaDetailSeasonsComponent {
   }
 
   episodeActions(season: Season, ep: Episode): CardAction[] {
-    if (this.tv.isTv() || !ep.hasFile) return [];
+    const edit: CardAction[] = this.editor.canEdit()
+      ? [{ labelKey: 'media_detail.edit_details', icon: 'pencil', run: () => this.editor.open({ kind: 'episode', media: this.media(), season, episode: ep }) }]
+      : [];
+    if (this.tv.isTv() || !ep.hasFile) return edit;
     const task = this.episodeTasks().get(ep.id);
-    if (!task) return [{ labelKey: 'downloads.download', icon: 'download', run: () => this.downloadEpisode.emit({ season, episode: ep }) }];
-    if (isActive(task.status)) return [];
-    return [{ labelKey: 'downloads.delete_download', icon: 'trash-2', tone: 'danger', run: () => void this.deleteDownload(task) }];
+    if (!task) return [...edit, { labelKey: 'downloads.download', icon: 'download', run: () => this.downloadEpisode.emit({ season, episode: ep }) }];
+    if (isActive(task.status)) return edit;
+    return [...edit, { labelKey: 'downloads.delete_download', icon: 'trash-2', tone: 'danger', run: () => void this.deleteDownload(task) }];
+  }
+
+  editSeason(season: Season): void {
+    this.editor.open({ kind: 'season', media: this.media(), season });
   }
 
   private async deleteDownload(task: DownloadTask) {

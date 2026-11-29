@@ -1,3 +1,4 @@
+import type { FieldSources } from './metadata-edit.models';
 import type { UnitAcquisition } from './acquisition.model';
 // Wire contract: the F4 section of the music plan (tracks are named by `itemId`)
 
@@ -92,6 +93,7 @@ export interface TrackWork {
 
 export interface Track {
   itemId: number;
+  fieldSources?: FieldSources;
   /** The playable part's file; null when the track has none. */
   mediaFileId: number | null;
   hasFile: boolean;

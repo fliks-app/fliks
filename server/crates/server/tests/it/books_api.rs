@@ -254,7 +254,7 @@ async fn detail_lists_every_edition_of_a_readable_work(pool: PgPool) {
         json!({
             "id": 1, "itemId": 1, "family": "text", "format": "epub", "language": "fr", "title": null,
             "publisher": "Pub", "published": "2002-02-02", "coverUrl": null, "durationSeconds": null,
-            "pageCount": 300, "label": "Paper", "narrators": [], "hasFile": true,
+            "pageCount": 300, "label": "Paper", "narrators": [], "translators": [], "hasFile": true,
             "fileIds": [1], "externalIds": [{"provider": "isbn", "value": "9780000000002"}],
             "fieldSources": [{"field": "title", "provider": "openlibrary", "locked": false}],
         })

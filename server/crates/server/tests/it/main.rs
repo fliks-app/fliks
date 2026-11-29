@@ -30,6 +30,7 @@ mod libraries;
 mod media;
 mod media_servers;
 mod metadata;
+mod metadata_edit;
 mod migrations;
 mod music_api;
 mod music_schema;

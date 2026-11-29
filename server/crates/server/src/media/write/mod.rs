@@ -1,16 +1,31 @@
 //! `/api/media` write routes and `DELETE /api/libraries/:id` (`docs/spec/media-write.md`).
-mod comic_edit;
+pub(crate) mod artwork;
 mod companions;
 mod delete;
+pub(crate) mod edit;
 mod import;
 mod metadata;
 mod relocate;
 mod tasks;
 mod update;
 
-pub use comic_edit::*;
+pub use artwork::{
+    __path_group_candidates, __path_group_pick, __path_group_preview, __path_group_upload,
+    __path_item_candidates, __path_item_pick, __path_item_preview, __path_item_still,
+    __path_item_upload, __path_media_candidates, __path_media_pick, __path_media_preview,
+    __path_media_still, __path_media_upload, __path_person_candidates, __path_person_pick,
+    __path_person_preview, __path_person_upload, group_candidates, group_pick, group_preview,
+    group_upload, item_candidates, item_pick, item_preview, item_still, item_upload,
+    media_candidates, media_pick, media_preview, media_still, media_upload, person_candidates,
+    person_pick, person_preview, person_upload,
+};
 pub use companions::*;
 pub use delete::*;
+pub use edit::{
+    __path_patch_edition_metadata, __path_patch_group_metadata, __path_patch_item_metadata,
+    __path_patch_media_metadata, patch_edition_metadata, patch_group_metadata, patch_item_metadata,
+    patch_media_metadata,
+};
 pub use import::*;
 pub use metadata::*;
 pub use relocate::*;
@@ -32,7 +47,8 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 pub fn routes(r: Router<AppState>) -> Router<AppState> {
-    r.route("/api/media", post(create))
+    artwork::routes(r)
+        .route("/api/media", post(create))
         .route("/api/media/import/tmdb", post(import_tmdb))
         .route("/api/media/import", post(import_media))
         .route("/api/media/bulk", patch(bulk))
@@ -52,8 +68,13 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
             post(refresh_episode),
         )
         .route("/api/media/{id}/rescan", post(rescan))
-        .route("/api/media/{id}/comic", patch(patch_volume))
-        .route("/api/comics/issues/{itemId}", patch(patch_issue))
+        .route("/api/media/{id}/metadata", patch(patch_media_metadata))
+        .route(
+            "/api/item-groups/{id}/metadata",
+            patch(patch_group_metadata),
+        )
+        .route("/api/items/{id}/metadata", patch(patch_item_metadata))
+        .route("/api/editions/{id}/metadata", patch(patch_edition_metadata))
         .route("/api/media/{id}/analyze", post(analyze))
         .route(
             "/api/media/{id}/files/{fileId}/companions",

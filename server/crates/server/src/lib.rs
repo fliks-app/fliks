@@ -261,6 +261,7 @@ async fn boot(
         async move { ingest::post_import::recover_when_engine_ready(&st).await }
     });
     tokio::spawn(jobs::rescan_stale_probes(state.clone()));
+    tokio::spawn(jobs::fill_missing_images(state.clone()));
     party::boot(&state).await?;
     party::spawn(&state);
     requests::spawn(&state);

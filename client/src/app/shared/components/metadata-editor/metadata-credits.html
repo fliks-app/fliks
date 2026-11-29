@@ -1,0 +1,76 @@
+<div class="mb-3 flex items-center gap-2 text-sm">
+  <span class="text-base-content/70">{{ 'metadata_editor.credits_hint' | translate }}</span>
+  <button
+    type="button"
+    class="btn btn-ghost btn-sm btn-square ms-auto"
+    [class.text-warning]="locked()"
+    [class.opacity-60]="!locked()"
+    [attr.aria-label]="(locked() ? 'metadata_editor.unlock' : 'metadata_editor.lock') | translate"
+    [attr.aria-pressed]="locked()"
+    data-testid="credits-lock"
+    (click)="section().toggle('credits')"
+  >
+    <svg [lucideIcon]="locked() ? icons.Lock : icons.LockOpen" class="size-4"></svg>
+  </button>
+</div>
+<ul class="flex flex-col gap-2" data-testid="credits">
+  @for (c of entries(); track c.personId + c.role; let i = $index) {
+    <li class="flex flex-wrap items-center gap-2 rounded-box bg-base-200 p-2" data-testid="credit">
+      <span class="flex flex-col">
+        <button type="button" class="btn btn-ghost btn-xs btn-square" [disabled]="i === 0" [attr.aria-label]="'metadata_editor.move_up' | translate" (click)="move(i, -1)">
+          <svg [lucideIcon]="icons.ChevronUp" class="size-4"></svg>
+        </button>
+        <button type="button" class="btn btn-ghost btn-xs btn-square" [disabled]="i === entries().length - 1" [attr.aria-label]="'metadata_editor.move_down' | translate" (click)="move(i, 1)">
+          <svg [lucideIcon]="icons.ChevronDown" class="size-4"></svg>
+        </button>
+      </span>
+      @if (c.avatarUrl; as a) {
+        <img class="size-10 shrink-0 rounded-full object-cover" [src]="a | resolveUrl: 'thumb'" alt="" />
+      } @else {
+        <span class="size-10 shrink-0 rounded-full bg-base-300"></span>
+      }
+      <div class="min-w-0 grow basis-40">
+        <div class="truncate font-medium">{{ c.name }}</div>
+        @if (c.role === 'cast') {
+          <input
+            type="text"
+            class="input input-sm mt-1 w-full"
+            [attr.aria-label]="'metadata_editor.character' | translate"
+            [placeholder]="'metadata_editor.character' | translate"
+            [value]="c.character"
+            (input)="change(i, { character: $any($event.target).value })"
+          />
+        } @else {
+          <div class="truncate text-sm text-base-content/70">{{ c.job }} · {{ c.department }}</div>
+        }
+      </div>
+      <span class="badge badge-ghost max-sm:hidden">{{ 'metadata_editor.role.' + c.role | translate }}</span>
+      <button type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'metadata_editor.remove' | translate" (click)="remove(i)">
+        <svg [lucideIcon]="icons.X" class="size-4"></svg>
+      </button>
+    </li>
+  }
+</ul>
+<form class="mt-4 flex flex-col gap-2" (submit)="$event.preventDefault(); search()">
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="font-medium">{{ 'metadata_editor.add_person' | translate }}</span>
+    <span class="join w-full">
+      <input type="search" class="input join-item w-full" [value]="query()" (input)="query.set($any($event.target).value)" data-testid="person-query" />
+      <button type="submit" class="btn join-item" [disabled]="searching() || !query().trim()" [attr.aria-label]="'common.search' | translate">
+        <svg [lucideIcon]="icons.Search" class="size-4"></svg>
+      </button>
+    </span>
+  </label>
+  @if (found().length) {
+    <ul class="flex flex-col gap-1" data-testid="person-results">
+      @for (p of found(); track p.id) {
+        <li>
+          <button type="button" class="btn btn-ghost w-full justify-start gap-2" (click)="add(p)">
+            <svg [lucideIcon]="icons.UserPlus" class="size-4"></svg>
+            {{ p.name }}
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</form>

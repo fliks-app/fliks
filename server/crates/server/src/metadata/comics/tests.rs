@@ -280,7 +280,7 @@ impl Ctx {
         .await
         .unwrap();
         for (n, sort, title, locked) in [
-            ("001", "1", Some("My title"), vec!["title", "releaseDate"]),
+            ("001", "1", Some("My title"), vec!["title", "airDate"]),
             ("02", "2", None, vec!["label"]),
             ("1.5", "1.5", None, vec![]),
         ] {
@@ -294,17 +294,22 @@ impl Ctx {
             .await
             .unwrap();
             sqlx::query(
-                r#"INSERT INTO comic_issues ("itemId", "mediaId", kind, "sortNumber", label, "lockedFields")
-                   VALUES ($1, $2, 'issue', $3::text::numeric, $4, $5)"#,
+                r#"INSERT INTO comic_issues ("itemId", "mediaId", kind, "sortNumber", label)
+                   VALUES ($1, $2, 'issue', $3::text::numeric, $4)"#,
             )
             .bind(i)
             .bind(m)
             .bind(sort)
             .bind(n)
-            .bind(locked)
             .execute(&self.pool)
             .await
             .unwrap();
+            sqlx::query(r#"UPDATE items SET "lockedFields" = $2 WHERE id = $1"#)
+                .bind(i)
+                .bind(locked)
+                .execute(&self.pool)
+                .await
+                .unwrap();
         }
         m
     }
@@ -766,8 +771,8 @@ async fn edits_survive_a_refresh_until_they_are_unlocked(pool: PgPool) {
         .call(
             &c.admin,
             "PATCH",
-            &format!("/api/comics/issues/{item}"),
-            Some(json!({"title": "Mine"})),
+            &format!("/api/items/{item}/metadata"),
+            Some(json!({"set": {"title": "Mine"}})),
         )
         .await;
     assert_eq!(s, 200);
@@ -775,8 +780,8 @@ async fn edits_survive_a_refresh_until_they_are_unlocked(pool: PgPool) {
         .call(
             &c.admin,
             "PATCH",
-            &format!("/api/media/{m}/comic"),
-            Some(json!({"publisher": "Mine Pub"})),
+            &format!("/api/media/{m}/metadata"),
+            Some(json!({"set": {"publisher": "Mine Pub"}})),
         )
         .await;
     assert_eq!(s, 200);
@@ -797,14 +802,14 @@ async fn edits_survive_a_refresh_until_they_are_unlocked(pool: PgPool) {
     c.call(
         &c.admin,
         "PATCH",
-        &format!("/api/comics/issues/{item}"),
+        &format!("/api/items/{item}/metadata"),
         Some(json!({"unlock": ["title"]})),
     )
     .await;
     c.call(
         &c.admin,
         "PATCH",
-        &format!("/api/media/{m}/comic"),
+        &format!("/api/media/{m}/metadata"),
         Some(json!({"unlock": ["publisher"]})),
     )
     .await;
@@ -1026,8 +1031,8 @@ async fn a_refresh_matches_an_issue_renumbered_by_hand(pool: PgPool) {
         .call(
             &c.admin,
             "PATCH",
-            &format!("/api/comics/issues/{item}"),
-            Some(json!({"sort": 5.5, "number": "5.5"})),
+            &format!("/api/items/{item}/metadata"),
+            Some(json!({"set": {"sort": 5.5, "label": "5.5"}})),
         )
         .await;
     assert_eq!(s, 200);
@@ -1046,8 +1051,8 @@ async fn a_refresh_matches_a_renamed_special_by_the_provider_label(pool: PgPool)
         .call(
             &c.admin,
             "PATCH",
-            &format!("/api/comics/issues/{item}"),
-            Some(json!({"number": "Renamed"})),
+            &format!("/api/items/{item}/metadata"),
+            Some(json!({"set": {"label": "Renamed"}})),
         )
         .await;
     assert_eq!(s, 200);
@@ -1090,14 +1095,14 @@ async fn editing_an_issue_pins_its_provider_key_once(pool: PgPool) {
     .await
     .unwrap();
     for body in [
-        json!({"kind": "annual", "sort": 5.5, "number": "5.5"}),
-        json!({"sort": 7, "number": "7"}),
+        json!({"set": {"kind": "annual", "sort": 5.5, "label": "5.5"}}),
+        json!({"set": {"sort": 7, "label": "7"}}),
     ] {
         let (s, _) = c
             .call(
                 &c.admin,
                 "PATCH",
-                &format!("/api/comics/issues/{item}"),
+                &format!("/api/items/{item}/metadata"),
                 Some(body),
             )
             .await;

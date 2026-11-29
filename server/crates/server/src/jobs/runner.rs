@@ -125,6 +125,24 @@ pub async fn rescan_stale_probes(st: AppState) {
     drop(claim);
 }
 
+/// Boot: once the engine is up, the one-shot sweep that gives the library's empty image slots a
+/// picture from their files (rule 36); it records its end, so it never runs twice.
+pub async fn fill_missing_images(st: AppState) {
+    if cron::disabled() || crate::media::write::artwork::auto::swept(&st).await {
+        return;
+    }
+    let mut adopted = st.engine.adoptions();
+    if !st.engine.enabled() && adopted.changed().await.is_err() {
+        return;
+    }
+    let Some(claim) = st.jobs.claim(names::FILL_IMAGES) else {
+        return;
+    };
+    let work = bodies::run(&st, names::FILL_IMAGES);
+    audit::run_audited(&st, names::FILL_IMAGES, audit::Trigger::Auto, work).await;
+    drop(claim);
+}
+
 /// The manual path (rule 6) after the row is queued; the claim is released when the job ends.
 pub async fn run_manual(st: AppState, id: i32, name: String, claim: Claim) {
     if let Err(e) = audit::mark_running(&st.db, id).await {

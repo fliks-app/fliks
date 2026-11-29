@@ -1509,6 +1509,141 @@
     "monitor_episode": "Monitor episode",
     "unmonitor_episode": "Stop monitoring episode"
   },
+  "metadata_editor": {
+    "title": "Edit metadata",
+    "tabs": "Sections",
+    "tab": {
+      "info": "Info",
+      "images": "Images",
+      "credits": "Cast and crew",
+      "ids": "Identifiers"
+    },
+    "kind": {
+      "movie": "Movie",
+      "series": "Series",
+      "season": "Season",
+      "episode": "Episode",
+      "album": "Album",
+      "track": "Track",
+      "book": "Book",
+      "comic": "Comic",
+      "issue": "Issue",
+      "person": "Person"
+    },
+    "field": {
+      "title": "Title",
+      "originalTitle": "Original title",
+      "year": "Year",
+      "runtime": "Runtime (min)",
+      "releaseDates": "Release dates",
+      "rating": "Rating",
+      "genres": "Genres",
+      "alternativeTitles": "Alternative titles",
+      "overview": "Overview",
+      "status": "Status",
+      "subtitle": "Subtitle",
+      "authors": "Authors",
+      "volume": "Volume",
+      "start_year": "Start year",
+      "publisher": "Publisher",
+      "airDate": "Air date",
+      "artists": "Artists",
+      "trackNumber": "Track number",
+      "discNumber": "Disc",
+      "number": "Number",
+      "sort": "Sort position",
+      "kind": "Type",
+      "name": "Name",
+      "sortName": "Sort name",
+      "biography": "Biography",
+      "language": "Language",
+      "format": "Format",
+      "pageCount": "Pages",
+      "narrators": "Narrators",
+      "credits": "Cast and crew",
+      "translators": "Translators"
+    },
+    "option": {
+      "status": {
+        "tba": "Upcoming",
+        "announced": "Announced",
+        "continuing": "Continuing",
+        "ended": "Ended",
+        "released": "Released",
+        "deleted": "Deleted"
+      },
+      "kind": {
+        "issue": "Issue",
+        "annual": "Annual",
+        "special": "Special"
+      }
+    },
+    "release": {
+      "releaseDate": "Release",
+      "inCinemas": "In cinemas",
+      "digitalRelease": "Digital",
+      "physicalRelease": "Physical"
+    },
+    "source": {
+      "manual": "Manual",
+      "file": "File"
+    },
+    "lock": "Lock (a refresh no longer replaces it)",
+    "unlock": "Restore (a refresh replaces it)",
+    "remove": "Remove",
+    "add": "Add…",
+    "edition": {
+      "text": "Text edition",
+      "audio": "Audio edition"
+    },
+    "locked_count": "Locked fields: {{count}}",
+    "reset_all": "Restore all",
+    "saved": "Saved",
+    "required": "A required field is empty.",
+    "slots": "Slots",
+    "slot": {
+      "poster": "Poster",
+      "fanart": "Backdrop",
+      "logo": "Logo",
+      "still": "Still",
+      "photo": "Photo"
+    },
+    "language": "Language",
+    "lang_all": "All",
+    "lang_none": "Textless",
+    "current": "Current image",
+    "restore": "Restore",
+    "upload": "Upload",
+    "capture": "Capture",
+    "no_provider_images": "No provider has an image. The file's picture or a capture is used until one does.",
+    "no_candidates": "No image. Upload one.",
+    "image_too_large": "The image is larger than 5 MB.",
+    "no_images_track": "The track shows the cover of its album.",
+    "no_images_issue": "This issue has no image of its own.",
+    "origin": {
+      "file": "File",
+      "embedded": "Embedded in the file",
+      "capture": "Video capture"
+    },
+    "capture_preview": "Video frame at the chosen time",
+    "capture_position": "Capture time",
+    "capture_prev": "Previous frame",
+    "capture_next": "Next frame",
+    "capture_use": "Use this image",
+    "capture_unavailable": "Thumbnails are not available for this video.",
+    "credits_hint": "Ordered list. The whole block locks at once.",
+    "character": "Character",
+    "role": {
+      "cast": "Cast",
+      "crew": "Crew"
+    },
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "add_person": "Add a person",
+    "no_ids": "No identifiers.",
+    "identify": "Re-identify",
+    "refresh": "Refresh metadata"
+  },
   "requests": {
     "approve_album": "Approve the whole album",
     "tracks_of_one": "{{count}} of {{total}} track",
@@ -5381,24 +5516,7 @@
     "special_number": "Special {{n}}",
     "specials": "Specials",
     "edit": {
-      "volume": "Edit volume",
-      "issue": "Edit issue",
-      "title": "Title",
-      "publisher": "Publisher",
-      "start_year": "Start year",
-      "volume_number": "Volume number",
-      "overview": "Overview",
-      "number": "Number",
-      "sort": "Sort position",
-      "kind": "Type",
-      "kind_issue": "Issue",
-      "kind_annual": "Annual",
-      "kind_special": "Special",
-      "release_date": "Release date",
-      "saved": "Saved",
-      "invalid_number": "The number is required.",
-      "invalid_sort": "The sort position must be a number between -9999 and 9999.",
-      "reset": "Reset to automatic"
+      "issue": "Edit issue"
     }
   },
   "book_requests": {

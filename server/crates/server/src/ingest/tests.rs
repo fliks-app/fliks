@@ -3382,10 +3382,10 @@ mod book_ingest {
         let id = b["mediaId"].as_i64().unwrap() as i32;
         let (s, b) = call(
             &c,
-            "PUT",
-            &format!("/api/media/{id}"),
+            "PATCH",
+            &format!("/api/media/{id}/metadata"),
             &c.admin,
-            json!({"title": "Hand Title"}),
+            json!({"set": {"title": "Hand Title"}}),
         )
         .await;
         assert_eq!(s, 200, "{b}");
@@ -4661,7 +4661,7 @@ mod comic_ingest {
         comics::register(&c.st, m, &placed(&c, &["Moon Tales/Moon Tales 01.cbz"]))
             .await
             .unwrap();
-        sqlx::query(r#"UPDATE comic_issues SET "lockedFields" = '{title}' WHERE "mediaId" = $1"#)
+        sqlx::query(r#"UPDATE items SET "lockedFields" = '{title}' WHERE "mediaId" = $1"#)
             .bind(m)
             .execute(&c.st.db)
             .await

@@ -1,0 +1,77 @@
+@let s = spec();
+@let k = s.key;
+<div class="flex items-center gap-2 text-sm">
+  <span class="truncate font-medium" [id]="'mf-' + k">{{ labelKey() | translate }}</span>
+  @if (!s.readonly && badge(); as b) {
+    <span class="badge badge-soft" [class]="b.cls" data-testid="badge">{{ b.key ? (b.key | translate) : b.name }}</span>
+  }
+  <span class="ms-auto">
+    @if (s.readonly) {
+      <svg [lucideIcon]="icons.Lock" class="size-4 opacity-40"></svg>
+    } @else {
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm btn-square"
+        [class.text-warning]="locked()"
+        [class.opacity-60]="!locked()"
+        [attr.aria-label]="(locked() ? 'metadata_editor.unlock' : 'metadata_editor.lock') | translate"
+        [attr.aria-pressed]="locked()"
+        data-testid="lock"
+        (click)="section().toggle(k)"
+      >
+        <svg [lucideIcon]="locked() ? icons.Lock : icons.LockOpen" class="size-4"></svg>
+      </button>
+    }
+  </span>
+</div>
+@switch (s.type) {
+  @case ('area') {
+    <textarea class="textarea min-h-28 w-full" [attr.aria-labelledby]="'mf-' + k" [value]="text()" (input)="setText($any($event.target))"></textarea>
+  }
+  @case ('select') {
+    <select class="select w-full" [attr.aria-labelledby]="'mf-' + k" (change)="setText($any($event.target))">
+      @for (o of s.options; track o) {
+        <option [value]="o" [selected]="o === value()">{{ 'metadata_editor.option.' + k + '.' + o | translate }}</option>
+      }
+    </select>
+  }
+  @case ('chips') {
+    <div class="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-field border border-base-content/20 bg-base-100 px-3 py-1.5">
+      @for (c of chips(); track c) {
+        <span class="badge badge-neutral gap-1">
+          {{ c }}
+          <button type="button" class="cursor-pointer opacity-70" [attr.aria-label]="'metadata_editor.remove' | translate" (click)="removeChip(c)">
+            <svg [lucideIcon]="icons.X" class="size-3.5"></svg>
+          </button>
+        </span>
+      }
+      <input
+        #chip
+        class="min-w-20 grow border-0 bg-transparent p-0 outline-none"
+        [attr.aria-labelledby]="'mf-' + k"
+        [placeholder]="'metadata_editor.add' | translate"
+        (keydown)="onChipKey($event, chip)"
+        (blur)="addChip(chip)"
+      />
+    </div>
+  }
+  @case ('dates') {
+    <div class="grid grid-cols-1 gap-2 @sm:grid-cols-2">
+      @for (d of dateKeys; track d) {
+        <label class="flex flex-col gap-1 text-sm">
+          <span class="text-base-content/70">{{ 'metadata_editor.release.' + d | translate }}</span>
+          <input type="date" class="input w-full" [value]="dates()[d] ?? ''" (input)="setDate(d, $any($event.target))" />
+        </label>
+      }
+    </div>
+  }
+  @case ('number') {
+    <input type="number" class="input w-full" [attr.aria-labelledby]="'mf-' + k" [disabled]="s.readonly" [value]="text()" step="any" (input)="setNumber($any($event.target))" />
+  }
+  @case ('date') {
+    <input type="date" class="input w-full" [attr.aria-labelledby]="'mf-' + k" [value]="text()" (input)="setText($any($event.target))" />
+  }
+  @default {
+    <input type="text" class="input w-full" [attr.aria-labelledby]="'mf-' + k" [disabled]="s.readonly" [value]="text()" (input)="setText($any($event.target))" />
+  }
+}

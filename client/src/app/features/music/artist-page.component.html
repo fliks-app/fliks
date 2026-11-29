@@ -12,6 +12,12 @@
       @if (data(); as d) {
         <div headerActions class="flex flex-wrap items-center gap-2">
           <app-follow-toggle kind="person" role="artist" [targetId]="d.artist.id" />
+          @if (canEdit()) {
+            <button type="button" class="btn btn-sm gap-2" data-testid="edit-artist" (click)="edit()">
+              <svg [lucideIcon]="icons.Pencil" class="size-4"></svg>
+              {{ 'media_detail.edit_details' | translate }}
+            </button>
+          }
           <app-music-download-button [tracks]="tracks" [showLabel]="true" buttonClass="btn btn-sm gap-2" />
         </div>
       }

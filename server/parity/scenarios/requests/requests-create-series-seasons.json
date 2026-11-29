@@ -68,6 +68,10 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": 1,
+          "pendingSeasons": [
+            1,
+            2
+          ],
           "profilesLocked": true,
           "requested": false,
           "requestedSeasons": [

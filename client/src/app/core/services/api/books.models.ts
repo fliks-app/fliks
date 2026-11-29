@@ -35,7 +35,7 @@ export interface BookEdition {
   id: number; itemId: number | null; family: BookFormatFamily; format: string | null;
   language: string | null; title: string | null; publisher: string | null; published: string | null;
   coverUrl: string | null; durationSeconds: number | null; pageCount: number | null;
-  label: string | null; narrators: PersonRef[];
+  label: string | null; narrators: PersonRef[]; translators: PersonRef[];
   hasFile: boolean; fileIds: number[];
   externalIds: { provider: string; value: string }[];
   fieldSources: { field: string; provider: string | null; locked: boolean }[];

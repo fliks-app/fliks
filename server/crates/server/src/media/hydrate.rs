@@ -173,12 +173,14 @@ pub async fn detail(
       jsonb_build_object('id', s.id, 'createdAt', iso_ms(s."createdAt"), 'updatedAt', iso_ms(s."updatedAt"),
         'seasonNumber', s."number", 'monitored', s.monitored, 'preferredProvider', s."preferredProvider",
         'posterUrl', s."posterUrl", 'overview', s.overview, 'airDate', s."airDate", 'mediaId', s."mediaId",
+        'fieldSources', locked_sources(s."lockedFields"),
         'episodes', COALESCE((SELECT jsonb_agg(
             jsonb_build_object('id', e.id, 'createdAt', iso_ms(e."createdAt"), 'updatedAt', iso_ms(e."updatedAt"),
               'episodeNumber', e."number", 'endEpisodeNumber', e."endNumber", 'title', e.title,
               'overview', e.overview, 'airDate', e."airDate", 'runtime', e.runtime, 'monitored', e.monitored,
               'hasFile', EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id),
-              'stillUrl', e."stillUrl", 'markersScannedAt', iso_ms(e."markersScannedAt"), 'seasonId', e."groupId")
+              'stillUrl', e."stillUrl", 'markersScannedAt', iso_ms(e."markersScannedAt"), 'seasonId', e."groupId",
+              'fieldSources', locked_sources(e."lockedFields"))
             ORDER BY e."number", e.id)
           FROM items e WHERE e."groupId" = s.id), '[]'::jsonb))
       ORDER BY (s."number" = 0), s."number", s.id)

@@ -1,3 +1,4 @@
+import type { FieldSources } from './metadata-edit.models';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -7,10 +8,12 @@ import type { MediaType } from '../../enums/media-type.enum';
 
 export interface Person {
   id: number;
+  fieldSources?: FieldSources;
   tmdbId: number | null;
   name: string;
   avatarUrl: string | null;
   biography: string | null;
+  sortName?: string | null;
   birthday: string | null;
   deathday: string | null;
   placeOfBirth: string | null;

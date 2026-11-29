@@ -82,6 +82,7 @@
                 "departments": [
                   "Acting"
                 ],
+                "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
                 "name": "Claire Danes",
@@ -152,6 +153,7 @@
                 "departments": [
                   "Acting"
                 ],
+                "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
                 "name": "Claire Danes",
@@ -222,6 +224,7 @@
                 "departments": [
                   "Acting"
                 ],
+                "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
                 "name": "Claire Danes",
@@ -294,6 +297,7 @@
                 "departments": [
                   "Acting"
                 ],
+                "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
                 "name": "Claire Danes",
@@ -364,6 +368,7 @@
                 "departments": [
                   "Acting"
                 ],
+                "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
                 "name": "Claire Danes",
@@ -384,6 +389,7 @@
             "departments": [
               "Acting"
             ],
+            "fieldSources": {},
             "id": 1,
             "knownForDepartment": "Acting",
             "name": "Claire Danes",
@@ -424,6 +430,7 @@
             "departments": [
               "Directing"
             ],
+            "fieldSources": {},
             "id": 4,
             "knownForDepartment": "Directing",
             "name": "Jean-Luc Godard",
@@ -499,6 +506,7 @@
                 "createdAt": "2026-01-01T00:00:00.000Z",
                 "deathday": null,
                 "departments": [],
+                "fieldSources": {},
                 "id": 9,
                 "knownForDepartment": "Acting",
                 "name": "Shared Id",
@@ -518,6 +526,7 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "fieldSources": {},
             "id": 9,
             "knownForDepartment": "Acting",
             "name": "Shared Id",

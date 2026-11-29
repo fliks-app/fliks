@@ -48,7 +48,8 @@
                 "pageCount": null,
                 "published": null,
                 "publisher": null,
-                "title": null
+                "title": null,
+                "translators": []
               }
             ],
             "originalLanguage": null,

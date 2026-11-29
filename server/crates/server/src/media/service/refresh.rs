@@ -1,5 +1,6 @@
 //! Provider refresh (rules 51-58): provider data from the metadata service, rows written here.
 use super::fields::{Fields, apply, merge_unmatched};
+use crate::media::write::artwork::auto::{When, fill};
 use crate::media::{
     details::{drop_details, set_release_dates, set_tmdb_collection},
     field_sources::merge_field_sources,
@@ -110,9 +111,13 @@ pub async fn apply_season(
     sd: &SeasonDetails,
 ) -> Result<Vec<(i32, String)>, sqlx::Error> {
     sqlx::query!(
-        r#"UPDATE item_groups SET overview = COALESCE($2, overview), "airDate" = COALESCE($3::text::date, "airDate")
-           WHERE id = $1 AND (overview IS DISTINCT FROM COALESCE($2, overview)
-             OR "airDate" IS DISTINCT FROM COALESCE($3::text::date, "airDate"))"#,
+        r#"UPDATE item_groups g SET overview = v.overview, "airDate" = v.air
+           FROM (SELECT id,
+                   CASE WHEN 'overview' = ANY("lockedFields") THEN overview ELSE COALESCE($2, overview) END AS overview,
+                   CASE WHEN 'airDate' = ANY("lockedFields") THEN "airDate"
+                        ELSE COALESCE($3::text::date, "airDate") END AS air
+                 FROM item_groups WHERE id = $1) v
+           WHERE g.id = v.id AND (g.overview IS DISTINCT FROM v.overview OR g."airDate" IS DISTINCT FROM v.air)"#,
         sid,
         sd.overview.clone().filter(|o| !o.is_empty()),
         day(&sd.air_date)
@@ -140,15 +145,18 @@ pub async fn apply_season(
         .collect();
     let runtimes: Vec<Option<i32>> = eps.iter().map(|e| e.runtime).collect();
     sqlx::query!(
-        r#"UPDATE items e SET title = COALESCE(v.title, e.title), overview = COALESCE(v.overview, e.overview),
-             "airDate" = COALESCE(v.air::date, e."airDate"), runtime = COALESCE(v.runtime, e.runtime)
+        r#"UPDATE items e SET
+             title = CASE WHEN 'title' = ANY(e."lockedFields") THEN e.title ELSE COALESCE(v.title, e.title) END,
+             overview = CASE WHEN 'overview' = ANY(e."lockedFields") THEN e.overview ELSE COALESCE(v.overview, e.overview) END,
+             "airDate" = CASE WHEN 'airDate' = ANY(e."lockedFields") THEN e."airDate" ELSE COALESCE(v.air::date, e."airDate") END,
+             runtime = CASE WHEN 'runtime' = ANY(e."lockedFields") THEN e.runtime ELSE COALESCE(v.runtime, e.runtime) END
            FROM UNNEST($2::int[], $3::text[], $4::text[], $5::text[], $6::int[])
              AS v(n, title, overview, air, runtime)
            WHERE e."groupId" = $1 AND e."number" = v.n
-             AND (e.title IS DISTINCT FROM COALESCE(v.title, e.title)
-               OR e.overview IS DISTINCT FROM COALESCE(v.overview, e.overview)
-               OR e."airDate" IS DISTINCT FROM COALESCE(v.air::date, e."airDate")
-               OR e.runtime IS DISTINCT FROM COALESCE(v.runtime, e.runtime))"#,
+             AND (NOT 'title' = ANY(e."lockedFields") AND e.title IS DISTINCT FROM COALESCE(v.title, e.title)
+               OR NOT 'overview' = ANY(e."lockedFields") AND e.overview IS DISTINCT FROM COALESCE(v.overview, e.overview)
+               OR NOT 'airDate' = ANY(e."lockedFields") AND e."airDate" IS DISTINCT FROM COALESCE(v.air::date, e."airDate")
+               OR NOT 'runtime' = ANY(e."lockedFields") AND e.runtime IS DISTINCT FROM COALESCE(v.runtime, e.runtime))"#,
         sid,
         &numbers,
         &titles as &[Option<String>],
@@ -181,7 +189,8 @@ pub async fn apply_season(
     .execute(&mut *c)
     .await?;
     let ids: std::collections::HashMap<i32, i32> = sqlx::query!(
-        r#"SELECT id, "number" AS "n!" FROM items WHERE "groupId" = $1 AND "number" = ANY($2)"#,
+        r#"SELECT id, "number" AS "n!" FROM items
+           WHERE "groupId" = $1 AND "number" = ANY($2) AND NOT 'stillUrl' = ANY("lockedFields")"#,
         sid,
         &numbers
     )
@@ -231,7 +240,17 @@ pub(crate) async fn apply_seasons(
             .await?;
             drop_unheld(st, &mut tx, &gone).await?;
         }
-        applied.push((sid, stills, sd.poster_url.clone()));
+        let poster_locked: bool = sqlx::query_scalar(
+            r#"SELECT 'posterUrl' = ANY("lockedFields") FROM item_groups WHERE id = $1"#,
+        )
+        .bind(sid)
+        .fetch_one(&mut *tx)
+        .await?;
+        applied.push((
+            sid,
+            stills,
+            sd.poster_url.clone().filter(|_| !poster_locked),
+        ));
     }
     crate::media::items::cover_ranges(&mut tx, media_id).await?;
     tx.commit().await?;
@@ -360,6 +379,8 @@ async fn refresh_metadata_with(
             });
         }
     }
+    let st = st.clone();
+    tokio::spawn(async move { fill(&st, id, When::Refresh).await });
     Ok(found)
 }
 
@@ -550,15 +571,22 @@ async fn clear_media_values(c: &mut PgConnection, id: i32) -> Result<(), AppErro
 
 async fn clear_season_values(c: &mut PgConnection, id: i32) -> Result<(), AppError> {
     sqlx::query(
-        r#"UPDATE item_groups SET overview = NULL, "airDate" = NULL, "posterUrl" = NULL
+        r#"UPDATE item_groups SET
+             overview = CASE WHEN 'overview' = ANY("lockedFields") THEN overview END,
+             "airDate" = CASE WHEN 'airDate' = ANY("lockedFields") THEN "airDate" END,
+             "posterUrl" = CASE WHEN 'posterUrl' = ANY("lockedFields") THEN "posterUrl" END
            WHERE "mediaId" = $1"#,
     )
     .bind(id)
     .execute(&mut *c)
     .await?;
     sqlx::query(
-        r#"UPDATE items SET title = NULL, overview = NULL, "airDate" = NULL, runtime = NULL,
-             "stillUrl" = NULL
+        r#"UPDATE items SET
+             title = CASE WHEN 'title' = ANY("lockedFields") THEN title END,
+             overview = CASE WHEN 'overview' = ANY("lockedFields") THEN overview END,
+             "airDate" = CASE WHEN 'airDate' = ANY("lockedFields") THEN "airDate" END,
+             runtime = CASE WHEN 'runtime' = ANY("lockedFields") THEN runtime END,
+             "stillUrl" = CASE WHEN 'stillUrl' = ANY("lockedFields") THEN "stillUrl" END
            WHERE "mediaId" = $1"#,
     )
     .bind(id)

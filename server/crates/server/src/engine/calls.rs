@@ -5,10 +5,10 @@ use super::{
 };
 use fliks_engine_core::api::{
     CacheDeleteResult, CacheSummary, CapabilitiesResponse, EstimateSizesRequest, HeartbeatRequest,
-    HeartbeatResponse, IntroDetectRequest, IntroDetectResponse, JobAccepted, JobRequest,
-    JobSnapshot, LiveSnapshot, MediaFamily, MediaInfo, MediaRef, ModelInfo, ModelsResponse,
-    OpenLiveRequest, OpenLiveResponse, OpenSessionRequest, OpenSessionResponse, ProbeRequest,
-    ProbeResult, QualityEstimate, SessionAction, SessionCommand, SessionSnapshot,
+    HeartbeatResponse, IntroDetectRequest, IntroDetectResponse, JobAccepted, JobKind, JobPriority,
+    JobRequest, JobSnapshot, LiveSnapshot, MediaFamily, MediaInfo, MediaRef, ModelInfo,
+    ModelsResponse, OpenLiveRequest, OpenLiveResponse, OpenSessionRequest, OpenSessionResponse,
+    ProbeRequest, ProbeResult, QualityEstimate, SessionAction, SessionCommand, SessionSnapshot,
 };
 use reqwest::Method;
 use serde::Serialize;
@@ -509,6 +509,57 @@ impl Engine {
                 .map(Some)
                 .ok_or_else(|| EngineError::Other("cover over the size cap".into())),
             s => Err(EngineError::Other(format!("GET cover -> {s}"))),
+        }
+    }
+
+    /// The embedded picture of a file (audio or video) through the `Cover` job; `None` when it has none.
+    pub async fn embedded_cover(
+        &self,
+        media: MediaRef,
+        info: MediaInfo,
+        priority: JobPriority,
+    ) -> Result<Option<Vec<u8>>, EngineError> {
+        let id = media.media_file_id;
+        let req = JobRequest {
+            kind: JobKind::Cover { info },
+            media,
+            priority: Some(priority),
+            force: false,
+        };
+        self.run_job(&req, None).await?;
+        self.cover(id as i32).await
+    }
+
+    /// One JPEG frame of a video file at `at_seconds` through the `Still` job. The engine keeps one
+    /// frame per file and a new job overwrites it, so the read follows the job under one lock.
+    pub async fn still(
+        &self,
+        media: MediaRef,
+        info: MediaInfo,
+        at_seconds: f64,
+        priority: JobPriority,
+    ) -> Result<Vec<u8>, EngineError> {
+        static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let id = media.media_file_id;
+        let req = JobRequest {
+            kind: JobKind::Still {
+                info,
+                at_seconds: Some(at_seconds),
+            },
+            media,
+            priority: Some(priority),
+            force: false,
+        };
+        let _one = ONE.lock().await;
+        self.run_job(&req, None).await?;
+        let (status, body) = self
+            .need()?
+            .get_bytes(&format!("/v1/stills/{id}"), COVER_MAX_BYTES)
+            .await?;
+        match (status.is_success(), body) {
+            (true, Some(bytes)) => Ok(bytes),
+            (true, None) => Err(EngineError::Other("still over the size cap".into())),
+            _ => Err(EngineError::Other(format!("GET still -> {status}"))),
         }
     }
 

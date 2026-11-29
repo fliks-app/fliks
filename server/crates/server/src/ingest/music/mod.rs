@@ -17,7 +17,10 @@ use super::{
 };
 use crate::lyrics::discover::Embedded;
 use crate::{
-    media::items::lock_versions,
+    media::{
+        field_sources::{Owner, locked_names},
+        items::lock_versions,
+    },
     metadata::music::{
         people::{self, Credited},
         works::{self, WorkSpec},
@@ -518,7 +521,13 @@ async fn describe(c: &mut PgConnection, item: i32, t: &TrackTags) -> sqlx::Resul
     } else {
         t.artists.iter().map(credited).collect()
     };
-    people::replace_track_credits(c, item, "artist", &artists).await?;
+    if !locked_names(&mut *c, Owner::Item, item)
+        .await?
+        .iter()
+        .any(|l| l == "artists")
+    {
+        people::replace_track_credits(c, item, "artist", &artists).await?;
+    }
     let named = |n: &String| Credited {
         name: n.clone(),
         ..Credited::default()
@@ -567,20 +576,22 @@ async fn write_details(
     t: &TrackTags,
     linked: bool,
 ) -> sqlx::Result<()> {
-    sqlx::query(r#"UPDATE items SET title = COALESCE($2, title) WHERE id = $1"#)
-        .bind(item)
-        .bind(&t.title)
-        .execute(&mut *c)
-        .await?;
+    sqlx::query(
+        r#"UPDATE items SET title = COALESCE($2, title) WHERE id = $1 AND NOT 'title' = ANY("lockedFields")"#,
+    )
+    .bind(item)
+    .bind(&t.title)
+    .execute(&mut *c)
+    .await?;
     sqlx::query(
         r#"UPDATE track_details SET
-             "discNumber" = CASE WHEN $11 THEN "discNumber" ELSE $2 END,
+             "discNumber" = CASE WHEN $11 OR 'discNumber' = ANY(i."lockedFields") THEN "discNumber" ELSE $2 END,
              "discTitle" = CASE WHEN $11 THEN "discTitle" ELSE $3 END,
-             "trackNumber" = CASE WHEN $11 THEN "trackNumber" ELSE $4 END,
+             "trackNumber" = CASE WHEN $11 OR 'trackNumber' = ANY(i."lockedFields") THEN "trackNumber" ELSE $4 END,
              "recordingMbid" = COALESCE($5::uuid, "recordingMbid"),
              "releaseTrackMbid" = COALESCE($6::uuid, "releaseTrackMbid"), isrc = COALESCE($7, isrc),
              "durationMs" = $8, gain = $9, peak = $10
-           WHERE "itemId" = $1"#,
+           FROM items i WHERE "itemId" = $1 AND i.id = "itemId""#,
     )
     .bind(item)
     .bind(t.disc_number())

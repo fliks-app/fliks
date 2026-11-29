@@ -80,6 +80,7 @@
                 "departments": [
                   "Acting"
                 ],
+                "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
                 "name": "Claire Danes",
@@ -148,6 +149,7 @@
                 "departments": [
                   "Acting"
                 ],
+                "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
                 "name": "Claire Danes",
@@ -218,6 +220,7 @@
                 "departments": [
                   "Acting"
                 ],
+                "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
                 "name": "Claire Danes",
@@ -238,6 +241,7 @@
             "departments": [
               "Acting"
             ],
+            "fieldSources": {},
             "id": 1,
             "knownForDepartment": "Acting",
             "name": "Claire Danes",

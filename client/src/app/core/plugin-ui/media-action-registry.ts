@@ -28,7 +28,6 @@ export type CoreMediaActionId =
   | 'media.remove'
   | 'media.identify'
   | 'media.edit-sources'
-  | 'media.edit-series'
   | 'media.details'
   | 'media.request-deletion'
   | 'media.report-problem'
@@ -61,7 +60,6 @@ const CORE_MEDIA_ACTION_IDS: ReadonlySet<string> = new Set<CoreMediaActionId>([
   'media.remove',
   'media.identify',
   'media.edit-sources',
-  'media.edit-series',
   'media.details',
   'media.analyze',
   'media.optimize',

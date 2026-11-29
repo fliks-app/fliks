@@ -162,16 +162,4 @@
       <app-book-sources [mediaId]="m.id" [editions]="b.editions" />
     }
   </dialog>
-  <dialog #seriesDialog appModal boxClass="max-w-md" data-testid="series-dialog" (close)="seriesOpen.set(false)">
-    <app-modal-header [title]="'books_work.series_edit' | translate" />
-    @if (seriesOpen()) {
-      <app-book-series-form
-        [mediaId]="m.id"
-        [series]="b.series[0] ?? null"
-        [authorIds]="authorIds()"
-        [locked]="seriesLocked()"
-        (done)="closeSeries(); reload()"
-      />
-    }
-  </dialog>
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, \"number\" AS \"n!\" FROM items WHERE \"groupId\" = $1 AND \"number\" = ANY($2)",
+  "query": "SELECT id, \"number\" AS \"n!\" FROM items\n           WHERE \"groupId\" = $1 AND \"number\" = ANY($2) AND NOT 'stillUrl' = ANY(\"lockedFields\")",
   "describe": {
     "columns": [
       {
@@ -37,5 +37,5 @@
       true
     ]
   },
-  "hash": "c41ea92d82b92d3fdb0b8e2a26ab7913c4a5de5d751059af1d1246172c78d27a"
+  "hash": "34f27e5e94efeaf2f2337630d4e6a3a8a08da24f95c74bca2827f31868186bd6"
 }

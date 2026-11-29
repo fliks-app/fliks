@@ -1176,6 +1176,7 @@ async fn relink_core(
 
 mod link;
 mod relink_dto;
+pub(crate) use link::local_artwork;
 use link::*;
 use relink_dto::*;
 

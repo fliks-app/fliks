@@ -13,10 +13,7 @@ use crate::{
         details::{drop_details, set_release_dates},
         external_ids::{self, Link},
         items::{self, NewWant},
-        service::{
-            apply_media_monitored, apply_season_monitored, body::Body, fields::SHARED_COLUMNS,
-            start,
-        },
+        service::{apply_media_monitored, apply_season_monitored, body::Body, start},
         wants,
     },
     state::AppState,
@@ -31,7 +28,6 @@ use fliks_domain::{
     acl::{Action, Subject},
     external_id::{Namespace, Namespaces},
     media::{kind::MediaKind, release::ReleaseKind},
-    metadata::field::Field,
 };
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
@@ -61,6 +57,20 @@ const MEDIA_FIELDS: [&str; 20] = [
     "genres",
     "runtime",
     "releaseDate",
+    "qualityProfileId",
+    "languageProfileId",
+    "preferredProvider",
+    "monitorNewSeasons",
+];
+
+/// What `PUT /api/media/:id` takes: the identity, the monitoring and the profiles. The metadata fields
+/// go through `PATCH /api/media/:id/metadata`.
+const UPDATE_FIELDS: [&str; 9] = [
+    "type",
+    "tmdbId",
+    "imdbId",
+    "monitored",
+    "path",
     "qualityProfileId",
     "languageProfileId",
     "preferredProvider",
@@ -186,35 +196,6 @@ fn columns(b: &Body, known: &Namespaces) -> Result<Columns, AppError> {
     Ok((out, release))
 }
 
-/// The fields of `cols` whose value differs from the stored one: the ones an edit sets by hand.
-async fn changed_fields(
-    c: &mut PgConnection,
-    id: i32,
-    cols: &[(&'static str, Col)],
-) -> sqlx::Result<Vec<Field>> {
-    let old: Option<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT jsonb_build_object({}, 'status', status::text) FROM media WHERE id = $1 FOR UPDATE",
-        SHARED_COLUMNS
-    )))
-    .bind(id)
-    .fetch_optional(&mut *c)
-    .await?;
-    let old = old.unwrap_or_default();
-    Ok(cols
-        .iter()
-        .filter_map(|(k, col)| {
-            let field = Field::parse(k)?;
-            let new = match col {
-                Col::Text(v) | Col::Enum(_, v) => json!(v),
-                Col::Int(v) => json!(v),
-                Col::Float(v) => json!(v),
-                Col::Json(v) => json!(v),
-            };
-            (old.get(*k) != Some(&new)).then_some(field)
-        })
-        .collect())
-}
-
 fn push_value(q: &mut QueryBuilder<Postgres>, c: &Col) {
     match c {
         Col::Text(v) => q.push_bind(v.clone()),
@@ -300,9 +281,9 @@ pub async fn update(
     ValidJson(v): ValidJson<Value>,
 ) -> Result<Json<Value>, AppError> {
     let id = gate(&st, &a, Action::Update, id).await?;
-    let b = Body::new(v, &MEDIA_FIELDS)?;
+    let b = Body::new(v, &UPDATE_FIELDS)?;
     let ids = body_ids(&b)?;
-    let (cols, release) = columns(&b, &st.namespaces())?;
+    let (cols, _) = columns(&b, &st.namespaces())?;
     let media = load_media(&st.db, id)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(id))?;
@@ -353,7 +334,6 @@ pub async fn update(
         }
     }
     if !cols.is_empty() {
-        let by_hand = changed_fields(&mut tx, id, &cols).await?;
         let mut q = QueryBuilder::new("UPDATE media SET ");
         for (i, (k, c)) in cols.iter().enumerate() {
             if i > 0 {
@@ -370,14 +350,6 @@ pub async fn update(
         }
         q.push(")");
         q.build().execute(&mut *tx).await.map_err(clash_or)?;
-        crate::media::field_sources::set_by_hand(&mut tx, id, &by_hand).await?;
-    }
-    if let Some(date) = release
-        && set_release_dates(&mut tx, id, &[(ReleaseKind::Release, date)], false).await?
-    {
-        sqlx::query!(r#"UPDATE media SET "updatedAt" = now() WHERE id = $1"#, id)
-            .execute(&mut *tx)
-            .await?;
     }
     if kind != media.media_type {
         items::follow_kind(&mut tx, id, kind).await?;
@@ -761,11 +733,12 @@ pub async fn bulk(
 }
 
 /// Season columns (rule 6) plus `media` (rule 33).
-async fn season_json(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppError> {
+pub(super) async fn season_json(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppError> {
     let mut s = sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('id', s.id, 'createdAt', iso_ms(s."createdAt"), 'updatedAt', iso_ms(s."updatedAt"),
              'seasonNumber', s."number", 'monitored', s.monitored, 'preferredProvider', s."preferredProvider",
-             'posterUrl', s."posterUrl", 'overview', s.overview, 'airDate', s."airDate", 'mediaId', s."mediaId")
+             'posterUrl', s."posterUrl", 'overview', s.overview, 'airDate', s."airDate", 'mediaId', s."mediaId",
+             'fieldSources', locked_sources(s."lockedFields"))
              AS "j!: Value" FROM item_groups s WHERE s.id = $1"#,
         id
     )
@@ -779,13 +752,13 @@ async fn season_json(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppErr
     Ok(s)
 }
 
-async fn episode_json(st: &AppState, id: i32) -> Result<Value, AppError> {
+pub(super) async fn episode_json(st: &AppState, id: i32) -> Result<Value, AppError> {
     Ok(sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('id', e.id, 'createdAt', iso_ms(e."createdAt"), 'updatedAt', iso_ms(e."updatedAt"),
              'episodeNumber', e."number", 'endEpisodeNumber', e."endNumber", 'title', e.title,
              'overview', e.overview, 'airDate', e."airDate", 'runtime', e.runtime, 'monitored', e.monitored,
              'hasFile', EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id), 'stillUrl', e."stillUrl", 'markersScannedAt', iso_ms(e."markersScannedAt"),
-             'seasonId', e."groupId") AS "j!: Value" FROM items e WHERE e.id = $1"#,
+             'seasonId', e."groupId", 'fieldSources', locked_sources(e."lockedFields")) AS "j!: Value" FROM items e WHERE e.id = $1"#,
         id
     )
     .fetch_one(&st.db)
@@ -793,7 +766,7 @@ async fn episode_json(st: &AppState, id: i32) -> Result<Value, AppError> {
 }
 
 /// Rule 1: 403, the id's 400, then `Season #<id> not found`, then the media gate.
-async fn season_gate(
+pub(super) async fn season_gate(
     st: &AppState,
     a: &Authed,
     id: Result<PathParams<i32>, AppError>,

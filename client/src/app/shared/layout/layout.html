@@ -368,6 +368,11 @@
     <app-identify-modal-host />
   }
 
+  <!-- Metadata editor, single instance, opened via MetadataEditorService -->
+  @defer (when metadataEditor.request(); prefetch on idle) {
+    <app-metadata-editor />
+  }
+
   <!-- Optimize dialog, single instance, opened via OptimizeModalService -->
   @defer (when optimizeModal.request(); prefetch on idle) {
     <app-optimize-modal />
