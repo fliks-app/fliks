@@ -180,7 +180,8 @@ public class AudioPlayerPlugin extends Plugin {
         String mode = call.getString("mode", "track");
         int preamp = call.getInt("preamp", 0);
         double duck = call.getDouble("duck", 1.0);
-        run(call, () -> host.setGain(mode, preamp, duck));
+        int crossfade = call.getInt("crossfade", 0);
+        run(call, () -> host.setGain(mode, preamp, duck, crossfade));
     }
 
     @PluginMethod
