@@ -2,7 +2,7 @@ import { Component, computed, inject, input, output, signal, effect, untracked }
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
-import type { SpriteMetadata } from '../../../core/utils/player.utils';
+import { spriteTile, type SpriteMetadata } from '../../../core/utils/player.utils';
 import { icons } from '../../icons';
 
 /** `h:mm:ss` of a second count. */
@@ -39,19 +39,10 @@ export class MetadataCaptureComponent {
     const m = this.meta();
     return m ? m.count * m.interval : 0;
   });
-  /** The tile of the second, as percentages of the sheet. */
+  /** The tile of the second, drawn 256px wide. */
   protected readonly tile = computed(() => {
     const m = this.meta();
-    if (!m) return null;
-    const i = Math.min(m.count - 1, Math.floor(this.at() / m.interval));
-    const rows = Math.ceil(m.count / m.columns);
-    const col = i % m.columns;
-    const row = Math.floor(i / m.columns);
-    return {
-      size: `${m.columns * 100}% ${rows * 100}%`,
-      position: `${m.columns > 1 ? (col / (m.columns - 1)) * 100 : 0}% ${rows > 1 ? (row / (rows - 1)) * 100 : 0}%`,
-      ratio: `${m.thumbWidth} / ${m.thumbHeight}`,
-    };
+    return m ? spriteTile(m, this.at(), 256 / m.thumbWidth) : null;
   });
 
   constructor() {

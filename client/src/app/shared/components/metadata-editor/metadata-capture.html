@@ -4,11 +4,9 @@
     <button type="button" class="btn btn-sm btn-ghost ms-auto" (click)="cancel.emit()">{{ 'common.cancel' | translate }}</button>
   } @else if (tile(); as t) {
     <div
-      class="w-full shrink-0 overflow-hidden rounded-box bg-base-300 sm:w-80"
-      [style.aspect-ratio]="t.ratio"
+      class="shrink-0 overflow-hidden rounded-box bg-base-300 bg-no-repeat"
+      [style]="t"
       [style.background-image]="'url(' + spriteUrl() + ')'"
-      [style.background-size]="t.size"
-      [style.background-position]="t.position"
       role="img"
       [attr.aria-label]="'metadata_editor.capture_preview' | translate"
       data-testid="capture-preview"

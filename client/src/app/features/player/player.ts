@@ -80,6 +80,7 @@ import { PlayerStateService } from '../../core/services/player-state.service';
 import { subtitleManifestRank } from '../../core/utils/subtitle-tracks';
 import { TrackManagerService, SubtitleOption, type LaunchTracks, launchPickFor, streamIndexForTrack, trackForStreamIndex } from '../../core/services/track-manager.service';
 import { BEST_QUALITY_ID, QualityManagerService } from '../../core/services/quality-manager.service';
+import { SpeedTestService } from '../../core/services/speed-test.service';
 import { DeviceService, viewTransitionsEnabled } from '../../core/services/device.service';
 
 /** An audio entry of the menu: an engine track (or a streamInfo fallback) labelled from streamInfo. */
@@ -336,6 +337,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly state = inject(PlayerStateService);
   private readonly trackManager = inject(TrackManagerService);
   private readonly qualityManager = inject(QualityManagerService);
+  private readonly speedTest = inject(SpeedTestService);
   readonly device = inject(DeviceService);
 
   /** Reset the singleton state at field-init: effects below run before ngAfterViewInit's reset. */
@@ -1412,6 +1414,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
           await op.wait(streamTokenPromise);
           await op.wait(this.requireStreamToken());
         }
+
+        if (!this.isOfflinePlayback) await op.wait(this.speedTest.measureIfStale());
 
         // Native (Capacitor) uses the platform player, Samsung Tizen uses AVPlay (Shaka's MSE chokes on Tizen
         // 6.5: EAC3 claims support but `addSourceBuffer` throws); web keeps Shaka.

@@ -99,6 +99,38 @@
       />
     }
 
+    <div class="divider my-0"></div>
+
+    <section class="flex flex-col gap-3" data-testid="speed-test">
+      <h2 class="font-semibold">{{ 'playback_settings.speed_title' | translate }}</h2>
+      <div class="flex items-end gap-6">
+        <div>
+          @if (speedTest.running()) {
+            <div class="text-4xl font-bold tabular-nums">{{ speedTest.rateBps() / 1e6 | number: '1.0-0' }}<span class="text-lg font-normal text-base-content/60"> {{ 'playback_settings.speed_unit' | translate }}</span></div>
+          } @else if (estimate(); as e) {
+            <div class="text-4xl font-bold tabular-nums">{{ e.mbps }}<span class="text-lg font-normal text-base-content/60"> {{ 'playback_settings.speed_unit' | translate }}</span></div>
+            <div class="text-sm text-base-content/60">{{ 'playback_settings.speed_measured' | translate: { date: (e.at | date: 'short') } }}</div>
+          } @else {
+            <div class="text-sm text-base-content/60">{{ 'playback_settings.speed_none' | translate }}</div>
+          }
+        </div>
+      </div>
+      @if (speedTest.running()) {
+        <progress class="progress progress-primary w-full" [value]="speedTest.progress()" max="1"></progress>
+      }
+      <button class="btn btn-primary btn-sm self-start gap-2" [disabled]="speedTest.running()" (click)="measureSpeed()">
+        <svg [lucideIcon]="icons.Gauge" class="h-4 w-4"></svg>
+        {{ 'playback_settings.speed_measure' | translate }}
+      </button>
+      @if (!isTv()) {
+        <app-toggle-field
+          [(value)]="autoSpeedTest"
+          [label]="'playback_settings.speed_auto' | translate"
+          [hint]="'playback_settings.speed_auto_hint' | translate"
+        />
+      }
+    </section>
+
     <button class="btn btn-ghost btn-sm text-error gap-2 self-start" (click)="clearAudioSelections()">
       <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
       {{ 'playback_settings.player_clear_saved' | translate }}

@@ -1,4 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -17,11 +18,15 @@ import { persistOnChange } from '../../../core/utils/persist-on-change';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
 import { SelectFieldComponent } from '../../../shared/components/forms/select-field/select-field';
 import { AUDIO_SELECTION_MODE_OPTIONS, LANGUAGE_CODE_OPTIONS } from '../playback-options';
+import { QualityManagerService } from '../../../core/services/quality-manager.service';
+import { MANUAL_RUN, SpeedTestService } from '../../../core/services/speed-test.service';
 import { LocalizeLanguagePipe } from '../../../core/pipes/localize-language.pipe';
 
 @Component({
   selector: 'app-player-settings',
   imports: [
+    DatePipe,
+    DecimalPipe,
     FormsModule,
     TranslatePipe,
     LocalizeLanguagePipe,
@@ -41,6 +46,8 @@ export class PlayerSettingsPageComponent {
   private readonly device = inject(DeviceService);
   private readonly usersApi = inject(UsersApiService);
   private readonly auth = inject(AuthService);
+  private readonly quality = inject(QualityManagerService);
+  protected readonly speedTest = inject(SpeedTestService);
 
   readonly languageOptions = LANGUAGE_CODE_OPTIONS;
   readonly audioModeOptions = AUDIO_SELECTION_MODE_OPTIONS;
@@ -64,6 +71,15 @@ export class PlayerSettingsPageComponent {
   // Shortest screen side, not the viewport: stays a phone when held in landscape.
   readonly showLandscapeOnOpen =
     this.showBackgroundAudio && Math.min(screen.width, screen.height) < 600;
+  readonly autoSpeedTest = signal(this.initial.autoSpeedTest);
+  readonly isTv = this.device.isTv;
+  /** Bumped after each run so the stored estimate is read again. */
+  private readonly measured = signal(0);
+  readonly estimate = computed(() => {
+    this.measured();
+    const at = this.quality.bandwidthStoredAt();
+    return at === null ? null : { mbps: Math.round(this.quality.startBandwidthEstimate() / 1e6), at };
+  });
   readonly showHdrToggle = signal(this.deviceProfile.hardwareSupportsHdr);
 
   constructor() {
@@ -78,10 +94,17 @@ export class PlayerSettingsPageComponent {
         autoPlayNext: this.autoPlayNext(),
         backgroundAudio: this.backgroundAudio(),
         landscapeOnOpen: this.landscapeOnOpen(),
+        autoSpeedTest: this.autoSpeedTest(),
       }),
       // Spread first: other pages own fields of this store.
       (values) => this.ps.save({ ...this.ps.get(), ...values }),
     );
+  }
+
+  async measureSpeed(): Promise<void> {
+    const bps = await this.speedTest.measure(MANUAL_RUN);
+    if (bps === null) this.toast.error(this.translate.instant('playback_settings.speed_test_failed'));
+    this.measured.update((n) => n + 1);
   }
 
   async onEdlEnabledChange(value: boolean): Promise<void> {

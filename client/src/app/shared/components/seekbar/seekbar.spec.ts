@@ -365,12 +365,10 @@ describe('SeekbarComponent preview size', () => {
     const fixture = TestBed.createComponent(SeekbarComponent);
     fixture.componentRef.setInput('duration', 600);
     fixture.componentRef.setInput('spriteMetadata', { ...SPRITE, thumbWidth, thumbHeight });
-    // previewWidth/Height are protected — read them off the instance.
-    const bar = fixture.componentInstance as unknown as {
-      previewWidth: () => number;
-      previewHeight: () => number;
-    };
-    return { w: Math.round(bar.previewWidth()), h: Math.round(bar.previewHeight()) };
+    // previewTile is protected: read it off the instance.
+    const bar = fixture.componentInstance as unknown as { previewTile: () => Record<string, string> };
+    const tile = bar.previewTile();
+    return { w: Math.round(parseFloat(tile['width'])), h: Math.round(parseFloat(tile['height'])) };
   }
 
   afterEach(() => TestBed.resetTestingModule());

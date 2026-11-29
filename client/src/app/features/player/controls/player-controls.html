@@ -767,7 +767,7 @@
       >
         @if (r.thumb) { <div class="shrink-0 rounded-lg bg-no-repeat" [style]="r.thumb"></div> }
         <span class="flex-1 min-w-0 text-left">
-          <span class="block truncate">{{ r.kind === 'intro' ? ('player.chapter_intro' | translate) : r.kind === 'outro' ? ('player.chapter_credits' | translate) : (r.title || ('player.chapter_n' | translate: { n: i + 1 })) }}</span>
+          <span class="block truncate">{{ r.kind === 'intro' ? ('player.chapter_intro' | translate) : r.kind === 'outro' ? ('player.chapter_credits' | translate) : (r.title || ('player.chapter_n' | translate: { n: r.number })) }}</span>
           <span class="block text-white/50 text-sm tabular-nums">{{ formatTime(r.start) }}@if (currentChapter() === i) { · {{ 'player.chapter_current' | translate }} }</span>
         </span>
       </button>
