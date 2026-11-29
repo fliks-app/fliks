@@ -22,3 +22,4 @@ A released client crashes on a media kind it does not render, so the server send
    - admin and settings routes (`GET /api/libraries/:id`, `/api/system/*`, jobs, queue, optimize, cleanup rules and candidates, importers, the write routes `POST|PUT|PATCH|DELETE /api/media/*`);
    - routes addressed by an explicit kind (`/api/metadata/*`, `/api/music/*`, `/api/works`, `/api/media/:id/music/*`), the playlist M3U export, `/api/playback/media/:id*` and `/api/playback/watched-ids` (per-media state by id), the watch party routes and the SSE stream.
 7. Clients: the web client sends the header from its HTTP interceptor with the kinds of its registry; the tvOS app sends the kinds of its `MediaKind`.
+8. The age limit is not a kind filter (`roles.md` rule 18): it hides rated movies and series above the caller's `maxAge` whatever kinds the client declared, and never applies to books, comics, albums or podcasts.

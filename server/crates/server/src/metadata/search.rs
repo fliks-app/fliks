@@ -390,6 +390,9 @@ pub async fn search_hits(
             .map(|v| v.trim().to_owned())
             .filter(|v| !v.is_empty())
     };
+    if matches!(kind, MediaKind::Movie | MediaKind::Series) && a.age_limited() {
+        return Ok(Json(json!([])));
+    }
     let book = kind == MediaKind::Book;
     let (title, author, isbn, language) = if book {
         (

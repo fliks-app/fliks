@@ -381,6 +381,7 @@ async fn insert_media(
     folder: &str,
 ) -> Result<(i32, bool), sqlx::Error> {
     let d = &found.details;
+    let rating = d.content_rating(&found.region);
     let scope = imp.monitored_seasons.as_ref().filter(|s| !s.is_empty());
     let latest = found.seasons.iter().map(|s| s.season_number).max();
     let follow = imp
@@ -390,10 +391,10 @@ async fn insert_media(
         r#"INSERT INTO media (title, "originalTitle", "alternativeTitles", year, type,
              overview, status, "posterUrl", "fanartUrl", "logoUrl", rating, genres, runtime,
              monitored, "monitorNewSeasons", "metadataRefreshedAt", "languageProfileId", "libraryId",
-             "folderName", "addedById")
+             "folderName", "addedById", "contentRating", "ageRating")
            VALUES ($1, $2, $3, $4, $5, $6, $7::text::media_status_enum, $8, $9,
              $10, $11, $12, $13,
-             true, $18, now(), $14, $15, NULLIF($16, ''), $17)
+             true, $18, now(), $14, $15, NULLIF($16, ''), $17, $19, $20)
            RETURNING id"#,
         d.title,
         d.original_title.clone().unwrap_or_else(|| d.title.clone()),
@@ -412,7 +413,9 @@ async fn insert_media(
         imp.library_id,
         folder,
         imp.added_by.filter(|u| *u != 0),
-        follow
+        follow,
+        rating.as_ref().map(|r| r.0.as_str()),
+        rating.as_ref().and_then(|r| r.1)
     )
     .fetch_one(&mut *tx)
     .await?;

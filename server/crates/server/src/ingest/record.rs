@@ -6,6 +6,7 @@ use fliks_domain::{
     comics::{info, name},
     media::kind::MediaKind,
     nfo::NfoData,
+    rating::from_mpaa,
     release::parsing::title::{ExtractedRelease, extract_media_title},
 };
 use serde::Serialize;
@@ -89,6 +90,13 @@ fn video(nfo: Option<&NfoData>, ex: &ExtractedRelease) -> Record {
     put("runtime", n.runtime.map(Value::from));
     put("rating", n.rating.map(Value::from));
     put("releaseDate", n.premiered.clone().map(Value::from));
+    put(
+        "certifications",
+        n.mpaa
+            .as_deref()
+            .and_then(from_mpaa)
+            .map(|c| json!([{"country": c.country, "value": c.value}])),
+    );
     put("tmdbId", n.tmdb_id.filter(|i| *i != 0).map(Value::from));
     put("tvdbId", n.tvdb_id.filter(|i| *i != 0).map(Value::from));
     put(

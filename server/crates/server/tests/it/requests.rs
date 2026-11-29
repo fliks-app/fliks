@@ -654,6 +654,7 @@ async fn a_metadata_rule_fails_closed_when_tmdb_is_unavailable(pool: PgPool) {
         genre_ids: Some(vec![16, 18]),
         year: Some(2010),
         season_count: Some(2),
+        rating: None,
     });
     let (_, r) = call(&c, "POST", "/api/requests", &c.user, movie(22)).await;
     assert_eq!(r["status"], "approved");
@@ -683,6 +684,7 @@ async fn max_seasons_counts_the_requested_scope_else_the_show(pool: PgPool) {
         genre_ids: Some(vec![]),
         year: None,
         season_count: Some(5),
+        rating: None,
     });
     let (_, r) = call(
         &c,

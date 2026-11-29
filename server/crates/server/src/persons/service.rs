@@ -476,7 +476,13 @@ pub async fn provider_credits(st: &AppState, a: &Authed, id: i32) -> Result<Valu
             format!("Metadata request failed on {}: {}", pr.as_str(), e.reason()),
         )
     })?;
-    let (cast, crew) = link_credits(st, a, served, credits).await?;
+    let (mut cast, mut crew) = link_credits(st, a, served, credits).await?;
+    if a.age_limited() {
+        // External rows carry no rating: only the owned, visible titles remain.
+        for list in [&mut cast, &mut crew] {
+            list.retain(|c| !c["mediaId"].is_null());
+        }
+    }
     Ok(json!({"provider": p.provider, "cast": cast, "crew": crew}))
 }
 

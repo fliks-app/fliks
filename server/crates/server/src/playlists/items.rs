@@ -178,7 +178,8 @@ pub async fn items(
                     'status', m.status, 'monitored', m.monitored, 'preferredProvider', m."preferredProvider",
                     'folderName', m."folderName", 'posterUrl', m."posterUrl",
                     'metadataRefreshedAt', m."metadataRefreshedAt", 'fanartUrl', m."fanartUrl",
-                    'rating', m.rating, 'genres', m.genres, 'runtime', m.runtime, 'libraryId', m."libraryId",
+                    'rating', m.rating, 'genres', m.genres, 'runtime', m.runtime,
+                    'contentRating', m."contentRating", 'ageRating', m."ageRating", 'libraryId', m."libraryId",
                     'languageProfileId', m."languageProfileId", 'addedById', m."addedById",
                     'alternativeTitles', m."alternativeTitles", 'additionalFanartUrls', m."additionalFanartUrls",
                     'logoUrl', m."logoUrl") || jsonb_build_object(

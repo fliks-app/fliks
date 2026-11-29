@@ -1650,7 +1650,8 @@
       "pageCount": "Pagine",
       "narrators": "Narratori",
       "credits": "Cast",
-      "translators": "Traduttori"
+      "translators": "Traduttori",
+      "contentRating": "Classificazione"
     },
     "option": {
       "status": {
@@ -3478,7 +3479,10 @@
       "included_in": "Incluso in «{{name}}»",
       "includes": "Include: {{names}}",
       "permission_unavailable": "non più dichiarato",
-      "group_books": "Libri"
+      "group_books": "Libri",
+      "tab_permissions": "Permessi",
+      "tab_libraries": "Librerie",
+      "tab_limits": "Limiti"
     },
     "auto_approval": {
       "title": "Regole di approvazione automatica",
@@ -4570,6 +4574,34 @@
       "accent_orange": "Arancione",
       "accent_red": "Rosso",
       "accent_pink": "Rosa"
+    },
+    "limits": {
+      "playback": "Riproduzione",
+      "content": "Contenuti",
+      "downloads": "Download offline",
+      "max_streams": "Riproduzioni simultanee",
+      "max_transcodes": "Transcodifiche simultanee",
+      "max_height": "Qualità massima",
+      "max_bitrate": "Bitrate massimo per flusso",
+      "max_age": "Età massima",
+      "unrated_visible": "Mostra i titoli senza classificazione",
+      "downloads_allowed": "Download consentiti",
+      "downloads_concurrent": "Download simultanei",
+      "downloads_per_period": "Download per periodo",
+      "download_period_days": "Durata del periodo (giorni)",
+      "download_rate": "Velocità di download per utente",
+      "unlimited": "Illimitato",
+      "unlimited_quality": "Nessun limite",
+      "all_ages": "Tutte",
+      "content_hint": "Nascosti per impostazione predefinita quando è impostata un'età massima. La classificazione mostrata resta quella del paese.",
+      "inherited": "{{value}} ({{source}})",
+      "source_role": "ruolo",
+      "source_user": "utente",
+      "source_default": "predefinito",
+      "custom": "Personalizzato",
+      "back_to_role": "Torna al ruolo",
+      "user_title": "Limiti personalizzati",
+      "user_hint": "Un campo vuoto usa il valore del ruolo. Gli amministratori non hanno mai limiti."
     }
   },
   "roles": {

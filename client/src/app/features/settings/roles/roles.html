@@ -65,7 +65,7 @@
   }
 </div>
 
-<dialog #editorDialog appModal boxClass="max-w-lg">
+<dialog #editorDialog appModal boxClass="max-w-2xl">
   <app-modal-header
     [title]="
       (isCreating() ? 'settings.roles.editor_create' : 'settings.roles.editor_edit') | translate
@@ -83,6 +83,31 @@
       />
     </label>
 
+    <label class="label cursor-pointer justify-start gap-3">
+      <input
+        type="checkbox"
+        class="toggle toggle-sm"
+        [ngModel]="formIsDefault()"
+        (ngModelChange)="formIsDefault.set($event)"
+      />
+      <span class="label-text">{{ 'settings.roles.field_is_default' | translate }}</span>
+    </label>
+
+    <div role="tablist" class="tabs tabs-border">
+      <button type="button" role="tab" class="tab" [class.tab-active]="tab() === 'permissions'" (click)="tab.set('permissions')">
+        {{ 'settings.roles.tab_permissions' | translate }}
+      </button>
+      <button type="button" role="tab" class="tab" [class.tab-active]="tab() === 'libraries'" (click)="tab.set('libraries')">
+        {{ 'settings.roles.tab_libraries' | translate }}
+      </button>
+      @if (showLimits()) {
+        <button type="button" role="tab" class="tab" [class.tab-active]="tab() === 'limits'" (click)="tab.set('limits')">
+          {{ 'settings.roles.tab_limits' | translate }}
+        </button>
+      }
+    </div>
+
+    @if (tab() === 'permissions' || (tab() === 'limits' && !showLimits())) {
     <div>
       <span class="label-text">{{ 'settings.roles.field_permissions' | translate }}</span>
       @for (group of permissionGroups(); track group.id) {
@@ -142,16 +167,7 @@
       }
     </div>
 
-    <label class="label cursor-pointer justify-start gap-3">
-      <input
-        type="checkbox"
-        class="toggle toggle-sm"
-        [ngModel]="formIsDefault()"
-        (ngModelChange)="formIsDefault.set($event)"
-      />
-      <span class="label-text">{{ 'settings.roles.field_is_default' | translate }}</span>
-    </label>
-
+    } @else if (tab() === 'libraries') {
     <div>
       <span class="label-text">{{ 'settings.roles.default_libraries' | translate }}</span>
       <p class="text-sm text-base-content/60 mt-1">
@@ -176,6 +192,11 @@
         }
       </div>
     </div>
+    } @else {
+      <div class="flex flex-col gap-4">
+        <app-limits-fields [limits]="formLimits()" (limitsChange)="formLimits.set($event)" />
+      </div>
+    }
   </div>
 
   <app-modal-footer>

@@ -1,0 +1,292 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.\"maxStreams\" AS u_max_streams, u.\"maxTranscodes\" AS u_max_transcodes,\n                  u.\"maxBitrateKbps\" AS u_max_bitrate_kbps, u.\"maxHeight\" AS u_max_height, u.\"maxAge\" AS u_max_age,\n                  u.\"downloadsConcurrent\" AS u_downloads_concurrent, u.\"downloadsPerPeriod\" AS u_downloads_per_period,\n                  u.\"downloadPeriodDays\" AS u_download_period_days, u.\"downloadRateKbps\" AS u_download_rate_kbps,\n                  u.\"unratedVisible\" AS u_unrated_visible, u.\"downloadsAllowed\" AS u_downloads_allowed,\n                  r.\"maxStreams\" AS \"r_max_streams?\", r.\"maxTranscodes\" AS \"r_max_transcodes?\",\n                  r.\"maxBitrateKbps\" AS \"r_max_bitrate_kbps?\", r.\"maxHeight\" AS \"r_max_height?\", r.\"maxAge\" AS \"r_max_age?\",\n                  r.\"downloadsConcurrent\" AS \"r_downloads_concurrent?\", r.\"downloadsPerPeriod\" AS \"r_downloads_per_period?\",\n                  r.\"downloadPeriodDays\" AS \"r_download_period_days?\", r.\"downloadRateKbps\" AS \"r_download_rate_kbps?\",\n                  r.\"unratedVisible\" AS \"r_unrated_visible?\", r.\"downloadsAllowed\" AS \"r_downloads_allowed?\",\n                  r.id AS \"r_id?\"\n           FROM users u LEFT JOIN roles r ON r.id = u.\"roleId\" WHERE u.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "u_max_streams",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "maxStreams"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "u_max_transcodes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "maxTranscodes"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "u_max_bitrate_kbps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "maxBitrateKbps"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "u_max_height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "maxHeight"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "u_max_age",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "maxAge"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "u_downloads_concurrent",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "downloadsConcurrent"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "u_downloads_per_period",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "downloadsPerPeriod"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "u_download_period_days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "downloadPeriodDays"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "u_download_rate_kbps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "downloadRateKbps"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "u_unrated_visible",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "unratedVisible"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "u_downloads_allowed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "downloadsAllowed"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "r_max_streams?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "maxStreams"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "r_max_transcodes?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "maxTranscodes"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "r_max_bitrate_kbps?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "maxBitrateKbps"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "r_max_height?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "maxHeight"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "r_max_age?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "maxAge"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "r_downloads_concurrent?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "downloadsConcurrent"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "r_downloads_per_period?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "downloadsPerPeriod"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "r_download_period_days?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "downloadPeriodDays"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "r_download_rate_kbps?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "downloadRateKbps"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "r_unrated_visible?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "unratedVisible"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "r_downloads_allowed?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "downloadsAllowed"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "r_id?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "1eeefde80a27406f68b55ca4f2161a03c3e71bce00d57393ce7100fb2f2b11cd"
+}

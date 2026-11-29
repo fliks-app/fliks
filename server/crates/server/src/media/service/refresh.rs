@@ -316,6 +316,7 @@ async fn refresh_metadata_with(
     let d = &found.details;
     let free = |f: Field| !found.locked.contains(&f);
     let mut fields = Fields::from_map(media.media_type, d.raw.as_object().unwrap_or(&Map::new()));
+    fields.content_rating = d.content_rating(&found.region);
     if fields.original_title.is_none() && free(Field::OriginalTitle) && free(Field::Title) {
         fields.original_title = fields.title.clone();
     }
@@ -540,12 +541,16 @@ async fn clear_media_values(c: &mut PgConnection, id: i32) -> Result<(), AppErro
         (Field::Genres, "genres"),
         (Field::Runtime, "runtime"),
         (Field::AlternativeTitles, r#""alternativeTitles""#),
+        (Field::Certifications, r#""contentRating""#),
     ];
-    let set: Vec<String> = columns
+    let mut set: Vec<String> = columns
         .into_iter()
         .filter(|(f, _)| sourced(*f))
         .map(|(_, col)| format!("{col} = NULL"))
         .collect();
+    if sourced(Field::Certifications) {
+        set.push(r#""ageRating" = NULL"#.to_owned());
+    }
     if !set.is_empty() {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE media SET {} WHERE id = $1",

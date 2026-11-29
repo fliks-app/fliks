@@ -41,6 +41,7 @@ async fn run_unit(st: &AppState, name: &str) -> Outcome {
         }
         super::names::STALE_PROBES => rescan(st, name, stale_probes()).await,
         super::names::FILL_IMAGES => crate::media::write::artwork::auto::sweep(st).await,
+        super::names::RATINGS_BACKFILL => crate::metadata::ratings::backfill(st).await,
         "GenerateSprites" => sprites(st, name, true).await,
         "GenerateMissingSprites" => sprites(st, name, false).await,
         "DetectMarkers" => markers(st, name, false).await,

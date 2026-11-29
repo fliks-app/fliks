@@ -126,6 +126,27 @@ pub async fn rescan_stale_probes(st: AppState) {
     drop(claim);
 }
 
+/// Boot: the one-shot read of the missing content ratings from the providers (rule 37); it records its end,
+/// so it never runs twice.
+pub async fn ratings_backfill(st: AppState) {
+    if cron::disabled() || crate::metadata::ratings::done(&st.db).await {
+        return;
+    }
+    // Bundled providers load while the server boots: give them a minute before the run counts as failed.
+    for _ in 0..12 {
+        if crate::metadata::ratings::providers_ready(&st) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    }
+    let Some(claim) = st.jobs.claim(names::RATINGS_BACKFILL) else {
+        return;
+    };
+    let work = bodies::run(&st, names::RATINGS_BACKFILL);
+    audit::run_audited(&st, names::RATINGS_BACKFILL, audit::Trigger::Auto, work).await;
+    drop(claim);
+}
+
 /// Boot: once the engine is up, the one-shot sweep that gives the library's empty image slots a
 /// picture from their files (rule 36); it records its end, so it never runs twice.
 pub async fn fill_missing_images(st: AppState) {

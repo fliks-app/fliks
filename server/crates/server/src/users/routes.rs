@@ -30,6 +30,7 @@ const MSG_ROLE_ASSIGN: &str = "Only users with roles.manage permission can assig
 const MSG_ROLE_CHANGE: &str = "Only users with roles.manage permission can change a role";
 const MSG_MANAGED: &str =
     "Only users with users.manage permission can change role or enabled status";
+const MSG_LIMITS: &str = "Only users with users.manage permission can change limits";
 const MSG_LIBRARIES: &str = "Only users with users.manage permission can change library access";
 
 pub fn router() -> Router<AppState> {
@@ -193,6 +194,9 @@ pub async fn update(
     if dto.share_disabled == Some(true) && !target.share_disabled {
         crate::social::leave_social(&mut tx, id).await?;
     }
+    if let Some(limits) = &dto.limits {
+        limits.apply(&mut tx, "users", id).await?;
+    }
     let access = db::Access {
         library_ids: dto.library_ids.clone(),
         ..Default::default()
@@ -333,6 +337,9 @@ fn authorize_update(a: &Authed, dto: &UpdateUser, target: &UserRow) -> Result<()
     }
     if !is_manager && dto.library_ids.is_some() {
         return Err(AppError::forbidden(MSG_LIBRARIES));
+    }
+    if !is_manager && dto.limits.is_some() {
+        return Err(AppError::forbidden(MSG_LIMITS));
     }
     Ok(())
 }

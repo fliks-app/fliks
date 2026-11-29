@@ -1650,7 +1650,8 @@
       "pageCount": "Páginas",
       "narrators": "Narradores",
       "credits": "Elenco",
-      "translators": "Tradutores"
+      "translators": "Tradutores",
+      "contentRating": "Classificação"
     },
     "option": {
       "status": {
@@ -3478,7 +3479,10 @@
       "included_in": "Incluído em «{{name}}»",
       "includes": "Inclui: {{names}}",
       "permission_unavailable": "já não declarada",
-      "group_books": "Livros"
+      "group_books": "Livros",
+      "tab_permissions": "Permissões",
+      "tab_libraries": "Bibliotecas",
+      "tab_limits": "Limites"
     },
     "auto_approval": {
       "title": "Regras de aprovação automática",
@@ -4570,6 +4574,34 @@
       "accent_orange": "Laranja",
       "accent_red": "Vermelho",
       "accent_pink": "Rosa"
+    },
+    "limits": {
+      "playback": "Reprodução",
+      "content": "Conteúdo",
+      "downloads": "Transferências offline",
+      "max_streams": "Reproduções simultâneas",
+      "max_transcodes": "Transcodificações simultâneas",
+      "max_height": "Qualidade máxima",
+      "max_bitrate": "Taxa de bits máxima por fluxo",
+      "max_age": "Idade máxima",
+      "unrated_visible": "Mostrar títulos sem classificação",
+      "downloads_allowed": "Transferências permitidas",
+      "downloads_concurrent": "Transferências simultâneas",
+      "downloads_per_period": "Transferências por período",
+      "download_period_days": "Duração do período (dias)",
+      "download_rate": "Velocidade de transferência por utilizador",
+      "unlimited": "Ilimitado",
+      "unlimited_quality": "Sem limite",
+      "all_ages": "Todas",
+      "content_hint": "Ocultos por predefinição quando uma idade máxima é definida. A classificação apresentada continua a ser a do país.",
+      "inherited": "{{value}} ({{source}})",
+      "source_role": "função",
+      "source_user": "utilizador",
+      "source_default": "predefinição",
+      "custom": "Personalizado",
+      "back_to_role": "Voltar à função",
+      "user_title": "Limites personalizados",
+      "user_hint": "Um campo vazio usa o valor da função. Os administradores nunca são limitados."
     }
   },
   "roles": {

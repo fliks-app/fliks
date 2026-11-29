@@ -1,12 +1,13 @@
 //! Library ACL (`libraries.md` rules 30-34), shared by every route that reads library-scoped data.
-use crate::http::{AppError, auth::Authed, kinds::Kinds};
-use fliks_domain::acl::{Action, Subject};
+use crate::{
+    access::{Policy, policy::policy},
+    http::{AppError, auth::Authed, kinds::Kinds},
+};
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
 /// Every library id for admins and `manage:all`, else the user's `library_user_access` rows; `[]` means no access.
 pub async fn accessible_library_ids(db: &PgPool, a: &Authed) -> Result<Vec<i32>, sqlx::Error> {
-    let all = a.user.is_admin || a.perms.can(Action::Manage, &Subject::All);
-    library_ids_of(db, a.user.id, all).await
+    library_ids_of(db, a.user.id, a.unlimited()).await
 }
 
 /// The ids behind `accessible_library_ids`, for callers that hold a user row instead of an `Authed`.
@@ -47,12 +48,7 @@ impl Visibility {
     /// Rust twin of the SQL function `media_visible`.
     pub fn allows(&self, lib: Option<i32>, kind: &str, age: Option<i16>) -> bool {
         lib.is_some_and(|l| self.libs.contains(&l))
-            && match self.max_age {
-                Some(max) if matches!(kind, "movie" | "series") => {
-                    age.map_or(self.unrated, |a| a <= max)
-                }
-                _ => true,
-            }
+            && fliks_domain::rating::admits(self.max_age, self.unrated, kind, age)
     }
 
     /// The library grants alone, for library lists and library-level gates.
@@ -76,6 +72,11 @@ impl Visibility {
     }
 }
 
+/// The `max_age` and `unrated` arguments of `media_visible` for the recipient `u` (`users`) with role `r`
+/// (`roles`) of a per-recipient audience query: the access policy of `access/policy.rs` in SQL.
+pub const RECIPIENT_AGE: &str = r#"NULLIF(COALESCE(u."maxAge", r."maxAge"), 99),
+                  COALESCE(u."unratedVisible", r."unratedVisible", false)"#;
+
 /// The three SQL arguments of `media_visible` for an optional visibility; `None` = unscoped (the SQL side keeps its
 /// `$n::int[] IS NULL OR` wrapper).
 pub fn parts(vis: Option<&Visibility>) -> (Option<&[i32]>, Option<i16>, bool) {
@@ -86,14 +87,29 @@ pub fn parts(vis: Option<&Visibility>) -> (Option<&[i32]>, Option<i16>, bool) {
     )
 }
 
-/// The caller's visibility, built once per request.
-pub async fn visibility(db: &PgPool, a: &Authed) -> Result<Visibility, sqlx::Error> {
-    Ok(Visibility::in_libs(accessible_library_ids(db, a).await?))
+impl Visibility {
+    /// The library grants `libs` under `policy`'s age limit.
+    pub fn under(libs: Vec<i32>, policy: &Policy) -> Self {
+        Self {
+            libs,
+            max_age: policy.max_age(),
+            unrated: policy.unrated_visible(),
+        }
+    }
 }
 
-/// `visibility` for callers that hold a user row instead of an `Authed`.
+/// The caller's visibility, built once per request.
+pub async fn visibility(db: &PgPool, a: &Authed) -> Result<Visibility, sqlx::Error> {
+    Ok(Visibility::under(
+        accessible_library_ids(db, a).await?,
+        &a.policy(),
+    ))
+}
+
+/// `visibility` for callers that hold a user row instead of an `Authed`; `all` is `isAdmin` or `manage:all`.
 pub async fn visibility_of(db: &PgPool, user: i32, all: bool) -> Result<Visibility, sqlx::Error> {
-    Ok(Visibility::in_libs(library_ids_of(db, user, all).await?))
+    let libs = library_ids_of(db, user, all).await?;
+    Ok(Visibility::under(libs, &policy(db, user, all).await?))
 }
 
 /// 404 `MediaFile #<id> not found` for a missing file or one whose media is hidden from `vis`.

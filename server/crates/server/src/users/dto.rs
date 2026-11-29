@@ -1,5 +1,5 @@
 //! Request bodies. `null` on a non-nullable field is a 400.
-use crate::http::AppError;
+use crate::{access::LimitsPatch, http::AppError};
 use fliks_domain::media::kind::MediaKind;
 use serde::{Deserialize, Deserializer};
 
@@ -115,6 +115,9 @@ pub struct UpdateUser {
     pub session_kinds: Option<Option<Vec<MediaKind>>>,
     #[serde(default, deserialize_with = "non_null")]
     pub push_muted: Option<Vec<String>>,
+    /// The user's overrides of the role's limits; `null` on a key inherits again.
+    #[serde(default, deserialize_with = "non_null")]
+    pub limits: Option<LimitsPatch>,
 }
 
 /// Email check: one `@`, a dotted domain, no whitespace.
@@ -164,6 +167,9 @@ impl CreateUser {
 
 impl UpdateUser {
     pub fn validate(&self) -> Result<(), AppError> {
+        if let Some(limits) = &self.limits {
+            limits.validate(false)?;
+        }
         let ge = |v: Option<i32>, min| v.is_none_or(|v| v >= min);
         check_all(vec![
             (

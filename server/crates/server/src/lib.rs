@@ -1,4 +1,5 @@
 pub mod abs;
+pub mod access;
 pub mod account_session;
 pub mod acquisition;
 pub mod annotations;
@@ -262,6 +263,7 @@ async fn boot(
     });
     tokio::spawn(jobs::rescan_stale_probes(state.clone()));
     tokio::spawn(jobs::fill_missing_images(state.clone()));
+    tokio::spawn(jobs::ratings_backfill(state.clone()));
     party::boot(&state).await?;
     party::spawn(&state);
     requests::spawn(&state);

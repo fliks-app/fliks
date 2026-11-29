@@ -30,10 +30,11 @@ pub enum Field {
     PageCount,
     Duration,
     Format,
+    Certifications,
 }
 
 impl Field {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Title,
         Self::OriginalTitle,
         Self::Overview,
@@ -61,6 +62,7 @@ impl Field {
         Self::PageCount,
         Self::Duration,
         Self::Format,
+        Self::Certifications,
     ];
 
     /// The name `media_field_sources.field` stores.
@@ -93,6 +95,7 @@ impl Field {
             Self::PageCount => "pageCount",
             Self::Duration => "durationSeconds",
             Self::Format => "format",
+            Self::Certifications => "contentRating",
         }
     }
 
@@ -147,6 +150,7 @@ impl Field {
             Self::PageCount => &["pageCount"],
             Self::Duration => &["durationSeconds"],
             Self::Format => &["format"],
+            Self::Certifications => &["certifications"],
         }
     }
 

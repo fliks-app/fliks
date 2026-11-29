@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { RolesApiService, RoleRow } from '../../../core/services/api/roles-api.service';
+import { RolesApiService, RoleRow, UserLimits } from '../../../core/services/api/roles-api.service';
 import { LibrariesApiService, Library } from '../../../core/services/api/libraries-api.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -18,6 +18,8 @@ import { ModalFooterComponent } from '../../../shared/components/modal-footer';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
 import { PERMISSION_GROUPS, PERMISSION_INCLUDES, includedBy, scopeLabel } from '../../../core/permissions';
 import { parsePluginGrant } from '../../../core/utils/plugin-grant';
+import { LimitsFieldsComponent } from '../limits/limits-fields';
+import { FULL_ACCESS } from '../../account/api-key-scopes';
 import { ModalComponent } from '../../../shared/components/modal';
 
 /** `read:plugin:fliks.download:queue`, or the bare subject, split for display. */
@@ -28,9 +30,23 @@ function parseGrant(value: string): { action?: string; pluginId: string; name: s
   return { action: value.startsWith('plugin:') ? undefined : grant.action, pluginId, name: rest.join(':') };
 }
 
+const NO_LIMITS: UserLimits = {
+  maxStreams: null,
+  maxTranscodes: null,
+  maxBitrateKbps: null,
+  maxHeight: null,
+  maxAge: null,
+  downloadsConcurrent: null,
+  downloadsPerPeriod: null,
+  downloadPeriodDays: null,
+  downloadRateKbps: null,
+  unratedVisible: false,
+  downloadsAllowed: true,
+};
+
 @Component({
   selector: 'app-roles-settings',
-  imports: [ModalComponent, ModalFooterComponent, ModalHeaderComponent, FormsModule, TranslatePipe],
+  imports: [ModalComponent, ModalFooterComponent, ModalHeaderComponent, FormsModule, TranslatePipe, LimitsFieldsComponent],
   templateUrl: './roles.html',
 })
 export class RolesSettingsComponent implements OnInit {
@@ -94,6 +110,10 @@ export class RolesSettingsComponent implements OnInit {
   readonly formPermissions = signal<Set<string>>(new Set());
   readonly formIsDefault = signal(false);
   readonly formDefaultLibraryIds = signal<Set<number>>(new Set());
+  readonly formLimits = signal<UserLimits>(NO_LIMITS);
+  readonly tab = signal<'permissions' | 'libraries' | 'limits'>('permissions');
+  /** An admin role is never limited. */
+  readonly showLimits = computed(() => !this.formPermissions().has(FULL_ACCESS));
 
   ngOnInit() {
     this.reloadAll();
@@ -124,6 +144,8 @@ export class RolesSettingsComponent implements OnInit {
     this.formPermissions.set(new Set());
     this.formIsDefault.set(false);
     this.formDefaultLibraryIds.set(new Set());
+    this.formLimits.set(NO_LIMITS);
+    this.tab.set('permissions');
     this.editorDialog()?.nativeElement.showModal();
   }
 
@@ -134,6 +156,8 @@ export class RolesSettingsComponent implements OnInit {
     this.formPermissions.set(new Set(role.permissions));
     this.formIsDefault.set(role.isDefault);
     this.formDefaultLibraryIds.set(new Set(role.defaultLibraryIds ?? []));
+    this.formLimits.set(role.limits);
+    this.tab.set('permissions');
     this.editorDialog()?.nativeElement.showModal();
   }
 
@@ -174,6 +198,7 @@ export class RolesSettingsComponent implements OnInit {
     this.saving.set(true);
     const permissions = [...this.formPermissions()];
     const defaultLibraryIds = [...this.formDefaultLibraryIds()];
+    const limits = this.showLimits() ? this.formLimits() : undefined;
     try {
       if (this.isCreating()) {
         await this.api.create({
@@ -181,6 +206,7 @@ export class RolesSettingsComponent implements OnInit {
           permissions,
           isDefault: this.formIsDefault(),
           defaultLibraryIds,
+          limits,
         });
       } else {
         const role = this.editingRole();
@@ -190,6 +216,7 @@ export class RolesSettingsComponent implements OnInit {
           permissions,
           isDefault: this.formIsDefault(),
           defaultLibraryIds,
+          limits,
         });
       }
       this.closeEditor();

@@ -31,9 +31,12 @@ pub struct Fields {
     pub rating: Option<f64>,
     pub genres: Option<Value>,
     pub runtime: Option<i32>,
+    /// The picked certification label and its minimum age; the age is `NULL` for a label no scheme knows.
+    pub content_rating: Option<(String, Option<i16>)>,
 }
 
 impl Fields {
+    /// A certification is picked with no region (the US one, else any); a provider read sets the region's.
     pub fn from_map(kind: MediaKind, m: &Map<String, Value>) -> Self {
         let text = |k: &str| {
             m.get(k)
@@ -67,6 +70,9 @@ impl Fields {
                 .filter(|r| r.is_finite()),
             genres: list("genres"),
             runtime: int("runtime"),
+            content_rating: m
+                .get("certifications")
+                .and_then(|v| fliks_domain::rating::resolve(v, "")),
         }
     }
 }
@@ -80,6 +86,8 @@ pub async fn apply(c: &mut PgConnection, media: i32, f: &Fields) -> sqlx::Result
              status = COALESCE($7::text::media_status_enum, status), "posterUrl" = COALESCE($8, "posterUrl"),
              "fanartUrl" = COALESCE($9, "fanartUrl"), "logoUrl" = COALESCE($10, "logoUrl"),
              rating = COALESCE($11, rating), genres = COALESCE($12, genres), runtime = COALESCE($13, runtime),
+             "contentRating" = COALESCE($14, "contentRating"),
+             "ageRating" = CASE WHEN $14::text IS NULL THEN "ageRating" ELSE $15 END,
              "metadataRefreshedAt" = now()
            WHERE id = $1"#,
         media,
@@ -94,7 +102,9 @@ pub async fn apply(c: &mut PgConnection, media: i32, f: &Fields) -> sqlx::Result
         f.logo_url,
         f.rating,
         f.genres,
-        f.runtime
+        f.runtime,
+        f.content_rating.as_ref().map(|r| r.0.as_str()),
+        f.content_rating.as_ref().and_then(|r| r.1)
     )
     .execute(c)
     .await?;
@@ -104,7 +114,8 @@ pub async fn apply(c: &mut PgConnection, media: i32, f: &Fields) -> sqlx::Result
 /// The shared columns of `media` a merge or an edit reasons about, as `jsonb_build_object` arguments.
 pub(crate) const SHARED_COLUMNS: &str = r#"'title', title, 'originalTitle', "originalTitle", 'year', year,
     'overview', overview, 'posterUrl', "posterUrl", 'fanartUrl', "fanartUrl", 'logoUrl', "logoUrl",
-    'rating', rating, 'genres', genres, 'runtime', runtime, 'alternativeTitles', "alternativeTitles""#;
+    'rating', rating, 'genres', genres, 'runtime', runtime, 'alternativeTitles', "alternativeTitles",
+    'contentRating', "contentRating""#;
 
 /// The shared columns that hold a value no source row accounts for: a hand edit, a creation guess.
 pub(crate) async fn unsourced(c: &mut PgConnection, media: i32) -> sqlx::Result<Vec<Field>> {

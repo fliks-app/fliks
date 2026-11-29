@@ -196,6 +196,7 @@ export class DetailHeroComponent {
   readonly runtime = input<number | null>(null);
   readonly overview = input<string | null>(null);
   readonly genres = input<string[]>([]);
+  readonly contentRating = input<string | null>(null);
   /** For series: label of the episode to resume (e.g. "S01:E03 - Title") */
   readonly resumeEpisodeLabel = input<string | null>(null);
   /** For series: resume context (episodeId + mediaFileId) so play() knows what to launch */
@@ -674,6 +675,7 @@ export class DetailHeroComponent {
   protected readonly chips = computed<HeroChip[]>(() => {
     const desktop = this.desktopLayout();
     const chips: HeroChip[] = [];
+    if (this.contentRating()) chips.push({ label: this.contentRating()!, cls: 'badge badge-outline' });
     if (desktop && this.monitoring() === 'partial') {
       chips.push({ label: 'media_detail.monitored_partial', cls: 'hidden lg:inline-flex badge badge-warning badge-outline' });
     } else if (desktop && !this.monitored()) {

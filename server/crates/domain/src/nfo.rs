@@ -29,6 +29,8 @@ pub struct NfoData {
     pub rating: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub premiered: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mpaa: Option<String>,
 }
 
 impl NfoData {
@@ -48,7 +50,8 @@ impl NfoData {
             genres,
             runtime,
             rating,
-            premiered
+            premiered,
+            mpaa
         );
     }
 
@@ -454,6 +457,7 @@ pub fn parse(xml: &str) -> NfoData {
     }
     out.genres = (!genres.is_empty()).then_some(genres);
     out.runtime = parse_int(&doc.first("runtime")).filter(|n| *n != 0);
+    out.mpaa = non_empty(&doc.first("mpaa"));
 
     let default = doc.rating_value(true);
     let any = doc.rating_value(false);
@@ -491,7 +495,7 @@ mod tests {
             <year>1995</year><plot>A &amp; B</plot><genre>Crime</genre><genre>Drama</genre><genre>Crime</genre>
             <runtime>170</runtime><ratings><rating name="a"><value>1</value></rating>
             <rating name="b" default="true"><value>8,3</value></rating></ratings>
-            <premiered>1995-12-15</premiered><uniqueid type="tmdb" default="true">949</uniqueid>
+            <premiered>1995-12-15</premiered><mpaa>Rated R</mpaa><uniqueid type="tmdb" default="true">949</uniqueid>
             <uniqueid type="IMDB">tt0113277</uniqueid></movie>"#,
         );
         assert_eq!(n.tmdb_id, Some(949));
@@ -502,6 +506,7 @@ mod tests {
         assert_eq!((n.runtime, n.year), (Some(170), Some(1995)));
         assert_eq!(n.rating, Some(8.3));
         assert_eq!(n.premiered.as_deref(), Some("1995-12-15"));
+        assert_eq!(n.mpaa.as_deref(), Some("Rated R"));
     }
 
     #[test]

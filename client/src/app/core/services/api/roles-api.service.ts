@@ -2,12 +2,41 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
+/** Per-role limits; a number of null is unlimited. */
+export interface RoleLimits {
+  maxStreams: number | null;
+  maxTranscodes: number | null;
+  maxBitrateKbps: number | null;
+  maxHeight: number | null;
+  /** 0 allows all ages only; null is no age limit. */
+  maxAge: number | null;
+  downloadsConcurrent: number | null;
+  downloadsPerPeriod: number | null;
+  downloadPeriodDays: number | null;
+  downloadRateKbps: number | null;
+  unratedVisible: boolean;
+  downloadsAllowed: boolean;
+}
+
+export type LimitKey = keyof RoleLimits;
+
+/** A user's overrides: null on a key inherits the role. */
+export type UserLimits = { [K in LimitKey]: RoleLimits[K] | null };
+
+export type LimitSource = 'role' | 'user' | 'default';
+
+/** The limits that apply to a user, resolved by the server. */
+export interface EffectiveLimits extends RoleLimits {
+  source: Record<LimitKey, LimitSource>;
+}
+
 export interface RoleRow {
   id: number;
   name: string;
   permissions: string[];
   isDefault: boolean;
   defaultLibraryIds: number[];
+  limits: RoleLimits;
 }
 
 export interface CreateRoleBody {
@@ -15,6 +44,7 @@ export interface CreateRoleBody {
   permissions: string[];
   isDefault?: boolean;
   defaultLibraryIds?: number[];
+  limits?: Partial<UserLimits>;
 }
 
 export interface UpdateRoleBody {
@@ -22,6 +52,7 @@ export interface UpdateRoleBody {
   permissions?: string[];
   isDefault?: boolean;
   defaultLibraryIds?: number[];
+  limits?: Partial<UserLimits>;
 }
 
 @Injectable({ providedIn: 'root' })

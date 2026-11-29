@@ -19,6 +19,8 @@ import {
   Library,
 } from '../../../../core/services/api/libraries-api.service';
 import { OidcApiService } from '../../../../core/services/api/oidc-api.service';
+import { LimitsFieldsComponent } from '../../limits/limits-fields';
+import { LimitKey, UserLimits } from '../../../../core/services/api/roles-api.service';
 import { UserDetailState } from './user-detail.state';
 import { AuthService } from '../../../../core/services/auth.service';
 import { ToastService } from '../../../../core/services/toast.service';
@@ -39,7 +41,7 @@ function quotasOf(user: UserRow): Record<QuotaKey, number> {
 
 @Component({
   selector: 'app-user-general',
-  imports: [TvSelectDirective, FormsModule, TranslatePipe, LucideIconComponent],
+  imports: [TvSelectDirective, FormsModule, TranslatePipe, LucideIconComponent, LimitsFieldsComponent],
   templateUrl: './user-general.html',
 })
 export class UserGeneralComponent implements OnInit {
@@ -86,6 +88,7 @@ export class UserGeneralComponent implements OnInit {
   /** Request quotas as typed: a limit counts requests per period, 0 is unlimited. */
   readonly formQuotas = signal<Record<QuotaKey, number>>(quotasOf({} as UserRow));
   protected readonly quotaKinds = KIND_QUOTAS;
+  readonly formLimits = signal<UserLimits | null>(null);
 
   ngOnInit() {
     const user = this.state.user();
@@ -98,6 +101,7 @@ export class UserGeneralComponent implements OnInit {
       this.formWhatsNew.set(user.whatsNewEnabled ?? true);
       this.formLibraryIds.set(new Set(user.libraryIds ?? []));
       this.formQuotas.set(quotasOf(user));
+      this.formLimits.set(user.limits ?? null);
     }
     void this.loadLibraries();
   }
@@ -120,6 +124,15 @@ export class UserGeneralComponent implements OnInit {
     const form = this.formQuotas();
     const before = quotasOf(user);
     return Object.fromEntries(QUOTA_KEYS.filter((k) => form[k] !== before[k]).map((k) => [k, form[k]]));
+  }
+
+  /** Only the overrides that changed; null sends a key back to the role. */
+  private changedLimits(user: UserRow): Partial<UserLimits> | undefined {
+    const form = this.formLimits();
+    const before = user.limits;
+    if (!form || !before) return undefined;
+    const keys = (Object.keys(form) as LimitKey[]).filter((k) => form[k] !== before[k]);
+    return keys.length ? Object.fromEntries(keys.map((k) => [k, form[k]])) : undefined;
   }
 
   toggleLibrary(id: number, checked: boolean) {
@@ -178,6 +191,7 @@ export class UserGeneralComponent implements OnInit {
       whatsNewEnabled: this.whatsNew() ? this.formWhatsNew() : undefined,
       libraryIds: managed ? undefined : [...this.formLibraryIds()].sort((a, b) => a - b),
       ...this.changedQuotas(user),
+      limits: this.changedLimits(user),
     };
     if (this.formPassword()) {
       body.password = this.formPassword();
@@ -187,6 +201,7 @@ export class UserGeneralComponent implements OnInit {
     try {
       const updated = await this.api.update(user.id, body, { skipErrorToast: ownPassword });
       this.state.user.set(updated);
+      this.formLimits.set(updated.limits ?? null);
       this.formCurrentPassword.set('');
       this.formPassword.set('');
       this.toast.success(this.translate.instant('settings.users.save_success'));

@@ -164,6 +164,16 @@ fn could_match(c: &Value, a: &Authed, media_type: MediaKind) -> bool {
 }
 
 pub async fn candidates(st: &AppState, a: &Authed, dto: &CreateRequest) -> Res<Candidates> {
+    // An age-limited requester asks only for a title whose rating the provider gives and the limit admits.
+    if a.age_limited() && dto.media_type.is_video() {
+        let rating = services::title_facts(st, &dto.key)
+            .await
+            .ok()
+            .and_then(|f| f.rating);
+        if !rating.is_some_and(|(_, age)| a.policy().admits(dto.media_type.as_str(), age)) {
+            return Err(AppError::not_found("Title not found"));
+        }
+    }
     if is_adder(a) {
         return Ok(Candidates {
             adder: true,
