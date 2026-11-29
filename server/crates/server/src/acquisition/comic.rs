@@ -836,8 +836,8 @@ mod tests {
         sqlx::raw_sql(
             r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (2, 'B', '["book"]');
                INSERT INTO library_folders ("libraryId", path) VALUES (2, '/b');
-               INSERT INTO media (id, title, year, type, "libraryId", monitored)
-                 VALUES (2, 'Mirelune', 2019, 'book', 2, true)"#,
+               INSERT INTO media (id, title, year, type, "libraryId", monitored, "metadataRefreshedAt")
+                 VALUES (2, 'Mirelune', 2019, 'book', 2, true, now())"#,
         )
         .execute(&db)
         .await

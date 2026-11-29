@@ -875,7 +875,7 @@ async fn volumes(db: &PgPool, positions: [i32; 2]) -> (i32, (i32, i32)) {
 async fn two_volumes_sharing_a_work_stay_two_and_a_duplicate_keeps_its_series_entry(db: PgPool) {
     crate::db::migrate(&db).await.unwrap();
     let st = state(&db, vec![anchor()]);
-    let (_, (dup, ed)) = volumes(&db, [1, 2]).await;
+    let (held, (dup, ed)) = volumes(&db, [1, 2]).await;
     attach(&st, dup, Some(ed), &matched(&[]), P).await.unwrap();
     let alive: i64 = sqlx::query_scalar("SELECT count(*) FROM media")
         .fetch_one(&db)
@@ -895,7 +895,7 @@ async fn two_volumes_sharing_a_work_stay_two_and_a_duplicate_keeps_its_series_en
     .await
     .unwrap();
     assert_eq!(left.len(), 1, "same position: a duplicate, absorbed");
-    assert_eq!(left[0].1.as_deref(), Some("1"));
+    assert_eq!(left[0].0, held, "the holder keeps the series entry");
 }
 
 /// The anchor's work `OL1W` carries `entries` as its series; the media sits in the listed series `9` at 5.

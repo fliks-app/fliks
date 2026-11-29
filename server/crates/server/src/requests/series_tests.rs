@@ -56,7 +56,7 @@ fn fakes() -> Vec<Fake> {
 async fn ctx(pool: PgPool) -> Ctx {
     crate::db::migrate(&pool).await.unwrap();
     let st = state(&pool, fakes());
-    declare(&st);
+    declare(&st).await;
     sqlx::raw_sql(
         r#"
         INSERT INTO roles (id, name, permissions, "isDefault") VALUES
@@ -70,12 +70,6 @@ async fn ctx(pool: PgPool) -> Ctx {
           VALUES (1, 'Text', 'text', 1, '[]'), (2, 'Audio', 'audio', 1, '[]')
           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, family = EXCLUDED.family, cutoff = EXCLUDED.cutoff, items = EXCLUDED.items;
         INSERT INTO library_user_access ("libraryId", "userId") VALUES (1, 2), (1, 3), (1, 4);
-        INSERT INTO provider_namespaces (name, "pluginId", "idPattern", "case", label) VALUES
-          ('fliks.bookinfo:work', 'fliks.bookinfo', '^[0-9]+$', 'preserve', 'Work'),
-          ('fliks.bookinfo:series', 'fliks.bookinfo', '^[0-9]+$', 'preserve', 'Series');
-        INSERT INTO plugin_packages ("pluginId", version, archive, origin, signature, manifest)
-          VALUES ('fliks.bookinfo', '1.0.0', '\x00', 'manual', 'sig',
-                  '{"id": "fliks.bookinfo", "homepage": "https://bookinfo.test"}');
         "#,
     )
     .execute(&pool)

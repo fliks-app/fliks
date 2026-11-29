@@ -1218,18 +1218,31 @@ pub(crate) fn bookinfo() -> (Fake, Namespace, Namespace) {
     (f, work, series)
 }
 
-pub(crate) fn declare(st: &AppState) {
+/// The plugin's two namespaces, in the registry and in the table that makes an id link live.
+pub(crate) async fn declare(st: &AppState) {
     st.plugins.namespaces.edit(|k| {
         k.declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve");
         k.declare("fliks.bookinfo:series", "Series", "^[0-9]+$", "preserve");
     });
+    sqlx::raw_sql(
+        r#"INSERT INTO plugin_packages ("pluginId", version, archive, origin, signature, manifest)
+             VALUES ('fliks.bookinfo', '1.0.0', '\x00', 'manual', 'sig',
+                     '{"id": "fliks.bookinfo", "homepage": "https://bookinfo.test"}') ON CONFLICT DO NOTHING;
+           INSERT INTO provider_namespaces (name, "pluginId", "idPattern", "case", label) VALUES
+             ('fliks.bookinfo:work', 'fliks.bookinfo', '^[0-9]+$', 'preserve', 'Work'),
+             ('fliks.bookinfo:series', 'fliks.bookinfo', '^[0-9]+$', 'preserve', 'Series')
+           ON CONFLICT DO NOTHING"#,
+    )
+    .execute(&st.db)
+    .await
+    .unwrap();
 }
 
 #[sqlx::test(migrations = false)]
 async fn the_series_route_reads_snapshots_and_holders_and_checks_the_library(pool: PgPool) {
     let (f, work, _) = bookinfo();
     let (c, st) = ctx(pool, vec![f]).await;
-    declare(&st);
+    declare(&st).await;
     let lang = fliks_domain::metadata::language::resolve(None, None);
     st.metadata
         .work(work, MediaKind::Book, "1", &lang, Priority::Interactive)
@@ -1314,7 +1327,7 @@ async fn held_matches_by_id_then_isbn_then_position_and_a_position_match_is_mark
 async fn importing_a_plugin_work_makes_an_edition_that_is_stamped_then_searched(pool: PgPool) {
     let (f, _, _) = bookinfo();
     let (c, st) = ctx(pool, vec![anchor(), f]).await;
-    declare(&st);
+    declare(&st).await;
     let mut rx = st.hub.subscribe_domain();
     let body =
         import(json!({"libraryId": 1, "provider": "fliks.bookinfo:work", "externalId": "1"}));

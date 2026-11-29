@@ -220,7 +220,7 @@ mod tests {
                    {"externalId": "6", "position": "4"}]),
         );
         let st = state(&db, vec![f]);
-        declare(&st);
+        declare(&st).await;
         sqlx::query("INSERT INTO media_external_ids (\"mediaId\", kind, provider, value) VALUES (1, 'book', 'fliks.bookinfo:work', '1')")
             .execute(&db)
             .await
@@ -238,7 +238,7 @@ mod tests {
             "the listing names the volumes no book holds"
         );
         let down = state(&db, vec![]);
-        declare(&down);
+        declare(&down).await;
         assert_eq!(
             ask(&down).await,
             json!([2]),

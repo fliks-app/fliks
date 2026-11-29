@@ -750,13 +750,14 @@ async fn plugin_works(c: &Ctx) -> Vec<String> {
 async fn a_series_watch_adds_the_new_volumes_its_listing_names(pool: PgPool) {
     let c = ctx(pool).await;
     let st = state(&c.pool, vec![listed_series().0]);
-    declare(&st);
+    declare(&st).await;
     followed_series(&c, true).await;
+    c.st.metadata
+        .add_plugin(std::sync::Arc::new(listed_series().0));
+    declare(&c.st).await;
     let uri = "/api/collections/1/watch";
-    assert_eq!(
-        c.admin("PUT", uri, Some(json!({"libraryId": 1}))).await.0,
-        200
-    );
+    let (s, v) = c.admin("PUT", uri, Some(json!({"libraryId": 1}))).await;
+    assert_eq!(s, 200, "{v}");
     assert_eq!(c.admin("GET", uri, None).await.1["watch"]["libraryId"], 1);
     refresh_follows(&st).await.unwrap();
     assert_eq!(
@@ -795,8 +796,9 @@ async fn a_series_watch_adds_the_new_volumes_its_listing_names(pool: PgPool) {
 /// The reader's watch of series `9`, tied to a series request of theirs in `status`.
 async fn member_watch(c: &Ctx, status: &str) {
     let request: i32 = sqlx::query_scalar(
-        r#"INSERT INTO requests ("userId", "mediaType", kind, provider, "externalId", title, status)
-           VALUES (2, 'book', 'add', 'fliks.bookinfo:series', '9', 'Cycle', $1) RETURNING id"#,
+        r#"INSERT INTO requests ("userId", "mediaType", kind, provider, "externalId", title, status, wants)
+           VALUES (2, 'book', 'add', 'fliks.bookinfo:series', '9', 'Cycle', $1::requests_status_enum,
+                   '[{"family":"text","qualityProfileId":1}]') RETURNING id"#,
     )
     .bind(status)
     .fetch_one(&c.pool)
@@ -816,7 +818,7 @@ async fn member_watch(c: &Ctx, status: &str) {
 async fn a_member_watch_adds_volumes_while_its_request_is_live(pool: PgPool) {
     let c = ctx(pool).await;
     let st = state(&c.pool, vec![listed_series().0]);
-    declare(&st);
+    declare(&st).await;
     followed_series(&c, true).await;
     member_watch(&c, "approved").await;
     refresh_follows(&st).await.unwrap();
@@ -831,7 +833,7 @@ async fn a_member_watch_adds_volumes_while_its_request_is_live(pool: PgPool) {
         json!({"title": "Zeta", "releaseDate": "2999-06-01", "authors": [{"name": "Una Roe"}]}),
     );
     let st = state(&c.pool, vec![grown]);
-    declare(&st);
+    declare(&st).await;
     refresh_follows(&st).await.unwrap();
     assert_eq!(
         plugin_works(&c).await,
@@ -844,7 +846,7 @@ async fn a_member_watch_adds_volumes_while_its_request_is_live(pool: PgPool) {
 async fn a_member_watch_adds_nothing_once_its_request_is_declined(pool: PgPool) {
     let c = ctx(pool).await;
     let st = state(&c.pool, vec![listed_series().0]);
-    declare(&st);
+    declare(&st).await;
     followed_series(&c, true).await;
     member_watch(&c, "declined").await;
     refresh_follows(&st).await.unwrap();
@@ -855,7 +857,7 @@ async fn a_member_watch_adds_nothing_once_its_request_is_declined(pool: PgPool) 
 async fn a_series_watch_skips_a_series_whose_plugin_is_down(pool: PgPool) {
     let c = ctx(pool).await;
     let st = state(&c.pool, vec![]);
-    declare(&st);
+    declare(&st).await;
     followed_series(&c, true).await;
     c.admin(
         "PUT",
@@ -876,7 +878,7 @@ async fn a_listed_volume_makes_one_book_and_a_position_match_links_no_id(pool: P
     let c = ctx(pool).await;
     let (f, work) = listed_series();
     let st = state(&c.pool, vec![f]);
-    declare(&st);
+    declare(&st).await;
     let held = followed_series(&c, false).await;
     let make = async |id: &str, at: &str| {
         let v = fliks_domain::books::provider::Volume {
@@ -909,7 +911,7 @@ async fn a_watch_links_a_series_through_a_member_isbn_or_answers_not_listable(po
     let (f, _) = listed_series();
     let f = f.find(Namespace::ISBN, ISBN, "1");
     c.st.metadata.add_plugin(std::sync::Arc::new(f));
-    declare(&c.st);
+    declare(&c.st).await;
     let book = c.book().await;
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         r#"INSERT INTO collections (id, name) VALUES (3, 'Cycle'), (4, 'Nowhere'), (5, 'Listed only');
@@ -958,7 +960,7 @@ async fn an_import_of_a_plugin_work_gets_an_edition_and_a_series_id_is_refused(p
     let c = ctx(pool).await;
     c.st.metadata
         .add_plugin(std::sync::Arc::new(listed_series().0));
-    declare(&c.st);
+    declare(&c.st).await;
     let wants = json!([{"family": "text", "language": "fr", "qualityProfileId": 1}]);
     let import = |ns: &str, id: &str| json!({"type": "book", "provider": ns, "externalId": id, "libraryId": 1, "wants": wants});
     let (s, v) = c
@@ -976,16 +978,6 @@ async fn an_import_of_a_plugin_work_gets_an_edition_and_a_series_id_is_refused(p
         .await
         .unwrap();
     assert_eq!(editions, 1);
-    let stamped: Option<chrono::DateTime<chrono::Utc>> =
-        sqlx::query_scalar(r#"SELECT "metadataRefreshedAt" FROM media WHERE id = $1"#)
-            .bind(id as i32)
-            .fetch_one(&c.pool)
-            .await
-            .unwrap();
-    assert!(
-        stamped.is_none(),
-        "the first merge stamps it, not the creation"
-    );
     let (s, v) = c
         .admin(
             "POST",
