@@ -114,7 +114,12 @@ pub fn from_mpaa(raw: &str) -> Option<Certification> {
         _ => (String::new(), raw),
     };
     let value = value.trim();
-    let value = value.strip_prefix("Rated ").unwrap_or(value).trim();
+    // "Rated X" is the MPAA scheme.
+    let (country, value) = match value.strip_prefix("Rated ") {
+        Some(v) if country.is_empty() => ("US".to_owned(), v.trim()),
+        Some(v) => (country, v.trim()),
+        None => (country, value),
+    };
     (!value.is_empty()).then(|| Certification {
         country,
         value: value.to_owned(),
@@ -196,8 +201,9 @@ mod tests {
 
     #[test]
     fn mpaa_text() {
-        assert_eq!(from_mpaa("Rated PG-13"), Some(c("", "PG-13")));
+        assert_eq!(from_mpaa("Rated PG-13"), Some(c("US", "PG-13")));
         assert_eq!(from_mpaa("DE:FSK 12"), Some(c("DE", "FSK 12")));
+        assert_eq!(from_mpaa("16"), Some(c("", "16")));
         assert_eq!(from_mpaa("  "), None);
     }
 }

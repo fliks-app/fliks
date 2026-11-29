@@ -1,6 +1,6 @@
 # Spec: podcasts
 
-Scope: the `podcast` media kind: a show is a media, an episode an item with an audio file; the provider and acquisition contract, follow, the `PodcastRefresh` job, retention, the payload and the ingest. Feeds and downloads stay out of the core: a plugin (`P/podcasts`) reads them (`provider-plugins.md` rules 64-66, `plugins.md` rule 82).
+Scope: the `podcast` media kind: a show is a media, an episode an item with an audio file; the provider and acquisition contract, follow, the `PodcastRefresh` job, retention, the payload and the ingest. Feeds and downloads stay out of the core: a plugin (`P/podcasts`) reads them (`provider-plugins.md` rules 64-66, `plugins.md` rule 84).
 
 ## Model
 
@@ -15,7 +15,7 @@ Scope: the `podcast` media kind: a show is a media, an episode an item with an a
 
 ## Acquisition
 
-6. `acquisition.candidates` also lists every monitored show as a target with no want (`plugins.md` rule 82). An episode item carries `items.number` (the feed's episode number), `title` and `airDate` (its publication day) and `podcast_episodes."publishedAt"`: a provider matches the wanted episode by title, then date, then number. The wants of an episode are fulfilled by the sweep (`plugins.md` rules 66 and 82): one target per monitored episode with no file, published by today, of a monitored show holding an `audio` want. `media.acquisitionContext` of a podcast answers the show (no scope) or, with `item-id`, one episode.
+6. `acquisition.candidates` also lists every monitored show as a target with no want (`plugins.md` rule 84). An episode item carries `items.number` (the feed's episode number), `title` and `airDate` (its publication day) and `podcast_episodes."publishedAt"`: a provider matches the wanted episode by title, then date, then number. The wants of an episode are fulfilled by the sweep (`plugins.md` rules 66 and 84): one target per monitored episode with no file, published by today, of a monitored show holding an `audio` want. `media.acquisitionContext` of a podcast answers the show (no scope) or, with `item-id`, one episode.
 7. A file ingested for a show (`library.ingest`, a folder scan, a rescan) is registered in `media_files`, probed, and paired to an episode: the `item-id` of `library.ingestEpisode` (the first file; any other kind is `ERR_VALIDATION`), else the free episode (no file) whose enclosure file name (letters and digits, lower case) is the file's, else the free episode whose flattened title (letters and digits, lower case) equals the tag title of the file, else the one whose title the file name contains (4 characters at least); with none, the file becomes an unmonitored episode of its own (title: tag title or name, date: the file's modification time).
 8. A show has no per-user follow row: the monitoring is the show's, and the library's access rules decide who sees it (`media_visible`).
 

@@ -1,4 +1,4 @@
-//! `GET /api/system/metrics`: Prometheus text exposition (`docs/spec/system.md` rules 50-52).
+//! `GET /api/system/metrics`: Prometheus text exposition (`docs/spec/system.md` rules 49-51).
 use crate::{
     http::{AppError, auth::ApiAuthed},
     state::AppState,

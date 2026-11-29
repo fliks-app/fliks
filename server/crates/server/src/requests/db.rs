@@ -1,6 +1,7 @@
 //! Queries of the `requests`, `request_comments` and `auto_approval_rules` tables (`requests.md` SQL section).
 use super::TitleKey;
 use crate::http::AppError;
+use crate::libraries::Visibility;
 use crate::media::external_ids;
 use fliks_domain::{
     external_id::Namespace,
@@ -1209,18 +1210,24 @@ pub struct Filter<'a> {
     pub media_type: Option<MediaKind>,
     /// The request kinds a client renders; `None` is every kind.
     pub kinds: Option<&'a [String]>,
+    /// An age-limited viewer: a request whose library title is out of their visibility is left out.
+    pub visibility: Option<&'a Visibility>,
 }
 
 pub async fn count(db: &PgPool, f: &Filter<'_>) -> sqlx::Result<i64> {
     sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM requests r
+        LEFT JOIN media m ON m.id = (SELECT e."mediaId" FROM media_external_ids e
+          WHERE e.kind = r."mediaType" AND e.provider = r.provider AND e.value = r."externalId"
+          ORDER BY e."mediaId" LIMIT 1)
         WHERE ($1::int IS NULL OR r.id = $1) AND ($2::int IS NULL OR r."userId" = $2)
         AND ($3::int[] IS NULL OR r."libraryId" IS NULL OR r."libraryId" = ANY($3))
         AND ($4::text IS NULL OR r.status::text = $4) AND ($5::text IS NULL OR r.kind::text = $5)
         AND ($6::text IS NULL OR (r.provider = $6 AND r."externalId" = $8))
         AND ($7::text IS NULL OR r."mediaType" = $7)
         AND ($9::text[] IS NULL OR r."mediaType" = ANY($9))
-        AND ($1::int IS NOT NULL OR r."parentId" IS NULL)"#,
+        AND ($1::int IS NOT NULL OR r."parentId" IS NULL)
+        AND ($10::int[] IS NULL OR m.id IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $10, $11, $12))"#,
         f.id,
         f.user_id,
         f.libraries,
@@ -1229,7 +1236,10 @@ pub async fn count(db: &PgPool, f: &Filter<'_>) -> sqlx::Result<i64> {
         f.title.map(|t| t.0),
         f.media_type.map(MediaKind::as_str),
         f.title.map(|t| t.1),
-        f.kinds
+        f.kinds,
+        f.visibility.map(|v| v.libs.as_slice()),
+        f.visibility.and_then(|v| v.max_age),
+        f.visibility.is_some_and(|v| v.unrated)
     )
     .fetch_one(db)
     .await
@@ -1319,6 +1329,7 @@ AND ($6::text IS NULL OR (r.provider = $6 AND r."externalId" = $13))
 AND ($7::text IS NULL OR r."mediaType" = $7)
 AND ($14::text[] IS NULL OR r."mediaType" = ANY($14))
 AND ($1::int IS NOT NULL OR r."parentId" IS NULL)
+AND ($15::int[] IS NULL OR m.id IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $15, $16, $17))
 ORDER BY (r.status = 'pending') DESC, r."createdAt" DESC, r.id ASC LIMIT $8 OFFSET $9"#,
         f.id,
         f.user_id,
@@ -1333,7 +1344,10 @@ ORDER BY (r.status = 'pending') DESC, r."createdAt" DESC, r.id ASC LIMIT $8 OFFS
         external_ids::TVDB,
         external_ids::IMDB,
         f.title.map(|t| t.1),
-        f.kinds
+        f.kinds,
+        f.visibility.map(|v| v.libs.as_slice()),
+        f.visibility.and_then(|v| v.max_age),
+        f.visibility.is_some_and(|v| v.unrated)
     )
     .fetch_all(db)
     .await

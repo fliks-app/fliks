@@ -1,5 +1,5 @@
 //! Queries and the `PublicUser` shape (`docs/spec/users.md` rules 2-4, SQL section).
-use crate::access::Policy;
+use crate::access::{Limits, Policy};
 use crate::http::{
     AppError,
     auth::{RoleRow, UserRow, load_users},
@@ -24,6 +24,8 @@ pub struct PublicUser {
     pub has_password: bool,
     /// What applies to the user: own override, else role, else unlimited, with the source of each value.
     pub effective_limits: Policy,
+    /// What would apply without the user's own overrides: the role's values, else the defaults.
+    pub inherited_limits: Policy,
 }
 
 #[derive(Serialize)]
@@ -46,6 +48,11 @@ fn public((user, role): (UserRow, Option<RoleRow>), library_ids: Vec<i32>) -> Pu
         role.as_ref().map(|r| &r.limits),
         user.unlimited(role.as_ref()),
     );
+    let inherited_limits = Policy::resolve(
+        &Limits::default(),
+        role.as_ref().map(|r| &r.limits),
+        user.unlimited(role.as_ref()),
+    );
     PublicUser {
         role: role.map(|r| r.name),
         permissions,
@@ -55,6 +62,7 @@ fn public((user, role): (UserRow, Option<RoleRow>), library_ids: Vec<i32>) -> Pu
         access_managed_by: None,
         has_password: true,
         effective_limits,
+        inherited_limits,
     }
 }
 

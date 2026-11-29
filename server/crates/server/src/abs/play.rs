@@ -21,6 +21,7 @@ use axum::{
 };
 use base64::Engine as _;
 use chrono::{DateTime, TimeZone, Utc};
+use fliks_domain::acl::{Action, Subject};
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json as j};
 use sha2::Sha256;
@@ -226,6 +227,9 @@ pub async fn track(
     let Some(a) = Authed::load(&st.db, s.user).await? else {
         return Ok(not_found());
     };
+    if a.require(Action::Read, Subject::Media).is_err() {
+        return Ok(not_found());
+    }
     let vis = visibility(&st.db, &a).await?;
     let file: Option<i32> = sqlx::query_scalar(
         r#"SELECT ip."mediaFileId" FROM item_parts ip JOIN items i ON i.id = ip."itemId"
