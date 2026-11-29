@@ -52,7 +52,8 @@
                 "pageCount": 300,
                 "published": "2002-02-02",
                 "publisher": "Parity Press",
-                "title": null
+                "title": null,
+                "translators": []
               },
               {
                 "coverUrl": null,
@@ -79,7 +80,8 @@
                 "pageCount": null,
                 "published": null,
                 "publisher": null,
-                "title": null
+                "title": null,
+                "translators": []
               }
             ],
             "originalLanguage": "en",

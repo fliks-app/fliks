@@ -150,6 +150,7 @@
                   "airDate": "2008-01-20",
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
+                  "fieldSources": {},
                   "hasFile": false,
                   "id": 204,
                   "markersScannedAt": null,
@@ -168,6 +169,7 @@
                   "airDate": "2008-01-27",
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,
+                  "fieldSources": {},
                   "hasFile": false,
                   "id": 205,
                   "markersScannedAt": null,
@@ -179,6 +181,7 @@
                   "title": "Cat's in the Bag"
                 }
               ],
+              "fieldSources": {},
               "id": 205,
               "mediaId": 208,
               "monitored": true,
@@ -202,6 +205,7 @@
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
+                  "fieldSources": {},
                   "hasFile": false,
                   "id": 203,
                   "markersScannedAt": null,
@@ -213,6 +217,7 @@
                   "title": "Special"
                 }
               ],
+              "fieldSources": {},
               "id": 204,
               "mediaId": 208,
               "monitored": false,

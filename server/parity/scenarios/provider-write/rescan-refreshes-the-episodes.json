@@ -203,6 +203,7 @@
                   "airDate": "2008-01-20",
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 203,
                   "markersScannedAt": null,
@@ -221,6 +222,7 @@
                   "airDate": "2008-01-20",
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,
+                  "fieldSources": {},
                   "hasFile": false,
                   "id": 205,
                   "markersScannedAt": null,
@@ -232,6 +234,7 @@
                   "title": "Episode 2"
                 }
               ],
+              "fieldSources": {},
               "id": 204,
               "mediaId": 210,
               "monitored": true,
@@ -255,6 +258,7 @@
                   "airDate": "2008-01-20",
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
+                  "fieldSources": {},
                   "hasFile": false,
                   "id": 204,
                   "markersScannedAt": null,
@@ -266,6 +270,7 @@
                   "title": "Episode 1"
                 }
               ],
+              "fieldSources": {},
               "id": 205,
               "mediaId": 210,
               "monitored": false,

@@ -592,6 +592,7 @@
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 1,
                   "markersScannedAt": null,
@@ -610,6 +611,7 @@
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 2,
                   "markersScannedAt": null,
@@ -621,6 +623,7 @@
                   "title": "Episode 2"
                 }
               ],
+              "fieldSources": {},
               "id": 1,
               "mediaId": 18,
               "monitored": true,
@@ -644,6 +647,7 @@
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 3,
                   "markersScannedAt": null,
@@ -662,6 +666,7 @@
                   "airDate": null,
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 4,
                   "markersScannedAt": null,
@@ -673,6 +678,7 @@
                   "title": "Episode 2"
                 }
               ],
+              "fieldSources": {},
               "id": 2,
               "mediaId": 18,
               "monitored": true,

@@ -316,6 +316,7 @@
                   "createdAt": "2026-01-01T00:00:00.000Z",
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 1,
                   "markersScannedAt": null,
@@ -336,6 +337,7 @@
                   "createdAt": "2026-01-01T00:00:00.000Z",
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 2,
                   "markersScannedAt": null,
@@ -348,6 +350,7 @@
                   "updatedAt": "2026-01-01T00:00:00.000Z"
                 }
               ],
+              "fieldSources": {},
               "id": 1,
               "mediaId": 18,
               "monitored": true,
@@ -374,6 +377,7 @@
                   "createdAt": "2026-01-01T00:00:00.000Z",
                   "endEpisodeNumber": null,
                   "episodeNumber": 1,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 3,
                   "markersScannedAt": null,
@@ -394,6 +398,7 @@
                   "createdAt": "2026-01-01T00:00:00.000Z",
                   "endEpisodeNumber": null,
                   "episodeNumber": 2,
+                  "fieldSources": {},
                   "hasFile": true,
                   "id": 4,
                   "markersScannedAt": null,
@@ -406,6 +411,7 @@
                   "updatedAt": "2026-01-01T00:00:00.000Z"
                 }
               ],
+              "fieldSources": {},
               "id": 2,
               "mediaId": 18,
               "monitored": true,
