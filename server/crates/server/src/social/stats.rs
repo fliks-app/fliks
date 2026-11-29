@@ -65,7 +65,7 @@ pub async fn user_stats(db: &PgPool, id: i32) -> sqlx::Result<Option<Value>> {
     playback.insert("episodesWatched".into(), p.episodes_watched.into());
     playback.insert("lastPlayedAt".into(), json!(p.last_played_at.map(iso)));
     let counts = sqlx::query!(
-        r#"SELECT r.status::text AS "status!", COUNT(*) AS "count!" FROM requests r WHERE r."userId" = $1 GROUP BY r.status"#,
+        r#"SELECT r.status::text AS "status!", COUNT(*) AS "count!" FROM requests r WHERE r."userId" = $1 AND r."parentId" IS NULL GROUP BY r.status"#,
         id
     )
     .fetch_all(db)
