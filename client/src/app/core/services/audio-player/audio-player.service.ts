@@ -157,8 +157,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private readonly _karaokeHold = signal<number | null>(null);
   /** The item held last: a track is held once. */
   private holdSkip: number | undefined;
-  /** The output reported the hold's pause: a play it reports after is the user's. */
-  private holdPaused = false;
+  /** A play we sent to the native player or the receiver that it has not reported yet. */
+  private autoplayPending = false;
+  /** What the native player or the receiver last reported; a repeat of it says nothing new. */
+  private outputPlaying: boolean | null = null;
 
   readonly track = this._track.asReadonly();
   readonly playing = this._playing.asReadonly();
@@ -358,6 +360,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       return true;
     }
     const generation = ++this.generation;
+    this.endStage();
     await this.teardown(true);
     this.leaveMusic();
     this._track.set(req);
@@ -643,6 +646,12 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this._repeat.set(this.mq.repeat);
   }
 
+  /** Ends the stage before the beat that leaves the music, so the server stops preparing its queue. */
+  private endStage(): void {
+    this._stageMix.set(null);
+    this.dropHold();
+  }
+
   private leaveMusic(): void {
     this.dropHold();
     this._musicMode.set(false);
@@ -662,6 +671,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.endFade();
     if (this.nativeOn) {
       await this.nativeAudio!.skipTo({ index: this.mq.index });
+      this.autoplayPending = true;
       return this.nativeAudio!.play();
     }
     if (this.pre?.req === t) this.swapToPreloaded(this.pre);
@@ -787,7 +797,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   private async startCast(req: MusicTrackRequest, generation: number, autoplay: boolean, startAt: number, keepKaraoke: boolean): Promise<void> {
     await this.nativeAudio?.stop().catch(() => undefined);
-    const info = await this.castOut.load(req, autoplay, startAt, () => generation === this.generation);
+    this.autoplayPending = this.autoplays(autoplay);
+    const info = await this.castOut.load(req, this.autoplayPending, startAt, () => generation === this.generation);
     if (generation !== this.generation) return;
     if (!info) return void (await this.close());
     this.info = info;
@@ -982,6 +993,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       this.syncQueue();
       return this.goTo(t);
     }
+    this.endStage();
     this._playing.set(false);
     this._position.set(this._duration());
     this.beat();
@@ -1116,7 +1128,6 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (this._karaokeHold() !== null || this.holdSkip === itemId || !may) return;
     this._karaokeHold.set(itemId);
     this.holdSkip = itemId;
-    this.holdPaused = false;
     this.markStarting(false);
     this.pause();
     // A start that never played fires no pause event: the paused start keeps the beats going.
@@ -1135,11 +1146,16 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this._karaokeHold.set(null);
   }
 
-  /** A play state from outside the page (native controls, the receiver); a play after the hold's own pause is the user's. */
+  /** A play state from the native player or the receiver: while held, our own late autoplay is paused again and any other play is the user's. */
   private onOutputPlayState(playing: boolean): void {
+    const repeat = playing === this.outputPlaying;
+    this.outputPlaying = playing;
+    const ours = playing && this.autoplayPending;
+    if (playing) this.autoplayPending = false;
     if (this._karaokeHold() !== null) {
-      if (!playing) this.holdPaused = true;
-      else if (this.holdPaused) this.userPlays();
+      if (repeat) return;
+      if (ours) return this.pause();
+      if (playing) this.userPlays();
     }
     this.onPlayState(playing);
   }
@@ -1393,9 +1409,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   async close(): Promise<void> {
     this.generation++;
     this._muted.set(false);
-    // The closing beat ends the stage, so the server stops preparing its queue.
-    this._stageMix.set(null);
-    this.dropHold();
+    this.endStage();
     this.castOut.stop();
     await this.teardown();
     this.stopRetired();
@@ -1964,6 +1978,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.partIndex = 0;
     this.current = 0;
     this.castOut.release();
+    this.autoplayPending = false;
+    this.outputPlaying = null;
     this._playing.set(false);
     this._ended.set(false);
     this._buffering.set(false);
@@ -2089,8 +2105,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     await n.setRate({ rate: this.nativeRate });
     await n.setRepeat({ mode: this.mq.repeat });
     const { tracks, index, shuffle, order } = this.mq;
-    await n.setQueue({ tracks: await this.nativeTracks(tracks), index, shuffle, order, autoplay, ...(startAt > 0 && { startAt }) });
-    this.pausedStart(autoplay);
+    const play = this.autoplays(autoplay);
+    this.autoplayPending = play;
+    await n.setQueue({ tracks: await this.nativeTracks(tracks), index, shuffle, order, autoplay: play, ...(startAt > 0 && { startAt }) });
+    this.pausedStart(play);
     void this.refreshStems();
   }
 
@@ -2130,7 +2148,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this._buffering.set(s.buffering);
     // Buffering on its way to play (a skip, a seek) is still playing: no pause flickers out.
     const playing = s.playing || (s.playWhenReady && s.buffering);
-    if (playing !== this._playing()) this.onOutputPlayState(playing);
+    // The hold marks the player paused itself: a native report that changes is never filtered out.
+    if (playing !== this._playing() || playing !== this.outputPlaying) this.onOutputPlayState(playing);
     if (!s.ended) this.nativeEnded = false;
     else if (!this.nativeEnded) {
       this.nativeEnded = true;
@@ -2141,6 +2160,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   /** The queue or the last part ran out: a party's track waits for the server, a book moves to its next volume. */
   private onNativeEnded(): void {
     if (this._musicMode() && this.routed({ type: 'drives' })) this._ended.set(true);
+    else if (this._musicMode()) this.endStage();
     this._playing.set(false);
     this._position.set(this._duration());
     this.beat();

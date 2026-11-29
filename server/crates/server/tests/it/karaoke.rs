@@ -1439,16 +1439,15 @@ async fn an_item_another_owner_or_the_current_track_holds_keeps_its_row_until_th
     // The TV's next track is a new session of its target: the item it moves to keeps its row.
     prepare("b2", "tv#1", true, queue(&[1, 3], 1)).await;
     let gone = st.presence.stop("b").unwrap();
-    fliks_server::karaoke::session_stopped(&st, &gone);
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    fliks_server::karaoke::release_owner(&st, &gone).await;
     assert_eq!(
         rows(&st).await,
         [(3, 1)],
         "another staged session holds the target"
     );
     let gone = st.presence.stop("b2").unwrap();
-    fliks_server::karaoke::session_stopped(&st, &gone);
-    rows_become(&st, &[]).await;
+    fliks_server::karaoke::release_owner(&st, &gone).await;
+    assert_eq!(rows(&st).await, []);
 }
 
 #[sqlx::test(migrations = false)]
@@ -1479,22 +1478,24 @@ async fn a_track_change_that_stops_the_old_session_first_keeps_the_rows(pool: Pg
     st.presence
         .create(live("a", 1, "pc#1", true, queue(&[1, 2, 3], 0)));
     fliks_server::karaoke::prepare_session(&st, "a").await;
-    // The next track's session, opened by playback-info, has not beaten yet.
+    // As playback-info opens it: no target, no stage, no queue until its first beat.
     let mut next = live("b", 1, "pc#1", true, queue(&[1, 2, 3], 1));
-    (next.karaoke_stage, next.queue) = (None, None);
-    st.presence.create(next.clone());
+    (next.owner, next.karaoke_stage, next.queue) = (None, None, None);
+    st.presence.create(next);
     let gone = st.presence.stop("a").unwrap();
     fliks_server::karaoke::session_stopped(&st, &gone);
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(rows(&st).await, [(3, 1)]);
-    // Staged but with no stored queue yet: the entry stays as it was.
-    next.karaoke_stage = Some(true);
-    st.presence.create(next);
-    fliks_server::karaoke::prepare_session(&st, "b").await;
-    assert_eq!(rows(&st).await, [(3, 1)]);
+    assert_eq!(rows(&st).await, [(3, 1)], "the check waits one TTL");
+    // The successor's first beat lands before the check: the owner stays.
     st.presence
-        .create(live("b", 1, "pc#1", false, queue(&[1, 2, 3], 1)));
-    fliks_server::karaoke::prepare_session(&st, "b").await;
+        .create(live("b", 1, "pc#1", true, queue(&[1, 2, 3], 1)));
+    fliks_server::karaoke::release_owner(&st, &gone).await;
+    assert_eq!(rows(&st).await, [(3, 1)]);
+    // An audiobook on the target never staged: the check drops the owner.
+    let mut book = live("b", 1, "pc#1", false, queue(&[1], 0));
+    (book.karaoke_stage, book.queue) = (None, None);
+    st.presence.create(book);
+    fliks_server::karaoke::release_owner(&st, &gone).await;
     assert_eq!(rows(&st).await, []);
 }
 

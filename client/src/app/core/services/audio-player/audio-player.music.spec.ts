@@ -849,6 +849,20 @@ describe('AudioPlayerService music mode', () => {
       expect([audio.stemMode(), audio.vocalLevel()]).toEqual(['guide', 0.3]);
     });
 
+    it('ends the stage, in the beat too, when the queue runs out or the music gives way to a book', async () => {
+      const audio = TestBed.inject(AudioPlayerService);
+      await audio.playTracks([track(1)]);
+      audio.setKaraokeStage(true);
+      els(audio)[0].dispatchEvent(new Event('ended'));
+      await vi.waitFor(() => expect(audio.karaokeStage()).toBe(false));
+      expect(updatePlaybackState.mock.calls.at(-1)![1]).toMatchObject({ karaokeStage: false });
+      await audio.playTracks([track(2)]);
+      audio.setKaraokeStage(true);
+      await audio.play({ mediaId: 5, itemId: 50, title: 'Book' });
+      const last = updatePlaybackState.mock.calls.filter((c) => c[1].itemId === 2).at(-1)![1];
+      expect(last).toMatchObject({ karaokeStage: false });
+    });
+
     it('keeps it when the receiver moves on, where a track off stage starts in the original mix', async () => {
       const audio = TestBed.inject(AudioPlayerService);
       await audio.playTracks([track(1), track(2), track(3)]);
@@ -945,8 +959,25 @@ describe('AudioPlayerService music mode', () => {
       expect(updatePlaybackState).toHaveBeenCalledWith(1, expect.objectContaining({ karaokeHold: true, state: 'paused' }));
     });
 
-    it("ends on the receiver's play once it reported the hold's pause", async () => {
-      const audio = await held();
+    it("pauses the receiver's late autoplay again, and ends on any other play it reports", async () => {
+      castOut.isConnected.set(true);
+      castLoad.mockResolvedValue(castInfo('cs', 77));
+      itemState.mockResolvedValue(making);
+      const audio = TestBed.inject(AudioPlayerService);
+      audio.setKaraokeStage(true);
+      audio.setStemMode('instrumental');
+      await audio.playTracks([track(1), track(2), track(3)]);
+      await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+      expect(castOut.pause).toHaveBeenCalledTimes(1);
+      host.playState(true);
+      expect(audio.karaokeHold()).toBe(true);
+      expect(castOut.pause).toHaveBeenCalledTimes(2);
+      host.playState(false);
+      host.playState(true);
+      expect(audio.karaokeHold()).toBe(false);
+      // The receiver moves on while playing: its play counts once it reported the hold's pause.
+      host.advanced(track(2), castInfo('cs2', 20) as never);
+      await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
       host.playState(true);
       expect(audio.karaokeHold()).toBe(true);
       host.playState(false);

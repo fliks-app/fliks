@@ -129,18 +129,26 @@ describe('AudioPlayerService on the native player', () => {
     audio.setStemMode('instrumental');
     await audio.playTracks([track(1), track(2)]);
     await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
-    expect(plugin['pause']).toHaveBeenCalled();
-    // The autoplay the hold overtook reports late: not a play of the user's.
+    expect(plugin['pause']).toHaveBeenCalledTimes(1);
+    // The autoplay the hold overtook reports late: it is ours, so it is paused again.
+    state(true);
+    expect(audio.karaokeHold()).toBe(true);
+    expect(plugin['pause']).toHaveBeenCalledTimes(2);
+    state(false);
+    state(true);
+    expect(audio.karaokeHold()).toBe(false);
+    // The queue moves on while playing: a play counts once the hold's pause is reported.
+    emit('track', { index: 1, itemId: 2, mediaFileId: 20, sessionId: 's2' });
+    await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
     state(true);
     expect(audio.karaokeHold()).toBe(true);
     state(false);
     state(true);
     expect(audio.karaokeHold()).toBe(false);
-    await audio.refreshStems();
-    expect(audio.karaokeHold()).toBe(false);
-    emit('track', { index: 1, itemId: 2, mediaFileId: 20, sessionId: 's2' });
-    await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+    // A native track change drops a hold.
     emit('track', { index: 0, itemId: 1, mediaFileId: 10, sessionId: 's1' });
+    await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+    emit('track', { index: 1, itemId: 2, mediaFileId: 20, sessionId: 's2' });
     expect(audio.karaokeHold()).toBe(false);
   });
 

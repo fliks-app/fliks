@@ -254,6 +254,15 @@ describe('KaraokeService', () => {
       expect(karaoke.stage()).toBe(true);
     });
 
+    it('offers the exit of an open stage while its track has no stems, and closes it', async () => {
+      const { karaoke, local } = setup(true, { item: state({ state: 'queued' }) });
+      await settle(karaoke);
+      local.karaokeStage.set(true);
+      expect(karaoke.singKind()).toBe('exit');
+      karaoke.sing();
+      expect(local.setKaraokeStage).toHaveBeenLastCalledWith(false);
+    });
+
     it('enters as soon as both stems exist while the lyrics steps still run', async () => {
       const { karaoke } = setup(true, { item: state({ state: 'running', stage: 'align', progress: 10, stems: ready.stems }) });
       await settle(karaoke);

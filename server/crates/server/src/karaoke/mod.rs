@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex, atomic::AtomicBool},
+    time::Duration,
 };
 use tokio::sync::Notify;
 use tower::ServiceExt;
@@ -55,11 +56,21 @@ pub fn session_upcoming(st: &AppState, sid: &str) {
     tokio::spawn(async move { prepare_session(&st, &sid).await });
 }
 
-/// A stopped session: its owner goes unless a live session of its target may still be staged (rule 42).
+/// A stopped session: its owner is checked one live-session TTL later, after a reopen's first beat (rule 42).
 pub fn session_stopped(st: &AppState, s: &crate::presence::LiveSession) {
     if let Some(owner) = Owner::of(s) {
         let st = st.clone();
-        tokio::spawn(async move { background::release(&st, owner).await });
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(crate::presence::ttl_ms() as u64)).await;
+            background::release(&st, owner).await;
+        });
+    }
+}
+
+/// The check [`session_stopped`] schedules for the owner of `s`.
+pub async fn release_owner(st: &AppState, s: &crate::presence::LiveSession) {
+    if let Some(owner) = Owner::of(s) {
+        background::release(st, owner).await;
     }
 }
 

@@ -76,7 +76,8 @@ export class KaraokeService {
     () => this.itemId() !== undefined && (!this.remoteOut.expanded() || (this.remoteOut.supports('karaoke') && this.remoteOut.stageable())) && (!!this.status()?.ready || stemsReady(this.itemState())),
   );
   /** The Sing button's state; null where karaoke does not apply. */
-  readonly singKind = computed(() => (this.available() ? singKind(this.itemState(), this.stage()) : null));
+  /** An open stage always offers its exit, stems or not. */
+  readonly singKind = computed(() => (this.stage() || this.available() ? singKind(this.itemState(), this.stage()) : null));
   /** Overall preparation progress 0..100 while running. */
   readonly prepPct = computed(() => weightedProgress(this.itemState()?.stage, this.itemState()?.progress));
   readonly failedReason = computed(() => {

@@ -8,6 +8,7 @@ import type { KaraokeFailure } from '../../../core/services/api/karaoke.models';
 import { DeviceService } from '../../../core/services/device.service';
 import { KaraokeService } from '../../../core/services/karaoke/karaoke.service';
 import { failureText } from '../../../core/services/karaoke/karaoke-failure';
+import { stemsReady } from '../../../core/services/karaoke/karaoke-prep';
 import { LyricsApiService } from '../../../core/services/api/lyrics-api.service';
 import type { LyricsFormat, LyricsKind, LyricsResponse, StructuredLyrics } from '../../../core/services/api/lyrics.models';
 import type { AudioOutput } from '../../../core/services/audio-player/audio-output';
@@ -98,7 +99,7 @@ export class LyricsPanelComponent {
   private readonly current = computed(() => this.session.itemId() === this.itemId());
   protected readonly kState = computed(() => (this.current() ? this.session.itemState() : null));
   /** The karaoke view once the stems play; a track with no lyrics sings over an empty page. */
-  protected readonly staged = computed(() => this.current() && this.session.singKind() === 'exit');
+  protected readonly staged = computed(() => this.current() && this.session.singKind() === 'exit' && stemsReady(this.kState()));
   protected readonly stageDoc = computed(() => (this.staged() ? (this.shown() ?? NO_LYRICS) : null));
 
   private anchor = { pos: 0, at: 0 };

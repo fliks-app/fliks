@@ -17,6 +17,10 @@ describe('singKind', () => {
     expect(singKind(st('ready', both), true)).toBe('exit');
   });
 
+  it('closes an open stage whatever the stems', () => {
+    for (const s of [null, st('queued'), st('running'), st('failed'), st('none')]) expect(singKind(s, true)).toBe('exit');
+  });
+
   it('enters as soon as both stems exist, while the lyrics steps run', () => {
     expect(singKind(st('running', both), false)).toBe('enter');
     expect(singKind(st('running', { vocals: stem }), false)).toBe('running');

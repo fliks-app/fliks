@@ -9,6 +9,8 @@ import { KaraokeService } from '../../../core/services/karaoke/karaoke.service';
   selector: 'app-karaoke-wait',
   imports: [TranslatePipe],
   templateUrl: './karaoke-wait.html',
+  // No box of its own: no gap or slot in the player's column while nothing is held.
+  host: { class: 'contents' },
 })
 export class KaraokeWaitComponent {
   protected readonly karaoke = inject(KaraokeService);

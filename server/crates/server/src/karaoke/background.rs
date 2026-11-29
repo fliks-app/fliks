@@ -216,7 +216,7 @@ pub async fn prepare_session(st: &AppState, sid: &str) {
     apply(st, &mut reg, owner, want).await;
 }
 
-/// Rule 42: a stopped session's owner goes once no live session of its target may be staged.
+/// Rule 42: a stopped session's owner goes unless a staged session of its target beat within the TTL.
 pub(super) async fn release(st: &AppState, owner: Owner) {
     let mut reg = st.karaoke.upcoming.lock().await;
     if reg.contains_key(&owner) && gone(st, &owner) {
@@ -236,9 +236,8 @@ async fn prune(st: &AppState) {
 fn gone(st: &AppState, owner: &Owner) -> bool {
     match owner {
         Owner::Party(p) => !st.relay.has_display(*p),
-        // A successor opened before its first beat has no stage yet: it keeps the owner.
         Owner::Session { .. } => !st.presence.list().iter().any(|s| {
-            s.karaoke_stage != Some(false)
+            s.karaoke_stage == Some(true)
                 && now_ms() - s.last_beat <= ttl_ms()
                 && Owner::of(s).as_ref() == Some(owner)
         }),
