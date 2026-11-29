@@ -107,13 +107,20 @@ fn hidden(hidden: &[&Value], running: &str) -> Value {
 }
 
 /// Swaps a version's `manifest` for its `capabilities` (an unpublished plugin has no grant yet).
-/// A manifest that is not an object is dropped.
-fn with_capabilities(v: &Value) -> Value {
+/// Only server-computed capabilities are served; a manifest disagreeing with its entry is dropped.
+fn with_capabilities(v: &Value, kind: &Value) -> Value {
     let mut v = v.clone();
-    if let Some(m) = v.as_object_mut().and_then(|o| o.remove("manifest"))
+    let Some(o) = v.as_object_mut() else { return v };
+    o.remove("capabilities");
+    if let Some(m) = o.remove("manifest")
         && m.is_object()
+        && m["kind"] == *kind
+        && m["version"] == o["version"]
     {
-        v["capabilities"] = json!(capabilities(&m, requests_network(&m)));
+        o.insert(
+            "capabilities".into(),
+            json!(capabilities(&m, requests_network(&m))),
+        );
     }
     v
 }
@@ -152,7 +159,11 @@ pub fn filter(doc: &Value, running: &str, skip_range: bool) -> Value {
             }
             e.insert(
                 "installable".into(),
-                Value::Array(ok.into_iter().map(with_capabilities).collect()),
+                Value::Array(
+                    ok.into_iter()
+                        .map(|v| with_capabilities(v, &p["kind"]))
+                        .collect(),
+                ),
             );
             e.insert("hidden".into(), hidden(&no, running));
             Value::Object(e)
