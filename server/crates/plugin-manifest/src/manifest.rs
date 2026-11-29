@@ -360,8 +360,32 @@ fn shaped_form_item(v: &Value) -> bool {
     }
 }
 
+/// A form page's `upload` / `download` action; core-implemented ones (`actionId`) carry no `kind`.
+fn shaped_file_action(v: &Value) -> bool {
+    let base = v.is_object() && v["id"].is_string() && v["labelKey"].is_string();
+    match v.get("kind").and_then(Value::as_str) {
+        Some("upload") => {
+            base && v["route"].is_string()
+                && v["method"] == "POST"
+                && v["maxBytes"].is_u64()
+                && v["successKey"].is_string()
+                && v.get("accept").is_none_or(Value::is_string)
+        }
+        Some("download") => base && v["route"].is_string(),
+        Some(_) => false,
+        None => true,
+    }
+}
+
 fn shaped_page(v: &Value) -> bool {
     if !v.is_object() || !v["id"].is_string() || !v["labelKey"].is_string() {
+        return false;
+    }
+    if !all_shaped(
+        v.get("actions")
+            .filter(|_| v["kind"].is_null() || v["kind"] == "form"),
+        shaped_file_action,
+    ) {
         return false;
     }
     match v.get("kind").and_then(Value::as_str) {
@@ -720,6 +744,25 @@ mod tests {
             capabilities(&m, false),
             ["scope:config:rw", "coreref:users", "coreref:media"]
         );
+    }
+
+    #[test]
+    fn form_page_file_actions_are_shaped() {
+        let up = json!({"id":"i","labelKey":"k","kind":"upload","route":"/o","method":"POST","maxBytes":9,"successKey":"s"});
+        let page = |a: Value| json!({"id":"p","labelKey":"k","fields":[],"actions":[a]});
+        assert!(shaped_page(&page(up.clone())));
+        assert!(shaped_page(&page(
+            json!({"id":"d","labelKey":"k","kind":"download","route":"/o"})
+        )));
+        assert!(shaped_page(&page(
+            json!({"id":"t","labelKey":"k","actionId":"events.test-delivery"})
+        )));
+        let mut bad = up.clone();
+        bad["method"] = "PUT".into();
+        assert!(!shaped_page(&page(bad)));
+        assert!(!shaped_page(&page(
+            json!({"id":"d","labelKey":"k","kind":"zip"})
+        )));
     }
 
     #[test]

@@ -122,6 +122,37 @@ describe('PluginViewComponent', () => {
     http.verify();
   });
 
+  it('uploads a chosen file as the raw body of an `upload` action and toasts its successKey', async () => {
+    const upload = { kind: 'upload', id: 'imp', labelKey: 'x', route: '/opml', method: 'POST', maxBytes: 10, successKey: 'ok' } as const;
+    const { fixture, http } = createComponent(
+      { pluginId: 'fliks.a', view: 'settings' },
+      {
+        hasPlugin: () => true,
+        configPage: () => ({ id: 'settings', labelKey: 'x', fields: [], actions: [upload] }),
+      },
+    );
+    const success = vi.spyOn(TestBed.inject(ToastService), 'success');
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    fixture.detectChanges();
+    http.expectOne({ url: '/api/settings', method: 'GET' }).flush({});
+    await settle(fixture);
+    const cmp = fixture.componentInstance;
+    expect(cmp.fileActions(cmp.formPage()!)).toEqual([upload]);
+
+    await cmp['upload'](upload, new File(['x'.repeat(11)], 'a.opml'));
+    expect(error).toHaveBeenCalled();
+    http.expectNone('/api/plugins/fliks.a/opml');
+
+    const file = new File(['<opml/>'], 'a.opml');
+    const done = cmp['upload'](upload, file);
+    const req = http.expectOne({ url: '/api/plugins/fliks.a/opml', method: 'POST' });
+    expect(req.request.body).toBe(file);
+    expect(req.request.headers.get('Content-Type')).toBe('application/octet-stream');
+    req.flush({});
+    await done;
+    expect(success).toHaveBeenCalledWith('All good');
+  });
+
   it('never stores a `fliks:` secret default as the override', async () => {
     const { fixture, http } = createComponent(
       { pluginId: 'fliks.a', view: 'settings' },

@@ -327,6 +327,7 @@ impl Registry {
         validate_queue_actions(m, &routes_json)?;
         validate_player(m, &routes_json)?;
         validate_account_links(m, &routes_json)?;
+        validate_page_file_actions(m, &routes_json)?;
         validate_view_targets(id, m)?;
         self.check_i18n(id, m)?;
         if !process {
@@ -567,6 +568,49 @@ fn validate_account_links(m: &Value, routes: &[Value]) -> Result<(), Fail> {
                     format!(
                         "configPages.{}.routes.{key} \"{path}\" is not declared as a {method} route with the policy read:Media in routes[]",
                         page["id"].as_str().unwrap_or_default()
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The `upload` and `download` actions of a form page name a literal declared route with the right method (rule 10);
+/// an upload's `maxBytes` stays within the request cap the proxy enforces.
+fn validate_page_file_actions(m: &Value, routes: &[Value]) -> Result<(), Fail> {
+    let pages = m["ui"]["configPages"].as_array().into_iter().flatten();
+    for page in pages.filter(|p| p["kind"].is_null() || p["kind"] == "form") {
+        for a in page["actions"].as_array().into_iter().flatten() {
+            let (kind, method) = match a["kind"].as_str() {
+                Some("upload") => ("upload", "POST"),
+                Some("download") => ("download", "GET"),
+                _ => continue,
+            };
+            let path = a["route"].as_str().unwrap_or_default();
+            let declared = !path.contains(':')
+                && routes.iter().any(|r| {
+                    r["path"].as_str() == Some(path)
+                        && r["method"]
+                            .as_str()
+                            .is_some_and(|x| x.eq_ignore_ascii_case(method))
+                });
+            let cap_ok = kind == "download"
+                || a["maxBytes"]
+                    .as_u64()
+                    .is_some_and(|n| (1..=crate::app::BODY_LIMIT_BYTES as u64).contains(&n));
+            if !declared || !cap_ok {
+                return Err(fail(
+                    "invalid-page-actions",
+                    format!(
+                        "configPages.{}.actions.{} must be a {method} route declared in routes[] without placeholders{}",
+                        page["id"].as_str().unwrap_or_default(),
+                        a["id"].as_str().unwrap_or_default(),
+                        if kind == "upload" {
+                            " and a maxBytes within the request cap"
+                        } else {
+                            ""
+                        }
                     ),
                 ));
             }
@@ -880,6 +924,32 @@ mod tests {
         ] {
             let f = validate_account_links(&page(bad), routes).unwrap_err();
             assert_eq!(f.reason, "invalid-account-link");
+        }
+    }
+
+    #[test]
+    fn page_file_actions_name_declared_routes() {
+        let routes = json!([
+            {"method":"GET","path":"/opml","policy":"manage:Settings"},
+            {"method":"POST","path":"/opml","policy":"manage:Settings"}
+        ]);
+        let routes = routes.as_array().unwrap();
+        let page = |a: Value| json!({"ui":{"configPages":[{"id":"f","fields":[],"actions":[a]}]}});
+        for ok in [
+            json!({"id":"i","kind":"upload","route":"/opml","maxBytes":1000}),
+            json!({"id":"e","kind":"download","route":"/opml"}),
+            json!({"id":"t","actionId":"events.test-delivery"}),
+        ] {
+            assert!(validate_page_file_actions(&page(ok), routes).is_ok());
+        }
+        for bad in [
+            json!({"id":"i","kind":"upload","route":"/x","maxBytes":1000}),
+            json!({"id":"i","kind":"upload","route":"/opml"}),
+            json!({"id":"i","kind":"upload","route":"/opml","maxBytes":10_000_000}),
+            json!({"id":"e","kind":"download","route":"/x"}),
+        ] {
+            let f = validate_page_file_actions(&page(bad), routes).unwrap_err();
+            assert_eq!(f.reason, "invalid-page-actions");
         }
     }
 

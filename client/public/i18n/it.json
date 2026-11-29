@@ -4908,6 +4908,7 @@
     "implementations_load_error": "Impossibile caricare i tipi di fornitore: alcuni campi qui sotto potrebbero mancare.",
     "webhook_test_ok_one": "Evento di test consegnato a {{count}} endpoint.",
     "webhook_test_ok_other": "Evento di test consegnato a {{count}} endpoint.",
+    "file_too_large": "Questo file supera {{max}} KiB.",
     "webhook_test_unconfigured": "Nessun endpoint configurato: non è stato inviato nulla.",
     "webhook_test_failed": "Consegna di test non riuscita: {{detail}}"
   },
