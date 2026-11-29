@@ -1120,6 +1120,7 @@ async fn installed_shapes_carry_the_client_keys() {
         "status",
         "statusMessage",
         "statusReason",
+        "updatePolicy",
         "verifiedByKeyId",
         "version",
     ];
