@@ -1,5 +1,6 @@
 //! The signed catalog document (`plugins.md` rules 21, 27): parse, filter, denylist.
 use super::manifest::{SUPPORTED_PLUGIN_API_VERSIONS, range_version};
+use fliks_plugin_manifest::manifest::{capabilities, requests_network};
 use nodejs_semver::{Range, Version};
 use serde_json::{Map, Value, json};
 
@@ -105,6 +106,18 @@ fn hidden(hidden: &[&Value], running: &str) -> Value {
     json!({ "count": hidden.len(), "minFliksVersion": lowest.map(|v| v.to_string()) })
 }
 
+/// Swaps a version's `manifest` for its `capabilities` (an unpublished plugin has no grant yet).
+/// A manifest that is not an object is dropped.
+fn with_capabilities(v: &Value) -> Value {
+    let mut v = v.clone();
+    if let Some(m) = v.as_object_mut().and_then(|o| o.remove("manifest")) {
+        if m.is_object() {
+            v["capabilities"] = json!(capabilities(&m, requests_network(&m)));
+        }
+    }
+    v
+}
+
 /// What the cache stores (without `signedByKeyId`): installable oldest to newest, the rest summarised.
 pub fn filter(doc: &Value, running: &str, skip_range: bool) -> Value {
     let plugins: Vec<Value> = doc["plugins"]
@@ -139,7 +152,7 @@ pub fn filter(doc: &Value, running: &str, skip_range: bool) -> Value {
             }
             e.insert(
                 "installable".into(),
-                Value::Array(ok.into_iter().cloned().collect()),
+                Value::Array(ok.into_iter().map(with_capabilities).collect()),
             );
             e.insert("hidden".into(), hidden(&no, running));
             Value::Object(e)
@@ -240,6 +253,39 @@ mod tests {
             older_than_cached(&json!({"plugins": []}), Some(&json!({"plugins": []}))).is_none()
         );
         assert!(older_than_cached(&at("2026-11-01T00:00:00Z"), None).is_none());
+    }
+
+    #[test]
+    fn filter_turns_a_version_manifest_into_capabilities() {
+        let ok = "a".repeat(64);
+        let m = json!({"kind":"process","scopes":["library:read"],"network":{"internal":true},
+            "ui":{"contributions":[{"slot":"settings"}]}});
+        let with = |manifest: Value| {
+            let mut ver = v("1.0.0", 3, ">=5.0.0 <6.0.0", &ok);
+            ver["manifest"] = manifest;
+            let doc = json!({"plugins":[{"id":"p","name":"P","description":"","author":"a",
+                "kind":"process","versions":[ver, v("0.9.0",3,">=5.0.0 <6.0.0",&ok)]}]});
+            filter(
+                &parse(&serde_json::to_vec(&doc).unwrap()).unwrap(),
+                "5.0.0",
+                false,
+            )
+        };
+        let got = with(m);
+        let list = got["plugins"][0]["installable"].as_array().unwrap();
+        assert!(list.iter().all(|x| x.get("manifest").is_none()));
+        assert!(list[0].get("capabilities").is_none());
+        let caps: Vec<&str> = list[1]["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_str().unwrap())
+            .collect();
+        assert!(caps.contains(&"ui:settings") && caps.contains(&"scope:library:read"));
+        assert!(caps.contains(&"network:internal"));
+        let bad = with(json!("nope"));
+        let x = &bad["plugins"][0]["installable"][1];
+        assert!(x.get("manifest").is_none() && x.get("capabilities").is_none());
     }
 
     #[test]

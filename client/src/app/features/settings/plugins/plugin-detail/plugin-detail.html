@@ -125,7 +125,7 @@
     <div class="grid gap-6 md:grid-cols-2">
       <section>
         <h2 class="text-lg font-bold mb-3">{{ 'settings.plugins.consent.capabilities_title' | translate }}</h2>
-        @if (!e.installed) {
+        @if (!e.installed && !offeredCapabilities()) {
           <p class="text-sm text-base-content/60">{{ 'settings.plugins.detail.permissions_on_install' | translate }}</p>
         } @else if (capabilities().length) {
           <ul class="list-disc list-inside text-sm space-y-1">
