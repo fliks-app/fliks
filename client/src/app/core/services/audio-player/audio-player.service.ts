@@ -2088,7 +2088,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   private pushGain(): void {
-    void this.nativeAudio?.setGain({ mode: this.replayGain(), preamp: this.preamp(), duck: this.duck, crossfade: this.fadeS() }).catch(() => undefined);
+    void this.nativeAudio?.setGain({ mode: this.replayGain(), preamp: this.preamp(), duck: this.duck, crossfade: this.crossfade(), stage: !!this._stageMix() }).catch(() => undefined);
   }
 
   private setNativeRate(rate: number): void {

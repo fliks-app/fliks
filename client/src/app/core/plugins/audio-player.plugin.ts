@@ -87,7 +87,8 @@ export interface AudioPlayerPlugin {
   seek(o: { position: number; index?: number }): Promise<void>;
   skipTo(o: { index: number }): Promise<void>;
   setRate(o: { rate: number }): Promise<void>;
-  setGain(o: { mode: ReplayGainMode; preamp: number; duck: number; crossfade: number }): Promise<void>;
+  /** `crossfade` is the saved preference; `stage` suspends it while a karaoke stage is open, never saved. */
+  setGain(o: { mode: ReplayGainMode; preamp: number; duck: number; crossfade: number; stage: boolean }): Promise<void>;
   /** Loads the track's stems unless `key` (the media file) already is; the native side drops them when the track changes. */
   setStems(o: { key: string; instrumentalUrl: string; vocalsUrl: string }): Promise<void>;
   /** Levels 0 to 1 of the queue's player and of each stem; the native side applies ReplayGain on top. */

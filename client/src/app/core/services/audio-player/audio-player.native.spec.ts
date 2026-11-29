@@ -115,7 +115,7 @@ describe('AudioPlayerService on the native player', () => {
     await vi.waitFor(() => expect(plugin['attach']).toHaveBeenCalled());
     expect(plugin['setGain']).toHaveBeenLastCalledWith(expect.objectContaining({ crossfade: 0 }));
     audio.setCrossfade(6);
-    expect(plugin['setGain']).toHaveBeenLastCalledWith({ mode: 'track', preamp: 0, duck: 1, crossfade: 6 });
+    expect(plugin['setGain']).toHaveBeenLastCalledWith({ mode: 'track', preamp: 0, duck: 1, crossfade: 6, stage: false });
     expect(JSON.parse(localStorage.getItem('fliks.audio.prefs')!)).toMatchObject({ crossfade: 6 });
   });
 
@@ -197,15 +197,15 @@ describe('AudioPlayerService on the native player', () => {
     expect(audio.karaokeHold()).toBe(false);
   });
 
-  it('hands the native player no crossfade while a stage is open', async () => {
+  it('suspends the native crossfade while a stage is open and keeps sending the saved preference', async () => {
     const audio = TestBed.inject(AudioPlayerService);
     await audio.playTracks([track(1), track(2)]);
     audio.setCrossfade(6);
-    expect(plugin['setGain']).toHaveBeenLastCalledWith(expect.objectContaining({ crossfade: 6 }));
+    expect(plugin['setGain']).toHaveBeenLastCalledWith(expect.objectContaining({ crossfade: 6, stage: false }));
     audio.setKaraokeStage(true);
-    expect(plugin['setGain']).toHaveBeenLastCalledWith(expect.objectContaining({ crossfade: 0 }));
+    expect(plugin['setGain']).toHaveBeenLastCalledWith(expect.objectContaining({ crossfade: 6, stage: true }));
     audio.setKaraokeStage(false);
-    expect(plugin['setGain']).toHaveBeenLastCalledWith(expect.objectContaining({ crossfade: 6 }));
+    expect(plugin['setGain']).toHaveBeenLastCalledWith(expect.objectContaining({ crossfade: 6, stage: false }));
   });
 
   it('attaches with the device profile and hands the music queue over without resolving streams', async () => {

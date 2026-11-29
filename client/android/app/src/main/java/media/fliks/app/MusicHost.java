@@ -179,6 +179,8 @@ final class MusicHost {
     private String mode;
     private int preamp;
     private double duck = 1;
+    /** A karaoke stage is open over the web layer's session: no crossfade, and never saved. */
+    private boolean stage;
     private final StemCompanions stems;
     private final Crossfade crossfade;
 
@@ -226,9 +228,9 @@ final class MusicHost {
         };
     }
 
-    /** Repeat one, audiobook parts, stems and a party driving the audio hard-cut. */
+    /** Repeat one, audiobook parts, stems, a karaoke stage and a party driving the audio hard-cut. */
     private boolean crossfadeAllowed() {
-        return exo.getRepeatMode() != Player.REPEAT_MODE_ONE && !player.routed && !stems.active()
+        return exo.getRepeatMode() != Player.REPEAT_MODE_ONE && !player.routed && !stems.active() && !stage
                 && itemOf(exo.getCurrentMediaItem()) != null;
     }
 
@@ -262,10 +264,12 @@ final class MusicHost {
         prefs.edit().putString("deviceProfile", profile).apply();
     }
 
-    void setGain(String mode, int preamp, double duck, int crossfadeSeconds) {
+    /** `stage` suspends the saved crossfade while a karaoke stage is open; it is never saved. */
+    void setGain(String mode, int preamp, double duck, int crossfadeSeconds, boolean stage) {
         this.mode = mode;
         this.preamp = preamp;
         this.duck = duck;
+        this.stage = stage;
         prefs.edit().putString("replayGain", mode).putInt("preamp", preamp).putInt("crossfade", crossfadeSeconds).apply();
         crossfade.setSeconds(crossfadeSeconds);
         applyGain();

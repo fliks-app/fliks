@@ -79,6 +79,8 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var preamp = 0
     private var duck = 1.0
     private var crossfade = 0.0
+    /// A karaoke stage is open: the crossfade waits, each song starts on its own.
+    private var stageOpen = false
     private var routed = false
     private var isMusic = true
     private var deviceProfile: String?
@@ -314,11 +316,13 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         let preamp = call.getInt("preamp") ?? 0
         let duck = call.getDouble("duck") ?? 1
         let crossfade = min(12, max(0, call.getDouble("crossfade") ?? 0))
+        let stage = call.getBool("stage") ?? false
         DispatchQueue.main.async {
             self.gainMode = mode
             self.preamp = preamp
             self.duck = duck
             self.crossfade = crossfade
+            self.stageOpen = stage
             self.armFade()
             self.applyGain()
             call.resolve()
@@ -500,7 +504,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Boundary and ramp observers follow playback time, so they keep firing in the background.
     private func armFade() {
         disarmFade()
-        guard crossfade > 0, let item = player.currentItem else { return }
+        guard crossfade > 0, !stageOpen, let item = player.currentItem else { return }
         let d = item.duration.seconds
         guard d.isFinite, d > 0 else { return }
         let n = min(crossfade, d / 2)
