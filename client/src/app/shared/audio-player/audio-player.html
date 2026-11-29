@@ -447,6 +447,7 @@
       @if (audio.musicMode()) {
         <app-karaoke-wait [output]="remoteView() ? audio : null" />
       }
+      <app-karaoke-board />
       <div class="flex flex-col gap-1" appTvRow>
         <app-seekbar
           [variant]="isTv() ? 'player' : 'cast'"
@@ -548,7 +549,7 @@
         }
         @if (karaoke.singKind(); as kind) {
           @let label = singKeys[kind] | translate: { pct: karaoke.prepPct() };
-          @let tip = kind === 'retry' && karaoke.failedReason() ? ('karaoke.failed' | translate) + ' ' + karaoke.failedReason() + ' ' + label : label;
+          @let tip = karaoke.itemState()?.state === 'failed' && karaoke.failedReason() ? ('karaoke.failed' | translate) + ' ' + karaoke.failedReason() + ' ' + label : label;
           <button
             type="button"
             class="btn btn-ghost btn-circle tooltip tooltip-left relative"

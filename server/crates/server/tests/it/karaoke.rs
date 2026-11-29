@@ -8,7 +8,7 @@ use fliks_server::{
     events::{Identity, event::Repeat},
     karaoke::stale::{Aligned, Pitched, Stamp},
     karaoke::store::{self, New},
-    presence::LiveSession,
+    presence::{LiveSession, now_ms},
     state::AppState,
 };
 use serde_json::{Value, json};
@@ -1295,8 +1295,8 @@ fn live(sid: &str, user: i32, target: &str, stage: bool, queue: QueueState) -> L
             target_id: Some(target.into()),
             ..Identity::default()
         }),
-        started_at: fliks_server::presence::now_ms(),
-        last_beat: fliks_server::presence::now_ms(),
+        started_at: now_ms(),
+        last_beat: now_ms(),
         position: 0.0,
         state: fliks_server::events::event::PlayState::Playing,
         episode_label: None,
@@ -1439,14 +1439,14 @@ async fn an_item_another_owner_or_the_current_track_holds_keeps_its_row_until_th
     // The TV's next track is a new session of its target: the item it moves to keeps its row.
     prepare("b2", "tv#1", true, queue(&[1, 3], 1)).await;
     let gone = st.presence.stop("b").unwrap();
-    fliks_server::karaoke::release_owner(&st, &gone).await;
+    fliks_server::karaoke::release_owner(&st, &gone, now_ms()).await;
     assert_eq!(
         rows(&st).await,
         [(3, 1)],
-        "another staged session holds the target"
+        "the target beat on stage within the TTL"
     );
     let gone = st.presence.stop("b2").unwrap();
-    fliks_server::karaoke::release_owner(&st, &gone).await;
+    fliks_server::karaoke::release_owner(&st, &gone, after_ttl()).await;
     assert_eq!(rows(&st).await, []);
 }
 
@@ -1472,6 +1472,10 @@ async fn a_session_prepares_only_the_tracks_its_user_may_open(pool: PgPool) {
     assert_eq!(rows(&st).await, [(2, 1)]);
 }
 
+fn after_ttl() -> f64 {
+    now_ms() + fliks_server::presence::ttl_ms() + 1.0
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_track_change_that_stops_the_old_session_first_keeps_the_rows(pool: PgPool) {
     let (_app, st, _t) = upcoming_ctx(&pool, &[(3, MARKED, 1)]).await;
@@ -1484,18 +1488,17 @@ async fn a_track_change_that_stops_the_old_session_first_keeps_the_rows(pool: Pg
     st.presence.create(next);
     let gone = st.presence.stop("a").unwrap();
     fliks_server::karaoke::session_stopped(&st, &gone);
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(rows(&st).await, [(3, 1)], "the check waits one TTL");
-    // The successor's first beat lands before the check: the owner stays.
+    // A pass wake right after the stop: the owner beat on stage moments ago.
+    fliks_server::karaoke::prune(&st, now_ms()).await;
+    assert_eq!(rows(&st).await, [(3, 1)]);
+    // The successor's first staged beat lands before the check: the owner stays.
     st.presence
         .create(live("b", 1, "pc#1", true, queue(&[1, 2, 3], 1)));
-    fliks_server::karaoke::release_owner(&st, &gone).await;
+    fliks_server::karaoke::prepare_session(&st, "b").await;
+    fliks_server::karaoke::release_owner(&st, &gone, now_ms()).await;
     assert_eq!(rows(&st).await, [(3, 1)]);
-    // An audiobook on the target never staged: the check drops the owner.
-    let mut book = live("b", 1, "pc#1", false, queue(&[1], 0));
-    (book.karaoke_stage, book.queue) = (None, None);
-    st.presence.create(book);
-    fliks_server::karaoke::release_owner(&st, &gone).await;
+    // A TTL with no staged beat (an audiobook took the target): the check drops it.
+    fliks_server::karaoke::release_owner(&st, &gone, after_ttl()).await;
     assert_eq!(rows(&st).await, []);
 }
 

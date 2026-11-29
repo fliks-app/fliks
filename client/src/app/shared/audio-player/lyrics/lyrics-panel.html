@@ -14,7 +14,7 @@
             </button>
           }
         </span>
-      } @else if (k.error && session.singKind() === 'retry') {
+      } @else if (k.error && k.state === 'failed') {
         <span class="max-w-full rounded-full bg-base-300 px-3 py-1 text-sm text-error shadow" data-testid="karaoke-failed">{{ 'karaoke.failed' | translate }} {{ failure(k.error) }}</span>
       } @else if (session.readyFlash()) {
         <button type="button" class="btn btn-primary btn-sm pointer-events-auto rounded-full shadow" (click)="session.enter()" data-testid="karaoke-ready">{{ 'karaoke.ready_tap' | translate }}</button>

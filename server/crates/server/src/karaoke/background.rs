@@ -1,7 +1,7 @@
 //! The engine feed, the sweep and the background pass (`docs/spec/karaoke.md` rules 6, 15-17).
 use super::jobs::{self, Start};
 use super::run::Opts;
-use super::{Held, Owner, Shared, aligner, gpu_provider, run, store, verified_providers};
+use super::{Held, Owner, Registry, Shared, aligner, gpu_provider, run, store, verified_providers};
 use crate::account_session::QueueState;
 use crate::events::event::Repeat;
 use crate::presence::{now_ms, ttl_ms};
@@ -9,7 +9,7 @@ use crate::remote::dto::QUEUE_MAX;
 use crate::sync::MutexExt;
 use crate::{engine::Feed, settings, state::AppState};
 use fliks_engine_core::api::EngineEvent;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::{sync::atomic::Ordering, time::Duration};
 
 const WAKE_EVERY: Duration = Duration::from_secs(600);
@@ -96,7 +96,7 @@ async fn pass_loop(st: AppState) {
                 () = st.karaoke.kick.notified() => {}
             }
             aligner::auto_download(&st).await;
-            prune(&st).await;
+            prune(&st, now_ms()).await;
         }
         // A pass that queued a track tops the queue up again at once.
         again = match pass(&st).await {
@@ -204,6 +204,9 @@ pub async fn prepare_session(st: &AppState, sid: &str) {
     let Some(owner) = Owner::of(&s) else {
         return;
     };
+    if s.karaoke_stage == Some(true) {
+        reg.staged.insert(owner.clone(), now_ms());
+    }
     // Only a closed stage drops the entry: an unknown stage or a missing queue keeps it.
     let want = match (s.karaoke_stage, s.queue, s.user_id) {
         (Some(true), Some(q), Some(user)) => match session_held(st, &q, user).await {
@@ -216,37 +219,38 @@ pub async fn prepare_session(st: &AppState, sid: &str) {
     apply(st, &mut reg, owner, want).await;
 }
 
-/// Rule 42: a stopped session's owner goes unless a staged session of its target beat within the TTL.
-pub(super) async fn release(st: &AppState, owner: Owner) {
+/// Rule 42: the check after a stop, at `now`.
+pub(super) async fn release(st: &AppState, owner: Owner, now: f64) {
     let mut reg = st.karaoke.upcoming.lock().await;
-    if reg.contains_key(&owner) && gone(st, &owner) {
+    if reg.held.contains_key(&owner) && gone(st, &reg, &owner, now) {
         apply(st, &mut reg, owner, None).await;
     }
 }
 
-/// Rule 42: drops the owners whose sessions left presence without a stop or whose display closed.
-async fn prune(st: &AppState) {
+/// Rule 42: drops, at `now`, the owners whose stage stopped beating or whose display closed.
+pub async fn prune(st: &AppState, now: f64) {
     let mut reg = st.karaoke.upcoming.lock().await;
-    let owners: Vec<Owner> = reg.keys().filter(|o| gone(st, o)).cloned().collect();
+    let owners: Vec<Owner> = reg
+        .held
+        .keys()
+        .filter(|o| gone(st, &reg, o, now))
+        .cloned()
+        .collect();
     for owner in owners {
         apply(st, &mut reg, owner, None).await;
     }
 }
 
-fn gone(st: &AppState, owner: &Owner) -> bool {
+fn gone(st: &AppState, reg: &Registry, owner: &Owner, now: f64) -> bool {
     match owner {
         Owner::Party(p) => !st.relay.has_display(*p),
-        Owner::Session { .. } => !st.presence.list().iter().any(|s| {
-            s.karaoke_stage == Some(true)
-                && now_ms() - s.last_beat <= ttl_ms()
-                && Owner::of(s).as_ref() == Some(owner)
-        }),
+        Owner::Session { .. } => reg.staged.get(owner).is_none_or(|t| now - t > ttl_ms()),
     }
 }
 
 /// Sets `owner`'s entry (`None`: it goes), queues its list and drops what no owner holds any more.
-async fn apply(st: &AppState, reg: &mut HashMap<Owner, Held>, owner: Owner, want: Option<Held>) {
-    if reg.get(&owner) == want.as_ref() {
+async fn apply(st: &AppState, reg: &mut Registry, owner: Owner, want: Option<Held>) {
+    if reg.held.get(&owner) == want.as_ref() {
         return;
     }
     let want = match want {
@@ -254,11 +258,14 @@ async fn apply(st: &AppState, reg: &mut HashMap<Owner, Held>, owner: Owner, want
         _ => None,
     };
     let old = match &want {
-        Some(w) => reg.insert(owner, w.clone()),
-        None => reg.remove(&owner),
+        Some(w) => reg.held.insert(owner, w.clone()),
+        None => {
+            reg.staged.remove(&owner);
+            reg.held.remove(&owner)
+        }
     }
     .unwrap_or_default();
-    let held: HashSet<i32> = reg.values().flat_map(Held::items).collect();
+    let held: HashSet<i32> = reg.held.values().flat_map(Held::items).collect();
     for item in old.items().filter(|i| !held.contains(i)) {
         if let Err(e) = jobs::drop_upcoming(st, item).await {
             tracing::warn!("karaoke rows of item #{item} not dropped: {e}");

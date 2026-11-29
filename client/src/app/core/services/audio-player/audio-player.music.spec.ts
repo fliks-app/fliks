@@ -863,6 +863,28 @@ describe('AudioPlayerService music mode', () => {
       expect(last).toMatchObject({ karaokeStage: false });
     });
 
+    it.each<[string, (a: AudioPlayerService) => Promise<unknown> | void]>([
+      ['the stage closes', (a) => a.setKaraokeStage(false)],
+      ['a controller closes it', async (a) => {
+        validated.next(cmd('karaoke', { stage: false }));
+        await vi.waitFor(() => expect(a.karaokeStage()).toBe(false));
+      }],
+      ['the queue runs out', async (a) => {
+        els(a)[0].dispatchEvent(new Event('ended'));
+        await vi.waitFor(() => expect(a.karaokeStage()).toBe(false));
+      }],
+      ['the player closes', (a) => a.close()],
+      ['a book plays', (a) => a.play({ mediaId: 5, itemId: 50, title: 'Book' })],
+    ])('plays the original mix once %s', async (_, leave) => {
+      const audio = TestBed.inject(AudioPlayerService);
+      await audio.playTracks([track(1)]);
+      audio.setKaraokeStage(true);
+      audio.setStemMode('instrumental');
+      await leave(audio);
+      expect(audio.karaokeStage()).toBe(false);
+      expect(audio.stemMode()).toBe('original');
+    });
+
     it('keeps it when the receiver moves on, where a track off stage starts in the original mix', async () => {
       const audio = TestBed.inject(AudioPlayerService);
       await audio.playTracks([track(1), track(2), track(3)]);
@@ -957,6 +979,20 @@ describe('AudioPlayerService music mode', () => {
       updatePlaybackState.mockClear();
       (beat as () => void)();
       expect(updatePlaybackState).toHaveBeenCalledWith(1, expect.objectContaining({ karaokeHold: true, state: 'paused' }));
+    });
+
+    it('ends on the receiver\'s play when the hold\'s pause won before it ever played', async () => {
+      castOut.isConnected.set(true);
+      castLoad.mockResolvedValue(castInfo('cs', 77));
+      itemState.mockResolvedValue(making);
+      const audio = TestBed.inject(AudioPlayerService);
+      audio.setKaraokeStage(true);
+      audio.setStemMode('instrumental');
+      await audio.playTracks([track(1), track(2)]);
+      await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+      host.playState(false);
+      host.playState(true);
+      expect(audio.karaokeHold()).toBe(false);
     });
 
     it("pauses the receiver's late autoplay again, and ends on any other play it reports", async () => {

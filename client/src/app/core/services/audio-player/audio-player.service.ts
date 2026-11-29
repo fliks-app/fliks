@@ -646,17 +646,18 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this._repeat.set(this.mq.repeat);
   }
 
-  /** Ends the stage before the beat that leaves the music, so the server stops preparing its queue. */
+  /** The one way off the stage: its mix and hold go and the music plays as recorded, from the next beat on. */
   private endStage(): void {
-    this._stageMix.set(null);
     this.dropHold();
+    if (!this._stageMix()) return;
+    this._stageMix.set(null);
+    this.setStemMode('original');
   }
 
   private leaveMusic(): void {
-    this.dropHold();
+    this.endStage();
     this._musicMode.set(false);
     this._stemMode.set('original');
-    this._stageMix.set(null);
     this.mq.clear();
     this.syncQueue();
     this.applyGains();
@@ -1068,8 +1069,13 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   setKaraokeStage(on: boolean): void {
-    this._stageMix.set(on ? (this._stageMix() ?? { mode: this._stemMode(), level: this._vocalLevel() }) : null);
-    if (on && !this._stemsAvailable()) void this.refreshStems();
+    if (!on) {
+      // A held track plays on when its stage closes.
+      this.releaseHold(false);
+      return this.endStage();
+    }
+    this._stageMix.set(this._stageMix() ?? { mode: this._stemMode(), level: this._vocalLevel() });
+    if (!this._stemsAvailable()) void this.refreshStems();
   }
 
   /** A new track, or the key back to 0, plays the stage's mix again; false off stage. */
@@ -1147,11 +1153,12 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   /** A play state from the native player or the receiver: while held, our own late autoplay is paused again and any other play is the user's. */
-  private onOutputPlayState(playing: boolean): void {
+  private onOutputPlayState(playing: boolean, willPlay = playing): void {
     const repeat = playing === this.outputPlaying;
     this.outputPlaying = playing;
     const ours = playing && this.autoplayPending;
-    if (playing) this.autoplayPending = false;
+    // No acknowledgement of a play exists: it is answered by a play, or dropped by an output that will not play.
+    if (playing || !willPlay) this.autoplayPending = false;
     if (this._karaokeHold() !== null) {
       if (repeat) return;
       if (ours) return this.pause();
@@ -2149,7 +2156,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     // Buffering on its way to play (a skip, a seek) is still playing: no pause flickers out.
     const playing = s.playing || (s.playWhenReady && s.buffering);
     // The hold marks the player paused itself: a native report that changes is never filtered out.
-    if (playing !== this._playing() || playing !== this.outputPlaying) this.onOutputPlayState(playing);
+    if (playing !== this._playing() || playing !== this.outputPlaying || this.autoplayPending) this.onOutputPlayState(playing, s.playWhenReady);
     if (!s.ended) this.nativeEnded = false;
     else if (!this.nativeEnded) {
       this.nativeEnded = true;

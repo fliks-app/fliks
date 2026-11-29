@@ -51,7 +51,6 @@ export class KaraokeStageComponent {
   private readonly party = inject(PartyService);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('lane');
   private readonly primary = viewChild.required<ElementRef<HTMLElement>>('primary');
-  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('board');
   private readonly settings = viewChild.required<ElementRef<HTMLDialogElement>>('settings');
 
   readonly doc = input.required<StructuredLyrics>();
@@ -189,12 +188,6 @@ export class KaraokeStageComponent {
       if (this.party.active() && this.party.isHost()) untracked(() => this.relay.open('display'));
     });
     effect(() => {
-      const board = this.karaoke.board();
-      const el = this.dialog()?.nativeElement;
-      if (board && el && !el.open) el.showModal();
-      if (!board && el?.open) el.close();
-    });
-    effect(() => {
       this.doc();
       this.audio.playing();
       this.audio.position();
@@ -271,10 +264,6 @@ export class KaraokeStageComponent {
   protected nudgeOffset(steps: number): void {
     const v = steps ? this.doc().offset + steps * OFFSET_STEP_MS : 0;
     this.offset.emit(Math.min(MAX_OFFSET_MS, Math.max(-MAX_OFFSET_MS, v)));
-  }
-
-  protected closeBoard(): void {
-    this.dialog()?.nativeElement.close();
   }
 
   /** The singer's palette entry: their side's in a duet, else the n-th colour. */

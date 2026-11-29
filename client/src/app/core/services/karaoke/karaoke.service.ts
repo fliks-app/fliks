@@ -313,9 +313,9 @@ export class KaraokeService {
     if (mix?.mode === 'guide') out.setVocalLevel?.(mix.guide);
   }
 
+  /** The player ends the stage's mix with it. */
   private leave(): void {
     this.audio.setKaraokeStage?.(false);
-    this.audio.setStemMode?.('original');
   }
 
   /** Prepares the displayed track; `force` redoes steps of a prepared one. */

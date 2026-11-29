@@ -42,7 +42,7 @@ use tokio::sync::Notify;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
-pub use background::{drop_stale_separations, prepare_session, spawn};
+pub use background::{drop_stale_separations, prepare_session, prune, spawn};
 
 /// Follows a party's programme and display (rule 42).
 pub fn upcoming(st: &AppState, party: i32) {
@@ -62,15 +62,15 @@ pub fn session_stopped(st: &AppState, s: &crate::presence::LiveSession) {
         let st = st.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(crate::presence::ttl_ms() as u64)).await;
-            background::release(&st, owner).await;
+            background::release(&st, owner, crate::presence::now_ms()).await;
         });
     }
 }
 
-/// The check [`session_stopped`] schedules for the owner of `s`.
-pub async fn release_owner(st: &AppState, s: &crate::presence::LiveSession) {
+/// The check [`session_stopped`] schedules for the owner of `s`, run as at `now`.
+pub async fn release_owner(st: &AppState, s: &crate::presence::LiveSession, now: f64) {
     if let Some(owner) = Owner::of(s) {
-        background::release(st, owner).await;
+        background::release(st, owner, now).await;
     }
 }
 
@@ -92,6 +92,13 @@ impl Owner {
             target: s.target_id()?.to_owned(),
         })
     }
+}
+
+/// Each owner's entry, and when each session owner last beat on stage.
+#[derive(Default)]
+pub(crate) struct Registry {
+    held: HashMap<Owner, Held>,
+    staged: HashMap<Owner, f64>,
 }
 
 /// What an owner keeps from deletion (its current item) and has queued (its upcoming list).
@@ -134,7 +141,7 @@ pub struct Shared {
     /// The engine's models with the generation they were read at; dropped on each model event.
     models: Mutex<(u64, Option<Arc<ModelsResponse>>)>,
     /// What each owner held last; locked across the reads, the queueing and the deletions.
-    pub(crate) upcoming: tokio::sync::Mutex<HashMap<Owner, Held>>,
+    pub(crate) upcoming: tokio::sync::Mutex<Registry>,
     pub(crate) wake: Notify,
     /// A karaoke-capable worker connected or an unattended chain ended: the pass tops the queue up.
     pub(crate) kick: Notify,

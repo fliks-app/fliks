@@ -152,6 +152,29 @@ describe('AudioPlayerService on the native player', () => {
     expect(audio.karaokeHold()).toBe(false);
   });
 
+  it('drops its own play once the native player says it will not play: the next play is the user\'s', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: KaraokeApiService, useValue: { itemState: vi.fn().mockResolvedValue({ state: 'queued', fileId: 10, stems: {} }), stemUrl: () => '' } }],
+    });
+    const audio = TestBed.inject(AudioPlayerService);
+    const state = (playing: boolean) => emit('state', { playing, playWhenReady: playing, buffering: false, ready: true, ended: false });
+    audio.setKaraokeStage(true);
+    audio.setStemMode('instrumental');
+    await audio.playTracks([track(1), track(2), track(3)]);
+    await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+    // The hold's pause won before the start ever played.
+    state(false);
+    state(true);
+    expect(audio.karaokeHold()).toBe(false);
+    // A skip while playing reports no new play state on Android: its play stays unanswered.
+    audio.next();
+    emit('track', { index: 1, itemId: 2, mediaFileId: 20, sessionId: 's2' });
+    await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+    state(false);
+    state(true);
+    expect(audio.karaokeHold()).toBe(false);
+  });
+
   it('attaches with the device profile and hands the music queue over without resolving streams', async () => {
     const audio = TestBed.inject(AudioPlayerService);
     await vi.waitFor(() => expect(plugin['attach']).toHaveBeenCalled());

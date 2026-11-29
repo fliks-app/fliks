@@ -213,7 +213,7 @@ describe('KaraokeService', () => {
       expect(api.prepare).toHaveBeenCalledWith(1, {});
     });
 
-    it('enters with a quiet preparation that marks the stems sung, and leaves back to the original mix', async () => {
+    it('enters with a quiet preparation that marks the stems sung, and leaves through the stage alone', async () => {
       const { karaoke, api, local } = setup(true, { item: ready });
       await settle(karaoke);
       expect(karaoke.singKind()).toBe('enter');
@@ -227,7 +227,8 @@ describe('KaraokeService', () => {
       TestBed.tick();
       expect(local.setKaraokeStage).toHaveBeenLastCalledWith(false);
       expect(karaoke.stage()).toBe(false);
-      expect(local.setStemMode).toHaveBeenLastCalledWith('original');
+      // The player ends the stage's mix with it: no second command.
+      expect(local.setStemMode).toHaveBeenCalledTimes(1);
     });
 
     it('applies this browser preset only on the device that enters', async () => {
@@ -278,7 +279,7 @@ describe('KaraokeService', () => {
       karaoke.sing();
       TestBed.tick();
       expect(remote.setKaraokeStage).toHaveBeenLastCalledWith(false);
-      expect(remote.setStemMode).toHaveBeenCalledWith('original');
+      expect(remote.setStemMode).not.toHaveBeenCalledWith('original');
       expect(local.setStemMode).not.toHaveBeenCalled();
       can.set(false);
       expect(karaoke.singKind()).toBeNull();
