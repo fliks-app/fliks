@@ -138,6 +138,7 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
             }
         }
         let holder = held_volume(&st.db, plugin, v, record.as_ref(), collection).await?;
+        let raw = holder.as_ref().map(|h| h.media);
         let holder = match holder {
             Some(h) => h.readable_in(&st.db, &readable).await?,
             None => None,
@@ -153,7 +154,7 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
             "title": field("title"), "releaseDate": field("releaseDate"),
             "posterUrl": field("posterUrl"),
             "existingMediaId": holder.map(|h| h.media),
-            "requested": crate::requests::series::requested(&st.db, plugin, &v.external_id).await?,
+            "requested": crate::requests::series::requested(&st.db, plugin, &v.external_id, raw).await?,
         }));
     }
     Ok(Json(json!({

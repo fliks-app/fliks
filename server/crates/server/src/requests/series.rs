@@ -53,14 +53,21 @@ fn unavailable(plugin: Namespace, e: MetaError) -> AppError {
     }
 }
 
-/// Whether a volume of the series listing has an active child request of any user.
+/// Whether a volume of the series listing has an active add of any user: on its own title or on the
+/// book `held` that holds it.
 pub(crate) async fn requested(
     db: &sqlx::PgPool,
     plugin: Namespace,
     id: &str,
+    held: Option<i32>,
 ) -> sqlx::Result<bool> {
-    let held = db::active_adds(db, &child_key(plugin, id)).await?;
-    Ok(held.iter().any(|r| r.parent_id.is_some()))
+    if !db::active_adds(db, &child_key(plugin, id)).await?.is_empty() {
+        return Ok(true);
+    }
+    match held {
+        Some(media) => db::active_on_media(db, media).await,
+        None => Ok(false),
+    }
 }
 
 /// Rule 58: the parent and children of a series request, then the collection and the requester's watch.
