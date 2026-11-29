@@ -7,6 +7,10 @@ import { SeasonLabelPipe } from '../../../core/pipes/season-label.pipe';
 export interface SeasonPickerRow {
   seasonNumber: number;
   episodeCount: number;
+  /** Replaces the season heading, for a row that is not a season (a book volume). */
+  label?: string;
+  /** Replaces the episode count. */
+  detail?: string;
 }
 
 /** Season table with per-row toggle and select-all, shared by the request and add-to-library modals (differing in badge wording and locked rows). */
@@ -23,6 +27,8 @@ export class SeasonPickerComponent {
    *  with `lockedBadgeKey`. */
   readonly locked = input<Set<number>>(new Set());
 
+  readonly labelHeaderKey = input('discover.col_season');
+  readonly detailHeaderKey = input('discover.col_episodes');
   readonly selectedBadgeKey = input('discover.status_selected');
   readonly unselectedBadgeKey = input('discover.status_not_requested');
   readonly lockedBadgeKey = input('discover.already_requested');

@@ -253,6 +253,10 @@
                   <app-request-wants [wants]="row.wants!" />
                 }
 
+                @if (row.volumes) {
+                  <app-request-volumes [request]="row" />
+                }
+
                 @if (isTrackRequest(row)) {
                   <p class="text-sm text-base-content/70" data-testid="request-tracks">
                     {{ (row.trackCount ? 'requests.tracks_of' : 'requests.tracks_count') | translatePlural: row.recordings!.length : { total: row.trackCount } }}

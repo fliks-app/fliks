@@ -106,3 +106,11 @@ export interface BookSourceDelete {
 // `id` joins that exact series; without it the name finds or creates one
 export interface BookSeriesPut { id?: number; name?: string; position: string | null }
 // POST /api/media/:id/series/reset unlocks the series and reads the providers again
+
+// GET /api/metadata/:provider/book/:externalId/series
+export interface BookSeriesOf { series: { namespace: string; id: string; name: string } | null }
+// GET /api/metadata/:namespace/series/:id?libraryId=  (the listing of a series; a volume held in the library carries its media id)
+export interface SeriesListing {
+  namespace: string; id: string; name: string; authors: string[]; collectionId: number | null;
+  volumes: { externalId: string; position: number | null; title: string; releaseDate: string | null; posterUrl: string | null; existingMediaId: number | null }[];
+}

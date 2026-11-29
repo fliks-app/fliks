@@ -1,6 +1,7 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
+import { Router } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AddDialogComponent } from './add-dialog';
@@ -27,10 +28,10 @@ const lib = (id: number, types: string[], folders: number[] = [10], q: number | 
     folders: folders.map((f) => ({ id: f, name: `f${f}` })),
   }) as unknown as LibrarySummary;
 
-type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean };
+type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[] };
 
 function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], o: Opts = {}) {
-  const calls: Record<string, unknown[]> = { request: [], import: [], book: [], album: [], want: [] };
+  const calls: Record<string, unknown[]> = { request: [], series: [], import: [], book: [], album: [], want: [] };
   const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
   const ask = vi.fn();
   const show = vi.fn();
@@ -57,7 +58,17 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
           importMedia: async (b: unknown) => (calls['import']!.push(b), { id: 41 }),
         },
       },
-      { provide: BooksApiService, useValue: { import: async (b: unknown) => (calls['book']!.push(b), { id: 42 }) } },
+      {
+        provide: BooksApiService,
+        useValue: {
+          import: async (b: unknown) => (calls['book']!.push(b), { id: 42 }),
+          seriesOf: async () => ({ series: o.series ? { namespace: 'hardcover', id: 's1', name: 'Saga' } : null }),
+          seriesListing: async () => ({
+            namespace: 'hardcover', id: 's1', name: 'Saga', authors: [], collectionId: 5,
+            volumes: [1, 2, 3].map((n) => ({ externalId: `w${n}`, position: n, title: `V${n}`, releaseDate: '2001-01-01', posterUrl: null, existingMediaId: o.held?.includes(n) ? 90 : null })),
+          }),
+        },
+      },
       {
         provide: MusicApiService,
         useValue: {
@@ -71,6 +82,8 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
           autoKinds: signal(auto),
           addsByImport: signal(!!o.oldServer && perms.includes('media.create')),
           requestsFollowNewSeasons: signal(!o.oldServer),
+          seriesRequests: signal(!!o.series && perms.includes('media.create')),
+          createSeries: async (b: unknown) => (calls['series']!.push(b), { mediaId: null, status: 'approved', absorbed: [], collectionId: 5 }),
           reloadAutoKinds: reload,
           allowance: async () => o.allowance ?? null,
           create: async (b: unknown) => (calls['request']!.push(b), { mediaId: 41, status: o.status ?? (auto.size ? 'approved' : 'pending'), absorbed: [] }),
@@ -95,6 +108,8 @@ type Inner = {
   toggleFollowNewSeasons(): void;
   allowance(): { blocked: boolean } | null;
   canSubmit(): boolean;
+  selectedSeasons(): Set<number>;
+  tickFrom(n: number): void;
 };
 const inner = (c: AddDialogComponent) => c as unknown as Inner;
 
@@ -340,5 +355,44 @@ describe('AddDialogComponent', () => {
     await first;
     expect(calls['request']).toHaveLength(1);
     expect(cmp.idle).toBe(true);
+  });
+
+  describe('book series', () => {
+    const book: AddRequest = { kind: 'book', provider: 'openlibrary', externalId: 'OL1W', title: 'B' };
+
+    it('opens the dialog for a book of a known series and ticks every volume not held', async () => {
+      const { cmp, show } = setup([lib(1, ['book'])], ['media.create'], { series: true, held: [2] });
+      await cmp.add(book);
+      expect(show).toHaveBeenCalledOnce();
+      expect([...inner(cmp).selectedSeasons()]).toEqual([1, 3]);
+      expect(inner(cmp).followNewSeasons()).toBe(true);
+    });
+
+    it('sends one series request with the ticked volumes and opens the series page', async () => {
+      const { cmp, calls, done } = setup([lib(1, ['book'])], ['media.create'], { series: true, held: [2] });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await cmp.add(book);
+      inner(cmp).tickFrom(3);
+      await inner(cmp).submit();
+      expect(calls['request']).toEqual([]);
+      expect(calls['series']).toEqual([
+        { mediaType: 'book', provider: 'hardcover', externalId: 's1', title: 'Saga', volumes: ['w3'], wants: [{ family: 'text', language: null, qualityProfileId: 8 }], monitorNewSeasons: true, libraryId: 1 },
+      ]);
+      expect(navigate).toHaveBeenCalledWith(['/collections', 5]);
+      expect(done[0]!.status).toBe('approved');
+    });
+
+    it('adds a book of no known series as one book, without a question', async () => {
+      const { cmp, calls, show } = setup([lib(1, ['book'])], ['media.create'], { series: false });
+      await cmp.add(book);
+      expect(show).not.toHaveBeenCalled();
+      expect(calls['request']).toHaveLength(1);
+    });
+
+    it('leaves the series request to a caller who cannot add', async () => {
+      const { cmp, calls } = setup([lib(1, ['book'])], ['requests.create'], { series: true });
+      await cmp.add(book);
+      expect(calls['series']).toEqual([]);
+    });
   });
 });

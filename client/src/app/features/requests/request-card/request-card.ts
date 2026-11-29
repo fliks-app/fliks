@@ -14,6 +14,7 @@ import { AcquisitionLineComponent } from '../../../shared/components/acquisition
 import { requestAcquisitionFacts } from '../request-acquisition';
 import { RequestPosterComponent } from '../request-poster';
 import { RequestWantsComponent } from '../request-wants/request-wants';
+import { RequestVolumesComponent } from '../request-volumes/request-volumes';
 import { RequestStatusBadgeComponent } from '../request-status-badge/request-status-badge.component';
 import { FliksRequestRow, awaitsSearch, isTrackRequest, requestAddLink } from '../../../core/services/api/requests.service';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
@@ -32,6 +33,7 @@ import { KIND_REGISTRY, kindOf } from '../../../core/media-kinds';
     TranslatePluralPipe,
     RequestPosterComponent,
     RequestWantsComponent,
+    RequestVolumesComponent,
     RequestStatusBadgeComponent, LucideDynamicIcon],
   // The host is the scroller's flex item and the single focusable unit (tabindex/role/focus ring); inner controls sit at tabindex=-1
   // so D-pad moves card to card. Column flex makes the inner card fill the row height.
@@ -94,6 +96,7 @@ export class RequestCardComponent {
     if (id) {
       return ['/' + kindOf(r.mediaType).segment, id];
     }
+    if (r.collectionId) return ['/collections', r.collectionId];
     return requestAddLink(r);
   });
 

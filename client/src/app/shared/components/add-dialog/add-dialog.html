@@ -23,7 +23,7 @@
     <div role="alert" class="alert alert-warning text-sm mt-4 py-2">{{ 'discover.no_quality_profile' | translate }}</div>
   }
 
-  @if (hasSeasons()) {
+  @if (picker()) {
     @if (seasonsFailed()) {
       <div role="alert" class="alert alert-warning text-sm mt-4 py-2">
         {{ (auto() ? 'discover.seasons_unavailable' : 'discover.seasons_unavailable_request') | translate }}
@@ -35,11 +35,25 @@
       [selected]="selectedSeasons()"
       [locked]="alreadyRequested()"
       [loading]="seasonsLoading()"
-      [selectedBadgeKey]="auto() ? 'discover.status_monitored' : 'discover.status_selected'"
-      [unselectedBadgeKey]="auto() ? 'discover.status_not_monitored' : 'discover.status_not_requested'"
+      [labelHeaderKey]="seriesMode() ? 'add_dialog.col_volume' : 'discover.col_season'"
+      [detailHeaderKey]="seriesMode() ? 'add_dialog.col_released' : 'discover.col_episodes'"
+      [lockedBadgeKey]="seriesMode() ? 'add_dialog.volume_held' : 'discover.already_requested'"
+      [selectedBadgeKey]="seriesMode() ? 'add_dialog.volume_added' : auto() ? 'discover.status_monitored' : 'discover.status_selected'"
+      [unselectedBadgeKey]="seriesMode() ? 'add_dialog.volume_skipped' : auto() ? 'discover.status_not_monitored' : 'discover.status_not_requested'"
       (seasonToggled)="toggleSeason($event)"
       (allToggled)="toggleAllSeasons()"
     />
+    @if (seriesMode() && seasons().length > 1) {
+      <label class="form-control mt-3 w-full">
+        <span class="label-text text-base-content/60">{{ 'add_dialog.from_volume' | translate }}</span>
+        <select appTvSelect class="select select-bordered select-sm w-full" data-testid="from-volume" (change)="tickFrom(+$any($event.target).value)">
+          <option value="" selected disabled></option>
+          @for (s of seasons(); track s.seasonNumber) {
+            <option [value]="s.seasonNumber">{{ s.label }}</option>
+          }
+        </select>
+      </label>
+    }
     @if (showFollow()) {
       <label class="mt-3 flex cursor-pointer items-center gap-3 text-base">
         <input
@@ -49,7 +63,7 @@
           [checked]="followNewSeasons()"
           (change)="toggleFollowNewSeasons()"
         />
-        <span>{{ 'add_dialog.follow_new_seasons' | translate }}</span>
+        <span>{{ (seriesMode() ? 'add_dialog.follow_new_volumes' : 'add_dialog.follow_new_seasons') | translate }}</span>
       </label>
     }
   }
@@ -126,7 +140,7 @@
       @if (busy()) {
         <span class="loading loading-spinner loading-xs"></span>
       }
-      @if (confirmKey() === 'discover.select_seasons') {
+      @if (confirmKey() === 'discover.select_seasons' || confirmKey() === 'add_dialog.add_volumes') {
         {{ confirmKey() | translatePlural: selectedSeasons().size }}
       } @else {
         {{ confirmKey() | translate }}

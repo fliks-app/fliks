@@ -16,8 +16,8 @@
               (change)="allToggled.emit()"
             />
           </th>
-          <th>{{ 'discover.col_season' | translate }}</th>
-          <th>{{ 'discover.col_episodes' | translate }}</th>
+          <th>{{ labelHeaderKey() | translate }}</th>
+          <th>{{ detailHeaderKey() | translate }}</th>
           <th>{{ 'discover.col_status' | translate }}</th>
         </tr>
       </thead>
@@ -39,8 +39,8 @@
                 (change)="toggle(s.seasonNumber)"
               />
             </td>
-            <td class="font-medium whitespace-nowrap">{{ s.seasonNumber | seasonLabel }}</td>
-            <td>{{ s.episodeCount }}</td>
+            <td class="font-medium" [class.whitespace-nowrap]="!s.label">{{ s.label ?? (s.seasonNumber | seasonLabel) }}</td>
+            <td>{{ s.detail ?? s.episodeCount }}</td>
             <td>
               @if (isLocked) {
                 <span class="badge badge-warning badge-sm font-semibold">{{ lockedBadgeKey() | translate }}</span>

@@ -1,0 +1,24 @@
+@if (progress(); as p) {
+  <p class="text-sm text-base-content/70 m-0" data-testid="request-progress">
+    {{ 'requests.volumes_progress' | translatePlural: p.total : { available: p.available } }}
+    @if (p.declined) {
+      <span class="text-base-content/60">- {{ 'requests.volumes_declined' | translatePlural: p.declined }}</span>
+    }
+  </p>
+}
+@if (folded() && request().volumes?.length) {
+  <details class="text-sm text-base-content/70" data-testid="request-volumes">
+    <summary class="relative z-20 cursor-pointer select-none">{{ 'requests.volumes_show' | translate }}</summary>
+    <ul class="mt-1 flex flex-col gap-0.5">
+      @for (v of request().volumes; track v.requestId) {
+        <li class="flex flex-wrap items-baseline gap-x-2">
+          <span class="min-w-0 break-words">{{ v.title }}</span>
+          <span class="text-base-content/60">{{ 'requests.status.' + v.status | translate }}</span>
+          @if (reason(v.declinedReason); as why) {
+            <span class="text-base-content/60">- {{ why }}</span>
+          }
+        </li>
+      }
+    </ul>
+  </details>
+}

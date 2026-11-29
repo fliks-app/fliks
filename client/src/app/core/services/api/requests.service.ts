@@ -60,12 +60,24 @@ export type CreateVideoRequestBody = TitleKey & {
 /** A book is the Open Library work it is, asked per edition (format and language). */
 export interface CreateBookRequestBody {
   mediaType: 'book';
+  /** Omitted is Open Library. */
+  provider?: string;
   externalId: string;
   title: string;
   wants: WantSpec[];
   libraryId?: number;
   folderId?: number;
 }
+
+/** A series request: `provider` and `externalId` name the series, `volumes` the work ids asked (at most {@link SERIES_REQUEST_CAP} per call). */
+export interface CreateSeriesRequestBody extends Omit<CreateBookRequestBody, 'provider'> {
+  provider: string;
+  volumes: string[];
+  monitorNewSeasons: boolean;
+}
+
+/** The most volumes the server takes in one series request. */
+export const SERIES_REQUEST_CAP = 200;
 
 /** An album is the release group it is, asked with its audio want. */
 export interface CreateAlbumRequestBody {
@@ -79,7 +91,7 @@ export interface CreateAlbumRequestBody {
   folderId?: number;
 }
 
-export type CreateRequestBody = CreateVideoRequestBody | CreateBookRequestBody | CreateAlbumRequestBody;
+export type CreateRequestBody = CreateVideoRequestBody | CreateBookRequestBody | CreateSeriesRequestBody | CreateAlbumRequestBody;
 
 export interface UpdateRequestBody {
   qualityProfileId?: number;
@@ -113,6 +125,17 @@ export interface RequestMedia {
    *  for requests created before local request art existed. */
   posterUrl: string | null;
   fanartUrl: string | null;
+}
+
+/** One volume of a series request, as its parent row lists it. */
+export interface RequestVolume {
+  requestId: number;
+  externalId: string;
+  title: string;
+  status: FliksRequestStatus;
+  mediaId: number | null;
+  /** An `errors.*` id when the volume was declined by the server. */
+  declinedReason: string | null;
 }
 
 export interface FliksRequestRow {
@@ -158,6 +181,11 @@ export interface FliksRequestRow {
   updatedAt: string;
   /** The last automatic search of the media; `null` is never searched. */
   lastSearch?: LastSearch | null;
+  /** Series request parent: the collection holding its volumes. */
+  collectionId?: number | null;
+  /** Series request parent: its volumes, oldest first. */
+  volumes?: RequestVolume[];
+  progress?: { total: number; available: number; processing: number; declined: number };
 }
 
 /** An approved request still waiting for its file: the one the last search outcome explains. */
@@ -178,6 +206,8 @@ export interface RequestWatcher {
 /** A create's answer: the caller's row (or the earliest absorbed one) and the pending rows it approved. */
 export interface CreatedRequest extends FliksRequestRow {
   absorbed: number[];
+  /** A series request: the volumes left out because they are held or already requested. */
+  skipped?: { externalId: string; reason: string }[];
 }
 
 export interface FliksRequestDetail extends FliksRequestRow {
@@ -271,6 +301,10 @@ export class RequestsService {
   /** Add or Request is offered: a request, or an import on an older server. */
   readonly canAdd = computed(() => this.auth.hasPermission('requests.create') || this.addsByImport());
   readonly requestsFollowNewSeasons = this.serverVersion.requestAdds;
+  /** A book is added as a whole series: the server knows series requests and the caller adds. */
+  readonly seriesRequests = computed(
+    () => this.serverVersion.supports(SERVER_SINCE.bookSeries) && !this.addsByImport() && this.auth.hasPermission('media.create'),
+  );
   /** The kinds whose add is certain to land at once for the caller: the one source of "Add" over "Request". */
   readonly autoKinds = computed<ReadonlySet<MediaType>>(() => (this.addsByImport() ? IMPORT_KINDS : this.fetchedKinds()));
 
@@ -293,6 +327,24 @@ export class RequestsService {
       return (await firstValueFrom(this.http.get<{ kinds: MediaType[] }>('/api/requests/auto-approval', { context }))).kinds;
     } catch {
       return [];
+    }
+  }
+
+  /** A series request: the first chunk is awaited (it creates the parent), the next ones grow it in the background, so the 200 cap never shows. */
+  async createSeries(body: CreateSeriesRequestBody, skipToast = false): Promise<CreatedRequest> {
+    const { volumes } = body;
+    const first = await this.create({ ...body, volumes: volumes.slice(0, SERIES_REQUEST_CAP) }, skipToast);
+    if (volumes.length > SERIES_REQUEST_CAP) void this.growSeries(body, SERIES_REQUEST_CAP);
+    return first;
+  }
+
+  private async growSeries(body: CreateSeriesRequestBody, from: number): Promise<void> {
+    for (let i = from; i < body.volumes.length; i += SERIES_REQUEST_CAP) {
+      try {
+        await this.create({ ...body, volumes: body.volumes.slice(i, i + SERIES_REQUEST_CAP) });
+      } catch {
+        return; // the interceptor toasted it; the rest would fail the same way
+      }
     }
   }
 
@@ -358,8 +410,9 @@ export class RequestsService {
     );
   }
 
-  getBookTitleState(externalId: string) {
-    const params = new HttpParams().set('mediaType', 'book').set('externalId', externalId);
+  getBookTitleState(externalId: string, provider = 'openlibrary') {
+    let params = new HttpParams().set('mediaType', 'book').set('externalId', externalId);
+    if (provider !== 'openlibrary') params = params.set('provider', provider);
     return firstValueFrom(
       this.http.get<TitleRequestState>('/api/requests/title-state', { params }),
     );

@@ -42,6 +42,7 @@ import { AcquisitionLineComponent } from '../../shared/components/acquisition-li
 import { requestAcquisitionFacts } from './request-acquisition';
 import { RequestPosterComponent } from './request-poster';
 import { RequestWantsComponent } from './request-wants/request-wants';
+import { RequestVolumesComponent } from './request-volumes/request-volumes';
 import { RequestDeclineModalComponent } from './request-decline-modal/request-decline-modal.component';
 import { RequestViewDeclineModalComponent } from './request-view-decline-modal/request-view-decline-modal.component';
 import { RequestApproveDialogComponent } from './request-approve-dialog/request-approve-dialog.component';
@@ -78,6 +79,7 @@ const REQUEST_CHANGED_DEBOUNCE_MS = 300;
     AcquisitionLineComponent,
     RequestPosterComponent,
     RequestWantsComponent,
+    RequestVolumesComponent,
     ProblemsListComponent,
     RequestDeclineModalComponent,
     RequestViewDeclineModalComponent,
@@ -470,6 +472,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
     if (libraryId) {
       return ['/' + kindOf(row.mediaType).segment, libraryId];
     }
+    if (row.collectionId) return ['/collections', row.collectionId];
     return requestAddLink(row);
   }
 
