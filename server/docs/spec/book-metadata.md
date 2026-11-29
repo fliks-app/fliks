@@ -65,6 +65,7 @@ No provider client, registry entry, upstream-URL or provider setting (`metadata_
 33. `set_series` stores an entry's id under its sanitised namespace. A book already in a collection holding a series-namespace id keeps that collection and ignores the other series-namespace entries; otherwise the ids of the records already fetched are tried before the name rule, and the ids of the matching entries are linked. In a listed collection the listing's position stays and `set_series` never writes NULL over a position.
 34. `absorb` carries the work-level `collection_entries` the holder lacks; two books holding work-level entries of one collection at different positions are never absorbed into each other (two volumes sharing an Open Library work stay two books, the second unanchored). A refused anchor falls back to the merge without an anchor.
 35. `import_book` refuses a series-namespace id given as a work with a 400 `errors.series_id_not_a_work`.
+36. `GET /api/metadata/:provider/book/:externalId/series` (`media.read`) answers `{series: {namespace, id, name} | null}`: the series entry of the book's work record that names a series namespace of a plugin, else, from at most 2 ISBNs of the record, the first such entry of the work a series plugin's `find-by` names. A provider or id that does not name a work is a 400 (404 for an unknown work); an upstream outage is a 503. It is read when the add dialog opens, never by the preview.
 
 ## Wire shapes
 

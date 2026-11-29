@@ -9,6 +9,7 @@ What a released client may rely on, and when the server may retire a route or a 
 3. The server never branches on this header. What a client can render stays declared by `X-Fliks-Kinds` (`client-kinds.md`) and what a server offers stays discoverable by version (`SERVER_SINCE`).
 4. A route or field an in-window client calls or reads is removed only by a PR carrying the `wire-break` label and a line in `server/wire-breaks.txt` (`route-retention.sh`). A route no in-window client calls goes at once: the legacy TMDB detail routes `GET /api/metadata/movie/{tmdbId}`, `/tv/{tmdbId}` and `/tv/{tmdbId}/seasons` were deleted on this rule (no client of the window calls them; the window excludes every build before 6.0).
 5. Every `/api` URL a client of `client/src` builds, and that the oldest release of the window does not serve, sits in a file that reads `SERVER_SINCE` (`client-route-gates.sh`, with an allowlist for URLs the script cannot resolve).
+6. A series request is a book request on the wire (`requests.md` rule 62): its parent row reads as a book request named after the series, its children are hidden from every list, so a client that knows nothing of series requests shows one row and breaks on none.
 
 ## Retirements waiting for the window to move
 
