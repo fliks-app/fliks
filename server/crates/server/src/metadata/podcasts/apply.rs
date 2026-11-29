@@ -7,7 +7,10 @@ use crate::{
         field_sources,
         items::lock_versions,
         podcasts::merge_episodes,
-        service::fields::{Fields, apply},
+        service::{
+            fields::{Fields, apply},
+            search_added,
+        },
     },
     state::AppState,
 };
@@ -125,5 +128,9 @@ pub async fn refresh(st: &AppState, media: i32, prio: Priority) -> Result<Option
         None => st.metadata.lang.resolve(None).await?,
     };
     let fetched = fetch(st, ns, &id, &lang, prio).await?;
-    write(st, media, ns, &fetched).await.map(Some)
+    let added = write(st, media, ns, &fetched).await?;
+    if added > 0 {
+        search_added(st, media).await;
+    }
+    Ok(Some(added))
 }

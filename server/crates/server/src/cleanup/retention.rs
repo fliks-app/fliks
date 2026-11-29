@@ -33,13 +33,19 @@ async fn expired(st: &AppState, media: i32) -> sqlx::Result<Vec<i32>> {
     .await
 }
 
-/// Deletes the files of the expired episodes of a show and unmonitors them, so the sweep leaves them be.
+/// Unmonitors the expired episodes so the sweep leaves them be, then deletes their files; a file that
+/// fails stays for the next run and never stops the others.
 pub async fn apply(st: &AppState, media: i32) -> Result<usize, String> {
     let _lock = st.ingest.media.lock(media).await;
     let items = expired(st, media).await.map_err(|e| e.to_string())?;
     if items.is_empty() {
         return Ok(0);
     }
+    sqlx::query("UPDATE items SET monitored = false WHERE id = ANY($1)")
+        .bind(&items)
+        .execute(&st.db)
+        .await
+        .map_err(|e| e.to_string())?;
     let row = load_media(&st.db, media)
         .await
         .map_err(|e| e.to_string())?
@@ -51,17 +57,17 @@ pub async fn apply(st: &AppState, media: i32) -> Result<usize, String> {
     .fetch_all(&st.db)
     .await
     .map_err(|e| e.to_string())?;
+    let mut failed = vec![];
     for f in files {
-        delete_media_file(st, &row, f, true)
-            .await
-            .map_err(|e| e.text())?;
+        if let Err(e) = delete_media_file(st, &row, f, true).await {
+            failed.push(format!("file #{f}: {}", e.text()));
+        }
     }
-    sqlx::query("UPDATE items SET monitored = false WHERE id = ANY($1)")
-        .bind(&items)
-        .execute(&st.db)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(items.len())
+    if failed.is_empty() {
+        Ok(items.len())
+    } else {
+        Err(failed.join("; "))
+    }
 }
 
 /// The retention of every show that sets one; a failing show never stops the others.

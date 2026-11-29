@@ -394,7 +394,7 @@ async fn book_pass(
     } else {
         match media.media_type {
             MediaKind::Album => super::music::register_with(st, media.id, &fresh, force).await,
-            kind => super::register_files(st, kind, media.id, &fresh, None).await,
+            kind => super::register_files(st, kind, media.id, &fresh, None, None).await,
         }
         .map_err(AppError::internal)?
     };

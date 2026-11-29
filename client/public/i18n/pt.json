@@ -5726,7 +5726,8 @@
     "keep_last_hint": "Os episódios mais antigos são apagados. Vazio mantém todos.",
     "keep_all": "Todos",
     "delete_played": "Apagar os episódios reproduzidos",
-    "delete_played_hint": "Um episódio é apagado depois de reproduzido.",
+    "delete_played_hint": "Um episódio é apagado quando alguém o ouviu até ao fim e ninguém o tem a meio.",
+    "progress": "Progresso",
     "retention_saved": "Conservação salva"
   },
   "book_requests": {

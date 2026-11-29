@@ -11,6 +11,7 @@ import { OfflineBookStoreService } from '../offline-book-store.service';
 import { OfflinePlaybackSyncService } from '../offline-playback-sync.service';
 import { StorageScopeService } from '../storage-scope.service';
 import { asBookMedia } from '../api/book-media';
+import { asPodcastMedia, episodeRequest } from '../../../features/media-detail/podcast/podcast-media';
 import { mediaKeyAction } from '../../../features/player/player-keymap';
 import {
   NATIVE_AUDIO,
@@ -1643,7 +1644,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const next = this.bookQueue.advance();
     if (!next) return;
     try {
-      const req = await this.audiobookRequest(next.mediaId);
+      const req = await this.audioItemRequest(next.mediaId);
       if (req) await this.play(req);
     } catch {
       // The failed request already toasted.
@@ -1682,7 +1683,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     return this.startMusic(this.mq.current!, autoplay, exact ? startAt : 0, toCast);
   }
 
-  /** `load` of an audio family: an album queue, or the audio edition of a book; false when nothing was loaded. */
+  /** `load` of an audio family: an album queue, the audio edition of a book or a podcast episode; false when nothing was loaded. */
   async loadFromRemote(cmd: Pick<RemoteCommand, 'kind' | 'mediaId' | 'itemId' | 'queue' | 'shuffle' | 'repeat' | 'positionSeconds' | 'paused'>): Promise<boolean> {
     const startAt = cmd.positionSeconds ?? 0;
     const autoplay = cmd.paused !== true;
@@ -1691,7 +1692,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     }
     if (!cmd.itemId || this.blockedByParty()) return false;
     const generation = ++this.generation;
-    const req = cmd.kind === 'album' ? null : cmd.mediaId ? await this.audiobookRequest(cmd.mediaId, cmd.itemId) : null;
+    const req = cmd.kind === 'album' ? null : cmd.mediaId ? await this.audioItemRequest(cmd.mediaId, cmd.itemId) : null;
     if (generation !== this.generation) return false;
     if (req) return this.play(req, { startAt, paused: !autoplay });
     return this.startQueue({ itemIds: [cmd.itemId], index: 0 }, false, 'off', startAt, autoplay);
@@ -1707,7 +1708,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       // A receiver this device casts to takes it, paused or not.
       loaded = await this.startQueue(q, q.shuffle, q.repeat, positionSeconds, !paused, true);
     } else {
-      const req = await this.audiobookRequest(s.item.mediaId, s.item.id);
+      const req = await this.audioItemRequest(s.item.mediaId, s.item.id);
       loaded = !!req && (await this.play(req, { startAt: positionSeconds, paused }));
     }
     if (loaded) this.fullPlayer.handTo('audio', false);
@@ -1828,9 +1829,14 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.pushQueue();
   }
 
-  /** The audio edition of a book as a request, or null when it has none. */
-  private async audiobookRequest(mediaId: number, itemId?: number): Promise<AudioRequest | null> {
+  /** The request of an item of an audio edition, a book's audiobook or a podcast episode; null when it has no file. */
+  private async audioItemRequest(mediaId: number, itemId?: number): Promise<AudioRequest | null> {
     const media = await this.mediaService.getOne(mediaId);
+    const podcast = asPodcastMedia(media);
+    if (podcast) {
+      const episode = podcast.podcast.episodes.find((e) => e.hasFile && (!itemId || e.itemId === itemId));
+      return episode ? episodeRequest(podcast, episode) : null;
+    }
     const book = asBookMedia(media)?.book;
     const edition = book?.editions.find((e) => e.family === 'audio' && e.hasFile && e.itemId != null && (!itemId || e.itemId === itemId));
     if (!book || !edition?.itemId) return null;

@@ -200,7 +200,7 @@ pub async fn apply_season(
     .collect();
     let own: Vec<(i32, &[(String, String)])> = eps
         .iter()
-        .filter_map(|e| Some((*all.get(&e.episode_number)?, e.external_ids.as_slice())))
+        .filter_map(|e| Some((*all.get(&e.episode_number)?, e.external_ids.as_deref()?)))
         .collect();
     external_ids::set_item_ids(&mut *c, &own).await?;
     let ids: std::collections::HashMap<i32, i32> = sqlx::query!(

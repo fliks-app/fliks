@@ -188,8 +188,15 @@ async fn relink_in_place(
             }
         }
         if !placed.is_empty() {
-            match crate::ingest::register_files(st, current.media_type, media.id, &placed, None)
-                .await
+            match crate::ingest::register_files(
+                st,
+                current.media_type,
+                media.id,
+                &placed,
+                None,
+                None,
+            )
+            .await
             {
                 Ok(done) => {
                     linked += done.files.len() as i64;

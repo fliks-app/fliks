@@ -182,6 +182,9 @@ interface types {
     transfer: transfer-mode,
     fallback-quality: option<string>,
     source-label: string,
+    /// The episode the file is, for a podcast: it pairs to this item of the show, else by file name and title.
+    /// Since fliks 7.4.0.
+    item-id: option<u32>,
   }
   record imported-file {
     media-file-id: u32,

@@ -5726,7 +5726,8 @@
     "keep_last_hint": "Ältere Folgen werden gelöscht. Leer behält alle.",
     "keep_all": "Alle",
     "delete_played": "Gehörte Folgen löschen",
-    "delete_played_hint": "Eine Folge wird gelöscht, sobald du sie gehört hast.",
+    "delete_played_hint": "Eine Folge wird gelöscht, sobald jemand sie ganz gehört hat und niemand sie gerade angefangen hat.",
+    "progress": "Fortschritt",
     "retention_saved": "Aufbewahrung gespeichert"
   },
   "book_requests": {

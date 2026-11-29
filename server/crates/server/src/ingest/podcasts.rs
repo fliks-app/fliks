@@ -26,15 +26,21 @@ fn stem(rel: &str) -> &str {
 }
 
 /// Lowercase letters and digits only: what two spellings of a title share.
-fn flat(s: &str) -> String {
+pub(crate) fn flat(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect()
 }
 
-/// Inserts or updates the rows of `files`, then pairs each new one to an episode without a file.
-pub async fn register(st: &AppState, media: i32, files: &[Placed]) -> Result<Registration, String> {
+/// Inserts or updates the rows of `files`, then pairs each new one to an episode without a file; `item` is
+/// the episode the first of them is.
+pub async fn register(
+    st: &AppState,
+    media: i32,
+    files: &[Placed],
+    item: Option<i32>,
+) -> Result<Registration, String> {
     let mut out = vec![];
     let mut conflicts = vec![];
     let mut fresh = vec![];
@@ -96,7 +102,7 @@ pub async fn register(st: &AppState, media: i32, files: &[Placed]) -> Result<Reg
             conflicts,
         });
     }
-    lay_out(st, media, &fresh).await?;
+    lay_out(st, media, &fresh, item).await?;
     for r in &out {
         st.ingest.queue.enqueue(st, r.file_id).await;
     }
@@ -110,12 +116,15 @@ pub async fn register(st: &AppState, media: i32, files: &[Placed]) -> Result<Reg
 struct Free {
     item: i32,
     flat: String,
+    /// The flattened name of the enclosure file.
+    enclosure: String,
 }
 
 /// The episodes of the show without a file, by their flattened title.
 async fn free_episodes(c: &mut PgConnection, media: i32) -> sqlx::Result<Vec<Free>> {
-    let rows: Vec<(i32, Option<String>)> = sqlx::query_as(
-        r#"SELECT i.id, i.title FROM items i
+    let rows: Vec<(i32, Option<String>, Option<String>)> = sqlx::query_as(
+        r#"SELECT i.id, i.title, e."enclosureUrl" FROM items i
+           LEFT JOIN podcast_episodes e ON e."itemId" = i.id
            WHERE i."mediaId" = $1 AND NOT EXISTS (SELECT 1 FROM item_parts p WHERE p."itemId" = i.id)
            ORDER BY i."airDate" DESC NULLS LAST, i.id DESC"#,
     )
@@ -124,15 +133,26 @@ async fn free_episodes(c: &mut PgConnection, media: i32) -> sqlx::Result<Vec<Fre
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(item, t)| Free {
+        .map(|(item, t, url)| Free {
             item,
             flat: flat(&t.unwrap_or_default()),
+            enclosure: flat(stem(
+                url.as_deref()
+                    .and_then(|u| u.split(['?', '#']).next())
+                    .unwrap_or(""),
+            )),
         })
         .collect())
 }
 
-/// Pairs each file without a part to the episode its tag title or name says, else makes it an episode.
-async fn lay_out(st: &AppState, media: i32, fresh: &[i32]) -> Result<(), String> {
+/// Pairs each file without a part to its episode, else makes it an episode: the `item` named for the
+/// first file, then the enclosure file name, the tag title and the title in the file name.
+async fn lay_out(
+    st: &AppState,
+    media: i32,
+    fresh: &[i32],
+    mut item: Option<i32>,
+) -> Result<(), String> {
     let seps: Separators = separators_of(st).await;
     let mut tx = st.db.begin().await.map_err(|e| e.to_string())?;
     lock_versions(&mut tx, media)
@@ -164,9 +184,17 @@ async fn lay_out(st: &AppState, media: i32, fresh: &[i32]) -> Result<(), String>
         let tags = TrackTags::read(&info, &seps, stem(&rel));
         let title = tags.title.clone().unwrap_or_else(|| stem(&rel).to_owned());
         let (by_tag, by_name) = (flat(&title), flat(stem(&rel)));
-        let at = free
-            .iter()
-            .position(|f| !f.flat.is_empty() && f.flat == by_tag)
+        let at = item
+            .take()
+            .and_then(|id| free.iter().position(|f| f.item == id))
+            .or_else(|| {
+                free.iter()
+                    .position(|f| !f.enclosure.is_empty() && f.enclosure == by_name)
+            })
+            .or_else(|| {
+                free.iter()
+                    .position(|f| !f.flat.is_empty() && f.flat == by_tag)
+            })
             .or_else(|| {
                 free.iter()
                     .position(|f| f.flat.len() >= 4 && by_name.contains(&f.flat))

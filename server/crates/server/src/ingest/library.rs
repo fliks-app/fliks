@@ -247,6 +247,7 @@ pub async fn ingest(
             media.id,
             &files,
             req.language.as_deref(),
+            req.files.iter().find_map(|f| f.episode_id),
         )
         .await?;
         out.errors.extend(reg.conflicts);
