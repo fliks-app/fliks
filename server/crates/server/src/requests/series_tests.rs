@@ -1,0 +1,544 @@
+//! Series requests (`docs/spec/requests.md` rules 57-63) through the real routers over fake providers.
+use super::{Lifecycle, services};
+use crate::auth::testing as session;
+use crate::{
+    media,
+    metadata::books::{
+        route_tests::{bookinfo, declare},
+        tests::{Fake, ISBN, anchor, state},
+    },
+    state::AppState,
+};
+use axum::{Router, body::Body, http::Request};
+use fliks_domain::external_id::Namespace;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use std::time::{Duration, Instant};
+use tower::ServiceExt;
+
+const SERIES: &str = "fliks.bookinfo:series";
+const WORK: &str = "fliks.bookinfo:work";
+
+struct Ctx {
+    app: Router,
+    st: AppState,
+    pool: PgPool,
+    admin: String,
+    member: String,
+    adder: String,
+    other: String,
+}
+
+fn fakes() -> Vec<Fake> {
+    let (mut f, _, _) = bookinfo();
+    let volumes = |n: usize| -> Value {
+        (1..=n)
+            .map(|i| json!({"externalId": i.to_string(), "position": i.to_string()}))
+            .collect()
+    };
+    f.listings.insert("9".into(), volumes(4));
+    f.listings.insert("8".into(), volumes(205));
+    for n in 2..=4 {
+        f.works.insert(
+            n.to_string(),
+            json!({"title": format!("Vol {n}"), "authors": [{"name": "Una Roe"}],
+                   "series": [{"name": "Cycle", "position": n.to_string(), "id": "9", "namespace": SERIES}]}),
+        );
+    }
+    let f = f.find(Namespace::ISBN, ISBN, "1");
+    let mut ol = anchor();
+    ol.works
+        .insert("OL9W".into(), json!({"title": "Iso", "isbn13": [ISBN]}));
+    vec![ol, f]
+}
+
+async fn ctx(pool: PgPool) -> Ctx {
+    crate::db::migrate(&pool).await.unwrap();
+    let st = state(&pool, fakes());
+    declare(&st);
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO roles (id, name, permissions, "isDefault") VALUES
+          (1, 'M', '["media.read","requests.create"]', false),
+          (2, 'A', '["media.read","media.create","requests.create"]', false);
+        INSERT INTO users (id, username, "isAdmin", "roleId") VALUES
+          (1, 'admin', true, NULL), (2, 'member', false, 1), (3, 'adder', false, 2), (4, 'other', false, 2);
+        INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'Books', '["book"]'), (2, 'Hidden', '["book"]');
+        INSERT INTO library_folders ("libraryId", path) VALUES (1, '/b/one'), (2, '/b/two');
+        INSERT INTO quality_profiles (id, name, family, cutoff, items)
+          VALUES (1, 'Text', 'text', 1, '[]'), (2, 'Audio', 'audio', 1, '[]')
+          ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, family = EXCLUDED.family, cutoff = EXCLUDED.cutoff, items = EXCLUDED.items;
+        INSERT INTO library_user_access ("libraryId", "userId") VALUES (1, 2), (1, 3), (1, 4);
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    Ctx {
+        admin: session::token(&st, 1, "admin").await,
+        member: session::token(&st, 2, "member").await,
+        adder: session::token(&st, 3, "adder").await,
+        other: session::token(&st, 4, "other").await,
+        app: crate::metadata::router()
+            .merge(media::router())
+            .merge(super::router())
+            .with_state(st.clone()),
+        pool,
+        st,
+    }
+}
+
+impl Ctx {
+    async fn call(&self, tok: &str, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .header("x-fliks-kinds", "movie,series,book,comic,album")
+            .header("authorization", format!("Bearer {tok}"))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status().as_u16();
+        let b = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    }
+
+    async fn series(
+        &self,
+        tok: &str,
+        series: &str,
+        volumes: &[&str],
+        follow: bool,
+    ) -> (u16, Value) {
+        let body = json!({"mediaType": "book", "provider": SERIES, "externalId": series, "title": "Cycle",
+            "volumes": volumes, "wants": [{"family": "text", "qualityProfileId": 1}],
+            "libraryId": 1, "monitorNewSeasons": follow});
+        self.call(tok, "POST", "/api/requests", body).await
+    }
+
+    async fn single(&self, tok: &str, work: &str) -> (u16, Value) {
+        let body = json!({"mediaType": "book", "provider": WORK, "externalId": work, "title": work,
+            "wants": [{"family": "text", "qualityProfileId": 1}], "libraryId": 1});
+        self.call(tok, "POST", "/api/requests", body).await
+    }
+
+    /// Waits for the background import of a parent to give every open child its media.
+    async fn imported(&self, parent: i64) {
+        for _ in 0..100 {
+            let open: i64 = sqlx::query_scalar(
+                r#"SELECT count(*) FROM requests WHERE "parentId" = $1 AND status = 'approved' AND "mediaId" IS NULL"#,
+            )
+            .bind(parent)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+            if open == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the volumes of #{parent} were not imported");
+    }
+
+    async fn children(
+        &self,
+        parent: i64,
+    ) -> Vec<(i32, String, String, Option<i32>, Option<String>)> {
+        sqlx::query_as(
+            r#"SELECT id, "externalId", status::text, "mediaId", "declinedReason" FROM requests
+               WHERE "parentId" = $1 ORDER BY id"#,
+        )
+        .bind(parent)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    async fn status(&self, id: i64) -> String {
+        sqlx::query_scalar("SELECT status::text FROM requests WHERE id = $1")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+fn id(v: &Value) -> i64 {
+    v["id"].as_i64().unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_series_of_a_book_is_read_from_its_record_and_from_its_isbns(pool: PgPool) {
+    let c = ctx(pool).await;
+    let want = json!({"series": {"namespace": SERIES, "id": "9", "name": "Cycle"}});
+    let (s, v) = c
+        .call(
+            &c.member,
+            "GET",
+            &format!("/api/metadata/{WORK}/book/1/series"),
+            Value::Null,
+        )
+        .await;
+    assert_eq!((s, &v), (200, &want), "{v}");
+    let (s, v) = c
+        .call(
+            &c.member,
+            "GET",
+            "/api/metadata/openlibrary/book/OL9W/series",
+            Value::Null,
+        )
+        .await;
+    assert_eq!((s, &v), (200, &want), "{v}");
+    let (s, v) = c
+        .call(
+            &c.member,
+            "GET",
+            "/api/metadata/openlibrary/book/OL1W/series",
+            Value::Null,
+        )
+        .await;
+    assert_eq!((s, &v["series"]), (200, &Value::Null), "{v}");
+    let (s, _) = c
+        .call(
+            &c.member,
+            "GET",
+            &format!("/api/metadata/{SERIES}/book/9/series"),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(s, 400);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_plugin_work_is_requested_as_a_book_and_a_series_id_is_not_a_work(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (s, r) = c.single(&c.admin, "2").await;
+    assert_eq!((s, r["status"].as_str()), (201, Some("approved")), "{r}");
+    let media: i32 = sqlx::query_scalar(
+        "SELECT \"mediaId\" FROM media_external_ids WHERE provider = $1 AND value = '2'",
+    )
+    .bind(WORK)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    let editions: i64 = sqlx::query_scalar("SELECT count(*) FROM editions WHERE \"mediaId\" = $1")
+        .bind(media)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(editions, 1);
+    let body = json!({"mediaType": "book", "provider": SERIES, "externalId": "9", "title": "t",
+        "wants": [{"family": "text", "qualityProfileId": 1}]});
+    let (s, r) = c.call(&c.admin, "POST", "/api/requests", body).await;
+    assert_eq!(s, 400);
+    assert!(r.to_string().contains("errors.series_id_not_a_work"), "{r}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_adder_adds_a_series_and_its_volumes_fill_in(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (s, r) = c.series(&c.adder, "9", &["1", "2"], true).await;
+    assert_eq!((s, r["status"].as_str()), (201, Some("approved")), "{r}");
+    assert_eq!(r["volumes"].as_array().map(Vec::len), Some(2));
+    assert_eq!(r["skipped"], json!([]));
+    let collection = r["collectionId"].as_i64().expect("the page opens at once");
+    c.imported(id(&r)).await;
+    let kids = c.children(id(&r)).await;
+    assert!(kids.iter().all(|k| k.3.is_some()), "{kids:?}");
+    let entries: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM collection_entries WHERE "collectionId" = $1 AND "itemId" IS NULL"#,
+    )
+    .bind(collection)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!(entries, 2);
+    let watch: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM series_watches WHERE "userId" = 3"#)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(watch, 1);
+    let (_, list) = c.call(&c.adder, "GET", "/api/requests", Value::Null).await;
+    assert_eq!(list["total"], 1, "children never show in the list: {list}");
+    let (s, one) = c
+        .call(
+            &c.adder,
+            "GET",
+            &format!("/api/requests/{}", kids[0].0),
+            Value::Null,
+        )
+        .await;
+    assert_eq!((s, &one["parentId"]), (200, &json!(id(&r))), "{one}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_series_request_checks_its_volumes_and_its_caller(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (s, r) = c.series(&c.member, "9", &["1"], false).await;
+    assert_eq!(s, 403, "{r}");
+    assert!(
+        r.to_string().contains("errors.series_request_needs_create"),
+        "{r}"
+    );
+    assert_eq!(c.series(&c.adder, "9", &[], false).await.0, 400);
+    assert_eq!(c.series(&c.adder, "9", &["77"], false).await.0, 400);
+    let many: Vec<String> = (1..=201).map(|n| n.to_string()).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert_eq!(c.series(&c.adder, "8", &many, false).await.0, 400);
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM requests")
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn adding_a_series_again_grows_the_live_parent(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, first) = c.series(&c.adder, "9", &["1"], false).await;
+    let parent = id(&first);
+    c.imported(parent).await;
+    for (status, volume) in [("approved", "2"), ("processing", "3"), ("available", "4")] {
+        sqlx::query("UPDATE requests SET status = $2::requests_status_enum WHERE id = $1")
+            .bind(parent as i32)
+            .bind(status)
+            .execute(&c.pool)
+            .await
+            .unwrap();
+        let (s, r) = c.series(&c.adder, "9", &[volume], false).await;
+        assert_eq!((s, id(&r)), (201, parent), "{status}: {r}");
+        c.imported(parent).await;
+    }
+    assert_eq!(c.children(parent).await.len(), 4);
+    let parents: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM requests WHERE "parentId" IS NULL"#)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(parents, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_volume_already_requested_is_left_out_and_a_held_one_is_linked_or_declined(pool: PgPool) {
+    let c = ctx(pool).await;
+    assert_eq!(c.single(&c.admin, "1").await.0, 201);
+    let (s, r) = c.series(&c.adder, "9", &["1", "2", "3"], false).await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(
+        r["skipped"],
+        json!([{"externalId": "1", "reason": "requested"}])
+    );
+    let (s, _) = c.series(&c.other, "9", &["1"], false).await;
+    assert_eq!(s, 409, "every volume left out");
+    c.imported(id(&r)).await;
+
+    // volume 4 is held in a library the caller cannot read, volume 3 gains the wants it lacks
+    let hidden: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId", monitored) VALUES ('H', 'book', 2, true) RETURNING id"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', $2, '4')"#)
+        .bind(hidden)
+        .bind(WORK)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let (_, more) = c.series(&c.adder, "9", &["4"], false).await;
+    c.imported(id(&more)).await;
+    let kids = c.children(id(&r)).await;
+    let four = kids.iter().find(|k| k.1 == "4").unwrap();
+    assert_eq!(
+        (four.2.as_str(), four.4.as_deref()),
+        ("declined", Some("errors.book_held_elsewhere")),
+        "{kids:?}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_held_volume_gets_the_wants_it_lacks(pool: PgPool) {
+    let c = ctx(pool).await;
+    let held: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId", monitored) VALUES ('Held', 'book', 1, true) RETURNING id"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ({held}, 'book', '{WORK}', '2');
+           INSERT INTO wants ("mediaId", family, language, "qualityProfileId") VALUES ({held}, 'audio', NULL, 2);"#
+    )))
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let (s, r) = c.series(&c.adder, "9", &["2"], false).await;
+    assert_eq!(s, 201, "{r}");
+    c.imported(id(&r)).await;
+    let kids = c.children(id(&r)).await;
+    assert_eq!(kids[0].3, Some(held));
+    let families: Vec<String> =
+        sqlx::query_scalar(r#"SELECT family FROM wants WHERE "mediaId" = $1 ORDER BY family"#)
+            .bind(held)
+            .fetch_all(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(families, ["audio", "text"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_existing_watch_is_left_alone(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.adder, "9", &["1"], false).await;
+    c.imported(id(&r)).await;
+    let collection = r["collectionId"].as_i64().unwrap();
+    sqlx::query(r#"INSERT INTO series_watches ("userId", "collectionId", "libraryId", wants) VALUES (3, $1, 1, '[{"family":"audio"}]')"#)
+        .bind(collection as i32)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let (_, r2) = c.series(&c.adder, "9", &["2"], true).await;
+    c.imported(id(&r2)).await;
+    let wants: Value = sqlx::query_scalar(r#"SELECT wants FROM series_watches WHERE "userId" = 3"#)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(wants, json!([{"family": "audio"}]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_parent_follows_its_children_and_they_refuse_every_action(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.adder, "9", &["1", "2"], false).await;
+    let parent = id(&r);
+    c.imported(parent).await;
+    let kids = c.children(parent).await;
+    let set = |status: &'static str, ids: Vec<i32>| {
+        let pool = c.pool.clone();
+        async move {
+            sqlx::query("UPDATE requests SET status = $1::requests_status_enum WHERE id = ANY($2)")
+                .bind(status)
+                .bind(ids)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    set("processing", vec![kids[0].0]).await;
+    services::announce(&c.st, &[kids[0].0]).await;
+    assert_eq!(c.status(parent).await, "processing");
+    set("available", vec![kids[0].0, kids[1].0]).await;
+    services::announce(&c.st, &[kids[0].0]).await;
+    assert_eq!(c.status(parent).await, "available");
+    set("declined", vec![kids[1].0]).await;
+    services::announce(&c.st, &[kids[1].0]).await;
+    assert_eq!(
+        c.status(parent).await,
+        "available",
+        "a declined child is left out"
+    );
+    set("declined", vec![kids[0].0]).await;
+    services::announce(&c.st, &[kids[0].0]).await;
+    assert_eq!(c.status(parent).await, "declined");
+
+    for (method, suffix) in [
+        ("POST", "/approve"),
+        ("POST", "/decline"),
+        ("POST", "/watch"),
+        ("DELETE", ""),
+        ("PATCH", ""),
+    ] {
+        let uri = format!("/api/requests/{}{suffix}", kids[0].0);
+        let (s, r) = c.call(&c.admin, method, &uri, json!({})).await;
+        assert_eq!(s, 409, "{method} {uri}: {r}");
+        assert!(
+            r.to_string().contains("errors.request_acts_on_series"),
+            "{r}"
+        );
+    }
+    let (s, _) = c
+        .call(
+            &c.admin,
+            "POST",
+            &format!("/api/requests/{}/comments", kids[0].0),
+            json!({"message": "x"}),
+        )
+        .await;
+    assert_eq!(s, 409);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_failing_volume_is_declined_after_three_attempts_and_never_retried(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.adder, "9", &["1", "2"], false).await;
+    let parent = id(&r);
+    c.imported(parent).await;
+    let kids = c.children(parent).await;
+    sqlx::query(r#"UPDATE requests SET "mediaId" = NULL WHERE id = ANY($1)"#)
+        .bind(vec![kids[0].0, kids[1].0])
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    // a restart mid-import: the next reconcile resumes the open children
+    Lifecycle::of(&c.st).reconcile().await;
+    assert!(c.children(parent).await.iter().all(|k| k.3.is_some()));
+
+    sqlx::query(r#"UPDATE requests SET "mediaId" = NULL WHERE id = $1"#)
+        .bind(kids[0].0)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        super::series::fail_child(&c.st, kids[0].0).await;
+    }
+    let kids = c.children(parent).await;
+    assert_eq!(
+        (kids[0].2.as_str(), kids[0].4.as_deref()),
+        ("declined", Some("errors.volume_import_failed"))
+    );
+    Lifecycle::of(&c.st).reconcile().await;
+    assert_eq!(
+        c.children(parent).await[0].3,
+        None,
+        "a declined child is not retried"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_single_request_and_a_series_request_race_for_one_volume(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (a, b) = tokio::join!(
+        c.single(&c.admin, "1"),
+        c.series(&c.adder, "9", &["1"], false)
+    );
+    let wins = [a.0, b.0].iter().filter(|s| **s == 201).count();
+    assert_eq!(wins, 1, "{a:?} {b:?}");
+    let live: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM requests WHERE "externalId" = '1' AND provider = $1"#,
+    )
+    .bind(WORK)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!(live, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_hundred_volumes_are_answered_fast(pool: PgPool) {
+    let c = ctx(pool).await;
+    let all: Vec<String> = (1..=200).map(|n| n.to_string()).collect();
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    let started = Instant::now();
+    let (s, r) = c.series(&c.adder, "8", &all, false).await;
+    assert_eq!(s, 201, "{r}");
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(r["volumes"].as_array().map(Vec::len), Some(200));
+}
