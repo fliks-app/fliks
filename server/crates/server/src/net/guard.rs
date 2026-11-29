@@ -98,8 +98,8 @@ pub enum Refused {
     Timeout,
 }
 
-/// std exposes no EAI code, and glibc words some resolver outages like EAI_NONAME ("Name or service
-/// not known"): only an answer with no address is final, so an outage never declines a volume.
+/// std exposes no EAI code, and the platform resolver words some outages like EAI_NONAME ("Name or
+/// service not known"): only an answer with no address is final, so an outage never declines a volume.
 fn not_found(e: &io::Error) -> bool {
     let m = e.to_string();
     e.kind() == io::ErrorKind::NotFound || m.contains("No address associated with hostname")

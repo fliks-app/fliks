@@ -593,16 +593,12 @@ async fn create_from_edition(
         (Some(work), Some(_)) => external_ids::find(&st.db, MediaKind::Book, ANCHOR, work).await?,
         _ => None,
     };
+    let open = Visibility::default();
     let (id, made) = match (&work, held) {
         (_, Some(held)) => (
-            same_library(
-                &st.db,
-                held,
-                c.target.id,
-                join.unwrap_or(&Visibility::default()),
-            )
-            .await
-            .map(|_| held)?,
+            same_library(&st.db, held, c.target.id, join.unwrap_or(&open))
+                .await
+                .map(|_| held)?,
             None,
         ),
         (Some(work), None) => (create_book(st, &new_book(c, work)).await?, None),

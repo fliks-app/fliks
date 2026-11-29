@@ -3,7 +3,7 @@ use super::{Art, ImportSpec, PortError, Removed, TitleFacts, TitleKey};
 use crate::{
     http::{AppError, auth::load_users},
     images::paths::{Target, Variant},
-    libraries::{Visibility, library_ids_of, visibility_of},
+    libraries::{Visibility, visibility_of},
     media::service::{
         all_library_ids, import_album_for_request, import_book_for_request, import_in,
         remove_media_with_dir, resolve_target_in,
@@ -176,14 +176,6 @@ pub async fn assert_import_target(
         .map_err(port)
 }
 
-/// The libraries a user reaches: the requester's, or the approver's when the request has no requester.
-pub(crate) async fn libraries_of(st: &AppState, user: i32) -> Result<Vec<i32>, sqlx::Error> {
-    let Some(all) = reaches_all(st, user).await? else {
-        return Ok(vec![]);
-    };
-    library_ids_of(&st.db, user, all).await
-}
-
 /// What a user may see of the media; nothing for a missing user.
 pub(crate) async fn visibility_of_user(
     st: &AppState,
@@ -214,7 +206,7 @@ pub async fn import_title(
     (added_by, approver): (Option<i32>, i32),
 ) -> Result<(i32, bool), PortError> {
     if spec.title.media_type == MediaKind::Album {
-        let readable = libraries_of(st, added_by.filter(|u| *u != 0).unwrap_or(approver))
+        let readable = visibility_of_user(st, added_by.filter(|u| *u != 0).unwrap_or(approver))
             .await
             .map_err(|e| port(e.into()))?;
         return import_album_for_request(
