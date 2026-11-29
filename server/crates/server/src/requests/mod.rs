@@ -11,6 +11,8 @@ pub(crate) mod series;
 mod timeline;
 pub use timeline::timeline;
 mod rules;
+#[cfg(test)]
+mod series_tests;
 pub mod services;
 #[cfg(test)]
 mod tests;

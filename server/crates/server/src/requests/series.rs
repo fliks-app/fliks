@@ -169,7 +169,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
     }
     if fresh.is_empty() {
         return Err(AppError::conflict(
-            "Every volume is already requested or in the library",
+            "errors.series_volumes_all_skipped",
         ));
     }
     let live = db::active_adds(&mut *tx, &key)
@@ -511,7 +511,7 @@ async fn decline_child(st: &AppState, id: i32, reason: &str) -> Res<()> {
 }
 
 /// Counts a failed attempt; the last one declines the child.
-async fn fail_child(st: &AppState, id: i32) {
+pub(super) async fn fail_child(st: &AppState, id: i32) {
     let tries: sqlx::Result<i16> = sqlx::query_scalar(
         "UPDATE requests SET attempts = attempts + 1 WHERE id = $1 RETURNING attempts",
     )
