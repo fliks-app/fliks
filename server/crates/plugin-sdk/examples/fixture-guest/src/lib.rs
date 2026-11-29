@@ -565,8 +565,13 @@ fn test_route(req: &Request) -> Result<Response, String> {
         }
         "watched/linked-users" => host_result(fliks_plugin_sdk::watched::linked_users()),
         "watched/list" => {
-            let n = |k: &str| req.query(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-            let page = fliks_plugin_sdk::watched::list(n("user") as u32, n("after"), n("limit") as u32);
+            let n = |k: &str| {
+                req.query(k)
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(0)
+            };
+            let page =
+                fliks_plugin_sdk::watched::list(n("user") as u32, n("after"), n("limit") as u32);
             host_result(page.map(|p| {
                 let ids = |l: &[t::ExternalId]| -> Vec<Json> {
                     l.iter().map(|i| json!([i.provider, i.value])).collect()
@@ -602,7 +607,10 @@ fn test_route(req: &Request) -> Result<Response, String> {
                 episode: num("episode"),
                 played_at_ms: req.query("at").and_then(|v| v.parse().ok()).unwrap_or(0),
             };
-            host_result(fliks_plugin_sdk::watched::set(num("user").unwrap_or(0), &play))
+            host_result(fliks_plugin_sdk::watched::set(
+                num("user").unwrap_or(0),
+                &play,
+            ))
         }
         "emit" => host_result(host::events_emit_own(
             "ping",
