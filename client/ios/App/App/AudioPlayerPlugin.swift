@@ -59,7 +59,9 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let profileKey = "fliks.audioDeviceProfile"
     private static let capacitorFile = "capacitor://localhost/_capacitor_file_/"
 
-    private let player = AVQueuePlayer()
+    /// The active player; `standby` is the idle one, the outgoing track's player during a crossfade.
+    private var player = AVQueuePlayer()
+    private var standby = AVQueuePlayer()
     private var entries: [Entry] = []
     private var index = 0
     private var indexOfItem: [ObjectIdentifier: Int] = [:]
@@ -76,6 +78,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var gainMode = "track"
     private var preamp = 0
     private var duck = 1.0
+    private var crossfade = 0.0
     private var routed = false
     private var isMusic = true
     private var deviceProfile: String?
@@ -94,6 +97,18 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var statusObserver: NSKeyValueObservation?
     private var failureObserver: NSKeyValueObservation?
     private var readyObserver: NSKeyValueObservation?
+    private var durationObserver: NSKeyValueObservation?
+    private var observed: AVQueuePlayer?
+    private var boundary: Any?
+
+    private struct Fade {
+        let entry: Entry
+        let start: Double
+        let length: Double
+        var progress = 0.0
+    }
+    private var fade: Fade?
+    private var fadeTimer: Timer?
 
     private lazy var nowPlaying: NowPlayingController = {
         let controller = NowPlayingController(
@@ -115,16 +130,27 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         Self.shared = self
         deviceProfile = UserDefaults.standard.string(forKey: Self.profileKey)
         player.automaticallyWaitsToMinimizeStalling = true
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
+        standby.automaticallyWaitsToMinimizeStalling = true
+        bind(player)
+    }
+
+    /// Points the position, item and state observers at the active player.
+    private func bind(_ p: AVQueuePlayer) {
+        disarmFade()
+        if let old = observed, let t = timeObserver { old.removeTimeObserver(t) }
+        player = p
+        observed = p
+        timeObserver = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
             guard let self = self, self.player.timeControlStatus == .playing else { return }
             self.emitPosition()
         }
-        itemObserver = player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
+        itemObserver = p.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.currentItemChanged() }
         }
-        statusObserver = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+        statusObserver = p.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async {
                 if self?.player.timeControlStatus == .playing { self?.recoveredAt = nil }
+                if self?.player.timeControlStatus == .paused { self?.endFade() }
                 self?.emitState()
                 self?.nowPlaying.refresh()
             }
@@ -251,6 +277,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             if let target = target, target != self.index {
                 self.begin(at: target, startAt: position, autoplay: self.player.timeControlStatus != .paused)
             } else {
+                self.endFade()
                 self.player.seek(to: CMTime(seconds: position, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
                     DispatchQueue.main.async { self?.nowPlaying.refresh() }
                 }
@@ -272,8 +299,10 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         let rate = Float(call.getDouble("rate") ?? 1)
         DispatchQueue.main.async {
             self.rate = rate
-            self.player.defaultRate = rate
-            if self.player.timeControlStatus != .paused { self.player.rate = rate }
+            for p in [self.player, self.standby] {
+                p.defaultRate = rate
+                if p.timeControlStatus != .paused { p.rate = rate }
+            }
             self.nowPlaying.refresh()
             call.resolve()
         }
@@ -283,10 +312,13 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         let mode = call.getString("mode") ?? "track"
         let preamp = call.getInt("preamp") ?? 0
         let duck = call.getDouble("duck") ?? 1
+        let crossfade = min(12, max(0, call.getDouble("crossfade") ?? 0))
         DispatchQueue.main.async {
             self.gainMode = mode
             self.preamp = preamp
             self.duck = duck
+            self.crossfade = crossfade
+            self.armFade()
             self.applyGain()
             call.resolve()
         }
@@ -325,6 +357,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func stopAll() {
         generation += 1
+        endFade()
         clearStems()
         loading = false
         player.pause()
@@ -343,6 +376,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private func begin(at index: Int, startAt: Double, autoplay: Bool) {
         guard entries.indices.contains(index) else { return }
         generation += 1
+        endFade()
         let mine = generation
         self.index = index
         ended = false
@@ -422,6 +456,9 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         let id = ObjectIdentifier(item)
         guard id != lastItem, let i = indexOfItem[id] else { return }
         lastItem = id
+        durationObserver = item.observe(\.duration, options: [.initial, .new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.armFade() }
+        }
         failureObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard item.status == .failed else { return }
             DispatchQueue.main.async { self?.recover(item) }
@@ -440,12 +477,75 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func trackStarted() {
         guard entries.indices.contains(index) else { return }
-        let keep = [entries[index].itemId, nextIndex().flatMap { entries[$0].itemId }].compactMap { $0 }
-        endSessions(keeping: keep)
+        endSessions(keeping: keptSessions())
         emitTrack()
         let e = entries[index]
         nowPlaying.activate(player: player, title: e.title, artist: e.artist, artworkUrl: artworkUrl(e.artwork), headers: [:], streamHost: nil)
         nowPlaying.setQueueNav(hasPrevious: true, hasNext: isMusic ? (nextIndex() != nil) : false, seekButtons: !isMusic)
+    }
+
+    /// The playing track, the lined-up one and, mid-crossfade, the outgoing one.
+    private func keptSessions() -> [Int] {
+        [entries[index].itemId, nextIndex().flatMap { entries[$0].itemId }, fade?.entry.itemId].compactMap { $0 }
+    }
+
+    // MARK: - Crossfade
+
+    private func disarmFade() {
+        if let b = boundary { observed?.removeTimeObserver(b) }
+        boundary = nil
+    }
+
+    /// A boundary observer, not a timer: it fires reliably while the app is in the background.
+    private func armFade() {
+        disarmFade()
+        guard crossfade > 0, let item = player.currentItem else { return }
+        let d = item.duration.seconds
+        guard d.isFinite, d > 0 else { return }
+        let n = min(crossfade, d / 2)
+        let at = NSValue(time: CMTime(seconds: d - n, preferredTimescale: 600))
+        boundary = player.addBoundaryTimeObserver(forTimes: [at], queue: .main) { [weak self] in self?.startFade(n) }
+    }
+
+    /// The lined-up item moves to the idle player and becomes the active one; the old player fades out.
+    /// Anything that makes a fade unsafe leaves the gapless hand-over to the queue.
+    private func startFade(_ length: Double) {
+        guard fade == nil, isMusic, !routed, stemKey == nil, repeatMode != "one", !loading,
+              entries.indices.contains(index), player.timeControlStatus == .playing,
+              player.items().count == 2, let next = player.items().last, next.status == .readyToPlay else { return }
+        let out = player
+        let inc = standby
+        out.remove(next)
+        inc.removeAllItems()
+        inc.insert(next, after: nil)
+        inc.defaultRate = rate
+        inc.volume = 0
+        fade = Fade(entry: entries[index], start: out.currentTime().seconds, length: length)
+        standby = out
+        bind(inc)
+        inc.playImmediately(atRate: rate)
+        currentItemChanged()
+        fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.fadeStep() }
+    }
+
+    private func fadeStep() {
+        guard let f = fade else { return }
+        let progress = standby.currentItem == nil ? 1 : min(1, max(0, (standby.currentTime().seconds - f.start) / f.length))
+        fade?.progress = progress
+        applyGain()
+        guard progress >= 1 else { return }
+        endFade()
+        if entries.indices.contains(index) { endSessions(keeping: keptSessions()) }
+    }
+
+    private func endFade() {
+        fadeTimer?.invalidate()
+        fadeTimer = nil
+        guard fade != nil else { return }
+        fade = nil
+        standby.pause()
+        standby.removeAllItems()
+        applyGain()
     }
 
     // MARK: - Streams
@@ -598,9 +698,19 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// A ReplayGain boost has no AVPlayer path: the volume only attenuates, as in the browser.
     private func applyGain() {
+        let scale = entries.indices.contains(index) ? gainScale(entries[index]) : min(1, duck)
+        let ready = stemsReady
+        // Equal-power ramp on the final factor, never on the dB value.
+        let rise = fade.map { sin($0.progress * .pi / 2) } ?? 1
+        player.volume = Float(scale * (ready ? stemMix.main : 1) * rise)
+        if let f = fade { standby.volume = Float(gainScale(f.entry) * cos(f.progress * .pi / 2)) }
+        stemPlayers.first?.volume = Float(ready ? min(1, stemMix.instrumental * scale) : 0)
+        stemPlayers.last?.volume = Float(ready ? min(1, stemMix.vocals * scale) : 0)
+    }
+
+    private func gainScale(_ e: Entry) -> Double {
         var scale = min(1, duck)
-        if isMusic, entries.indices.contains(index), gainMode != "off" {
-            let e = entries[index]
+        if isMusic, gainMode != "off" {
             let oneAlbum = Set(entries.compactMap { $0.mediaId }).count == 1
             let album = gainMode == "album" && oneAlbum && e.albumGain != nil
             var factor = 1.0
@@ -610,10 +720,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             scale = min(1, factor * duck)
         }
-        let ready = stemsReady
-        player.volume = Float(scale * (ready ? stemMix.main : 1))
-        stemPlayers.first?.volume = Float(ready ? min(1, stemMix.instrumental * scale) : 0)
-        stemPlayers.last?.volume = Float(ready ? min(1, stemMix.vocals * scale) : 0)
+        return scale
     }
 
     // MARK: - Stems (karaoke spec rule 30)
