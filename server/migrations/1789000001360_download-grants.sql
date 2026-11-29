@@ -5,3 +5,4 @@ CREATE TABLE download_grants (
   "periodStart" timestamptz NOT NULL,
   PRIMARY KEY ("userId", "mediaFileId", "periodStart")
 );
+CREATE INDEX "IDX_download_grants_media_file" ON download_grants ("mediaFileId");
