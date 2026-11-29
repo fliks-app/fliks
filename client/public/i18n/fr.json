@@ -5726,7 +5726,8 @@
     "keep_last_hint": "Les épisodes plus anciens sont supprimés. Vide, tout est conservé.",
     "keep_all": "Tous",
     "delete_played": "Supprimer les épisodes lus",
-    "delete_played_hint": "Un épisode est supprimé une fois lu.",
+    "delete_played_hint": "Un épisode est supprimé quand quelqu'un l'a écouté en entier et que personne ne l'a en cours.",
+    "progress": "Progression",
     "retention_saved": "Conservation enregistrée"
   },
   "book_requests": {

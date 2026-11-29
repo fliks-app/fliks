@@ -349,11 +349,12 @@ pub async fn register_files(
     media: i32,
     files: &[Placed],
     language: Option<&str>,
+    item: Option<i32>,
 ) -> Result<Registration, String> {
     match kind {
         MediaKind::Comic => comics::register(st, media, files).await,
         MediaKind::Album => music::register(st, media, files).await,
-        MediaKind::Podcast => podcasts::register(st, media, files).await,
+        MediaKind::Podcast => podcasts::register(st, media, files, item).await,
         _ => books::register_language(st, media, files, language).await,
     }
 }

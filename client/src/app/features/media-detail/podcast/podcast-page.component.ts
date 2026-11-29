@@ -15,7 +15,7 @@ import { DetailSectionComponent } from '../../../shared/components/detail-sectio
 import { heroDesktopLayout } from '../../../shared/components/hero-base/hero-base';
 import { formatDuration } from '../../music/music-utils';
 import { MEDIA_DETAIL_HOST } from '../media-detail-host';
-import { asPodcastMedia, isNewEpisode } from './podcast-media';
+import { asPodcastMedia, episodeRequest, isNewEpisode } from './podcast-media';
 import { PodcastRetentionDialogComponent } from './podcast-retention-dialog.component';
 
 /** The page of a podcast show, rendered by the media detail page for the `podcast` kind. */
@@ -55,8 +55,7 @@ export class PodcastPageComponent {
   protected play(e: PodcastEpisode): void {
     if (!e.hasFile) return;
     if (this.player.track()?.itemId === e.itemId) return this.player.toggle();
-    const m = this.media();
-    void this.player.play({ mediaId: m.id, itemId: e.itemId, title: e.title, artist: m.title, coverUrl: m.posterUrl });
+    void this.player.play(episodeRequest(this.media(), e));
   }
 
   protected reload(): void {

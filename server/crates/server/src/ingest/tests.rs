@@ -5148,7 +5148,7 @@ mod music_ingest {
             ],
         );
         let files = place(&c, &["Show/a.mp3", "Show/b.mp3"]);
-        let reg = crate::ingest::podcasts::register(&c.st, m, &files)
+        let reg = crate::ingest::podcasts::register(&c.st, m, &files, None)
             .await
             .unwrap();
         assert_eq!(

@@ -158,7 +158,7 @@ pub async fn run(
         };
         files.push(library::File {
             path,
-            episode_id: None,
+            episode_id: r.item_id.map(|i| i as i32),
         });
     }
     let transfer = match r.transfer {
@@ -178,6 +178,12 @@ pub async fn run(
         .as_deref()
         .and_then(MediaKind::parse)
         .ok_or_else(not_found)?;
+    if r.item_id.is_some() && kind != MediaKind::Podcast {
+        return Err(host_err(
+            "ERR_VALIDATION",
+            "library.ingest: an item-id names a podcast episode",
+        ));
+    }
     if !kind.families().contains(&family) {
         return Err(host_err(
             "ERR_VALIDATION",
@@ -444,6 +450,7 @@ mod tests {
             transfer: t::TransferMode::Copy,
             fallback_quality: None,
             source_label: "Mirelune.EPUB-GRP".into(),
+            item_id: None,
         }
     }
 

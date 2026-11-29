@@ -677,6 +677,7 @@ fn test_route(req: &Request) -> Result<Response, String> {
                 transfer,
                 fallback_quality: None,
                 source_label: "fixture".into(),
+                item_id: req.query("item").and_then(|v| v.parse().ok()),
             });
             match r {
                 Ok(r) => ok(json!({

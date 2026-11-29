@@ -130,8 +130,9 @@ async fn identified_media(db: &PgPool) -> sqlx::Result<(Vec<MediaRow>, usize)> {
                   m.year, m."metadataRefreshedAt" AS refreshed_at, m."posterUrl" AS poster, m.overview,
                   EXISTS (SELECT 1 FROM media_external_ids x WHERE x."mediaId" = m.id) AS identified,
                   (m."type" = ANY($1) AND NOT EXISTS (SELECT 1 FROM item_groups s WHERE s."mediaId" = m.id)) AS no_seasons
-           FROM media m {} ORDER BY m.id"#,
-        crate::media::details::dates_join("m")
+           FROM media m {} WHERE m."type" <> '{}' ORDER BY m.id"#,
+        crate::media::details::dates_join("m"),
+        MediaKind::Podcast.as_str()
     )))
     .bind(MediaKind::seasonal_names())
     .fetch_all(db)

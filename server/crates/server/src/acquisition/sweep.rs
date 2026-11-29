@@ -38,11 +38,13 @@ pub enum Scope {
     Only(Vec<Pick>),
 }
 
-/// A unit as the core reads it: a video season and episode, or a comic issue's kind and number.
+/// A unit as the core reads it: a video season and episode, a comic issue's kind and number, or an
+/// audio item (a podcast episode), which only a target names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Unit {
     Video(Option<u32>, Option<u32>),
     Issue(String, String),
+    Item(u32),
 }
 
 impl Unit {
@@ -65,6 +67,23 @@ impl Unit {
                 ));
             }
         }))
+    }
+}
+
+impl Unit {
+    /// The unit of a target: an audio one is its item, the others as `of` reads them.
+    fn of_target(tg: &t::Target) -> Result<Option<Self>, HostError> {
+        let unit = tg.scope.first();
+        if tg.family != t::Family::Audio {
+            return Self::of(tg.family, unit.map(|u| &u.ref_));
+        }
+        match unit {
+            None => Ok(None),
+            Some(u) => u
+                .item_id
+                .map(|i| Some(Self::Item(i)))
+                .ok_or_else(|| host_err("ERR_VALIDATION", "an audio unit names no item")),
+        }
     }
 }
 
@@ -91,14 +110,14 @@ impl Pick {
     /// No unit names the whole-work target only, never a series' episodes or a comic's issues.
     fn admits(&self, tg: &t::Target) -> bool {
         self.family.is_none_or(|f| f == tg.family)
-            && Unit::of(tg.family, tg.scope.first().map(|u| &u.ref_)).is_ok_and(|u| u == self.unit)
+            && Unit::of_target(tg).is_ok_and(|u| u == self.unit)
     }
 }
 
 impl Scope {
-    /// The one target `tg` is; a unit the core does not read (a track) leaves its whole media.
+    /// The one target `tg` is; a unit the core does not read leaves its whole media.
     fn target(tg: &t::Target) -> Self {
-        match Unit::of(tg.family, tg.scope.first().map(|u| &u.ref_)) {
+        match Unit::of_target(tg) {
             Ok(unit) => Self::Only(vec![Pick {
                 family: Some(tg.family),
                 unit,

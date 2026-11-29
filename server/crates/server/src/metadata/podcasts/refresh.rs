@@ -1,6 +1,6 @@
 //! The `PodcastRefresh` job (`docs/spec/podcasts.md`): the followed shows read again for new episodes.
 use super::refresh_show;
-use crate::{media::service::search_added, state::AppState};
+use crate::state::AppState;
 use fliks_domain::metadata::limiter::Priority;
 
 pub async fn run(st: &AppState) -> Result<(), String> {
@@ -15,11 +15,7 @@ pub async fn run(st: &AppState) -> Result<(), String> {
     let (mut added, mut failed) = (0, 0);
     for id in &shows {
         match refresh_show(st, *id, Priority::Background).await {
-            Ok(Some(n)) if n > 0 => {
-                added += n;
-                search_added(st, *id).await;
-            }
-            Ok(_) => {}
+            Ok(n) => added += n.unwrap_or(0),
             Err(e) => {
                 failed += 1;
                 tracing::warn!("PodcastRefresh: show #{id} not read: {}", e.text());

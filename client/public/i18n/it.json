@@ -5726,7 +5726,8 @@
     "keep_last_hint": "Gli episodi più vecchi vengono eliminati. Vuoto li conserva tutti.",
     "keep_all": "Tutti",
     "delete_played": "Elimina gli episodi ascoltati",
-    "delete_played_hint": "Un episodio viene eliminato una volta ascoltato.",
+    "delete_played_hint": "Un episodio viene eliminato quando qualcuno lo ha ascoltato fino alla fine e nessuno lo ha a metà.",
+    "progress": "Avanzamento",
     "retention_saved": "Conservazione salvata"
   },
   "book_requests": {

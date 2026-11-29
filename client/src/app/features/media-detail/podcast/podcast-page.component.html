@@ -51,7 +51,7 @@
             <div class="flex items-center gap-2">
               <span class="truncate">{{ e.title }}</span>
               @if (isNew(e)) {
-                <span class="badge badge-primary badge-sm shrink-0" data-testid="new">{{ 'podcast.new' | translate }}</span>
+                <span class="badge badge-primary shrink-0" data-testid="new">{{ 'podcast.new' | translate }}</span>
               }
             </div>
             <div class="flex flex-wrap gap-x-2 text-sm text-base-content/60">
@@ -65,7 +65,7 @@
               }
             </div>
             @if (e.hasFile && !e.played && e.positionSeconds > 0) {
-              <progress class="progress progress-primary mt-1 w-full max-w-60" [value]="percent(e)" max="100" [attr.aria-label]="'comic.progress' | translate"></progress>
+              <progress class="progress progress-primary mt-1 w-full max-w-60" [value]="percent(e)" max="100" [attr.aria-label]="'podcast.progress' | translate"></progress>
             }
           </div>
         </li>

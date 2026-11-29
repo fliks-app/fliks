@@ -115,7 +115,7 @@ Scope: `playback_history`, `cleanup_rules`, `cleanup_candidates`, `cleanup_exclu
 ### G2. Podcast retention
 
 38. `PUT /api/media/:id/retention {keepLast?, deletePlayed}` (permission `media.edit`, the media readable by the caller and a `podcast`, else 400) stores the show's retention in `podcast_details` (`keepLast` an integer from 1 to 10000 or null for all, `deletePlayed` a boolean, both required but `keepLast` may be null) and applies it at once; it answers `{keepLast, deletePlayed}`.
-39. The `MediaCleanup` job applies the retention of every show that sets one after its rule pass (`cleanup/retention.rs`), under the media lock: an episode with a file expires when it is past the latest `keepLast` by publication date, or when `deletePlayed` is set and a `playback_states` row of the episode is completed and none is not. An expired episode loses its files and is unmonitored, so the sweep never fetches it again. The retention is independent of the rules and their grace period.
+39. The `MediaCleanup` job applies the retention of every show that sets one after its rule pass (`cleanup/retention.rs`), under the media lock: an episode with a file expires when it is past the latest `keepLast` by publication date, or when `deletePlayed` is set and a `playback_states` row of the episode is completed and none is not. An expired episode is unmonitored first, so the sweep never fetches it again, then loses its files one by one: a file that fails is logged and left for the next run, and the others go on. The retention is independent of the rules and their grace period.
 
 ### H. Recommendations
 
