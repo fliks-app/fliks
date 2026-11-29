@@ -162,7 +162,7 @@ pub(crate) async fn merge_episodes(
 pub(crate) async fn detail(
     db: &PgPool,
     id: i32,
-    uid: i32,
+    uid: Option<i32>,
     vis: &Visibility,
     acq: &Status,
 ) -> Result<Value, sqlx::Error> {
