@@ -73,9 +73,9 @@ describe('LyricsPanelComponent karaoke', () => {
     expect(queued).not.toContain('%');
   });
 
-  it('shows why a preparation failed, for touch and TV users too', async () => {
+  it('shows why a preparation failed, for touch and TV users too, and on stage', async () => {
     const { el, session, f } = await create([], { ...none, state: 'failed', error: { code: 'model_missing' } });
-    session.singKind.set('retry');
+    session.singKind.set('exit');
     f.detectChanges();
     expect(el.querySelector('[data-testid="karaoke-failed"]')!.textContent).toContain('no model');
   });

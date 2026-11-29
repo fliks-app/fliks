@@ -142,6 +142,8 @@
               "fanartUrl": null,
               "hasNext": false,
               "itemId": null,
+              "karaokeHold": null,
+              "karaokeStage": null,
               "mediaFileId": 1,
               "mediaId": 1,
               "mediaTitle": "Parity Movie 01",

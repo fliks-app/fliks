@@ -8,6 +8,7 @@ import type { StructuredLyrics } from '../../../core/services/api/lyrics.models'
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import { GUIDE_VOCAL_LEVEL, type StemMode } from '../../../core/services/audio-player/stem-mix';
 import { DeviceService } from '../../../core/services/device.service';
+import { GUIDE_MIN, MIX_KEY, MODES, readMix, type SavedMix } from '../../../core/services/karaoke/karaoke-mix';
 import { KaraokeRelayService } from '../../../core/services/karaoke/karaoke-relay.service';
 import { KaraokeService, type BoardRow } from '../../../core/services/karaoke/karaoke.service';
 import { intoRange, laneNotes, laneRange } from '../../../core/services/karaoke/pitch-lane';
@@ -24,30 +25,11 @@ const BEHIND_MS = 2000;
 const AHEAD_MS = 6000;
 const RESULTS_MS = 500;
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
-const MODES: StemMode[] = ['instrumental', 'guide', 'original'];
-/** Guide never reaches the ends: 0 is Instrumental and 1 is Original. */
-const GUIDE_MIN = 0.05;
-const MIX_KEY = 'fliks.karaoke.mix';
 /** Taps on the key buttons gather this long before the track reopens in the new key. */
 const KEY_SETTLE_MS = 600;
 const UP_NEXT = 3;
 const OFFSET_STEP_MS = 100;
 const MAX_OFFSET_MS = 60000;
-
-interface SavedMix {
-  mode: StemMode;
-  guide: number;
-}
-
-function readMix(): SavedMix | null {
-  try {
-    const m = JSON.parse(localStorage.getItem(MIX_KEY) ?? 'null') as Partial<SavedMix> | null;
-    const ok = !!m && MODES.includes(m.mode as StemMode) && typeof m.guide === 'number' && m.guide >= GUIDE_MIN && m.guide <= 1 - GUIDE_MIN;
-    return ok ? (m as SavedMix) : null;
-  } catch {
-    return null;
-  }
-}
 
 /** The karaoke view: lyrics with word fill, the reference melody as a pitch lane, live scores, the mix bar and the settings. */
 @Component({
@@ -69,7 +51,6 @@ export class KaraokeStageComponent {
   private readonly party = inject(PartyService);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('lane');
   private readonly primary = viewChild.required<ElementRef<HTMLElement>>('primary');
-  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('board');
   private readonly settings = viewChild.required<ElementRef<HTMLDialogElement>>('settings');
 
   readonly doc = input.required<StructuredLyrics>();
@@ -188,13 +169,6 @@ export class KaraokeStageComponent {
   constructor() {
     const destroyRef = inject(DestroyRef);
     const timer = setInterval(() => this.refresh(), RESULTS_MS);
-    let restored = false;
-    effect(() => {
-      if (restored || !this.stemsAvailable()) return;
-      restored = true;
-      // The preset is this browser's, Instrumental the first time; another device's session keeps its own mix.
-      if (!this.output()) untracked(() => this.setMode(this.saved?.mode ?? 'instrumental'));
-    });
     afterNextRender(() => {
       const ro = new ResizeObserver(([e]) => {
         this.size = { w: e.contentRect.width, h: e.contentRect.height };
@@ -212,12 +186,6 @@ export class KaraokeStageComponent {
     });
     effect(() => {
       if (this.party.active() && this.party.isHost()) untracked(() => this.relay.open('display'));
-    });
-    effect(() => {
-      const board = this.karaoke.board();
-      const el = this.dialog()?.nativeElement;
-      if (board && el && !el.open) el.showModal();
-      if (!board && el?.open) el.close();
     });
     effect(() => {
       this.doc();
@@ -296,10 +264,6 @@ export class KaraokeStageComponent {
   protected nudgeOffset(steps: number): void {
     const v = steps ? this.doc().offset + steps * OFFSET_STEP_MS : 0;
     this.offset.emit(Math.min(MAX_OFFSET_MS, Math.max(-MAX_OFFSET_MS, v)));
-  }
-
-  protected closeBoard(): void {
-    this.dialog()?.nativeElement.close();
   }
 
   /** The singer's palette entry: their side's in a duet, else the n-th colour. */

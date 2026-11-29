@@ -1429,6 +1429,7 @@ mod tests {
             position: None,
             stem_mode: None,
             pitch: None,
+            stage: None,
         };
         assert!(hub.emit_to_connection(1, &face, cmd(now_ms() + 60_000)));
         assert!(hub.emit_to_connection(1, &face, cmd(now_ms() - 1)));
@@ -1465,6 +1466,7 @@ mod tests {
             position: None,
             stem_mode: None,
             pitch: None,
+            stage: None,
         };
         assert_eq!(
             park_deadline(&cmd(RemoteAction::Load), at),
@@ -1615,6 +1617,7 @@ mod tests {
             position: None,
             stem_mode: None,
             pitch: None,
+            stage: None,
         }
     }
 

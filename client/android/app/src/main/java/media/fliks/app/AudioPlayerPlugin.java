@@ -181,7 +181,8 @@ public class AudioPlayerPlugin extends Plugin {
         int preamp = call.getInt("preamp", 0);
         double duck = call.getDouble("duck", 1.0);
         int crossfade = call.getInt("crossfade", 0);
-        run(call, () -> host.setGain(mode, preamp, duck, crossfade));
+        boolean stage = Boolean.TRUE.equals(call.getBoolean("stage", false));
+        run(call, () -> host.setGain(mode, preamp, duck, crossfade, stage));
     }
 
     @PluginMethod

@@ -159,6 +159,7 @@ pub struct Command {
     pub position: Option<EnqueueAt>,
     pub stem_mode: Option<StemMode>,
     pub pitch: Option<i64>,
+    pub stage: Option<bool>,
 }
 
 impl Command {
@@ -205,8 +206,9 @@ impl Command {
             && self.stem_mode.is_none()
             && self.level.is_none()
             && self.pitch.is_none()
+            && self.stage.is_none()
         {
-            e.push("karaoke needs stemMode, level or pitch".into());
+            e.push("karaoke needs stemMode, level, pitch or stage".into());
         }
         fail(e)
     }
@@ -229,12 +231,14 @@ mod tests {
         assert!(check(json!({"action":"karaoke","stemMode":"guide"})));
         assert!(check(json!({"action":"karaoke","level":0.4})));
         assert!(check(json!({"action":"karaoke","pitch":-12})));
+        assert!(check(json!({"action":"karaoke","stage":true})));
         assert!(!check(json!({"action":"karaoke"})));
         assert!(!check(json!({"action":"karaoke","pitch":13})));
         assert!(!check(json!({"action":"karaoke","level":1.5})));
         let bad = |v| serde_json::from_value::<Command>(v).is_err();
         assert!(bad(json!({"action":"karaoke","stemMode":"vocals"})));
         assert!(bad(json!({"action":"karaoke","pitch":1.5})));
+        assert!(bad(json!({"action":"karaoke","stage":"y"})));
     }
 
     #[test]

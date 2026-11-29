@@ -567,6 +567,8 @@ pub enum SseEvent {
         stem_mode: Option<StemMode>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pitch: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stage: Option<bool>,
     },
     #[serde(rename = "remote.state")]
     RemoteState {
@@ -602,6 +604,10 @@ pub enum SseEvent {
         pitch: Option<i64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stems_available: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        karaoke_stage: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        karaoke_hold: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         can_shift_key: Option<bool>,
         /// Only on a beat that carries one: never the stored list on every beat.

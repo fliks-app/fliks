@@ -20,7 +20,8 @@ export function stemsReady(state: KaraokeItemState | null): boolean {
 
 /** The Sing button's state for a track's karaoke job; null while the state is unknown. */
 export function singKind(state: KaraokeItemState | null, entered: boolean): SingKind | null {
-  if (stemsReady(state)) return entered ? 'exit' : 'enter';
+  if (entered) return 'exit';
+  if (stemsReady(state)) return 'enter';
   switch (state?.state) {
     case 'none':
     case 'ready':

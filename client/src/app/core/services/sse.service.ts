@@ -84,6 +84,7 @@ export interface RemoteCommand {
   where?: 'next' | 'last';
   /** A `karaoke`: the stem mix and key, `level` being the guide vocal level; at least one field. */
   stemMode?: StemMode;
+  stage?: boolean;
   pitch?: number;
 }
 
@@ -126,6 +127,8 @@ export interface RemoteState {
   vocalLevel?: number;
   pitch?: number;
   stemsAvailable?: boolean;
+  karaokeStage?: boolean;
+  karaokeHold?: boolean;
   /** False while the device's output cannot change the key (Cast, native). */
   canShiftKey?: boolean;
   /** Only on a beat that carries one: the first beat of a session and each change. */

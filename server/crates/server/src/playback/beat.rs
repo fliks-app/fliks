@@ -198,6 +198,8 @@ fn presence_beat(
                 .and_then(|p| i32::try_from(p).ok())
         }),
         stems_available: nullable(b, "stemsAvailable", Value::as_bool),
+        karaoke_stage: nullable(b, "karaokeStage", Value::as_bool),
+        karaoke_hold: nullable(b, "karaokeHold", Value::as_bool),
         can_shift_key: nullable(b, "canShiftKey", Value::as_bool),
         queue: b.get("queue").and_then(QueueState::from_beat),
     }
@@ -318,6 +320,8 @@ pub fn remote_state(target_id: String, s: &LiveSession, media: i32, b: &Value) -
         vocal_level: s.vocal_level.map(Num),
         pitch: s.pitch.map(i64::from),
         stems_available: s.stems_available,
+        karaoke_stage: s.karaoke_stage,
+        karaoke_hold: s.karaoke_hold,
         can_shift_key: s.can_shift_key,
         queue: b.get("queue").and_then(QueueState::from_beat).map(Box::new),
         supports_volume: s.supports_volume,
@@ -637,6 +641,15 @@ pub async fn heartbeat(
                 .heartbeat(sid, &presence_beat(&body, conn, owner, (Some(media), item))),
         };
         attributed = updated.as_ref().and_then(|u| u.attributed_user_id);
+        if updated
+            .as_ref()
+            .is_some_and(|u| u.karaoke_stage == Some(true))
+            || before
+                .as_ref()
+                .is_some_and(|b| b.karaoke_stage == Some(true))
+        {
+            crate::karaoke::session_upcoming(&st, sid);
+        }
         state_changed = updated.is_some()
             && play_state(&body).is_some_and(|s| before.as_ref().is_none_or(|b| b.state != s));
         lost = engine_lost.unwrap_or(updated.is_none());
@@ -812,6 +825,8 @@ mod tests {
             vocal_level: None,
             pitch: None,
             stems_available: None,
+            karaoke_stage: None,
+            karaoke_hold: None,
             can_shift_key: None,
             queue: None,
             audio_plan: None,
@@ -858,7 +873,13 @@ mod tests {
     #[test]
     fn the_karaoke_report_keeps_valid_values_and_a_null_clears() {
         let b = |v: Value| presence_beat(&v, None, None, (None, None));
-        let ok = b(json!({"stemMode":"guide","vocalLevel":0.5,"pitch":-3,"stemsAvailable":true}));
+        let ok = b(
+            json!({"stemMode":"guide","vocalLevel":0.5,"pitch":-3,"stemsAvailable":true,"karaokeStage":true,"karaokeHold":true}),
+        );
+        assert_eq!(ok.karaoke_stage, Some(Some(true)));
+        assert_eq!(ok.karaoke_hold, Some(Some(true)));
+        assert_eq!(b(json!({"karaokeHold":1})).karaoke_hold, None);
+        assert_eq!(b(json!({"karaokeStage":"y"})).karaoke_stage, None);
         assert_eq!(
             (ok.stem_mode, ok.vocal_level, ok.pitch, ok.stems_available),
             (
@@ -885,6 +906,8 @@ mod tests {
             vocal_level: Some(0.2),
             pitch: Some(2),
             stems_available: Some(true),
+            karaoke_stage: Some(true),
+            karaoke_hold: Some(true),
             can_shift_key: Some(true),
             ..live()
         };
@@ -898,6 +921,8 @@ mod tests {
             ),
             (json!("instrumental"), json!(0.2), json!(2), json!(true))
         );
+        assert_eq!(e["karaokeStage"], json!(true));
+        assert_eq!(e["karaokeHold"], json!(true));
         let e = serde_json::to_value(remote_state("t".into(), &live(), 7, &json!({}))).unwrap();
         assert!(e.get("stemMode").is_none() && e.get("pitch").is_none());
     }

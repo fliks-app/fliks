@@ -492,6 +492,7 @@ pub async fn command(
     emit_to_player(&st, &live, event);
     if cmd.action == PlayerAction::Stop {
         if let Some(stopped) = st.presence.stop(&sid) {
+            crate::karaoke::session_stopped(&st, &stopped);
             st.qoe.end_session(&stopped.session_id).await;
         }
         st.account_sessions.ended(&st, &sid).await;

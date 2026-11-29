@@ -34,12 +34,12 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
   const karaoke = {
     canSing: true,
     singing: signal(false),
+    prepPct: signal(40),
     starting: signal(false),
     micIssue: signal(null),
     difficulty: signal('medium'),
     latencyMs: signal(0),
     status: signal({ pitchShift: true }),
-    board: signal(null),
     store: { singers: () => [], frames: () => [] },
     mediaMs: () => 0,
     results: () => [],
@@ -47,7 +47,6 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
     stopSinging: vi.fn(),
     startSinging: vi.fn(),
     setDifficulty: vi.fn(),
-    dismissBoard: vi.fn(),
     nudgeLatency: vi.fn(),
     setLatency: vi.fn(),
     itemState: signal(opts.item ?? null),
@@ -124,23 +123,6 @@ describe('KaraokeStageComponent mix bar', () => {
     expect(el.textContent).toContain('+2');
   });
 
-  it('remembers the preset and restores it when the stage opens again', () => {
-    const first = create();
-    first.el.querySelector<HTMLButtonElement>('[data-testid="karaoke-mode-instrumental"]')!.click();
-    TestBed.resetTestingModule();
-    const again = create();
-    again.f.detectChanges();
-    expect(again.audio.setStemMode).toHaveBeenCalledWith('instrumental');
-  });
-
-  it("keeps a remote device's mix instead of applying this browser's preset", () => {
-    localStorage.setItem('fliks.karaoke.mix', JSON.stringify({ mode: 'instrumental', guide: 0.5 }));
-    const out = remoteOutput('guide', 0.3);
-    const { audio } = create(out);
-    expect(out.setStemMode).not.toHaveBeenCalled();
-    expect(audio.setStemMode).not.toHaveBeenCalled();
-  });
-
   it("shows the remote device's guide level on the slider and follows it", () => {
     const out = remoteOutput('guide', 0.3);
     const { f, el } = create(out);
@@ -149,23 +131,6 @@ describe('KaraokeStageComponent mix bar', () => {
     out.vocalLevel.set(0.7);
     f.detectChanges();
     expect(slider.value).toBe('70');
-  });
-
-  it('restores the guide level with Guide', () => {
-    const first = create();
-    const slider = first.el.querySelector('[data-testid="karaoke-vocal-level"]') as HTMLInputElement;
-    slider.value = '60';
-    slider.dispatchEvent(new Event('input'));
-    TestBed.resetTestingModule();
-    const again = create();
-    again.f.detectChanges();
-    expect(again.audio.setStemMode).toHaveBeenCalledWith('guide');
-    expect(again.audio.setVocalLevel).toHaveBeenLastCalledWith(0.6);
-  });
-
-  it('starts on Instrumental the first time', () => {
-    const { audio } = create();
-    expect(audio.setStemMode).toHaveBeenCalledWith('instrumental');
   });
 
   it('gathers quick taps on the key into one reopen at the target key', () => {

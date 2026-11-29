@@ -146,6 +146,30 @@ describe('MusicCastOutput', () => {
     expect(host.reloaded).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1' }));
   });
 
+  it('loads nothing for the switch back to the original once the track has ended', async () => {
+    const out = TestBed.inject(MusicCastOutput);
+    await start(out);
+    out.setStemSource(77);
+    karaoke = { mode: 'guide', level: 0.4 };
+    await out.applyStems();
+    cast.loadMedia.mockClear();
+    cast.ended.set(true);
+    karaoke = { mode: 'original', level: 0 };
+    await out.applyStems();
+    expect(cast.loadMedia).not.toHaveBeenCalled();
+    expect(host.reloaded).not.toHaveBeenCalled();
+  });
+
+  it('still loads the mix while a move to the next track reports the last one finished', async () => {
+    const out = TestBed.inject(MusicCastOutput);
+    await start(out);
+    out.setStemSource(77);
+    cast.ended.set(true);
+    karaoke = { mode: 'instrumental', level: 0 };
+    await out.applyStems();
+    expect(cast.loadMedia).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'fliks-mix:karaoke-77', stem: 'mix' }));
+  });
+
   it('drops a stem switch that was overtaken by a stop', async () => {
     const out = TestBed.inject(MusicCastOutput);
     await start(out);

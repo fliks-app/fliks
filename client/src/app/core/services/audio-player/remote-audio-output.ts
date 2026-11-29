@@ -138,11 +138,19 @@ export class RemoteAudioOutput implements AudioOutput {
   readonly vocalLevel = computed(() => this.report()?.vocalLevel ?? 0);
   readonly pitch = computed(() => this.report()?.pitch ?? 0);
   readonly stemsAvailable = computed(() => this.report()?.stemsAvailable ?? false);
+  readonly karaokeStage = computed(() => this.report()?.karaokeStage ?? false);
+  /** The owner applies the stage: an older player never reports it, so it is offered no stage (rule 35b). */
+  readonly stageable = computed(() => typeof this.report()?.karaokeStage === 'boolean');
+  readonly karaokeHold = computed(() => this.report()?.karaokeHold ?? false);
   readonly canShiftKey = computed(() => this.report()?.canShiftKey ?? true);
   private readonly report = computed(() => (this.live() ? this.remote.targetState() : null));
 
   setStemMode(mode: StemMode): void {
     this.send({ action: 'karaoke', stemMode: mode });
+  }
+
+  setKaraokeStage(on: boolean): void {
+    this.send({ action: 'karaoke', stage: on });
   }
 
   /** A slider drag sends one command per pause, not per input. */
