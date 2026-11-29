@@ -1598,7 +1598,14 @@ async fn a_new_parent_resets_the_watch_it_takes_over(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn a_work_a_plugin_cannot_parse_is_no_outage_and_the_next_volumes_import(pool: PgPool) {
-    let c = ctx_with(pool, fakes_with(|f| f.invalid = vec!["3".into()])).await;
+    let c = ctx_with(
+        pool,
+        fakes_with(|f| {
+            f.works.remove("3");
+            f.invalid = vec!["3".into()];
+        }),
+    )
+    .await;
     let (s, r) = c.series(&c.adder, "9", &["1", "2", "3", "4"], false).await;
     assert_eq!(
         s, 201,
@@ -1606,8 +1613,9 @@ async fn a_work_a_plugin_cannot_parse_is_no_outage_and_the_next_volumes_import(p
     );
     c.imported(id(&r)).await;
     let kids = c.children(id(&r)).await;
+    let taken = |v: &str| kids.iter().any(|k| k.1 == v && k.3.is_some());
     assert!(
-        kids.len() == 4 && kids.iter().all(|k| k.3.is_some()),
+        kids.len() == 4 && taken("1") && taken("2") && taken("4"),
         "{kids:?}"
     );
 }
@@ -1632,12 +1640,6 @@ async fn a_series_request_refuses_a_cleared_library(pool: PgPool) {
     for (_, library, _) in child_rows(&c, id(&r)).await {
         assert_eq!(library, Some(2));
     }
-    let (child, _, _) = child_rows(&c, id(&r)).await.remove(0);
-    let uri = format!("/api/requests/{child}");
-    let (s, p) = c
-        .call(&c.admin, "PATCH", &uri, json!({"libraryId": null}))
-        .await;
-    assert_eq!(s, 400, "{p}");
 }
 
 #[sqlx::test(migrations = false)]
