@@ -121,6 +121,11 @@ export class DownloadQualityModalComponent {
       this.selectQuality('original');
       return;
     }
+    try {
+      await this.auth.mintDownloadToken(this.mediaFileId);
+    } catch {
+      return; // the refusal is toasted by the HTTP interceptor
+    }
     await this.auth.ensureStreamToken(this.mediaFileId);
     const url = this.streamingApi.getOriginalDownloadUrl(this.mediaFileId);
     const a = document.createElement('a');
