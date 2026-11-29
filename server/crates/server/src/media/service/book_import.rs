@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     http::{AppError, auth::Authed},
-    libraries::{accessible_library_ids, paths_visible, visibility},
+    libraries::{Visibility, paths_visible, visibility},
     media::{
         books,
         external_ids::{self, edition_id},
@@ -99,9 +99,9 @@ pub(crate) async fn import_book(
             .ok_or_else(|| bad(&format!("externalId is not a {provider} id")))?,
     };
     let (library, folder) = (b.id("libraryId")?.flatten(), b.id("folderId")?.flatten());
-    let readable = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     if let Some(h) = held(&st.db, ns, &id, &[], None).await?
-        && h.readable_in(&st.db, &readable).await?.is_some()
+        && h.readable_in(&st.db, &vis).await?.is_some()
     {
         return Err(AppError::conflict(TAKEN));
     }
@@ -382,7 +382,7 @@ pub(crate) async fn lock_work(
 }
 
 /// The book of the series `collection` that holds `volume`, else a new one; the flag tells whether it is new.
-/// `None` when a holder sits outside `readable`, left untouched.
+/// `None` when a holder is hidden from `readable`, left untouched.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_volume(
     st: &AppState,
@@ -390,7 +390,7 @@ pub(crate) async fn create_volume(
     ns: Namespace,
     volume: &Volume,
     library: i32,
-    readable: &[i32],
+    readable: &Visibility,
     wants: Option<&[WantSpec]>,
     user: Option<i32>,
     discovered: bool,
@@ -415,7 +415,7 @@ async fn volume_in(
     ns: Namespace,
     volume: &Volume,
     library: i32,
-    readable: &[i32],
+    readable: &Visibility,
     wants: Option<&[WantSpec]>,
     user: Option<i32>,
     discovered: bool,

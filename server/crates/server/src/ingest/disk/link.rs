@@ -523,11 +523,10 @@ pub(super) async fn find_or_import(
     let on_edition =
         d.media_type == MediaKind::Book && matches!(ns, Namespace::Core(_)) && !ns.is_unique();
     let vis = crate::libraries::visibility(&st.db, a).await?;
-    let readable = vis.libs.clone();
     let lookup = async || -> Result<Option<MediaRow>, AppError> {
         let id = if on_edition {
             match held(&st.db, ns, &ext, &[], None).await? {
-                Some(h) => h.readable_in(&st.db, &readable).await?.map(|h| h.media),
+                Some(h) => h.readable_in(&st.db, &vis).await?.map(|h| h.media),
                 None => None,
             }
         } else if ns.is_unique() {
@@ -576,7 +575,7 @@ pub(super) async fn find_or_import(
             prio: d.priority,
         };
         match on_edition {
-            true => book_or_held(st, &creation, &readable).await,
+            true => book_or_held(st, &creation, &vis.libs).await,
             false => mw::create_identified(st, &creation)
                 .await
                 .map(|id| (id, true)),

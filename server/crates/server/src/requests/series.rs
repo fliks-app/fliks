@@ -626,7 +626,7 @@ async fn import_child(
     wants: Option<&[WantSpec]>,
 ) -> Res<()> {
     let library = child.library_id.unwrap_or_default();
-    let readable = services::libraries_of(st, child.user_id).await?;
+    let readable = services::visibility_of_user(st, child.user_id).await?;
     let Some((media, new)) = create_volume(
         st,
         collection,
@@ -644,7 +644,7 @@ async fn import_child(
         return decline_child(st, child.id, HELD_ELSEWHERE).await;
     };
     if let (false, Some(w)) = (new, wants) {
-        add_wants(st, media, w, &readable).await?;
+        add_wants(st, media, w, &readable.libs).await?;
     }
     db::link_if_unlinked(&st.db, child.id, media).await?;
     super::Lifecycle::of(st).on_import_complete(media).await?;

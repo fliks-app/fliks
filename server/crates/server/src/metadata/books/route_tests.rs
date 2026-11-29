@@ -747,7 +747,13 @@ async fn a_held_book_is_named_only_to_a_reader_of_its_library(pool: PgPool) {
         .unwrap();
     async fn held(pool: &PgPool, readable: &[i32]) -> sqlx::Result<Option<i32>> {
         match super::held(pool, Namespace::OPENLIBRARY, "OL1W", &[], None).await? {
-            Some(h) => Ok(h.readable_in(pool, readable).await?.map(|h| h.media)),
+            Some(h) => Ok(h
+                .readable_in(
+                    pool,
+                    &crate::libraries::Visibility::in_libs(readable.to_vec()),
+                )
+                .await?
+                .map(|h| h.media)),
             None => Ok(None),
         }
     }

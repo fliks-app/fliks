@@ -72,7 +72,7 @@ async fn listed_missing(
     st: &AppState,
     collection: i32,
     external_ids: &Value,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> sqlx::Result<Option<Vec<Value>>> {
     let Some(listing) = collection_of_ids_listing(st, external_ids).await else {
         return Ok(None);
@@ -90,7 +90,7 @@ async fn listed_missing(
             .await?
             .1
         {
-            Some(h) => h.readable_in(&st.db, acl).await?,
+            Some(h) => h.readable_in(&st.db, vis).await?,
             None => None,
         };
         if held.is_none() && !missing.contains(&n) {
@@ -162,7 +162,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         .iter()
         .filter_map(|r| r.position.map(|p| (p, r.position_end.unwrap_or(p))))
         .collect();
-    let missing = match listed_missing(st, id, &head.external_ids, acl).await? {
+    let missing = match listed_missing(st, id, &head.external_ids, vis).await? {
         Some(m) => m,
         None => missing_positions(&spans)
             .into_iter()
@@ -232,7 +232,7 @@ mod tests {
             .await
             .unwrap();
         let ask = async |st: &AppState| {
-            detail(st, 1, 1, &[1], &Kinds::all())
+            detail(st, 1, 1, &Visibility::in_libs(vec![1]), &Kinds::all())
                 .await
                 .unwrap()
                 .unwrap()["missingPositions"]

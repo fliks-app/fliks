@@ -1,5 +1,6 @@
 //! The one meaning of a book already held, and the ISBNs a work links (`book-metadata.md` rules 30, 31).
 use super::ANCHOR;
+use crate::libraries::Visibility;
 use crate::media::{editions, external_ids};
 use fliks_domain::{
     books::isbn,
@@ -24,15 +25,18 @@ pub struct Held {
 }
 
 impl Held {
-    /// The holder when its library is one of `readable`, so an answer never names another one.
-    pub async fn readable_in(self, db: &PgPool, readable: &[i32]) -> sqlx::Result<Option<Self>> {
-        let library: Option<i32> =
-            sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
-                .bind(self.media)
-                .fetch_optional(db)
-                .await?
-                .flatten();
-        Ok(library.filter(|l| readable.contains(l)).map(|_| self))
+    /// The holder when `vis` shows it (`media_visible`), so an answer never names a hidden one.
+    pub async fn readable_in(self, db: &PgPool, vis: &Visibility) -> sqlx::Result<Option<Self>> {
+        let shown: Option<bool> = sqlx::query_scalar(
+            r#"SELECT media_visible("libraryId", type, "ageRating", $2, $3, $4) FROM media WHERE id = $1"#,
+        )
+        .bind(self.media)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
+        .fetch_optional(db)
+        .await?;
+        Ok(shown.unwrap_or(false).then_some(self))
     }
 }
 

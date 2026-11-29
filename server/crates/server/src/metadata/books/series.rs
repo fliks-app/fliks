@@ -6,7 +6,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, int_query},
     },
-    libraries::accessible_library_ids,
+    libraries::visibility,
     metadata::{
         MetaError, library_language,
         routes::{Ids, Pairs, Res, bare, fail},
@@ -123,8 +123,8 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
     let library = int_query(bare(&q, "libraryId").as_ref())?
         .and_then(|l| i32::try_from(l).ok())
         .ok_or_else(|| AppError::bad_request("libraryId is required"))?;
-    let readable = accessible_library_ids(&st.db, &a).await?;
-    if !readable.contains(&library) {
+    let vis = visibility(&st.db, &a).await?;
+    if !vis.allows_library(library) {
         return Err(AppError::not_found("not_found"));
     }
     let global = st.metadata.lang.resolve(None).await?;
@@ -153,7 +153,7 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
         }
         let raw = holder.as_ref().map(|h| h.media);
         let holder = match holder {
-            Some(h) => h.readable_in(&st.db, &readable).await?,
+            Some(h) => h.readable_in(&st.db, &vis).await?,
             None => None,
         };
         let field = |k: &str| {

@@ -891,7 +891,7 @@ async fn a_listed_volume_makes_one_book_and_a_position_match_links_no_id(pool: P
             work,
             &v,
             1,
-            &[1],
+            &crate::libraries::Visibility::in_libs(vec![1]),
             None,
             Some(1),
             false,
