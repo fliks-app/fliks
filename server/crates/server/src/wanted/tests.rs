@@ -3,10 +3,14 @@ use super::{refresh, refresh_follows};
 use crate::auth::testing as session;
 use crate::{
     media,
-    metadata::books::tests::{Fake, anchor, state},
+    metadata::books::{
+        route_tests::{bookinfo, declare},
+        tests::{Fake, ISBN, anchor, state},
+    },
     state::AppState,
 };
 use axum::{Router, body::Body, http::Request};
+use fliks_domain::external_id::Namespace;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -686,26 +690,68 @@ async fn a_file_goes_to_the_folder_of_a_language_specific_want(pool: PgPool) {
     assert_eq!(f.id, extra);
 }
 
-#[sqlx::test(migrations = false)]
-async fn a_series_watch_adds_the_new_volume_of_its_series(pool: PgPool) {
-    let c = ctx(pool).await;
-    let mut fake = provider();
-    fake.found = vec![
-        json!({"externalId": "OL9W", "title": "Vol 3", "releaseDate": "2999-01-01",
-        "authors": [{"name": "Una Roe", "id": "OL7A"}], "series": [{"name": "The Cycle", "position": "3"}]}),
-        json!({"externalId": "OL10W", "title": "Other", "releaseDate": "2999-01-01",
-        "authors": [{"name": "Una Roe", "id": "OL7A"}], "series": [{"name": "Another", "position": "1"}]}),
-    ];
-    let st = state(&c.pool, vec![fake]);
+/// A plugin listing the series `9`: volume 1 is held, 2 is dated in the future, 3 is an old dated one, 4 and 5
+/// are undated (4 above the highest dated or held position, 5 below it).
+fn listed_series() -> (Fake, Namespace) {
+    let (mut f, work, _) = bookinfo();
+    f.listings.insert(
+        "9".into(),
+        json!([{"externalId": "1", "position": "1"}, {"externalId": "2", "position": "2"},
+               {"externalId": "3", "position": "3"}, {"externalId": "4", "position": "4"},
+               {"externalId": "5", "position": "2.5"}]),
+    );
+    for (id, title, date) in [
+        ("2", "Beta", Some("2999-01-01")),
+        ("3", "Gamma", Some("2001-05-01")),
+        ("4", "Delta", None),
+        ("5", "Epsilon", None),
+    ] {
+        let mut w = json!({"title": title, "authors": [{"name": "Una Roe"}]});
+        if let Some(d) = date {
+            w["releaseDate"] = json!(d);
+        }
+        f.works.insert(id.into(), w);
+    }
+    (f, work)
+}
+
+/// The series `9` as collection 1 with one book at position 1, holding the work `1` when `linked`.
+async fn followed_series(c: &Ctx, linked: bool) -> i32 {
     let id = c.book().await;
+    let link = if linked {
+        format!(
+            r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ({id}, 'book', 'fliks.bookinfo:work', '1');"#
+        )
+    } else {
+        String::new()
+    };
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        r#"INSERT INTO collections (id, name) VALUES (1, 'The Cycle');
+        r#"INSERT INTO collections (id, name) VALUES (1, 'Cycle');
+           INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (1, 'fliks.bookinfo:series', '9');
            INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (1, {id}, 1);
-           INSERT INTO media_credits ("mediaId", "personId", role, position) VALUES ({id}, 1, 'author', 0);"#
+           {link}"#
     )))
     .execute(&c.pool)
     .await
     .unwrap();
+    id
+}
+
+async fn plugin_works(c: &Ctx) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT value FROM media_external_ids WHERE provider = 'fliks.bookinfo:work' ORDER BY value",
+    )
+    .fetch_all(&c.pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_series_watch_adds_the_new_volumes_its_listing_names(pool: PgPool) {
+    let c = ctx(pool).await;
+    let st = state(&c.pool, vec![listed_series().0]);
+    declare(&st);
+    followed_series(&c, true).await;
     let uri = "/api/collections/1/watch";
     assert_eq!(
         c.admin("PUT", uri, Some(json!({"libraryId": 1}))).await.0,
@@ -713,14 +759,187 @@ async fn a_series_watch_adds_the_new_volume_of_its_series(pool: PgPool) {
     );
     assert_eq!(c.admin("GET", uri, None).await.1["watch"]["libraryId"], 1);
     refresh_follows(&st).await.unwrap();
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT value FROM media_external_ids WHERE provider = 'openlibrary' ORDER BY value",
+    assert_eq!(
+        plugin_works(&c).await,
+        ["1", "2", "4"],
+        "the dated new volume and the undated one above the highest are added, not the old or the lower one"
+    );
+    assert_eq!(
+        c.count(
+            "SELECT count(*) FROM editions e JOIN media_external_ids x ON x.\"mediaId\" = e.\"mediaId\" WHERE x.value IN ('2', '4')"
+        )
+        .await,
+        2,
+        "every plugin book has an edition"
+    );
+    assert_eq!(
+        c.count("SELECT count(*) FROM collection_entries WHERE \"collectionId\" = 1")
+            .await,
+        3
+    );
+    sqlx::query(
+        r#"DELETE FROM media WHERE id = (SELECT "mediaId" FROM media_external_ids WHERE value = '2')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    refresh_follows(&st).await.unwrap();
+    assert_eq!(
+        plugin_works(&c).await,
+        ["1", "4"],
+        "a deleted volume is not added again"
+    );
+    assert_eq!(c.admin("DELETE", uri, None).await.0, 204);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_series_watch_skips_a_series_whose_plugin_is_down(pool: PgPool) {
+    let c = ctx(pool).await;
+    let st = state(&c.pool, vec![]);
+    declare(&st);
+    followed_series(&c, true).await;
+    c.admin(
+        "PUT",
+        "/api/collections/1/watch",
+        Some(json!({"libraryId": 1})),
+    )
+    .await;
+    refresh_follows(&st).await.unwrap();
+    assert_eq!(
+        c.count("SELECT count(*) FROM media WHERE type = 'book'")
+            .await,
+        1
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_listed_volume_makes_one_book_and_a_position_match_links_no_id(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (f, work) = listed_series();
+    let st = state(&c.pool, vec![f]);
+    declare(&st);
+    let held = followed_series(&c, false).await;
+    let make = async |id: &str, at: &str| {
+        let v = fliks_domain::books::provider::Volume {
+            external_id: id.into(),
+            position: at.into(),
+        };
+        crate::media::service::book_import::create_volume(&st, 1, work, &v, 1, None, Some(1), false)
+            .await
+            .unwrap()
+    };
+    assert_eq!(make("1", "1").await, (held, false), "held by its position");
+    assert!(
+        plugin_works(&c).await.is_empty(),
+        "a position match links no id"
+    );
+    let (two, created) = make("2", "2").await;
+    assert!(created);
+    assert_eq!(make("2", "2").await, (two, false), "one book per work");
+    refresh_follows(&st).await.unwrap();
+    assert_eq!(
+        plugin_works(&c).await,
+        ["2"],
+        "a refresh of a held work adds nothing"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_watch_links_a_series_through_a_member_isbn_or_answers_not_listable(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (f, _) = listed_series();
+    let f = f.find(Namespace::ISBN, ISBN, "1");
+    c.st.metadata.add_plugin(std::sync::Arc::new(f));
+    declare(&c.st);
+    let book = c.book().await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        r#"INSERT INTO collections (id, name) VALUES (3, 'Cycle'), (4, 'Nowhere'), (5, 'Listed only');
+           INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (3, {book}, 1), (4, {book}, 1);
+           INSERT INTO editions (id, "mediaId", family) VALUES (700, {book}, 'text');
+           INSERT INTO edition_external_ids ("editionId", "mediaId", provider, value) VALUES (700, {book}, 'isbn', '{ISBN}');
+           INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (5, 'fliks.bookinfo:series', '9')"#
+    )))
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let put = |id: i32| format!("/api/collections/{id}/watch");
+    let body = Some(json!({"libraryId": 1}));
+    let (s, v) = c.admin("PUT", &put(4), body.clone()).await;
+    assert_eq!(s, 400, "{v}");
+    assert!(
+        v["message"]
+            .to_string()
+            .contains("errors.series_not_listable")
+    );
+    let (s, _) = c.admin("PUT", &put(5), body.clone()).await;
+    assert_eq!(
+        s, 200,
+        "a collection with a series id and no book can be watched"
+    );
+    sqlx::query(r#"DELETE FROM collection_external_ids WHERE "collectionId" = 5"#)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let (s, _) = c.admin("PUT", &put(3), body).await;
+    assert_eq!(s, 200);
+    let linked: Vec<(String, String)> = sqlx::query_as(
+        r#"SELECT provider, value FROM collection_external_ids WHERE "collectionId" = 3"#,
     )
     .fetch_all(&c.pool)
     .await
     .unwrap();
-    assert_eq!(ids, vec!["OL9W".to_owned()]);
-    assert_eq!(c.admin("DELETE", uri, None).await.0, 204);
+    assert_eq!(
+        linked,
+        [("fliks.bookinfo:series".to_owned(), "9".to_owned())]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_import_of_a_plugin_work_gets_an_edition_and_a_series_id_is_refused(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.st.metadata
+        .add_plugin(std::sync::Arc::new(listed_series().0));
+    declare(&c.st);
+    let wants = json!([{"family": "text", "language": "fr", "qualityProfileId": 1}]);
+    let import = |ns: &str, id: &str| json!({"type": "book", "provider": ns, "externalId": id, "libraryId": 1, "wants": wants});
+    let (s, v) = c
+        .admin(
+            "POST",
+            "/api/media/import",
+            Some(import("fliks.bookinfo:work", "1")),
+        )
+        .await;
+    assert_eq!(s, 201, "{v}");
+    let id = v["id"].as_i64().unwrap();
+    let editions: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM editions WHERE "mediaId" = $1"#)
+        .bind(id)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(editions, 1);
+    let stamped: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar(r#"SELECT "metadataRefreshedAt" FROM media WHERE id = $1"#)
+            .bind(id as i32)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    assert!(
+        stamped.is_none(),
+        "the first merge stamps it, not the creation"
+    );
+    let (s, v) = c
+        .admin(
+            "POST",
+            "/api/media/import",
+            Some(import("fliks.bookinfo:series", "9")),
+        )
+        .await;
+    assert_eq!(s, 400, "{v}");
+    assert!(
+        v["message"]
+            .to_string()
+            .contains("errors.series_id_not_a_work")
+    );
 }
 
 #[sqlx::test(migrations = false)]

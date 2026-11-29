@@ -199,4 +199,54 @@ mod tests {
         assert_eq!(missing_positions(&[(0.0, 0.0)]), Vec::<i64>::new());
         assert_eq!(missing_positions(&[(1e9, 1e9)]).len(), MAX_MISSING as usize);
     }
+
+    #[sqlx::test(migrations = false)]
+    async fn missing_positions_come_from_the_listing_and_fall_back_when_it_is_down(db: PgPool) {
+        use crate::metadata::books::{
+            route_tests::{bookinfo, declare},
+            tests::state,
+        };
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'B', '["book"]');
+               INSERT INTO media (id, title, type, "libraryId") VALUES (1, 'One', 'book', 1), (2, 'Three', 'book', 1);
+               INSERT INTO collections (id, name) VALUES (1, 'Cycle');
+               INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (1, 'fliks.bookinfo:series', '9');
+               INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (1, 1, 1), (1, 2, 3);"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let (mut f, _, _) = bookinfo();
+        f.listings.insert(
+            "9".into(),
+            json!([{"externalId": "1", "position": "1"}, {"externalId": "2", "position": "2"},
+                   {"externalId": "6", "position": "4"}]),
+        );
+        let st = state(&db, vec![f]);
+        declare(&st);
+        sqlx::query("INSERT INTO media_external_ids (\"mediaId\", kind, provider, value) VALUES (1, 'book', 'fliks.bookinfo:work', '1')")
+            .execute(&db)
+            .await
+            .unwrap();
+        let ask = async |st: &AppState| {
+            detail(st, 1, 1, &[1], &Kinds::all())
+                .await
+                .unwrap()
+                .unwrap()["missingPositions"]
+                .clone()
+        };
+        assert_eq!(
+            ask(&st).await,
+            json!([2, 4]),
+            "the listing names the volumes no book holds"
+        );
+        let down = state(&db, vec![]);
+        declare(&down);
+        assert_eq!(
+            ask(&down).await,
+            json!([2]),
+            "the owned positions answer when the plugin is down"
+        );
+    }
 }
