@@ -3559,6 +3559,18 @@
         }
       }
     },
+    "/api/metadata/{provider}/book/{externalId}/series": {
+      "get": {
+        "tags": [
+          "metadata::books::series"
+        ],
+        "summary": "`GET /api/metadata/{provider}/book/{externalId}/series` (rule 36): the series a book belongs to, from its\nrecord, else from the work a series plugin names for at most 2 of its ISBNs.",
+        "operationId": "series_of",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/metadata/{provider}/comic/{externalId}": {
       "get": {
         "tags": [

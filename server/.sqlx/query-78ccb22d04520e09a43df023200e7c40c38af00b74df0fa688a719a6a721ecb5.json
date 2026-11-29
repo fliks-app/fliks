@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, \"userId\" AS user_id, \"mediaType\" AS \"media_type!\", kind::text AS \"kind!\",\n        provider, \"externalId\" AS external_id, title, status::text AS \"status!\", seasons AS \"seasons: Json<Vec<i64>>\",\n        \"qualityProfileId\" AS quality_profile_id, \"languageProfileId\" AS language_profile_id,\n        \"libraryId\" AS library_id, \"folderId\" AS folder_id, \"mediaId\" AS media_id,\n        wants AS \"wants: Json<Vec<WantSpec>>\", recordings, \"monitorNewSeasons\" AS monitor_new_seasons\n        FROM requests WHERE id = $1",
+  "query": "SELECT id, \"userId\" AS user_id, \"mediaType\" AS \"media_type!\", kind::text AS \"kind!\",\n        provider, \"externalId\" AS external_id, title, status::text AS \"status!\", seasons AS \"seasons: Json<Vec<i64>>\",\n        \"qualityProfileId\" AS quality_profile_id, \"languageProfileId\" AS language_profile_id,\n        \"libraryId\" AS library_id, \"folderId\" AS folder_id, \"mediaId\" AS media_id,\n        wants AS \"wants: Json<Vec<WantSpec>>\", recordings, \"monitorNewSeasons\" AS monitor_new_seasons, \"parentId\" AS parent_id\n        FROM requests\n        WHERE \"mediaType\" = $1 AND provider = $2 AND \"externalId\" = $3 AND kind = 'add'\n        AND \"namespaceGeneration\" IS NOT DISTINCT FROM\n            (SELECT generation FROM provider_namespaces WHERE name = $2)\n        AND status::text = ANY($4) ORDER BY \"createdAt\" ASC, id ASC",
   "describe": {
     "columns": [
       {
@@ -179,11 +179,25 @@
             "name": "monitorNewSeasons"
           }
         }
+      },
+      {
+        "ordinal": 17,
+        "name": "parent_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "parentId"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int4"
+        "Text",
+        "Text",
+        "Text",
+        "TextArray"
       ]
     },
     "nullable": [
@@ -203,8 +217,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "84458d6c32b1988bf3f43f3ff501d032a97580e41e93b15c1ac1a499a61259f5"
+  "hash": "78ccb22d04520e09a43df023200e7c40c38af00b74df0fa688a719a6a721ecb5"
 }

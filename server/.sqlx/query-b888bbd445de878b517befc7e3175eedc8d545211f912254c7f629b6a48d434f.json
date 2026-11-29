@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, \"userId\" AS user_id, \"mediaType\" AS \"media_type!\", kind::text AS \"kind!\",\n        provider, \"externalId\" AS external_id, title, status::text AS \"status!\", seasons AS \"seasons: Json<Vec<i64>>\",\n        \"qualityProfileId\" AS quality_profile_id, \"languageProfileId\" AS language_profile_id,\n        \"libraryId\" AS library_id, \"folderId\" AS folder_id, \"mediaId\" AS media_id,\n        wants AS \"wants: Json<Vec<WantSpec>>\", recordings, \"monitorNewSeasons\" AS monitor_new_seasons\n        FROM requests r WHERE status::text = ANY($2) AND (EXISTS (SELECT 1 FROM media_external_ids e\n          WHERE e.\"mediaId\" = $1 AND e.kind = r.\"mediaType\" AND e.provider = r.provider\n          AND e.value = r.\"externalId\")\n          OR (r.\"mediaType\" = 'album' AND r.provider = 'musicbrainz' AND r.\"externalId\" =\n              (SELECT \"releaseGroupMbid\"::text FROM album_details WHERE \"mediaId\" = $1)))\n        ORDER BY id",
+  "query": "SELECT id, \"userId\" AS user_id, \"mediaType\" AS \"media_type!\", kind::text AS \"kind!\",\n        provider, \"externalId\" AS external_id, title, status::text AS \"status!\", seasons AS \"seasons: Json<Vec<i64>>\",\n        \"qualityProfileId\" AS quality_profile_id, \"languageProfileId\" AS language_profile_id,\n        \"libraryId\" AS library_id, \"folderId\" AS folder_id, \"mediaId\" AS media_id,\n        wants AS \"wants: Json<Vec<WantSpec>>\", recordings, \"monitorNewSeasons\" AS monitor_new_seasons, \"parentId\" AS parent_id\n        FROM requests WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -179,12 +179,22 @@
             "name": "monitorNewSeasons"
           }
         }
+      },
+      {
+        "ordinal": 17,
+        "name": "parent_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "parentId"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int4",
-        "TextArray"
+        "Int4"
       ]
     },
     "nullable": [
@@ -204,8 +214,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "9679a4daf6d2626ab5ef4360d6aa842d6b3657476e5922b50d1b4ce8d3bb0dda"
+  "hash": "b888bbd445de878b517befc7e3175eedc8d545211f912254c7f629b6a48d434f"
 }
