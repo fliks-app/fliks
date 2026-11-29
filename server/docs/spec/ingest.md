@@ -258,3 +258,5 @@ Book files: `book-ingest.md`.
 ## Open questions
 
 None.
+
+**API keys.** `POST /api/imports/library/:libraryId/orphans/scan` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.

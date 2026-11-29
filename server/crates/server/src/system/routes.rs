@@ -2,7 +2,7 @@ use super::{backup, logs, restore, update::UpdateStatus};
 use crate::{
     http::{
         AppError,
-        auth::Authed,
+        auth::{ApiAuthed, Authed},
         validate::{ValidJson, int_query},
     },
     libraries,
@@ -52,8 +52,11 @@ pub struct Health {
     lan_addresses: Vec<String>,
 }
 
-#[utoipa::path(get, path = "/api/system/health", responses((status = 200)))]
-pub async fn health(State(st): State<AppState>, a: Authed) -> Result<Json<Health>, AppError> {
+#[utoipa::path(get, path = "/api/system/health", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn health(
+    State(st): State<AppState>,
+    ApiAuthed(a): ApiAuthed,
+) -> Result<Json<Health>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let probe = sqlx::query("SELECT 1").execute(&st.db).await;
     let ok = probe.is_ok();
@@ -205,8 +208,8 @@ fn interrupt() {
     std::process::exit(1);
 }
 
-#[utoipa::path(get, path = "/api/system/version", responses((status = 200)))]
-pub async fn version(_: Authed) -> Json<Value> {
+#[utoipa::path(get, path = "/api/system/version", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn version(_: ApiAuthed) -> Json<Value> {
     // Clients open every feature gate on a `-dev` server: the dev stack runs a debug build.
     let v = env!("CARGO_PKG_VERSION");
     let version = if cfg!(debug_assertions) {
@@ -217,8 +220,11 @@ pub async fn version(_: Authed) -> Json<Value> {
     Json(json!({"version": version}))
 }
 
-#[utoipa::path(get, path = "/api/system/update", responses((status = 200)))]
-pub async fn update(State(st): State<AppState>, a: Authed) -> Result<Json<UpdateStatus>, AppError> {
+#[utoipa::path(get, path = "/api/system/update", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn update(
+    State(st): State<AppState>,
+    ApiAuthed(a): ApiAuthed,
+) -> Result<Json<UpdateStatus>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     Ok(Json(st.system.update.check().await))
 }
@@ -232,8 +238,11 @@ pub struct DiskSpace {
     total_space: i64,
 }
 
-#[utoipa::path(get, path = "/api/system/stats", responses((status = 200)))]
-pub async fn stats(State(st): State<AppState>, a: Authed) -> Result<Json<Value>, AppError> {
+#[utoipa::path(get, path = "/api/system/stats", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn stats(
+    State(st): State<AppState>,
+    ApiAuthed(a): ApiAuthed,
+) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let mut counts = crate::media::aggregates::kind_counts(&st.db, None).await?;
     let pending =
@@ -268,8 +277,11 @@ pub async fn stats(State(st): State<AppState>, a: Authed) -> Result<Json<Value>,
     Ok(Json(Value::Object(counts)))
 }
 
-#[utoipa::path(post, path = "/api/system/backup", responses((status = 201)))]
-pub async fn backup_create(State(st): State<AppState>, a: Authed) -> Result<Response, AppError> {
+#[utoipa::path(post, path = "/api/system/backup", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn backup_create(
+    State(st): State<AppState>,
+    ApiAuthed(a): ApiAuthed,
+) -> Result<Response, AppError> {
     manage_all(&a)?;
     let made =
         detached(async move { backup::create(&st.cfg, &st.db, &backup::dir()).await }).await?;

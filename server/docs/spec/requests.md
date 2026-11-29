@@ -191,3 +191,5 @@ Not parity-testable (Rust tests against an in-process TMDB and image stub, `serv
 ## Open questions
 
 None.
+
+**API keys.** `GET|POST /api/requests`, `GET /api/requests/title-state|allowance` and `POST /api/requests/:id/approve|decline` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.

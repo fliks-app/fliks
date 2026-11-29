@@ -4,7 +4,7 @@ Covers the auth controllers, services, extractors, `casl/*` and `pairing/*`. Env
 
 ## Routes
 
-18 routes, plus the OpenID Connect routes of rules 68 to 86. The extractor `Authed` accepts JWT only: `X-Api-Key` is NOT accepted.
+18 routes, plus the OpenID Connect routes of rules 68 to 86. The extractor `Authed` accepts a session JWT only (an `X-Api-Key` or `fkd_` Bearer is 401; rules 88-91).
 
 `SafeUser` = JSON object defined in rule 40. `TokenPair` = `{accessToken: string, refreshToken: string, accessTokenExpiresAt: number (unix s), refreshTokenExpiresAt: number (unix s)}`.
 
@@ -189,6 +189,13 @@ No auth route has a policy beyond the extractor.
 ### L. Push cleanup
 
 87. Push subscriptions follow session revocation (`push.md` rules 22 and 45). After a session is revoked (logout with a refresh token, refresh reuse, `DELETE /auth/sessions/:id`, `DELETE /users/:id/sessions`), after a password change (every session of the target except the caller's own on a self change) and after a user is disabled (every session of the user), the push sweep deletes the `push_subscriptions` rows of those sessions and calls `DELETE /v1/subscriptions/{sub}` at the relay for each mobile one; a row stays until the relay answered. The sweep runs at those call sites right after the revoke queries and again every 10 minutes and at boot, which also catches the paths that hold no state (OIDC back-channel logout, provider disable). Revoked sessions and disabled users are also excluded from the push send query, so nothing is sent between the revoke and the sweep. A deleted user's rows are removed after their relay subscriptions are deleted (`users.md` rule 36).
+
+### M. API keys
+
+88. `ApiAuthed` is `Authed` for the routes opened to external services (each listed in its domain spec, with the permission it requires): it accepts a session token or an API key (a device token of kind `api`, `device-tokens.md` rules 17-24); a scoped token is 401. `Authed`, `StreamAuthed`, `OptionalAuthed` and `FileBoundAuthed` answer 401 to a key, `SessionAuthed` answers 403 `session_token_required`: a key never manages keys, sessions, passwords or pairings, nor reaches a route that did not opt in.
+89. A key travels as `Authorization: Bearer fkd_...` or `X-Api-Key: fkd_...`, never in the query string or a cookie. A value starting `fkd_` goes to the key lookup and anything else to JWT verification, so neither falls through to the other; `X-Api-Key` carries a key only (anything else is 401), and a different credential in the cookie or Bearer at the same time is 401. `?token=fkd_...` is 401. `Authed.apiKey` is the `device_tokens` row; `session` stays absent.
+90. A malformed, unknown, expired or query-string key counts one failure against the client network on the login limiter (bucket `\0apikey`, like OPDS, rule 39); past the limit the answer is 429 `Too many failed attempts, try again later` with `Retry-After: 900`. A key in the cookie is refused like one in the query string. A well-formed unknown key costs one lookup. A hit stamps `lastUsedAt` at most once a minute.
+91. A key's permissions are `Permissions::for_key(scopes, owner)`: the scopes the owner's permissions cover (`Permissions::key_scopes`), reloaded on every request (a demotion shrinks every key at once), with none of the grants every user has (own `User` read and update, `Playlist`). `manage:all` counts only while the owner's permissions hold it (an admin, or a stored `manage:all`). A disabled or deleted owner, a deleted key and an expired key are 401.
 
 ## SQL
 

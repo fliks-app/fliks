@@ -142,7 +142,7 @@ async fn check_permissions(st: &AppState, a: &Authed, perms: &[String]) -> Res<(
     Ok(())
 }
 
-async fn grantable(st: &AppState) -> Res<Vec<String>> {
+pub(crate) async fn grantable(st: &AppState) -> Res<Vec<String>> {
     let mut out: Vec<String> = grants::PERMISSIONS.iter().map(|p| p.to_string()).collect();
     if !st.plugins.opts.disabled {
         out.extend(grants::plugin_grants(&db::plugin_manifests(&st.db).await?));

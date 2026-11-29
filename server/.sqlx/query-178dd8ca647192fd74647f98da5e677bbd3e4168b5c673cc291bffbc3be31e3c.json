@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE device_tokens SET \"hash\" = $3, \"secret\" = $4, \"lastUsedAt\" = NULL WHERE id = $1 AND \"userId\" = $2\n           RETURNING id, name, kind::text AS \"kind!\", \"createdAt\" AS created_at, \"lastUsedAt\" AS last_used_at",
+  "query": "INSERT INTO device_tokens (\"userId\", name, kind, \"hash\", \"secret\", scopes, \"expiresAt\")\n           VALUES ($1, $2, $3::text::device_token_kind, $4, $5, $6, $7)\n           RETURNING id, name, kind::text AS \"kind!\", \"createdAt\" AS created_at, \"lastUsedAt\" AS last_used_at,\n           scopes AS \"scopes: Jsonb<Vec<String>>\", \"expiresAt\" AS expires_at",
   "describe": {
     "columns": [
       {
@@ -52,14 +52,39 @@
             "name": "lastUsedAt"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "scopes: Jsonb<Vec<String>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "device_tokens",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "device_tokens",
+            "name": "expiresAt"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int4",
-        "Int4",
         "Text",
-        "Bytea"
+        "Text",
+        "Text",
+        "Bytea",
+        "Jsonb",
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -67,8 +92,10 @@
       false,
       null,
       false,
+      true,
+      true,
       true
     ]
   },
-  "hash": "8d7f3933d89b2176d33c9d6365424e288e9c8bcca47c5c8124ebdd1dbf2792fb"
+  "hash": "178dd8ca647192fd74647f98da5e677bbd3e4168b5c673cc291bffbc3be31e3c"
 }

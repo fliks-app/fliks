@@ -4,7 +4,11 @@ use super::{
     related, streams, tracking,
 };
 use crate::{
-    http::{AppError, auth::Authed, validate::PathParams},
+    http::{
+        AppError,
+        auth::{ApiAuthed, Authed},
+        validate::PathParams,
+    },
     libraries::{accessible_library_ids, assert_media_visible, media_not_found, paths_visible},
     metadata::attribution,
     state::AppState,
@@ -62,10 +66,10 @@ async fn gate(
     Ok((id, ids))
 }
 
-#[utoipa::path(get, path = "/api/media", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/media", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn find(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     Query(q): Pairs,
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
@@ -83,10 +87,10 @@ pub async fn find(
     Ok(Json(json!({"data": page.data, "total": page.total})))
 }
 
-#[utoipa::path(get, path = "/api/media/recently-added", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/media/recently-added", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn recent(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     Query(q): Pairs,
 ) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Media)?;
@@ -105,17 +109,20 @@ pub async fn recent(
     ))
 }
 
-#[utoipa::path(get, path = "/api/media/counts", responses((status = 200)))]
-pub async fn count(State(st): State<AppState>, a: Authed) -> Result<Json<Value>, AppError> {
+#[utoipa::path(get, path = "/api/media/counts", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn count(
+    State(st): State<AppState>,
+    ApiAuthed(a): ApiAuthed,
+) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let ids = accessible_library_ids(&st.db, &a).await?;
     Ok(Json(aggregates::counts(&st.db, &ids, &a.kinds).await?))
 }
 
-#[utoipa::path(get, path = "/api/media/counts-by-library", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/media/counts-by-library", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn count_by_library(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
 ) -> Result<Json<aggregates::ByLibrary>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let ids = accessible_library_ids(&st.db, &a).await?;
@@ -165,10 +172,10 @@ pub async fn collection_list(
     ))
 }
 
-#[utoipa::path(get, path = "/api/media/calendar", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/media/calendar", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn calendar_entries(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     Query(q): Pairs,
 ) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Media)?;
@@ -192,10 +199,10 @@ pub async fn track(
         .ok_or_else(|| media_not_found(id))
 }
 
-#[utoipa::path(get, path = "/api/media/{id}", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/media/{id}", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn get_media(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<Json<Value>, AppError> {
     let (id, acl) = gate(&st, &a, id).await?;

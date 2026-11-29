@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM device_tokens WHERE id = $1 AND \"kind\"::text = 'api'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7dde53697df2582eee5d3634dd330274e4d091ea819bf09f8f3b811222352bbc"
+}

@@ -22,6 +22,22 @@
             </button>
           }
         </div>
+        @if (t.kind === 'api') {
+          <p class="text-sm">{{ 'device_tokens.api_hint' | translate }}</p>
+          <div class="flex gap-2 items-center">
+            <input
+              class="input input-bordered input-sm flex-1 min-w-0 font-mono"
+              readonly
+              [value]="curlExample(t.token)"
+              [attr.aria-label]="'device_tokens.curl_label' | translate: { name: t.name }"
+            />
+            @if (canCopy) {
+              <button type="button" class="btn btn-sm shrink-0" (click)="copy(curlExample(t.token))">
+                {{ 'device_tokens.copy' | translate }}
+              </button>
+            }
+          </div>
+        }
         @if (t.kind === 'kobo') {
           <p class="text-sm">{{ 'device_tokens.kobo_hint' | translate }}</p>
           <div class="flex gap-2 items-center">
@@ -78,16 +94,32 @@
           [label]="'device_tokens.kind' | translate"
           size="sm"
         >
-          @for (k of kinds; track k) {
+          @for (k of kinds(); track k) {
             <option [value]="k">{{ 'device_tokens.kind_' + k | translate }}</option>
           }
         </app-select-field>
       </div>
+      @if (kind() === 'api') {
+        <app-select-field
+          [value]="expiry()"
+          (valueChange)="expiry.set($event)"
+          [label]="'device_tokens.expiry' | translate"
+          size="sm"
+        >
+          @for (e of expiryChoices; track e) {
+            <option [value]="e">{{ 'device_tokens.expiry_' + e | translate }}</option>
+          }
+        </app-select-field>
+        <div>
+          <p class="label-text font-medium mb-2">{{ 'device_tokens.scopes' | translate }}</p>
+          <app-api-key-scopes [selected]="scopes()" (selectedChange)="scopes.set($event)" />
+        </div>
+      }
       <div class="card-actions justify-end">
         <button
           type="button"
           class="btn btn-primary btn-sm"
-          [disabled]="busy() || !name().trim()"
+          [disabled]="busy() || !name().trim() || (kind() === 'api' && !scopes().length)"
           (click)="create()"
         >
           @if (busy()) {
@@ -107,6 +139,7 @@
             <th>{{ 'device_tokens.col_name' | translate }}</th>
             <th>{{ 'device_tokens.col_kind' | translate }}</th>
             <th>{{ 'device_tokens.col_last_used' | translate }}</th>
+            <th>{{ 'device_tokens.col_expires' | translate }}</th>
             <th></th>
           </tr>
         </thead>
@@ -114,7 +147,12 @@
           @for (d of devices(); track d.id) {
             <tr>
               <td class="truncate max-w-48">{{ d.name }}</td>
-              <td class="text-base-content/60">{{ 'device_tokens.kind_' + d.kind | translate }}</td>
+              <td class="text-base-content/60">
+                {{ 'device_tokens.kind_' + d.kind | translate }}
+                @if (d.scopes?.length) {
+                  <span class="block text-sm truncate max-w-48" [title]="scopeLabels(d)">{{ scopeLabels(d) }}</span>
+                }
+              </td>
               <td class="whitespace-nowrap text-base-content/60">
                 @if (d.lastUsedAt) {
                   {{ d.lastUsedAt | date: 'short' }}
@@ -122,7 +160,21 @@
                   {{ 'device_tokens.never_used' | translate }}
                 }
               </td>
+              <td class="whitespace-nowrap text-base-content/60">
+                @if (expired(d)) {
+                  <span class="badge badge-error badge-sm">{{ 'device_tokens.expired' | translate }}</span>
+                } @else if (d.expiresAt) {
+                  {{ d.expiresAt | date: 'mediumDate' }}
+                } @else {
+                  {{ 'device_tokens.expiry_never' | translate }}
+                }
+              </td>
               <td class="text-right whitespace-nowrap">
+                @if (d.kind === 'api') {
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="openEdit(d)">
+                    {{ 'device_tokens.edit' | translate }}
+                  </button>
+                }
                 <button type="button" class="btn btn-ghost btn-sm" (click)="renew(d)">
                   {{ 'device_tokens.renew' | translate }}
                 </button>
@@ -139,3 +191,43 @@
     <p class="text-base-content/60">{{ 'device_tokens.empty' | translate }}</p>
   }
 </div>
+
+<dialog appModal boxClass="max-w-md" [shown]="!!editing()" (close)="editing.set(null)">
+  <app-modal-header [title]="'device_tokens.edit_title' | translate" />
+  <div class="flex flex-col gap-4">
+    <app-input-field
+      [value]="editName()"
+      (valueChange)="editName.set($event)"
+      [label]="'device_tokens.name' | translate"
+      size="sm"
+    />
+    <app-select-field
+      [value]="editExpiry()"
+      (valueChange)="editExpiry.set($event)"
+      [label]="'device_tokens.expiry' | translate"
+      size="sm"
+    >
+      <option value="keep">{{ 'device_tokens.expiry_keep' | translate }}</option>
+      @for (e of expiryChoices; track e) {
+        <option [value]="e">{{ 'device_tokens.expiry_' + e | translate }}</option>
+      }
+    </app-select-field>
+    <div>
+      <p class="label-text font-medium mb-2">{{ 'device_tokens.scopes' | translate }}</p>
+      <app-api-key-scopes [current]="editing()?.scopes ?? []" [selected]="editScopes()" (selectedChange)="editScopes.set($event)" />
+    </div>
+  </div>
+  <app-modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="editing.set(null)">
+      {{ 'device_tokens.cancel' | translate }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary"
+      [disabled]="busy() || !editName().trim() || !editScopes().length"
+      (click)="saveEdit()"
+    >
+      {{ 'device_tokens.save' | translate }}
+    </button>
+  </app-modal-footer>
+</dialog>

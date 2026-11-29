@@ -1,7 +1,11 @@
 //! `POST /api/media/import` and `POST /api/media/import/tmdb` (rules 10-17).
 use super::entity_or_404;
 use crate::{
-    http::{AppError, auth::Authed, validate::ValidJson},
+    http::{
+        AppError,
+        auth::{ApiAuthed, Authed},
+        validate::ValidJson,
+    },
     media::service::{
         self, Creation, body::Body, create_identified, duplicate_ref, resolve_target, search_added,
     },
@@ -64,10 +68,10 @@ fn common(b: &Body) -> Result<Common, AppError> {
 }
 
 /// `POST /api/media/import/tmdb` (rules 10-13).
-#[utoipa::path(post, path = "/api/media/import/tmdb", responses((status = 201)))]
+#[utoipa::path(post, path = "/api/media/import/tmdb", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn import_tmdb(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     ValidJson(v): ValidJson<Value>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     a.require(Action::Create, Subject::Media)?;

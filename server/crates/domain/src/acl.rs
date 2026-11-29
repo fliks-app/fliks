@@ -109,6 +109,36 @@ pub struct Permissions {
 impl Permissions {
     /// `is_admin` wins over the role (`User.permissions` getter); a stored `manage:all` is the same grant.
     pub fn from(perms: &[String], is_admin: bool) -> Self {
+        Self::build(perms, is_admin, true)
+    }
+
+    /// The scopes of an API key its owner holds, deduplicated: a scope is held when the owner's permissions
+    /// cover every rule it grants (so `parties.manage` covers `parties.create`, `manage:all` only an admin).
+    pub fn key_scopes(scopes: &[String], owner: &Self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for s in scopes {
+            let grants = Self::build(std::slice::from_ref(s), false, false);
+            if !out.contains(s) && owner.covers(&grants) {
+                out.push(s.clone());
+            }
+        }
+        out
+    }
+
+    /// An API key's permissions: its scopes the owner holds, and none of the grants every user has.
+    pub fn for_key(scopes: &[String], owner: &Self) -> Self {
+        Self::build(&Self::key_scopes(scopes, owner), false, false)
+    }
+
+    /// Whether every rule of `other` is granted here, condition included.
+    fn covers(&self, other: &Self) -> bool {
+        other.rules.iter().all(|(a, s, c)| {
+            self.matching(*a, s)
+                .any(|mine| mine == Cond::Any || mine == *c)
+        })
+    }
+
+    fn build(perms: &[String], is_admin: bool, unconditional: bool) -> Self {
         use Action::*;
         use Subject as S;
         let mut rules: Vec<(Action, Subject, Cond)> = Vec::new();
@@ -133,8 +163,10 @@ impl Permissions {
                 grant(a, S::Plugin(subject.to_owned()));
             }
         }
-        for a in [Read, Create, Update, Delete] {
-            grant(a, S::Playlist);
+        if unconditional {
+            for a in [Read, Create, Update, Delete] {
+                grant(a, S::Playlist);
+            }
         }
         if has("media.read") {
             for s in [
@@ -212,8 +244,10 @@ impl Permissions {
         if has("parties.manage") {
             grant(Manage, S::Party);
         }
-        rules.push((Read, S::User, Cond::Own));
-        rules.push((Update, S::User, Cond::Own));
+        if unconditional {
+            rules.push((Read, S::User, Cond::Own));
+            rules.push((Update, S::User, Cond::Own));
+        }
         if has("requests.create") {
             rules.push((Read, S::FliksRequest, Cond::Own));
             rules.push((Delete, S::FliksRequest, Cond::OwnPending));
@@ -253,5 +287,53 @@ impl Permissions {
                 (*a == Action::Manage || *a == action) && (*s == Subject::All || s == subject)
             })
             .map(|(_, _, c)| *c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_key_holds_the_scopes_its_owner_covers_and_no_grant_every_user_has() {
+        let owner = Permissions::from(&p(&["parties.manage", "media.create"]), false);
+        let held = Permissions::key_scopes(
+            &p(&[
+                "parties.create",
+                "requests.create",
+                "media.edit",
+                "parties.create",
+            ]),
+            &owner,
+        );
+        assert_eq!(held, p(&["parties.create", "requests.create"]));
+        let key = Permissions::for_key(
+            &p(&["media.read"]),
+            &Permissions::from(&p(&["media.read"]), false),
+        );
+        assert!(key.can(Action::Read, &Subject::Media));
+        assert!(!key.can(Action::Read, &Subject::Playlist));
+        assert!(!key.can_user(Action::Read, true));
+    }
+
+    #[test]
+    fn manage_all_is_held_by_an_admin_or_a_stored_manage_all_only() {
+        let all = p(&["manage:all"]);
+        assert_eq!(
+            Permissions::key_scopes(&all, &Permissions::from(&[], true)),
+            all
+        );
+        assert_eq!(
+            Permissions::key_scopes(&all, &Permissions::from(&all, false)),
+            all
+        );
+        assert!(
+            Permissions::key_scopes(&all, &Permissions::from(&p(&["media.read"]), false))
+                .is_empty()
+        );
     }
 }

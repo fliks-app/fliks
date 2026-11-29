@@ -460,3 +460,5 @@ A book's list item and detail carry a `book` object (`books-api.md`); the list g
 ## Open questions
 
 none.
+
+**API keys.** `GET /api/media`, `/api/media/:id`, `/api/media/counts`, `/api/media/counts-by-library`, `/api/media/recently-added` and `/api/media/calendar` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.

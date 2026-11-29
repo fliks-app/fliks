@@ -751,3 +751,5 @@ Parity scenarios (`server/parity/scenarios/plugins/`): only plugin-free scenario
 ## Open questions
 
 None.
+
+**API keys.** `GET /api/acquisition/queue` and `POST|DELETE /api/acquisition/queue/:id[/pause|/resume]` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `device-tokens.md` rule 23.

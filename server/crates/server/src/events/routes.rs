@@ -2,7 +2,7 @@ use super::{Identity, activity::List, sse, ticket::TTL as TICKET_TTL};
 use crate::{
     http::{
         AppError,
-        auth::{Authed, SessionAuthed, load_enabled, load_session_user},
+        auth::{ApiAuthed, SessionAuthed, load_enabled, load_session_user},
         validate::ValidJson,
     },
     state::AppState,
@@ -151,10 +151,10 @@ fn positive(q: &[(String, String)], key: &str, default: usize) -> usize {
     }
 }
 
-#[utoipa::path(get, path = "/api/system/activity", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/system/activity", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn activity(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     Query(q): Query<Vec<(String, String)>>,
 ) -> Result<Json<List>, AppError> {
     a.require(Action::Read, Resource::Settings)?;

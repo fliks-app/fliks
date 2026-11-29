@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     http::{
-        auth::Authed,
+        auth::{ApiAuthed, Authed},
         validate::{PathParams, ValidJson, int_param},
     },
     state::AppState,
@@ -30,10 +30,10 @@ fn created<T: serde::Serialize>(v: T) -> (StatusCode, Json<T>) {
     (StatusCode::CREATED, Json(v))
 }
 
-#[utoipa::path(post, path = "/api/requests", responses((status = 201)))]
+#[utoipa::path(post, path = "/api/requests", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn create(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     req: Request,
 ) -> Res<(StatusCode, Json<Value>)> {
     a.require(Action::Create, Subject::FliksRequest)?;
@@ -41,14 +41,18 @@ pub async fn create(
     Ok(created(flow::create(&st, &a, dto).await?))
 }
 
-#[utoipa::path(get, path = "/api/requests", responses((status = 200)))]
-pub async fn list(State(st): State<AppState>, a: Authed, Query(q): Pairs) -> Res<Json<Value>> {
+#[utoipa::path(get, path = "/api/requests", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn list(
+    State(st): State<AppState>,
+    ApiAuthed(a): ApiAuthed,
+    Query(q): Pairs,
+) -> Res<Json<Value>> {
     a.require(Action::Read, Subject::FliksRequest)?;
     Ok(Json(flow::list(&st, &a, dto::list(&q)?).await?))
 }
 
-#[utoipa::path(get, path = "/api/requests/allowance", responses((status = 200)))]
-pub async fn allowance(State(st): State<AppState>, a: Authed) -> Res<Json<Value>> {
+#[utoipa::path(get, path = "/api/requests/allowance", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn allowance(State(st): State<AppState>, ApiAuthed(a): ApiAuthed) -> Res<Json<Value>> {
     a.require(Action::Create, Subject::FliksRequest)?;
     Ok(Json(flow::allowance(&st, &a).await?))
 }
@@ -59,10 +63,10 @@ pub async fn auto_approval(State(st): State<AppState>, a: Authed) -> Res<Json<Va
     Ok(Json(super::rules::auto_kinds(&st, &a).await?))
 }
 
-#[utoipa::path(get, path = "/api/requests/title-state", responses((status = 200)))]
+#[utoipa::path(get, path = "/api/requests/title-state", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn title_state(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     Query(q): Pairs,
 ) -> Res<Json<Value>> {
     a.require(Action::Create, Subject::FliksRequest)?;
@@ -106,10 +110,10 @@ pub async fn remove(
     Ok(StatusCode::OK)
 }
 
-#[utoipa::path(post, path = "/api/requests/{id}/approve", responses((status = 201)))]
+#[utoipa::path(post, path = "/api/requests/{id}/approve", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn approve(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     PathParams(id): PathParams<String>,
     req: Request,
 ) -> Res<(StatusCode, Json<Value>)> {
@@ -119,10 +123,10 @@ pub async fn approve(
     Ok(created(flow::approve(&st, &a, id, body).await?))
 }
 
-#[utoipa::path(post, path = "/api/requests/{id}/decline", responses((status = 201)))]
+#[utoipa::path(post, path = "/api/requests/{id}/decline", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn decline(
     State(st): State<AppState>,
-    a: Authed,
+    ApiAuthed(a): ApiAuthed,
     PathParams(id): PathParams<String>,
     req: Request,
 ) -> Res<(StatusCode, Json<Value>)> {
