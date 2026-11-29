@@ -2,7 +2,7 @@ use crate::{
     http::kinds::Kinds,
     libraries::Visibility,
     media::books,
-    metadata::books::series::{collection_of_ids_listing, held_volume, number},
+    metadata::books::series::{collection_of_ids_listing, held_volume, number, series_ids},
     state::AppState,
 };
 use fliks_domain::media::kind::MediaKind;
@@ -72,6 +72,7 @@ async fn listed_missing(
     st: &AppState,
     collection: i32,
     external_ids: &Value,
+    acl: &[i32],
 ) -> sqlx::Result<Option<Vec<Value>>> {
     let Some(listing) = collection_of_ids_listing(st, external_ids).await else {
         return Ok(None);
@@ -82,11 +83,11 @@ async fn listed_missing(
         let Some(n) = number(&v.position) else {
             continue;
         };
-        if held_volume(&st.db, work_ns, v, None, Some(collection))
-            .await?
-            .is_none()
-            && !missing.contains(&n)
-        {
+        let held = match held_volume(&st.db, work_ns, v, None, Some(collection)).await? {
+            Some(h) => h.readable_in(&st.db, acl).await?,
+            None => None,
+        };
+        if held.is_none() && !missing.contains(&n) {
             missing.push(n);
         }
     }
@@ -95,16 +96,17 @@ async fn listed_missing(
 }
 
 /// Whether an empty collection still shows: it holds a series id and no book at all, or the caller watches it.
-async fn listed_unowned(db: &PgPool, id: i32, uid: i32) -> sqlx::Result<bool> {
+async fn listed_unowned(st: &AppState, id: i32, uid: i32) -> sqlx::Result<bool> {
+    let listed = !series_ids(st, &st.db, &[id]).await?.is_empty();
     sqlx::query_scalar(
-        r#"SELECT (EXISTS (SELECT 1 FROM collection_external_ids x WHERE x."collectionId" = $1 AND x.provider LIKE '%:%')
-                   AND NOT EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
-                                   WHERE e."collectionId" = $1 AND m.type = 'book'))
+        r#"SELECT ($3 AND NOT EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
+                                      WHERE e."collectionId" = $1 AND m.type = 'book'))
                OR EXISTS (SELECT 1 FROM series_watches w WHERE w."collectionId" = $1 AND w."userId" = $2)"#,
     )
     .bind(id)
     .bind(uid)
-    .fetch_one(db)
+    .bind(listed)
+    .fetch_one(&st.db)
     .await
 }
 
@@ -145,7 +147,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
     )
     .fetch_all(db)
     .await?;
-    if rows.is_empty() && !listed_unowned(db, id, uid).await? {
+    if rows.is_empty() && !listed_unowned(st, id, uid).await? {
         return Ok(None);
     }
     let ids: Vec<i32> = rows.iter().map(|r| r.media_id).collect();
@@ -154,7 +156,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         .iter()
         .filter_map(|r| r.position.map(|p| (p, r.position_end.unwrap_or(p))))
         .collect();
-    let missing = match listed_missing(st, id, &head.external_ids).await? {
+    let missing = match listed_missing(st, id, &head.external_ids, acl).await? {
         Some(m) => m,
         None => missing_positions(&spans)
             .into_iter()

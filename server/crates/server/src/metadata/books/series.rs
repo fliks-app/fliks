@@ -350,7 +350,7 @@ pub(crate) async fn series_volumes(
                     .and_then(|r| text(r, "releaseDate"))
                     .and_then(|d| parse_release_end(&d));
             }
-            if release.is_some() || held.is_some() {
+            if release.is_some() || held.is_some() || discovered {
                 highest = match (highest, number(&v.position)) {
                     (Some(a), Some(b)) => Some(a.max(b)),
                     (a, b) => a.or(b),
@@ -375,17 +375,37 @@ pub(crate) async fn series_volumes(
     Ok(out)
 }
 
+/// The series ids of `collections`: their `collection_external_ids` whose namespace a plugin lists
+/// (`plugin_of`), as `(collection, namespace, id)`.
+pub(crate) async fn series_ids(
+    st: &AppState,
+    db: impl sqlx::PgExecutor<'_>,
+    collections: &[i32],
+) -> sqlx::Result<Vec<(i32, Namespace, String)>> {
+    let known = st.namespaces();
+    let rows: Vec<(i32, String, String)> = sqlx::query_as(
+        r#"SELECT "collectionId", provider, value FROM collection_external_ids
+           WHERE "collectionId" = ANY($1) ORDER BY "collectionId", provider, value"#,
+    )
+    .bind(collections)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(c, p, v)| {
+            let ns = known
+                .parse(&p)
+                .filter(|n| st.metadata.plugin_of(*n).is_some())?;
+            Some((c, ns, v))
+        })
+        .collect())
+}
+
 /// Gives the collection the series id of a plugin that lists it: the one it holds already, else the series
 /// entry, named like the collection, of the work that `find-by` of a member book's ISBN names.
 /// `false` when no plugin can list it.
 pub(crate) async fn link_listing(st: &AppState, collection: i32) -> Result<bool, AppError> {
-    let held: bool = sqlx::query_scalar(
-        r#"SELECT EXISTS (SELECT 1 FROM collection_external_ids WHERE "collectionId" = $1 AND provider LIKE '%:%')"#,
-    )
-    .bind(collection)
-    .fetch_one(&st.db)
-    .await?;
-    if held {
+    if !series_ids(st, &st.db, &[collection]).await?.is_empty() {
         return Ok(true);
     }
     let (name, isbn): (String, Option<String>) = sqlx::query_as(

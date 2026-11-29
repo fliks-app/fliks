@@ -65,7 +65,9 @@ pub async fn attach_with(
     file: Option<&Map<String, Value>>,
     prio: Priority,
 ) -> Result<(), MetaError> {
-    run(st, media, edition, m, file, prio, false).await.map(drop)
+    run(st, media, edition, m, file, prio, false)
+        .await
+        .map(drop)
 }
 
 /// `attach_with` that also probes the anchor through the ISBNs of the plugin work, answering whether a provider
@@ -665,24 +667,19 @@ fn series_ids<'a>(records: impl Iterator<Item = &'a Map<String, Value>>) -> Vec<
 
 /// The collections the media is in that hold an id of a series namespace: they are listed by a plugin.
 async fn listed(st: &AppState, c: &mut PgConnection, media: i32) -> sqlx::Result<Vec<i32>> {
-    let known = st.namespaces();
-    let rows: Vec<(i32, String)> = sqlx::query_as(
-        r#"SELECT DISTINCT x."collectionId", x.provider FROM collection_entries e
-             JOIN collection_external_ids x ON x."collectionId" = e."collectionId"
-            WHERE e."mediaId" = $1 AND e."itemId" IS NULL"#,
+    let entered: Vec<i32> = sqlx::query_scalar(
+        r#"SELECT "collectionId" FROM collection_entries WHERE "mediaId" = $1 AND "itemId" IS NULL"#,
     )
     .bind(media)
-    .fetch_all(c)
+    .fetch_all(&mut *c)
     .await?;
-    Ok(rows
+    let mut out: Vec<i32> = super::series::series_ids(st, c, &entered)
+        .await?
         .into_iter()
-        .filter(|(_, p)| {
-            known
-                .parse(p)
-                .is_some_and(|n| st.metadata.plugin_of(n).is_some())
-        })
-        .map(|(id, _)| id)
-        .collect())
+        .map(|(id, ..)| id)
+        .collect();
+    out.dedup();
+    Ok(out)
 }
 
 /// The first series holding one of these ids.
