@@ -15,5 +15,5 @@ What a released client may rely on, and when the server may retire a route or a 
 
 - `movies` and `series` of `GET /api/system/stats`: the 7.0 and 7.1 apps read them.
 - The unbound mint of `POST /api/auth/cast-info` and `POST /api/auth/stream-token` (no `mediaFileId`): goes with the tvOS release that binds its token, in the next major.
-- `failed` of `lastSearch`: always `[]`, the 7.3 apps read it.
 - Session tokens in `?token=` on the engine data plane: the same release.
+- `failed` of `lastSearch`: always `[]`, the 7.3 apps read it.
