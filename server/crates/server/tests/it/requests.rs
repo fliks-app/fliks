@@ -496,6 +496,76 @@ async fn a_media_link_skips_an_openlibrary_edition_or_author_id(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_tmdb_id_taken_by_a_concurrent_commit_leaves_the_transaction_usable(pool: PgPool) {
+    use fliks_server::media::external_ids::Ids;
+    fliks_server::db::migrate(&pool).await.unwrap();
+    q(
+        &pool,
+        "INSERT INTO media (id, title, type) VALUES (1, 'a', 'movie'), (2, 'b', 'movie')",
+    )
+    .await;
+    let ids = Ids {
+        tmdb: Some(603),
+        imdb: Some("tt0133093".into()),
+        ..Default::default()
+    };
+    let mut first = pool.begin().await.unwrap();
+    assert!(
+        ids.fill(&mut first, 1, MediaKind::Movie)
+            .await
+            .unwrap()
+            .taken
+            .is_empty()
+    );
+    let blocker: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *first)
+        .await
+        .unwrap();
+    let p2 = pool.clone();
+    let second = tokio::spawn(async move {
+        let mut tx = p2.begin().await.unwrap();
+        let w = Ids {
+            tmdb: Some(603),
+            imdb: Some("tt0000002".into()),
+            ..Default::default()
+        }
+        .fill(&mut tx, 2, MediaKind::Movie)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        w
+    });
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            assert!(!second.is_finished(), "the second link never waited on the first");
+            let blocked: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+            )
+            .bind(blocker)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if blocked {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the second link never blocked on the first");
+    first.commit().await.unwrap();
+    let w = second.await.unwrap();
+    assert_eq!(w.taken, vec![Namespace::TMDB]);
+    let imdb: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM media_external_ids WHERE \"mediaId\" = 2 AND provider = 'imdb'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(imdb, 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn create_with_sole_library_and_no_rule_stays_pending(pool: PgPool) {
     let mut c = ctx(pool).await;
     let (s, r) = call(&c, "POST", "/api/requests", &c.user, movie(10)).await;
