@@ -10,7 +10,7 @@ import {
   type DesktopDownloadStatus,
 } from '../shared/contract';
 import { fliksClientHeader } from './client-header';
-import { httpUrl, parseDownloadRequest, parseManifest, resolveExt } from './download-parse';
+import { CAPACITY_TRIES, httpUrl, parseDownloadRequest, parseManifest, resolveExt, retryAfterMs } from './download-parse';
 import { mirrorHls } from './hls-mirror';
 import { handle, none, str } from './ipc-handle';
 import { appendLog, redactUrls } from './log-file';
@@ -160,7 +160,7 @@ function abortFile(task: FileTask): void {
   task.out?.destroy();
 }
 
-async function startFile(req: DesktopDownloadRequest, task: FileTask): Promise<void> {
+async function startFile(req: DesktopDownloadRequest, task: FileTask, tries = 1): Promise<void> {
   const tmpPath = path.join(baseDir(), `${safe(req.id)}.part`);
   // A leftover .part from a pause or crash is resumed with a Range request.
   const offset = await fsp.stat(tmpPath).then((s) => s.size, () => 0);
@@ -187,6 +187,13 @@ async function startFile(req: DesktopDownloadRequest, task: FileTask): Promise<v
       body.resume();
       cleanup(tmpPath);
       void start(req);
+      return;
+    }
+    if (res.statusCode === 429 && tries < CAPACITY_TRIES) {
+      body.resume();
+      setTimeout(() => {
+        if (!task.stopped) void startFile(req, task, tries + 1);
+      }, retryAfterMs(res.headers['retry-after']));
       return;
     }
     if ((res.statusCode ?? 0) >= 400) {
@@ -376,13 +383,18 @@ async function getLocalUrl(id: string): Promise<string | null> {
 }
 
 /** Fetch a small sidecar file (VTT) to disk under `key`. */
-async function saveFile(key: string, url: string): Promise<boolean> {
+async function saveFile(key: string, url: string, tries = 1): Promise<boolean> {
   await fsp.mkdir(filesDir(), { recursive: true });
   const dest = path.join(filesDir(), safe(key));
   return new Promise<boolean>((resolve) => {
     const request = net.request({ url, method: 'GET', headers: fliksClientHeader() });
     request.on('response', (res) => {
       const body = res as unknown as Readable;
+      if (res.statusCode === 429 && tries < CAPACITY_TRIES) {
+        body.resume();
+        setTimeout(() => void saveFile(key, url, tries + 1).then(resolve), retryAfterMs(res.headers['retry-after']));
+        return;
+      }
       if ((res.statusCode ?? 0) >= 400) {
         body.resume();
         resolve(false);

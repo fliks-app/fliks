@@ -324,7 +324,7 @@ async fn run(
     };
     let policy = a.policy();
     if q.download
-        && let Err(refused) = downloads::grant(&st.db, a.user.id, file.id, &policy).await?
+        && let Err(refused) = downloads::check(&st.db, a.user.id, file.id, &policy).await?
     {
         return Err(refused.into_error());
     }
@@ -475,6 +475,16 @@ async fn run(
     );
     let open = match open {
         Ok(o) => {
+            if q.download
+                && let Err(refused) = downloads::grant(&st.db, a.user.id, file.id, &policy).await?
+            {
+                st.engine.delete_session(&o.session_id, None).await.ok();
+                if let Some(g) = replacing.take() {
+                    st.account_sessions.replace_failed(g.old()).await;
+                    g.disarm();
+                }
+                return Err(refused.into_error());
+            }
             if let Some(g) = replacing.take() {
                 st.account_sessions
                     .replaced(st, account, g.old(), &o.session_id)

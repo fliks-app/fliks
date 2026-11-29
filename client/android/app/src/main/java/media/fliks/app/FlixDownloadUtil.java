@@ -52,6 +52,9 @@ public class FlixDownloadUtil {
     /** Concurrent transfers, in force until the WebView pushes the user's
      *  setting. Held statically so it survives the manager being built later. */
     private static int maxParallelDownloads = 3;
+
+    /** Tries a transfer makes against a server at its download capacity (429), as on the other platforms. */
+    private static final int CAPACITY_RETRIES = 12;
     private static boolean wifiOnly = false;
 
     private static SimpleCache cache;
@@ -159,6 +162,8 @@ public class FlixDownloadUtil {
             );
             downloadManager.setMaxParallelDownloads(maxParallelDownloads);
             downloadManager.setRequirements(networkRequirements());
+            // A 429 (server at its download capacity) is an IOException the manager retries, 1 to 5 s apart.
+            downloadManager.setMinRetryCount(CAPACITY_RETRIES);
             // Emit progress/completion events to WebView — registered once on
             // the singleton so events flow regardless of service lifecycle.
             Context appContext = ctx.getApplicationContext();

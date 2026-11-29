@@ -143,7 +143,14 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         let id: String
         let url: URL
         let assetOptions: [String: Any]
+        /// Tries made so far; a 429 (server at its download capacity) requeues the request until `notBefore`.
+        var tries = 1
+        var notBefore = Date.distantPast
     }
+
+    private static let capacityTries = 12
+    /// id → the request its running task was made from, kept to requeue it after a 429.
+    private var requests: [String: PendingDownload] = [:]
 
     override public func load() {
         Self.current = self
@@ -251,8 +258,9 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     /// Start as many queued downloads as the concurrency cap allows.
     private func pumpQueue() {
-        while inFlightCount < maxConcurrentDownloads, !pending.isEmpty {
-            beginDownload(pending.removeFirst())
+        while inFlightCount < maxConcurrentDownloads,
+              let next = pending.firstIndex(where: { $0.notBefore <= Date() }) {
+            beginDownload(pending.remove(at: next))
         }
     }
 
@@ -266,6 +274,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private func beginDownload(_ request: PendingDownload) {
         let id = request.id
         starting.insert(id)
+        requests[id] = request
 
         let asset = AVURLAsset(
             url: request.url,
@@ -361,6 +370,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         pausedIds.remove(id)
         starting.remove(id)
         pending.removeAll { $0.id == id }
+        requests.removeValue(forKey: id)
         progressById.removeValue(forKey: id)
         completedIds.remove(id)
         notifById.removeValue(forKey: id)
@@ -644,6 +654,21 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         guard let id = task.taskDescription else { return }
         activeTasks.removeValue(forKey: id)
         pausedIds.remove(id)
+
+        if error != nil, var again = requests[id], again.tries < Self.capacityTries,
+           let response = task.response as? HTTPURLResponse, response.statusCode == 429 {
+            let named = Double(response.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
+            let wait = named > 0 ? named : 5
+            if let partial = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: partial) }
+            relativePathById.removeValue(forKey: id)
+            persistAssetState()
+            again.tries += 1
+            again.notBefore = Date().addingTimeInterval(wait)
+            pending.insert(again, at: 0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.pumpQueue() }
+            return
+        }
+        requests.removeValue(forKey: id)
 
         if let error = error as NSError?, error.code != NSURLErrorCancelled {
             progressById.removeValue(forKey: id)

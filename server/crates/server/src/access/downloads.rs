@@ -57,6 +57,26 @@ pub async fn grant(
     file: i32,
     policy: &Policy,
 ) -> Result<Result<(), Refused>, sqlx::Error> {
+    decide(db, user, file, policy, true).await
+}
+
+/// What `grant` would answer, recording nothing.
+pub async fn check(
+    db: &PgPool,
+    user: i32,
+    file: i32,
+    policy: &Policy,
+) -> Result<Result<(), Refused>, sqlx::Error> {
+    decide(db, user, file, policy, false).await
+}
+
+async fn decide(
+    db: &PgPool,
+    user: i32,
+    file: i32,
+    policy: &Policy,
+    record: bool,
+) -> Result<Result<(), Refused>, sqlx::Error> {
     if policy.limits.downloads_allowed == Some(false) {
         return Ok(Err(Refused::NotAllowed));
     }
@@ -92,7 +112,7 @@ pub async fn grant(
             resets_at: period + chrono::Duration::seconds(length),
         }));
     }
-    if !known {
+    if !known && record {
         sqlx::query(
             r#"INSERT INTO download_grants ("userId", "mediaFileId", "periodStart") VALUES ($1, $2, $3)"#,
         )

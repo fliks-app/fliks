@@ -882,13 +882,11 @@ export class AuthService {
     return minted;
   }
 
-  /** A days-long token for one file's offline download: the engine data plane only, ended by sign-out. The caller keeps it with the task; null for a server without the route (404), whose downloads carry the session token. */
+  /** A days-long token for one file's offline download: the engine data plane only, ended by sign-out. The server meters the download here, so a quota or policy refusal rejects with its coded error. The caller keeps it with the task; null for a server without the route (404), whose downloads carry the session token. */
   async mintDownloadToken(mediaFileId: number): Promise<{ token: string; expiresAt: number } | null> {
     const epoch = this._sessionEpoch();
     const res = await firstValueFrom(
-      this.http.post<{ downloadToken: string; expiresAt: number }>('/api/auth/download-token', { mediaFileId }, {
-        context: new HttpContext().set(SKIP_ERROR_TOAST, true),
-      }),
+      this.http.post<{ downloadToken: string; expiresAt: number }>('/api/auth/download-token', { mediaFileId }),
     ).catch((err: unknown) => {
       if (err instanceof HttpErrorResponse && err.status === 404) return null;
       throw err;

@@ -15,6 +15,7 @@ const LIMIT_CODE_KEYS: Record<string, string> = {
   stream_user_at_capacity: 'errors.stream_user_at_capacity',
   transcode_user_at_capacity: 'errors.transcode_user_at_capacity',
   download_quota_reached: 'errors.download_quota_reached',
+  downloads_not_allowed: 'errors.downloads_not_allowed',
   above_caps: 'errors.above_caps',
   transcode_at_capacity: 'errors.transcode_at_capacity',
   downloads_at_capacity: 'errors.downloads_at_capacity',

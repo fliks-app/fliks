@@ -4619,6 +4619,7 @@
     "stream_user_at_capacity": "Ihr Konto erlaubt {{limit}} gleichzeitige Wiedergaben. Beenden Sie eine, um diese zu starten.",
     "transcode_user_at_capacity": "Diese Datei muss umgewandelt werden, und Ihr Konto wandelt bereits {{limit}} um.",
     "download_quota_reached": "Download-Limit erreicht: {{limit}} pro {{periodDays}} Tage. Zurücksetzung am {{resetsAt}}.",
+    "downloads_not_allowed": "Downloads sind für dieses Konto nicht erlaubt.",
     "above_caps": "Diese Qualität liegt über dem für Ihr Konto festgelegten Limit.",
     "transcode_at_capacity": "Der Server wandelt gerade mit voller Auslastung um. Versuchen Sie es gleich erneut.",
     "downloads_at_capacity": "Der Server hat seine Download-Kapazität erreicht. Versuchen Sie es gleich erneut.",
