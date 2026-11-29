@@ -199,7 +199,19 @@ pub(crate) async fn login(
         peer.as_ref().map(|Extension(ConnectInfo(a))| a),
     )
     .await;
-    if !st.login_throttle.attempt(ip, &dto.username) {
+    let row = verify_password(&st, ip, &dto.username, &dto.password).await?;
+    sign_in(&st, &headers, row.id, SessionKind::Password).await
+}
+
+/// The account `username` names when `password` is its own and it may sign in with one: throttled by client
+/// network (`auth.md` rule 39), a success clears the count.
+pub(crate) async fn verify_password(
+    st: &AppState,
+    ip: Option<IpAddr>,
+    username: &str,
+    password: &str,
+) -> Result<crate::users::LoginCandidate, AppError> {
+    if !st.login_throttle.attempt(ip, username) {
         return Err(AppError::with_message(
             StatusCode::TOO_MANY_REQUESTS,
             "Too many failed login attempts, try again later",
@@ -210,11 +222,11 @@ pub(crate) async fn login(
         AppError::unauthorized("Invalid credentials").keyed("login.invalid_credentials", json!({}))
     };
     let mut verified = vec![];
-    for c in crate::users::login_candidates(&st.db, &dto.username).await? {
+    for c in crate::users::login_candidates(&st.db, username).await? {
         let Some(stored) = c.hash.clone() else {
             continue;
         };
-        let password = dto.password.clone();
+        let password = password.to_owned();
         let ok = tokio::task::spawn_blocking(move || bcrypt::verify(password, &stored))
             .await
             .map_err(|_| internal())?
@@ -226,7 +238,7 @@ pub(crate) async fn login(
     let [row] = verified.as_slice() else {
         return Err(invalid());
     };
-    st.login_throttle.clear(ip, &dto.username);
+    st.login_throttle.clear(ip, username);
     if !row.enabled {
         return Err(
             AppError::unauthorized("Account disabled").keyed("login.account_disabled", json!({}))
@@ -236,7 +248,7 @@ pub(crate) async fn login(
         return Err(AppError::unauthorized("Password login is disabled")
             .keyed("login.password_login_disabled", json!({})));
     }
-    sign_in(&st, &headers, row.id, SessionKind::Password).await
+    Ok(row.clone())
 }
 
 /// How a session was opened.

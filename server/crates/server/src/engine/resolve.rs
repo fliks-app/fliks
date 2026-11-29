@@ -335,7 +335,7 @@ async fn user_for(st: &AppState, req: &ResolveRequest) -> Result<Option<Caller>,
         return device_user(st, req).await;
     };
     let Some(sid) = claims.sid else {
-        return subsonic_credential(st, &claims).await;
+        return device_stream_credential(st, &claims).await;
     };
     let (live, file) = (claims.live, claims.mf);
     let download_only = claims.scope == Some(crate::auth_token::TokenScope::Download);
@@ -350,9 +350,9 @@ async fn user_for(st: &AppState, req: &ResolveRequest) -> Result<Option<Caller>,
         }))
 }
 
-/// A session-less stream token minted for a `subsonic` row (`device-tokens.md` rule 16): valid while the
-/// row lives unrenewed and its owner is enabled, and only for the file it names.
-async fn subsonic_credential(
+/// A session-less stream token minted for a `subsonic` or `abs` row (`device-tokens.md` rule 16): valid while
+/// the row lives unrenewed and its owner is enabled, and only for the file it names.
+async fn device_stream_credential(
     st: &AppState,
     claims: &crate::auth_token::Claims,
 ) -> Result<Option<Caller>, AppError> {
@@ -364,15 +364,16 @@ async fn subsonic_credential(
     ) else {
         return Ok(None);
     };
-    if claims.scope != Some(crate::auth_token::TokenScope::Stream)
-        || !device_tokens::subsonic_alive(&st.db, dt, claims.sub, ds).await?
-    {
+    if claims.scope != Some(crate::auth_token::TokenScope::Stream) {
         return Ok(None);
     }
+    let Some(kind) = device_tokens::stream_alive(&st.db, dt, claims.sub, ds).await? else {
+        return Ok(None);
+    };
     Ok(load_enabled(&st.db, claims.sub)
         .await?
         .map(|(user, role)| Caller {
-            device: Some(device_tokens::Kind::Subsonic),
+            device: Some(kind),
             ..Caller::of(user, role, None, Some(mf))
         }))
 }

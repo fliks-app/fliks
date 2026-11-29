@@ -54,7 +54,7 @@ pub struct DeviceToken {
 pub struct Issued {
     #[serde(flatten)]
     row: DeviceToken,
-    token: String,
+    pub token: String,
 }
 
 #[derive(Deserialize)]
@@ -165,19 +165,29 @@ pub async fn create(
         Some(s) => Some(serde_json::json!(checked_scopes(&st, &a, s).await?)),
         None => None,
     };
+    let issued = issue_row(&st, a.user.id, name, kind, scopes, dto.expires_at).await?;
+    Ok((StatusCode::CREATED, Json(issued)))
+}
+
+/// Inserts a row of `kind` for `user` under the per-user cap and returns it with its plaintext token.
+pub async fn issue_row(
+    st: &AppState,
+    user: i32,
+    name: &str,
+    kind: Kind,
+    scopes: Option<serde_json::Value>,
+    expires_at: Option<DateTime<Utc>>,
+) -> Result<Issued, AppError> {
     let (token, stored) = issue(kind);
-    let sealed = (kind == Kind::Subsonic).then(|| seal(&st.subsonic_key, a.user.id, &token));
+    let sealed = (kind == Kind::Subsonic).then(|| seal(&st.subsonic_key, user, &token));
     let mut tx = st.db.begin().await?;
     // The user row serialises two creations, so the cap holds.
-    sqlx::query_scalar!(
-        r#"SELECT id FROM users WHERE id = $1 FOR UPDATE"#,
-        a.user.id
-    )
-    .fetch_one(&mut *tx)
-    .await?;
+    sqlx::query_scalar!(r#"SELECT id FROM users WHERE id = $1 FOR UPDATE"#, user)
+        .fetch_one(&mut *tx)
+        .await?;
     let held = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM device_tokens WHERE "userId" = $1"#,
-        a.user.id
+        user
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -190,18 +200,18 @@ pub async fn create(
            VALUES ($1, $2, $3::text::device_token_kind, $4, $5, $6, $7)
            RETURNING id, name, kind::text AS "kind!", "createdAt" AS created_at, "lastUsedAt" AS last_used_at,
            scopes AS "scopes: Jsonb<Vec<String>>", "expiresAt" AS expires_at"#,
-        a.user.id,
+        user,
         name,
         kind.as_str(),
         stored,
         sealed,
         scopes,
-        dto.expires_at
+        expires_at
     )
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(Issued { row, token })))
+    Ok(Issued { row, token })
 }
 
 #[utoipa::path(patch, path = "/api/device-tokens/{id}", responses((status = 200)))]

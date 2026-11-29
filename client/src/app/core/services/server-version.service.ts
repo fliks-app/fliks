@@ -44,6 +44,7 @@ export const SERVER_SINCE = {
   pluginUpdatePolicy: '7.4.0',
   connectedAccounts: '7.4.0',
   bookSeries: '7.4.0',
+  absApi: '7.4.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
 } as const;

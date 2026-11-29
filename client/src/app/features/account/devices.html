@@ -54,6 +54,22 @@
             }
           </div>
         }
+        @if (t.kind === 'abs') {
+          <p class="text-sm">{{ 'device_tokens.abs_hint' | translate }}</p>
+          <div class="flex gap-2 items-center">
+            <input
+              class="input input-bordered input-sm flex-1 min-w-0 font-mono"
+              readonly
+              [value]="absServer()"
+              [attr.aria-label]="'device_tokens.abs_server_label' | translate: { name: t.name }"
+            />
+            @if (canCopy) {
+              <button type="button" class="btn btn-sm shrink-0" (click)="copy(absServer())">
+                {{ 'device_tokens.copy' | translate }}
+              </button>
+            }
+          </div>
+        }
         @if (t.kind === 'subsonic') {
           <p class="text-sm">{{ 'device_tokens.subsonic_hint' | translate }}</p>
           <div class="flex gap-2 items-center">
@@ -130,6 +146,33 @@
       </div>
     </div>
   </div>
+
+  @if (absSupported()) {
+    <div class="card bg-base-100 border border-base-200">
+      <div class="card-body gap-3">
+        <h2 class="card-title text-base">{{ 'device_tokens.abs_title' | translate }}</h2>
+        <p class="text-sm text-base-content/60">{{ 'device_tokens.abs_intro' | translate }}</p>
+        <div class="flex gap-2 items-center">
+          <input
+            class="input input-bordered input-sm flex-1 min-w-0 font-mono"
+            readonly
+            [value]="absServer()"
+            [attr.aria-label]="'device_tokens.abs_server' | translate"
+          />
+          @if (canCopy) {
+            <button type="button" class="btn btn-sm shrink-0" (click)="copy(absServer())">
+              {{ 'device_tokens.copy' | translate }}
+            </button>
+          }
+        </div>
+        <div class="card-actions">
+          <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="createAbsPassword()">
+            {{ 'device_tokens.abs_create' | translate }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 
   @if (devices().length) {
     <div class="overflow-x-auto scroll-ring-safe">

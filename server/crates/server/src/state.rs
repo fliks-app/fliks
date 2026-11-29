@@ -55,6 +55,8 @@ pub struct AppState {
     pub subsonic_key: Arc<[u8]>,
     /// The parents of a series request whose children are being imported (`requests.md` rule 59).
     pub series_imports: Arc<crate::ingest::KeyedLocks<i32>>,
+    /// Signs the playback session ids of the ABS API (`abs.md` rule 15).
+    pub abs_key: Arc<[u8]>,
 }
 
 impl AppState {
@@ -121,6 +123,11 @@ impl AppState {
             .to_vec()
             .into(),
             series_imports: Arc::default(),
+            abs_key: <sha2::Sha256 as sha2::Digest>::digest(format!(
+                "fliks-abs-sessions:{jwt_secret}"
+            ))
+            .to_vec()
+            .into(),
             push: Arc::new(crate::push::Push::new(&cfg)),
             cfg: Arc::new(cfg),
             db,

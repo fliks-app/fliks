@@ -30,7 +30,7 @@ struct Bound<'a> {
     sid: Option<i32>,
     live: Option<&'a str>,
     mf: Option<u32>,
-    /// The `subsonic` device token that issued a stream credential, which then has no session, and
+    /// The `subsonic` or `abs` device token that issued a stream credential, which then has no session, and
     /// its stamp.
     dt: Option<(i32, &'a str)>,
 }
@@ -77,7 +77,7 @@ pub struct Claims {
     pub live: Option<String>,
     /// The media file a stream token opens on the data plane; absent on legacy tokens, which open any.
     pub mf: Option<u32>,
-    /// The `subsonic` device token a session-less stream credential comes from (`device-tokens.md` rule 16).
+    /// The `subsonic` or `abs` device token a session-less stream credential comes from (`device-tokens.md` rule 16).
     pub dt: Option<i32>,
     /// The stamp of that row when the credential was issued: a renewal of its secret ends the credential.
     pub ds: Option<String>,
@@ -200,7 +200,7 @@ impl Jwt {
         )
     }
 
-    /// A file-bound stream credential for a `subsonic` device token: no session behind it.
+    /// A file-bound stream credential for a `subsonic` or `abs` device token: no session behind it.
     pub fn sign_stream_for_device(
         &self,
         user_id: i32,

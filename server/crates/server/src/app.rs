@@ -631,6 +631,7 @@ fn api() -> Router<AppState> {
         .merge(crate::device_tokens::router())
         .merge(crate::email::router())
         .merge(crate::kobo::router())
+        .merge(crate::abs::router())
         .merge(crate::kosync::router())
         .merge(crate::party::router())
         .merge(crate::annotations::router())
