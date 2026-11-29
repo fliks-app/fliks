@@ -447,4 +447,80 @@ mod tests {
         assert_eq!(at("host", "config-get"), None);
         assert_eq!(release("7.2.0-rc.1"), Some((7, 2, 0)));
     }
+
+    /// Declarations per block (`interface`, `world`, the file itself), comments, whitespace and `use` lines dropped.
+    fn declarations(wit: &str) -> std::collections::BTreeMap<String, BTreeSet<String>> {
+        let src: String = wit
+            .lines()
+            .map(|l| l.split("//").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let (mut out, mut stack) = (std::collections::BTreeMap::new(), vec![String::new()]);
+        let (mut cur, mut depth) = (String::new(), 0);
+        for c in src.chars() {
+            match c {
+                '{' if depth == 0
+                    && ["interface ", "world "]
+                        .iter()
+                        .any(|k| cur.trim_start().starts_with(k)) =>
+                {
+                    stack.push(cur.split_whitespace().collect::<Vec<_>>().join(" "));
+                    cur.clear();
+                    continue;
+                }
+                '{' => depth += 1,
+                '}' if depth == 0 => {
+                    stack.pop();
+                    cur.clear();
+                    continue;
+                }
+                '}' => depth -= 1,
+                _ => {}
+            }
+            cur.push(c);
+            if depth == 0 && (c == ';' || c == '}') {
+                let item = cur.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !item.starts_with("use ") {
+                    out.entry(stack.last().unwrap().clone())
+                        .or_insert_with(BTreeSet::new)
+                        .insert(item);
+                }
+                cur.clear();
+            }
+        }
+        out
+    }
+
+    /// A released type or function is never changed (`plugins.md`, WIT section): a component built against
+    /// the latest release must still link, so every declaration of its WIT stays as it was.
+    #[test]
+    fn the_latest_release_wit_is_a_subset_of_the_current_one() {
+        let git = |args: &[&str]| {
+            Command::new("git")
+                .current_dir(env!("CARGO_MANIFEST_DIR"))
+                .args(args)
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        };
+        let tags = git(&["tag", "--list", "v[0-9]*", "--sort=-v:refname"]).unwrap_or_default();
+        let Some(tag) = tags.lines().next() else {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "CI checks out no release tag (fetch-depth: 0)"
+            );
+            return;
+        };
+        let released = git(&["show", &format!("{tag}:./wit/fliks.wit")]).unwrap();
+        let current = declarations(include_str!("../wit/fliks.wit"));
+        for (block, items) in declarations(&released) {
+            for item in items {
+                assert!(
+                    current.get(&block).is_some_and(|c| c.contains(&item)),
+                    "{tag} declares `{item}` in `{block}`: a released declaration changed or went; add a new one instead"
+                );
+            }
+        }
+    }
 }

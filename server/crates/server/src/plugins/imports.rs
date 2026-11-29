@@ -463,7 +463,26 @@ impl host::Host for Ctx {
             INGEST_CALL,
             detached(async move {
                 let app = app?;
-                super::ingest::run(&app, &id, &runtime, r).await
+                super::ingest::run(&app, &id, &runtime, r, None).await
+            })
+        )
+    }
+    async fn library_ingest_episode(
+        &mut self,
+        r: t::IngestRequest,
+        item_id: u32,
+    ) -> Result<t::IngestResult, HostError> {
+        let app = self.app();
+        let id = self.sh.id.clone();
+        let runtime = self.sh.env.cfg.runtime_dir.clone();
+        call!(
+            self,
+            "library.ingest-episode",
+            ["ingest:write"],
+            INGEST_CALL,
+            detached(async move {
+                let app = app?;
+                super::ingest::run(&app, &id, &runtime, r, Some(item_id)).await
             })
         )
     }
