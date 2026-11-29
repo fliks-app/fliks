@@ -123,6 +123,7 @@ impl WasiHttpHooks for Outbound {
         let queued = self.queued.clone();
         let left = self.deadline.saturating_duration_since(Instant::now());
         let internal = self.internal | self.over.rewrite(request.uri_mut());
+        let path = request.uri().path().to_owned();
         let gate = gate.map(|g| g.for_host(request.uri().host().unwrap_or_default()));
         self.last.clone_from(&gate);
         let refused = self.last_refused.clone();
@@ -179,7 +180,7 @@ impl WasiHttpHooks for Outbound {
             };
             let replayable = || bodiless || rec.lock_clean().replayable();
             match gate
-                .run(priority, left, queued.as_ref(), attempt, replayable)
+                .run(&path, priority, left, queued.as_ref(), attempt, replayable)
                 .await
             {
                 Done::Reply(r) => {
@@ -288,6 +289,8 @@ pub enum Done<R, E> {
 pub struct Gate {
     id: Arc<str>,
     limiter: Mutex<Limiter>,
+    /// `limits.paths`, longest prefix first: a request under one takes its limiter and pauses only it.
+    paths: Vec<(String, Mutex<Limiter>)>,
     /// Waiters of each priority take their token in arrival order.
     turns: [tokio::sync::Mutex<()>; 2],
     breaker: Mutex<Breaker>,
@@ -306,6 +309,7 @@ impl Gate {
         Self {
             id: id.into(),
             limiter: Mutex::new(Limiter::new(limits)),
+            paths: Vec::new(),
             turns: Default::default(),
             breaker: Mutex::new(Breaker::new(BREAKER_FAILURES, 30_000)),
             clock: Arc::new(SystemClock {
@@ -321,6 +325,28 @@ impl Gate {
     pub fn with_max_pause_secs(mut self, secs: u64) -> Self {
         self.max_pause_ms = (secs * 1000).clamp(MAX_PAUSE_MS, MAX_PLUGIN_PAUSE_MS);
         self
+    }
+
+    /// Path limiters from the gate's own limits and `limits.paths` (the background share is the gate's).
+    fn with_paths(mut self, paths: &[(String, f64, u32)]) -> Self {
+        let share = self.limits().background_share;
+        self.paths = paths
+            .iter()
+            .map(|(p, rate, burst)| {
+                let mut l = Limits::new(*rate, *burst);
+                l.background_share = share;
+                (p.clone(), Mutex::new(Limiter::new(l)))
+            })
+            .collect();
+        self
+    }
+
+    /// The limiter of the longest prefix `path` starts with, else the gate's.
+    fn limiter_for(&self, path: &str) -> &Mutex<Limiter> {
+        self.paths
+            .iter()
+            .find(|(p, _)| path.starts_with(p.as_str()))
+            .map_or(&self.limiter, |(_, l)| l)
     }
 
     /// From a validated manifest `provider` block.
@@ -340,7 +366,11 @@ impl Gate {
             .and_then(Value::as_u64)
             .map_or(DEFAULT_REQUEST_TIMEOUT, Duration::from_millis);
         let max_pause = l.get("maxPauseSecs").and_then(Value::as_u64);
-        Some(Self::new(id, limits, timeout).with_max_pause_secs(max_pause.unwrap_or(0)))
+        Some(
+            Self::new(id, limits, timeout)
+                .with_max_pause_secs(max_pause.unwrap_or(0))
+                .with_paths(&path_limits(l)?),
+        )
     }
 
     #[cfg(test)]
@@ -390,6 +420,9 @@ impl Gate {
     /// The plugin's settings changed (a new key may lift what paused it).
     pub fn clear_pause(&self) {
         self.limiter.lock_clean().clear_pause();
+        for (_, l) in &self.paths {
+            l.lock_clean().clear_pause();
+        }
     }
 
     /// A record that parsed (`true`) or not: the failure of its export, which the 2xx of the request
@@ -434,6 +467,7 @@ impl Gate {
         budget_ms: u64,
         waited: &mut u64,
         queued: Option<&Arc<RateWait>>,
+        limiter: &Mutex<Limiter>,
     ) -> Result<(), Refusal> {
         let _waiting = queued.map(RateWait::enter);
         let since = self.clock.now_ms();
@@ -444,8 +478,7 @@ impl Gate {
         };
         *waited += self.clock.now_ms().saturating_sub(since);
         loop {
-            let taken = self
-                .limiter
+            let taken = limiter
                 .lock_clean()
                 .take(self.clock.now_ms(), self.clock.day(), p);
             let wait = match taken {
@@ -479,9 +512,9 @@ impl Gate {
     }
 
     /// Pauses the limiter after a 429 or 503 and returns the pause length.
-    fn throttled(&self, retry_after: Option<u64>) -> u64 {
+    fn throttled(&self, limiter: &Mutex<Limiter>, retry_after: Option<u64>) -> u64 {
         let now = self.clock.now_ms();
-        let mut l = self.limiter.lock_clean();
+        let mut l = limiter.lock_clean();
         match retry_after {
             Some(ms) => {
                 l.pause_until(now, now + ms);
@@ -496,6 +529,7 @@ impl Gate {
     /// than `left` of the export's deadline.
     pub async fn run<R, E, Fut>(
         &self,
+        path: &str,
         p: Priority,
         left: Duration,
         queued: Option<&Arc<RateWait>>,
@@ -510,6 +544,7 @@ impl Gate {
             Priority::Interactive => left.min(INTERACTIVE_BUDGET_MS),
             Priority::Background => left,
         };
+        let limiter = self.limiter_for(path);
         let (mut waited, mut retries) = (0, 0);
         // The throttle answer a replay follows: what the caller gets if the replay cannot go.
         let mut last: Option<Reply<R>> = None;
@@ -521,7 +556,7 @@ impl Gate {
                     "circuit open, upstream temporarily unreachable",
                 ));
             }
-            if let Err(refused) = self.admit(p, budget, &mut waited, queued).await {
+            if let Err(refused) = self.admit(p, budget, &mut waited, queued, limiter).await {
                 return match last {
                     Some(r) => {
                         self.settle(&r);
@@ -539,12 +574,12 @@ impl Gate {
                 }
             };
             if (200..300).contains(&reply.status) {
-                self.limiter.lock_clean().reset_backoff();
+                limiter.lock_clean().reset_backoff();
                 self.record(Outcome::Ok);
                 return Done::Reply(reply);
             }
             if matches!(reply.status, 429 | 503) {
-                let pause = self.throttled(reply.retry_after_ms);
+                let pause = self.throttled(limiter, reply.retry_after_ms);
                 let fits = match p {
                     Priority::Background => retries < RETRIES,
                     Priority::Interactive => retries < RETRIES && waited + pause <= budget,
@@ -554,12 +589,32 @@ impl Gate {
                     continue;
                 }
             } else {
-                self.limiter.lock_clean().reset_backoff();
+                limiter.lock_clean().reset_backoff();
             }
             self.settle(&reply);
             return Done::Reply(reply);
         }
     }
+}
+
+/// `limits.paths` as (prefix, rate, burst), longest prefix first.
+fn path_limits(limits: &Value) -> Option<Vec<(String, f64, u32)>> {
+    let mut v = limits
+        .get("paths")
+        .and_then(Value::as_array)
+        .map_or(Some(Vec::new()), |a| {
+            a.iter()
+                .map(|e| {
+                    Some((
+                        e.get("prefix")?.as_str()?.to_owned(),
+                        e.get("ratePerSec")?.as_f64()?,
+                        u32::try_from(e.get("burst")?.as_u64()?).ok()?,
+                    ))
+                })
+                .collect()
+        })?;
+    v.sort_by_key(|(p, ..)| std::cmp::Reverse(p.len()));
+    Some(v)
 }
 
 /// The gates of one provider plugin, one per upstream host (`provider-plugins.md` rule 54): each host gets
@@ -570,6 +625,7 @@ pub struct Gates {
     limits: Mutex<Limits>,
     timeout: Duration,
     max_pause_ms: u64,
+    paths: Vec<(String, f64, u32)>,
     hosts: Mutex<HashMap<String, Arc<Gate>>>,
 }
 
@@ -585,6 +641,7 @@ impl Gates {
             limits: Mutex::new(proto.limits()),
             timeout: proto.timeout,
             max_pause_ms: proto.max_pause_ms,
+            paths: path_limits(block.get("limits")?)?,
             hosts: Mutex::default(),
         })
     }
@@ -596,6 +653,7 @@ impl Gates {
             limits: Mutex::new(gate.limits()),
             timeout: gate.timeout,
             max_pause_ms: gate.max_pause_ms,
+            paths: Vec::new(),
             hosts: Mutex::new(HashMap::from([(host.to_owned(), Arc::new(gate))])),
         }
     }
@@ -614,7 +672,7 @@ impl Gates {
             .or_insert_with(|| {
                 let mut g = Gate::new(&self.id, *self.limits.lock_clean(), self.timeout);
                 g.max_pause_ms = self.max_pause_ms;
-                Arc::new(g)
+                Arc::new(g.with_paths(&self.paths))
             })
             .clone()
     }
@@ -1029,7 +1087,7 @@ mod tests {
                 })
             }
         };
-        g.run(p, Duration::MAX, None, attempt, || replay).await
+        g.run("", p, Duration::MAX, None, attempt, || replay).await
     }
 
     fn status(d: &Done<(), ()>) -> u16 {
@@ -1133,6 +1191,7 @@ mod tests {
         let h = AtomicU32::new(0);
         let go = |left: u64| {
             g.run(
+                "",
                 Background,
                 Duration::from_secs(left),
                 None,
@@ -1161,6 +1220,7 @@ mod tests {
         g2.pause_secs(60);
         let d = g2
             .run(
+                "",
                 Background,
                 Duration::from_secs(120),
                 None,
@@ -1284,6 +1344,61 @@ mod tests {
         assert_eq!(l.background_share, 0.5);
     }
 
+    fn pathed() -> Gate {
+        let block = serde_json::json!({"limits": {"ratePerSec": 1000.0, "burst": 1000, "paths": [
+            {"prefix": "/s", "ratePerSec": 1.0, "burst": 1},
+            {"prefix": "/search", "ratePerSec": 0.5, "burst": 2}]}});
+        Gate::from_block("p", &block).unwrap()
+    }
+
+    #[test]
+    fn the_longest_matching_prefix_picks_the_limiter() {
+        let g = pathed();
+        let burst = |p: &str| g.limiter_for(p).lock_clean().limits().burst;
+        assert_eq!(burst("/search/x"), 2);
+        assert_eq!(burst("/s/x"), 1);
+        assert_eq!(burst("/work/1"), 1000);
+    }
+
+    #[tokio::test]
+    async fn a_429_on_a_path_pauses_only_that_path() {
+        let (g, _clock) = gate(fast());
+        let g = g.with_paths(&[("/search".into(), 1.0, 1)]);
+        let hits = AtomicU32::new(0);
+        let throttled = [(429, Some(60))];
+        let Done::Reply(r) = g
+            .run(
+                "/search",
+                Interactive,
+                Duration::MAX,
+                None,
+                || {
+                    let n = hits.fetch_add(1, Ordering::Relaxed) as usize;
+                    let (status, after) = throttled.get(n).copied().unwrap_or((200, None));
+                    async move {
+                        Ok::<_, ()>(Reply {
+                            status,
+                            retry_after_ms: after.map(|s: u64| s * 1000),
+                            inner: (),
+                        })
+                    }
+                },
+                || false,
+            )
+            .await
+        else {
+            panic!("expected a reply")
+        };
+        assert_eq!(r.status, 429);
+        assert!(
+            g.limiter_for("/search")
+                .lock_clean()
+                .take(1, 0, Interactive)
+                .is_err()
+        );
+        assert!(g.limiter.lock_clean().take(1, 0, Interactive).is_ok());
+    }
+
     #[tokio::test]
     async fn a_retry_hint_pauses_the_limiter() {
         let (g, clock) = gate(fast());
@@ -1300,6 +1415,7 @@ mod tests {
         let h = AtomicU32::new(0);
         let go = || {
             g.run(
+                "",
                 Background,
                 Duration::from_secs(120),
                 None,
@@ -1332,6 +1448,7 @@ mod tests {
         g2.pause_secs(7_200);
         let d = g2
             .run(
+                "",
                 Background,
                 Duration::from_secs(120),
                 None,
@@ -1393,7 +1510,7 @@ mod tests {
                 inner: (),
             })
         };
-        g.run(Interactive, Duration::MAX, queued, attempt, || true)
+        g.run("", Interactive, Duration::MAX, queued, attempt, || true)
             .await;
     }
 

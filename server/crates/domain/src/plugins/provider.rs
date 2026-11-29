@@ -5,7 +5,7 @@ use crate::{
 };
 use regex::{Regex, RegexBuilder};
 use serde_json::{Map, Value};
-use std::sync::LazyLock;
+use std::{collections::HashSet, sync::LazyLock};
 use unicode_normalization::UnicodeNormalization;
 
 /// The component export of a provider.
@@ -170,6 +170,7 @@ fn limits_shaped(v: &Value) -> bool {
                 "dailyQuota",
                 "backgroundShare",
                 "maxPauseSecs",
+                "paths",
             ],
         ) && o
             .get("ratePerSec")
@@ -182,6 +183,27 @@ fn limits_shaped(v: &Value) -> bool {
                 .is_none_or(|s| s.as_f64().is_some_and(|s| s > 0.0 && s <= 1.0))
             && o.get("maxPauseSecs")
                 .is_none_or(|m| is_uint(m, 300, 86_400))
+            && o.get("paths").is_none_or(path_limits_shaped)
+    })
+}
+
+/// `limits.paths`: 1 to 4 distinct prefixes, each with its own rate and burst.
+fn path_limits_shaped(v: &Value) -> bool {
+    let Some(a) = v.as_array().filter(|a| (1..=4).contains(&a.len())) else {
+        return false;
+    };
+    let mut seen = HashSet::new();
+    a.iter().all(|e| {
+        e.as_object().is_some_and(|e| {
+            closed(e, &["prefix", "ratePerSec", "burst"])
+                && e.get("prefix")
+                    .and_then(Value::as_str)
+                    .is_some_and(|p| p.starts_with('/') && p.len() <= 128 && seen.insert(p))
+                && e.get("ratePerSec")
+                    .and_then(Value::as_f64)
+                    .is_some_and(|r| r > 0.0 && r <= 1000.0)
+                && e.get("burst").is_some_and(|b| is_uint(b, 1, 1000))
+        })
     })
 }
 
