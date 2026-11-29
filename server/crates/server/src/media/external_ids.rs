@@ -778,3 +778,39 @@ mod tests {
         assert_eq!(refs(&db, m).await.unwrap(), want);
     }
 }
+
+/// Sets the ids (`tmdb`, `tvdb`, `imdb`) of the episodes `items` (by item id); other namespaces and malformed
+/// values are skipped.
+pub async fn set_item_ids(
+    c: &mut PgConnection,
+    items: &[(i32, &[(String, String)])],
+) -> sqlx::Result<()> {
+    let mut rows = std::collections::BTreeMap::new();
+    for (item, list) in items {
+        for (p, v) in *list {
+            let Some(
+                core @ (ExternalProvider::Tmdb | ExternalProvider::Tvdb | ExternalProvider::Imdb),
+            ) = ExternalProvider::parse(p)
+            else {
+                continue;
+            };
+            let Some(v) = core.normalize(v) else { continue };
+            rows.insert((*item, core.as_str()), v);
+        }
+    }
+    let ids: Vec<i32> = rows.keys().map(|k| k.0).collect();
+    let provs: Vec<&str> = rows.keys().map(|k| k.1).collect();
+    let vals: Vec<&String> = rows.values().collect();
+    sqlx::query!(
+        r#"INSERT INTO item_external_ids ("itemId", provider, value)
+           SELECT * FROM UNNEST($1::int[], $2::text[], $3::text[])
+           ON CONFLICT ("itemId", provider) DO UPDATE SET value = EXCLUDED.value
+           WHERE item_external_ids.value IS DISTINCT FROM EXCLUDED.value"#,
+        &ids,
+        &provs as &[&str],
+        &vals as &[&String]
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}

@@ -374,9 +374,11 @@ interface watched {
   use types.{host-error, external-id};
 
   /// One completion: the ids of the work in outside systems (`provider` is the namespace: `tmdb`, `tvdb`, `imdb`,
-  /// ...); `season` and `episode` both set name an episode of a series, both unset a movie.
+  /// ...); `season` and `episode` both set name an episode of a series, both unset a movie. `episode-ids` are the
+  /// ids of the episode itself (`tmdb`, `tvdb`, `imdb`), empty for a movie or an episode the core holds none for.
   record watch-play {
     ids: list<external-id>,
+    episode-ids: list<external-id>,
     season: option<u32>,
     episode: option<u32>,
     played-at-ms: s64,

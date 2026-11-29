@@ -34,6 +34,10 @@ The identity a media has in an outside system: a TMDB id, an IMDb id, later an O
 14. A request names its title by `(mediaType, provider, externalId)` (`requests.md` rule 5), the media kind and an id of a provider whose ids are unique per kind (`is_unique`: `tmdb` for `movie` and `series`), so one request names at most one media. It matches the media of that kind holding the same `(provider, value)` row, by rule 6's lookup; a media with no row matches no request. The migration of `requests` copies `"tmdbId"` into `('tmdb', "tmdbId"::text)` and drops the column; a row whose `"tmdbId"` is not a positive integer of at most 9 digits is dropped (it could never match a media).
 15. Request art is keyed `<kind>-<provider>-<value>` (`image-store.md` rule 22).
 
+## Episodes
+
+16. `item_external_ids("itemId" integer REFERENCES items ON DELETE CASCADE, provider text CHECK (provider IN ('tmdb', 'tvdb', 'imdb')), value text)`, `PRIMARY KEY ("itemId", provider)`, index `(provider, value)`: the ids of one episode in outside systems, which number episodes differently (TMDB against TVDB or XEM), so `(season, episode)` alone does not name the same episode across services. Values are normalised as rule 10; none is unique. A provider season record lists them in `externalIds` of each episode (`metadata.md`); every refresh upserts them whether or not the episode row changed, which backfills the existing items. `media::external_ids::set_item_ids` writes them, the `watched` host calls read them (`plugins.md` rule 81).
+
 ## Not in scope
 
 A collection's TMDB id (not the title's) lives in `collection_external_ids` (`media-details.md`). Where it looks a media up by `tmdbId` it goes through rule 6's lookup.

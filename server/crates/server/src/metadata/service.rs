@@ -125,6 +125,8 @@ pub struct EpisodeDetails {
     pub air_date: Option<String>,
     pub runtime: Option<i32>,
     pub still_url: Option<String>,
+    /// `externalIds` of the record: the episode's own ids (`provider`, `value`).
+    pub external_ids: Vec<(String, String)>,
 }
 
 impl SeasonDetails {
@@ -152,6 +154,13 @@ impl EpisodeDetails {
             air_date: s(v, "airDate"),
             runtime: n(v, "runtime"),
             still_url: s(v, "stillUrl"),
+            external_ids: v
+                .get("externalIds")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| Some((s(e, "provider")?, s(e, "value")?)))
+                .collect(),
         }
     }
 }
