@@ -81,8 +81,8 @@ pub async fn remove_file(
 ) -> Result<StatusCode, AppError> {
     a.require(Action::Delete, Subject::Media)?;
     let PathParams((id, file)) = ids?;
-    let libs = crate::libraries::accessible_library_ids(&st.db, &a).await?;
-    crate::libraries::assert_media_accessible(&st.db, id, &libs).await?;
+    let vis = crate::libraries::visibility(&st.db, &a).await?;
+    crate::libraries::assert_media_accessible(&st.db, id, &vis).await?;
     let guard = st.ingest.media.lock(id).await;
     let media = load_media(&st.db, id)
         .await?

@@ -6,7 +6,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::visibility,
     media::{details::set_release_dates, field_sources, items::lock_versions, service::body::Body},
     state::AppState,
 };
@@ -376,6 +376,6 @@ pub async fn patch_media_metadata(
     let free: Vec<Field> = e.unlock.iter().filter_map(|n| Field::parse(n)).collect();
     field_sources::unlock(&mut *tx, id, &free).await?;
     tx.commit().await?;
-    let libs = accessible_library_ids(&st.db, &a).await?;
-    Ok(Json(crate::media::full_detail(&st, &a, id, &libs).await?))
+    let vis = visibility(&st.db, &a).await?;
+    Ok(Json(crate::media::full_detail(&st, &a, id, &vis).await?))
 }

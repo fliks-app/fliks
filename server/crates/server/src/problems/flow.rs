@@ -2,7 +2,7 @@
 use super::db::{self, ACTIVE, Filter, New, Row, Scope};
 use crate::{
     http::{AppError, auth::Authed},
-    libraries::{accessible_library_ids, assert_file_accessible, assert_media_visible},
+    libraries::{Visibility, assert_file_accessible, assert_media_visible, visibility},
     notifications,
     push::{ProblemRef, problem_event},
     requests::{
@@ -83,13 +83,16 @@ fn forbidden() -> AppError {
     AppError::bare(StatusCode::FORBIDDEN)
 }
 
-/// Libraries a manager reaches: `None` for every library.
-async fn manager_libraries(st: &AppState, a: &Authed) -> Res<Option<Vec<i32>>> {
+/// What a manager reaches: `None` for every media.
+async fn manager_visibility(st: &AppState, a: &Authed) -> Res<Option<Visibility>> {
     if is_super(a) {
         return Ok(None);
     }
-    let ids = accessible_library_ids(&st.db, a).await?;
-    Ok(Some(if ids.is_empty() { vec![0] } else { ids }))
+    let mut vis = visibility(&st.db, a).await?;
+    if vis.is_empty() {
+        vis.libs = vec![0];
+    }
+    Ok(Some(vis))
 }
 
 /// 404, then the owner, or a manager of the report's library.
@@ -101,10 +104,14 @@ async fn gate(st: &AppState, a: &Authed, id: i32) -> Res<Row> {
     if !can_manage(a) {
         return Err(forbidden());
     }
-    if let Some(libs) = manager_libraries(st, a).await?
-        && !row.library_id.is_some_and(|l| libs.contains(&l))
-    {
-        return Err(forbidden());
+    if let Some(vis) = manager_visibility(st, a).await? {
+        let age: Option<i16> = sqlx::query_scalar(r#"SELECT "ageRating" FROM media WHERE id = $1"#)
+            .bind(row.media_id)
+            .fetch_one(&st.db)
+            .await?;
+        if !vis.allows(row.library_id, &row.media_type, age) {
+            return Err(forbidden());
+        }
     }
     Ok(row)
 }
@@ -201,10 +208,10 @@ pub async fn create(st: &AppState, a: &Authed, media: i32, body: Create) -> Res<
         ));
     }
     let note = text("note", body.note, false)?;
-    let acl = accessible_library_ids(&st.db, a).await?;
-    assert_media_visible(&st.db, media, &acl, &a.kinds).await?;
+    let vis = visibility(&st.db, a).await?;
+    assert_media_visible(&st.db, media, &vis, &a.kinds).await?;
     if let Some(f) = body.media_file_id {
-        assert_file_accessible(&st.db, f, &acl).await?;
+        assert_file_accessible(&st.db, f, &vis).await?;
     }
     let mut scope = Scope {
         item_id: body.item_id,
@@ -302,8 +309,8 @@ pub fn list_query(q: &[(String, String)]) -> Res<List> {
 /// `GET /api/problems`: a reporter reads their own, a manager those of the libraries they reach.
 pub async fn list(st: &AppState, a: &Authed, q: List) -> Res<Value> {
     let manager = can_manage(a);
-    let libraries = if manager {
-        manager_libraries(st, a).await?
+    let visibility = if manager {
+        manager_visibility(st, a).await?
     } else {
         None
     };
@@ -314,7 +321,7 @@ pub async fn list(st: &AppState, a: &Authed, q: List) -> Res<Value> {
     let f = Filter {
         id: None,
         user: (!manager).then_some(a.user.id),
-        libraries: libraries.as_deref(),
+        visibility: visibility.as_ref(),
         statuses,
         media: q.media,
         kinds: a.kinds.names(),
@@ -479,6 +486,6 @@ pub async fn open_count(st: &AppState, a: &Authed) -> Res<i64> {
     if !can_manage(a) {
         return Ok(0);
     }
-    let libraries = manager_libraries(st, a).await?;
-    Ok(db::open_count(&st.db, libraries.as_deref(), &a.kinds.names()).await?)
+    let vis = manager_visibility(st, a).await?;
+    Ok(db::open_count(&st.db, vis.as_ref(), &a.kinds.names()).await?)
 }

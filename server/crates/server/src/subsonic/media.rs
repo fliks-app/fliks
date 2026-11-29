@@ -28,10 +28,13 @@ async fn track_file(st: &AppState, c: &Caller, item: i32) -> Result<Option<i32>,
     sqlx::query_scalar(
         r#"SELECT track_file(i.id) FROM items i JOIN editions e ON e.id = i."editionId"
            JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
-           WHERE track_file(i.id) IS NOT NULL AND i.id = $1 AND m."libraryId" = ANY($2)"#,
+           WHERE track_file(i.id) IS NOT NULL AND i.id = $1
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)"#,
     )
     .bind(item)
-    .bind(&c.libraries)
+    .bind(&c.visibility.libs)
+    .bind(c.visibility.max_age)
+    .bind(c.visibility.unrated)
     .fetch_optional(&st.db)
     .await
 }
@@ -92,7 +95,7 @@ pub async fn cover_art(st: &AppState, c: &Caller, p: &Params, format: &Format) -
         let px = p.get("size").and_then(|s| s.trim().parse::<u32>().ok());
         let (target, thumb) = match Id::parse(p.required("id")?) {
             Some(Id::Album(id)) => {
-                if catalog::visible_albums(&st.db, &c.libraries, &[id])
+                if catalog::visible_albums(&st.db, &c.visibility, &[id])
                     .await?
                     .is_empty()
                 {
@@ -101,7 +104,7 @@ pub async fn cover_art(st: &AppState, c: &Caller, p: &Params, format: &Format) -
                 (Target::media(id, Variant::Poster), 185)
             }
             Some(Id::Track(item)) => {
-                let media = catalog::visible_tracks(&st.db, &c.libraries, &[item])
+                let media = catalog::visible_tracks(&st.db, &c.visibility, &[item])
                     .await?
                     .first()
                     .map(|t| t.1)

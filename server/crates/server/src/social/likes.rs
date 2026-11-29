@@ -8,7 +8,7 @@ use crate::{
         kinds::Kinds,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::{Visibility, visibility},
     state::AppState,
 };
 use axum::{
@@ -88,18 +88,19 @@ pub fn library_filter(raw: Option<&str>) -> Option<f64> {
 pub async fn list_likes(
     db: &PgPool,
     user: i32,
-    accessible: &[i32],
+    vis: &Visibility,
     library: Option<f64>,
     kinds: &Kinds,
     limit: Option<i64>,
 ) -> sqlx::Result<Vec<LikedItem>> {
-    if accessible.is_empty() {
+    if vis.is_empty() {
         return Ok(vec![]);
     }
     let rows = sqlx::query!(
         r#"SELECT l."groupId" AS season_id, l."itemId" AS episode_id,
                   m.id AS "media_id?", m.type AS "media_type?", m.title AS "title?",
                   m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url, m."libraryId" AS library_id,
+                  m."ageRating" AS age_rating,
                   s."number" AS "season_number?", e."number" AS "episode_number?",
                   e.title AS episode_title, e."stillUrl" AS still_url,
                   es."number" AS "episode_season_number?"
@@ -128,10 +129,10 @@ pub async fn list_likes(
         .filter_map(|(r, kind)| {
             let (media_id, library_id) = (r.media_id?, r.library_id?);
             let in_library = library.is_none_or(|n| f64::from(library_id) == n);
-            if !accessible.contains(&library_id) || !in_library {
+            let kind = kind.filter(|k| kinds.has(*k))?;
+            if !vis.allows(Some(library_id), kind.as_str(), r.age_rating) || !in_library {
                 return None;
             }
-            let kind = kind.filter(|k| kinds.has(*k))?;
             let title = r.title?;
             let label = label(
                 &title,
@@ -185,9 +186,9 @@ pub async fn likes_list(
         .iter()
         .find(|(k, _)| k == "libraryId")
         .map(|(_, v)| v.as_str());
-    let ids = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     Ok(Json(
-        list_likes(&st.db, a.user.id, &ids, library_filter(raw), &a.kinds, None).await?,
+        list_likes(&st.db, a.user.id, &vis, library_filter(raw), &a.kinds, None).await?,
     ))
 }
 
@@ -229,8 +230,8 @@ pub async fn like_add(
     ValidJson(dto): ValidJson<TargetDto>,
 ) -> Result<StatusCode, AppError> {
     let (season, episode) = dto.ids();
-    let accessible = accessible_library_ids(&st.db, &a).await?;
-    assert_targets(&st.db, &accessible, dto.media_id, season, episode).await?;
+    let vis = visibility(&st.db, &a).await?;
+    assert_targets(&st.db, &vis, dto.media_id, season, episode).await?;
     sqlx::query!(
         r#"INSERT INTO likes ("userId", "mediaId", "groupId", "itemId")
            VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING"#,

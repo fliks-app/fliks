@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.family\n           FROM items i JOIN editions e ON e.id = i.\"editionId\" JOIN media m ON m.id = i.\"mediaId\"\n           WHERE i.id = $1 AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $2, $3, $4)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "family",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "editions",
+            "name": "family"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4Array",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ecf9e51bbb0d2d4d3bbea538b22fb1c7083d1b899b68f77616cfe2cff6ce3e38"
+}

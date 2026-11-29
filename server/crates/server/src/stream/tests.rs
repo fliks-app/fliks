@@ -1078,10 +1078,19 @@ async fn a_file_of_an_unreadable_media_is_hidden(pool: PgPool) {
         .fetch_all(&c.pool)
         .await
         .unwrap();
-    crate::libraries::assert_file_accessible(&c.pool, c.file, &libs)
-        .await
-        .unwrap();
-    let err = crate::libraries::assert_file_accessible(&c.pool, c.file, &[]).await;
+    crate::libraries::assert_file_accessible(
+        &c.pool,
+        c.file,
+        &crate::libraries::Visibility::in_libs(libs),
+    )
+    .await
+    .unwrap();
+    let err = crate::libraries::assert_file_accessible(
+        &c.pool,
+        c.file,
+        &crate::libraries::Visibility::in_libs(vec![]),
+    )
+    .await;
     assert!(err.is_err());
 }
 

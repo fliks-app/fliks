@@ -72,27 +72,31 @@ pub async fn find(db: &PgPool, id: i32) -> sqlx::Result<Option<Marker>> {
     .await
 }
 
-/// `Some(libraryId)` (itself possibly NULL) when the episode exists.
-pub async fn episode_library(db: &PgPool, episode: i32) -> sqlx::Result<Option<Option<i32>>> {
-    let row = sqlx::query_scalar!(
-        r#"SELECT m."libraryId" FROM items e
+/// A media's `(libraryId (possibly NULL), type, ageRating)`, what its visibility depends on.
+pub type Placement = (Option<i32>, String, Option<i16>);
+
+/// The placement of the episode's media when the episode exists.
+pub async fn episode_library(db: &PgPool, episode: i32) -> sqlx::Result<Option<Placement>> {
+    let row = sqlx::query!(
+        r#"SELECT m."libraryId" AS library_id, m.type AS "kind!", m."ageRating" AS age FROM items e
            JOIN item_groups s ON s.id = e."groupId" JOIN media m ON m.id = s."mediaId"
            WHERE e.id = $1"#,
         episode
     )
     .fetch_optional(db)
     .await?;
-    Ok(row)
+    Ok(row.map(|r| (r.library_id, r.kind, r.age)))
 }
 
-pub async fn season_library(db: &PgPool, season: i32) -> sqlx::Result<Option<Option<i32>>> {
-    let row = sqlx::query_scalar!(
-        r#"SELECT m."libraryId" FROM item_groups s JOIN media m ON m.id = s."mediaId" WHERE s.id = $1"#,
+pub async fn season_library(db: &PgPool, season: i32) -> sqlx::Result<Option<Placement>> {
+    let row = sqlx::query!(
+        r#"SELECT m."libraryId" AS library_id, m.type AS "kind!", m."ageRating" AS age
+           FROM item_groups s JOIN media m ON m.id = s."mediaId" WHERE s.id = $1"#,
         season
     )
     .fetch_optional(db)
     .await?;
-    Ok(row)
+    Ok(row.map(|r| (r.library_id, r.kind, r.age)))
 }
 
 pub async fn episode_exists(db: &PgPool, episode: i32) -> sqlx::Result<bool> {

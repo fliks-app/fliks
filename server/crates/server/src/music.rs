@@ -5,7 +5,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::{accessible_library_ids, paths_visible},
+    libraries::{accessible_library_ids, paths_visible, visibility},
     media::{
         hydrate,
         music::{attach_list_info, track_rows},
@@ -74,12 +74,12 @@ pub async fn tracks(
     r.finish()?;
     let (limit, offset) =
         paging_of(page, Some(limit.unwrap_or(50.0).min(200.0)), 50.0)?.unwrap_or((50, 0));
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let uid = a.user.id;
     if let Some(list) = wanted {
         let ids = parse_ids(&list)?;
         return Ok(Json(Value::Array(
-            track_rows(&st.db, uid, &acl, &ids).await?,
+            track_rows(&st.db, uid, &vis, &ids).await?,
         )));
     }
     let cursor = match after {
@@ -106,14 +106,12 @@ JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i
 LEFT JOIN LATERAL (SELECT max(h."playedAt") AS at FROM playback_history h
     WHERE h."userId" = "#,
     );
-    qb.push_bind(uid)
-        .push(
-            r#" AND h."itemId" = i.id) lp ON true
+    qb.push_bind(uid).push(
+        r#" AND h."itemId" = i.id) lp ON true
 WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
-  AND m."libraryId" = ANY("#,
-        )
-        .push_bind(&acl)
-        .push(")");
+  AND "#,
+    );
+    vis.push_visible(&mut qb, r#"m."libraryId""#, "m.type", r#"m."ageRating""#);
     if let Some(l) = library {
         qb.push(r#" AND m."libraryId" = "#).push_bind(l);
     }
@@ -145,7 +143,7 @@ WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
         .push_bind(if after.is_some() { 0 } else { offset });
     let ids: Vec<i32> = qb.build_query_scalar().fetch_all(&st.db).await?;
     Ok(Json(Value::Array(
-        track_rows(&st.db, uid, &acl, &ids).await?,
+        track_rows(&st.db, uid, &vis, &ids).await?,
     )))
 }
 
@@ -193,14 +191,16 @@ fn parse_ids(list: &str) -> Result<Vec<i32>, AppError> {
 const IDS_MAX: usize = 500;
 
 pub(crate) async fn assert_track(st: &AppState, a: &Authed, item: i32) -> Result<(), AppError> {
-    let acl = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     let ok: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM items i JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
              JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
-             WHERE i.id = $1 AND m."libraryId" = ANY($2))"#,
+             WHERE i.id = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4))"#,
     )
     .bind(item)
-    .bind(&acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_one(&st.db)
     .await?;
     ok.then_some(())
@@ -270,7 +270,7 @@ fn plays(work: &str) -> String {
         r#"FROM item_works iw JOIN items i ON i.id = iw."itemId" JOIN media m ON m.id = i."mediaId"
   JOIN editions e ON e.id = i."editionId"
   WHERE iw."workId" IN (SELECT {work} UNION SELECT id FROM works WHERE "parentWorkId" = {work})
-    AND m."libraryId" = ANY($2)
+    AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
     AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)"#
     )
 }
@@ -283,7 +283,7 @@ pub async fn composer_works(
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let id = id?.0;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let sql = format!(
         r#"SELECT jsonb_build_object('workId', w.id, 'title', w.title,
   'children', COALESCE((SELECT jsonb_agg(jsonb_build_object('workId', c.id, 'title', c.title) ORDER BY c.id)
@@ -296,7 +296,9 @@ FROM works w WHERE w."composerPersonId" = $1 AND w."parentWorkId" IS NULL
     );
     let rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(id)
-        .bind(&acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(&st.db)
         .await?;
     Ok(Json(Value::Array(rows)))
@@ -310,7 +312,7 @@ pub async fn recordings(
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let id = id?.0;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let sql = format!(
         r#"SELECT jsonb_build_object('itemId', i.id, 'mediaId', m.id, 'albumTitle', m.title,
   'posterUrl', m."posterUrl", 'title', COALESCE(i.title, ''),
@@ -328,7 +330,9 @@ pub async fn recordings(
     );
     let rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(id)
-        .bind(&acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(&st.db)
         .await?;
     Ok(Json(Value::Array(rows)))
@@ -346,20 +350,22 @@ pub async fn recently_played(
         .find(|(k, _)| k == "limit")
         .and_then(|(_, v)| v.parse::<i64>().ok())
         .map_or(20, |l| l.clamp(1, 50));
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let ids: Vec<i32> = sqlx::query_scalar(
         r#"SELECT m.id FROM playback_history h JOIN items i ON i.id = h."itemId"
            JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
-           WHERE h."userId" = $1 AND m."libraryId" = ANY($2)
+           WHERE h."userId" = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)
            GROUP BY m.id ORDER BY max(h."playedAt") DESC, m.id LIMIT $3"#,
     )
     .bind(a.user.id)
-    .bind(&acl)
+    .bind(&vis.libs)
     .bind(limit)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&st.db)
     .await?;
     let mut data = hydrate::items_view(&st.db, &ids, paths_visible(&a.perms), true).await?;
-    attach_list_info(&st.db, &mut data, a.user.id, &acl).await?;
+    attach_list_info(&st.db, &mut data, a.user.id, &vis).await?;
     Ok(Json(Value::Array(data)))
 }
 

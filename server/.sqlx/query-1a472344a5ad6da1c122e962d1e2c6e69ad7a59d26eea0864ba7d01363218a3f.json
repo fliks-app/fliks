@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object('id', c.id, 'name', c.name, 'count', COUNT(*)::int,\n  'maxPosition', max(COALESCE(e.\"positionEnd\", e.position))::float8,\n  'posters', COALESCE((ARRAY_AGG(m.\"posterUrl\" ORDER BY e.position NULLS LAST, m.id)\n                       FILTER (WHERE m.\"posterUrl\" IS NOT NULL))[1:4], ARRAY[]::text[])) AS \"json!: Value\"\nFROM collections c\nJOIN collection_entries e ON e.\"collectionId\" = c.id AND e.\"itemId\" IS NULL\nJOIN media m ON m.id = e.\"mediaId\"\nWHERE media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $1, $7, $8) AND ($2::text IS NULL OR m.type = $2) AND ($3::text IS NULL OR c.name ILIKE $3)\n  AND m.type = ANY($6)\nGROUP BY c.id ORDER BY c.name ASC, c.id ASC LIMIT $4 OFFSET $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "json!: Value",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "TextArray",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1a472344a5ad6da1c122e962d1e2c6e69ad7a59d26eea0864ba7d01363218a3f"
+}

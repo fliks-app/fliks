@@ -1,4 +1,5 @@
 //! Smart playlist evaluation (`docs/spec/playlists.md` rules 50-54): the rules as SQL over tracks.
+use crate::libraries::Visibility;
 use fliks_domain::music::playlist_rules::{
     Criterion, LOSSLESS_CODECS, MAX_DAYS, MAX_LIMIT, Match, SmartRules, SortBy,
 };
@@ -212,7 +213,7 @@ fn sort_expr(by: SortBy, owner: i32) -> String {
 
 /// Appends the query of the track ids the rules select, sorted and limited (`MAX_LIMIT` when the rules
 /// have none).
-fn push_select(qb: &mut Qb, owner: i32, acl: &[i32], rules: &SmartRules) {
+fn push_select(qb: &mut Qb, owner: i32, vis: &Visibility, rules: &SmartRules) {
     qb.push(
         r#"SELECT i.id FROM items i JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
 JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
@@ -221,9 +222,10 @@ JOIN LATERAL (SELECT f."streamInfo"->'audio'->0->>'codec' AS codec,
       (f."streamInfo"->>'durationSeconds')::float8 AS dur
     FROM item_parts p JOIN media_files f ON f.id = p."mediaFileId"
     WHERE p."itemId" = i.id ORDER BY p.version DESC, p.position LIMIT 1) pf ON true
-WHERE m."libraryId" = ANY("#,
+WHERE "#,
     );
-    qb.push_bind(acl.to_vec()).push(") AND (");
+    vis.push_visible(qb, r#"m."libraryId""#, "m.type", r#"m."ageRating""#);
+    qb.push(" AND (");
     let join = if rules.match_ == Match::All {
         " AND "
     } else {
@@ -248,15 +250,15 @@ WHERE m."libraryId" = ANY("#,
 }
 
 /// The track item ids the rules select, sorted and limited; `owner` supplies favourites and
-/// plays, `acl` the readable libraries.
+/// plays, `vis` the readable media.
 pub async fn evaluate(
     db: &PgPool,
     owner: i32,
-    acl: &[i32],
+    vis: &Visibility,
     rules: &SmartRules,
 ) -> sqlx::Result<Vec<i32>> {
     let mut qb: Qb = QueryBuilder::new("");
-    push_select(&mut qb, owner, acl, rules);
+    push_select(&mut qb, owner, vis, rules);
     qb.build_query_scalar().fetch_all(db).await
 }
 
@@ -264,12 +266,12 @@ pub async fn evaluate(
 pub async fn summary(
     db: &PgPool,
     owner: i32,
-    acl: &[i32],
+    vis: &Visibility,
     rules: &SmartRules,
 ) -> sqlx::Result<(i32, Vec<String>)> {
     let mut qb: Qb =
         QueryBuilder::new("WITH sel AS MATERIALIZED (SELECT id, row_number() OVER () AS rn FROM (");
-    push_select(&mut qb, owner, acl, rules);
+    push_select(&mut qb, owner, vis, rules);
     qb.push(
         r#") s)
 SELECT (SELECT count(*) FROM sel)::int,

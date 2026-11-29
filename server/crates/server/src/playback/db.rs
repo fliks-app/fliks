@@ -1,5 +1,8 @@
 //! Playback state queries (`docs/spec/playback-state.md` SQL section).
-use crate::http::{AppError, json::iso_ms, kinds::Kinds};
+use crate::{
+    http::{AppError, json::iso_ms, kinds::Kinds},
+    libraries::Visibility,
+};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
@@ -139,13 +142,16 @@ async fn readable_named_item(
     db: &PgPool,
     media: i32,
     episode: Option<i32>,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<Option<i32>, AppError> {
     let readable: bool = sqlx::query_scalar(
-        r#"SELECT EXISTS (SELECT 1 FROM media WHERE id = $1 AND "libraryId" = ANY($2))"#,
+        r#"SELECT EXISTS (SELECT 1 FROM media
+             WHERE id = $1 AND media_visible("libraryId", type, "ageRating", $2, $3, $4))"#,
     )
     .bind(media)
-    .bind(acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_one(db)
     .await?;
     if readable {
@@ -155,28 +161,31 @@ async fn readable_named_item(
     }
 }
 
-/// `named_item`, or the item `item` names when it belongs to `media` and its edition is in `acl`
+/// `named_item`, or the item `item` names when it belongs to `media` and its media is visible
 /// (`item-delivery.md` rule 15); a hidden item names none.
 pub async fn beat_item(
     db: &PgPool,
     media: i32,
     episode: Option<i32>,
     item: Option<i32>,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<Option<i32>, AppError> {
     let id = match item {
         Some(id) => id,
-        None => match readable_named_item(db, media, episode, acl).await? {
+        None => match readable_named_item(db, media, episode, vis).await? {
             Some(id) => id,
             None => return Ok(None),
         },
     };
     Ok(sqlx::query_scalar!(
         r#"SELECT i.id FROM items i JOIN editions e ON e.id = i."editionId" JOIN media m ON m.id = i."mediaId"
-               WHERE i.id = $1 AND i."mediaId" = $2 AND m."libraryId" = ANY($3)"#,
+               WHERE i.id = $1 AND i."mediaId" = $2
+                 AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)"#,
         id,
         media,
-        acl
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_optional(db)
     .await?)
@@ -227,7 +236,7 @@ pub async fn resume_info(
     db: &PgPool,
     user: i32,
     media: i32,
-    libs: &[i32],
+    vis: &Visibility,
 ) -> sqlx::Result<Option<ResumeInfo>> {
     let row = sqlx::query_as::<_, ResumeRow>(
         r#"SELECT
@@ -237,7 +246,8 @@ pub async fn resume_info(
              s."number" AS season_number, e."number" AS episode_number
            FROM playback_states ps
            JOIN items e ON e.id = ps."itemId"
-           JOIN media m ON m.id = e."mediaId" AND m."libraryId" = ANY($3)
+           JOIN media m ON m.id = e."mediaId"
+                AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)
            LEFT JOIN item_groups s ON s.id = e."groupId"
            LEFT JOIN LATERAL (
              SELECT p."mediaFileId" AS id FROM item_parts p WHERE p."itemId" = e.id
@@ -254,7 +264,9 @@ pub async fn resume_info(
     )
     .bind(user)
     .bind(media)
-    .bind(libs)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_optional(db)
     .await?;
     Ok(row.map(|r| ResumeInfo {
@@ -306,14 +318,14 @@ pub async fn episode_progress(db: &PgPool, user: i32, media: i32) -> sqlx::Resul
     .collect())
 }
 
-/// Movies and series "next up" merged, newest first. `libs` is the accessible scope (never empty).
+/// Movies and series "next up" merged, newest first. `vis` is the accessible scope.
 pub async fn continue_watching(
     db: &PgPool,
     user: i32,
-    libs: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
 ) -> sqlx::Result<Vec<ContinueItem>> {
-    if libs.is_empty() {
+    if vis.is_empty() {
         return Ok(vec![]);
     }
     let mut items = sqlx::query_as::<_, ContinueItem>(
@@ -399,7 +411,8 @@ pub async fn continue_watching(
                               || COALESCE(' - ' || e.title, '') END AS label
              FROM (SELECT id, "mediaId", "itemId", "mediaFileId", "version", "positionSeconds" AS pos,
                           "durationSeconds" AS dur, "lastPlayedAt" FROM picked) c
-             JOIN media m ON m.id = c."mediaId" AND m."libraryId" = ANY($2) AND m.type = ANY($4)
+             JOIN media m ON m.id = c."mediaId" AND m.type = ANY($4)
+                  AND media_visible(m."libraryId", m.type, m."ageRating", $2, $5, $6)
              JOIN items e ON e.id = c."itemId"
              LEFT JOIN item_groups s ON s.id = e."groupId"
              LEFT JOIN LATERAL (
@@ -413,9 +426,11 @@ pub async fn continue_watching(
            LIMIT $3"#,
     )
     .bind(user)
-    .bind(libs)
+    .bind(&vis.libs)
     .bind(CONTINUE_MAX as i64)
     .bind(kinds.names())
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await?;
     for i in &mut items {
@@ -432,10 +447,10 @@ pub async fn history(
     user: i32,
     page: i64,
     limit: i64,
-    libs: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
 ) -> sqlx::Result<History> {
-    if libs.is_empty() {
+    if vis.is_empty() {
         return Ok(History {
             data: vec![],
             total: 0,
@@ -445,11 +460,14 @@ pub async fn history(
         r#"SELECT COUNT(*) AS "cnt!"
            FROM playback_states ps JOIN items i ON i.id = ps."itemId"
            WHERE ps."userId" = $1 AND ps."playedAt" IS NOT NULL
-             AND EXISTS (SELECT 1 FROM media mAcl WHERE mAcl.id = i."mediaId" AND mAcl."libraryId" = ANY($2)
+             AND EXISTS (SELECT 1 FROM media mAcl WHERE mAcl.id = i."mediaId"
+                         AND media_visible(mAcl."libraryId", mAcl.type, mAcl."ageRating", $2, $4, $5)
                          AND mAcl.type = ANY($3))"#,
         user,
-        libs,
-        &kinds.names()
+        &vis.libs,
+        &kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_one(db)
     .await?;
@@ -476,30 +494,36 @@ pub async fn history(
            JOIN media m ON m.id = e."mediaId"
            LEFT JOIN item_groups s ON s.id = e."groupId"
            WHERE ps."userId" = $1 AND ps."playedAt" IS NOT NULL
-             AND m."libraryId" = ANY($4) AND m.type = ANY($5)
+             AND media_visible(m."libraryId", m.type, m."ageRating", $4, $6, $7)
+             AND m.type = ANY($5)
            ORDER BY ps."playedAt" DESC
            LIMIT $2 OFFSET $3"#,
         user,
         limit,
         (page - 1).saturating_mul(limit),
-        libs,
-        &kinds.names()
+        &vis.libs,
+        &kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
     Ok(History { data, total })
 }
 
-pub async fn watched_media_ids(db: &PgPool, user: i32, libs: &[i32]) -> sqlx::Result<Vec<i32>> {
-    if libs.is_empty() {
+pub async fn watched_media_ids(db: &PgPool, user: i32, vis: &Visibility) -> sqlx::Result<Vec<i32>> {
+    if vis.is_empty() {
         return Ok(vec![]);
     }
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        r#"SELECT m.id FROM media m WHERE m."libraryId" = ANY($2) AND ({})"#,
+        r#"SELECT m.id FROM media m
+           WHERE media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4) AND ({})"#,
         crate::media::watched::predicate("$1", "m")
     )))
     .bind(user)
-    .bind(libs)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await
 }

@@ -9,7 +9,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::{accessible_library_ids, assert_media_accessible, paths_visible},
+    libraries::{Visibility, assert_media_accessible, paths_visible, visibility},
     media::hydrate,
     state::AppState,
 };
@@ -122,9 +122,9 @@ pub async fn rule_preview(
     let r = db::rule_row(&st.db, id)
         .await?
         .ok_or_else(|| rule_not_found(id))?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let mut matches = rules::matched(&st.db, &r.criteria.0, &r.levels, &r.action).await?;
-    matches.retain(|m| m.library_id.is_some_and(|l| ids.contains(&l)));
+    matches.retain(|m| vis.allows(m.library_id, &m.media_type, m.age_rating));
     let total: i64 = matches.iter().map(|m| m.size).sum();
     Ok(Json(json!({"matches": matches, "totalSize": total})))
 }
@@ -132,15 +132,15 @@ pub async fn rule_preview(
 #[utoipa::path(get, path = "/api/cleanup/candidates", responses((status = 200)))]
 pub async fn candidate_list(State(st): State<AppState>, a: Authed) -> Res<Json<Vec<Value>>> {
     a.require(Action::Read, Subject::Settings)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    Ok(Json(db::candidates(&st.db, &ids).await?))
+    let vis = visibility(&st.db, &a).await?;
+    Ok(Json(db::candidates(&st.db, &vis).await?))
 }
 
 #[utoipa::path(get, path = "/api/cleanup/recommendations", responses((status = 200)))]
 pub async fn recommendation_list(State(st): State<AppState>, a: Authed) -> Res<Json<Value>> {
     a.require(Action::Read, Subject::Settings)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    Ok(Json(rules::recommendations(&st.db, &ids).await?))
+    let vis = visibility(&st.db, &a).await?;
+    Ok(Json(rules::recommendations(&st.db, &vis).await?))
 }
 
 #[utoipa::path(post, path = "/api/cleanup/candidates/{mediaId}/delete-now", responses((status = 200)))]
@@ -151,18 +151,18 @@ pub async fn candidate_delete_now(
     Query(q): Query<ScopeQuery>,
 ) -> Res<Json<Value>> {
     a.require(Action::Delete, Subject::Media)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    delete_one(&st, &ids, media_id, q).await?;
+    let vis = visibility(&st.db, &a).await?;
+    delete_one(&st, &vis, media_id, q).await?;
     Ok(Json(json!({"ok": true})))
 }
 
 pub(super) async fn delete_one(
     st: &AppState,
-    ids: &[i32],
+    vis: &Visibility,
     media_id: i32,
     q: ScopeQuery,
 ) -> Res<()> {
-    assert_media_accessible(&st.db, media_id, ids).await?;
+    assert_media_accessible(&st.db, media_id, vis).await?;
     let scope = scope(st, media_id, &q).await?;
     match job::act(st, media_id, scope, true).await {
         Ok(true) => Ok(()),
@@ -174,11 +174,11 @@ pub(super) async fn delete_one(
 pub(super) async fn keep_one(
     st: &AppState,
     user: i32,
-    ids: &[i32],
+    vis: &Visibility,
     media_id: i32,
     q: ScopeQuery,
 ) -> Res<Scope> {
-    assert_media_accessible(&st.db, media_id, ids).await?;
+    assert_media_accessible(&st.db, media_id, vis).await?;
     let scope = scope(st, media_id, &q).await?;
     db::exclude(&st.db, media_id, scope, user).await?;
     Ok(scope)
@@ -197,7 +197,7 @@ pub async fn candidate_bulk(
     } else {
         a.require(Action::Manage, Subject::Settings)?;
     }
-    let ids = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let mut results = vec![];
     for it in b.items {
         let q = ScopeQuery {
@@ -205,9 +205,9 @@ pub async fn candidate_bulk(
             episode_id: it.episode_id,
         };
         let r = if b.delete_now {
-            delete_one(&st, &ids, it.media_id, q).await
+            delete_one(&st, &vis, it.media_id, q).await
         } else {
-            keep_one(&st, a.user.id, &ids, it.media_id, q)
+            keep_one(&st, a.user.id, &vis, it.media_id, q)
                 .await
                 .map(|_| ())
         };
@@ -277,8 +277,8 @@ pub async fn exclusion_add(
     Query(q): Query<ScopeQuery>,
 ) -> Res<(StatusCode, Json<Value>)> {
     a.require(Action::Manage, Subject::Settings)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    let scope = keep_one(&st, a.user.id, &ids, media_id, q).await?;
+    let vis = visibility(&st.db, &a).await?;
+    let scope = keep_one(&st, a.user.id, &vis, media_id, q).await?;
     Ok((
         StatusCode::CREATED,
         Json(json!({"mediaId": media_id, "seasonId": scope.season, "episodeId": scope.episode})),
@@ -305,8 +305,8 @@ pub async fn exclusion_remove(
 #[utoipa::path(get, path = "/api/media/leaving-soon", responses((status = 200)))]
 pub async fn leaving_soon(State(st): State<AppState>, a: Authed) -> Res<Json<Vec<Value>>> {
     a.require(Action::Read, Subject::Media)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    let rows = db::leaving_soon(&st.db, &ids, &a.kinds.names()).await?;
+    let vis = visibility(&st.db, &a).await?;
+    let rows = db::leaving_soon(&st.db, &vis, &a.kinds.names()).await?;
     let page: Vec<i32> = rows.iter().map(|r| r.0).collect();
     let mut items = hydrate::items_view(&st.db, &page, paths_visible(&a.perms), true).await?;
     with_delete_at(&mut items, &rows);

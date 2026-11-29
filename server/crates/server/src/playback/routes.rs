@@ -5,7 +5,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::{accessible_library_ids, paths_visible},
+    libraries::{Visibility, paths_visible, visibility},
     state::AppState,
 };
 use axum::{
@@ -115,16 +115,17 @@ fn limit_param(q: &[(String, String)]) -> Option<usize> {
 }
 
 /// `libraryId` narrows the scope to itself when accessible, else to nothing (rules 1-2).
-fn scope(accessible: Vec<i32>, q: &[(String, String)]) -> Vec<i32> {
+fn scope(mut vis: Visibility, q: &[(String, String)]) -> Visibility {
     match param(q, "libraryId")
         .filter(|s| !s.is_empty())
         .and_then(parse_int)
         .filter(|n| *n != 0)
     {
-        Some(id) if accessible.iter().any(|a| i64::from(*a) == id) => vec![id as i32],
-        Some(_) => vec![],
-        None => accessible,
+        Some(id) if vis.libs.iter().any(|a| i64::from(*a) == id) => vis.libs = vec![id as i32],
+        Some(_) => vis.libs.clear(),
+        None => {}
     }
+    vis
 }
 
 /// `parseInt(episodeId)` when non-empty; NaN and 0 select the movie row (rule 5).
@@ -153,9 +154,9 @@ pub async fn recommendations(
     a: Authed,
     Query(q): Q,
 ) -> Result<Response, AppError> {
-    let libs = scope(accessible_library_ids(&st.db, &a).await?, &q);
+    let vis = scope(visibility(&st.db, &a).await?, &q);
     let items =
-        recommend::recommendations(&st.db, a.user.id, &libs, &a.kinds, limit_param(&q)).await?;
+        recommend::recommendations(&st.db, a.user.id, &vis, &a.kinds, limit_param(&q)).await?;
     Ok(Json(items).into_response())
 }
 
@@ -166,12 +167,12 @@ pub async fn featured(
     Query(q): Q,
 ) -> Result<Response, AppError> {
     a.require(Action::Read, Subject::Media)?;
-    let libs = scope(accessible_library_ids(&st.db, &a).await?, &q);
+    let vis = scope(visibility(&st.db, &a).await?, &q);
     let limit = limit_param(&q).unwrap_or(4);
     let items = pick_featured(
         &st.db,
         a.user.id,
-        &libs,
+        &vis,
         &a.kinds,
         limit,
         paths_visible(&a.perms),
@@ -217,8 +218,8 @@ pub async fn watched_ids(
     State(st): State<AppState>,
     a: Authed,
 ) -> Result<Json<Vec<i32>>, AppError> {
-    let libs = accessible_library_ids(&st.db, &a).await?;
-    Ok(Json(db::watched_media_ids(&st.db, a.user.id, &libs).await?))
+    let vis = visibility(&st.db, &a).await?;
+    Ok(Json(db::watched_media_ids(&st.db, a.user.id, &vis).await?))
 }
 
 #[utoipa::path(get, path = "/api/playback/continue-watching", responses((status = 200)))]
@@ -227,9 +228,9 @@ pub async fn continue_watching(
     a: Authed,
     Query(q): Q,
 ) -> Result<Json<Vec<db::ContinueItem>>, AppError> {
-    let libs = scope(accessible_library_ids(&st.db, &a).await?, &q);
+    let vis = scope(visibility(&st.db, &a).await?, &q);
     Ok(Json(
-        db::continue_watching(&st.db, a.user.id, &libs, &a.kinds).await?,
+        db::continue_watching(&st.db, a.user.id, &vis, &a.kinds).await?,
     ))
 }
 
@@ -240,9 +241,9 @@ pub async fn history(
     Query(q): Q,
 ) -> Result<Json<db::History>, AppError> {
     let (page, limit) = history_window(&q)?;
-    let libs = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     Ok(Json(
-        db::history(&st.db, a.user.id, page, limit, &libs, &a.kinds).await?,
+        db::history(&st.db, a.user.id, page, limit, &vis, &a.kinds).await?,
     ))
 }
 
@@ -276,9 +277,9 @@ pub async fn resume_info(
     a: Authed,
     PathParams(media): PathParams<i32>,
 ) -> Result<Response, AppError> {
-    let libs = crate::libraries::accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     Ok(
-        match db::resume_info(&st.db, a.user.id, media, &libs).await? {
+        match db::resume_info(&st.db, a.user.id, media, &vis).await? {
             Some(info) => Json(info).into_response(),
             None => empty(),
         },
@@ -292,8 +293,8 @@ pub async fn get_state(
     PathParams(media): PathParams<i32>,
     Query(q): Q,
 ) -> Result<Response, AppError> {
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    let Some(item) = db::beat_item(&st.db, media, episode_param(&q), item_param(&q), &acl).await?
+    let vis = visibility(&st.db, &a).await?;
+    let Some(item) = db::beat_item(&st.db, media, episode_param(&q), item_param(&q), &vis).await?
     else {
         return Ok(empty());
     };
@@ -308,9 +309,9 @@ pub async fn delete_state(
     PathParams(media): PathParams<i32>,
     Query(q): Q,
 ) -> Result<Response, AppError> {
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     if let Some(item) =
-        db::beat_item(&st.db, media, episode_param(&q), item_param(&q), &acl).await?
+        db::beat_item(&st.db, media, episode_param(&q), item_param(&q), &vis).await?
     {
         db::delete_state(&st.db, a.user.id, item).await?;
     }
@@ -362,7 +363,7 @@ pub async fn toggle_watched(
     ValidJson(body): ValidJson<ToggleBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let episode = body.episode_id.filter(|e| *e != 0);
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let saved = watched::toggle_watched(
         &st.db,
         a.user.id,
@@ -370,7 +371,7 @@ pub async fn toggle_watched(
         body.media_file_id,
         episode,
         body.item_id.filter(|i| *i != 0),
-        &acl,
+        &vis,
     )
     .await?;
     Ok((StatusCode::CREATED, Json(saved)))

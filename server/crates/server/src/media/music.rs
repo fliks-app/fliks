@@ -1,4 +1,5 @@
 //! The `album` objects of media payloads and the track rows (`docs/spec/music.md` rules 44-49).
+use crate::libraries::Visibility;
 use fliks_domain::media::kind::MediaKind;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -21,7 +22,7 @@ pub(crate) async fn attach_list_info(
     db: &PgPool,
     data: &mut [Value],
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<(), sqlx::Error> {
     let ids = album_ids(data);
     if ids.is_empty() {
@@ -44,18 +45,20 @@ LEFT JOIN album_details ad ON ad."mediaId" = m.id
 LEFT JOIN editions te ON te."mediaId" = m.id AND te.family = 'audio'
 CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM items i JOIN editions e ON e.id = i."editionId"
       WHERE i."mediaId" = m.id AND track_file(i.id) IS NOT NULL
-        AND m."libraryId" = ANY($3)) AS owned) o
+        AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)) AS owned) o
 CROSS JOIN LATERAL (SELECT count(*) AS n, count(DISTINCT td."discNumber") AS discs,
       COALESCE(sum(td."durationMs"), 0)::float8 / 1000 AS secs
   FROM items i JOIN track_details td ON td."itemId" = i.id JOIN editions e ON e.id = i."editionId"
-  WHERE i."mediaId" = m.id AND m."libraryId" = ANY($3)
+  WHERE i."mediaId" = m.id AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)
     AND (NOT o.owned OR track_file(i.id) IS NOT NULL)) t
 WHERE m.id = ANY($1)"#
     );
     let rows: Vec<(i32, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(&ids)
         .bind(uid)
-        .bind(acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await?;
     let mut info: HashMap<i32, Value> = rows.into_iter().collect();
@@ -68,12 +71,12 @@ WHERE m.id = ANY($1)"#
     Ok(())
 }
 
-/// `AlbumDetail` of an album, but for its `versions` (`metadata::music::versions`); `acl` decides the tracks listed.
+/// `AlbumDetail` of an album, but for its `versions` (`metadata::music::versions`); `vis` decides the tracks listed.
 pub(crate) async fn detail(
     db: &PgPool,
     id: i32,
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
     acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {
     let sql = format!(
@@ -93,7 +96,7 @@ pub(crate) async fn detail(
           JOIN items i ON i.id = td."itemId" WHERE i."editionId" = e.id), 1),
       'albumGain', e."albumGain", 'albumPeak', e."albumPeak", 'coverUrl', e."coverUrl")
     FROM editions e WHERE e."mediaId" = m.id AND e.family = 'audio'
-      AND m."libraryId" = ANY($2) ORDER BY e.id LIMIT 1),
+      AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4) ORDER BY e.id LIMIT 1),
   'sharedTracks', (SELECT count(*) FROM track_details o
       WHERE o."mediaId" <> m.id
         AND (o."recordingMbid" IN (SELECT x."recordingMbid" FROM track_details x WHERE x."mediaId" = m.id)
@@ -104,20 +107,24 @@ FROM media m LEFT JOIN album_details ad ON ad."mediaId" = m.id WHERE m.id = $1"#
     );
     let mut detail: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(id)
-        .bind(acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_one(db)
         .await?;
     let items: Vec<i32> = sqlx::query_scalar(
         r#"SELECT i.id FROM items i JOIN media m ON m.id = i."mediaId"
            JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
-           WHERE i."mediaId" = $1 AND m."libraryId" = ANY($2)
+           WHERE i."mediaId" = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
            ORDER BY td."discNumber", td.position, i.id"#,
     )
     .bind(id)
-    .bind(acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await?;
-    let tracks = track_rows(db, uid, acl, &items).await?;
+    let tracks = track_rows(db, uid, vis, &items).await?;
     detail["tracks"] = tracks
         .into_iter()
         .map(|mut t| {
@@ -135,7 +142,7 @@ FROM media m LEFT JOIN album_details ad ON ad."mediaId" = m.id WHERE m.id = $1"#
 pub(crate) async fn track_rows(
     db: &PgPool,
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
     items: &[i32],
 ) -> Result<Vec<Value>, sqlx::Error> {
     if items.is_empty() {
@@ -175,11 +182,13 @@ FROM items i JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
 JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
 LEFT JOIN LATERAL (SELECT f.id, (f."streamInfo"->>'durationSeconds')::float8 AS dur
     FROM media_files f WHERE f.id = track_file(i.id)) pf ON true
-WHERE i.id = ANY($3) AND m."libraryId" = ANY($2)"#,
+WHERE i.id = ANY($3) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)"#,
     )
     .bind(uid)
-    .bind(acl)
+    .bind(&vis.libs)
     .bind(items)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await?;
     let by_id: HashMap<i32, Value> = rows.into_iter().collect();
@@ -190,10 +199,10 @@ WHERE i.id = ANY($3) AND m."libraryId" = ANY($2)"#,
 pub(crate) async fn playlist_tracks(
     db: &PgPool,
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
     items: &[i32],
 ) -> Result<HashMap<i32, Value>, sqlx::Error> {
-    let rows = track_rows(db, uid, acl, items).await?;
+    let rows = track_rows(db, uid, vis, items).await?;
     Ok(rows
         .into_iter()
         .filter_map(|t| {

@@ -1,7 +1,7 @@
 //! The other releases of an album's release group (`docs/spec/music.md` rule 45): those the library holds as
 //! albums, then the ones only the provider lists.
 use super::fetch;
-use crate::{http::AppError, ingest::music::identify, state::AppState};
+use crate::{http::AppError, ingest::music::identify, libraries::Visibility, state::AppState};
 use fliks_domain::{
     external_id::Namespace,
     metadata::limiter::Priority,
@@ -24,7 +24,7 @@ struct Held {
 /// The versions of the group of album `media`: held ones with their album id (the album itself included), the
 /// others read from the provider's snapshot, collapsed by title, size and disambiguation. A provider that
 /// cannot answer leaves the others out.
-pub async fn versions(st: &AppState, media: i32, readable: &[i32]) -> Result<Vec<Value>, AppError> {
+pub async fn versions(st: &AppState, media: i32, vis: &Visibility) -> Result<Vec<Value>, AppError> {
     let group: Option<(String, i32)> = sqlx::query_as(
         r#"SELECT ad."releaseGroupMbid"::text, m."libraryId" FROM album_details ad JOIN media m ON m.id = ad."mediaId"
             WHERE ad."mediaId" = $1 AND ad."releaseGroupMbid" IS NOT NULL AND m."libraryId" IS NOT NULL"#,
@@ -43,11 +43,13 @@ pub async fn versions(st: &AppState, media: i32, readable: &[i32]) -> Result<Vec
              FROM media m JOIN album_details ad ON ad."mediaId" = m.id
              JOIN media_external_ids x ON x."mediaId" = m.id AND x.kind = 'album' AND x.provider = 'musicbrainz'
              LEFT JOIN editions e ON e."mediaId" = m.id AND e.family = 'audio'
-            WHERE ad."releaseGroupMbid" = $1::uuid AND m."libraryId" = ANY($2)
+            WHERE ad."releaseGroupMbid" = $1::uuid AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
             ORDER BY 6 NULLS LAST, m.id"#,
     )
     .bind(&group)
-    .bind(readable)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&st.db)
     .await?;
     let keys: Vec<String> = held

@@ -11,6 +11,7 @@ mod render;
 
 use crate::{
     http::{auth::Authed, client_ip},
+    libraries::Visibility,
     state::AppState,
 };
 use axum::{
@@ -76,8 +77,8 @@ impl Params {
 /// The caller of an authenticated request.
 pub struct Caller {
     pub a: Authed,
-    /// The libraries the caller reads (`accessible_library_ids`), before any `musicFolderId`.
-    pub libraries: Vec<i32>,
+    /// What the caller reads, before any `musicFolderId`.
+    pub visibility: Visibility,
     /// The `subsonic` row that authenticated the call.
     pub token: i32,
     pub base: String,
@@ -88,13 +89,15 @@ impl Caller {
         self.a.user.id
     }
 
-    /// The libraries a call reads: all of the caller's, or only `musicFolderId` when it is one of them.
-    pub fn scope(&self, p: &Params) -> Vec<i32> {
+    /// What a call reads: all of the caller's, or only `musicFolderId` when it is one of its libraries.
+    pub fn scope(&self, p: &Params) -> Visibility {
+        let mut vis = self.visibility.clone();
         match p.int("musicFolderId") {
-            Some(f) if self.libraries.contains(&f) => vec![f],
-            Some(_) => vec![],
-            None => self.libraries.clone(),
+            Some(f) if vis.allows_library(f) => vis.libs = vec![f],
+            Some(_) => vis.libs.clear(),
+            None => {}
         }
+        vis
     }
 }
 
@@ -132,12 +135,12 @@ async fn rest(
     .await;
     let answer = match auth::authenticate(&st, ip, &p).await {
         Ok((a, token)) => {
-            let libraries = crate::libraries::accessible_library_ids(&st.db, &a).await;
-            match libraries {
-                Ok(libraries) => {
+            let visibility = crate::libraries::visibility(&st.db, &a).await;
+            match visibility {
+                Ok(visibility) => {
                     let caller = Caller {
                         a,
-                        libraries,
+                        visibility,
                         token,
                         base: crate::http::public_base(&st, &headers).await,
                     };

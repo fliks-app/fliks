@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.\"libraryId\" AS \"library_id!\", COUNT(*)::int AS \"count!\" FROM media m\n           WHERE m.\"libraryId\" IS NOT NULL\n             AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $1, $3, $4) AND m.type = ANY($2)\n           GROUP BY m.\"libraryId\" ORDER BY m.\"libraryId\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "library_id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "libraryId"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "TextArray",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "1dbc56381a6df3f361f0563362320218297ad5814d59e7f93c120e2af92e1568"
+}

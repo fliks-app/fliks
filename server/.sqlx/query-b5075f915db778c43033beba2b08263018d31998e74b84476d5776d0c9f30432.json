@@ -1,0 +1,199 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             ps.id, e.\"mediaId\" AS \"media_id!\", ps.\"mediaFileId\" AS media_file_id,\n             e.id AS \"item_id!\",\n             CASE WHEN e.\"groupId\" IS NOT NULL THEN e.id END AS episode_id,\n             ps.\"positionSeconds\" AS position_seconds, ps.\"durationSeconds\" AS duration_seconds,\n             ps.completed,\n             ps.\"lastPlayedAt\" AS last_played_at,\n             m.title AS media_title, m.type AS \"media_type!\",\n             m.\"posterUrl\" AS poster_url, m.\"fanartUrl\" AS fanart_url, e.\"stillUrl\" AS still_url,\n             CASE WHEN ps.\"durationSeconds\" > 0\n                  THEN ROUND((ps.\"positionSeconds\" / ps.\"durationSeconds\") * 100)\n                  ELSE 0 END AS \"progress_percent!\",\n             CASE WHEN e.\"groupId\" IS NOT NULL\n                  THEN 'S' || LPAD(s.\"number\"::text, 2, '0') || 'E' || LPAD(e.\"number\"::text, 2, '0')\n                       || COALESCE(' - ' || e.title, '')\n                  ELSE NULL END AS episode_label\n           FROM playback_states ps\n           JOIN items e ON e.id = ps.\"itemId\"\n           JOIN media m ON m.id = e.\"mediaId\"\n           LEFT JOIN item_groups s ON s.id = e.\"groupId\"\n           WHERE ps.\"userId\" = $1 AND ps.\"playedAt\" IS NOT NULL\n             AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $4, $6, $7)\n             AND m.type = ANY($5)\n           ORDER BY ps.\"playedAt\" DESC\n           LIMIT $2 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "playback_states",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "media_id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "mediaId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "media_file_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "playback_states",
+            "name": "mediaFileId"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "item_id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "episode_id",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "position_seconds",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "playback_states",
+            "name": "positionSeconds"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "duration_seconds",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "playback_states",
+            "name": "durationSeconds"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "completed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "playback_states",
+            "name": "completed"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "last_played_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "playback_states",
+            "name": "lastPlayedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "media_title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "media_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "poster_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "posterUrl"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "fanart_url",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "fanartUrl"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "still_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "stillUrl"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "progress_percent!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "episode_label",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Int8",
+        "Int4Array",
+        "TextArray",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      null,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "b5075f915db778c43033beba2b08263018d31998e74b84476d5776d0c9f30432"
+}

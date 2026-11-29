@@ -1,7 +1,7 @@
 use super::service;
 use crate::{
     http::{AppError, auth::Authed, validate::PathParams},
-    libraries::accessible_library_ids,
+    libraries::{Visibility, visibility},
     media::{
         aggregates,
         params::{Reader, paging_of},
@@ -39,8 +39,11 @@ pub async fn list(
         ]));
     }
     let paging = paging_of(page, limit, 0.0)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    let scope = aggregates::scope(&ids, library.map(|l| l.to_string()).as_deref());
+    let vis = visibility(&st.db, &a).await?;
+    let scope = Visibility {
+        libs: aggregates::scope(&vis.libs, library.map(|l| l.to_string()).as_deref()),
+        ..vis
+    };
     Ok(Json(
         service::list(&st.db, &scope, &a.kinds, kind, name.as_deref(), paging).await?,
     ))
@@ -54,8 +57,8 @@ pub async fn detail(
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let id = id?.0;
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    service::detail(&st.db, id, a.user.id, &acl, &a.kinds)
+    let vis = visibility(&st.db, &a).await?;
+    service::detail(&st.db, id, a.user.id, &vis, &a.kinds)
         .await?
         .map(Json)
         .ok_or_else(|| AppError::not_found(format!("Collection #{id} not found")))

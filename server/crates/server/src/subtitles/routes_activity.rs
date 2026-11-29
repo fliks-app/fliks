@@ -7,7 +7,7 @@ use crate::{
         json::iso_ms,
         validate::{PathParams, ValidJson, from_value},
     },
-    libraries::accessible_library_ids,
+    libraries::{Visibility, parts, visibility},
     state::AppState,
 };
 use axum::{
@@ -60,12 +60,12 @@ fn page_limit(
     }
 }
 
-/// Accessible-library filter: `None` means every media.
-async fn visible_media(st: &AppState, a: &Authed) -> Res<Option<Vec<i32>>> {
+/// What the caller may see: `None` means every media.
+async fn visible_media(st: &AppState, a: &Authed) -> Res<Option<Visibility>> {
     if a.user.is_admin || a.perms.can(Action::Manage, &Subject::All) {
         return Ok(None);
     }
-    Ok(Some(accessible_library_ids(&st.db, a).await?))
+    Ok(Some(visibility(&st.db, a).await?))
 }
 
 #[derive(FromRow)]
@@ -176,10 +176,11 @@ pub async fn history(
         ));
     }
     let visible = visible_media(&st, &a).await?;
+    let (libs, max_age, unrated) = parts(visible.as_ref());
     let filter = r#" WHERE ($1::bool IS NOT TRUE OR sf."providerType"::text <> 'embedded')
       AND ($2::text IS NULL OR sf.status::text = $2) AND ($3::text IS NULL OR sf.language = $3)
       AND ($4::text IS NULL OR sf."providerType"::text = $4)
-      AND ($5::int[] IS NULL OR m."libraryId" = ANY($5))"#;
+      AND ($5::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $5, $6, $7))"#;
     let exclude = q.get("excludeEmbedded").is_some_and(|v| v == "true");
     let language = q.get("language").filter(|s| !s.is_empty());
     let rows: Vec<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -190,7 +191,9 @@ pub async fn history(
     .bind(status)
     .bind(language)
     .bind(ptype)
-    .bind(&visible)
+    .bind(libs)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_all(&st.db)
     .await?;
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -200,7 +203,9 @@ pub async fn history(
     .bind(status)
     .bind(language)
     .bind(ptype)
-    .bind(&visible)
+    .bind(libs)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_one(&st.db)
     .await?;
     Ok(Json(
@@ -212,28 +217,37 @@ pub async fn history(
 pub async fn stats(State(st): State<AppState>, a: Authed) -> Res<Json<Value>> {
     policy(&a, Action::Read)?;
     let visible = visible_media(&st, &a).await?;
+    let (libs, max_age, unrated) = parts(visible.as_ref());
     let scope = r#" FROM subtitle_files sf LEFT JOIN media m ON m.id = sf."mediaId"
-      WHERE sf."providerType"::text <> 'embedded' AND ($1::int[] IS NULL OR m."libraryId" = ANY($1))"#;
+      WHERE sf."providerType"::text <> 'embedded' AND ($1::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $1, $2, $3))"#;
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*){scope}")))
-        .bind(&visible)
+        .bind(libs)
+        .bind(max_age)
+        .bind(unrated)
         .fetch_one(&st.db)
         .await?;
     let group =
         |col: &'static str| format!("SELECT {col}::text, COUNT(*)::int{scope} GROUP BY {col}");
     let by_status: Vec<(String, i32)> = sqlx::query_as(sqlx::AssertSqlSafe(group("sf.status")))
-        .bind(&visible)
+        .bind(libs)
+        .bind(max_age)
+        .bind(unrated)
         .fetch_all(&st.db)
         .await?;
     let by_provider: Vec<(String, i32)> =
         sqlx::query_as(sqlx::AssertSqlSafe(group("sf.\"providerType\"")))
-            .bind(&visible)
+            .bind(libs)
+            .bind(max_age)
+            .bind(unrated)
             .fetch_all(&st.db)
             .await?;
     let recent: Vec<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"{ITEM_SELECT} WHERE sf."providerType"::text <> 'embedded' AND ($1::int[] IS NULL OR m."libraryId" = ANY($1))
+        r#"{ITEM_SELECT} WHERE sf."providerType"::text <> 'embedded' AND ($1::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $1, $2, $3))
            ORDER BY sf."createdAt" DESC, sf.id ASC LIMIT 10"#
     )))
-    .bind(&visible)
+    .bind(libs)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_all(&st.db)
     .await?;
     let map =
@@ -285,6 +299,7 @@ pub async fn missing(
         IMAGE_BASED_CODECS.iter().map(|c| (*c).to_owned()).collect()
     };
     let visible = visible_media(&st, &a).await?;
+    let (libs, max_age, unrated) = parts(visible.as_ref());
     #[derive(FromRow)]
     struct M {
         media_id: i32,
@@ -308,7 +323,7 @@ pub async fn missing(
              JOIN language_profiles lp ON lp.id = m."languageProfileId"
              CROSS JOIN LATERAL jsonb_array_elements(lp."subtitleLanguages") AS lang
              WHERE lang->>'isoCode' IS NOT NULL
-               AND ($4::int[] IS NULL OR m."libraryId" = ANY($4))
+               AND ($4::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $4, $5, $6))
            )
            SELECT r.media_id, r.media_title, r.media_type, r.language, r.forced, f.id AS file_id,
                   f."relativePath" AS file_path, (SELECT fi."episodeId" FROM media_file_items fi WHERE fi."mediaFileId" = f.id) AS episode_id, s."number" AS season_number,
@@ -328,7 +343,9 @@ pub async fn missing(
     .bind(&codecs)
     .bind(limit)
     .bind((page - 1) * limit)
-    .bind(&visible)
+    .bind(libs)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_all(&st.db)
     .await?;
     let total = rows.first().map_or(0, |r| r.total);

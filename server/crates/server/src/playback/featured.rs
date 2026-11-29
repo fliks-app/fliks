@@ -2,23 +2,24 @@
 use super::recommend;
 use crate::{
     http::kinds::Kinds,
+    libraries::Visibility,
     media::{hydrate, list, params::Recent},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 /// Up to `limit` available items with a fanart: recommended ones, then the newest unwatched
-/// and undismissed additions of `libs`.
+/// and undismissed additions visible in `vis`.
 pub async fn featured(
     db: &PgPool,
     user: i32,
-    libs: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
     limit: usize,
     see_paths: bool,
 ) -> sqlx::Result<Vec<Value>> {
     let mut picks: Vec<(i32, Option<String>)> =
-        recommend::recommendations(db, user, libs, kinds, None)
+        recommend::recommendations(db, user, vis, kinds, None)
             .await?
             .into_iter()
             .filter(|r| {
@@ -39,7 +40,7 @@ pub async fn featured(
             exclude_dismissed: true,
             exclude: picks.iter().map(|(id, _)| *id).collect(),
         };
-        let ids = list::recent_ids(db, &recent, libs, kinds, user).await?;
+        let ids = list::recent_ids(db, &recent, vis, kinds, user).await?;
         picks.extend(ids.into_iter().map(|id| (id, None)));
     }
     let ids: Vec<i32> = picks.iter().map(|(id, _)| *id).collect();

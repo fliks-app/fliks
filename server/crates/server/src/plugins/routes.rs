@@ -551,16 +551,14 @@ async fn guard_ok(st: &AppState, a: &Authed, g: ObjectGuard, raw: &str) -> bool 
     let Some(id) = positive_int(raw).and_then(|n| i32::try_from(n).ok()) else {
         return false;
     };
-    let Ok(ids) = crate::libraries::acl::accessible_library_ids(&st.db, a).await else {
+    let Ok(vis) = crate::libraries::visibility(&st.db, a).await else {
         return false;
     };
     match g {
-        ObjectGuard::LibraryAccessible => ids.contains(&id),
-        ObjectGuard::MediaAccessible => {
-            crate::libraries::acl::assert_media_accessible(&st.db, id, &ids)
-                .await
-                .is_ok()
-        }
+        ObjectGuard::LibraryAccessible => vis.allows_library(id),
+        ObjectGuard::MediaAccessible => crate::libraries::assert_media_accessible(&st.db, id, &vis)
+            .await
+            .is_ok(),
     }
 }
 

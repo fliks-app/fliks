@@ -12,7 +12,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::{accessible_library_ids, assert_media_accessible},
+    libraries::{Visibility, assert_media_accessible, visibility},
     media::{
         external_ids::{self, EDITION_NAMESPACES, edition_id},
         field_sources,
@@ -224,7 +224,7 @@ pub async fn preview_book(State(st): State<AppState>, a: Authed, ids: Ids) -> Re
 
 struct Gate {
     media: i32,
-    acl: Vec<i32>,
+    vis: Visibility,
 }
 
 async fn gate(
@@ -235,8 +235,8 @@ async fn gate(
 ) -> Result<Gate, AppError> {
     a.require(action, Subject::Media)?;
     let PathParams(media) = id?;
-    let acl = accessible_library_ids(&st.db, a).await?;
-    assert_media_accessible(&st.db, media, &acl).await?;
+    let vis = visibility(&st.db, a).await?;
+    assert_media_accessible(&st.db, media, &vis).await?;
     let kind = sqlx::query_scalar!("SELECT type FROM media WHERE id = $1", media)
         .fetch_one(&st.db)
         .await?;
@@ -245,7 +245,7 @@ async fn gate(
             "Media #{media} is not a book"
         )));
     }
-    Ok(Gate { media, acl })
+    Ok(Gate { media, vis })
 }
 
 /// `BookSources` of a media (rule 22).
@@ -263,11 +263,13 @@ async fn sources(db: &PgPool, g: &Gate) -> Result<Value, sqlx::Error> {
                ORDER BY x.provider, x.value) FILTER (WHERE x.provider IS NOT NULL), '[]'::jsonb) AS "ids!: Value"
            FROM editions e JOIN media m ON m.id = e."mediaId"
            LEFT JOIN edition_external_ids x ON x."editionId" = e.id
-           WHERE e."mediaId" = $1 AND m."libraryId" = ANY($2)
+           WHERE e."mediaId" = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
            GROUP BY e.id
            ORDER BY CASE e.family WHEN 'text' THEN 0 ELSE 1 END, e.id"#,
         g.media,
-        &g.acl
+        &g.vis.libs,
+        g.vis.max_age,
+        g.vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -340,10 +342,12 @@ fn parse(b: &Body, known: &Namespaces) -> Result<(Level, Namespace, String), App
 async fn visible_edition(db: &PgPool, g: &Gate, edition: i32) -> Result<(), AppError> {
     let found = sqlx::query_scalar!(
         r#"SELECT e.id FROM editions e JOIN media m ON m.id = e."mediaId"
-           WHERE e.id = $1 AND e."mediaId" = $2 AND m."libraryId" = ANY($3)"#,
+           WHERE e.id = $1 AND e."mediaId" = $2 AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)"#,
         edition,
         g.media,
-        &g.acl
+        &g.vis.libs,
+        g.vis.max_age,
+        g.vis.unrated
     )
     .fetch_optional(db)
     .await?;
@@ -421,7 +425,7 @@ pub(crate) async fn identify_to(
     media: i32,
     provider: Namespace,
     value: &str,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<(), AppError> {
     let library: Option<i32> = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
         .bind(media)
@@ -474,11 +478,13 @@ pub(crate) async fn identify_to(
         };
         let first = sqlx::query_scalar!(
             r#"SELECT e.id FROM editions e JOIN media m ON m.id = e."mediaId"
-               WHERE e."mediaId" = $1 AND m."libraryId" = ANY($2)
+               WHERE e."mediaId" = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)
                ORDER BY e.family <> $3, e.id LIMIT 1"#,
             media,
-            acl,
-            family
+            &vis.libs,
+            family,
+            vis.max_age,
+            vis.unrated
         )
         .fetch_optional(&st.db)
         .await?;
@@ -618,9 +624,11 @@ async fn write_series(st: &AppState, g: &Gate, entry: Option<(Pick<'_>, Option<&
         let ok = sqlx::query_scalar!(
             r#"SELECT EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
                               WHERE e."collectionId" = $1 AND e."itemId" IS NULL AND m.type = 'book'
-                                AND m."libraryId" = ANY($2)) AS "ok!""#,
+                                AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)) AS "ok!""#,
             id,
-            &g.acl
+            &g.vis.libs,
+            g.vis.max_age,
+            g.vis.unrated
         )
         .fetch_one(&mut *tx)
         .await?;

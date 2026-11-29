@@ -41,13 +41,15 @@ pub async fn resolve(
     version: Option<i32>,
 ) -> Result<ResolvedItem, AppError> {
     let id = i32::try_from(item).map_err(|_| missing(item))?;
-    let acl = crate::libraries::accessible_library_ids(&st.db, a).await?;
+    let vis = crate::libraries::visibility(&st.db, a).await?;
     let row = sqlx::query!(
         r#"SELECT e.family
            FROM items i JOIN editions e ON e.id = i."editionId" JOIN media m ON m.id = i."mediaId"
-           WHERE i.id = $1 AND m."libraryId" = ANY($2)"#,
+           WHERE i.id = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)"#,
         id,
-        &acl
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_optional(&st.db)
     .await?

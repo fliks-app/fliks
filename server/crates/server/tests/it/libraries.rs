@@ -372,19 +372,23 @@ async fn acl_helpers(pool: PgPool) {
         .unwrap();
     assert_eq!(mine, vec![1]);
     assert!(
-        libraries::assert_media_accessible(&pool, 1, &mine)
+        libraries::assert_media_accessible(&pool, 1, &libraries::Visibility::in_libs(mine.clone()))
             .await
             .is_ok()
     );
     for id in [2, 3, 99] {
-        let e = libraries::assert_media_accessible(&pool, id, &mine)
-            .await
-            .unwrap_err();
+        let e = libraries::assert_media_accessible(
+            &pool,
+            id,
+            &libraries::Visibility::in_libs(mine.clone()),
+        )
+        .await
+        .unwrap_err();
         let body = axum::response::IntoResponse::into_response(e);
         assert_eq!(body.status(), 404);
     }
     assert!(
-        libraries::assert_media_accessible(&pool, 3, &all)
+        libraries::assert_media_accessible(&pool, 3, &libraries::Visibility::in_libs(all.clone()))
             .await
             .is_err()
     );

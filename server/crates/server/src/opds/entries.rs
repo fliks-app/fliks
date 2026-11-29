@@ -1,5 +1,8 @@
 //! The acquisition entries of a list of books, read through the work, edition and file ACL.
-use crate::stream::{book_format, extname};
+use crate::{
+    libraries::Visibility,
+    stream::{book_format, extname},
+};
 use fliks_domain::{
     media::kind::MediaKind,
     opds::{ACQUISITION, Entry, Link},
@@ -10,8 +13,8 @@ use std::collections::HashMap;
 
 const SUMMARY_MAX: usize = 4000;
 
-/// The entries of `ids`, in that order; a book outside `acl` or with no readable file is absent.
-pub async fn read(db: &PgPool, ids: &[i32], acl: &[i32]) -> Result<Vec<Entry>, sqlx::Error> {
+/// The entries of `ids`, in that order; a book hidden from `vis` or with no readable file is absent.
+pub async fn read(db: &PgPool, ids: &[i32], vis: &Visibility) -> Result<Vec<Entry>, sqlx::Error> {
     let families: Vec<&str> = MediaKind::Book
         .families()
         .iter()
@@ -31,12 +34,16 @@ pub async fn read(db: &PgPool, ids: &[i32], acl: &[i32]) -> Result<Vec<Entry>, s
           AND NOT EXISTS (SELECT 1 FROM items i2 WHERE i2."editionId" = e.id AND i2."groupId" IS NULL AND i2.id < i.id)
           AND (e.family = 'text' OR ip.version = (SELECT max(ip2.version) FROM item_parts ip2 WHERE ip2."itemId" = i.id))), '[]'::jsonb))
       ORDER BY array_position($3::text[], e.family), e.id)
-    FROM editions e WHERE e."mediaId" = m.id AND m."libraryId" = ANY($2)), '[]'::jsonb))
-FROM media m WHERE m.id = ANY($1) AND m.type = 'book' AND m."libraryId" = ANY($2)"#,
+    FROM editions e WHERE e."mediaId" = m.id
+      AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)), '[]'::jsonb))
+FROM media m WHERE m.id = ANY($1) AND m.type = 'book'
+  AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)"#,
     )
     .bind(ids)
-    .bind(acl)
+    .bind(&vis.libs)
     .bind(&families)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await?;
     let mut by_id: HashMap<i64, Entry> = rows

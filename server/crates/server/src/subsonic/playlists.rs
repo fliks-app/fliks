@@ -59,7 +59,7 @@ async fn order(st: &AppState, c: &Caller, id: i32) -> Result<Vec<i32>, sqlx::Err
     .fetch_optional(&st.db)
     .await?;
     match smart {
-        Some((owner, Json(rules))) => smart::evaluate(&st.db, owner, &c.libraries, &rules).await,
+        Some((owner, Json(rules))) => smart::evaluate(&st.db, owner, &c.visibility, &rules).await,
         None => item_ids(&st.db, id).await,
     }
 }
@@ -76,7 +76,7 @@ async fn entries(st: &AppState, c: &Caller, id: i32) -> Result<Vec<Value>, SubEr
         limit: ALL,
         ..Default::default()
     };
-    let rows = catalog::songs(&st.db, c.user(), &c.libraries, &f, SongOrder::Album).await?;
+    let rows = catalog::songs(&st.db, c.user(), &c.visibility, &f, SongOrder::Album).await?;
     let songs = catalog::song_values(&st.db, &rows).await?;
     let mut by_item: HashMap<i32, Value> = rows.iter().map(|r| r.item_id).zip(songs).collect();
     Ok(order.iter().filter_map(|i| by_item.remove(i)).collect())
@@ -125,7 +125,7 @@ async fn totals(
     c: &Caller,
     ids: &[i32],
 ) -> Result<HashMap<i32, (i64, i64)>, sqlx::Error> {
-    let visible = catalog::track_visible("$2");
+    let visible = catalog::track_visible(2, 3, 4);
     let rows: Vec<(i32, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT pl.id, count(f.id), COALESCE(sum(round(COALESCE(td."durationMs" / 1000.0,
              (f."streamInfo"->>'durationSeconds')::numeric, 0))), 0)::bigint
@@ -140,7 +140,9 @@ async fn totals(
            GROUP BY pl.id"#
     )))
     .bind(ids)
-    .bind(&c.libraries)
+    .bind(&c.visibility.libs)
+    .bind(c.visibility.max_age)
+    .bind(c.visibility.unrated)
     .fetch_all(&st.db)
     .await?;
     Ok(rows.into_iter().map(|(id, n, d)| (id, (n, d))).collect())
@@ -192,7 +194,7 @@ async fn check_tracks(st: &AppState, c: &Caller, items: &[i32]) -> Result<(), Su
     let mut unique = items.to_vec();
     unique.sort_unstable();
     unique.dedup();
-    if catalog::visible_tracks(&st.db, &c.libraries, &unique)
+    if catalog::visible_tracks(&st.db, &c.visibility, &unique)
         .await?
         .len()
         != unique.len()
@@ -256,7 +258,7 @@ pub async fn create(st: &AppState, c: &Caller, p: &Params) -> Answer {
         let mut tx = st.db.begin().await?;
         lock(&mut tx, id).await?;
         let held = item_ids(&mut *tx, id).await?;
-        let replaced: Vec<i32> = catalog::visible_tracks(&st.db, &c.libraries, &held)
+        let replaced: Vec<i32> = catalog::visible_tracks(&st.db, &c.visibility, &held)
             .await?
             .into_iter()
             .map(|(item, _)| item)

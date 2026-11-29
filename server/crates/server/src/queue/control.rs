@@ -8,7 +8,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::{Visibility, accessible_library_ids, visibility},
     state::AppState,
 };
 use axum::{
@@ -42,50 +42,54 @@ fn db(e: sqlx::Error) -> AppError {
     e.into()
 }
 
-/// The libraries the caller reads, `None` for everyone (admin).
-pub(super) async fn scope(st: &AppState, a: &Authed) -> Result<Option<Vec<i32>>, AppError> {
+/// The media the caller reads, `None` for everyone (admin).
+pub(super) async fn scope(st: &AppState, a: &Authed) -> Result<Option<Visibility>, AppError> {
     if a.user.is_admin || a.perms.can(Action::Manage, &Subject::All) {
         return Ok(None);
     }
-    Ok(Some(accessible_library_ids(&st.db, a).await?))
+    Ok(Some(visibility(&st.db, a).await?))
 }
 
-/// The ids of `files` that sit in a readable library.
+/// The ids of `files` of media the caller reads.
 pub(super) async fn readable_files(
     st: &AppState,
     a: &Authed,
     files: &[i32],
 ) -> Result<Vec<i32>, AppError> {
-    let Some(libs) = scope(st, a).await? else {
+    let Some(vis) = scope(st, a).await? else {
         return Ok(files.to_vec());
     };
     sqlx::query_scalar(
         r#"SELECT f.id FROM media_files f JOIN media m ON m.id = f."mediaId"
-           WHERE f.id = ANY($1) AND m."libraryId" = ANY($2)"#,
+           WHERE f.id = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)"#,
     )
     .bind(files)
-    .bind(libs)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&st.db)
     .await
     .map_err(db)
 }
 
-/// The ids of `jobs` whose file sits in a readable library.
+/// The ids of `jobs` whose file is of media the caller reads.
 pub(super) async fn readable_jobs(
     st: &AppState,
     a: &Authed,
     jobs: &[i64],
 ) -> Result<Vec<i64>, AppError> {
-    let Some(libs) = scope(st, a).await? else {
+    let Some(vis) = scope(st, a).await? else {
         return Ok(jobs.to_vec());
     };
     sqlx::query_scalar(
         r#"SELECT j.id FROM jobs j JOIN media_files f ON f.id = j."mediaFileId"
            JOIN media m ON m.id = f."mediaId"
-           WHERE j.id = ANY($1) AND m."libraryId" = ANY($2)"#,
+           WHERE j.id = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)"#,
     )
     .bind(jobs)
-    .bind(libs)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&st.db)
     .await
     .map_err(db)

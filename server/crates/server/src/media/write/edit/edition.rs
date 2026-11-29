@@ -6,7 +6,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::{accessible_library_ids, assert_media_accessible},
+    libraries::{assert_media_accessible, visibility},
     media::{editions, items::lock_versions},
     state::AppState,
 };
@@ -43,8 +43,8 @@ pub async fn patch_edition_metadata(
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(|| AppError::not_found(format!("Edition #{id} not found")))?;
-    let libs = accessible_library_ids(&st.db, &a).await?;
-    assert_media_accessible(&st.db, media, &libs).await?;
+    let vis = visibility(&st.db, &a).await?;
+    assert_media_accessible(&st.db, media, &vis).await?;
     if ty != "book" {
         return Err(bad(format!("Edition #{id} is not a book edition")));
     }

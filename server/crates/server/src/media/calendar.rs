@@ -1,6 +1,9 @@
 //! `GET /api/media/calendar` (`media-query.md` rules 47-51).
 use super::params::Calendar;
-use crate::http::{AppError, kinds::Kinds};
+use crate::{
+    http::{AppError, kinds::Kinds},
+    libraries::Visibility,
+};
 use chrono::{Datelike, Local, NaiveDate};
 use fliks_domain::media::{kind::MediaKind, release::ReleaseKind};
 use serde_json::{Value, json};
@@ -41,11 +44,11 @@ fn window(p: &Calendar) -> (String, String) {
 pub async fn calendar(
     db: &PgPool,
     p: &Calendar,
-    ids: &[i32],
+    vis: &Visibility,
     declared: &Kinds,
     uid: i32,
 ) -> Result<Vec<Value>, AppError> {
-    if ids.is_empty() {
+    if vis.is_empty() {
         return Ok(vec![]);
     }
     let (start, end) = window(p);
@@ -72,14 +75,16 @@ WHERE m.type = ANY($6)
   AND EXISTS (SELECT 1 FROM media_release_dates w WHERE w."mediaId" = m.id AND w."editionId" IS NULL
               AND w.date BETWEEN $1::text::date AND $2::text::date)
   AND ($3::bool IS NOT TRUE OR m.monitored = true) AND ($4::int IS NULL OR m."addedById" = $4)
-  AND m."libraryId" = ANY($5)
+  AND media_visible(m."libraryId", m.type, m."ageRating", $5, $7, $8)
 ORDER BY m.id"#,
             start,
             end,
             p.monitored_only,
             added_by,
-            ids,
-            &kinds as &[&str]
+            &vis.libs,
+            &kinds as &[&str],
+            vis.max_age,
+            vis.unrated
         )
         .fetch_all(db)
         .await
@@ -124,13 +129,15 @@ INNER JOIN media media ON media.id = season."mediaId"
 WHERE ep."airDate" BETWEEN $1::text::date AND $2::text::date
   AND ($3::bool IS NOT TRUE OR (media.monitored = true AND season.monitored = true AND ep.monitored = true))
   AND ($4::int IS NULL OR media."addedById" = $4)
-  AND media."libraryId" = ANY($5)
+  AND media_visible(media."libraryId", media.type, media."ageRating", $5, $6, $7)
 ORDER BY ep."airDate" ASC, ep.id ASC"#,
             start,
             end,
             p.monitored_only,
             added_by,
-            ids
+            &vis.libs,
+            vis.max_age,
+            vis.unrated
         )
         .fetch_all(db)
         .await
@@ -165,14 +172,17 @@ ORDER BY ep."airDate" ASC, ep.id ASC"#,
 FROM items i JOIN comic_issues ci ON ci."itemId" = i.id JOIN media m ON m.id = i."mediaId"
 WHERE i."airDate" BETWEEN $1::text::date AND $2::text::date
   AND ($3::bool IS NOT TRUE OR (m.monitored = true AND i.monitored = true))
-  AND ($4::int IS NULL OR m."addedById" = $4) AND m."libraryId" = ANY($5)
+  AND ($4::int IS NULL OR m."addedById" = $4)
+  AND media_visible(m."libraryId", m.type, m."ageRating", $5, $6, $7)
 ORDER BY i."airDate", i.id"#,
         )
         .bind(&start)
         .bind(&end)
         .bind(p.monitored_only)
         .bind(added_by)
-        .bind(ids)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await
         .map_err(date_error)?;
@@ -217,9 +227,15 @@ mod tests {
             monitored_only,
             requested_by_me: false,
         };
-        let all = calendar(&db, &params(None, false), &[1], &Kinds::all(), 1)
-            .await
-            .unwrap();
+        let all = calendar(
+            &db,
+            &params(None, false),
+            &Visibility::in_libs(vec![1]),
+            &Kinds::all(),
+            1,
+        )
+        .await
+        .unwrap();
         let got: Vec<_> = all
             .iter()
             .map(|e| {
@@ -252,7 +268,7 @@ mod tests {
         let monitored = calendar(
             &db,
             &params(Some(MediaKind::Comic), true),
-            &[1],
+            &Visibility::in_libs(vec![1]),
             &Kinds::all(),
             1,
         )
@@ -262,7 +278,7 @@ mod tests {
         let none = calendar(
             &db,
             &params(Some(MediaKind::Movie), false),
-            &[1],
+            &Visibility::in_libs(vec![1]),
             &Kinds::all(),
             1,
         )

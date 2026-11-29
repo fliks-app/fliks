@@ -2,7 +2,12 @@
 //! `POST /api/music/want-recording`, the import lists' `music-want-recording`, the requests and
 //! `monitoredRecordings`.
 use super::Fetched;
-use crate::{http::AppError, metadata::MetaError, state::AppState};
+use crate::{
+    http::AppError,
+    libraries::{Visibility, parts},
+    metadata::MetaError,
+    state::AppState,
+};
 use axum::http::StatusCode;
 use fliks_domain::{
     external_id::{ExternalProvider, Namespace},
@@ -63,7 +68,7 @@ impl<'a> Recording<'a> {
 #[derive(Clone, Copy, Default)]
 pub struct Scope<'a> {
     pub media: Option<i32>,
-    pub libraries: Option<&'a [i32]>,
+    pub visibility: Option<&'a Visibility>,
 }
 
 /// The track a recording names, as `(media, item)`: one with a part of its own first, then a monitored album's;
@@ -74,6 +79,7 @@ pub async fn item_of(
     recording: Recording<'_>,
     owned: bool,
 ) -> sqlx::Result<Option<(i32, i32)>> {
+    let (libs, max_age, unrated) = parts(scope.visibility);
     let (column, value) = match recording {
         Recording::Isrc(v) => ("isrc", v),
         Recording::Mbid(v) => ("\"recordingMbid\"::text", v),
@@ -81,15 +87,17 @@ pub async fn item_of(
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT td."mediaId", td."itemId" FROM track_details td JOIN media m ON m.id = td."mediaId"
             WHERE td.{column} = $1 AND ($2::int IS NULL OR td."mediaId" = $2)
-              AND ($3::int[] IS NULL OR m."libraryId" = ANY($3))
+              AND ($3::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $3, $5, $6))
               AND (NOT $4 OR track_file(td."itemId") IS NOT NULL)
             ORDER BY EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = td."itemId") DESC,
                      m.monitored DESC, td."itemId" LIMIT 1"#
     )))
     .bind(value)
     .bind(scope.media)
-    .bind(scope.libraries)
+    .bind(libs)
     .bind(owned)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_optional(db)
     .await
 }
@@ -180,7 +188,7 @@ pub async fn want_many(
 ) -> Result<Vec<i32>, Refused> {
     let scope = Scope {
         media: Some(media),
-        libraries: None,
+        visibility: None,
     };
     let (mut items, mut lost) = (vec![], vec![]);
     for r in recordings {

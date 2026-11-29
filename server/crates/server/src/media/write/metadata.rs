@@ -218,7 +218,7 @@ pub async fn identify(
     {
         return Err(already_running());
     }
-    let acl = crate::libraries::accessible_library_ids(&st.db, &a).await?;
+    let vis = crate::libraries::visibility(&st.db, &a).await?;
     let mut changed = false;
     let group = (media.media_type == MediaKind::Album)
         .then(|| pin.as_ref().filter(|(ns, _)| *ns == Namespace::MUSICBRAINZ))
@@ -227,7 +227,7 @@ pub async fn identify(
     let applied = async {
         match (media.media_type, pin) {
             (MediaKind::Book, Some((ns, value))) => {
-                crate::metadata::books::routes::identify_to(&st, id, ns, &value, &acl).await?;
+                crate::metadata::books::routes::identify_to(&st, id, ns, &value, &vis).await?;
             }
             (MediaKind::Book, None) => {
                 return Err(AppError::bad_request(
@@ -420,8 +420,8 @@ pub async fn refresh_episode(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     a.require(Action::Update, fliks_domain::acl::Subject::Media)?;
     let PathParams((id, episode)) = ids?;
-    let libs = crate::libraries::accessible_library_ids(&st.db, &a).await?;
-    crate::libraries::assert_media_accessible(&st.db, id, &libs).await?;
+    let vis = crate::libraries::visibility(&st.db, &a).await?;
+    crate::libraries::assert_media_accessible(&st.db, id, &vis).await?;
     let media = load_media(&st.db, id)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(id))?;

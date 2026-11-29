@@ -1,5 +1,6 @@
 use super::*;
 use crate::config::Config;
+use crate::libraries::Visibility;
 use sqlx::PgPool;
 
 async fn state(pool: &PgPool) -> AppState {
@@ -894,12 +895,12 @@ async fn an_item_is_open_only_through_an_accessible_library(pool: PgPool) {
     .await
     .unwrap();
     assert!(
-        !crate::libraries::acl::items_open(&pool, &[i], &[])
+        !crate::libraries::acl::items_open(&pool, &[i], &Visibility::in_libs(vec![]))
             .await
             .unwrap()
     );
     assert!(
-        crate::libraries::acl::items_open(&pool, &[i], &[lib])
+        crate::libraries::acl::items_open(&pool, &[i], &Visibility::in_libs(vec![lib]))
             .await
             .unwrap()
     );

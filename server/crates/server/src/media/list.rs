@@ -4,7 +4,7 @@ use super::{
     params::{Recent, Search},
     wants::video_want_join,
 };
-use crate::http::kinds::Kinds;
+use crate::{http::kinds::Kinds, libraries::Visibility};
 use chrono::{NaiveDate, Utc};
 use fliks_domain::{
     media::{kind::MediaKind, search::prefix_tsquery},
@@ -54,7 +54,7 @@ pub(crate) fn letter_filter(raw: &str) -> Option<String> {
 fn push_scope(
     qb: &mut QueryBuilder<Postgres>,
     p: &Search,
-    ids: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
     uid: i32,
     cutoff: Option<&QualityMap>,
@@ -81,9 +81,14 @@ fn push_scope(
         );
         qb.push("::int4[]) AS t(id, rank) WHERE t.id = qp.cutoff) c ON true");
     }
-    qb.push(" WHERE media.\"libraryId\" = ANY(")
-        .push_bind(ids.to_vec())
-        .push(") AND media.type = ANY(")
+    qb.push(" WHERE ");
+    vis.push_visible(
+        qb,
+        "media.\"libraryId\"",
+        "media.type",
+        "media.\"ageRating\"",
+    );
+    qb.push(" AND media.type = ANY(")
         .push_bind(kinds.names())
         .push(")");
     if let Some(l) = p.library_id.filter(|l| *l != 0) {
@@ -336,17 +341,17 @@ pub struct Page {
 pub async fn find_all(
     db: &PgPool,
     p: &Search,
-    ids: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
     uid: i32,
     see_paths: bool,
 ) -> Result<Page, sqlx::Error> {
-    let (page_ids, total) = select_ids(db, p, ids, kinds, uid, !p.skip_total).await?;
+    let (page_ids, total) = select_ids(db, p, vis, kinds, uid, !p.skip_total).await?;
     let mut data = hydrate::items_view(db, &page_ids, see_paths, p.grid).await?;
     attach_watched(db, &mut data, &page_ids, uid).await?;
-    books::attach_list_info(db, &mut data, uid, ids).await?;
-    comics::attach_list_info(db, &mut data, uid, ids).await?;
-    music::attach_list_info(db, &mut data, uid, ids).await?;
+    books::attach_list_info(db, &mut data, uid, vis).await?;
+    comics::attach_list_info(db, &mut data, uid, vis).await?;
+    music::attach_list_info(db, &mut data, uid, vis).await?;
     Ok(Page { data, total })
 }
 
@@ -354,11 +359,11 @@ pub async fn find_all(
 pub(crate) async fn find_ids(
     db: &PgPool,
     p: &Search,
-    ids: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
     uid: i32,
 ) -> Result<(Vec<i32>, i64), sqlx::Error> {
-    let (page_ids, total) = select_ids(db, p, ids, kinds, uid, true).await?;
+    let (page_ids, total) = select_ids(db, p, vis, kinds, uid, true).await?;
     Ok((page_ids, total.unwrap_or_default()))
 }
 
@@ -366,12 +371,12 @@ pub(crate) async fn find_ids(
 async fn select_ids(
     db: &PgPool,
     p: &Search,
-    ids: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
     uid: i32,
     with_total: bool,
 ) -> Result<(Vec<i32>, Option<i64>), sqlx::Error> {
-    if ids.is_empty() {
+    if vis.is_empty() {
         return Ok((vec![], with_total.then_some(0)));
     }
     let today = Utc::now().date_naive();
@@ -388,7 +393,7 @@ async fn select_ids(
     let query = query.as_deref();
 
     let mut qb = QueryBuilder::new("SELECT media.id");
-    push_scope(&mut qb, p, ids, kinds, uid, map.as_ref(), today);
+    push_scope(&mut qb, p, vis, kinds, uid, map.as_ref(), today);
     if let Some(q) = query {
         push_search(&mut qb, q);
     }
@@ -421,7 +426,7 @@ async fn select_ids(
         Some(page_ids.len() as i64)
     } else {
         let mut qb = QueryBuilder::new("SELECT COUNT(*)");
-        push_scope(&mut qb, p, ids, kinds, uid, map.as_ref(), today);
+        push_scope(&mut qb, p, vis, kinds, uid, map.as_ref(), today);
         if let Some(q) = query {
             push_search(&mut qb, q);
         }
@@ -480,16 +485,16 @@ pub(crate) async fn watched_map(
 pub async fn recently_added(
     db: &PgPool,
     p: &Recent,
-    ids: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
     uid: i32,
     see_paths: bool,
 ) -> Result<Vec<Value>, sqlx::Error> {
-    let page_ids = recent_ids(db, p, ids, kinds, uid).await?;
+    let page_ids = recent_ids(db, p, vis, kinds, uid).await?;
     let mut data = hydrate::items_view(db, &page_ids, see_paths, true).await?;
-    books::attach_list_info(db, &mut data, uid, ids).await?;
-    comics::attach_list_info(db, &mut data, uid, ids).await?;
-    music::attach_list_info(db, &mut data, uid, ids).await?;
+    books::attach_list_info(db, &mut data, uid, vis).await?;
+    comics::attach_list_info(db, &mut data, uid, vis).await?;
+    music::attach_list_info(db, &mut data, uid, vis).await?;
     Ok(data)
 }
 
@@ -497,17 +502,22 @@ pub async fn recently_added(
 pub(crate) async fn recent_ids(
     db: &PgPool,
     p: &Recent,
-    ids: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
     uid: i32,
 ) -> Result<Vec<i32>, sqlx::Error> {
-    if ids.is_empty() || p.limit == 0 {
+    if vis.is_empty() || p.limit == 0 {
         return Ok(vec![]);
     }
     let mut qb = QueryBuilder::new("SELECT media.id FROM media");
-    qb.push(" WHERE media.\"libraryId\" = ANY(")
-        .push_bind(ids.to_vec())
-        .push(") AND media.type = ANY(")
+    qb.push(" WHERE ");
+    vis.push_visible(
+        &mut qb,
+        "media.\"libraryId\"",
+        "media.type",
+        "media.\"ageRating\"",
+    );
+    qb.push(" AND media.type = ANY(")
         .push_bind(kinds.names())
         .push(")");
     if let Some(l) = p.library_id.filter(|l| *l != 0) {
@@ -620,7 +630,8 @@ mod tests {
                     skip_total,
                     ..Default::default()
                 };
-                let page = super::find_all(&pool, &p, &[1], &super::Kinds::all(), 1, false)
+                let vis = super::Visibility::in_libs(vec![1]);
+                let page = super::find_all(&pool, &p, &vis, &super::Kinds::all(), 1, false)
                     .await
                     .unwrap();
                 (page.data.len(), page.total)

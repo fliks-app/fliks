@@ -1,4 +1,5 @@
 //! The `comic` objects of media payloads (`comics.md` rules 9-11).
+use crate::libraries::Visibility;
 use fliks_domain::media::kind::MediaKind;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -16,7 +17,7 @@ pub(crate) async fn attach_list_info(
     db: &PgPool,
     data: &mut [Value],
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<(), sqlx::Error> {
     let ids = comic_ids(data);
     if ids.is_empty() {
@@ -26,15 +27,17 @@ pub(crate) async fn attach_list_info(
         r#"SELECT m.id AS "id!", jsonb_build_object('publisher', cd.publisher, 'startYear', cd."startYear",
   'issueCount', (SELECT count(*) FROM items i JOIN comic_issues ci ON ci."itemId" = i.id
       JOIN editions e ON e.id = i."editionId"
-      WHERE i."mediaId" = m.id AND m."libraryId" = ANY($3)),
+      WHERE i."mediaId" = m.id AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)),
   'readCount', (SELECT count(*) FROM items i JOIN comic_issues ci ON ci."itemId" = i.id
       JOIN editions e ON e.id = i."editionId"
       JOIN playback_states ps ON ps."itemId" = i.id AND ps."userId" = $2 AND ps.completed
-      WHERE i."mediaId" = m.id AND m."libraryId" = ANY($3))) AS "json!: Value"
+      WHERE i."mediaId" = m.id AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5))) AS "json!: Value"
 FROM media m LEFT JOIN comic_details cd ON cd."mediaId" = m.id WHERE m.id = ANY($1)"#,
         &ids,
         uid,
-        acl
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -48,12 +51,12 @@ FROM media m LEFT JOIN comic_details cd ON cd."mediaId" = m.id WHERE m.id = ANY(
     Ok(())
 }
 
-/// `ComicDetail` of a comic; `acl` is the caller's readable libraries, which decide the issues listed.
+/// `ComicDetail` of a comic; `vis` is what the caller may see, which decides the issues listed.
 pub(crate) async fn detail(
     db: &PgPool,
     id: i32,
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
     acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {
     let detail = sqlx::query_scalar!(
@@ -76,11 +79,13 @@ pub(crate) async fn detail(
     LEFT JOIN playback_states ps ON ps."itemId" = i.id AND ps."userId" = $2
     LEFT JOIN LATERAL (SELECT f.id, substring(f."relativePath" FROM '\.([A-Za-z0-9]+)$') AS ext
         FROM media_files f WHERE f.id = comic_part(i.id, $2)) pf ON true
-    WHERE i."mediaId" = m.id AND m."libraryId" = ANY($3)), '[]'::jsonb)) AS "json!: Value"
+    WHERE i."mediaId" = m.id AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)), '[]'::jsonb)) AS "json!: Value"
 FROM media m LEFT JOIN comic_details cd ON cd."mediaId" = m.id WHERE m.id = $1"#,
         id,
         uid,
-        acl
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_one(db)
     .await?;

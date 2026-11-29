@@ -5,7 +5,7 @@ use crate::{
         auth::{ApiAuthed, Authed},
         validate::{PathParams, ValidJson},
     },
-    libraries::{accessible_library_ids, assert_media_accessible},
+    libraries::{assert_media_accessible, visibility},
     media::{params::Reader, service::body::Body, wants},
     state::AppState,
 };
@@ -53,7 +53,7 @@ pub async fn wants_get(
 ) -> Res {
     a.require(Action::Read, Subject::Media)?;
     let id = id?.0;
-    assert_media_accessible(&st.db, id, &accessible_library_ids(&st.db, &a).await?).await?;
+    assert_media_accessible(&st.db, id, &visibility(&st.db, &a).await?).await?;
     wants_body(&st, id).await
 }
 
@@ -66,7 +66,7 @@ pub async fn wants_put(
 ) -> Res {
     a.require(Action::Update, Subject::Media)?;
     let id = id?.0;
-    assert_media_accessible(&st.db, id, &accessible_library_ids(&st.db, &a).await?).await?;
+    assert_media_accessible(&st.db, id, &visibility(&st.db, &a).await?).await?;
     let b = Body::new(v, &["wants"])?;
     let list =
         b.0.get("wants")
@@ -105,10 +105,10 @@ pub async fn wanted(
     }
     let limit = i64::from(limit.unwrap_or(25).clamp(1, 100));
     let offset = (i64::from(page.unwrap_or(1)) - 1) * limit;
-    let libraries = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let (data, total) = wants::wanted(
         &st.db,
-        &libraries,
+        &vis,
         &a.kinds.names(),
         kind,
         released,

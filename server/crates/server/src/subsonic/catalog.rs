@@ -3,6 +3,7 @@ use super::{
     ids,
     render::{Obj, SubError},
 };
+use crate::libraries::Visibility;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgPool, types::Json};
@@ -18,19 +19,28 @@ fn set(o: &mut Obj, k: &str, v: impl Into<Value>) {
     o.insert(k.into(), v.into());
 }
 
-/// An album a caller reads, with at least one track that has a file (`m` is the media alias, `libs` a bound `int[]`).
-fn album_visible(libs: &str) -> String {
+/// The `media_visible` call on alias `m`, from the numbers of the bound libs, age limit and unrated flag.
+fn visible_media(libs: u8, max_age: u8, unrated: u8) -> String {
     format!(
-        r#"m.type = 'album' AND m."libraryId" = ANY({libs}) AND EXISTS (
+        r#"media_visible(m."libraryId", m.type, m."ageRating", ${libs}, ${max_age}, ${unrated})"#
+    )
+}
+
+/// An album a caller reads, with at least one track that has a file (`m` is the media alias).
+fn album_visible(libs: u8, max_age: u8, unrated: u8) -> String {
+    let media = visible_media(libs, max_age, unrated);
+    format!(
+        r#"m.type = 'album' AND {media} AND EXISTS (
   SELECT 1 FROM items vi JOIN editions ve ON ve.id = vi."editionId"
   WHERE vi."mediaId" = m.id AND track_file(vi.id) IS NOT NULL)"#
     )
 }
 
-/// A track a caller reads: its album in `libs` (a bound `int[]`) and a file (`i`, `e`, `m` are the aliases).
-pub(crate) fn track_visible(libs: &str) -> String {
+/// A track a caller reads: its album visible and a file (`i`, `e`, `m` are the aliases).
+pub(crate) fn track_visible(libs: u8, max_age: u8, unrated: u8) -> String {
+    let media = visible_media(libs, max_age, unrated);
     format!(
-        r#"m."libraryId" = ANY({libs})
+        r#"{media}
     AND track_file(i.id) IS NOT NULL"#
     )
 }
@@ -114,7 +124,7 @@ pub enum SongOrder {
 pub async fn songs(
     db: &PgPool,
     user: i32,
-    libs: &[i32],
+    vis: &Visibility,
     f: &Filter,
     order: SongOrder,
 ) -> Result<Vec<SongRow>, sqlx::Error> {
@@ -133,7 +143,7 @@ pub async fn songs(
             .collect(),
         None => " AND $8::text[] IS NULL".to_owned(),
     };
-    let visible = track_visible("$2");
+    let visible = track_visible(2, 12, 13);
     let sql = format!(
         r#"WITH page AS MATERIALIZED (SELECT id, row_number() OVER () AS n FROM (
   SELECT i.id FROM items i
@@ -166,7 +176,7 @@ ORDER BY page.n"#
     );
     sqlx::query_as::<_, SongRow>(AssertSqlSafe(sql))
         .bind(user)
-        .bind(libs)
+        .bind(&vis.libs)
         .bind(&f.genre)
         .bind(f.from_year)
         .bind(f.to_year)
@@ -176,6 +186,8 @@ ORDER BY page.n"#
         .bind(&f.ids)
         .bind(f.album)
         .bind(f.starred)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await
 }
@@ -227,7 +239,7 @@ const ALBUM_ARTIST_SORT: &str = r#"(SELECT lower(COALESCE(p."sortName", p.name))
 pub async fn albums(
     db: &PgPool,
     user: i32,
-    libs: &[i32],
+    vis: &Visibility,
     f: &Filter,
     sort: AlbumOrder,
 ) -> Result<Vec<AlbumRow>, sqlx::Error> {
@@ -242,7 +254,8 @@ pub async fn albums(
         AlbumOrder::Year => "year, lower(title), id",
         AlbumOrder::YearDesc => "year DESC, lower(title), id",
     };
-    let visible = album_visible("$2");
+    let visible = album_visible(2, 13, 14);
+    let inner = visible_media(2, 13, 14);
     // The page is picked on the columns its filters and order read; the rest is decorated after the limit.
     let plays = if matches!(sort, AlbumOrder::Frequent) {
         ALBUM_PLAYS
@@ -292,12 +305,12 @@ JOIN LATERAL (SELECT count(*)::int AS songs,
     COALESCE(round(sum(COALESCE(td."durationMs" / 1000.0, (f."streamInfo"->>'durationSeconds')::float8, 0))), 0)::int AS duration
   FROM items i JOIN track_details td ON td."itemId" = i.id JOIN editions e ON e.id = i."editionId"
   JOIN LATERAL (SELECT mf."streamInfo" FROM media_files mf WHERE mf.id = track_file(i.id)) f ON true
-  WHERE i."mediaId" = m.id AND m."libraryId" = ANY($2)) st ON true
+  WHERE i."mediaId" = m.id AND {inner}) st ON true
 ORDER BY page.n"#
     );
     sqlx::query_as::<_, AlbumRow>(AssertSqlSafe(sql))
         .bind(user)
-        .bind(libs)
+        .bind(&vis.libs)
         .bind(&f.genre)
         .bind(f.from_year)
         .bind(f.to_year)
@@ -308,6 +321,8 @@ ORDER BY page.n"#
         .bind(f.artist)
         .bind(f.starred)
         .bind(f.played)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await
 }
@@ -328,13 +343,13 @@ pub struct ArtistRow {
 /// The artists with a visible album, or exactly the `ids` (any person row).
 pub async fn artists(
     db: &PgPool,
-    libs: &[i32],
+    vis: &Visibility,
     patterns: &Option<Vec<String>>,
     ids: Option<&[i32]>,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<ArtistRow>, sqlx::Error> {
-    let visible = album_visible("$1");
+    let visible = album_visible(1, 6, 7);
     let sql = format!(
         r#"SELECT p.id, p.name, p."sortName" AS sort_name, p."avatarUrl" IS NOT NULL AS has_image, p.biography,
   (SELECT x.value FROM person_external_ids x WHERE x."personId" = p.id AND x.provider = 'musicbrainz' LIMIT 1) AS mbid,
@@ -349,23 +364,27 @@ WHERE ($3::int[] IS NULL OR p.id = ANY($3)) AND ($3::int[] IS NOT NULL OR a.albu
 ORDER BY lower(COALESCE(p."sortName", p.name)), p.name, p.id LIMIT $4 OFFSET $5"#
     );
     sqlx::query_as::<_, ArtistRow>(AssertSqlSafe(sql))
-        .bind(libs)
+        .bind(&vis.libs)
         .bind(patterns)
         .bind(ids)
         .bind(limit)
         .bind(offset)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await
 }
 
 /// The newest `updatedAt` of the visible albums, in milliseconds.
-pub async fn last_modified(db: &PgPool, libs: &[i32]) -> Result<i64, sqlx::Error> {
-    let visible = album_visible("$1");
+pub async fn last_modified(db: &PgPool, vis: &Visibility) -> Result<i64, sqlx::Error> {
+    let visible = album_visible(1, 2, 3);
     let sql = format!(
         r#"SELECT COALESCE((extract(epoch FROM max(m."updatedAt")) * 1000)::bigint, 0) FROM media m WHERE {visible}"#
     );
     sqlx::query_scalar(AssertSqlSafe(sql))
-        .bind(libs)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_one(db)
         .await
 }
@@ -376,20 +395,23 @@ pub struct Genre {
     pub albums: i64,
 }
 
-pub async fn genres(db: &PgPool, libs: &[i32]) -> Result<Vec<Genre>, sqlx::Error> {
-    let visible = album_visible("$1");
+pub async fn genres(db: &PgPool, vis: &Visibility) -> Result<Vec<Genre>, sqlx::Error> {
+    let visible = album_visible(1, 2, 3);
+    let inner = visible_media(1, 2, 3);
     let sql = format!(
         r#"SELECT min(g.name) AS name, COALESCE(sum(st.songs), 0)::bigint AS songs, count(*) AS albums
 FROM media m
 CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(m.genres) = 'array' THEN m.genres ELSE '[]'::jsonb END) g(name)
 JOIN LATERAL (SELECT count(*) AS songs FROM items i JOIN editions e ON e.id = i."editionId"
-  WHERE i."mediaId" = m.id AND m."libraryId" = ANY($1)
+  WHERE i."mediaId" = m.id AND {inner}
     AND track_file(i.id) IS NOT NULL) st ON true
 WHERE {visible} AND g.name <> ''
 GROUP BY lower(g.name) ORDER BY lower(min(g.name))"#
     );
     let rows: Vec<(String, i64, i64)> = sqlx::query_as(AssertSqlSafe(sql))
-        .bind(libs)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await?;
     Ok(rows
@@ -863,17 +885,19 @@ pub async fn album_values(db: &PgPool, rows: &[AlbumRow]) -> Result<Vec<Value>, 
 /// `(item, media)` of the tracks among `items` that the caller reads and that have a file.
 pub async fn visible_tracks(
     db: &PgPool,
-    libs: &[i32],
+    vis: &Visibility,
     items: &[i32],
 ) -> Result<Vec<(i32, i32)>, sqlx::Error> {
-    let visible = track_visible("$2");
+    let visible = track_visible(2, 3, 4);
     sqlx::query_as(AssertSqlSafe(format!(
         r#"SELECT i.id, i."mediaId" FROM items i JOIN editions e ON e.id = i."editionId"
            JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
            WHERE i.id = ANY($1) AND {visible}"#
     )))
     .bind(items)
-    .bind(libs)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await
 }
@@ -881,14 +905,16 @@ pub async fn visible_tracks(
 /// The albums among `media` that the caller reads.
 pub async fn visible_albums(
     db: &PgPool,
-    libs: &[i32],
+    vis: &Visibility,
     media: &[i32],
 ) -> Result<Vec<i32>, sqlx::Error> {
-    let visible = album_visible("$2");
+    let visible = album_visible(2, 3, 4);
     let sql = format!("SELECT m.id FROM media m WHERE m.id = ANY($1) AND {visible}");
     sqlx::query_scalar(AssertSqlSafe(sql))
         .bind(media)
-        .bind(libs)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await
 }
@@ -947,7 +973,8 @@ mod tests {
                     limit: 50,
                     ..Default::default()
                 };
-                let rows = songs(&pool, 1, &[1], &f, SongOrder::Title).await.unwrap();
+                let vis = Visibility::in_libs(vec![1]);
+                let rows = songs(&pool, 1, &vis, &f, SongOrder::Title).await.unwrap();
                 rows.iter().map(|r| r.item_id).collect::<Vec<_>>()
             }
         };

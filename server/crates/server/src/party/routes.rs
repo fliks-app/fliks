@@ -16,7 +16,10 @@ use crate::{
         validate::{PathParams, ValidJson},
     },
     images::upload,
-    libraries::acl::{accessible_library_ids, assert_media_accessible},
+    libraries::{
+        Visibility,
+        acl::{assert_media_accessible, visibility},
+    },
     playlists::{self, Role},
     state::AppState,
 };
@@ -150,20 +153,23 @@ pub async fn time(SessionAuthed(_): SessionAuthed) -> Json<Value> {
 }
 
 async fn media_ok(st: &AppState, user: &Authed, media: i32) -> Result<bool, AppError> {
-    let ids = accessible_library_ids(&st.db, user).await?;
-    match assert_media_accessible(&st.db, media, &ids).await {
+    let vis = visibility(&st.db, user).await?;
+    match assert_media_accessible(&st.db, media, &vis).await {
         Ok(()) => Ok(true),
         Err(e) if e.status() == StatusCode::NOT_FOUND => Ok(false),
         Err(e) => Err(e),
     }
 }
 
-/// The libraries another user can open; `None` for a user who is disabled or gone.
-pub(super) async fn user_libraries(st: &AppState, user: i32) -> Result<Option<Vec<i32>>, AppError> {
+/// What another user can open; `None` for a user who is disabled or gone.
+pub(super) async fn user_visibility(
+    st: &AppState,
+    user: i32,
+) -> Result<Option<Visibility>, AppError> {
     let Some(authed) = Authed::load(&st.db, user).await? else {
         return Ok(None);
     };
-    Ok(Some(accessible_library_ids(&st.db, &authed).await?))
+    Ok(Some(visibility(&st.db, &authed).await?))
 }
 
 /// The SSE connection whose target id is `device` (a web tab), else the newest of that bare
@@ -441,7 +447,7 @@ pub(super) async fn conceal_items(
     medias.sort_unstable();
     medias.dedup();
     let libraries = db::media_libraries(&st.db, &medias).await?;
-    let allowed = user_libraries(st, viewer).await?.unwrap_or_default();
+    let allowed = user_visibility(st, viewer).await?.unwrap_or_default();
     for item in items.iter_mut() {
         if !can_open(&libraries, &allowed, item.media_id) {
             item.title = String::new();
@@ -486,11 +492,11 @@ async fn valid_target(st: &AppState, item: &Item) -> R<Option<i32>> {
     Ok(db::target_item(&st.db, item).await?)
 }
 
-/// The pair names one item the caller can open: one outside the caller's libraries is a 404.
-pub(super) async fn check_item(st: &AppState, item: &Item, acl: &[i32]) -> R<i32> {
+/// The pair names one item the caller can open: one outside the caller's visibility is a 404.
+pub(super) async fn check_item(st: &AppState, item: &Item, vis: &Visibility) -> R<i32> {
     let target = valid_target(st, item).await?;
     match target {
-        Some(t) if db::items_open(&st.db, &[t], acl).await? => Ok(t),
+        Some(t) if db::items_open(&st.db, &[t], vis).await? => Ok(t),
         _ => Err(
             AppError::not_found(format!("Item #{} not found", target.unwrap_or_default())).into(),
         ),
@@ -505,10 +511,10 @@ async fn initial_programme(st: &AppState, a: &Authed, b: &Create) -> R<Vec<Item>
         if distinct(items.clone()).len() != items.len() {
             return Err(fail(StatusCode::BAD_REQUEST, "party.error_invalid_item"));
         }
-        let ids = accessible_library_ids(&st.db, a).await?;
+        let vis = visibility(&st.db, a).await?;
         for item in &items {
-            assert_media_accessible(&st.db, item.media_id, &ids).await?;
-            check_item(st, item, &ids).await?;
+            assert_media_accessible(&st.db, item.media_id, &vis).await?;
+            check_item(st, item, &vis).await?;
         }
         return Ok(items);
     }
@@ -524,8 +530,8 @@ async fn initial_programme(st: &AppState, a: &Authed, b: &Create) -> R<Vec<Item>
         (None, None) => return Err(invalid_item()),
         (Some(media_id), None) => {
             let item = requested(media_id);
-            let ids = accessible_library_ids(&st.db, a).await?;
-            assert_media_accessible(&st.db, media_id, &ids).await?;
+            let vis = visibility(&st.db, a).await?;
+            assert_media_accessible(&st.db, media_id, &vis).await?;
             return Ok(vec![item]);
         }
         (media_id, Some(playlist)) => (media_id, playlist),
@@ -534,8 +540,8 @@ async fn initial_programme(st: &AppState, a: &Authed, b: &Create) -> R<Vec<Item>
     let (list, _) = playlists::assert_role(&st.db, a.user.id, playlist, Role::Viewer).await?;
     let rows = match &list.rules {
         Some(rules) => {
-            let ids = accessible_library_ids(&st.db, a).await?;
-            let found = playlists::smart::evaluate(&st.db, list.owner_id, &ids, &rules.0).await?;
+            let vis = visibility(&st.db, a).await?;
+            let found = playlists::smart::evaluate(&st.db, list.owner_id, &vis, &rules.0).await?;
             db::track_rows(&st.db, &found).await?
         }
         None => db::playlist_rows(&st.db, playlist).await?,
@@ -576,8 +582,8 @@ pub async fn create(
     let me = a.user.id;
     let programme = initial_programme(&st, &a, &b).await?;
     if let Some(item) = programme.first() {
-        let ids = accessible_library_ids(&st.db, &a).await?;
-        check_item(&st, item, &ids).await?;
+        let vis = visibility(&st.db, &a).await?;
+        check_item(&st, item, &vis).await?;
     }
     if let Some(c) = &b.cover {
         c.check(&programme)?;
@@ -1228,12 +1234,12 @@ pub(super) async fn edit_held(st: &AppState, a: &Authed, row: &mut Row, edit: Ed
     {
         vetted.push(head.clone());
     }
-    let ids = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     for item in &vetted {
-        assert_media_accessible(&st.db, item.media_id, &ids).await?;
+        assert_media_accessible(&st.db, item.media_id, &vis).await?;
     }
     if !vetted.is_empty() {
-        vet_items(st, id, &vetted, &ids).await?;
+        vet_items(st, id, &vetted, &vis).await?;
     }
     let cover = row.cover.as_deref().and_then(|c| c.prune(&items));
     let authors: Vec<_> = rows.iter().map(|r| r.1).collect();
@@ -1298,9 +1304,9 @@ async fn go_live(st: &AppState, a: &Authed, id: i32, at: Option<&Item>, position
     .filter(|r| r.playable)
     .ok_or_else(|| machine_err(PartyErr::NoItem))?
     .item;
-    let ids = accessible_library_ids(&st.db, a).await?;
-    assert_media_accessible(&st.db, head.media_id, &ids).await?;
-    vet_items(st, id, std::slice::from_ref(&head), &ids).await?;
+    let vis = visibility(&st.db, a).await?;
+    assert_media_accessible(&st.db, head.media_id, &vis).await?;
+    vet_items(st, id, std::slice::from_ref(&head), &vis).await?;
     let item = db::set_live(&st.db, id, at.and(head.item_id))
         .await?
         .ok_or_else(|| machine_err(PartyErr::NoItem))?;
@@ -1347,16 +1353,16 @@ pub(super) async fn member_row(st: &AppState, id: i32, me: i32) -> R<Row> {
 }
 
 /// Each item belongs to its media and every current member can open it, its edition included,
-/// else 409 `party.error_member_no_access` naming those who cannot. `acl` is the caller's.
-async fn vet_items(st: &AppState, id: i32, items: &[Item], acl: &[i32]) -> R<()> {
+/// else 409 `party.error_member_no_access` naming those who cannot. `vis` is the caller's.
+async fn vet_items(st: &AppState, id: i32, items: &[Item], vis: &Visibility) -> R<()> {
     let mut targets = Vec::with_capacity(items.len());
     for it in items {
         targets.extend(valid_target(st, it).await?);
     }
     // One query for the caller's access; only a refusal re-checks item by item to name the 404.
-    if targets.len() != items.len() || !db::items_open(&st.db, &targets, acl).await? {
+    if targets.len() != items.len() || !db::items_open(&st.db, &targets, vis).await? {
         for it in items {
-            check_item(st, it, acl).await?;
+            check_item(st, it, vis).await?;
         }
     }
     let members = st.parties.view(id).map_or_else(Vec::new, |v| v.members);
@@ -1367,8 +1373,8 @@ async fn vet_items(st: &AppState, id: i32, items: &[Item], acl: &[i32]) -> R<()>
             continue;
         }
         checked.push(m.user_id);
-        let open = match user_libraries(st, m.user_id).await? {
-            Some(ids) => db::items_open(&st.db, &targets, &ids).await?,
+        let open = match user_visibility(st, m.user_id).await? {
+            Some(theirs) => db::items_open(&st.db, &targets, &theirs).await?,
             None => false,
         };
         if !open {
@@ -1403,8 +1409,8 @@ pub async fn intent(
     }
     let item: Option<Item> = b.item.map(Into::into);
     if let (IntentAction::SetItem, Some(it)) = (b.action, item.as_ref()) {
-        let ids = accessible_library_ids(&st.db, &a).await?;
-        vet_items(&st, id, std::slice::from_ref(it), &ids).await?;
+        let vis = visibility(&st.db, &a).await?;
+        vet_items(&st, id, std::slice::from_ref(it), &vis).await?;
     }
     let plan = match b.action {
         IntentAction::Next | IntentAction::Previous if item.is_none() => Some(

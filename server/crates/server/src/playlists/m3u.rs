@@ -10,7 +10,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::visibility,
     state::AppState,
 };
 use axum::{
@@ -148,7 +148,7 @@ pub async fn import_m3u(
     if entries.len() > MAX_ENTRIES {
         return Err(AppError::bad_request(TOO_LARGE));
     }
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let rows: Vec<(i32, String, String, Vec<String>)> = sqlx::query_as(
         r#"SELECT i.id, f."relativePath", lower(COALESCE(i.title, '')),
                   COALESCE(array(SELECT lower(p.name) FROM item_credits c JOIN persons p ON p.id = c."personId"
@@ -159,9 +159,11 @@ pub async fn import_m3u(
            JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
            JOIN LATERAL (SELECT f."relativePath" FROM item_parts p JOIN media_files f ON f.id = p."mediaFileId"
              WHERE p."itemId" = i.id ORDER BY p.version DESC, p.position LIMIT 1) f ON true
-           WHERE m."libraryId" = ANY($1)"#,
+           WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $2, $3)"#,
     )
-    .bind(&acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&st.db)
     .await?;
     let tracks: Vec<Track> = rows
@@ -224,9 +226,9 @@ pub async fn export_m3u(
     PathParams(id): PathParams<i32>,
 ) -> Result<(HeaderMap, String), AppError> {
     let (playlist, _) = assert_role(&st.db, a.user.id, id, Role::Viewer).await?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let ids: Vec<i32> = match &playlist.rules {
-        Some(r) => smart::evaluate(&st.db, playlist.owner_id, &acl, &r.0).await?,
+        Some(r) => smart::evaluate(&st.db, playlist.owner_id, &vis, &r.0).await?,
         None => {
             sqlx::query_scalar!(
                 r#"SELECT pi."itemId" FROM playlist_items pi JOIN items i ON i.id = pi."itemId"
@@ -238,7 +240,7 @@ pub async fn export_m3u(
             .await?
         }
     };
-    let tracks = crate::media::music::track_rows(&st.db, a.user.id, &acl, &ids).await?;
+    let tracks = crate::media::music::track_rows(&st.db, a.user.id, &vis, &ids).await?;
     let paths: HashMap<i32, String> = sqlx::query_as(
         r#"SELECT i.id, f."relativePath" FROM items i
            JOIN media_files f ON f.id = track_file(i.id)

@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id AS \"id!\" FROM media m\nWHERE m.type = 'book' AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $1, $4, $5) AND EXISTS (\n  SELECT 1 FROM media_credits mc WHERE mc.\"mediaId\" = m.id AND mc.\"personId\" = $2 AND mc.role = $3\n    AND (($3 = 'author' AND mc.\"editionId\" IS NULL)\n      OR ($3 = 'narrator' AND EXISTS (SELECT 1 FROM editions e\n            WHERE e.id = mc.\"editionId\"))))\nORDER BY m.title, m.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "Int4",
+        "Text",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b040b8443ac4e2fef0726d1f695123956e2ff4463664bca2b33dd2d798eef84f"
+}

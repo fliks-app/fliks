@@ -11,7 +11,7 @@ pub use sync::WINDOW as SCAN_WINDOW;
 use crate::{
     device_tokens::{self, Reject},
     http::{AppError, auth::Authed, client_ip},
-    libraries::accessible_library_ids,
+    libraries::{Visibility, visibility},
     state::AppState,
 };
 use axum::{
@@ -87,7 +87,7 @@ pub struct Kobo {
     pub token_id: i32,
     pub token: String,
     pub base: String,
-    pub acl: Vec<i32>,
+    pub vis: Visibility,
 }
 
 /// The path as the device sent it: the router strips the `/kobo` it is nested under.
@@ -124,13 +124,13 @@ impl FromRequestParts<AppState> for Kobo {
             .ok_or(Reject::Unauthorized { challenge: false })?;
         a.require(Action::Read, Subject::Media)
             .map_err(|_| Reject::Forbidden)?;
-        let acl = accessible_library_ids(&st.db, &a).await?;
+        let vis = visibility(&st.db, &a).await?;
         Ok(Self {
             a,
             token_id,
             token,
             base: crate::http::request_origin(&parts.headers),
-            acl,
+            vis,
         })
     }
 }

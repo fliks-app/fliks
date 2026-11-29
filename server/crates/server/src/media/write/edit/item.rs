@@ -6,7 +6,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::{accessible_library_ids, assert_media_accessible},
+    libraries::{assert_media_accessible, visibility},
     media::{
         field_sources::{Owner, locked_names, set_locked},
         items::lock_versions,
@@ -146,8 +146,8 @@ pub async fn patch_item_metadata(
     .await?
     .ok_or_else(|| AppError::not_found(format!("Item #{id} not found")))?;
     let (media, ty, grouped, issue, track) = row;
-    let libs = accessible_library_ids(&st.db, &a).await?;
-    assert_media_accessible(&st.db, media, &libs).await?;
+    let vis = visibility(&st.db, &a).await?;
+    assert_media_accessible(&st.db, media, &vis).await?;
     let kind = match (ty.as_str(), grouped, issue, track) {
         ("series", true, _, _) => Kind::Episode,
         ("album", _, _, true) => Kind::Track,

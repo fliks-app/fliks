@@ -12,7 +12,7 @@ use crate::{
         json::iso_ms,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::visibility,
     state::AppState,
 };
 use axum::{
@@ -72,15 +72,14 @@ pub async fn following_popular(
     )
     .fetch_all(&st.db)
     .await?;
-    let accessible = accessible_library_ids(&st.db, &a).await?;
-    if followed.is_empty() || accessible.is_empty() {
+    let mut vis = visibility(&st.db, &a).await?;
+    if followed.is_empty() || vis.is_empty() {
         return Ok(Json(vec![]));
     }
     let wanted = super::likes::library_filter(param(&q, "libraryId"));
-    let libs = match wanted.and_then(|n| accessible.iter().find(|l| f64::from(**l) == n)) {
-        Some(l) => vec![*l],
-        None => accessible,
-    };
+    if let Some(l) = wanted.and_then(|n| vis.libs.iter().copied().find(|l| f64::from(*l) == n)) {
+        vis.libs = vec![l];
+    }
     let ids = sqlx::query_scalar!(
         r#"SELECT pi."mediaId" AS "id!"
            FROM playback_states ps
@@ -88,7 +87,8 @@ pub async fn following_popular(
            JOIN media m ON m.id = pi."mediaId"
            WHERE ps."userId" = ANY($1)
              AND ps.completed = true
-             AND m."libraryId" = ANY($2) AND m.type = ANY($5)
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $6, $7)
+             AND m.type = ANY($5)
              AND NOT EXISTS (
                SELECT 1 FROM playback_states mine JOIN items mi ON mi.id = mine."itemId"
                WHERE mine."userId" = $3 AND mi."mediaId" = pi."mediaId"
@@ -97,10 +97,12 @@ pub async fn following_popular(
            ORDER BY COUNT(DISTINCT ps."userId") DESC, pi."mediaId" DESC
            LIMIT $4"#,
         &followed,
-        &libs,
+        &vis.libs,
         me,
         limit,
-        &a.kinds.names()
+        &a.kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(&st.db)
     .await?;
@@ -184,8 +186,8 @@ pub async fn recommend(
         dto.season_id.filter(|i| *i != 0),
         dto.episode_id.filter(|i| *i != 0),
     );
-    let accessible = accessible_library_ids(&st.db, &a).await?;
-    let title = assert_targets(&st.db, &accessible, dto.media_id, season, episode).await?;
+    let vis = visibility(&st.db, &a).await?;
+    let title = assert_targets(&st.db, &vis, dto.media_id, season, episode).await?;
     let message = dto
         .message
         .as_deref()
@@ -269,8 +271,8 @@ async fn cards(
     received: bool,
     include_dismissed: bool,
 ) -> Result<Vec<(Card, Member)>, AppError> {
-    let accessible = accessible_library_ids(db, a).await?;
-    if accessible.is_empty() {
+    let vis = visibility(db, a).await?;
+    if vis.is_empty() {
         return Ok(vec![]);
     }
     let rows = sqlx::query!(
@@ -278,6 +280,7 @@ async fn cards(
                   cr."itemId" AS episode_id,
                   m.id AS "media_id?", m.type AS "media_type?", m.title AS "title?",
                   m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url, m."libraryId" AS library_id,
+                  m."ageRating" AS age_rating,
                   s."number" AS "season_number?", e."number" AS "episode_number?",
                   e.title AS episode_title, e."stillUrl" AS still_url,
                   es."number" AS "episode_season_number?",
@@ -312,8 +315,7 @@ async fn cards(
         .filter_map(|(r, kind)| {
             let (media_id, library_id) = (r.media_id?, r.library_id?);
             let kind = kind.filter(|k| a.kinds.has(*k));
-            if kind.is_none()
-                || !accessible.contains(&library_id)
+            if kind.is_none_or(|k| !vis.allows(Some(library_id), k.as_str(), r.age_rating))
                 || !super::graph::listable(r.other_enabled, r.other_share_disabled)
             {
                 return None;

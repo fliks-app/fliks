@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id AS \"id!\" FROM items i\n                   JOIN comic_issues ci ON ci.\"itemId\" = i.id\n                   JOIN editions e ON e.id = i.\"editionId\"\n                   JOIN media m ON m.id = i.\"mediaId\"\n                   WHERE i.\"mediaId\" = $1\n                     AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $2, $3, $4)\n                     AND (EXISTS (SELECT 1 FROM item_parts ip WHERE ip.\"itemId\" = i.id)\n                          OR NOT EXISTS (SELECT 1 FROM items o JOIN item_parts op ON op.\"itemId\" = o.id\n                                         JOIN editions oe ON oe.id = o.\"editionId\"\n                                         WHERE o.\"mediaId\" = m.id))\n                   ORDER BY ci.kind <> 'issue', ci.\"sortNumber\", ci.kind, i.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4Array",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7902946415599e26d9531a8d497db0d14cfd956ae7ad9e40d75978021f299e6c"
+}
