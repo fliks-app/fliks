@@ -104,6 +104,7 @@ pub async fn run(
     id: &str,
     runtime_dir: &Path,
     r: t::IngestRequest,
+    item_id: Option<u32>,
 ) -> Result<t::IngestResult, HostError> {
     let family = Family::from(r.family);
     if matches!(family, Family::Video | Family::Image) && r.language.is_some() {
@@ -158,7 +159,7 @@ pub async fn run(
         };
         files.push(library::File {
             path,
-            episode_id: r.item_id.map(|i| i as i32),
+            episode_id: item_id.map(|i| i as i32),
         });
     }
     let transfer = match r.transfer {
@@ -178,7 +179,7 @@ pub async fn run(
         .as_deref()
         .and_then(MediaKind::parse)
         .ok_or_else(not_found)?;
-    if r.item_id.is_some() && kind != MediaKind::Podcast {
+    if item_id.is_some() && kind != MediaKind::Podcast {
         return Err(host_err(
             "ERR_VALIDATION",
             "library.ingest: an item-id names a podcast episode",
@@ -450,7 +451,6 @@ mod tests {
             transfer: t::TransferMode::Copy,
             fallback_quality: None,
             source_label: "Mirelune.EPUB-GRP".into(),
-            item_id: None,
         }
     }
 
@@ -462,6 +462,7 @@ mod tests {
             "p",
             &s.runtime,
             request(&s, t::Family::Text, Some("fr"), "dl.epub"),
+            None,
         )
         .await
         .unwrap();
@@ -489,6 +490,7 @@ mod tests {
             "p",
             &s.runtime,
             request(&s, t::Family::Text, Some("fr"), "dl.epub"),
+            None,
         )
         .await
         .unwrap();
@@ -554,7 +556,7 @@ mod tests {
         let mut req = request(&s, t::Family::Image, None, "unused.epub");
         req.media_id = 2;
         req.paths = vec![file.to_string_lossy().into_owned()];
-        let r = run(&s.st, "p", &s.runtime, req).await.unwrap();
+        let r = run(&s.st, "p", &s.runtime, req, None).await.unwrap();
         let [imported] = &r.imported[..] else {
             panic!("one file: {r:?}")
         };
@@ -582,7 +584,7 @@ mod tests {
         assert!(wanted().await);
         let mut book = request(&s, t::Family::Image, None, "dl.epub");
         book.media_id = 2;
-        let refused = run(&s.st, "p", &s.runtime, book).await;
+        let refused = run(&s.st, "p", &s.runtime, book, None).await;
         assert_eq!(refused.unwrap_err().code, "ERR_VALIDATION");
     }
 
@@ -613,6 +615,7 @@ mod tests {
             "p",
             &s.runtime,
             request(&s, t::Family::Text, None, "dl.epub"),
+            None,
         )
         .await
         .unwrap();
@@ -630,6 +633,7 @@ mod tests {
             "p",
             &s.runtime,
             request(&s, t::Family::Text, Some("fr"), "dl.epub"),
+            None,
         )
         .await
         .unwrap();
@@ -657,6 +661,7 @@ mod tests {
             "p",
             &s.runtime,
             request(&s, t::Family::Text, Some("fr"), "dl.epub"),
+            None,
         )
         .await
         .unwrap();
@@ -677,39 +682,39 @@ mod tests {
         let code = |r: Result<t::IngestResult, HostError>| r.unwrap_err().code;
         let epub = request(&s, t::Family::Audio, None, "a.epub");
         assert_eq!(
-            code(run(&s.st, "p", &s.runtime, epub).await),
+            code(run(&s.st, "p", &s.runtime, epub, None).await),
             "ERR_VALIDATION"
         );
         let epub = request(&s, t::Family::Video, None, "b.epub");
         assert_eq!(
-            code(run(&s.st, "p", &s.runtime, epub).await),
+            code(run(&s.st, "p", &s.runtime, epub, None).await),
             "ERR_VALIDATION"
         );
         let language = request(&s, t::Family::Video, Some("fr"), "c.epub");
         assert_eq!(
-            code(run(&s.st, "p", &s.runtime, language).await),
+            code(run(&s.st, "p", &s.runtime, language, None).await),
             "ERR_VALIDATION"
         );
         let bad = request(&s, t::Family::Text, Some("zz zz"), "d.epub");
         assert_eq!(
-            code(run(&s.st, "p", &s.runtime, bad).await),
+            code(run(&s.st, "p", &s.runtime, bad, None).await),
             "ERR_VALIDATION"
         );
         let image = request(&s, t::Family::Image, None, "e.epub");
         assert_eq!(
-            code(run(&s.st, "p", &s.runtime, image).await),
+            code(run(&s.st, "p", &s.runtime, image, None).await),
             "ERR_VALIDATION"
         );
         let mut gone = request(&s, t::Family::Text, None, "f.epub");
         gone.media_id = 99;
         assert_eq!(
-            code(run(&s.st, "p", &s.runtime, gone).await),
+            code(run(&s.st, "p", &s.runtime, gone, None).await),
             "ERR_NOT_FOUND"
         );
         let mut outside = request(&s, t::Family::Text, None, "g.epub");
         outside.paths = vec![std::env::temp_dir().to_string_lossy().into_owned()];
         assert_eq!(
-            code(run(&s.st, "p", &s.runtime, outside).await),
+            code(run(&s.st, "p", &s.runtime, outside, None).await),
             "ERR_DENIED"
         );
         let none: i64 = sqlx::query_scalar("SELECT count(*) FROM media_files")
@@ -742,7 +747,7 @@ mod tests {
         let s = shelf(db).await;
         let mut req = request(&s, t::Family::Text, Some("fr"), "dl.epub");
         req.transfer = t::TransferMode::Link;
-        let r = run(&s.st, "p", &s.runtime, req).await.unwrap();
+        let r = run(&s.st, "p", &s.runtime, req, None).await.unwrap();
         assert_eq!(r.imported.len(), 1, "{r:?}");
         let src = std::fs::metadata(s.dl.join("dl.epub")).unwrap();
         let held = std::fs::metadata(library_file(&s).await).unwrap();
@@ -756,7 +761,7 @@ mod tests {
         let bad = s.dl.join("Bad.epub");
         std::fs::create_dir(&bad).unwrap();
         req.paths.push(bad.to_string_lossy().into_owned());
-        let r = run(&s.st, "p", &s.runtime, req).await.unwrap();
+        let r = run(&s.st, "p", &s.runtime, req, None).await.unwrap();
         assert_eq!(r.imported.len(), 1, "{r:?}");
         let [f] = &r.refused[..] else {
             panic!("one refusal: {r:?}")
@@ -778,7 +783,7 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         let s = shelf(db).await;
         let kept = data_request(&s, "keep.epub", t::TransferMode::Copy);
-        run(&s.st, "p", &s.runtime, kept).await.unwrap();
+        run(&s.st, "p", &s.runtime, kept, None).await.unwrap();
         assert!(
             s.data.join("keep.epub").exists(),
             "a copy keeps the scratch file"
@@ -794,7 +799,7 @@ mod tests {
             .unwrap();
         let mut moved = data_request(&s, "go.epub", t::TransferMode::Move);
         moved.language = Some("fr".into());
-        let r = run(&s.st, "p", &s.runtime, moved).await.unwrap();
+        let r = run(&s.st, "p", &s.runtime, moved, None).await.unwrap();
         assert_eq!(r.imported.len(), 1, "{r:?}");
         assert!(
             !s.data.join("go.epub").exists(),
@@ -811,10 +816,16 @@ mod tests {
         let mut out = request(&s, t::Family::Text, None, "x.epub");
         out.paths = vec!["/data/../dl/x.epub".into()];
         let code = |r: Result<t::IngestResult, HostError>| r.unwrap_err().code;
-        assert_eq!(code(run(&s.st, "p", &s.runtime, out).await), "ERR_DENIED");
+        assert_eq!(
+            code(run(&s.st, "p", &s.runtime, out, None).await),
+            "ERR_DENIED"
+        );
         let mut host = request(&s, t::Family::Text, None, "y.epub");
         host.paths = vec![s.dl.join("y.epub").to_string_lossy().into_owned()];
-        assert_eq!(code(run(&s.st, "p", &s.runtime, host).await), "ERR_DENIED");
+        assert_eq!(
+            code(run(&s.st, "p", &s.runtime, host, None).await),
+            "ERR_DENIED"
+        );
     }
 
     /// A relative symlink the guest could create is never followed out of its dir.
@@ -831,7 +842,10 @@ mod tests {
             req.paths = vec![p.into()];
             req.transfer = t::TransferMode::Move;
             assert_eq!(
-                run(&s.st, "p", &s.runtime, req).await.unwrap_err().code,
+                run(&s.st, "p", &s.runtime, req, None)
+                    .await
+                    .unwrap_err()
+                    .code,
                 "ERR_DENIED"
             );
         }
@@ -878,7 +892,7 @@ mod tests {
             }
             w.finish().unwrap();
         }
-        run(&s.st, "p", &s.runtime, req).await.unwrap();
+        run(&s.st, "p", &s.runtime, req, None).await.unwrap();
         let anchors = || async {
             sqlx::query_scalar::<_, String>(
                 r#"SELECT value FROM media_external_ids WHERE provider = 'openlibrary'"#,
@@ -923,7 +937,7 @@ mod tests {
             }
             w.finish().unwrap();
         }
-        run(&s.st, "p", &s.runtime, req).await.unwrap();
+        run(&s.st, "p", &s.runtime, req, None).await.unwrap();
         let db = s.st.db.clone();
         let q = |sql: &'static str| {
             let db = db.clone();

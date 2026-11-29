@@ -706,7 +706,7 @@ fn test_route(req: &Request) -> Result<Response, String> {
                 Some("move") => t::TransferMode::Move,
                 _ => t::TransferMode::Copy,
             };
-            let r = host::library_ingest(&t::IngestRequest {
+            let request = t::IngestRequest {
                 media_id: req
                     .query("media")
                     .map(str::to_owned)
@@ -718,8 +718,11 @@ fn test_route(req: &Request) -> Result<Response, String> {
                 transfer,
                 fallback_quality: None,
                 source_label: "fixture".into(),
-                item_id: req.query("item").and_then(|v| v.parse().ok()),
-            });
+            };
+            let r = match req.query("item").and_then(|v| v.parse().ok()) {
+                Some(item) => host::library_ingest_episode(&request, item),
+                None => host::library_ingest(&request),
+            };
             match r {
                 Ok(r) => ok(json!({
                     "ok": r.imported.len(),

@@ -182,9 +182,6 @@ interface types {
     transfer: transfer-mode,
     fallback-quality: option<string>,
     source-label: string,
-    /// The episode the file is, for a podcast: it pairs to this item of the show, else by file name and title.
-    /// Since fliks 7.4.0.
-    item-id: option<u32>,
   }
   record imported-file {
     media-file-id: u32,
@@ -293,6 +290,9 @@ interface host {
 
   /// Since fliks 7.2.0.
   library-ingest: func(request: ingest-request) -> result<ingest-result, host-error>;
+  /// `library-ingest` for a podcast: the file pairs to the episode `item-id` of the show, else by file name and title.
+  /// Since fliks 7.4.0.
+  library-ingest-episode: func(request: ingest-request, item-id: u32) -> result<ingest-result, host-error>;
 
   events-publish: func(events: list<acquisition-event>) -> result<_, host-error>;
   notifications-dispatch-grab-started: func(payload: json) -> result<_, host-error>;
