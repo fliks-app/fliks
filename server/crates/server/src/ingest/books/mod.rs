@@ -964,14 +964,22 @@ async fn merge_editions(
     Ok(media)
 }
 
-/// A file-less edition merges from the records of its ids and its plugin work; a book those leave with no
-/// provider record is unmonitored, since nothing real can be searched for.
+/// A file-less edition merges from the records of its ids and its plugin work. The merge that first stamps a
+/// book searches it; a first merge that leaves no provider record unmonitors it, since nothing real can be
+/// searched for.
 async fn merge_fileless(
     st: &AppState,
     media: i32,
     edition: i32,
     prio: Priority,
 ) -> Result<i32, IdentifyError> {
+    let first: bool =
+        sqlx::query_scalar(r#"SELECT "metadataRefreshedAt" IS NULL FROM media WHERE id = $1"#)
+            .bind(media)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(|e| IdentifyError::permanent(media, e.to_string()))?
+            .unwrap_or(false);
     let m = link::stored(&st.db, media, Some(edition))
         .await
         .ok()
@@ -982,11 +990,24 @@ async fn merge_fileless(
         _ => media,
     };
     let backed = backed.map_err(|e| IdentifyError::of(owner, edition, "attach", e))?;
-    if !backed && let Err(e) = crate::media::service::set_media_monitored(st, &[owner], false).await
-    {
-        tracing::warn!("book #{owner} not unmonitored: {e}");
+    if first && !backed {
+        if let Err(e) = crate::media::service::set_media_monitored(st, &[owner], false).await {
+            tracing::warn!("book #{owner} not unmonitored: {e}");
+        }
+    } else if first && owner == media && stamped(&st.db, media).await {
+        crate::media::service::search_added(st, media).await;
     }
     Ok(owner)
+}
+
+async fn stamped(db: &PgPool, media: i32) -> bool {
+    sqlx::query_scalar(r#"SELECT "metadataRefreshedAt" IS NOT NULL FROM media WHERE id = $1"#)
+        .bind(media)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false)
 }
 
 /// The file record of a book file: an EPUB's package, an audio file's tags, else its name.
@@ -1096,7 +1117,7 @@ async fn drain_pass(st: &AppState) -> bool {
     false
 }
 
-/// A stamped book is searched and its clients reload; one still unstamped (nothing to merge) is left.
+/// The clients of a stamped book reload; one still unstamped (nothing to merge) is left.
 async fn announce_enriched(st: &AppState, media: i32) {
     let row: Option<(String, bool)> = sqlx::query_as(
         r#"SELECT title, "metadataRefreshedAt" IS NOT NULL FROM media WHERE id = $1"#,
@@ -1107,7 +1128,6 @@ async fn announce_enriched(st: &AppState, media: i32) {
     .ok()
     .flatten();
     if let Some((title, true)) = row {
-        crate::media::service::search_added(st, media).await;
         st.hub.emit(crate::events::SseEvent::MetadataRefreshed {
             media_id: i64::from(media),
             title,
