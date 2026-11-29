@@ -46,7 +46,8 @@ export interface UserRow extends QuotaLimits {
   /** Absent from a server older than `SERVER_SINCE.whatsNew`. */
   whatsNewEnabled?: boolean;
   limits?: UserLimits;
-  effectiveLimits?: EffectiveLimits;
+  /** What the user would get without their own overrides: the role, else the defaults. */
+  inheritedLimits?: EffectiveLimits;
 }
 
 export interface CreateUserBody {

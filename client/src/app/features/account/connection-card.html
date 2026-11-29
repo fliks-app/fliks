@@ -55,7 +55,7 @@
           <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !apiKey().trim()" (click)="submitKey()">
             {{ 'account_links.save' | translate }}
           </button>
-          <button type="button" class="btn btn-ghost btn-sm" (click)="cancel()">{{ 'account_links.cancel' | translate }}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-focus="cancel" (click)="cancel()">{{ 'account_links.cancel' | translate }}</button>
         </div>
       </div>
     } @else if (status()) {

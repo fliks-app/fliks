@@ -251,7 +251,8 @@
       "ClientCannotSwitchAudio": "Le lecteur ne peut pas changer de piste audio dans un fichier brut",
       "ClientNeedsHlsSubtitles": "Le lecteur ne peut pas afficher de sous-titres dans un fichier brut",
       "VideoBitrateNotSupported": "Bitrate trop élevé",
-      "VideoDolbyVisionP7NotSupported": "Dolby Vision profil 7 non pris en charge"
+      "VideoDolbyVisionP7NotSupported": "Dolby Vision profil 7 non pris en charge",
+      "StreamLimit": "Limite de lectures atteinte"
     },
     "playing_on": "Lecture sur {{name}}",
     "airplay_playing_on": "Lecture sur {{name}}",
@@ -3751,13 +3752,11 @@
       "uninstall_delete_data": "Supprimer aussi les données du plugin",
       "uninstall_delete_data_hint": "Efface définitivement ses tables et ses fichiers. Cette action est irréversible.",
       "uninstalled": "Plugin désinstallé.",
-      "uninstall_error": "Impossible de désinstaller le plugin.",
       "installed": "Plugin installé.",
       "install_failed_but_kept": "« {{id}} » a été installé mais n'a pas pu démarrer : {{reason}}",
       "enabled_toast": "Plugin activé.",
       "disabled_toast": "Plugin désactivé.",
       "enable_failed_but_kept": "« {{id}} » est activé mais n'a pas pu démarrer : {{reason}}",
-      "toggle_error": "Impossible de mettre à jour l'état du plugin.",
       "metrics": {
         "toggle": "Métriques",
         "host_calls": "Appels hôte",
@@ -3887,8 +3886,7 @@
         "title": "Exporter « {{name}} »",
         "message": "L'export contient les réglages et les données du plugin.",
         "include_secrets": "Inclure les secrets",
-        "include_secrets_hint": "Les clés d'API et les mots de passe sont écrits en clair dans le fichier. Gardez-le privé.",
-        "error": "Impossible d'exporter le plugin."
+        "include_secrets_hint": "Les clés d'API et les mots de passe sont écrits en clair dans le fichier. Gardez-le privé."
       },
       "update_badge": "Mise à jour",
       "details": "Détails",
@@ -4623,8 +4621,8 @@
     "download_quota_reached": "Limite de téléchargements atteinte : {{limit}} par période de {{periodDays}} jours. Remise à zéro le {{resetsAt}}.",
     "downloads_not_allowed": "Les téléchargements ne sont pas autorisés sur ce compte.",
     "above_caps": "Cette qualité dépasse la limite fixée pour votre compte.",
-    "transcode_at_capacity": "Le serveur convertit à pleine capacité. Réessayez dans un instant.",
-    "downloads_at_capacity": "Le serveur a atteint sa capacité de téléchargement. Réessayez dans un instant.",
+    "transcode_at_capacity": "Votre compte convertit déjà {{limit}} fichiers à la fois. Réessayez quand l'un se termine.",
+    "downloads_at_capacity": "Votre compte a atteint sa limite de téléchargements. Réessayez quand l'un se termine.",
     "series_not_listable": "Cette série ne peut pas être suivie.",
     "series_id_not_a_work": "Ceci est une série, pas un livre.",
     "request_acts_on_series": "Ce tome relève d'une demande de série : agissez sur la série.",
@@ -5721,6 +5719,8 @@
     "episode_count_other": "{{count}} épisodes",
     "updated": "Mis à jour le {{date}}",
     "waiting": "En attente de téléchargement",
+    "not_downloaded": "Non téléchargé",
+    "download": "Télécharger",
     "new": "Nouveau",
     "play_episode": "Lire {{title}}",
     "keep_last": "Conserver les derniers épisodes",

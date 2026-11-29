@@ -507,7 +507,7 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
     bind('nativePlayerError', (e: Event) => {
       const d = (e as CustomEvent).detail;
       // The HTTP status of the failed segment is hidden (410 vs 5xx): after a played frame, treat the first error as possible session expiry and try one reload.
-      if (this.maybeEmitSessionExpired({ source: 'native', code: d.code })) return;
+      if (!d.refusal && this.maybeEmitSessionExpired({ source: 'native', code: d.code })) return;
       this._state = 'error';
       this.emit('error', { ...d, source: 'native' });
     });

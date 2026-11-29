@@ -217,7 +217,7 @@ export class PlayerStateService {
     const dvFailure =
       (this.dolbyVisionProbe?.() ?? false) &&
       !isNetworkOrAbort({ source, code: e.code, category: e.category });
-    const refusal = limitRefusalOf({ source, code: e.code, data: e.data });
+    const refusal = limitRefusalOf({ source, code: e.code, data: e.data, refusal: e.refusal });
     const userMessage = refusal
       ? this.translate.instant(`errors.${refusal.code}`, { limit: refusal.limit })
       : dvFailure

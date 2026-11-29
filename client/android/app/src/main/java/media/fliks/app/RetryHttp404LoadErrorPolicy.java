@@ -43,6 +43,9 @@ public class RetryHttp404LoadErrorPolicy extends DefaultLoadErrorHandlingPolicy 
         if (info.exception instanceof HttpDataSource.InvalidResponseCodeException) {
             int code =
                 ((HttpDataSource.InvalidResponseCodeException) info.exception).responseCode;
+            if (limitRefusalCode(((HttpDataSource.InvalidResponseCodeException) info.exception).responseBody) != null) {
+                return C.TIME_UNSET;
+            }
             if (code == 403
                 || code == 404
                 || code == 410
@@ -57,5 +60,16 @@ public class RetryHttp404LoadErrorPolicy extends DefaultLoadErrorHandlingPolicy 
             }
         }
         return super.getRetryDelayMsFor(info);
+    }
+
+    /** The account-limit code a 403 body carries, else null: such a refusal is final and retrying cannot lift it. */
+    @androidx.annotation.Nullable
+    static String limitRefusalCode(byte[] body) {
+        try {
+            String code = new org.json.JSONObject(new String(body, java.nio.charset.StandardCharsets.UTF_8)).optString("code");
+            return "above_caps".equals(code) || "transcode_at_capacity".equals(code) ? code : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

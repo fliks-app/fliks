@@ -7,6 +7,9 @@ import { icons } from '../../../shared/icons';
 import type { Media } from '../../../core/services/api/media.service';
 import type { PodcastEpisode } from '../../../core/services/api/podcast.models';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
+import { CardActionsService } from '../../../core/services/card-actions.service';
+import { MediaActionsController } from '../../../shared/utils/media-actions-controller';
+import { openMediaMenu } from '../../../shared/utils/media-menu';
 import { AuthService } from '../../../core/services/auth.service';
 import { TvService } from '../../../core/services/tv.service';
 import { remainingLabel } from '../../../core/utils/player.utils';
@@ -46,6 +49,18 @@ export class PodcastPageComponent {
   protected readonly monitoredLoading = this.detailHost.monitoredLoading;
   protected readonly retentionOpen = signal(false);
   private readonly now = Date.now();
+  private readonly cardActions = inject(CardActionsService);
+  private readonly activeEpisode = signal<PodcastEpisode | null>(null);
+  private readonly episodeActions = new MediaActionsController({
+    base: () => ({ mediaId: this.media().id, kind: 'podcast', level: 'item', itemId: this.activeEpisode()?.itemId }),
+    facts: () => ({ isAdmin: this.auth.hasPermission('settings.access'), hasFiles: false, identified: true }),
+  });
+  protected readonly canAcquire = computed(() => !this.isTv() && this.episodeActions.rows().length > 0);
+
+  protected openDownloadMenu(e: PodcastEpisode, anchor: HTMLElement): void {
+    this.activeEpisode.set(e);
+    openMediaMenu(this.cardActions, this.episodeActions.rows(), anchor, { title: e.title, imageUrl: null });
+  }
 
   protected isPlaying(e: PodcastEpisode): boolean {
     return this.player.track()?.itemId === e.itemId && this.player.playing();

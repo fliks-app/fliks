@@ -33,6 +33,7 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
@@ -458,7 +459,7 @@ public class NativePlayerPlugin extends Plugin {
                             audioCodec = AudioCapabilitiesPlugin.mimeToCodecKey(e.rendererFormat.sampleMimeType);
                         }
                     }
-                    emitError(error.errorCode, describe(error), audioCodec);
+                    emitError(error.errorCode, describe(error), audioCodec, limitRefusal(error));
                 }
 
                 @Override public void onTracksChanged(@NonNull Tracks tracks) {
@@ -1271,9 +1272,30 @@ public class NativePlayerPlugin extends Plugin {
         return sb.toString();
     }
 
+    /** The account-limit refusal (`code`, `limit`) of a 403 the data plane answered, from the response body. */
+    @Nullable
+    private static JSObject limitRefusal(Throwable error) {
+        for (Throwable c = error; c != null; c = c.getCause()) {
+            if (!(c instanceof HttpDataSource.InvalidResponseCodeException)) continue;
+            byte[] body = ((HttpDataSource.InvalidResponseCodeException) c).responseBody;
+            String code = RetryHttp404LoadErrorPolicy.limitRefusalCode(body);
+            if (code == null) return null;
+            JSObject refusal = new JSObject();
+            refusal.put("code", code);
+            try {
+                refusal.put("limit", new org.json.JSONObject(new String(body, java.nio.charset.StandardCharsets.UTF_8)).getInt("limit"));
+            } catch (Exception ignored) {
+                // above_caps carries no limit
+            }
+            return refusal;
+        }
+        return null;
+    }
+
     /** `audioCodec`: the profile codec key of the audio renderer that failed, when it was one. */
-    private void emitError(int code, String message, @Nullable String audioCodec) {
+    private void emitError(int code, String message, @Nullable String audioCodec, @Nullable JSObject refusal) {
         JSObject detail = new JSObject();
+        if (refusal != null) detail.put("refusal", refusal);
         detail.put("code", code);
         detail.put("message", message != null ? message : "Unknown error");
         if (audioCodec != null) detail.put("audioCodec", audioCodec);

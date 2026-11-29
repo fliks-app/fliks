@@ -251,7 +251,8 @@
       "ClientCannotSwitchAudio": "Il lettore non può cambiare traccia audio in un file non elaborato",
       "ClientNeedsHlsSubtitles": "Il lettore non può mostrare i sottotitoli in un file non elaborato",
       "VideoBitrateNotSupported": "Bitrate troppo alto",
-      "VideoDolbyVisionP7NotSupported": "Dolby Vision profilo 7 non supportato"
+      "VideoDolbyVisionP7NotSupported": "Dolby Vision profilo 7 non supportato",
+      "StreamLimit": "Limite di riproduzioni raggiunto"
     },
     "playing_on": "In riproduzione su {{name}}",
     "airplay_playing_on": "In riproduzione su {{name}}",
@@ -3751,13 +3752,11 @@
       "uninstall_delete_data": "Elimina anche i dati del plugin",
       "uninstall_delete_data_hint": "Rimuove per sempre le sue tabelle e i suoi file. L'azione non è reversibile.",
       "uninstalled": "Plugin disinstallato.",
-      "uninstall_error": "Impossibile disinstallare il plugin.",
       "installed": "Plugin installato.",
       "install_failed_but_kept": "«{{id}}» è stato installato ma non è stato possibile avviarlo: {{reason}}",
       "enabled_toast": "Plugin attivato.",
       "disabled_toast": "Plugin disattivato.",
       "enable_failed_but_kept": "«{{id}}» è attivato ma non è stato possibile avviarlo: {{reason}}",
-      "toggle_error": "Impossibile aggiornare lo stato del plugin.",
       "metrics": {
         "toggle": "Metriche",
         "host_calls": "Chiamate all'host",
@@ -3887,8 +3886,7 @@
         "title": "Esporta «{{name}}»",
         "message": "L'esportazione contiene le impostazioni e i dati del plugin.",
         "include_secrets": "Includi i segreti",
-        "include_secrets_hint": "Le chiavi API e le password sono scritte in chiaro nel file. Tienilo privato.",
-        "error": "Impossibile esportare il plugin."
+        "include_secrets_hint": "Le chiavi API e le password sono scritte in chiaro nel file. Tienilo privato."
       },
       "update_badge": "Aggiornamento",
       "details": "Dettagli",
@@ -4623,8 +4621,8 @@
     "download_quota_reached": "Limite di download raggiunto: {{limit}} ogni {{periodDays}} giorni. Si azzera il {{resetsAt}}.",
     "downloads_not_allowed": "I download non sono consentiti su questo account.",
     "above_caps": "Questa qualità supera il limite impostato per il tuo account.",
-    "transcode_at_capacity": "Il server sta convertendo alla massima capacità. Riprova tra poco.",
-    "downloads_at_capacity": "Il server ha raggiunto la sua capacità di download. Riprova tra poco.",
+    "transcode_at_capacity": "Il tuo account sta già convertendo {{limit}} file contemporaneamente. Riprova quando uno termina.",
+    "downloads_at_capacity": "Il tuo account ha raggiunto il limite di download. Riprova quando uno termina.",
     "series_not_listable": "Questa serie non può essere seguita.",
     "series_id_not_a_work": "Questa è una serie, non un libro.",
     "request_acts_on_series": "Questo volume fa parte di una richiesta di serie: agisci sulla serie.",
@@ -5721,6 +5719,8 @@
     "episode_count_other": "{{count}} episodi",
     "updated": "Aggiornato il {{date}}",
     "waiting": "In attesa del download",
+    "not_downloaded": "Non scaricato",
+    "download": "Scarica",
     "new": "Nuovo",
     "play_episode": "Riproduci {{title}}",
     "keep_last": "Conserva gli ultimi episodi",

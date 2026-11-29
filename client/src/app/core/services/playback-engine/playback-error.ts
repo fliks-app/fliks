@@ -43,7 +43,13 @@ export function capacityOf(e: unknown): PlaybackCapacity | null {
 }
 
 /** A data-plane refusal of the account's limits (Shaka BAD_HTTP_STATUS 403 with the JSON `code`): retrying cannot help. */
-export function limitRefusalOf(err: { source?: string; code?: number; data?: unknown[] }): { code: string; limit?: number } | null {
+export function limitRefusalOf(err: {
+  source?: string;
+  code?: number;
+  data?: unknown[];
+  refusal?: { code: string; limit?: number };
+}): { code: string; limit?: number } | null {
+  if (err.refusal) return err.refusal;
   if (err.source !== 'shaka' || err.code !== 1001 || err.data?.[1] !== 403) return null;
   const raw = err.data[2];
   try {

@@ -169,6 +169,8 @@ export type EngineEventMap = {
     variant?: string;
     /** Native engines: profile codec key of the audio decoder that failed. */
     audioCodec?: string;
+    /** Native engines: the account-limit refusal (403) of the data plane, when they could tell it. */
+    refusal?: { code: string; limit?: number };
   };
   audioTracksChanged: { tracks: AudioTrack[] };
   /** Desktop: the native window entered or left full screen (also on the OS's own controls). */
