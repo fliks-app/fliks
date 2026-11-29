@@ -728,6 +728,7 @@ const ADDITIVE: &[&str] = &[
     "$..updatePolicy",
     "$..limits",
     "$..effectiveLimits",
+    "$..inheritedLimits",
     "$..contentRating",
     "$..ageRating",
     "$[*].state",
