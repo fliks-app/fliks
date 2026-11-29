@@ -12,6 +12,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
+use std::{future::Future, pin::Pin};
 use tokio::sync::{broadcast, mpsc, watch};
 
 /// A polled target is present only while it keeps polling.
@@ -140,8 +141,22 @@ struct Inner {
 type FanOut = Arc<dyn Fn(&SseEvent, i32) + Send + Sync>;
 type UsersHook = Arc<dyn Fn(&SseEvent, &[i32]) + Send + Sync>;
 
+/// Who may receive a frame that names library content; resolved per recipient by the registered resolver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Users whose `Visibility` allows this media.
+    Media(i32),
+    /// Users who may read the settings (the task list's audience).
+    Settings,
+}
+
+/// Narrows the connected users to those allowed `Scope`.
+pub type ScopeResolver =
+    Arc<dyn Fn(Scope, Vec<i32>) -> Pin<Box<dyn Future<Output = Vec<i32>> + Send>> + Send + Sync>;
+
 pub struct Shared {
     inner: Mutex<Inner>,
+    scoped: Mutex<Option<mpsc::UnboundedSender<(Scope, SseEvent)>>>,
     bus: broadcast::Sender<Arc<Bus>>,
     domain: broadcast::Sender<Arc<DomainEvent>>,
     fan_out: Mutex<Option<FanOut>>,
@@ -217,6 +232,7 @@ impl Hub {
     pub fn new() -> Self {
         Self(Arc::new_cyclic(|w| Shared {
             inner: Mutex::default(),
+            scoped: Mutex::new(None),
             bus: broadcast::channel(BUS_CAPACITY).0,
             domain: broadcast::channel(BUS_CAPACITY).0,
             fan_out: Mutex::new(None),
@@ -280,6 +296,51 @@ impl Hub {
     /// To every connection of every user.
     pub fn emit(&self, ev: SseEvent) {
         self.send(Aud::All, Out::sse(ev));
+    }
+
+    /// Set once at boot. Scoped frames queue here in emit order and a worker resolves their recipients,
+    /// so a sync caller never awaits and frames never overtake each other.
+    pub fn register_scope_resolver(&self, resolve: ScopeResolver) {
+        let (tx, mut rx) = mpsc::unbounded_channel::<(Scope, SseEvent)>();
+        *self.0.scoped.lock_clean() = Some(tx);
+        let hub = Arc::downgrade(&self.0);
+        tokio::spawn(async move {
+            while let Some((scope, ev)) = rx.recv().await {
+                let Some(shared) = hub.upgrade() else { break };
+                let hub = Hub(shared);
+                let allowed = resolve(scope, hub.connected_users()).await;
+                hub.emit_to_users(&allowed, ev);
+            }
+        });
+    }
+
+    /// To the connected users `scope` admits; dropped when no resolver is registered (fail closed).
+    pub fn emit_scoped(&self, scope: Scope, ev: SseEvent) {
+        if let Some(tx) = &*self.0.scoped.lock_clean() {
+            let _ = tx.send((scope, ev));
+        }
+    }
+
+    /// A task frame: the viewers of its subject's media, else the settings readers.
+    pub fn emit_task(&self, ev: SseEvent) {
+        let scope = match &ev {
+            SseEvent::TaskProgress {
+                subject:
+                    Some(super::Subject {
+                        media_id: Some(id), ..
+                    }),
+                ..
+            } => i32::try_from(*id).map_or(Scope::Settings, Scope::Media),
+            _ => Scope::Settings,
+        };
+        self.emit_scoped(scope, ev);
+    }
+
+    pub fn connected_users(&self) -> Vec<i32> {
+        let mut users: Vec<i32> = self.lock().conns.values().map(|c| c.user).collect();
+        users.sort_unstable();
+        users.dedup();
+        users
     }
 
     pub fn emit_to_user(&self, user: i32, ev: SseEvent) {

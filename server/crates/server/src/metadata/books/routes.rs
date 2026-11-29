@@ -650,10 +650,13 @@ async fn write_series(st: &AppState, g: &Gate, entry: Option<(Pick<'_>, Option<&
     field_sources::lock(&mut *tx, media, Field::Series).await?;
     let series = current_series(&mut tx, media).await?;
     tx.commit().await?;
-    st.hub.emit(SseEvent::MetadataRefreshed {
-        media_id: i64::from(media),
-        title,
-        manual: true,
-    });
+    st.hub.emit_scoped(
+        crate::events::Scope::Media(media),
+        SseEvent::MetadataRefreshed {
+            media_id: i64::from(media),
+            title,
+            manual: true,
+        },
+    );
     Ok(Json(json!({ "series": series })))
 }

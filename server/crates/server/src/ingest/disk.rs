@@ -228,7 +228,7 @@ pub(crate) fn collect(dir: &Path, depth: usize, types: &[MediaKind], out: &mut V
 const BOOK_DEPTH: usize = 4;
 
 fn progress(st: &AppState, key: &str, root: &str, current: usize, total: usize) {
-    st.hub.emit(SseEvent::TaskProgress {
+    st.hub.emit_task(SseEvent::TaskProgress {
         command: "OrphanScan".into(),
         current: Num(current as f64),
         total: Num(total as f64),
@@ -974,7 +974,7 @@ async fn run_batch(st: AppState, a: Authed, items: Vec<RelinkDto>) {
     }
     let (mut created, mut linked, mut failed) = (0, 0, 0);
     for (i, (k, d)) in keys.iter().zip(items).enumerate() {
-        st.hub.emit(SseEvent::TaskProgress {
+        st.hub.emit_task(SseEvent::TaskProgress {
             command: "OrphanImport".into(),
             current: Num(i as f64),
             total: Num(total as f64),
@@ -1020,7 +1020,7 @@ async fn run_batch(st: AppState, a: Authed, items: Vec<RelinkDto>) {
         act.remove(k);
     }
     act.remove(&batch);
-    st.hub.emit(SseEvent::TaskProgress {
+    st.hub.emit_task(SseEvent::TaskProgress {
         command: "OrphanImport".into(),
         current: Num(total as f64),
         total: Num(total as f64),

@@ -373,7 +373,7 @@ async fn run_detection(
         let activity = st.hub.activity();
         activity.upsert_running(&id, COMMAND, Some(subject.clone()), None, None, None);
         let progress = |current: i64, total: i64, message: &str| {
-            st.hub.emit(SseEvent::TaskProgress {
+            st.hub.emit_task(SseEvent::TaskProgress {
                 command: COMMAND.into(),
                 current: Num(current as f64),
                 total: Num(total as f64),
@@ -408,12 +408,15 @@ async fn run_detection(
                 name: COMMAND.into(),
                 status: "completed".into(),
             });
-            st.hub.emit(SseEvent::MarkersSeasonCompleted {
-                media_id: i64::from(info.media_id),
-                season_id: i64::from(season),
-                season_number: i64::from(info.season_number),
-                intros_detected: intros + outros,
-            });
+            st.hub.emit_scoped(
+                crate::events::Scope::Media(info.media_id),
+                SseEvent::MarkersSeasonCompleted {
+                    media_id: i64::from(info.media_id),
+                    season_id: i64::from(season),
+                    season_number: i64::from(info.season_number),
+                    intros_detected: intros + outros,
+                },
+            );
         }
         Err(e) => {
             tracing::error!("IntroDetection failed for season #{season}: {e}");

@@ -50,7 +50,7 @@ pub struct Queue {
 }
 
 fn progress(st: &AppState, done: u64, total: u64, subject: Option<Subject>) {
-    st.hub.emit(SseEvent::TaskProgress {
+    st.hub.emit_task(SseEvent::TaskProgress {
         command: KIND.into(),
         current: Num(done as f64),
         total: Num(total as f64),
