@@ -15,13 +15,10 @@ use crate::{
 use axum::{
     http::{
         HeaderValue, StatusCode,
-        header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION},
+        header::{CACHE_CONTROL, CONTENT_TYPE},
     },
     response::{IntoResponse, Response},
 };
-
-/// A stream credential lives an hour: a player keeps one URL for the length of a track.
-const STREAM_TTL_SECS: u64 = 3600;
 
 /// The file a track plays (`music.md` rule 52), when the caller reads the track.
 async fn track_file(st: &AppState, c: &Caller, item: i32) -> Result<Option<i32>, sqlx::Error> {
@@ -52,33 +49,12 @@ pub async fn redirect(
     let file = track_file(st, c, item)
         .await?
         .ok_or_else(SubError::not_found)?;
-    let stamp = device_tokens::subsonic_stamp(&st.db, c.token)
+    let stamp = device_tokens::stream_stamp(&st.db, c.token)
         .await?
         .ok_or_else(|| SubError::new(40, "Wrong username or password"))?;
-    let token = st.jwt.sign_stream_for_device(
-        c.user(),
-        &c.a.user.username,
-        c.token,
-        &stamp,
-        file as u32,
-        STREAM_TTL_SECS,
-    )?;
-    let location = format!(
-        "/api/stream/{file}?token={}{}",
-        token.token,
-        if download { "&download=1" } else { "" }
-    );
-    Ok((
-        StatusCode::FOUND,
-        [
-            (
-                LOCATION,
-                HeaderValue::from_str(&location).expect("a token is header-safe"),
-            ),
-            (CACHE_CONTROL, HeaderValue::from_static("no-store")),
-        ],
-    )
-        .into_response())
+    Ok(device_tokens::stream_redirect(
+        st, &c.a, c.token, &stamp, file, download,
+    )?)
 }
 
 /// The smallest stored size that covers `px`; none given is the full image.

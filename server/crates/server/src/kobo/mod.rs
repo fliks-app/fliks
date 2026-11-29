@@ -116,7 +116,7 @@ impl FromRequestParts<AppState> for Kobo {
         if !device_tokens::well_formed(&token) {
             return Err(fail());
         }
-        let (token_id, owner) = device_tokens::kobo_owner(&st.db, &token)
+        let (token_id, owner) = device_tokens::owner_of(&st.db, device_tokens::Kind::Kobo, &token)
             .await?
             .ok_or_else(fail)?;
         let a = Authed::load(&st.db, owner)

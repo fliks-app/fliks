@@ -989,7 +989,7 @@ mod resolve {
             .fetch_one(&w.c.pool)
             .await
             .unwrap();
-        let stamp = crate::device_tokens::subsonic_stamp(&w.c.pool, row)
+        let stamp = crate::device_tokens::stream_stamp(&w.c.pool, row)
             .await
             .unwrap()
             .unwrap();

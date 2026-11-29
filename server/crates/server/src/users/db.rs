@@ -254,6 +254,7 @@ pub fn taken_error() -> AppError {
     AppError::conflict("Username already taken").keyed("errors.username_taken", json!({}))
 }
 
+#[derive(Clone)]
 pub struct LoginCandidate {
     pub id: i32,
     pub username: String,

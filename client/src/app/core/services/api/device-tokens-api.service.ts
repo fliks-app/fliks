@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
-export type DeviceTokenKind = 'opds' | 'kosync' | 'kobo' | 'subsonic' | 'api';
+export type DeviceTokenKind = 'opds' | 'kosync' | 'kobo' | 'subsonic' | 'api' | 'abs';
 
 export interface DeviceToken {
   id: number;

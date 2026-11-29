@@ -26,15 +26,17 @@ pub enum Kind {
     Kobo,
     Subsonic,
     Api,
+    Abs,
 }
 
 impl Kind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Opds,
         Self::Kosync,
         Self::Kobo,
         Self::Subsonic,
         Self::Api,
+        Self::Abs,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -44,6 +46,7 @@ impl Kind {
             Self::Kobo => "kobo",
             Self::Subsonic => "subsonic",
             Self::Api => "api",
+            Self::Abs => "abs",
         }
     }
 
@@ -57,18 +60,18 @@ impl Kind {
             Self::Opds => &[Source::Basic],
             Self::Kosync => &[],
             Self::Kobo => &[Source::Path],
-            Self::Subsonic | Self::Api => &[],
+            Self::Subsonic | Self::Api | Self::Abs => &[],
         }
     }
 
     /// The file purposes this kind resolves: a Kobo reads book downloads only (`kobo.md` rule 2), a
-    /// Subsonic stream credential streams and downloads (`device-tokens.md` rule 16).
+    /// Subsonic or ABS stream credential streams and downloads (`device-tokens.md` rule 16).
     pub fn opens(self, purpose: Purpose) -> bool {
         match self {
             Self::Opds => purpose != Purpose::Live,
             Self::Kosync | Self::Api => false,
             Self::Kobo => purpose == Purpose::Download,
-            Self::Subsonic => matches!(purpose, Purpose::Stream | Purpose::Download),
+            Self::Subsonic | Self::Abs => matches!(purpose, Purpose::Stream | Purpose::Download),
         }
     }
 
@@ -83,6 +86,7 @@ impl Kind {
                     .flat_map(|k| k.families().iter().copied())
                     .collect(),
             ),
+            Self::Abs => Some(vec![Family::Audio]),
             Self::Kosync | Self::Subsonic | Self::Api => None,
         }
     }
@@ -91,7 +95,7 @@ impl Kind {
     fn secret(self, token: &str) -> String {
         match self {
             Self::Kosync => hex(&Md5::digest(token)),
-            Self::Opds | Self::Kobo | Self::Subsonic | Self::Api => token.to_owned(),
+            Self::Opds | Self::Kobo | Self::Subsonic | Self::Api | Self::Abs => token.to_owned(),
         }
     }
 }
@@ -167,12 +171,18 @@ pub async fn kosync_owner(db: &PgPool, key: &str) -> Result<Option<i32>, sqlx::E
     Ok(Some(owner))
 }
 
-/// `(row id, owner)` of the `kobo` token `token` (`kobo.md` rule 1); `lastUsedAt` is stamped at most once a minute.
-pub async fn kobo_owner(db: &PgPool, token: &str) -> Result<Option<(i32, i32)>, sqlx::Error> {
+/// `(row id, owner)` of the `kind` token `token` (`kobo.md` rule 1, `abs.md` rule 2); `lastUsedAt` is stamped at
+/// most once a minute.
+pub async fn owner_of(
+    db: &PgPool,
+    kind: Kind,
+    token: &str,
+) -> Result<Option<(i32, i32)>, sqlx::Error> {
     let row: Option<(i32, i32, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"SELECT id, "userId", {STALE} FROM device_tokens WHERE "hash" = $1 AND "kind" = 'kobo'"#
+        r#"SELECT id, "userId", {STALE} FROM device_tokens WHERE "hash" = $1 AND "kind"::text = $2"#
     )))
     .bind(hash(token))
+    .bind(kind.as_str())
     .fetch_optional(db)
     .await?;
     let Some((id, owner, stale)) = row else {
@@ -271,30 +281,79 @@ pub async fn touch(db: &PgPool, id: i32) -> Result<(), sqlx::Error> {
 }
 
 /// What a stream credential binds to: the start of the row's hash, which a renewal replaces.
-pub async fn subsonic_stamp(db: &PgPool, id: i32) -> Result<Option<String>, sqlx::Error> {
+pub async fn stream_stamp(db: &PgPool, id: i32) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
-        r#"SELECT left("hash", 16) FROM device_tokens WHERE id = $1 AND "kind" = 'subsonic'"#,
+        r#"SELECT left("hash", 16) FROM device_tokens WHERE id = $1 AND "kind"::text IN ('subsonic', 'abs')"#,
     )
     .bind(id)
     .fetch_optional(db)
     .await
 }
 
-/// Whether the `subsonic` row `id` still belongs to `owner` and has not been renewed since `stamp`.
-pub async fn subsonic_alive(
+/// The kind of the `subsonic` or `abs` row `id` when it still belongs to `owner` and has not been renewed
+/// since `stamp`.
+pub async fn stream_alive(
     db: &PgPool,
     id: i32,
     owner: i32,
     stamp: &str,
-) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        r#"SELECT EXISTS (SELECT 1 FROM device_tokens WHERE id = $1 AND "userId" = $2 AND "kind" = 'subsonic' AND left("hash", 16) = $3)"#,
+) -> Result<Option<Kind>, sqlx::Error> {
+    let kind: Option<String> = sqlx::query_scalar(
+        r#"SELECT "kind"::text FROM device_tokens
+           WHERE id = $1 AND "userId" = $2 AND "kind"::text IN ('subsonic', 'abs') AND left("hash", 16) = $3"#,
     )
     .bind(id)
     .bind(owner)
     .bind(stamp)
-    .fetch_one(db)
-    .await
+    .fetch_optional(db)
+    .await?;
+    Ok(kind.and_then(|k| Kind::parse(&k)))
+}
+
+/// A stream credential lives an hour: a player keeps one URL for the length of a track.
+const STREAM_TTL_SECS: u64 = 3600;
+
+/// 302 to the engine's data plane with a stream credential bound to the `subsonic` or `abs` row `device`, so
+/// the engine stays unchanged.
+pub fn stream_redirect(
+    st: &crate::state::AppState,
+    user: &crate::http::auth::Authed,
+    device: i32,
+    stamp: &str,
+    file: i32,
+    download: bool,
+) -> Result<axum::response::Response, crate::http::AppError> {
+    use axum::{
+        http::{
+            HeaderValue, StatusCode,
+            header::{CACHE_CONTROL, LOCATION},
+        },
+        response::IntoResponse,
+    };
+    let token = st.jwt.sign_stream_for_device(
+        user.user.id,
+        &user.user.username,
+        device,
+        stamp,
+        file as u32,
+        STREAM_TTL_SECS,
+    )?;
+    let location = format!(
+        "/api/stream/{file}?token={}{}",
+        token.token,
+        if download { "&download=1" } else { "" }
+    );
+    Ok((
+        StatusCode::FOUND,
+        [
+            (
+                LOCATION,
+                HeaderValue::from_str(&location).expect("a token is header-safe"),
+            ),
+            (CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+    )
+        .into_response())
 }
 
 /// Whether some kind opens the data plane through `source`.

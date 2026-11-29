@@ -108,6 +108,19 @@ describe('AccountDevicesComponent', () => {
     expect(setup(true, 'https://fliks.example').cmp.subsonicServer()).toBe('https://fliks.example');
   });
 
+  it('gives an audiobook app the origin and the /abs base path', () => {
+    expect(setup().cmp.absServer()).toBe(`${location.origin}/abs`);
+    TestBed.resetTestingModule();
+    expect(setup(true, 'https://fliks.example').cmp.absServer()).toBe('https://fliks.example/abs');
+  });
+
+  it('creates an app password for an audiobook app in one step', async () => {
+    const { api, cmp } = setup();
+    await cmp.createAbsPassword();
+    expect(api.create).toHaveBeenCalledWith('device_tokens.abs_default_name', 'abs');
+    expect(cmp.issued()).not.toBeNull();
+  });
+
   it('creates an API key with its scopes and a dated expiry, and needs a scope', async () => {
     const { api, cmp } = setup();
     cmp.name.set('Dashboard');

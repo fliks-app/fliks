@@ -56,6 +56,7 @@ export class AccountDevicesComponent implements OnInit {
     'kosync',
     'kobo',
     'subsonic',
+    ...(this.serverVersion.supports(SERVER_SINCE.absApi) ? (['abs'] as const) : []),
     ...(this.serverVersion.supports(SERVER_SINCE.apiKeys) ? (['api'] as const) : []),
   ]);
   readonly expiryChoices = EXPIRY_CHOICES;
@@ -191,6 +192,28 @@ export class AccountDevicesComponent implements OnInit {
   /** The address a music app is given: the origin, with no path. */
   subsonicServer(): string {
     return new URL(this.serverConfig.resolveUrl('/'), location.origin).origin;
+  }
+
+  /** The address an Audiobookshelf app is given: the origin and the `/abs` base path. */
+  absServer(): string {
+    return `${this.subsonicServer()}/abs`;
+  }
+
+  /** Whether the server serves `/abs`, which gates the audiobook section. */
+  readonly absSupported = computed(() => this.serverVersion.supports(SERVER_SINCE.absApi));
+
+  /** One click: an app password named after the app, shown once like any new token. */
+  async createAbsPassword(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      this.issued.set(await this.api.create(this.translate.instant('device_tokens.abs_default_name'), 'abs'));
+      await this.load();
+    } catch {
+      // Errors are surfaced by the global HTTP interceptor.
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   /** Plain-HTTP origins have no clipboard API. */
