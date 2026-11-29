@@ -178,10 +178,31 @@
         ></svg>
       </button>
     }
-    <app-dropdown-menu placement="bottom-end">
-      <button trigger type="button" class="btn btn-ghost btn-circle max-sm:btn-sm shrink-0" [attr.aria-label]="'common.more' | translate">
-        <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
-      </button>
+    <button
+      #seasonMenuBtn
+      type="button"
+      class="btn btn-ghost btn-circle max-sm:btn-sm shrink-0"
+      aria-haspopup="menu"
+      [attr.aria-expanded]="seasonMenuOpen()"
+      [attr.aria-label]="'common.more' | translate"
+      (click)="seasonMenuOpen.set(!seasonMenuOpen())"
+    >
+      <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
+    </button>
+    <app-popover-menu [open]="seasonMenuOpen()" [anchor]="seasonMenuBtn" (closed)="closeSeasonMenu()">
+      <div data-testid="season-menu" (click)="closeSeasonMenuOnItem($event)">
+      @if (sheetSeasonSub(); as sub) {
+      <div class="panel-slide-fwd">
+        <button type="button" class="dropdown-item mb-1" (click)="$event.stopPropagation(); closeSeasonSub()">
+          <svg [lucideIcon]="icons.ArrowLeft" class="h-4 w-4 shrink-0 opacity-60"></svg>
+          <span class="flex-1 truncate text-left font-medium">{{ sub.labelKey | translate }}</span>
+        </button>
+        <div class="h-px bg-base-content/10 my-1" role="separator"></div>
+        @for (child of sub.children; track child.id) {
+          <ng-container *ngTemplateOutlet="seasonActionRow; context: { $implicit: child }" />
+        }
+      </div>
+      } @else {
       <label class="dropdown-item text-white">
         <input
           type="checkbox"
@@ -282,47 +303,34 @@
           @for (item of seasonActionItems(); track item.id) {
             @if (item.children?.length) {
               <button
+                #subTrigger
                 type="button"
                 class="dropdown-item text-white"
+                aria-haspopup="menu"
                 [attr.aria-expanded]="seasonSubOpen() === item.id"
-                (click)="$event.stopPropagation(); seasonSubOpen.set(seasonSubOpen() === item.id ? null : item.id)"
+                (click)="$event.stopPropagation(); toggleSeasonSub(item.id, subTrigger)"
               >
                 <svg [lucideIcon]="icons.Download" class="h-5 w-5 shrink-0 opacity-80"></svg>
                 <span class="flex-1">{{ item.labelKey | translate }}</span>
-                <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 opacity-60 transition-transform" [class.rotate-90]="seasonSubOpen() === item.id"></svg>
+                <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 opacity-60"></svg>
               </button>
-              @if (seasonSubOpen() === item.id) {
-                <div class="ps-4">
+              @if (!menuSheet()) {
+                <app-popover-menu
+                  [open]="seasonSubOpen() === item.id"
+                  [anchor]="seasonSubAnchor()"
+                  placement="right-start"
+                  [submenu]="true"
+                  (closed)="closeSeasonSub()"
+                >
                   @for (child of item.children; track child.id) {
                     <ng-container *ngTemplateOutlet="seasonActionRow; context: { $implicit: child }" />
                   }
-                </div>
+                </app-popover-menu>
               }
             } @else {
               <ng-container *ngTemplateOutlet="seasonActionRow; context: { $implicit: item }" />
             }
           }
-          <ng-template #seasonActionRow let-item>
-            <button
-              type="button"
-              class="dropdown-item text-white"
-              [disabled]="seasonActionPending(item.actionId)"
-              (click)="item.run?.()"
-            >
-              @if (seasonActionPending(item.actionId)) {
-                <span class="loading loading-spinner loading-sm"></span>
-                <span class="flex-1"></span>
-              } @else {
-                @switch (item.icon) {
-                  @case ('search') { <svg [lucideIcon]="icons.Search" class="h-5 w-5 shrink-0 opacity-80"></svg> }
-                  @case ('zap') { <svg [lucideIcon]="icons.Zap" class="h-5 w-5 shrink-0 opacity-80"></svg> }
-                  @case ('list-checks') { <svg [lucideIcon]="icons.ListChecks" class="h-5 w-5 shrink-0 opacity-80"></svg> }
-                  @default { <svg [lucideIcon]="icons.Download" class="h-5 w-5 shrink-0 opacity-80"></svg> }
-                }
-                <span class="flex-1">{{ item.labelKey | translate }}</span>
-              }
-            </button>
-          </ng-template>
           @if (isAdmin()) {
             <button
               type="button"
@@ -344,7 +352,30 @@
           }
         }
       }
-    </app-dropdown-menu>
+      }
+      </div>
+    </app-popover-menu>
+    <ng-template #seasonActionRow let-item>
+      <button
+        type="button"
+        class="dropdown-item text-white"
+        [disabled]="seasonActionPending(item.actionId)"
+        (click)="item.run?.(); closeSeasonMenu()"
+      >
+        @if (seasonActionPending(item.actionId)) {
+          <span class="loading loading-spinner loading-sm"></span>
+          <span class="flex-1"></span>
+        } @else {
+          @switch (item.icon) {
+            @case ('search') { <svg [lucideIcon]="icons.Search" class="h-5 w-5 shrink-0 opacity-80"></svg> }
+            @case ('zap') { <svg [lucideIcon]="icons.Zap" class="h-5 w-5 shrink-0 opacity-80"></svg> }
+            @case ('list-checks') { <svg [lucideIcon]="icons.ListChecks" class="h-5 w-5 shrink-0 opacity-80"></svg> }
+            @default { <svg [lucideIcon]="icons.Download" class="h-5 w-5 shrink-0 opacity-80"></svg> }
+          }
+          <span class="flex-1">{{ item.labelKey | translate }}</span>
+        }
+      </button>
+    </ng-template>
   </div>
   </ng-template>
   </div>

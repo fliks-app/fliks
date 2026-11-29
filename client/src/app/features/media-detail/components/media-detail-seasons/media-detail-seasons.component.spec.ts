@@ -123,16 +123,15 @@ async function createFixture(opts: FixtureOpts = {}): Promise<ComponentFixture<M
   return fixture;
 }
 
-/** The season-actions dropdown is the last `app-dropdown-menu` in the template; the first is the season-tab selector,
- *  whose options render with the same `.dropdown-item` class and would otherwise pollute a page-wide query. */
-function seasonDropdownItems(root: HTMLElement): HTMLButtonElement[] {
-  const menu = Array.from(root.querySelectorAll('app-dropdown-menu')).at(-1);
-  if (!menu) return [];
-  return Array.from(menu.querySelectorAll('.dropdown-item')) as HTMLButtonElement[];
+/** Opens the season-actions menu and returns its rows, submenu flyouts included (each popover is relocated under <html>). */
+function seasonDropdownItems(fixture: ComponentFixture<MediaDetailSeasonsComponent>): HTMLButtonElement[] {
+  fixture.componentInstance.seasonMenuOpen.set(true);
+  fixture.detectChanges();
+  return Array.from(document.querySelectorAll('app-popover-menu .dropdown-item')) as HTMLButtonElement[];
 }
 
-function seasonDropdownLabels(root: HTMLElement): string[] {
-  return seasonDropdownItems(root).map(
+function seasonDropdownLabels(fixture: ComponentFixture<MediaDetailSeasonsComponent>): string[] {
+  return seasonDropdownItems(fixture).map(
     (el) => (el.querySelector(':scope > span:not(.badge)') ?? el).textContent?.trim() ?? '',
   );
 }
@@ -162,7 +161,7 @@ describe('MediaDetailSeasonsComponent, media.group.actions is plugin-only', () =
 
   it('VERDICT: with no plugin installed, no release-picker row renders in the season dropdown', async () => {
     const fixture = await createFixture();
-    const labels = seasonDropdownLabels(fixture.nativeElement);
+    const labels = seasonDropdownLabels(fixture);
     expect(labels).not.toContain('x.search_releases');
     expect(labels).not.toContain('x.grab_best');
   });
@@ -170,13 +169,13 @@ describe('MediaDetailSeasonsComponent, media.group.actions is plugin-only', () =
   it('a plugin contribution surfaces both season actions and routes clicks to the release picker', async () => {
     const grabs = { search: vi.fn(async () => {}), grabBest: vi.fn(async () => {}) };
     const fixture = await createFixture({ registry: SEASON_ACTIONS_REGISTRY, grabs });
-    const labels = seasonDropdownLabels(fixture.nativeElement);
+    const labels = seasonDropdownLabels(fixture);
     const searchIdx = labels.indexOf('x.search_releases');
     const grabIdx = labels.indexOf('x.grab_best');
     expect(searchIdx).toBeGreaterThanOrEqual(0);
     expect(grabIdx).toBeGreaterThanOrEqual(0);
 
-    const items = seasonDropdownItems(fixture.nativeElement);
+    const items = seasonDropdownItems(fixture);
     items[searchIdx].click();
     items[grabIdx].click();
 
@@ -189,39 +188,39 @@ describe('MediaDetailSeasonsComponent, media.group.actions is plugin-only', () =
     // Busy swaps the icon slot for a spinner, which shifts the label lookup — locate
     // rows by index from an idle fixture rather than by their now-blank label.
     const idle = await createFixture({ registry: SEASON_ACTIONS_REGISTRY });
-    const idleLabels = seasonDropdownLabels(idle.nativeElement);
+    const idleLabels = seasonDropdownLabels(idle);
     const searchIdx = idleLabels.indexOf('x.search_releases');
     const grabIdx = idleLabels.indexOf('x.grab_best');
-    expect(seasonDropdownItems(idle.nativeElement)[searchIdx].disabled).toBe(false);
-    expect(seasonDropdownItems(idle.nativeElement)[grabIdx].disabled).toBe(false);
+    expect(seasonDropdownItems(idle)[searchIdx].disabled).toBe(false);
+    expect(seasonDropdownItems(idle)[grabIdx].disabled).toBe(false);
 
     const busySearch = await createFixture({
       registry: SEASON_ACTIONS_REGISTRY,
       searching: true,
     });
-    expect(seasonDropdownItems(busySearch.nativeElement)[searchIdx].disabled).toBe(true);
-    expect(seasonDropdownItems(busySearch.nativeElement)[grabIdx].disabled).toBe(false);
+    expect(seasonDropdownItems(busySearch)[searchIdx].disabled).toBe(true);
+    expect(seasonDropdownItems(busySearch)[grabIdx].disabled).toBe(false);
 
     const busyGrab = await createFixture({ registry: SEASON_ACTIONS_REGISTRY, grabBusy: true });
-    expect(seasonDropdownItems(busyGrab.nativeElement)[grabIdx].disabled).toBe(true);
-    expect(seasonDropdownItems(busyGrab.nativeElement)[searchIdx].disabled).toBe(false);
+    expect(seasonDropdownItems(busyGrab)[grabIdx].disabled).toBe(true);
+    expect(seasonDropdownItems(busyGrab)[searchIdx].disabled).toBe(false);
   });
 
   it('VERDICT: a grab-best running on another season leaves this one clickable', async () => {
     const idle = await createFixture({ registry: SEASON_ACTIONS_REGISTRY });
-    const grabIdx = seasonDropdownLabels(idle.nativeElement).indexOf('x.grab_best');
+    const grabIdx = seasonDropdownLabels(idle).indexOf('x.grab_best');
 
     const own = await createFixture({
       registry: SEASON_ACTIONS_REGISTRY,
       bestBusyGroupIds: new Set([SEASON.id]),
     });
-    expect(seasonDropdownItems(own.nativeElement)[grabIdx].disabled).toBe(true);
+    expect(seasonDropdownItems(own)[grabIdx].disabled).toBe(true);
 
     const other = await createFixture({
       registry: SEASON_ACTIONS_REGISTRY,
       bestBusyGroupIds: new Set([SEASON.id + 1]),
     });
-    expect(seasonDropdownItems(other.nativeElement)[grabIdx].disabled).toBe(false);
+    expect(seasonDropdownItems(other)[grabIdx].disabled).toBe(false);
   });
 });
 
@@ -229,14 +228,14 @@ describe('MediaDetailSeasonsComponent, Files status row', () => {
   it('unfolds the Files row of a monitored season and opens the tracking modal with the season scope', async () => {
     const season = { ...SEASON, seasonNumber: 3, monitored: true };
     const fixture = await createFixture({ season, media: makeMedia({ seasons: [season] }) });
-    const files = seasonDropdownLabels(fixture.nativeElement).indexOf('media_detail.files_group');
+    const files = seasonDropdownLabels(fixture).indexOf('media_detail.files_group');
     expect(files).toBeGreaterThanOrEqual(0);
-    seasonDropdownItems(fixture.nativeElement)[files].click();
+    seasonDropdownItems(fixture)[files].click();
     fixture.detectChanges();
 
-    const labels = seasonDropdownLabels(fixture.nativeElement);
+    const labels = seasonDropdownLabels(fixture);
     expect(labels).not.toContain('x.search_releases');
-    seasonDropdownItems(fixture.nativeElement)[labels.lastIndexOf('tracking.menu_item')].click();
+    seasonDropdownItems(fixture)[labels.lastIndexOf('tracking.menu_item')].click();
     expect(TestBed.inject(TrackingModalService).request()).toMatchObject({ mediaId: 5, scope: { kind: 'season', seasonNumber: 3 } });
   });
 });
