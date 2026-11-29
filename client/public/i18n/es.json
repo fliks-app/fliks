@@ -3882,8 +3882,7 @@
         "ask": "Preguntarme",
         "never": "Nunca",
         "available": "{{version}} disponible",
-        "hint": "Una actualización que pide nuevos permisos siempre espera tu aprobación.",
-        "error": "No se pudo cambiar el ajuste de actualizaciones."
+        "hint": "Una actualización que pide nuevos permisos siempre espera tu aprobación."
       }
     },
     "cleanup": {

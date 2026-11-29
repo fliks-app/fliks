@@ -123,7 +123,7 @@ async fn upload_image(
 ) -> Result<Json<Value>, AppError> {
     let slot = slot_of(st, a, level, ids).await?;
     let image = if slot.name == "logo" {
-        upload::read_logo(file, "Image").await?
+        upload::read_logo(file, "Image", None).await?
     } else {
         upload::read_image(file, "Image").await?
     };

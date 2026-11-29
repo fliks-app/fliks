@@ -76,7 +76,7 @@ pub async fn list(
            WHERE h."userId" = $1 AND h.source IS NULL AND h.id > $2
              AND h.id < COALESCE((SELECT min(r.id) FROM playback_history r
                                   WHERE r."userId" = $1 AND r.source IS NULL AND r.id > $2
-                                    AND r."playedAt" > now() - interval '5 seconds'), 2147483647)
+                                    AND r."createdAt" > now() - interval '5 seconds'), 2147483647)
              AND (m.type = 'movie' OR (m.type = 'series' AND g."number" IS NOT NULL AND i."number" IS NOT NULL))
              AND x.provs IS NOT NULL
            ORDER BY h.id LIMIT $3"#,

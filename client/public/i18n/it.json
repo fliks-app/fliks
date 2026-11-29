@@ -3882,8 +3882,7 @@
         "ask": "Chiedimi",
         "never": "Mai",
         "available": "{{version}} disponibile",
-        "hint": "Un aggiornamento che richiede nuovi permessi attende sempre la tua approvazione.",
-        "error": "Impossibile modificare l'impostazione degli aggiornamenti."
+        "hint": "Un aggiornamento che richiede nuovi permessi attende sempre la tua approvazione."
       }
     },
     "cleanup": {

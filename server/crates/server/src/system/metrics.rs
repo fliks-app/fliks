@@ -13,7 +13,10 @@ use fliks_domain::acl::{Action, Subject};
 use std::{
     collections::BTreeMap,
     fmt::Write,
-    sync::atomic::{AtomicU64, Ordering::Relaxed},
+    sync::atomic::{
+        AtomicU64,
+        Ordering::{Acquire, Relaxed, Release},
+    },
     time::Instant,
 };
 
@@ -42,10 +45,10 @@ pub async fn track(req: Request, next: Next) -> Response {
     let class = usize::from(res.status().as_u16() / 100).clamp(1, 5) - 1;
     HTTP.by_class[class].fetch_add(1, Relaxed);
     HTTP.sum_micros.fetch_add((secs * 1e6) as u64, Relaxed);
-    if let Some(i) = BUCKETS.iter().position(|b| secs <= *b) {
-        HTTP.buckets[i].fetch_add(1, Relaxed);
-    }
     HTTP.count.fetch_add(1, Relaxed);
+    if let Some(i) = BUCKETS.iter().position(|b| secs <= *b) {
+        HTTP.buckets[i].fetch_add(1, Release);
+    }
     res
 }
 
@@ -81,7 +84,7 @@ fn http(out: &mut String) {
     );
     let mut cum = 0;
     for (le, n) in BUCKETS.iter().zip(&HTTP.buckets) {
-        cum += n.load(Relaxed);
+        cum += n.load(Acquire);
         let _ = writeln!(
             out,
             "fliks_http_request_duration_seconds_bucket{{le=\"{le}\"}} {cum}"

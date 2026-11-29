@@ -1,4 +1,3 @@
-import { Capacitor } from '@capacitor/core';
 import { Injectable, inject, signal } from '@angular/core';
 import { StreamingApiService } from './api/streaming-api.service';
 import { NetworkService } from './network.service';
@@ -45,7 +44,7 @@ export class SpeedTestService {
 
   /** The measured rate (stored as the ABR seed), or why the run gave none. A run aborted by `signal` leaves no trace. */
   async measure(run: Run, signal?: AbortSignal): Promise<SpeedResult> {
-    if (this.running()) return { error: 'aborted' };
+    if (signal?.aborted || this.running()) return { error: 'aborted' };
     this.running.set(true);
     this.progress.set(0);
     this.rateBps.set(0);
@@ -97,12 +96,6 @@ export class SpeedTestService {
   private async isMetered(): Promise<boolean> {
     const c = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
     if (c?.saveData || c?.type === 'cellular') return true;
-    if (!Capacitor.isNativePlatform()) return false;
-    try {
-      const { Network } = await import('@capacitor/network');
-      return (await Network.getStatus()).connectionType === 'cellular';
-    } catch {
-      return false;
-    }
+    return (await this.network.status()) === 'cellular';
   }
 }

@@ -149,27 +149,24 @@ fn decode(bytes: &[u8]) -> Option<DynamicImage> {
 
 /// The image re-encoded as an upright JPEG at its own size.
 pub fn to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
-    upright(bytes, false)
+    upright(bytes, false, None)
 }
 
-/// Longest side of a stored logo, in pixels.
-const LOGO_LONG_SIDE: u32 = 512;
-
-/// `to_jpeg` for a logo: a PNG, so its transparency survives.
-pub fn to_png(bytes: &[u8]) -> Option<Vec<u8>> {
-    upright(bytes, true)
+/// `to_jpeg` for a logo: a PNG, so its transparency survives, scaled to `max_side` when given.
+pub fn to_png(bytes: &[u8], max_side: Option<u32>) -> Option<Vec<u8>> {
+    upright(bytes, true, max_side)
 }
 
-fn upright(bytes: &[u8], png: bool) -> Option<Vec<u8>> {
+fn upright(bytes: &[u8], png: bool, max_side: Option<u32>) -> Option<Vec<u8>> {
     let mut decoder = bounded_reader(bytes)?.into_decoder().ok()?;
     let orientation = decoder.orientation().ok();
     let mut img = DynamicImage::from_decoder(decoder).ok()?;
     if let Some(o) = orientation {
         img.apply_orientation(o);
     }
-    if png {
+    if let Some(side) = max_side {
         let (w, h) = (img.width(), img.height());
-        let width = (u64::from(w) * u64::from(LOGO_LONG_SIDE) / u64::from(w.max(h))).max(1) as u32;
+        let width = (u64::from(w) * u64::from(side) / u64::from(w.max(h))).max(1) as u32;
         if let Some(small) = scaled(&img, (w, h), width) {
             img = small;
         }

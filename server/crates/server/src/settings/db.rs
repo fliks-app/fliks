@@ -162,7 +162,7 @@ pub async fn replace(
     value: Option<&str>,
 ) -> sqlx::Result<Option<String>> {
     sqlx::query_scalar(
-        r#"WITH old AS (SELECT "value" FROM app_settings WHERE "key" = $1)
+        r#"WITH old AS (SELECT "value" FROM app_settings WHERE "key" = $1 FOR UPDATE)
            INSERT INTO app_settings ("key", "value") VALUES ($1, $2)
            ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = now()
            RETURNING (SELECT "value" FROM old)"#,
