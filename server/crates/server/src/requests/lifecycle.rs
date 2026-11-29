@@ -205,7 +205,8 @@ impl Lifecycle {
             }
             Err(e) => tracing::warn!("request reconcile failed to reset orphans: {e}"),
         }
-        super::series::resume_all(&self.st).await;
+        let st = self.st.clone();
+        tokio::spawn(async move { super::series::resume_all(&st).await });
         let ids = match db::media_with_open_adds(&self.st.db).await {
             Ok(ids) => ids,
             Err(e) => return tracing::warn!("request reconcile failed: {e}"),

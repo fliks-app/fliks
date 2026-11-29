@@ -122,7 +122,7 @@ pub async fn pending_count(
 ) -> sqlx::Result<i32> {
     sqlx::query_scalar(
         r#"SELECT count(*)::int FROM requests
-           WHERE status = 'pending' AND ($1 OR "userId" = $2) AND "mediaType" = ANY($3)
+           WHERE status = 'pending' AND "parentId" IS NULL AND ($1 OR "userId" = $2) AND "mediaType" = ANY($3)
              AND ($4::int[] IS NULL OR "libraryId" IS NULL OR "libraryId" = ANY($4) OR "userId" = $2)"#,
     )
     .bind(all)
@@ -1073,7 +1073,7 @@ pub async fn create(st: &AppState, a: &Authed, mut dto: CreateRequest) -> Res<Va
         let left = rest(&dto, &clashing, all_seasons.as_deref())?;
         absorbed = clashing
             .iter()
-            .filter(|r| r.status == "pending")
+            .filter(|r| r.status == "pending" && r.parent_id.is_none())
             .cloned()
             .collect();
         match left {
@@ -1523,6 +1523,7 @@ pub async fn update(st: &AppState, a: &Authed, id: i32, dto: UpdateRequest) -> R
     {
         return Err(AppError::forbidden("Only pending requests can be updated"));
     }
+    db::patch_children(&mut tx, id, dto.wants.as_deref(), library.map(some_id)).await?;
     tx.commit().await?;
     let row = db::find(&st.db, id).await?.ok_or_else(|| not_found(id))?;
     let mut json = detail(st, a, &row).await?;

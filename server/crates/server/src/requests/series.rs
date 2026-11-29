@@ -8,6 +8,7 @@ use super::{
 use crate::{
     events::DomainEvent,
     http::{AppError, auth::Authed},
+    ingest::KeyedLocks,
     media::service::{add_wants, create_volume},
     metadata::{
         MetaError,
@@ -26,6 +27,9 @@ use fliks_domain::{
     metadata::limiter::Priority,
 };
 use serde_json::{Value, json};
+use std::sync::LazyLock;
+
+static IMPORTS: LazyLock<KeyedLocks<i32>> = LazyLock::new(KeyedLocks::default);
 
 /// A child that failed its import this many times is declined.
 const MAX_ATTEMPTS: i16 = 3;
@@ -132,7 +136,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
     let candidates = rules::candidates(st, a, &dto).await?;
     let lang = library_language(st, library_id).await?;
     let collection = collection_of(&st.db, key.provider, &key.external_id).await?;
-    let mut titled: Vec<(Volume, String)> = vec![];
+    let mut titled: Vec<(Volume, String, Option<Value>)> = vec![];
     for v in &chosen {
         let record = st
             .metadata
@@ -142,7 +146,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
             .as_ref()
             .and_then(|r| r.get("title")?.as_str())
             .map_or_else(|| format!("{} {}", dto.title, v.position), str::to_owned);
-        titled.push((v.clone(), title));
+        titled.push((v.clone(), title, record));
     }
 
     let limited = flow::quota_limit(a, MediaKind::Book) != 0;
@@ -167,15 +171,11 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
 
     let mut skipped = vec![];
     let mut fresh: Vec<(Volume, String)> = vec![];
-    for (v, title) in titled {
+    for (v, title, record) in titled {
         let ck = child_key(plugin, &v.external_id);
         let reason = if !db::active_adds(&mut *tx, &ck).await?.is_empty() {
             Some("requested")
         } else {
-            let record = st
-                .metadata
-                .peek_work(plugin, MediaKind::Book, &v.external_id, &lang)
-                .await;
             match held_volume(&st.db, plugin, &v, record.as_ref(), collection).await? {
                 Some(h) if db::active_on_media(&st.db, h.media).await? => Some("requested"),
                 Some(h) if db::wants_covered(&st.db, h.media, &wants).await? => Some("held"),
@@ -443,14 +443,18 @@ fn new_row<'a>(
     }
 }
 
-/// Step 1: the collection that holds the series, found by id, by name and author, else created.
+/// Step 1: the collection that holds the series, found by id, by name and author, else created; a first
+/// volume the plugin cannot read names it after the request.
 async fn prepare(st: &AppState, parent: &db::Req, first_volume: &str) -> Res<i32> {
     let plugin = st
         .metadata
         .plugin_of(parent.provider)
         .ok_or_else(not_a_work)?;
+    if let Some(held) = collection_of(&st.db, parent.provider, &parent.external_id).await? {
+        return Ok(held);
+    }
     let lang = library_language(st, parent.library_id.unwrap_or_default()).await?;
-    let record = st
+    let record = match st
         .metadata
         .work(
             plugin,
@@ -460,7 +464,11 @@ async fn prepare(st: &AppState, parent: &db::Req, first_volume: &str) -> Res<i32
             Priority::Interactive,
         )
         .await
-        .map_err(|e| unavailable(plugin, e))?;
+    {
+        Ok(r) => r,
+        Err(MetaError::Upstream(u)) if !u.is_outage() => Value::Null,
+        Err(e) => return Err(unavailable(plugin, e)),
+    };
     let obj = record.as_object().cloned().unwrap_or_default();
     let name = series_name(&obj, parent.provider, &parent.external_id)
         .unwrap_or_else(|| parent.title.clone());
@@ -518,7 +526,8 @@ async fn prepare(st: &AppState, parent: &db::Req, first_volume: &str) -> Res<i32
     Ok(id)
 }
 
-/// Step 3: the requester follows the series when they asked to and do not already.
+/// Step 3: the requester follows the series when they asked to; a watch tied to a parent no longer live moves
+/// to this one.
 async fn watch(st: &AppState, parent: &db::Req, collection: i32) -> Res<()> {
     if parent.monitor_new_seasons != Some(true) {
         return Ok(());
@@ -530,7 +539,11 @@ async fn watch(st: &AppState, parent: &db::Req, collection: i32) -> Res<()> {
         .is_some_and(|u| flow::is_adder(&u));
     sqlx::query(
         r#"INSERT INTO series_watches ("userId", "collectionId", "libraryId", wants, "requestId")
-           VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING"#,
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT ("userId", "collectionId") DO UPDATE SET "requestId" = EXCLUDED."requestId"
+           WHERE series_watches."requestId" IS NOT NULL AND NOT EXISTS (
+             SELECT 1 FROM requests r WHERE r.id = series_watches."requestId"
+               AND r.status IN ('approved', 'processing', 'available'))"#,
     )
     .bind(parent.user_id)
     .bind(collection)
@@ -565,17 +578,10 @@ async fn import_children(st: &AppState, parent: &db::Req, collection: i32, liste
         return;
     };
     // one import per parent at a time: a concurrent one would count the same failure twice
-    let Ok(mut turn) = st.db.begin().await else {
-        return;
-    };
-    let free: sqlx::Result<bool> =
-        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtext('series:import'), $1)")
-            .bind(parent.id)
-            .fetch_one(&mut *turn)
-            .await;
-    if !free.unwrap_or(false) {
+    if IMPORTS.held(&parent.id) {
         return;
     }
+    let _turn = IMPORTS.lock(parent.id).await;
     // children added during the pass are picked up by the next read, each id once
     let mut seen = std::collections::HashSet::new();
     loop {
@@ -623,28 +629,8 @@ async fn import_child(
     wants: Option<&[WantSpec]>,
 ) -> Res<()> {
     let library = child.library_id.unwrap_or_default();
-    let lang = library_language(st, library).await?;
-    let record = st
-        .metadata
-        .work(
-            plugin,
-            MediaKind::Book,
-            &v.external_id,
-            &lang,
-            Priority::Background,
-        )
-        .await
-        .map_err(|e| unavailable(plugin, e))?;
     let readable = services::libraries_of(st, child.user_id).await?;
-    if let Some(h) = held_volume(&st.db, plugin, v, Some(&record), Some(collection)).await? {
-        if h.readable_in(&st.db, &readable).await?.is_none() {
-            return decline_child(st, child.id, HELD_ELSEWHERE).await;
-        }
-        if let Some(w) = wants {
-            add_wants(st, h.media, w, &readable).await?;
-        }
-    }
-    let (media, _) = create_volume(
+    let (media, new) = create_volume(
         st,
         collection,
         plugin,
@@ -661,6 +647,9 @@ async fn import_child(
         .await?;
     if !home.is_some_and(|l| readable.contains(&l)) {
         return decline_child(st, child.id, HELD_ELSEWHERE).await;
+    }
+    if let (false, Some(w)) = (new, wants) {
+        add_wants(st, media, w, &readable).await?;
     }
     db::link_if_unlinked(&st.db, child.id, media).await?;
     super::Lifecycle::of(st).on_import_complete(media).await?;
@@ -724,7 +713,6 @@ pub async fn resume(st: &AppState, id: i32) -> Res<()> {
         return Ok(());
     };
     let collection = prepare(st, &parent, &first.external_id).await?;
-    watch(st, &parent, collection).await?;
     let known = st.namespaces();
     let global = st.metadata.lang.resolve(None).await?;
     let plugin = st
@@ -778,7 +766,7 @@ async fn settle_rows(st: &AppState, ids: &[i32]) -> sqlx::Result<Vec<(i32, Strin
                WHEN count(*) FILTER (WHERE c.status = 'processing') > 0 THEN 'processing'
                ELSE 'approved' END AS status
              FROM requests p JOIN parents ON parents.id = p.id JOIN requests c ON c."parentId" = p.id
-             WHERE p.status NOT IN ('pending', 'failed') GROUP BY p.id)
+             WHERE p.status NOT IN ('pending', 'failed', 'declined') GROUP BY p.id)
            UPDATE requests r SET status = next.status::requests_status_enum FROM next
             WHERE r.id = next.id AND r.status::text <> next.status RETURNING r.id, next.status"#,
     )

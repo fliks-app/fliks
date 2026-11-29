@@ -652,6 +652,30 @@ pub async fn patch(
         == 1)
 }
 
+/// Gives the pending volume requests of a series parent the wants and library edited on the parent.
+pub async fn patch_children(
+    db: &mut PgConnection,
+    parent: i32,
+    wants: Option<&[WantSpec]>,
+    library: Option<Option<i32>>,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        r#"UPDATE requests SET
+           wants = CASE WHEN $2 THEN $3::jsonb ELSE wants END,
+           "libraryId" = CASE WHEN $4 THEN $5 ELSE "libraryId" END,
+           "folderId" = CASE WHEN $4 THEN NULL ELSE "folderId" END
+           WHERE "parentId" = $1 AND status = 'pending'"#,
+    )
+    .bind(parent)
+    .bind(wants.is_some())
+    .bind(wants.map(|w| Json(w.to_vec())))
+    .bind(library.is_some())
+    .bind(library.flatten())
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Replaces the wants of a pending request; false when it is no longer pending.
 pub async fn set_wants(db: &mut PgConnection, id: i32, wants: &[WantSpec]) -> sqlx::Result<bool> {
     Ok(sqlx::query!(
