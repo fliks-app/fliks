@@ -582,7 +582,7 @@ pub(super) async fn find_or_import(
             prio: d.priority,
         };
         match on_edition {
-            true => book_or_held(st, &creation, &vis.libs).await,
+            true => book_or_held(st, &creation, &vis).await,
             false => mw::create_identified(st, &creation)
                 .await
                 .map(|id| (id, true)),

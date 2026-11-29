@@ -343,7 +343,7 @@ pub async fn import_album_for_request(
     wants: &[WantSpec],
     scoped: bool,
     (library, folder): (Option<i32>, Option<i32>),
-    (added_by, readable): (Option<i32>, &[i32]),
+    (added_by, readable): (Option<i32>, &Visibility),
 ) -> Result<(i32, bool), AppError> {
     let ns = Namespace::MUSICBRAINZ;
     let held = async || external_ids::find(&st.db, MediaKind::Album, ns, release).await;
@@ -353,7 +353,7 @@ pub async fn import_album_for_request(
                 .bind(id)
                 .fetch_optional(&st.db)
                 .await?;
-        if !own.flatten().is_some_and(|l| readable.contains(&l)) {
+        if !own.flatten().is_some_and(|l| readable.allows_library(l)) {
             return Err(AppError::forbidden(
                 "You do not have access to the library holding this title",
             ));

@@ -644,7 +644,7 @@ async fn import_child(
         return decline_child(st, child.id, HELD_ELSEWHERE).await;
     };
     if let (false, Some(w)) = (new, wants) {
-        add_wants(st, media, w, &readable.libs).await?;
+        add_wants(st, media, w, &readable).await?;
     }
     db::link_if_unlinked(&st.db, child.id, media).await?;
     super::Lifecycle::of(st).on_import_complete(media).await?;
