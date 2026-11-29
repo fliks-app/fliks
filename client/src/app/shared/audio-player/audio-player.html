@@ -42,17 +42,6 @@
   </app-player-bar>
 }
 
-<ng-template #levelOptions>
-  @for (g of replayGains; track g) {
-    <button type="button" class="dropdown-item" [attr.aria-pressed]="local.replayGain() === g" (click)="local.setReplayGain(g); closeMenu()">
-      <span class="min-w-0 flex-1 text-left">{{ 'music_player.replay_gain_mode_' + g | translate }}</span>
-      @if (local.replayGain() === g) {
-        <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
-      }
-    </button>
-  }
-</ng-template>
-
 <ng-template #inlineQueue>
   <section animate.enter="fade-up-in" class="player-queue scroll-ring-safe min-h-0 flex-1 overflow-y-auto" appTvSection data-testid="audio-queue">
     <h3 class="menu-title flex items-center gap-2 px-0">
@@ -193,113 +182,65 @@
             <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
           </button>
           <app-popover-menu [open]="menuOpen()" [anchor]="menuBtn" placement="bottom-end" (closed)="closeMenu()">
-            @if (asSheet() && levelOpen()) {
-              <div class="panel-slide-fwd">
-                <button type="button" class="dropdown-item mb-1" (click)="levelOpen.set(false)">
-                  <svg [lucideIcon]="icons.ArrowLeft" class="h-4 w-4 shrink-0 opacity-60"></svg>
-                  <span class="flex-1 truncate text-left font-medium">{{ 'music_player.replay_gain' | translate }}</span>
-                </button>
-                <div class="h-px bg-base-content/10 my-1" role="separator"></div>
-                <ng-container *ngTemplateOutlet="levelOptions" />
+            <div class="mb-1 flex items-start gap-3 border-b border-base-content/10 px-2 pb-3 pt-2">
+              <div class="flex aspect-square w-[60px] shrink-0 items-center justify-center overflow-hidden rounded bg-base-300 text-base-content/20">
+                @if (t.coverUrl | resolveUrl: 'thumb'; as cover) {
+                  <img [cachedSrc]="cover" alt="" class="h-full w-full object-cover" />
+                } @else {
+                  <svg [lucideIcon]="icons.Music" class="h-6 w-6" [strokeWidth]="1.5"></svg>
+                }
               </div>
-            } @else {
-              <div class="mb-1 flex items-start gap-3 border-b border-base-content/10 px-2 pb-3 pt-2">
-                <div class="flex aspect-square w-[60px] shrink-0 items-center justify-center overflow-hidden rounded bg-base-300 text-base-content/20">
-                  @if (t.coverUrl | resolveUrl: 'thumb'; as cover) {
-                    <img [cachedSrc]="cover" alt="" class="h-full w-full object-cover" />
-                  } @else {
-                    <svg [lucideIcon]="icons.Music" class="h-6 w-6" [strokeWidth]="1.5"></svg>
-                  }
-                </div>
-                <div class="min-w-0">
-                  <div class="line-clamp-2 text-sm font-bold">{{ t.title }}</div>
-                  <div class="line-clamp-2 text-sm text-base-content/60">{{ t.artist }}</div>
-                </div>
+              <div class="min-w-0">
+                <div class="line-clamp-2 text-sm font-bold">{{ t.title }}</div>
+                <div class="line-clamp-2 text-sm text-base-content/60">{{ t.artist }}</div>
               </div>
-              @if (audio.musicMode()) {
-                @if (lyricsPanel(); as p) {
-                  @for (d of p.layers(); track d.id) {
-                    <button type="button" class="dropdown-item" [attr.aria-pressed]="d.id === p.layerId()" (click)="p.toggleLayer(d.id); closeMenu()" data-testid="lyrics-layer">
-                      <svg [lucideIcon]="icons.Languages" class="h-4 w-4"></svg>
-                      <span class="min-w-0 flex-1 truncate text-left">{{ 'lyrics.kind_' + d.kind | translate }} {{ d.lang === 'und' ? '' : d.lang }}</span>
-                      @if (d.id === p.layerId()) {
-                        <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
-                      }
-                    </button>
-                  }
-                }
-                @if (canEditLyrics) {
-                  <button type="button" class="dropdown-item" (click)="editLyrics(); closeMenu()" data-testid="lyrics-edit">
-                    <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
-                    {{ 'lyrics.edit' | translate }}
+            </div>
+            @if (audio.musicMode()) {
+              @if (lyricsPanel(); as p) {
+                @for (d of p.layers(); track d.id) {
+                  <button type="button" class="dropdown-item" [attr.aria-pressed]="d.id === p.layerId()" (click)="p.toggleLayer(d.id); closeMenu()" data-testid="lyrics-layer">
+                    <svg [lucideIcon]="icons.Languages" class="h-4 w-4"></svg>
+                    <span class="min-w-0 flex-1 truncate text-left">{{ 'lyrics.kind_' + d.kind | translate }} {{ d.lang === 'und' ? '' : d.lang }}</span>
+                    @if (d.id === p.layerId()) {
+                      <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
+                    }
                   </button>
                 }
-                @if (!drivingRemote()) {
-                  <button #levelBtn type="button" class="dropdown-item" aria-haspopup="menu" [attr.aria-expanded]="levelOpen()" (click)="levelOpen.set(true)" data-testid="replay-gain-menu">
-                    <svg [lucideIcon]="icons.Volume2" class="h-4 w-4"></svg>
-                    <span class="min-w-0 flex-1 truncate text-left">{{ 'music_player.replay_gain' | translate }}</span>
-                    <span class="text-base-content/60">{{ 'music_player.replay_gain_mode_' + local.replayGain() | translate }}</span>
-                    <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 opacity-60"></svg>
-                  </button>
-                  @if (!asSheet()) {
-                    <app-popover-menu [open]="levelOpen()" [anchor]="levelBtn" placement="right-start" [submenu]="true" (closed)="levelOpen.set(false)">
-                      <ng-container *ngTemplateOutlet="levelOptions" />
-                    </app-popover-menu>
-                  }
-                  @if (local.replayGain() !== 'off') {
-                    <button type="button" class="dropdown-item" (click)="cyclePreamp(); closeMenu()">
-                      <svg [lucideIcon]="icons.Gauge" class="h-4 w-4"></svg>
-                      {{ 'music_player.preamp' | translate }}: {{ local.preamp() > 0 ? '+' : '' }}{{ local.preamp() }} dB
-                    </button>
-                  }
-                  <div class="flex flex-col gap-1 px-3 py-2">
-                    <div class="flex items-center gap-2 text-sm">
-                      <svg [lucideIcon]="icons.Layers" class="h-4 w-4"></svg>
-                      <span class="min-w-0 flex-1 truncate">{{ 'music_player.crossfade' | translate }}</span>
-                      <span class="text-base-content/60">{{ local.crossfade() === 0 ? ('music_player.crossfade_off' | translate) : ('music_player.crossfade_seconds' | translate: { n: local.crossfade() }) }}</span>
-                    </div>
-                    <input
-                      type="range"
-                      class="range range-xs w-full"
-                      [attr.aria-label]="'music_player.crossfade' | translate"
-                      min="0"
-                      [max]="crossfadeMax"
-                      step="1"
-                      [value]="local.crossfade()"
-                      (input)="local.setCrossfade(+$any($event.target).value)"
-                      data-testid="crossfade-slider"
-                    />
-                  </div>
-                }
               }
-              @if (canStartParty()) {
-                <button type="button" class="dropdown-item" (click)="startParty(); closeMenu()" data-testid="party-start">
-                  <svg [lucideIcon]="icons.Users" class="h-4 w-4"></svg>
-                  {{ 'party.listen_together' | translate }}
+              @if (canEditLyrics) {
+                <button type="button" class="dropdown-item" (click)="editLyrics(); closeMenu()" data-testid="lyrics-edit">
+                  <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
+                  {{ 'lyrics.edit' | translate }}
                 </button>
               }
-              @if (party.active()) {
-                <button type="button" class="dropdown-item" (click)="openPartyPage(); closeMenu()" data-testid="party-open">
-                  <svg [lucideIcon]="icons.Users" class="h-4 w-4"></svg>
-                  {{ 'party.open_page' | translate }}
-                </button>
-                @if (canInviteParty()) {
-                  <button type="button" class="dropdown-item" (click)="invite()?.open(); closeMenu()" data-testid="party-invite">
-                    <svg [lucideIcon]="icons.UserPlus" class="h-4 w-4"></svg>
-                    {{ 'party.invite' | translate }}
-                  </button>
-                }
-                <button type="button" class="dropdown-item" (click)="party.leaveOrEnd(); closeMenu()" data-testid="party-leave">
-                  <svg [lucideIcon]="icons.LogOut" class="h-4 w-4"></svg>
-                  {{ (party.isHost() ? 'party.end' : 'party.leave') | translate }}
-                </button>
-              }
-              @if (!drivingRemote()) {
-                <button type="button" class="dropdown-item" (click)="stop(); closeMenu()">
-                  <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
-                  {{ 'audio_player.close' | translate }}
+            }
+            @if (canStartParty()) {
+              <button type="button" class="dropdown-item" (click)="startParty(); closeMenu()" data-testid="party-start">
+                <svg [lucideIcon]="icons.Users" class="h-4 w-4"></svg>
+                {{ 'party.listen_together' | translate }}
+              </button>
+            }
+            @if (party.active()) {
+              <button type="button" class="dropdown-item" (click)="openPartyPage(); closeMenu()" data-testid="party-open">
+                <svg [lucideIcon]="icons.Users" class="h-4 w-4"></svg>
+                {{ 'party.open_page' | translate }}
+              </button>
+              @if (canInviteParty()) {
+                <button type="button" class="dropdown-item" (click)="invite()?.open(); closeMenu()" data-testid="party-invite">
+                  <svg [lucideIcon]="icons.UserPlus" class="h-4 w-4"></svg>
+                  {{ 'party.invite' | translate }}
                 </button>
               }
+              <button type="button" class="dropdown-item" (click)="party.leaveOrEnd(); closeMenu()" data-testid="party-leave">
+                <svg [lucideIcon]="icons.LogOut" class="h-4 w-4"></svg>
+                {{ (party.isHost() ? 'party.end' : 'party.leave') | translate }}
+              </button>
+            }
+            @if (!drivingRemote()) {
+              <button type="button" class="dropdown-item" (click)="stop(); closeMenu()">
+                <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+                {{ 'audio_player.close' | translate }}
+              </button>
             }
           </app-popover-menu>
         }
@@ -573,6 +514,9 @@
               <span class="pointer-events-none absolute right-2 top-2 size-2 rounded-full bg-error" aria-hidden="true"></span>
             }
           </button>
+        } @else if (karaoke.available()) {
+          <!-- Holds the button's place while the new track's state loads. -->
+          <span class="btn btn-ghost btn-circle pointer-events-none" aria-hidden="true"><svg [lucideIcon]="icons.MicVocal" class="h-5 w-5"></svg></span>
         } @else if (karaoke.needsModel()) {
           <a
             class="btn btn-ghost btn-circle tooltip tooltip-left text-base-content/60"

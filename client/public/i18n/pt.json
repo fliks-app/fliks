@@ -810,6 +810,7 @@
     "player_background_audio": "Reprodução em segundo plano",
     "player_background_audio_hint": "O som continua com o ecrã bloqueado ou a aplicação em segundo plano, com controlos de reprodução no ecrã de bloqueio.",
     "player_landscape_on_open": "Abrir o leitor na horizontal",
+    "music_title": "Música",
     "speed_title": "Ligação a este servidor",
     "speed_unit": "Mb/s",
     "speed_measured": "Medido em {{date}}",
