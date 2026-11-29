@@ -1,0 +1,18 @@
+<div class="max-w-3xl">
+  <h1 class="text-xl font-bold mb-1">{{ 'account_links.title' | translate }}</h1>
+  <p class="text-sm text-base-content/60 mb-6">{{ 'account_links.intro' | translate }}</p>
+
+  <div class="grid sm:grid-cols-2 gap-4 scroll-ring-safe">
+    @for (c of cards(); track c.id) {
+      <app-connection-card
+        [pluginId]="c.pluginId"
+        [page]="c.page"
+        [labelKey]="c.labelKey"
+        [consented]="consented(c.pluginId)"
+        (changed)="load()"
+      />
+    } @empty {
+      <p class="text-sm text-base-content/60" data-testid="connections-empty">{{ 'account_links.empty' | translate }}</p>
+    }
+  </div>
+</div>

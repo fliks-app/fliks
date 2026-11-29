@@ -13,6 +13,7 @@ pub mod imports;
 pub mod ingest;
 pub mod install;
 pub mod jobs;
+pub mod links;
 pub mod logs;
 pub mod namespaces;
 pub mod notify;
@@ -30,6 +31,7 @@ pub mod ui;
 pub mod units;
 #[cfg(test)]
 mod vectors;
+pub mod watched;
 pub mod webhooks;
 
 pub use fliks_plugin_manifest::{archive, manifest, trust};

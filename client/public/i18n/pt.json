@@ -344,7 +344,8 @@
       "privacy": "Privacidade",
       "spoilers": "Spoilers",
       "devices": "Dispositivos",
-      "email_devices": "Dispositivos de e-mail"
+      "email_devices": "Dispositivos de e-mail",
+      "connections": "Contas ligadas"
     },
     "recommendations": {
       "reset_title": "Repor as recomendações ocultadas",
@@ -357,6 +358,31 @@
       "reset_success_one": "{{count}} recomendação restaurada.",
       "reset_success_other": "{{count}} recomendações restauradas."
     }
+  },
+  "account_links": {
+    "title": "Contas ligadas",
+    "intro": "Ligue um serviço para sincronizar o que viu, nos dois sentidos. Nada é enviado até o ligar.",
+    "empty": "Ainda não é possível ligar nenhum serviço.",
+    "connected_badge": "Ligado",
+    "disconnected_badge": "Não ligado",
+    "connect": "Ligar",
+    "disconnect": "Desligar",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "synced": "Última sincronização: {{date}}",
+    "count_one": "{{count}} título",
+    "count_other": "{{count}} títulos",
+    "device_hint": "Abra o endereço abaixo e introduza o código.",
+    "qr_alt": "Código QR do endereço de ativação",
+    "waiting": "A aguardar validação",
+    "api_key": "Chave de API",
+    "api_key_hint": "Encontra-a na sua conta no serviço.",
+    "connected": "Conta ligada",
+    "disconnected": "Conta desligada",
+    "expired": "O código expirou. Recomece.",
+    "denied": "A ligação foi recusada.",
+    "disconnect_title": "Desligar esta conta?",
+    "disconnect_message": "{{name}} deixará de sincronizar o que viu. O seu histórico é mantido nos dois lados."
   },
   "device_tokens": {
     "title": "Dispositivos",

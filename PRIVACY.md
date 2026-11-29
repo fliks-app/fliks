@@ -120,6 +120,16 @@ examples:
 - **External media servers** (Emby, Jellyfin, Plex) if you link your
   instance to one of them to synchronise watch history.
 
+- **Watch-history sync plugins** (optional, one per service you link
+  yourself on the *Connected accounts* page of your account) → for the
+  titles you complete, the external identifiers of the title (TMDB,
+  TVDB, IMDb), the season and episode numbers and the time you watched
+  it, sent to that service, and the same data read back from it. Only
+  the plugin you link receives it, only for your own account, and
+  nothing is sent until you connect it; *Disconnect* stops it at once
+  and removes your consent. What the service keeps is governed by its
+  own privacy policy.
+
 These calls leave **your server directly**, under your configuration
 and your responsibility. None of them are routed through any server
 operated by the publisher of Fliks.

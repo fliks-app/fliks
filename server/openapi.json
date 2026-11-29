@@ -2332,6 +2332,31 @@
         }
       }
     },
+    "/api/me/plugin-links": {
+      "get": {
+        "tags": [],
+        "operationId": "list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/me/plugin-links/{pluginId}": {
+      "post": {
+        "tags": [],
+        "operationId": "link",
+        "responses": {
+          "200": {}
+        }
+      },
+      "delete": {
+        "tags": [],
+        "operationId": "unlink",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
     "/api/media": {
       "get": {
         "tags": [

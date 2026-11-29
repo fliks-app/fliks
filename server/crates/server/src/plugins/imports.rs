@@ -2,7 +2,7 @@
 use super::db::UNAVAILABLE;
 use super::logs::Level;
 use super::outbound::Gates;
-use super::runtime::fliks::plugin::{db, host, log, notify, types as t};
+use super::runtime::fliks::plugin::{db, host, log, notify, types as t, watched};
 use super::runtime::{Ctx, HostError};
 use super::scheduled;
 use super::units;
@@ -184,6 +184,47 @@ impl notify::Host for Ctx {
         let id = self.sh.id.clone();
         call!(self, "notify.users", ["notify:users"], HOST_CALL, async {
             super::notify::send(&app?, &id, audience, notification).await
+        })
+    }
+}
+
+impl watched::Host for Ctx {
+    async fn linked_users(&mut self) -> Result<Vec<u32>, HostError> {
+        let app = self.app();
+        let id = self.sh.id.clone();
+        call!(
+            self,
+            "watched.linkedUsers",
+            ["watched:read"],
+            HOST_CALL,
+            async {
+                super::watched::linked_users(&app?.db, &id)
+                    .await
+                    .map_err(db_err)
+            }
+        )
+    }
+    async fn watched_list(
+        &mut self,
+        user_id: u32,
+        after_id: u64,
+        limit: u32,
+    ) -> Result<watched::WatchPage, HostError> {
+        let app = self.app();
+        let id = self.sh.id.clone();
+        call!(self, "watched.list", ["watched:read"], HOST_CALL, async {
+            super::watched::list(&app?, &id, user_id, after_id, limit).await
+        })
+    }
+    async fn watched_set(
+        &mut self,
+        user_id: u32,
+        play: watched::WatchPlay,
+    ) -> Result<bool, HostError> {
+        let app = self.app();
+        let id = self.sh.id.clone();
+        call!(self, "watched.set", ["watched:write"], HOST_CALL, async {
+            super::watched::set(&app?, &id, user_id, play).await
         })
     }
 }

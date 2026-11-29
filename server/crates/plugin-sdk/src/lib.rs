@@ -56,6 +56,7 @@ pub mod router;
 pub mod rt;
 pub mod scheduled;
 pub mod time;
+pub mod watched;
 
 pub use bindings::fliks::plugin::host;
 pub use bindings::fliks::plugin::types::{

@@ -42,6 +42,7 @@ export const SERVER_SINCE = {
   apiKeys: '7.4.0',
   branding: '7.4.0',
   pluginUpdatePolicy: '7.4.0',
+  connectedAccounts: '7.4.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
 } as const;

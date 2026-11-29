@@ -453,6 +453,13 @@ export const routes: Routes = [
             (m) => m.AccountEmailDevicesComponent,
           ),
       },
+      {
+        path: 'connections',
+        loadComponent: () =>
+          import('./features/account/connections').then(
+            (m) => m.AccountConnectionsComponent,
+          ),
+      },
     ],
   },
   // App settings — own layout with sidebar

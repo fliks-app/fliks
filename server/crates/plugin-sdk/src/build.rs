@@ -441,6 +441,7 @@ mod tests {
             since(&sdk.interfaces[*id].functions[f].docs)
         };
         assert_eq!(at("notify", "notify-users"), Some((7, 1, 0)));
+        assert_eq!(at("watched", "watched-set"), Some((7, 4, 0)));
         assert_eq!(at("host", "library-ingest"), Some((7, 2, 0)));
         assert_eq!(at("host", "releases-score"), Some((7, 2, 0)));
         assert_eq!(at("host", "config-get"), None);

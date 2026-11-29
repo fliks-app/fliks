@@ -11,7 +11,9 @@ export type SlotId =
   | 'media.actions'
   | 'media.group.actions'
   | 'media.item.actions'
-  | 'card.actions';
+  | 'card.actions'
+  /** One card of Account > Connected accounts; routes to an `account-link` page. */
+  | 'account.connections';
 
 /** Closed `when` vocabulary, evaluated with `.every()`; a leading "!" negates, an unknown predicate is false. */
 export type WhenPredicateName =
@@ -132,7 +134,7 @@ export type FormItem = FieldDef | FormCaption | FormGroup | FormStatus;
 
 /** One `ui.configPages[]` entry — a form-backed settings page under `plugin.<id>.`. */
 /** A page a plugin contributes, discriminated on `kind`; only `form` works with the process stopped. */
-export type ConfigPage = FormConfigPage | ProvidersConfigPage | TableConfigPage;
+export type ConfigPage = FormConfigPage | ProvidersConfigPage | TableConfigPage | AccountLinkConfigPage;
 
 interface ConfigPageBase {
   id: string;
@@ -154,6 +156,16 @@ export type TableRowActionId = (typeof TABLE_ROW_ACTION_IDS)[number];
 /** Where a `providers` row action renders instead of its own button; an unknown value falls back to a plain button. */
 export const PROVIDER_ROW_ACTION_SLOTS = ['cooldown-reset'] as const;
 export type ProviderRowActionSlot = (typeof PROVIDER_ROW_ACTION_SLOTS)[number];
+
+/** A card of Connected accounts: `device` shows a code to enter on the service's page, `apiKey` a key field;
+ *  `routes` are plugin routes (paths under `/api/plugins/<id>`), `poll` only for `device`. */
+export interface AccountLinkConfigPage extends ConfigPageBase {
+  kind: 'account-link';
+  mode: 'device' | 'apiKey';
+  routes: { status: string; start: string; poll?: string; disconnect: string };
+  /** One line under the card title; a key of the plugin's `i18n`. */
+  descriptionKey?: string;
+}
 
 export interface FormConfigPage extends ConfigPageBase {
   kind?: 'form';
