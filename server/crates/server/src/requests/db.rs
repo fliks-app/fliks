@@ -652,7 +652,8 @@ pub async fn patch(
         == 1)
 }
 
-/// Gives the pending volume requests of a series parent the wants and library edited on the parent.
+/// Gives the pending volume requests of a series parent the wants and library edited on the parent; a
+/// cleared library leaves theirs.
 pub async fn patch_children(
     db: &mut PgConnection,
     parent: i32,
@@ -669,7 +670,7 @@ pub async fn patch_children(
     .bind(parent)
     .bind(wants.is_some())
     .bind(wants.map(|w| Json(w.to_vec())))
-    .bind(library.is_some())
+    .bind(matches!(library, Some(Some(_))))
     .bind(library.flatten())
     .execute(db)
     .await?;

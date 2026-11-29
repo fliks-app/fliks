@@ -504,40 +504,70 @@ async fn the_parent_follows_its_children_and_they_refuse_every_action(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_failing_volume_is_declined_after_three_attempts_and_never_retried(pool: PgPool) {
+async fn reconcile_resumes_the_children_a_restart_left_open(pool: PgPool) {
     let c = ctx(pool).await;
     let (_, r) = c.series(&c.adder, "9", &["1", "2"], false).await;
     let parent = id(&r);
     c.imported(parent).await;
-    let kids = c.children(parent).await;
-    sqlx::query(r#"UPDATE requests SET "mediaId" = NULL WHERE id = ANY($1)"#)
-        .bind(vec![kids[0].0, kids[1].0])
+    sqlx::query(r#"UPDATE requests SET "mediaId" = NULL WHERE "parentId" = $1"#)
+        .bind(parent as i32)
         .execute(&c.pool)
         .await
         .unwrap();
-    // a restart mid-import: the next reconcile resumes the open children
-    super::series::resume_all(&c.st).await;
+    super::Lifecycle::of(&c.st).reconcile().await;
+    c.imported(parent).await;
     assert!(c.children(parent).await.iter().all(|k| k.3.is_some()));
+}
 
-    sqlx::query(r#"UPDATE requests SET "mediaId" = NULL WHERE id = $1"#)
-        .bind(kids[0].0)
+#[sqlx::test(migrations = false)]
+async fn a_volume_that_keeps_failing_is_declined_after_three_attempts_and_never_retried(
+    pool: PgPool,
+) {
+    let c = ctx(pool).await;
+    sqlx::query(
+        r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (3, 'Films', '["movie"]')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let (_, r) = c.series(&c.member, "9", &["1", "2"], false).await;
+    let parent = id(&r);
+    sqlx::query(r#"UPDATE requests SET "libraryId" = 3 WHERE "parentId" = $1"#)
+        .bind(parent as i32)
         .execute(&c.pool)
         .await
         .unwrap();
-    for _ in 0..3 {
-        super::series::fail_child(&c.st, kids[0].0).await;
+    approve(&c, parent).await;
+    let attempts = |c: &Ctx| {
+        let pool = c.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i16>(
+                r#"SELECT min(attempts) FROM requests WHERE "parentId" = $1"#,
+            )
+            .bind(parent as i32)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    for _ in 0..100 {
+        if attempts(&c).await == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    for want in [2, 3] {
+        super::series::resume_all(&c.st).await;
+        assert_eq!(attempts(&c).await, want);
     }
     let kids = c.children(parent).await;
-    assert_eq!(
-        (kids[0].2.as_str(), kids[0].4.as_deref()),
-        ("declined", Some("errors.volume_import_failed"))
+    assert!(
+        kids.iter().all(|k| k.3.is_none()
+            && (k.2.as_str(), k.4.as_deref()) == ("declined", Some("errors.volume_import_failed"))),
+        "{kids:?}"
     );
     super::series::resume_all(&c.st).await;
-    assert_eq!(
-        c.children(parent).await[0].3,
-        None,
-        "a declined child is not retried"
-    );
+    assert_eq!(attempts(&c).await, 3, "a declined child is not retried");
 }
 
 #[sqlx::test(migrations = false)]
@@ -1452,4 +1482,136 @@ async fn a_resumed_import_does_not_bring_back_a_deleted_watch(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(n, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_series_of_an_isbn_is_asked_once_hit_or_miss(pool: PgPool) {
+    let mut fk = fakes_with(|f| f.ttl = Duration::from_secs(3600));
+    fk[0].works.insert(
+        "OL7W".into(),
+        json!({"title": "Lone", "isbn13": ["9780316769488"]}),
+    );
+    let calls = fk[1].calls.clone();
+    let c = ctx_with(pool, fk).await;
+    let asked = || {
+        calls
+            .lock_clean()
+            .iter()
+            .filter(|w| *w == "find_by")
+            .count()
+    };
+    for work in ["OL9W", "OL9W", "OL7W", "OL7W"] {
+        let uri = format!("/api/metadata/openlibrary/book/{work}/series");
+        let (s, v) = c.call(&c.member, "GET", &uri, Value::Null).await;
+        assert_eq!(s, 200, "{v}");
+    }
+    assert_eq!(asked(), 2, "one call per ISBN, the miss kept as the hit");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_work_record_without_a_title_still_becomes_the_volume(pool: PgPool) {
+    let c = ctx_with(
+        pool,
+        fakes_with(|f| {
+            drop(
+                f.works
+                    .insert("3".into(), json!({"authors": [{"name": "Una Roe"}]})),
+            )
+        }),
+    )
+    .await;
+    let (s, r) = c.series(&c.adder, "9", &["1", "2", "3", "4"], false).await;
+    assert_eq!(s, 201, "{r}");
+    c.imported(id(&r)).await;
+    let kids = c.children(id(&r)).await;
+    assert!(
+        kids.len() == 4 && kids.iter().all(|k| k.3.is_some() && k.2 != "declined"),
+        "{kids:?}"
+    );
+    let title: String = sqlx::query_scalar("SELECT title FROM media WHERE id = $1")
+        .bind(kids[2].3)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert!(title.ends_with('3'), "{title}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_new_parent_resets_the_watch_it_takes_over(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1"], true).await;
+    approve(&c, id(&r)).await;
+    c.imported(id(&r)).await;
+    sqlx::query("UPDATE requests SET status = 'declined' WHERE id = $1")
+        .bind(id(&r) as i32)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"UPDATE series_watches SET "libraryId" = 2, wants = '[]', since = '2020-01-01', "failedAdds" = 2"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let (_, again) = c.series(&c.member, "9", &["2"], true).await;
+    approve(&c, id(&again)).await;
+    let (library, wants, fresh, failed): (i32, Value, bool, i32) = sqlx::query_as(
+        r#"SELECT "libraryId", wants, since = CURRENT_DATE, "failedAdds" FROM series_watches"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!((library, fresh, failed), (1, true, 0));
+    assert_eq!(wants[0]["family"], "text", "{wants}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn clearing_the_library_of_a_pending_series_leaves_its_volumes_theirs(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1", "2"], false).await;
+    let (s, p) = c
+        .call(
+            &c.admin,
+            "PATCH",
+            &format!("/api/requests/{}", id(&r)),
+            json!({"libraryId": null}),
+        )
+        .await;
+    assert_eq!(s, 200, "{p}");
+    for (_, library, _) in child_rows(&c, id(&r)).await {
+        assert_eq!(library, Some(1));
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_holder_the_requester_cannot_read_is_declined_before_the_volume_is_made(pool: PgPool) {
+    let c = ctx(pool).await;
+    let held: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId", monitored) VALUES ('H', 'book', 2, true) RETURNING id"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', $2, '2')"#)
+        .bind(held)
+        .bind(WORK)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let (_, r) = c.series(&c.adder, "9", &["2"], false).await;
+    for _ in 0..100 {
+        if c.children(id(&r)).await[0].2 == "declined" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let kids = c.children(id(&r)).await;
+    assert_eq!(kids[0].4.as_deref(), Some("errors.book_held_elsewhere"));
+    let entries: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM collection_entries WHERE "mediaId" = $1"#)
+            .bind(held)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(entries, 0, "the holder was not entered in the series");
 }

@@ -32,7 +32,8 @@ pub const CAPABILITIES: [&str; 16] = [
     "recordingReleases",
 ];
 /// The resources `snapshotTtlSecs` may name.
-pub const RESOURCES: [&str; 7] = [
+pub const RESOURCES: [&str; 8] = [
+    "find-by",
     "work",
     "children",
     "edition",
@@ -184,6 +185,8 @@ fn limits_shaped(v: &Value) -> bool {
             && o.get("maxPauseSecs")
                 .is_none_or(|m| is_uint(m, 300, 86_400))
             && o.get("paths").is_none_or(path_limits_shaped)
+            // path requests are not counted against the quota
+            && !(o.contains_key("paths") && o.get("dailyQuota").is_some_and(|q| !q.is_null()))
     })
 }
 

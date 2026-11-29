@@ -321,7 +321,7 @@ pub(crate) struct Member<'a> {
     pub ledger: bool,
 }
 
-/// The one way a plugin work becomes a book, from its `snapshot` else a record titled `title`.
+/// The one way a plugin work becomes a book, from its `snapshot` (`title` when it has none), else a record titled `title`.
 pub(crate) async fn create_plugin_book(
     st: &AppState,
     c: &Creation<'_>,
@@ -331,7 +331,13 @@ pub(crate) async fn create_plugin_book(
 ) -> Result<i32, AppError> {
     let (ns, value) = c.id;
     let record = match snapshot {
-        Some(Value::Object(r)) => r.clone(),
+        Some(Value::Object(r)) => {
+            let mut r = r.clone();
+            if text(&r, "title").is_none() && !title.is_empty() {
+                r.insert("title".to_owned(), Value::from(title));
+            }
+            r
+        }
         Some(_) => {
             return Err(unavailable(
                 "request",

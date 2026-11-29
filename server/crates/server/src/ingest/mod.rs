@@ -106,6 +106,18 @@ impl<K: Eq + Hash> KeyedLocks<K> {
     }
 }
 
+impl<K: Eq + Hash + Clone> KeyedLocks<K> {
+    /// The key's guard, or `None` when a holder has it: taking it is one step.
+    pub fn try_lock(&self, key: K) -> Option<OwnedMutexGuard<()>> {
+        let m = {
+            let mut map = self.0.lock_clean();
+            map.retain(|_, m| Arc::strong_count(m) > 1);
+            map.entry(key).or_default().clone()
+        };
+        m.try_lock_owned().ok()
+    }
+}
+
 /// Process-wide ingest state: the per-media lock, the relink creation lock and the queue.
 #[derive(Default)]
 pub struct Shared {

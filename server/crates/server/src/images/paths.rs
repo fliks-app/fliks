@@ -16,7 +16,7 @@ fn art_id(value: &str) -> bool {
 /// A plugin namespace holds `:` and `.`: its art key carries `x` plus the hex of the namespace.
 fn plugin_token(provider: &str) -> bool {
     provider.strip_prefix('x').is_some_and(|h| {
-        (2..=128).contains(&h.len())
+        (2..=168).contains(&h.len())
             && h.len() % 2 == 0
             && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     })

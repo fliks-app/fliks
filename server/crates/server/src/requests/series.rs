@@ -8,13 +8,12 @@ use super::{
 use crate::{
     events::DomainEvent,
     http::{AppError, auth::Authed},
-    ingest::KeyedLocks,
     media::service::{add_wants, create_volume},
     metadata::{
         MetaError,
         books::{
             people,
-            series::{collection_of, held_volume, series_name},
+            series::{collection_of, held_listed, held_volume, series_name},
         },
         fail, library_language,
     },
@@ -27,9 +26,6 @@ use fliks_domain::{
     metadata::limiter::Priority,
 };
 use serde_json::{Value, json};
-use std::sync::LazyLock;
-
-static IMPORTS: LazyLock<KeyedLocks<i32>> = LazyLock::new(KeyedLocks::default);
 
 /// A child that failed its import this many times is declined.
 const MAX_ATTEMPTS: i16 = 3;
@@ -540,7 +536,9 @@ async fn watch(st: &AppState, parent: &db::Req, collection: i32) -> Res<()> {
     sqlx::query(
         r#"INSERT INTO series_watches ("userId", "collectionId", "libraryId", wants, "requestId")
            VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT ("userId", "collectionId") DO UPDATE SET "requestId" = EXCLUDED."requestId"
+           ON CONFLICT ("userId", "collectionId") DO UPDATE SET "requestId" = EXCLUDED."requestId",
+             "libraryId" = EXCLUDED."libraryId", wants = EXCLUDED.wants, since = CURRENT_DATE,
+             "failedAdds" = 0
            WHERE series_watches."requestId" IS NOT NULL AND NOT EXISTS (
              SELECT 1 FROM requests r WHERE r.id = series_watches."requestId"
                AND r.status IN ('approved', 'processing', 'available'))"#,
@@ -578,10 +576,9 @@ async fn import_children(st: &AppState, parent: &db::Req, collection: i32, liste
         return;
     };
     // one import per parent at a time: a concurrent one would count the same failure twice
-    if IMPORTS.held(&parent.id) {
+    let Some(_turn) = st.series_imports.try_lock(parent.id) else {
         return;
-    }
-    let _turn = IMPORTS.lock(parent.id).await;
+    };
     // children added during the pass are picked up by the next read, each id once
     let mut seen = std::collections::HashSet::new();
     loop {
@@ -630,6 +627,12 @@ async fn import_child(
 ) -> Res<()> {
     let library = child.library_id.unwrap_or_default();
     let readable = services::libraries_of(st, child.user_id).await?;
+    let lang = library_language(st, library).await?;
+    if let (_, Some(h)) = held_listed(st, plugin, v, Some(collection), &lang).await?
+        && !readable_home(st, h.media, &readable).await?
+    {
+        return decline_child(st, child.id, HELD_ELSEWHERE).await;
+    }
     let (media, new) = create_volume(
         st,
         collection,
@@ -641,11 +644,7 @@ async fn import_child(
         false,
     )
     .await?;
-    let home: Option<i32> = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
-        .bind(media)
-        .fetch_one(&st.db)
-        .await?;
-    if !home.is_some_and(|l| readable.contains(&l)) {
+    if !readable_home(st, media, &readable).await? {
         return decline_child(st, child.id, HELD_ELSEWHERE).await;
     }
     if let (false, Some(w)) = (new, wants) {
@@ -654,6 +653,15 @@ async fn import_child(
     db::link_if_unlinked(&st.db, child.id, media).await?;
     super::Lifecycle::of(st).on_import_complete(media).await?;
     Ok(())
+}
+
+/// Whether the book sits in a library of `readable`.
+async fn readable_home(st: &AppState, media: i32, readable: &[i32]) -> sqlx::Result<bool> {
+    let home: Option<i32> = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
+        .bind(media)
+        .fetch_one(&st.db)
+        .await?;
+    Ok(home.is_some_and(|l| readable.contains(&l)))
 }
 
 async fn decline_child(st: &AppState, id: i32, reason: &str) -> Res<()> {

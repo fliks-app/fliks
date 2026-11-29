@@ -237,6 +237,39 @@ impl Metadata {
         }
     }
 
+    /// `find_by` through the snapshot store: a hit and a miss both answer from it until `snapshotTtlSecs["find-by"]`.
+    pub async fn find_by(
+        &self,
+        p: Namespace,
+        source: Namespace,
+        id: &str,
+        lang: &Resolved,
+        prio: Priority,
+    ) -> Result<Option<(String, MediaKind)>, MetaError> {
+        let provider = self.of(p);
+        let ttl = provider.snapshot_ttl("find-by");
+        let (id_owned, lang_owned) = (id.to_owned(), lang.clone());
+        let call = move || {
+            async move {
+                let found = provider
+                    .find_by(source, &id_owned, &lang_owned, prio)
+                    .await?;
+                Ok(found.map_or_else(
+                    || serde_json::json!({}),
+                    |(id, kind)| serde_json::json!({"id": id, "kind": kind.as_str()}),
+                ))
+            }
+            .boxed()
+        };
+        let mut key = self.key(p, "find-by", MediaKind::Book, id, lang);
+        key.id = format!("{}:{id}", source.as_str());
+        let body = self.snapshot(key, prio, ttl, call).await?;
+        Ok(body["id"]
+            .as_str()
+            .zip(body["kind"].as_str().and_then(MediaKind::parse))
+            .map(|(id, kind)| (id.to_owned(), kind)))
+    }
+
     /// A record not expired answers without a call; else `fetch` runs once, in its own task, for every
     /// concurrent caller of `key` and `prio`, and the task stores the answer unless `ttl` is zero
     /// (`None`: never expires).

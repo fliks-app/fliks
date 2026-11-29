@@ -1,6 +1,6 @@
 //! A provider plugin as a `MetadataProvider` (`docs/spec/provider-plugins.md`): calls on its
 //! `provider` lane, errors mapped by rule 15, records validated by rule 14.
-use super::outbound::Gate;
+use super::outbound::Last;
 use super::runtime::{
     Budget, CallError, Inst, PluginRt, State, fliks::plugin::types::ExternalId, wit_images,
     wit_lyrics, wit_provider as wit,
@@ -29,7 +29,7 @@ use std::sync::{Arc, atomic::Ordering};
 use std::time::Duration;
 
 /// The gate of the latest request of an export, if it made one.
-type Seen = Option<Arc<Gate>>;
+type Seen = Option<Last>;
 
 /// Rule 49: a call that arrives while the provider starts waits this long for `ready`.
 const READY_WAIT: Duration = Duration::from_secs(30);
@@ -404,14 +404,14 @@ impl PluginProvider {
         let cfg_gen = self.rt.config_gen();
         match self.rt.provider_call(budget, READY_WAIT, p, f).await {
             Ok((Ok(r), seen)) => Ok((r, seen)),
-            Ok((Err(e), seen)) => Err(self.upstream(e, cfg_gen, seen.as_deref())),
+            Ok((Err(e), seen)) => Err(self.upstream(e, cfg_gen, seen.as_ref())),
             Err(e) => Err(call_error(e)),
         }
     }
 
     /// `cfg_gen`: the settings generation the call began under; a 401 of an older one is stale. `seen`: the
     /// gate of the export's latest request, the one a `rate-limited` is about.
-    fn upstream(&self, e: wit::ProviderError, cfg_gen: u64, seen: Option<&Gate>) -> Upstream {
+    fn upstream(&self, e: wit::ProviderError, cfg_gen: u64, seen: Option<&Last>) -> Upstream {
         use wit::ProviderError as E;
         match e {
             E::NotFound | E::Unsupported => Upstream::new(Some(404), "not found"),
@@ -423,8 +423,8 @@ impl PluginProvider {
                 Upstream::new(Some(401), "unauthorized")
             }
             E::RateLimited(retry) => {
-                if let (Some(secs), Some(gate)) = (retry, seen) {
-                    gate.pause_secs(secs);
+                if let (Some(secs), Some(last)) = (retry, seen) {
+                    last.pause_secs(secs);
                 }
                 Upstream::new(Some(429), "rate limited")
             }

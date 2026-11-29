@@ -267,15 +267,16 @@ async fn series_work_by_isbns(
     candidates: &[String],
     lang: &fliks_domain::metadata::language::Resolved,
 ) -> Result<Option<Value>, AppError> {
-    let p = st.metadata.of(plugin);
     for isbn in candidates.iter().take(2) {
-        let Some((work, _)) = (match p
-            .find_by(Namespace::ISBN, isbn, lang, Priority::Interactive)
+        let Some((work, _)) = (match st
+            .metadata
+            .find_by(plugin, Namespace::ISBN, isbn, lang, Priority::Interactive)
             .await
         {
             Ok(found) => found,
-            Err(u) if !u.is_outage() => continue,
-            Err(u) => return Err(fail(plugin, &u, false)),
+            Err(MetaError::Upstream(u)) if !u.is_outage() => continue,
+            Err(MetaError::Upstream(u)) => return Err(fail(plugin, &u, false)),
+            Err(e) => return Err(super::routes::meta_fail(plugin, e)),
         }) else {
             continue;
         };

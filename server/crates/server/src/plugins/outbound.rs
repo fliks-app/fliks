@@ -90,7 +90,7 @@ pub struct Outbound {
     pub gate: Option<Arc<Gates>>,
     /// The gate of the latest request of the export in progress: what its `rate-limited`, spent quota and
     /// checked records are about.
-    pub last: Option<Arc<Gate>>,
+    pub last: Option<Last>,
     /// Whether the host answered that latest request itself (rule 57): a `rate-limited` echoing it pauses nothing.
     pub last_refused: Arc<AtomicBool>,
     /// The export in progress in this Store (rule 58).
@@ -125,7 +125,10 @@ impl WasiHttpHooks for Outbound {
         let internal = self.internal | self.over.rewrite(request.uri_mut());
         let path = request.uri().path().to_owned();
         let gate = gate.map(|g| g.for_host(request.uri().host().unwrap_or_default()));
-        self.last.clone_from(&gate);
+        self.last = gate.clone().map(|gate| Last {
+            gate,
+            path: path.clone(),
+        });
         let refused = self.last_refused.clone();
         refused.store(false, Ordering::SeqCst);
         Box::new(async move {
@@ -285,14 +288,49 @@ pub enum Done<R, E> {
     Refused(Refusal),
 }
 
+/// A limiter and the line of its waiters: a pause or a wait on one lane leaves the others running.
+struct Lane {
+    limiter: Mutex<Limiter>,
+    /// Waiters of each priority take their token in arrival order.
+    turns: [tokio::sync::Mutex<()>; 2],
+}
+
+impl Lane {
+    fn new(limits: Limits) -> Self {
+        Self {
+            limiter: Mutex::new(Limiter::new(limits)),
+            turns: Default::default(),
+        }
+    }
+}
+
+/// The latest request of an export: its gate and the path whose lane a `rate-limited` pauses.
+#[derive(Clone)]
+pub struct Last {
+    pub gate: Arc<Gate>,
+    pub path: String,
+}
+
+impl std::ops::Deref for Last {
+    type Target = Gate;
+    fn deref(&self) -> &Gate {
+        &self.gate
+    }
+}
+
+impl Last {
+    /// `rate-limited(retry)`: pauses the lane of the request that got the 429.
+    pub fn pause_secs(&self, secs: u32) {
+        self.gate.pause_secs(&self.path, secs);
+    }
+}
+
 /// The limiter and the breaker of one provider plugin (`provider-plugins.md` rules 54-58).
 pub struct Gate {
     id: Arc<str>,
-    limiter: Mutex<Limiter>,
-    /// `limits.paths`, longest prefix first: a request under one takes its limiter and pauses only it.
-    paths: Vec<(String, Mutex<Limiter>)>,
-    /// Waiters of each priority take their token in arrival order.
-    turns: [tokio::sync::Mutex<()>; 2],
+    host: Lane,
+    /// `limits.paths`, longest prefix first: a request under one runs in its own lane.
+    paths: Vec<(String, Lane)>,
     breaker: Mutex<Breaker>,
     clock: Arc<dyn Clock>,
     slow_logged: AtomicBool,
@@ -308,9 +346,8 @@ impl Gate {
     pub fn new(id: &str, limits: Limits, timeout: Duration) -> Self {
         Self {
             id: id.into(),
-            limiter: Mutex::new(Limiter::new(limits)),
+            host: Lane::new(limits),
             paths: Vec::new(),
-            turns: Default::default(),
             breaker: Mutex::new(Breaker::new(BREAKER_FAILURES, 30_000)),
             clock: Arc::new(SystemClock {
                 started: Instant::now(),
@@ -335,18 +372,18 @@ impl Gate {
             .map(|(p, rate, burst)| {
                 let mut l = Limits::new(*rate, *burst);
                 l.background_share = share;
-                (p.clone(), Mutex::new(Limiter::new(l)))
+                (p.clone(), Lane::new(l))
             })
             .collect();
         self
     }
 
-    /// The limiter of the longest prefix `path` starts with, else the gate's.
-    fn limiter_for(&self, path: &str) -> &Mutex<Limiter> {
+    /// The lane of the longest prefix `path` starts with, else the gate's.
+    fn lane_for(&self, path: &str) -> &Lane {
         self.paths
             .iter()
             .find(|(p, _)| path.starts_with(p.as_str()))
-            .map_or(&self.limiter, |(_, l)| l)
+            .map_or(&self.host, |(_, l)| l)
     }
 
     /// From a validated manifest `provider` block.
@@ -380,12 +417,12 @@ impl Gate {
     }
 
     pub fn limits(&self) -> Limits {
-        self.limiter.lock_clean().limits()
+        self.host.limiter.lock_clean().limits()
     }
 
     /// `provider-set-limits`: the background share stays the manifest's.
     pub fn set_limits(&self, rate_per_sec: f64, burst: u32, daily_quota: Option<u32>) {
-        let mut l = self.limiter.lock_clean();
+        let mut l = self.host.limiter.lock_clean();
         let share = l.limits().background_share;
         l.set_limits(Limits {
             rate_per_sec,
@@ -398,11 +435,12 @@ impl Gate {
     /// `provider-quota-spent`: no request until midnight UTC.
     pub fn quota_spent(&self) {
         let day = self.clock.day();
-        self.limiter.lock_clean().on_quota_exhausted(day);
+        self.host.limiter.lock_clean().on_quota_exhausted(day);
     }
 
-    /// `rate-limited(retry)`: the upstream asked for `secs` of quiet, up to `limits.maxPauseSecs`.
-    pub fn pause_secs(&self, secs: u32) {
+    /// `rate-limited(retry)`: the upstream asked for `secs` of quiet on the lane of `path`, up to
+    /// `limits.maxPauseSecs`.
+    pub fn pause_secs(&self, path: &str, secs: u32) {
         let now = self.clock.now_ms();
         let ms = (u64::from(secs) * 1000).min(self.max_pause_ms);
         if ms > MAX_PAUSE_MS {
@@ -412,16 +450,17 @@ impl Gate {
                 ms / 1000
             );
         }
-        self.limiter
+        self.lane_for(path)
+            .limiter
             .lock_clean()
             .pause_up_to(now, now + ms, self.max_pause_ms);
     }
 
     /// The plugin's settings changed (a new key may lift what paused it).
     pub fn clear_pause(&self) {
-        self.limiter.lock_clean().clear_pause();
+        self.host.limiter.lock_clean().clear_pause();
         for (_, l) in &self.paths {
-            l.lock_clean().clear_pause();
+            l.limiter.lock_clean().clear_pause();
         }
     }
 
@@ -467,18 +506,19 @@ impl Gate {
         budget_ms: u64,
         waited: &mut u64,
         queued: Option<&Arc<RateWait>>,
-        limiter: &Mutex<Limiter>,
+        lane: &Lane,
     ) -> Result<(), Refusal> {
         let _waiting = queued.map(RateWait::enter);
         let since = self.clock.now_ms();
-        let line = self.turns[usize::from(p == Priority::Background)].lock();
+        let line = lane.turns[usize::from(p == Priority::Background)].lock();
         let left = Duration::from_millis(budget_ms.saturating_sub(*waited));
         let Ok(_turn) = tokio::time::timeout(left, line).await else {
             return Err(self.refusal(429, Some(1), "rate limit reached, try again shortly"));
         };
         *waited += self.clock.now_ms().saturating_sub(since);
         loop {
-            let taken = limiter
+            let taken = lane
+                .limiter
                 .lock_clean()
                 .take(self.clock.now_ms(), self.clock.day(), p);
             let wait = match taken {
@@ -512,9 +552,9 @@ impl Gate {
     }
 
     /// Pauses the limiter after a 429 or 503 and returns the pause length.
-    fn throttled(&self, limiter: &Mutex<Limiter>, retry_after: Option<u64>) -> u64 {
+    fn throttled(&self, lane: &Lane, retry_after: Option<u64>) -> u64 {
         let now = self.clock.now_ms();
-        let mut l = limiter.lock_clean();
+        let mut l = lane.limiter.lock_clean();
         match retry_after {
             Some(ms) => {
                 l.pause_until(now, now + ms);
@@ -544,7 +584,7 @@ impl Gate {
             Priority::Interactive => left.min(INTERACTIVE_BUDGET_MS),
             Priority::Background => left,
         };
-        let limiter = self.limiter_for(path);
+        let lane = self.lane_for(path);
         let (mut waited, mut retries) = (0, 0);
         // The throttle answer a replay follows: what the caller gets if the replay cannot go.
         let mut last: Option<Reply<R>> = None;
@@ -556,7 +596,7 @@ impl Gate {
                     "circuit open, upstream temporarily unreachable",
                 ));
             }
-            if let Err(refused) = self.admit(p, budget, &mut waited, queued, limiter).await {
+            if let Err(refused) = self.admit(p, budget, &mut waited, queued, lane).await {
                 return match last {
                     Some(r) => {
                         self.settle(&r);
@@ -574,12 +614,12 @@ impl Gate {
                 }
             };
             if (200..300).contains(&reply.status) {
-                limiter.lock_clean().reset_backoff();
+                lane.limiter.lock_clean().reset_backoff();
                 self.record(Outcome::Ok);
                 return Done::Reply(reply);
             }
             if matches!(reply.status, 429 | 503) {
-                let pause = self.throttled(limiter, reply.retry_after_ms);
+                let pause = self.throttled(lane, reply.retry_after_ms);
                 let fits = match p {
                     Priority::Background => retries < RETRIES,
                     Priority::Interactive => retries < RETRIES && waited + pause <= budget,
@@ -589,7 +629,7 @@ impl Gate {
                     continue;
                 }
             } else {
-                limiter.lock_clean().reset_backoff();
+                lane.limiter.lock_clean().reset_backoff();
             }
             self.settle(&reply);
             return Done::Reply(reply);
@@ -1208,7 +1248,7 @@ mod tests {
                 || true,
             )
         };
-        g.pause_secs(300);
+        g.pause_secs("/", 300);
         for _ in 0..4 {
             let d = go(120).await;
             assert!(matches!(&d, Done::Refused(r) if r.status == 429));
@@ -1217,7 +1257,7 @@ mod tests {
         assert!(sleeps(&clock).is_empty());
         // a pause that fits the time left is waited out
         let (g2, clock2) = gate(fast());
-        g2.pause_secs(60);
+        g2.pause_secs("/", 60);
         let d = g2
             .run(
                 "",
@@ -1354,7 +1394,7 @@ mod tests {
     #[test]
     fn the_longest_matching_prefix_picks_the_limiter() {
         let g = pathed();
-        let burst = |p: &str| g.limiter_for(p).lock_clean().limits().burst;
+        let burst = |p: &str| g.lane_for(p).limiter.lock_clean().limits().burst;
         assert_eq!(burst("/search/x"), 2);
         assert_eq!(burst("/s/x"), 1);
         assert_eq!(burst("/work/1"), 1000);
@@ -1391,19 +1431,20 @@ mod tests {
         };
         assert_eq!(r.status, 429);
         assert!(
-            g.limiter_for("/search")
+            g.lane_for("/search")
+                .limiter
                 .lock_clean()
                 .take(1, 0, Interactive)
                 .is_err()
         );
-        assert!(g.limiter.lock_clean().take(1, 0, Interactive).is_ok());
+        assert!(g.host.limiter.lock_clean().take(1, 0, Interactive).is_ok());
     }
 
     #[tokio::test]
     async fn a_retry_hint_pauses_the_limiter() {
         let (g, clock) = gate(fast());
         let h = AtomicU32::new(0);
-        g.pause_secs(3);
+        g.pause_secs("/", 3);
         assert_eq!(status(&call(&g, Background, &[], &h, true).await), 200);
         assert_eq!(sleeps(&clock), [3_000]);
     }
@@ -1432,12 +1473,12 @@ mod tests {
                 || true,
             )
         };
-        g.pause_secs(7_200);
+        g.pause_secs("/", 7_200);
         let d = go().await;
         assert!(
             matches!(&d, Done::Refused(r) if r.status == 429 && r.retry_after_secs == Some(7_200))
         );
-        g.pause_secs(10 * 86_400);
+        g.pause_secs("/", 10 * 86_400);
         let d = go().await;
         assert!(matches!(&d, Done::Refused(r) if r.retry_after_secs == Some(86_400)));
         assert_eq!(hits(&h), 0);
@@ -1445,7 +1486,7 @@ mod tests {
         assert_eq!(status(&go().await), 200);
         // a plugin that did not opt in is held to 5 minutes
         let (g2, _) = gate(fast());
-        g2.pause_secs(7_200);
+        g2.pause_secs("/", 7_200);
         let d = g2
             .run(
                 "",
@@ -1489,7 +1530,7 @@ mod tests {
         assert!(matches!(&d, Done::Refused(r) if r.status == 503));
         assert_eq!(hits(&h), 3);
         // the fourth burst token is still there: three calls took three
-        assert!(g.limiter.lock_clean().take(0, 0, Interactive).is_ok());
+        assert!(g.host.limiter.lock_clean().take(0, 0, Interactive).is_ok());
     }
 
     #[tokio::test]
@@ -1535,6 +1576,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_waiter_on_one_lane_does_not_hold_another_lane() {
+        let g = Gate::new("stub", Limits::new(1000.0, 1000), Duration::from_secs(5))
+            .with_paths(&[("/slow".into(), 5.0, 1)]);
+        let g = Arc::new(g);
+        let done = Arc::new(Mutex::new(vec![]));
+        let on = |g: Arc<Gate>, done: Arc<Mutex<Vec<u8>>>, path: &'static str, n: u8| async move {
+            let attempt = || async {
+                done.lock_clean().push(n);
+                Ok::<_, ()>(Reply {
+                    status: 200,
+                    retry_after_ms: None,
+                    inner: (),
+                })
+            };
+            g.run(path, Interactive, Duration::MAX, None, attempt, || true)
+                .await;
+        };
+        on(g.clone(), done.clone(), "/slow", 0).await;
+        let waiter = tokio::spawn(on(g.clone(), done.clone(), "/slow", 1));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        on(g.clone(), done.clone(), "/work", 2).await;
+        waiter.await.unwrap();
+        assert_eq!(*done.lock_clean(), [0, 2, 1]);
+    }
+
+    #[test]
+    fn a_rate_limited_retry_pauses_the_lane_of_its_request() {
+        let g = Arc::new(
+            Gate::new("stub", fast(), Duration::from_secs(5)).with_paths(&[(
+                "/search".into(),
+                1.0,
+                1,
+            )]),
+        );
+        let last = Last {
+            gate: g.clone(),
+            path: "/search?q=x".into(),
+        };
+        last.pause_secs(60);
+        let free = |lane: &Lane| lane.limiter.lock_clean().take(1, 0, Interactive).is_ok();
+        assert!(!free(g.lane_for("/search")));
+        assert!(free(g.lane_for("/work/1")));
+    }
+
+    #[tokio::test]
     async fn the_cut_does_not_count_the_wait_for_a_rate_slot() {
         let g = Gate::new("stub", Limits::new(4.0, 1), Duration::from_secs(5));
         let done = Mutex::new(vec![]);
@@ -1559,9 +1645,9 @@ mod tests {
         let (a, b) = (gates.for_host("a.example"), gates.for_host("b.example"));
         assert!(!Arc::ptr_eq(&a, &b) && Arc::ptr_eq(&a, &gates.for_host("a.example")));
         assert!(Arc::ptr_eq(&a, &gates.for_host("A.Example.")));
-        a.pause_secs(60);
-        assert!(a.limiter.lock_clean().take(0, 0, Interactive).is_err());
-        assert!(b.limiter.lock_clean().take(0, 0, Interactive).is_ok());
+        a.pause_secs("/", 60);
+        assert!(a.host.limiter.lock_clean().take(0, 0, Interactive).is_err());
+        assert!(b.host.limiter.lock_clean().take(0, 0, Interactive).is_ok());
         for _ in 0..BREAKER_FAILURES {
             a.record(Outcome::Transient);
         }
@@ -1571,7 +1657,13 @@ mod tests {
         assert_eq!(b.limits().burst, 3);
         assert_eq!(gates.for_host("c.example").limits().rate_per_sec, 5.0);
         gates.clear_pause();
-        assert!(a.limiter.lock_clean().take(2_000, 0, Interactive).is_ok());
+        assert!(
+            a.host
+                .limiter
+                .lock_clean()
+                .take(2_000, 0, Interactive)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -1595,12 +1687,12 @@ mod tests {
         let (port, _) = serve(&[]).await;
         post(&mut one, port, 1).await;
         let other = gates.for_host("other.example");
-        assert!(!Arc::ptr_eq(one.last.as_ref().unwrap(), &other));
+        assert!(!Arc::ptr_eq(&one.last.as_ref().unwrap().gate, &other));
         assert!(two.last.is_none());
         post(&mut two, port, 1).await;
         assert!(Arc::ptr_eq(
-            one.last.as_ref().unwrap(),
-            two.last.as_ref().unwrap()
+            &one.last.as_ref().unwrap().gate,
+            &two.last.as_ref().unwrap().gate
         ));
     }
 
