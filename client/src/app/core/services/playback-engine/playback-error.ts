@@ -1,5 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
+/** A playback the account's limits refuse: its other sessions (one per device), which the viewer may stop to free a slot. */
+export interface PlaybackCapacity {
+  kind: 'stream' | 'transcode';
+  limit: number;
+  sessions: { sid: string; sids?: string[]; device: string; title: string | null; startedAt: number | null }[];
+}
+
 /** Structured error for the player's error card: a translated line plus a copyable technical block (code, category, severity, variant, Shaka `data[]`). */
 export interface PlaybackError {
   /** Translated, human-facing one-liner shown under the title. */
@@ -19,6 +26,32 @@ export interface PlaybackError {
   variant?: string;
   /** Raw engine/console message (untranslated). */
   message?: string;
+  /** Set when the account is at its session limit: the card lists the sessions to stop. */
+  capacity?: PlaybackCapacity;
+}
+
+/** The capacity refusal (409) of a playback-info request, if that is what `e` is. */
+export function capacityOf(e: unknown): PlaybackCapacity | null {
+  if (!(e instanceof HttpErrorResponse) || e.status !== 409) return null;
+  const b = e.error as { code?: string; limit?: number; sessions?: PlaybackCapacity['sessions'] } | null;
+  if (b?.code !== 'stream_user_at_capacity' && b?.code !== 'transcode_user_at_capacity') return null;
+  return {
+    kind: b.code === 'stream_user_at_capacity' ? 'stream' : 'transcode',
+    limit: b.limit ?? 0,
+    sessions: b.sessions ?? [],
+  };
+}
+
+/** A data-plane refusal of the account's limits (Shaka BAD_HTTP_STATUS 403 with the JSON `code`): retrying cannot help. */
+export function limitRefusalOf(err: { source?: string; code?: number; data?: unknown[] }): { code: string; limit?: number } | null {
+  if (err.source !== 'shaka' || err.code !== 1001 || err.data?.[1] !== 403) return null;
+  const raw = err.data[2];
+  try {
+    const body = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as ArrayBuffer)) as { code?: string; limit?: number };
+    return body.code === 'above_caps' || body.code === 'transcode_at_capacity' ? { code: body.code, limit: body.limit } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** shaka.util.Error.Category — the ones a playback failure can carry. */

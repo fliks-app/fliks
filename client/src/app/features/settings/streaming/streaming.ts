@@ -81,6 +81,7 @@ export class StreamingSettingsComponent implements OnInit {
   readonly ortThreads = signal('');
   readonly optimizePauseRestart = signal(false);
   readonly maxSessionsPerUser = signal('');
+  readonly downloadsTotalRateKbps = signal('');
 
   ngOnInit(): void {
     void this.load();
@@ -109,6 +110,7 @@ export class StreamingSettingsComponent implements OnInit {
       this.ortThreads.set(all['streaming_ort_threads'] ?? '');
       this.optimizePauseRestart.set(all['streaming_optimize_pause_restart'] === 'true');
       this.maxSessionsPerUser.set(all['streaming_max_sessions_per_user'] ?? '');
+      this.downloadsTotalRateKbps.set(all['downloads_total_rate_kbps'] ?? '');
       this.tonemapAlgosAvailable.set(algos.available ?? ['auto']);
       this.gpus.set(gpusResp.gpus ?? []);
       // Pre-fill from resolved values: raw keys would show "auto" while an env var drives the session, and saving would overwrite it.
@@ -155,6 +157,7 @@ export class StreamingSettingsComponent implements OnInit {
         streaming_ort_threads: this.ortThreads(),
         streaming_optimize_pause_restart: String(this.optimizePauseRestart()),
         streaming_max_sessions_per_user: this.maxSessionsPerUser(),
+        downloads_total_rate_kbps: this.downloadsTotalRateKbps(),
       });
       this.toast.success(this.translate.instant('settings.streaming.saved'));
     } catch { /* interceptor */ }

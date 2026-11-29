@@ -1,4 +1,7 @@
 @if (error(); as err) {
+  @if (err.capacity; as capacity) {
+    <app-player-capacity-card [capacity]="capacity" (stopped)="retry.emit()" (back)="back.emit()" />
+  } @else {
   <div class="absolute inset-0 flex items-center justify-center z-50">
     <div class="max-w-lg px-6 text-center text-white">
       <svg [lucideIcon]="icons.CircleAlert" class="h-12 w-12 mx-auto mb-4 text-error"></svg>
@@ -28,4 +31,5 @@
       </div>
     </div>
   </div>
+  }
 }

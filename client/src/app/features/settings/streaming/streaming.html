@@ -75,6 +75,14 @@
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.max_sessions_per_user_help' | translate }}</span></label>
     </div>
 
+    <div class="form-control">
+      <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.downloads_total_rate_kbps' | translate }}</span></label>
+      <input
+        type="number" min="0" step="100" class="input input-bordered w-full" placeholder="0"
+        [ngModel]="downloadsTotalRateKbps()" (ngModelChange)="downloadsTotalRateKbps.set($event)" />
+      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.downloads_total_rate_kbps_help' | translate }}</span></label>
+    </div>
+
     <!-- QSV / libx264 encoder preset -->
     <div class="form-control">
       <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.qsv_preset' | translate }}</span></label>

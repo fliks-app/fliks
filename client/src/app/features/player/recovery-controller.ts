@@ -1,6 +1,6 @@
 import type { EngineEventMap, PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { QoeRecoveryReason } from '../../core/services/api/qoe-api.service';
-import { isUndecodableError, type PlaybackError } from '../../core/services/playback-engine/playback-error';
+import { isUndecodableError, limitRefusalOf, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { HEARTBEAT_MS } from '../../core/services/playback/playback-heartbeat';
 
 export type EngineError = EngineEventMap['error'];
@@ -244,7 +244,7 @@ export class RecoveryController {
     // The fallback waits for a load in flight itself.
     if (this.host.tryFallback?.(e)) return;
     if (this.host.isLoading() || this.host.reloadInFlight()) return;
-    if (isUndecodableError(e)) {
+    if (isUndecodableError(e) || limitRefusalOf(e)) {
       this.fail({ engine: e });
       return;
     }

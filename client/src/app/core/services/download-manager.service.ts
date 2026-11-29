@@ -21,6 +21,7 @@ import { DownloadSettingsService } from './download-settings.service';
 import { ImageCacheService } from './image-cache.service';
 import { NetworkService } from './network.service';
 import { PushService } from './push.service';
+import { ToastService } from './toast.service';
 import { type ImageSize, ImageUrls } from '../pipes/resolve-url.pipe';
 import {
   desktopDownloaderOrNull,
@@ -107,6 +108,7 @@ export class DownloadManagerService {
   private readonly images = inject(ImageUrls);
   private readonly network = inject(NetworkService);
   private readonly push = inject(PushService);
+  private readonly toast = inject(ToastService);
 
   private readonly titles = new Map<number, { title: string; episode?: string }>();
   private nextLocalId = Date.now();
@@ -628,6 +630,7 @@ export class DownloadManagerService {
       if (!(epub && heir)) await this.books.remove(book);
       if (!signal.aborted) {
         console.error('[DL] book download failed:', err);
+        if (String((err as Error)?.message).startsWith('429 ')) this.toast.error(this.translate.instant('errors.downloads_at_capacity'));
         this.updateTaskStatus(task.id, 'failed', 0);
       }
     } finally {
@@ -777,6 +780,7 @@ export class DownloadManagerService {
       }
     } catch (err) {
       console.error('[DL] Shaka offline store failed:', err);
+      if ((err as { data?: unknown[] })?.data?.[1] === 429) this.toast.error(this.translate.instant('errors.downloads_at_capacity'));
       this.updateTaskStatus(downloadId, 'failed', 0);
     }
   }

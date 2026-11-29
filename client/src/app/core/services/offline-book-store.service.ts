@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { DownloadCacheService, type OfflineBook } from './download-cache.service';
 import { ServerConfigService } from './server-config.service';
 import { scopeHash } from '../utils/scope-hash';
+import { DOWNLOAD_CAPACITY_TRIES, retryAfterMs } from '../utils/retry-after';
 
 const DB = 'fliks-offline-books';
 const STORE = 'blobs';
@@ -301,9 +302,13 @@ export class OfflineBookStoreService {
   }
 
   private async ok(url: string, signal?: AbortSignal, headers?: Record<string, string>): Promise<Response> {
-    const res = await this.network(url, { signal, headers });
-    if (!res.ok) throw new Error(`${res.status} ${url}`);
-    return res;
+    for (let tries = 1; ; tries++) {
+      const res = await this.network(url, { signal, headers });
+      if (res.ok) return res;
+      if (res.status !== 429 || tries >= DOWNLOAD_CAPACITY_TRIES) throw new Error(`${res.status} ${url}`);
+      await new Promise((r) => setTimeout(r, retryAfterMs(res.headers.get('retry-after'))));
+      signal?.throwIfAborted();
+    }
   }
 
   private open(): Promise<IDBDatabase> {

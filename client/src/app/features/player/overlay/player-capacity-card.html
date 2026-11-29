@@ -1,0 +1,37 @@
+<div class="absolute inset-0 flex items-center justify-center z-50 p-6">
+  <div class="card bg-base-200/90 backdrop-blur w-full max-w-md shadow-xl">
+    <div class="card-body gap-4">
+      <h3 class="card-title">
+        <svg [lucideIcon]="icons.MonitorPlay" class="h-5 w-5"></svg>
+        {{ (capacity().kind === 'stream' ? 'player.capacity_title_stream' : 'player.capacity_title_transcode') | translate: { limit: capacity().limit } }}
+      </h3>
+      <p class="text-sm text-base-content/70">
+        {{ (capacity().kind === 'stream' ? 'errors.stream_user_at_capacity' : 'errors.transcode_user_at_capacity') | translate: { limit: capacity().limit } }}
+      </p>
+      @if (capacity().sessions.length) {
+        <ul class="flex flex-col gap-2 max-h-[40vh] overflow-y-auto scroll-ring-safe">
+          @for (s of capacity().sessions; track s.sid; let first = $first) {
+            <li class="flex items-center justify-between gap-3 rounded-box bg-base-100 p-3">
+              <div class="min-w-0">
+                <div class="truncate">{{ s.device || ('player.capacity_other_device' | translate) }}</div>
+                <div class="truncate text-sm text-base-content/60">
+                  {{ s.title ?? '' }}{{ s.title && s.startedAt != null ? ' · ' : '' }}@if (s.startedAt != null) {
+                    {{ 'player.capacity_since' | translate: { time: since(s.startedAt) } }}
+                  }
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm" [disabled]="busy()" [attr.autofocus]="first ? '' : null" (click)="stop(s)">
+                {{ 'player.capacity_stop' | translate }}
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      <div class="card-actions justify-end">
+        <button type="button" class="btn btn-ghost" [attr.autofocus]="capacity().sessions.length ? null : ''" (click)="back.emit()">
+          {{ 'player.back' | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -5,6 +5,7 @@ import { DownloadNotificationService } from './download-notification.service';
 import { DownloadCacheService } from './download-cache.service';
 import { desktopDownloaderOrNull } from '../plugins/desktop-downloader.bridge';
 import { scopeHash } from '../utils/scope-hash';
+import { DOWNLOAD_CAPACITY_TRIES, retryAfterMs } from '../utils/retry-after';
 
 const CACHE_NAME = 'offline-media';
 
@@ -142,8 +143,16 @@ export class OfflineStorageService {
 
     // A promise-returning filter delays the request: pausing holds the next segment instead of aborting the store.
     const token = this.auth.accessToken;
+    // A 429 (server at download capacity) holds every next request for its Retry-After; Shaka's retries bound the tries.
+    let holdUntil = 0;
+    player.getNetworkingEngine()?.registerResponseFilter((_type: any, response: any) => {
+      if (response?.status === 429) holdUntil = Date.now() + retryAfterMs(response.headers?.['retry-after']);
+    });
+    const retryParameters = { maxAttempts: DOWNLOAD_CAPACITY_TRIES, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0, timeout: 0 };
+    player.configure({ manifest: { retryParameters }, streaming: { retryParameters } });
     player.getNetworkingEngine()?.registerRequestFilter(async (_type: any, request: any) => {
       await gate();
+      if (holdUntil > Date.now()) await new Promise((r) => setTimeout(r, holdUntil - Date.now()));
       if (token && request.uris?.[0]?.includes('/api/')) {
         request.headers['Authorization'] = `Bearer ${token}`;
       }

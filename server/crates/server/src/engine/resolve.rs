@@ -1,6 +1,7 @@
 //! `POST /engine/resolve` (`engine-glue.md` section F): the engine asks whether a credential may read
 //! a media file, and where it is; `live` asks the live TV sessions.
 use crate::{
+    access::Policy,
     device_tokens,
     http::{
         AppError,
@@ -136,6 +137,7 @@ pub async fn resolve(
         file,
         device,
         download_only,
+        policy,
     } = caller;
     if download_only
         && !matches!(
@@ -163,7 +165,7 @@ pub async fn resolve(
     if file.is_some_and(|mf| request.media_id != ResolveMediaId::File(mf)) {
         return Ok(Json(deny()));
     }
-    match locate(&st, &user, &perms, &raw, &request).await {
+    match locate(&st, &user, &perms, &raw, &policy, &request).await {
         Ok(found) => Ok(Json(ResolveResponse {
             allow: true,
             owner_id: Some(user.id.to_string()),
@@ -172,7 +174,7 @@ pub async fn resolve(
             } else {
                 TTL_S
             })),
-            ..found
+            ..downloads_metered(found, &policy, request.purpose)
         })),
         Err(Fail::Denied) => Ok(Json(denied_for(&request, user.id))),
         Err(Fail::Fault(e)) => Err(e),
@@ -301,10 +303,13 @@ struct Caller {
     device: Option<device_tokens::Kind>,
     /// A download token: its file's stream and download purposes only.
     download_only: bool,
+    policy: Policy,
 }
 
 impl Caller {
     fn of(user: UserRow, role: Option<RoleRow>, live: Option<String>, file: Option<u32>) -> Self {
+        let unlimited = user.unlimited(role.as_ref());
+        let policy = Policy::resolve(&user.limits, role.as_ref().map(|r| &r.limits), unlimited);
         let granted = role.map(|r| r.permissions).unwrap_or_default();
         let perms = Permissions::from(&granted, user.is_admin);
         // `User.permissions`: an admin holds `manage:all` whatever the role says.
@@ -321,6 +326,7 @@ impl Caller {
             file,
             device: None,
             download_only: false,
+            policy,
         }
     }
 }
@@ -444,6 +450,7 @@ async fn locate(
     user: &UserRow,
     perms: &Permissions,
     raw_perms: &[String],
+    policy: &Policy,
     req: &ResolveRequest,
 ) -> Result<ResolveResponse, Fail> {
     let found = |path: Option<String>, format: Option<&str>| ResolveResponse {
@@ -479,6 +486,12 @@ async fn locate(
     match req.purpose {
         ResolvePurpose::Stream | ResolvePurpose::Download => {
             if req.purpose == ResolvePurpose::Download {
+                if crate::access::downloads::grant(&st.db, user.id, id as i32, policy)
+                    .await?
+                    .is_err()
+                {
+                    return Err(Fail::Denied);
+                }
                 st.queue.note_download(id as i32);
             }
             let parts = crate::stream::audio_parts_of_file(&st.db, id as i32).await?;
@@ -508,6 +521,23 @@ async fn locate(
         ResolvePurpose::Subtitle if req.stream_index.is_none() => Err(Fail::Denied),
         ResolvePurpose::Subtitle => Ok(found(Some(file), Some("embedded"))),
         _ => Ok(found(Some(file), None)),
+    }
+}
+
+/// A user's download is metered: both limits are always sent (0 = none), a worker's carry neither.
+fn downloads_metered(
+    found: ResolveResponse,
+    policy: &Policy,
+    purpose: ResolvePurpose,
+) -> ResolveResponse {
+    if purpose != ResolvePurpose::Download {
+        return found;
+    }
+    let (rate, concurrent) = crate::access::downloads::engine_limits(policy);
+    ResolveResponse {
+        rate_bps: Some(rate),
+        max_concurrent: Some(concurrent),
+        ..found
     }
 }
 
