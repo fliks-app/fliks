@@ -43,7 +43,7 @@ async fn ctx(pool: PgPool) -> Ctx {
     let hash = fliks_server::auth::hash_password("pw-alice".into())
         .await
         .unwrap();
-    sqlx::query(
+    sqlx::raw_sql(
         r#"
         INSERT INTO roles (id, name, permissions, "isDefault") VALUES (1, 'R', '["media.read"]', false);
         INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'Books', '["book"]'), (2, 'Hidden', '["book"]');
