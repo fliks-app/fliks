@@ -10,6 +10,8 @@ enum APIError: Error, CustomStringConvertible {
     case badURL
     /// `message` is the server's error body message, a translation key for the party routes.
     case badStatus(Int, message: String? = nil)
+    /// The account's playback limits refuse the open (409 `stream_user_at_capacity` / `transcode_user_at_capacity`).
+    case capacity(PlaybackCapacity)
     case transport(String)
     case decoding(String)
 
@@ -17,6 +19,7 @@ enum APIError: Error, CustomStringConvertible {
         switch self {
         case .badURL: return "Invalid URL"
         case .badStatus(let code, _): return "HTTP \(code)"
+        case .capacity(let c): return "capacity \(c.kind) \(c.limit)"
         case .transport(let msg): return msg
         case .decoding(let msg): return "decode: \(msg)"
         }
@@ -243,6 +246,7 @@ final class APIClient {
             let rawMessage = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"]
             let message = (rawMessage as? String) ?? (rawMessage as? [String])?.joined(separator: "; ")
             Log.api.error("\(method, privacy: .public) \(Self.loggable(path), privacy: .public) answered \(http.statusCode, privacy: .public)")
+            if http.statusCode == 409, let capacity = PlaybackCapacity(body: data) { throw APIError.capacity(capacity) }
             throw APIError.badStatus(http.statusCode, message: message)
         }
         return (data, http)
