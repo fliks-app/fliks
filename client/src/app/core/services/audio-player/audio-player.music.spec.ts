@@ -376,6 +376,28 @@ describe('AudioPlayerService music mode', () => {
       expect(a.getAttribute('src')).toBeNull();
     });
 
+    it('does not crossfade on stage, where each song starts from 0, and fades again once it closes', async () => {
+      const audio = TestBed.inject(AudioPlayerService);
+      audio.setCrossfade(6);
+      await audio.playTracks([track(1), track(2), track(3)]);
+      audio.setKaraokeStage(true);
+      expect(host.crossfade()).toBe(0);
+      const [a, b] = els(audio);
+      Object.defineProperty(a, 'paused', { value: false, configurable: true });
+      Object.defineProperty(b, 'readyState', { value: 4, configurable: true });
+      a.currentTime = 90;
+      a.dispatchEvent(new Event('timeupdate'));
+      await vi.waitFor(() => expect(b.getAttribute('src')).toBe('/s/2'));
+      a.currentTime = 95;
+      a.dispatchEvent(new Event('timeupdate'));
+      expect(fadeOf(audio)).toBeNull();
+      expect(audio.track()?.itemId).toBe(1);
+      audio.setKaraokeStage(false);
+      expect(host.crossfade()).toBe(6);
+      a.dispatchEvent(new Event('timeupdate'));
+      expect(fadeOf(audio)?.old).toBe(a);
+    });
+
     it('leaves the old element at its normal level once the fade is over', async () => {
       const { audio, a } = await fading();
       a.volume = 0.1;
