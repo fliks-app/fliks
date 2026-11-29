@@ -15,4 +15,5 @@ What a released client may rely on, and when the server may retire a route or a 
 
 - `movies` and `series` of `GET /api/system/stats`: the 7.0 and 7.1 apps read them. They go once no release of the window does.
 - The unbound mint of `POST /api/auth/cast-info` and `POST /api/auth/stream-token` (no `mediaFileId`): goes once the tvOS release that binds its token is out and the previous minor.
+- `failed` of `lastSearch`: always `[]`, the 7.3 apps read it. It goes once 7.3 leaves the window.
 - Session tokens in `?token=` on the engine data plane: the same release.

@@ -414,6 +414,7 @@ struct Row {
 }
 
 /// The `lastSearch` wire object: times, counts and rejection codes only, the same for every viewer.
+/// `failed` stays `[]` for the 7.3 apps.
 fn search_wire(r: &Row) -> Value {
     let d = &r.data.0;
     json!({
@@ -423,6 +424,7 @@ fn search_wire(r: &Row) -> Value {
         "eligible": d["eligible"],
         "rejections": d["rejections"],
         "nextAt": d["nextAt"],
+        "failed": [],
     })
 }
 
@@ -848,6 +850,7 @@ mod tests {
         assert_eq!(count(&db).await, 3);
         let s = status(&db, 1).await.unwrap();
         assert_eq!(s.unit(None, None)["lastSearch"]["found"], 0);
+        assert_eq!(s.unit(None, None)["lastSearch"]["failed"], json!([]));
         assert_eq!(s.unit(Some(1), Some(1))["lastSearch"]["found"], 2);
         let (repeat, data): (i32, Json<Value>) = sqlx::query_as(
             r#"SELECT repeat, data FROM acquisition_events WHERE "itemId" = 1 ORDER BY id LIMIT 1"#,
