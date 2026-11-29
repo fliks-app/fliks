@@ -428,6 +428,7 @@ impl PluginProvider {
                 }
                 Upstream::new(Some(429), "rate limited")
             }
+            E::Upstream(u) if u.status.is_none() => Upstream::outage(u.message),
             E::Upstream(u) => Upstream::new(u.status, u.message),
         }
     }

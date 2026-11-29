@@ -165,11 +165,18 @@ impl Ctx {
             .await
             .unwrap();
             if open == 0 {
-                return;
+                return self.idle(parent).await;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         panic!("the volumes of #{parent} were not imported");
+    }
+
+    /// Waits for the background pass to release the parent's lock, so the next pass cannot skip.
+    async fn idle(&self, parent: i64) {
+        while self.st.series_imports.held(&(parent as i32)) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     async fn children(
@@ -556,6 +563,7 @@ async fn a_volume_that_keeps_failing_is_declined_after_three_attempts_and_never_
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    c.idle(parent).await;
     for want in [2, 3] {
         super::series::resume_all(&c.st).await;
         assert_eq!(attempts(&c).await, want);
@@ -1485,11 +1493,30 @@ async fn a_resumed_import_does_not_bring_back_a_deleted_watch(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_outage_of_the_series_lookup_is_not_kept(pool: PgPool) {
+    let mut fk = fakes_with(|f| f.ttl = Duration::from_secs(3600));
+    fk[1].find_fails = Some(503);
+    let calls = fk[1].calls.clone();
+    let c = ctx_with(pool, fk).await;
+    for _ in 0..2 {
+        let uri = "/api/metadata/openlibrary/book/OL9W/series";
+        let (s, v) = c.call(&c.member, "GET", uri, Value::Null).await;
+        assert_eq!(s, 503, "{v}");
+    }
+    let asked = calls
+        .lock_clean()
+        .iter()
+        .filter(|w| *w == "find_by")
+        .count();
+    assert_eq!(asked, 2, "an outage is asked again");
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_series_of_an_isbn_is_asked_once_hit_or_miss(pool: PgPool) {
     let mut fk = fakes_with(|f| f.ttl = Duration::from_secs(3600));
     fk[0].works.insert(
         "OL7W".into(),
-        json!({"title": "Lone", "isbn13": ["9780316769488"]}),
+        json!({"title": "Lone", "isbn13": ["9781234567897"]}),
     );
     let calls = fk[1].calls.clone();
     let c = ctx_with(pool, fk).await;
@@ -1566,21 +1593,69 @@ async fn a_new_parent_resets_the_watch_it_takes_over(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn clearing_the_library_of_a_pending_series_leaves_its_volumes_theirs(pool: PgPool) {
+async fn a_series_request_refuses_a_cleared_library(pool: PgPool) {
     let c = ctx(pool).await;
     let (_, r) = c.series(&c.member, "9", &["1", "2"], false).await;
+    let uri = format!("/api/requests/{}", id(&r));
     let (s, p) = c
-        .call(
-            &c.admin,
-            "PATCH",
-            &format!("/api/requests/{}", id(&r)),
-            json!({"libraryId": null}),
-        )
+        .call(&c.admin, "PATCH", &uri, json!({"libraryId": null}))
+        .await;
+    assert_eq!(s, 400, "{p}");
+    assert!(
+        p.to_string().contains("errors.series_library_required"),
+        "{p}"
+    );
+    let (s, p) = c
+        .call(&c.admin, "PATCH", &uri, json!({"libraryId": 2}))
         .await;
     assert_eq!(s, 200, "{p}");
     for (_, library, _) in child_rows(&c, id(&r)).await {
-        assert_eq!(library, Some(1));
+        assert_eq!(library, Some(2));
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_holder_matched_by_isbn_in_an_unreadable_library_is_left_untouched(pool: PgPool) {
+    let mut fk = fakes();
+    fk[1].works.insert(
+        "3".into(),
+        json!({"title": "Vol 3", "isbn13": ["9781234567897"],
+               "series": [{"name": "Cycle", "position": "3", "id": "9", "namespace": SERIES}]}),
+    );
+    let c = ctx_with(pool, fk).await;
+    let held: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId", monitored) VALUES ('H', 'book', 2, true) RETURNING id"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"WITH e AS (INSERT INTO editions ("mediaId", family) VALUES ($1, 'text') RETURNING id)
+           INSERT INTO edition_external_ids ("editionId", "mediaId", provider, value)
+           SELECT id, $1, 'isbn', '9781234567897' FROM e"#,
+    )
+    .bind(held)
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let (_, r) = c.series(&c.adder, "9", &["3"], false).await;
+    for _ in 0..100 {
+        if c.children(id(&r)).await[0].2 == "declined" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let kids = c.children(id(&r)).await;
+    assert_eq!(kids[0].4.as_deref(), Some("errors.book_held_elsewhere"));
+    let (ids, entries): (i64, i64) = sqlx::query_as(
+        r#"SELECT (SELECT count(*) FROM media_external_ids WHERE "mediaId" = $1),
+                  (SELECT count(*) FROM collection_entries WHERE "mediaId" = $1)"#,
+    )
+    .bind(held)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!((ids, entries), (0, 0), "no plugin id, no series entry");
 }
 
 #[sqlx::test(migrations = false)]

@@ -1497,6 +1497,9 @@ pub async fn update(st: &AppState, a: &Authed, id: i32, dto: UpdateRequest) -> R
             "An album request wants the audio family",
         ));
     }
+    if library.map(some_id) == Some(None) && series::is_parent(st, &row).await? {
+        return Err(AppError::bad_request("errors.series_library_required"));
+    }
     if let Some(Some(l)) = library {
         assert_can_use_library(st, a, l).await?;
     }
@@ -1523,7 +1526,7 @@ pub async fn update(st: &AppState, a: &Authed, id: i32, dto: UpdateRequest) -> R
     {
         return Err(AppError::forbidden("Only pending requests can be updated"));
     }
-    db::patch_children(&mut tx, id, dto.wants.as_deref(), library.map(some_id)).await?;
+    db::patch_children(&mut tx, id, dto.wants.as_deref(), library.and_then(some_id)).await?;
     tx.commit().await?;
     let row = db::find(&st.db, id).await?.ok_or_else(|| not_found(id))?;
     let mut json = detail(st, a, &row).await?;

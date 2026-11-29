@@ -4573,6 +4573,7 @@
     "series_id_not_a_work": "Isto é uma série, não um livro.",
     "request_acts_on_series": "Este volume pertence a um pedido de série; atue sobre a série.",
     "book_held_elsewhere": "Este livro já está numa biblioteca a que não tem acesso.",
+    "series_library_required": "Um pedido de série precisa de uma biblioteca.",
     "volume_import_failed": "Não foi possível adicionar este volume.",
     "volume_not_listed": "Este volume já não consta da série.",
     "series_volumes_all_skipped": "Todos os volumes já estão na biblioteca ou pedidos.",

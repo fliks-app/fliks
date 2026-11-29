@@ -28,6 +28,15 @@ mod keyed_locks_tests {
         drop(g);
         assert!(!l.held(&1));
     }
+
+    #[tokio::test]
+    async fn try_lock_skips_a_held_key_and_takes_a_free_one() {
+        let l = KeyedLocks::<i32>::default();
+        let g = l.try_lock(1).expect("free");
+        assert!(l.try_lock(1).is_none() && l.try_lock(2).is_some());
+        drop(g);
+        assert!(l.try_lock(1).is_some());
+    }
 }
 
 use crate::libraries::Folder;
@@ -86,13 +95,19 @@ impl<K> Default for KeyedLocks<K> {
 }
 
 impl<K: Eq + Hash + Clone> KeyedLocks<K> {
+    fn entry(&self, key: K) -> Arc<AsyncMutex<()>> {
+        let mut map = self.0.lock_clean();
+        map.retain(|_, m| Arc::strong_count(m) > 1);
+        map.entry(key).or_default().clone()
+    }
+
     pub async fn lock(&self, key: K) -> OwnedMutexGuard<()> {
-        let m = {
-            let mut map = self.0.lock_clean();
-            map.retain(|_, m| Arc::strong_count(m) > 1);
-            map.entry(key).or_default().clone()
-        };
-        m.lock_owned().await
+        self.entry(key).lock_owned().await
+    }
+
+    /// The key's guard, or `None` when a holder has it: taking it is one step.
+    pub fn try_lock(&self, key: K) -> Option<OwnedMutexGuard<()>> {
+        self.entry(key).try_lock_owned().ok()
     }
 }
 
@@ -103,18 +118,6 @@ impl<K: Eq + Hash> KeyedLocks<K> {
             .lock_clean()
             .get(key)
             .is_some_and(|m| m.try_lock().is_err())
-    }
-}
-
-impl<K: Eq + Hash + Clone> KeyedLocks<K> {
-    /// The key's guard, or `None` when a holder has it: taking it is one step.
-    pub fn try_lock(&self, key: K) -> Option<OwnedMutexGuard<()>> {
-        let m = {
-            let mut map = self.0.lock_clean();
-            map.retain(|_, m| Arc::strong_count(m) > 1);
-            map.entry(key).or_default().clone()
-        };
-        m.try_lock_owned().ok()
     }
 }
 

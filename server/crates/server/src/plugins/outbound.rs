@@ -432,10 +432,13 @@ impl Gate {
         });
     }
 
-    /// `provider-quota-spent`: no request until midnight UTC.
+    /// `provider-quota-spent`: no request until midnight UTC, on every lane.
     pub fn quota_spent(&self) {
         let day = self.clock.day();
         self.host.limiter.lock_clean().on_quota_exhausted(day);
+        for (_, l) in &self.paths {
+            l.limiter.lock_clean().on_quota_exhausted(day);
+        }
     }
 
     /// `rate-limited(retry)`: the upstream asked for `secs` of quiet on the lane of `path`, up to
@@ -719,6 +722,11 @@ impl Gates {
 
     pub fn limits(&self) -> Limits {
         *self.limits.lock_clean()
+    }
+
+    /// Whether the manifest declares `limits.paths`, whose requests no quota counts.
+    pub fn has_paths(&self) -> bool {
+        !self.paths.is_empty()
     }
 
     /// `provider-set-limits`: every host, the background share staying the manifest's.
@@ -1636,6 +1644,30 @@ mod tests {
         );
         let slow = cut_past_rate_wait(cut, tokio::time::sleep(Duration::from_millis(300)));
         assert!(slow.await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_sent_request_remembers_its_path_and_a_retry_pauses_that_lane() {
+        let block = serde_json::json!({"limits": {"ratePerSec": 100.0, "burst": 100,
+            "paths": [{"prefix": "/x", "ratePerSec": 100.0, "burst": 100}]}});
+        let gates = Arc::new(Gates::from_block("p", &block).unwrap());
+        let mut h = hook(Some(gates));
+        let (port, _) = serve(&[]).await;
+        post(&mut h, port, 1).await;
+        let last = h.last.clone().unwrap();
+        assert_eq!(last.path, "/x");
+        last.pause_secs(60);
+        let free = |lane: &Lane| lane.limiter.lock_clean().take(1, 0, Interactive).is_ok();
+        assert!(!free(last.lane_for("/x")) && free(&last.host));
+    }
+
+    #[tokio::test]
+    async fn a_spent_quota_stops_every_lane() {
+        let g =
+            Gate::new("stub", fast(), Duration::from_secs(5)).with_paths(&[("/s".into(), 1.0, 1)]);
+        g.quota_spent();
+        let free = |lane: &Lane| lane.limiter.lock_clean().take(1, 0, Interactive).is_ok();
+        assert!(!free(g.lane_for("/s")) && !free(&g.host));
     }
 
     #[test]

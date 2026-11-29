@@ -434,13 +434,15 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
             ns,
             volume,
             library,
+            &crate::requests::services::libraries_of(st, job.user).await?,
             Some(&specs),
             Some(job.user),
             true,
         )
         .await;
         return match made {
-            Ok((_, created)) => Ok(created),
+            Ok(Some((_, created))) => Ok(created),
+            Ok(None) => Ok(false),
             Err(e) if e.status() == StatusCode::CONFLICT => Ok(false),
             Err(e) => Err(e),
         };

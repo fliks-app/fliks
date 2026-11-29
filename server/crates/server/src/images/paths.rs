@@ -276,6 +276,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_namespace_token_holds_up_to_84_bytes() {
+        for (bytes, ok) in [(84, true), (85, false)] {
+            let id = format!("book-x{}-ab", "6a".repeat(bytes));
+            assert_eq!(request_key(&id), ok, "{bytes}");
+        }
+    }
+
+    #[test]
     fn a_negative_id_has_no_target() {
         assert!(!Target::media(-1, Variant::Poster).is_valid());
         assert!(!Target::person(-5).is_valid());

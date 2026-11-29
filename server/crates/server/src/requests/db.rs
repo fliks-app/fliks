@@ -652,13 +652,12 @@ pub async fn patch(
         == 1)
 }
 
-/// Gives the pending volume requests of a series parent the wants and library edited on the parent; a
-/// cleared library leaves theirs.
+/// Gives the pending volume requests of a series parent the wants and library edited on the parent.
 pub async fn patch_children(
     db: &mut PgConnection,
     parent: i32,
     wants: Option<&[WantSpec]>,
-    library: Option<Option<i32>>,
+    library: Option<i32>,
 ) -> sqlx::Result<()> {
     sqlx::query(
         r#"UPDATE requests SET
@@ -670,8 +669,8 @@ pub async fn patch_children(
     .bind(parent)
     .bind(wants.is_some())
     .bind(wants.map(|w| Json(w.to_vec())))
-    .bind(matches!(library, Some(Some(_))))
-    .bind(library.flatten())
+    .bind(library.is_some())
+    .bind(library)
     .execute(db)
     .await?;
     Ok(())

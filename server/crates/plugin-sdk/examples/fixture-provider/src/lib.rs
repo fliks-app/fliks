@@ -68,6 +68,10 @@ impl MetadataProvider for Fixture {
                 status: Some(503),
                 message: "maintenance".into(),
             })),
+            "transport" => Err(ProviderError::Upstream(UpstreamError {
+                status: None,
+                message: "connection refused".into(),
+            })),
             "trap" => panic!("fixture trap"),
             _ => Err(ProviderError::NotFound),
         }

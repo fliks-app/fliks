@@ -254,8 +254,8 @@ impl Metadata {
                 let found = provider
                     .find_by(source, &id_owned, &lang_owned, prio)
                     .await?;
-                Ok(found.map_or_else(
-                    || serde_json::json!({}),
+                Ok(found.map_or(
+                    Value::Null,
                     |(id, kind)| serde_json::json!({"id": id, "kind": kind.as_str()}),
                 ))
             }

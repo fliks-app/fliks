@@ -381,6 +381,7 @@ pub(crate) async fn lock_work(
 }
 
 /// The book of the series `collection` that holds `volume`, else a new one; the flag tells whether it is new.
+/// `None` when a holder sits outside `readable`, left untouched.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_volume(
     st: &AppState,
@@ -388,12 +389,16 @@ pub(crate) async fn create_volume(
     ns: Namespace,
     volume: &Volume,
     library: i32,
+    readable: &[i32],
     wants: Option<&[WantSpec]>,
     user: Option<i32>,
     discovered: bool,
-) -> Result<(i32, bool), AppError> {
+) -> Result<Option<(i32, bool)>, AppError> {
     let lock = lock_work(st, ns, &volume.external_id).await?;
-    let made = volume_in(st, collection, ns, volume, library, wants, user, discovered).await;
+    let made = volume_in(
+        st, collection, ns, volume, library, readable, wants, user, discovered,
+    )
+    .await;
     if made.is_ok() {
         lock.commit().await?;
     }
@@ -408,10 +413,11 @@ async fn volume_in(
     ns: Namespace,
     volume: &Volume,
     library: i32,
+    readable: &[i32],
     wants: Option<&[WantSpec]>,
     user: Option<i32>,
     discovered: bool,
-) -> Result<(i32, bool), AppError> {
+) -> Result<Option<(i32, bool)>, AppError> {
     let lang = crate::metadata::library_language(st, library).await?;
     let record = match st
         .metadata
@@ -429,6 +435,9 @@ async fn volume_in(
         Err(e) => return Err(meta_error(ns, e)),
     };
     if let Some(h) = held_volume(&st.db, ns, volume, record.as_ref(), Some(collection)).await? {
+        if h.readable_in(&st.db, readable).await?.is_none() {
+            return Ok(None);
+        }
         let mut c = st.db.acquire().await?;
         let link = match h.by {
             By::Id => true,
@@ -458,7 +467,7 @@ async fn volume_in(
         {
             enter_volume(&mut c, collection, h.media, &volume.position).await?;
         }
-        return Ok((h.media, false));
+        return Ok(Some((h.media, false)));
     }
     if discovered {
         let seen: bool = sqlx::query_scalar(
@@ -500,7 +509,7 @@ async fn volume_in(
         }),
     )
     .await?;
-    Ok((id, true))
+    Ok(Some((id, true)))
 }
 
 /// Puts the book in the series at the volume's position, leaving an entry it already has.

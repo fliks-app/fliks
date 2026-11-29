@@ -885,9 +885,20 @@ async fn a_listed_volume_makes_one_book_and_a_position_match_links_no_id(pool: P
             external_id: id.into(),
             position: at.into(),
         };
-        crate::media::service::book_import::create_volume(&st, 1, work, &v, 1, None, Some(1), false)
-            .await
-            .unwrap()
+        crate::media::service::book_import::create_volume(
+            &st,
+            1,
+            work,
+            &v,
+            1,
+            &[1],
+            None,
+            Some(1),
+            false,
+        )
+        .await
+        .unwrap()
+        .unwrap()
     };
     assert_eq!(make("1", "1").await, (held, false), "held by its position");
     assert!(

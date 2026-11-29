@@ -13,7 +13,7 @@ use crate::{
         MetaError,
         books::{
             people,
-            series::{collection_of, held_listed, held_volume, series_name},
+            series::{collection_of, held_volume, series_name},
         },
         fail, library_language,
     },
@@ -627,41 +627,27 @@ async fn import_child(
 ) -> Res<()> {
     let library = child.library_id.unwrap_or_default();
     let readable = services::libraries_of(st, child.user_id).await?;
-    let lang = library_language(st, library).await?;
-    if let (_, Some(h)) = held_listed(st, plugin, v, Some(collection), &lang).await?
-        && !readable_home(st, h.media, &readable).await?
-    {
-        return decline_child(st, child.id, HELD_ELSEWHERE).await;
-    }
-    let (media, new) = create_volume(
+    let Some((media, new)) = create_volume(
         st,
         collection,
         plugin,
         v,
         library,
+        &readable,
         wants,
         Some(child.user_id),
         false,
     )
-    .await?;
-    if !readable_home(st, media, &readable).await? {
+    .await?
+    else {
         return decline_child(st, child.id, HELD_ELSEWHERE).await;
-    }
+    };
     if let (false, Some(w)) = (new, wants) {
         add_wants(st, media, w, &readable).await?;
     }
     db::link_if_unlinked(&st.db, child.id, media).await?;
     super::Lifecycle::of(st).on_import_complete(media).await?;
     Ok(())
-}
-
-/// Whether the book sits in a library of `readable`.
-async fn readable_home(st: &AppState, media: i32, readable: &[i32]) -> sqlx::Result<bool> {
-    let home: Option<i32> = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
-        .bind(media)
-        .fetch_one(&st.db)
-        .await?;
-    Ok(home.is_some_and(|l| readable.contains(&l)))
 }
 
 async fn decline_child(st: &AppState, id: i32, reason: &str) -> Res<()> {
@@ -677,7 +663,7 @@ async fn decline_child(st: &AppState, id: i32, reason: &str) -> Res<()> {
 }
 
 /// Counts a failed attempt; the last one declines the child.
-pub(super) async fn fail_child(st: &AppState, id: i32) {
+async fn fail_child(st: &AppState, id: i32) {
     let tries: sqlx::Result<i16> = sqlx::query_scalar(
         "UPDATE requests SET attempts = attempts + 1 WHERE id = $1 RETURNING attempts",
     )
