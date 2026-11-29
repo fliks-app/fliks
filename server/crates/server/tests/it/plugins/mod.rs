@@ -17,6 +17,7 @@ mod roles;
 mod runtime;
 mod sql;
 mod sweep;
+mod watched;
 
 /// The spec's WIT block and the SDK's WIT file are one text (`plugins.md` WIT section).
 #[test]

@@ -563,6 +563,47 @@ fn test_route(req: &Request) -> Result<Response, String> {
             n.image = req.query("image").map(str::to_owned);
             host_result(fliks_plugin_sdk::notify::users(audience, &n))
         }
+        "watched/linked-users" => host_result(fliks_plugin_sdk::watched::linked_users()),
+        "watched/list" => {
+            let n = |k: &str| req.query(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+            let page = fliks_plugin_sdk::watched::list(n("user") as u32, n("after"), n("limit") as u32);
+            host_result(page.map(|p| {
+                let ids = |l: &[t::ExternalId]| -> Vec<Json> {
+                    l.iter().map(|i| json!([i.provider, i.value])).collect()
+                };
+                let plays: Vec<Json> = p
+                    .plays
+                    .iter()
+                    .map(|w| {
+                        json!({ "ids": ids(&w.ids), "episodeIds": ids(&w.episode_ids), "season": w.season,
+                                "episode": w.episode, "playedAtMs": w.played_at_ms })
+                    })
+                    .collect();
+                json!({ "plays": plays, "next": p.next_after_id })
+            }))
+        }
+        "watched/set" => {
+            let ids = |prefix: &str| -> Vec<t::ExternalId> {
+                ["tmdb", "tvdb", "imdb"]
+                    .iter()
+                    .filter_map(|p| {
+                        req.query(&format!("{prefix}{p}")).map(|v| t::ExternalId {
+                            provider: (*p).into(),
+                            value: v.into(),
+                        })
+                    })
+                    .collect()
+            };
+            let num = |k: &str| req.query(k).and_then(|v| v.parse::<u32>().ok());
+            let play = fliks_plugin_sdk::watched::WatchPlay {
+                ids: ids(""),
+                episode_ids: ids("e"),
+                season: num("season"),
+                episode: num("episode"),
+                played_at_ms: req.query("at").and_then(|v| v.parse().ok()).unwrap_or(0),
+            };
+            host_result(fliks_plugin_sdk::watched::set(num("user").unwrap_or(0), &play))
+        }
         "emit" => host_result(host::events_emit_own(
             "ping",
             r#"{"n":1}"#,
