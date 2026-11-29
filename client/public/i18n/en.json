@@ -4620,6 +4620,7 @@
       "renew": "Renew",
       "renew_title": "Renew this API key?",
       "renew_message": "The current key stops working at once. The service needs the new one.",
+      "renew_expired": "This key has expired: the new one is refused too until you edit the key's expiry.",
       "renewed": "API key renewed",
       "revoke": "Revoke",
       "revoke_title": "Revoke this API key?",

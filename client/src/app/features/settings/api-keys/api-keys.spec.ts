@@ -30,6 +30,7 @@ function setup(confirmed = true) {
     renew: vi.fn(async (id: number) => ({ ...key(id), token: 'fka_renewed' })),
     revoke: vi.fn(async () => undefined),
   };
+  const confirm = vi.fn(async (_: { message: string }) => confirmed);
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -40,14 +41,14 @@ function setup(confirmed = true) {
       { provide: ApiKeysApiService, useValue: api },
       { provide: LibrariesApiService, useValue: { list: async () => [{ id: 10, name: 'Movies' }, { id: 11, name: 'Music' }] } },
       { provide: RolesApiService, useValue: { getPermissions: async () => ['media.read', 'plugin:acme:thing'] } },
-      { provide: ConfirmationService, useValue: { confirm: async () => confirmed } },
+      { provide: ConfirmationService, useValue: { confirm } },
       { provide: ServerConfigService, useValue: { resolveUrl: (p: string) => p } },
       { provide: ToastService, useValue: { success: vi.fn() } },
     ],
   });
   const fixture = TestBed.createComponent(ApiKeysSettingsComponent);
   fixture.detectChanges();
-  return { api, cmp: fixture.componentInstance, fixture };
+  return { api, cmp: fixture.componentInstance, confirm, fixture };
 }
 
 describe('ApiKeysSettingsComponent', () => {
@@ -113,6 +114,19 @@ describe('ApiKeysSettingsComponent', () => {
     await cmp.renew(cmp.keys()[0]);
     expect(api.renew).toHaveBeenCalledWith(1);
     expect(cmp.issued()?.token).toBe('fka_renewed');
+  });
+
+  it('warns that a renewed expired key stays expired', async () => {
+    const { cmp, confirm } = setup();
+    await cmp.renew(key(1));
+    expect(confirm.mock.calls[0][0].message).not.toContain('renew_expired');
+    await cmp.renew(key(1, { expiresAt: '2020-01-01T00:00:00.000Z' }));
+    expect(confirm.mock.calls[1][0].message).toContain('settings.api_keys.renew_expired');
+  });
+
+  it('names full access instead of its raw scope', () => {
+    const { cmp } = setup();
+    expect(cmp.scopeLabels(key(1, { scopes: ['manage:all'] }))).toBe('settings.api_keys.scope_full');
   });
 
   it('sends only the changed fields of an edit, expiry only when chosen', async () => {

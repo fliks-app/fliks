@@ -151,7 +151,7 @@
   <div>
     <p class="label-text font-medium">{{ 'settings.api_keys.libraries' | translate }}</p>
     <p class="text-sm text-base-content/60 mt-1">{{ 'settings.api_keys.libraries_hint' | translate }}</p>
-    <div class="flex flex-col gap-1 mt-2 max-h-40 overflow-auto border border-base-200 rounded p-2 scroll-ring-safe">
+    <div class="flex flex-col gap-1 mt-2 max-h-40 overflow-auto border border-base-200 rounded p-2">
       @for (l of libraries(); track l.id) {
         <label class="label cursor-pointer gap-2 justify-start py-1">
           <input

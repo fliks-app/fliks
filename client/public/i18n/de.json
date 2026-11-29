@@ -4620,6 +4620,7 @@
       "renew": "Erneuern",
       "renew_title": "Diesen API-Schlüssel erneuern?",
       "renew_message": "Der aktuelle Schlüssel funktioniert sofort nicht mehr. Der Dienst braucht den neuen.",
+      "renew_expired": "Dieser Schlüssel ist abgelaufen: Auch der neue wird abgelehnt, bis Sie sein Ablaufdatum ändern.",
       "renewed": "API-Schlüssel erneuert",
       "revoke": "Widerrufen",
       "revoke_title": "Diesen API-Schlüssel widerrufen?",

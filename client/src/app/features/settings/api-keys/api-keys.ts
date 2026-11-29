@@ -2,7 +2,7 @@ import { Component, OnInit, WritableSignal, computed, inject, signal } from '@an
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ApiKeyScopesComponent } from './api-key-scopes';
-import { scopeLabel } from '../../../core/permissions';
+import { FULL_ACCESS, scopeLabel } from '../../../core/permissions';
 import { parsePluginGrant } from '../../../core/utils/plugin-grant';
 import { ModalComponent } from '../../../shared/components/modal';
 import { ModalHeaderComponent } from '../../../shared/components/modal-header';
@@ -156,7 +156,8 @@ export class ApiKeysSettingsComponent implements OnInit {
   }
 
   scopeLabels(key: ApiKey): string {
-    return key.scopes.map((s) => scopeLabel(this.translate, s)).join(', ');
+    const full = () => this.translate.instant('settings.api_keys.scope_full');
+    return key.scopes.map((s) => (s === FULL_ACCESS ? full() : scopeLabel(this.translate, s))).join(', ');
   }
 
   libraryLabels(key: ApiKey): string {
@@ -173,7 +174,10 @@ export class ApiKeysSettingsComponent implements OnInit {
   async renew(key: ApiKey): Promise<void> {
     const ok = await this.confirmation.confirm({
       title: this.translate.instant('settings.api_keys.renew_title'),
-      message: this.translate.instant('settings.api_keys.renew_message'),
+      message: [
+        this.translate.instant('settings.api_keys.renew_message'),
+        ...(this.expired(key) ? [this.translate.instant('settings.api_keys.renew_expired')] : []),
+      ].join(' '),
       confirmLabel: this.translate.instant('settings.api_keys.renew'),
       variant: 'warning',
     });
