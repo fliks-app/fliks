@@ -788,7 +788,7 @@ mod tests {
             [
                 "mediaId should not be null or undefined",
                 "credential must be a string",
-                "purpose must be one of the following values: stream, download, sprite, subtitle, live",
+                "purpose must be one of the following values: stream, download, sprite, subtitle, live, probe",
             ]
         );
         assert_eq!(
