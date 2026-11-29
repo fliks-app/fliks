@@ -4574,6 +4574,7 @@
     "request_acts_on_series": "Questo volume fa parte di una richiesta di serie: agisci sulla serie.",
     "book_held_elsewhere": "Questo libro è già in una libreria a cui non hai accesso.",
     "volume_import_failed": "Impossibile aggiungere questo volume.",
+    "volume_not_listed": "Questo volume non è più elencato dalla serie.",
     "series_volumes_all_skipped": "Tutti i volumi sono già in libreria o richiesti.",
     "400": "Richiesta non valida",
     "401": "Non autorizzato: effettua di nuovo l'accesso",

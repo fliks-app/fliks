@@ -111,6 +111,6 @@ export interface BookSeriesPut { id?: number; name?: string; position: string | 
 export interface BookSeriesOf { series: { namespace: string; id: string; name: string } | null }
 // GET /api/metadata/:namespace/series/:id?libraryId=  (the listing of a series; a volume held in the library carries its media id)
 export interface SeriesListing {
-  namespace: string; id: string; name: string; authors: string[]; collectionId: number | null;
+  namespace: string; id: string; name: string | null; authors: string[] | null; collectionId: number | null;
   volumes: { externalId: string; position: string | null; title: string | null; releaseDate: string | null; posterUrl: string | null; existingMediaId: number | null; /** An active series request of someone holds it. */ requested?: boolean }[];
 }

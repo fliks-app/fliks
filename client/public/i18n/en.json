@@ -4574,6 +4574,7 @@
     "request_acts_on_series": "This volume belongs to a series request; act on the series.",
     "book_held_elsewhere": "This book is already held in a library you cannot access.",
     "volume_import_failed": "This volume could not be added.",
+    "volume_not_listed": "This volume is not listed by the series anymore.",
     "series_volumes_all_skipped": "Every volume is already held or requested.",
     "400": "Invalid request",
     "401": "Unauthorized: please log in again",
