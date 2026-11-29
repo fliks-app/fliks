@@ -227,7 +227,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
         void this.reload();
       } else if (event.type === 'metadata.refreshed') {
         void this.reload();
-        this.toast.success(this.translate.instant('media_detail.refresh_ok'));
+        if (event['manual'] !== false) this.toast.success(this.translate.instant('media_detail.refresh_ok'));
       } else if (event.type === 'metadata.failed') {
         this.toast.error(
           (event as { error?: string }).error ?? this.translate.instant('media_detail.refresh_error'),

@@ -1,7 +1,9 @@
 import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../../core/services/auth.service';
+import { SseService } from '../../../core/services/sse.service';
 import { MediaStartService, leadFamily, readEdition, readRoute } from '../../../core/services/media-start.service';
 import { BooksApiService } from '../../../core/services/api/books-api.service';
 import type { BookFormatFamily, CollectionDetail } from '../../../core/services/api/books.models';
@@ -25,6 +27,7 @@ import { MediaWantsComponent } from '../../../shared/components/media-wants/medi
 import { BookWorksRowComponent, type WorkItem } from './book-works-row.component';
 import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
 import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { AcquisitionViewService, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
 import { localizeLanguage } from '../../../core/utils/language.utils';
 import type { AcquisitionActionId, AcquisitionState } from '../../../shared/utils/acquisition-status';
@@ -46,7 +49,7 @@ function toItem(e: CollectionDetail['entries'][number]): WorkItem {
 
 /** The want that most needs the viewer's eye comes first. */
 const ATTENTION: AcquisitionState[] = [
-  'failed', 'import_failed', 'stalled', 'none_matched', 'found_none', 'never', 'searching', 'queued', 'downloading', 'importing', 'requested', 'upcoming', 'unmonitored',
+  'failed', 'import_failed', 'stalled', 'none_matched', 'found_none', 'never', 'searching', 'queued', 'downloading', 'importing', 'requested', 'awaiting_metadata', 'upcoming', 'unmonitored',
 ];
 
 /** The page of a book work, rendered by the media detail page for the `book` kind. */
@@ -87,6 +90,8 @@ export class BookWorkComponent {
   private readonly start = inject(MediaStartService);
   private readonly translate = inject(TranslateService);
   private readonly editor = inject(MetadataEditorService);
+  private readonly serverVersion = inject(ServerVersionService);
+  private readonly sse = inject(SseService);
 
   protected readonly current = this.media;
   protected readonly book = computed(() => asBookMedia(this.current())?.book ?? null);
@@ -132,6 +137,11 @@ export class BookWorkComponent {
     return !!p && p.progression > 0 && this.book()!.editions.find((e) => e.id === p.editionId)?.family === family;
   }
 
+  /** No file yet and the first metadata pass has not run. */
+  private readonly awaitingMetadata = computed(
+    () => this.serverVersion.supports(SERVER_SINCE.bookSeries) && this.current().metadataRefreshedAt === null && !this.book()?.editions.some((e) => e.hasFile),
+  );
+
   /** The wants that still lack their file, each with the facts its status reads. */
   protected readonly pendingWants = computed(() => {
     const m = this.current();
@@ -139,7 +149,7 @@ export class BookWorkComponent {
       .filter((w) => !w.hasFile)
       .map((w) => ({
         label: `${this.translate.instant('families.' + w.family)}, ${w.language ? localizeLanguage(w.language, this.translate) : this.translate.instant('wants.any_language')}`,
-        facts: { scope: 'want', mediaId: m.id, mediaType: 'book', hasFile: false, monitored: m.monitored, unit: w } satisfies AcquisitionFacts,
+        facts: { scope: 'want', mediaId: m.id, mediaType: 'book', hasFile: false, monitored: m.monitored, unit: w, awaitingMetadata: this.awaitingMetadata() } satisfies AcquisitionFacts,
       }));
   });
 
@@ -157,6 +167,7 @@ export class BookWorkComponent {
       mediaType: 'book',
       hasFile: !worst && !!this.book()?.editions.some((e) => e.hasFile),
       monitored: m.monitored,
+      awaitingMetadata: this.awaitingMetadata(),
       unit: worst?.unit ?? m.acquisition,
       request: pendingRequest(state),
       canRequest: this.host.requestFlow.canRequest(),
@@ -205,6 +216,11 @@ export class BookWorkComponent {
   private readonly authorId = computed(() => this.book()?.authors[0]?.id ?? null);
 
   constructor() {
+    // A volume enriched after this page opened changes the series row.
+    this.sse
+      .on('metadata.refreshed')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => void this.loadSeries(this.id(), this.seriesId()));
     effect(() => {
       const id = this.id();
       const seriesId = this.seriesId();

@@ -4558,6 +4558,7 @@
     "admin": "Administrator"
   },
   "errors": {
+    "series_not_listable": "This series cannot be followed.",
     "400": "Invalid request",
     "401": "Unauthorized: please log in again",
     "403": "Access forbidden",
@@ -5763,6 +5764,7 @@
     "chapter_n": "Chapter {{n}}",
     "chapters_edition": "Edition",
     "row_series": "In {{series}}",
+    "view_series": "View the series",
     "row_author": "More by {{author}}",
     "sources": "Sources",
     "relink": "Relink",
@@ -6814,6 +6816,16 @@
       "line_viewer": "Not available yet",
       "short": "None matches",
       "short_viewer": "Not available yet"
+    },
+    "awaiting_metadata": {
+      "title": "Fetching the book details",
+      "title_viewer": "Fetching the book details",
+      "detail": "The title, cover and facts are being fetched. The search starts once they are in.",
+      "detail_viewer": "The book details are being fetched. It becomes available once they are in.",
+      "line": "Fetching the details",
+      "line_viewer": "Fetching the details",
+      "short": "Fetching details",
+      "short_viewer": "Fetching details"
     },
     "requested": {
       "title": "Requested by {{user}}",

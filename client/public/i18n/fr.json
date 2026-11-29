@@ -4558,6 +4558,7 @@
     "admin": "Administrateur"
   },
   "errors": {
+    "series_not_listable": "Cette série ne peut pas être suivie.",
     "400": "Requête invalide",
     "401": "Non autorisé : veuillez vous reconnecter",
     "403": "Accès interdit",
@@ -5763,6 +5764,7 @@
     "chapter_n": "Chapitre {{n}}",
     "chapters_edition": "Édition",
     "row_series": "Dans {{series}}",
+    "view_series": "Voir la série",
     "row_author": "Autres livres de {{author}}",
     "sources": "Sources",
     "relink": "Relier à nouveau",
@@ -6814,6 +6816,16 @@
       "line_viewer": "Pas encore disponible",
       "short": "Rien ne correspond",
       "short_viewer": "Pas encore disponible"
+    },
+    "awaiting_metadata": {
+      "title": "Récupération des détails du livre",
+      "title_viewer": "Récupération des détails du livre",
+      "detail": "Le titre, la couverture et les informations sont en cours de récupération. La recherche démarre ensuite.",
+      "detail_viewer": "Les détails du livre sont en cours de récupération. Il sera disponible ensuite.",
+      "line": "Récupération des détails",
+      "line_viewer": "Récupération des détails",
+      "short": "Détails en cours",
+      "short_viewer": "Détails en cours"
     },
     "requested": {
       "title": "Demandé par {{user}}",

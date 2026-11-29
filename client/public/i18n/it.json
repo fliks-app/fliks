@@ -4558,6 +4558,7 @@
     "admin": "Amministratore"
   },
   "errors": {
+    "series_not_listable": "Questa serie non può essere seguita.",
     "400": "Richiesta non valida",
     "401": "Non autorizzato: effettua di nuovo l'accesso",
     "403": "Accesso negato",
@@ -5763,6 +5764,7 @@
     "chapter_n": "Capitolo {{n}}",
     "chapters_edition": "Edizione",
     "row_series": "In {{series}}",
+    "view_series": "Vedi la serie",
     "row_author": "Altro di {{author}}",
     "sources": "Fonti",
     "relink": "Ricollega",
@@ -6814,6 +6816,16 @@
       "line_viewer": "Non ancora disponibile",
       "short": "Nulla corrisponde",
       "short_viewer": "Non ancora disponibile"
+    },
+    "awaiting_metadata": {
+      "title": "Recupero dei dettagli del libro",
+      "title_viewer": "Recupero dei dettagli del libro",
+      "detail": "Titolo, copertina e dati sono in fase di recupero. La ricerca parte dopo.",
+      "detail_viewer": "I dettagli del libro sono in fase di recupero. Sarà disponibile dopo.",
+      "line": "Recupero dei dettagli",
+      "line_viewer": "Recupero dei dettagli",
+      "short": "Dettagli in corso",
+      "short_viewer": "Dettagli in corso"
     },
     "requested": {
       "title": "Richiesto da {{user}}",

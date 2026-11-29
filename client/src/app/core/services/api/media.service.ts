@@ -164,6 +164,8 @@ export interface Media {
   deleteAt?: string | null;
   /** Latest search and transfer of the title, on the detail only. */
   acquisition?: UnitAcquisition;
+  /** Null until the first metadata pass; absent from a server before `SERVER_SINCE.bookSeries`. */
+  metadataRefreshedAt?: string | null;
 }
 
 export type CutoffState =

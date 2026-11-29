@@ -15,7 +15,7 @@
             <app-media-card
               [imageUrl]="e.media.posterUrl"
               [title]="e.media.title"
-              [topLeftBadge]="e.positionLabel ? '#' + e.positionLabel : undefined"
+              [topLeftBadge]="volumeBadge(e)"
               [status]="e.media.watched ? 'watched' : null"
               [progressPercent]="e.media.progressPercent"
               [link]="link(e.media)"

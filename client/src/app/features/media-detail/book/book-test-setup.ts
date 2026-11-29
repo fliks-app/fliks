@@ -8,6 +8,8 @@ import { signal } from '@angular/core';
 import { ReleaseGrabController } from '../release-grab-controller';
 import { MEDIA_DETAIL_HOST } from '../media-detail-host';
 import type { RequestFlowController } from '../request-flow-controller';
+import { SseService } from '../../../core/services/sse.service';
+import { sseStub } from '../../../testing/sse.stub';
 import { fakeHost } from '../video-work-test-setup';
 
 const requestFlow = { titleState: signal(null), canRequest: () => false, canManage: () => false, canApprove: () => false } as unknown as RequestFlowController;
@@ -23,6 +25,7 @@ export function bookSpecProviders(...extra: Provider[]): (Provider | Environment
       lang: 'en',
       loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
     }),
+    { provide: SseService, useValue: sseStub() },
     { provide: ReleaseGrabController, useValue: { grabBusy: () => null } },
     { provide: MEDIA_DETAIL_HOST, useValue: fakeHost({ requestFlow }) },
     ...extra,

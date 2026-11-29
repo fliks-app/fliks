@@ -4558,6 +4558,7 @@
     "admin": "Administrador"
   },
   "errors": {
+    "series_not_listable": "Esta serie no se puede seguir.",
     "400": "Petición no válida",
     "401": "No autorizado: vuelva a iniciar sesión",
     "403": "Acceso denegado",
@@ -5763,6 +5764,7 @@
     "chapter_n": "Capítulo {{n}}",
     "chapters_edition": "Edición",
     "row_series": "En {{series}}",
+    "view_series": "Ver la serie",
     "row_author": "Más de {{author}}",
     "sources": "Fuentes",
     "relink": "Volver a vincular",
@@ -6814,6 +6816,16 @@
       "line_viewer": "Aún no disponible",
       "short": "Nada coincide",
       "short_viewer": "Aún no disponible"
+    },
+    "awaiting_metadata": {
+      "title": "Obteniendo los detalles del libro",
+      "title_viewer": "Obteniendo los detalles del libro",
+      "detail": "Se están obteniendo el título, la portada y los datos. La búsqueda empieza después.",
+      "detail_viewer": "Se están obteniendo los detalles del libro. Estará disponible después.",
+      "line": "Obteniendo los detalles",
+      "line_viewer": "Obteniendo los detalles",
+      "short": "Obteniendo detalles",
+      "short_viewer": "Obteniendo detalles"
     },
     "requested": {
       "title": "Pedido por {{user}}",

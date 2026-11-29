@@ -14,6 +14,7 @@ export type AcquisitionState =
   | 'found_none'
   | 'none_matched'
   | 'requested'
+  | 'awaiting_metadata'
   | 'queued'
   | 'downloading'
   | 'stalled'
@@ -141,6 +142,8 @@ export interface AcquisitionInput {
   airDate?: string | null;
   /** A pending request of the viewer for this title. */
   request?: { userName?: string | null; at?: string | null } | null;
+  /** A book with no file whose metadata was never fetched: nothing is searched before the first pass. */
+  awaitingMetadata?: boolean;
   /** The viewer already asked to be told. */
   watching?: boolean;
   /** False where the kind has no wants or profile editor to open (comics). */
@@ -167,6 +170,7 @@ const LAYOUT: Record<AcquisitionState, { step: AcquisitionView['step']; stepStat
   found_none: { step: 0, stepState: 'warn', tone: 'warning', icon: 'SearchX' },
   none_matched: { step: 0, stepState: 'warn', tone: 'warning', icon: 'Filter' },
   requested: { step: 0, stepState: 'idle', tone: 'info', icon: 'Hourglass' },
+  awaiting_metadata: { step: 0, stepState: 'active', tone: 'info', icon: 'LoaderCircle', spin: true },
   queued: { step: 1, stepState: 'active', tone: 'info', icon: 'Download' },
   downloading: { step: 1, stepState: 'active', tone: 'info', icon: 'Download' },
   stalled: { step: 1, stepState: 'warn', tone: 'warning', icon: 'Pause' },
@@ -355,6 +359,7 @@ export function describeAcquisition(i: AcquisitionInput, fmt: AcquisitionFormat)
 
   const viaPack = !own.length && pack.length > 0;
   if (flight) return build(flight.state, i, fmt, now, { flight, viaPack, latest: null });
+  if (i.awaitingMetadata) return build('awaiting_metadata', i, fmt, now, { flight: null, viaPack: false, latest: null });
 
   const latest = latestEvent(i);
   if (latest && (latest.state === 'failed' || latest.state === 'import_failed')) {
@@ -492,5 +497,5 @@ export function packActive(v: AcquisitionView): boolean {
 
 /** A view worth a line of the series summary: in flight or failing, not merely waiting. */
 export function worthSummary(v: AcquisitionView): boolean {
-  return !v.compact && !['available', 'never', 'unmonitored', 'upcoming', 'requested'].includes(v.state);
+  return !v.compact && !['available', 'never', 'unmonitored', 'upcoming', 'requested', 'awaiting_metadata'].includes(v.state);
 }

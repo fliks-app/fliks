@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { BooksApiService } from '../../core/services/api/books-api.service';
 import type { BookSearchResult, PersonWorks } from '../../core/services/api/books.models';
+import { volumeBadge } from '../../core/utils/volume-badge';
 import { mediaDetailLink } from '../../core/media-kinds';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { MediaGridComponent } from '../../shared/components/media-grid/media-grid';
@@ -31,6 +32,8 @@ export class PersonBooksComponent {
   constructor() {
     effect(() => void this.load(this.personId(), this.role()));
   }
+
+  readonly volumeBadge = volumeBadge;
 
   link(m: Work) {
     return mediaDetailLink(m.type, m.id);

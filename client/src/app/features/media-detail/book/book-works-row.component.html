@@ -13,4 +13,7 @@
       />
     }
   </app-horizontal-scroller>
+  @if (seriesLink(); as l) {
+    <a sectionTail class="link link-hover text-sm mt-2 inline-block" data-testid="series-link" [routerLink]="l">{{ 'books_work.view_series' | translate }}</a>
+  }
 </app-detail-section>

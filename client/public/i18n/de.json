@@ -4558,6 +4558,7 @@
     "admin": "Administrator"
   },
   "errors": {
+    "series_not_listable": "Dieser Serie kann nicht gefolgt werden.",
     "400": "Ungültige Anfrage",
     "401": "Nicht autorisiert: bitte melden Sie sich erneut an",
     "403": "Zugriff verweigert",
@@ -5763,6 +5764,7 @@
     "chapter_n": "Kapitel {{n}}",
     "chapters_edition": "Ausgabe",
     "row_series": "In {{series}}",
+    "view_series": "Serie ansehen",
     "row_author": "Mehr von {{author}}",
     "sources": "Quellen",
     "relink": "Neu verknüpfen",
@@ -6814,6 +6816,16 @@
       "line_viewer": "Noch nicht verfügbar",
       "short": "Nichts passt",
       "short_viewer": "Noch nicht verfügbar"
+    },
+    "awaiting_metadata": {
+      "title": "Buchdetails werden abgerufen",
+      "title_viewer": "Buchdetails werden abgerufen",
+      "detail": "Titel, Cover und Angaben werden abgerufen. Danach beginnt die Suche.",
+      "detail_viewer": "Die Buchdetails werden abgerufen. Danach ist es verfügbar.",
+      "line": "Details werden abgerufen",
+      "line_viewer": "Details werden abgerufen",
+      "short": "Details laufen",
+      "short_viewer": "Details laufen"
     },
     "requested": {
       "title": "Angefragt von {{user}}",
