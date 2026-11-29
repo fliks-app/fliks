@@ -3,7 +3,7 @@ use super::imports::{db_err, host_err};
 use super::runtime::HostError;
 use super::runtime::fliks::plugin::{types::ExternalId, watched as w};
 use crate::http::auth::Authed;
-use crate::libraries::acl::accessible_library_ids;
+use crate::libraries::{Visibility, visibility};
 use crate::state::AppState;
 use chrono::{DateTime, Utc};
 use fliks_domain::{external_id::Namespace, media::kind::MediaKind};
@@ -110,12 +110,12 @@ pub async fn list(
     })
 }
 
-/// The items a play names: those of every media in `libraries` holding the first of its tmdb, tvdb and imdb ids
+/// The items a play names: those of every media visible to `vis` holding the first of its tmdb, tvdb and imdb ids
 /// that one does.
 async fn resolve(
     db: &PgPool,
     play: &w::WatchPlay,
-    libraries: &[i32],
+    vis: &Visibility,
 ) -> Result<Vec<i32>, HostError> {
     let kind = match (play.season, play.episode) {
         (None, None) => MediaKind::Movie,
@@ -141,7 +141,7 @@ async fn resolve(
         let Some(value) = p.core().and_then(|c| c.normalize(&e.value)) else {
             continue;
         };
-        let media = crate::media::external_ids::all_in_libraries(db, kind, p, &value, libraries)
+        let media = crate::media::external_ids::all_in_libraries(db, kind, p, &value, vis)
             .await
             .map_err(db_err)?;
         if media.is_empty() {
@@ -184,12 +184,10 @@ pub async fn set(
     let Some(viewer) = Authed::load(&st.db, user).await.map_err(db_err)? else {
         return Ok(false);
     };
-    let libraries = accessible_library_ids(&st.db, &viewer)
-        .await
-        .map_err(db_err)?;
+    let vis = visibility(&st.db, &viewer).await.map_err(db_err)?;
     let source = format!("plugin:{plugin}");
     let mut changed = false;
-    for item in resolve(&st.db, &play, &libraries).await? {
+    for item in resolve(&st.db, &play, &vis).await? {
         changed |= crate::playback::complete_synced(&st.db, user, item, at, &source)
             .await
             .map_err(db_err)?;
