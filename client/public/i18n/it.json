@@ -3886,7 +3886,8 @@
         "title": "Esporta «{{name}}»",
         "message": "L'esportazione contiene le impostazioni e i dati del plugin.",
         "include_secrets": "Includi i segreti",
-        "include_secrets_hint": "Le chiavi API e le password sono scritte in chiaro nel file. Tienilo privato."
+        "include_secrets_hint": "Le chiavi API e le password sono scritte in chiaro nel file. Tienilo privato.",
+        "error": "Impossibile esportare il plugin."
       },
       "update_badge": "Aggiornamento",
       "details": "Dettagli",

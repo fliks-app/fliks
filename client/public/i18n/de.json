@@ -3886,7 +3886,8 @@
         "title": "„{{name}}“ exportieren",
         "message": "Der Export enthält die Einstellungen und Daten des Plugins.",
         "include_secrets": "Geheimnisse einschließen",
-        "include_secrets_hint": "API-Schlüssel und Passwörter stehen im Klartext in der Datei. Halte sie privat."
+        "include_secrets_hint": "API-Schlüssel und Passwörter stehen im Klartext in der Datei. Halte sie privat.",
+        "error": "Das Plugin konnte nicht exportiert werden."
       },
       "update_badge": "Update",
       "details": "Details",
