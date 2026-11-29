@@ -3370,7 +3370,8 @@
       "scan_reorganize_needs_folder": "Le déplacement/renommage ne s'applique qu'aux titres dans leur propre dossier",
       "media_type_book": "Livres et livres audio",
       "media_type_comic": "Bandes dessinées",
-      "media_type_album": "Albums"
+      "media_type_album": "Albums",
+      "media_type_podcast": "Podcasts"
     },
     "users": {
       "title": "Utilisateurs",
@@ -5506,7 +5507,8 @@
   "kinds": {
     "book": "Livre",
     "comic": "Bande dessinée",
-    "album": "Album"
+    "album": "Album",
+    "podcast": "Podcast"
   },
   "families": {
     "video": "Vidéo",

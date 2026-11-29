@@ -3370,7 +3370,8 @@
       "scan_reorganize_needs_folder": "Move/rename only applies to titles with their own folder",
       "media_type_book": "Books and audiobooks",
       "media_type_comic": "Comics",
-      "media_type_album": "Albums"
+      "media_type_album": "Albums",
+      "media_type_podcast": "Podcasts"
     },
     "users": {
       "title": "Users",
@@ -5506,7 +5507,8 @@
   "kinds": {
     "book": "Book",
     "comic": "Comic",
-    "album": "Album"
+    "album": "Album",
+    "podcast": "Podcast"
   },
   "families": {
     "video": "Video",

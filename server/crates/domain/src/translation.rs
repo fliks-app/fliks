@@ -121,6 +121,7 @@ pub fn build_register_probe(req: &Request, sample: &[String]) -> Option<(String,
         Some(MediaKind::Book) => "book",
         Some(MediaKind::Comic) => "comic",
         Some(MediaKind::Album) => "album",
+        Some(MediaKind::Podcast) => "podcast",
     };
     Some((
         format!(
@@ -199,6 +200,7 @@ pub fn build_system_instruction(req: &Request) -> String {
         Some(MediaKind::Book) => "book",
         Some(MediaKind::Comic) => "comic",
         Some(MediaKind::Album) => "album",
+        Some(MediaKind::Podcast) => "podcast",
     };
     let mut bits = vec![];
     if let Some(t) = c.title.as_deref().filter(|t| !t.is_empty()) {

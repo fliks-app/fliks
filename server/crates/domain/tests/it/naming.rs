@@ -143,6 +143,11 @@ fn setting_keys_are_derived_from_kind_and_scope() {
             None,
             Some("naming_artist_folder_format"),
             Some("naming_multi_disc_track_format"),
+            None,
+            None,
+            None,
+            None,
+            None,
         ]
     );
     let rows = [(

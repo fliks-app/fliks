@@ -940,7 +940,7 @@ mod tests {
                 true
             )),
             json!([
-                "mediaType must be one of the following values: movie, series, book, comic, album",
+                "mediaType must be one of the following values: movie, series, book, comic, album, podcast",
                 "tmdbId must not be less than 1",
                 "tmdbId must be an integer number",
                 "title must be a string"

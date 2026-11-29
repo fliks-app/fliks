@@ -132,6 +132,7 @@ export class OrphanScanPanelComponent {
     book: 'kinds.book',
     comic: 'kinds.comic',
     album: 'kinds.album',
+    podcast: 'kinds.podcast',
   };
   readonly scanning = signal(false);
   readonly scanError = signal('');

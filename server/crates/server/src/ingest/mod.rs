@@ -335,10 +335,13 @@ pub fn drop_thumbnails(st: &AppState, file_id: i32) {
 
 /// Whether `kind` registers its files in one batch through `register_files`.
 pub fn registers(kind: MediaKind) -> bool {
-    matches!(kind, MediaKind::Book | MediaKind::Comic | MediaKind::Album)
+    matches!(
+        kind,
+        MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast
+    )
 }
 
-/// `books::register_language` for a book, `comics::register` for a comic, `music::register` for an album.
+/// `books::register_language` for a book, `comics::register` for a comic, `music::register` for an album or a podcast.
 pub async fn register_files(
     st: &AppState,
     kind: MediaKind,
@@ -348,7 +351,7 @@ pub async fn register_files(
 ) -> Result<Registration, String> {
     match kind {
         MediaKind::Comic => comics::register(st, media, files).await,
-        MediaKind::Album => music::register(st, media, files).await,
+        MediaKind::Album | MediaKind::Podcast => music::register(st, media, files).await,
         _ => books::register_language(st, media, files, language).await,
     }
 }
@@ -358,7 +361,7 @@ pub fn not_owned_message(kind: MediaKind) -> &'static str {
     match kind {
         MediaKind::Book => "not a book file",
         MediaKind::Comic => "not a comic file",
-        MediaKind::Album => "not an audio file",
+        MediaKind::Album | MediaKind::Podcast => "not an audio file",
         _ => "not a video file",
     }
 }

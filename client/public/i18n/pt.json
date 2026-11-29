@@ -3370,7 +3370,8 @@
       "scan_reorganize_needs_folder": "Mover/renomear aplica-se apenas a títulos com pasta própria",
       "media_type_book": "Livros e audiolivros",
       "media_type_comic": "Quadrinhos",
-      "media_type_album": "Álbuns"
+      "media_type_album": "Álbuns",
+      "media_type_podcast": "Podcasts"
     },
     "users": {
       "title": "Utilizadores",
@@ -5506,7 +5507,8 @@
   "kinds": {
     "book": "Livro",
     "comic": "Quadrinho",
-    "album": "Álbum"
+    "album": "Álbum",
+    "podcast": "Podcast"
   },
   "families": {
     "video": "Vídeo",

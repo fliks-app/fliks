@@ -12,6 +12,7 @@
         "body": {
           "activity": {},
           "playback": {
+            "podcastsFinished": 0,
             "albumsFinished": 0,
             "booksFinished": 0,
             "comicsFinished": 0,

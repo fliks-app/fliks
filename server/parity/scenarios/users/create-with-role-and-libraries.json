@@ -19,6 +19,7 @@
       },
       "expect": {
         "body": {
+          "podcastQuotaLimit": 0,
           "albumQuotaLimit": 0,
           "avatar": null,
           "bookQuotaLimit": 0,

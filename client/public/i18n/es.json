@@ -3370,7 +3370,8 @@
       "scan_reorganize_needs_folder": "Mover/renombrar solo se aplica a títulos con su propia carpeta",
       "media_type_book": "Libros y audiolibros",
       "media_type_comic": "Cómics",
-      "media_type_album": "Álbumes"
+      "media_type_album": "Álbumes",
+      "media_type_podcast": "Pódcasts"
     },
     "users": {
       "title": "Usuarios",
@@ -5506,7 +5507,8 @@
   "kinds": {
     "book": "Libro",
     "comic": "Cómic",
-    "album": "Álbum"
+    "album": "Álbum",
+    "podcast": "Pódcast"
   },
   "families": {
     "video": "Vídeo",

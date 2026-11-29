@@ -19,6 +19,7 @@
       "expect": {
         "body": [
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,
@@ -60,6 +61,7 @@
             "whatsNewSeen": "5.0.0"
           },
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,
@@ -106,6 +108,7 @@
             "whatsNewSeen": "5.0.0"
           },
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,
@@ -151,6 +154,7 @@
             "whatsNewSeen": "5.0.0"
           },
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,

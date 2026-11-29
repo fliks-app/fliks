@@ -13,23 +13,26 @@ pub enum MediaKind {
     Book,
     Comic,
     Album,
+    Podcast,
 }
 
 impl MediaKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Movie,
         Self::Series,
         Self::Book,
         Self::Comic,
         Self::Album,
+        Self::Podcast,
     ];
     /// Wire names, in `ALL` order.
-    pub const NAMES: [&'static str; 5] = [
+    pub const NAMES: [&'static str; 6] = [
         Self::Movie.as_str(),
         Self::Series.as_str(),
         Self::Book.as_str(),
         Self::Comic.as_str(),
         Self::Album.as_str(),
+        Self::Podcast.as_str(),
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -39,6 +42,7 @@ impl MediaKind {
             Self::Book => "book",
             Self::Comic => "comic",
             Self::Album => "album",
+            Self::Podcast => "podcast",
         }
     }
 
@@ -54,7 +58,7 @@ impl MediaKind {
     /// Whether the title is made of seasons and episodes.
     pub const fn has_seasons(self) -> bool {
         match self {
-            Self::Movie | Self::Book | Self::Comic | Self::Album => false,
+            Self::Movie | Self::Book | Self::Comic | Self::Album | Self::Podcast => false,
             Self::Series => true,
         }
     }
@@ -83,7 +87,7 @@ impl MediaKind {
             Self::Movie | Self::Series => &[Family::Video],
             Self::Book => &[Family::Text, Family::Audio],
             Self::Comic => &[Family::Image],
-            Self::Album => &[Family::Audio],
+            Self::Album | Self::Podcast => &[Family::Audio],
         }
     }
 
@@ -100,6 +104,7 @@ impl MediaKind {
             Self::Book => "books",
             Self::Comic => "comics",
             Self::Album => "albums",
+            Self::Podcast => "podcasts",
         }
     }
 
@@ -111,6 +116,7 @@ impl MediaKind {
             Self::Book => "booksFinished",
             Self::Comic => "comicsFinished",
             Self::Album => "albumsFinished",
+            Self::Podcast => "podcastsFinished",
         }
     }
 
@@ -168,7 +174,7 @@ mod tests {
         assert_eq!(MediaKind::Album.completed_stat_key(), "albumsFinished");
         assert_eq!(
             MediaKind::NAMES,
-            ["movie", "series", "book", "comic", "album"]
+            ["movie", "series", "book", "comic", "album", "podcast"]
         );
         assert_eq!(MediaKind::seasonal_names(), ["series"]);
         assert_eq!(MediaKind::Movie.completed_stat_key(), "moviesWatched");
@@ -181,11 +187,12 @@ mod tests {
                 && !MediaKind::Book.has_seasons()
                 && !MediaKind::Comic.has_seasons()
                 && !MediaKind::Album.has_seasons()
+                && !MediaKind::Podcast.has_seasons()
         );
         assert_eq!(MediaKind::from_tv(true), MediaKind::Series);
         assert_eq!(
             MediaKind::one_of_message(),
-            "must be one of the following values: movie, series, book, comic, album"
+            "must be one of the following values: movie, series, book, comic, album, podcast"
         );
     }
 }

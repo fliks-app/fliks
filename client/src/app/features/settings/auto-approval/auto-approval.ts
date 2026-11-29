@@ -81,6 +81,7 @@ export class AutoApprovalSettingsComponent implements OnInit {
     book: () => [],
     comic: () => [],
     album: () => [],
+    podcast: () => [],
   };
   protected readonly showMaxSeasons = computed(() => {
     const type = this.formMediaType();

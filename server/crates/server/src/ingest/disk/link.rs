@@ -433,7 +433,7 @@ fn naming_folder_format(f: &naming::NamingFormats, kind: MediaKind) -> &str {
     match kind {
         MediaKind::Movie => &f.movie_folder,
         MediaKind::Series => &f.series_folder,
-        MediaKind::Book | MediaKind::Comic => &f.book_folder,
+        MediaKind::Book | MediaKind::Comic | MediaKind::Podcast => &f.book_folder,
         MediaKind::Album => &f.album_folder,
     }
 }
@@ -473,7 +473,7 @@ pub(super) async fn pin_folder(
 /// Whether `name` is no valid `folderName` for a media of `kind` (a book's may hold several components).
 fn folder_error(kind: MediaKind, name: &str) -> bool {
     match kind {
-        MediaKind::Book | MediaKind::Comic | MediaKind::Album => {
+        MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => {
             naming::validate_folder_path(name).is_err()
         }
         _ => validate_folder_name(name).is_err(),
@@ -748,14 +748,16 @@ pub(super) async fn find_or_create_unmatched(
         MediaKind::Series if d.transfer.is_some() => {
             series_folder_of(&sample, &d.folder_name, d.scan_root.as_deref())
         }
-        MediaKind::Series => PathBuf::from(lib.root_of(d.folder_id)).join(&d.folder_name),
+        MediaKind::Series | MediaKind::Podcast => {
+            PathBuf::from(lib.root_of(d.folder_id)).join(&d.folder_name)
+        }
     };
     let root_movie = d.folder_name.is_empty();
     let art_base = match d.media_type {
         MediaKind::Movie | MediaKind::Book | MediaKind::Comic | MediaKind::Album => {
             Some(split_ext(&file_name(&sample)).0.to_owned())
         }
-        MediaKind::Series => None,
+        MediaKind::Series | MediaKind::Podcast => None,
     };
     let root = d.scan_root.as_deref().map_or_else(
         || PathBuf::from(lib.root_of(d.folder_id)),

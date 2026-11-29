@@ -3370,7 +3370,8 @@
       "scan_reorganize_needs_folder": "Sposta/rinomina si applica solo ai titoli con una propria cartella",
       "media_type_book": "Libri e audiolibri",
       "media_type_comic": "Fumetti",
-      "media_type_album": "Album"
+      "media_type_album": "Album",
+      "media_type_podcast": "Podcast"
     },
     "users": {
       "title": "Utenti",
@@ -5506,7 +5507,8 @@
   "kinds": {
     "book": "Libro",
     "comic": "Fumetto",
-    "album": "Album"
+    "album": "Album",
+    "podcast": "Podcast"
   },
   "families": {
     "video": "Video",

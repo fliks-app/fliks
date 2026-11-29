@@ -121,7 +121,7 @@ fn walk(
         }
         let n = e.file_name().to_string_lossy().into_owned();
         let regular = match kind {
-            MediaKind::Book | MediaKind::Comic | MediaKind::Album => {
+            MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => {
                 e.file_type().is_ok_and(|t| t.is_file())
             }
             _ => fs::metadata(&path).is_ok_and(|m| m.is_file()),
@@ -355,7 +355,9 @@ async fn book_pass(
     if !force {
         c.updated += match media.media_type {
             MediaKind::Comic => super::comics::refresh(st, base, &refs).await,
-            MediaKind::Album => super::music::refresh(st, media.id, base, &refs).await,
+            MediaKind::Album | MediaKind::Podcast => {
+                super::music::refresh(st, media.id, base, &refs).await
+            }
             _ => super::books::refresh(st, base, &refs).await,
         }
         .map_err(AppError::internal)?;
@@ -392,7 +394,9 @@ async fn book_pass(
         super::books::Registration::default()
     } else {
         match media.media_type {
-            MediaKind::Album => super::music::register_with(st, media.id, &fresh, force).await,
+            MediaKind::Album | MediaKind::Podcast => {
+                super::music::register_with(st, media.id, &fresh, force).await
+            }
             kind => super::register_files(st, kind, media.id, &fresh, None).await,
         }
         .map_err(AppError::internal)?

@@ -59,7 +59,7 @@ fn editable(kind: MediaKind) -> &'static [Field] {
             Credits,
             Certifications,
         ],
-        MediaKind::Album => &[Title, Overview, Year, Genres],
+        MediaKind::Album | MediaKind::Podcast => &[Title, Overview, Year, Genres],
         MediaKind::Book => &[Title, Subtitle, Overview, Year, Rating, Genres, Authors],
         MediaKind::Comic => &[Title, Overview, Year, Publisher, Details],
     }

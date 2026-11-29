@@ -25,6 +25,7 @@ export type TrackingScope =
   | { kind: 'book' }
   | { kind: 'comic' }
   | { kind: 'album' }
+  | { kind: 'podcast' }
   | { kind: 'season'; seasonNumber: number }
   | { kind: 'episode'; episodeId: number };
 
@@ -46,6 +47,7 @@ export class TrackingStatusModalComponent {
     book: null,
     comic: null,
     album: null,
+    podcast: null,
   };
   private readonly media = inject(MediaService);
   private readonly dialog = viewChild<string, ElementRef<HTMLDialogElement>>('dialog', { read: ElementRef });

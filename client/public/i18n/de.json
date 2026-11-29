@@ -3370,7 +3370,8 @@
       "scan_reorganize_needs_folder": "Verschieben/Umbenennen gilt nur für Titel mit eigenem Ordner",
       "media_type_book": "Bücher und Hörbücher",
       "media_type_comic": "Comics",
-      "media_type_album": "Alben"
+      "media_type_album": "Alben",
+      "media_type_podcast": "Podcasts"
     },
     "users": {
       "title": "Benutzer",
@@ -5506,7 +5507,8 @@
   "kinds": {
     "book": "Buch",
     "comic": "Comic",
-    "album": "Album"
+    "album": "Album",
+    "podcast": "Podcast"
   },
   "families": {
     "video": "Video",

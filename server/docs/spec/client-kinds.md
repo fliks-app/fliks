@@ -4,8 +4,8 @@ A released client crashes on a media kind it does not render, so the server send
 
 ## Rules
 
-1. Header `X-Fliks-Kinds: movie,series,book,comic,album`: a comma list of kind names (`MediaKind` wire names), lower-case, repeated headers joined. Names are trimmed and lower-cased; an unknown name is ignored.
-2. A request without the header, or whose header holds no known name, declares `{movie, series, book, comic}`: released 6.0.x clients render books and comics but send no header. A 5.x client may fail on a book; that is accepted. `album` stays hidden from such a client.
+1. Header `X-Fliks-Kinds: movie,series,book,comic,album,podcast`: a comma list of kind names (`MediaKind` wire names), lower-case, repeated headers joined. Names are trimmed and lower-cased; an unknown name is ignored.
+2. A request without the header, or whose header holds no known name, declares `{movie, series, book, comic}`: released 6.0.x clients render books and comics but send no header. A 5.x client may fail on a book; that is accepted. `album` and `podcast` stay hidden from such a client.
 3. A caller that is no client of the web API (device tokens of OPDS, Kobo and kosync, which resolve `Authed::load`; background work) declares every kind. `/rest` (OpenSubsonic), the OPDS, Kobo and kosync routes, the engine and stream routes and `/engine/*` ignore the header.
 4. Media of an undeclared kind (`media.type`) is absent from every route of rule 5. A count drops the same rows. Nothing else changes: the shape of a returned row is the same, and a declared kind is filtered by the ACL as before.
 5. Filtered routes:
@@ -21,5 +21,5 @@ A released client crashes on a media kind it does not render, so the server send
 6. Deliberately not filtered, because no client of an older release reaches them or they need every kind:
    - admin and settings routes (`GET /api/libraries/:id`, `/api/system/*`, jobs, queue, optimize, cleanup rules and candidates, importers, the write routes `POST|PUT|PATCH|DELETE /api/media/*`);
    - routes addressed by an explicit kind (`/api/metadata/*`, `/api/music/*`, `/api/works`, `/api/media/:id/music/*`), the playlist M3U export, `/api/playback/media/:id*` and `/api/playback/watched-ids` (per-media state by id), the watch party routes and the SSE stream.
-7. Clients: the web client sends the header from its HTTP interceptor with the kinds of its registry; the tvOS app sends the kinds of its `MediaKind`.
+7. Clients: the web client sends the header from its HTTP interceptor with the kinds of its registry; the tvOS app sends the kinds of its `MediaKind`. The web registry (`KIND_REGISTRY`) describes `podcast` (segment `podcasts`, family `audio`, no seasons, item level `episode`) and declares it; its detail and list pages come with the podcast batch.
 8. The age limit is not a kind filter (`roles.md` rule 18): it hides rated movies and series above the caller's `maxAge` whatever kinds the client declared, and never applies to books, comics, albums or podcasts.

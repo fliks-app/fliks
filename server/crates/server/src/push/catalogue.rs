@@ -50,6 +50,7 @@ pub fn media_url(id: i32, kind: MediaKind) -> String {
         MediaKind::Book => "books",
         MediaKind::Comic => "comics",
         MediaKind::Album => "albums",
+        MediaKind::Podcast => "podcasts",
     };
     format!("/{root}/{id}")
 }
