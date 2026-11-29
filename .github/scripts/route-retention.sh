@@ -6,7 +6,7 @@ set -euo pipefail
 export LC_ALL=C # jq sorts by codepoint, comm needs the same order
 ops='[.paths | to_entries[] | .key as $p | .value | keys[] | select(IN("get","put","post","delete","patch","head","options")) | "\(ascii_upcase) \($p)"] | sort | .[]'
 allowed=${3:-"$(dirname "$0")/../../server/wire-breaks.txt"}
-listed=$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' "$allowed" | sort)
+listed=$(grep -E '^[A-Z]+ [^ ]+$' "$allowed" | sort || true) # three-field lines belong to field-retention.sh
 gone=$(comm -23 <(jq -r "$ops" "$1") <(jq -r "$ops" "$2") | comm -23 - <(echo "$listed"))
 stale=$(comm -13 <(jq -r "$ops" "$1") <(echo "$listed"))
 [ -z "$gone" ] || { echo "Operations removed since the last release:" >&2; echo "$gone" >&2; }
