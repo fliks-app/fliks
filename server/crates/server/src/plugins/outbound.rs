@@ -1666,7 +1666,8 @@ mod tests {
         let g =
             Gate::new("stub", fast(), Duration::from_secs(5)).with_paths(&[("/s".into(), 1.0, 1)]);
         g.quota_spent();
-        let free = |lane: &Lane| lane.limiter.lock_clean().take(1, 0, Interactive).is_ok();
+        let day = g.clock.day();
+        let free = |lane: &Lane| lane.limiter.lock_clean().take(1, day, Interactive).is_ok();
         assert!(!free(g.lane_for("/s")) && !free(&g.host));
     }
 
