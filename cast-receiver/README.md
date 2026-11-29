@@ -162,8 +162,16 @@ A new `queue_next` replaces it, `media: null` drops it, and a LOAD starts a new 
 The sender follows the move from the media status, whose `customData.sid` turns to the queued one.
 
 ```ts
-{ kind: 'queue_next', media: { url: string, contentType: string, title: string, subtitle: string, posterUrl: string, customData: object } | null }
+{ kind: 'queue_next', media: { url: string, contentType: string, title: string, subtitle: string, posterUrl: string, customData: object } | null, crossfadeS?: number }
 ```
+
+`crossfadeS` (0 to 12, 0 or absent = hard cut) crossfades into the queued track. CAF plays one item at a time,
+so the receiver starts the queued URL on a second audio element `crossfadeS` s before the end and fades the
+CAF element out against it (equal power). When CAF moves on it seeks to the second element's position and the
+two swap over in 400 ms; the media status, and so the sender's advance detection, changes at that move. No fade
+when the track is shorter than twice `crossfadeS`, a mix plays, or the device cannot play the queued
+`contentType` on a bare element (HLS); a seek, pause, new LOAD or error cancels it. `mixer.js` is not used: it
+needs 16-bit PCM sources, which only stems have. The queued item is preloaded `max(15, crossfadeS + 8)` s ahead.
 
 A mix plays several 16-bit PCM sources summed at their gains in the one media element, through MSE: a Cast
 device runs one media element at a time and its Web Audio output does not keep real time. The sender declares

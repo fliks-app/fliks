@@ -711,8 +711,8 @@ export class CastService implements OnDestroy {
     }
   }
 
-  /** Puts `info` after the media playing on the receiver, which moves on to it by itself; null drops it. */
-  queueNext(info: CastMediaInfo | null): void {
+  /** Puts `info` after the media playing on the receiver, which moves on to it by itself, crossfading `crossfadeS` s (0 = hard cut); null drops it. */
+  queueNext(info: CastMediaInfo | null, crossfadeS = 0): void {
     const media = info && {
       url: info.url,
       contentType: info.contentType,
@@ -721,7 +721,7 @@ export class CastService implements OnDestroy {
       posterUrl: info.posterUrl ?? '',
       customData: this.loadCustomData(info),
     };
-    this.sendFliks({ kind: 'queue_next', media });
+    this.sendFliks({ kind: 'queue_next', media, crossfadeS });
   }
 
   /** Declares or updates the receiver mix `id`, which a LOAD of `castMixUrl(id)` plays; settles once sent. */

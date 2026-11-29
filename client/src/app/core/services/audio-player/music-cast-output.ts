@@ -262,7 +262,7 @@ export class MusicCastOutput {
           return;
         }
         this.next = { req: next, info: pi };
-        this.cast.queueNext(media);
+        this.cast.queueNext(media, this.stemKind() ? 0 : (this.host()?.crossfade() ?? 0));
       })
       .catch(() => undefined);
   }

@@ -33,6 +33,7 @@ describe('MusicCastOutput', () => {
   let current: MusicTrackRequest | null = track(1);
   let queue: { itemIds: number[]; index: number; shuffle: boolean; repeat: 'off' } | null = null;
   let karaoke = { mode: 'original' as string, level: 0 };
+  let crossfade = 0;
   const cast = {
     isConnected: signal(true),
     currentTime: signal(0),
@@ -59,7 +60,7 @@ describe('MusicCastOutput', () => {
   const host = {
     current: () => current,
     karaoke: () => karaoke,
-    crossfade: () => 0,
+    crossfade: () => crossfade,
     playhead: () => ({ position: 30, playing: true }),
     position: vi.fn(),
     playState: vi.fn(),
@@ -87,6 +88,7 @@ describe('MusicCastOutput', () => {
   beforeEach(() => {
     current = track(1);
     karaoke = { mode: 'original', level: 0 };
+    crossfade = 0;
     queue = { itemIds: [1, 2], index: 0, shuffle: false, repeat: 'off' };
     host.adopt.mockImplementation(async () => true);
     cast.isConnected.set(true);
@@ -159,7 +161,7 @@ describe('MusicCastOutput', () => {
     const out = TestBed.inject(MusicCastOutput);
     await start(out);
     out.queueNext(track(2));
-    await vi.waitFor(() => expect(cast.queueNext).toHaveBeenCalledWith(expect.objectContaining({ url: '/c/s2' })));
+    await vi.waitFor(() => expect(cast.queueNext).toHaveBeenCalledWith(expect.objectContaining({ url: '/c/s2' }), 0));
     expect(out.hasNext()).toBe(true);
     // CAF reports the move as the queued track IDLE and finished, then under way.
     cast.receiverMedia.set({ itemId: 2, sid: 's2' });
@@ -169,6 +171,36 @@ describe('MusicCastOutput', () => {
     expect(host.advanced).toHaveBeenCalledWith(track(2), expect.objectContaining({ sessionId: 's2' }));
     expect(host.ended).not.toHaveBeenCalled();
     expect(out.hasNext()).toBe(false);
+  });
+
+  it('queues the next track with the host crossfade, and as a hard cut while stems play', async () => {
+    const out = TestBed.inject(MusicCastOutput);
+    await start(out);
+    crossfade = 6;
+    out.queueNext(track(2));
+    await vi.waitFor(() => expect(cast.queueNext).toHaveBeenLastCalledWith(expect.objectContaining({ url: '/c/s2' }), 6));
+    out.dropNext();
+    cast.queueNext.mockClear();
+    out.setStemSource(77);
+    karaoke = { mode: 'guide', level: 0.4 };
+    await out.applyStems();
+    out.queueNext(track(3));
+    await vi.waitFor(() => expect(cast.queueNext).toHaveBeenLastCalledWith(expect.objectContaining({ url: '/c/s3' }), 0));
+  });
+
+  it('does not report the advance before the receiver switches to the queued track', async () => {
+    const out = TestBed.inject(MusicCastOutput);
+    await start(out);
+    crossfade = 6;
+    out.queueNext(track(2));
+    await vi.waitFor(() => expect(out.hasNext()).toBe(true));
+    // Mid-fade the receiver still names the playing track.
+    cast.receiverMedia.set({ itemId: 1, sid: 's1' });
+    TestBed.tick();
+    expect(host.advanced).not.toHaveBeenCalled();
+    cast.receiverMedia.set({ itemId: 2, sid: 's2' });
+    TestBed.tick();
+    expect(host.advanced).toHaveBeenCalledTimes(1);
   });
 
   it('drops the queued track from the receiver and stops its session', async () => {
