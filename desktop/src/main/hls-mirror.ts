@@ -2,6 +2,7 @@ import { createWriteStream, promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { ClientRequest } from 'node:http';
+import { CAPACITY_TRIES, retryAfterMs } from './download-parse.ts';
 
 // Mirror a transcoded HLS stream to disk so mpv can play it back offline, the
 // desktop equivalent of iOS's .movpkg / Android's ExoPlayer cache. Fetches the
@@ -22,6 +23,26 @@ const netRequest: RequestFn = (url) => {
   return net.request({ url, headers: { 'X-Fliks-Client': `desktop/${app.getVersion()}` } }) as unknown as ReturnType<RequestFn>;
 };
 
+/** A 429 carries the wait its caller retries after. */
+function httpError(status: number, retryAfter: string | string[] | undefined): Error {
+  const e = new Error(`HTTP ${status}`);
+  return status === 429 ? Object.assign(e, { retryAfterMs: retryAfterMs(retryAfter) }) : e;
+}
+
+/** Retries `run` while the server answers 429, up to CAPACITY_TRIES, unless the download was stopped. */
+async function atCapacity<T>(run: () => Promise<T>, stopped: () => boolean): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await run();
+    } catch (e) {
+      const wait = (e as { retryAfterMs?: number }).retryAfterMs;
+      if (wait === undefined || tries >= CAPACITY_TRIES || stopped()) throw e;
+      await new Promise((r) => setTimeout(r, wait));
+      if (stopped()) throw e;
+    }
+  }
+}
+
 function fetchText(
   url: string,
   onRequest: ((abort: () => void) => void) | undefined,
@@ -34,7 +55,7 @@ function fetchText(
       const body = readableOf(res);
       if ((res.statusCode ?? 0) >= 400) {
         body.resume();
-        reject(new Error(`HTTP ${res.statusCode}`));
+        reject(httpError(res.statusCode ?? 0, res.headers['retry-after']));
         return;
       }
       const chunks: Buffer[] = [];
@@ -63,7 +84,7 @@ function fetchToFile(
       const body = readableOf(res);
       if ((res.statusCode ?? 0) >= 400) {
         body.resume();
-        reject(new Error(`HTTP ${res.statusCode}`));
+        reject(httpError(res.statusCode ?? 0, res.headers['retry-after']));
         return;
       }
       const out = createWriteStream(tmp);
@@ -137,7 +158,7 @@ export async function mirrorHls(opts: MirrorOpts): Promise<string> {
   };
 
   await fsp.mkdir(destDir, { recursive: true });
-  const masterText = await fetchText(masterUrl, onRequest, request);
+  const masterText = await atCapacity(() => fetchText(masterUrl, onRequest, request), cancelled);
   const mlines = masterText.split(/\r?\n/);
 
   // Pick one variant: the rung whose URI matches the requested quality, else
@@ -186,7 +207,7 @@ export async function mirrorHls(opts: MirrorOpts): Promise<string> {
   // the progress denominator — is known before pulling segments.
   const parsed = [];
   for (const c of children) {
-    const text = await fetchText(c.url, onRequest, request);
+    const text = await atCapacity(() => fetchText(c.url, onRequest, request), cancelled);
     const init = /#EXT-X-MAP:URI="([^"]+)"/.exec(text)?.[1];
     const segs = text
       .split(/\r?\n/)
@@ -198,7 +219,7 @@ export async function mirrorHls(opts: MirrorOpts): Promise<string> {
   let received = 0;
   // A file already on disk was completed by an earlier run (writes are atomic).
   const fetchOnce = async (url: string, dest: string): Promise<void> => {
-    if (!(await exists(dest))) await fetchToFile(url, dest, onRequest, request);
+    if (!(await exists(dest))) await atCapacity(() => fetchToFile(url, dest, onRequest, request), cancelled);
   };
 
   for (const p of parsed) {

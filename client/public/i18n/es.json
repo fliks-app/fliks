@@ -4619,6 +4619,7 @@
     "stream_user_at_capacity": "Tu cuenta permite {{limit}} reproducciones a la vez. Detén una para iniciar esta.",
     "transcode_user_at_capacity": "Este archivo debe convertirse y tu cuenta ya convierte {{limit}}.",
     "download_quota_reached": "Límite de descargas alcanzado: {{limit}} cada {{periodDays}} días. Se restablece el {{resetsAt}}.",
+    "downloads_not_allowed": "Las descargas no están permitidas en esta cuenta.",
     "above_caps": "Esta calidad supera el límite fijado para tu cuenta.",
     "transcode_at_capacity": "El servidor está convirtiendo a plena capacidad. Inténtalo de nuevo en un momento.",
     "downloads_at_capacity": "El servidor ha alcanzado su capacidad de descarga. Inténtalo de nuevo en un momento.",

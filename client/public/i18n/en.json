@@ -4619,6 +4619,7 @@
     "stream_user_at_capacity": "Your account can play on {{limit}} devices at once. Stop one to start this one.",
     "transcode_user_at_capacity": "This file must be converted and your account already converts {{limit}}.",
     "download_quota_reached": "Download limit reached: {{limit}} per {{periodDays}} days. It resets on {{resetsAt}}.",
+    "downloads_not_allowed": "Downloads are not allowed on this account.",
     "above_caps": "This quality is above the limit set for your account.",
     "transcode_at_capacity": "The server is converting at full capacity. Try again shortly.",
     "downloads_at_capacity": "The server is at its download capacity. Try again shortly.",

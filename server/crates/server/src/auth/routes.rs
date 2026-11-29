@@ -692,6 +692,12 @@ pub(crate) async fn download_token(
     a: Authed,
     ValidJson(dto): ValidJson<DownloadTokenDto>,
 ) -> Result<Response, AppError> {
+    let file = crate::stream::resolve_file(&st, Some(&a), i64::from(dto.media_file_id)).await?;
+    if let Err(refused) =
+        crate::access::downloads::grant(&st.db, a.user.id, file.id, &a.policy()).await?
+    {
+        return Err(refused.into_error());
+    }
     let signed =
         st.jwt
             .sign_download(a.user.id, &a.user.username, a.session()?, dto.media_file_id)?;

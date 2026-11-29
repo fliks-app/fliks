@@ -430,6 +430,7 @@ export class DownloadManagerService {
 
     // Desktop original: fetch the untouched container to disk via the raw ?download=1 route and play it with mpv; no HLS session.
     if (this.isDesktop && quality === 'original') {
+      await this.auth.mintDownloadToken(mediaFileId);
       const url = this.streamingApi.getOriginalDownloadUrl(mediaFileId);
       task.hlsUrl = url;
       task.offlineEdl = await this.streamingApi.getEdl(mediaFileId).catch(() => []);
@@ -550,6 +551,12 @@ export class DownloadManagerService {
   }
 
   /** The files of an edition with their span on the item timeline, and how to fetch each. An audio item answers its parts and chapters. */
+  /** Raw downloads open no session: the token mint is the host route that meters them, so a refusal arrives as its coded error. */
+  private async meterRaw(fileId: number): Promise<void> {
+    await this.auth.mintDownloadToken(fileId);
+    await this.auth.ensureStreamToken(fileId);
+  }
+
   private async describeBook(t: BookDownloadTarget): Promise<{ book: OfflineBook; mediaFileId: number; urls: (i: number) => Promise<string> }> {
     const base = { itemId: t.itemId, family: t.family, format: t.format, artist: t.artist, coverUrl: t.coverUrl, track: t.track };
     /** Stored audio keeps its extension, which a native player reads the format from. */
@@ -565,7 +572,7 @@ export class DownloadManagerService {
         mediaFileId: info.mediaFileId,
         book: { ...base, files: [{ key: named(String(t.itemId), info), offsetS: 0, durationS }], durationSeconds: durationS },
         urls: async () => {
-          await this.auth.ensureStreamToken(info.mediaFileId);
+          await this.meterRaw(info.mediaFileId);
           return this.streamingApi.getOriginalDownloadUrl(info.mediaFileId);
         },
       };
@@ -576,7 +583,7 @@ export class DownloadManagerService {
         mediaFileId: fileId,
         book: { ...base, files: [{ key: String(fileId), offsetS: 0, durationS: 0 }] },
         urls: async () => {
-          await this.auth.ensureStreamToken(fileId);
+          await this.meterRaw(fileId);
           return this.streamingApi.getOriginalDownloadUrl(fileId);
         },
       };
@@ -595,7 +602,7 @@ export class DownloadManagerService {
         durationSeconds: info.durationSeconds,
       },
       urls: async (i) => {
-        await this.auth.ensureStreamToken(info.mediaFileId);
+        await this.meterRaw(info.mediaFileId);
         return this.streamingApi.buildPlayUrl({ playMethod: 'DirectPlay', playUrl: parts[i].playUrl });
       },
     };

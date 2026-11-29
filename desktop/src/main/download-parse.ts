@@ -57,3 +57,12 @@ export function parseManifest(text: string): Record<string, DesktopDownloadItem>
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error('manifest is not an object');
   return v as Record<string, DesktopDownloadItem>;
 }
+
+/** Tries a transfer makes against a server at its download capacity (429) before it gives up. */
+export const CAPACITY_TRIES = 12;
+
+/** `Retry-After` in milliseconds; 5 s when absent or not a number of seconds. */
+export function retryAfterMs(header: string | string[] | undefined): number {
+  const s = Number(Array.isArray(header) ? header[0] : header);
+  return Number.isFinite(s) && s > 0 ? s * 1000 : 5000;
+}

@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterNextRender, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, inject, input, output, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
@@ -16,6 +16,7 @@ export class PlayerCapacityCardComponent {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly translate = inject(TranslateService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly capacity = input.required<PlaybackCapacity>();
   /** A session was stopped: the player starts this playback again. */
@@ -24,7 +25,12 @@ export class PlayerCapacityCardComponent {
   protected readonly busy = signal(false);
 
   constructor() {
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('[autofocus]')?.focus());
+    this.focusFirst();
+  }
+
+  /** A disabled button drops focus, so the first action takes it back once the card is enabled again. */
+  private focusFirst(): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('[autofocus]')?.focus(), { injector: this.injector });
   }
 
   protected since(startedAt: number | null): string {
@@ -39,7 +45,10 @@ export class PlayerCapacityCardComponent {
       await Promise.all((s.sids?.length ? s.sids : [s.sid]).map((sid) => this.streamingApi.stopSession(sid)));
       this.stopped.emit();
     } catch {
+      // the card stays up for another try
+    } finally {
       this.busy.set(false);
+      this.focusFirst();
     }
   }
 }
