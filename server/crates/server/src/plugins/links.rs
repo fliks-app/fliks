@@ -1,12 +1,13 @@
 //! `/api/me/plugin-links` (`plugins.md` rule 82): the viewer's consent to a plugin's `watched` calls.
 use super::install::ie;
+use super::routes::Bail;
 use crate::http::{auth::SessionAuthed, validate::PathParams};
 use crate::state::AppState;
 use axum::{
     Json, Router,
     extract::State,
     http::StatusCode,
-    response::{IntoResponse, Response},
+    response::IntoResponse,
     routing::{delete, get},
 };
 use chrono::{DateTime, Utc};
@@ -23,10 +24,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/me/plugin-links/{pluginId}", delete(unlink).post(link))
 }
 
-type Res<T> = Result<T, Response>;
+type Res<T> = Result<T, Bail>;
 
-fn fail(e: sqlx::Error) -> Response {
-    crate::http::AppError::from(e).into_response()
+fn fail(e: sqlx::Error) -> Bail {
+    crate::http::AppError::from(e).into_response().into()
 }
 
 fn row((plugin, at): (String, DateTime<Utc>)) -> Value {
@@ -73,7 +74,8 @@ async fn linkable(st: &AppState, id: &str) -> Res<()> {
         "PLUGIN_NOT_LINKABLE",
         format!("plugin \"{id}\" has no connected account to link"),
     )
-    .into_response())
+    .into_response()
+    .into())
 }
 
 #[utoipa::path(post, path = "/api/me/plugin-links/{pluginId}", responses((status = 200)))]
