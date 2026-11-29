@@ -184,6 +184,11 @@
               <svg [lucideIcon]="icons.Headphones" class="h-5 w-5"></svg>
             </button>
           }
+          @if (hasChapterPanel()) {
+            <button type="button" class="btn btn-ghost btn-circle text-white/80" [attr.aria-label]="'player.chapters' | translate" (click)="openSheet('chapters')">
+              <svg [lucideIcon]="icons.List" class="h-5 w-5"></svg>
+            </button>
+          }
           @if (local() && speedOptions().length > 1 && !partyActive()) {
             <button type="button" class="btn btn-ghost btn-circle text-white/80" [attr.aria-label]="'player.speed' | translate" (click)="openSheet('speed')">{{ playbackRate() }}x</button>
           }
@@ -274,6 +279,16 @@
             </button>
             <div class="dropdown-content bg-neutral/95 rounded-2xl shadow-2xl py-4 px-2 min-w-64 mb-2">
               <ng-container [ngTemplateOutlet]="audioMenu"></ng-container>
+            </div>
+          </div>
+        }
+        @if (hasChapterPanel()) {
+          <div class="dropdown dropdown-top dropdown-end" [class.dropdown-open]="openDropdown() === 'chapters'">
+            <button type="button" class="btn btn-ghost btn-md btn-circle text-white/80" [attr.aria-label]="'player.chapters' | translate" (click)="toggleDropdown('chapters', $event)">
+              <svg [lucideIcon]="icons.List" class="h-6 w-6"></svg>
+            </button>
+            <div class="dropdown-content bg-neutral/95 rounded-2xl shadow-2xl py-4 px-2 w-80 mb-2">
+              <ng-container [ngTemplateOutlet]="chaptersMenu"></ng-container>
             </div>
           </div>
         }
@@ -394,6 +409,12 @@
 <app-bottom-sheet [open]="activeSheet() === 'audio'" [showBackdrop]="false" [rightAligned]="true" (closed)="closeSheet()">
   <div class="px-4 pt-2 pb-4">
     <ng-container [ngTemplateOutlet]="audioMenu"></ng-container>
+  </div>
+</app-bottom-sheet>
+
+<app-bottom-sheet [open]="activeSheet() === 'chapters'" [showBackdrop]="false" [rightAligned]="true" (closed)="closeSheet()">
+  <div class="px-2 pb-4">
+    <ng-container [ngTemplateOutlet]="chaptersMenu"></ng-container>
   </div>
 </app-bottom-sheet>
 
@@ -731,6 +752,26 @@
       @if (activeAudioTrackId() === track.id) { <svg [lucideIcon]="icons.Check" class="h-5 w-5 text-white shrink-0"></svg> }
     </button>
   }
+  </div>
+</ng-template>
+
+<ng-template #chaptersMenu>
+  <div class="text-center text-white/60 text-sm font-medium mb-3">{{ 'player.chapters' | translate }}</div>
+  <div class="max-h-[50vh] overflow-y-auto scroll-ring-safe">
+    @for (r of chapterRows(); track $index; let i = $index) {
+      <button
+        type="button"
+        class="w-full flex items-center gap-3 p-2 rounded-xl text-sm text-white hover:bg-white/10 active:bg-white/10"
+        [attr.aria-current]="currentChapter() === i ? 'true' : null"
+        (click)="seek.emit(r.start); closeSheet()"
+      >
+        @if (r.thumb) { <div class="shrink-0 rounded-lg bg-no-repeat" [style]="r.thumb"></div> }
+        <span class="flex-1 min-w-0 text-left">
+          <span class="block truncate">{{ r.kind === 'intro' ? ('player.chapter_intro' | translate) : r.kind === 'outro' ? ('player.chapter_credits' | translate) : (r.title || ('player.chapter_n' | translate: { n: i + 1 })) }}</span>
+          <span class="block text-white/50 text-sm tabular-nums">{{ formatTime(r.start) }}@if (currentChapter() === i) { · {{ 'player.chapter_current' | translate }} }</span>
+        </span>
+      </button>
+    }
   </div>
 </ng-template>
 
