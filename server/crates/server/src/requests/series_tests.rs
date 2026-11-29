@@ -174,9 +174,13 @@ impl Ctx {
 
     /// Waits for the background pass to release the parent's lock, so the next pass cannot skip.
     async fn idle(&self, parent: i64) {
-        while self.st.series_imports.held(&(parent as i32)) {
+        for _ in 0..500 {
+            if !self.st.series_imports.held(&(parent as i32)) {
+                return;
+            }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+        panic!("the import pass of #{parent} never released its lock");
     }
 
     async fn children(
@@ -1593,6 +1597,22 @@ async fn a_new_parent_resets_the_watch_it_takes_over(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_work_a_plugin_cannot_parse_is_no_outage_and_the_next_volumes_import(pool: PgPool) {
+    let c = ctx_with(pool, fakes_with(|f| f.invalid = vec!["3".into()])).await;
+    let (s, r) = c.series(&c.adder, "9", &["1", "2", "3", "4"], false).await;
+    assert_eq!(
+        s, 201,
+        "a statusless non-outage does not fail the create: {r}"
+    );
+    c.imported(id(&r)).await;
+    let kids = c.children(id(&r)).await;
+    assert!(
+        kids.len() == 4 && kids.iter().all(|k| k.3.is_some()),
+        "{kids:?}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_series_request_refuses_a_cleared_library(pool: PgPool) {
     let c = ctx(pool).await;
     let (_, r) = c.series(&c.member, "9", &["1", "2"], false).await;
@@ -1612,6 +1632,12 @@ async fn a_series_request_refuses_a_cleared_library(pool: PgPool) {
     for (_, library, _) in child_rows(&c, id(&r)).await {
         assert_eq!(library, Some(2));
     }
+    let (child, _, _) = child_rows(&c, id(&r)).await.remove(0);
+    let uri = format!("/api/requests/{child}");
+    let (s, p) = c
+        .call(&c.admin, "PATCH", &uri, json!({"libraryId": null}))
+        .await;
+    assert_eq!(s, 400, "{p}");
 }
 
 #[sqlx::test(migrations = false)]

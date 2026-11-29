@@ -125,9 +125,11 @@ impl WasiHttpHooks for Outbound {
         let internal = self.internal | self.over.rewrite(request.uri_mut());
         let path = request.uri().path().to_owned();
         let gate = gate.map(|g| g.for_host(request.uri().host().unwrap_or_default()));
+        let failed = Arc::new(AtomicBool::new(false));
         self.last = gate.clone().map(|gate| Last {
             gate,
             path: path.clone(),
+            failed: failed.clone(),
         });
         let refused = self.last_refused.clone();
         refused.store(false, Ordering::SeqCst);
@@ -190,7 +192,10 @@ impl WasiHttpHooks for Outbound {
                     let (res, io): Attempt = r.inner;
                     Ok((res, io))
                 }
-                Done::Failed(e) => Err(e),
+                Done::Failed(e) => {
+                    failed.store(true, Ordering::SeqCst);
+                    Err(e)
+                }
                 Done::Refused(r) => {
                     refused.store(true, Ordering::SeqCst);
                     Ok(r.into_response())
@@ -309,6 +314,8 @@ impl Lane {
 pub struct Last {
     pub gate: Arc<Gate>,
     pub path: String,
+    /// The request failed at the transport level (connect, timeout, reset, TLS): no HTTP answer.
+    pub failed: Arc<AtomicBool>,
 }
 
 impl std::ops::Deref for Last {
@@ -319,6 +326,10 @@ impl std::ops::Deref for Last {
 }
 
 impl Last {
+    pub fn transport_failed(&self) -> bool {
+        self.failed.load(Ordering::SeqCst)
+    }
+
     /// `rate-limited(retry)`: pauses the lane of the request that got the 429.
     pub fn pause_secs(&self, secs: u32) {
         self.gate.pause_secs(&self.path, secs);
@@ -1621,6 +1632,7 @@ mod tests {
         let last = Last {
             gate: g.clone(),
             path: "/search?q=x".into(),
+            failed: Arc::default(),
         };
         last.pause_secs(60);
         let free = |lane: &Lane| lane.limiter.lock_clean().take(1, 0, Interactive).is_ok();

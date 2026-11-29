@@ -129,13 +129,23 @@ async fn answers_are_validated_and_errors_mapped() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_transport_failure_a_plugin_reports_is_an_outage() {
-    let Some((s, h, lang)) = up("pvtrans", |_| {}, |_| {}).await else {
+    let Some((s, h, lang)) = up(
+        "pvtrans",
+        |_| {},
+        |m| m["network"] = json!({"internal": true}),
+    )
+    .await
+    else {
         return;
     };
     let e = work(&h, MediaKind::Series, "transport", &lang)
         .await
         .unwrap_err();
     assert!(e.status.is_none() && e.is_outage(), "{}", e.reason());
+    let e = work(&h, MediaKind::Series, "invalid", &lang)
+        .await
+        .unwrap_err();
+    assert!(e.status.is_none() && !e.is_outage(), "{}", e.reason());
     h.finish().await;
     s.finish().await;
 }
@@ -458,6 +468,28 @@ async fn kept_data_without_a_schema_holds_its_signer() {
     );
     let r = h.install(&pack(&m, "0.1.0", &w, Some(&test_key()))).await;
     assert_eq!(r["status"], "active", "the same signer adopts: {r}");
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_daily_quota_is_refused_beside_path_limits() {
+    let Some((s, h, lang)) = up(
+        "pvlimits",
+        |_| {},
+        |m| {
+            m["provider"]["limits"] =
+                json!({"paths": [{"prefix": "/a", "ratePerSec": 1, "burst": 1}]});
+        },
+    )
+    .await
+    else {
+        return;
+    };
+    let e = work(&h, MediaKind::Series, "limits", &lang)
+        .await
+        .unwrap_err();
+    assert_eq!(e.reason(), "ERR_VALIDATION");
     h.finish().await;
     s.finish().await;
 }

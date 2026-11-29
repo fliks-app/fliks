@@ -50,6 +50,8 @@ pub(crate) struct Fake {
     pub(crate) calls: Arc<Mutex<Vec<String>>>,
     /// The status `find_by` fails with.
     pub(crate) find_fails: Option<u16>,
+    /// Works answering a statusless upstream error that is no outage (a record the plugin cannot parse).
+    pub(crate) invalid: Vec<String>,
 }
 
 impl Fake {
@@ -152,8 +154,12 @@ impl MetadataProvider for Fake {
         }
         let r = self.works.get(id).cloned();
         let delay = self.delay;
+        let invalid = self.invalid.iter().any(|w| w == id);
         Box::pin(async move {
             tokio::time::sleep(delay).await;
+            if invalid {
+                return Err(Upstream::new(None, "no title"));
+            }
             r.ok_or_else(|| Upstream::new(Some(404), "no work"))
         })
     }

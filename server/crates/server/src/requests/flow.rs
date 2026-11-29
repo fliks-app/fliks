@@ -1497,7 +1497,9 @@ pub async fn update(st: &AppState, a: &Authed, id: i32, dto: UpdateRequest) -> R
             "An album request wants the audio family",
         ));
     }
-    if library.map(some_id) == Some(None) && series::is_parent(st, &row).await? {
+    if library.map(some_id) == Some(None)
+        && (row.parent_id.is_some() || series::is_parent(st, &row).await?)
+    {
         return Err(AppError::bad_request("errors.series_library_required"));
     }
     if let Some(Some(l)) = library {

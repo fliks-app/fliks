@@ -68,9 +68,22 @@ impl MetadataProvider for Fixture {
                 status: Some(503),
                 message: "maintenance".into(),
             })),
-            "transport" => Err(ProviderError::Upstream(UpstreamError {
+            "transport" => {
+                let _ = http::Request::new(Method::Get, "http://127.0.0.1:1/").send();
+                Err(ProviderError::Upstream(UpstreamError {
+                    status: None,
+                    message: "connection refused".into(),
+                }))
+            }
+            "limits" => Err(ProviderError::Upstream(UpstreamError {
                 status: None,
-                message: "connection refused".into(),
+                message: host::provider_set_limits(1.0, 1, Some(5))
+                    .err()
+                    .map_or_else(|| "accepted".into(), |e| e.code),
+            })),
+            "invalid" => Err(ProviderError::Upstream(UpstreamError {
+                status: None,
+                message: "no title".into(),
             })),
             "trap" => panic!("fixture trap"),
             _ => Err(ProviderError::NotFound),
