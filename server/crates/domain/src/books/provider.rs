@@ -20,15 +20,12 @@ pub struct Volumes {
     pub dropped: usize,
 }
 
-/// A label naming several volumes (`1-3`, `2 – 4`, `1, 2, 5`, `1+9`, `1 & 2`) is an omnibus, not a volume to
-/// want; `3`, `10.5`, `10,5` and `33A` are one volume.
+/// A label naming several volumes (`1-3`, `2 – 4`, `1, 2, 5`, `1,2`, `1+9`, `1 & 2`) is an omnibus, not a volume
+/// to want; `3`, `10.5`, `10,5` (a comma before a lone 5 is a half volume) and `33A` are one volume.
 fn is_range(p: &str) -> bool {
     let digit_first = |s: &str| s.trim().starts_with(|c: char| c.is_ascii_digit());
     let decimal_comma = p.split_once(',').is_some_and(|(a, b)| {
-        !a.is_empty()
-            && !b.is_empty()
-            && a.chars().all(|c| c.is_ascii_digit())
-            && b.chars().all(|c| c.is_ascii_digit())
+        !a.is_empty() && !b.is_empty() && a.chars().all(|c| c.is_ascii_digit()) && b == "5"
     });
     (p.contains(',') && !decimal_comma)
         || p.contains(['+', '&'])
@@ -80,7 +77,15 @@ mod tests {
 
     #[test]
     fn a_label_naming_several_volumes_is_dropped() {
-        for many in ["1-3", "2 \u{2013} 4", "1, 2, 5, 9", "1+9", "1 & 2", "1,2,3"] {
+        for many in [
+            "1-3",
+            "2 \u{2013} 4",
+            "1, 2, 5, 9",
+            "1+9",
+            "1 & 2",
+            "1,2,3",
+            "1,2",
+        ] {
             assert!(is_range(many), "{many}");
         }
         for one in ["3", "10.5", "10,5", "33A", "Omega", "0"] {
