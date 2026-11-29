@@ -288,7 +288,7 @@
                 [ngModel]="transcribeLang()"
                 (ngModelChange)="transcribeLang.set($event)"
               >
-                <option value="">{{ 'media_detail.transcribe_language_auto' | translate }}</option>
+                <option value="">{{ 'media_detail.transcribe_language_track' | translate }}</option>
                 @for (code of ocrLangCodes; track code) {
                   <option [value]="code">{{ code | localizeLanguage }}</option>
                 }

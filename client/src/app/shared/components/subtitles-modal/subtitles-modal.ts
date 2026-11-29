@@ -30,7 +30,6 @@ import { StreamingApiService } from '../../../core/services/api/streaming-api.se
 import { CompanionImportModalComponent } from '../companion-import-modal/companion-import-modal';
 import { SubtitleViewerModalComponent } from '../subtitle-viewer-modal/subtitle-viewer-modal';
 import {
-  MediaStream,
   SubtitleFileRow,
   SubtitleSearchResult,
   SubtitlesApiService,
@@ -117,7 +116,6 @@ export class SubtitlesModalComponent {
   readonly searchDisabled = input(false);
   /** Language profile ID from the media — used to compute required subtitle languages */
   readonly languageProfileId = input<number | null>(null);
-  readonly streams = input<MediaStream[]>([]);
 
   // ── Internal state ──
   readonly subtitleActionBusy = signal(false);
@@ -465,8 +463,8 @@ export class SubtitlesModalComponent {
 
   // ── Streams / action modals ──
 
-  readonly audioStreams = computed(() => this.streams().filter((s) => s.type === 'audio'));
-  readonly subtitleStreams = computed(() => this.streams().filter((s) => s.type === 'subtitle'));
+  readonly audioStreams = computed(() => this.list().src.audio() ?? []);
+  readonly subtitleStreams = computed(() => this.list().src.streams() ?? []);
   /** External subtitle files usable as sync reference (excluding the one being synced) */
   readonly externalSubtitleRefs = computed(() =>
     this.filteredSubtitles().filter((s) => s.relativePath && s.id !== this.syncSubtitleId()),

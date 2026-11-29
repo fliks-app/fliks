@@ -1465,7 +1465,7 @@
     "transcribe_title": "Generate from audio",
     "transcribe_audio_track": "Audio track",
     "transcribe_language": "Spoken language",
-    "transcribe_language_auto": "Automatic detection",
+    "transcribe_language_track": "Track language",
     "transcribe_hint": "The work runs on this server. Allow a few minutes per hour of video.",
     "transcribe_action": "Generate",
     "transcribe_started": "Transcription started: the subtitle will appear once ready.",

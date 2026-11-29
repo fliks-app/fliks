@@ -245,6 +245,7 @@ export abstract class VideoWorkBase {
     mediaId: () => this.mediaId(),
     fileId: () => this.subtitleFile()?.id ?? null,
     streams: () => this.subtitleFile()?.streamInfo?.subtitles,
+    audio: () => this.subtitleFile()?.streamInfo?.audio,
     parked: () => this.host.parked(),
   });
   /** The file whose subtitles the hero and the modal show. */

@@ -613,28 +613,34 @@ async fn subtitle_rows(
         None => None,
     };
     if let Some(new) = &info {
-        let rows = sqlx::query(
-            r#"SELECT id, "sourceStreamIndex" AS idx FROM subtitle_files
-               WHERE "mediaFileId" = $1 AND "providerType" = 'ocr' AND "sourceStreamIndex" IS NOT NULL"#,
-        )
-        .bind(file_id)
-        .fetch_all(&st.db)
-        .await
-        .map_err(sql)?;
-        for r in rows {
-            let (sid, idx): (i32, i32) = (r.get("id"), r.get("idx"));
-            let to = follow_track(
-                old.as_ref().or(f.info.as_ref()).unwrap_or(new),
-                new,
-                idx as u32,
-            );
-            if to != Some(idx as u32) {
-                sqlx::query(r#"UPDATE subtitle_files SET "sourceStreamIndex" = $2 WHERE id = $1"#)
+        let old = old.as_ref().or(f.info.as_ref()).unwrap_or(new);
+        for provider in ["ocr", "whisper"] {
+            let rows = sqlx::query(
+                r#"SELECT id, "sourceStreamIndex" AS idx FROM subtitle_files
+                   WHERE "mediaFileId" = $1 AND "providerType"::text = $2 AND "sourceStreamIndex" IS NOT NULL"#,
+            )
+            .bind(file_id)
+            .bind(provider)
+            .fetch_all(&st.db)
+            .await
+            .map_err(sql)?;
+            for r in rows {
+                let (sid, idx): (i32, i32) = (r.get("id"), r.get("idx"));
+                let to = if provider == "ocr" {
+                    follow_track(old, new, idx as u32)
+                } else {
+                    follow_audio(old, new, idx as u32)
+                };
+                if to != Some(idx as u32) {
+                    sqlx::query(
+                        r#"UPDATE subtitle_files SET "sourceStreamIndex" = $2 WHERE id = $1"#,
+                    )
                     .bind(sid)
                     .bind(to.map(|t| t as i32))
                     .execute(&st.db)
                     .await
                     .map_err(sql)?;
+                }
             }
         }
     }
@@ -754,4 +760,20 @@ fn follow_track(old: &MediaInfo, new: &MediaInfo, idx: u32) -> Option<u32> {
         .filter(|s| key(s) == key(&o[pos]))
         .nth(rank)
         .map(|s| s.stream_index)
+}
+
+/// The audio track `idx` of `old` in `new`: the same language, at the same rank among those; none
+/// when the new file has fewer.
+fn follow_audio(old: &MediaInfo, new: &MediaInfo, idx: u32) -> Option<u32> {
+    let pos = old.audio.iter().position(|a| a.stream_index == idx)?;
+    let lang = &old.audio[pos].language;
+    let rank = old.audio[..pos]
+        .iter()
+        .filter(|a| a.language == *lang)
+        .count();
+    new.audio
+        .iter()
+        .filter(|a| a.language == *lang)
+        .nth(rank)
+        .map(|a| a.stream_index)
 }
