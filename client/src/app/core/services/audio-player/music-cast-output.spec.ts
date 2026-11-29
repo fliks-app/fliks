@@ -146,7 +146,7 @@ describe('MusicCastOutput', () => {
     expect(host.reloaded).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1' }));
   });
 
-  it('loads nothing for a new mix once the track has ended', async () => {
+  it('loads nothing for the switch back to the original once the track has ended', async () => {
     const out = TestBed.inject(MusicCastOutput);
     await start(out);
     out.setStemSource(77);
