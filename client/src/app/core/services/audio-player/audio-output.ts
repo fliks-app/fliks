@@ -54,6 +54,8 @@ export interface AudioOutput {
   /** A karaoke stage is open on the session: its server prepares the queue ahead. */
   readonly karaokeStage?: Signal<boolean>;
   setKaraokeStage?(on: boolean): void;
+  /** The playing device holds the track at its start until its stems are made. */
+  readonly karaokeHold?: Signal<boolean>;
   setVocalLevel?(level: number): void;
   setPitch?(semitones: number): Promise<void> | void;
   /** False where a key change would do nothing; absent when the output cannot tell. */

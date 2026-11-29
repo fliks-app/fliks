@@ -5,7 +5,7 @@ import { KaraokeApiService } from '../api/karaoke-api.service';
 import type { KaraokeItemState, KaraokeJobChanged, KaraokeStatus } from '../api/karaoke.models';
 import type { StructuredLyrics } from '../api/lyrics.models';
 import type { AudioOutput } from '../audio-player/audio-output';
-import { AudioPlayerService } from '../audio-player/audio-player.service';
+import { AudioPlayerService, WIRE_QUEUE_MAX } from '../audio-player/audio-player.service';
 import { RemoteAudioOutput } from '../audio-player/remote-audio-output';
 import { AuthService } from '../auth.service';
 import { DeviceService } from '../device.service';
@@ -90,9 +90,7 @@ export class KaraokeService {
   });
   /** Karaoke is on but this server cannot prepare a track: shown to those who can install a model. */
   readonly needsModel = computed(() => this.itemId() !== undefined && !this.available() && !!this.status() && !this.status()!.ready && this.auth.hasPermission('settings.access'));
-  /** The stage holds the player at the start of a track whose stems are not made yet. */
-  readonly waiting = signal(false);
-  /** Item ids of the next queue entries a stage prepares ahead. */
+  /** Item ids of the next queue entries the server prepares ahead of a stage (karaoke rule 42). */
   readonly upcoming = computed(
     () => {
       if (!this.stage()) return [];
@@ -102,8 +100,10 @@ export class KaraokeService {
       const seen = new Set([q[i]?.itemId]);
       const ids: number[] = [];
       if (repeat === 'one' || i < 0) return ids;
+      // The wire carries a window of a longer queue: the server cannot wrap it.
+      const wraps = repeat === 'all' && q.length < WIRE_QUEUE_MAX;
       for (let k = 1; k < q.length && ids.length < UPCOMING; k++) {
-        const at = i + k < q.length ? i + k : repeat === 'all' ? (i + k) % q.length : -1;
+        const at = i + k < q.length ? i + k : wraps ? (i + k) % q.length : -1;
         if (at < 0) break;
         const id = q[at].itemId;
         if (!seen.has(id)) ids.push(id);
@@ -147,11 +147,6 @@ export class KaraokeService {
   private readyTimer: ReturnType<typeof setTimeout> | null = null;
   private boardTimer: ReturnType<typeof setTimeout> | null = null;
   private finishedFor: number | undefined;
-  private waitItem: number | undefined;
-  private waitOver: number | undefined;
-  private waitPaused = false;
-  /** This device opened the stage: only it holds the player, a second viewer would toggle it back. */
-  private owns = false;
   private readonly upcomingKeys = new Map<number, string>();
 
   /** What the full player shows: another device's session in remote view, else the local player. */
@@ -173,7 +168,6 @@ export class KaraokeService {
       const id = this.itemId();
       untracked(() => {
         this.itemState.set(null);
-        this.waitOver = undefined;
         this.jobKey = '';
         this.clearFlash();
         if (id !== undefined) void this.loadState(id);
@@ -186,7 +180,6 @@ export class KaraokeService {
       const ids = this.upcoming();
       untracked(() => void this.loadUpcoming(ids));
     });
-    this.watchWait();
     inject(SseService).karaokeEvents.subscribe((e) => {
       const id = this.itemId();
       const j = e as unknown as KaraokeJobChanged;
@@ -268,54 +261,6 @@ export class KaraokeService {
     if (changed) void this.refreshUpcoming(j.itemId);
   }
 
-  /** Holds a stage on a track without stems at its start, and lets it go once they are ready. */
-  private watchWait(): void {
-    let wasPlaying = false;
-    let wasOn = false;
-    effect(() => {
-      const on = this.stage();
-      const id = this.itemId();
-      const s = this.itemState();
-      const ready = stemsReady(s) && (this.audio.stemsAvailable?.() ?? true);
-      const playing = this.audio.uiPlaying();
-      untracked(() => {
-        if (wasOn && !on) this.owns = false;
-        wasOn = on;
-        const started = playing && !wasPlaying;
-        wasPlaying = playing;
-        if (this.waiting()) {
-          if (!on || id !== this.waitItem) this.endWait(false);
-          else if (started) this.endWait(false, id);
-          else if (ready) this.endWait(true);
-        } else if (on && this.owns && id !== undefined && id !== this.waitOver && s && !stemsReady(s) && (s.state === 'queued' || s.state === 'running')) {
-          this.waitItem = id;
-          this.waitPaused = playing;
-          this.waiting.set(true);
-          if (playing) this.audio.toggle();
-          void this.audio.seek(0);
-        }
-      });
-    });
-  }
-
-  private endWait(resume: boolean, over?: number): void {
-    this.waiting.set(false);
-    this.waitOver = over;
-    if (resume) {
-      void this.audio.seek(0);
-      if (this.waitPaused && !this.audio.uiPlaying()) this.audio.toggle();
-    }
-  }
-
-  /** Plays the original of the waited track now. */
-  playOriginal(): void {
-    if (!this.waiting()) return;
-    const id = this.waitItem;
-    this.audio.setStemMode?.('original');
-    this.endWait(false, id);
-    if (!this.audio.uiPlaying()) this.audio.toggle();
-  }
-
   private onJob(j: KaraokeJobChanged): void {
     const key = `${j.state}:${j.stage ?? ''}`;
     if (key === this.jobKey) return void this.itemState.update((s) => s && { ...s, progress: j.progress });
@@ -335,11 +280,11 @@ export class KaraokeService {
     );
   }
 
-  /** The local player looks its stems up again once a job made them, or after a gap in the events; it may play another track than the one shown. */
+  /** Re-reads the local track's state at each job step but the separation's progress, or after an event gap: stems and the hold follow. */
   private refreshLocalStems(j?: KaraokeJobChanged): void {
     const id = this.local.musicMode() && !this.local.stemsAvailable() ? this.local.track()?.itemId : undefined;
     if (id === undefined) return;
-    if (!j || (j.itemId === id && (j.state === 'ready' || (j.state === 'running' && j.stage !== 'separate')))) void this.local.refreshStems();
+    if (!j || (j.itemId === id && (j.state !== 'running' || j.stage !== 'separate'))) void this.local.refreshStems();
   }
 
   /** The Sing button: prepare or retry, else enter or leave the stage. */
@@ -360,7 +305,6 @@ export class KaraokeService {
   /** Opens the stage on the displayed session and applies this browser's mix preset to it. */
   enter(): void {
     this.clearFlash();
-    this.owns = true;
     const out = this.audio;
     const mix = readMix();
     out.setKaraokeStage?.(true);
@@ -369,7 +313,6 @@ export class KaraokeService {
   }
 
   private leave(): void {
-    this.owns = false;
     this.audio.setKaraokeStage?.(false);
     this.audio.setStemMode?.('original');
   }

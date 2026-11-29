@@ -41,7 +41,7 @@ function setup(isTv = true, opts: { status?: object; item?: KaraokeItemState } =
   const queue = signal<{ itemId: number }[]>([{ itemId: 1 }, { itemId: 2 }, { itemId: 3 }]);
   const queueIndex = signal(0);
   const repeat = signal<'off' | 'all' | 'one'>('off');
-  const transport = () => ({ queue, queueIndex, repeat, uiPlaying: signal(true), toggle: vi.fn(), seek: vi.fn(), setVocalLevel: vi.fn() });
+  const transport = () => ({ queue, queueIndex, repeat, setVocalLevel: vi.fn() });
   const remote = {
     ...stageOf(), ...transport(),
     expanded: remoteView, musicMode: signal(true), track: signal({ itemId: 1 }), position: signal(90), playing: signal(true), rate: signal(1), pitch: signal(5),
@@ -275,41 +275,16 @@ describe('KaraokeService', () => {
       expect(karaoke.singKind()).toBeNull();
     });
 
-    describe('waiting for stems on stage', () => {
-      const running = state({ state: 'running', stage: 'separate', progress: 10 });
-
-      it('pauses at the start, resumes at 0 once the stems are ready', async () => {
-        const { karaoke, local } = setup(true, { item: running });
-        await settle(karaoke);
-        karaoke.enter();
-        TestBed.tick();
-        expect(karaoke.waiting()).toBe(true);
-        expect(local.toggle).toHaveBeenCalledTimes(1);
-        expect(local.seek).toHaveBeenCalledWith(0);
-        local.uiPlaying.set(false);
-        karaoke.itemState.set(ready);
-        local.stemsAvailable.set(true);
-        TestBed.tick();
-        expect(karaoke.waiting()).toBe(false);
-        expect(local.toggle).toHaveBeenCalledTimes(2);
-      });
-
-      it('ends for the item on Play original, and never waits on none or failed', async () => {
-        const { karaoke, local } = setup(true, { item: running });
-        await settle(karaoke);
-        karaoke.enter();
-        TestBed.tick();
-        local.uiPlaying.set(false);
-        karaoke.playOriginal();
-        expect(local.setStemMode).toHaveBeenLastCalledWith('original');
-        expect(karaoke.waiting()).toBe(false);
-        karaoke.itemState.update((s) => s && { ...s });
-        TestBed.tick();
-        expect(karaoke.waiting()).toBe(false);
-        karaoke.itemState.set(state({ state: 'failed' }));
-        TestBed.tick();
-        expect(karaoke.waiting()).toBe(false);
-      });
+    it("pokes the local player at each step of its track's job but the separation's progress", async () => {
+      const { karaoke, local, events } = setup(true, { item: ready });
+      await settle(karaoke);
+      local.refreshStems.mockClear();
+      const job = (state: string, stage?: string) => events.next({ type: 'karaoke.job_changed', itemId: 1, state, stage, progress: 10 } as never);
+      job('running', 'separate');
+      expect(local.refreshStems).not.toHaveBeenCalled();
+      for (const s of ['queued', 'failed', 'none', 'ready']) job(s);
+      job('running', 'align');
+      expect(local.refreshStems).toHaveBeenCalledTimes(5);
     });
 
     describe('upcoming', () => {
@@ -325,6 +300,11 @@ describe('KaraokeService', () => {
         repeat.set('all');
         expect(karaoke.upcoming()).toEqual([8, 1, 2, 3, 4]);
         repeat.set('one');
+        expect(karaoke.upcoming()).toEqual([]);
+        // A queue the wire cuts to a window does not wrap, like the server's list.
+        repeat.set('all');
+        queue.set(Array.from({ length: 500 }, (_, i) => ({ itemId: i + 1 })));
+        queueIndex.set(499);
         expect(karaoke.upcoming()).toEqual([]);
       });
 

@@ -124,7 +124,7 @@ describe('AudioPlayerService music mode', () => {
       { provide: MusicApiService, useValue: { trackRequests } },
       { provide: SessionSyncService, useValue: { registerPlayer: (p: unknown) => ((player = p as { yield(): Promise<unknown> }), () => {}), registerResumer: (f: string, r: (s: unknown, at: number) => Promise<void>) => ((resumers[f] = r), () => {}), handleSuperseded: vi.fn(), observedOwnerTargetId: () => observedOwner } },
         provideZonelessChangeDetection(),
-        { provide: PlaybackSession, useValue: { toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false } },
+        { provide: PlaybackSession, useValue: { toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false, partyActive: () => partyRouter() !== null } },
         { provide: PlayerStateService, useValue: { volume: signal(1) } },
         {
           provide: StreamingApiService,
@@ -829,6 +829,79 @@ describe('AudioPlayerService music mode', () => {
     });
   });
 
+  describe('karaoke hold', () => {
+    const stems = { instrumental: { contentType: 'audio/ogg' }, vocals: { contentType: 'audio/ogg' } };
+    const making = { state: 'queued', fileId: 77, stems: {} };
+    const play = () => vi.mocked(HTMLMediaElement.prototype.play);
+
+    async function held(mode: 'instrumental' | 'original' = 'instrumental') {
+      itemState.mockResolvedValue(making);
+      const audio = TestBed.inject(AudioPlayerService);
+      audio.setKaraokeStage(true);
+      audio.setStemMode(mode);
+      await audio.playTracks([track(1), track(2)]);
+      await vi.waitFor(() => expect(itemState).toHaveBeenCalledWith(1));
+      await Promise.resolve();
+      return audio;
+    }
+
+    it('pauses a staged track whose stems are being made, even its start in flight, and reports it', async () => {
+      const audio = await held();
+      expect(audio.karaokeHold()).toBe(true);
+      expect(audio.uiPlaying()).toBe(false);
+      play().mockClear();
+      els(audio)[0].dispatchEvent(new Event('loadedmetadata'));
+      expect(play()).not.toHaveBeenCalled();
+      TestBed.tick();
+      expect(updatePlaybackState.mock.calls.at(-1)![1]).toMatchObject({ karaokeStage: true, karaokeHold: true });
+    });
+
+    it.each([
+      ['the stems are ready', { state: 'ready', fileId: 77, stems }],
+      ['the job failed', { state: 'failed', fileId: 77, stems: {} }],
+      ['the job is gone', { state: 'none', fileId: 77, stems: {} }],
+    ])('plays from 0 once %s', async (_, after) => {
+      const audio = await held();
+      const seek = vi.spyOn(audio, 'seekLocal');
+      play().mockClear();
+      itemState.mockResolvedValue(after);
+      await audio.refreshStems();
+      expect(audio.karaokeHold()).toBe(false);
+      expect(seek).toHaveBeenCalledWith(0);
+      expect(play()).toHaveBeenCalled();
+      expect(audio.stemMode()).toBe('instrumental');
+    });
+
+    it('ends on an explicit play where the track is, and does not hold it again', async () => {
+      const audio = await held();
+      const seek = vi.spyOn(audio, 'seekLocal');
+      audio.toggle();
+      expect(audio.karaokeHold()).toBe(false);
+      expect(play()).toHaveBeenCalled();
+      await audio.refreshStems();
+      expect(audio.karaokeHold()).toBe(false);
+      expect(seek).not.toHaveBeenCalled();
+    });
+
+    it('lets the track play on when the stage closes', async () => {
+      const audio = await held();
+      play().mockClear();
+      audio.setKaraokeStage(false);
+      TestBed.tick();
+      expect(audio.karaokeHold()).toBe(false);
+      expect(play()).toHaveBeenCalled();
+    });
+
+    it('never holds in the original mix', async () => {
+      expect((await held('original')).karaokeHold()).toBe(false);
+    });
+
+    it('never holds in a party, whose programme the server prepares ahead', async () => {
+      partyRouter.set(() => false);
+      expect((await held()).karaokeHold()).toBe(false);
+    });
+  });
+
   describe('remote control', () => {
     it('publishes its queue on the first beat and again when it changes', async () => {
       const audio = TestBed.inject(AudioPlayerService);
@@ -896,6 +969,7 @@ describe('AudioPlayerService music mode', () => {
       await vi.waitFor(() => expect(updatePlaybackState.mock.calls.at(-1)![1]).toMatchObject({ karaokeStage: true }));
       await audio.close();
       expect(audio.karaokeStage()).toBe(false);
+      expect(updatePlaybackState.mock.calls.at(-1)![1]).toMatchObject({ karaokeStage: false });
     });
 
     it('never reports the next queue index against the track a remote skip is leaving', async () => {

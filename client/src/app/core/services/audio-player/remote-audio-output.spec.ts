@@ -66,7 +66,7 @@ async function setup(account: AccountSession | null, live = true, owned = false)
     send: vi.fn(),
     sendCoalesced: vi.fn(),
     observedCan: vi.fn(() => true),
-    targetState: signal<{ playbackRate?: number; stemMode?: 'guide'; vocalLevel?: number; pitch?: number; stemsAvailable?: boolean; karaokeStage?: boolean } | null>(null),
+    targetState: signal<{ playbackRate?: number; stemMode?: 'guide'; vocalLevel?: number; pitch?: number; stemsAvailable?: boolean; karaokeStage?: boolean; karaokeHold?: boolean } | null>(null),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -293,6 +293,13 @@ describe('RemoteAudioOutput', () => {
     expect(out.karaokeStage()).toBe(true);
     out.setKaraokeStage(false);
     expect(remote.send).toHaveBeenCalledWith('pc#1', { action: 'karaoke', stage: false });
+  });
+
+  it("reads the owner's hold for stems", async () => {
+    const { out, remote } = await setup(session());
+    expect(out.karaokeHold()).toBe(false);
+    remote.targetState.set({ karaokeStage: true, karaokeHold: true });
+    expect(out.karaokeHold()).toBe(true);
   });
 
   it('reads the playback rate of the owner while it reports', async () => {

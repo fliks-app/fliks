@@ -27,6 +27,9 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
     playing: signal(false),
     buffering: signal(false),
     rate: signal(1),
+    karaokeHold: signal(false),
+    uiPlaying: signal(false),
+    toggle: vi.fn(),
     setStemMode: vi.fn(),
     setVocalLevel: vi.fn(),
     setPitch: vi.fn(),
@@ -34,9 +37,7 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
   const karaoke = {
     canSing: true,
     singing: signal(false),
-    waiting: signal(false),
     prepPct: signal(40),
-    playOriginal: vi.fn(),
     starting: signal(false),
     micIssue: signal(null),
     difficulty: signal('medium'),
@@ -137,13 +138,14 @@ describe('KaraokeStageComponent mix bar', () => {
     expect(slider.value).toBe('70');
   });
 
-  it('shows the wait for stems and plays the original from it', () => {
-    const { f, el, karaoke } = create();
+  it("shows the output's hold and plays the original from it without changing the mode", () => {
+    const { f, el, audio } = create();
     expect(el.querySelector('[data-testid="karaoke-waiting"]')).toBeNull();
-    karaoke.waiting.set(true);
+    audio.karaokeHold.set(true);
     f.detectChanges();
     el.querySelector<HTMLButtonElement>('[data-testid="karaoke-play-original"]')!.click();
-    expect(karaoke.playOriginal).toHaveBeenCalled();
+    expect(audio.toggle).toHaveBeenCalledTimes(1);
+    expect(audio.setStemMode).not.toHaveBeenCalled();
   });
 
   it('gathers quick taps on the key into one reopen at the target key', () => {

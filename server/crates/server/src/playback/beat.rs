@@ -199,6 +199,7 @@ fn presence_beat(
         }),
         stems_available: nullable(b, "stemsAvailable", Value::as_bool),
         karaoke_stage: nullable(b, "karaokeStage", Value::as_bool),
+        karaoke_hold: nullable(b, "karaokeHold", Value::as_bool),
         can_shift_key: nullable(b, "canShiftKey", Value::as_bool),
         queue: b.get("queue").and_then(QueueState::from_beat),
     }
@@ -320,6 +321,7 @@ pub fn remote_state(target_id: String, s: &LiveSession, media: i32, b: &Value) -
         pitch: s.pitch.map(i64::from),
         stems_available: s.stems_available,
         karaoke_stage: s.karaoke_stage,
+        karaoke_hold: s.karaoke_hold,
         can_shift_key: s.can_shift_key,
         queue: b.get("queue").and_then(QueueState::from_beat).map(Box::new),
         supports_volume: s.supports_volume,
@@ -824,6 +826,7 @@ mod tests {
             pitch: None,
             stems_available: None,
             karaoke_stage: None,
+            karaoke_hold: None,
             can_shift_key: None,
             queue: None,
             audio_plan: None,
@@ -871,9 +874,11 @@ mod tests {
     fn the_karaoke_report_keeps_valid_values_and_a_null_clears() {
         let b = |v: Value| presence_beat(&v, None, None, (None, None));
         let ok = b(
-            json!({"stemMode":"guide","vocalLevel":0.5,"pitch":-3,"stemsAvailable":true,"karaokeStage":true}),
+            json!({"stemMode":"guide","vocalLevel":0.5,"pitch":-3,"stemsAvailable":true,"karaokeStage":true,"karaokeHold":true}),
         );
         assert_eq!(ok.karaoke_stage, Some(Some(true)));
+        assert_eq!(ok.karaoke_hold, Some(Some(true)));
+        assert_eq!(b(json!({"karaokeHold":1})).karaoke_hold, None);
         assert_eq!(b(json!({"karaokeStage":"y"})).karaoke_stage, None);
         assert_eq!(
             (ok.stem_mode, ok.vocal_level, ok.pitch, ok.stems_available),
@@ -902,6 +907,7 @@ mod tests {
             pitch: Some(2),
             stems_available: Some(true),
             karaoke_stage: Some(true),
+            karaoke_hold: Some(true),
             can_shift_key: Some(true),
             ..live()
         };
@@ -916,6 +922,7 @@ mod tests {
             (json!("instrumental"), json!(0.2), json!(2), json!(true))
         );
         assert_eq!(e["karaokeStage"], json!(true));
+        assert_eq!(e["karaokeHold"], json!(true));
         let e = serde_json::to_value(remote_state("t".into(), &live(), 7, &json!({}))).unwrap();
         assert!(e.get("stemMode").is_none() && e.get("pitch").is_none());
     }

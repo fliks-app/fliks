@@ -78,6 +78,8 @@ export class KaraokeStageComponent {
   }
   protected readonly stemMode = computed(() => this.audio.stemMode?.() ?? 'original');
   protected readonly stemsAvailable = computed(() => this.audio.stemsAvailable?.() ?? false);
+  /** The playing device waits for this track's stems. */
+  protected readonly held = computed(() => this.audio.karaokeHold?.() ?? false);
   protected readonly pitch = computed(() => this.audio.pitch?.() ?? 0);
   /** The key the taps aim at, shown at once; the output follows once they settle. */
   protected readonly targetKey = linkedSignal(() => this.pitch());
@@ -229,6 +231,11 @@ export class KaraokeStageComponent {
     } catch {
       /* storage unavailable: the choice lasts for the session */
     }
+  }
+
+  /** A play on the held output ends its hold; the stem mode stays for stems that arrive mid-song. */
+  protected playOriginal(): void {
+    if (this.held() && !this.audio.uiPlaying()) this.audio.toggle();
   }
 
   /** Moving the slider selects Guide at that level. */

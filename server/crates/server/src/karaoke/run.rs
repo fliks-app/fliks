@@ -998,7 +998,7 @@ mod tests {
             crate::config::Config::from_lookup(|_| None),
             "0123456789abcdef0123456789abcdef",
         );
-        let start = super::super::jobs::enqueue(&st, 1, Opts::ALL, 2, Some(1), None).await;
+        let start = super::super::jobs::enqueue(&st, 1, Opts::ALL, 2, Some(1), None, false).await;
         assert_eq!(
             start,
             super::super::jobs::Start::Refused(super::super::jobs::Refusal::Unavailable)

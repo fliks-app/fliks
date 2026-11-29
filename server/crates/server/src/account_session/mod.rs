@@ -348,6 +348,7 @@ async fn park_or_drop(st: &AppState, g: &mut Inner, user: i32) {
 async fn stop_session(st: &AppState, sid: &str) {
     if let Some(stopped) = st.presence.stop(sid) {
         crate::presence::announce_stopped(st, &stopped);
+        crate::karaoke::session_stopped(st, &stopped);
         st.qoe.end_session(&stopped.session_id).await;
     }
     if st.engine.runtime()

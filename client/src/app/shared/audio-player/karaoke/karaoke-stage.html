@@ -25,11 +25,11 @@
   }
   </div>
 
-  @if (karaoke.waiting()) {
+  @if (held()) {
     <div class="flex shrink-0 flex-wrap items-center justify-center gap-3" role="status" data-testid="karaoke-waiting">
       <span class="loading loading-ring size-6 text-primary" aria-hidden="true"></span>
       <span class="text-base">{{ 'karaoke.preparing_pct' | translate: { pct: karaoke.prepPct() } }}</span>
-      <button type="button" class="btn btn-sm btn-primary" (click)="karaoke.playOriginal()" data-testid="karaoke-play-original">{{ 'karaoke.play_original' | translate }}</button>
+      <button type="button" class="btn btn-sm btn-primary" (click)="playOriginal()" data-testid="karaoke-play-original">{{ 'karaoke.play_original' | translate }}</button>
     </div>
   }
 

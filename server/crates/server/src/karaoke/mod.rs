@@ -55,11 +55,45 @@ pub fn session_upcoming(st: &AppState, sid: &str) {
     tokio::spawn(async move { prepare_session(&st, &sid).await });
 }
 
+/// A stopped session: its owner goes unless another staged session of its target is live (rule 42).
+pub fn session_stopped(st: &AppState, s: &crate::presence::LiveSession) {
+    if let Some(owner) = Owner::of(s) {
+        let st = st.clone();
+        tokio::spawn(async move { background::release(&st, owner).await });
+    }
+}
+
 /// Who asks for the next tracks to be prepared (rule 42).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Owner {
     Party(i32),
-    Session(String),
+    /// Each track is a new session on the same device target.
+    Session {
+        user: i32,
+        target: String,
+    },
+}
+
+impl Owner {
+    fn of(s: &crate::presence::LiveSession) -> Option<Self> {
+        Some(Self::Session {
+            user: s.user_id?,
+            target: s.target_id()?.to_owned(),
+        })
+    }
+}
+
+/// What an owner keeps from deletion (its current item) and has queued (its upcoming list).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Held {
+    current: Option<i32>,
+    upcoming: Vec<i32>,
+}
+
+impl Held {
+    fn items(&self) -> impl Iterator<Item = i32> + '_ {
+        self.current.iter().chain(&self.upcoming).copied()
+    }
 }
 
 const DEFAULT_BUDGET_MB: i64 = 4096;
@@ -88,8 +122,8 @@ pub struct Shared {
     pub(crate) skipped: Mutex<HashSet<i32>>,
     /// The engine's models with the generation they were read at; dropped on each model event.
     models: Mutex<(u64, Option<Arc<ModelsResponse>>)>,
-    /// The upcoming rows each owner had prepared last; held across the queueing and the deletions.
-    pub(crate) upcoming: tokio::sync::Mutex<HashMap<Owner, Vec<i32>>>,
+    /// What each owner held last; locked across the reads, the queueing and the deletions.
+    pub(crate) upcoming: tokio::sync::Mutex<HashMap<Owner, Held>>,
     pub(crate) wake: Notify,
     /// A karaoke-capable worker connected or an unattended chain ended: the pass tops the queue up.
     pub(crate) kick: Notify,
@@ -550,7 +584,8 @@ pub async fn prepare(
         force: dto.force,
         separate: true,
     };
-    let status = match jobs::enqueue(&st, item, opts, jobs::USER, Some(a.user.id), None).await {
+    let start = jobs::enqueue(&st, item, opts, jobs::USER, Some(a.user.id), None, false).await;
+    let status = match start {
         jobs::Start::Queued => StatusCode::ACCEPTED,
         jobs::Start::Idle => StatusCode::OK,
         jobs::Start::Refused(jobs::Refusal::Busy) => {

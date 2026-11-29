@@ -1,18 +1,20 @@
 //! The engine feed, the sweep and the background pass (`docs/spec/karaoke.md` rules 6, 15-17).
 use super::jobs::{self, Start};
 use super::run::Opts;
-use super::{Owner, Shared, aligner, gpu_provider, run, store, verified_providers};
+use super::{Held, Owner, Shared, aligner, gpu_provider, run, store, verified_providers};
 use crate::account_session::QueueState;
 use crate::events::event::Repeat;
+use crate::remote::dto::QUEUE_MAX;
 use crate::sync::MutexExt;
 use crate::{engine::Feed, settings, state::AppState};
 use fliks_engine_core::api::EngineEvent;
-use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
+use std::collections::{HashMap, HashSet};
+use std::{sync::atomic::Ordering, time::Duration};
 
 const WAKE_EVERY: Duration = Duration::from_secs(600);
 /// Unattended karaoke jobs the pass keeps queued or running.
 const PER_WAKE: i64 = 20;
-/// Rows prepared ahead of the playing one for each owner (rule 42).
+/// Items an owner prepares ahead of the playing one (rule 42).
 const UPCOMING: usize = 5;
 
 /// The server's worker may take an unattended `separate`: a verified GPU provider or `background_cpu`,
@@ -137,7 +139,7 @@ async fn pass(st: &AppState) -> Result<usize, sqlx::Error> {
         if active >= PER_WAKE || store::total(&st.db).await? >= budget / 10 * 9 {
             break;
         }
-        match jobs::enqueue(st, item, Opts::ALL, jobs::BACKGROUND, None, None).await {
+        match jobs::enqueue(st, item, Opts::ALL, jobs::BACKGROUND, None, None, false).await {
             Start::Queued => {
                 active += 1;
                 queued += 1;
@@ -178,57 +180,69 @@ fn skip_list(k: &Shared) -> Vec<i32> {
     k.skipped.lock_clean().iter().copied().collect()
 }
 
-/// Rule 42: the party's list, from its programme while its karaoke display is open.
+/// Rule 42: the party's entry, from its programme while its karaoke display is open.
 pub async fn prepare_upcoming(st: &AppState, party: i32) {
-    let list = if st.relay.has_display(party) {
-        match upcoming_tracks(st, party).await {
-            Ok(items) => Some(items),
+    let mut reg = st.karaoke.upcoming.lock().await;
+    let want = if st.relay.has_display(party) {
+        match party_held(st, party).await {
+            Ok(h) => Some(h),
             Err(e) => return tracing::warn!("karaoke programme of party #{party} not read: {e}"),
         }
     } else {
         None
     };
-    feed(st, Owner::Party(party), list).await;
+    apply(st, &mut reg, Owner::Party(party), want).await;
 }
 
-/// Rule 42: the session's list, from its queue while a karaoke stage is open over it.
+/// Rule 42: the entry of the session's owner, from its queue while a karaoke stage is open over it.
 pub async fn prepare_session(st: &AppState, sid: &str) {
-    let list = st
-        .presence
-        .peek(sid)
-        .filter(|s| s.karaoke_stage == Some(true))
-        .and_then(|s| s.queue)
-        .map(|q| next_in_queue(&q, UPCOMING));
-    feed(st, Owner::Session(sid.to_owned()), list).await;
-}
-
-/// The queue entries to prepare: the next `n` after the current one in play order, wrapping on
-/// `repeat: all`, none on `repeat: one`, without the current item or duplicates.
-fn next_in_queue(q: &QueueState, n: usize) -> Vec<i32> {
-    let ids = &q.item_ids;
-    let Some(&current) = usize::try_from(q.index).ok().and_then(|i| ids.get(i)) else {
-        return vec![];
-    };
-    let at = q.index as usize + 1;
-    let wrapped = if q.repeat == Repeat::All {
-        &ids[..at]
-    } else {
-        &[]
-    };
-    let mut seen = HashSet::from([current]);
-    ids[at..]
-        .iter()
-        .chain(wrapped)
-        .filter(|id| q.repeat != Repeat::One && seen.insert(**id))
-        .filter_map(|id| i32::try_from(*id).ok())
-        .take(n)
-        .collect()
-}
-
-/// Rule 42: sets `owner`'s list (`None`: the owner goes), prepares it and drops the queued rows of
-/// the items that left it. Held across the writes so owners never race on one item.
-async fn feed(st: &AppState, owner: Owner, want: Option<Vec<i32>>) {
     let mut reg = st.karaoke.upcoming.lock().await;
+    let Some(s) = st.presence.peek(sid) else {
+        return;
+    };
+    let Some(owner) = Owner::of(&s) else {
+        return;
+    };
+    let want = match (s.karaoke_stage, s.queue, s.user_id) {
+        (Some(true), Some(q), Some(user)) => match session_held(st, &q, user).await {
+            Ok(h) => Some(h),
+            Err(e) => return tracing::warn!("karaoke queue of session {sid} not read: {e}"),
+        },
+        _ => None,
+    };
+    apply(st, &mut reg, owner, want).await;
+}
+
+/// Rule 42: a stopped session's owner goes once no staged session of its target is live.
+pub(super) async fn release(st: &AppState, owner: Owner) {
+    let mut reg = st.karaoke.upcoming.lock().await;
+    if reg.contains_key(&owner) && gone(st, &owner) {
+        apply(st, &mut reg, owner, None).await;
+    }
+}
+
+/// Rule 42: drops the owners whose sessions left presence without a stop or whose display closed.
+async fn prune(st: &AppState) {
+    let mut reg = st.karaoke.upcoming.lock().await;
+    let owners: Vec<Owner> = reg.keys().filter(|o| gone(st, o)).cloned().collect();
+    for owner in owners {
+        apply(st, &mut reg, owner, None).await;
+    }
+}
+
+fn gone(st: &AppState, owner: &Owner) -> bool {
+    match owner {
+        Owner::Party(p) => !st.relay.has_display(*p),
+        Owner::Session { .. } => !st
+            .presence
+            .list()
+            .iter()
+            .any(|s| s.karaoke_stage == Some(true) && Owner::of(s).as_ref() == Some(owner)),
+    }
+}
+
+/// Sets `owner`'s entry (`None`: it goes), queues its list and drops what no owner holds any more.
+async fn apply(st: &AppState, reg: &mut HashMap<Owner, Held>, owner: Owner, want: Option<Held>) {
     if reg.get(&owner) == want.as_ref() {
         return;
     }
@@ -241,68 +255,78 @@ async fn feed(st: &AppState, owner: Owner, want: Option<Vec<i32>>) {
         None => reg.remove(&owner),
     }
     .unwrap_or_default();
-    let listed: HashSet<i32> = reg.values().flatten().copied().collect();
-    for item in old.into_iter().filter(|i| !listed.contains(i)) {
-        if let Err(e) = drop_queued(st, item).await {
+    let held: HashSet<i32> = reg.values().flat_map(Held::items).collect();
+    for item in old.items().filter(|i| !held.contains(i)) {
+        if let Err(e) = jobs::drop_upcoming(st, item).await {
             tracing::warn!("karaoke rows of item #{item} not dropped: {e}");
         }
     }
-    for item in want.unwrap_or_default() {
+    for item in want.map(|w| w.upcoming).unwrap_or_default() {
         if let Start::Refused(r) =
-            jobs::enqueue(st, item, Opts::ALL, jobs::PROGRAMME, None, None).await
+            jobs::enqueue(st, item, Opts::ALL, jobs::PROGRAMME, None, None, true).await
         {
-            tracing::debug!("karaoke of programme item #{item} not queued: {r:?}");
+            tracing::debug!("karaoke of upcoming item #{item} not queued: {r:?}");
         }
     }
 }
 
-/// Deletes the queued programme-priority rows of `item`: a leased row or a user's stays.
-async fn drop_queued(st: &AppState, item: i32) -> sqlx::Result<()> {
-    let Some(file) = store::track_file(&st.db, item).await? else {
-        return Ok(());
-    };
-    let dropped = sqlx::query(
-        r#"DELETE FROM jobs WHERE kind = ANY($1) AND state = 'queued' AND priority = $2
-             AND "mediaFileId" = $3"#,
-    )
-    .bind(&jobs::KINDS[..])
-    .bind(jobs::PROGRAMME)
-    .bind(file)
-    .execute(&st.db)
-    .await?
-    .rows_affected();
-    if dropped > 0 {
-        crate::queue::watch::changed();
-        jobs::announce_end(st, item, file).await;
-    }
-    Ok(())
+/// The playing item and the next track items of the programme.
+async fn party_held(st: &AppState, party: i32) -> sqlx::Result<Held> {
+    let (current, ids) = crate::party::upcoming_items(st, party).await?;
+    Ok(Held {
+        current,
+        upcoming: first_tracks(st, &ids, None).await?,
+    })
 }
 
-/// Rule 42: drops the owners whose session left presence or whose party display closed.
-async fn prune(st: &AppState) {
-    let owners: Vec<Owner> = st.karaoke.upcoming.lock().await.keys().cloned().collect();
-    for owner in owners {
-        let gone = match &owner {
-            Owner::Party(p) => !st.relay.has_display(*p),
-            Owner::Session(sid) => st.presence.peek(sid).is_none(),
-        };
-        if gone {
-            feed(st, owner, None).await;
-        }
-    }
+/// The queue's current entry and its next tracks the user may open.
+async fn session_held(st: &AppState, q: &QueueState, user: i32) -> sqlx::Result<Held> {
+    let current = usize::try_from(q.index)
+        .ok()
+        .and_then(|i| q.item_ids.get(i))
+        .and_then(|id| i32::try_from(*id).ok());
+    let acl = crate::requests::services::libraries_of(st, user).await?;
+    Ok(Held {
+        current,
+        upcoming: first_tracks(st, &next_in_queue(q), Some(&acl)).await?,
+    })
 }
 
-/// The track items of the programme after the playing row, at most [`UPCOMING`].
-async fn upcoming_tracks(st: &AppState, party: i32) -> sqlx::Result<Vec<i32>> {
-    let ids = crate::party::upcoming_items(st, party).await?;
+/// The first [`UPCOMING`] of `ids` that are tracks, in a library of `acl` when given.
+async fn first_tracks(st: &AppState, ids: &[i32], acl: Option<&[i32]>) -> sqlx::Result<Vec<i32>> {
     sqlx::query_scalar(
         r#"SELECT t.id FROM unnest($1::int[]) WITH ORDINALITY t(id, n)
-           JOIN track_details td ON td."itemId" = t.id ORDER BY t.n LIMIT $2"#,
+           JOIN items i ON i.id = t.id JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
+           JOIN track_details td ON td."itemId" = t.id
+           WHERE $3::int[] IS NULL OR m."libraryId" = ANY($3)
+           ORDER BY t.n LIMIT $2"#,
     )
-    .bind(&ids)
+    .bind(ids)
     .bind(UPCOMING as i64)
+    .bind(acl)
     .fetch_all(&st.db)
     .await
+}
+
+/// The entries after the current one, deduplicated; a full queue is a window, so it never wraps.
+fn next_in_queue(q: &QueueState) -> Vec<i32> {
+    let ids = &q.item_ids;
+    let Some(&current) = usize::try_from(q.index).ok().and_then(|i| ids.get(i)) else {
+        return vec![];
+    };
+    let at = q.index as usize + 1;
+    let wrapped = if q.repeat == Repeat::All && ids.len() < QUEUE_MAX {
+        &ids[..at]
+    } else {
+        &[]
+    };
+    let mut seen = HashSet::from([current]);
+    ids[at..]
+        .iter()
+        .chain(wrapped)
+        .filter(|id| q.repeat != Repeat::One && seen.insert(**id))
+        .filter_map(|id| i32::try_from(*id).ok())
+        .collect()
 }
 
 /// Rule 41: queues the re-processing of the outdated tracks as one batch of unattended chains.
@@ -325,7 +349,7 @@ pub(super) async fn realign(st: AppState, items: Vec<aligner::Stale>) {
             ..Opts::ALL
         };
         if let Start::Refused(r) =
-            jobs::enqueue(&st, item, opts, jobs::BACKGROUND, None, Some(batch)).await
+            jobs::enqueue(&st, item, opts, jobs::BACKGROUND, None, Some(batch), false).await
         {
             tracing::debug!("karaoke re-processing of item #{item} not queued: {r:?}");
         }
@@ -348,26 +372,16 @@ mod tests {
     #[test]
     fn the_next_entries_follow_the_play_order_and_the_repeat_mode() {
         let ids = [1, 2, 3, 2, 4, 5, 6, 7];
-        assert_eq!(
-            next_in_queue(&queue(&ids, 0, Repeat::Off), 5),
-            [2, 3, 4, 5, 6]
-        );
-        assert_eq!(next_in_queue(&queue(&ids, 6, Repeat::Off), 5), [7]);
-        assert_eq!(
-            next_in_queue(&queue(&ids, 7, Repeat::All), 5),
-            [1, 2, 3, 4, 5]
-        );
-        assert_eq!(
-            next_in_queue(&queue(&ids, 2, Repeat::One), 5),
-            Vec::<i32>::new()
-        );
-        assert_eq!(
-            next_in_queue(&queue(&[], 0, Repeat::All), 5),
-            Vec::<i32>::new()
-        );
-        assert_eq!(
-            next_in_queue(&queue(&[9], 0, Repeat::All), 5),
-            Vec::<i32>::new()
-        );
+        let next = |q: QueueState| next_in_queue(&q);
+        assert_eq!(next(queue(&ids, 0, Repeat::Off)), [2, 3, 4, 5, 6, 7]);
+        assert_eq!(next(queue(&ids, 6, Repeat::Off)), [7]);
+        assert_eq!(next(queue(&ids, 7, Repeat::All)), [1, 2, 3, 4, 5, 6]);
+        assert_eq!(next(queue(&ids, 2, Repeat::One)), Vec::<i32>::new());
+        assert_eq!(next(queue(&[], 0, Repeat::All)), Vec::<i32>::new());
+        assert_eq!(next(queue(&[9], 0, Repeat::All)), Vec::<i32>::new());
+        // A full wire queue is a window of a longer one: its start is not what follows its end.
+        let window: Vec<i64> = (1..=QUEUE_MAX as i64).collect();
+        let last = QUEUE_MAX as i64 - 1;
+        assert_eq!(next(queue(&window, last, Repeat::All)), Vec::<i32>::new());
     }
 }

@@ -128,6 +128,7 @@ export interface RemoteState {
   pitch?: number;
   stemsAvailable?: boolean;
   karaokeStage?: boolean;
+  karaokeHold?: boolean;
   /** False while the device's output cannot change the key (Cast, native). */
   canShiftKey?: boolean;
   /** Only on a beat that carries one: the first beat of a session and each change. */

@@ -607,6 +607,8 @@ pub enum SseEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         karaoke_stage: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        karaoke_hold: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         can_shift_key: Option<bool>,
         /// Only on a beat that carries one: never the stored list on every beat.
         #[serde(default, skip_serializing_if = "Option::is_none")]

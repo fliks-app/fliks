@@ -54,6 +54,9 @@ pub struct Meta {
     /// The re-processing batch of rule 41 that queued the chain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub realign: Option<i64>,
+    /// Rule 42's registry queued the chain: only such rows are ever deleted by it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub upcoming: bool,
 }
 
 /// The chain of a row; a `separate` the pass queued before chains existed runs every step.
@@ -70,6 +73,7 @@ pub async fn meta_of(st: &AppState, payload: &Value, file: i32) -> Option<Meta> 
         opts: Opts::ALL,
         user: None,
         realign: None,
+        upcoming: false,
     })
 }
 
@@ -89,7 +93,7 @@ pub enum Start {
 }
 
 /// Queues the first step of `opts` with work on `item`; an active job of the track keeps going, raised
-/// to `priority`.
+/// to `priority` with its own origin.
 pub async fn enqueue(
     st: &AppState,
     item: i32,
@@ -97,6 +101,7 @@ pub async fn enqueue(
     priority: i32,
     user: Option<i32>,
     realign: Option<i64>,
+    upcoming: bool,
 ) -> Start {
     let refused = |e: String| {
         tracing::warn!("karaoke of track #{item} not queued: {e}");
@@ -134,6 +139,7 @@ pub async fn enqueue(
         opts,
         user,
         realign,
+        upcoming,
     };
     match insert(st, file, step, meta, priority, None).await {
         Ok(Inserted::Yes) => Start::Queued,
@@ -147,13 +153,15 @@ pub async fn enqueue(
 /// Whether the file has an active karaoke job, raising it to `priority`; a leased one passes the
 /// priority to the next steps of its chain.
 async fn raise(db: &sqlx::PgPool, file: i32, priority: i32) -> sqlx::Result<bool> {
+    let mut tx = db.begin().await?;
+    lock_file(&mut tx, file).await?;
     let active: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = ANY($2)
              AND state IN ('queued', 'leased'))"#,
     )
     .bind(file)
     .bind(&KINDS[..])
-    .fetch_one(db)
+    .fetch_one(&mut *tx)
     .await?;
     let n = sqlx::query(
         r#"UPDATE jobs SET priority = $2, "updatedAt" = now() WHERE "mediaFileId" = $1
@@ -162,9 +170,10 @@ async fn raise(db: &sqlx::PgPool, file: i32, priority: i32) -> sqlx::Result<bool
     .bind(file)
     .bind(priority)
     .bind(&KINDS[..])
-    .execute(db)
+    .execute(&mut *tx)
     .await?
     .rows_affected();
+    tx.commit().await?;
     if n > 0 {
         watch::changed();
     }
@@ -238,7 +247,7 @@ pub async fn resume(st: &AppState) -> bool {
     all
 }
 
-/// Serialises the queueing of a file's steps with a `DELETE` of its track ([`cancel`]).
+/// Serialises the queueing and raising of a file's steps with the deletions ([`cancel`], [`drop_upcoming`]).
 async fn lock_file(tx: &mut sqlx::PgConnection, file: i32) -> sqlx::Result<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
         .bind(format!("karaoke-file:{file}"))
@@ -462,6 +471,31 @@ pub async fn cancel(db: &sqlx::PgPool, files: &[i32]) -> sqlx::Result<()> {
         .await?;
     tx.commit().await?;
     watch::changed();
+    Ok(())
+}
+
+/// Rule 42: deletes the queued rows of `item` the registry queued, unless a user raised them.
+pub async fn drop_upcoming(st: &AppState, item: i32) -> sqlx::Result<()> {
+    let Some(file) = store::track_file(&st.db, item).await? else {
+        return Ok(());
+    };
+    let mut tx = st.db.begin().await?;
+    lock_file(&mut tx, file).await?;
+    let dropped = sqlx::query(
+        r#"DELETE FROM jobs WHERE kind = ANY($1) AND state = 'queued' AND priority < $2
+             AND "mediaFileId" = $3 AND payload #>> '{karaoke,upcoming}' = 'true'"#,
+    )
+    .bind(&KINDS[..])
+    .bind(USER)
+    .bind(file)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    if dropped > 0 {
+        watch::changed();
+        announce_end(st, item, file).await;
+    }
     Ok(())
 }
 
@@ -772,12 +806,20 @@ mod tests {
             opts: Opts::ALL,
             user: Some(7),
             realign: None,
+            upcoming: false,
         };
         let v = serde_json::to_value(m).unwrap();
         assert_eq!(v["item"], 4);
         assert_eq!(v["user"], 7);
-        assert!(v.get("realign").is_none());
+        assert!(v.get("realign").is_none() && v.get("upcoming").is_none());
         assert_eq!(serde_json::from_value::<Meta>(v).unwrap(), m);
+        let marked = Meta {
+            upcoming: true,
+            ..m
+        };
+        let v = serde_json::to_value(marked).unwrap();
+        assert_eq!(v["upcoming"], true);
+        assert_eq!(serde_json::from_value::<Meta>(v).unwrap(), marked);
     }
 
     #[test]

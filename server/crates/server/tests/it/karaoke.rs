@@ -5,7 +5,7 @@ use fliks_engine_core::api::SessionKind;
 use fliks_server::{
     account_session::QueueState,
     config::Config,
-    events::event::Repeat,
+    events::{Identity, event::Repeat},
     karaoke::stale::{Aligned, Pitched, Stamp},
     karaoke::store::{self, New},
     presence::LiveSession,
@@ -1270,10 +1270,10 @@ async fn a_file_changed_during_a_separation_leaves_its_stems_outdated_and_the_en
     store::invalidate_files(&st.db, &[1]).await.unwrap();
 }
 
-fn live(sid: &str, stage: bool, queue: QueueState) -> LiveSession {
+fn live(sid: &str, user: i32, target: &str, stage: bool, queue: QueueState) -> LiveSession {
     LiveSession {
         session_id: sid.into(),
-        user_id: Some(1),
+        user_id: Some(user),
         username: None,
         media_file_id: 1,
         media_title: Some("M".into()),
@@ -1291,7 +1291,10 @@ fn live(sid: &str, stage: bool, queue: QueueState) -> LiveSession {
         system_name: None,
         app_version: None,
         sse_connection_id: None,
-        owner: None,
+        owner: Some(Identity {
+            target_id: Some(target.into()),
+            ..Identity::default()
+        }),
         started_at: 0.0,
         last_beat: 0.0,
         position: 0.0,
@@ -1313,6 +1316,7 @@ fn live(sid: &str, stage: bool, queue: QueueState) -> LiveSession {
         pitch: None,
         stems_available: None,
         karaoke_stage: Some(stage),
+        karaoke_hold: None,
         can_shift_key: None,
         queue: Some(queue),
         audio_plan: None,
@@ -1324,55 +1328,179 @@ fn live(sid: &str, stage: bool, queue: QueueState) -> LiveSession {
     }
 }
 
-#[sqlx::test(migrations = false)]
-async fn what_leaves_a_session_list_loses_its_queued_programme_row_only(pool: PgPool) {
-    let (_app, st, _t) = ctx(&pool).await;
-    sqlx::query("INSERT INTO app_settings (key, value) VALUES ('karaoke.enabled', 'true')")
-        .execute(&st.db)
-        .await
-        .unwrap();
+fn queue(ids: &[i64], index: i64) -> QueueState {
+    QueueState {
+        item_ids: ids.to_vec(),
+        index,
+        shuffle: false,
+        repeat: Repeat::Off,
+    }
+}
+
+/// Items 2 to 4 as tracks of their own files, karaoke on, and `rows` of jobs (file, payload, priority).
+async fn upcoming_ctx(pool: &PgPool, rows: &[(i32, &str, i32)]) -> (Router, AppState, String) {
+    let (app, st, t) = ctx(pool).await;
     second_track(&st).await;
     sqlx::raw_sql(
-        r#"INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "streamInfo")
+        r#"INSERT INTO app_settings (key, value) VALUES ('karaoke.enabled', 'true');
+           INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "streamInfo")
              VALUES (3, 10, 1, '3.flac', 1, 'FLAC', '{}'), (4, 10, 1, '4.flac', 1, 'FLAC', '{}');
            INSERT INTO items (id, "mediaId", "editionId", title) VALUES (3, 10, 1, 'Three'), (4, 10, 1, 'Four');
            INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "durationMs")
              VALUES (3, 10, 1, 3, 200000), (4, 10, 1, 4, 200000);
            INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position)
-             VALUES (3, 3, 10, 0, 0), (4, 4, 10, 0, 0);
-           INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, state) VALUES
-             ('separate', 2, '{}', 'h', 1, 'queued'), ('separate', 3, '{}', 'h', 2, 'queued');
-           INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, state, attempt,
-             "workerId", "leaseUntil")
-             VALUES ('separate', 4, '{}', 'h', 1, 'leased', 1, 'k', now() + interval '1 minute');"#,
+             VALUES (3, 3, 10, 0, 0), (4, 4, 10, 0, 0);"#,
     )
     .execute(&st.db)
     .await
     .unwrap();
-    let queue = |ids: &[i64]| QueueState {
-        item_ids: ids.to_vec(),
-        index: 0,
-        shuffle: false,
-        repeat: Repeat::Off,
-    };
-    let rows = || async {
-        sqlx::query_as::<_, (i32, String, i32)>(
-            r#"SELECT "mediaFileId", state, priority FROM jobs ORDER BY 1"#,
+    for (file, payload, priority) in rows {
+        sqlx::query(
+            r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, state)
+                 VALUES ('separate', $1, $2::jsonb, 'h', $3, 'queued')"#,
         )
+        .bind(file)
+        .bind(payload)
+        .bind(priority)
+        .execute(&st.db)
+        .await
+        .unwrap();
+    }
+    (app, st, t)
+}
+
+const MARKED: &str = r#"{"karaoke":{"item":0,"upcoming":true}}"#;
+
+/// The karaoke rows as (file, priority).
+async fn rows(st: &AppState) -> Vec<(i32, i32)> {
+    sqlx::query_as(r#"SELECT "mediaFileId", priority FROM jobs ORDER BY 1"#)
         .fetch_all(&st.db)
         .await
         .unwrap()
+}
+
+/// Waits for a spawned registry update to leave `want`.
+async fn rows_become(st: &AppState, want: &[(i32, i32)]) {
+    for _ in 0..100 {
+        if rows(st).await == want {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(rows(st).await, want);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_staged_beat_raises_the_next_tracks_and_closing_the_stage_drops_only_marked_rows(
+    pool: PgPool,
+) {
+    let (_app, st, t) = upcoming_ctx(&pool, &[(2, "{}", -1), (3, MARKED, 1), (4, MARKED, 2)]).await;
+    let app = fliks_server::playback::router().with_state(st.clone());
+    st.presence
+        .create(live("s", 1, "pc#1", false, queue(&[1, 2, 3, 4], 0)));
+    let beat = |stage: bool| {
+        let body = json!({"sessionId": "s", "mediaFileId": 1, "itemId": 1, "positionSeconds": 1,
+            "state": "playing", "karaokeStage": stage, "queue": {"itemIds": [1, 2, 3, 4], "index": 0}});
+        let req = Request::builder()
+            .method("PUT")
+            .uri("/api/playback/media/10/state")
+            .header("authorization", format!("Bearer {t}"))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let app = app.clone();
+        async move { app.oneshot(req).await.unwrap().status().as_u16() }
     };
-    st.presence.create(live("s", true, queue(&[1, 2, 3, 4])));
-    fliks_server::karaoke::prepare_session(&st, "s").await;
-    assert_eq!(rows().await.len(), 3);
-    // Items 2 and 3 leave the list: the programme row goes, the user's and the leased one stay.
-    st.presence.create(live("s", true, queue(&[1, 4])));
-    fliks_server::karaoke::prepare_session(&st, "s").await;
-    let left = rows().await;
+    assert!(beat(true).await < 300);
+    // The pass's row joins the list at programme priority, without the mark.
+    rows_become(&st, &[(2, 1), (3, 1), (4, 2)]).await;
+    assert!(beat(false).await < 300);
+    // The registry's own row goes; the raised one and the one a user raised stay.
+    rows_become(&st, &[(2, 1), (4, 2)]).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_item_another_owner_or_the_current_track_holds_keeps_its_row_until_the_stop(
+    pool: PgPool,
+) {
+    let (_app, st, _t) = upcoming_ctx(&pool, &[(3, MARKED, 1)]).await;
+    let prepare = |sid: &'static str, target: &'static str, stage: bool, q: QueueState| {
+        st.presence.create(live(sid, 1, target, stage, q));
+        fliks_server::karaoke::prepare_session(&st, sid)
+    };
+    prepare("a", "pc#1", true, queue(&[1, 3], 0)).await;
+    prepare("b", "tv#1", true, queue(&[1, 3], 0)).await;
+    prepare("a", "pc#1", false, queue(&[1, 3], 0)).await;
     assert_eq!(
-        left,
-        [(3, "queued".into(), 2), (4, "leased".into(), 1)],
-        "{left:?}"
+        rows(&st).await,
+        [(3, 1)],
+        "item 3 is still upcoming on the TV"
     );
+    // The TV's next track is a new session of its target: the item it moves to keeps its row.
+    prepare("b2", "tv#1", true, queue(&[1, 3], 1)).await;
+    let gone = st.presence.stop("b").unwrap();
+    fliks_server::karaoke::session_stopped(&st, &gone);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(
+        rows(&st).await,
+        [(3, 1)],
+        "another staged session holds the target"
+    );
+    let gone = st.presence.stop("b2").unwrap();
+    fliks_server::karaoke::session_stopped(&st, &gone);
+    rows_become(&st, &[]).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_session_prepares_only_the_tracks_its_user_may_open(pool: PgPool) {
+    let (_app, st, _t) = upcoming_ctx(&pool, &[(2, "{}", -1)]).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO roles (id, name, permissions) VALUES (60, 'Viewer', '["media.read"]');
+           INSERT INTO users (id, username, "isAdmin", "roleId") VALUES (2, 'reader', false, 60);"#,
+    )
+    .execute(&st.db)
+    .await
+    .unwrap();
+    st.presence
+        .create(live("s", 2, "pc#2", true, queue(&[1, 999, 2], 0)));
+    fliks_server::karaoke::prepare_session(&st, "s").await;
+    assert_eq!(rows(&st).await, [(2, -1)]);
+    sqlx::query(r#"INSERT INTO library_user_access ("userId", "libraryId") VALUES (2, 1)"#)
+        .execute(&st.db)
+        .await
+        .unwrap();
+    fliks_server::karaoke::prepare_session(&st, "s").await;
+    assert_eq!(rows(&st).await, [(2, 1)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_racing_a_drop_never_joins_a_row_being_deleted(pool: PgPool) {
+    use fliks_server::karaoke::{jobs, run::Opts};
+    let (_app, st, _t) = upcoming_ctx(&pool, &[]).await;
+    for _ in 0..20 {
+        sqlx::query("DELETE FROM jobs")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query(
+            r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, state)
+                 VALUES ('separate', 2, $1::jsonb, 'h', 1, 'queued')"#,
+        )
+        .bind(MARKED)
+        .execute(&st.db)
+        .await
+        .unwrap();
+        let (start, dropped) = tokio::join!(
+            jobs::enqueue(&st, 2, Opts::ALL, jobs::USER, Some(1), None, false),
+            jobs::drop_upcoming(&st, 2)
+        );
+        dropped.unwrap();
+        if start == jobs::Start::Idle {
+            assert_eq!(
+                rows(&st).await,
+                [(2, jobs::USER)],
+                "the joined row survives"
+            );
+        }
+    }
 }

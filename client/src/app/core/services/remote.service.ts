@@ -917,6 +917,7 @@ export class RemoteService {
       pitch: s.pitch,
       stemsAvailable: s.stemsAvailable,
       karaokeStage: s.karaokeStage,
+      karaokeHold: s.karaokeHold,
       canShiftKey: s.canShiftKey,
       supportsVolume: s.supportsVolume,
       subtitleId: s.subtitleId,

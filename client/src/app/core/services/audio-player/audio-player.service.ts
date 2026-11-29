@@ -26,6 +26,7 @@ import { RemoteService } from '../remote.service';
 import { MusicApiService, alignTrackRows } from '../api/music-api.service';
 import type { RemoteCommand, WireQueue } from '../sse.service';
 import { KaraokeApiService } from '../api/karaoke-api.service';
+import type { KaraokeItemState } from '../api/karaoke.models';
 import { TvService } from '../tv.service';
 import { stemsReady } from '../karaoke/karaoke-prep';
 import { StemMix, mixGains, type StemMode, GUIDE_VOCAL_LEVEL } from './stem-mix';
@@ -94,7 +95,7 @@ const FADE_TICK_MS = 50;
 const SEEK_JUMP_S = 3;
 const NATIVE_POSITION_GAP_MS = 2000;
 /** Ids a wire queue carries at most (the server and `/api/tracks?ids` cap). */
-const WIRE_QUEUE_MAX = 500;
+export const WIRE_QUEUE_MAX = 500;
 const POSITION_STATE_MS = 1000;
 const PREFS_KEY = 'fliks.audio.prefs';
 const BOOKMARKS_KEY = 'fliks.audio.bookmarks';
@@ -151,6 +152,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private readonly _pitch = signal(0);
   private readonly _stemsAvailable = signal(false);
   private readonly _karaokeStage = signal(false);
+  /** The item held at its start until its stems are made (karaoke rule 43). */
+  private readonly _karaokeHold = signal<number | null>(null);
+  /** The item an explicit play released: it is not held again. */
+  private holdSkip: number | undefined;
 
   readonly track = this._track.asReadonly();
   readonly playing = this._playing.asReadonly();
@@ -188,6 +193,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   /** True when the playing music track has its stems ready and this player can mix them. */
   readonly stemsAvailable = this._stemsAvailable.asReadonly();
   readonly karaokeStage = this._karaokeStage.asReadonly();
+  readonly karaokeHold = computed(() => this._karaokeHold() !== null);
   /** The engine transcodes a key change: a cast receiver and a native player play the file as it is. */
   readonly canShiftKey = computed(() => this._musicMode() && !this.nativeAudio && !this.castOut.active());
   readonly replayGain = computed(() => this._prefs().replayGain);
@@ -254,7 +260,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (this.queueAhead()) return null;
     const queue = this._musicMode() ? [this._queue().map((t) => t.itemId), this._queueIndex(), this._shuffle(), this._repeat(), this.neighbour(1) !== null] : null;
     // The vocal level is left out: a dragged slider reports once it settles.
-    const mix = this._musicMode() ? [this._stemMode(), this._pitch(), this._stemsAvailable(), this._karaokeStage()] : null;
+    const mix = this._musicMode() ? [this._stemMode(), this._pitch(), this._stemsAvailable(), this._karaokeStage(), this.karaokeHold()] : null;
     return JSON.stringify([track.itemId, info.mediaFileId, this._playing(), this.effectiveRate(), queue, mix]);
   });
 
@@ -313,6 +319,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     // Everything observers show but the position: a change beats once, whichever path made it.
     effect(() => {
       if (this.published() !== null) untracked(() => this.beat());
+    });
+    effect(() => {
+      const keep = this._karaokeStage() && this._stemMode() !== 'original';
+      if (!keep) untracked(() => this.releaseHold(false));
     });
     let signedIn = !!this.auth.user();
     effect(() => {
@@ -404,7 +414,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   private markStarting(autoplay: boolean): void {
     clearTimeout(this.startingTimer);
-    const on = autoplay && this._track() !== null && !this._playing();
+    const on = autoplay && this._track() !== null && !this._playing() && this._karaokeHold() === null;
     this._starting.set(on);
     // A blocked autoplay never reports a play state.
     if (on) this.startingTimer = setTimeout(() => this._starting.set(false), STARTING_MAX_MS);
@@ -585,6 +595,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** Plays the loaded track without going through the party. */
   playLoaded(): void {
+    this.userPlays();
     if (this.castOut.active()) return this.castOut.play();
     if (this.nativeOn) return void this.nativeAudio!.play();
     void this.el()?.play().catch(() => undefined);
@@ -630,6 +641,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   private leaveMusic(): void {
+    this.dropHold();
     this._musicMode.set(false);
     this._stemMode.set('original');
     this._karaokeStage.set(false);
@@ -682,6 +694,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private async startMusic(req: MusicTrackRequest, autoplay = true, startAt = 0, toCast = autoplay, karaoke?: MusicSnapshot['karaoke']): Promise<boolean> {
     const generation = ++this.generation;
     await this.teardown(true);
+    this.dropHold();
     this._pitch.set(0);
     if (karaoke) {
       this._stemMode.set(karaoke.mode);
@@ -932,6 +945,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** `req` already streams under `info`: it becomes the playing track. */
   private takeTrack(req: MusicTrackRequest, info: PlaybackInfoResponse): void {
+    this.dropHold();
     this._pitch.set(0);
     this.info = info;
     this.sessionId = info.sessionId;
@@ -1037,6 +1051,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   setKaraokeStage(on: boolean): void {
     this._karaokeStage.set(on);
+    if (on && !this._stemsAvailable()) void this.refreshStems();
   }
 
   /** Sets the vocal stem gain; from `original` it only stores the level for the next stem mode. */
@@ -1057,6 +1072,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     try {
       const state = await this.injector.get(KaraokeApiService).itemState(itemId);
       if (run !== this.stemsRun) return;
+      this.holdFor(itemId, state);
       if (!stemsReady(state)) return this.dropStems();
       if (this.castOut.active()) {
         this.castOut.setStemSource(state.fileId);
@@ -1070,6 +1086,40 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     } catch {
       if (run === this.stemsRun) this.dropStems();
     }
+  }
+
+  /** Holds a staged track whose stems are being made, and lets it go from 0 once its job ended (karaoke rule 43). */
+  private holdFor(itemId: number, s: KaraokeItemState): void {
+    const making = !stemsReady(s) && (s.state === 'queued' || s.state === 'running');
+    if (!making) {
+      if (this._karaokeHold() === itemId) this.releaseHold(true);
+      return;
+    }
+    const may = this._karaokeStage() && this._stemMode() !== 'original' && !this.session.partyActive() && this.uiPlaying();
+    if (this._karaokeHold() !== null || this.holdSkip === itemId || !may) return;
+    this._karaokeHold.set(itemId);
+    this.markStarting(false);
+    this.pause();
+  }
+
+  private releaseHold(fromStart: boolean): void {
+    if (this._karaokeHold() === null) return;
+    this._karaokeHold.set(null);
+    if (fromStart) void this.seekLocal(0);
+    this.playLoaded();
+  }
+
+  /** An explicit play ends the hold where the track is. */
+  private userPlays(): void {
+    const held = this._karaokeHold();
+    if (held === null) return;
+    this.holdSkip = held;
+    this._karaokeHold.set(null);
+  }
+
+  private dropHold(): void {
+    this._karaokeHold.set(null);
+    this.holdSkip = undefined;
   }
 
   /** The stems stream only in a stem mode: a plain listen never fetches them. */
@@ -1189,6 +1239,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   toggle(): void {
     if (this.routed({ type: 'toggle' })) return;
+    this.userPlays();
     if (this.nativeOn) return void (this._playing() ? this.nativeAudio!.pause() : this.nativeAudio!.play());
     if (this.castOut.active()) return this.castOut.toggle();
     const el = this.el();
@@ -1314,6 +1365,9 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   async close(): Promise<void> {
     this.generation++;
     this._muted.set(false);
+    // The closing beat ends the stage, so the server stops preparing its queue.
+    this._karaokeStage.set(false);
+    this.dropHold();
     this.castOut.stop();
     await this.teardown();
     this.stopRetired();
@@ -1442,7 +1496,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       'loadedmetadata',
       () => {
         if (seconds > 0 && this.resumeSeek) el.currentTime = seconds;
-        if (autoplay) void el.play().catch(() => undefined);
+        if (autoplay && this._karaokeHold() === null) void el.play().catch(() => undefined);
       },
       { once: true },
     );
@@ -1756,7 +1810,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         state: this.uiPlaying() ? ('playing' as const) : ('paused' as const),
         hasNext: this._musicMode() && this.neighbour(1) !== null,
         playbackRate: this.effectiveRate(),
-        ...(this._musicMode() && { stemMode: this._stemMode(), vocalLevel: this._vocalLevel(), pitch: this._pitch(), stemsAvailable: this._stemsAvailable(), karaokeStage: this._karaokeStage(), canShiftKey: this.canShiftKey() }),
+        ...(this._musicMode() && { stemMode: this._stemMode(), vocalLevel: this._vocalLevel(), pitch: this._pitch(), stemsAvailable: this._stemsAvailable(), karaokeStage: this._karaokeStage(), karaokeHold: this.karaokeHold(), canShiftKey: this.canShiftKey() }),
         ...this.volumeReport(),
         ...(this.castOut.active() && { castDevice: this.castOut.deviceName() ?? undefined }),
       } satisfies BeatBody,

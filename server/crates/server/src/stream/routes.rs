@@ -159,6 +159,7 @@ pub async fn delete_session(
         crate::presence::announce_stopped(&st, live);
     }
     if let Some(stopped) = st.presence.stop(&sid) {
+        crate::karaoke::session_stopped(&st, &stopped);
         st.qoe.end_session(&stopped.session_id).await;
     }
     st.account_sessions.ended(&st, &sid).await;

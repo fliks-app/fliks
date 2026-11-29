@@ -59,6 +59,8 @@ pub struct LiveSession {
     pub stems_available: Option<bool>,
     /// A karaoke stage is open over the session (`karaoke.md` rule 42).
     pub karaoke_stage: Option<bool>,
+    /// The playing device holds the track until its stems are ready (`karaoke.md` rule 43).
+    pub karaoke_hold: Option<bool>,
     pub can_shift_key: Option<bool>,
     /// The audio queue the device last reported (`heartbeat.md` rule 25).
     pub queue: Option<QueueState>,
@@ -155,6 +157,7 @@ pub struct Beat {
     pub pitch: Option<Option<i32>>,
     pub stems_available: Option<Option<bool>>,
     pub karaoke_stage: Option<Option<bool>>,
+    pub karaoke_hold: Option<Option<bool>>,
     pub can_shift_key: Option<Option<bool>>,
     /// A valid beat queue replaces the stored one; `None` keeps it.
     pub queue: Option<QueueState>,
@@ -215,6 +218,7 @@ impl LiveSession {
             pitch: None,
             stems_available: None,
             karaoke_stage: None,
+            karaoke_hold: None,
             can_shift_key: None,
             queue: None,
             muted: None,
@@ -286,6 +290,7 @@ impl LiveSession {
             pitch,
             stems_available,
             karaoke_stage,
+            karaoke_hold,
             can_shift_key
         );
         if let Some(r) = b.playback_rate {

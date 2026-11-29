@@ -224,6 +224,7 @@ mod tests {
             pitch: None,
             stems_available: None,
             karaoke_stage: None,
+            karaoke_hold: None,
             can_shift_key: None,
             queue: None,
             audio_plan: None,
