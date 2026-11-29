@@ -820,19 +820,19 @@ pub async fn approve(st: AppState, by: i32, row: db::Req, edits: db::Edits) -> R
     if !db::claim_edited(&mut *tx, row.id, by, &edits).await? {
         return Err(AppError::conflict("Request is not pending"));
     }
-    let ids: Vec<i32> = children.iter().map(|c| c.id).collect();
-    sqlx::query(
+    let mut ids: Vec<i32> = sqlx::query_scalar(
         r#"UPDATE requests SET status = 'approved', "approvedById" = $2, "decidedAt" = now(),
            "libraryId" = COALESCE($3, "libraryId"),
            "folderId" = CASE WHEN $4::int IS NOT NULL THEN $4 WHEN $3::int IS NOT NULL THEN NULL ELSE "folderId" END
-           WHERE id = ANY($1) AND status = 'pending'"#,
+           WHERE "parentId" = $1 AND status = 'pending' RETURNING id"#,
     )
-    .bind(&ids)
+    .bind(row.id)
     .bind(by)
     .bind(edits.library_id)
     .bind(edits.folder_id)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    ids.sort_unstable();
     tx.commit().await?;
     let mut moved = ids.clone();
     moved.push(row.id);
@@ -841,7 +841,11 @@ pub async fn approve(st: AppState, by: i32, row: db::Req, edits: db::Edits) -> R
         .await?
         .ok_or_else(|| flow::not_found(row.id))?;
     let ready = async {
-        let first = children.first().ok_or_else(|| flow::not_found(row.id))?;
+        let first = match ids.first() {
+            Some(id) => db::find(&st.db, *id).await?,
+            None => None,
+        }
+        .ok_or_else(|| flow::not_found(row.id))?;
         let collection = prepare(st, &parent, &first.external_id).await?;
         watch(st, &parent, collection).await?;
         Res::Ok(collection)
