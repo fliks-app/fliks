@@ -65,9 +65,10 @@ pub(super) fn quota_limit(a: &Authed, kind: MediaKind) -> i32 {
     }
 }
 
-/// Every library is reachable: an admin or `manage:all`.
+/// Every library is reachable: an admin or `manage:all` user. A key only reaches its own libraries.
 pub fn is_super(a: &impl Caller) -> bool {
-    a.perms().can(Action::Manage, &Subject::All)
+    a.user()
+        .is_some_and(|u| u.perms.can(Action::Manage, &Subject::All))
 }
 
 fn forbidden() -> AppError {
@@ -618,6 +619,7 @@ pub(super) async fn row_json(st: &AppState, id: i32) -> Res<Map<String, Value>> 
         media_type: None,
         kinds: None,
         visibility: None,
+        media_libraries: None,
     };
     match db::rows(&st.db, &f, 1, 0).await?.into_iter().next() {
         Some(Value::Object(o)) => Ok(o),
@@ -2023,6 +2025,7 @@ pub async fn list(st: &AppState, a: &impl Caller, q: dto::List) -> Res<Value> {
         media_type: q.media_type,
         kinds: Some(&kinds),
         visibility: (can_manage(a) && vis.max_age.is_some()).then_some(&vis),
+        media_libraries: libraries.as_deref().filter(|_| a.user().is_none()),
     };
     let offset = (q.page - 1).saturating_mul(q.limit);
     let mut data = db::rows(&st.db, &f, q.limit, offset).await?;

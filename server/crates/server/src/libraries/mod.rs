@@ -13,7 +13,8 @@ use axum::{
 
 pub use acl::{
     Visibility, accessible_library_ids, assert_file_accessible, assert_media_accessible,
-    assert_media_visible, library_ids_of, media_not_found, parts, visibility, visibility_of,
+    assert_media_visible, key_scope, library_ids_of, media_not_found, parts, visibility,
+    visibility_of,
 };
 pub use db::{Folder, default_quality_profile, metadata_profile, paths_visible};
 pub use folders::assert_in_library as assert_folder_in_library;

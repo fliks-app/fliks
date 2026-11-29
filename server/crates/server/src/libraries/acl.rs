@@ -115,6 +115,15 @@ pub async fn visibility(db: &PgPool, a: &impl Caller) -> Result<Visibility, sqlx
     })
 }
 
+/// The scope of a server-wide status read: `None` (everything) for a user, its libraries for a key
+/// (`api-keys.md` rule 6).
+pub async fn key_scope(db: &PgPool, a: &impl Caller) -> Result<Option<Visibility>, sqlx::Error> {
+    match a.principal() {
+        Principal::User(_) => Ok(None),
+        Principal::Key(_) => visibility(db, a).await.map(Some),
+    }
+}
+
 /// `visibility` for callers that hold a user row instead of an `Authed`; `all` is `isAdmin` or `manage:all`.
 pub async fn visibility_of(db: &PgPool, user: i32, all: bool) -> Result<Visibility, sqlx::Error> {
     let libs = library_ids_of(db, user, all).await?;

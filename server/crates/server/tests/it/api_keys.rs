@@ -5,8 +5,9 @@ use axum::{Router, body::Body, http::Request};
 use fliks_server::{
     api_keys,
     config::Config,
-    device_tokens,
+    device_tokens, events,
     http::auth::{FileBoundAuthed, OptionalAuthed, StreamAuthed},
+    requests,
     state::AppState,
     system,
 };
@@ -29,6 +30,8 @@ async fn ctx(pool: PgPool) -> Ctx {
         .merge(fliks_server::media::router())
         .merge(device_tokens::router())
         .merge(api_keys::router())
+        .merge(requests::router())
+        .merge(events::router())
         .route("/t/stream", get(stream_route))
         .route("/t/bound", get(bound_route))
         .route("/t/optional", get(optional_route))
@@ -499,4 +502,112 @@ async fn a_device_token_is_no_api_key(pool: PgPool) {
         )
         .await;
     assert_eq!(s, 400, "no api kind");
+}
+
+/// Requests of `root` on libraries 1, 1 and 2; the second names media 11 of library 2.
+async fn requests_fixture(c: &Ctx) {
+    sqlx::raw_sql(
+        r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES (11, 'movie', 'tmdb', '71');
+           INSERT INTO requests ("userId", kind, "mediaType", provider, "externalId", title, status, "libraryId")
+             SELECT u.id, 'add', 'movie', 'tmdb', r.ext, r.title, 'pending', r.lib
+             FROM users u, (VALUES ('70', 'R1', 1), ('71', 'R1b', 1), ('72', 'R2', 2)) AS r(ext, title, lib)
+             WHERE u.username = 'root';"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_key_lists_the_requests_of_its_libraries_only(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.media().await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    requests_fixture(&c).await;
+    let (_, body) = c.session("GET", "/api/requests", &root, None).await;
+    assert_eq!(body["total"], 3);
+    assert_eq!(
+        body["data"][1]["media"]["id"], 11,
+        "a session sees every media"
+    );
+    for scopes in [json!(["manage:all"]), json!(["requests.manage"])] {
+        let (_, key) = c.key(&root, scopes.clone(), json!([1])).await;
+        let bearer = [("authorization", format!("Bearer {key}"))];
+        let (s, body) = c.send("GET", "/api/requests", &bearer, None).await;
+        let rows = body["data"].as_array().unwrap();
+        let titles: Vec<&str> = rows.iter().map(|r| r["title"].as_str().unwrap()).collect();
+        assert_eq!(
+            (s, titles, &body["total"]),
+            (200, vec!["R1", "R1b"], &json!(2)),
+            "{scopes}"
+        );
+        assert_eq!(
+            rows[1]["media"],
+            Value::Null,
+            "media 11 is outside the key's libraries"
+        );
+    }
+    let (_, key) = c.key(&root, json!(["requests.create"]), json!([1])).await;
+    assert_eq!(c.key_call("/api/requests", &key).await, 403);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_key_reads_the_status_of_its_libraries_only(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.media().await;
+    let (_, root) = c.user("root", json!([]), true).await;
+    requests_fixture(&c).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO library_folders ("libraryId", path) VALUES (1, '/nonexistent/one'), (2, '/nonexistent/two')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let (_, key) = c.key(&root, json!(["settings.access"]), json!([1])).await;
+    let bearer = [("authorization", format!("Bearer {key}"))];
+    let labels = |b: &Value| -> Vec<String> {
+        b["diskSpace"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["label"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (_, all) = c.session("GET", "/api/system/stats", &root, None).await;
+    assert_eq!(
+        (&all["movies"], &all["pendingRequests"], labels(&all)),
+        (&json!(2), &json!(3), vec!["L1".to_owned(), "L2".to_owned()])
+    );
+    let (s, mine) = c.send("GET", "/api/system/stats", &bearer, None).await;
+    assert_eq!(
+        (s, &mine["movies"], &mine["pendingRequests"], labels(&mine)),
+        (200, &json!(1), &json!(2), vec!["L1".to_owned()])
+    );
+
+    let subject = |media_id: Option<i64>| events::Subject {
+        title: "t".into(),
+        media_id,
+        ..Default::default()
+    };
+    let activity = c.st.hub.activity();
+    activity.upsert_pending("in", "x", Some(subject(Some(10))), None);
+    activity.upsert_pending("out", "x", Some(subject(Some(11))), None);
+    activity.upsert_pending("bare", "x", None, None);
+    activity.upsert_pending("titled", "x", Some(subject(None)), None);
+    activity.upsert_pending("child", "x", Some(subject(Some(10))), Some("out".into()));
+    let ids = |b: &Value| -> Vec<String> {
+        b["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (_, all) = c.session("GET", "/api/system/activity", &root, None).await;
+    assert_eq!(ids(&all), ["in", "out", "bare", "titled"]);
+    let (s, mine) = c.send("GET", "/api/system/activity", &bearer, None).await;
+    assert_eq!(
+        (s, ids(&mine), &mine["total"]),
+        (200, vec!["in".to_owned(), "bare".to_owned()], &json!(2))
+    );
 }

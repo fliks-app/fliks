@@ -161,10 +161,15 @@ impl Activity {
     /// Running before pending, then insertion order, at top level and inside each parent; pages
     /// count top-level rows. A child whose parent is gone is a top-level row.
     pub fn list(&self, page: usize, limit: usize) -> List {
+        self.list_where(page, limit, |_| true)
+    }
+
+    /// `list` of the entries `keep` admits; a dropped parent takes its children along.
+    pub fn list_where(&self, page: usize, limit: usize, keep: impl Fn(&Entry) -> bool) -> List {
         let st = self.state();
         let mut children: HashMap<&str, Vec<&(u64, Entry)>> = HashMap::new();
         let mut top = Vec::new();
-        for e in st.entries.values() {
+        for e in st.entries.values().filter(|e| keep(&e.1)) {
             match e.1.parent_id.as_deref() {
                 Some(p) if st.entries.contains_key(p) => children.entry(p).or_default().push(e),
                 _ => top.push(e),
@@ -193,6 +198,16 @@ impl Activity {
             total: top.len(),
             dropped: st.dropped,
         }
+    }
+
+    /// The media ids the entries' subjects name.
+    pub fn media_ids(&self) -> Vec<i64> {
+        let st = self.state();
+        let ids = st
+            .entries
+            .values()
+            .filter_map(|(_, e)| e.subject.as_ref()?.media_id);
+        ids.collect()
     }
 
     #[allow(clippy::too_many_arguments)]

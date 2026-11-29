@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id, f.\"mediaId\" AS media_id, f.\"relativePath\" AS relative_path, f.\"streamInfo\" AS stream_info,\n                  (SELECT fi.\"episodeId\" FROM media_file_items fi WHERE fi.\"mediaFileId\" = f.id) AS episode_id\n           FROM media_files f WHERE f.id = ANY($1)",
+  "query": "SELECT f.id, f.\"mediaId\" AS media_id, f.\"relativePath\" AS relative_path, f.\"streamInfo\" AS stream_info,\n                  (SELECT fi.\"episodeId\" FROM media_file_items fi WHERE fi.\"mediaFileId\" = f.id) AS episode_id,\n                  (SELECT m.\"libraryId\" FROM media m WHERE m.id = f.\"mediaId\") AS \"library_id?\"\n           FROM media_files f WHERE f.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -52,6 +52,12 @@
         "name": "episode_id",
         "type_info": "Int4",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "library_id?",
+        "type_info": "Int4",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -64,8 +70,9 @@
       false,
       false,
       true,
+      null,
       null
     ]
   },
-  "hash": "11d1efdddb8862c26b663fa0b2ceaf801df2fa27069e0701b8b4e8356bef6f17"
+  "hash": "1356cbc1af9802c794787661a30cf16ecdaac6afb223bb9e364e7f20cc6dbeb2"
 }

@@ -18,6 +18,7 @@ use axum::{
 use fliks_domain::acl::{Action, Subject as Resource};
 use serde::Deserialize;
 use serde_json::json;
+use std::collections::HashSet;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -158,11 +159,29 @@ pub async fn activity(
     Query(q): Query<Vec<(String, String)>>,
 ) -> Result<Json<List>, AppError> {
     a.require(Action::Read, Resource::Settings)?;
-    Ok(Json(
-        st.hub
-            .activity()
-            .list(positive(&q, "page", 1), positive(&q, "limit", 25)),
-    ))
+    let (page, limit) = (positive(&q, "page", 1), positive(&q, "limit", 25));
+    let Some(scope) = crate::libraries::key_scope(&st.db, &a).await? else {
+        return Ok(Json(st.hub.activity().list(page, limit)));
+    };
+    let ids = st.hub.activity().media_ids();
+    let shown: HashSet<i64> = sqlx::query_scalar(
+        r#"SELECT id::bigint FROM media
+           WHERE id = ANY($1::bigint[]) AND media_visible("libraryId", type, "ageRating", $2, $3, $4)"#,
+    )
+    .bind(&ids)
+    .bind(&scope.libs)
+    .bind(scope.max_age)
+    .bind(scope.unrated)
+    .fetch_all(&st.db)
+    .await?
+    .into_iter()
+    .collect();
+    // A subject with no media id cannot be checked against the key's libraries.
+    Ok(Json(st.hub.activity().list_where(page, limit, |e| {
+        e.subject
+            .as_ref()
+            .is_none_or(|s| s.media_id.is_some_and(|m| shown.contains(&m)))
+    })))
 }
 
 #[cfg(test)]

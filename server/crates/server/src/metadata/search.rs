@@ -327,12 +327,17 @@ async fn mark_state(
         .unzip();
     // the caller's newest request of each title, and the newest in-flight one of anyone else
     let mut asked: Vec<(String, String, String, bool)> = vec![];
-    if !ps.is_empty() && a.user_id() != Some(0) {
+    // A key owns no request (`mine` is false for it): only the in-flight status of others shows.
+    let asks = match a.user_id() {
+        Some(0) => false,
+        Some(_) | None => true,
+    };
+    if !ps.is_empty() && asks {
         asked = sqlx::query_as(
             r#"SELECT DISTINCT ON (r.provider, r."externalId", mine) r.provider, r."externalId", r.status::text, mine
                FROM requests r
                LEFT JOIN provider_namespaces pn ON pn.name = r.provider
-               CROSS JOIN LATERAL (SELECT r."userId" IS NOT DISTINCT FROM $1 AS mine) m
+               CROSS JOIN LATERAL (SELECT COALESCE(r."userId" = $1, false) AS mine) m
                WHERE (mine OR r.status IN ('pending', 'approved', 'processing')
                               AND (r.seasons IS NULL OR jsonb_array_length(r.seasons) = 0))
                  AND r."mediaType" = $2 AND r.kind = 'add' AND r.recordings IS NULL

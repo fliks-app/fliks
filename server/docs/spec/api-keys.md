@@ -27,8 +27,8 @@ Every route requires a session credential (`SessionAuthed`: a key is 403 `sessio
 ## Requests made with a key
 
 5. A key's permissions are exactly its scopes (`Permissions::for_key`), without the grants every user has (own `User` read and update, `Playlist`); `isAdmin` never applies.
-6. A key sees the media of its libraries (`api_key_libraries`) and nothing else, with no age limit or other access policy (`libraries.md` rule 34): `visibility` is `Visibility::in_libs` of those ids. Routes that list libraries list those.
-7. A key has no user: no watch state (`watched` false, no progress), `onlyWatched`, `inProgress` and `requestedByMe` match nothing and `excludeWatched` excludes nothing; no per-user quota; the events a user's command would get back (`rescan.*`, `acquisition.grab-best`) go to nobody; a media it imports has no `addedBy`.
+6. A key sees the media of its libraries (`api_key_libraries`) and nothing else, with no age limit or other access policy (`libraries.md` rule 34): `visibility` is `Visibility::in_libs` of those ids. Routes that list libraries list those. `manage:all` reaches no other library. The server-wide status reads are scoped the same way, a session caller is not: `GET /api/system/stats` counts the media of its libraries and the pending requests of its libraries or of none, and `diskSpace` lists only the folders of its libraries; `GET /api/system/streams` lists only the playbacks of a file of its libraries, never a live TV channel; `GET /api/system/activity` lists only the entries whose `subject` names a media of its libraries or that have no `subject` (a dropped parent takes its children along; `total` counts what is listed).
+7. A key has no user: no watch state (`watched` false, no progress), `onlyWatched`, `inProgress` and `requestedByMe` match nothing and `excludeWatched` excludes nothing; no per-user quota; the events a user's command would get back (`rescan.*`, `acquisition.grab-best`) go to nobody; a media it imports has no `addedBy`; a search hit has no `requestStatus` of its own (`othersRequestStatus` still shows the in-flight requests of every user); a row of `GET /api/requests` embeds its `media` (`requests.md` rule 8) only when that media is in one of its libraries, else `media` is null.
 8. A key accepts no `credentialSource` of `POST /engine/resolve`: it never opens the engine data plane.
 9. The opened surface (`ApiAuthed`, each keeping the `require` it had; `fliks-server openapi` lists these with the `bearerKey` and `headerKey` security schemes):
 
@@ -46,7 +46,7 @@ Every route requires a session credential (`SessionAuthed`: a key is 403 `sessio
 | Queue | `POST /api/acquisition/queue/{id}/pause`, `.../resume`; `DELETE /api/acquisition/queue/{id}` | manage `Queue` (`queue.manage`) |
 | Lookup and add | `GET /api/metadata/search/{kind}` | read `Media` (`media.read`) |
 | Lookup and add | `POST /api/media/import/tmdb` | create `Media` (`media.create`) |
-| Requests | `GET /api/requests` | manage `FliksRequest` (`requests.manage`): every request of the key's libraries; without it 403 |
+| Requests | `GET /api/requests` | manage `FliksRequest` (`requests.manage`): every request of the key's libraries or of none, `manage:all` included; without it 403 |
 | Commands | `POST /api/media/{id}/refresh`, `.../rescan` | update `Media` (`media.edit`) |
 | Commands | `POST /api/media/{id}/grab-best` | grab `Media` (`media.grab`) |
 | Commands | `POST /api/imports/library/{libraryId}/orphans/scan` | create `Media` (`media.create`) |

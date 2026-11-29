@@ -238,16 +238,22 @@ pub struct DiskSpace {
 #[utoipa::path(get, path = "/api/system/stats", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn stats(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
-    let mut counts = crate::media::aggregates::kind_counts(&st.db, None).await?;
+    let scope = libraries::key_scope(&st.db, &a).await?;
+    let mut counts = crate::media::aggregates::kind_counts(&st.db, scope.as_ref()).await?;
+    let only = libraries::parts(scope.as_ref()).0;
     let pending = sqlx::query_scalar::<_, i32>(
-        r#"SELECT count(*)::int FROM requests WHERE status = 'pending' AND "parentId" IS NULL"#,
+        r#"SELECT count(*)::int FROM requests WHERE status = 'pending' AND "parentId" IS NULL
+             AND ($1::int[] IS NULL OR "libraryId" IS NULL OR "libraryId" = ANY($1))"#,
     )
+    .bind(only)
     .fetch_one(&st.db)
     .await?;
     let libs: Vec<(String, String)> = sqlx::query_as(
         r#"SELECT l.name, lf.path FROM libraries l
-           JOIN library_folders lf ON lf."libraryId" = l.id ORDER BY l.name ASC, l.id ASC, lf.position, lf.id"#,
+           JOIN library_folders lf ON lf."libraryId" = l.id WHERE $1::int[] IS NULL OR l.id = ANY($1)
+           ORDER BY l.name ASC, l.id ASC, lf.position, lf.id"#,
     )
+    .bind(only)
     .fetch_all(&st.db)
     .await?;
     let mut disk_space = vec![];

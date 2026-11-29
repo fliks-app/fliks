@@ -166,16 +166,17 @@ async fn checked_scopes(st: &AppState, scopes: &[String]) -> Result<Jsonb<Vec<St
     Ok(Jsonb(out))
 }
 
-/// The library ids deduplicated, 400 `api_keys.error_library` when one does not exist.
-async fn checked_libraries(db: &PgPool, ids: &[i32]) -> Result<Vec<i32>, AppError> {
+/// The library ids deduplicated, 400 `api_keys.error_library` when one does not exist. The rows stay
+/// locked until `tx` ends, so a library cannot vanish before `set_libraries` inserts.
+async fn checked_libraries(tx: &mut sqlx::PgConnection, ids: &[i32]) -> Result<Vec<i32>, AppError> {
     let mut out = ids.to_vec();
     out.sort_unstable();
     out.dedup();
     let found = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM libraries WHERE id = ANY($1)"#,
+        r#"SELECT count(*) AS "n!" FROM (SELECT id FROM libraries WHERE id = ANY($1) FOR KEY SHARE) l"#,
         &out
     )
-    .fetch_one(db)
+    .fetch_one(&mut *tx)
     .await?;
     if usize::try_from(found).ok() != Some(out.len()) {
         return Err(AppError::bad_request(BAD_LIBRARY));
@@ -250,9 +251,9 @@ pub async fn create(
         return Err(AppError::bad_request(errs));
     }
     let scopes = checked_scopes(&st, &dto.scopes).await?;
-    let libraries = checked_libraries(&st.db, &dto.library_ids).await?;
     let (token, stored) = issue();
     let mut tx = st.db.begin().await?;
+    let libraries = checked_libraries(&mut tx, &dto.library_ids).await?;
     let id = sqlx::query_scalar!(
         r#"INSERT INTO api_keys (name, "hash", scopes, "expiresAt") VALUES ($1, $2, $3, $4) RETURNING id"#,
         name,
@@ -285,11 +286,11 @@ pub async fn patch(
         Some(s) => Some(checked_scopes(&st, s).await?),
         None => None,
     };
+    let mut tx = st.db.begin().await?;
     let libraries = match &dto.library_ids {
-        Some(l) => Some(checked_libraries(&st.db, l).await?),
+        Some(l) => Some(checked_libraries(&mut tx, l).await?),
         None => None,
     };
-    let mut tx = st.db.begin().await?;
     let found = sqlx::query!(
         r#"UPDATE api_keys SET name = COALESCE($2, name), scopes = COALESCE($3, scopes),
              "expiresAt" = CASE WHEN $4 THEN $5 ELSE "expiresAt" END

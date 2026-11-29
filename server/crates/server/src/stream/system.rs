@@ -8,6 +8,7 @@ use crate::{
         json::iso_ms,
         validate::{PathParams, ValidJson, from_value},
     },
+    libraries,
     presence::{self, LiveSession, Stream},
     state::AppState,
 };
@@ -139,6 +140,7 @@ fn audio_output(
 
 struct FileRow {
     media_id: i32,
+    library_id: Option<i32>,
     episode_id: Option<i32>,
     relative_path: String,
     info: Option<MediaInfo>,
@@ -147,7 +149,8 @@ struct FileRow {
 async fn file_rows(st: &AppState, ids: &[i32]) -> sqlx::Result<HashMap<i32, FileRow>> {
     let rows = sqlx::query!(
         r#"SELECT f.id, f."mediaId" AS media_id, f."relativePath" AS relative_path, f."streamInfo" AS stream_info,
-                  (SELECT fi."episodeId" FROM media_file_items fi WHERE fi."mediaFileId" = f.id) AS episode_id
+                  (SELECT fi."episodeId" FROM media_file_items fi WHERE fi."mediaFileId" = f.id) AS episode_id,
+                  (SELECT m."libraryId" FROM media m WHERE m.id = f."mediaId") AS "library_id?"
            FROM media_files f WHERE f.id = ANY($1)"#,
         ids
     )
@@ -160,6 +163,7 @@ async fn file_rows(st: &AppState, ids: &[i32]) -> sqlx::Result<HashMap<i32, File
                 r.id,
                 FileRow {
                     media_id: r.media_id,
+                    library_id: r.library_id,
                     episode_id: r.episode_id,
                     relative_path: r.relative_path,
                     info: r.stream_info.and_then(|v| serde_json::from_value(v).ok()),
@@ -379,7 +383,8 @@ pub async fn streams(
 ) -> Result<Json<Vec<ActiveStream>>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
     let host_hw = st.stream.hardware.hw_accel();
-    let live = presence::streams(&st).await;
+    let scope = libraries::key_scope(&st.db, &a).await?;
+    let mut live = presence::streams(&st).await;
     let mut ids: Vec<i32> = live.iter().map(|s| s.live.media_file_id as i32).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -388,6 +393,13 @@ pub async fn streams(
     } else {
         file_rows(&st, &ids).await?
     };
+    if let Some(v) = &scope {
+        live.retain(|s| {
+            let file = files.get(&(s.live.media_file_id as i32));
+            file.and_then(|f| f.library_id)
+                .is_some_and(|l| v.allows_library(l))
+        });
+    }
     let mut rows: Vec<ActiveStream> = live
         .iter()
         .map(|s| {
@@ -441,7 +453,10 @@ pub async fn streams(
             r.episode_label = r.episode_id.and_then(|e| labels.get(&e).cloned());
         }
     }
-    rows.extend(live_tv_rows(&st, &host_hw).await);
+    // Live TV channels belong to no library.
+    if scope.is_none() {
+        rows.extend(live_tv_rows(&st, &host_hw).await);
+    }
     Ok(Json(rows))
 }
 
