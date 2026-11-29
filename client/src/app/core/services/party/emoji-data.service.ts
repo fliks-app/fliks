@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { type EmojiEntry, type EmojiGroup, normalizeText, searchEmojis } from './emoji-search';
+import { normalizeText } from '../../utils/normalize-text';
+import { type EmojiEntry, type EmojiGroup, searchEmojis } from './emoji-search';
 
 interface CompactEmoji {
   unicode: string;

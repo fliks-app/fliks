@@ -3852,23 +3852,12 @@
         "refresh_all_error": "Falha na atualização: {{list}}"
       },
       "catalogue": {
-        "title": "Catálogo",
-        "subtitle": "Plugins oferecidos pelas suas fontes configuradas.",
-        "browse_button": "Procurar um plugin",
         "back": "Voltar aos plugins",
-        "load_error": "Não foi possível carregar o catálogo.",
-        "empty_no_sources": "Nenhuma fonte configurada: adicione uma acima para explorar plugins.",
-        "empty_no_catalog": "Ainda não há catálogo em cache: atualize uma fonte acima.",
         "by": "Por {{author}}",
         "installed": "Instalado",
-        "installed_version": "Versão instalada: {{version}}",
-        "update_available": "Atualização disponível",
         "install": "Instalar",
-        "no_installable": "Sem versão instalável",
         "switch_to": "Atualizar para {{version}}",
-        "update_keeps_data": "As tuas configurações são mantidas.",
-        "pick_version": "Escolher uma versão",
-        "version_installed": "v{{version}} instalada"
+        "pick_version": "Escolher uma versão"
       },
       "status_disabled": "Desativado",
       "status_unavailable": "Indisponível",
@@ -3917,6 +3906,20 @@
         "never": "Nunca",
         "available": "{{version}} disponível",
         "hint": "Uma atualização que pede novas permissões espera sempre pela sua aprovação."
+      },
+      "search": {
+        "placeholder": "Pesquisar um plugin, um autor, uma função…",
+        "show": "Mostrar",
+        "category": "Categoria",
+        "show_all": "Todos",
+        "show_installed": "Instalados",
+        "show_updates": "Atualizações",
+        "show_available": "Disponíveis",
+        "section_installed": "Instalados",
+        "section_available": "Catálogo",
+        "no_results": "Nenhum plugin corresponde a «{{query}}».",
+        "no_sources": "Nenhuma fonte configurada. Adicione uma para explorar o catálogo.",
+        "no_catalog": "Todos os plugins das fontes estão instalados, ou nenhuma fonte foi atualizada ainda."
       }
     },
     "cleanup": {

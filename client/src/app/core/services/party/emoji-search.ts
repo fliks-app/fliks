@@ -1,3 +1,5 @@
+import { normalizeText } from '../../utils/normalize-text';
+
 export interface EmojiEntry {
   emoji: string;
   label: string;
@@ -9,16 +11,6 @@ export interface EmojiGroup {
   key: string;
   label: string;
   emojis: EmojiEntry[];
-}
-
-/** Lowercase, accent-free, punctuation folded to single spaces: "doigt d’honneur" and "Doigt d honneur" match. */
-export function normalizeText(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
 }
 
 /** Entries whose label or tags contain every word of `query`; all of them for an empty query. */

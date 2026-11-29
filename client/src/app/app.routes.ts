@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { Routes } from '@angular/router';
+import { Router, Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { setupGuard } from './core/guards/setup.guard';
 import { adminGuard, isAdminGuard } from './core/guards/admin.guard';
@@ -603,7 +603,8 @@ export const routes: Routes = [
           { path: 'media-servers', loadComponent: () => import('./features/settings/media-servers/media-servers').then((m) => m.MediaServersSettingsComponent) },
           { path: 'plugins', data: { reuse: true }, loadComponent: () => import('./features/settings/plugins/plugins').then((m) => m.PluginsSettingsComponent) },
           { path: 'plugins/:pluginId', loadComponent: () => import('./features/settings/plugins/plugin-detail/plugin-detail').then((m) => m.PluginDetailComponent) },
-          { path: 'plugin-catalogue', canActivate: [isAdminGuard], loadComponent: () => import('./features/settings/plugins/plugin-catalogue/plugin-catalogue-page').then((m) => m.PluginCataloguePageComponent) },
+          // The server's setup checklist links here.
+          { path: 'plugin-catalogue', redirectTo: () => inject(Router).createUrlTree(['/admin/settings/plugins'], { queryParams: { show: 'available' } }) },
           {
             path: 'plugins/:pluginId/:view',
             canActivate: [pluginViewGuard],

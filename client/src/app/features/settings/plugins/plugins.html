@@ -5,11 +5,6 @@
       <p class="text-sm text-base-content/60 mt-1">{{ 'settings.plugins.subtitle' | translate }}</p>
     </div>
     <div class="flex items-center gap-2 self-start sm:self-auto">
-      @if (state.isAdmin()) {
-        <a routerLink="/admin/settings/plugin-catalogue" class="btn btn-primary">
-          {{ 'settings.plugins.catalogue.browse_button' | translate }}
-        </a>
-      }
       <app-dropdown-menu placement="bottom-end">
         <button
           trigger
@@ -53,14 +48,60 @@
   } @else if (state.listError()) {
     <div role="alert" class="alert alert-error">{{ state.listError() }}</div>
   } @else {
-    @for (c of state.categories(); track c.id) {
-      <app-horizontal-scroller [title]="'settings.plugins.category.' + c.id | translate" class="block">
-        @for (e of c.entries; track e.id) {
-          <ng-container *ngTemplateOutlet="card; context: { $implicit: e }" />
+    <div class="flex flex-col gap-3">
+      <label class="input input-bordered flex items-center gap-2 w-full max-w-xl">
+        <svg [lucideIcon]="icons.Search" class="h-4 w-4 text-base-content/50"></svg>
+        <!-- The `.input` wrapper is what shows focus; the field's own ring would draw a second one inside it. -->
+        <input
+          data-no-focus-ring
+          type="search"
+          class="grow"
+          maxlength="200"
+          enterkeyhint="search"
+          [placeholder]="'settings.plugins.search.placeholder' | translate"
+          [attr.aria-label]="'settings.plugins.search.placeholder' | translate"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+      </label>
+      <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'settings.plugins.search.show' | translate">
+        @for (s of shows; track s) {
+          <button type="button" class="btn btn-sm" [class.btn-primary]="show() === s" [attr.aria-pressed]="show() === s" (click)="setShow(s)">
+            {{ 'settings.plugins.search.show_' + s | translate }}
+            <span class="tabular-nums opacity-70">{{ counts()[s] }}</span>
+          </button>
         }
-      </app-horizontal-scroller>
+      </div>
+      <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'settings.plugins.search.category' | translate">
+        @for (c of categoryIds; track c) {
+          <button type="button" class="btn btn-sm btn-ghost" [class.btn-active]="category() === c" [attr.aria-pressed]="category() === c" (click)="toggleCategory(c)">
+            {{ 'settings.plugins.category.' + c | translate }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @for (section of sections(); track section.key) {
+      <section class="flex flex-col gap-3">
+        @if (section.key) {
+          <h2 class="text-lg font-bold">
+            {{ 'settings.plugins.search.section_' + section.key | translate }}
+            <span class="text-base-content/60 font-normal tabular-nums">{{ section.entries.length }}</span>
+          </h2>
+        }
+        <app-media-grid>
+          @for (e of section.entries; track e.id) {
+            <ng-container *ngTemplateOutlet="card; context: { $implicit: e }" />
+          }
+        </app-media-grid>
+      </section>
     } @empty {
-      <p class="text-center py-12 text-base-content/60">{{ 'settings.plugins.empty' | translate }}</p>
+      <div class="flex flex-col items-center gap-3 py-12 text-center text-base-content/60">
+        <p>{{ emptyKey() | translate: { query: query().trim() } }}</p>
+        @if (show() === 'available' && !query().trim() && state.isAdmin()) {
+          <button type="button" class="btn btn-sm" (click)="openSources()">{{ 'settings.plugins.sources.manage_button' | translate }}</button>
+        }
+      </div>
     }
   }
 
@@ -70,7 +111,6 @@
 
 <ng-template #card let-e>
   <app-media-card
-    class="shrink-0 w-28 sm:w-32 lg:w-40"
     [square]="true"
     [imageUrl]="e.logo"
     [title]="e.name"

@@ -4,7 +4,7 @@
     <p class="text-base-content/70" data-testid="no-provider">
       {{ 'podcast.no_provider' | translate }}
       @if (isAdmin()) {
-        <a class="link" [routerLink]="['/admin', 'settings', 'plugin-catalogue']" (click)="dlg.close()">{{ 'podcast.open_catalogue' | translate }}</a>
+        <a class="link" [routerLink]="['/admin', 'settings', 'plugins']" [queryParams]="{ show: 'available' }" (click)="dlg.close()">{{ 'podcast.open_catalogue' | translate }}</a>
       }
     </p>
   } @else if (served()) {

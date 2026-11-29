@@ -11,7 +11,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import type { CatalogPluginEntry, PluginSourceRow, PluginSummary } from '../../../core/services/api/plugins-api.service';
 import { statusDetail } from './plugin-status';
-import { PluginsState } from './plugins-state';
+import { PluginsState, categoryOf } from './plugins-state';
 
 /** Drives the page through its cards' actions and the real HTTP wire. */
 
@@ -265,17 +265,18 @@ describe('PluginsSettingsComponent: cards', () => {
     expect(cardText(fixture)).toContain('settings.plugins.update_badge');
   });
 
-  it('groups installed plugins by what they may do, empty groups dropped', async () => {
+  it('files installed plugins by what they may do', async () => {
     const { state } = await createComponent([
       { ...ROW, pluginId: 'p.meta', capabilities: ['namespace:x', 'provider:x:movie'] },
       { ...ROW, pluginId: 'p.dl', capabilities: ['provider:y:book', 'scope:ingest:write'] },
       { ...ROW, pluginId: 'p.misc', capabilities: ['scope:config:rw'] },
       { ...ROW, pluginId: 'p.meta2', capabilities: ['provider:z:album'] },
     ]);
-    expect(state.categories().map((c) => [c.id, c.entries.map((e) => e.id)])).toEqual([
-      ['metadata', ['p.meta', 'p.meta2']],
-      ['download', ['p.dl']],
-      ['other', ['p.misc']],
+    expect(state.installed().map((e) => [e.id, categoryOf(e)])).toEqual([
+      ['p.meta', 'metadata'],
+      ['p.dl', 'download'],
+      ['p.misc', 'other'],
+      ['p.meta2', 'metadata'],
     ]);
   });
 
@@ -290,9 +291,9 @@ describe('PluginsSettingsComponent: cards', () => {
         { ...offer('p.meta', ['1.0.0']), category: 'whatever' },
       ],
     );
-    expect(state.categories().map((c) => [c.id, c.entries.map((e) => e.id)])).toEqual([
-      ['metadata', ['p.meta']],
-      ['notifications', ['p.notify']],
+    expect(state.installed().map((e) => [e.id, categoryOf(e)])).toEqual([
+      ['p.notify', 'notifications'],
+      ['p.meta', 'metadata'],
     ]);
   });
 
@@ -304,10 +305,13 @@ describe('PluginsSettingsComponent: cards', () => {
     expect(state.descriptionFor(state.installed()[0])).toBe('Data');
   });
 
-  it('a catalog plugin not installed gets no card', async () => {
-    const { page, state } = await createComponent([ROW], [offer('fliks.other', ['0.1.0'])]);
-    expect(state.categories().flatMap((c) => c.entries.map((e) => e.id))).toEqual(['fliks.acme']);
-    expect(page.actionsById().has('fliks.other')).toBe(false);
+  it('a catalog plugin not installed lists under the catalogue, with an install action', async () => {
+    const { page } = await createComponent([ROW], [offer('fliks.other', ['0.1.0'])]);
+    expect(page.sections().map((s) => [s.key, s.entries.map((e) => e.id)])).toEqual([
+      ['installed', ['fliks.acme']],
+      ['available', ['fliks.other']],
+    ]);
+    expect(action(page, 'fliks.other', 'settings.plugins.catalogue.install')).toBeDefined();
   });
 
   it('an older catalog version is no update', async () => {
@@ -365,5 +369,53 @@ describe('PluginsSettingsComponent: export', () => {
     await settle(fixture);
 
     expect(saved).toContain('fliks.acme.export.json');
+  });
+});
+
+describe('PluginsSettingsComponent: search and filters', () => {
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  const ROWS: PluginSummary[] = [
+    { ...ROW, pluginId: 'p.meta', name: 'Métadonnées', author: 'Ana', capabilities: ['provider:x:movie'] },
+    { ...ROW, pluginId: 'p.notify', name: 'Notify', description: 'Sends a chat message' },
+  ];
+
+  const ids = (page: PluginsSettingsComponent) => page.sections().flatMap((s) => s.entries.map((e) => e.id));
+
+  it('VERDICT: a search spans installed and catalogue, ignoring accents and case, in one flat list', async () => {
+    const { page } = await createComponent(ROWS, [{ ...offer('p.chat', ['1.0.0']), description: 'Chat bridge' }]);
+
+    page.query.set('CHAT');
+    expect(page.sections().map((s) => s.key)).toEqual([null]);
+    expect(ids(page)).toEqual(['p.notify', 'p.chat']);
+
+    page.query.set('metadonnees ana');
+    expect(ids(page)).toEqual(['p.meta']);
+  });
+
+  it('counts each filter on the current search, and an update filter keeps only what has one', async () => {
+    const { fixture, page } = await createComponent(ROWS, [offer('p.meta', ['1.0.0', '2.0.0']), offer('p.new', ['1.0.0'])]);
+    expect(page.counts()).toEqual({ all: 3, installed: 2, updates: 1, available: 1 });
+
+    page.setShow('updates');
+    await settle(fixture);
+    expect(page.show()).toBe('updates');
+    expect(ids(page)).toEqual(['p.meta']);
+  });
+
+  it('a category filter narrows the list', async () => {
+    const { page } = await createComponent(ROWS);
+    page.toggleCategory('metadata');
+    expect(ids(page)).toEqual(['p.meta']);
+    page.toggleCategory('metadata');
+    expect(ids(page)).toEqual(['p.meta', 'p.notify']);
+  });
+
+  it('a search with no match says so', async () => {
+    const { fixture, page } = await createComponent(ROWS);
+    page.query.set('zzz');
+    fixture.detectChanges();
+    expect(page.sections()).toEqual([]);
+    expect(fixture.nativeElement.textContent).toContain('settings.plugins.search.no_results');
   });
 });

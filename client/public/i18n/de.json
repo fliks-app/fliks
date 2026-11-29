@@ -3852,23 +3852,12 @@
         "refresh_all_error": "Aktualisierung fehlgeschlagen: {{list}}"
       },
       "catalogue": {
-        "title": "Katalog",
-        "subtitle": "Plugins, die von Ihren konfigurierten Quellen angeboten werden.",
-        "browse_button": "Plugin suchen",
         "back": "Zurück zu den Plugins",
-        "load_error": "Der Katalog konnte nicht geladen werden.",
-        "empty_no_sources": "Keine Quellen konfiguriert: fügen Sie oben eine hinzu, um Plugins zu durchsuchen.",
-        "empty_no_catalog": "Noch kein zwischengespeicherter Katalog: aktualisieren Sie oben eine Quelle.",
         "by": "Von {{author}}",
         "installed": "Installiert",
-        "installed_version": "Installierte Version: {{version}}",
-        "update_available": "Update verfügbar",
         "install": "Installieren",
-        "no_installable": "Keine installierbare Version",
         "switch_to": "Auf {{version}} aktualisieren",
-        "update_keeps_data": "Deine Einstellungen bleiben erhalten.",
-        "pick_version": "Version auswählen",
-        "version_installed": "v{{version}} installiert"
+        "pick_version": "Version auswählen"
       },
       "status_disabled": "Deaktiviert",
       "status_unavailable": "Nicht verfügbar",
@@ -3917,6 +3906,20 @@
         "never": "Nie",
         "available": "{{version}} verfügbar",
         "hint": "Ein Update, das neue Berechtigungen verlangt, wartet immer auf deine Zustimmung."
+      },
+      "search": {
+        "placeholder": "Plugin, Autor oder Funktion suchen…",
+        "show": "Anzeigen",
+        "category": "Kategorie",
+        "show_all": "Alle",
+        "show_installed": "Installiert",
+        "show_updates": "Updates",
+        "show_available": "Verfügbar",
+        "section_installed": "Installiert",
+        "section_available": "Katalog",
+        "no_results": "Kein Plugin passt zu „{{query}}“.",
+        "no_sources": "Keine Quelle konfiguriert. Füge eine hinzu, um den Katalog zu durchsuchen.",
+        "no_catalog": "Alle Plugins der Quellen sind installiert, oder noch keine Quelle wurde aktualisiert."
       }
     },
     "cleanup": {

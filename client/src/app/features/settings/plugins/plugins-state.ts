@@ -31,7 +31,7 @@ export interface PluginEntry {
   logo: string | null;
 }
 
-const CATEGORIES = ['metadata', 'download', 'notifications', 'other'] as const;
+export const CATEGORIES = ['metadata', 'download', 'notifications', 'other'] as const;
 export type PluginCategory = (typeof CATEGORIES)[number];
 
 /** The catalog's category, else what the plugin may do tells it. */
@@ -64,6 +64,7 @@ export class PluginsState {
 
   readonly rows = signal<PluginSummary[]>([]);
   readonly catalogue = signal<CatalogueRow[]>([]);
+  readonly hasSources = signal(true);
   readonly metricsByPluginId = signal<Map<string, PluginMetricsEntry>>(new Map());
   readonly loading = signal(true);
   readonly listError = signal('');
@@ -85,13 +86,6 @@ export class PluginsState {
     }),
   );
 
-  /** Installed plugins, one group per category that has any. */
-  readonly categories = computed(() =>
-    CATEGORIES.map((id) => ({ id, entries: this.installed().filter((e) => categoryOf(e) === id) })).filter(
-      (c) => c.entries.length,
-    ),
-  );
-
   /** Offered and not installed, once per plugin id across sources: what the detail page falls back to after an uninstall. */
   readonly available = computed(() => {
     const seen = new Set(this.rows().map((r) => r.pluginId));
@@ -106,6 +100,9 @@ export class PluginsState {
         logo: c.plugin.logo ? this.api.catalogLogoUrl(c.sourceId, c.plugin.id) : null,
       }));
   });
+
+  /** Installed first, then what the catalogs offer. */
+  readonly entries = computed(() => [...this.installed(), ...this.available()]);
 
   /** In the UI language when the manifest translates it. */
   descriptionFor(entry: PluginEntry): string {
@@ -133,7 +130,9 @@ export class PluginsState {
   /** Best-effort: without a catalog the installed plugins still show, minus their update badge. */
   async reloadCatalogue(): Promise<void> {
     try {
-      this.catalogue.set((await this.api.catalogue()).rows);
+      const { sources, rows } = await this.api.catalogue();
+      this.hasSources.set(sources.length > 0);
+      this.catalogue.set(rows);
     } catch {
       this.catalogue.set([]);
     }

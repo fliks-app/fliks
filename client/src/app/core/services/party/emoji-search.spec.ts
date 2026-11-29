@@ -1,4 +1,5 @@
-import { normalizeText, searchEmojis, type EmojiEntry } from './emoji-search';
+import { normalizeText } from '../../utils/normalize-text';
+import { searchEmojis, type EmojiEntry } from './emoji-search';
 
 const entry = (emoji: string, label: string, tags: string[] = []): EmojiEntry => ({
   emoji,
