@@ -25,7 +25,7 @@ export type UserLimits = { [K in LimitKey]: RoleLimits[K] | null };
 
 export type LimitSource = 'role' | 'user' | 'default';
 
-/** The limits that apply to a user, resolved by the server. */
+/** Resolved limits with the source of each value. */
 export interface EffectiveLimits extends RoleLimits {
   source: Record<LimitKey, LimitSource>;
 }

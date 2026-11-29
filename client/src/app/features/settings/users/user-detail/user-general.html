@@ -172,7 +172,7 @@
         <p class="text-sm text-base-content/60">{{ 'settings.limits.user_hint' | translate }}</p>
         <app-limits-fields
           [limits]="limits"
-          [effective]="state.user()!.effectiveLimits ?? null"
+          [effective]="state.user()!.inheritedLimits ?? null"
           (limitsChange)="formLimits.set($event)"
         />
       </div>

@@ -432,14 +432,16 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
       case 'error': {
         // mpv can't expose the segment's HTTP status: first error after a frame played tries one session-expired recovery.
         const { code, message, detail } = event.payload;
-        if (this.maybeEmitSessionExpired({ code, message })) return;
-        if (this.retryOpen(code)) return;
+        // mpv logs the status without the body; a 403 on a stream URL is the rung above the account's caps.
+        const refusal = detail?.includes('HTTP error 403') ? { code: 'above_caps' } : undefined;
+        if (!refusal && this.maybeEmitSessionExpired({ code, message })) return;
+        if (!refusal && this.retryOpen(code)) return;
         // Append the concrete cause mpv logged (TLS, HTTP status, codec) so the error card shows why.
         const composed = detail ? `${message} - ${detail}` : message;
         // code 2 is mpv's TLS/libcurl transport error; source:'media' routes it via the network classifier, not a decode label.
         this.emit(
           'error',
-          code === 2 ? { code, message: composed, source: 'media' } : { code, message: composed },
+          code === 2 ? { code, message: composed, source: 'media', refusal } : { code, message: composed, refusal },
         );
         break;
       }

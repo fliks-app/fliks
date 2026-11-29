@@ -251,7 +251,8 @@
       "ClientCannotSwitchAudio": "The player can't switch audio tracks in a raw file",
       "ClientNeedsHlsSubtitles": "The player can't show subtitles in a raw file",
       "VideoBitrateNotSupported": "Bitrate too high",
-      "VideoDolbyVisionP7NotSupported": "Dolby Vision profile 7 not supported"
+      "VideoDolbyVisionP7NotSupported": "Dolby Vision profile 7 not supported",
+      "StreamLimit": "Stream limit reached"
     },
     "playing_on": "Playing on {{name}}",
     "airplay_playing_on": "Playing on {{name}}",
@@ -3730,13 +3731,11 @@
       "uninstall_delete_data": "Also delete this plugin's data",
       "uninstall_delete_data_hint": "Removes its tables and files for good. This cannot be undone.",
       "uninstalled": "Plugin uninstalled.",
-      "uninstall_error": "Unable to uninstall the plugin.",
       "installed": "Plugin installed.",
       "install_failed_but_kept": "\"{{id}}\" was installed but could not start: {{reason}}",
       "enabled_toast": "Plugin enabled.",
       "disabled_toast": "Plugin disabled.",
       "enable_failed_but_kept": "\"{{id}}\" is enabled but could not start: {{reason}}",
-      "toggle_error": "Unable to update the plugin state.",
       "metrics": {
         "toggle": "Metrics",
         "host_calls": "Host calls",
@@ -3866,8 +3865,7 @@
         "title": "Export “{{name}}”",
         "message": "The export holds the plugin's settings and data.",
         "include_secrets": "Include secrets",
-        "include_secrets_hint": "API keys and passwords are written in clear in the file. Keep it private.",
-        "error": "Unable to export the plugin."
+        "include_secrets_hint": "API keys and passwords are written in clear in the file. Keep it private."
       },
       "update_badge": "Update",
       "details": "Details",
@@ -4623,8 +4621,8 @@
     "download_quota_reached": "Download limit reached: {{limit}} per {{periodDays}} days. It resets on {{resetsAt}}.",
     "downloads_not_allowed": "Downloads are not allowed on this account.",
     "above_caps": "This quality is above the limit set for your account.",
-    "transcode_at_capacity": "The server is converting at full capacity. Try again shortly.",
-    "downloads_at_capacity": "The server is at its download capacity. Try again shortly.",
+    "transcode_at_capacity": "Your account already converts {{limit}} files at once. Try again when one finishes.",
+    "downloads_at_capacity": "Your account is at its download limit. Try again when one finishes.",
     "series_not_listable": "This series cannot be followed.",
     "series_id_not_a_work": "This is a series, not a book.",
     "request_acts_on_series": "This volume belongs to a series request; act on the series.",
@@ -5721,6 +5719,8 @@
     "episode_count_other": "{{count}} episodes",
     "updated": "Updated {{date}}",
     "waiting": "Waiting for download",
+    "not_downloaded": "Not downloaded",
+    "download": "Download",
     "new": "New",
     "play_episode": "Play {{title}}",
     "keep_last": "Keep the latest episodes",

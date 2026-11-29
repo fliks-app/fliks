@@ -66,7 +66,7 @@ export class ConnectionCardComponent implements OnInit {
     inject(DestroyRef).onDestroy(() => this.stopPolling());
     // The focused button leaves with the panel: a remote must land on Cancel, then back on the action.
     effect(() => {
-      const open = this.device() !== null;
+      const open = this.device() !== null || this.entering();
       if (open === this.panelOpen) return;
       this.panelOpen = open;
       afterNextRender(

@@ -59,7 +59,7 @@
                 <span>{{ e.publishedAt | date: 'mediumDate' }}</span>
               }
               @if (!e.hasFile) {
-                <span data-testid="waiting">{{ 'podcast.waiting' | translate }}</span>
+                <span data-testid="waiting">{{ (e.monitored ? 'podcast.waiting' : 'podcast.not_downloaded') | translate }}</span>
               } @else if (timeLabel(e); as t) {
                 <span>{{ t }}</span>
               }
@@ -68,6 +68,11 @@
               <progress class="progress progress-primary mt-1 w-full max-w-60" [value]="percent(e)" max="100" [attr.aria-label]="'podcast.progress' | translate"></progress>
             }
           </div>
+          @if (!e.hasFile && canAcquire()) {
+            <button #dl type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openDownloadMenu(e, dl)" data-testid="episode-download">
+              <svg [lucideIcon]="icons.Download" class="size-4"></svg>{{ 'podcast.download' | translate }}
+            </button>
+          }
         </li>
       }
     </ul>

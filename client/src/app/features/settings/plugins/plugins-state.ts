@@ -281,7 +281,7 @@ export class PluginsState {
         );
       }
     } catch {
-      this.toast.error(this.translate.instant('settings.plugins.toggle_error'));
+      // The global error interceptor already toasts the server's message.
     } finally {
       this.busyId.set(null);
     }
@@ -307,7 +307,7 @@ export class PluginsState {
     try {
       await saveFile(await this.api.exportData(row.pluginId, toggle), `${row.pluginId}.export.json`);
     } catch {
-      this.toast.error(this.translate.instant('settings.plugins.export.error'));
+      // The global error interceptor already toasts the server's message.
     }
   }
 
@@ -336,7 +336,7 @@ export class PluginsState {
         void this.router.navigateByUrl('/admin/settings/plugins');
       }
     } catch {
-      this.toast.error(this.translate.instant('settings.plugins.uninstall_error'));
+      // The global error interceptor already toasts the server's message.
     }
   }
 }
