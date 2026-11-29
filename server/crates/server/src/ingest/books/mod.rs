@@ -1066,7 +1066,7 @@ pub fn wake_drain(st: &AppState) {
     });
 }
 
-/// One pass over the media no merge stamped yet: a file book without id is settled, a non-book with files
+/// One pass over the media no merge stamped yet: a file book without id is settled unless its settle already ran on its newest file, a non-book with files
 /// merged from them, a file-less book merged from its editions, each at background priority. Answers whether
 /// a provider outage ended it; a permanent failure moves on to the next media.
 async fn drain_pass(st: &AppState) -> bool {
@@ -1074,7 +1074,9 @@ async fn drain_pass(st: &AppState) -> bool {
         r#"SELECT m.id, m.type, EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
            FROM media m WHERE m."metadataRefreshedAt" IS NULL AND (
              (EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
-              AND NOT EXISTS (SELECT 1 FROM media_external_ids x WHERE x."mediaId" = m.id))
+              AND NOT EXISTS (SELECT 1 FROM media_external_ids x WHERE x."mediaId" = m.id)
+              AND (m.type <> 'book' OR m."settledAt" IS NULL OR m."settledAt" < (
+                    SELECT max(f."createdAt") FROM media_files f WHERE f."mediaId" = m.id)))
              OR (m.type = 'book' AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
                  AND EXISTS (SELECT 1 FROM editions e WHERE e."mediaId" = m.id)))
            ORDER BY m.id"#,
