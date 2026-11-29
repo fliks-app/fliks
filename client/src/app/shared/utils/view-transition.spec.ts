@@ -1,4 +1,5 @@
 import {
+  adoptPosterStamp,
   betweenPosterPages,
   classUntilDone,
   clearPosterStamps,
@@ -25,6 +26,20 @@ describe('view-transition poster stamps', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+  });
+
+  it('a rebuilt card takes over the stamp only once its stamped twin left the page', () => {
+    const clicked = img();
+    stampPoster(clicked, 7);
+    const twin = img();
+
+    adoptPosterStamp(twin, 'media-poster-7');
+    expect(twin.style.viewTransitionName).toBe('');
+
+    clicked.remove();
+    adoptPosterStamp(img(), 'media-poster-8');
+    adoptPosterStamp(twin, 'media-poster-7');
+    expect(twin.style.viewTransitionName).toBe('media-poster-7');
   });
 
   it('leaves only the newly stamped image named', () => {
