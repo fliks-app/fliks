@@ -45,7 +45,7 @@ pub fn owns(kind: MediaKind, name: &str) -> bool {
         MediaKind::Book => is_book_file(name),
         MediaKind::Movie | MediaKind::Series => super::is_video(name),
         MediaKind::Comic => super::comics::is_comic_file(name),
-        MediaKind::Album => super::music::is_music_file(name),
+        MediaKind::Album | MediaKind::Podcast => super::music::is_music_file(name),
     }
 }
 

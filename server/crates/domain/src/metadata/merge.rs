@@ -22,7 +22,7 @@ impl FieldOrder {
                 Self::build(first, &[Namespace::TMDB, Namespace::TVDB], &[])
             }
             MediaKind::Book => Self::book(Family::Text, first),
-            MediaKind::Comic => Self::build(first, &[], &[]),
+            MediaKind::Comic | MediaKind::Podcast => Self::build(first, &[], &[]),
             MediaKind::Album => Self::build(
                 first,
                 &[

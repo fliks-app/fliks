@@ -51,7 +51,7 @@ use fliks_domain::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
 };
@@ -182,8 +182,9 @@ pub(crate) fn collect(dir: &Path, depth: usize, types: &[MediaKind], out: &mut V
     let comic = types.contains(&MediaKind::Comic);
     // A library holds albums or books; where a scan reads both, `.mp3` and the like stay books.
     let music = types.contains(&MediaKind::Album) && !book;
+    let podcast = types.contains(&MediaKind::Podcast);
     if depth
-        > if book || comic || music {
+        > if book || comic || music || podcast {
             BOOK_DEPTH
         } else {
             3
@@ -206,7 +207,7 @@ pub(crate) fn collect(dir: &Path, depth: usize, types: &[MediaKind], out: &mut V
             }
         } else if (book && books::is_book_file(&name))
             || (comic && comics::is_comic_file(&name))
-            || (music && music::is_music_file(&name))
+            || ((music || podcast) && music::is_music_file(&name))
         {
             if kind.is_ok_and(|t| t.is_file()) {
                 out.push(e.path());
@@ -273,6 +274,7 @@ async fn scan_under(
     let book = types.contains(&MediaKind::Book);
     let comic = types.contains(&MediaKind::Comic);
     let music = types.contains(&MediaKind::Album) && !book;
+    let podcast = types.contains(&MediaKind::Podcast);
     let kinds = types.to_vec();
     let all = tokio::task::spawn_blocking(move || {
         let mut out = vec![];
@@ -288,9 +290,12 @@ async fn scan_under(
     let (comic_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
         .into_iter()
         .partition(|p| comic && comics::is_comic_file(&file_name(p)));
-    let (music_files, video): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
+    let (music_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
         .into_iter()
         .partition(|p| music && music::is_music_file(&file_name(p)));
+    let (podcast_files, video): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
+        .into_iter()
+        .partition(|p| podcast && music::is_music_file(&file_name(p)));
     let unlinked: Vec<&PathBuf> = video
         .into_iter()
         .filter(|p| !linked.contains_key(*p))
@@ -418,6 +423,16 @@ async fn scan_under(
     .await;
     orphan_count += albums.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(albums);
+    let shows = podcast_groups(
+        root_p,
+        folder_id,
+        &suggested(st, provider, MediaKind::Podcast),
+        &podcast_files,
+        linked,
+    )
+    .await;
+    orphan_count += shows.iter().map(|g| g.files.len()).sum::<usize>();
+    groups.extend(shows);
     progress(st, &key, root, total, total);
     st.hub.activity().remove(&key);
     Scanned {
@@ -596,6 +611,50 @@ async fn comic_groups(
 
 /// The albums the audio files make: a folder with its disc folders is one, the files at the root one per
 /// album their tags name. Only albums with a file still unlinked are listed.
+/// A podcast library's shows: one orphan group per folder under the root holding an unlinked audio
+/// file; an episode at the root names no show and is skipped.
+async fn podcast_groups(
+    root: &Path,
+    folder_id: Option<i32>,
+    provider: &str,
+    files: &[&PathBuf],
+    linked: &HashMap<PathBuf, String>,
+) -> Vec<Group> {
+    let mut shows: BTreeMap<String, Vec<FileEntry>> = BTreeMap::new();
+    for abs in files.iter().filter(|p| !linked.contains_key(**p)) {
+        let rel = fsx::rel_under(root, abs).unwrap_or_default();
+        let Some((show, _)) = rel.split_once('/') else {
+            tracing::info!("OrphanScan: {rel} skipped, an episode needs a show folder");
+            continue;
+        };
+        shows.entry(show.to_owned()).or_default().push(FileEntry {
+            file_path: abs.to_string_lossy().into_owned(),
+            filename: file_name(abs),
+            size: tokio::fs::metadata(abs).await.map_or(0, |m| m.len()),
+            quality_name: "",
+            quality_id: 0,
+            season_number: None,
+            episode_number: None,
+            episode_end: None,
+        });
+    }
+    shows
+        .into_iter()
+        .map(|(show, files)| Group {
+            folder_id,
+            group_key: format!("podcast:{show}"),
+            media_type: MediaKind::Podcast,
+            folder_name: show.clone(),
+            guess_title: show,
+            guess_year: None,
+            guess_authors: vec![],
+            file_ids: vec![],
+            suggested_provider: provider.to_owned(),
+            files,
+        })
+        .collect()
+}
+
 async fn music_groups(
     st: &AppState,
     root: &Path,
@@ -1046,11 +1105,13 @@ fn validated_folder(name: &str, media_type: MediaKind) -> Result<String, AppErro
             MediaKind::Movie | MediaKind::Book | MediaKind::Comic | MediaKind::Album => {
                 return Ok(String::new());
             }
-            MediaKind::Series => {}
+            MediaKind::Series | MediaKind::Podcast => {}
         }
     }
     match media_type {
-        MediaKind::Book | MediaKind::Comic | MediaKind::Album => validate_folder_path(name),
+        MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => {
+            validate_folder_path(name)
+        }
         _ => validate_folder_name(name),
     }
     .map(str::to_owned)

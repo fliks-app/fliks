@@ -78,6 +78,15 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     families: ['audio'],
     levels: { item: { releasesTitleKey: 'media_detail.track_releases_title' } },
   },
+  podcast: {
+    segment: 'podcasts',
+    providerSegment: 'podcast',
+    requestLabelKey: 'kinds.podcast',
+    libraryLabelKey: 'settings.libraries.media_type_podcast',
+    hasSeasons: false,
+    families: ['audio'],
+    levels: { item: { releasesTitleKey: 'media_detail.ep_releases_title' } },
+  },
 };
 
 export const MEDIA_KINDS = Object.keys(KIND_REGISTRY) as MediaType[];

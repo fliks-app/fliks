@@ -174,7 +174,10 @@ pub async fn create_shell(
         .execute(&mut *c)
         .await?;
     }
-    if matches!(kind, MediaKind::Book | MediaKind::Comic | MediaKind::Album) {
+    if matches!(
+        kind,
+        MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast
+    ) {
         return Ok(());
     }
     let edition = sqlx::query_scalar!(

@@ -26,6 +26,7 @@ export class UserRequestsComponent implements OnInit {
     book: 'badge-warning',
     comic: 'badge-secondary',
     album: 'badge-primary',
+    podcast: 'badge-neutral',
   };
   private readonly requestsApi = inject(RequestsService);
   private readonly state = inject(UserDetailState);

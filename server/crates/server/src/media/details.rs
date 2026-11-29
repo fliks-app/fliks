@@ -22,7 +22,7 @@ pub fn vote_count(alias: &str) -> String {
     let tables = MediaKind::ALL.into_iter().filter_map(|k| match k {
         MediaKind::Movie => Some("movie_details"),
         MediaKind::Series => Some("series_details"),
-        MediaKind::Book | MediaKind::Comic | MediaKind::Album => None,
+        MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => None,
     });
     let reads: Vec<String> = tables
         .map(|t| format!(r#"(SELECT d."voteCount" FROM {t} d WHERE d."mediaId" = {alias}.id)"#))
@@ -216,6 +216,7 @@ pub async fn write_details(
             .execute(&mut *c)
             .await?;
         }
+        MediaKind::Podcast => {}
     }
     Ok(())
 }

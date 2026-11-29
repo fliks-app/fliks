@@ -52,6 +52,7 @@ export class LibraryMediaComponent implements OnInit {
     book: 'kinds.book',
     comic: 'kinds.comic',
     album: 'kinds.album',
+    podcast: 'kinds.podcast',
   };
   private readonly mediaService = inject(MediaService);
   private readonly sse = inject(SseService);

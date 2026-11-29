@@ -99,7 +99,7 @@ pub async fn similar(
     let library = match crate::db::kind(&src.kind)? {
         MediaKind::Movie => src.library_id,
         MediaKind::Book => return similar_books(db, id, limit, vis).await,
-        MediaKind::Series | MediaKind::Comic | MediaKind::Album => None,
+        MediaKind::Series | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => None,
     };
     let Some(library) = library else {
         return Ok(vec![]);

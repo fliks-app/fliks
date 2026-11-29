@@ -122,6 +122,12 @@ const KIND_STATS: Record<MediaType, (m: Media) => { key: string; labelKey: strin
     done: (m as AlbumMedia).album?.trackCount ?? 0,
     total: null,
   }),
+  podcast: (m) => ({
+    key: 'podcast',
+    labelKey: 'legend.episodes',
+    done: m.files?.length ?? 0,
+    total: null,
+  }),
 };
 
 const MEDIA_SORTS = [

@@ -304,6 +304,7 @@ export class MetadataService {
       case 'book': throw new Error('Books go through BooksApiService');
       case 'comic': throw new Error('Comics have no lists');
       case 'album': throw new Error('Albums go through the music metadata routes');
+      case 'podcast': throw new Error('Podcasts have no lists');
       default: return assertNever(type);
     }
   }
@@ -315,6 +316,7 @@ export class MetadataService {
       case 'book': throw new Error('Books go through BooksApiService');
       case 'comic': throw new Error('Comics have no lists');
       case 'album': throw new Error('Albums go through the music metadata routes');
+      case 'podcast': throw new Error('Podcasts have no lists');
       default: return assertNever(type);
     }
   }
@@ -326,6 +328,7 @@ export class MetadataService {
       case 'book': throw new Error('Books go through BooksApiService');
       case 'comic': throw new Error('Comics have no lists');
       case 'album': throw new Error('Albums go through the music metadata routes');
+      case 'podcast': throw new Error('Podcasts have no lists');
       default: return assertNever(type);
     }
   }
@@ -337,6 +340,7 @@ export class MetadataService {
       case 'book': throw new Error('Books go through BooksApiService');
       case 'comic': throw new Error('Comics have no lists');
       case 'album': throw new Error('Albums go through the music metadata routes');
+      case 'podcast': throw new Error('Podcasts have no lists');
       default: return assertNever(type);
     }
   }

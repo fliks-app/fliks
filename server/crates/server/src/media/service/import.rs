@@ -266,7 +266,7 @@ pub(super) async fn folder_format(
     let default = match media_type {
         MediaKind::Movie => "{Original Title} ({Release Year})",
         MediaKind::Series => "{Series Title}",
-        MediaKind::Book | MediaKind::Comic | MediaKind::Album => "{Title}",
+        MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => "{Title}",
     };
     let stored = match key {
         Some(k) => crate::settings::text(db, k).await?,
@@ -306,14 +306,16 @@ pub(crate) fn folder_name(format: &str, kind: MediaKind, t: &FolderOf<'_>) -> St
                 tmdb_id: t.tmdb_id,
             },
         ),
-        MediaKind::Book | MediaKind::Comic | MediaKind::Album => naming::apply_book_format(
-            format,
-            &naming::BookNameTokens {
-                title,
-                year: t.year,
-                ..Default::default()
-            },
-        ),
+        MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => {
+            naming::apply_book_format(
+                format,
+                &naming::BookNameTokens {
+                    title,
+                    year: t.year,
+                    ..Default::default()
+                },
+            )
+        }
     }
 }
 
@@ -361,7 +363,7 @@ pub fn map_status(media_type: MediaKind, status: &str) -> &'static str {
             "announced" => "announced",
             _ => "tba",
         },
-        MediaKind::Book | MediaKind::Comic | MediaKind::Album => "released",
+        MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => "released",
     }
 }
 
