@@ -267,12 +267,27 @@ pub async fn remove_media(st: &AppState, media_id: i32) -> Result<Removed, PortE
 }
 
 /// `NotificationsService.dispatch`: fire and forget; `user` is the matching user notification (`push.md`).
+/// What `notify` fired in a test: the event, the title and whether a user push went with it.
+#[cfg(test)]
+pub(super) static SENT: std::sync::Mutex<Vec<(&'static str, String, bool)>> =
+    std::sync::Mutex::new(Vec::new());
+
 pub fn notify(
     st: &AppState,
     event: &'static str,
     payload: Map<String, Value>,
     user: Option<crate::push::ReqRef>,
 ) {
+    #[cfg(test)]
+    crate::sync::MutexExt::lock_clean(&SENT).push((
+        event,
+        payload
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        user.is_some(),
+    ));
     if let Some(r) = user {
         crate::push::request_event(st, event, &payload, r);
     }

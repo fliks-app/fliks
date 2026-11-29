@@ -255,7 +255,13 @@ impl Candidates {
         self.decide(a, dto, library_id, Some(volumes))
     }
 
-    fn decide(&self, a: &Authed, dto: &CreateRequest, library_id: i32, volumes: Option<i64>) -> bool {
+    fn decide(
+        &self,
+        a: &Authed,
+        dto: &CreateRequest,
+        library_id: i32,
+        volumes: Option<i64>,
+    ) -> bool {
         if self.adder {
             tracing::info!(
                 "Auto-approving {} {} for user {}: media.create",

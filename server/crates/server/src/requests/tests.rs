@@ -267,9 +267,15 @@ fn a_series_request_of_books_needs_a_rule_with_a_volume_cap() {
     let mut c = ctx();
     c.media_type = MediaKind::Book;
     c.volumes = Some(10);
-    assert!(!matches(&json!({"mediaType": "book"}), &c), "no cap, no approval");
+    assert!(
+        !matches(&json!({"mediaType": "book"}), &c),
+        "no cap, no approval"
+    );
     assert!(matches(&json!({"maxSeasons": 10}), &c));
     assert!(!matches(&json!({"maxSeasons": 9}), &c));
     c.volumes = None;
-    assert!(matches(&json!({"mediaType": "book"}), &c), "a single book ignores the cap");
+    assert!(
+        matches(&json!({"mediaType": "book"}), &c),
+        "a single book ignores the cap"
+    );
 }

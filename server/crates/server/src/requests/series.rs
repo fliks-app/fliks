@@ -31,6 +31,7 @@ use serde_json::{Value, json};
 const MAX_ATTEMPTS: i16 = 3;
 const HELD_ELSEWHERE: &str = "errors.book_held_elsewhere";
 const IMPORT_FAILED: &str = "errors.volume_import_failed";
+const NOT_LISTED: &str = "errors.volume_not_listed";
 
 /// A series id asked as a work is refused; a series request lists its volumes.
 pub fn not_a_work() -> AppError {
@@ -225,9 +226,15 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
     if !approved {
         return created_pending(st, a, &row, (&key, plugin), &first, skipped).await;
     }
+    let asked = db::Req {
+        monitor_new_seasons: dto.monitor_new_seasons,
+        library_id: Some(library_id),
+        wants: dto.wants.clone().map(sqlx::types::Json),
+        ..row.clone()
+    };
     let ready = async {
         let collection = prepare(st, &row, &first).await?;
-        watch(st, &row, collection).await?;
+        watch(st, &asked, collection).await?;
         Res::Ok(collection)
     }
     .await;
@@ -253,6 +260,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         kind: "add".into(),
         seasons: None,
     });
+    services::announce(st, &children).await;
     launch(st, &row, collection, a.user.id, None).await;
 
     let art = if created.is_some() {
@@ -522,12 +530,27 @@ async fn import_children(st: &AppState, parent: &db::Req, collection: i32, liste
     let Some(plugin) = st.metadata.plugin_of(parent.provider) else {
         return;
     };
+    // one import per parent at a time: a concurrent one would count the same failure twice
+    let Ok(mut turn) = st.db.begin().await else {
+        return;
+    };
+    let free: sqlx::Result<bool> =
+        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtext('series:import'), $1)")
+            .bind(parent.id)
+            .fetch_one(&mut *turn)
+            .await;
+    if !free.unwrap_or(false) {
+        return;
+    }
     let children = match open_children(st, parent.id).await {
         Ok(c) => c,
         Err(e) => return tracing::warn!("Request #{}: children not read: {e}", parent.id),
     };
     for child in children {
         let Some(v) = listed.iter().find(|v| v.external_id == child.external_id) else {
+            if let Err(e) = decline_child(st, child.id, NOT_LISTED).await {
+                tracing::warn!("Request #{}: unlisted volume not declined: {e:?}", child.id);
+            }
             continue;
         };
         let wants = child.wants.as_ref().map(|w| w.0.clone());
@@ -537,6 +560,10 @@ async fn import_children(st: &AppState, parent: &db::Req, collection: i32, liste
                 child.id,
                 v.external_id
             );
+            // an outage ends the pass without counting: the next one retries every open child
+            if e.status().is_server_error() {
+                return;
+            }
             fail_child(st, child.id).await;
         }
     }
@@ -551,7 +578,19 @@ async fn import_child(
     wants: Option<&[WantSpec]>,
 ) -> Res<()> {
     let library = child.library_id.unwrap_or_default();
-    if let Some(h) = held_volume(&st.db, plugin, v, None, Some(collection)).await? {
+    let lang = library_language(st, library).await?;
+    let record = st
+        .metadata
+        .work(
+            plugin,
+            MediaKind::Book,
+            &v.external_id,
+            &lang,
+            Priority::Background,
+        )
+        .await
+        .map_err(|e| unavailable(plugin, e))?;
+    if let Some(h) = held_volume(&st.db, plugin, v, Some(&record), Some(collection)).await? {
         let readable = services::libraries_of(st, child.user_id).await?;
         if h.readable_in(&st.db, &readable).await?.is_none() {
             return decline_child(st, child.id, HELD_ELSEWHERE).await;
@@ -572,6 +611,7 @@ async fn import_child(
     )
     .await?;
     db::link_if_unlinked(&st.db, child.id, media).await?;
+    super::Lifecycle::of(st).on_import_complete(media).await?;
     Ok(())
 }
 
@@ -656,7 +696,26 @@ pub async fn resume(st: &AppState, id: i32) -> Res<()> {
 
 /// Rule 61: recomputes the parents of the children among `ids`, announcing and notifying a change once.
 pub async fn settle(st: &AppState, ids: &[i32]) {
-    let changed: sqlx::Result<Vec<(i32, String)>> = sqlx::query_as(
+    let changed = settle_rows(st, ids).await;
+    let changed = match changed {
+        Ok(c) => c,
+        Err(e) => return tracing::warn!("series parents not recomputed: {e}"),
+    };
+    notify_settled(st, changed).await;
+}
+
+/// Locks the parents of `ids`, then recomputes them from their children, so two settles never interleave.
+async fn settle_rows(st: &AppState, ids: &[i32]) -> sqlx::Result<Vec<(i32, String)>> {
+    let mut tx = st.db.begin().await?;
+    sqlx::query(
+        r#"SELECT id FROM requests WHERE id IN (
+             SELECT "parentId" FROM requests WHERE id = ANY($1) AND "parentId" IS NOT NULL)
+           ORDER BY id FOR UPDATE"#,
+    )
+    .bind(ids)
+    .execute(&mut *tx)
+    .await?;
+    let changed: Vec<(i32, String)> = sqlx::query_as(
         r#"WITH parents AS (
              SELECT DISTINCT "parentId" AS id FROM requests WHERE id = ANY($1) AND "parentId" IS NOT NULL),
            next AS (
@@ -672,12 +731,13 @@ pub async fn settle(st: &AppState, ids: &[i32]) {
             WHERE r.id = next.id AND r.status::text <> next.status RETURNING r.id, next.status"#,
     )
     .bind(ids)
-    .fetch_all(&st.db)
-    .await;
-    let changed = match changed {
-        Ok(c) => c,
-        Err(e) => return tracing::warn!("series parents not recomputed: {e}"),
-    };
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(changed)
+}
+
+async fn notify_settled(st: &AppState, changed: Vec<(i32, String)>) {
     if changed.is_empty() {
         return;
     }
