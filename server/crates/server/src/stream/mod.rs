@@ -7,6 +7,7 @@ mod file;
 mod hardware;
 mod info;
 mod item;
+mod limits;
 mod media_jobs;
 mod preroll;
 mod qoe;

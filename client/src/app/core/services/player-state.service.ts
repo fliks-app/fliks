@@ -3,8 +3,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { pausedFlagForState, type EngineEventMap, type PlaybackEngine } from './playback-engine/playback-engine';
 import {
+  capacityOf,
   classifyPlaybackError,
   isNetworkOrAbort,
+  limitRefusalOf,
   userMessageKeyFor,
   type PlaybackError,
 } from './playback-engine/playback-error';
@@ -125,9 +127,12 @@ export class PlayerStateService {
     const source = opts?.source ?? classified.source;
     const code = opts?.code ?? classified.code;
     const err = e as { category?: number; severity?: number; data?: unknown[]; message?: string } | null | undefined;
+    const capacity = capacityOf(e);
+    const refusal = limitRefusalOf({ source, code, data: err?.data });
     // The server's reason (missing file, no root folder) says more than a generic line.
     const userMessage =
       (e instanceof HttpErrorResponse ? translatedServerMessage(e.error?.message, this.translate, e.error) : null) ??
+      (refusal ? this.translate.instant(`errors.${refusal.code}`, { limit: refusal.limit }) : null) ??
       this.translate.instant(
         userMessageKeyFor({ source, code, category: err?.category, dolbyVision: opts?.dolbyVision }),
       );
@@ -138,6 +143,7 @@ export class PlayerStateService {
       severity: err?.severity,
       data: err?.data,
       message: err?.message ?? (e == null ? undefined : String(e)),
+      capacity: capacity ?? undefined,
     });
     return userMessage;
   }
@@ -211,7 +217,10 @@ export class PlayerStateService {
     const dvFailure =
       (this.dolbyVisionProbe?.() ?? false) &&
       !isNetworkOrAbort({ source, code: e.code, category: e.category });
-    const userMessage = dvFailure
+    const refusal = limitRefusalOf({ source, code: e.code, data: e.data });
+    const userMessage = refusal
+      ? this.translate.instant(`errors.${refusal.code}`, { limit: refusal.limit })
+      : dvFailure
       ? this.translate.instant('player.dolby_vision_decode_failed')
       : e.errorKey
         ? this.translate.instant(e.errorKey)

@@ -48,6 +48,11 @@ impl Identity {
     fn target(&self) -> Option<&str> {
         self.target_id.as_deref().filter(|t| !t.is_empty())
     }
+
+    /// The device part of the target, without the tab nonce: a reload or a second tab is the same device.
+    pub fn device_key(&self) -> Option<&str> {
+        self.target().map(device_of)
+    }
 }
 
 /// One row of the target registry; `connection_id` is `polled:<targetId>` for a polled target.

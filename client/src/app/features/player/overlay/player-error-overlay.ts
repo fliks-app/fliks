@@ -4,12 +4,13 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import { ServerVersionService } from '../../../core/services/server-version.service';
 import { problemsSupported } from '../../../core/services/api/problems.service';
+import { PlayerCapacityCardComponent } from './player-capacity-card';
 import type { PlaybackError } from '../../../core/services/playback-engine/playback-error';
 
 /** The failure panel for any playback surface: on-demand and live alike. */
 @Component({
   selector: 'app-player-error-overlay',
-  imports: [TranslatePipe, LucideDynamicIcon],
+  imports: [TranslatePipe, LucideDynamicIcon, PlayerCapacityCardComponent],
   templateUrl: './player-error-overlay.html',
 })
 export class PlayerErrorOverlayComponent {

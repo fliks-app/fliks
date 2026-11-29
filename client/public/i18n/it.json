@@ -104,6 +104,11 @@
     "import_failed": "Importazione non riuscita"
   },
   "player": {
+    "capacity_title_stream": "Già {{limit}} riproduzioni in corso",
+    "capacity_title_transcode": "Limite di conversioni raggiunto",
+    "capacity_since": "Dalle {{time}}",
+    "capacity_stop": "Interrompi",
+    "capacity_other_device": "Altro dispositivo",
     "play": "Riproduci",
     "play_from_start": "Dall'inizio",
     "resume_at": "Riprendi da {{time}}",
@@ -2733,6 +2738,8 @@
       "optimize_pause_restart_help": "Un'ottimizzazione in background che cede il passo alla riproduzione viene fermata e rimessa in coda invece di essere messa in pausa. Adatto a una GPU con poca memoria.",
       "max_sessions_per_user": "Sessioni di riproduzione per utente",
       "max_sessions_per_user_help": "Numero di sessioni di riproduzione simultanee che un utente può tenere aperte. Se il campo è vuoto, il limite è 10.",
+      "downloads_total_rate_kbps": "Velocità totale dei download (Kbps)",
+      "downloads_total_rate_kbps_help": "Larghezza di banda totale dei download del server, in Kbps. Vuoto o 0: nessun limite.",
       "default": "predefinito",
       "saved": "Impostazioni di streaming salvate",
       "cache_title": "Cache di transcodifica",
@@ -4608,6 +4615,12 @@
     "admin": "Amministratore"
   },
   "errors": {
+    "stream_user_at_capacity": "Il tuo account consente {{limit}} riproduzioni contemporanee. Interrompine una per avviare questa.",
+    "transcode_user_at_capacity": "Questo file deve essere convertito e il tuo account ne sta già convertendo {{limit}}.",
+    "download_quota_reached": "Limite di download raggiunto: {{limit}} ogni {{periodDays}} giorni. Si azzera il {{resetsAt}}.",
+    "above_caps": "Questa qualità supera il limite impostato per il tuo account.",
+    "transcode_at_capacity": "Il server sta convertendo alla massima capacità. Riprova tra poco.",
+    "downloads_at_capacity": "Il server ha raggiunto la sua capacità di download. Riprova tra poco.",
     "series_not_listable": "Questa serie non può essere seguita.",
     "series_id_not_a_work": "Questa è una serie, non un libro.",
     "request_acts_on_series": "Questo volume fa parte di una richiesta di serie: agisci sulla serie.",

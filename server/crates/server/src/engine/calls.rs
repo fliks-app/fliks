@@ -12,6 +12,7 @@ use fliks_engine_core::api::{
 };
 use reqwest::Method;
 use serde::Serialize;
+use serde_json::Value;
 use std::{fmt, time::Instant};
 
 const DEFAULT_RENDER_NODE: &str = "/dev/dri/renderD128";
@@ -30,6 +31,8 @@ pub enum EngineError {
         what: String,
         status: u16,
         code: Option<String>,
+        /// The error body, for the refusals that carry data (`owner_at_capacity`).
+        body: Option<Value>,
     },
     /// The engine did not answer.
     Transport(String),
@@ -47,6 +50,7 @@ impl EngineError {
             what: what.to_owned(),
             status: reply.status.as_u16(),
             code: reply.code(),
+            body: reply.body.clone(),
         }
     }
 

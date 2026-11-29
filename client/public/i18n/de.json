@@ -104,6 +104,11 @@
     "import_failed": "Import fehlgeschlagen"
   },
   "player": {
+    "capacity_title_stream": "Bereits {{limit}} Wiedergaben aktiv",
+    "capacity_title_transcode": "Umwandlungslimit erreicht",
+    "capacity_since": "Seit {{time}}",
+    "capacity_stop": "Beenden",
+    "capacity_other_device": "Anderes Gerät",
     "play": "Abspielen",
     "play_from_start": "Von Anfang an",
     "resume_at": "Fortsetzen bei {{time}}",
@@ -2733,6 +2738,8 @@
       "optimize_pause_restart_help": "Eine Hintergrundoptimierung, die der Wiedergabe Platz macht, wird gestoppt und neu eingereiht statt pausiert. Passt für eine GPU mit knappem Speicher.",
       "max_sessions_per_user": "Wiedergabesitzungen pro Benutzer",
       "max_sessions_per_user_help": "Wie viele gleichzeitige Wiedergabesitzungen ein Benutzer offen halten darf. Bleibt das Feld leer, liegt die Grenze bei 10.",
+      "downloads_total_rate_kbps": "Gesamte Download-Rate (Kbit/s)",
+      "downloads_total_rate_kbps_help": "Gesamte Download-Bandbreite des Servers in Kbit/s. Bei leerem Feld oder 0 gibt es keine Begrenzung.",
       "default": "Standard",
       "saved": "Streaming-Einstellungen gespeichert",
       "cache_title": "Transkodierungs-Cache",
@@ -4608,6 +4615,12 @@
     "admin": "Administrator"
   },
   "errors": {
+    "stream_user_at_capacity": "Ihr Konto erlaubt {{limit}} gleichzeitige Wiedergaben. Beenden Sie eine, um diese zu starten.",
+    "transcode_user_at_capacity": "Diese Datei muss umgewandelt werden, und Ihr Konto wandelt bereits {{limit}} um.",
+    "download_quota_reached": "Download-Limit erreicht: {{limit}} pro {{periodDays}} Tage. Zurücksetzung am {{resetsAt}}.",
+    "above_caps": "Diese Qualität liegt über dem für Ihr Konto festgelegten Limit.",
+    "transcode_at_capacity": "Der Server wandelt gerade mit voller Auslastung um. Versuchen Sie es gleich erneut.",
+    "downloads_at_capacity": "Der Server hat seine Download-Kapazität erreicht. Versuchen Sie es gleich erneut.",
     "series_not_listable": "Dieser Serie kann nicht gefolgt werden.",
     "series_id_not_a_work": "Das ist eine Serie, kein Buch.",
     "request_acts_on_series": "Dieser Band gehört zu einer Serienanfrage; bearbeite die Serie.",

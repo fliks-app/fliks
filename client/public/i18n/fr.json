@@ -104,6 +104,11 @@
     "import_failed": "Échec de l'import"
   },
   "player": {
+    "capacity_title_stream": "Déjà {{limit}} lectures en cours",
+    "capacity_title_transcode": "Limite de conversions atteinte",
+    "capacity_since": "Depuis {{time}}",
+    "capacity_stop": "Arrêter",
+    "capacity_other_device": "Autre appareil",
     "play": "Lire",
     "play_from_start": "Depuis le début",
     "resume_at": "Reprendre à {{time}}",
@@ -2733,6 +2738,8 @@
       "optimize_pause_restart_help": "Une optimisation en arrière-plan qui cède la place à la lecture est arrêtée puis remise en file au lieu d'être mise en pause. Convient à un GPU à court de mémoire.",
       "max_sessions_per_user": "Sessions de lecture par utilisateur",
       "max_sessions_per_user_help": "Nombre de sessions de lecture simultanées qu'un utilisateur peut garder ouvertes. Si le champ est vide, la limite est de 10.",
+      "downloads_total_rate_kbps": "Débit total des téléchargements (Kb/s)",
+      "downloads_total_rate_kbps_help": "Bande passante totale des téléchargements du serveur, en Kb/s. Vide ou 0 : illimité.",
       "default": "défaut",
       "saved": "Paramètres de streaming enregistrés",
       "cache_title": "Cache de transcodage",
@@ -4608,6 +4615,12 @@
     "admin": "Administrateur"
   },
   "errors": {
+    "stream_user_at_capacity": "Votre compte permet {{limit}} lectures en même temps. Arrêtez-en une pour lancer celle-ci.",
+    "transcode_user_at_capacity": "Ce fichier doit être converti et votre compte en convertit déjà {{limit}}.",
+    "download_quota_reached": "Limite de téléchargements atteinte : {{limit}} par période de {{periodDays}} jours. Remise à zéro le {{resetsAt}}.",
+    "above_caps": "Cette qualité dépasse la limite fixée pour votre compte.",
+    "transcode_at_capacity": "Le serveur convertit à pleine capacité. Réessayez dans un instant.",
+    "downloads_at_capacity": "Le serveur a atteint sa capacité de téléchargement. Réessayez dans un instant.",
     "series_not_listable": "Cette série ne peut pas être suivie.",
     "series_id_not_a_work": "Ceci est une série, pas un livre.",
     "request_acts_on_series": "Ce tome relève d'une demande de série : agissez sur la série.",

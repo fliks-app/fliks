@@ -18,7 +18,8 @@ pub const LIVETV_KEYS: [&str; 5] = [
     "livetv_fast_zap",
 ];
 
-const STREAMING_KEYS: [&str; 16] = [
+const DOWNLOADS_TOTAL_KEY: &str = "downloads_total_rate_kbps";
+const STREAMING_KEYS: [&str; 17] = [
     "streaming_segment_duration",
     "streaming_qsv_preset",
     "streaming_tonemap_algo",
@@ -35,6 +36,7 @@ const STREAMING_KEYS: [&str; 16] = [
     "streaming_ort_threads",
     "streaming_optimize_pause_restart",
     "streaming_max_sessions_per_user",
+    DOWNLOADS_TOTAL_KEY,
 ];
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const HOUR_MS: f64 = 3_600_000.0;
@@ -173,6 +175,12 @@ fn max_sessions_per_owner(raw: &HashMap<String, String>) -> u32 {
         .unwrap_or(LifetimeConfig::default().max_sessions_per_owner)
 }
 
+/// `downloads_total_rate_kbps` in bytes per second: all the downloads together, `None` when unset or 0.
+fn downloads_total_rate_bps(raw: &HashMap<String, String>) -> Option<u64> {
+    let kbps = parse_int(raw.get(DOWNLOADS_TOTAL_KEY)?)?;
+    u64::try_from(kbps).ok().filter(|k| *k > 0).map(|k| k * 125)
+}
+
 const IMPORTED: &str = "streaming.env_limits_imported";
 /// Read as env before the settings page owned the cap; the engine's defaults stand for the job timings.
 const IGNORED_ENV: [&str; 2] = ["STREAM_JOB_GRACE_MS", "STREAM_JOB_FALLBACK_TIMEOUT_MS"];
@@ -244,6 +252,10 @@ pub fn validate_streaming_setting(key: &str, value: Option<&str>) -> Result<(), 
                 _ => Ok(()),
             }
         }
+        DOWNLOADS_TOTAL_KEY => match jsnum::number(v) {
+            Some(n) if n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) => Ok(()),
+            _ => Err(format!("{key} must be a positive integer number")),
+        },
         "streaming_opencl_device" if !is_opencl_device(v.trim()) => Err(format!(
             "{key} must be a platform and device index such as 0.0"
         )),
@@ -263,10 +275,11 @@ fn is_opencl_device(v: &str) -> bool {
 impl Engine {
     /// A settings write: the `streaming_*` and `livetv_*` keys are the engine's, so they re-push.
     pub async fn settings_changed(&self, keys: &[String]) {
-        if keys
-            .iter()
-            .any(|k| k.starts_with("streaming_") || LIVETV_KEYS.contains(&k.as_str()))
-        {
+        if keys.iter().any(|k| {
+            k.starts_with("streaming_")
+                || k == DOWNLOADS_TOTAL_KEY
+                || LIVETV_KEYS.contains(&k.as_str())
+        }) {
             self.push_logged().await;
         }
     }
@@ -286,10 +299,12 @@ impl Engine {
             return Ok(());
         };
         let mut lifetime = lifetime(|k| std::env::var(k).ok());
+        let mut downloads_total = None;
         let streaming = match self.db() {
             Some(db) => {
                 let raw = crate::settings::texts(db, &STREAMING_KEYS).await?;
                 lifetime.max_sessions_per_owner = max_sessions_per_owner(&raw);
+                downloads_total = downloads_total_rate_bps(&raw);
                 streaming(&raw)
             }
             None => StreamingConfig::default(),
@@ -308,8 +323,14 @@ impl Engine {
             .segment_seconds
             .store(livetv.segment_seconds, std::sync::atomic::Ordering::Relaxed);
         let path_mappings = self.state().path_mappings.clone();
-        let key = serde_json::to_string(&(&streaming, &lifetime, &livetv, &path_mappings))
-            .expect("config key");
+        let key = serde_json::to_string(&(
+            &streaming,
+            &lifetime,
+            &livetv,
+            &path_mappings,
+            downloads_total,
+        ))
+        .expect("config key");
         if key == pushed.last_pushed {
             self.state().push_needed = false;
             return Ok(());
@@ -318,7 +339,7 @@ impl Engine {
             revision: 0,
             host_url: self.inner.host_url.get().cloned(),
             host_token: Some(self.inner.host_token.clone()),
-            downloads_total_rate_bps: None,
+            downloads_total_rate_bps: downloads_total,
             streaming,
             lifetime,
             livetv,

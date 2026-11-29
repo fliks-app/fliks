@@ -3,9 +3,10 @@
 use super::{
     burn_in, db, edl,
     file::{ResolvedFile, resolve_file},
-    item, preroll, scan,
+    item, limits, preroll, scan,
 };
 use crate::{
+    access::downloads,
     account_session::ReplaceGuard,
     engine::{EngineError, enc},
     http::{
@@ -321,6 +322,12 @@ async fn run(
             (file, Some(item))
         }
     };
+    let policy = a.policy();
+    if q.download
+        && let Err(refused) = downloads::grant(&st.db, a.user.id, file.id, &policy).await?
+    {
+        return Err(refused.into_error());
+    }
     let (position, early_pre_roll) =
         tokio::join!(start_position(st, a, &q, &file, item.is_some()), async {
             match q.pre_roll_first {
@@ -366,10 +373,8 @@ async fn run(
     } else {
         None
     };
-    let target = st
-        .hub
-        .identity_for(a.user.id, sse_connection.as_deref())
-        .and_then(|i| i.target_id);
+    let identity = st.hub.identity_for(a.user.id, sse_connection.as_deref());
+    let target = identity.as_ref().and_then(|i| i.target_id.clone());
     let taken = st
         .hub
         .take_attribution(target.as_deref(), i64::from(file.id));
@@ -403,7 +408,7 @@ async fn run(
         }
         _ => None,
     };
-    let request = OpenSessionRequest {
+    let mut request = OpenSessionRequest {
         decide: DecideRequest {
             media: DecideMedia {
                 media_file_id: file.id as u32,
@@ -445,6 +450,7 @@ async fn run(
         rate_bps: None,
         max_concurrent: None,
     };
+    limits::apply(&mut request, &policy, identity.as_ref(), q.download);
     let fps = file
         .info
         .as_ref()
@@ -485,7 +491,7 @@ async fn run(
             if let (Some(t), Some(u)) = (&target, taken) {
                 st.hub.claim_attribution(t, u, i64::from(file.id));
             }
-            return Err(open_error(e));
+            return Err(limits::refusal(st, a.user.id, &e).unwrap_or_else(|| open_error(e)));
         }
     };
     register_live(

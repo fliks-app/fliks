@@ -104,6 +104,11 @@
     "import_failed": "Import failed"
   },
   "player": {
+    "capacity_title_stream": "Already {{limit}} playbacks running",
+    "capacity_title_transcode": "Conversion limit reached",
+    "capacity_since": "Since {{time}}",
+    "capacity_stop": "Stop",
+    "capacity_other_device": "Another device",
     "play": "Play",
     "play_from_start": "From the beginning",
     "resume_at": "Resume at {{time}}",
@@ -2733,6 +2738,8 @@
       "optimize_pause_restart_help": "A background optimization that yields to playback is stopped and queued again instead of paused. Suits a GPU short of memory.",
       "max_sessions_per_user": "Playback sessions per user",
       "max_sessions_per_user_help": "Simultaneous playback sessions one user may hold. When empty, the limit is 10.",
+      "downloads_total_rate_kbps": "Total download rate (Kbps)",
+      "downloads_total_rate_kbps_help": "Total download bandwidth of the server, in Kbps. When empty or 0, it is unlimited.",
       "default": "default",
       "saved": "Streaming settings saved",
       "cache_title": "Transcode cache",
@@ -4608,6 +4615,12 @@
     "admin": "Administrator"
   },
   "errors": {
+    "stream_user_at_capacity": "Your account can play on {{limit}} devices at once. Stop one to start this one.",
+    "transcode_user_at_capacity": "This file must be converted and your account already converts {{limit}}.",
+    "download_quota_reached": "Download limit reached: {{limit}} per {{periodDays}} days. It resets on {{resetsAt}}.",
+    "above_caps": "This quality is above the limit set for your account.",
+    "transcode_at_capacity": "The server is converting at full capacity. Try again shortly.",
+    "downloads_at_capacity": "The server is at its download capacity. Try again shortly.",
     "series_not_listable": "This series cannot be followed.",
     "series_id_not_a_work": "This is a series, not a book.",
     "request_acts_on_series": "This volume belongs to a series request; act on the series.",

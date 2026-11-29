@@ -104,6 +104,11 @@
     "import_failed": "Error al importar"
   },
   "player": {
+    "capacity_title_stream": "Ya hay {{limit}} reproducciones en curso",
+    "capacity_title_transcode": "Límite de conversiones alcanzado",
+    "capacity_since": "Desde las {{time}}",
+    "capacity_stop": "Detener",
+    "capacity_other_device": "Otro dispositivo",
     "play": "Reproducir",
     "play_from_start": "Desde el principio",
     "resume_at": "Reanudar en {{time}}",
@@ -2733,6 +2738,8 @@
       "optimize_pause_restart_help": "Una optimización en segundo plano que cede el paso a la reproducción se detiene y se vuelve a encolar en lugar de pausarse. Conviene a una GPU corta de memoria.",
       "max_sessions_per_user": "Sesiones de reproducción por usuario",
       "max_sessions_per_user_help": "Número de sesiones de reproducción simultáneas que un usuario puede mantener. Si el campo está vacío, el límite es 10.",
+      "downloads_total_rate_kbps": "Velocidad total de descarga (Kbps)",
+      "downloads_total_rate_kbps_help": "Ancho de banda total de descargas del servidor, en Kbps. Vacío o 0: sin límite.",
       "default": "por defecto",
       "saved": "Ajustes de streaming guardados",
       "cache_title": "Caché de transcodificación",
@@ -4608,6 +4615,12 @@
     "admin": "Administrador"
   },
   "errors": {
+    "stream_user_at_capacity": "Tu cuenta permite {{limit}} reproducciones a la vez. Detén una para iniciar esta.",
+    "transcode_user_at_capacity": "Este archivo debe convertirse y tu cuenta ya convierte {{limit}}.",
+    "download_quota_reached": "Límite de descargas alcanzado: {{limit}} cada {{periodDays}} días. Se restablece el {{resetsAt}}.",
+    "above_caps": "Esta calidad supera el límite fijado para tu cuenta.",
+    "transcode_at_capacity": "El servidor está convirtiendo a plena capacidad. Inténtalo de nuevo en un momento.",
+    "downloads_at_capacity": "El servidor ha alcanzado su capacidad de descarga. Inténtalo de nuevo en un momento.",
     "series_not_listable": "Esta serie no se puede seguir.",
     "series_id_not_a_work": "Esto es una serie, no un libro.",
     "request_acts_on_series": "Este tomo pertenece a una solicitud de serie; actúa sobre la serie.",

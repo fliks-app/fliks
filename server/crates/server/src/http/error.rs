@@ -17,6 +17,8 @@ pub struct AppError {
     hidden: bool,
     /// Seconds for a `Retry-After` header.
     retry_after: Option<u32>,
+    /// Fields merged into the body beside `message`.
+    extra: Option<serde_json::Map<String, Value>>,
 }
 
 impl AppError {
@@ -29,6 +31,7 @@ impl AppError {
             key: None,
             hidden: false,
             retry_after: None,
+            extra: None,
         }
     }
 
@@ -41,6 +44,7 @@ impl AppError {
             key: None,
             hidden: false,
             retry_after: None,
+            extra: None,
         }
     }
 
@@ -53,6 +57,7 @@ impl AppError {
             key: None,
             hidden: false,
             retry_after: None,
+            extra: None,
         }
     }
 
@@ -60,6 +65,16 @@ impl AppError {
     pub fn keyed(mut self, key: &str, params: Value) -> Self {
         self.key = Some((key.to_owned(), params));
         self
+    }
+
+    /// A refusal the client reads by `code`: `fields` (an object) sit beside it in the body.
+    pub fn coded(status: StatusCode, code: &str, fields: Value) -> Self {
+        let mut extra = serde_json::Map::from_iter([("code".to_owned(), code.into())]);
+        extra.extend(fields.as_object().cloned().unwrap_or_default());
+        Self {
+            extra: Some(extra),
+            ..Self::plain(status, code)
+        }
     }
 
     pub fn retry_after(mut self, secs: u32) -> Self {
@@ -133,6 +148,9 @@ impl IntoResponse for AppError {
         if let Some((key, params)) = self.key {
             body["key"] = key.into();
             body["params"] = params;
+        }
+        if let Some(extra) = self.extra {
+            body.as_object_mut().expect("object body").extend(extra);
         }
         let mut res = (self.status, Json(body)).into_response();
         if let Some(secs) = self.retry_after {
