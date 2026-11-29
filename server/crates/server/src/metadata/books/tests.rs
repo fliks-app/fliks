@@ -900,7 +900,7 @@ async fn two_volumes_sharing_a_work_stay_two_and_a_duplicate_keeps_its_series_en
 
 /// The anchor's work `OL1W` carries `entries` as its series; the media sits in the listed series `9` at 5.
 async fn listed_attach(db: &PgPool, entries: Value) -> i32 {
-    let (f, _, series) = super::route_tests::bookinfo();
+    let (f, _, series) = super::route_tests::sample();
     let mut ol = anchor();
     ol.works.insert(
         "OL1W".into(),
@@ -909,15 +909,15 @@ async fn listed_attach(db: &PgPool, entries: Value) -> i32 {
     );
     let st = state(db, vec![ol, f]);
     st.plugins.namespaces.edit(|k| {
-        k.declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve");
-        k.declare("fliks.bookinfo:series", "Series", "^[0-9]+$", "preserve");
+        k.declare("fliks.sample:work", "Work", "^[0-9]+$", "preserve");
+        k.declare("fliks.sample:series", "Series", "^[0-9]+$", "preserve");
     });
     let media = book(db).await;
     sqlx::query("INSERT INTO collections (id, name) VALUES (9, 'Cycle')")
         .execute(db)
         .await
         .unwrap();
-    sqlx::query(r#"INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (9, 'fliks.bookinfo:series', '9')"#)
+    sqlx::query(r#"INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (9, 'fliks.sample:series', '9')"#)
         .execute(db)
         .await
         .unwrap();
@@ -985,7 +985,7 @@ const FIVE: [&str; 5] = [
 async fn volume(st: &AppState, db: &PgPool) -> (i32, i32) {
     super::route_tests::declare(st).await;
     let media = book(db).await;
-    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', 'fliks.bookinfo:work', '1')"#)
+    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', 'fliks.sample:work', '1')"#)
         .bind(media)
         .execute(db)
         .await
@@ -1006,7 +1006,7 @@ async fn stamped(db: &PgPool, media: i32) -> (bool, bool) {
 #[sqlx::test(migrations = false)]
 async fn a_fileless_volume_is_enriched_unanchored_with_at_most_three_isbns(db: PgPool) {
     crate::db::migrate(&db).await.unwrap();
-    let (mut f, _, _) = super::route_tests::bookinfo();
+    let (mut f, _, _) = super::route_tests::sample();
     f.works.get_mut("1").unwrap()["isbn13"] = json!(FIVE);
     let st = state(&db, vec![anchor(), f]);
     let (media, ed) = volume(&st, &db).await;
@@ -1034,7 +1034,7 @@ async fn a_fileless_volume_is_enriched_unanchored_with_at_most_three_isbns(db: P
 #[sqlx::test(migrations = false)]
 async fn a_fileless_volume_the_anchor_knows_by_isbn_is_anchored(db: PgPool) {
     crate::db::migrate(&db).await.unwrap();
-    let (f, _, _) = super::route_tests::bookinfo();
+    let (f, _, _) = super::route_tests::sample();
     let ol = anchor().find(Namespace::ISBN, ISBN, "OL1W");
     let st = state(&db, vec![ol, f]);
     let (media, _) = volume(&st, &db).await;
@@ -1054,7 +1054,7 @@ async fn a_fileless_volume_the_anchor_knows_by_isbn_is_anchored(db: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn an_outage_leaves_a_fileless_volume_unstamped_and_a_missing_work_unmonitors_it(db: PgPool) {
     crate::db::migrate(&db).await.unwrap();
-    let (mut f, _, _) = super::route_tests::bookinfo();
+    let (mut f, _, _) = super::route_tests::sample();
     f.broken = true;
     let st = state(&db, vec![anchor(), f]);
     let (media, _) = volume(&st, &db).await;
@@ -1065,7 +1065,7 @@ async fn an_outage_leaves_a_fileless_volume_unstamped_and_a_missing_work_unmonit
     assert!(err.retry);
     assert_eq!(stamped(&db, media).await, (false, true));
 
-    let (mut f, _, _) = super::route_tests::bookinfo();
+    let (mut f, _, _) = super::route_tests::sample();
     f.works.clear();
     let st = state(&db, vec![anchor(), f]);
     crate::ingest::books::identify_media(&st, media)
@@ -1078,7 +1078,7 @@ async fn an_outage_leaves_a_fileless_volume_unstamped_and_a_missing_work_unmonit
 #[sqlx::test(migrations = false)]
 async fn a_wake_during_a_pass_queues_one_more_and_an_outage_ends_the_pass(db: PgPool) {
     crate::db::migrate(&db).await.unwrap();
-    let (mut f, _, _) = super::route_tests::bookinfo();
+    let (mut f, _, _) = super::route_tests::sample();
     f.broken = true;
     let st = state(&db, vec![anchor(), f]);
     let (media, _) = volume(&st, &db).await;
@@ -1100,7 +1100,7 @@ async fn a_wake_during_a_pass_queues_one_more_and_an_outage_ends_the_pass(db: Pg
 #[sqlx::test(migrations = false)]
 async fn a_forbidden_find_by_neither_ends_the_pass_nor_stalls_a_file_import(db: PgPool) {
     crate::db::migrate(&db).await.unwrap();
-    let (f, _, _) = super::route_tests::bookinfo();
+    let (f, _, _) = super::route_tests::sample();
     let mut gb = Fake::new(Namespace::GOOGLEBOOKS);
     gb.find_fails = Some(403);
     let st = state(&db, vec![anchor(), gb, f]);
@@ -1123,7 +1123,7 @@ async fn a_forbidden_find_by_neither_ends_the_pass_nor_stalls_a_file_import(db: 
 #[sqlx::test(migrations = false)]
 async fn a_cold_volume_held_under_an_open_library_id_is_absorbed_without_a_search(db: PgPool) {
     crate::db::migrate(&db).await.unwrap();
-    let (f, _, _) = super::route_tests::bookinfo();
+    let (f, _, _) = super::route_tests::sample();
     let ol = anchor().find(Namespace::ISBN, ISBN, "OL1W");
     let searches = ol.calls.clone();
     let st = state(&db, vec![ol, f]);
@@ -1172,7 +1172,7 @@ async fn held_answers_by_id_alone_for_the_callers_that_pass_no_isbn_or_position(
 #[sqlx::test(migrations = false)]
 async fn a_work_snapshot_within_its_ttl_is_served_without_a_call(db: PgPool) {
     crate::db::migrate(&db).await.unwrap();
-    let (f, work, _) = super::route_tests::bookinfo();
+    let (f, work, _) = super::route_tests::sample();
     let calls = f.calls.clone();
     let st = state(&db, vec![f]);
     let lang = fliks_domain::metadata::language::resolve(None, None);

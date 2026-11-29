@@ -70,9 +70,7 @@ pub async fn attach_with(
         .map(drop)
 }
 
-/// `attach_with` that also probes the anchor through the ISBNs of the plugin work, answering whether a provider
-/// record backed the merge (a work, a plugin work or an edition record), so a caller can tell a book left
-/// with nothing but its creation guess.
+/// `attach_with` that also probes the anchor through the plugin work's ISBNs; whether a provider record backed it.
 pub async fn attach_outcome(
     st: &AppState,
     media: i32,

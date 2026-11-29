@@ -1,11 +1,11 @@
 //! Series requests (`docs/spec/requests.md` rules 57-63) through the real routers over fake providers.
-use super::{Lifecycle, services};
+use super::services;
 use crate::auth::testing as session;
 use crate::sync::MutexExt;
 use crate::{
     media,
     metadata::books::{
-        route_tests::{bookinfo, declare},
+        route_tests::{declare, sample},
         tests::{Fake, ISBN, anchor, state},
     },
     state::AppState,
@@ -17,8 +17,8 @@ use sqlx::PgPool;
 use std::time::{Duration, Instant};
 use tower::ServiceExt;
 
-const SERIES: &str = "fliks.bookinfo:series";
-const WORK: &str = "fliks.bookinfo:work";
+const SERIES: &str = "fliks.sample:series";
+const WORK: &str = "fliks.sample:work";
 
 struct Ctx {
     app: Router,
@@ -31,7 +31,12 @@ struct Ctx {
 }
 
 fn fakes() -> Vec<Fake> {
-    let (mut f, _, _) = bookinfo();
+    fakes_with(|_| {})
+}
+
+fn fakes_with(tweak: impl FnOnce(&mut Fake)) -> Vec<Fake> {
+    let (mut f, _, _) = sample();
+    tweak(&mut f);
     let volumes = |n: usize| -> Value {
         (1..=n)
             .map(|i| json!({"externalId": i.to_string(), "position": i.to_string()}))
@@ -60,8 +65,12 @@ fn fakes() -> Vec<Fake> {
 }
 
 async fn ctx(pool: PgPool) -> Ctx {
+    ctx_with(pool, fakes()).await
+}
+
+async fn ctx_with(pool: PgPool, fakes: Vec<Fake>) -> Ctx {
     crate::db::migrate(&pool).await.unwrap();
-    let st = state(&pool, fakes());
+    let st = state(&pool, fakes);
     declare(&st).await;
     sqlx::raw_sql(
         r#"
@@ -507,7 +516,7 @@ async fn a_failing_volume_is_declined_after_three_attempts_and_never_retried(poo
         .await
         .unwrap();
     // a restart mid-import: the next reconcile resumes the open children
-    Lifecycle::of(&c.st).reconcile().await;
+    super::series::resume_all(&c.st).await;
     assert!(c.children(parent).await.iter().all(|k| k.3.is_some()));
 
     sqlx::query(r#"UPDATE requests SET "mediaId" = NULL WHERE id = $1"#)
@@ -523,7 +532,7 @@ async fn a_failing_volume_is_declined_after_three_attempts_and_never_retried(poo
         (kids[0].2.as_str(), kids[0].4.as_deref()),
         ("declined", Some("errors.volume_import_failed"))
     );
-    Lifecycle::of(&c.st).reconcile().await;
+    super::series::resume_all(&c.st).await;
     assert_eq!(
         c.children(parent).await[0].3,
         None,
@@ -1248,4 +1257,199 @@ async fn a_held_volume_with_a_locked_series_field_is_not_entered(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(entered, ["Held 3"], "the locked one keeps its own series");
+}
+
+async fn child_rows(c: &Ctx, parent: i64) -> Vec<(i32, Option<i32>, Value)> {
+    sqlx::query_as(
+        r#"SELECT id, "libraryId", COALESCE(wants, 'null'::jsonb) FROM requests
+           WHERE "parentId" = $1 ORDER BY id"#,
+    )
+    .bind(parent as i32)
+    .fetch_all(&c.pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_series_plugin_is_found_whatever_the_provider_order(pool: PgPool) {
+    let c = ctx(pool).await;
+    sqlx::query(
+        r#"INSERT INTO app_settings ("key", "value") VALUES ('metadata.provider_order.book', '["openlibrary"]')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    c.st.metadata.load_orders(&c.st.namespaces()).await.unwrap();
+    let (s, v) = c
+        .call(
+            &c.member,
+            "GET",
+            "/api/metadata/openlibrary/book/OL9W/series",
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        (s, &v["series"]["id"]),
+        (200, &json!("9")),
+        "a plugin outside the saved order still lists: {v}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn series_of_answers_503_on_an_outage_never_null(pool: PgPool) {
+    let c = ctx_with(pool, fakes_with(|f| f.find_fails = Some(429))).await;
+    let (s, v) = c
+        .call(
+            &c.member,
+            "GET",
+            "/api/metadata/openlibrary/book/OL9W/series",
+            Value::Null,
+        )
+        .await;
+    assert_eq!(s, 503, "{v}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_work_the_plugin_cannot_read_does_not_block_the_next_volumes(pool: PgPool) {
+    let c = ctx_with(pool, fakes_with(|f| drop(f.works.remove("3")))).await;
+    let (s, r) = c.series(&c.adder, "9", &["1", "2", "3", "4"], false).await;
+    assert_eq!(s, 201, "a 404 work does not fail the create: {r}");
+    c.imported(id(&r)).await;
+    let kids = c.children(id(&r)).await;
+    assert!(
+        kids.len() == 4 && kids.iter().all(|k| k.3.is_some()),
+        "{kids:?}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_pending_series_request_counts_once_in_the_pending_badge(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1", "2", "3"], false).await;
+    assert_eq!(c.status(id(&r)).await, "pending");
+    let (s, counts) = c.call(&c.admin, "GET", "/api/counts", Value::Null).await;
+    assert_eq!(
+        (s, &counts["pendingRequests"]),
+        (200, &json!(1)),
+        "{counts}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn editing_a_pending_series_request_edits_its_volumes(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1", "2"], false).await;
+    let (s, p) = c
+        .call(
+            &c.admin,
+            "PATCH",
+            &format!("/api/requests/{}", id(&r)),
+            json!({"libraryId": 2, "wants": [{"family": "audio", "qualityProfileId": 2}]}),
+        )
+        .await;
+    assert_eq!(s, 200, "{p}");
+    for (_, library, wants) in child_rows(&c, id(&r)).await {
+        assert_eq!(library, Some(2));
+        assert_eq!(wants[0]["family"], "audio", "{wants}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_single_book_add_leaves_a_volume_row_behind_its_parent(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["2"], false).await;
+    let body = json!({"mediaType": "book", "provider": WORK, "externalId": "2", "title": "Vol 2",
+        "wants": [{"family": "text", "qualityProfileId": 1}], "libraryId": 1});
+    let (s, v) = c.call(&c.adder, "POST", "/api/requests", body).await;
+    assert_eq!(s, 409, "{v}");
+    let kids = c.children(id(&r)).await;
+    assert_eq!(kids[0].2, "pending", "{kids:?}");
+    assert_eq!(c.status(id(&r)).await, "pending");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_declined_parent_is_not_recomputed_from_its_children(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1", "2"], false).await;
+    let (s, _) = c
+        .call(
+            &c.admin,
+            "POST",
+            &format!("/api/requests/{}/decline", id(&r)),
+            json!({"reason": "no"}),
+        )
+        .await;
+    assert_eq!(s, 201);
+    let kid = c.children(id(&r)).await[0].0;
+    sqlx::query("UPDATE requests SET status = 'approved' WHERE id = $1")
+        .bind(kid)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    super::series::settle(&c.st, &[kid]).await;
+    assert_eq!(c.status(id(&r)).await, "declined");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_parent_of_a_plugin_series_has_the_art_of_its_first_volume(pool: PgPool) {
+    use crate::images::paths::{Size, Target, Variant};
+    let c = ctx(pool).await;
+    let t = Target::request(
+        fliks_domain::media::kind::MediaKind::Book,
+        Namespace::parse(WORK).unwrap(),
+        "2",
+        Variant::Poster,
+    )
+    .expect("a plugin namespace names an art directory");
+    let file = t.file(c.st.images.root(), Size::Full);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"jpeg").unwrap();
+    let (s, r) = c.series(&c.adder, "9", &["2"], false).await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["posterUrl"], json!(t.api_path()), "{r}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_new_parent_takes_over_the_watch_of_a_parent_no_longer_live(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1"], true).await;
+    approve(&c, id(&r)).await;
+    c.imported(id(&r)).await;
+    sqlx::query("UPDATE requests SET status = 'declined' WHERE id = $1")
+        .bind(id(&r) as i32)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let (_, again) = c.series(&c.member, "9", &["2"], true).await;
+    assert_ne!(id(&again), id(&r));
+    approve(&c, id(&again)).await;
+    let tied: Option<i32> =
+        sqlx::query_scalar(r#"SELECT "requestId" FROM series_watches WHERE "userId" = 2"#)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(tied, Some(id(&again) as i32));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_resumed_import_does_not_bring_back_a_deleted_watch(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1", "2"], true).await;
+    approve(&c, id(&r)).await;
+    c.imported(id(&r)).await;
+    sqlx::query("DELETE FROM series_watches")
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE requests SET "mediaId" = NULL WHERE "parentId" = $1"#)
+        .bind(id(&r) as i32)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    super::series::resume(&c.st, id(&r) as i32).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM series_watches")
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
 }

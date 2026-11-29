@@ -36,9 +36,7 @@ impl Held {
     }
 }
 
-/// The book holding `(ns, id)` (an edition provider's id sits on an edition, the others on the work),
-/// else one of `isbns` on an edition, else the book of `at = (collection, position)` that holds no id of
-/// `ns`. Readable or not: callers filter. A position match is held but never a reason to link an id.
+/// The book holding `(ns, id)`, else one of `isbns`, else the one at `at = (collection, position)`; callers filter.
 pub async fn held(
     db: &PgPool,
     ns: Namespace,

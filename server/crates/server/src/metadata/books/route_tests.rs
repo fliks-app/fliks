@@ -1194,13 +1194,13 @@ async fn resetting_the_series_unlocks_it_for_the_providers(pool: PgPool) {
 }
 
 /// A plugin that lists the series `9` (volumes `1` and `2`) and serves the work `1`, snapshots kept for an hour.
-pub(crate) fn bookinfo() -> (Fake, Namespace, Namespace) {
+pub(crate) fn sample() -> (Fake, Namespace, Namespace) {
     let mut k = fliks_domain::external_id::Namespaces::default();
     let work = k
-        .declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve")
+        .declare("fliks.sample:work", "Work", "^[0-9]+$", "preserve")
         .unwrap();
     let series = k
-        .declare("fliks.bookinfo:series", "Series", "^[0-9]+$", "preserve")
+        .declare("fliks.sample:series", "Series", "^[0-9]+$", "preserve")
         .unwrap();
     let mut f = Fake::new(work);
     f.series_ns = vec![series.as_str().to_owned()];
@@ -1221,16 +1221,16 @@ pub(crate) fn bookinfo() -> (Fake, Namespace, Namespace) {
 /// The plugin's two namespaces, in the registry and in the table that makes an id link live.
 pub(crate) async fn declare(st: &AppState) {
     st.plugins.namespaces.edit(|k| {
-        k.declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve");
-        k.declare("fliks.bookinfo:series", "Series", "^[0-9]+$", "preserve");
+        k.declare("fliks.sample:work", "Work", "^[0-9]+$", "preserve");
+        k.declare("fliks.sample:series", "Series", "^[0-9]+$", "preserve");
     });
     sqlx::raw_sql(
         r#"INSERT INTO plugin_packages ("pluginId", version, archive, origin, signature, manifest)
-             VALUES ('fliks.bookinfo', '1.0.0', '\x00', 'manual', 'sig',
-                     '{"id": "fliks.bookinfo", "homepage": "https://bookinfo.test"}') ON CONFLICT DO NOTHING;
+             VALUES ('fliks.sample', '1.0.0', '\x00', 'manual', 'sig',
+                     '{"id": "fliks.sample", "homepage": "https://sample.test"}') ON CONFLICT DO NOTHING;
            INSERT INTO provider_namespaces (name, "pluginId", "idPattern", "case", label) VALUES
-             ('fliks.bookinfo:work', 'fliks.bookinfo', '^[0-9]+$', 'preserve', 'Work'),
-             ('fliks.bookinfo:series', 'fliks.bookinfo', '^[0-9]+$', 'preserve', 'Series')
+             ('fliks.sample:work', 'fliks.sample', '^[0-9]+$', 'preserve', 'Work'),
+             ('fliks.sample:series', 'fliks.sample', '^[0-9]+$', 'preserve', 'Series')
            ON CONFLICT DO NOTHING"#,
     )
     .execute(&st.db)
@@ -1240,7 +1240,7 @@ pub(crate) async fn declare(st: &AppState) {
 
 #[sqlx::test(migrations = false)]
 async fn the_series_route_reads_snapshots_and_holders_and_checks_the_library(pool: PgPool) {
-    let (f, work, _) = bookinfo();
+    let (f, work, _) = sample();
     let (c, st) = ctx(pool, vec![f]).await;
     declare(&st).await;
     let lang = fliks_domain::metadata::language::resolve(None, None);
@@ -1255,7 +1255,7 @@ async fn the_series_route_reads_snapshots_and_holders_and_checks_the_library(poo
         .execute(&c.pool)
         .await
         .unwrap();
-    let uri = "/api/metadata/fliks.bookinfo:series/series/9";
+    let uri = "/api/metadata/fliks.sample:series/series/9";
     let (s, v) = c.get(&format!("{uri}?libraryId=1")).await;
     assert_eq!(s, 200, "{v}");
     assert_eq!(
@@ -1325,12 +1325,11 @@ async fn held_matches_by_id_then_isbn_then_position_and_a_position_match_is_mark
 
 #[sqlx::test(migrations = false)]
 async fn importing_a_plugin_work_makes_an_edition_that_is_stamped_then_searched(pool: PgPool) {
-    let (f, _, _) = bookinfo();
+    let (f, _, _) = sample();
     let (c, st) = ctx(pool, vec![anchor(), f]).await;
     declare(&st).await;
     let mut rx = st.hub.subscribe_domain();
-    let body =
-        import(json!({"libraryId": 1, "provider": "fliks.bookinfo:work", "externalId": "1"}));
+    let body = import(json!({"libraryId": 1, "provider": "fliks.sample:work", "externalId": "1"}));
     let (s, v) = c
         .call(&c.admin, "POST", "/api/media/import", Some(body))
         .await;

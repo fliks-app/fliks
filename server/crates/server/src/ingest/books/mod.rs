@@ -964,9 +964,7 @@ async fn merge_editions(
     Ok(media)
 }
 
-/// A file-less edition merges from the records of its ids and its plugin work. The merge that first stamps a
-/// book searches it; a first merge that leaves no provider record unmonitors it, since nothing real can be
-/// searched for.
+/// A file-less edition merges from its ids and plugin work; a first merge with no provider record unmonitors it.
 async fn merge_fileless(
     st: &AppState,
     media: i32,
@@ -1066,9 +1064,7 @@ pub fn wake_drain(st: &AppState) {
     });
 }
 
-/// One pass over the media no merge stamped yet: a file book without id is settled unless its settle already ran on its newest file, a non-book with files
-/// merged from them, a file-less book merged from its editions, each at background priority. Answers whether
-/// a provider outage ended it; a permanent failure moves on to the next media.
+/// One pass over the media no merge stamped yet, at background priority; answers whether an outage ended it.
 async fn drain_pass(st: &AppState) -> bool {
     let rows: Vec<(i32, String, bool)> = sqlx::query_as(
         r#"SELECT m.id, m.type, EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)

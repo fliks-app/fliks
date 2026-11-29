@@ -4,7 +4,7 @@ use crate::auth::testing as session;
 use crate::{
     media,
     metadata::books::{
-        route_tests::{bookinfo, declare},
+        route_tests::{declare, sample},
         tests::{Fake, ISBN, anchor, state},
     },
     state::AppState,
@@ -693,7 +693,7 @@ async fn a_file_goes_to_the_folder_of_a_language_specific_want(pool: PgPool) {
 /// A plugin listing the series `9`: volume 1 is held, 2 is dated in the future, 3 is an old dated one, 4 and 5
 /// are undated (4 above the highest dated or held position, 5 below it).
 fn listed_series() -> (Fake, Namespace) {
-    let (mut f, work, _) = bookinfo();
+    let (mut f, work, _) = sample();
     f.listings.insert(
         "9".into(),
         json!([{"externalId": "1", "position": "1"}, {"externalId": "2", "position": "2"},
@@ -720,14 +720,14 @@ async fn followed_series(c: &Ctx, linked: bool) -> i32 {
     let id = c.book().await;
     let link = if linked {
         format!(
-            r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ({id}, 'book', 'fliks.bookinfo:work', '1');"#
+            r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ({id}, 'book', 'fliks.sample:work', '1');"#
         )
     } else {
         String::new()
     };
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         r#"INSERT INTO collections (id, name) VALUES (1, 'Cycle');
-           INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (1, 'fliks.bookinfo:series', '9');
+           INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (1, 'fliks.sample:series', '9');
            INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (1, {id}, 1);
            {link}"#
     )))
@@ -739,7 +739,7 @@ async fn followed_series(c: &Ctx, linked: bool) -> i32 {
 
 async fn plugin_works(c: &Ctx) -> Vec<String> {
     sqlx::query_scalar(
-        "SELECT value FROM media_external_ids WHERE provider = 'fliks.bookinfo:work' ORDER BY value",
+        "SELECT value FROM media_external_ids WHERE provider = 'fliks.sample:work' ORDER BY value",
     )
     .fetch_all(&c.pool)
     .await
@@ -797,7 +797,7 @@ async fn a_series_watch_adds_the_new_volumes_its_listing_names(pool: PgPool) {
 async fn member_watch(c: &Ctx, status: &str) {
     let request: i32 = sqlx::query_scalar(
         r#"INSERT INTO requests ("userId", "mediaType", kind, provider, "externalId", title, status, wants)
-           VALUES (2, 'book', 'add', 'fliks.bookinfo:series', '9', 'Cycle', $1::requests_status_enum,
+           VALUES (2, 'book', 'add', 'fliks.sample:series', '9', 'Cycle', $1::requests_status_enum,
                    '[{"family":"text","qualityProfileId":1}]') RETURNING id"#,
     )
     .bind(status)
@@ -918,7 +918,7 @@ async fn a_watch_links_a_series_through_a_member_isbn_or_answers_not_listable(po
            INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (3, {book}, 1), (4, {book}, 1);
            INSERT INTO editions (id, "mediaId", family) VALUES (700, {book}, 'text');
            INSERT INTO edition_external_ids ("editionId", "mediaId", provider, value) VALUES (700, {book}, 'isbn', '{ISBN}');
-           INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (5, 'fliks.bookinfo:series', '9')"#
+           INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (5, 'fliks.sample:series', '9')"#
     )))
     .execute(&c.pool)
     .await
@@ -949,10 +949,7 @@ async fn a_watch_links_a_series_through_a_member_isbn_or_answers_not_listable(po
     .fetch_all(&c.pool)
     .await
     .unwrap();
-    assert_eq!(
-        linked,
-        [("fliks.bookinfo:series".to_owned(), "9".to_owned())]
-    );
+    assert_eq!(linked, [("fliks.sample:series".to_owned(), "9".to_owned())]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -967,7 +964,7 @@ async fn an_import_of_a_plugin_work_gets_an_edition_and_a_series_id_is_refused(p
         .admin(
             "POST",
             "/api/media/import",
-            Some(import("fliks.bookinfo:work", "1")),
+            Some(import("fliks.sample:work", "1")),
         )
         .await;
     assert_eq!(s, 201, "{v}");
@@ -982,7 +979,7 @@ async fn an_import_of_a_plugin_work_gets_an_edition_and_a_series_id_is_refused(p
         .admin(
             "POST",
             "/api/media/import",
-            Some(import("fliks.bookinfo:series", "9")),
+            Some(import("fliks.sample:series", "9")),
         )
         .await;
     assert_eq!(s, 400, "{v}");

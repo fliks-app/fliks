@@ -321,9 +321,7 @@ pub(crate) struct Member<'a> {
     pub ledger: bool,
 }
 
-/// The one way a plugin work becomes a book: its `snapshot` (else a record titled `title`), the `c.id` work
-/// id and the ISBNs the selector keeps, on a book with an edition the merge walks; `member` is written in
-/// the same transaction.
+/// The one way a plugin work becomes a book, from its `snapshot` else a record titled `title`.
 pub(crate) async fn create_plugin_book(
     st: &AppState,
     c: &Creation<'_>,
@@ -376,9 +374,7 @@ pub(crate) async fn lock_work(
     Ok(lock)
 }
 
-/// A volume of the series `collection`, listed by the plugin `ns`: the book that already holds it (its work
-/// id linked unless it matched by position), else a new one entered in the collection. `discovered` also
-/// writes the ledger row. The flag tells whether the book is new.
+/// The book of the series `collection` that holds `volume`, else a new one; the flag tells whether it is new.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_volume(
     st: &AppState,
@@ -681,10 +677,7 @@ fn family_of(record: &serde_json::Map<String, Value>) -> Family {
     if audio { Family::Audio } else { Family::Text }
 }
 
-/// The book of a provider record with no anchor id, and its edition holding `edition`'s ids, in one
-/// transaction: `own` is linked to the media, `pref` is its preferred provider and the wants are those of
-/// `c` (every family when unset). The book is left unstamped and the drain woken, so its first merge
-/// stamps it and starts its search.
+/// The book of a provider record with no anchor id and its edition, left unstamped for the drainer.
 async fn insert_unanchored(
     st: &AppState,
     c: &Creation<'_>,
