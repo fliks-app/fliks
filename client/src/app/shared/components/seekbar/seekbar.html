@@ -31,11 +31,8 @@
             <div class="relative">
               <div
                 class="bg-no-repeat"
-                [style.width.px]="previewWidth()"
-                [style.height.px]="previewHeight()"
+                [style]="previewTile()"
                 [style.background-image]="'url(' + spriteUrl() + ')'"
-                [style.background-position]="thumbnailBgPositionScaled()"
-                [style.background-size]="spriteBgSizeScaled()"
               ></div>
               <!-- Time and chapter ride the image's gradient; a row of their own would show the panel background as a grey band. -->
               <div class="absolute bottom-0 inset-x-0 text-center px-2 pb-0.5 pt-3 bg-gradient-to-t from-black/85 to-transparent">

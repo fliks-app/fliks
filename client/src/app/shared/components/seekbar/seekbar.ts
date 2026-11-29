@@ -9,7 +9,7 @@ import {
   viewChild,
   type Signal,
 } from '@angular/core';
-import { formatTime, calcDragTime, calcHoverPercent, snapToKeyframe, SpriteMetadata } from '../../../core/utils/player.utils';
+import { formatTime, calcDragTime, calcHoverPercent, snapToKeyframe, spriteTile, SpriteMetadata } from '../../../core/utils/player.utils';
 import { muteRangesOf, type EdlRange } from '../../../core/utils/edl-policy';
 import { TvService } from '../../../core/services/tv.service';
 import { keyboardModality } from '../../../core/services/focusable.constants';
@@ -280,35 +280,9 @@ export class SeekbarComponent {
     return Math.min(1.5, maxW / meta.thumbWidth);
   });
 
-  protected readonly previewWidth = computed(() => {
+  protected readonly previewTile = computed(() => {
     const meta = this.spriteMetadata();
-    if (!meta) return 0;
-    return meta.thumbWidth * this.previewScale();
-  });
-
-  protected readonly previewHeight = computed(() => {
-    const meta = this.spriteMetadata();
-    if (!meta) return 0;
-    return meta.thumbHeight * this.previewScale();
-  });
-
-  readonly thumbnailBgPositionScaled = computed(() => {
-    const meta = this.spriteMetadata();
-    if (!meta) return '0 0';
-    const s = this.previewScale();
-    const time = this.previewTime();
-    const index = Math.min(Math.floor(time / meta.interval), meta.count - 1);
-    const col = index % meta.columns;
-    const row = Math.floor(index / meta.columns);
-    return `-${col * meta.thumbWidth * s}px -${row * meta.thumbHeight * s}px`;
-  });
-
-  readonly spriteBgSizeScaled = computed(() => {
-    const meta = this.spriteMetadata();
-    if (!meta) return 'auto';
-    const s = this.previewScale();
-    const rows = Math.ceil(meta.count / meta.columns);
-    return `${meta.columns * meta.thumbWidth * s}px ${rows * meta.thumbHeight * s}px`;
+    return meta ? spriteTile(meta, this.previewTime(), this.previewScale()) : null;
   });
 
   readonly tooltipLeft = computed(() => {

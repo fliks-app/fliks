@@ -52,6 +52,8 @@ export interface PlayerSettings {
   backgroundAudio: boolean;
   /** Phones: open the player in landscape. */
   landscapeOnOpen: boolean;
+  /** Time the link to the server before a play when the estimate is a week old (never on a metered network). */
+  autoSpeedTest: boolean;
 }
 
 /** Empty stays empty: it is the "no preference" value, not a language. */
@@ -85,6 +87,7 @@ const DEFAULTS: PlayerSettings = {
   autoPlayNext: true,
   backgroundAudio: false,
   landscapeOnOpen: true,
+  autoSpeedTest: true,
 };
 
 /** The audio-stream fields the track selection reads. */

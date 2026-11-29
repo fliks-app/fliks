@@ -604,17 +604,22 @@ export class StreamingApiService {
   }
 
   /** `fetch` init for a request on exit: bearer on standalone bundles, the cookie on web. */
-  private keepaliveRequest(path: string, method: 'POST' | 'PUT' | 'DELETE'): { url: string; init: RequestInit } {
+  private keepaliveRequest(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', keepalive = true): { url: string; init: RequestInit } {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (!this.serverConfig.isNative) {
-      return { url: path, init: { headers, credentials: 'include', keepalive: true, method } };
+      return { url: path, init: { headers, credentials: 'include', keepalive, method } };
     }
     const token = this.auth.accessToken;
     if (token) headers['Authorization'] = `Bearer ${token}`;
     return {
       url: this.serverConfig.resolveUrl(path),
-      init: { headers, keepalive: true, method },
+      init: { headers, keepalive, method },
     };
+  }
+
+  /** `n` random bytes from the data plane to time the link; the user's own credential, no media. */
+  speedTestRequest(bytes: number) {
+    return this.keepaliveRequest(`/api/speedtest?bytes=${bytes}`, 'GET', false);
   }
 
   qoeEventsRequest(sessionId: string) {

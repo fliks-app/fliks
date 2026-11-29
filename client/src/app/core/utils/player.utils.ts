@@ -58,6 +58,20 @@ export interface SpriteMetadata {
   count: number;
 }
 
+/** The sprite tile showing time `t` at `scale`, as inline styles (tile index floors the time, clamped to the sheet). */
+export function spriteTile(meta: SpriteMetadata, t: number, scale: number): Record<string, string> {
+  const i = Math.max(0, Math.min(Math.floor(t / meta.interval), meta.count - 1));
+  const rows = Math.ceil(meta.count / meta.columns);
+  const w = meta.thumbWidth * scale;
+  const h = meta.thumbHeight * scale;
+  return {
+    width: `${w}px`,
+    height: `${h}px`,
+    'background-size': `${meta.columns * w}px ${rows * h}px`,
+    'background-position': `${-(i % meta.columns) * w}px ${-Math.floor(i / meta.columns) * h}px`,
+  };
+}
+
 /** Calculate hover percent from a pointer event on a progress bar. */
 export function calcHoverPercent(e: PointerEvent, bar: HTMLElement): number {
   const rect = bar.getBoundingClientRect();

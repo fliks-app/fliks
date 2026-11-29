@@ -27,6 +27,8 @@ export const BEST_QUALITY_ID = 'best';
 const ABR_DEFAULT_BANDWIDTH_ESTIMATE = 100_000_000;
 /** Last measured bandwidth per server, seeding the next start instead of {@link ABR_DEFAULT_BANDWIDTH_ESTIMATE}. */
 const BANDWIDTH_STORAGE_KEY = 'player.bandwidthEstimate';
+/** When each server's estimate was last stored (epoch ms). */
+const BANDWIDTH_AT_STORAGE_KEY = 'player.bandwidthEstimateAt';
 
 /** Find a variant track by profile name in its URL (e.g. '480p' matches '/480p/'), or null. */
 export function findVariantByProfileName(tracks: VariantTrack[], profileName: string): VariantTrack | null {
@@ -244,8 +246,23 @@ export class QualityManagerService {
       const all = JSON.parse(localStorage.getItem(BANDWIDTH_STORAGE_KEY) ?? '{}') as Record<string, number>;
       all[this.serverConfig.serverUrl()] = Math.round(bps);
       localStorage.setItem(BANDWIDTH_STORAGE_KEY, JSON.stringify(all));
+      const at = JSON.parse(localStorage.getItem(BANDWIDTH_AT_STORAGE_KEY) ?? '{}') as Record<string, number>;
+      at[this.serverConfig.serverUrl()] = Date.now();
+      localStorage.setItem(BANDWIDTH_AT_STORAGE_KEY, JSON.stringify(at));
     } catch {
       /* private mode / quota / corrupt entry */
+    }
+  }
+
+  /** When this server's estimate was stored, or null when none was. */
+  bandwidthStoredAt(): number | null {
+    try {
+      const at = (JSON.parse(localStorage.getItem(BANDWIDTH_AT_STORAGE_KEY) ?? '{}') as Record<string, unknown>)[
+        this.serverConfig.serverUrl()
+      ];
+      return typeof at === 'number' ? at : null;
+    } catch {
+      return null;
     }
   }
 
