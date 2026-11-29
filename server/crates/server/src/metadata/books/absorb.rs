@@ -54,13 +54,15 @@ pub async fn same_library(c: &mut PgConnection, a: i32, b: i32) -> sqlx::Result<
     .await
 }
 
-/// Whether the two books hold the work-level entry of one series at different positions: volumes of a
-/// series, not duplicates.
+/// Whether the two books hold the work-level entry of one series at different, both set, positions: volumes
+/// of a series, not duplicates.
 pub async fn at_other_positions(c: &mut PgConnection, a: i32, b: i32) -> sqlx::Result<bool> {
     sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM collection_entries x
              JOIN collection_entries y ON y."collectionId" = x."collectionId"
             WHERE x."mediaId" = $1 AND y."mediaId" = $2 AND x."itemId" IS NULL AND y."itemId" IS NULL
+              AND (x.position IS NOT NULL OR x."positionLabel" IS NOT NULL)
+              AND (y.position IS NOT NULL OR y."positionLabel" IS NOT NULL)
               AND (x.position, x."positionLabel") IS DISTINCT FROM (y.position, y."positionLabel"))"#,
     )
     .bind(a)
