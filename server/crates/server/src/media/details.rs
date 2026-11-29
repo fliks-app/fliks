@@ -216,7 +216,17 @@ pub async fn write_details(
             .execute(&mut *c)
             .await?;
         }
-        MediaKind::Podcast => {}
+        MediaKind::Podcast => {
+            sqlx::query(
+                r#"INSERT INTO podcast_details ("mediaId", "originalLanguage") VALUES ($1, $2)
+                   ON CONFLICT ("mediaId") DO UPDATE SET
+                     "originalLanguage" = COALESCE(EXCLUDED."originalLanguage", podcast_details."originalLanguage")"#,
+            )
+            .bind(media_id)
+            .bind(language)
+            .execute(&mut *c)
+            .await?;
+        }
     }
     Ok(())
 }
