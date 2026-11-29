@@ -8,6 +8,7 @@ mod identified;
 mod import;
 mod monitored;
 pub mod orphans;
+pub(crate) mod podcast_import;
 mod refresh;
 mod relocate;
 mod remove;

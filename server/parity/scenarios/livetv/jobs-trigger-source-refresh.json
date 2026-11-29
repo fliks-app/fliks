@@ -86,6 +86,14 @@
             "lastStatus": null
           },
           {
+            "cron": "0 0-23/2 * * *",
+            "labelKey": "system.cmd_podcast_refresh",
+            "name": "PodcastRefresh",
+            "pluginId": null,
+            "triggerable": true,
+            "lastStatus": null
+          },
+          {
             "cron": "0 0-23/1 * * *",
             "labelKey": "liveTv.jobs.sourceRefresh",
             "name": "LiveTvSourceRefresh",

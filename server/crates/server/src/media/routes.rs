@@ -1,7 +1,7 @@
 use super::{
     aggregates, books, calendar as cal, comics, hydrate, list, music,
     params::{Calendar, Recent, Search, bare},
-    related, streams, tracking,
+    podcasts, related, streams, tracking,
 };
 use crate::{
     http::{
@@ -231,6 +231,8 @@ pub(crate) async fn full_detail(
         media["book"] = book;
     } else if media["type"] == MediaKind::Comic.as_str() {
         media["comic"] = comics::detail(&st.db, id, a.user.id, vis, &acq).await?;
+    } else if media["type"] == MediaKind::Podcast.as_str() {
+        media["podcast"] = podcasts::detail(&st.db, id, a.user.id, vis, &acq).await?;
     } else if media["type"] == MediaKind::Album.as_str() {
         let mut album = music::detail(&st.db, id, a.user.id, vis, &acq).await?;
         crate::karaoke::tag_tracks(st, &mut album).await?;

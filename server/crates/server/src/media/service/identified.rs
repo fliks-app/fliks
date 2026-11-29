@@ -87,9 +87,7 @@ pub async fn create_identified(st: &AppState, c: &Creation<'_>) -> Result<i32, A
         MediaKind::Book => create_book_from(st, c).await,
         MediaKind::Comic => create_comic_from(st, c).await,
         MediaKind::Album => super::album_import::create_album_from(st, c).await,
-        MediaKind::Podcast => Err(AppError::bad_request(
-            "Podcasts cannot be created from a provider id",
-        )),
+        MediaKind::Podcast => super::podcast_import::create_podcast_from(st, c).await,
     }
 }
 

@@ -15,11 +15,12 @@ pub const ACTIONS: [&str; 3] = ["delete", "delete_files_unmonitor", "none"];
 /// The levels below a media: its seasons and episodes, only for kinds made of them.
 const ITEM_LEVELS: [&str; 2] = ["season", "episode"];
 
-/// The kinds a rule may clean: every kind but the album, whose files cleanup never deletes.
+/// The kinds a rule may clean: every kind but the album, whose files cleanup never deletes, and the
+/// podcast, which has its own retention.
 pub fn cleanable() -> Vec<&'static str> {
     MediaKind::NAMES
         .into_iter()
-        .filter(|k| *k != MediaKind::Album.as_str())
+        .filter(|k| *k != MediaKind::Album.as_str() && *k != MediaKind::Podcast.as_str())
         .collect()
 }
 

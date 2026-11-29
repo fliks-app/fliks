@@ -1,0 +1,61 @@
+<dialog appModal [shown]="true" boxClass="max-w-lg" data-testid="add-podcast-dialog" (close)="closed.emit()" #dlg>
+  <app-modal-header [title]="'podcast.add_title' | translate" />
+  @if (served() === false) {
+    <p class="text-base-content/70" data-testid="no-provider">
+      {{ 'podcast.no_provider' | translate }}
+      @if (isAdmin()) {
+        <a class="link" [routerLink]="['/admin', 'settings', 'plugin-catalogue']" (click)="dlg.close()">{{ 'podcast.open_catalogue' | translate }}</a>
+      }
+    </p>
+  } @else if (served()) {
+    <form class="join w-full" (submit)="$event.preventDefault(); search(q.value)">
+      <label class="input join-item w-full">
+        <svg [lucideIcon]="icons.Search" class="size-4 opacity-60"></svg>
+        <input #q type="search" autofocus enterkeyhint="search" [placeholder]="'podcast.search_placeholder' | translate" data-testid="search" />
+      </label>
+      <button type="submit" class="btn btn-primary join-item" [disabled]="searching()">
+        @if (searching()) {
+          <span class="loading loading-spinner loading-sm"></span>
+        }
+        {{ 'common.search' | translate }}
+      </button>
+    </form>
+    @if (hits(); as list) {
+      @if (list.length === 0) {
+        <p class="mt-4 text-base-content/60">{{ 'podcast.no_results' | translate }}</p>
+      }
+      <ul class="mt-4 flex flex-col gap-1">
+        @for (h of list; track searchResultKey(h)) {
+          <li class="flex items-center gap-3 rounded-lg px-2 py-2" data-testid="hit">
+            <div class="size-14 shrink-0 overflow-hidden rounded bg-base-300">
+              @if (h.posterUrl) {
+                <img [src]="h.posterUrl" alt="" class="size-full object-cover" loading="lazy" />
+              }
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="truncate font-medium">{{ h.title }}</div>
+              <div class="truncate text-sm text-base-content/60">
+                @if (h.author) {
+                  {{ h.author }}
+                }
+                @if (h.episodeCount != null) {
+                  · {{ 'podcast.episode_count' | translatePlural: h.episodeCount }}
+                }
+              </div>
+            </div>
+            @if (link(h); as l) {
+              <a class="btn btn-sm btn-ghost" [routerLink]="l" (click)="dlg.close()">{{ 'podcast.open' | translate }}</a>
+            } @else {
+              <button type="button" class="btn btn-sm btn-primary" [disabled]="adding() !== null" (click)="add(h, dlg)" data-testid="add">
+                @if (adding() === searchResultKey(h)) {
+                  <span class="loading loading-spinner loading-xs"></span>
+                }
+                {{ 'podcast.add' | translate }}
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+</dialog>

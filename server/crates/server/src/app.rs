@@ -528,6 +528,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         cleanup::recommendation_list,
         cleanup::candidate_delete_now,
         cleanup::candidate_bulk,
+        cleanup::retention::retention_put,
         cleanup::rule_export,
         cleanup::rule_import,
         cleanup::exclusion_add,

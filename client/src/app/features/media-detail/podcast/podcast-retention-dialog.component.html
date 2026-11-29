@@ -1,0 +1,26 @@
+<dialog appModal [shown]="true" boxClass="max-w-md" data-testid="retention-dialog" (close)="closed.emit()" #dlg>
+  <app-modal-header [title]="'podcast.retention' | translate" />
+  <div class="space-y-4">
+    <label class="form-control block">
+      <span class="font-medium block">{{ 'podcast.keep_last' | translate }}</span>
+      <input type="number" min="1" [max]="keepMax" step="1" class="input input-bordered w-full mt-1" [class.input-error]="!valid()" [placeholder]="'podcast.keep_all' | translate" [value]="keep()" (input)="keep.set($any($event.target).value)" data-testid="keep-last" />
+      <span class="text-sm text-base-content/60">{{ 'podcast.keep_last_hint' | translate }}</span>
+    </label>
+    <label class="flex items-center justify-between gap-3 cursor-pointer">
+      <span>
+        <span class="font-medium block">{{ 'podcast.delete_played' | translate }}</span>
+        <span class="text-sm text-base-content/60">{{ 'podcast.delete_played_hint' | translate }}</span>
+      </span>
+      <input type="checkbox" class="toggle toggle-primary" [checked]="purge()" (change)="purge.set($any($event.target).checked)" data-testid="delete-played" />
+    </label>
+  </div>
+  <app-modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="dlg.close()">{{ 'common.cancel' | translate }}</button>
+    <button type="button" class="btn btn-primary" [disabled]="!valid() || saving()" (click)="save()" data-testid="save">
+      @if (saving()) {
+        <span class="loading loading-spinner loading-sm"></span>
+      }
+      {{ 'common.save' | translate }}
+    </button>
+  </app-modal-footer>
+</dialog>

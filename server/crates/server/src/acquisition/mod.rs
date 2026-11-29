@@ -413,6 +413,9 @@ pub async fn score_any(
             .await
             .map_err(db_err);
     }
+    if m.kind == MediaKind::Podcast {
+        return Ok(podcast::score(releases));
+    }
     if m.kind != MediaKind::Book {
         let (season, episode) = crate::plugins::units::video(unit.as_ref())?;
         return release::score_of(st, &m, season, episode, releases)
@@ -441,6 +444,7 @@ mod create;
 pub mod journal;
 mod music;
 pub mod picker;
+mod podcast;
 pub mod queue;
 pub mod queue_routes;
 mod release;

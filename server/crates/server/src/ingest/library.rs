@@ -514,9 +514,9 @@ impl Ctx<'_> {
         }
         let m = self.media;
         let ext = transfer::split_ext(&name).1.to_owned();
-        // An issue's number lives in the file name, so it keeps it; a track's name comes from its tags.
+        // An issue's number and an episode's title live in the file name, so it keeps it; a track's name comes from its tags.
         let mut disc_dir = None;
-        let mut base = if m.media_type == MediaKind::Comic {
+        let mut base = if matches!(m.media_type, MediaKind::Comic | MediaKind::Podcast) {
             transfer::split_ext(&name).0.to_owned()
         } else if m.media_type == MediaKind::Album {
             let tagged = super::music::naming::track_base(

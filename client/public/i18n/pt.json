@@ -2086,6 +2086,7 @@
     "delete_backup_failed": "Falha ao eliminar",
     "cmd_media_cleanup": "Limpar a biblioteca",
     "cmd_follow_refresh": "Seguir novidades",
+    "cmd_podcast_refresh": "Atualizar podcasts",
     "logs_level_info": "Info",
     "logs_level_warn": "Aviso",
     "logs_level_error": "Erro",
@@ -5699,6 +5700,33 @@
     "edit": {
       "issue": "Editar número"
     }
+  },
+  "podcast": {
+    "add_title": "Adicionar podcast",
+    "add": "Adicionar",
+    "open": "Abrir",
+    "search_placeholder": "Pesquise ou cole o endereço do feed",
+    "no_results": "Nenhum podcast encontrado.",
+    "no_provider": "Nenhum plugin de podcasts está instalado. Instale um pelo catálogo de plugins para adicionar podcasts.",
+    "open_catalogue": "Abrir o catálogo de plugins",
+    "latest": "Último episódio",
+    "follow": "Seguir",
+    "unfollow": "Deixar de seguir",
+    "retention": "Conservação",
+    "episodes": "Episódios",
+    "no_episodes": "Ainda não há episódios.",
+    "episode_count_one": "{{count}} episódio",
+    "episode_count_other": "{{count}} episódios",
+    "updated": "Atualizado em {{date}}",
+    "waiting": "Aguardando download",
+    "new": "Novo",
+    "play_episode": "Reproduzir {{title}}",
+    "keep_last": "Manter os últimos episódios",
+    "keep_last_hint": "Os episódios mais antigos são apagados. Vazio mantém todos.",
+    "keep_all": "Todos",
+    "delete_played": "Apagar os episódios reproduzidos",
+    "delete_played_hint": "Um episódio é apagado depois de reproduzido.",
+    "retention_saved": "Conservação salva"
   },
   "book_requests": {
     "request": "Pedir",

@@ -2086,6 +2086,7 @@
     "delete_backup_failed": "Löschen fehlgeschlagen",
     "cmd_media_cleanup": "Bibliothek bereinigen",
     "cmd_follow_refresh": "Neuerscheinungen verfolgen",
+    "cmd_podcast_refresh": "Podcasts aktualisieren",
     "logs_level_info": "Info",
     "logs_level_warn": "Warnung",
     "logs_level_error": "Fehler",
@@ -5699,6 +5700,33 @@
     "edit": {
       "issue": "Heft bearbeiten"
     }
+  },
+  "podcast": {
+    "add_title": "Podcast hinzufügen",
+    "add": "Hinzufügen",
+    "open": "Öffnen",
+    "search_placeholder": "Suchen oder Feed-Adresse einfügen",
+    "no_results": "Kein Podcast gefunden.",
+    "no_provider": "Es ist kein Podcast-Plugin installiert. Installiere eines aus dem Plugin-Katalog, um Podcasts hinzuzufügen.",
+    "open_catalogue": "Plugin-Katalog öffnen",
+    "latest": "Neueste Folge",
+    "follow": "Abonnieren",
+    "unfollow": "Abbestellen",
+    "retention": "Aufbewahrung",
+    "episodes": "Folgen",
+    "no_episodes": "Noch keine Folgen.",
+    "episode_count_one": "{{count}} Folge",
+    "episode_count_other": "{{count}} Folgen",
+    "updated": "Aktualisiert am {{date}}",
+    "waiting": "Wartet auf Download",
+    "new": "Neu",
+    "play_episode": "{{title}} abspielen",
+    "keep_last": "Neueste Folgen behalten",
+    "keep_last_hint": "Ältere Folgen werden gelöscht. Leer behält alle.",
+    "keep_all": "Alle",
+    "delete_played": "Gehörte Folgen löschen",
+    "delete_played_hint": "Eine Folge wird gelöscht, sobald du sie gehört hast.",
+    "retention_saved": "Aufbewahrung gespeichert"
   },
   "book_requests": {
     "request": "Anfragen",

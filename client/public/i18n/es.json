@@ -2086,6 +2086,7 @@
     "delete_backup_failed": "Error al eliminar",
     "cmd_media_cleanup": "Limpiar la biblioteca",
     "cmd_follow_refresh": "Seguir novedades",
+    "cmd_podcast_refresh": "Actualizar podcasts",
     "logs_level_info": "Info",
     "logs_level_warn": "Advertencia",
     "logs_level_error": "Error",
@@ -5699,6 +5700,33 @@
     "edit": {
       "issue": "Editar número"
     }
+  },
+  "podcast": {
+    "add_title": "Añadir podcast",
+    "add": "Añadir",
+    "open": "Abrir",
+    "search_placeholder": "Busca o pega la dirección del feed",
+    "no_results": "No se encontró ningún podcast.",
+    "no_provider": "No hay ningún plugin de podcasts instalado. Instala uno desde el catálogo de plugins para añadir podcasts.",
+    "open_catalogue": "Abrir el catálogo de plugins",
+    "latest": "Último episodio",
+    "follow": "Seguir",
+    "unfollow": "Dejar de seguir",
+    "retention": "Conservación",
+    "episodes": "Episodios",
+    "no_episodes": "Aún no hay episodios.",
+    "episode_count_one": "{{count}} episodio",
+    "episode_count_other": "{{count}} episodios",
+    "updated": "Actualizado el {{date}}",
+    "waiting": "Esperando la descarga",
+    "new": "Nuevo",
+    "play_episode": "Reproducir {{title}}",
+    "keep_last": "Conservar los últimos episodios",
+    "keep_last_hint": "Los episodios más antiguos se eliminan. Vacío conserva todos.",
+    "keep_all": "Todos",
+    "delete_played": "Eliminar los episodios reproducidos",
+    "delete_played_hint": "Un episodio se elimina una vez reproducido.",
+    "retention_saved": "Conservación guardada"
   },
   "book_requests": {
     "request": "Solicitar",

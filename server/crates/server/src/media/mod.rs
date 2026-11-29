@@ -12,6 +12,7 @@ pub mod items;
 pub(crate) mod list;
 pub(crate) mod music;
 pub(crate) mod params;
+pub(crate) mod podcasts;
 mod related;
 mod routes;
 pub mod service;

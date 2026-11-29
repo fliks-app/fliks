@@ -1,0 +1,78 @@
+@let m = media();
+@let p = podcast();
+
+<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="podcast" [media]="m" [posterUrl]="m.posterUrl" [overview]="m.overview || null">
+  @if (p) {
+    <p heroMeta class="flex flex-wrap gap-x-3 gap-y-1 text-base-content/70" data-testid="facts">
+      @if (p.author) {
+        <span>{{ p.author }}</span>
+      }
+      <span>{{ 'podcast.episode_count' | translatePlural: p.episodeCount }}</span>
+      @if (p.refreshedAt) {
+        <span>{{ 'podcast.updated' | translate: { date: (p.refreshedAt | date: 'mediumDate') } }}</span>
+      }
+    </p>
+  }
+  <div ngProjectAs="[heroActions]" class="flex flex-wrap items-center gap-2">
+    <button type="button" class="btn btn-primary" autofocus [disabled]="!latest()" (click)="latest() && play(latest()!)" data-testid="latest">
+      <svg [lucideIcon]="icons.Play" class="size-4" fill="currentColor"></svg>{{ 'podcast.latest' | translate }}
+    </button>
+    @if (canManage()) {
+      <button type="button" class="btn" [class.btn-outline]="m.monitored" [disabled]="monitoredLoading()" (click)="follow()" data-testid="follow">
+        <svg [lucideIcon]="m.monitored ? icons.Check : icons.Plus" class="size-4"></svg>{{ (m.monitored ? 'podcast.unfollow' : 'podcast.follow') | translate }}
+      </button>
+    }
+    @if (canConfigure() && p) {
+      <button type="button" class="btn" (click)="retentionOpen.set(true)" data-testid="retention">
+        <svg [lucideIcon]="icons.Settings2" class="size-4"></svg>{{ 'podcast.retention' | translate }}
+      </button>
+    }
+  </div>
+</app-detail-hero>
+
+@if (p) {
+  <app-detail-section [heading]="'podcast.episodes' | translate" [collapsible]="false">
+    @if (episodes().length === 0) {
+      <p class="text-base-content/60">{{ 'podcast.no_episodes' | translate }}</p>
+    }
+    <ul class="flex flex-col gap-1">
+      @for (e of episodes(); track e.itemId) {
+        <li class="flex items-center gap-3 rounded-lg px-3 py-2" [class.opacity-60]="e.played" data-testid="episode">
+          @if (e.hasFile) {
+            <button type="button" class="btn btn-circle btn-sm shrink-0" [attr.aria-label]="(isPlaying(e) ? 'audio_player.pause' : 'podcast.play_episode') | translate: { title: e.title }" (click)="play(e)" data-testid="episode-play">
+              <svg [lucideIcon]="isPlaying(e) ? icons.Pause : e.played ? icons.Check : icons.Play" class="size-4" [attr.fill]="e.played && !isPlaying(e) ? 'none' : 'currentColor'"></svg>
+            </button>
+          } @else {
+            <span class="btn btn-circle btn-sm btn-disabled shrink-0" aria-hidden="true">
+              <svg [lucideIcon]="icons.Clock" class="size-4"></svg>
+            </span>
+          }
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="truncate">{{ e.title }}</span>
+              @if (isNew(e)) {
+                <span class="badge badge-primary badge-sm shrink-0" data-testid="new">{{ 'podcast.new' | translate }}</span>
+              }
+            </div>
+            <div class="flex flex-wrap gap-x-2 text-sm text-base-content/60">
+              @if (e.publishedAt) {
+                <span>{{ e.publishedAt | date: 'mediumDate' }}</span>
+              }
+              @if (!e.hasFile) {
+                <span data-testid="waiting">{{ 'podcast.waiting' | translate }}</span>
+              } @else if (timeLabel(e); as t) {
+                <span>{{ t }}</span>
+              }
+            </div>
+            @if (e.hasFile && !e.played && e.positionSeconds > 0) {
+              <progress class="progress progress-primary mt-1 w-full max-w-60" [value]="percent(e)" max="100" [attr.aria-label]="'comic.progress' | translate"></progress>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  </app-detail-section>
+  @if (retentionOpen()) {
+    <app-podcast-retention-dialog [mediaId]="m.id" [keepLast]="p.keepLast" [deletePlayed]="p.deletePlayed" (closed)="retentionOpen.set(false)" (saved)="reload()" />
+  }
+}

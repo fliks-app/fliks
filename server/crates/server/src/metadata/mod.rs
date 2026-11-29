@@ -7,6 +7,7 @@ mod language;
 mod lists;
 pub mod music;
 mod orchestrator;
+pub mod podcasts;
 mod provider;
 pub(crate) mod ratings;
 mod routes;

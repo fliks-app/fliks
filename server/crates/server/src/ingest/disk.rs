@@ -609,8 +609,6 @@ async fn comic_groups(
     out
 }
 
-/// The albums the audio files make: a folder with its disc folders is one, the files at the root one per
-/// album their tags name. Only albums with a file still unlinked are listed.
 /// A podcast library's shows: one orphan group per folder under the root holding an unlinked audio
 /// file; an episode at the root names no show and is skipped.
 async fn podcast_groups(
@@ -655,6 +653,8 @@ async fn podcast_groups(
         .collect()
 }
 
+/// The albums the audio files make: a folder with its disc folders is one, the files at the root one per
+/// album their tags name. Only albums with a file still unlinked are listed.
 async fn music_groups(
     st: &AppState,
     root: &Path,

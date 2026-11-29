@@ -20,6 +20,7 @@ use fliks_domain::{
     },
     music::provider as music,
     plugins::provider,
+    podcasts::provider as podcasts,
     release::scene::Entry,
 };
 use futures_util::{FutureExt, future::BoxFuture};
@@ -242,6 +243,7 @@ impl PluginProvider {
             match kind {
                 MediaKind::Comic => drop(comics::work(&v).map_err(bad)?),
                 MediaKind::Album => drop(music::album(&v).map_err(bad)?),
+                MediaKind::Podcast => drop(podcasts::show(&v).map_err(bad)?),
                 _ => {}
             }
             Ok(v)
@@ -262,6 +264,21 @@ impl PluginProvider {
             );
         }
         got.kept.iter().map(comics::Issue::to_value).collect()
+    }
+
+    /// The episodes of a show that pass, normalised; the rest is dropped and warned.
+    fn podcast_children(&self, list: Vec<Value>) -> Vec<Value> {
+        let got = podcasts::episodes(&list);
+        if got.invalid + got.repeats > 0 {
+            tracing::warn!(
+                "plugin \"{}\": {} episodes dropped ({}), {} repeated",
+                self.rt.sh.id,
+                got.invalid,
+                got.first_reason.unwrap_or("none"),
+                got.repeats
+            );
+        }
+        got.kept.iter().map(podcasts::Episode::to_value).collect()
     }
 
     /// `music.md` rule on releases: the children of an album that pass; the rest is dropped and warned.
@@ -555,6 +572,7 @@ impl MetadataProvider for PluginProvider {
             Ok(match kind {
                 MediaKind::Comic => self.comic_children(list),
                 MediaKind::Album => self.album_children(list),
+                MediaKind::Podcast => self.podcast_children(list),
                 _ => list,
             })
         }

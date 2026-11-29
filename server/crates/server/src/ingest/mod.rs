@@ -7,6 +7,7 @@ pub mod disk;
 pub mod fsx;
 pub mod library;
 pub mod music;
+pub mod podcasts;
 pub mod post_import;
 pub mod record;
 pub mod rescan;
@@ -341,7 +342,7 @@ pub fn registers(kind: MediaKind) -> bool {
     )
 }
 
-/// `books::register_language` for a book, `comics::register` for a comic, `music::register` for an album or a podcast.
+/// `books::register_language` for a book, `comics::register` for a comic, `music::register` for an album, `podcasts::register` for a podcast.
 pub async fn register_files(
     st: &AppState,
     kind: MediaKind,
@@ -351,7 +352,8 @@ pub async fn register_files(
 ) -> Result<Registration, String> {
     match kind {
         MediaKind::Comic => comics::register(st, media, files).await,
-        MediaKind::Album | MediaKind::Podcast => music::register(st, media, files).await,
+        MediaKind::Album => music::register(st, media, files).await,
+        MediaKind::Podcast => podcasts::register(st, media, files).await,
         _ => books::register_language(st, media, files, language).await,
     }
 }

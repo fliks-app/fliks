@@ -116,6 +116,9 @@ pub async fn import_media(
     if v.get("type").and_then(Value::as_str) == Some(MediaKind::Album.as_str()) {
         return service::album_import::import_album(&st, &a, v).await;
     }
+    if v.get("type").and_then(Value::as_str) == Some(MediaKind::Podcast.as_str()) {
+        return service::podcast_import::import_podcast(&st, &a, v).await;
+    }
     if v.get("type").and_then(Value::as_str) == Some(MediaKind::Comic.as_str()) {
         return service::comic_import::import_comic(&st, &a, v).await;
     }

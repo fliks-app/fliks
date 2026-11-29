@@ -18,7 +18,8 @@ pub async fn resolve_or_create(
 ) -> Result<u32, HostError> {
     let kind = MediaKind::parse(kind)
         .filter(|k| {
-            k.families().contains(&Family::Video) || matches!(k, MediaKind::Book | MediaKind::Album)
+            k.families().contains(&Family::Video)
+                || matches!(k, MediaKind::Book | MediaKind::Album | MediaKind::Podcast)
         })
         .ok_or_else(|| host_err("unsupported-kind", format!("kind \"{kind}\" is not served")))?;
     let grouped;

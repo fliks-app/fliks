@@ -26,7 +26,7 @@ export class HeroPosterComponent {
   readonly alt = input('');
   readonly mode = input<'poster' | 'still'>('poster');
   readonly spoiler = input(false);
-  protected readonly square = computed(() => this.kind() === 'album');
+  protected readonly square = computed(() => this.kind() === 'album' || this.kind() === 'podcast');
   protected readonly bookLike = computed(() => this.kind() === 'book' || this.kind() === 'comic');
   readonly viewTransitionName = input<string | null>(null);
 }

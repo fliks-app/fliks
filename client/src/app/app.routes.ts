@@ -271,6 +271,12 @@ export const routes: Routes = [
         resolve: { page: () => import('./features/media-detail/album/album-page.component').then((m) => m.AlbumPageComponent) },
       },
       {
+        path: 'podcasts/:id',
+        loadComponent: mediaDetailPage,
+        data: { kind: 'podcast', reuse: true },
+        resolve: { page: () => import('./features/media-detail/podcast/podcast-page.component').then((m) => m.PodcastPageComponent) },
+      },
+      {
         path: 'artists/:id',
         loadComponent: () => import('./features/music/artist-page.component').then((m) => m.ArtistPageComponent),
         data: { reuse: true },
