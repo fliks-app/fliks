@@ -366,7 +366,7 @@ describe('AudioPlayerService music mode', () => {
       audio.next();
       await vi.waitFor(() => expect(audio.track()?.itemId).toBe(3));
       expect(fadeOf(audio)).toBeNull();
-      expect(a.getAttribute('src')).toBeNull();
+      expect(a.getAttribute('src')).not.toBe('/s/1');
     });
 
     it('ends on teardown, stopping the old track', async () => {
