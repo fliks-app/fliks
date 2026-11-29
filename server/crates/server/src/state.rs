@@ -57,6 +57,8 @@ pub struct AppState {
     pub series_imports: Arc<crate::ingest::KeyedLocks<i32>>,
     /// Signs the playback session ids of the ABS API (`abs.md` rule 15).
     pub abs_key: Arc<[u8]>,
+    /// Encrypts the secrets of login-issued `abs` device tokens (`device-tokens.md` rule 15).
+    pub abs_secret_key: Arc<[u8]>,
 }
 
 impl AppState {
@@ -125,6 +127,11 @@ impl AppState {
             series_imports: Arc::default(),
             abs_key: <sha2::Sha256 as sha2::Digest>::digest(format!(
                 "fliks-abs-sessions:{jwt_secret}"
+            ))
+            .to_vec()
+            .into(),
+            abs_secret_key: <sha2::Sha256 as sha2::Digest>::digest(format!(
+                "fliks-abs-secrets:{jwt_secret}"
             ))
             .to_vec()
             .into(),

@@ -1,5 +1,5 @@
 //! Libraries, items, series and authors (`abs.md` rules 7-13): audio editions of books as library items.
-use super::{Abs, json};
+use super::{Abs, json, not_found};
 use crate::{http::AppError, libraries::Visibility, state::AppState};
 use axum::{
     extract::{Path, Query, State},
@@ -421,10 +421,6 @@ async fn library_json(db: &PgPool, vis: &Visibility) -> Result<Vec<Value>, sqlx:
 
 pub async fn libraries(State(st): State<AppState>, c: Abs) -> Result<Response, AppError> {
     Ok(json(j!({"libraries": library_json(&st.db, &c.vis).await?})))
-}
-
-fn not_found() -> Response {
-    (StatusCode::NOT_FOUND, "Not found").into_response()
 }
 
 pub async fn library(

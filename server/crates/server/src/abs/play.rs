@@ -1,5 +1,5 @@
 //! Playback (`abs.md` rules 14-18): the session, its tracks, files, covers and progress sync.
-use super::{Abs, items, json, progress};
+use super::{Abs, items, json, not_found, progress};
 use crate::{
     device_tokens::{self, Kind},
     http::{AppError, auth::Authed},
@@ -32,7 +32,12 @@ struct Sid {
     version: i32,
     device: i32,
     stamp: String,
+    edition: i32,
+    /// Seconds since the epoch: a session id older than `SESSION_TTL_SECS` is refused.
+    issued: i64,
 }
+
+const SESSION_TTL_SECS: i64 = 36 * 3600;
 
 fn mac(st: &AppState, payload: &str) -> String {
     let mut m = Hmac::<Sha256>::new_from_slice(&st.abs_key).expect("hmac takes any key length");
@@ -42,8 +47,8 @@ fn mac(st: &AppState, payload: &str) -> String {
 
 fn sign(st: &AppState, s: &Sid) -> String {
     let payload = format!(
-        "{}.{}.{}.{}.{}",
-        s.user, s.item, s.version, s.device, s.stamp
+        "{}.{}.{}.{}.{}.{}.{}",
+        s.user, s.item, s.version, s.device, s.stamp, s.edition, s.issued
     );
     let body = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload);
     format!("{body}.{}", mac(st, &payload))
@@ -68,12 +73,11 @@ fn parse(st: &AppState, sid: &str) -> Option<Sid> {
         version: p.next()?.parse().ok()?,
         device: p.next()?.parse().ok()?,
         stamp: p.next()?.to_owned(),
+        edition: p.next()?.parse().ok()?,
+        issued: p.next()?.parse().ok()?,
     };
-    p.next().is_none().then_some(s)
-}
-
-fn not_found() -> Response {
-    (StatusCode::NOT_FOUND, "Not found").into_response()
+    let fresh = Utc::now().timestamp() - s.issued <= SESSION_TTL_SECS;
+    (p.next().is_none() && fresh).then_some(s)
 }
 
 pub async fn start(
@@ -96,6 +100,8 @@ pub async fn start(
             version: it.version,
             device: c.token_id,
             stamp,
+            edition: it.edition,
+            issued: Utc::now().timestamp(),
         },
     );
     let item = items::expanded(&st, &c, &it, &sid).await?;
@@ -123,32 +129,17 @@ pub async fn start(
     })))
 }
 
-/// The session of a request, when it is the caller's and its token still lives.
-async fn session(st: &AppState, c: &Abs, sid: &str) -> Result<Option<Sid>, AppError> {
-    let Some(s) = parse(st, sid).filter(|s| s.user == c.user()) else {
-        return Ok(None);
-    };
-    Ok(Some(s))
-}
-
-async fn item_of(st: &AppState, c: &Abs, s: &Sid) -> Result<Option<items::Item>, AppError> {
-    let edition: Option<i32> = sqlx::query_scalar(r#"SELECT "editionId" FROM items WHERE id = $1"#)
-        .bind(s.item)
-        .fetch_optional(&st.db)
-        .await?;
-    match edition {
-        Some(e) => Ok(items::find(&st.db, &c.vis, c.user(), &e.to_string()).await?),
-        None => Ok(None),
-    }
+async fn item_of(c: &Abs, st: &AppState, s: &Sid) -> Result<Option<items::Item>, AppError> {
+    Ok(items::find(&st.db, &c.vis, c.user(), &s.edition.to_string()).await?)
 }
 
 async fn sync_body(st: &AppState, c: &Abs, sid: &str, body: &Bytes) -> Result<Response, AppError> {
-    let Some(s) = session(st, c, sid).await? else {
+    let Some(s) = parse(st, sid).filter(|s| s.user == c.user()) else {
         return Ok(not_found());
     };
     let b: Value = serde_json::from_slice(body).unwrap_or_default();
     if let Some(position) = b["currentTime"].as_f64() {
-        let Some(it) = item_of(st, c, &s).await? else {
+        let Some(it) = item_of(c, st, &s).await? else {
             return Ok(not_found());
         };
         let duration = b["duration"]
@@ -178,29 +169,33 @@ pub async fn close(
     sync_body(&st, &c, &sid, &body).await
 }
 
-/// One offline session: where the app left the item, and when.
-async fn offline(st: &AppState, c: &Abs, s: &Value) -> Result<bool, AppError> {
+/// One offline session: where the app left the item, and when. `None` when the item is not the caller's to
+/// read, else whether the position was stored.
+async fn offline(st: &AppState, c: &Abs, s: &Value) -> Result<Option<bool>, AppError> {
     let (Some(id), Some(position)) = (s["libraryItemId"].as_str(), s["currentTime"].as_f64())
     else {
-        return Ok(false);
+        return Ok(None);
     };
     let Some(it) = items::find(&st.db, &c.vis, c.user(), id).await? else {
-        return Ok(false);
+        return Ok(None);
     };
+    let now = Utc::now();
     let at: Option<DateTime<Utc>> = s["updatedAt"]
         .as_i64()
-        .and_then(|ms| Utc.timestamp_millis_opt(ms).single());
+        .and_then(|ms| Utc.timestamp_millis_opt(ms).single())
+        .map(|t| t.min(now));
     let duration = s["duration"]
         .as_f64()
         .filter(|d| *d > 0.0)
         .unwrap_or(it.duration);
-    progress::record(st, c.user(), &it, position.max(0.0), duration, at, false).await?;
-    Ok(true)
+    let written =
+        progress::record(st, c.user(), &it, position.max(0.0), duration, at, false).await?;
+    Ok(Some(written))
 }
 
 pub async fn local(State(st): State<AppState>, c: Abs, body: Bytes) -> Result<Response, AppError> {
     let s: Value = serde_json::from_slice(&body).unwrap_or_default();
-    Ok(json(j!({"success": offline(&st, &c, &s).await?})))
+    Ok(json(j!({"success": offline(&st, &c, &s).await?.is_some()})))
 }
 
 pub async fn local_all(
@@ -211,8 +206,8 @@ pub async fn local_all(
     let b: Value = serde_json::from_slice(&body).unwrap_or_default();
     let mut results = vec![];
     for s in b["sessions"].as_array().into_iter().flatten() {
-        let ok = offline(&st, &c, s).await?;
-        results.push(j!({"id": s["id"], "success": ok, "progressSynced": ok}));
+        let synced = offline(&st, &c, s).await?;
+        results.push(j!({"id": s["id"], "success": synced.is_some(), "progressSynced": synced == Some(true)}));
     }
     Ok(json(j!({"results": results})))
 }

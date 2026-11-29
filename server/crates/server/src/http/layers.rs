@@ -163,9 +163,9 @@ async fn preflight_204(req: Request, next: Next) -> Response {
     res
 }
 
-/// The path without the credential of `/kobo/<token>/` and `/cred/<token>/` URLs.
+/// The path without the credential of `/kobo/<token>/`, `/cred/<token>/` and `/abs/public/session/<sid>/` URLs.
 fn redact(path: &str) -> std::borrow::Cow<'_, str> {
-    for prefix in ["/kobo/", "/cred/"] {
+    for prefix in ["/kobo/", "/cred/", "/abs/public/session/"] {
         if let Some(rest) = path.strip_prefix(prefix) {
             let tail = rest.find('/').map_or("", |i| &rest[i..]);
             return format!("{prefix}<token>{tail}").into();
@@ -257,6 +257,10 @@ mod tests {
         assert_eq!(
             redact("/cred/fkd_x/api/stream/3"),
             "/cred/<token>/api/stream/3"
+        );
+        assert_eq!(
+            redact("/abs/public/session/sid.mac/track/1"),
+            "/abs/public/session/<token>/track/1"
         );
         assert_eq!(redact("/kobo/fkd_x"), "/kobo/<token>");
         assert_eq!(redact("/api/items"), "/api/items");

@@ -1147,6 +1147,40 @@ mod resolve {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn an_abs_stream_credential_opens_audio_files_and_never_a_text_edition(pool: PgPool) {
+        let w = world(pool).await;
+        let (_, f) = book(&w).await;
+        device_token(&w, w.member.0, crate::device_tokens::Kind::Abs).await;
+        let row: i32 = sqlx::query_scalar("SELECT id FROM device_tokens")
+            .fetch_one(&w.c.pool)
+            .await
+            .unwrap();
+        let stamp = crate::device_tokens::stream_stamp(&w.c.pool, row)
+            .await
+            .unwrap()
+            .unwrap();
+        let ask = |file: i32| {
+            let credential =
+                w.c.st
+                    .jwt
+                    .sign_stream_for_device(w.member.0, "x", row, &stamp, file as u32, 60)
+                    .unwrap()
+                    .token;
+            let w = &w;
+            async move {
+                resolve(
+                    w,
+                    json!({"mediaId": file, "credential": credential, "purpose": "stream", "credentialSource": "query"}),
+                )
+                .await
+                .1
+            }
+        };
+        assert_eq!(ask(f[0]).await["allow"], true, "an audio part");
+        assert_eq!(ask(f[3]).await, denied(), "a text edition");
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_live_token_opens_only_its_own_viewer(pool: PgPool) {
         let w = world(pool).await;
         let sid = session::new(&w.c.st, w.member.0).await;

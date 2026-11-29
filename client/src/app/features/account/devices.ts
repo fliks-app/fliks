@@ -107,7 +107,7 @@ export class AccountDevicesComponent implements OnInit {
   }
 
   openEdit(device: DeviceToken): void {
-    this.editName.set(device.name);
+    this.editName.set(this.translate.instant(device.name));
     this.editScopes.set(device.scopes ?? []);
     this.editExpiry.set('keep');
     this.editing.set(device);

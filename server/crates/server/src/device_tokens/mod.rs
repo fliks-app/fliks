@@ -54,6 +54,11 @@ impl Kind {
         Self::ALL.into_iter().find(|k| k.as_str() == s)
     }
 
+    /// Whether a stream credential for this kind's rows carries no session (`device-tokens.md` rule 16).
+    pub fn session_less(self) -> bool {
+        matches!(self, Self::Subsonic | Self::Abs)
+    }
+
     /// The credential sources that open the engine data plane with this kind.
     fn sources(self) -> &'static [Source] {
         match self {
@@ -280,12 +285,21 @@ pub async fn touch(db: &PgPool, id: i32) -> Result<(), sqlx::Error> {
     .map(drop)
 }
 
+fn session_less_kinds() -> Vec<&'static str> {
+    Kind::ALL
+        .into_iter()
+        .filter(|k| k.session_less())
+        .map(Kind::as_str)
+        .collect()
+}
+
 /// What a stream credential binds to: the start of the row's hash, which a renewal replaces.
 pub async fn stream_stamp(db: &PgPool, id: i32) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
-        r#"SELECT left("hash", 16) FROM device_tokens WHERE id = $1 AND "kind"::text IN ('subsonic', 'abs')"#,
+        r#"SELECT left("hash", 16) FROM device_tokens WHERE id = $1 AND "kind"::text = ANY($2)"#,
     )
     .bind(id)
+    .bind(session_less_kinds())
     .fetch_optional(db)
     .await
 }
@@ -300,11 +314,12 @@ pub async fn stream_alive(
 ) -> Result<Option<Kind>, sqlx::Error> {
     let kind: Option<String> = sqlx::query_scalar(
         r#"SELECT "kind"::text FROM device_tokens
-           WHERE id = $1 AND "userId" = $2 AND "kind"::text IN ('subsonic', 'abs') AND left("hash", 16) = $3"#,
+           WHERE id = $1 AND "userId" = $2 AND "kind"::text = ANY($4) AND left("hash", 16) = $3"#,
     )
     .bind(id)
     .bind(owner)
     .bind(stamp)
+    .bind(session_less_kinds())
     .fetch_optional(db)
     .await?;
     Ok(kind.and_then(|k| Kind::parse(&k)))

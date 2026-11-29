@@ -1,4 +1,4 @@
-use super::{Kind, issue, seal};
+use super::{Kind, issue, open, seal};
 use crate::{
     http::{
         AppError,
@@ -178,8 +178,68 @@ pub async fn issue_row(
     scopes: Option<serde_json::Value>,
     expires_at: Option<DateTime<Utc>>,
 ) -> Result<Issued, AppError> {
+    insert(
+        st,
+        user,
+        name,
+        kind,
+        scopes,
+        expires_at,
+        kind == Kind::Subsonic,
+    )
+    .await
+}
+
+fn sealing_key(st: &AppState, kind: Kind) -> &[u8] {
+    if kind == Kind::Abs {
+        &st.abs_secret_key
+    } else {
+        &st.subsonic_key
+    }
+}
+
+/// The token an Audiobookshelf login hands out: the user's one login-issued `abs` row, created on the first
+/// login and read back from its sealed secret afterwards (`abs.md` rule 4).
+pub async fn abs_login_token(st: &AppState, user: i32, name: &str) -> Result<String, AppError> {
+    let held: Option<(i32, Vec<u8>)> = sqlx::query_as(
+        r#"SELECT id, "secret" FROM device_tokens
+           WHERE "userId" = $1 AND "kind"::text = 'abs' AND "secret" IS NOT NULL ORDER BY id LIMIT 1"#,
+    )
+    .bind(user)
+    .fetch_optional(&st.db)
+    .await?;
+    let Some((id, blob)) = held else {
+        return Ok(insert(st, user, name, Kind::Abs, None, None, true)
+            .await?
+            .token);
+    };
+    if let Some(token) = open(&st.abs_secret_key, user, &blob) {
+        return Ok(token);
+    }
+    // A rotated JWT secret leaves the blob unreadable: the row takes a new token in place.
+    let (token, stored) = issue(Kind::Abs);
+    sqlx::query(
+        r#"UPDATE device_tokens SET "hash" = $2, "secret" = $3, "lastUsedAt" = NULL WHERE id = $1"#,
+    )
+    .bind(id)
+    .bind(stored)
+    .bind(seal(&st.abs_secret_key, user, &token))
+    .execute(&st.db)
+    .await?;
+    Ok(token)
+}
+
+async fn insert(
+    st: &AppState,
+    user: i32,
+    name: &str,
+    kind: Kind,
+    scopes: Option<serde_json::Value>,
+    expires_at: Option<DateTime<Utc>>,
+    sealed: bool,
+) -> Result<Issued, AppError> {
     let (token, stored) = issue(kind);
-    let sealed = (kind == Kind::Subsonic).then(|| seal(&st.subsonic_key, user, &token));
+    let sealed = sealed.then(|| seal(sealing_key(st, kind), user, &token));
     let mut tx = st.db.begin().await?;
     // The user row serialises two creations, so the cap holds.
     sqlx::query_scalar!(r#"SELECT id FROM users WHERE id = $1 FOR UPDATE"#, user)
@@ -274,17 +334,18 @@ pub async fn renew(
     PathParams(id): PathParams<i32>,
 ) -> Result<(StatusCode, Json<Issued>), AppError> {
     let unknown = || AppError::not_found(UNKNOWN);
-    let kind = sqlx::query_scalar!(
-        r#"SELECT kind::text AS "kind!" FROM device_tokens WHERE id = $1 AND "userId" = $2"#,
-        id,
-        a.user.id
+    let (kind, was_sealed): (String, bool) = sqlx::query_as(
+        r#"SELECT kind::text, "secret" IS NOT NULL FROM device_tokens WHERE id = $1 AND "userId" = $2"#,
     )
+    .bind(id)
+    .bind(a.user.id)
     .fetch_optional(&st.db)
     .await?
-    .and_then(|k| Kind::parse(&k))
     .ok_or_else(unknown)?;
+    let kind = Kind::parse(&kind).ok_or_else(unknown)?;
     let (token, stored) = issue(kind);
-    let sealed = (kind == Kind::Subsonic).then(|| seal(&st.subsonic_key, a.user.id, &token));
+    let sealed = (kind == Kind::Subsonic || was_sealed)
+        .then(|| seal(sealing_key(&st, kind), a.user.id, &token));
     let row = sqlx::query_as!(
         DeviceToken,
         r#"UPDATE device_tokens SET "hash" = $3, "secret" = $4, "lastUsedAt" = NULL WHERE id = $1 AND "userId" = $2
