@@ -21,7 +21,7 @@ use fliks_domain::{
     acl::{Action, Subject},
     books::provider::Volume,
     external_id::Namespace,
-    media::kind::MediaKind,
+    media::{kind::MediaKind, wants::same_name},
     metadata::limiter::Priority,
 };
 use serde_json::{Value, json};
@@ -168,4 +168,211 @@ fn series_name(r: &serde_json::Map<String, Value>, ns: Namespace, id: &str) -> O
             .then(|| e.get("name")?.as_str().map(str::to_owned))
             .flatten()
     })
+}
+
+/// A volume of a followed series that is neither held nor in the ledger, and whether it is new.
+pub(crate) struct Candidate {
+    pub ns: Namespace,
+    pub volume: Volume,
+    pub new: bool,
+}
+
+fn number(position: &str) -> Option<f64> {
+    position
+        .trim()
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
+}
+
+/// The volumes the plugins list for the series ids of `collection`, minus the held and the discovered.
+/// New: released on or after `since`; an undated one is new only above the highest dated or held position.
+/// A series whose plugin is unavailable is skipped; a failing listing or work read is the error.
+pub(crate) async fn series_volumes(
+    st: &AppState,
+    collection: i32,
+    since: chrono::NaiveDate,
+    lang: &fliks_domain::metadata::language::Resolved,
+    prio: Priority,
+) -> Result<Vec<Candidate>, super::Upstream> {
+    use fliks_domain::media::wants::{is_new, parse_release_end};
+    let db = &st.db;
+    let known = st.namespaces();
+    let ids: Vec<(String, String)> = sqlx::query_as(
+        r#"SELECT provider, value FROM collection_external_ids WHERE "collectionId" = $1 ORDER BY provider, value"#,
+    )
+    .bind(collection)
+    .fetch_all(db)
+    .await
+    .map_err(|e| super::Upstream::new(None, e.to_string()))?;
+    let db_err = |e: sqlx::Error| super::Upstream::new(None, e.to_string());
+    let global = st
+        .metadata
+        .lang
+        .resolve(None)
+        .await
+        .map_err(|e| super::Upstream::new(None, format!("{e:?}")))?;
+    let mut seen = std::collections::HashSet::new();
+    let mut out = vec![];
+    for (provider, value) in ids {
+        let Some(ns) = known.parse(&provider) else {
+            continue;
+        };
+        let Some(plugin) = st
+            .metadata
+            .plugin_of(ns)
+            .filter(|p| st.metadata.available(*p))
+        else {
+            continue;
+        };
+        let listed = st
+            .metadata
+            .series_listing(&known, ns, &value, &global, prio)
+            .await?;
+        let volumes: Vec<Volume> = listed
+            .kept
+            .into_iter()
+            .filter(|v| seen.insert(v.external_id.clone()))
+            .collect();
+        let ledger: Vec<String> = sqlx::query_scalar(
+            "SELECT value FROM discovered_works WHERE provider = $1 AND value = ANY($2)",
+        )
+        .bind(plugin.as_str())
+        .bind(
+            volumes
+                .iter()
+                .map(|v| v.external_id.clone())
+                .collect::<Vec<_>>(),
+        )
+        .fetch_all(db)
+        .await
+        .map_err(db_err)?;
+        let mut highest: Option<f64> = None;
+        let mut rest = vec![];
+        for v in volumes {
+            let mut held = held_volume(db, plugin, &v, None, Some(collection))
+                .await
+                .map_err(db_err)?;
+            let discovered = ledger.contains(&v.external_id);
+            let mut release = None;
+            if held.is_none() && !discovered {
+                let record = match st
+                    .metadata
+                    .work(plugin, MediaKind::Book, &v.external_id, lang, prio)
+                    .await
+                {
+                    Ok(r) => Some(r),
+                    Err(crate::metadata::MetaError::Upstream(u)) if !u.is_outage() => None,
+                    Err(crate::metadata::MetaError::Upstream(u)) => return Err(u),
+                    Err(crate::metadata::MetaError::Db(e)) => return Err(db_err(e)),
+                };
+                held = held_volume(db, plugin, &v, record.as_ref(), Some(collection))
+                    .await
+                    .map_err(db_err)?;
+                release = record
+                    .as_ref()
+                    .and_then(Value::as_object)
+                    .and_then(|r| text(r, "releaseDate"))
+                    .and_then(|d| parse_release_end(&d));
+            }
+            if release.is_some() || held.is_some() {
+                highest = match (highest, number(&v.position)) {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (a, b) => a.or(b),
+                };
+            }
+            if held.is_none() && !discovered {
+                rest.push((v, release));
+            }
+        }
+        for (volume, release) in rest {
+            let new = match release {
+                Some(_) => is_new(release, since),
+                None => matches!((number(&volume.position), highest), (Some(p), Some(h)) if p > h),
+            };
+            out.push(Candidate {
+                ns: plugin,
+                volume,
+                new,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Gives the collection the series id of a plugin that lists it: the one it holds already, else the series
+/// entry, named like the collection, of the work that `find-by` of a member book's ISBN names.
+/// `false` when no plugin can list it.
+pub(crate) async fn link_listing(st: &AppState, collection: i32) -> Result<bool, AppError> {
+    let held: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM collection_external_ids WHERE "collectionId" = $1 AND provider LIKE '%:%')"#,
+    )
+    .bind(collection)
+    .fetch_one(&st.db)
+    .await?;
+    if held {
+        return Ok(true);
+    }
+    let (name, isbn): (String, Option<String>) = sqlx::query_as(
+        r#"SELECT c.name, (SELECT x.value FROM collection_entries e
+                             JOIN edition_external_ids x ON x."mediaId" = e."mediaId" AND x.provider = 'isbn'
+                           WHERE e."collectionId" = c.id AND e."itemId" IS NULL ORDER BY x.value LIMIT 1)
+           FROM collections c WHERE c.id = $1"#,
+    )
+    .bind(collection)
+    .fetch_one(&st.db)
+    .await?;
+    let Some(isbn) = isbn else {
+        return Ok(false);
+    };
+    let lang = st.metadata.lang.resolve(None).await?;
+    let known = st.namespaces();
+    for plugin in st.metadata.serving(MediaKind::Book) {
+        let p = st.metadata.of(plugin);
+        let series_ns = p.series_namespaces();
+        if series_ns.is_empty() {
+            continue;
+        }
+        let found = p
+            .find_by(Namespace::ISBN, &isbn, &lang, Priority::Interactive)
+            .await;
+        let Ok(Some((work, _))) = found else {
+            continue;
+        };
+        let Ok(Value::Object(record)) = st
+            .metadata
+            .work(plugin, MediaKind::Book, &work, &lang, Priority::Interactive)
+            .await
+        else {
+            continue;
+        };
+        for e in record
+            .get("series")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let entry = (|| {
+                let ns = known.parse(e.get("namespace")?.as_str()?)?;
+                let named = e.get("name")?.as_str()?;
+                let id = known.normalize(ns, e.get("id")?.as_str()?)?;
+                (series_ns.iter().any(|n| n == ns.as_str()) && same_name(named, &name))
+                    .then_some((ns, id))
+            })();
+            if let Some((ns, id)) = entry {
+                sqlx::query(
+                    r#"INSERT INTO collection_external_ids ("collectionId", provider, value)
+                       VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"#,
+                )
+                .bind(collection)
+                .bind(ns.as_str())
+                .bind(id)
+                .execute(&st.db)
+                .await?;
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }

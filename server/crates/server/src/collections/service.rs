@@ -100,6 +100,20 @@ async fn listed_missing(
     Ok(Some(missing.into_iter().map(num).collect()))
 }
 
+/// Whether an empty collection still shows: it holds a series id and no book at all, or the caller watches it.
+async fn listed_unowned(db: &PgPool, id: i32, uid: i32) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        r#"SELECT (EXISTS (SELECT 1 FROM collection_external_ids x WHERE x."collectionId" = $1 AND x.provider LIKE '%:%')
+                   AND NOT EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
+                                   WHERE e."collectionId" = $1 AND m.type = 'book'))
+               OR EXISTS (SELECT 1 FROM series_watches w WHERE w."collectionId" = $1 AND w."userId" = $2)"#,
+    )
+    .bind(id)
+    .bind(uid)
+    .fetch_one(db)
+    .await
+}
+
 /// `books-api.md` A8; `None` when the collection has no entry the caller can read.
 pub async fn detail(
     st: &AppState,
@@ -137,7 +151,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
     )
     .fetch_all(db)
     .await?;
-    if rows.is_empty() {
+    if rows.is_empty() && !listed_unowned(db, id, uid).await? {
         return Ok(None);
     }
     let ids: Vec<i32> = rows.iter().map(|r| r.media_id).collect();

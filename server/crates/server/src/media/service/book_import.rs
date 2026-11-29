@@ -5,7 +5,7 @@ use super::{
         Creation, Row, TAKEN, announce, create_identified, discard, held_elsewhere, insert_row,
         search_added,
     },
-    import::{Target, creation_folder, resolve_target},
+    import::{Target, creation_folder, resolve_target, resolve_target_in},
 };
 use crate::{
     http::{AppError, auth::Authed},
@@ -18,11 +18,13 @@ use crate::{
     metadata::{
         Upstream,
         books::{
-            ANCHOR, held,
+            ANCHOR, By, held,
             identify::{BookMatch, work_of},
             isbns,
             link::{attach, discovered, replace_credits, stored},
-            merge, people, text, work_id,
+            merge, people,
+            series::held_volume,
+            text, work_id,
         },
         {fail, unavailable},
     },
@@ -31,6 +33,7 @@ use crate::{
 use axum::{Json, http::StatusCode};
 use fliks_domain::external_id::Namespace;
 use fliks_domain::{
+    books::provider::Volume,
     media::kind::MediaKind,
     media::{
         family::Family,
@@ -49,6 +52,9 @@ const FIELDS: [&str; 6] = [
     "folderId",
     "wants",
 ];
+/// Backstop for the connection that holds a work's advisory lock while the book is created.
+const LOCK_IDLE: &str = "10min";
+const NOT_SERIES_WORK: &str = "errors.series_id_not_a_work";
 const NOT_READABLE: &str = "errors.book_library_not_accessible";
 
 pub(crate) async fn import_book(
@@ -60,6 +66,12 @@ pub(crate) async fn import_book(
     let bad = |m: &str| AppError::bad_request(vec![m.to_owned()]);
     let provider = b.required(b.str("provider")?, "provider", "must be a string")?;
     let known = st.namespaces();
+    if known
+        .parse(&provider)
+        .is_some_and(|n| st.metadata.plugin_of(n).is_some())
+    {
+        return Err(AppError::bad_request(NOT_SERIES_WORK));
+    }
     let ns = known
         .parse(&provider)
         .filter(|n| *n == ANCHOR || st.metadata.serves(*n, MediaKind::Book))
@@ -269,18 +281,35 @@ async fn book_from(
         return create_from_edition(st, c, join).await;
     }
     let lang = crate::metadata::library_language(st, c.target.id).await?;
-    let Value::Object(record) = st
+    let record = st
         .metadata
         .work(ns, MediaKind::Book, value, &lang, c.prio)
         .await
-        .map_err(|e| meta_error(ns, e))?
-    else {
-        return Err(unavailable(
-            "request",
-            ns,
-            &Upstream::new(None, "unexpected work record"),
-        ));
+        .map_err(|e| meta_error(ns, e))?;
+    Ok((create_plugin_book(st, c, Some(&record), "").await?, true))
+}
+
+/// The one way a plugin work becomes a book: its `snapshot` (else a record titled `title`), the `c.id` work
+/// id and the ISBNs the selector keeps, on a book with an edition the merge walks.
+pub(crate) async fn create_plugin_book(
+    st: &AppState,
+    c: &Creation<'_>,
+    snapshot: Option<&Value>,
+    title: &str,
+) -> Result<i32, AppError> {
+    let (ns, value) = c.id;
+    let record = match snapshot {
+        Some(Value::Object(r)) => r.clone(),
+        Some(_) => {
+            return Err(unavailable(
+                "request",
+                ns,
+                &Upstream::new(None, "unexpected work record"),
+            ));
+        }
+        None => serde_json::Map::from_iter([("title".to_owned(), Value::from(title))]),
     };
+    let lang = crate::metadata::library_language(st, c.target.id).await?;
     let own = std::iter::once((ns, value.to_owned()))
         .chain(c.links.iter().cloned())
         .collect();
@@ -289,10 +318,156 @@ async fn book_from(
         .map(|i| (Namespace::ISBN, i))
         .collect();
     let edition = (family_of(&record), linked);
-    Ok((
-        insert_unanchored(st, c, &record, ns, own, edition).await?.0,
-        true,
-    ))
+    Ok(insert_unanchored(st, c, &record, ns, own, edition).await?.0)
+}
+
+/// Takes the advisory lock that serialises the creation of one provider work; it ends with the transaction.
+pub(crate) async fn lock_work(
+    st: &AppState,
+    ns: Namespace,
+    work: &str,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, AppError> {
+    let mut lock = st.db.begin().await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SET LOCAL idle_in_transaction_session_timeout = '{LOCK_IDLE}'"
+    )))
+    .execute(&mut *lock)
+    .await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("follows:work:{}:{work}", ns.as_str()))
+        .execute(&mut *lock)
+        .await?;
+    Ok(lock)
+}
+
+/// A volume of the series `collection`, listed by the plugin `ns`: the book that already holds it (its work
+/// id linked unless it matched by position), else a new one entered in the collection. `discovered` also
+/// writes the ledger row. The flag tells whether the book is new.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn create_volume(
+    st: &AppState,
+    collection: i32,
+    ns: Namespace,
+    volume: &Volume,
+    library: i32,
+    wants: Option<&[WantSpec]>,
+    user: Option<i32>,
+    discovered: bool,
+) -> Result<(i32, bool), AppError> {
+    let lock = lock_work(st, ns, &volume.external_id).await?;
+    let made = volume_in(st, collection, ns, volume, library, wants, user, discovered).await;
+    if made.is_ok() {
+        lock.commit().await?;
+    }
+    made
+}
+
+/// The body of `create_volume`, under the work's lock.
+#[allow(clippy::too_many_arguments)]
+async fn volume_in(
+    st: &AppState,
+    collection: i32,
+    ns: Namespace,
+    volume: &Volume,
+    library: i32,
+    wants: Option<&[WantSpec]>,
+    user: Option<i32>,
+    discovered: bool,
+) -> Result<(i32, bool), AppError> {
+    let lang = crate::metadata::library_language(st, library).await?;
+    let record = match st
+        .metadata
+        .work(
+            ns,
+            MediaKind::Book,
+            &volume.external_id,
+            &lang,
+            Priority::Background,
+        )
+        .await
+    {
+        Ok(r) => Some(r),
+        Err(crate::metadata::MetaError::Upstream(e)) if !e.is_outage() => None,
+        Err(e) => return Err(meta_error(ns, e)),
+    };
+    if let Some(h) = held_volume(&st.db, ns, volume, record.as_ref(), Some(collection)).await? {
+        if h.by != By::Position {
+            let mut c = st.db.acquire().await?;
+            external_ids::link(
+                &mut c,
+                &st.namespaces(),
+                h.media,
+                MediaKind::Book,
+                ns,
+                &volume.external_id,
+            )
+            .await?;
+        }
+        enter_volume(&st.db, collection, h.media, volume).await?;
+        return Ok((h.media, false));
+    }
+    let name: String = sqlx::query_scalar("SELECT name FROM collections WHERE id = $1")
+        .bind(collection)
+        .fetch_one(&st.db)
+        .await?;
+    let target = resolve_target_in(st, &[library], MediaKind::Book, Some(library), None).await?;
+    let id = create_plugin_book(
+        st,
+        &Creation {
+            kind: MediaKind::Book,
+            id: (ns, &volume.external_id),
+            target: &target,
+            profiles: (None, None),
+            user,
+            links: vec![],
+            seasons: None,
+            follow_new_seasons: None,
+            wants,
+            prio: Priority::Background,
+        },
+        record.as_ref(),
+        &format!("{name} {}", volume.position),
+    )
+    .await?;
+    enter_volume(&st.db, collection, id, volume).await?;
+    if discovered {
+        sqlx::query(
+            r#"INSERT INTO discovered_works (provider, value, "mediaId") VALUES ($1, $2, $3)
+               ON CONFLICT DO NOTHING"#,
+        )
+        .bind(ns.as_str())
+        .bind(&volume.external_id)
+        .bind(id)
+        .execute(&st.db)
+        .await?;
+    }
+    Ok((id, true))
+}
+
+/// Puts the book in the series at the volume's position, leaving an entry it already has.
+async fn enter_volume(
+    db: &sqlx::PgPool,
+    collection: i32,
+    media: i32,
+    v: &Volume,
+) -> sqlx::Result<()> {
+    let label = v.position.trim();
+    let number = label
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && *n >= 0.0);
+    sqlx::query(
+        r#"INSERT INTO collection_entries ("collectionId", "mediaId", position, "positionLabel")
+           VALUES ($1, $2, $3::text::numeric, $4) ON CONFLICT ON CONSTRAINT "UQ_collection_entries" DO NOTHING"#,
+    )
+    .bind(collection)
+    .bind(media)
+    .bind(number.map(|n| n.to_string()))
+    .bind(number.is_none().then_some(label))
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 fn new_book<'a>(c: &'a Creation<'a>, work: &'a str) -> NewBook<'a> {

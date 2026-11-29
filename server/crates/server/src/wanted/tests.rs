@@ -515,14 +515,22 @@ async fn a_follow_removed_or_paused_adds_nothing(pool: PgPool) {
         .execute(&c.pool)
         .await
         .unwrap();
-    assert!(!refresh::add(&c.st, &job, "OL9W").await.unwrap());
+    assert!(
+        !refresh::add(&c.st, &job, &refresh::Found::book("OL9W"))
+            .await
+            .unwrap()
+    );
     follow(&c).await;
     sqlx::query(r#"UPDATE person_follows SET "newReleases" = false"#)
         .execute(&c.pool)
         .await
         .unwrap();
     refresh_follows(&c.st).await.unwrap();
-    assert!(!refresh::add(&c.st, &job, "OL9W").await.unwrap());
+    assert!(
+        !refresh::add(&c.st, &job, &refresh::Found::book("OL9W"))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         c.count("SELECT count(*) FROM media WHERE type = 'book'")
             .await,

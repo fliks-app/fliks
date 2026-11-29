@@ -6,17 +6,18 @@ use crate::{
         service::{
             Creation,
             album_import::create_album_from,
-            book_import::{NewBook, create_book},
+            book_import::{NewBook, create_book, create_volume, lock_work},
             resolve_target_in,
         },
         wants,
     },
-    metadata::books::{ANCHOR, author_works, series_works, text, work_id},
+    metadata::books::{ANCHOR, author_works, series::series_volumes, text, work_id},
     state::AppState,
 };
 use chrono::NaiveDate;
 use fliks_domain::{
     acl::{Action, Subject},
+    books::provider::Volume,
     external_id::Namespace,
     media::{
         kind::MediaKind,
@@ -28,12 +29,13 @@ use serde_json::Value;
 use sqlx::{FromRow, types::Json as Jsonb};
 
 const BACKGROUND: Priority = Priority::Background;
-/// Backstop for the connection that holds a work's advisory lock while the book is created.
-const LOCK_IDLE: &str = "10min";
 
 pub(super) enum Source {
     /// An artist, by its MusicBrainz id.
-    Artist { person: i32, mbid: String },
+    Artist {
+        person: i32,
+        mbid: String,
+    },
     Author {
         person: i32,
         name: String,
@@ -41,9 +43,15 @@ pub(super) enum Source {
     },
     Series {
         collection: i32,
-        name: String,
-        author: Option<String>,
     },
+}
+
+/// A discovered work: its provider namespace and id, the volume when a series listed it, and whether it is new.
+pub(super) struct Found {
+    ns: Namespace,
+    work: String,
+    volume: Option<Volume>,
+    new: bool,
 }
 
 pub(super) struct Job {
@@ -51,6 +59,18 @@ pub(super) struct Job {
     library: i32,
     since: NaiveDate,
     source: Source,
+}
+
+#[cfg(test)]
+impl Found {
+    pub(super) fn book(work: &str) -> Self {
+        Self {
+            ns: ANCHOR,
+            work: work.into(),
+            volume: None,
+            new: true,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -91,8 +111,6 @@ struct SeriesRow {
     #[sqlx(rename = "collectionId")]
     collection: i32,
     since: NaiveDate,
-    name: String,
-    author: Option<String>,
 }
 
 /// The follows and watches of enabled users, an author only while they are credited or have an Open Library id.
@@ -122,14 +140,9 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
     .fetch_all(&st.db)
     .await?;
     let series: Vec<SeriesRow> = sqlx::query_as(
-        r#"SELECT w."userId", w."libraryId", w."collectionId", w.since, c.name,
-                  (SELECT p.name FROM collection_entries e
-                     JOIN media_credits mc ON mc."mediaId" = e."mediaId" AND mc.role = 'author' AND mc."editionId" IS NULL
-                     JOIN persons p ON p.id = mc."personId"
-                   WHERE e."collectionId" = c.id ORDER BY e.position NULLS LAST, mc.position, p.id LIMIT 1) AS author
+        r#"SELECT w."userId", w."libraryId", w."collectionId", w.since
            FROM series_watches w
              JOIN users u ON u.id = w."userId" AND u.enabled
-             JOIN collections c ON c.id = w."collectionId"
            ORDER BY w."userId", w."collectionId""#,
     )
     .fetch_all(&st.db)
@@ -163,8 +176,6 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
             since: r.since,
             source: Source::Series {
                 collection: r.collection,
-                name: r.name,
-                author: r.author,
             },
         }))
         .collect())
@@ -183,14 +194,28 @@ async fn discover(
     st: &AppState,
     job: &Job,
     lang: &fliks_domain::metadata::language::Resolved,
-) -> Result<Vec<(String, Option<NaiveDate>)>, String> {
+) -> Result<Vec<Found>, String> {
     let hits = match &job.source {
         Source::Artist { mbid, .. } => return discover_albums(st, job, mbid, lang).await,
+        Source::Series { collection } => {
+            let lang = crate::metadata::library_language(st, job.library)
+                .await
+                .map_err(|e| e.text())?;
+            let found = series_volumes(st, *collection, job.since, &lang, BACKGROUND)
+                .await
+                .map_err(|e| e.to_string())?;
+            return Ok(found
+                .into_iter()
+                .map(|c| Found {
+                    ns: c.ns,
+                    work: c.volume.external_id.clone(),
+                    volume: Some(c.volume),
+                    new: c.new,
+                })
+                .collect());
+        }
         Source::Author { name, olid, .. } => {
             author_works(st, lang, name, olid.as_deref(), BACKGROUND).await
-        }
-        Source::Series { name, author, .. } => {
-            series_works(st, lang, name, author.as_deref(), BACKGROUND).await
         }
     }
     .map_err(|e| e.to_string())?;
@@ -201,7 +226,12 @@ async fn discover(
             let release = text(r, "releaseDate")
                 .or_else(|| r.get("year")?.as_i64().map(|y| y.to_string()))
                 .and_then(|d| parse_release_end(&d));
-            Some((work, release))
+            Some(Found {
+                ns: ANCHOR,
+                work,
+                volume: None,
+                new: is_new(release, job.since),
+            })
         })
         .collect())
 }
@@ -212,7 +242,7 @@ async fn discover_albums(
     job: &Job,
     mbid: &str,
     lang: &fliks_domain::metadata::language::Resolved,
-) -> Result<Vec<(String, Option<NaiveDate>)>, String> {
+) -> Result<Vec<Found>, String> {
     let profile = metadata_profile(&st.db, job.library)
         .await
         .map_err(|e| e.to_string())?;
@@ -231,7 +261,12 @@ async fn discover_albums(
             (profile.allows_group(a.primary_type, &secondary) && seen.insert(a.external_id.clone()))
                 .then(|| {
                     let release = raw["firstReleaseDate"].as_str().and_then(parse_release_end);
-                    (a.external_id, release)
+                    Found {
+                        ns: Namespace::MUSICBRAINZ,
+                        work: a.external_id,
+                        volume: None,
+                        new: is_new(release, job.since),
+                    }
                 })
         })
         .collect())
@@ -280,20 +315,12 @@ async fn store_wants(
 
 /// Adds the work for the follow when nobody has; `Ok(false)` when it is known, the follow gone or off,
 /// or the follower no longer allowed. Only an advisory lock is held across the creation, never a row lock.
-pub(super) async fn add(st: &AppState, job: &Job, work: &str) -> Result<bool, AppError> {
-    let mut lock = st.db.begin().await?;
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SET LOCAL idle_in_transaction_session_timeout = '{LOCK_IDLE}'"
-    )))
-    .execute(&mut *lock)
-    .await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(format!(
-            "follows:work:{}:{work}",
-            provider_of(&job.source).as_str()
-        ))
-        .execute(&mut *lock)
-        .await?;
+pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool, AppError> {
+    let (work, ns) = (found.work.as_str(), found.ns);
+    let lock = match job.source {
+        Source::Series { .. } => None,
+        _ => Some(lock_work(st, ns, work).await?),
+    };
     let follow: Option<(i32, Jsonb<Value>)> = match &job.source {
         Source::Artist { person, .. } => {
             sqlx::query_as(
@@ -302,7 +329,7 @@ pub(super) async fn add(st: &AppState, job: &Job, work: &str) -> Result<bool, Ap
             )
             .bind(job.user)
             .bind(person)
-            .fetch_optional(&mut *lock)
+            .fetch_optional(&st.db)
             .await?
         }
         Source::Author { person, .. } => {
@@ -312,7 +339,7 @@ pub(super) async fn add(st: &AppState, job: &Job, work: &str) -> Result<bool, Ap
             )
             .bind(job.user)
             .bind(person)
-            .fetch_optional(&mut *lock)
+            .fetch_optional(&st.db)
             .await?
         }
         Source::Series { collection, .. } => {
@@ -322,7 +349,7 @@ pub(super) async fn add(st: &AppState, job: &Job, work: &str) -> Result<bool, Ap
             )
             .bind(job.user)
             .bind(collection)
-            .fetch_optional(&mut *lock)
+            .fetch_optional(&st.db)
             .await?
         }
     };
@@ -339,11 +366,11 @@ pub(super) async fn add(st: &AppState, job: &Job, work: &str) -> Result<bool, Ap
                 OR EXISTS (SELECT 1 FROM discovered_works WHERE provider = $1 AND value = $2)
                 OR EXISTS (SELECT 1 FROM album_details WHERE $3 = 'album' AND "releaseGroupMbid" = $4::uuid)"#,
     )
-    .bind(provider_of(&job.source).as_str())
+    .bind(ns.as_str())
     .bind(work)
     .bind(kind.as_str())
     .bind(fliks_domain::external_id::ExternalProvider::MusicBrainz.normalize(work))
-    .fetch_one(&mut *lock)
+    .fetch_one(&st.db)
     .await?;
     if known {
         return Ok(false);
@@ -370,8 +397,24 @@ pub(super) async fn add(st: &AppState, job: &Job, work: &str) -> Result<bool, Ap
     }
     if kind == MediaKind::Album {
         add_album(st, job, &target, work, &specs).await?;
-        lock.commit().await?;
+        if let Some(l) = lock {
+            l.commit().await?;
+        }
         return Ok(true);
+    }
+    if let (Source::Series { collection }, Some(volume)) = (&job.source, &found.volume) {
+        let (_, created) = create_volume(
+            st,
+            *collection,
+            ns,
+            volume,
+            library,
+            Some(&specs),
+            Some(job.user),
+            true,
+        )
+        .await?;
+        return Ok(created);
     }
     create_book(
         st,
@@ -386,7 +429,9 @@ pub(super) async fn add(st: &AppState, job: &Job, work: &str) -> Result<bool, Ap
         },
     )
     .await?;
-    lock.commit().await?;
+    if let Some(l) = lock {
+        l.commit().await?;
+    }
     Ok(true)
 }
 
@@ -395,13 +440,6 @@ fn kind_of(s: &Source) -> MediaKind {
     match s {
         Source::Artist { .. } => MediaKind::Album,
         _ => MediaKind::Book,
-    }
-}
-
-fn provider_of(s: &Source) -> Namespace {
-    match s {
-        Source::Artist { .. } => Namespace::MUSICBRAINZ,
-        _ => ANCHOR,
     }
 }
 
@@ -506,7 +544,12 @@ pub async fn run(st: &AppState) -> Result<(), String> {
             }
         }
         ran += 1;
-        if !st.metadata.available(provider_of(&job.source)) {
+        let source_ns = match job.source {
+            Source::Artist { .. } => Some(Namespace::MUSICBRAINZ),
+            Source::Author { .. } => Some(ANCHOR),
+            Source::Series { .. } => None,
+        };
+        if source_ns.is_some_and(|ns| !st.metadata.available(ns)) {
             failed += 1;
             continue;
         }
@@ -519,8 +562,9 @@ pub async fn run(st: &AppState) -> Result<(), String> {
             }
         };
         let mut failed_adds = 0;
-        for (work, _) in hits.into_iter().filter(|(_, r)| is_new(*r, job.since)) {
-            match add(st, job, &work).await {
+        for found in hits.iter().filter(|f| f.new) {
+            let work = &found.work;
+            match add(st, job, found).await {
                 Ok(true) => {
                     added += 1;
                     tracing::info!("FollowRefresh: added {work} for user #{}", job.user);
