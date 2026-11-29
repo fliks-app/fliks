@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.status::text AS \"status!\", COUNT(*) AS \"count!\" FROM requests r WHERE r.\"userId\" = $1 GROUP BY r.status",
+  "query": "SELECT r.status::text AS \"status!\", COUNT(*) AS \"count!\" FROM requests r WHERE r.\"userId\" = $1 AND r.\"parentId\" IS NULL GROUP BY r.status",
   "describe": {
     "columns": [
       {
@@ -26,5 +26,5 @@
       null
     ]
   },
-  "hash": "ac90a9d2b221b6602703712ed5e096da12f68665309d6192d329c869eb650b93"
+  "hash": "22213b30b354c5ddc3552b2211d62fdd51b7a9a9d392747847afcfc948df65cf"
 }
