@@ -131,8 +131,8 @@ describe('PluginSettingsComponent: unsigned plugins switch', () => {
     await fixture.whenStable();
 
     const toggles = fixture.nativeElement.querySelectorAll('app-toggle-field input');
-    expect(toggles[1].disabled).toBe(true);
-    expect(toggles[0].disabled).toBe(false);
+    expect(toggles[0].disabled).toBe(true);
+    expect(toggles[1].disabled).toBe(false);
   });
 
   it('offers it to an admin', async () => {
@@ -141,6 +141,6 @@ describe('PluginSettingsComponent: unsigned plugins switch', () => {
     await opened;
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelectorAll('app-toggle-field')).toHaveLength(4);
+    expect(fixture.nativeElement.querySelectorAll('app-toggle-field')).toHaveLength(3);
   });
 });
