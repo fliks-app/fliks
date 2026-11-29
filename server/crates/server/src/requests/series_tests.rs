@@ -50,6 +50,12 @@ fn fakes() -> Vec<Fake> {
     let mut ol = anchor().find(Namespace::ISBN, ISBN, "OL9W");
     ol.works
         .insert("OL9W".into(), json!({"title": "Iso", "isbn13": [ISBN]}));
+    ol.works
+        .insert("OL8W".into(), json!({"title": "Edition only"}));
+    ol.children.insert(
+        "OL8W".into(),
+        vec![json!({"externalId": "OL8M", "title": "Edition only", "isbn13": [ISBN]})],
+    );
     vec![ol, f]
 }
 
@@ -206,6 +212,15 @@ async fn the_series_of_a_book_is_read_from_its_record_and_from_its_isbns(pool: P
         )
         .await;
     assert_eq!((s, &v), (200, &want), "{v}");
+    let (s, v) = c
+        .call(
+            &c.member,
+            "GET",
+            "/api/metadata/openlibrary/book/OL8W/series",
+            Value::Null,
+        )
+        .await;
+    assert_eq!((s, &v), (200, &want), "an ISBN of an edition: {v}");
     let (s, v) = c
         .call(
             &c.member,

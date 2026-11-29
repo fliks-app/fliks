@@ -1,5 +1,5 @@
 //! The series listing of a plugin, read with what the library holds (`docs/spec/book-metadata.md` rule 32).
-use super::{Held, all_isbns, held, link::position, people, text};
+use super::{Held, all_isbns, held, isbns, link::position, people, text};
 use crate::{
     http::{
         AppError,
@@ -219,15 +219,28 @@ pub async fn series_of(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
         .map_err(|e| super::routes::meta_fail(ns, e))?;
     let mut found = listed_entry(&st, &record, None);
     if found.is_none() {
+        let mut all = vec![record.clone()];
+        // A work record carries no ISBN: they live on its editions.
+        if let Ok(editions) = st
+            .metadata
+            .children(ns, MediaKind::Book, &id, None, &lang, Priority::Interactive)
+            .await
+        {
+            all.extend(editions);
+        }
+        let candidates = isbns(
+            &json!({"isbn13": all.iter().flat_map(all_isbns).collect::<Vec<_>>()}),
+            lang.iso1,
+        );
         'plugins: for plugin in st.metadata.serving(MediaKind::Book) {
             let p = st.metadata.of(plugin);
             let own = p.series_namespaces();
             if own.is_empty() {
                 continue;
             }
-            for isbn in all_isbns(&record).into_iter().take(2) {
+            for isbn in candidates.iter().take(2) {
                 let Ok(Some((work, _))) = p
-                    .find_by(Namespace::ISBN, &isbn, &lang, Priority::Interactive)
+                    .find_by(Namespace::ISBN, isbn, &lang, Priority::Interactive)
                     .await
                 else {
                     continue;
