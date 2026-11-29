@@ -332,7 +332,7 @@ async fn declare(st: &AppState, name: &str, label: &str, pattern: &str) -> Names
     Namespace::parse(name).unwrap()
 }
 
-/// A third-party provider of a declared namespace, counting its work reads; `extra` is merged into its record.
+/// A third-party provider of a declared namespace, counting its interactive work reads; `extra` is merged into its record.
 struct Fake(Arc<AtomicUsize>, &'static str, Value);
 
 impl fliks_server::metadata::MetadataProvider for Fake {
@@ -368,9 +368,12 @@ impl fliks_server::metadata::MetadataProvider for Fake {
         _: fliks_domain::media::kind::MediaKind,
         id: &'a str,
         _: &'a fliks_domain::metadata::language::Resolved,
-        _: fliks_domain::metadata::limiter::Priority,
+        prio: fliks_domain::metadata::limiter::Priority,
     ) -> fliks_server::metadata::Call<'a, Value> {
-        self.0.fetch_add(1, Ordering::SeqCst);
+        // The book drainer re-reads a created work in the background (book-ingest rules 19, 20).
+        if prio == fliks_domain::metadata::limiter::Priority::Interactive {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
         let mut rec = json!({"title": format!("Fake {id}"), "status": "Released", "year": 2020});
         rec.as_object_mut()
             .unwrap()
