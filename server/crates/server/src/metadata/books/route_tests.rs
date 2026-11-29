@@ -1309,3 +1309,42 @@ async fn held_matches_by_id_then_isbn_then_position_and_a_position_match_is_mark
     );
     assert!(get("OL9W", &[], Some((1, "4"))).await.is_none());
 }
+
+#[sqlx::test(migrations = false)]
+async fn importing_a_plugin_work_makes_an_edition_that_is_stamped_then_searched(pool: PgPool) {
+    let (f, _, _) = bookinfo();
+    let (c, st) = ctx(pool, vec![anchor(), f]).await;
+    declare(&st);
+    let mut rx = st.hub.subscribe_domain();
+    let body =
+        import(json!({"libraryId": 1, "provider": "fliks.bookinfo:work", "externalId": "1"}));
+    let (s, v) = c
+        .call(&c.admin, "POST", "/api/media/import", Some(body))
+        .await;
+    assert_eq!(s, 201, "{v}");
+    let id = v["id"].as_i64().unwrap();
+    let editions: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM editions WHERE "mediaId" = $1"#)
+        .bind(id)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(editions, 1);
+    for _ in 0..100 {
+        let stamped: bool = sqlx::query_scalar(
+            r#"SELECT "metadataRefreshedAt" IS NOT NULL FROM media WHERE id = $1"#,
+        )
+        .bind(id)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+        if stamped {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let mut searched = false;
+    while let Ok(e) = rx.try_recv() {
+        searched |= matches!(&*e, crate::events::DomainEvent::MediaAcquisitionRequested { media_ids, .. } if media_ids.contains(&id));
+    }
+    assert!(searched, "the first stamp fires the search");
+}

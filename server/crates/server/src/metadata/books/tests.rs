@@ -48,6 +48,8 @@ pub(crate) struct Fake {
     pub(crate) listings: HashMap<String, Value>,
     pub(crate) ttl: std::time::Duration,
     pub(crate) calls: Arc<Mutex<Vec<String>>>,
+    /// The status `find_by` fails with.
+    pub(crate) find_fails: Option<u16>,
 }
 
 impl Fake {
@@ -183,6 +185,9 @@ impl MetadataProvider for Fake {
         _: Priority,
     ) -> Call<'a, Option<(String, MediaKind)>> {
         self.log("find_by");
+        if let Some(status) = self.find_fails {
+            return Box::pin(async move { Err(Upstream::new(Some(status), "refused")) });
+        }
         let r = self
             .finds
             .get(&(s, id.to_owned()))
@@ -1090,4 +1095,95 @@ async fn a_wake_during_a_pass_queues_one_more_and_an_outage_ends_the_pass(db: Pg
         "the outage ended the pass"
     );
     assert_eq!(stamped(&db, media).await, (false, true));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_forbidden_find_by_neither_ends_the_pass_nor_stalls_a_file_import(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (f, _, _) = super::route_tests::bookinfo();
+    let mut gb = Fake::new(Namespace::GOOGLEBOOKS);
+    gb.find_fails = Some(403);
+    let st = state(&db, vec![anchor(), gb, f]);
+    let (media, _) = volume(&st, &db).await;
+    crate::ingest::books::wake_drain(&st);
+    for _ in 0..50 {
+        if !st.ingest.drain.lock_clean().running {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(stamped(&db, media).await, (true, true));
+    let strong = BookHints {
+        isbns: vec![ISBN.into()],
+        ..hints()
+    };
+    assert!(identify(&st, &strong, P).await.is_ok());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_cold_volume_held_under_an_open_library_id_is_absorbed_without_a_search(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (f, _, _) = super::route_tests::bookinfo();
+    let ol = anchor().find(Namespace::ISBN, ISBN, "OL1W");
+    let searches = ol.calls.clone();
+    let st = state(&db, vec![ol, f]);
+    library(&db, 1).await;
+    let held = holder_in(&db, 1).await;
+    let (media, _) = volume(&st, &db).await;
+    sqlx::query(r#"UPDATE media SET "libraryId" = 1 WHERE id = $1"#)
+        .bind(media)
+        .execute(&db)
+        .await
+        .unwrap();
+    let owner = crate::ingest::books::identify_media(&st, media)
+        .await
+        .ok()
+        .unwrap();
+    let gone: i64 = sqlx::query_scalar("SELECT count(*) FROM media WHERE id = $1")
+        .bind(media)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!((owner, gone), (held, 0));
+    assert!(!searches.lock_clean().iter().any(|c| c == "search"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn held_answers_by_id_alone_for_the_callers_that_pass_no_isbn_or_position(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    library(&db, 1).await;
+    let holder = holder_in(&db, 1).await;
+    let got = super::held(&db, Namespace::OPENLIBRARY, "OL1W", &[], None)
+        .await
+        .unwrap();
+    assert_eq!(
+        got,
+        Some(super::Held {
+            media: holder,
+            by: super::By::Id
+        })
+    );
+    let none = super::held(&db, Namespace::OPENLIBRARY, "OL2W", &[], None)
+        .await
+        .unwrap();
+    assert_eq!(none, None);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_work_snapshot_within_its_ttl_is_served_without_a_call(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (f, work, _) = super::route_tests::bookinfo();
+    let calls = f.calls.clone();
+    let st = state(&db, vec![f]);
+    let lang = fliks_domain::metadata::language::resolve(None, None);
+    for _ in 0..2 {
+        st.metadata
+            .work(work, MediaKind::Book, "1", &lang, P)
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        calls.lock_clean().iter().filter(|c| *c == "work").count(),
+        1
+    );
 }
