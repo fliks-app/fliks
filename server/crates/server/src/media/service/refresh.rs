@@ -188,6 +188,21 @@ pub async fn apply_season(
     )
     .execute(&mut *c)
     .await?;
+    let all: std::collections::HashMap<i32, i32> = sqlx::query!(
+        r#"SELECT id, "number" AS "n!" FROM items WHERE "groupId" = $1 AND "number" = ANY($2)"#,
+        sid,
+        &numbers
+    )
+    .fetch_all(&mut *c)
+    .await?
+    .into_iter()
+    .map(|r| (r.n, r.id))
+    .collect();
+    let own: Vec<(i32, &[(String, String)])> = eps
+        .iter()
+        .filter_map(|e| Some((*all.get(&e.episode_number)?, e.external_ids.as_slice())))
+        .collect();
+    external_ids::set_item_ids(&mut *c, &own).await?;
     let ids: std::collections::HashMap<i32, i32> = sqlx::query!(
         r#"SELECT id, "number" AS "n!" FROM items
            WHERE "groupId" = $1 AND "number" = ANY($2) AND NOT 'stillUrl' = ANY("lockedFields")"#,

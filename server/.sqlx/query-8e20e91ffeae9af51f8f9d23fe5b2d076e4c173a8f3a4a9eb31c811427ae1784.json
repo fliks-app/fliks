@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO item_external_ids (\"itemId\", provider, value)\n           SELECT * FROM UNNEST($1::int[], $2::text[], $3::text[])\n           ON CONFLICT (\"itemId\", provider) DO UPDATE SET value = EXCLUDED.value\n           WHERE item_external_ids.value IS DISTINCT FROM EXCLUDED.value",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8e20e91ffeae9af51f8f9d23fe5b2d076e4c173a8f3a4a9eb31c811427ae1784"
+}

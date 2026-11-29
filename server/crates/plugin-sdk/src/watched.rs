@@ -10,6 +10,12 @@ impl WatchPlay {
         let found = self.ids.iter().find(|i| i.provider == provider);
         found.map(|i| i.value.as_str())
     }
+
+    /// The id of the episode itself in `provider` (`tmdb`, `tvdb`, `imdb`).
+    pub fn episode_id(&self, provider: &str) -> Option<&str> {
+        let found = self.episode_ids.iter().find(|i| i.provider == provider);
+        found.map(|i| i.value.as_str())
+    }
 }
 
 /// The users who linked this plugin.

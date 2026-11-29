@@ -53,6 +53,8 @@ type Row = (
     Option<i32>,
     Vec<String>,
     Vec<String>,
+    Vec<String>,
+    Vec<String>,
 );
 
 pub async fn list(
@@ -65,7 +67,7 @@ pub async fn list(
     let user = linked(&st.db, plugin, user).await?;
     let after = i64::try_from(after).unwrap_or(i64::MAX);
     let rows: Vec<Row> = sqlx::query_as(
-        r#"SELECT h.id, h."playedAt", g."number", i."number", x.provs, x.vals
+        r#"SELECT h.id, h."playedAt", g."number", i."number", x.provs, x.vals, y.provs, y.vals
            FROM playback_history h
            JOIN items i ON i.id = h."itemId"
            JOIN media m ON m.id = i."mediaId"
@@ -73,6 +75,9 @@ pub async fn list(
            CROSS JOIN LATERAL (SELECT array_agg(e.provider ORDER BY e.provider) AS provs,
                                       array_agg(e.value ORDER BY e.provider) AS vals
                                FROM media_external_ids e WHERE e."mediaId" = i."mediaId") x
+           CROSS JOIN LATERAL (SELECT COALESCE(array_agg(e.provider ORDER BY e.provider), '{}') AS provs,
+                                      COALESCE(array_agg(e.value ORDER BY e.provider), '{}') AS vals
+                               FROM item_external_ids e WHERE e."itemId" = i.id) y
            WHERE h."userId" = $1 AND h.source IS NULL AND h.id > $2
              AND h.id < COALESCE((SELECT min(r.id) FROM playback_history r
                                   WHERE r."userId" = $1 AND r.source IS NULL AND r.id > $2
@@ -90,14 +95,17 @@ pub async fn list(
     let mut next = after;
     let plays = rows
         .into_iter()
-        .map(|(id, at, season, episode, provs, vals)| {
+        .map(|(id, at, season, episode, provs, vals, eprovs, evals)| {
             next = i64::from(id);
-            w::WatchPlay {
-                ids: provs
-                    .into_iter()
-                    .zip(vals)
+            let ids = |p: Vec<String>, v: Vec<String>| {
+                p.into_iter()
+                    .zip(v)
                     .map(|(provider, value)| ExternalId { provider, value })
-                    .collect(),
+                    .collect()
+            };
+            w::WatchPlay {
+                ids: ids(provs, vals),
+                episode_ids: ids(eprovs, evals),
                 season: season.and_then(|n| u32::try_from(n).ok()),
                 episode: episode.and_then(|n| u32::try_from(n).ok()),
                 played_at_ms: at.timestamp_millis(),
@@ -108,6 +116,43 @@ pub async fn list(
         plays,
         next_after_id: u64::try_from(next).unwrap_or_default(),
     })
+}
+
+/// The items of the first of `ids` (`tmdb`, `tvdb`, `imdb`) that names episodes in a media visible to `vis`.
+async fn by_episode_ids(
+    db: &PgPool,
+    ids: &[ExternalId],
+    vis: &Visibility,
+) -> Result<Vec<i32>, HostError> {
+    for e in ids {
+        let Some(p @ (Namespace::TMDB | Namespace::TVDB | Namespace::IMDB)) =
+            Namespace::parse(&e.provider)
+        else {
+            continue;
+        };
+        let Some(value) = p.core().and_then(|c| c.normalize(&e.value)) else {
+            continue;
+        };
+        let items: Vec<i32> = sqlx::query_scalar(
+            r#"SELECT e."itemId" FROM item_external_ids e JOIN items i ON i.id = e."itemId"
+               JOIN media m ON m.id = i."mediaId"
+               WHERE e.provider = $1 AND e.value = $2
+                 AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)
+               ORDER BY e."itemId""#,
+        )
+        .bind(p.as_str())
+        .bind(&value)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
+        .fetch_all(db)
+        .await
+        .map_err(db_err)?;
+        if !items.is_empty() {
+            return Ok(items);
+        }
+    }
+    Ok(Vec::new())
 }
 
 /// The items a play names: those of every media visible to `vis` holding the first of its tmdb, tvdb and imdb ids
@@ -132,6 +177,12 @@ async fn resolve(
     let wanted = wanted
         .map(|(s, e)| Ok::<_, HostError>((n(s)?, n(e)?)))
         .transpose()?;
+    if kind == MediaKind::Series {
+        let items = by_episode_ids(db, &play.episode_ids, vis).await?;
+        if !items.is_empty() {
+            return Ok(items);
+        }
+    }
     for e in &play.ids {
         let Some(p @ (Namespace::TMDB | Namespace::TVDB | Namespace::IMDB)) =
             Namespace::parse(&e.provider)
