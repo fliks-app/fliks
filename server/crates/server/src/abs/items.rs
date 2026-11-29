@@ -433,10 +433,11 @@ pub async fn library(
     Path(id): Path<i32>,
     Query(p): Params,
 ) -> Result<Response, AppError> {
+    let want = id.to_string();
     let Some(lib) = library_json(&st.db, &c.vis)
         .await?
         .into_iter()
-        .find(|l| l["id"] == id.to_string())
+        .find(|l| l["id"].as_str() == Some(want.as_str()))
     else {
         return Ok(not_found());
     };
