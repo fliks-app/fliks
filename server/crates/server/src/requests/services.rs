@@ -229,7 +229,7 @@ pub async fn import_title(
         .map_err(port);
     }
     if spec.title.media_type == MediaKind::Book {
-        let readable = libraries_of(st, added_by.filter(|u| *u != 0).unwrap_or(approver))
+        let readable = visibility_of_user(st, added_by.filter(|u| *u != 0).unwrap_or(approver))
             .await
             .map_err(|e| port(e.into()))?;
         return import_book_for_request(

@@ -601,6 +601,29 @@ async fn a_follower_who_may_no_longer_add_adds_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_follower_adds_only_to_a_library_they_can_read(pool: PgPool) {
+    let c = ctx(pool).await;
+    sqlx::raw_sql(
+        r#"UPDATE roles SET permissions = '["media.read","media.create"]' WHERE id = 1;
+           DELETE FROM library_user_access WHERE "libraryId" = 1 AND "userId" = 2;
+           INSERT INTO person_follows ("userId", "personId", role, "libraryId", wants, since)
+             VALUES (2, 1, 'author', 1, '[{"family":"text"}]', '2020-01-01')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let books = "SELECT count(*) FROM media WHERE type = 'book'";
+    refresh_follows(&c.st).await.unwrap();
+    assert_eq!(c.count(books).await, 0);
+    sqlx::query(r#"INSERT INTO library_user_access ("libraryId", "userId") VALUES (1, 2)"#)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    refresh_follows(&c.st).await.unwrap();
+    assert_eq!(c.count(books).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_deleted_quality_profile_is_dropped_and_a_bad_one_is_refused(pool: PgPool) {
     let c = ctx(pool).await;
     let bad = json!({"libraryId": 1, "wants": [{"family": "text", "qualityProfileId": 99999}]});

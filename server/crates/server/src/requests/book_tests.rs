@@ -373,7 +373,7 @@ async fn concurrent_approvals_of_one_work_keep_every_edition_wished(pool: PgPool
                 (fliks_domain::external_id::Namespace::OPENLIBRARY, "OL6W"),
                 &[w],
                 (Some(1), None),
-                (Some(2), &[1]),
+                (Some(2), &crate::libraries::Visibility::in_libs(vec![1])),
             )
             .await
             .map_err(|e| e.status())

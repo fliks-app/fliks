@@ -255,11 +255,11 @@ pub(crate) async fn create_book_from(st: &AppState, c: &Creation<'_>) -> Result<
 }
 
 /// `create_book_from`, except that an edition whose anchor work a book already holds joins that book;
-/// the flag tells whether the book is new. `readable` is the caller's libraries.
+/// the flag tells whether the book is new. `readable` is what the caller may see.
 pub(crate) async fn book_or_held(
     st: &AppState,
     c: &Creation<'_>,
-    readable: &[i32],
+    readable: &Visibility,
 ) -> Result<(i32, bool), AppError> {
     book_from(st, c, Some(readable)).await
 }
@@ -267,7 +267,7 @@ pub(crate) async fn book_or_held(
 async fn book_from(
     st: &AppState,
     c: &Creation<'_>,
-    join: Option<&[i32]>,
+    join: Option<&Visibility>,
 ) -> Result<(i32, bool), AppError> {
     let (ns, value) = c.id;
     if ns == ANCHOR {
@@ -289,7 +289,7 @@ async fn book_from(
         .map_err(|e| meta_error(ns, e))?;
     let lock = lock_work(st, ns, value).await?;
     // A copy in another library does not hold the work for this one.
-    let scope: Vec<i32> = join.unwrap_or_default().to_vec();
+    let scope: &[i32] = join.map_or(&[], |v| &v.libs);
     let mine: Option<i32> = sqlx::query_scalar(
         r#"SELECT m.id FROM media m JOIN media_external_ids e ON e."mediaId" = m.id
            WHERE e.kind = 'book' AND e.provider = $1 AND e.value = $2
@@ -299,7 +299,7 @@ async fn book_from(
     .bind(ns.as_str())
     .bind(value)
     .bind(c.target.id)
-    .bind(&scope)
+    .bind(scope)
     .fetch_optional(&st.db)
     .await?;
     if let Some(media) = mine {
@@ -561,7 +561,7 @@ fn meta_error(ns: Namespace, e: crate::metadata::MetaError) -> AppError {
 async fn create_from_edition(
     st: &AppState,
     c: &Creation<'_>,
-    join: Option<&[i32]>,
+    join: Option<&Visibility>,
 ) -> Result<(i32, bool), AppError> {
     let (ns, value) = c.id;
     let known = st.namespaces();
@@ -595,9 +595,14 @@ async fn create_from_edition(
     };
     let (id, made) = match (&work, held) {
         (_, Some(held)) => (
-            same_library(&st.db, held, c.target.id, join.unwrap_or_default())
-                .await
-                .map(|_| held)?,
+            same_library(
+                &st.db,
+                held,
+                c.target.id,
+                join.unwrap_or(&Visibility::default()),
+            )
+            .await
+            .map(|_| held)?,
             None,
         ),
         (Some(work), None) => (create_book(st, &new_book(c, work)).await?, None),
@@ -651,7 +656,7 @@ async fn same_library(
     db: &sqlx::PgPool,
     media: i32,
     library: i32,
-    readable: &[i32],
+    readable: &Visibility,
 ) -> Result<(), AppError> {
     let held: Option<i32> = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
         .bind(media)
@@ -793,7 +798,7 @@ pub async fn import_book_for_request(
     (ns, work): (Namespace, &str),
     wants: &[WantSpec],
     (library, folder): (Option<i32>, Option<i32>),
-    (added_by, readable): (Option<i32>, &[i32]),
+    (added_by, readable): (Option<i32>, &Visibility),
 ) -> Result<i32, AppError> {
     if let Some(id) = add_to_existing(st, (ns, work), wants, readable).await? {
         return Ok(id);
@@ -832,7 +837,7 @@ async fn add_to_existing(
     st: &AppState,
     (ns, work): (Namespace, &str),
     wants: &[WantSpec],
-    readable: &[i32],
+    readable: &Visibility,
 ) -> Result<Option<i32>, AppError> {
     let Some(h) = held(&st.db, ns, work, &[], None).await? else {
         return Ok(None);
@@ -846,7 +851,7 @@ pub(crate) async fn add_wants(
     st: &AppState,
     id: i32,
     wants: &[WantSpec],
-    readable: &[i32],
+    readable: &Visibility,
 ) -> Result<Option<i32>, AppError> {
     let mut tx = st.db.begin().await?;
     let library: Option<Option<i32>> =
@@ -857,7 +862,7 @@ pub(crate) async fn add_wants(
     let Some(library) = library else {
         return Ok(None);
     };
-    if !library.is_some_and(|l| readable.contains(&l)) {
+    if !library.is_some_and(|l| readable.allows_library(l)) {
         return Err(AppError::forbidden(NOT_READABLE));
     }
     let held: Vec<(String, Option<String>)> =

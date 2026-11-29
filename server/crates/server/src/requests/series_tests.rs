@@ -1111,7 +1111,7 @@ async fn a_lost_creation_race_adds_the_wants_to_the_book_in_the_target_library(p
                 (plugin(), "2"),
                 &[w],
                 (Some(1), None),
-                (Some(3), &[1]),
+                (Some(3), &crate::libraries::Visibility::in_libs(vec![1])),
             )
             .await
             .map_err(|e| e.status())
@@ -1164,7 +1164,7 @@ async fn a_work_held_in_another_library_is_not_taken_for_the_target_one(pool: Pg
                 (plugin(), "3"),
                 &[spec(Family::Text, "fr")],
                 (Some(1), None),
-                (Some(3), readable),
+                (Some(3), &crate::libraries::Visibility::in_libs(readable.to_vec())),
             )
             .await
             .map_err(|e| e.status().as_u16())

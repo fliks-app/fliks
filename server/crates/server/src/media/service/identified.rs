@@ -7,6 +7,7 @@ use super::{
 use crate::{
     events::DomainEvent,
     http::AppError,
+    libraries::Visibility,
     media::{
         external_ids,
         items::{self, NewWant},
@@ -26,8 +27,8 @@ pub(crate) const ANOTHER_LIBRARY: &str = "Media already belongs to another libra
 
 /// A title held in another library: 400 naming nothing new when the caller can read that library,
 /// else the 409 of any taken title, so an unreadable library is never revealed.
-pub(crate) fn held_elsewhere(library: Option<i32>, readable: &[i32]) -> AppError {
-    match library.is_some_and(|l| readable.contains(&l)) {
+pub(crate) fn held_elsewhere(library: Option<i32>, readable: &Visibility) -> AppError {
+    match library.is_some_and(|l| readable.allows_library(l)) {
         true => AppError::bad_request(ANOTHER_LIBRARY),
         false => AppError::conflict(TAKEN),
     }

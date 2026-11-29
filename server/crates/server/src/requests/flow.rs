@@ -548,7 +548,9 @@ pub async fn ensure_media(
                 return Ok(None);
             };
             if let Some(l) = existing.library_id.filter(|l| *l != 0)
-                && !services::libraries_of(st, approver).await?.contains(&l)
+                && !services::visibility_of_user(st, approver)
+                    .await?
+                    .allows_library(l)
             {
                 return Err(AppError::forbidden(
                     "You do not have access to the library holding this title",

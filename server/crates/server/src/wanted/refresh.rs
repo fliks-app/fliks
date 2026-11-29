@@ -1,7 +1,7 @@
 //! The `FollowRefresh` job (`docs/spec/wants-follows.md` rules 9-14).
 use crate::{
     http::{AppError, auth::Authed},
-    libraries::{accessible_library_ids, metadata_profile},
+    libraries::{Visibility, metadata_profile, visibility},
     media::{
         service::{
             Creation,
@@ -191,28 +191,30 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
 }
 
 /// Whether the follower may still add books to `library`: enabled, library readable, then `media.create` or
-/// a watch tied to a live series request of theirs.
-async fn allowed(st: &AppState, job: &Job, library: i32) -> Result<bool, AppError> {
+/// a watch tied to a live series request of theirs. Answers what the follower may see when allowed.
+async fn allowed(st: &AppState, job: &Job, library: i32) -> Result<Option<Visibility>, AppError> {
     let Some(a) = Authed::load(&st.db, job.user).await? else {
-        return Ok(false);
+        return Ok(None);
     };
-    if !accessible_library_ids(&st.db, &a).await?.contains(&library) {
-        return Ok(false);
+    let vis = visibility(&st.db, &a).await?;
+    if !vis.allows_library(library) {
+        return Ok(None);
     }
     if a.perms.can(Action::Create, &Subject::Media) {
-        return Ok(true);
+        return Ok(Some(vis));
     }
     let Some(request) = job.request else {
-        return Ok(false);
+        return Ok(None);
     };
-    Ok(sqlx::query_scalar(
+    let live: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM requests WHERE id = $1 AND "userId" = $2
            AND status IN ('approved', 'processing', 'available'))"#,
     )
     .bind(request)
     .bind(job.user)
     .fetch_one(&st.db)
-    .await?)
+    .await?;
+    Ok(live.then_some(vis))
 }
 
 async fn discover(
@@ -381,9 +383,9 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
     let Some((library, specs)) = follow else {
         return Ok(false);
     };
-    if !allowed(st, job, library).await? {
+    let Some(vis) = allowed(st, job, library).await? else {
         return Ok(false);
-    }
+    };
     let kind = kind_of(&job.source);
     let known: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM media_external_ids WHERE kind = $3 AND provider = $1 AND value = $2)
@@ -434,7 +436,7 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
             ns,
             volume,
             library,
-            &crate::requests::services::visibility_of_user(st, job.user).await?,
+            &vis,
             Some(&specs),
             Some(job.user),
             true,
@@ -564,8 +566,8 @@ pub async fn run(st: &AppState) -> Result<(), String> {
     let (mut added, mut failed, mut ran) = (0, 0, 0);
     for job in &jobs {
         match allowed(st, job, job.library).await {
-            Ok(true) => {}
-            Ok(false) => continue,
+            Ok(Some(_)) => {}
+            Ok(None) => continue,
             Err(e) => {
                 tracing::warn!(
                     "FollowRefresh: cannot check user #{}: {}",

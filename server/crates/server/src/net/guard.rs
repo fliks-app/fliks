@@ -98,12 +98,11 @@ pub enum Refused {
     Timeout,
 }
 
+/// std exposes no EAI code, and glibc words some resolver outages like EAI_NONAME ("Name or service
+/// not known"): only an answer with no address is final, so an outage never declines a volume.
 fn not_found(e: &io::Error) -> bool {
     let m = e.to_string();
-    e.kind() == io::ErrorKind::NotFound
-        || m.contains("Name or service not known")
-        || m.contains("No address associated with hostname")
-        || m.contains("nodename nor servname")
+    e.kind() == io::ErrorKind::NotFound || m.contains("No address associated with hostname")
 }
 
 /// Resolves once and vets every address; an IP literal is vetted as is. A metadata address is refused
@@ -146,6 +145,15 @@ pub async fn vet(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_empty_answer_is_final_not_the_ambiguous_eai_noname() {
+        let e = |m: &str| io::Error::other(format!("failed to lookup address information: {m}"));
+        assert!(not_found(&e("No address associated with hostname")));
+        assert!(not_found(&io::Error::from(io::ErrorKind::NotFound)));
+        assert!(!not_found(&e("Name or service not known")));
+        assert!(!not_found(&e("Temporary failure in name resolution")));
+    }
 
     #[tokio::test]
     async fn internal_lifts_the_private_class_but_not_metadata_or_own_ports() {
