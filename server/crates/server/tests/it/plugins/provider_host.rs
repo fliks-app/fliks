@@ -121,7 +121,11 @@ async fn answers_are_validated_and_errors_mapped() {
     ] {
         let e = work(&h, MediaKind::Series, id, &lang).await.unwrap_err();
         assert_eq!(e.status, status, "{id}: {}", e.reason());
-        assert_eq!(e.is_outage(), !matches!(id, "unsupported" | "trap"), "{id}");
+        assert_eq!(
+            e.is_outage(),
+            !matches!(id, "unsupported" | "trap" | "not-json" | "array" | "huge"),
+            "{id}"
+        );
     }
     h.finish().await;
     s.finish().await;
