@@ -769,7 +769,7 @@ async fn apply_patch(
     row.public = b.public.unwrap_or(row.public);
     let regenerate = b.regenerate_token == Some(true);
     if regenerate {
-        row.invite_token = db::new_token();
+        row.invite_token = crate::images::paths::new_token();
     }
     db::update_settings(
         &st.db,
@@ -1022,7 +1022,7 @@ pub async fn set_cover(
     require_open(&row)?;
     let bytes = upload::read_image(multipart, "Cover").await?;
     let v = Utc::now().timestamp_millis();
-    let key = Some(db::new_token());
+    let key = Some(crate::images::paths::new_token());
     change_cover(
         &st,
         &a,

@@ -100,9 +100,9 @@ Client use: status page, restart, backups page, download link (an `<a href targe
 
 ### I. Metrics
 
-49. `GET /api/system/metrics` accepts a session, a JWT or an API key whose owner holds `manage:all`; a non-admin owner gets 403, an API key scope narrows it as everywhere else (`auth.md` API keys).
+49. `GET /api/system/metrics` accepts a session, a JWT or an API key that holds `read:settings` and whose owner is an admin; any other caller gets 403, and an API key scope narrows it as everywhere else (`auth.md` API keys).
 50. The body is the Prometheus text format, built per scrape: `fliks_playback_sessions`, `fliks_db_pool_connections{state}`, `fliks_media_items{kind}`, `fliks_acquisition_queue{state}` (open rows), `fliks_engine_jobs{kind,state}` (absent engine: no rows), `fliks_plugin_host_calls_total{plugin}` and `fliks_plugin_host_call_failures_total{plugin}`.
-51. `fliks_http_requests_total{class}` and the `fliks_http_request_duration_seconds` histogram (buckets 5 ms to 10 s) come from a layer over every route that counts on process-wide atomics; they reset at restart and the duration is the time to the response head.
+51. `fliks_http_requests_total{class}` and the `fliks_http_request_duration_seconds` histogram (buckets 5 ms to 10 s) come from the outermost application layer, so a panic response and a rejected body count too, that counts on process-wide atomics; they reset at restart and the duration is the time to the response head.
 
 ### G. Pre-migration backup
 

@@ -57,8 +57,8 @@ Filesystem browse (`/api/fs/browse`)
 ### Branding
 
 26. `GET /api/auth/branding` needs no authentication and answers `{name: string|null, logoUrl: string|null, accent: string|null}` from `branding.server_name`, `branding.logo` and `branding.accent`; an unset or blank key is `null`, `logoUrl` is `/api/images/branding/<id>?v=1`.
-27. `branding.logo` is refused on `PUT /api/settings` (400, "managed by its own endpoint") like the other protected keys; the accent and the name go through the generic write and its validation.
-28. `POST /api/settings/branding/logo` (`Manage Settings`, multipart `file`, at most 5 MiB, JPEG, PNG or WebP told apart by bytes, re-encoded as PNG) stores `<dataDir>/branding/<unguessable id>.png`, points `branding.logo` at it and deletes the previous file; 201 with the branding body. `DELETE` of the same path clears the key and the file; 200 with the branding body. The image is served by `GET /api/images/branding/<id>` (`images.md`, public, `png`).
+27. `branding.logo`, the retired `server_name` (use `branding.server_name`) and `plugins.auto_update` (use the plugin's update policy) are refused on `PUT /api/settings` (400, "managed by its own endpoint") like the other protected keys; the accent and the name go through the generic write and its validation.
+28. `POST /api/settings/branding/logo` (`Manage Settings`, multipart `file`, at most 5 MiB, JPEG, PNG or WebP told apart by bytes, re-encoded as PNG) stores `<dataDir>/branding/<unguessable id>.png` scaled to 512 px on its long side (never enlarged), points `branding.logo` at it and deletes the previous file (the swap is one statement; a failed write deletes the new file); 201 with the branding body. `DELETE` of the same path clears the key and the file; 200 with the branding body. The image is served by `GET /api/images/branding/<id>` (`images.md`, public, `png`).
 29. The unused `server_name` key is folded into `branding.server_name` by migration `1789000001270` and no longer read or written.
 30. Both writes notify `branding.logo` like any settings write.
 

@@ -12,7 +12,8 @@ use axum::{
 };
 
 pub use db::{
-    delete_keys, flag, list, number, number_of, public_url, text, texts, try_flag, with_prefix,
+    delete_keys, flag, list, number, number_of, public_url, replace, text, texts, try_flag,
+    with_prefix,
 };
 pub use routes::*;
 pub use secrets::plugin_secret_keys;

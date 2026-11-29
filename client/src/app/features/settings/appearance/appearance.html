@@ -38,10 +38,10 @@
                   <svg [lucideIcon]="icons.Image" class="h-6 w-6 text-base-content/60"></svg>
                 }
               </div>
-              <label class="btn btn-sm" [class.btn-disabled]="saving()">
+              <input #logoInput type="file" class="hidden" accept="image/png,image/jpeg,image/webp" (change)="pickLogo($event)" />
+              <button type="button" class="btn btn-sm" [disabled]="saving()" (click)="logoInput.click()">
                 {{ 'settings.appearance.logo_choose' | translate }}
-                <input type="file" class="hidden" accept="image/png,image/jpeg,image/webp" (change)="pickLogo($event)" />
-              </label>
+              </button>
               @if (brand.logoSrc()) {
                 <button type="button" class="btn btn-ghost btn-sm" [disabled]="saving()" (click)="removeLogo()">
                   {{ 'settings.appearance.logo_remove' | translate }}
@@ -106,7 +106,9 @@
             [style.border-color]="preview()?.color"
             [style.color]="preview()?.content"
           >{{ 'login.submit' | translate }}</div>
-          <div class="text-sm text-base-content/60">{{ 'login.powered_by' | translate }}</div>
+          @if (name().trim() || brand.logoSrc()) {
+            <div class="text-sm text-base-content/60">{{ 'login.powered_by' | translate }}</div>
+          }
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-//! Server branding (`docs/spec/settings.md` rules 30-34): name, logo and accent, public at `GET /api/auth/branding`.
+//! Server branding (`docs/spec/settings.md` rules 26-30): name, logo and accent, public at `GET /api/auth/branding`.
 use crate::{
     http::{AppError, auth::Authed},
     images::upload,
@@ -63,10 +63,10 @@ pub async fn public(State(st): State<AppState>) -> Result<Json<Branding>, AppErr
 }
 
 async fn set_logo(st: &AppState, token: Option<String>) -> Result<(), AppError> {
-    let old = super::text(&st.db, LOGO_KEY).await.map_err(db)?;
-    super::write(st, &[(LOGO_KEY.to_owned(), token)], None)
+    let old = super::replace(&st.db, LOGO_KEY, token.as_deref())
         .await
         .map_err(db)?;
+    super::notify_changed(st, &[LOGO_KEY.to_owned()], None).await;
     if let Some(old) = old {
         upload::remove(DIR, old).await;
     }
@@ -81,9 +81,12 @@ pub async fn upload_logo(
 ) -> Result<(StatusCode, Json<Branding>), AppError> {
     authed.require(Action::Manage, Subject::Settings)?;
     let png = upload::read_logo(multipart, "Logo").await?;
-    let token = crate::party::new_token();
+    let token = crate::images::paths::new_token();
     upload::write_png(DIR, &token, &png).await?;
-    set_logo(&st, Some(token)).await?;
+    if let Err(e) = set_logo(&st, Some(token.clone())).await {
+        upload::remove(DIR, token).await;
+        return Err(e);
+    }
     Ok((StatusCode::CREATED, public(State(st)).await?))
 }
 

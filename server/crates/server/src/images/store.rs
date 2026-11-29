@@ -152,6 +152,9 @@ pub fn to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     upright(bytes, false)
 }
 
+/// Longest side of a stored logo, in pixels.
+const LOGO_LONG_SIDE: u32 = 512;
+
 /// `to_jpeg` for a logo: a PNG, so its transparency survives.
 pub fn to_png(bytes: &[u8]) -> Option<Vec<u8>> {
     upright(bytes, true)
@@ -163,6 +166,13 @@ fn upright(bytes: &[u8], png: bool) -> Option<Vec<u8>> {
     let mut img = DynamicImage::from_decoder(decoder).ok()?;
     if let Some(o) = orientation {
         img.apply_orientation(o);
+    }
+    if png {
+        let (w, h) = (img.width(), img.height());
+        let width = (u64::from(w) * u64::from(LOGO_LONG_SIDE) / u64::from(w.max(h))).max(1) as u32;
+        if let Some(small) = scaled(&img, (w, h), width) {
+            img = small;
+        }
     }
     encode(&img, png)
 }

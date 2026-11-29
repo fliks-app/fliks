@@ -118,7 +118,10 @@ export const appConfig: ApplicationConfig = {
     // Instantiated at launch so a notification tap is handled on any page.
     provideAppInitializer(() => void inject(PushService)),
     provideAppInitializer(() => void inject(ShellLanguageService)),
-    provideAppInitializer(() => void inject(BrandingService)),
+    // The brand is in place before the first paint; a slow server only delays it by the timeout.
+    provideAppInitializer(() =>
+      Promise.race([inject(BrandingService).load(), new Promise<void>((resolve) => setTimeout(resolve, 1500))]),
+    ),
     provideAppInitializer(() => {
       const nav = inject(Router).events.subscribe((e) => {
         if (!(e instanceof NavigationEnd)) return;

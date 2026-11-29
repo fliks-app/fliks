@@ -292,7 +292,7 @@ export class PluginsState {
       const updated = await this.api.setUpdatePolicy(row.pluginId, policy);
       this.rows.update((rows) => rows.map((r) => (r.pluginId === updated.pluginId ? updated : r)));
     } catch {
-      this.toast.error(this.translate.instant('settings.plugins.update_policy.error'));
+      // The global error interceptor already toasts the server's message.
     }
   }
 

@@ -1,6 +1,5 @@
 //! Queries on `watch_parties`, `watch_party_items` and `watch_party_invitees` (`docs/spec/watch-party.md`, Model).
 use super::cover::Cover;
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
 use fliks_domain::{
     media::kind::MediaKind,
@@ -64,12 +63,6 @@ const FROM: &str = r#"watch_parties p LEFT JOIN LATERAL (
     SELECT "itemId", "mediaFileId" FROM watch_party_items
     WHERE "partyId" = p.id ORDER BY position LIMIT 1) h ON true
     LEFT JOIN items it ON it.id = CASE WHEN p.status = 'scheduled' THEN h."itemId" ELSE p."itemId" END"#;
-
-pub fn new_token() -> String {
-    let mut b = [0u8; 16];
-    getrandom::fill(&mut b).expect("os rng");
-    URL_SAFE_NO_PAD.encode(b)
-}
 
 pub struct New<'a> {
     pub name: &'a str,
@@ -168,7 +161,7 @@ pub async fn insert(
     .bind(n.name)
     .bind(n.owner)
     .bind(n.playlist_id)
-    .bind(new_token())
+    .bind(crate::images::paths::new_token())
     .bind(n.policy.as_str())
     .bind(n.reactions_enabled)
     .bind(n.chat_enabled)

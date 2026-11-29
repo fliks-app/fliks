@@ -17,6 +17,7 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Title } from '@angular/platform-browser';
+import { BrandingService } from '../../core/services/branding.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { StreamingApiService, PlaybackInfoResponse } from '../../core/services/api/streaming-api.service';
 import { MediaService, Media } from '../../core/services/api/media.service';
@@ -304,6 +305,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly audioPlayer = inject(AudioPlayerService);
   private readonly translate = inject(TranslateService);
   private readonly title = inject(Title);
+  private readonly brand = inject(BrandingService);
 
   /** The OS media session (browser, MPRIS, SMTC, Now Playing) follows the item this route plays. */
   private readonly mediaSessionEffect = effect(() => {
@@ -327,7 +329,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const episode = this.episodeTitle();
     const main = episode ? (media ? `${media} - ${episode}` : episode) : media;
     if (!main) return;
-    this.title.setTitle(`${main} · ${this.translate.instant('app.name')}`);
+    this.title.setTitle(`${main} · ${this.brand.name() ?? this.translate.instant('app.name')}`);
   });
 
   // New extracted services

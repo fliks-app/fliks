@@ -289,7 +289,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.langTick();
     const main = this.navbar.mobileNavTitle();
     if (!main) return;
-    this.title.setTitle(`${main} · ${this.translate.instant('app.name')}`);
+    this.title.setTitle(`${main} · ${this.brand.name() ?? this.translate.instant('app.name')}`);
   });
   /** Offset past which the bar has scrolled out of the page's top. */
   private static readonly NAVBAR_LEAVES_AT = 56;

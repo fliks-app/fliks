@@ -13,7 +13,7 @@ export interface Branding {
 
 /** The server's accent presets; `content` is the text colour that keeps the contrast on `color`. */
 export const ACCENT_PRESETS = [
-  { id: 'violet', color: '#7c5cff', content: '#ffffff' },
+  { id: 'violet', color: '#6d4aff', content: '#ffffff' },
   { id: 'blue', color: '#3b82f6', content: '#1a1a1a' },
   { id: 'teal', color: '#14b8a6', content: '#1a1a1a' },
   { id: 'green', color: '#22c55e', content: '#1a1a1a' },
@@ -24,9 +24,8 @@ export const ACCENT_PRESETS = [
 ] as const;
 
 const EMPTY: Branding = { name: null, logoUrl: null, accent: null };
-const DEFAULT_TITLE = 'Fliks';
 
-/** The connected server's name, logo and accent, applied to the document title and the primary colour. */
+/** The connected server's name, logo and accent, applied to the primary colour. */
 @Injectable({ providedIn: 'root' })
 export class BrandingService {
   private readonly http = inject(HttpClient);
@@ -62,7 +61,6 @@ export class BrandingService {
 
   private set(branding: Branding): void {
     this.state.set(branding);
-    this.doc.title = branding.name ?? DEFAULT_TITLE;
     const root = this.doc.documentElement.style;
     const preset = ACCENT_PRESETS.find((p) => p.id === branding.accent);
     if (preset) {
