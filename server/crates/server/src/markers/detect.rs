@@ -366,14 +366,14 @@ async fn run_detection(
     let id = activity_id(season);
     let run = async {
         mark_running(&st.db, cmd).await.map_err(|e| e.to_string())?;
-        st.hub.emit(SseEvent::CommandStarted {
+        st.hub.emit_admin(SseEvent::CommandStarted {
             name: COMMAND.into(),
         });
         let subject = subject(&info);
         let activity = st.hub.activity();
         activity.upsert_running(&id, COMMAND, Some(subject.clone()), None, None, None);
         let progress = |current: i64, total: i64, message: &str| {
-            st.hub.emit(SseEvent::TaskProgress {
+            st.hub.emit_task(SseEvent::TaskProgress {
                 command: COMMAND.into(),
                 current: Num(current as f64),
                 total: Num(total as f64),
@@ -404,21 +404,24 @@ async fn run_detection(
     };
     match run {
         Ok((intros, outros)) => {
-            st.hub.emit(SseEvent::CommandCompleted {
+            st.hub.emit_admin(SseEvent::CommandCompleted {
                 name: COMMAND.into(),
                 status: "completed".into(),
             });
-            st.hub.emit(SseEvent::MarkersSeasonCompleted {
-                media_id: i64::from(info.media_id),
-                season_id: i64::from(season),
-                season_number: i64::from(info.season_number),
-                intros_detected: intros + outros,
-            });
+            st.hub.emit_scoped(
+                crate::events::Scope::Media(info.media_id),
+                SseEvent::MarkersSeasonCompleted {
+                    media_id: i64::from(info.media_id),
+                    season_id: i64::from(season),
+                    season_number: i64::from(info.season_number),
+                    intros_detected: intros + outros,
+                },
+            );
         }
         Err(e) => {
             tracing::error!("IntroDetection failed for season #{season}: {e}");
             match fail(&st.db, cmd, &e).await {
-                Ok(()) => st.hub.emit(SseEvent::CommandCompleted {
+                Ok(()) => st.hub.emit_admin(SseEvent::CommandCompleted {
                     name: COMMAND.into(),
                     status: "failed".into(),
                 }),

@@ -1114,11 +1114,14 @@ async fn announce_enriched(st: &AppState, media: i32) {
     .ok()
     .flatten();
     if let Some((title, true)) = row {
-        st.hub.emit(crate::events::SseEvent::MetadataRefreshed {
-            media_id: i64::from(media),
-            title,
-            manual: false,
-        });
+        st.hub.emit_scoped(
+            crate::events::Scope::Media(media),
+            crate::events::SseEvent::MetadataRefreshed {
+                media_id: i64::from(media),
+                title,
+                manual: false,
+            },
+        );
     }
 }
 

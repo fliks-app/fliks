@@ -81,18 +81,24 @@ fn settle(
 ) {
     st.hub.activity().remove(&key);
     match r {
-        Ok((id, title)) => st.hub.emit(SseEvent::MetadataRefreshed {
-            media_id: i64::from(id),
-            title,
-            manual: true,
-        }),
+        Ok((id, title)) => st.hub.emit_scoped(
+            crate::events::Scope::Media(id),
+            SseEvent::MetadataRefreshed {
+                media_id: i64::from(id),
+                title,
+                manual: true,
+            },
+        ),
         Err(e) => {
             tracing::error!("metadata of media #{id} failed: {e:?}");
-            st.hub.emit(SseEvent::MetadataFailed {
-                media_id: i64::from(id),
-                title: old_title,
-                error: e.text(),
-            });
+            st.hub.emit_scoped(
+                crate::events::Scope::Media(id),
+                SseEvent::MetadataFailed {
+                    media_id: i64::from(id),
+                    title: old_title,
+                    error: e.text(),
+                },
+            );
         }
     }
 }
@@ -248,10 +254,13 @@ pub async fn identify(
             return Err(e);
         }
     };
-    st.hub.emit(SseEvent::MetadataStarted {
-        media_id: i64::from(id),
-        title: media.title.clone(),
-    });
+    st.hub.emit_scoped(
+        crate::events::Scope::Media(id),
+        SseEvent::MetadataStarted {
+            media_id: i64::from(id),
+            title: media.title.clone(),
+        },
+    );
     st.hub
         .activity()
         .upsert_running(&key, "Identify", Some(subj), None, None, None);
@@ -388,10 +397,13 @@ pub async fn refresh(
     let media = load_media(&st.db, id)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(id))?;
-    st.hub.emit(SseEvent::MetadataStarted {
-        media_id: i64::from(id),
-        title: media.title.clone(),
-    });
+    st.hub.emit_scoped(
+        crate::events::Scope::Media(id),
+        SseEvent::MetadataStarted {
+            media_id: i64::from(id),
+            title: media.title.clone(),
+        },
+    );
     let key = format!("RefreshMetadata:{id}");
     let subj = crate::events::Subject::media(id, &media.title, Some(media.media_type));
     if !st
@@ -432,10 +444,13 @@ pub async fn refresh_episode(
     {
         return Err(AppError::not_found(format!("Episode #{episode} not found")));
     }
-    st.hub.emit(SseEvent::MetadataStarted {
-        media_id: i64::from(id),
-        title: media.title.clone(),
-    });
+    st.hub.emit_scoped(
+        crate::events::Scope::Media(id),
+        SseEvent::MetadataStarted {
+            media_id: i64::from(id),
+            title: media.title.clone(),
+        },
+    );
     let key = format!("RefreshEpisodeMetadata:{episode}");
     let subj = crate::events::Subject::media(id, &media.title, Some(media.media_type));
     if !st

@@ -53,7 +53,7 @@ pub(super) async fn start(st: AppState, a: Authed) -> Res<(StatusCode, Json<Valu
         .seerr
         .claim(())
         .ok_or_else(|| AppError::conflict("Import already running"))?;
-    st.hub.emit(SseEvent::SeerrImportStarted {});
+    st.hub.emit_admin(SseEvent::SeerrImportStarted {});
     tokio::spawn(async move {
         let job_state = st.clone();
         let ran = run_audited(&st, "ImportSeerrRequests", Trigger::Manual, async move {
@@ -63,7 +63,7 @@ pub(super) async fn start(st: AppState, a: Authed) -> Res<(StatusCode, Json<Valu
             match result {
                 Ok(s) => {
                     crate::settings::checklist::mark_data_imported(&job_state.db).await;
-                    job_state.hub.emit(SseEvent::SeerrImportCompleted {
+                    job_state.hub.emit_admin(SseEvent::SeerrImportCompleted {
                         users: s.users.len() as i64,
                         users_created: s.users_created,
                         imported: s.imported,
@@ -78,7 +78,7 @@ pub(super) async fn start(st: AppState, a: Authed) -> Res<(StatusCode, Json<Valu
                 }
                 Err(error) => {
                     tracing::error!(%error, "Seerr import failed");
-                    job_state.hub.emit(SseEvent::SeerrImportFailed {
+                    job_state.hub.emit_admin(SseEvent::SeerrImportFailed {
                         error: error.clone(),
                     });
                     Err(error)
@@ -87,7 +87,7 @@ pub(super) async fn start(st: AppState, a: Authed) -> Res<(StatusCode, Json<Valu
         })
         .await;
         if !ran {
-            st.hub.emit(SseEvent::SeerrImportFailed {
+            st.hub.emit_admin(SseEvent::SeerrImportFailed {
                 error: String::new(),
             });
         }

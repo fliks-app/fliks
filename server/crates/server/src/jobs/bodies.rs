@@ -502,7 +502,7 @@ fn progress(
     message: String,
     subject: Option<Subject>,
 ) {
-    hub.emit(SseEvent::TaskProgress {
+    hub.emit_task(SseEvent::TaskProgress {
         command: command.into(),
         current: Num(current as f64),
         total: Num(total as f64),

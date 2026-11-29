@@ -83,7 +83,7 @@ impl AppState {
                 cfg.stream_token_ttl_secs,
             )),
             engine: Engine::new(&cfg.engine_url, &cfg.engine_token),
-            hub: Hub::new(),
+            hub: crate::events::scoped::hub(db.clone()),
             presence,
             account_sessions: Default::default(),
             parties: crate::party::Parties::default(),
