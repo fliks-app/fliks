@@ -888,6 +888,16 @@ describe('AudioPlayerService music mode', () => {
       await vi.waitFor(() => expect(updatePlaybackState.mock.calls.at(-1)![1]).toMatchObject({ stemMode: 'guide', vocalLevel: 0.4, pitch: 0, stemsAvailable: false }));
     });
 
+    it('reports the karaoke stage, set by a command, and drops it with the music', async () => {
+      const audio = TestBed.inject(AudioPlayerService);
+      await audio.playTracks([track(1), track(2)]);
+      validated.next(cmd('karaoke', { stage: true }));
+      await vi.waitFor(() => expect(audio.karaokeStage()).toBe(true));
+      await vi.waitFor(() => expect(updatePlaybackState.mock.calls.at(-1)![1]).toMatchObject({ karaokeStage: true }));
+      await audio.close();
+      expect(audio.karaokeStage()).toBe(false);
+    });
+
     it('never reports the next queue index against the track a remote skip is leaving', async () => {
       const audio = TestBed.inject(AudioPlayerService);
       await audio.playTracks([track(1), track(2), track(3)]);

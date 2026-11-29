@@ -41,14 +41,25 @@ use tokio::sync::Notify;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
-pub use background::{drop_stale_separations, spawn};
+pub use background::{drop_stale_separations, prepare_session, spawn};
 
-/// Prepares the next programme tracks of a party whose karaoke display is open (rule 37).
+/// Follows a party's programme and display (rule 42).
 pub fn upcoming(st: &AppState, party: i32) {
-    if st.relay.has_display(party) {
-        let st = st.clone();
-        tokio::spawn(async move { background::prepare_upcoming(&st, party).await });
-    }
+    let st = st.clone();
+    tokio::spawn(async move { background::prepare_upcoming(&st, party).await });
+}
+
+/// Follows a playback session's queue while a karaoke stage is open over it (rule 42).
+pub fn session_upcoming(st: &AppState, sid: &str) {
+    let (st, sid) = (st.clone(), sid.to_owned());
+    tokio::spawn(async move { prepare_session(&st, &sid).await });
+}
+
+/// Who asks for the next tracks to be prepared (rule 42).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Owner {
+    Party(i32),
+    Session(String),
 }
 
 const DEFAULT_BUDGET_MB: i64 = 4096;
@@ -77,8 +88,8 @@ pub struct Shared {
     pub(crate) skipped: Mutex<HashSet<i32>>,
     /// The engine's models with the generation they were read at; dropped on each model event.
     models: Mutex<(u64, Option<Arc<ModelsResponse>>)>,
-    /// The upcoming programme rows each party with an open karaoke display had prepared last.
-    pub(crate) upcoming: Mutex<HashMap<i32, Vec<i32>>>,
+    /// The upcoming rows each owner had prepared last; held across the queueing and the deletions.
+    pub(crate) upcoming: tokio::sync::Mutex<HashMap<Owner, Vec<i32>>>,
     pub(crate) wake: Notify,
     /// A karaoke-capable worker connected or an unattended chain ended: the pass tops the queue up.
     pub(crate) kick: Notify,
@@ -117,7 +128,7 @@ impl Default for Shared {
             stopped: AtomicBool::new(false),
             skipped: Mutex::default(),
             models: Mutex::default(),
-            upcoming: Mutex::default(),
+            upcoming: tokio::sync::Mutex::default(),
             wake: Notify::new(),
             kick: Notify::new(),
             realigning: AtomicBool::new(false),

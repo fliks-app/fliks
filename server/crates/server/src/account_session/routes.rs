@@ -254,6 +254,7 @@ pub async fn transfer(
         position: None,
         stem_mode: None,
         pitch: None,
+        stage: None,
     };
     ensure_supported(&st, a.user.id, owner, &conn, &cmd).await?;
     st.account_sessions

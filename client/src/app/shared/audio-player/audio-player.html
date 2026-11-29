@@ -102,6 +102,22 @@
                 <span class="block truncate text-sm text-base-content/60" data-testid="queue-author">{{ 'party.added_by' | translate: { name: who } }}</span>
               }
             </span>
+            @if (karaoke.upcomingBadge().get(q.itemId); as b) {
+              @let tip = ('karaoke.upcoming_' + b.kind) | translate: { pct: b.pct };
+              <span class="flex shrink-0 items-center text-sm tabular-nums text-base-content/60" [attr.aria-label]="tip" [attr.title]="tip" data-testid="queue-karaoke">
+                @switch (b.kind) {
+                  @case ('ready') {
+                    <svg [lucideIcon]="icons.Check" class="h-5 w-5 text-success"></svg>
+                  }
+                  @case ('preparing') {
+                    <span aria-hidden="true">{{ b.pct }} %</span>
+                  }
+                  @default {
+                    <svg [lucideIcon]="icons.Clock" class="h-5 w-5"></svg>
+                  }
+                }
+              </span>
+            }
           </button>
           @if (isTv() && !queueEditing() && !queueLocked()) {
             <button type="button" class="btn btn-ghost btn-sm btn-circle" [disabled]="i <= queueStart()" (click)="local.moveInQueue(i, i - 1)" [attr.aria-label]="'music_player.move_up' | translate">

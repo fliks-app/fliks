@@ -8,6 +8,7 @@ import type { StructuredLyrics } from '../../../core/services/api/lyrics.models'
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import { GUIDE_VOCAL_LEVEL, type StemMode } from '../../../core/services/audio-player/stem-mix';
 import { DeviceService } from '../../../core/services/device.service';
+import { GUIDE_MIN, MIX_KEY, MODES, readMix, type SavedMix } from '../../../core/services/karaoke/karaoke-mix';
 import { KaraokeRelayService } from '../../../core/services/karaoke/karaoke-relay.service';
 import { KaraokeService, type BoardRow } from '../../../core/services/karaoke/karaoke.service';
 import { intoRange, laneNotes, laneRange } from '../../../core/services/karaoke/pitch-lane';
@@ -24,30 +25,11 @@ const BEHIND_MS = 2000;
 const AHEAD_MS = 6000;
 const RESULTS_MS = 500;
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
-const MODES: StemMode[] = ['instrumental', 'guide', 'original'];
-/** Guide never reaches the ends: 0 is Instrumental and 1 is Original. */
-const GUIDE_MIN = 0.05;
-const MIX_KEY = 'fliks.karaoke.mix';
 /** Taps on the key buttons gather this long before the track reopens in the new key. */
 const KEY_SETTLE_MS = 600;
 const UP_NEXT = 3;
 const OFFSET_STEP_MS = 100;
 const MAX_OFFSET_MS = 60000;
-
-interface SavedMix {
-  mode: StemMode;
-  guide: number;
-}
-
-function readMix(): SavedMix | null {
-  try {
-    const m = JSON.parse(localStorage.getItem(MIX_KEY) ?? 'null') as Partial<SavedMix> | null;
-    const ok = !!m && MODES.includes(m.mode as StemMode) && typeof m.guide === 'number' && m.guide >= GUIDE_MIN && m.guide <= 1 - GUIDE_MIN;
-    return ok ? (m as SavedMix) : null;
-  } catch {
-    return null;
-  }
-}
 
 /** The karaoke view: lyrics with word fill, the reference melody as a pitch lane, live scores, the mix bar and the settings. */
 @Component({
@@ -188,13 +170,6 @@ export class KaraokeStageComponent {
   constructor() {
     const destroyRef = inject(DestroyRef);
     const timer = setInterval(() => this.refresh(), RESULTS_MS);
-    let restored = false;
-    effect(() => {
-      if (restored || !this.stemsAvailable()) return;
-      restored = true;
-      // The preset is this browser's, Instrumental the first time; another device's session keeps its own mix.
-      if (!this.output()) untracked(() => this.setMode(this.saved?.mode ?? 'instrumental'));
-    });
     afterNextRender(() => {
       const ro = new ResizeObserver(([e]) => {
         this.size = { w: e.contentRect.width, h: e.contentRect.height };

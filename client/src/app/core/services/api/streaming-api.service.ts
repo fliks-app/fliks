@@ -749,6 +749,7 @@ export class StreamingApiService {
       vocalLevel?: number;
       pitch?: number;
       stemsAvailable?: boolean;
+      karaokeStage?: boolean;
       canShiftKey?: boolean;
       hasNext?: boolean;
       lastCmdId?: string;

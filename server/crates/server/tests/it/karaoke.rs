@@ -1,10 +1,14 @@
 //! Karaoke core (`karaoke.md`): stems served with ranges and ACL, state, invalidation, eviction.
 use crate::session;
 use axum::{Router, body::Body, http::Request};
+use fliks_engine_core::api::SessionKind;
 use fliks_server::{
+    account_session::QueueState,
     config::Config,
+    events::event::Repeat,
     karaoke::stale::{Aligned, Pitched, Stamp},
     karaoke::store::{self, New},
+    presence::LiveSession,
     state::AppState,
 };
 use serde_json::{Value, json};
@@ -1264,4 +1268,111 @@ async fn a_file_changed_during_a_separation_leaves_its_stems_outdated_and_the_en
         .unwrap();
     assert_eq!(left, 0);
     store::invalidate_files(&st.db, &[1]).await.unwrap();
+}
+
+fn live(sid: &str, stage: bool, queue: QueueState) -> LiveSession {
+    LiveSession {
+        session_id: sid.into(),
+        user_id: Some(1),
+        username: None,
+        media_file_id: 1,
+        media_title: Some("M".into()),
+        media_type: None,
+        poster_url: None,
+        fanart_url: None,
+        profile_hash: None,
+        quality: None,
+        qualities: None,
+        attributed_user_id: None,
+        autoplay_blocked: false,
+        has_next: false,
+        kind: SessionKind::Directplay,
+        device_label: None,
+        system_name: None,
+        app_version: None,
+        sse_connection_id: None,
+        owner: None,
+        started_at: 0.0,
+        last_beat: 0.0,
+        position: 0.0,
+        state: fliks_server::events::event::PlayState::Playing,
+        episode_label: None,
+        item_id: None,
+        media_id: None,
+        episode_id: None,
+        duration: None,
+        supports_volume: Some(true),
+        subtitle_id: None,
+        audio_track_index: None,
+        subtitle_track_index: None,
+        volume: None,
+        muted: None,
+        playback_rate: 1.0,
+        stem_mode: None,
+        vocal_level: None,
+        pitch: None,
+        stems_available: None,
+        karaoke_stage: Some(stage),
+        can_shift_key: None,
+        queue: Some(queue),
+        audio_plan: None,
+        source_fps: None,
+        bitrate_by_quality: None,
+        hdr_ladder: false,
+        transcode_reasons: vec![],
+        client_tonemap: false,
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_leaves_a_session_list_loses_its_queued_programme_row_only(pool: PgPool) {
+    let (_app, st, _t) = ctx(&pool).await;
+    sqlx::query("INSERT INTO app_settings (key, value) VALUES ('karaoke.enabled', 'true')")
+        .execute(&st.db)
+        .await
+        .unwrap();
+    second_track(&st).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "streamInfo")
+             VALUES (3, 10, 1, '3.flac', 1, 'FLAC', '{}'), (4, 10, 1, '4.flac', 1, 'FLAC', '{}');
+           INSERT INTO items (id, "mediaId", "editionId", title) VALUES (3, 10, 1, 'Three'), (4, 10, 1, 'Four');
+           INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "durationMs")
+             VALUES (3, 10, 1, 3, 200000), (4, 10, 1, 4, 200000);
+           INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position)
+             VALUES (3, 3, 10, 0, 0), (4, 4, 10, 0, 0);
+           INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, state) VALUES
+             ('separate', 2, '{}', 'h', 1, 'queued'), ('separate', 3, '{}', 'h', 2, 'queued');
+           INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, state, attempt,
+             "workerId", "leaseUntil")
+             VALUES ('separate', 4, '{}', 'h', 1, 'leased', 1, 'k', now() + interval '1 minute');"#,
+    )
+    .execute(&st.db)
+    .await
+    .unwrap();
+    let queue = |ids: &[i64]| QueueState {
+        item_ids: ids.to_vec(),
+        index: 0,
+        shuffle: false,
+        repeat: Repeat::Off,
+    };
+    let rows = || async {
+        sqlx::query_as::<_, (i32, String, i32)>(
+            r#"SELECT "mediaFileId", state, priority FROM jobs ORDER BY 1"#,
+        )
+        .fetch_all(&st.db)
+        .await
+        .unwrap()
+    };
+    st.presence.create(live("s", true, queue(&[1, 2, 3, 4])));
+    fliks_server::karaoke::prepare_session(&st, "s").await;
+    assert_eq!(rows().await.len(), 3);
+    // Items 2 and 3 leave the list: the programme row goes, the user's and the leased one stay.
+    st.presence.create(live("s", true, queue(&[1, 4])));
+    fliks_server::karaoke::prepare_session(&st, "s").await;
+    let left = rows().await;
+    assert_eq!(
+        left,
+        [(3, "queued".into(), 2), (4, "leased".into(), 1)],
+        "{left:?}"
+    );
 }

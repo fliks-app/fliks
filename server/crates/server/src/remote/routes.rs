@@ -441,6 +441,7 @@ pub(crate) fn send(
         position: dto.position,
         stem_mode: dto.stem_mode,
         pitch: dto.pitch,
+        stage: dto.stage,
     };
     // Never `emit_to_user`: a broadcast would let one phone drive every device of the account.
     // A polled target released between the resolution and now: its device's web stream takes over.
@@ -646,6 +647,7 @@ mod tests {
                 vocal_level: None,
                 pitch: None,
                 stems_available: None,
+                karaoke_stage: None,
                 can_shift_key: None,
                 queue: None,
                 supports_volume: None,

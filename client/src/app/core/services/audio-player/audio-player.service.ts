@@ -150,6 +150,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private readonly _vocalLevel = signal(0);
   private readonly _pitch = signal(0);
   private readonly _stemsAvailable = signal(false);
+  private readonly _karaokeStage = signal(false);
 
   readonly track = this._track.asReadonly();
   readonly playing = this._playing.asReadonly();
@@ -186,6 +187,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   readonly pitch = this._pitch.asReadonly();
   /** True when the playing music track has its stems ready and this player can mix them. */
   readonly stemsAvailable = this._stemsAvailable.asReadonly();
+  readonly karaokeStage = this._karaokeStage.asReadonly();
   /** The engine transcodes a key change: a cast receiver and a native player play the file as it is. */
   readonly canShiftKey = computed(() => this._musicMode() && !this.nativeAudio && !this.castOut.active());
   readonly replayGain = computed(() => this._prefs().replayGain);
@@ -252,7 +254,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (this.queueAhead()) return null;
     const queue = this._musicMode() ? [this._queue().map((t) => t.itemId), this._queueIndex(), this._shuffle(), this._repeat(), this.neighbour(1) !== null] : null;
     // The vocal level is left out: a dragged slider reports once it settles.
-    const mix = this._musicMode() ? [this._stemMode(), this._pitch(), this._stemsAvailable()] : null;
+    const mix = this._musicMode() ? [this._stemMode(), this._pitch(), this._stemsAvailable(), this._karaokeStage()] : null;
     return JSON.stringify([track.itemId, info.mediaFileId, this._playing(), this.effectiveRate(), queue, mix]);
   });
 
@@ -630,6 +632,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private leaveMusic(): void {
     this._musicMode.set(false);
     this._stemMode.set('original');
+    this._karaokeStage.set(false);
     this.mq.clear();
     this.syncQueue();
     this.applyGains();
@@ -1030,6 +1033,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (mode !== 'original') this._vocalLevel.set(mode === 'guide' ? GUIDE_VOCAL_LEVEL : 0);
     this.applyGains();
     if (this.castOut.active()) void this.castOut.applyStems();
+  }
+
+  setKaraokeStage(on: boolean): void {
+    this._karaokeStage.set(on);
   }
 
   /** Sets the vocal stem gain; from `original` it only stores the level for the next stem mode. */
@@ -1647,6 +1654,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private async applyKaraoke(cmd: RemoteCommand): Promise<void> {
     if (cmd.pitch !== undefined) await this.setPitch(cmd.pitch);
     if (cmd.stemMode !== undefined) this.setStemMode(cmd.stemMode);
+    if (cmd.stage !== undefined) this.setKaraokeStage(cmd.stage);
     if (cmd.level !== undefined) this.setVocalLevel(cmd.level);
   }
 
@@ -1748,7 +1756,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         state: this.uiPlaying() ? ('playing' as const) : ('paused' as const),
         hasNext: this._musicMode() && this.neighbour(1) !== null,
         playbackRate: this.effectiveRate(),
-        ...(this._musicMode() && { stemMode: this._stemMode(), vocalLevel: this._vocalLevel(), pitch: this._pitch(), stemsAvailable: this._stemsAvailable(), canShiftKey: this.canShiftKey() }),
+        ...(this._musicMode() && { stemMode: this._stemMode(), vocalLevel: this._vocalLevel(), pitch: this._pitch(), stemsAvailable: this._stemsAvailable(), karaokeStage: this._karaokeStage(), canShiftKey: this.canShiftKey() }),
         ...this.volumeReport(),
         ...(this.castOut.active() && { castDevice: this.castOut.deviceName() ?? undefined }),
       } satisfies BeatBody,

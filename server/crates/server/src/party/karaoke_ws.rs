@@ -209,7 +209,7 @@ async fn serve(st: AppState, party: i32, user: i32, display: bool, _slot: Slot, 
     if display {
         st.relay.remove(party, id);
         if !st.relay.has_display(party) {
-            st.karaoke.upcoming.lock_clean().remove(&party);
+            crate::karaoke::upcoming(&st, party);
         }
     }
 }

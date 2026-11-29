@@ -86,6 +86,7 @@ export type RemoteCommandInput = {
   itemIds?: number[];
   where?: 'next' | 'last';
   stemMode?: StemMode;
+  stage?: boolean;
   pitch?: number;
 };
 
@@ -915,6 +916,7 @@ export class RemoteService {
       vocalLevel: s.vocalLevel,
       pitch: s.pitch,
       stemsAvailable: s.stemsAvailable,
+      karaokeStage: s.karaokeStage,
       canShiftKey: s.canShiftKey,
       supportsVolume: s.supportsVolume,
       subtitleId: s.subtitleId,
