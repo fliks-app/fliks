@@ -104,6 +104,15 @@ export class SubtitlesApiService {
     );
   }
 
+  transcribe(fileId: number, audioIndex: number, language?: string) {
+    return firstValueFrom(
+      this.http.post<SubtitleFileRow>(`/api/subtitles/files/${fileId}/transcribe`, {
+        audioIndex,
+        ...(language ? { language } : {}),
+      }),
+    );
+  }
+
   rerunOcr() {
     return firstValueFrom(this.http.post<{ started: number }>('/api/subtitles/ocr/rerun', {}));
   }

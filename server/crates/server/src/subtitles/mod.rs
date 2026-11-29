@@ -15,6 +15,7 @@ pub mod sidecars;
 pub mod sync;
 #[cfg(test)]
 mod tests;
+pub mod transcribe;
 pub mod translate;
 pub mod translation;
 pub mod translation_providers;
@@ -183,6 +184,7 @@ use utoipa::OpenApi;
     routes_media::upgrade,
     routes_media::post_process,
     routes_media::ocr,
+    routes_media::transcribe,
     routes_media::sync,
     routes_media::cancel_sync,
     routes_media::sync_queue,
@@ -311,6 +313,10 @@ pub fn router() -> Router<AppState> {
             post(routes_media::ocr),
         )
         .route(
+            "/api/subtitles/files/{fileId}/transcribe",
+            post(routes_media::transcribe),
+        )
+        .route(
             "/api/media/{id}/subtitles/{subtitleId}/sync",
             post(routes_media::sync).delete(routes_media::cancel_sync),
         )
@@ -320,11 +326,11 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// OCR runs and translations in flight at a restart are failed (files rule 27).
+/// OCR and transcription runs and translations in flight at a restart are failed (files rule 27).
 pub async fn sweep(db: &sqlx::PgPool) -> sqlx::Result<u64> {
     let n = sqlx::query(
         r#"UPDATE subtitle_files SET status = 'failed', "errorMessage" = 'activity.subtitle_error_interrupted'
-           WHERE "providerType" IN ('ocr', 'translated') AND status = 'processing'"#,
+           WHERE "providerType" IN ('ocr', 'whisper', 'translated') AND status = 'processing'"#,
     )
     .execute(db)
     .await?

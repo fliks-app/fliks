@@ -368,7 +368,7 @@ export function streamIndexForTrack(
 /** Machine-made subs (translated / OCR) read worse than a real track, so they
  *  lose every tie. */
 function isMachine(s: SubtitleOption): boolean {
-  return s.providerType === 'translated' || s.providerType === 'ocr';
+  return s.providerType === 'translated' || s.providerType === 'ocr' || s.providerType === 'whisper';
 }
 
 /** Auto-selection order: wanted forced-ness, hearing-impaired preference, then real over machine-made; all preferences except `only`, which drops non-forced. */

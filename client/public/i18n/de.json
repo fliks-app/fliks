@@ -176,7 +176,8 @@
     },
     "subtitle_source": {
       "translated": "Übersetzt",
-      "ocr": "OCR"
+      "ocr": "OCR",
+      "whisper": "Aus dem Ton erzeugt"
     },
     "playback_error": "Wiedergabe fehlgeschlagen.",
     "subtitle_load_failed": "Diese Untertitelspur konnte nicht geladen werden.",
@@ -1425,6 +1426,15 @@
     "ocr_started": "OCR-Extraktion gestartet: der Untertitel erscheint, sobald er fertig ist.",
     "ocr_in_progress": "OCR-Extraktion läuft: {{langs}}",
     "ocr_processing": "OCR läuft",
+    "transcribe_title": "Aus dem Ton erzeugen",
+    "transcribe_audio_track": "Tonspur",
+    "transcribe_language": "Gesprochene Sprache",
+    "transcribe_language_auto": "Automatische Erkennung",
+    "transcribe_hint": "Die Berechnung läuft auf diesem Server. Rechnen Sie mit einigen Minuten pro Stunde Video.",
+    "transcribe_action": "Erzeugen",
+    "transcribe_started": "Transkription gestartet: Der Untertitel erscheint, sobald er fertig ist.",
+    "transcribe_processing": "Transkription läuft",
+    "transcribe_provider": "Aus dem Ton erzeugt",
     "translate": "Übersetzen",
     "translate_processing": "Übersetzen",
     "translation_in_progress": "Untertitel werden übersetzt: {{langs}}",

@@ -176,7 +176,8 @@
     },
     "subtitle_source": {
       "translated": "Traduit",
-      "ocr": "OCR"
+      "ocr": "OCR",
+      "whisper": "Généré depuis l'audio"
     },
     "playback_error": "La lecture a échoué.",
     "subtitle_load_failed": "Impossible de charger cette piste de sous-titres.",
@@ -1425,6 +1426,15 @@
     "ocr_started": "Extraction OCR lancée : le sous-titre apparaîtra une fois prêt.",
     "ocr_in_progress": "Extraction OCR en cours : {{langs}}",
     "ocr_processing": "OCR en cours",
+    "transcribe_title": "Générer depuis l'audio",
+    "transcribe_audio_track": "Piste audio",
+    "transcribe_language": "Langue parlée",
+    "transcribe_language_auto": "Détection automatique",
+    "transcribe_hint": "Le calcul se fait sur ce serveur. Comptez quelques minutes par heure de vidéo.",
+    "transcribe_action": "Générer",
+    "transcribe_started": "Transcription lancée : le sous-titre apparaîtra une fois prêt.",
+    "transcribe_processing": "Transcription en cours",
+    "transcribe_provider": "Généré depuis l'audio",
     "translate": "Traduire",
     "translate_processing": "Traduction",
     "translation_in_progress": "Traduction des sous-titres en cours : {{langs}}",

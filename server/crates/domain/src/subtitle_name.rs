@@ -5,7 +5,7 @@ use crate::language::APP_LANGUAGES;
 pub const SUBTITLE_EXTS: [&str; 6] = [".srt", ".ass", ".ssa", ".vtt", ".sub", ".sup"];
 const FORCED: [&str; 2] = ["forced", "foreign"];
 const HI: [&str; 3] = ["hi", "cc", "sdh"];
-const SKIP: [&str; 2] = ["default", "ocr"];
+const SKIP: [&str; 3] = ["default", "ocr", "whisper"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubtitleName {

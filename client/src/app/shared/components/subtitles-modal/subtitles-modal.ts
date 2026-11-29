@@ -23,6 +23,7 @@ import {
 } from '../../../core/utils/subtitle-codecs';
 import { SUBTITLE_LANGUAGE_CODES } from '../../../core/constants/subtitle-languages';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
+import { AuthService } from '../../../core/services/auth.service';
 import { DeviceService } from '../../../core/services/device.service';
 import { SubtitleFilenamePipe } from '../../pipes/subtitle-filename.pipe';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
@@ -107,6 +108,7 @@ export class SubtitlesModalComponent {
   private readonly appSettings = inject(AppSettingsService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly device = inject(DeviceService);
+  private readonly auth = inject(AuthService);
 
   // ── Inputs ──
   readonly list = input.required<SubtitleList>();
@@ -469,6 +471,37 @@ export class SubtitlesModalComponent {
   readonly externalSubtitleRefs = computed(() =>
     this.filteredSubtitles().filter((s) => s.relativePath && s.id !== this.syncSubtitleId()),
   );
+
+  // Generate from audio
+  protected readonly canTranscribe = computed(
+    () =>
+      this.canManage() &&
+      this.selectedFileId() != null &&
+      this.audioStreams().length > 0 &&
+      this.auth.hasServerFeature('subtitleTranscribe'),
+  );
+  protected readonly transcribeAudio = signal<number | null>(null);
+  protected readonly transcribeLang = signal('');
+  protected readonly transcribeAudioIndex = computed(() => {
+    const audio = this.audioStreams();
+    const picked = this.transcribeAudio();
+    return audio.some((a) => a.streamIndex === picked) ? picked : (audio[0]?.streamIndex ?? null);
+  });
+
+  protected async generateFromAudio() {
+    const fileId = this.selectedFileId();
+    const audioIndex = this.transcribeAudioIndex();
+    if (fileId == null || audioIndex == null) return;
+    await this.subActions.transcribe(
+      this.mediaId(),
+      fileId,
+      audioIndex,
+      this.subtitles,
+      this.subtitleActionBusy,
+      this.transcribeLang() || undefined,
+    );
+    this.toast.info(this.translate.instant('media_detail.transcribe_started'));
+  }
 
   // Sync modal state
   readonly syncSubtitleId = signal<number | null>(null);

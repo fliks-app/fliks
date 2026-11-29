@@ -6538,6 +6538,17 @@
         }
       }
     },
+    "/api/subtitles/files/{fileId}/transcribe": {
+      "post": {
+        "tags": [
+          "routes_media"
+        ],
+        "operationId": "transcribe",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
     "/api/subtitles/health": {
       "get": {
         "tags": [
