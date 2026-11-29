@@ -168,9 +168,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         }
     }
     if fresh.is_empty() {
-        return Err(AppError::conflict(
-            "errors.series_volumes_all_skipped",
-        ));
+        return Err(AppError::conflict("errors.series_volumes_all_skipped"));
     }
     let live = db::active_adds(&mut *tx, &key)
         .await?

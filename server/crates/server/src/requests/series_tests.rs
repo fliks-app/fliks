@@ -103,7 +103,7 @@ impl Ctx {
         let b = axum::body::to_bytes(res.into_body(), usize::MAX)
             .await
             .unwrap();
-        (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+        (status, serde_json::from_slice(&b).unwrap_or_default())
     }
 
     async fn series(
