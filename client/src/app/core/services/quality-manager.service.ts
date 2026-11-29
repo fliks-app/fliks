@@ -29,6 +29,8 @@ const ABR_DEFAULT_BANDWIDTH_ESTIMATE = 100_000_000;
 const BANDWIDTH_STORAGE_KEY = 'player.bandwidthEstimate';
 /** When each server's estimate was last stored (epoch ms). */
 const BANDWIDTH_AT_STORAGE_KEY = 'player.bandwidthEstimateAt';
+/** Last speed-test attempt per server, so a failing run is not retried on every play. */
+const BANDWIDTH_ATTEMPT_STORAGE_KEY = 'player.speedTestAttemptAt';
 
 /** Find a variant track by profile name in its URL (e.g. '480p' matches '/480p/'), or null. */
 export function findVariantByProfileName(tracks: VariantTrack[], profileName: string): VariantTrack | null {
@@ -242,27 +244,42 @@ export class QualityManagerService {
   /** Store the engine's bandwidth estimate for this server; an unmeasured value is ignored. */
   rememberBandwidth(bps: number | null | undefined): void {
     if (!bps || !Number.isFinite(bps) || bps <= 0) return;
+    this.writeServerEntry(BANDWIDTH_STORAGE_KEY, Math.round(bps));
+  }
+
+  /** Records a speed-test outcome: every run stamps the attempt, a successful one also the estimate. */
+  markSpeedTest(succeeded: boolean): void {
+    const now = Date.now();
+    this.writeServerEntry(BANDWIDTH_ATTEMPT_STORAGE_KEY, now);
+    if (succeeded) this.writeServerEntry(BANDWIDTH_AT_STORAGE_KEY, now);
+  }
+
+  /** When this server's estimate was last measured by a speed test, or null when none was. */
+  bandwidthStoredAt(): number | null {
+    return this.readServerEntry(BANDWIDTH_AT_STORAGE_KEY);
+  }
+
+  /** When a speed test last ended on this server, whatever its outcome. */
+  speedTestAttemptedAt(): number | null {
+    return this.readServerEntry(BANDWIDTH_ATTEMPT_STORAGE_KEY);
+  }
+
+  private readServerEntry(key: string): number | null {
     try {
-      const all = JSON.parse(localStorage.getItem(BANDWIDTH_STORAGE_KEY) ?? '{}') as Record<string, number>;
-      all[this.serverConfig.serverUrl()] = Math.round(bps);
-      localStorage.setItem(BANDWIDTH_STORAGE_KEY, JSON.stringify(all));
-      const at = JSON.parse(localStorage.getItem(BANDWIDTH_AT_STORAGE_KEY) ?? '{}') as Record<string, number>;
-      at[this.serverConfig.serverUrl()] = Date.now();
-      localStorage.setItem(BANDWIDTH_AT_STORAGE_KEY, JSON.stringify(at));
+      const v = (JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>)[this.serverConfig.serverUrl()];
+      return typeof v === 'number' ? v : null;
     } catch {
-      /* private mode / quota / corrupt entry */
+      return null;
     }
   }
 
-  /** When this server's estimate was stored, or null when none was. */
-  bandwidthStoredAt(): number | null {
+  private writeServerEntry(key: string, value: number): void {
     try {
-      const at = (JSON.parse(localStorage.getItem(BANDWIDTH_AT_STORAGE_KEY) ?? '{}') as Record<string, unknown>)[
-        this.serverConfig.serverUrl()
-      ];
-      return typeof at === 'number' ? at : null;
+      const all = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, number>;
+      all[this.serverConfig.serverUrl()] = value;
+      localStorage.setItem(key, JSON.stringify(all));
     } catch {
-      return null;
+      /* private mode / quota / corrupt entry */
     }
   }
 

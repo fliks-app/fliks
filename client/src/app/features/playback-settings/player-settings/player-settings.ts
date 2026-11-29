@@ -102,8 +102,10 @@ export class PlayerSettingsPageComponent {
   }
 
   async measureSpeed(): Promise<void> {
-    const bps = await this.speedTest.measure(MANUAL_RUN);
-    if (bps === null) this.toast.error(this.translate.instant('playback_settings.speed_test_failed'));
+    const result = await this.speedTest.measure(MANUAL_RUN);
+    if ('error' in result && result.error !== 'aborted') {
+      this.toast.error(this.translate.instant(`playback_settings.speed_test_${result.error}`));
+    }
     this.measured.update((n) => n + 1);
   }
 

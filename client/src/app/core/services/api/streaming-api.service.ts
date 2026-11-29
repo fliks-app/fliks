@@ -603,8 +603,8 @@ export class StreamingApiService {
     );
   }
 
-  /** `fetch` init for a request on exit: bearer on standalone bundles, the cookie on web. */
-  private keepaliveRequest(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', keepalive = true): { url: string; init: RequestInit } {
+  /** `fetch` url and init for an authenticated request: bearer on standalone bundles, the cookie on web. `keepalive` lets it outlive a page unload. */
+  private authedRequest(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', keepalive = true): { url: string; init: RequestInit } {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (!this.serverConfig.isNative) {
       return { url: path, init: { headers, credentials: 'include', keepalive, method } };
@@ -619,21 +619,21 @@ export class StreamingApiService {
 
   /** `n` random bytes from the data plane to time the link; the user's own credential, no media. */
   speedTestRequest(bytes: number) {
-    return this.keepaliveRequest(`/api/speedtest?bytes=${bytes}`, 'GET', false);
+    return this.authedRequest(`/api/speedtest?bytes=${bytes}`, 'GET', false);
   }
 
   qoeEventsRequest(sessionId: string) {
-    return this.keepaliveRequest(`/api/playback/sessions/${encodeURIComponent(sessionId)}/events`, 'POST');
+    return this.authedRequest(`/api/playback/sessions/${encodeURIComponent(sessionId)}/events`, 'POST');
   }
 
   /** Resume-point write for a page going away; carries no sid so it cannot revive the session the stop ends. */
   positionRequest(mediaId: number) {
-    return this.keepaliveRequest(`/api/playback/media/${mediaId}/state`, 'PUT');
+    return this.authedRequest(`/api/playback/media/${mediaId}/state`, 'PUT');
   }
 
   /** The stop of a page going away, where an HttpClient request would be cancelled. */
   stopSessionRequest(sessionId: string) {
-    return this.keepaliveRequest(`/api/stream/sessions/${encodeURIComponent(sessionId)}`, 'DELETE');
+    return this.authedRequest(`/api/stream/sessions/${encodeURIComponent(sessionId)}`, 'DELETE');
   }
 
   stopSession(sessionId: string) {

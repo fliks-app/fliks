@@ -1415,7 +1415,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
           await op.wait(this.requireStreamToken());
         }
 
-        if (!this.isOfflinePlayback) await op.wait(this.speedTest.measureIfStale());
+        if (this.abrReadsSeed(mode)) await this.measureSpeed(op);
 
         // Native (Capacitor) uses the platform player, Samsung Tizen uses AVPlay (Shaka's MSE chokes on Tizen
         // 6.5: EAC3 claims support but `addSourceBuffer` throws); web keeps Shaka.
@@ -3109,6 +3109,24 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     return dump
       .replace(/([?&]token=)[^&\s]+/gi, '$1<redacted>')
       .replace(/(Bearer\s+)[\w.-]+/gi, '$1<redacted>');
+  }
+
+  /** Whether this start's ABR reads the stored bandwidth: auto quality over HLS, on Shaka or the Android player. */
+  private abrReadsSeed(mode: PlaybackMode): boolean {
+    if (this.isOfflinePlayback || mode === 'direct' || this.activeQualityId() !== 'auto') return false;
+    if (this.isTizen || this.isWebOs || this.isDesktopNative) return false;
+    return !this.isNative || this.device.isAndroidNative();
+  }
+
+  /** The speed test before a play, cancelled with the op when it goes stale. */
+  private async measureSpeed(op: LoadOp): Promise<void> {
+    const ctl = new AbortController();
+    try {
+      await op.wait(this.speedTest.measureIfStale(ctl.signal));
+    } catch (e) {
+      ctl.abort();
+      throw e;
+    }
   }
 
   /** True when the media is Dolby Vision served untouched (DirectPlay/DirectStream), so a decode failure is a
