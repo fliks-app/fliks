@@ -478,8 +478,8 @@ async fn a_daily_quota_is_refused_beside_path_limits() {
         "pvlimits",
         |_| {},
         |m| {
-            m["provider"]["limits"] =
-                json!({"paths": [{"prefix": "/a", "ratePerSec": 1, "burst": 1}]});
+            m["provider"]["limits"]["paths"] =
+                json!([{"prefix": "/a", "ratePerSec": 1, "burst": 1}]);
         },
     )
     .await
