@@ -288,20 +288,25 @@ async fn book_from(
         .await
         .map_err(|e| meta_error(ns, e))?;
     let lock = lock_work(st, ns, value).await?;
-    if let Some(h) = held(&st.db, ns, value, &[], None).await? {
-        let library: Option<i32> =
-            sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
-                .bind(h.media)
-                .fetch_one(&st.db)
-                .await?;
-        let mine = library == Some(c.target.id)
-            || join.is_some_and(|r| library.is_some_and(|l| r.contains(&l)));
-        if mine {
-            return match join {
-                Some(_) => Ok((h.media, false)),
-                None => Err(AppError::conflict(TAKEN)),
-            };
-        }
+    // A copy in another library does not hold the work for this one.
+    let scope: Vec<i32> = join.unwrap_or_default().to_vec();
+    let mine: Option<i32> = sqlx::query_scalar(
+        r#"SELECT m.id FROM media m JOIN media_external_ids e ON e."mediaId" = m.id
+           WHERE e.kind = 'book' AND e.provider = $1 AND e.value = $2
+             AND (m."libraryId" = $3 OR m."libraryId" = ANY($4))
+           ORDER BY (m."libraryId" = $3) DESC, m.id LIMIT 1"#,
+    )
+    .bind(ns.as_str())
+    .bind(value)
+    .bind(c.target.id)
+    .bind(&scope)
+    .fetch_optional(&st.db)
+    .await?;
+    if let Some(media) = mine {
+        return match join {
+            Some(_) => Ok((media, false)),
+            None => Err(AppError::conflict(TAKEN)),
+        };
     }
     let media = create_plugin_book(st, c, Some(&record), "", None).await?;
     lock.commit().await?;

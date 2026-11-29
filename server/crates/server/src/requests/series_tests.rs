@@ -47,7 +47,7 @@ fn fakes() -> Vec<Fake> {
         );
     }
     let f = f.find(Namespace::ISBN, ISBN, "1");
-    let mut ol = anchor();
+    let mut ol = anchor().find(Namespace::ISBN, ISBN, "OL9W");
     ol.works
         .insert("OL9W".into(), json!({"title": "Iso", "isbn13": [ISBN]}));
     vec![ol, f]
@@ -70,6 +70,12 @@ async fn ctx(pool: PgPool) -> Ctx {
           VALUES (1, 'Text', 'text', 1, '[]'), (2, 'Audio', 'audio', 1, '[]')
           ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, family = EXCLUDED.family, cutoff = EXCLUDED.cutoff, items = EXCLUDED.items;
         INSERT INTO library_user_access ("libraryId", "userId") VALUES (1, 2), (1, 3), (1, 4);
+        INSERT INTO provider_namespaces (name, "pluginId", "idPattern", "case", label) VALUES
+          ('fliks.bookinfo:work', 'fliks.bookinfo', '^[0-9]+$', 'preserve', 'Work'),
+          ('fliks.bookinfo:series', 'fliks.bookinfo', '^[0-9]+$', 'preserve', 'Series');
+        INSERT INTO plugin_packages ("pluginId", version, archive, origin, signature, manifest)
+          VALUES ('fliks.bookinfo', '1.0.0', '\x00', 'manual', 'sig',
+                  '{"id": "fliks.bookinfo", "homepage": "https://bookinfo.test"}');
         "#,
     )
     .execute(&pool)
@@ -114,7 +120,20 @@ impl Ctx {
         volumes: &[&str],
         follow: bool,
     ) -> (u16, Value) {
-        let body = json!({"mediaType": "book", "provider": SERIES, "externalId": series, "title": "Cycle",
+        self.series_titled(tok, "Cycle", series, volumes, follow)
+            .await
+    }
+
+    /// `SENT` is shared by the parallel tests: a test that counts notifications uses a title of its own.
+    async fn series_titled(
+        &self,
+        tok: &str,
+        title: &str,
+        series: &str,
+        volumes: &[&str],
+        follow: bool,
+    ) -> (u16, Value) {
+        let body = json!({"mediaType": "book", "provider": SERIES, "externalId": series, "title": title,
             "volumes": volumes, "wants": [{"family": "text", "qualityProfileId": 1}],
             "libraryId": 1, "monitorNewSeasons": follow});
         self.call(tok, "POST", "/api/requests", body).await
@@ -538,6 +557,22 @@ async fn two_hundred_volumes_are_answered_fast(pool: PgPool) {
     assert_eq!(r["volumes"].as_array().map(Vec::len), Some(200));
 }
 
+/// Waits for the drainer to merge the books of one work into one.
+async fn books_settle(c: &Ctx) -> i64 {
+    let mut n = 0;
+    for _ in 0..100 {
+        n = sqlx::query_scalar("SELECT count(*) FROM media WHERE type = 'book'")
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+        if n == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    n
+}
+
 async fn approve(c: &Ctx, parent: i64) -> (u16, Value) {
     c.call(
         &c.admin,
@@ -567,7 +602,13 @@ async fn a_member_series_request_waits_for_approval_and_counts_one_quota_unit(po
     let (s, more) = c.series(&c.member, "9", &["4"], true).await;
     assert_eq!((s, id(&more)), (201, id(&r)), "{more}");
     assert_eq!(c.children(id(&r)).await.len(), 4);
-    assert_eq!(c.single(&c.member, "OL1W").await.0, 403, "quota is spent");
+    let ol = json!({"mediaType": "book", "provider": "openlibrary", "externalId": "OL1W", "title": "Alpha",
+        "wants": [{"family": "text", "qualityProfileId": 1}], "libraryId": 1});
+    assert_eq!(
+        c.call(&c.member, "POST", "/api/requests", ol).await.0,
+        403,
+        "quota is spent"
+    );
     let watches: i64 = sqlx::query_scalar("SELECT count(*) FROM series_watches")
         .fetch_one(&c.pool)
         .await
@@ -591,8 +632,9 @@ async fn the_guard_bridges_keys_through_the_holder(pool: PgPool) {
         .await
         .unwrap();
     sqlx::query(
-        r#"INSERT INTO requests ("userId", "mediaType", kind, provider, "externalId", title, status, "mediaId")
-           VALUES (4, 'book', 'add', 'openlibrary', 'OL5W', 'Other key', 'approved', $1)"#,
+        r#"INSERT INTO requests ("userId", "mediaType", kind, provider, "externalId", title, status, "mediaId", wants)
+           VALUES (4, 'book', 'add', 'openlibrary', 'OL5W', 'Other key', 'approved', $1,
+                   '[{"family":"text","qualityProfileId":1}]')"#,
     )
     .bind(held)
     .execute(&c.pool)
@@ -614,7 +656,7 @@ async fn approving_a_member_series_creates_the_books_and_the_follow(pool: PgPool
     let (_, r) = c.series(&c.member, "9", &["1", "2"], true).await;
     let parent = id(&r);
     let (s, a) = approve(&c, parent).await;
-    assert_eq!((s, a["status"].as_str()), (200, Some("approved")), "{a}");
+    assert_eq!((s, a["status"].as_str()), (201, Some("approved")), "{a}");
     assert!(a["collectionId"].is_i64(), "{a}");
     c.imported(parent).await;
     let kids = c.children(parent).await;
@@ -708,7 +750,7 @@ async fn approving_a_member_series_creates_the_books_and_the_follow(pool: PgPool
             Value::Null,
         )
         .await;
-    assert_eq!(s, 204);
+    assert_eq!(s, 200);
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM series_watches")
         .fetch_one(&c.pool)
         .await
@@ -728,7 +770,7 @@ async fn declining_a_member_series_declines_its_volumes(pool: PgPool) {
             json!({"reason": "no"}),
         )
         .await;
-    assert_eq!(s, 200);
+    assert_eq!(s, 201);
     let kids = c.children(id(&r)).await;
     assert!(
         kids.iter()
@@ -749,13 +791,10 @@ async fn two_pending_keys_of_one_work_end_on_one_book(pool: PgPool) {
         (201, Some("pending")),
         "{single}"
     );
-    assert_eq!(approve(&c, id(&series)).await.0, 200);
+    assert_eq!(approve(&c, id(&series)).await.0, 201);
     c.imported(id(&series)).await;
-    assert_eq!(approve(&c, id(&single)).await.0, 200);
-    let books: i64 = sqlx::query_scalar("SELECT count(*) FROM media WHERE type = 'book'")
-        .fetch_one(&c.pool)
-        .await
-        .unwrap();
+    assert_eq!(approve(&c, id(&single)).await.0, 201);
+    let books = books_settle(&c).await;
     assert_eq!(books, 1);
 }
 
@@ -909,14 +948,18 @@ async fn a_grow_follows_with_the_new_request_and_reopens_an_available_parent(poo
 #[sqlx::test(migrations = false)]
 async fn a_pending_grow_notifies_once_and_a_declined_parent_is_not_grown(pool: PgPool) {
     let c = ctx(pool).await;
-    let (_, first) = c.series(&c.member, "9", &["1"], false).await;
+    let (_, first) = c
+        .series_titled(&c.member, "Grow Saga", "9", &["1"], false)
+        .await;
     let parent = id(&first);
-    let (_, grown) = c.series(&c.member, "9", &["2"], true).await;
+    let (_, grown) = c
+        .series_titled(&c.member, "Grow Saga", "9", &["2"], true)
+        .await;
     assert_eq!(id(&grown), parent);
     let created = services::SENT
         .lock_clean()
         .iter()
-        .filter(|s| s.0 == "request.created" && s.1 == "Cycle")
+        .filter(|s| s.0 == "request.created" && s.1 == "Grow Saga")
         .count();
     assert_eq!(created, 1, "one notification per parent, not per chunk");
     let (s, r) = c
@@ -927,7 +970,7 @@ async fn a_pending_grow_notifies_once_and_a_declined_parent_is_not_grown(pool: P
             json!({}),
         )
         .await;
-    assert_eq!(s, 200, "{r}");
+    assert_eq!(s, 201, "{r}");
     let (_, again) = c.series(&c.member, "9", &["3"], false).await;
     assert_ne!(
         id(&again),
@@ -942,4 +985,219 @@ async fn a_pending_grow_notifies_once_and_a_declined_parent_is_not_grown(pool: P
     .await
     .unwrap();
     assert_eq!(pending, 0);
+}
+
+fn spec(
+    family: fliks_domain::media::family::Family,
+    language: &str,
+) -> fliks_domain::media::wants::WantSpec {
+    fliks_domain::media::wants::WantSpec {
+        family,
+        language: Some(language.into()),
+        quality_profile_id: None,
+    }
+}
+
+fn plugin() -> Namespace {
+    Namespace::parse(WORK).unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn one_work_requested_under_two_keys_ends_on_one_book_after_the_drainer(pool: PgPool) {
+    let c = ctx(pool).await;
+    let body = json!({"mediaType": "book", "provider": "openlibrary", "externalId": "OL9W", "title": "Iso",
+        "wants": [{"family": "text", "qualityProfileId": 1}], "libraryId": 1});
+    let (s, single) = c.call(&c.admin, "POST", "/api/requests", body).await;
+    assert_eq!(
+        (s, single["status"].as_str()),
+        (201, Some("approved")),
+        "{single}"
+    );
+    let book = single["mediaId"].as_i64().expect("approved on the spot");
+    for _ in 0..100 {
+        let isbn: i64 = sqlx::query_scalar(
+            r#"SELECT count(*) FROM edition_external_ids WHERE "mediaId" = $1 AND provider = 'isbn'"#,
+        )
+        .bind(book as i32)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+        if isbn > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let (s, r) = c.series(&c.adder, "9", &["1"], false).await;
+    assert!(s == 201 || s == 409, "{s} {r}");
+    if s == 201 {
+        c.imported(id(&r)).await;
+    }
+    let books = books_settle(&c).await;
+    assert_eq!(
+        books, 1,
+        "the plugin key and the Open Library key name one book"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_lost_creation_race_adds_the_wants_to_the_book_in_the_target_library(pool: PgPool) {
+    use fliks_domain::media::family::Family;
+    let c = ctx(pool).await;
+    let import = |w| {
+        let st = c.st.clone();
+        tokio::spawn(async move {
+            crate::media::service::import_book_for_request(
+                &st,
+                (plugin(), "2"),
+                &[w],
+                (Some(1), None),
+                (Some(3), &[1]),
+            )
+            .await
+            .map_err(|e| e.status())
+        })
+    };
+    let (a, b) = (
+        import(spec(Family::Text, "fr")),
+        import(spec(Family::Audio, "en")),
+    );
+    let (a, b) = (a.await.unwrap().unwrap(), b.await.unwrap().unwrap());
+    assert_eq!(a, b);
+    let wants: Vec<(String, Option<String>)> = sqlx::query_as(
+        r#"SELECT family, language FROM wants WHERE "mediaId" = $1 ORDER BY family"#,
+    )
+    .bind(a)
+    .fetch_all(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        wants,
+        [
+            ("audio".into(), Some("en".into())),
+            ("text".into(), Some("fr".into()))
+        ]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_work_held_in_another_library_is_not_taken_for_the_target_one(pool: PgPool) {
+    use crate::media::service::{Creation, book_import::create_book_from, resolve_target_in};
+    use fliks_domain::{media::family::Family, media::kind::MediaKind};
+    let c = ctx(pool).await;
+    let held: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId", monitored) VALUES ('H', 'book', 2, true) RETURNING id"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', $2, '3')"#)
+        .bind(held)
+        .bind(WORK)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let import = |readable: &'static [i32]| {
+        let st = c.st.clone();
+        async move {
+            crate::media::service::import_book_for_request(
+                &st,
+                (plugin(), "3"),
+                &[spec(Family::Text, "fr")],
+                (Some(1), None),
+                (Some(3), readable),
+            )
+            .await
+            .map_err(|e| e.status().as_u16())
+        }
+    };
+    assert_eq!(
+        import(&[1]).await,
+        Err(403),
+        "held where the caller cannot read"
+    );
+    assert_eq!(
+        import(&[1, 2]).await,
+        Ok(held),
+        "held elsewhere but readable"
+    );
+
+    // a creation into library 1 does not conflict with the copy in library 2
+    let target = resolve_target_in(&c.st, &[1, 2], MediaKind::Book, Some(1), None)
+        .await
+        .unwrap();
+    let made = create_book_from(
+        &c.st,
+        &Creation {
+            kind: MediaKind::Book,
+            id: (plugin(), "3"),
+            target: &target,
+            profiles: (None, None),
+            user: Some(3),
+            links: vec![],
+            seasons: None,
+            follow_new_seasons: None,
+            wants: None,
+            prio: fliks_domain::metadata::limiter::Priority::Interactive,
+        },
+    )
+    .await
+    .unwrap();
+    assert_ne!(made, held);
+    let again = create_book_from(
+        &c.st,
+        &Creation {
+            kind: MediaKind::Book,
+            id: (plugin(), "3"),
+            target: &target,
+            profiles: (None, None),
+            user: Some(3),
+            links: vec![],
+            seasons: None,
+            follow_new_seasons: None,
+            wants: None,
+            prio: fliks_domain::metadata::limiter::Priority::Interactive,
+        },
+    )
+    .await
+    .map_err(|e| e.status().as_u16());
+    assert_eq!(again, Err(409), "the copy in the target library holds it");
+}
+
+#[sqlx::test(migrations = false)]
+async fn album_and_tv_rows_keep_their_shape_next_to_series_requests(pool: PgPool) {
+    let c = ctx(pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO requests ("userId", "mediaType", kind, provider, "externalId", title, status, seasons, "monitorNewSeasons")
+             VALUES (2, 'series', 'add', 'tmdb', '1399', 'Show', 'pending', '[1,2]', true);
+           INSERT INTO requests ("userId", "mediaType", kind, provider, "externalId", title, status, recordings, "trackCount", wants)
+             VALUES (2, 'album', 'add', 'musicbrainz', '11111111-1111-1111-1111-111111111111', 'Album', 'pending', ARRAY['r1'], 9, '[{"family":"audio","qualityProfileId":2}]');"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let (_, mine) = c.series(&c.member, "9", &["2"], true).await;
+    let (s, list) = c.call(&c.admin, "GET", "/api/requests", json!({})).await;
+    assert_eq!(s, 200, "{list}");
+    let rows = list["data"].as_array().expect("a list");
+    let by = |t: &str| {
+        rows.iter()
+            .find(|r| r["title"] == t)
+            .unwrap_or_else(|| panic!("{t}: {list}"))
+    };
+    let (tv, album) = (by("Show"), by("Album"));
+    assert_eq!(tv["seasons"], json!([1, 2]));
+    assert_eq!(tv["monitorNewSeasons"], json!(true));
+    for k in ["parentId", "volumes", "progress", "follow", "wants"] {
+        assert!(
+            tv.get(k).is_none() && album.get(k).is_none(),
+            "{k} leaked: {tv} {album}"
+        );
+    }
+    assert_eq!(album["recordings"], json!(["r1"]));
+    assert_eq!(album["trackCount"], json!(9));
+    assert!(album.get("monitorNewSeasons").is_none());
+    assert!(
+        rows.iter()
+            .any(|r| r["id"] == mine["id"] && r["volumes"].is_array())
+    );
 }
