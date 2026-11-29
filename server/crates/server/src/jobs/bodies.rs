@@ -57,6 +57,7 @@ async fn run_unit(st: &AppState, name: &str) -> Outcome {
         "LiveTvGuidePrune" => crate::livetv::jobs::prune_guide(st).await,
         "MediaCleanup" => crate::cleanup::run(st).await,
         "FollowRefresh" => crate::wanted::refresh_follows(st).await,
+        "PodcastRefresh" => crate::metadata::podcasts::refresh::run(st).await,
         "RefreshPluginSources" => {
             crate::plugins::sources::refresh_all(st, false).await;
             Ok(())

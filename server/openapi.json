@@ -3099,6 +3099,17 @@
         ]
       }
     },
+    "/api/media/{id}/retention": {
+      "put": {
+        "tags": [
+          "cleanup"
+        ],
+        "operationId": "retention_put",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/media/{id}/series": {
       "put": {
         "tags": [

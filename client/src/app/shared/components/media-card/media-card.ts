@@ -125,7 +125,7 @@ export class MediaCardComponent {
   /** For a square cover the card can't tell from its media (an album given by `imageUrl` alone). */
   readonly square = input(false);
   /** An album is a square card: its cover fills the frame. */
-  protected readonly albumCover = computed(() => this.square() || this.media()?.type === 'album');
+  protected readonly albumCover = computed(() => this.square() || this.media()?.type === 'album' || this.media()?.type === 'podcast');
   /** An audiobook cover is square: it sits on a blurred fill inside the 2:3 frame. */
   protected readonly squareCover = computed(() => {
     const b = this.bookInfo();
@@ -723,6 +723,8 @@ export class MediaCardComponent {
         return { text: this.translate.instant('kinds.comic'), class: 'badge-warning' };
       case 'album':
         return { text: this.translate.instant('kinds.album'), class: 'badge-primary' };
+      case 'podcast':
+        return { text: this.translate.instant('kinds.podcast'), class: 'badge-primary' };
       default:
         return null;
     }

@@ -11,7 +11,7 @@ use unicode_normalization::UnicodeNormalization;
 /// The component export of a provider.
 pub const EXPORT: &str = "fliks:plugin/metadata-provider@3.0.0";
 /// The kinds of work a provider may serve (the documented set of the WIT `kind`).
-pub const KINDS: [&str; 5] = ["movie", "series", "book", "comic", "album"];
+pub const KINDS: [&str; 6] = ["movie", "series", "book", "comic", "album", "podcast"];
 /// The capabilities a kind lists, one per `metadata-provider` function family.
 pub const CAPABILITIES: [&str; 16] = [
     "search",
@@ -273,6 +273,17 @@ pub fn validate_block(b: &Value) -> Result<(), &'static str> {
         return Err(
             "provider.kinds: lyrics, artistSearch, recordingSearch and recordingReleases go under album only",
         );
+    }
+    // A show has a search, a work record, its episodes as children and images; nothing else applies to it.
+    if let Some(caps) = o
+        .get("kinds")
+        .and_then(|k| k.get("podcast"))
+        .and_then(Value::as_array)
+        && caps
+            .iter()
+            .any(|c| !matches!(c.as_str(), Some("search" | "work" | "children" | "images")))
+    {
+        return Err("provider.kinds: podcast takes search, work, children and images only");
     }
     let scene = o.get("kinds").and_then(Value::as_object).is_some_and(|k| {
         k.values()

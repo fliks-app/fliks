@@ -43,6 +43,7 @@ pub async fn run(st: &AppState) -> Result<(), String> {
             }
         }
     }
+    super::retention::run(st).await;
     tracing::info!(
         "MediaCleanup: {flagged} newly flagged, {done} cleaned, {failed} failed (cap {max})"
     );

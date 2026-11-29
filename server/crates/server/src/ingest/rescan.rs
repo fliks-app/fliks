@@ -355,9 +355,8 @@ async fn book_pass(
     if !force {
         c.updated += match media.media_type {
             MediaKind::Comic => super::comics::refresh(st, base, &refs).await,
-            MediaKind::Album | MediaKind::Podcast => {
-                super::music::refresh(st, media.id, base, &refs).await
-            }
+            MediaKind::Album => super::music::refresh(st, media.id, base, &refs).await,
+            MediaKind::Podcast => super::podcasts::refresh(st, media.id, base, &refs).await,
             _ => super::books::refresh(st, base, &refs).await,
         }
         .map_err(AppError::internal)?;
@@ -394,9 +393,7 @@ async fn book_pass(
         super::books::Registration::default()
     } else {
         match media.media_type {
-            MediaKind::Album | MediaKind::Podcast => {
-                super::music::register_with(st, media.id, &fresh, force).await
-            }
+            MediaKind::Album => super::music::register_with(st, media.id, &fresh, force).await,
             kind => super::register_files(st, kind, media.id, &fresh, None).await,
         }
         .map_err(AppError::internal)?

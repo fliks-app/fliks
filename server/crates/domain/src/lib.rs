@@ -21,6 +21,7 @@ pub mod opds;
 pub mod party;
 pub mod persons;
 pub mod plugins;
+pub mod podcasts;
 pub mod profiles;
 pub mod push;
 pub mod qoe;

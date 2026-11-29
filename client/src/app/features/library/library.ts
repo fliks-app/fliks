@@ -3,6 +3,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { TvService } from '../../core/services/tv.service';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state';
 import { MusicTracksComponent } from '../music/music-tracks.component';
+import { AddPodcastDialogComponent } from '../media-detail/podcast/add-podcast-dialog.component';
 import type { ComicListInfo } from '../../core/services/api/comics.models';
 import type { AlbumListInfo } from '../../core/services/api/music.models';
 import type { MediaType } from '../../core/enums/media-type.enum';
@@ -189,7 +190,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     CardSkeletonComponent,
     ImportProgressBannerComponent,
     MusicPeopleComponent,
-    MusicTracksComponent, LucideDynamicIcon,
+    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent,
   ],
   templateUrl: './library.html',
 })
@@ -328,6 +329,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   }
   readonly mixedLibrary = computed(() => (this.library()?.mediaTypes.length ?? 0) > 1);
   readonly hasMusic = computed(() => !!this.library()?.mediaTypes.includes('album'));
+  readonly hasPodcasts = computed(() => !!this.library()?.mediaTypes.includes('podcast'));
+  protected readonly addPodcastOpen = signal(false);
+  protected readonly canAddPodcast = computed(() => this.hasPodcasts() && this.auth.hasPermission('media.create') && !this.isTv());
   readonly hasBooks = computed(() => !!this.library()?.mediaTypes.includes('book'));
   /** Book filters and sorts need `type=book`, so only a library of books alone gets them. */
   readonly bookOnly = computed(() => {

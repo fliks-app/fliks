@@ -30,3 +30,5 @@
 # Series routes of the unreleased bookSeries feature: callers are gated by RequestsService.seriesRequests.
 /api/metadata/{}/book/{}/series
 /api/metadata/{}/series/{}
+# Podcast routes of the unreleased podcast kind: the pages exist only for a server that declares the kind (X-Fliks-Kinds).
+/api/media/{}/retention

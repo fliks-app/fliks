@@ -49,6 +49,9 @@ export interface SearchHit {
   volume?: number | null;
   issueCount?: number | null;
   sourceUrl?: string | null;
+  /** Podcast hits only. */
+  author?: string | null;
+  episodeCount?: number | null;
 }
 
 /** A video title as the lists and details answer it. */

@@ -2,6 +2,7 @@
 mod db;
 mod dto;
 mod job;
+pub mod retention;
 mod routes;
 mod rules;
 #[cfg(test)]
@@ -10,7 +11,7 @@ mod tests;
 use crate::state::AppState;
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{get, post, put},
 };
 
 pub use db::{delete_at, scoped_delete_at};
@@ -50,4 +51,5 @@ pub fn router() -> Router<AppState> {
             post(routes::exclusion_add).delete(routes::exclusion_remove),
         )
         .route("/api/media/leaving-soon", get(routes::leaving_soon))
+        .route("/api/media/{id}/retention", put(retention::retention_put))
 }

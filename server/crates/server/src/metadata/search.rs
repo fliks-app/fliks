@@ -49,6 +49,7 @@ pub(crate) fn segment_kind(seg: &str) -> Option<MediaKind> {
         "book" => Some(MediaKind::Book),
         "comic" => Some(MediaKind::Comic),
         "album" => Some(MediaKind::Album),
+        "podcast" => Some(MediaKind::Podcast),
         _ => None,
     }
 }
@@ -131,7 +132,7 @@ pub(crate) fn hit(known: &Namespaces, kind: MediaKind, ns: Namespace, v: &Value)
         MediaKind::Book => book_hits::hit(known, ns, v),
         MediaKind::Comic => comic_hits::hit(known, ns, v),
         MediaKind::Album => super::music::routes::hit(known, ns, v),
-        MediaKind::Podcast => None,
+        MediaKind::Podcast => super::podcasts::routes::hit(known, ns, v),
         MediaKind::Movie | MediaKind::Series => {
             let mut one = [v.clone()];
             stamp(&mut one, ns, kind);

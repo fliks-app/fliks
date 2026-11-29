@@ -52,6 +52,7 @@ Scope: the `commands` table and its audit wrapper (`run_audited`), the cron runn
     | `AcquisitionSweep` | `0 * * * *` | `system.cmd_acquisition_sweep` |
     | `MediaCleanup` | `0 05 * * *` | `system.cmd_media_cleanup` |
     | `FollowRefresh` | `0 06 * * *` | `system.cmd_follow_refresh` |
+    | `PodcastRefresh` | `0 0-23/2 * * *` | `system.cmd_podcast_refresh` |
 
     The cron strings are verbatim, part of the contract; the client shows them.
 11. After the core jobs come the live TV jobs in this order (`LiveTvSourceRefresh`, `LiveTvGuideRefresh`, `LiveTvGuidePrune`, `pluginId: null`, `lastRun`/`lastStatus` from `commands` like core), then the plugin-declared jobs `{name, cron, triggerable, labelKey, lastRun: null, lastStatus: null, pluginId}` (a plugin's runs have no `commands` row, rule 13).

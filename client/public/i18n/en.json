@@ -2086,6 +2086,7 @@
     "delete_backup_failed": "Delete failed",
     "cmd_media_cleanup": "Clean up the library",
     "cmd_follow_refresh": "Follow new releases",
+    "cmd_podcast_refresh": "Refresh podcasts",
     "logs_level_info": "Info",
     "logs_level_warn": "Warning",
     "logs_level_error": "Error",
@@ -5700,6 +5701,33 @@
     "edit": {
       "issue": "Edit issue"
     }
+  },
+  "podcast": {
+    "add_title": "Add podcast",
+    "add": "Add",
+    "open": "Open",
+    "search_placeholder": "Search or paste a feed address",
+    "no_results": "No podcast found.",
+    "no_provider": "No podcast plugin is installed. Install one from the plugin catalog to add podcasts.",
+    "open_catalogue": "Open the plugin catalog",
+    "latest": "Latest episode",
+    "follow": "Follow",
+    "unfollow": "Unfollow",
+    "retention": "Retention",
+    "episodes": "Episodes",
+    "no_episodes": "No episodes yet.",
+    "episode_count_one": "{{count}} episode",
+    "episode_count_other": "{{count}} episodes",
+    "updated": "Updated {{date}}",
+    "waiting": "Waiting for download",
+    "new": "New",
+    "play_episode": "Play {{title}}",
+    "keep_last": "Keep the latest episodes",
+    "keep_last_hint": "Older episodes are deleted. Empty keeps them all.",
+    "keep_all": "All",
+    "delete_played": "Delete played episodes",
+    "delete_played_hint": "An episode is deleted once you have played it.",
+    "retention_saved": "Retention saved"
   },
   "book_requests": {
     "request": "Request",

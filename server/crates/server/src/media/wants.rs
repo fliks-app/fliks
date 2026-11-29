@@ -46,6 +46,11 @@ pub fn satisfied_sql() -> String {
     WHERE ci."mediaId" = m.id AND ci.monitored
       AND ci."airDate" <= (now() AT TIME ZONE 'UTC')::date
       AND NOT EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = ci.id))
+  WHEN w.family = 'audio' AND m.type = 'podcast' THEN NOT EXISTS (
+    SELECT 1 FROM items pi JOIN podcast_episodes px ON px."itemId" = pi.id
+    WHERE pi."mediaId" = m.id AND pi.monitored
+      AND pi."airDate" <= (now() AT TIME ZONE 'UTC')::date
+      AND NOT EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = pi.id))
   WHEN w.family = 'audio' AND m.type = 'album' THEN
     EXISTS (SELECT 1 FROM track_details td WHERE td."mediaId" = m.id)
     AND NOT EXISTS (SELECT 1 FROM items ti JOIN track_details td ON td."itemId" = ti.id

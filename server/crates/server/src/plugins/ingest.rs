@@ -193,7 +193,7 @@ pub async fn run(
     } else {
         let wrong = |f: &library::File| {
             let name = library::file_name(&f.path);
-            if kind == MediaKind::Album {
+            if matches!(kind, MediaKind::Album | MediaKind::Podcast) {
                 !crate::ingest::music::is_music_file(&name)
             } else if family == Family::Image {
                 !comics::is_comic_file(&name)
@@ -204,6 +204,8 @@ pub async fn run(
         if let Some(f) = files.iter().find(|f| wrong(f)) {
             let what = if kind == MediaKind::Album {
                 "music".to_owned()
+            } else if kind == MediaKind::Podcast {
+                "audio".to_owned()
             } else if family == Family::Image {
                 "comic".to_owned()
             } else {

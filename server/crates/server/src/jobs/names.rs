@@ -1,7 +1,7 @@
 //! The job name lists of `scheduler.md` rules 10 and 15; they equal `core-scheduler-jobs.ts`.
 
 /// `(name, cron, labelKey)`, in listing order; every one is triggerable.
-pub const CORE: [(&str, &str, &str); 9] = [
+pub const CORE: [(&str, &str, &str); 10] = [
     ("Backup", "0 02 * * *", "system.cmd_backup"),
     (
         "RefreshMetadata",
@@ -31,6 +31,11 @@ pub const CORE: [(&str, &str, &str); 9] = [
     ),
     ("MediaCleanup", "0 05 * * *", "system.cmd_media_cleanup"),
     ("FollowRefresh", "0 06 * * *", "system.cmd_follow_refresh"),
+    (
+        "PodcastRefresh",
+        "0 0-23/2 * * *",
+        "system.cmd_podcast_refresh",
+    ),
 ];
 
 /// The live TV registry jobs, after the core jobs in the listing (`livetv-sources.md` rule 46).

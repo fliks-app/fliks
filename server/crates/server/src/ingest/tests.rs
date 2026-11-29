@@ -5119,6 +5119,54 @@ mod music_ingest {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn podcast_files_pair_to_their_episode_by_title_or_become_one(pool: PgPool) {
+        let c = ctx_music(pool, None).await;
+        let l = library(&c, "Pods", &c.dir.join("music"), r#"["podcast"]"#).await;
+        let m = media(&c, l, "Show", "podcast").await;
+        let mut tx = c.st.db.begin().await.unwrap();
+        let ed = crate::media::podcasts::audio_edition(&mut tx, m)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        sqlx::query(
+            r#"WITH i AS (INSERT INTO items ("mediaId", "editionId", monitored, title, "airDate")
+                 VALUES ($1, $2, true, 'Pilot', '2026-11-01') RETURNING id)
+               INSERT INTO podcast_episodes ("itemId", "mediaId", guid, "publishedAt")
+                 SELECT id, $1, 'g1', '2026-11-01' FROM i"#,
+        )
+        .bind(m)
+        .bind(ed)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+        c.fake.script(
+            "POST",
+            "/v1/probe",
+            vec![
+                track("Pilot", 1, 1, json!({})),
+                track("Bonus", 2, 1, json!({})),
+            ],
+        );
+        let files = place(&c, &["Show/a.mp3", "Show/b.mp3"]);
+        let reg = crate::ingest::podcasts::register(&c.st, m, &files)
+            .await
+            .unwrap();
+        assert_eq!(
+            (reg.files.len(), reg.conflicts.len()),
+            (2, 0),
+            "{:?}",
+            reg.conflicts
+        );
+        assert_eq!(count(&c, "SELECT count(*) FROM item_parts").await, 2);
+        assert_eq!(count(&c, "SELECT count(*) FROM podcast_episodes").await, 2);
+        assert_eq!(count(&c, "SELECT count(*) FROM album_details").await, 0);
+        assert_eq!(
+            count(&c, "SELECT count(*) FROM podcast_episodes e WHERE e.guid = 'g1' AND EXISTS (SELECT 1 FROM item_parts p WHERE p.\"itemId\" = e.\"itemId\")").await,
+            1
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_folder_of_discs_is_one_edition_of_ungrouped_tracks_and_lyrics_stay_out_of_stream_info(
         pool: PgPool,
     ) {

@@ -19,9 +19,9 @@ interface types {
 
   record host-error { code: string, message: string }
 
-  /// A kind of work is a string of the documented set `movie`, `series`, `book`, `comic`, `album`
+  /// A kind of work is a string of the documented set `movie`, `series`, `book`, `comic`, `album`, `podcast`
   /// (a person, an artist included, is not a work); the host answers `unsupported-kind` for any
-  /// it does not serve, and serves `movie`, `series`, `book`, `comic` and `album`, but `media.resolve-or-create` only `movie`, `series`, `book` and `album`.
+  /// it does not serve, and serves `movie`, `series`, `book`, `comic`, `album` and `podcast`, but `media.resolve-or-create` only `movie`, `series`, `book`, `album` and `podcast`.
   type kind = string;
   /// Each family has its own quality table; the host serves every family.
   enum family { video, audio, text, image }

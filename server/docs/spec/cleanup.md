@@ -112,6 +112,11 @@ Scope: `playback_history`, `cleanup_rules`, `cleanup_candidates`, `cleanup_exclu
 31. Export emits rule 30 for the stored rule and never `criteria.mediaType`. Import accepts version 2, and version 1 (`fliksCleanupRule: 1`, files exported before `levels`): a v1 `level` becomes `levels: [level]`, a v1 legacy `criteria.mediaType` is dropped and becomes `levels` when `level` is absent, and is rejected with `criteria.mediaType contradicts level <level>` when it differs from `level`; a v1 file without either gets the default. `levels` in a v1 file and `level` in a v2 file are unknown keys. Another `fliksCleanupRule` value or a missing one is `fliksCleanupRule must be 1 or 2`; unknown top-level keys are rejected as in rule 6; a library name that does not exist is `criteria.<key> unknown library <name>`. After names are resolved to ids the body is validated exactly like `POST /api/cleanup/rules`, and the rule is created with `enabled = false` whatever the file says.
 32. Bulk runs the single-item paths one after the other: `keep` is `POST exclusions`, `delete-now` is rule 22. A failing item (not found, outside the viewer's libraries, not a candidate for `delete-now`, action error) gives `ok: false` and the error text and never stops the others. Each item is `{mediaId, seasonId?, episodeId?}` with the scope of rule 26. A request without any `items`, with more than 200, or with an unknown `action` is a 400.
 
+### G2. Podcast retention
+
+38. `PUT /api/media/:id/retention {keepLast?, deletePlayed}` (permission `media.edit`, the media readable by the caller and a `podcast`, else 400) stores the show's retention in `podcast_details` (`keepLast` an integer from 1 to 10000 or null for all, `deletePlayed` a boolean, both required but `keepLast` may be null) and applies it at once; it answers `{keepLast, deletePlayed}`.
+39. The `MediaCleanup` job applies the retention of every show that sets one after its rule pass (`cleanup/retention.rs`), under the media lock: an episode with a file expires when it is past the latest `keepLast` by publication date, or when `deletePlayed` is set and a `playback_states` row of the episode is completed and none is not. An expired episode loses its files and is unmonitored, so the sweep never fetches it again. The retention is independent of the rules and their grace period.
+
 ### H. Recommendations
 
 

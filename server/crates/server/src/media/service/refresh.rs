@@ -501,6 +501,9 @@ pub(crate) async fn refresh_any_with(
         MediaKind::Album => {
             crate::metadata::music::refresh(st, id, prio).await?;
         }
+        MediaKind::Podcast => {
+            crate::metadata::podcasts::refresh_show(st, id, prio).await?;
+        }
         MediaKind::Book => {
             crate::ingest::books::refresh_media(st, id, prio)
                 .await

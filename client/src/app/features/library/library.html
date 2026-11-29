@@ -53,6 +53,11 @@
       [class.md:pr-8]="sortBy() === 'title' && sortOrder() === 'ASC'"
       [class.md:pr-2]="sortBy() !== 'title' || sortOrder() !== 'ASC'"
     >
+      @if (canAddPodcast()) {
+        <button type="button" class="btn btn-sm btn-primary" (click)="addPodcastOpen.set(true)" data-testid="add-podcast">
+          <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>{{ 'podcast.add_title' | translate }}
+        </button>
+      }
       <span class="text-sm text-base-content/70 mr-1">
         {{ (list.total() <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate:{ count: list.total() } }}
       </span>
@@ -346,6 +351,9 @@
         </app-empty-state>
       } @else {
         <app-empty-state [icon]="emptyIcon()" [title]="'library.empty_title' | translate" [hint]="canAdminLibrary() ? emptyFolder() : null">
+          @if (canAddPodcast()) {
+            <button type="button" class="btn btn-primary" (click)="addPodcastOpen.set(true)">{{ 'podcast.add_title' | translate }}</button>
+          }
           @if (canAdminLibrary() && !isTv() && library(); as lib) {
             <a [routerLink]="['/admin', 'settings', 'libraries', lib.id, 'media']" class="btn btn-primary">{{ 'library.import_existing' | translate }}</a>
             <a [routerLink]="['/admin', 'settings', 'libraries', lib.id]" class="btn btn-ghost">{{ 'library.library_settings' | translate }}</a>
@@ -790,4 +798,7 @@
     }
   }
   </div>
+  @if (addPodcastOpen()) {
+    <app-add-podcast-dialog [libraryId]="library()?.id" (closed)="addPodcastOpen.set(false)" />
+  }
 </div>

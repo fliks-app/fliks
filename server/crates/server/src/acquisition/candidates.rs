@@ -156,6 +156,11 @@ pub async fn context(
             .await
             .map_err(db_err);
     }
+    if m.kind == MediaKind::Podcast {
+        return super::podcast::context(db, &m, season_id, episode_id)
+            .await
+            .map_err(db_err);
+    }
     if m.kind == MediaKind::Album {
         return super::album::context(db, &m, season_id, episode_id)
             .await
@@ -443,6 +448,9 @@ pub(super) async fn targets_for(
     }
     if kind.is_none_or(|k| k == MediaKind::Album) && family.is_none_or(|f| f == Family::Audio) {
         targets.extend(super::album::targets(db, ids, on).await?);
+    }
+    if kind.is_none_or(|k| k == MediaKind::Podcast) && family.is_none_or(|f| f == Family::Audio) {
+        targets.extend(super::podcast::targets(db, ids, on).await?);
     }
     if family.is_some_and(|f| f != Family::Video) {
         targets.sort_by_key(key);
