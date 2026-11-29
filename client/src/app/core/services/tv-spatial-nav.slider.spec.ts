@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TvSpatialNavService } from './tv-spatial-nav.service';
+import { DismissableStackService } from './dismissable-stack.service';
 
-type Nav = { onKey(e: KeyboardEvent): void; leaveSliderEdit(): boolean };
+type Nav = { onKey(e: KeyboardEvent): void };
 
 function press(nav: Nav, key: string): KeyboardEvent {
   const e = new KeyboardEvent('keydown', { key, cancelable: true });
@@ -31,9 +32,11 @@ describe('TvSpatialNavService slider edit mode', () => {
     press(nav, 'Enter');
     expect(slider.hasAttribute('data-tv-editing')).toBe(false);
 
+    const stack = TestBed.inject(DismissableStackService);
+    expect(stack.hasAny()).toBe(false);
     press(nav, 'Enter');
-    expect(nav.leaveSliderEdit()).toBe(true);
+    expect(stack.dismissTop()).toBe(true);
     expect(slider.hasAttribute('data-tv-editing')).toBe(false);
-    expect(nav.leaveSliderEdit()).toBe(false);
+    expect(stack.dismissTop()).toBe(false);
   });
 });

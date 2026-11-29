@@ -1,6 +1,7 @@
 import { Injectable, inject, DestroyRef } from '@angular/core';
 import { TvService } from './tv.service';
 import { DefaultFocusService } from './default-focus.service';
+import { DismissableStackService } from './dismissable-stack.service';
 import {
   FOCUSABLE_SELECTOR,
   SCROLLER_SELECTOR,
@@ -43,6 +44,7 @@ export class TvSpatialNavService {
   private readonly tv = inject(TvService);
   private readonly defaultFocus = inject(DefaultFocusService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dismissStack = inject(DismissableStackService);
   private bound = false;
   private lastNavAt = 0;
   /** Registered containers, keyed by their host element. */
@@ -81,7 +83,7 @@ export class TvSpatialNavService {
       this.updateActiveChild(target);
       this.rememberFocus();
       if (target && !target.closest('[data-tv-nav], [data-tv-modal], dialog')) this.lastPageFocus = target;
-      document.querySelectorAll(`[${SLIDER_EDITING}]`).forEach((el) => el !== target && el.removeAttribute(SLIDER_EDITING));
+      if (target && !target.hasAttribute(SLIDER_EDITING)) this.stopSliderEdit();
     };
     document.addEventListener('focusin', focusInHandler);
     this.destroyRef.onDestroy(() => document.removeEventListener('focusin', focusInHandler));
@@ -244,25 +246,32 @@ export class TvSpatialNavService {
     target?.focus({ preventScroll: true });
   }
 
-  /** Leaves a focused slider's edit mode; false when none is being edited. */
-  leaveSliderEdit(): boolean {
-    const active = document.activeElement;
-    if (!active?.hasAttribute(SLIDER_EDITING)) return false;
-    active.removeAttribute(SLIDER_EDITING);
-    return true;
-  }
+  /** Leaves a slider's edit mode; also its dismiss-stack entry, so Back ends it. */
+  private readonly stopSliderEdit = () => {
+    const el = document.querySelector(`[${SLIDER_EDITING}]`);
+    if (!el) return;
+    el.removeAttribute(SLIDER_EDITING);
+    this.dismissStack.remove(this.stopSliderEdit);
+  };
 
   /** A native slider's arrows move focus until Enter puts it in edit mode, where left/right step its value. */
   private sliderEditKey(e: KeyboardEvent): boolean {
     const active = document.activeElement;
     if (!(active instanceof HTMLInputElement) || active.type !== 'range' || active.matches('[data-tv-skip-spatial]')) return false;
+    const editing = active.hasAttribute(SLIDER_EDITING);
     if (e.key === 'Enter' || e.keyCode === 13) {
-      active.toggleAttribute(SLIDER_EDITING);
+      if (editing) this.stopSliderEdit();
+      else {
+        active.setAttribute(SLIDER_EDITING, '');
+        this.dismissStack.push(this.stopSliderEdit, () => active.isConnected && active.hasAttribute(SLIDER_EDITING));
+      }
     } else if (e.key === 'Escape') {
-      if (!this.leaveSliderEdit()) return false;
+      // The app's Escape handler leaves form controls alone.
+      if (!editing) return false;
+      this.stopSliderEdit();
     } else {
       const dir = ARROW_TO_DIR[e.key] ?? KEYCODE_TO_DIR[e.keyCode];
-      if (!dir || !active.hasAttribute(SLIDER_EDITING)) return false;
+      if (!dir || !editing) return false;
       if (dir === 'left' || dir === 'right') return true;
     }
     e.preventDefault();
