@@ -967,3 +967,127 @@ async fn a_merge_never_nulls_a_position(db: PgPool) {
             .unwrap();
     assert_eq!(at.as_deref(), Some("5"));
 }
+
+const FIVE: [&str; 5] = [
+    "9780306406157",
+    "9781861972712",
+    "9780140449136",
+    "9780743273565",
+    "9780679783268",
+];
+
+/// A file-less book holding the plugin work `1` and an edition with no id, as the creation core makes it.
+async fn volume(st: &AppState, db: &PgPool) -> (i32, i32) {
+    super::route_tests::declare(st);
+    let media = book(db).await;
+    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', 'fliks.bookinfo:work', '1')"#)
+        .bind(media)
+        .execute(db)
+        .await
+        .unwrap();
+    (media, edition(db, media, "text").await)
+}
+
+async fn stamped(db: &PgPool, media: i32) -> (bool, bool) {
+    sqlx::query_as(
+        r#"SELECT "metadataRefreshedAt" IS NOT NULL, monitored FROM media WHERE id = $1"#,
+    )
+    .bind(media)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_fileless_volume_is_enriched_unanchored_with_at_most_three_isbns(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (mut f, _, _) = super::route_tests::bookinfo();
+    f.works.get_mut("1").unwrap()["isbn13"] = json!(FIVE);
+    let st = state(&db, vec![anchor(), f]);
+    let (media, ed) = volume(&st, &db).await;
+    crate::ingest::books::identify_media(&st, media)
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(stamped(&db, media).await, (true, true));
+    let title: String = sqlx::query_scalar("SELECT title FROM media WHERE id = $1")
+        .bind(media)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(title, "Alpha");
+    let linked = strings(
+        &db,
+        r#"SELECT value FROM edition_external_ids WHERE "editionId" = $1 AND provider = 'isbn'"#,
+        ed,
+    )
+    .await;
+    assert_eq!(linked.len(), 3);
+    assert!(strings(&db, r#"SELECT value FROM media_external_ids WHERE "mediaId" = $1 AND provider = 'openlibrary'"#, media).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_fileless_volume_the_anchor_knows_by_isbn_is_anchored(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (f, _, _) = super::route_tests::bookinfo();
+    let ol = anchor().find(Namespace::ISBN, ISBN, "OL1W");
+    let st = state(&db, vec![ol, f]);
+    let (media, _) = volume(&st, &db).await;
+    crate::ingest::books::identify_media(&st, media)
+        .await
+        .ok()
+        .unwrap();
+    let work = strings(
+        &db,
+        r#"SELECT value FROM media_external_ids WHERE "mediaId" = $1 AND provider = 'openlibrary'"#,
+        media,
+    )
+    .await;
+    assert_eq!(work, ["OL1W"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_outage_leaves_a_fileless_volume_unstamped_and_a_missing_work_unmonitors_it(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (mut f, _, _) = super::route_tests::bookinfo();
+    f.broken = true;
+    let st = state(&db, vec![anchor(), f]);
+    let (media, _) = volume(&st, &db).await;
+    let err = crate::ingest::books::identify_media(&st, media)
+        .await
+        .err()
+        .unwrap();
+    assert!(err.retry);
+    assert_eq!(stamped(&db, media).await, (false, true));
+
+    let (mut f, _, _) = super::route_tests::bookinfo();
+    f.works.clear();
+    let st = state(&db, vec![anchor(), f]);
+    crate::ingest::books::identify_media(&st, media)
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(stamped(&db, media).await, (true, false));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_wake_during_a_pass_queues_one_more_and_an_outage_ends_the_pass(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let (mut f, _, _) = super::route_tests::bookinfo();
+    f.broken = true;
+    let st = state(&db, vec![anchor(), f]);
+    let (media, _) = volume(&st, &db).await;
+    crate::ingest::books::wake_drain(&st);
+    crate::ingest::books::wake_drain(&st);
+    for _ in 0..50 {
+        if !st.ingest.drain.lock_clean().running {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(
+        !st.ingest.drain.lock_clean().running,
+        "the outage ended the pass"
+    );
+    assert_eq!(stamped(&db, media).await, (false, true));
+}

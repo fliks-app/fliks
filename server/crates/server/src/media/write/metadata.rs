@@ -84,6 +84,7 @@ fn settle(
         Ok((id, title)) => st.hub.emit(SseEvent::MetadataRefreshed {
             media_id: i64::from(id),
             title,
+            manual: true,
         }),
         Err(e) => {
             tracing::error!("metadata of media #{id} failed: {e:?}");

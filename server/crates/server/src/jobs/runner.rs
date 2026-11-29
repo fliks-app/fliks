@@ -71,6 +71,7 @@ pub fn spawn(st: &AppState) {
         let (db, qoe, st) = (st.db.clone(), st.qoe.clone(), st.clone());
         tokio::spawn(async move {
             crate::ingest::post_import::recover(&st).await;
+            crate::ingest::books::wake_drain(&st);
             if let Err(e) = audit::prune(&db).await {
                 tracing::error!("PruneOldCommands: {e}");
             }

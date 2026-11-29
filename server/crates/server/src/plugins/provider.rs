@@ -1074,6 +1074,7 @@ impl Plugins {
                         .allow_hosts(id, provider.image_hosts().to_vec(), bundled);
                     let scene = provider.has_scene();
                     app.metadata.add_plugin(Arc::new(provider));
+                    crate::ingest::books::wake_drain(app);
                     if scene {
                         crate::scene::spawn_boot_refresh(app);
                     }

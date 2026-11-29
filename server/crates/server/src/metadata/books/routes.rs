@@ -448,7 +448,9 @@ pub(crate) async fn identify_to(
         let v = edition_id(&st.namespaces(), provider, value).ok_or_else(|| {
             AppError::bad_request(format!("value is not a {provider} edition id"))
         })?;
-        let work = identify::work_of(st, &[(provider, v.clone())], &lang, GO).await;
+        let work = identify::work_of(st, &[(provider, v.clone())], &lang, GO)
+            .await
+            .unwrap_or(None);
         (work, Some((provider, v)))
     };
     if let Some(work) = work.as_deref() {
@@ -647,6 +649,7 @@ async fn write_series(st: &AppState, g: &Gate, entry: Option<(Pick<'_>, Option<&
     st.hub.emit(SseEvent::MetadataRefreshed {
         media_id: i64::from(media),
         title,
+        manual: true,
     });
     Ok(Json(json!({ "series": series })))
 }

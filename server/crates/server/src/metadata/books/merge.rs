@@ -81,7 +81,7 @@ pub async fn edition_records(
 }
 
 /// The work record of every plugin id the media holds (a work no anchor id names); a plugin that
-/// fails is skipped.
+/// fails is skipped, except on an outage, which fails the read so the merge leaves the media unstamped.
 pub async fn plugin_works(
     st: &AppState,
     media: i32,
@@ -108,7 +108,9 @@ pub async fn plugin_works(
         {
             Ok(Value::Object(r)) => out.push((ns, r)),
             Ok(_) => {}
-            Err(MetaError::Upstream(e)) => tracing::warn!("{ns} work {value} skipped: {e}"),
+            Err(MetaError::Upstream(e)) if !e.is_outage() => {
+                tracing::warn!("{ns} work {value} skipped: {e}");
+            }
             Err(e) => return Err(e),
         }
     }

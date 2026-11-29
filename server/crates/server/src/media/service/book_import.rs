@@ -20,6 +20,7 @@ use crate::{
         books::{
             ANCHOR, held,
             identify::{BookMatch, work_of},
+            isbns,
             link::{attach, discovered, replace_credits, stored},
             merge, people, text, work_id,
         },
@@ -283,7 +284,15 @@ async fn book_from(
     let own = std::iter::once((ns, value.to_owned()))
         .chain(c.links.iter().cloned())
         .collect();
-    Ok((insert_unanchored(st, c, &record, ns, own).await?, true))
+    let linked = isbns(&Value::Object(record.clone()), lang.iso1)
+        .into_iter()
+        .map(|i| (Namespace::ISBN, i))
+        .collect();
+    let edition = (family_of(&record), linked);
+    Ok((
+        insert_unanchored(st, c, &record, ns, own, edition).await?.0,
+        true,
+    ))
 }
 
 fn new_book<'a>(c: &'a Creation<'a>, work: &'a str) -> NewBook<'a> {
@@ -336,35 +345,44 @@ async fn create_from_edition(
         .filter(|(n, _)| *n == Namespace::ISBN || *n == Namespace::ASIN)
         .cloned()
         .collect();
-    let audio = record
-        .get("durationSeconds")
-        .and_then(Value::as_i64)
-        .is_some_and(|d| d > 0)
-        || text(record, "format").is_some_and(|f| is_audio_format(&f));
-    let family = if audio { Family::Audio } else { Family::Text };
-    let work = work_of(st, &hinted, &lang, c.prio).await;
+    let family = family_of(record);
+    let work = work_of(st, &hinted, &lang, c.prio).await.unwrap_or(None);
     let held = match (&work, join) {
         (Some(work), Some(_)) => external_ids::find(&st.db, MediaKind::Book, ANCHOR, work).await?,
         _ => None,
     };
-    let id = match (&work, held) {
-        (_, Some(held)) => same_library(&st.db, held, c.target.id, join.unwrap_or_default())
-            .await
-            .map(|_| held)?,
-        (Some(work), None) => create_book(st, &new_book(c, work)).await?,
-        (None, None) => insert_unanchored(st, c, record, *from, c.links.clone()).await?,
-    };
-    let edition = match add_edition(st, id, family, &ids).await {
-        Ok(e) => e,
-        Err(e) => {
-            if held.is_none() {
-                let guard = st.ingest.media.lock(id).await;
-                if let Err(d) = super::remove::remove_media(st, &guard, id).await {
-                    tracing::warn!("book #{id} left behind after a failed import: {}", d.text());
-                }
-            }
-            return Err(e);
+    let (id, made) = match (&work, held) {
+        (_, Some(held)) => (
+            same_library(&st.db, held, c.target.id, join.unwrap_or_default())
+                .await
+                .map(|_| held)?,
+            None,
+        ),
+        (Some(work), None) => (create_book(st, &new_book(c, work)).await?, None),
+        (None, None) => {
+            let (id, e) =
+                insert_unanchored(st, c, record, *from, c.links.clone(), (family, ids.clone()))
+                    .await?;
+            (id, Some(e))
         }
+    };
+    let edition = match made {
+        Some(e) => e,
+        None => match add_edition(st, id, family, &ids).await {
+            Ok(e) => e,
+            Err(e) => {
+                if held.is_none() {
+                    let guard = st.ingest.media.lock(id).await;
+                    if let Err(d) = super::remove::remove_media(st, &guard, id).await {
+                        tracing::warn!(
+                            "book #{id} left behind after a failed import: {}",
+                            d.text()
+                        );
+                    }
+                }
+                return Err(e);
+            }
+        },
     };
     if let Some(work) = work {
         let m = BookMatch {
@@ -419,15 +437,28 @@ async fn add_edition(
     Ok(edition)
 }
 
-/// The book of a provider record with no anchor id: `own` is linked to the media, `pref` is its preferred
-/// provider and the wants are those of `c` (every family when unset).
+/// The family of a provider record: audio when it carries a duration or an audio format.
+fn family_of(record: &serde_json::Map<String, Value>) -> Family {
+    let audio = record
+        .get("durationSeconds")
+        .and_then(Value::as_i64)
+        .is_some_and(|d| d > 0)
+        || text(record, "format").is_some_and(|f| is_audio_format(&f));
+    if audio { Family::Audio } else { Family::Text }
+}
+
+/// The book of a provider record with no anchor id, and its edition holding `edition`'s ids, in one
+/// transaction: `own` is linked to the media, `pref` is its preferred provider and the wants are those of
+/// `c` (every family when unset). The book is left unstamped and the drain woken, so its first merge
+/// stamps it and starts its search.
 async fn insert_unanchored(
     st: &AppState,
     c: &Creation<'_>,
     record: &serde_json::Map<String, Value>,
     pref: Namespace,
     own: Vec<(Namespace, String)>,
-) -> Result<i32, AppError> {
+    edition: (Family, Vec<(Namespace, String)>),
+) -> Result<(i32, i32), AppError> {
     let target = c.target;
     let title = text(record, "title").ok_or_else(|| {
         unavailable(
@@ -451,7 +482,7 @@ async fn insert_unanchored(
         folder: &name,
         overview: overview.as_deref(),
         provider: Some(pref),
-        refreshed: true,
+        refreshed: false,
         monitored: true,
     };
     let (id, mut tx) = insert_row(st, &row, target, c.user, &own, c.wants).await?;
@@ -465,6 +496,18 @@ async fn insert_unanchored(
         .await?;
     super::orphans::hold(&mut tx).await?;
     replace_credits(&mut tx, id, None, "author", None, &authors).await?;
+    let (family, ids) = edition;
+    let known = st.namespaces();
+    let edition: i32 = sqlx::query_scalar(
+        r#"INSERT INTO editions ("mediaId", family) VALUES ($1, $2) RETURNING id"#,
+    )
+    .bind(id)
+    .bind(family.as_str())
+    .fetch_one(&mut *tx)
+    .await?;
+    for (ns, value) in &ids {
+        external_ids::link_edition(&mut tx, &known, edition, id, *ns, value).await?;
+    }
     tx.commit().await?;
     announce(
         st,
@@ -473,7 +516,8 @@ async fn insert_unanchored(
         (c.user, Some(pref)),
     )
     .await?;
-    Ok(id)
+    crate::ingest::books::wake_drain(st);
+    Ok((id, edition))
 }
 
 /// A book request approval: the work in the request's library with the requested editions wished; a work

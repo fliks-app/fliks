@@ -261,7 +261,9 @@ pub(super) async fn targets(
 ) -> sqlx::Result<Vec<t::Target>> {
     let families = family.map_or_else(|| MediaKind::Book.families().to_vec(), |f| vec![f]);
     let rows: Vec<WantRow> = sqlx::query_as(sqlx::AssertSqlSafe(want_sql(
-        "AND m.type = 'book' AND m.monitored AND (rel.date IS NULL OR rel.date <= $3)",
+        "AND m.type = 'book' AND m.monitored AND (rel.date IS NULL OR rel.date <= $3)
+         AND (m.\"metadataRefreshedAt\" IS NOT NULL
+              OR EXISTS (SELECT 1 FROM media_files f WHERE f.\"mediaId\" = m.id))",
     )))
     .bind(ids)
     .bind(names(&families))
@@ -488,8 +490,8 @@ mod tests {
         sqlx::raw_sql(
             r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'B', '["book"]');
                INSERT INTO library_folders ("libraryId", path) VALUES (1, '/b');
-               INSERT INTO media (id, title, year, type, "libraryId", monitored)
-                 VALUES (1, 'Mirelune', 2019, 'book', 1, true), (2, 'Orfaline', 2020, 'book', 1, true)"#,
+               INSERT INTO media (id, title, year, type, "libraryId", monitored, "metadataRefreshedAt")
+                 VALUES (1, 'Mirelune', 2019, 'book', 1, true, now()), (2, 'Orfaline', 2020, 'book', 1, true, now())"#,
         )
         .execute(db)
         .await
@@ -728,6 +730,29 @@ mod tests {
         };
         let m = matches(&st, vec![fresh], Some(60)).await.unwrap();
         assert_eq!(m[0].skip_reason, Some(t::SkipReason::TooFresh));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_sweep_skips_an_unstamped_fileless_book_and_keeps_one_with_a_file(db: PgPool) {
+        books(&db).await;
+        sqlx::raw_sql(
+            r#"UPDATE media SET "metadataRefreshedAt" = NULL;
+               INSERT INTO media_files ("relativePath", size, quality, "mediaId", "folderId")
+                 VALUES ('a.epub', 1, 'epub', 2, (SELECT min(id) FROM library_folders))"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let on = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
+        let ids = |t: Vec<t::Target>| t.into_iter().map(|t| t.media_id).collect::<Vec<_>>();
+        let got = targets(&db, &[1, 2], None, on).await.unwrap();
+        assert_eq!(ids(got), [2, 2]);
+        sqlx::query(r#"UPDATE media SET "metadataRefreshedAt" = now() WHERE id = 1"#)
+            .execute(&db)
+            .await
+            .unwrap();
+        let got = targets(&db, &[1, 2], None, on).await.unwrap();
+        assert_eq!(ids(got), [1, 1, 2, 2]);
     }
 
     #[sqlx::test(migrations = false)]

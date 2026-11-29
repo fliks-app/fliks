@@ -122,6 +122,14 @@ pub struct Shared {
     pub unmatched_holders: Mutex<HashMap<i32, usize>>,
     pub queue: post_import::Queue,
     pub settle: post_import::Settle,
+    /// The file-less book drain: running, and whether another pass was asked for.
+    pub drain: Mutex<Drain>,
+}
+
+#[derive(Default)]
+pub struct Drain {
+    pub running: bool,
+    pub pending: bool,
 }
 
 /// A media with its library, as every write path loads it.

@@ -1218,7 +1218,7 @@ pub(super) fn bookinfo() -> (Fake, Namespace, Namespace) {
     (f, work, series)
 }
 
-fn declare(st: &AppState) {
+pub(super) fn declare(st: &AppState) {
     st.plugins.namespaces.edit(|k| {
         k.declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve");
         k.declare("fliks.bookinfo:series", "Series", "^[0-9]+$", "preserve");

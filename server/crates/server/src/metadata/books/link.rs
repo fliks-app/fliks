@@ -1,8 +1,9 @@
 //! Writes what a `BookMatch` says (`docs/spec/book-metadata.md` rules 10-17).
 use super::{
-    ANCHOR,
+    ANCHOR, MAX_ISBNS,
     absorb::{absorb, carry_poster},
-    identify::BookMatch,
+    identify::{BookMatch, work_of},
+    isbns,
     merge::{self, Records},
     people, text, work_id,
 };
@@ -64,14 +65,40 @@ pub async fn attach_with(
     file: Option<&Map<String, Value>>,
     prio: Priority,
 ) -> Result<(), MetaError> {
+    run(st, media, edition, m, file, prio, true).await.map(drop)
+}
+
+/// `attach_with`, answering whether a provider record backed the merge (a work, a plugin work or an edition
+/// record), so a caller can tell a book left with nothing but its creation guess.
+pub async fn attach_outcome(
+    st: &AppState,
+    media: i32,
+    edition: Option<i32>,
+    m: Option<&BookMatch>,
+    file: Option<&Map<String, Value>>,
+    prio: Priority,
+) -> Result<bool, MetaError> {
+    run(st, media, edition, m, file, prio, true).await
+}
+
+/// `probe` lets a merge with no match look for the anchor through the ISBNs of its plugin work.
+async fn run(
+    st: &AppState,
+    media: i32,
+    edition: Option<i32>,
+    m: Option<&BookMatch>,
+    file: Option<&Map<String, Value>>,
+    prio: Priority,
+    probe: bool,
+) -> Result<bool, MetaError> {
     let Some(ctx) = context(st, media).await? else {
-        return Ok(());
+        return Ok(true);
     };
     let family = match edition {
         None => Family::Text,
         Some(e) => match editions::of(&st.db, e).await? {
             Some((owner, family)) if owner == media => family,
-            _ => return Ok(()),
+            _ => return Ok(true),
         },
     };
     let work = match m {
@@ -102,12 +129,39 @@ pub async fn attach_with(
         _ => vec![],
     };
     let mut records = merge::edition_records(st, &refs, &lang, prio).await?;
+    let mut selected: Vec<(Namespace, String)> = vec![];
     if m.is_none() {
-        records.extend(merge::plugin_works(st, media, &lang, prio).await?);
+        let works = merge::plugin_works(st, media, &lang, prio).await?;
+        for (_, w) in &works {
+            for i in isbns(&Value::Object(w.clone()), lang.iso1) {
+                if !selected.iter().any(|(_, s)| *s == i) && selected.len() < MAX_ISBNS {
+                    selected.push((Namespace::ISBN, i));
+                }
+            }
+        }
+        if probe
+            && edition.is_some()
+            && let Some(work) = work_of(st, &selected, &lang, prio).await?
+        {
+            let m = BookMatch {
+                work,
+                edition: selected,
+                confidence: 100,
+            };
+            return Box::pin(run(st, media, edition, Some(&m), file, prio, false)).await;
+        }
+        records.extend(works);
     }
     let provider_backed = work.is_some() || !records.is_empty();
     records.extend(file.map(|f| (Namespace::FILE, f.clone())));
     let mut ids = refs;
+    if work.is_none() && edition.is_some() {
+        for id in selected {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
     for id in discovered(&known, &records)
         .into_iter()
         .filter(|_| work.is_some())
@@ -151,7 +205,7 @@ pub async fn attach_with(
         .fetch_optional(&mut *tx)
         .await?;
     if alive.is_none() {
-        return Ok(());
+        return Ok(true);
     }
     if let Some(e) = edition {
         let held = sqlx::query_scalar!(
@@ -162,7 +216,7 @@ pub async fn attach_with(
         .fetch_optional(&mut *tx)
         .await?;
         if held.is_none() {
-            return Ok(());
+            return Ok(true);
         }
     }
 
@@ -192,16 +246,16 @@ pub async fn attach_with(
                     tx.commit().await?;
                     carry_poster(st, media, holder).await;
                     crate::media::service::orphans::release(st, held);
-                    return Box::pin(attach_with(st, holder, edition, m, file, prio)).await;
+                    return Box::pin(run(st, holder, edition, m, file, prio, probe)).await;
                 }
                 None => {
                     tracing::warn!("book #{media}: another work or library holds the {work} id");
                     drop(tx);
-                    return Box::pin(attach_with(st, media, edition, None, file, prio)).await;
+                    return Box::pin(run(st, media, edition, None, file, prio, false)).await;
                 }
             }
         }
-        Link::Gone => return Ok(()),
+        Link::Gone => return Ok(true),
     }
     if let Some(e) = edition {
         for (ns, value) in &ids {
@@ -309,7 +363,7 @@ pub async fn attach_with(
             tracing::warn!("poster of book #{media}: {e}");
         }
     }
-    Ok(())
+    Ok(provider_backed)
 }
 
 /// The match `attach` is given on a refresh: the work and the edition ids stored for the pair.

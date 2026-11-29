@@ -463,7 +463,11 @@ pub enum SseEvent {
     #[serde(rename = "metadata.started")]
     MetadataStarted { media_id: i64, title: String },
     #[serde(rename = "metadata.refreshed")]
-    MetadataRefreshed { media_id: i64, title: String },
+    MetadataRefreshed {
+        media_id: i64,
+        title: String,
+        manual: bool,
+    },
     #[serde(rename = "metadata.failed")]
     MetadataFailed {
         media_id: i64,
@@ -974,7 +978,7 @@ mod tests {
             PlayerCommand => json!({"type":"player.command","sessionId":"s","mediaFileId":1,"userId":2,"action":"message","message":"m"}),
             MarkersSeasonCompleted => json!({"type":"markers.season.completed","mediaId":1,"seasonId":2,"seasonNumber":3,"introsDetected":4}),
             MetadataStarted => json!({"type":"metadata.started","mediaId":1,"title":"t"}),
-            MetadataRefreshed => json!({"type":"metadata.refreshed","mediaId":1,"title":"t"}),
+            MetadataRefreshed => json!({"type":"metadata.refreshed","mediaId":1,"title":"t","manual":true}),
             MetadataFailed => json!({"type":"metadata.failed","mediaId":1,"title":"t","error":"e"}),
             WatchHistoryImportStarted => json!({"type":"watch-history.import.started","serverId":1,"serverName":"s"}),
             WatchHistoryImportCompleted => json!({"type":"watch-history.import.completed","serverId":1,"serverName":"s","users":1,"usersCreated":0,"imported":2,"skipped":3,"errors":["e"],"errorCount":1,"unmapped":[{"provider":"emby:1","externalId":"x","username":"u"}],"unmappedCount":1}),
