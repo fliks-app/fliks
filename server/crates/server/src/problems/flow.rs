@@ -104,10 +104,10 @@ async fn gate(st: &AppState, a: &Authed, id: i32) -> Res<Row> {
     if !can_manage(a) {
         return Err(forbidden());
     }
-    if let Some(vis) = manager_visibility(st, a).await? {
-        if !vis.allows(row.library_id, &row.media_type, row.age_rating) {
-            return Err(forbidden());
-        }
+    if let Some(vis) = manager_visibility(st, a).await?
+        && !vis.allows(row.library_id, &row.media_type, row.age_rating)
+    {
+        return Err(forbidden());
     }
     Ok(row)
 }

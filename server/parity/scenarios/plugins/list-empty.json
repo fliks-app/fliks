@@ -37,7 +37,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -67,7 +68,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -94,7 +96,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -121,7 +124,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -148,7 +152,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -175,7 +180,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -202,7 +208,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -231,7 +238,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -261,7 +269,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -290,7 +299,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           },
           {
             "author": "Fliks",
@@ -319,7 +329,8 @@
             "status": "active",
             "statusMessage": "",
             "statusReason": null,
-            "verifiedByKeyId": "release-2026"
+            "verifiedByKeyId": "release-2026",
+            "updatePolicy": "auto"
           }
         ],
         "status": 200
