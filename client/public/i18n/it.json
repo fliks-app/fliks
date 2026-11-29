@@ -1344,6 +1344,8 @@
     "analyze_launched": "Analisi avviata.",
     "analyze_launch_error": "Impossibile avviare l'analisi",
     "not_found": "Contenuto non trovato",
+    "unreachable_title": "Non disponibile offline",
+    "unreachable_hint": "Questa pagina si caricherà appena il server torna raggiungibile. I titoli scaricati restano riproducibili da Download.",
     "download_section": "Download",
     "releases_title": "Release disponibili",
     "download_detail_title": "Dettagli del download",
