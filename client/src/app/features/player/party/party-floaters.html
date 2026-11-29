@@ -7,7 +7,7 @@
   <!-- Under the top bar, the newest message last. -->
   <div
     class="absolute flex max-w-[70%] flex-col items-end"
-    style="top: max(6.5rem, env(safe-area-inset-top)); right: max(1rem, env(safe-area-inset-right))"
+    style="top: max(6.5rem, var(--safe-top)); right: max(1rem, var(--safe-right))"
   >
     @for (m of party.chatEnabled() ? party.bubbles() : []; track m.id) {
       <div class="bubble" animate.enter="bubble-in" animate.leave="bubble-out">

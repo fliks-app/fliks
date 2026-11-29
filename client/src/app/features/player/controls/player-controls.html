@@ -7,7 +7,7 @@
   <div
     class="player-controls-reveal [--reveal-from:-0.5rem] absolute top-0 left-0 right-0 z-40 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent transition-opacity duration-300 py-5
            [--ctrl-px:1rem] portrait:[--ctrl-px:0.5rem] xl:[--ctrl-inset:1rem]"
-    style="padding-left: calc(max(var(--ctrl-px), env(safe-area-inset-left)) + var(--ctrl-inset, 0px)); padding-right: calc(max(var(--ctrl-px), env(safe-area-inset-right)) + var(--ctrl-inset, 0px)); padding-top: calc(env(safe-area-inset-top, 0px) + var(--ctrl-py) + var(--ctrl-inset, 0px));"
+    style="padding-left: calc(max(var(--ctrl-px), var(--safe-left)) + var(--ctrl-inset, 0px)); padding-right: calc(max(var(--ctrl-px), var(--safe-right)) + var(--ctrl-inset, 0px)); padding-top: calc(var(--safe-top) + var(--ctrl-py) + var(--ctrl-inset, 0px));"
     [style.--ctrl-py]="isMobileTouch() ? '0.25rem' : '1.25rem'"
     [class.opacity-0]="!visible()"
     [class.pointer-events-none]="!visible()"

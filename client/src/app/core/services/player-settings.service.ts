@@ -54,6 +54,8 @@ export interface PlayerSettings {
   landscapeOnOpen: boolean;
   /** Time the link to the server before a play when the estimate is a week old (never on a metered network). */
   autoSpeedTest: boolean;
+  /** Phones: keep the picture and controls out of the camera cutout. */
+  avoidNotch: boolean;
 }
 
 /** Empty stays empty: it is the "no preference" value, not a language. */
@@ -88,6 +90,7 @@ const DEFAULTS: PlayerSettings = {
   backgroundAudio: false,
   landscapeOnOpen: true,
   autoSpeedTest: true,
+  avoidNotch: false,
 };
 
 /** The audio-stream fields the track selection reads. */

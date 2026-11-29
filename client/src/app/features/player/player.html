@@ -15,6 +15,7 @@
   [class.closing]="closing()"
   [class.player-hide-cursor]="!chrome.visible() && !elsewhere()"
   [class.native-player]="!!nativeEngine"
+  [class.avoid-notch]="avoidNotch"
   (wheel)="chrome.wakeFromPointerGesture()"
   (click)="chrome.wakeFromPointerGesture()"
 >
@@ -140,7 +141,7 @@
   @if (remote.adminMessage(); as msg) {
     <div
       class="absolute left-1/2 -translate-x-1/2 z-[60] w-[min(90%,28rem)]"
-      style="top: max(1.5rem, env(safe-area-inset-top))"
+      style="top: max(1.5rem, var(--safe-top))"
     >
       <div class="alert alert-info shadow-lg">
         <svg [lucideIcon]="icons.Info" class="h-5 w-5 shrink-0"></svg>
@@ -166,7 +167,7 @@
   @if (edlNotice(); as notice) {
     <div
       class="absolute left-1/2 -translate-x-1/2 z-[55] pointer-events-none"
-      style="top: max(4.5rem, env(safe-area-inset-top))"
+      style="top: max(4.5rem, var(--safe-top))"
       role="status"
     >
       <div class="rounded-full bg-black/70 px-4 py-1.5 text-sm text-white">
@@ -178,7 +179,7 @@
   @if (edlMuted()) {
     <div
       class="absolute right-4 z-[55] pointer-events-none flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-sm text-white/80"
-      style="top: max(4.5rem, env(safe-area-inset-top))"
+      style="top: max(4.5rem, var(--safe-top))"
     >
       <svg [lucideIcon]="icons.VolumeX" class="h-3.5 w-3.5"></svg>
       {{ 'player.edl.muted' | translate }}

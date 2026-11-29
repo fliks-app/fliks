@@ -160,7 +160,10 @@ import type { MediaType } from '../../core/enums/media-type.enum';
       height: 100vh;
       height: 100dvh;
       /* The bottom inset the controls clear; none once the container no longer reaches the screen's bottom. */
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
       background-color: #000;
       z-index: 100;
       overflow: hidden;
@@ -185,6 +188,16 @@ import type { MediaType } from '../../core/enums/media-type.enum';
     }
     /* Closing where view transitions are unavailable (native, TV): the player
        shrinks over the shell, since the destination page is not painted yet. */
+    /* Inset by the cutout; the shadow keeps the notch area black. The --safe-* vars are zeroed: the container already clears them. */
+    .player-container.avoid-notch {
+      inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+      height: auto;
+      box-shadow: 0 0 0 100vmax #000;
+      --safe-top: 0px;
+      --safe-right: 0px;
+      --safe-bottom: 0px;
+      --safe-left: 0px;
+    }
     .player-container.closing {
       animation: player-close 200ms cubic-bezier(0.4, 0, 1, 1) both;
     }
@@ -357,6 +370,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Active engine (Shaka on web, Native on Android/iOS); Cast is driven by castPlayerService + castService. */
   private engine: PlaybackEngine | null = null;
   readonly isNativeEngine = signal(false);
+  get avoidNotch(): boolean {
+    return !this.device.isTv() && this.playerSettings.settings().avoidNotch;
+  }
   /** AVPlay (Samsung TV HW decoder) is driving playback: same UX as a Capacitor native engine. */
   readonly isTizenEngine = signal(false);
   /** Tizen WebApp with AVPlay available; distinct from `isNative` (Capacitor) and `device.isTv()` (any TV form
