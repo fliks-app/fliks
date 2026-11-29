@@ -95,18 +95,49 @@ async fn run(st: &AppState, placeholder: i32, source: &Row, automatic: bool) {
         .await
         .ok()
         .flatten();
-    let media_id = source.media_id;
-    let auto = automatic.then_some(true);
-    match try_run(st, placeholder, source, media.as_ref(), automatic).await {
-        Ok(title) => {
+    let result = try_run(st, placeholder, source, media.as_ref(), automatic).await;
+    let title = media.map(|m| m.title).unwrap_or_default();
+    finish(
+        st,
+        &Finish {
+            placeholder,
+            media_id: source.media_id,
+            language: &source.language,
+            provider: "ocr",
+            automatic,
+            title,
+        },
+        result,
+    )
+    .await;
+    if let Some(file) = source.media_file_id {
+        st.queue.note_ocr_ended(file);
+    }
+}
+
+pub(super) struct Finish<'a> {
+    pub placeholder: i32,
+    pub media_id: i32,
+    pub language: &'a str,
+    pub provider: &'a str,
+    pub automatic: bool,
+    pub title: String,
+}
+
+/// Emits the outcome of a generated-subtitle run and marks the placeholder failed on an error.
+pub(super) async fn finish(st: &AppState, f: &Finish<'_>, result: Result<(), String>) {
+    let auto = f.automatic.then_some(true);
+    let (placeholder, media_id) = (f.placeholder, f.media_id);
+    match result {
+        Ok(()) => {
             events::emit(
                 st,
                 media_id,
                 SseEvent::SubtitleDownloaded {
                     media_id: media_id.into(),
-                    title,
-                    language: source.language.clone(),
-                    provider: "ocr".into(),
+                    title: f.title.clone(),
+                    language: f.language.to_owned(),
+                    provider: f.provider.into(),
                     subtitle_id: None,
                     reason: None,
                     automatic: auto,
@@ -115,7 +146,7 @@ async fn run(st: &AppState, placeholder: i32, source: &Row, automatic: bool) {
             .await;
         }
         Err(err) => {
-            tracing::warn!("OCR end (failed) - sub #{placeholder}: {err}");
+            tracing::warn!("{} end (failed) - sub #{placeholder}: {err}", f.provider);
             // `String(err)` carries the `Error: ` prefix.
             let text = format!("Error: {err}");
             events::emit(
@@ -123,8 +154,8 @@ async fn run(st: &AppState, placeholder: i32, source: &Row, automatic: bool) {
                 media_id,
                 SseEvent::SubtitleFailed {
                     media_id: media_id.into(),
-                    title: media.map(|m| m.title).unwrap_or_default(),
-                    language: source.language.clone(),
+                    title: f.title.clone(),
+                    language: f.language.to_owned(),
                     error: text.clone(),
                     reason: None,
                     scope: None,
@@ -141,12 +172,9 @@ async fn run(st: &AppState, placeholder: i32, source: &Row, automatic: bool) {
             .execute(&st.db)
             .await
             {
-                tracing::warn!("OCR failure of subtitle #{placeholder} not stored: {e}");
+                tracing::warn!("Failure of subtitle #{placeholder} not stored: {e}");
             }
         }
-    }
-    if let Some(file) = source.media_file_id {
-        st.queue.note_ocr_ended(file);
     }
 }
 
@@ -156,7 +184,7 @@ async fn try_run(
     source: &Row,
     media: Option<&MediaCtx>,
     automatic: bool,
-) -> Result<String, String> {
+) -> Result<(), String> {
     let sql = |e: sqlx::Error| e.to_string();
     let media = media.ok_or("media root folder not set")?;
     let dirs = media
@@ -211,24 +239,55 @@ async fn try_run(
         JobResult::SubtitleOcr { srt } => srt,
         _ => return Err("engine job answered another kind".into()),
     };
+    attach(
+        st,
+        &Attach {
+            placeholder,
+            file: file.id,
+            provider: "ocr",
+            stream: source.stream_index.unwrap_or(0),
+            language: &source.language,
+            forced: source.forced,
+            hearing_impaired: source.hearing_impaired,
+        },
+        &srt,
+    )
+    .await
+}
+
+pub(super) struct Attach<'a> {
+    pub placeholder: i32,
+    pub file: i32,
+    pub provider: &'a str,
+    pub stream: i32,
+    pub language: &'a str,
+    pub forced: bool,
+    pub hearing_impaired: bool,
+}
+
+/// Writes the cleaned SRT beside the video and completes the placeholder (files rule 26).
+pub(super) async fn attach(st: &AppState, a: &Attach<'_>, srt: &str) -> Result<(), String> {
+    let sql = |e: sqlx::Error| e.to_string();
     let opts = clean_options(st, true).await.map_err(|e| e.text())?;
-    let cleaned = clean_subtitle(&srt, &opts);
-    let hi = source.hearing_impaired && !opts.remove_hi_tags;
-    let suffix = sidecar_lang_suffix(&source.language, source.forced, hi);
+    let cleaned = clean_subtitle(srt, &opts);
+    let hi = a.hearing_impaired && !opts.remove_hi_tags;
+    let suffix = sidecar_lang_suffix(a.language, a.forced, hi);
     let _moves = st.folder_moves.read().await;
-    let (dirs, file) = files::fresh_dirs(&st.db, file.id, "no root")
+    let (dirs, file) = files::fresh_dirs(&st.db, a.file, "no root")
         .await
         .map_err(|e| e.text())?;
     let rel = dirs
-        .write_sidecar_ocr(&file.relative_path, &suffix, cleaned.as_bytes())
+        .write_sidecar_generated(&file.relative_path, &suffix, a.provider, cleaned.as_bytes())
         .map_err(|e| e.text())?;
     // One statement; no row back means the placeholder was deleted, so the file goes too.
     let attached: Option<i32> = sqlx::query_scalar(
-        r#"UPDATE subtitle_files SET "filePath" = $2, "hearingImpaired" = $3, status = 'downloaded' WHERE id = $1 RETURNING id"#,
+        r#"UPDATE subtitle_files SET "filePath" = $2, "hearingImpaired" = $3, language = $4, status = 'downloaded'
+           WHERE id = $1 RETURNING id"#,
     )
-    .bind(placeholder)
+    .bind(a.placeholder)
     .bind(&rel)
     .bind(hi)
+    .bind(a.language)
     .fetch_optional(&st.db)
     .await
     .map_err(sql)?;
@@ -236,32 +295,34 @@ async fn try_run(
         let _ = dirs.unlink(&rel);
         return Err("the subtitle was removed during the run".into());
     }
-    tracing::info!("OCR end (ok) - sub #{placeholder} -> {rel}");
-    drop_superseded(st, placeholder, file.id, source.stream_index.unwrap_or(0)).await;
-    Ok(media.title.clone())
+    tracing::info!("{} end (ok) - sub #{} -> {rel}", a.provider, a.placeholder);
+    drop_superseded(st, a).await;
+    Ok(())
 }
 
-/// Deletes the earlier OCR rows of the track once a run attached its file (files rule 26).
-async fn drop_superseded(st: &AppState, placeholder: i32, file: i32, stream: i32) {
+/// Deletes the earlier rows of the same generator and track once a run attached its file (files rule 26).
+async fn drop_superseded(st: &AppState, a: &Attach<'_>) {
+    let placeholder = a.placeholder;
     let older: Vec<i32> = match sqlx::query_scalar(
-        r#"SELECT id FROM subtitle_files WHERE "mediaFileId" = $1 AND "providerType" = 'ocr'
+        r#"SELECT id FROM subtitle_files WHERE "mediaFileId" = $1 AND "providerType"::text = $4
            AND "sourceStreamIndex" = $2 AND id < $3"#,
     )
-    .bind(file)
-    .bind(stream)
+    .bind(a.file)
+    .bind(a.stream)
     .bind(placeholder)
+    .bind(a.provider)
     .fetch_all(&st.db)
     .await
     {
         Ok(ids) => ids,
         Err(e) => {
-            tracing::warn!("Earlier OCR rows of subtitle #{placeholder} not listed: {e}");
+            tracing::warn!("Earlier rows of subtitle #{placeholder} not listed: {e}");
             return;
         }
     };
     for id in older {
         if let Err(e) = super::sidecars::delete_subtitle(st, id).await {
-            tracing::warn!("Superseded OCR subtitle #{id} not deleted: {}", e.text());
+            tracing::warn!("Superseded subtitle #{id} not deleted: {}", e.text());
         }
     }
 }

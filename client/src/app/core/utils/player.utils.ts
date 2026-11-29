@@ -276,6 +276,8 @@ export function subtitleOriginLabel(
     return translate.instant('player.subtitle_source.translated');
   if (providerType === 'ocr')
     return translate.instant('player.subtitle_source.ocr');
+  if (providerType === 'whisper')
+    return translate.instant('player.subtitle_source.whisper');
   return null;
 }
 

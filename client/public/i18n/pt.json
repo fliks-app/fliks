@@ -176,7 +176,8 @@
     },
     "subtitle_source": {
       "translated": "Traduzido",
-      "ocr": "OCR"
+      "ocr": "OCR",
+      "whisper": "Gerado a partir do áudio"
     },
     "playback_error": "A reprodução falhou.",
     "subtitle_load_failed": "Não foi possível carregar essa faixa de legendas.",
@@ -1425,6 +1426,15 @@
     "ocr_started": "Extração OCR iniciada: a legenda aparecerá quando estiver pronta.",
     "ocr_in_progress": "Extração OCR em curso: {{langs}}",
     "ocr_processing": "OCR em curso",
+    "transcribe_title": "Gerar a partir do áudio",
+    "transcribe_audio_track": "Faixa de áudio",
+    "transcribe_language": "Idioma falado",
+    "transcribe_language_auto": "Deteção automática",
+    "transcribe_hint": "O cálculo é feito neste servidor. Conte alguns minutos por hora de vídeo.",
+    "transcribe_action": "Gerar",
+    "transcribe_started": "Transcrição iniciada: a legenda aparecerá quando estiver pronta.",
+    "transcribe_processing": "A transcrever",
+    "transcribe_provider": "Gerado a partir do áudio",
     "translate": "Traduzir",
     "translate_processing": "Traduzindo",
     "translation_in_progress": "A traduzir legendas: {{langs}}",

@@ -296,7 +296,7 @@ pub async fn upgrade(st: &AppState, id: i32, c: Option<&Candidate>) -> Result<Sa
     if old.is_embedded() {
         return Err(AppError::bad_request("Cannot upgrade an embedded subtitle"));
     }
-    if old.provider_type == "ocr" {
+    if matches!(old.provider_type.as_str(), "ocr" | "whisper") {
         return Err(AppError::bad_request("Cannot upgrade an OCR subtitle"));
     }
     let media_id = old.media_id;

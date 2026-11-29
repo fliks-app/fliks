@@ -459,6 +459,36 @@ pub async fn ocr(
     ))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TranscribeBody {
+    audio_index: i32,
+    #[serde(default)]
+    language: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/subtitles/files/{fileId}/transcribe", responses((status = 201)))]
+pub async fn transcribe(
+    State(st): State<AppState>,
+    a: Authed,
+    file: One,
+    body: ValidJson<Value>,
+) -> Res<(StatusCode, Json<Value>)> {
+    policy(&a, Action::Create)?;
+    let PathParams(file) = file?;
+    let b: TranscribeBody = from_value(body.0)?;
+    let media = files::file_by_id(&st.db, file)
+        .await?
+        .ok_or_else(|| AppError::not_found(format!("File #{file} not found")))?
+        .media_id;
+    gate_media(&st, &a, media).await?;
+    gate_file(&st, &a, file).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(super::transcribe::start(&st, file, b.audio_index, b.language.as_deref()).await?),
+    ))
+}
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct SyncBody {

@@ -115,6 +115,20 @@ export class SubtitleActionsService {
     }
   }
 
+  async transcribe(
+    mediaId: number, fileId: number, audioIndex: number,
+    subtitles: WritableSignal<SubtitleFileRow[]>, busy: WritableSignal<boolean>,
+    language?: string,
+  ) {
+    busy.set(true);
+    try {
+      await this.subtitlesApi.transcribe(fileId, audioIndex, language);
+      subtitles.set(await this.subtitlesApi.getForMedia(mediaId));
+    } finally {
+      busy.set(false);
+    }
+  }
+
   async translateSubtitle(
     mediaId: number, subtitleId: number,
     subtitles: WritableSignal<SubtitleFileRow[]>, busy: WritableSignal<boolean>,

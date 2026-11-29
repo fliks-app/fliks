@@ -231,11 +231,12 @@ impl Dirs {
         })
     }
 
-    /// An OCR result: `<video>.<suffix>.ocr[-N].srt` (rule 26).
-    pub fn write_sidecar_ocr(
+    /// A generated result: `<video>.<suffix>.<tag>[-N].srt`, tag `ocr` or `whisper` (rule 26).
+    pub fn write_sidecar_generated(
         &self,
         video_rel: &str,
         suffix: &str,
+        tag: &str,
         bytes: &[u8],
     ) -> Result<String, AppError> {
         self.write_with(video_rel, suffix, bytes, |stem, n| {
@@ -244,7 +245,7 @@ impl Dirs {
             } else {
                 format!("-{n}")
             };
-            format!("{stem}.{suffix}.ocr{counter}.srt")
+            format!("{stem}.{suffix}.{tag}{counter}.srt")
         })
     }
 
