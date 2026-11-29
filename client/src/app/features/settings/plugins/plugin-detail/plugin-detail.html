@@ -1,5 +1,5 @@
 <div class="flex flex-col gap-6">
-  <a routerLink="/admin/settings/plugins" class="btn btn-ghost btn-sm gap-1 w-fit">
+  <a routerLink="/admin/settings/plugins" class="btn btn-ghost btn-sm gap-1 w-fit" (click)="back($event)">
     <svg [lucideIcon]="icons.ChevronLeft" class="h-4 w-4"></svg>
     {{ 'settings.plugins.catalogue.back' | translate }}
   </a>

@@ -52,21 +52,27 @@ export class PluginsSettingsComponent implements OnInit {
   // Cached so the card is still stamped when its detail page morphs back into it.
   private readonly routeFresh = keepRouteFresh({ refresh: () => void this.state.reload() });
 
-  protected readonly shows = SHOWS;
   protected readonly categoryIds = CATEGORIES;
-  readonly query = signal('');
-  readonly category = signal<PluginCategory | null>(null);
-  // In the URL so other pages can link straight to the catalogue (`?show=available`).
-  private readonly queryParams = toSignal(this.route.queryParamMap);
+  // Filters live in the URL: other pages link to `?show=available`, and coming back from a detail page restores them.
+  private readonly queryParams = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  /** Not read back from the URL while typing, which would reset the caret. */
+  readonly query = signal(this.route.snapshot.queryParamMap.get('q') ?? '');
+  /** The catalogue is for admins, the only ones who can install from it. */
+  protected readonly shows = computed<readonly Show[]>(() => (this.state.isAdmin() ? SHOWS : ['all', 'updates']));
   readonly show = computed<Show>(() => {
-    const show = this.queryParams()?.get('show') as Show;
-    return SHOWS.includes(show) ? show : 'all';
+    const show = this.queryParams().get('show') as Show;
+    return this.shows().includes(show) ? show : 'all';
+  });
+  readonly category = computed(() => {
+    const category = this.queryParams().get('category') as PluginCategory;
+    return CATEGORIES.includes(category) ? category : null;
   });
 
   private readonly matching = computed(() => {
     const words = normalizeText(this.query()).split(' ').filter(Boolean);
-    if (!words.length) return this.state.entries();
-    return this.state.entries().filter((e) => {
+    const category = this.category();
+    return (this.state.isAdmin() ? this.state.entries() : this.state.installed()).filter((e) => {
+      if (category && categoryOf(e) !== category) return false;
       const haystack = normalizeText(this.searchText(e));
       return words.every((w) => haystack.includes(w));
     });
@@ -79,9 +85,8 @@ export class PluginsSettingsComponent implements OnInit {
 
   /** Browsing splits installed from the catalogue; a search or a filter lists one flat result. */
   readonly sections = computed(() => {
-    const category = this.category();
-    const entries = this.matching().filter((e) => this.inShow(this.show(), e) && (!category || categoryOf(e) === category));
-    if (this.show() !== 'all' || this.query().trim() || category) return entries.length ? [{ key: null, entries }] : [];
+    const entries = this.matching().filter((e) => this.inShow(this.show(), e));
+    if (this.show() !== 'all' || this.query().trim() || this.category()) return entries.length ? [{ key: null, entries }] : [];
     return [
       { key: 'installed', entries: entries.filter((e) => e.installed) },
       { key: 'available', entries: entries.filter((e) => !e.installed) },
@@ -91,8 +96,11 @@ export class PluginsSettingsComponent implements OnInit {
   readonly emptyKey = computed(() => {
     if (this.query().trim()) return 'settings.plugins.search.no_results';
     if (this.show() === 'available') {
-      return this.state.hasSources() ? 'settings.plugins.search.no_catalog' : 'settings.plugins.search.no_sources';
+      const status = this.state.catalogueStatus();
+      return status === 'error' ? 'settings.plugins.search.catalogue_error' : status === 'no-sources' ? 'settings.plugins.search.no_sources' : 'settings.plugins.search.no_catalog';
     }
+    if (this.show() === 'updates') return 'settings.plugins.search.no_updates';
+    if (this.category()) return 'settings.plugins.search.no_category';
     return 'settings.plugins.empty';
   });
 
@@ -103,16 +111,20 @@ export class PluginsSettingsComponent implements OnInit {
   });
 
   setShow(show: Show): void {
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { show: show === 'all' ? null : show },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    this.setParams({ show: show === 'all' ? null : show });
   }
 
   toggleCategory(id: PluginCategory): void {
-    this.category.update((c) => (c === id ? null : id));
+    this.setParams({ category: this.category() === id ? null : id });
+  }
+
+  onQuery(value: string): void {
+    this.query.set(value);
+    this.setParams({ q: value.trim() || null });
+  }
+
+  private setParams(queryParams: Record<string, string | null>): void {
+    void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   private inShow(show: Show, e: PluginEntry): boolean {

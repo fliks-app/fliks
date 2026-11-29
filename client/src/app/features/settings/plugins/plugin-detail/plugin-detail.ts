@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Location } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
@@ -39,6 +40,8 @@ export class PluginDetailComponent implements OnInit {
   protected readonly state = inject(PluginsState);
   private readonly versions = inject(ServerVersionService);
   private readonly settings = inject(SettingsApiService);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
   /** `plugins.allow_older_versions`: on, the page lists every version the catalog offers. */
   private readonly allowOlderVersions = signal(false);
   protected readonly hasUpdatePolicy = computed(() => this.versions.supports(SERVER_SINCE.pluginUpdatePolicy));
@@ -101,6 +104,15 @@ export class PluginDetailComponent implements OnInit {
       this.allowOlderVersions.set((await this.settings.get('plugins.allow_older_versions'))?.value === 'true');
     } catch {
       this.allowOlderVersions.set(false);
+    }
+  }
+
+  /** Back to the list as it was left (filters, search) when that is where this page was opened from. */
+  back(event: Event): void {
+    const from = this.router.lastSuccessfulNavigation()?.previousNavigation?.finalUrl;
+    if (from && this.router.serializeUrl(from).split('?')[0] === '/admin/settings/plugins') {
+      event.preventDefault();
+      this.location.back();
     }
   }
 

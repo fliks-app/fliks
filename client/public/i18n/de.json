@@ -3857,7 +3857,8 @@
         "installed": "Installiert",
         "install": "Installieren",
         "switch_to": "Auf {{version}} aktualisieren",
-        "pick_version": "Version auswählen"
+        "pick_version": "Version auswählen",
+        "no_installable": "Keine installierbare Version"
       },
       "status_disabled": "Deaktiviert",
       "status_unavailable": "Nicht verfügbar",
@@ -3919,7 +3920,10 @@
         "section_available": "Katalog",
         "no_results": "Kein Plugin passt zu „{{query}}“.",
         "no_sources": "Keine Quelle konfiguriert. Füge eine hinzu, um den Katalog zu durchsuchen.",
-        "no_catalog": "Alle Plugins der Quellen sind installiert, oder noch keine Quelle wurde aktualisiert."
+        "no_catalog": "Alle Plugins der Quellen sind installiert, oder noch keine Quelle wurde aktualisiert.",
+        "no_updates": "Alle Plugins sind aktuell.",
+        "no_category": "Kein Plugin in dieser Kategorie.",
+        "catalogue_error": "Der Katalog konnte nicht geladen werden. Prüfe die Quellen."
       }
     },
     "cleanup": {

@@ -61,11 +61,11 @@
           [placeholder]="'settings.plugins.search.placeholder' | translate"
           [attr.aria-label]="'settings.plugins.search.placeholder' | translate"
           [value]="query()"
-          (input)="query.set($any($event.target).value)"
+          (input)="onQuery($any($event.target).value)"
         />
       </label>
       <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'settings.plugins.search.show' | translate">
-        @for (s of shows; track s) {
+        @for (s of shows(); track s) {
           <button type="button" class="btn btn-sm" [class.btn-primary]="show() === s" [attr.aria-pressed]="show() === s" (click)="setShow(s)">
             {{ 'settings.plugins.search.show_' + s | translate }}
             <span class="tabular-nums opacity-70">{{ counts()[s] }}</span>

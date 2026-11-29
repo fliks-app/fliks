@@ -64,17 +64,29 @@ export class PluginsState {
 
   readonly rows = signal<PluginSummary[]>([]);
   readonly catalogue = signal<CatalogueRow[]>([]);
-  readonly hasSources = signal(true);
+  readonly catalogueStatus = signal<'ok' | 'no-sources' | 'error'>('ok');
   readonly metricsByPluginId = signal<Map<string, PluginMetricsEntry>>(new Map());
   readonly loading = signal(true);
   readonly listError = signal('');
   readonly refreshing = signal(false);
   readonly busyId = signal<string | null>(null);
 
+  /** Per plugin id, the source offering the newest installable version. */
+  private readonly offers = computed(() => {
+    const best = new Map<string, CatalogueRow>();
+    for (const row of this.catalogue()) {
+      const prev = best.get(row.plugin.id);
+      if (!prev || (row.latestVersion && (!prev.latestVersion || compareVersions(row.latestVersion, prev.latestVersion) > 0))) {
+        best.set(row.plugin.id, row);
+      }
+    }
+    return best;
+  });
+
   readonly installed = computed(() =>
     this.rows().map((row): PluginEntry => {
-      const catalog = this.catalogue().find((c) => c.plugin.id === row.pluginId) ?? null;
-      const latest = catalog?.latestVersion ?? null;
+      const catalog = this.offers().get(row.pluginId) ?? null;
+      const latest = row.updatePolicy === 'never' ? null : (catalog?.latestVersion ?? null);
       return {
         id: row.pluginId,
         name: row.name,
@@ -88,9 +100,9 @@ export class PluginsState {
 
   /** Offered and not installed, once per plugin id across sources: what the detail page falls back to after an uninstall. */
   readonly available = computed(() => {
-    const seen = new Set(this.rows().map((r) => r.pluginId));
-    return this.catalogue()
-      .filter((c) => !seen.has(c.plugin.id) && seen.add(c.plugin.id))
+    const installed = new Set(this.rows().map((r) => r.pluginId));
+    return [...this.offers().values()]
+      .filter((c) => !installed.has(c.plugin.id))
       .map((c): PluginEntry => ({
         id: c.plugin.id,
         name: c.plugin.name,
@@ -131,9 +143,10 @@ export class PluginsState {
   async reloadCatalogue(): Promise<void> {
     try {
       const { sources, rows } = await this.api.catalogue();
-      this.hasSources.set(sources.length > 0);
+      this.catalogueStatus.set(sources.length ? 'ok' : 'no-sources');
       this.catalogue.set(rows);
     } catch {
+      this.catalogueStatus.set('error');
       this.catalogue.set([]);
     }
   }
@@ -149,7 +162,12 @@ export class PluginsState {
 
   subtitleFor(entry: PluginEntry): string {
     const row = entry.installed;
-    if (!row) return entry.catalog?.plugin.author ?? '';
+    if (!row) {
+      const author = entry.catalog?.plugin.author ?? '';
+      return entry.catalog?.latestVersion
+        ? author
+        : [author, this.translate.instant('settings.plugins.catalogue.no_installable')].filter(Boolean).join(' · ');
+    }
     const status = statusBadgeFor(row);
     const version = `v${row.version}`;
     return status.labelKey === 'settings.plugins.status_active'

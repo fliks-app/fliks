@@ -3857,7 +3857,8 @@
         "installed": "Installato",
         "install": "Installa",
         "switch_to": "Aggiorna a {{version}}",
-        "pick_version": "Scegli una versione"
+        "pick_version": "Scegli una versione",
+        "no_installable": "Nessuna versione installabile"
       },
       "status_disabled": "Disattivato",
       "status_unavailable": "Non disponibile",
@@ -3919,7 +3920,10 @@
         "section_available": "Catalogo",
         "no_results": "Nessun plugin corrisponde a «{{query}}».",
         "no_sources": "Nessuna fonte configurata. Aggiungine una per sfogliare il catalogo.",
-        "no_catalog": "Tutti i plugin offerti dalle fonti sono installati, oppure nessuna fonte è ancora stata aggiornata."
+        "no_catalog": "Tutti i plugin offerti dalle fonti sono installati, oppure nessuna fonte è ancora stata aggiornata.",
+        "no_updates": "Tutti i plugin sono aggiornati.",
+        "no_category": "Nessun plugin in questa categoria.",
+        "catalogue_error": "Impossibile caricare il catalogo. Controlla le fonti."
       }
     },
     "cleanup": {

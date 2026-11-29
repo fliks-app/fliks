@@ -314,6 +314,24 @@ describe('PluginsSettingsComponent: cards', () => {
     expect(action(page, 'fliks.other', 'settings.plugins.catalogue.install')).toBeDefined();
   });
 
+  it('VERDICT: a plugin pinned to never offers no update, on the card or in the count', async () => {
+    const { page } = await createComponent([{ ...ROW, updatePolicy: 'never' }], [offer('fliks.acme', ['1.0.0', '1.1.0'])]);
+    expect(action(page, 'fliks.acme', 'settings.plugins.catalogue.switch_to')).toBeUndefined();
+    expect(page.counts().updates).toBe(0);
+  });
+
+  it('two sources offering one plugin: the newest installable wins', async () => {
+    const { state } = await createComponent([]);
+    const row = (sourceId: number, latestVersion: string | null) => ({
+      sourceId,
+      sourceUrl: `https://s${sourceId}`,
+      plugin: offer('p.x', latestVersion ? [latestVersion] : []),
+      latestVersion,
+    });
+    state.catalogue.set([row(1, null), row(2, '2.0.0'), row(3, '1.0.0')]);
+    expect(state.available().map((e) => [e.id, e.catalog?.sourceId])).toEqual([['p.x', 2]]);
+  });
+
   it('an older catalog version is no update', async () => {
     const { state } = await createComponent([{ ...ROW, version: '0.4.0' }], [offer('fliks.acme', ['0.3.3'])]);
     expect(state.installed()[0].updateTo).toBeNull();
@@ -403,11 +421,29 @@ describe('PluginsSettingsComponent: search and filters', () => {
     expect(ids(page)).toEqual(['p.meta']);
   });
 
-  it('a category filter narrows the list', async () => {
-    const { page } = await createComponent(ROWS);
+  it('a category filter narrows the list and the counts', async () => {
+    const { fixture, page } = await createComponent(ROWS);
     page.toggleCategory('metadata');
+    await settle(fixture);
     expect(ids(page)).toEqual(['p.meta']);
+    expect(page.counts().installed).toBe(1);
     page.toggleCategory('metadata');
+    await settle(fixture);
+    expect(ids(page)).toEqual(['p.meta', 'p.notify']);
+  });
+
+  it('an empty update filter says everything is up to date', async () => {
+    const { fixture, page } = await createComponent(ROWS);
+    page.setShow('updates');
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).toContain('settings.plugins.search.no_updates');
+  });
+
+  it('VERDICT: a Manage Settings role sees only installed plugins, without the catalogue filter', async () => {
+    const { fixture, page } = await createComponent(ROWS, [offer('p.new', ['1.0.0'])], false);
+    page.setShow('available');
+    await settle(fixture);
+    expect(page.show()).toBe('all');
     expect(ids(page)).toEqual(['p.meta', 'p.notify']);
   });
 

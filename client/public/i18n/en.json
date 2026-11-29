@@ -3836,7 +3836,8 @@
         "installed": "Installed",
         "install": "Install",
         "switch_to": "Update to {{version}}",
-        "pick_version": "Choose a version"
+        "pick_version": "Choose a version",
+        "no_installable": "No installable version"
       },
       "status_disabled": "Disabled",
       "status_unavailable": "Unavailable",
@@ -3898,7 +3899,10 @@
         "section_available": "Catalogue",
         "no_results": "No plugin matches “{{query}}”.",
         "no_sources": "No source configured. Add one to browse the catalogue.",
-        "no_catalog": "Every plugin the sources offer is installed, or no source has been refreshed yet."
+        "no_catalog": "Every plugin the sources offer is installed, or no source has been refreshed yet.",
+        "no_updates": "Every plugin is up to date.",
+        "no_category": "No plugin in this category.",
+        "catalogue_error": "Unable to load the catalogue. Check the sources."
       }
     },
     "cleanup": {
