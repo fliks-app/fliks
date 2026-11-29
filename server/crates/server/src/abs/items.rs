@@ -522,6 +522,25 @@ pub async fn empty_page(_c: Abs) -> Response {
     json(j!({"results": [], "total": 0, "limit": 0, "page": 0}))
 }
 
+#[derive(sqlx::FromRow)]
+struct SeriesRow {
+    id: i32,
+    name: String,
+    added: DateTime<Utc>,
+    updated: DateTime<Utc>,
+    editions: Vec<i32>,
+}
+
+#[derive(sqlx::FromRow)]
+struct AuthorRow {
+    id: i32,
+    name: String,
+    added: DateTime<Utc>,
+    updated: DateTime<Utc>,
+    books: i64,
+    library: i32,
+}
+
 /// The series with a book the caller reads, each with those books in order.
 async fn series_of(
     db: &PgPool,
@@ -530,9 +549,9 @@ async fn series_of(
     library: Option<i32>,
     only: Option<i32>,
 ) -> Result<Vec<Value>, sqlx::Error> {
-    let rows: Vec<(i32, String, DateTime<Utc>, DateTime<Utc>, Vec<i32>)> = sqlx::query_as(
-        r#"SELECT co.id, co.name, min(m."createdAt"), max(co."updatedAt"),
-                  array_agg(e.id ORDER BY en.position NULLS LAST, e.id)
+    let rows: Vec<SeriesRow> = sqlx::query_as(
+        r#"SELECT co.id, co.name, min(m."createdAt") AS added, max(co."updatedAt") AS updated,
+                  array_agg(e.id ORDER BY en.position NULLS LAST, e.id) AS editions
            FROM collections co
            JOIN collection_entries en ON en."collectionId" = co.id AND en."itemId" IS NULL
            JOIN media m ON m.id = en."mediaId" AND m.type = 'book'
@@ -549,7 +568,10 @@ async fn series_of(
     .bind(only)
     .fetch_all(db)
     .await?;
-    let all: Vec<i32> = rows.iter().flat_map(|r| r.4.iter().copied()).collect();
+    let all: Vec<i32> = rows
+        .iter()
+        .flat_map(|r| r.editions.iter().copied())
+        .collect();
     let items = list(
         db,
         vis,
@@ -563,7 +585,7 @@ async fn series_of(
     let by_id: HashMap<i32, &Item> = items.iter().map(|i| (i.edition, i)).collect();
     Ok(rows
         .into_iter()
-        .map(|(id, name, added, updated, editions)| {
+        .map(|SeriesRow { id, name, added, updated, editions }| {
             let books: Vec<&Item> = editions.iter().filter_map(|e| by_id.get(e).copied()).collect();
             j!({
                 "id": id.to_string(), "name": name, "nameIgnorePrefix": ignore_prefix(&name),
@@ -618,8 +640,9 @@ async fn authors(
     library: Option<i32>,
     only: Option<i32>,
 ) -> Result<Vec<Value>, sqlx::Error> {
-    let rows: Vec<(i32, String, DateTime<Utc>, DateTime<Utc>, i64, i32)> = sqlx::query_as(
-        r#"SELECT p.id, p.name, min(m."createdAt"), max(m."updatedAt"), count(DISTINCT e.id), min(m."libraryId")
+    let rows: Vec<AuthorRow> = sqlx::query_as(
+        r#"SELECT p.id, p.name, min(m."createdAt") AS added, max(m."updatedAt") AS updated,
+                  count(DISTINCT e.id) AS books, min(m."libraryId") AS library
            FROM persons p
            JOIN media_credits c ON c."personId" = p.id AND c.role = 'author' AND c."editionId" IS NULL
            JOIN media m ON m.id = c."mediaId" AND m.type = 'book'
@@ -638,7 +661,7 @@ async fn authors(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, name, added, updated, books, lib)| {
+        .map(|AuthorRow { id, name, added, updated, books, library: lib }| {
             j!({"id": id.to_string(), "asin": null, "name": name, "description": null, "imagePath": null,
                 "addedAt": ms(added), "updatedAt": ms(updated), "numBooks": books, "libraryId": lib.to_string()})
         })
