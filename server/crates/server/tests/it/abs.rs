@@ -46,6 +46,7 @@ async fn ctx(pool: PgPool) -> Ctx {
     sqlx::raw_sql(
         r#"
         INSERT INTO roles (id, name, permissions, "isDefault") VALUES (1, 'R', '["media.read"]', false);
+        INSERT INTO users (id, username, "isAdmin", "roleId", enabled) VALUES (1, 'alice', false, 1, true), (2, 'bob', false, 1, true);
         INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'Books', '["book"]'), (2, 'Hidden', '["book"]');
         INSERT INTO library_folders ("libraryId", path) VALUES (1, '/b/one'), (2, '/b/two');
         INSERT INTO library_user_access ("libraryId", "userId") VALUES (1, 1);
@@ -67,7 +68,7 @@ async fn ctx(pool: PgPool) -> Ctx {
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::query(r#"INSERT INTO users (id, username, "isAdmin", "roleId", enabled, "passwordHash") VALUES (1, 'alice', false, 1, true, $1), (2, 'bob', false, 1, true, NULL)"#)
+    sqlx::query(r#"UPDATE users SET "passwordHash" = $1 WHERE id = 1"#)
         .bind(hash)
         .execute(&pool)
         .await
