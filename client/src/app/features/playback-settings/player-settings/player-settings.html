@@ -106,6 +106,52 @@
 
     <div class="divider my-0"></div>
 
+    <section class="flex flex-col gap-3" data-testid="music-settings">
+      <h2 class="font-semibold">{{ 'playback_settings.music_title' | translate }}</h2>
+      <app-select-field
+        class="w-full max-w-xs"
+        [value]="audio.replayGain()"
+        (valueChange)="audio.setReplayGain($event)"
+        [label]="'music_player.replay_gain' | translate"
+        data-testid="replay-gain-select"
+      >
+        @for (g of replayGains; track g) {
+          <option [value]="g">{{ 'music_player.replay_gain_mode_' + g | translate }}</option>
+        }
+      </app-select-field>
+      @if (audio.replayGain() !== 'off') {
+        <app-select-field
+          class="w-full max-w-xs"
+          [value]="audio.preamp()"
+          (valueChange)="audio.setPreamp(+$event)"
+          [label]="'music_player.preamp' | translate"
+          data-testid="preamp-select"
+        >
+          @for (db of preampSteps; track db) {
+            <option [value]="db">{{ db > 0 ? '+' : '' }}{{ db }} dB</option>
+          }
+        </app-select-field>
+      }
+      <label class="flex w-full max-w-xs flex-col gap-2">
+        <span class="flex items-center gap-2 text-sm font-medium">
+          <span class="flex-1">{{ 'music_player.crossfade' | translate }}</span>
+          <span class="font-normal text-base-content/60">{{ audio.crossfade() === 0 ? ('music_player.crossfade_off' | translate) : ('music_player.crossfade_seconds' | translate: { n: audio.crossfade() }) }}</span>
+        </span>
+        <input
+          type="range"
+          class="range range-sm w-full"
+          min="0"
+          [max]="crossfadeMax"
+          step="1"
+          [value]="audio.crossfade()"
+          (input)="audio.setCrossfade(+$any($event.target).value)"
+          data-testid="crossfade-slider"
+        />
+      </label>
+    </section>
+
+    <div class="divider my-0"></div>
+
     <section class="flex flex-col gap-3" data-testid="speed-test">
       <h2 class="font-semibold">{{ 'playback_settings.speed_title' | translate }}</h2>
       <div class="flex items-end gap-6">

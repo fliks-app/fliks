@@ -810,6 +810,7 @@
     "player_background_audio": "Riproduzione in background",
     "player_background_audio_hint": "L'audio continua a schermo bloccato o con l'app in background, con i controlli di riproduzione nella schermata di blocco.",
     "player_landscape_on_open": "Apri il lettore in orizzontale",
+    "music_title": "Musica",
     "speed_title": "Connessione a questo server",
     "speed_unit": "Mb/s",
     "speed_measured": "Misurato il {{date}}",

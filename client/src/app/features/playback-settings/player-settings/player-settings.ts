@@ -21,6 +21,9 @@ import { AUDIO_SELECTION_MODE_OPTIONS, LANGUAGE_CODE_OPTIONS } from '../playback
 import { QualityManagerService } from '../../../core/services/quality-manager.service';
 import { MANUAL_RUN, SpeedTestService } from '../../../core/services/speed-test.service';
 import { LocalizeLanguagePipe } from '../../../core/pipes/localize-language.pipe';
+import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
+import { PREAMP_STEPS, REPLAY_GAINS } from '../../../core/services/audio-player/replay-gain';
+import { CROSSFADE_MAX_S } from '../../../core/services/audio-player/crossfade';
 
 @Component({
   selector: 'app-player-settings',
@@ -48,6 +51,10 @@ export class PlayerSettingsPageComponent {
   private readonly auth = inject(AuthService);
   private readonly quality = inject(QualityManagerService);
   protected readonly speedTest = inject(SpeedTestService);
+  protected readonly audio = inject(AudioPlayerService);
+  protected readonly replayGains = REPLAY_GAINS;
+  protected readonly preampSteps = PREAMP_STEPS;
+  protected readonly crossfadeMax = CROSSFADE_MAX_S;
 
   readonly languageOptions = LANGUAGE_CODE_OPTIONS;
   readonly audioModeOptions = AUDIO_SELECTION_MODE_OPTIONS;

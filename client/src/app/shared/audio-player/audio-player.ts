@@ -26,8 +26,6 @@ import type { AudioOutput } from '../../core/services/audio-player/audio-output'
 import type { RemoteAction } from '../../core/services/remote.service';
 import { RemoteAudioOutput } from '../../core/services/audio-player/remote-audio-output';
 import type { MusicTrackRequest } from '../../core/services/audio-player/music-queue';
-import { CROSSFADE_MAX_S } from '../../core/services/audio-player/crossfade';
-import { PREAMP_STEPS, REPLAY_GAINS } from '../../core/services/audio-player/replay-gain';
 import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { MediaService } from '../../core/services/api/media.service';
@@ -245,7 +243,7 @@ export class AudioPlayerComponent {
 
   /** The Lyrics toggle, remembered across tracks and visits. */
   protected readonly lyricsOn = signal(readFlag(LYRICS_KEY));
-  /** Whether the playing track has lyrics; null until known. */
+  /** Whether the playing track has lyrics; keeps the previous track's answer until this one's arrives. */
   protected readonly hasLyrics = signal<boolean | null>(null);
   /** The edit tools of the lyrics panel, opened from the menu. */
   protected readonly lyricsEdit = signal(false);
@@ -271,11 +269,9 @@ export class AudioPlayerComponent {
   /** The desktop dialog fills the viewport instead of its centred box; remembered across openings. */
   protected readonly fullscreen = signal(readFlag(FULLSCREEN_KEY));
   protected readonly menuOpen = signal(false);
-  protected readonly levelOpen = signal(false);
   protected readonly fav = signal(false);
   /** The track's first credited artist, else the album's. */
   protected readonly artistId = signal<number | null>(null);
-  protected readonly replayGains = REPLAY_GAINS;
   private readonly albums = new Map<number, Promise<AlbumDetail | null>>();
 
   constructor() {
@@ -398,7 +394,6 @@ export class AudioPlayerComponent {
   }
 
   private async loadLyricsState(itemId: number): Promise<void> {
-    this.hasLyrics.set(null);
     const found = await this.lyricsApi.get(itemId).then(
       (r) => r.structuredLyrics.length > 0,
       () => false,
@@ -441,7 +436,6 @@ export class AudioPlayerComponent {
 
   protected closeMenu(): void {
     this.menuOpen.set(false);
-    this.levelOpen.set(false);
   }
 
   protected closeQueue(): void {
@@ -501,12 +495,6 @@ export class AudioPlayerComponent {
     } catch {
       this.fav.set(was);
     }
-  }
-
-  protected readonly crossfadeMax = CROSSFADE_MAX_S;
-
-  protected cyclePreamp(): void {
-    this.local.setPreamp(next(PREAMP_STEPS, this.local.preamp()));
   }
 
   protected goTo(b: AudioBookmark): void {

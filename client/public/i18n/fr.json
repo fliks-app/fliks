@@ -810,6 +810,7 @@
     "player_background_audio": "Lecture en arrière-plan",
     "player_background_audio_hint": "Le son continue écran verrouillé ou hors de l'application, avec les commandes de lecture sur l'écran de verrouillage.",
     "player_landscape_on_open": "Ouvrir le lecteur en paysage",
+    "music_title": "Musique",
     "speed_title": "Connexion à ce serveur",
     "speed_unit": "Mb/s",
     "speed_measured": "Mesuré le {{date}}",

@@ -810,6 +810,7 @@
     "player_background_audio": "Wiedergabe im Hintergrund",
     "player_background_audio_hint": "Der Ton läuft bei gesperrtem Bildschirm oder im Hintergrund weiter, mit Wiedergabesteuerung auf dem Sperrbildschirm.",
     "player_landscape_on_open": "Player im Querformat öffnen",
+    "music_title": "Musik",
     "speed_title": "Verbindung zu diesem Server",
     "speed_unit": "Mb/s",
     "speed_measured": "Gemessen am {{date}}",
