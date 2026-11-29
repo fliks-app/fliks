@@ -31,13 +31,15 @@
           <p class="text-base-content/60 text-sm">{{ 'account_links.device_hint' | translate }}</p>
           <div class="font-mono text-3xl tracking-[.3em]" data-testid="connection-code">{{ d.userCode }}</div>
           @if (qr(); as src) {
-            <img class="w-28 h-28 rounded-box bg-white" [src]="src" [alt]="'account_links.qr_alt' | translate" />
+            <div class="rounded-box bg-white p-2 overflow-hidden">
+              <img class="w-28 h-28" [src]="src" [alt]="'account_links.qr_alt' | translate" />
+            </div>
           }
           <a class="link text-sm break-all" [href]="d.verificationUrl" target="_blank" rel="noopener noreferrer">{{ d.verificationUrl }}</a>
           <div class="flex items-center gap-2 text-base-content/60 text-sm">
             <span class="loading loading-dots loading-sm"></span>{{ 'account_links.waiting' | translate }}
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" (click)="cancel()">{{ 'account_links.cancel' | translate }}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-focus="cancel" (click)="cancel()">{{ 'account_links.cancel' | translate }}</button>
         </div>
       </div>
     } @else if (entering()) {
@@ -59,11 +61,11 @@
     } @else if (status()) {
       <div class="card-actions">
         @if (connected()) {
-          <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="disconnect()">
+          <button type="button" class="btn btn-ghost btn-sm" data-focus="action" [disabled]="busy()" (click)="disconnect()">
             {{ 'account_links.disconnect' | translate }}
           </button>
         } @else {
-          <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="connect()">
+          <button type="button" class="btn btn-primary btn-sm" data-focus="action" [disabled]="busy()" (click)="connect()">
             {{ 'account_links.connect' | translate }}
           </button>
         }

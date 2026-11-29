@@ -46,6 +46,28 @@ pub async fn list(State(st): State<AppState>, SessionAuthed(a): SessionAuthed) -
     Ok(Json(rows.into_iter().map(row).collect()))
 }
 
+/// Whether `c` is an `account.connections` entry whose route opens an `account-link` page of plugin `id`.
+fn routes_to_account_link(manifest: &Value, id: &str, c: &Value) -> bool {
+    let Some(page) = c["action"]["path"]
+        .as_str()
+        .filter(|_| c["slot"] == "account.connections" && c["action"]["kind"] == "route")
+        .and_then(|p| {
+            p.strip_prefix("/plugins/")?
+                .strip_prefix(id)?
+                .strip_prefix('/')
+        })
+    else {
+        return false;
+    };
+    manifest["ui"]["configPages"]
+        .as_array()
+        .is_some_and(|pages| {
+            pages
+                .iter()
+                .any(|p| p["kind"] == "account-link" && p["id"].as_str() == Some(page))
+        })
+}
+
 /// A registered plugin with a card in Connected accounts and a `watched` scope.
 async fn linkable(st: &AppState, id: &str) -> Res<()> {
     let registered = st.plugins.registry.get(id).ok_or_else(|| {
@@ -56,9 +78,10 @@ async fn linkable(st: &AppState, id: &str) -> Res<()> {
         )
         .into_response()
     })?;
-    let carded = registered.manifest["ui"]["contributions"]
+    let manifest = &registered.manifest;
+    let carded = manifest["ui"]["contributions"]
         .as_array()
-        .is_some_and(|c| c.iter().any(|c| c["slot"] == "account.connections"));
+        .is_some_and(|c| c.iter().any(|c| routes_to_account_link(manifest, id, c)));
     let scoped = super::packages::granted_scopes(&st.db, id)
         .await
         .map_err(fail)?
