@@ -43,6 +43,8 @@ export interface MusicCastHost {
   /** The play order, reactive; null outside music. */
   queue(): ResumeQueue | null;
   karaoke(): { mode: StemMode; level: number };
+  /** Crossfade seconds from the user's preference, 0 for a hard cut. */
+  crossfade(): number;
   /** Where the receiver is and whether it plays, as of now. */
   playhead(): { position: number; playing: boolean };
   position(seconds: number): void;

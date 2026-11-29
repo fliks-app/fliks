@@ -5548,7 +5548,10 @@
     "repeat_all": "Wiederholen: alle",
     "repeat_one": "Wiederholen: ein Titel",
     "favourite": "Favorit",
-    "preamp": "Pegelanpassung"
+    "preamp": "Pegelanpassung",
+    "crossfade": "Überblenden",
+    "crossfade_off": "Aus",
+    "crossfade_seconds": "{{n}} s"
   },
   "audio_player": {
     "open": "Player öffnen",

@@ -35,6 +35,7 @@ import { PlayerStateService } from '../player-state.service';
 import type { LocalPlayer, MusicHandoff, MusicSnapshot } from '../playback/playback-output';
 import { MusicCastOutput, type MusicAdoption } from './music-cast-output';
 import { MusicQueue, type MusicTrackRequest, type Repeat } from './music-queue';
+import { CROSSFADE_MAX_S, CROSSFADE_STEPS, PRELOAD_MARGIN_S, fadeDue, fadeFactors, fadeLength } from './crossfade';
 import { PREAMP_STEPS, REPLAY_GAINS, replayGainFactor, type ReplayGainMode } from './replay-gain';
 import { ImageUrls } from '../../pipes/resolve-url.pipe';
 import {
@@ -79,14 +80,16 @@ interface Prefs {
   skipForward: number;
   replayGain: ReplayGainMode;
   preamp: number;
+  crossfade: number;
 }
 
 type BeatBody = Parameters<StreamingApiService['updatePlaybackState']>[1];
 
 const BEAT_MS = 15_000;
 const STARTING_MAX_MS = 5000;
-const PRELOAD_S = 20;
+const PRELOAD_S = CROSSFADE_MAX_S + PRELOAD_MARGIN_S;
 const RESTART_S = 3;
+const FADE_TICK_MS = 50;
 /** A native position this far from where the beats' clock expects is a seek made on the device itself. */
 const SEEK_JUMP_S = 3;
 const NATIVE_POSITION_GAP_MS = 2000;
@@ -187,6 +190,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   readonly canShiftKey = computed(() => this._musicMode() && !this.nativeAudio && !this.castOut.active());
   readonly replayGain = computed(() => this._prefs().replayGain);
   readonly preamp = computed(() => this._prefs().preamp);
+  readonly crossfade = computed(() => this._prefs().crossfade);
   readonly active = computed(() => this._track() !== null);
   readonly rate = computed(() => this._prefs().rate);
   readonly skipBack = computed(() => this._prefs().skipBack);
@@ -224,6 +228,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private stemsRun = 0;
   /** Voice-chat ducking factor, never persisted. */
   private duck = 1;
+  /** The old track still sounding while the incoming one fades in; `p` is the incoming element's progress through `n`. */
+  private fade: { old: HTMLAudioElement; oldReq: MusicTrackRequest | null; n: number; p: number; timer: ReturnType<typeof setInterval> } | null = null;
   /** The level the video player keeps too: one volume for the user, saved across sessions. */
   private readonly level = inject(PlayerStateService).volume;
   readonly volume = this.level.asReadonly();
@@ -257,6 +263,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     window.addEventListener('keydown', (e) => this.onMediaKey(e));
     this.castOut.attach({
       current: () => (this._track() ? this.mq.current : null),
+      crossfade: () => this.crossfade(),
       karaoke: () => ({ mode: this._stemMode(), level: this._vocalLevel() }),
       playhead: () => ({ position: this._position(), playing: this._playing() }),
       position: (t) => {
@@ -543,6 +550,11 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.applyGains();
   }
 
+  setCrossfade(seconds: number): void {
+    this.updatePrefs({ crossfade: seconds });
+    this.pushGain();
+  }
+
   private routed(c: PlaybackCommand | PartyQuery): boolean {
     return this.session.toParty(c, 'audio');
   }
@@ -628,6 +640,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** Swaps to the preloaded element when it holds `t`, else opens it. */
   private async goTo(t: MusicTrackRequest): Promise<void> {
+    this.endFade();
     if (this.nativeOn) {
       await this.nativeAudio!.skipTo({ index: this.mq.index });
       return this.nativeAudio!.play();
@@ -767,7 +780,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   private preloadNear(position: number): void {
     const duration = this._duration();
-    if (this._musicMode() && !this.pre && !this.castOut.hasNext() && duration > 0 && duration - position < PRELOAD_S) this.preloadNext();
+    if (this._musicMode() && !this.pre && !this.fade && !this.castOut.hasNext() && duration > 0 && duration - position < PRELOAD_S) this.preloadNext();
   }
 
   /** Loads the next track's stream on the standby element, or queues it on the receiver, once the current one nears its end. */
@@ -819,7 +832,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   /** Ends the finished track's session and starts the buffered one on the standby element. */
-  private swapToPreloaded(pre: NonNullable<typeof this.pre>): void {
+  private swapToPreloaded(pre: NonNullable<typeof this.pre>, fade?: { n: number; from: MusicTrackRequest | null }): void {
     const old = this.els[this.current];
     const standby = this.els[1 - this.current];
     this.retireTrack();
@@ -831,11 +844,64 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.takeTrack(pre.req, pre.info);
     standby.playbackRate = this.playRate();
     standby.currentTime = 0;
+    if (fade) this.beginFade(old, fade);
     void standby.play().catch(() => undefined);
-    old.pause();
-    old.removeAttribute('src');
+    if (!fade) {
+      old.pause();
+      old.removeAttribute('src');
+    }
     this.dropStems();
     void this.refreshStems();
+  }
+
+  /** At the natural end only: the buffered track starts `n` s early and both ramp until the old one is done. */
+  private maybeFade(position: number): void {
+    const pre = this.pre;
+    const el = this.el();
+    if (this.fade || !pre || !el || el.paused || this.nativeOn || this.castOut.active() || this.routed({ type: 'drives' })) return;
+    if (this._stemMode() !== 'original' || this.mq.peekNext() !== pre.req) return;
+    const n = fadeLength(this.crossfade(), this._duration());
+    if (!fadeDue(n, this._duration(), position) || this.els[1 - this.current].readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+    const from = this.mq.current;
+    this.mq.next(true);
+    this.syncQueue();
+    this.swapToPreloaded(pre, { n, from });
+  }
+
+  private beginFade(old: HTMLAudioElement, f: { n: number; from: MusicTrackRequest | null }): void {
+    this.fade = { old, oldReq: f.from, n: f.n, p: 0, timer: setInterval(() => this.tickFade(), FADE_TICK_MS) };
+    this.applyGain(old, f.from, old.src);
+    const el = this.el();
+    if (el) this.applyGain(el, this.mq.current, el.src);
+  }
+
+  private tickFade(): void {
+    const f = this.fade;
+    const el = this.el();
+    if (!f || !el) return;
+    f.p = el.currentTime / f.n;
+    if (f.p >= 1 || f.old.ended) return this.endFade();
+    this.applyGain(f.old, f.oldReq, f.old.src);
+    this.applyGain(el, this.mq.current, el.src);
+  }
+
+  /** Stops the old track and leaves the incoming one at full level; a manual jump during a fade lands here too. */
+  private endFade(): void {
+    const f = this.fade;
+    if (!f) return;
+    clearInterval(f.timer);
+    this.fade = null;
+    f.old.pause();
+    f.old.removeAttribute('src');
+    const el = this.el();
+    if (el) this.applyGain(el, this._musicMode() ? this.mq.current : null, el.src);
+  }
+
+  private fadeFactor(el: HTMLAudioElement): number {
+    const f = this.fade;
+    if (!f) return 1;
+    if (el === f.old) return fadeFactors(f.p).out;
+    return el === this.el() ? fadeFactors(f.p).incoming : 1;
   }
 
   /** The receiver moved on to the track queued on it: the queue follows, nothing reloads. */
@@ -908,6 +974,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (cur) this.applyGain(cur, this._musicMode() ? this.mq.current : null, cur.src);
     const standby = this.els[1 - this.current];
     if (standby && this.pre) this.applyGain(standby, this.pre.req, this.pre.url);
+    if (this.fade) this.applyGain(this.fade.old, this.fade.oldReq, this.fade.old.src);
     this.applyStemGains();
   }
 
@@ -934,7 +1001,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** A GainNode when the stream is same-origin (a cross-origin element would go silent through Web Audio), else attenuation by `volume`. */
   private applyGain(el: HTMLAudioElement, req: MusicTrackRequest | null, url: string): void {
-    const factor = this.gainOf(req) * this.duck * this.userLevel() * this.mix().main;
+    const factor = this.gainOf(req) * this.duck * this.userLevel() * this.mix().main * this.fadeFactor(el);
     let node = this.gainNodes.get(el);
     const ctx = !node && factor !== 1 && sameOrigin(url) ? this.context() : null;
     if (ctx) {
@@ -1133,6 +1200,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** The seek itself, never routed to a party. */
   async seekLocal(target: number): Promise<void> {
+    this.endFade();
     this._ended.set(false);
     if (this.castOut.active()) {
       this._position.set(target);
@@ -1264,8 +1332,14 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         if (this.el() === el) fn();
       };
       el.addEventListener('timeupdate', mine(() => this.onTime(el)));
-      el.addEventListener('play', mine(() => this.onPlayState(true)));
-      el.addEventListener('pause', mine(() => this.onPlayState(false)));
+      el.addEventListener('play', mine(() => {
+        if (this.fade && !this.fade.old.ended) void this.fade.old.play().catch(() => undefined);
+        this.onPlayState(true);
+      }));
+      el.addEventListener('pause', mine(() => {
+        this.fade?.old.pause();
+        this.onPlayState(false);
+      }));
       el.addEventListener('ended', mine(() => void this.onEnded()));
       el.addEventListener('error', mine(() => this.onError()));
       el.addEventListener('waiting', mine(() => this._buffering.set(true)));
@@ -1386,6 +1460,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       standby.load();
     }
     this.preloadNear(position);
+    this.maybeFade(position);
     const now = Date.now();
     if (now - this.lastPositionState > POSITION_STATE_MS) {
       this.lastPositionState = now;
@@ -1763,6 +1838,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** Saves the position and tears the current item down; `next` when another item follows, which the session plays on into. */
   private async teardown(next = false): Promise<void> {
+    this.endFade();
     clearInterval(this.beatTimer);
     const el = this.el();
     if ((el || this.castOut.active() || this.nativeOn) && this.info) {
@@ -1873,7 +1949,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   private pushGain(): void {
-    void this.nativeAudio?.setGain({ mode: this.replayGain(), preamp: this.preamp(), duck: this.duck }).catch(() => undefined);
+    void this.nativeAudio?.setGain({ mode: this.replayGain(), preamp: this.preamp(), duck: this.duck, crossfade: this.crossfade() }).catch(() => undefined);
   }
 
   private setNativeRate(rate: number): void {
@@ -2060,7 +2136,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   private readPrefs(): Prefs {
-    const base: Prefs = { rate: 1, skipBack: 15, skipForward: 30, replayGain: 'track', preamp: 0 };
+    const base: Prefs = { rate: 1, skipBack: 15, skipForward: 30, replayGain: 'track', preamp: 0, crossfade: 0 };
     try {
       const raw = localStorage.getItem(PREFS_KEY);
       const saved = raw ? (JSON.parse(raw) as Partial<Prefs>) : {};
@@ -2070,6 +2146,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         skipForward: SKIP_STEPS.includes(saved.skipForward ?? 0) ? saved.skipForward! : base.skipForward,
         replayGain: REPLAY_GAINS.includes(saved.replayGain!) ? saved.replayGain! : base.replayGain,
         preamp: PREAMP_STEPS.includes(saved.preamp ?? NaN) ? saved.preamp! : base.preamp,
+        crossfade: CROSSFADE_STEPS.includes(saved.crossfade ?? NaN) ? saved.crossfade! : base.crossfade,
       };
     } catch {
       return base;

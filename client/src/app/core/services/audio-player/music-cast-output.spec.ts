@@ -59,6 +59,7 @@ describe('MusicCastOutput', () => {
   const host = {
     current: () => current,
     karaoke: () => karaoke,
+    crossfade: () => 0,
     playhead: () => ({ position: 30, playing: true }),
     position: vi.fn(),
     playState: vi.fn(),

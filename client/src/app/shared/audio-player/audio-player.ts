@@ -26,6 +26,7 @@ import type { AudioOutput } from '../../core/services/audio-player/audio-output'
 import type { RemoteAction } from '../../core/services/remote.service';
 import { RemoteAudioOutput } from '../../core/services/audio-player/remote-audio-output';
 import type { MusicTrackRequest } from '../../core/services/audio-player/music-queue';
+import { CROSSFADE_STEPS } from '../../core/services/audio-player/crossfade';
 import { PREAMP_STEPS, REPLAY_GAINS } from '../../core/services/audio-player/replay-gain';
 import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
@@ -496,6 +497,10 @@ export class AudioPlayerComponent {
     } catch {
       this.fav.set(was);
     }
+  }
+
+  protected cycleCrossfade(): void {
+    this.local.setCrossfade(next(CROSSFADE_STEPS, this.local.crossfade()));
   }
 
   protected cyclePreamp(): void {
