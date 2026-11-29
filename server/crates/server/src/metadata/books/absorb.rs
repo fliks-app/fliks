@@ -249,6 +249,7 @@ mod tests {
         "media_external_id_aliases",
         "media_field_sources",
         "movie_details",
+        "podcast_details",
         "series_details",
     ];
 
