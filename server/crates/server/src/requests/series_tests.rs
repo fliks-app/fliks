@@ -1201,3 +1201,42 @@ async fn album_and_tv_rows_keep_their_shape_next_to_series_requests(pool: PgPool
             .any(|r| r["id"] == mine["id"] && r["volumes"].is_array())
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_held_volume_with_a_locked_series_field_is_not_entered(pool: PgPool) {
+    let c = ctx(pool).await;
+    for (work, locked) in [("2", true), ("3", false)] {
+        let held: i32 = sqlx::query_scalar(
+            r#"INSERT INTO media (title, type, "libraryId", monitored) VALUES ($1, 'book', 1, true) RETURNING id"#,
+        )
+        .bind(format!("Held {work}"))
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+        sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', $2, $3)"#)
+            .bind(held)
+            .bind(WORK)
+            .bind(work)
+            .execute(&c.pool)
+            .await
+            .unwrap();
+        if locked {
+            sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'series', 'user', true)"#)
+                .bind(held)
+                .execute(&c.pool)
+                .await
+                .unwrap();
+        }
+    }
+    let (s, r) = c.series(&c.adder, "9", &["2", "3"], false).await;
+    assert_eq!(s, 201, "{r}");
+    c.imported(id(&r)).await;
+    let entered: Vec<String> = sqlx::query_scalar(
+        r#"SELECT m.title FROM collection_entries e JOIN media m ON m.id = e."mediaId"
+           WHERE e."itemId" IS NULL ORDER BY m.title"#,
+    )
+    .fetch_all(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!(entered, ["Held 3"], "the locked one keeps its own series");
+}

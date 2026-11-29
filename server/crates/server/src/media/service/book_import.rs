@@ -40,7 +40,7 @@ use fliks_domain::{
         is_audio_format,
         wants::{MAX_WANTS, WantSpec, parse_wants_profiled},
     },
-    metadata::limiter::Priority,
+    metadata::{field::Field, limiter::Priority},
 };
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -450,7 +450,12 @@ async fn volume_in(
             )
             .await?;
         }
-        enter_volume(&mut c, collection, h.media, &volume.position).await?;
+        if !crate::media::field_sources::locked_fields(&mut *c, h.media)
+            .await?
+            .contains(&Field::Series)
+        {
+            enter_volume(&mut c, collection, h.media, &volume.position).await?;
+        }
         return Ok((h.media, false));
     }
     if discovered {
