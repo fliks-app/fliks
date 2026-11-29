@@ -408,6 +408,7 @@ describe('AddDialogComponent', () => {
       expect(d.confirmKey()).toBe('add_dialog.request_volumes');
       expect([...d.alreadyRequested()]).toEqual([1, 2]);
       expect([...d.selectedSeasons()]).toEqual([3]);
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       await d.submit();
       expect(calls['series']).toHaveLength(1);
     });
