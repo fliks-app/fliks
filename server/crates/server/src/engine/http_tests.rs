@@ -1122,12 +1122,13 @@ mod resolve {
         for (file, own) in [(f[0], "p1.mp3"), (f[1], "p2.mp3")] {
             for purpose in ["stream", "download"] {
                 let (_, b) = ask(file, &w.member.1, purpose).await;
-                assert_eq!(
-                    b,
-                    json!({"allow": true, "ownerId": owner, "ttlS": 60.0, "path": dir(own), "format": "audio/mpeg",
-                           "parts": [part("p1.mp3"), part("p2.mp3")]}),
-                    "{file} {purpose}"
-                );
+                let mut want = json!({"allow": true, "ownerId": owner, "ttlS": 60.0, "path": dir(own), "format": "audio/mpeg",
+                           "parts": [part("p1.mp3"), part("p2.mp3")]});
+                if purpose == "download" {
+                    want["rateBps"] = 0.into();
+                    want["maxConcurrent"] = 0.into();
+                }
+                assert_eq!(b, want, "{file} {purpose}");
             }
         }
         let (_, b) = ask(f[2], &w.member.1, "stream").await;
