@@ -19,9 +19,8 @@ import androidx.media3.exoplayer.source.MediaSource;
 import java.util.function.BooleanSupplier;
 
 /**
- * Fades the end of the queue player's track into the next one, played meanwhile by a second player.
- * The queue player keeps the playlist: it reaches the next item on its own, muted, then takes over
- * the incoming player's position, so the queue, the session and the UI never see the second player.
+ * Fades the end of the queue player's track into the next one, played by a second player.
+ * The queue player reaches the next item muted, then seeks to the incoming player's position.
  */
 @OptIn(markerClass = UnstableApi.class)
 final class Crossfade {
@@ -99,12 +98,25 @@ final class Crossfade {
             }
 
             @Override
+            public void onIsPlayingChanged(boolean playing) {
+                if (playing && seconds > 0) {
+                    handler.removeCallbacks(tick);
+                    handler.post(tick);
+                }
+            }
+
+            @Override
             public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
                 if ((state == State.FADING || state == State.HANDOVER) && incoming != null) {
                     incoming.setPlayWhenReady(playWhenReady);
                 }
             }
         });
+    }
+
+    /** The queue player is buffering on the seek that lands it on the incoming player's position. */
+    boolean handingOver() {
+        return state == State.HANDOVER;
     }
 
     float outLevel() {
@@ -179,7 +191,9 @@ final class Crossfade {
             case FADING: ramp(); next = RAMP_TICK_MS; break;
             case HANDOVER: settle(); next = RAMP_TICK_MS; break;
         }
-        if (seconds > 0 || state != State.IDLE) handler.postDelayed(tick, next);
+        if (state == State.HANDOVER || (main.isPlaying() && (seconds > 0 || state != State.IDLE))) {
+            handler.postDelayed(tick, next);
+        }
     }
 
     private void arm() {
@@ -204,6 +218,8 @@ final class Crossfade {
             giveUp();
             return;
         }
+        long both = Math.min(main.getDuration(), incoming.getDuration());
+        if (remaining > clampSeconds(seconds, both) * 1000L) return;
         fadeMs = remaining;
         incoming.setPlaybackParameters(main.getPlaybackParameters());
         incoming.setPlayWhenReady(true);

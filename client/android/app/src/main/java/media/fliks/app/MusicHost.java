@@ -904,6 +904,7 @@ final class MusicHost {
 
         @Override
         public void onIsPlayingChanged(boolean playing) {
+            if (!playing && crossfade.handingOver()) return;
             main.removeCallbacks(tick);
             playedAt = System.currentTimeMillis();
             if (playing) {
@@ -917,6 +918,7 @@ final class MusicHost {
 
         @Override
         public void onPlaybackStateChanged(int state) {
+            if (state == Player.STATE_BUFFERING && crossfade.handingOver()) return;
             emitState();
             if (state == Player.STATE_ENDED) emitPosition();
         }
