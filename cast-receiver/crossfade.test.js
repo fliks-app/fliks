@@ -10,12 +10,18 @@ test('a fade is due in the N seconds before the end, not earlier', () => {
   assert.equal(due(6, 195.4, 200), 6);
 });
 
-test('no fade when off, for a track under 2N, or after a seek into the last seconds', () => {
+test('no fade when off or after a seek into the last seconds', () => {
   assert.equal(due(0, 199, 200), 0);
   assert.equal(due(NaN, 199, 200), 0);
   assert.equal(due(6, 7, 11), 0);
+  assert.equal(due(6, 3.5, 10), 0);
   assert.equal(due(6, 195.6, 200), 0);
   assert.equal(due(6, 199.9, 200), 0);
+});
+
+test('N is clamped to half of a short track', () => {
+  assert.equal(due(12, 5, 10), 5);
+  assert.equal(due(12, 4, 10), 0);
 });
 
 test('N is capped at 12 seconds and bounds the preload', () => {

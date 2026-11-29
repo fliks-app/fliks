@@ -11,10 +11,10 @@
 
   const length = (fadeS) => Math.min(Math.max(+fadeS || 0, 0), MAX_S);
 
-  /** The fade length due at `positionS` of a `durationS` track, 0 when none is: off, track under 2N, or past its start. */
+  /** The fade length due at `positionS` of a `durationS` track, 0 when none is: off or past its start; N is at most half the track. */
   function due(fadeS, positionS, durationS) {
-    const n = length(fadeS);
-    if (!(n > 0) || !(durationS >= 2 * n)) return 0;
+    const n = Math.min(length(fadeS), durationS / 2);
+    if (!(n > 0)) return 0;
     const left = durationS - positionS;
     return left <= n && left > n - START_WINDOW_S ? n : 0;
   }

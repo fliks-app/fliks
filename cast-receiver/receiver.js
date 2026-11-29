@@ -1023,15 +1023,15 @@ context.addCustomMessageListener(FLIKS_NAMESPACE, (event) => {
 });
 
 // --- Crossfade ----------------------------------------------------------------
-// CAF plays one item at a time, so the queued track starts on a second element N s before the end while the CAF
-// element fades out. When CAF moves on it is seeked to where the second element is, and the two swap over briefly.
-// A source the second element cannot play (HLS on most devices) keeps the hard cut.
+// The queued track starts on a second element N s before the end while CAF's fades out; CAF is then seeked to it.
+// A source the second element cannot play (HLS on most devices) keeps the hard cut; a track is tried once.
 
 const FADE_HANDOVER_MS = 400;
 const FADE_HANDOVER_LAG_S = 0.25;
 const FADE_STEP_MS = 50;
 let fade = null;
 let fadeRamp = 0;
+let fadeSkipped = null;
 
 function endFade() {
   if (!fade) return;
@@ -1047,6 +1047,7 @@ function endFade() {
 
 function startFade(n) {
   const audio = new Audio();
+  fadeSkipped = upNext;
   if (!audio.canPlayType(upNextMedia.contentType)) return;
   audio.volume = 0;
   audio.src = upNextMedia.url;
@@ -1086,7 +1087,7 @@ function fadeTick() {
   const el = findMediaElement();
   if (!el) return;
   if (!fade) {
-    if (el.paused || activeMix || !upNextMedia || upNext === null) return;
+    if (el.paused || activeMix || !upNextMedia || upNext === null || fadeSkipped === upNext) return;
     const n = fadeDue(upNextFadeS, el.currentTime, playerManager.getDurationSec());
     const queue = playerManager.getQueueManager();
     const current = queue.getCurrentItem();

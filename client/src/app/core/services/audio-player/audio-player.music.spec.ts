@@ -318,6 +318,72 @@ describe('AudioPlayerService music mode', () => {
     expect(updatePlaybackState).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ sessionId: 'sid2', state: 'playing' }));
   });
 
+  describe('crossfading', () => {
+    const fadeOf = (a: AudioPlayerService) => (a as unknown as { fade: { old: HTMLAudioElement } | null }).fade;
+    const fading = async () => {
+      const audio = TestBed.inject(AudioPlayerService);
+      audio.setCrossfade(6);
+      await audio.playTracks([track(1), track(2), track(3)]);
+      const [a, b] = els(audio);
+      Object.defineProperty(a, 'paused', { value: false, configurable: true });
+      Object.defineProperty(b, 'readyState', { value: 4, configurable: true });
+      a.currentTime = 90;
+      a.dispatchEvent(new Event('timeupdate'));
+      await vi.waitFor(() => expect(b.getAttribute('src')).toBe('/s/2'));
+      a.currentTime = 95;
+      a.dispatchEvent(new Event('timeupdate'));
+      expect(fadeOf(audio)?.old).toBe(a);
+      expect(audio.track()?.itemId).toBe(2);
+      return { audio, a, b };
+    };
+
+    it('starts the next track early, and keeps the old one sounding', async () => {
+      const { a } = await fading();
+      expect(a.getAttribute('src')).toBe('/s/1');
+    });
+
+    it('pauses and resumes the old track with the new one', async () => {
+      const { a, b } = await fading();
+      const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+      pause.mockClear();
+      b.dispatchEvent(new Event('pause'));
+      expect(pause.mock.contexts).toContain(a);
+      const play = vi.mocked(HTMLMediaElement.prototype.play);
+      play.mockClear();
+      b.dispatchEvent(new Event('play'));
+      expect(play.mock.contexts).toContain(a);
+    });
+
+    it('ends on a seek, stopping the old track', async () => {
+      const { audio, a } = await fading();
+      await audio.seekLocal(10);
+      expect(fadeOf(audio)).toBeNull();
+      expect(a.getAttribute('src')).toBeNull();
+    });
+
+    it('ends on a skip, stopping the old track', async () => {
+      const { audio, a } = await fading();
+      audio.next();
+      await vi.waitFor(() => expect(audio.track()?.itemId).toBe(3));
+      expect(fadeOf(audio)).toBeNull();
+      expect(a.getAttribute('src')).toBeNull();
+    });
+
+    it('ends on teardown, stopping the old track', async () => {
+      const { audio, a } = await fading();
+      await audio.close();
+      expect(fadeOf(audio)).toBeNull();
+      expect(a.getAttribute('src')).toBeNull();
+    });
+
+    it('leaves the old element at its normal level once the fade is over', async () => {
+      const { audio, a } = await fading();
+      a.volume = 0.1;
+      await audio.seekLocal(10);
+      expect(a.volume).toBe(1);
+    });
+  });
+
   it('does not load the next track on a second element on webOS, then plays it at ended', async () => {
     TestBed.overrideProvider(TvService, { useValue: new Proxy({}, { get: (_, k) => () => k === 'isWebOs' }) });
     const audio = TestBed.inject(AudioPlayerService);

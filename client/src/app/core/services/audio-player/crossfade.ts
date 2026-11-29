@@ -4,10 +4,10 @@ export const PRELOAD_MARGIN_S = 8;
 /** Past this lag the fade would outlast the old track: the hand-over is a hard cut. */
 const START_GRACE_S = 1.5;
 
-/** Fade length for a track: the pref clamped to half the track so the two fades never overlap; 0 is a hard cut. */
-export function fadeLength(pref: number, duration: number): number {
+/** Fade length: the pref clamped to half of each track so the fades never overlap; 0 is a hard cut, an unknown incoming duration (0) is no bound. */
+export function fadeLength(pref: number, duration: number, incoming = 0): number {
   if (!(pref > 0) || !(duration > 0)) return 0;
-  return Math.min(pref, CROSSFADE_MAX_S, duration / 2);
+  return Math.min(pref, CROSSFADE_MAX_S, duration / 2, incoming > 0 ? incoming / 2 : Infinity);
 }
 
 /** True in the first moments of the last `n` seconds. */

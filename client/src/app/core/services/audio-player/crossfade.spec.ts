@@ -8,6 +8,8 @@ describe('crossfade', () => {
     expect(fadeLength(12, 10)).toBe(5);
     expect(fadeLength(30, 600)).toBe(CROSSFADE_MAX_S);
     expect(fadeLength(6, 0)).toBe(0);
+    expect(fadeLength(12, 200, 8)).toBe(4);
+    expect(fadeLength(6, 200, 0)).toBe(6);
   });
 
   it('is due only in the first moments of the last N seconds', () => {

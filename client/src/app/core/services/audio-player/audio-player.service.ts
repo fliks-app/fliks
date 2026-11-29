@@ -553,6 +553,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   setCrossfade(seconds: number): void {
     this.updatePrefs({ crossfade: Math.min(CROSSFADE_MAX_S, Math.max(0, Math.round(seconds))) });
     this.pushGain();
+    if (this.castOut.hasNext()) this.dropPreload();
   }
 
   private routed(c: PlaybackCommand | PartyQuery): boolean {
@@ -858,14 +859,17 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private maybeFade(position: number): void {
     const pre = this.pre;
     const el = this.el();
-    if (this.fade || !pre || !el || el.paused || this.nativeOn || this.castOut.active() || this.routed({ type: 'drives' })) return;
+    if (this.fade || !pre || !el || el.paused || this.routed({ type: 'drives' })) return;
     if (this._stemMode() !== 'original' || this.mq.peekNext() !== pre.req) return;
-    const n = fadeLength(this.crossfade(), this._duration());
-    if (!fadeDue(n, this._duration(), position) || this.els[1 - this.current].readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+    const standby = this.els[1 - this.current];
+    const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : this._duration();
+    const incoming = Number.isFinite(standby.duration) && standby.duration > 0 ? standby.duration : (pre.info.durationSeconds ?? 0);
+    const n = fadeLength(this.crossfade(), duration, incoming);
+    if (!fadeDue(n, duration, position) || standby.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
     const from = this.mq.current;
     this.mq.next(true);
     this.syncQueue();
-    this.swapToPreloaded(pre, { n, from });
+    this.swapToPreloaded(pre, { n: duration - position, from });
   }
 
   private beginFade(old: HTMLAudioElement, f: { n: number; from: MusicTrackRequest | null }): void {
@@ -891,6 +895,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (!f) return;
     clearInterval(f.timer);
     this.fade = null;
+    this.applyGain(f.old, null, f.old.src);
     f.old.pause();
     f.old.removeAttribute('src');
     const el = this.el();
