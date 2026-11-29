@@ -2,10 +2,11 @@ import { DestroyRef, computed, effect, inject, untracked, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
 import { formatSubtitleParts } from '../../../core/utils/player.utils';
-import { embeddedSubtitleTag, embeddedSubtitleTitle, type SubtitleStreams } from '../../../core/utils/subtitle-tracks';
+import { embeddedSubtitleTag, embeddedSubtitleTitle } from '../../../core/utils/subtitle-tracks';
 import { localizeLanguage } from '../../../core/utils/language.utils';
 import { isImageBasedSubtitleCodec } from '../../../core/utils/subtitle-codecs';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
+import type { AudioStreamInfo, SubtitleStreamInfo } from '../../../core/services/api/media.service';
 import { SubtitleFileRow, SubtitlesApiService } from '../../../core/services/api/subtitles-api.service';
 import { SubtitleActionsService } from '../../../core/services/subtitle-actions.service';
 import { SseService } from '../../../core/services/sse.service';
@@ -16,7 +17,9 @@ export interface SubtitleListSource {
   mediaId: () => number;
   fileId: () => number | null;
   /** The file's `streamInfo.subtitles`, for the embedded track titles and tags. */
-  streams: () => SubtitleStreams;
+  streams: () => SubtitleStreamInfo[] | null | undefined;
+  /** The file's `streamInfo.audio`, for the transcription track picker and the sync references. */
+  audio: () => AudioStreamInfo[] | null | undefined;
   /** Parked in the route cache: no toasts or reloads for events, the list is re-read on return. */
   parked: () => boolean;
 }

@@ -725,6 +725,7 @@ const ADDITIVE: &[&str] = &[
     "$..sessionSync",
     "$..sessionKinds",
     "$..pushMuted",
+    "$..updatePolicy",
     "$[*].state",
     "$[*].requestStatus",
     "$[*].othersRequestStatus",

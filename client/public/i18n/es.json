@@ -1465,7 +1465,7 @@
     "transcribe_title": "Generar desde el audio",
     "transcribe_audio_track": "Pista de audio",
     "transcribe_language": "Idioma hablado",
-    "transcribe_language_auto": "Detección automática",
+    "transcribe_language_track": "Idioma de la pista",
     "transcribe_hint": "El cálculo se hace en este servidor. Cuente unos minutos por hora de vídeo.",
     "transcribe_action": "Generar",
     "transcribe_started": "Transcripción iniciada: el subtítulo aparecerá cuando esté listo.",

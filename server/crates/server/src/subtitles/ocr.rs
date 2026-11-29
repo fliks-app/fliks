@@ -63,31 +63,44 @@ pub async fn start(
         source_stream_index: Some(stream),
         ..New::default()
     };
-    // One run per source track, decided under an advisory lock so two requests cannot both pass.
-    let mut tx = st.db.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(format!("ocr:{file_id}:{stream}"))
-        .execute(&mut *tx)
-        .await?;
-    let busy: Option<i32> = sqlx::query_scalar(
-        r#"SELECT id FROM subtitle_files WHERE "mediaFileId" = $1 AND "providerType" = 'ocr'
-           AND status = 'processing' AND "sourceStreamIndex" = $2 LIMIT 1"#,
-    )
-    .bind(file_id)
-    .bind(stream)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if busy.is_some() {
-        return Err(AppError::conflict("errors.already_running"));
-    }
-    let inserted = model::insert(&mut *tx, &new).await?;
-    tx.commit().await?;
+    let inserted = insert_placeholder(st, "ocr", &new, stream).await?;
     events::list_changed(st, media_id).await;
     let (st2, placeholder) = (st.clone(), inserted.id);
     let mut src = source;
     src.language = language;
     tokio::spawn(async move { run(&st2, placeholder, &src, automatic).await });
     Ok(new.saved_json(&inserted))
+}
+
+/// Inserts a generator's PROCESSING row; one run per source track, decided under an advisory lock
+/// so two requests cannot both pass.
+pub(super) async fn insert_placeholder(
+    st: &AppState,
+    provider: &str,
+    new: &New,
+    stream: i32,
+) -> Result<model::Inserted, AppError> {
+    let file_id = new.media_file_id;
+    let mut tx = st.db.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("{provider}:{file_id}:{stream}"))
+        .execute(&mut *tx)
+        .await?;
+    let busy: Option<i32> = sqlx::query_scalar(
+        r#"SELECT id FROM subtitle_files WHERE "mediaFileId" = $1 AND "providerType"::text = $3
+           AND status = 'processing' AND "sourceStreamIndex" = $2 LIMIT 1"#,
+    )
+    .bind(file_id)
+    .bind(stream)
+    .bind(provider)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if busy.is_some() {
+        return Err(AppError::conflict("errors.already_running"));
+    }
+    let inserted = model::insert(&mut *tx, new).await?;
+    tx.commit().await?;
+    Ok(inserted)
 }
 
 async fn run(st: &AppState, placeholder: i32, source: &Row, automatic: bool) {

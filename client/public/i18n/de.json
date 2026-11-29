@@ -1465,7 +1465,7 @@
     "transcribe_title": "Aus dem Ton erzeugen",
     "transcribe_audio_track": "Tonspur",
     "transcribe_language": "Gesprochene Sprache",
-    "transcribe_language_auto": "Automatische Erkennung",
+    "transcribe_language_track": "Sprache der Tonspur",
     "transcribe_hint": "Die Berechnung läuft auf diesem Server. Rechnen Sie mit einigen Minuten pro Stunde Video.",
     "transcribe_action": "Erzeugen",
     "transcribe_started": "Transkription gestartet: Der Untertitel erscheint, sobald er fertig ist.",

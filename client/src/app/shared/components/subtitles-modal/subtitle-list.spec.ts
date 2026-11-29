@@ -38,7 +38,7 @@ const providers = (getForMedia: () => Promise<SubtitleFileRow[]>) => [
 const fileId = signal<number | null>(1);
 const list = () =>
   TestBed.runInInjectionContext(
-    () => new SubtitleList({ mediaId: () => 1, fileId, streams: () => null, parked: () => false }),
+    () => new SubtitleList({ mediaId: () => 1, fileId, streams: () => null, audio: () => null, parked: () => false }),
   );
 
 describe('SubtitleList.filteredSubtitles', () => {

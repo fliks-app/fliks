@@ -46,7 +46,7 @@ const SERVER_FEATURES: [(&str, &str); 5] = [
     ("hlsSubtitleRequest", "serve"),
     ("muxedAudioRendition", "serve"),
     ("sessionReplaces", "session-replaces"),
-    ("subtitleTranscribe", "models"),
+    ("subtitleTranscribe", "subtitle-transcribe"),
 ];
 
 /// Deadlines and intervals; tests shrink them, the real ones are the contract.
