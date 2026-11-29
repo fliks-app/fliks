@@ -1894,10 +1894,19 @@ async fn approve_delete(st: &AppState, a: &Authed, row: &db::Req) -> Res<Value> 
 
 pub async fn decline(st: &AppState, a: &Authed, id: i32, reason: Option<String>) -> Res<Value> {
     let row = pending_row(st, a, id).await?;
+    // the title lock keeps a series absorb from adding pending children under the declined parent
+    let mut lock = st.db.begin().await?;
+    sqlx::query("SET LOCAL lock_timeout = '10s'")
+        .execute(&mut *lock)
+        .await?;
+    db::lock_titles(&mut lock, &[row.key()])
+        .await
+        .map_err(|e| lock_err(e, true))?;
     if !db::decline(&st.db, id, a.user.id, reason.as_deref()).await? {
         return Err(AppError::conflict("Request is not pending"));
     }
     series::decline_children(st, id, a.user.id, reason.as_deref()).await?;
+    lock.commit().await?;
     services::announce(st, &[id]).await;
     let event = if row.kind == "delete" {
         "request.delete.declined"
