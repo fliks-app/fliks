@@ -1,5 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { MediaType } from '../../enums/media-type.enum';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
@@ -75,6 +75,10 @@ export interface CreateSeriesRequestBody extends Omit<CreateBookRequestBody, 'pr
   volumes: string[];
   monitorNewSeasons: boolean;
 }
+
+/** A chunk whose volumes were all held or requested: the next chunks may still add some. */
+const isAllSkipped = (e: unknown) =>
+  e instanceof HttpErrorResponse && e.status === 409 && e.error?.message === 'errors.series_volumes_all_skipped';
 
 /** The most volumes the server takes in one series request. */
 export const SERIES_REQUEST_CAP = 200;
@@ -289,6 +293,13 @@ export function requestAddLink(r: FliksRequestRow): (string | number)[] {
   return [...base, r.provider ?? 'tmdb', r.externalId ?? r.tmdbId ?? ''];
 }
 
+/** Where a request row leads: its media, a series parent's collection, else the add page; a series parent with no collection leads nowhere. */
+export function requestMediaLink(r: FliksRequestRow): (string | number)[] | null {
+  if (r.media?.id) return ['/' + kindOf(r.mediaType).segment, r.media.id];
+  if (r.collectionId) return ['/collections', r.collectionId];
+  return r.progress ? null : requestAddLink(r);
+}
+
 const IMPORT_KINDS: ReadonlySet<MediaType> = new Set(['movie', 'series', 'book', 'album']);
 
 @Injectable({ providedIn: 'root' })
@@ -342,8 +353,8 @@ export class RequestsService {
     for (let i = from; i < body.volumes.length; i += SERIES_REQUEST_CAP) {
       try {
         await this.create({ ...body, volumes: body.volumes.slice(i, i + SERIES_REQUEST_CAP) });
-      } catch {
-        return; // the interceptor toasted it; the rest would fail the same way
+      } catch (e) {
+        if (!isAllSkipped(e)) return; // the interceptor toasted it; the rest would fail the same way
       }
     }
   }

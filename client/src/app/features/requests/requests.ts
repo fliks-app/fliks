@@ -25,7 +25,7 @@ import {
   RequestKind,
   awaitsSearch,
   isTrackRequest,
-  requestAddLink,
+  requestMediaLink,
 } from '../../core/services/api/requests.service';
 import { PROBLEM_STATUS_FILTERS, ProblemStatusFilter } from '../../core/services/api/problems.service';
 import { ServerVersionService } from '../../core/services/server-version.service';
@@ -60,7 +60,7 @@ import { DownloadDetailModalComponent } from '../../shared/components/download-d
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { LocaleDatePipe } from '../../core/pipes/locale-date.pipe';
-import { KIND_REGISTRY, MEDIA_KINDS, kindOf } from '../../core/media-kinds';
+import { KIND_REGISTRY, MEDIA_KINDS } from '../../core/media-kinds';
 import { allowanceLine } from '../../core/utils/request-allowance';
 import { RowSkeletonComponent } from '../../shared/components/row-skeleton/row-skeleton';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state';
@@ -466,14 +466,8 @@ export class RequestsComponent implements OnInit, OnDestroy {
     );
   }
 
-  mediaLink(row: FliksRequestRow): (string | number)[] {
-    // `row.media` is resolved by (tmdbId, type), so it exists even when the request's `mediaId` FK is still null.
-    const libraryId = row.media?.id;
-    if (libraryId) {
-      return ['/' + kindOf(row.mediaType).segment, libraryId];
-    }
-    if (row.collectionId) return ['/collections', row.collectionId];
-    return requestAddLink(row);
+  mediaLink(row: FliksRequestRow): (string | number)[] | null {
+    return requestMediaLink(row);
   }
 
   qualityProfileDisplay(id: number | null): string {

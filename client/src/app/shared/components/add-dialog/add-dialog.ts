@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { Component, ElementRef, computed, inject, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { TranslatePluralPipe } from '../../../core/pipes/translate-plural.pipe';
+import { TranslatePluralPipe, translatePlural } from '../../../core/pipes/translate-plural.pipe';
 import type { MediaType } from '../../../core/enums/media-type.enum';
 import { kindOf } from '../../../core/media-kinds';
 import { allowanceLine } from '../../../core/utils/request-allowance';
@@ -90,7 +90,7 @@ export class AddDialogComponent {
   protected readonly followNewSeasons = computed(() => {
     const picked = this.selectedSeasons();
     const latest = Math.max(...this.seasons().map((s) => s.seasonNumber), 0);
-    return this.followOverride() ?? (this.seriesMode() || picked.size === 0 || picked.has(latest));
+    return this.followOverride() ?? (picked.size === 0 || picked.has(latest));
   });
   private readonly allowances = signal<RequestAllowance | null>(null);
   protected readonly kind = computed<MediaType>(() => this.req()?.kind ?? 'movie');
@@ -103,15 +103,15 @@ export class AddDialogComponent {
   protected readonly isVideo = computed(() => this.kind() === 'movie' || this.kind() === 'series');
   protected readonly libraries = computed(() => compatible(this.choices().libraries, this.kind()));
   protected readonly folders = computed(() => this.libraries().find((l) => l.id === this.libraryId())?.folders ?? []);
-  /** An approved add absorbs pending seasons and skips held ones, so nothing is locked for it; a request also locks what others requested. */
+  /** An approved season add absorbs pending seasons and skips held ones, so nothing is locked for it; a request also locks what others requested. */
   protected readonly alreadyRequested = computed(() =>
     this.seriesMode() ? this.lockedVolumes() : new Set(this.auto() ? [] : (this.req()?.alreadyRequestedSeasons ?? [])),
   );
-  /** Volumes the library already holds, and for a request the ones already requested: listed, shown ticked and not pickable. */
+  /** Volumes the library already holds or someone requested, for an adder too: the server leaves them out. Listed, shown ticked and not pickable. */
   private readonly lockedVolumes = computed(
     () =>
       new Set(
-        (this.listing()?.volumes ?? []).flatMap((v, i) => (v.existingMediaId != null || (!this.auto() && v.requested) ? [i + 1] : [])),
+        (this.listing()?.volumes ?? []).flatMap((v, i) => (v.existingMediaId != null || v.requested ? [i + 1] : [])),
       ),
   );
   /** Seasons of a series, or volumes of a book series. */
@@ -126,7 +126,7 @@ export class AddDialogComponent {
   /** Folder and profile pickers are for who adds or manages; a member's request takes the library defaults. */
   protected readonly canChoose = computed(() => this.canManage() || this.auth.hasPermission('media.create'));
   protected readonly noLibrary = computed(() => !this.loading() && this.libraries().length === 0);
-  protected readonly nothingPicked = computed(() => this.picker() && !this.seasonsFailed() && this.selectedSeasons().size === 0);
+  protected readonly nothingPicked = computed(() => this.picker() && (this.seriesMode() || !this.seasonsFailed()) && this.selectedSeasons().size === 0);
   protected readonly wantsReady = computed(() => this.wants().every((w) => w.qualityProfileId != null));
   /** The member's remaining requests of this kind; none without a limit. */
   protected readonly allowance = computed(() => {
@@ -147,9 +147,8 @@ export class AddDialogComponent {
     return this.auto() ? 'discover.add_title' : 'discover.request_title';
   });
   protected readonly confirmKey = computed(() => {
-    if (this.seriesMode() && !this.auto()) return 'add_dialog.request_volumes';
+    if (this.seriesMode()) return this.auto() ? 'add_dialog.add_volumes' : 'add_dialog.request_volumes';
     if (this.auto()) return 'discover.add_to_library';
-    if (this.seriesMode()) return 'add_dialog.add_volumes';
     if (this.hasSeasons()) return 'discover.select_seasons';
     return this.kind() === 'album' && !this.req()?.recording ? 'discover.request_album' : 'discover.request';
   });
@@ -167,7 +166,6 @@ export class AddDialogComponent {
       this.show();
       return;
     }
-    await this.loadSeries(req);
     if (!this.seriesMode() && askNothing(req, this.choices())) {
       await this.submit();
       if (!this.settled) this.cancelled.emit();
@@ -187,6 +185,7 @@ export class AddDialogComponent {
     this.languageId.set(null);
     this.audioQualityId.set(null);
     this.seasons.set([]);
+    this.volumesToken++;
     this.series.set(null);
     this.listing.set(null);
     this.selectedSeasons.set(new Set());
@@ -203,38 +202,42 @@ export class AddDialogComponent {
     else if (this.seriesMode()) void this.loadVolumes();
   }
 
-  /** The series a book belongs to; a book of no known series, or an answer that fails, is a single add. */
-  private async loadSeries(r: AddRequest): Promise<void> {
-    if (r.kind !== 'book' || !this.requestsApi.seriesRequests()) return;
-    try {
-      this.series.set((await this.books.seriesOf(r.provider, r.externalId)).series);
-    } catch {
-      this.series.set(null);
-    }
-  }
+  private volumesToken = 0;
 
-  /** The series' volumes for the chosen library; every one not held is ticked, as the TV add ticks every regular season. */
+  /** The series' volumes for the chosen library (the latest choice wins); every one not held is ticked, as the TV add ticks every regular season. */
   private async loadVolumes(): Promise<void> {
     const s = this.series();
     if (!s) return;
+    const token = ++this.volumesToken;
     this.seasonsLoading.set(true);
+    this.seasonsFailed.set(false);
     try {
       const listing = await this.books.seriesListing(s.namespace, s.id, this.libraryId());
+      if (token !== this.volumesToken) return;
+      if (listing.volumes.length === 0) {
+        this.series.set(null);
+        return;
+      }
       this.listing.set(listing);
       this.seasons.set(
         listing.volumes.map((v, i) => ({
           seasonNumber: i + 1,
           episodeCount: 0,
-          label: (v.position != null ? `#${v.position} ` : '') + v.title,
+          label: v.title
+            ? (v.position ? `#${v.position} ` : '') + v.title
+            : this.translate.instant('add_dialog.volume_n', { n: v.position ?? i + 1 }),
           detail: v.releaseDate?.slice(0, 4) ?? '',
         })),
       );
       this.selectedSeasons.set(new Set(this.seasons().map((s) => s.seasonNumber).filter((n) => !this.lockedVolumes().has(n))));
     } catch {
-      this.series.set(null);
+      if (token !== this.volumesToken) return;
+      this.listing.set(null);
       this.seasons.set([]);
+      this.selectedSeasons.set(new Set());
+      this.seasonsFailed.set(true);
     } finally {
-      this.seasonsLoading.set(false);
+      if (token === this.volumesToken) this.seasonsLoading.set(false);
     }
   }
 
@@ -250,14 +253,16 @@ export class AddDialogComponent {
     try {
       const video = r.kind === 'movie' || r.kind === 'series';
       const family = r.kind === 'book' ? 'text' : 'audio';
-      const [libraries, quality, language, wantQuality, allowances] = await Promise.all([
+      const [libraries, quality, language, wantQuality, allowances, series] = await Promise.all([
         this.librariesApi.listMine(),
         video ? this.profilesApi.getQualityProfiles() : Promise.resolve([]),
         video ? this.profilesApi.getLanguageProfiles() : Promise.resolve([]),
         video ? Promise.resolve([]) : this.profilesApi.getQualityProfiles(family),
         this.requestsApi.allowance(),
+        this.seriesOf(r),
       ]);
       this.allowances.set(allowances);
+      this.series.set(series);
       const pairs = (l: Profile[]) => l.map((p) => ({ id: p.id, name: p.name }));
       this.choices.set({ libraries, quality: pairs(quality), language: pairs(language), wantQuality: pairs(wantQuality) });
       if (r.kind === 'book') this.wants.set([{ family: 'text', language: null, qualityProfileId: wantQuality[0]?.id ?? null }]);
@@ -271,6 +276,16 @@ export class AddDialogComponent {
       return false;
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** The series an opted-in book belongs to; a book of no known series, or an answer that fails, is a single add. */
+  private async seriesOf(r: AddRequest): Promise<BookSeriesOf['series']> {
+    if (r.kind !== 'book' || !r.series || !this.requestsApi.seriesRequests()) return null;
+    try {
+      return (await this.books.seriesOf(r.provider, r.externalId)).series;
+    } catch {
+      return null;
     }
   }
 
@@ -350,10 +365,12 @@ export class AddDialogComponent {
     try {
       let row: { status: FliksRequestStatus; mediaId: number | null };
       let collectionId: number | null = null;
+      let skipped = 0;
       if (byImport) row = { status: 'approved', mediaId: await this.importIt(r) };
       else if (this.seriesMode()) {
         const created = await this.requestsApi.createSeries(this.seriesBody(r), true);
         collectionId = created.collectionId ?? null;
+        skipped = created.skipped?.length ?? 0;
         row = created;
       } else row = await this.requestsApi.create(this.body(r), true);
       const recordings = r.kind === 'album' && r.recording ? [r.recording.externalId] : undefined;
@@ -369,6 +386,7 @@ export class AddDialogComponent {
       } else {
         this.toast.success(this.translate.instant('discover.request_success'));
       }
+      if (skipped) this.toast.info(translatePlural(this.translate, 'add_dialog.volumes_skipped', skipped));
       this.close();
       if (collectionId != null) void this.router.navigate(['/collections', collectionId]);
       this.done.emit({ status: row.status, mediaId: row.mediaId ?? null, ...(recordings ? { recordings } : {}) });

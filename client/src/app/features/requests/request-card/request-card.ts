@@ -16,10 +16,10 @@ import { RequestPosterComponent } from '../request-poster';
 import { RequestWantsComponent } from '../request-wants/request-wants';
 import { RequestVolumesComponent } from '../request-volumes/request-volumes';
 import { RequestStatusBadgeComponent } from '../request-status-badge/request-status-badge.component';
-import { FliksRequestRow, awaitsSearch, isTrackRequest, requestAddLink } from '../../../core/services/api/requests.service';
+import { FliksRequestRow, awaitsSearch, isTrackRequest, requestMediaLink } from '../../../core/services/api/requests.service';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { clearPosterStamps } from '../../../shared/utils/view-transition';
-import { KIND_REGISTRY, kindOf } from '../../../core/media-kinds';
+import { KIND_REGISTRY } from '../../../core/media-kinds';
 
 /** Compact presentational request card for the home scroller: fanart backdrop, summary, and Approuver / Refuser for managers on pending requests.
  *  The parent owns data and actions. */
@@ -80,7 +80,8 @@ export class RequestCardComponent {
     event?.preventDefault();
     // No poster to morph from: drop the last stamped card so the media page doesn't animate from an unrelated one.
     clearPosterStamps();
-    void this.router.navigate(this.mediaLink());
+    const link = this.mediaLink();
+    if (link) void this.router.navigate(link);
   }
 
   /** Backdrop art: the request's stored fanart, else the linked media's (local `/api/images` paths); null falls back to the metadata lookup. */
@@ -88,16 +89,5 @@ export class RequestCardComponent {
     () => this.request().fanartUrl ?? this.request().media?.fanartUrl ?? null,
   );
 
-  /** Route to the linked media, or to the add page when not yet imported.
-   *  Mirrors `RequestsComponent.mediaLink`. */
-  readonly mediaLink = computed<(string | number)[]>(() => {
-    const r = this.request();
-    const id = r.media?.id;
-    if (id) {
-      return ['/' + kindOf(r.mediaType).segment, id];
-    }
-    if (r.collectionId) return ['/collections', r.collectionId];
-    return requestAddLink(r);
-  });
-
+  readonly mediaLink = computed(() => requestMediaLink(this.request()));
 }

@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { debounceTime } from 'rxjs';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { SseService } from '../../../core/services/sse.service';
@@ -46,6 +47,8 @@ function toItem(e: CollectionDetail['entries'][number]): WorkItem {
     progressPercent: e.media.progressPercent,
   };
 }
+
+const SSE_DEBOUNCE_MS = 300;
 
 /** The want that most needs the viewer's eye comes first. */
 const ATTENTION: AcquisitionState[] = [
@@ -139,7 +142,7 @@ export class BookWorkComponent {
 
   /** No file yet and the first metadata pass has not run. */
   private readonly awaitingMetadata = computed(
-    () => this.serverVersion.supports(SERVER_SINCE.bookSeries) && this.current().metadataRefreshedAt === null && !this.book()?.editions.some((e) => e.hasFile),
+    () => this.serverVersion.supports(SERVER_SINCE.bookSeries) && this.current().metadataRefreshedAt === null,
   );
 
   /** The wants that still lack their file, each with the facts its status reads. */
@@ -219,8 +222,10 @@ export class BookWorkComponent {
     // A volume enriched after this page opened changes the series row.
     this.sse
       .on('metadata.refreshed')
-      .pipe(takeUntilDestroyed())
-      .subscribe(() => void this.loadSeries(this.id(), this.seriesId()));
+      .pipe(debounceTime(SSE_DEBOUNCE_MS), takeUntilDestroyed())
+      .subscribe(() => {
+        if (!this.host.parked()) void this.loadSeries(this.id(), this.seriesId());
+      });
     effect(() => {
       const id = this.id();
       const seriesId = this.seriesId();

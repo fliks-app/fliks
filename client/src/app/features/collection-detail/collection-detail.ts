@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { debounceTime } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
 import { OptimizeModalService } from '../../core/services/optimize-modal.service';
@@ -18,6 +19,8 @@ type Entry = CollectionDetail['entries'][number];
 export type Tile =
   | { kind: 'entry'; position: number | null; entry: Entry }
   | { kind: 'missing'; position: number };
+
+const SSE_DEBOUNCE_MS = 300;
 
 @Component({
   selector: 'app-collection-detail',
@@ -73,7 +76,7 @@ export class CollectionDetailComponent {
     // A volume created or enriched after the page opened is not in its entries.
     inject(SseService)
       .on('metadata.refreshed')
-      .pipe(takeUntilDestroyed())
+      .pipe(debounceTime(SSE_DEBOUNCE_MS), takeUntilDestroyed())
       .subscribe(() => void this.load());
     const navbar = inject(NavbarService);
     navbar.showBackButton.set(true);

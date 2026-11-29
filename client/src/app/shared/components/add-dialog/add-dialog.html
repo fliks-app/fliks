@@ -26,7 +26,7 @@
   @if (picker()) {
     @if (seasonsFailed()) {
       <div role="alert" class="alert alert-warning text-sm mt-4 py-2">
-        {{ (auto() ? 'discover.seasons_unavailable' : 'discover.seasons_unavailable_request') | translate }}
+        {{ (seriesMode() ? 'add_dialog.volumes_unavailable' : auto() ? 'discover.seasons_unavailable' : 'discover.seasons_unavailable_request') | translate }}
       </div>
     }
     <app-season-picker
@@ -37,8 +37,8 @@
       [loading]="seasonsLoading()"
       [labelHeaderKey]="seriesMode() ? 'add_dialog.col_volume' : 'discover.col_season'"
       [detailHeaderKey]="seriesMode() ? 'add_dialog.col_released' : 'discover.col_episodes'"
-      [lockedBadgeKey]="seriesMode() ? (auto() ? 'add_dialog.volume_held' : 'add_dialog.volume_locked') : 'discover.already_requested'"
-      [selectedBadgeKey]="seriesMode() ? 'add_dialog.volume_added' : auto() ? 'discover.status_monitored' : 'discover.status_selected'"
+      [lockedBadgeKey]="seriesMode() ? 'add_dialog.volume_locked' : 'discover.already_requested'"
+      [selectedBadgeKey]="auto() ? (seriesMode() ? 'add_dialog.volume_added' : 'discover.status_monitored') : 'discover.status_selected'"
       [unselectedBadgeKey]="seriesMode() ? 'add_dialog.volume_skipped' : auto() ? 'discover.status_not_monitored' : 'discover.status_not_requested'"
       (seasonToggled)="toggleSeason($event)"
       (allToggled)="toggleAllSeasons()"

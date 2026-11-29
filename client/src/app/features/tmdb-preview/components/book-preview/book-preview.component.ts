@@ -114,6 +114,7 @@ export class BookPreviewComponent implements OnInit, OnDestroy {
       externalId: this.externalId(),
       title: book.title,
       alwaysAsk: true,
+      series: true,
       requestedWants: this.requested(),
     });
   }

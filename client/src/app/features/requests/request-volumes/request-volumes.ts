@@ -1,6 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../../core/pipes/translate-plural.pipe';
+import { translatedServerMessage } from '../../../core/utils/server-message';
 import type { FliksRequestRow } from '../../../core/services/api/requests.service';
 
 /** A series request's progress, with its volumes folded under it. */
@@ -18,9 +19,7 @@ export class RequestVolumesComponent {
 
   protected readonly progress = computed(() => this.request().progress ?? null);
 
-  /** A server decline reason is an `errors.*` id; anything else is shown as it is. */
   protected reason(r: string | null): string | null {
-    const t = r?.trim();
-    return t ? (t.startsWith('errors.') ? this.translate.instant(t) : t) : null;
+    return translatedServerMessage(r?.trim(), this.translate);
   }
 }

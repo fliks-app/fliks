@@ -28,6 +28,8 @@ export interface AddRequest {
   pending?: FliksRequestRow[];
   /** People behind the title's active request, when the caller is not one of them. */
   requesterCount?: number;
+  /** Offer the whole series the book belongs to: only the book preview opts in, every other add is a single book. */
+  series?: boolean;
   /** The series already follows new seasons: the toggle is not offered. */
   followsNewSeasons?: boolean;
 }

@@ -297,7 +297,7 @@ export class AutoApprovalSettingsComponent implements OnInit {
 
   setMediaType(value: RuleMediaType) {
     this.formMediaType.set(value);
-    if (value && !kindOf(value).hasSeasons) this.formMaxSeasons.set(null);
+    if (!this.showMaxSeasons()) this.formMaxSeasons.set(null);
     if (value && value !== 'book') {
       this.formFamilies.set([]);
       this.formLanguages.set([]);
