@@ -41,7 +41,7 @@ import { PlaybackDevice } from '../../../core/services/playback-device.service';
 import { BottomSheetComponent } from '../../../shared/components/bottom-sheet';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
-import { SpriteMetadata } from '../../../core/utils/player.utils';
+import { formatTime, SpriteMetadata } from '../../../core/utils/player.utils';
 import { focusOverlayEntry, initialOverlayFocus, scrollSelectedIntoView } from '../../../core/services/focusable.constants';
 import { SeekbarComponent } from '../../../shared/components/seekbar/seekbar';
 import { TimeLabelComponent } from './time-label';
@@ -57,7 +57,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 
 /** The click-driven panels: a desktop dropdown, or a bottom sheet on touch. */
-type PanelName = 'subtitles' | 'audio' | 'speed' | 'settings' | 'devices';
+type PanelName = 'subtitles' | 'audio' | 'speed' | 'settings' | 'devices' | 'chapters';
 
 /** Panels of the subtitles menu: the track list, the appearance summary, then
  *  one leaf list per appearance field. */
@@ -308,6 +308,44 @@ export class PlayerControlsComponent {
   readonly chapters = input<{ startSeconds: number; endSeconds: number; title?: string }[]>([]);
   readonly introMarker = input<{ startSeconds: number; endSeconds: number } | null>(null);
   readonly outroMarker = input<{ startSeconds: number; endSeconds: number } | null>(null);
+  protected readonly formatTime = formatTime;
+  private static readonly CHAPTER_THUMB_W = 96;
+
+  /** Intro and credits markers merged with the chapters, in playback order; thumbnails crop the nearest sprite tile. */
+  protected readonly chapterRows = computed(() => {
+    const intro = this.introMarker();
+    const outro = this.outroMarker();
+    const rows: { start: number; title: string | null; kind: 'intro' | 'outro' | 'chapter'; thumb: Record<string, string> | null }[] = [
+      ...(intro ? [{ start: intro.startSeconds, title: null, kind: 'intro' as const }] : []),
+      ...this.chapters().map((c) => ({ start: c.startSeconds, title: c.title ?? null, kind: 'chapter' as const })),
+      ...(outro ? [{ start: outro.startSeconds, title: null, kind: 'outro' as const }] : []),
+    ].sort((a, b) => a.start - b.start).map((r) => ({ ...r, thumb: this.chapterThumb(r.start) }));
+    return rows;
+  });
+  protected readonly hasChapterPanel = computed(() => this.chapters().length >= 2 || !!this.introMarker() || !!this.outroMarker());
+  protected readonly currentChapter = computed(() => {
+    const t = this.playhead()();
+    let cur = -1;
+    this.chapterRows().forEach((r, i) => { if (r.start <= t) cur = i; });
+    return cur;
+  });
+
+  private chapterThumb(start: number): Record<string, string> | null {
+    const meta = this.spriteMetadata();
+    const url = this.spriteUrl();
+    if (!meta || !url) return null;
+    const s = PlayerControlsComponent.CHAPTER_THUMB_W / meta.thumbWidth;
+    const i = Math.max(0, Math.min(Math.round(start / meta.interval), meta.count - 1));
+    const rows = Math.ceil(meta.count / meta.columns);
+    return {
+      width: `${meta.thumbWidth * s}px`,
+      height: `${meta.thumbHeight * s}px`,
+      'background-image': `url(${url})`,
+      'background-size': `${meta.columns * meta.thumbWidth * s}px ${rows * meta.thumbHeight * s}px`,
+      'background-position': `${-(i % meta.columns) * meta.thumbWidth * s}px ${-Math.floor(i / meta.columns) * meta.thumbHeight * s}px`,
+    };
+  }
+
   readonly edlRanges = input<readonly EdlRange[]>([]);
   readonly keyframes = input<readonly number[]>([]);
   readonly fillScreen = input(false);
