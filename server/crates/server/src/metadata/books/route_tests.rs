@@ -1351,7 +1351,7 @@ async fn importing_a_plugin_work_makes_an_edition_that_is_stamped_then_searched(
         let stamped: bool = sqlx::query_scalar(
             r#"SELECT "metadataRefreshedAt" IS NOT NULL FROM media WHERE id = $1"#,
         )
-        .bind(id)
+        .bind(id as i32)
         .fetch_one(&c.pool)
         .await
         .unwrap();
