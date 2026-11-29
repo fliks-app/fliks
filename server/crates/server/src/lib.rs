@@ -254,7 +254,6 @@ async fn boot(
     state.engine.start(state.db.clone(), state.cfg.port).await;
     remote::init(&state);
     push::init(&state);
-    events::scoped::init(&state);
     account_session::spawn(&state).await;
     media::service::recover(&state).await;
     ingest::books::merge::resume_backfills(&state).await;

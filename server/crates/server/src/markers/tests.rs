@@ -420,7 +420,6 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
             ok(json!({"results": [segment(files[2], 1400.0, 1500.0)]})),
         ],
     );
-    crate::events::scoped::init(&c.st);
     let mut rx = c.st.hub.subscribe();
     let (s, body) = call(
         &c,

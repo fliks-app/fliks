@@ -340,7 +340,7 @@ pub async fn import_watch_history(
         .claim(server.id)
         .ok_or_else(|| AppError::conflict("Import already running"))?;
     let (server_id, server_name) = (i64::from(server.id), server.name.clone());
-    st.hub.emit(SseEvent::WatchHistoryImportStarted {
+    st.hub.emit_admin(SseEvent::WatchHistoryImportStarted {
         server_id,
         server_name: server_name.clone(),
     });
@@ -351,34 +351,38 @@ pub async fn import_watch_history(
             match import::import_server(&job_state.db, &server).await {
                 Ok(s) => {
                     crate::settings::checklist::mark_data_imported(&job_state.db).await;
-                    job_state.hub.emit(SseEvent::WatchHistoryImportCompleted {
-                        server_id,
-                        server_name: job_name,
-                        users: s.users,
-                        users_created: s.users_created,
-                        imported: s.imported,
-                        skipped: s.skipped,
-                        errors: s.errors.first,
-                        error_count: s.errors.total,
-                        unmapped: s.unmapped.first,
-                        unmapped_count: s.unmapped.total,
-                    });
+                    job_state
+                        .hub
+                        .emit_admin(SseEvent::WatchHistoryImportCompleted {
+                            server_id,
+                            server_name: job_name,
+                            users: s.users,
+                            users_created: s.users_created,
+                            imported: s.imported,
+                            skipped: s.skipped,
+                            errors: s.errors.first,
+                            error_count: s.errors.total,
+                            unmapped: s.unmapped.first,
+                            unmapped_count: s.unmapped.total,
+                        });
                     Ok(())
                 }
                 Err(error) => {
                     tracing::error!("Watch-history import failed: {error}");
-                    job_state.hub.emit(SseEvent::WatchHistoryImportFailed {
-                        server_id,
-                        server_name: job_name,
-                        error: error.clone(),
-                    });
+                    job_state
+                        .hub
+                        .emit_admin(SseEvent::WatchHistoryImportFailed {
+                            server_id,
+                            server_name: job_name,
+                            error: error.clone(),
+                        });
                     Err(error)
                 }
             }
         })
         .await;
         if !ran {
-            st.hub.emit(SseEvent::WatchHistoryImportFailed {
+            st.hub.emit_admin(SseEvent::WatchHistoryImportFailed {
                 server_id,
                 server_name,
                 error: String::new(),
