@@ -95,6 +95,11 @@ struct MediaDetailView: View {
                 if let runtime = media.runtime, runtime > 0 {
                     Text(tr("media_detail.runtime_minutes", runtime))
                 }
+                if let rating = media.contentRating, !rating.isEmpty {
+                    Text(rating)
+                        .padding(.horizontal, 10).padding(.vertical, 2)
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary, lineWidth: 1.5))
+                }
                 if let genres = media.genres, !genres.isEmpty {
                     Text(genres.joined(separator: ", "))
                 }

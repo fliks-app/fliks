@@ -22,6 +22,7 @@ struct PlayerView: View {
     @Environment(PartyService.self) private var party
     @State private var loading = true
     @State private var loadErrorText: String?
+    @State private var capacity: PlaybackCapacity?
 
     var body: some View {
         ZStack {
@@ -75,7 +76,10 @@ struct PlayerView: View {
                     .padding(.trailing, 60)
             }
 
-            if let text = loadErrorText ?? (coordinator.fatalError ? tr("player.playback_error") : nil) {
+            if let capacity {
+                CapacityCard(capacity: capacity, onStop: { device in await stop(device) }, onBack: onExit)
+            } else if let text = loadErrorText ?? coordinator.limitCode.map({ tr("errors.\($0)") })
+                ?? (coordinator.fatalError ? tr("player.playback_error") : nil) {
                 VStack(spacing: 20) {
                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 64))
                     Text(text).font(.title2)
@@ -86,26 +90,7 @@ struct PlayerView: View {
                 ProgressView().controlSize(.large).tint(.white)
             }
         }
-        .task {
-            coordinator.onStopRequested = onExit
-            let inParty = party.takeHandoff()
-            partyBound = inParty
-            do {
-                try await coordinator.load(mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId,
-                                           startAt: startAt, autoplay: !inParty && !startPaused,
-                                           prerollPaused: startPaused && !inParty, launch: inParty ? nil : launch)
-                if inParty {
-                    party.onClosed = { _ in onExit() }
-                    let controller = PartyController(player: coordinator)
-                    partyController = controller
-                    controller.attach()
-                }
-            } catch {
-                loadErrorText = tr("player.load_error")
-                if inParty { await party.leave() }
-            }
-            loading = false
-        }
+        .task { await run() }
         .onChange(of: coordinator.showSkipIntro || coordinator.showSkipCommercial) { _, showing in
             // The cue held the focus: give it back to the player's own controls.
             guard !showing else { return }
@@ -122,6 +107,38 @@ struct PlayerView: View {
             party.onClosed = nil
             coordinator.teardown()
         }
+    }
+
+    private func run() async {
+        coordinator.onStopRequested = onExit
+        let inParty = party.takeHandoff()
+        partyBound = inParty
+        do {
+            try await coordinator.load(mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId,
+                                       startAt: startAt, autoplay: !inParty && !startPaused,
+                                       prerollPaused: startPaused && !inParty, launch: inParty ? nil : launch)
+            if inParty {
+                party.onClosed = { _ in onExit() }
+                let controller = PartyController(player: coordinator)
+                partyController = controller
+                controller.attach()
+            }
+        } catch APIError.capacity(let refused) {
+            capacity = refused
+            if inParty { await party.leave() }
+        } catch {
+            loadErrorText = tr("player.load_error")
+            if inParty { await party.leave() }
+        }
+        loading = false
+    }
+
+    /// Ends every session of the device, then relaunches the playback it was blocking.
+    private func stop(_ device: PlaybackCapacity.Device) async {
+        for sid in device.allSids { try? await APIClient.shared.delete("/api/stream/sessions/\(sid)") }
+        capacity = nil
+        loading = true
+        await run()
     }
 }
 
@@ -189,5 +206,61 @@ private struct SkipIntroButton: View {
 private struct SkipCueStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.85 : 1)
+    }
+}
+
+
+/// The account's playback limit refused this open: the devices holding a slot, each stoppable.
+private struct CapacityCard: View {
+    let capacity: PlaybackCapacity
+    var onStop: (PlaybackCapacity.Device) async -> Void
+    var onBack: () -> Void
+    @State private var busy = false
+    @FocusState private var focus: String?
+
+    private var title: String {
+        capacity.kind == .stream
+            ? trp("player.capacity_title_stream", ["limit": String(capacity.limit)])
+            : tr("player.capacity_title_transcode")
+    }
+
+    private var message: String {
+        trp(capacity.kind == .stream ? "errors.stream_user_at_capacity" : "errors.transcode_user_at_capacity",
+            ["limit": String(capacity.limit)])
+    }
+
+    private func since(_ ms: Double?) -> String? {
+        guard let ms else { return nil }
+        let time = Date(timeIntervalSince1970: ms / 1000).formatted(date: .omitted, time: .shortened)
+        return trp("player.capacity_since", ["time": time])
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            Label(title, systemImage: "play.rectangle.on.rectangle").font(.title2.weight(.semibold))
+            Text(message).font(.body).foregroundStyle(.secondary)
+            ForEach(capacity.sessions) { device in
+                HStack(spacing: 24) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(device.device.isEmpty ? tr("player.capacity_other_device") : device.device).font(.headline)
+                        let detail = [device.title, since(device.startedAt)].compactMap { $0 }.joined(separator: " · ")
+                        if !detail.isEmpty { Text(detail).font(.callout).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 24)
+                    Button(tr("player.capacity_stop")) {
+                        busy = true
+                        Task { await onStop(device); busy = false }
+                    }
+                    .disabled(busy)
+                    .focused($focus, equals: device.sid)
+                }
+            }
+            Button(tr("common.back"), action: onBack).disabled(busy)
+                .focused($focus, equals: "back")
+        }
+        .padding(48)
+        .frame(maxWidth: 900)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .onAppear { focus = capacity.sessions.first?.sid ?? "back" }
     }
 }

@@ -378,6 +378,8 @@ struct Media: Codable, Identifiable, Hashable {
     /// Resume progress 0-100 (movies only; 0 for series).
     let progressPercent: Double?
     let imdbId: String?
+    /// The country's age classification ("16+", "PG-13"); nil when unknown.
+    let contentRating: String?
 }
 
 // MARK: - Cast / crew

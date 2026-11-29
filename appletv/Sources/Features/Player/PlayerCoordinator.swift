@@ -12,6 +12,8 @@ import UIKit
     var player: AVPlayer?
     var recoveringHint = false
     var fatalError = false
+    /// The data plane refused the stream for the account's limits: the code of its 403 body.
+    var limitCode: String?
     weak var playerViewController: AVPlayerViewController?
     /// Called for a remote `stop` command: mirrors the user backing out of the player.
     var onStopRequested: (() -> Void)?
@@ -99,6 +101,9 @@ import UIKit
                 return start.at
             }
             return self.closeStall() ? Date() : nil
+        }
+        playback.onLimitRefused = { [weak self] code in
+            Task { @MainActor in self?.limitCode = code }
         }
         playback.onFatalError = { [weak self] in
             Task { @MainActor in self?.fatalError = true }

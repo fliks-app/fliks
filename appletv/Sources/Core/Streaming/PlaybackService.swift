@@ -98,6 +98,8 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
     var onReload: ((URL, Double) -> Void)?
     /// Recovery exhausted `maxRecoverAttempts` — terminal, caller shows an error.
     var onFatalError: (() -> Void)?
+    /// The data plane answered 403 `above_caps` / `transcode_at_capacity`: terminal, retrying cannot help.
+    var onLimitRefused: ((String) -> Void)?
     /// A recovery is starting: returns when its wait began, or nil to start it at the frozen playhead.
     var onRecoveryStart: (@MainActor (_ reason: String) -> Date?)?
     /// The player's level and the viewer's mute, reported so a controller's slider keeps what it set.
@@ -497,7 +499,24 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         guard !destroyed, !failed else { return }
         recordEvent("error", position: position, message: qoeItem?.error?.localizedDescription)
         flushNow()
-        Task { await recover(position: position) }
+        let refused = qoeItem?.errorLog()?.events.last { $0.errorStatusCode == 403 }?.uri.flatMap(URL.init(string:))
+        Task {
+            if let refused, let code = await Self.limitRefusal(of: refused) {
+                failed = true
+                onLimitRefused?(code)
+                return
+            }
+            await recover(position: position)
+        }
+    }
+
+    /// AVPlayer drops the body of a failed segment: ask the same URL again to read the refusal code.
+    private static func limitRefusal(of url: URL) async -> String? {
+        var req = URLRequest(url: url)
+        req.setValue(FliksClient.value, forHTTPHeaderField: "X-Fliks-Client")
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 403 else { return nil }
+        return PlaybackCapacity.dataPlaneCode(data)
     }
 
     /// The carried sid is unknown to the backend (restart/GC) or the playhead
