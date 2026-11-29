@@ -983,7 +983,7 @@ const FIVE: [&str; 5] = [
 
 /// A file-less book holding the plugin work `1` and an edition with no id, as the creation core makes it.
 async fn volume(st: &AppState, db: &PgPool) -> (i32, i32) {
-    super::route_tests::declare(st);
+    super::route_tests::declare(st).await;
     let media = book(db).await;
     sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', 'fliks.bookinfo:work', '1')"#)
         .bind(media)
