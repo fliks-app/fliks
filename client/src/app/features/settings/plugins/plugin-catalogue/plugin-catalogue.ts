@@ -28,6 +28,8 @@ export class PluginCatalogueComponent implements OnInit {
   /** Installed version per plugin id — what makes "already installed" and "out of date"
    *  distinguishable on a card. */
   readonly installedVersions = input<ReadonlyMap<string, string>>(new Map());
+  /** Installed plugins whose update policy is `never`: no update is offered for them. */
+  readonly pinnedIds = input<ReadonlySet<string>>(new Set());
   /** `plugins.allow_older_versions`: off installs only the newest; on, a card splits into an action and a version picker. */
   readonly allowOlderVersions = input(false);
 
@@ -58,10 +60,10 @@ export class PluginCatalogueComponent implements OnInit {
     }
   }
 
-  /** The newest version when it is above the installed one; null when absent or already as new. */
+  /** The newest version when it is above the installed one; null when absent, already as new or pinned by a `never` policy. */
   updateTarget(row: CatalogueRow): string | null {
     const installed = this.installedVersions().get(row.plugin.id);
-    if (!installed || !row.latestVersion) return null;
+    if (!installed || !row.latestVersion || this.pinnedIds().has(row.plugin.id)) return null;
     return compareVersions(row.latestVersion, installed) > 0 ? row.latestVersion : null;
   }
 

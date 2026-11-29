@@ -155,6 +155,24 @@ pub async fn set(
     .await
 }
 
+/// Upserts `key` and returns the value it replaced, read and written by one statement.
+pub async fn replace(
+    db: impl PgExecutor<'_>,
+    key: &str,
+    value: Option<&str>,
+) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar(
+        r#"WITH old AS (SELECT "value" FROM app_settings WHERE "key" = $1)
+           INSERT INTO app_settings ("key", "value") VALUES ($1, $2)
+           ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = now()
+           RETURNING (SELECT "value" FROM old)"#,
+    )
+    .bind(key)
+    .bind(value)
+    .fetch_one(db)
+    .await
+}
+
 pub async fn manifests(pool: &PgPool) -> sqlx::Result<Vec<(String, serde_json::Value)>> {
     let rows = sqlx::query!(r#"SELECT "pluginId", "manifest" FROM plugin_packages"#)
         .fetch_all(pool)

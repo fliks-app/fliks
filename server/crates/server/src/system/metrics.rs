@@ -41,11 +41,11 @@ pub async fn track(req: Request, next: Next) -> Response {
     let secs = started.elapsed().as_secs_f64();
     let class = usize::from(res.status().as_u16() / 100).clamp(1, 5) - 1;
     HTTP.by_class[class].fetch_add(1, Relaxed);
+    HTTP.sum_micros.fetch_add((secs * 1e6) as u64, Relaxed);
     if let Some(i) = BUCKETS.iter().position(|b| secs <= *b) {
         HTTP.buckets[i].fetch_add(1, Relaxed);
     }
     HTTP.count.fetch_add(1, Relaxed);
-    HTTP.sum_micros.fetch_add((secs * 1e6) as u64, Relaxed);
     res
 }
 
@@ -203,7 +203,10 @@ pub async fn metrics(
     State(st): State<AppState>,
     ApiAuthed(a): ApiAuthed,
 ) -> Result<Response, AppError> {
-    a.require(Action::Manage, Subject::All)?;
+    a.require(Action::Read, Subject::Settings)?;
+    if !a.user.is_admin {
+        return Err(AppError::forbidden("Forbidden resource"));
+    }
     let mut out = String::new();
     gauges(&st, &mut out).await?;
     http(&mut out);

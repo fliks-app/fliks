@@ -376,7 +376,7 @@ pub async fn update_policy(
     Path(id): Path<String>,
     ValidJson(dto): ValidJson<UpdatePolicyDto>,
 ) -> Res {
-    need(&a, Action::Manage)?;
+    need_admin(&a)?;
     st.plugins.find_installed(&id).await.map_err(inst)?;
     let policy = match dto.policy {
         UpdatePolicy::Auto => "auto",

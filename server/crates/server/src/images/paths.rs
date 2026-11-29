@@ -31,7 +31,15 @@ pub fn canonical_id(id: &str) -> bool {
         .is_ok_and(|n| n >= 0 && n.to_string() == id)
 }
 
-/// The unguessable file name of an uploaded party cover (`db::new_token`).
+/// A fresh unguessable name: 16 random bytes, 22 URL-safe characters (`upload_key`).
+pub fn new_token() -> String {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("os rng");
+    URL_SAFE_NO_PAD.encode(b)
+}
+
+/// The unguessable file name of an uploaded image (`new_token`).
 pub fn upload_key(id: &str) -> bool {
     id.len() == 22
         && id

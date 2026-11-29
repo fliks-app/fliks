@@ -36,6 +36,7 @@ export class PluginCataloguePageComponent implements OnInit {
   /** `plugins.allow_older_versions` — read here so the grid stays input-driven. */
   readonly allowOlderVersions = signal(false);
   readonly installedIds = computed(() => new Set(this.rows().map((r) => r.pluginId)));
+  readonly pinnedIds = computed(() => new Set(this.rows().filter((r) => r.updatePolicy === 'never').map((r) => r.pluginId)));
   readonly installedVersions = computed(() => new Map(this.rows().map((r) => [r.pluginId, r.version])));
 
   ngOnInit(): void {

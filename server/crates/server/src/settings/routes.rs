@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 
 /// Keys with their own write path (`settings.md` rule 9) and that path's text.
-const PROTECTED: [(&str, &str); 8] = [
+const PROTECTED: [(&str, &str); 10] = [
     (
         "livetv_restricted_groups",
         "PUT /livetv/admin/access/restricted-groups",
@@ -41,6 +41,11 @@ const PROTECTED: [(&str, &str); 8] = [
     (
         super::branding::LOGO_KEY,
         "POST /api/settings/branding/logo",
+    ),
+    ("server_name", "PUT /api/settings/branding.server_name"),
+    (
+        "plugins.auto_update",
+        "PUT /api/plugins/{pluginId}/update-policy",
     ),
 ];
 
