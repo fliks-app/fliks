@@ -318,6 +318,7 @@ impl Engine {
             revision: 0,
             host_url: self.inner.host_url.get().cloned(),
             host_token: Some(self.inner.host_token.clone()),
+            downloads_total_rate_bps: None,
             streaming,
             lifetime,
             livetv,

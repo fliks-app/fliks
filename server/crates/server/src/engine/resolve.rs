@@ -99,6 +99,8 @@ fn deny() -> ResolveResponse {
         path: None,
         owner_id: None,
         format: None,
+        rate_bps: None,
+        max_concurrent: None,
         ttl_s: Some(TTL_S),
         parts: vec![],
     }
@@ -447,6 +449,8 @@ async fn locate(
         path,
         owner_id: None,
         format: format.map(str::to_owned),
+        rate_bps: None,
+        max_concurrent: None,
         ttl_s: None,
         parts: vec![],
     };
@@ -518,6 +522,8 @@ async fn live(
             path: None,
             owner_id: None,
             format: None,
+            rate_bps: None,
+            max_concurrent: None,
             ttl_s: Some(0.0),
             parts: vec![],
         }),
