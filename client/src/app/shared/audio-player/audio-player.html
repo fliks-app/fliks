@@ -444,6 +444,9 @@
         </div>
       </ng-template>
 
+      @if (audio.musicMode()) {
+        <app-karaoke-wait [output]="remoteView() ? audio : null" />
+      }
       <div class="flex flex-col gap-1" appTvRow>
         <app-seekbar
           [variant]="isTv() ? 'player' : 'cast'"

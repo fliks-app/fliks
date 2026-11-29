@@ -4,6 +4,7 @@ use super::run::Opts;
 use super::{Held, Owner, Shared, aligner, gpu_provider, run, store, verified_providers};
 use crate::account_session::QueueState;
 use crate::events::event::Repeat;
+use crate::presence::{now_ms, ttl_ms};
 use crate::remote::dto::QUEUE_MAX;
 use crate::sync::MutexExt;
 use crate::{engine::Feed, settings, state::AppState};
@@ -203,17 +204,19 @@ pub async fn prepare_session(st: &AppState, sid: &str) {
     let Some(owner) = Owner::of(&s) else {
         return;
     };
+    // Only a closed stage drops the entry: an unknown stage or a missing queue keeps it.
     let want = match (s.karaoke_stage, s.queue, s.user_id) {
         (Some(true), Some(q), Some(user)) => match session_held(st, &q, user).await {
             Ok(h) => Some(h),
             Err(e) => return tracing::warn!("karaoke queue of session {sid} not read: {e}"),
         },
-        _ => None,
+        (Some(false), ..) => None,
+        _ => return,
     };
     apply(st, &mut reg, owner, want).await;
 }
 
-/// Rule 42: a stopped session's owner goes once no staged session of its target is live.
+/// Rule 42: a stopped session's owner goes once no live session of its target may be staged.
 pub(super) async fn release(st: &AppState, owner: Owner) {
     let mut reg = st.karaoke.upcoming.lock().await;
     if reg.contains_key(&owner) && gone(st, &owner) {
@@ -233,11 +236,12 @@ async fn prune(st: &AppState) {
 fn gone(st: &AppState, owner: &Owner) -> bool {
     match owner {
         Owner::Party(p) => !st.relay.has_display(*p),
-        Owner::Session { .. } => !st
-            .presence
-            .list()
-            .iter()
-            .any(|s| s.karaoke_stage == Some(true) && Owner::of(s).as_ref() == Some(owner)),
+        // A successor opened before its first beat has no stage yet: it keeps the owner.
+        Owner::Session { .. } => !st.presence.list().iter().any(|s| {
+            s.karaoke_stage != Some(false)
+                && now_ms() - s.last_beat <= ttl_ms()
+                && Owner::of(s).as_ref() == Some(owner)
+        }),
     }
 }
 

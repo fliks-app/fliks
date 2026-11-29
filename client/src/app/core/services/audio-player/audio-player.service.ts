@@ -151,11 +151,14 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private readonly _vocalLevel = signal(0);
   private readonly _pitch = signal(0);
   private readonly _stemsAvailable = signal(false);
-  private readonly _karaokeStage = signal(false);
+  /** The mix of the karaoke stage open over the session, null off stage; a track's reset to `original` never touches it. */
+  private readonly _stageMix = signal<{ mode: StemMode; level: number } | null>(null);
   /** The item held at its start until its stems are made (karaoke rule 43). */
   private readonly _karaokeHold = signal<number | null>(null);
-  /** The item an explicit play released: it is not held again. */
+  /** The item held last: a track is held once. */
   private holdSkip: number | undefined;
+  /** The output reported the hold's pause: a play it reports after is the user's. */
+  private holdPaused = false;
 
   readonly track = this._track.asReadonly();
   readonly playing = this._playing.asReadonly();
@@ -192,7 +195,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   readonly pitch = this._pitch.asReadonly();
   /** True when the playing music track has its stems ready and this player can mix them. */
   readonly stemsAvailable = this._stemsAvailable.asReadonly();
-  readonly karaokeStage = this._karaokeStage.asReadonly();
+  readonly karaokeStage = computed(() => this._stageMix() !== null);
   readonly karaokeHold = computed(() => this._karaokeHold() !== null);
   /** The engine transcodes a key change: a cast receiver and a native player play the file as it is. */
   readonly canShiftKey = computed(() => this._musicMode() && !this.nativeAudio && !this.castOut.active());
@@ -260,7 +263,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (this.queueAhead()) return null;
     const queue = this._musicMode() ? [this._queue().map((t) => t.itemId), this._queueIndex(), this._shuffle(), this._repeat(), this.neighbour(1) !== null] : null;
     // The vocal level is left out: a dragged slider reports once it settles.
-    const mix = this._musicMode() ? [this._stemMode(), this._pitch(), this._stemsAvailable(), this._karaokeStage(), this.karaokeHold()] : null;
+    const mix = this._musicMode() ? [this._stemMode(), this._pitch(), this._stemsAvailable(), this.karaokeStage(), this.karaokeHold()] : null;
     return JSON.stringify([track.itemId, info.mediaFileId, this._playing(), this.effectiveRate(), queue, mix]);
   });
 
@@ -278,7 +281,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         this._position.set(t);
         this.preloadNear(t);
       },
-      playState: (playing) => this.onPlayState(playing),
+      playState: (playing) => this.onOutputPlayState(playing),
       buffering: (on) => this._buffering.set(on),
       ended: () => void this.onMusicEnded(),
       advanced: (req, info) => this.onCastAdvanced(req, info),
@@ -321,7 +324,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       if (this.published() !== null) untracked(() => this.beat());
     });
     effect(() => {
-      const keep = this._karaokeStage() && this._stemMode() !== 'original';
+      const keep = (this._stageMix()?.mode ?? 'original') !== 'original';
       if (!keep) untracked(() => this.releaseHold(false));
     });
     let signedIn = !!this.auth.user();
@@ -644,7 +647,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.dropHold();
     this._musicMode.set(false);
     this._stemMode.set('original');
-    this._karaokeStage.set(false);
+    this._stageMix.set(null);
     this.mq.clear();
     this.syncQueue();
     this.applyGains();
@@ -700,6 +703,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       this._stemMode.set(karaoke.mode);
       this._vocalLevel.set(karaoke.level);
     }
+    this.restoreStageMix();
     this._musicMode.set(true);
     this._track.set(this.audioOf(req));
     this.markStarting(autoplay);
@@ -791,7 +795,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this._duration.set(info.durationSeconds ?? req.durationSeconds ?? 0);
     this.setupMediaSession(this._track()!);
     this.onPlayState(autoplay);
-    if (!keepKaraoke) this._stemMode.set('original');
+    if (!keepKaraoke && !this.restoreStageMix()) this._stemMode.set('original');
     void this.refreshStems();
   }
 
@@ -859,6 +863,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.parts = pre.parts;
     this.partIndex = 0;
     this.takeTrack(pre.req, pre.info);
+    this.restoreStageMix();
     standby.playbackRate = this.playRate();
     standby.currentTime = 0;
     if (fade) this.beginFade(old, fade);
@@ -931,7 +936,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.mq.next(true);
     this.syncQueue();
     this.takeTrack(req, info);
-    this._stemMode.set('original');
+    if (!this.restoreStageMix()) this._stemMode.set('original');
     this.dropStems();
     void this.refreshStems();
   }
@@ -1045,13 +1050,23 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   setStemMode(mode: StemMode): void {
     this._stemMode.set(mode);
     if (mode !== 'original') this._vocalLevel.set(mode === 'guide' ? GUIDE_VOCAL_LEVEL : 0);
+    if (this._stageMix()) this._stageMix.set({ mode, level: this._vocalLevel() });
     this.applyGains();
     if (this.castOut.active()) void this.castOut.applyStems();
   }
 
   setKaraokeStage(on: boolean): void {
-    this._karaokeStage.set(on);
+    this._stageMix.set(on ? (this._stageMix() ?? { mode: this._stemMode(), level: this._vocalLevel() }) : null);
     if (on && !this._stemsAvailable()) void this.refreshStems();
+  }
+
+  /** A new track, or the key back to 0, plays the stage's mix again; false off stage. */
+  private restoreStageMix(): boolean {
+    const mix = this._stageMix();
+    if (!mix || this._pitch() !== 0) return false;
+    this._stemMode.set(mix.mode);
+    this._vocalLevel.set(mix.level);
+    return true;
   }
 
   /** Sets the vocal stem gain; from `original` it only stores the level for the next stem mode. */
@@ -1059,6 +1074,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const v = Math.min(1, Math.max(0, level));
     this._vocalLevel.set(v);
     if (this._stemMode() !== 'original') this._stemMode.set(v === 0 ? 'instrumental' : 'guide');
+    const mix = this._stageMix();
+    if (mix) this._stageMix.set({ mode: this._stemMode() === 'original' ? mix.mode : this._stemMode(), level: v });
     this.applyGains();
     if (this.castOut.active()) void this.castOut.applyStems();
     this.reportSettled();
@@ -1095,11 +1112,15 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       if (this._karaokeHold() === itemId) this.releaseHold(true);
       return;
     }
-    const may = this._karaokeStage() && this._stemMode() !== 'original' && !this.session.partyActive() && this.uiPlaying();
+    const may = (this._stageMix()?.mode ?? 'original') !== 'original' && !this.session.partyActive() && this.uiPlaying();
     if (this._karaokeHold() !== null || this.holdSkip === itemId || !may) return;
     this._karaokeHold.set(itemId);
+    this.holdSkip = itemId;
+    this.holdPaused = false;
     this.markStarting(false);
     this.pause();
+    // A start that never played fires no pause event: the paused start keeps the beats going.
+    this.onPlayState(false);
   }
 
   private releaseHold(fromStart: boolean): void {
@@ -1111,10 +1132,16 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** An explicit play ends the hold where the track is. */
   private userPlays(): void {
-    const held = this._karaokeHold();
-    if (held === null) return;
-    this.holdSkip = held;
     this._karaokeHold.set(null);
+  }
+
+  /** A play state from outside the page (native controls, the receiver); a play after the hold's own pause is the user's. */
+  private onOutputPlayState(playing: boolean): void {
+    if (this._karaokeHold() !== null) {
+      if (!playing) this.holdPaused = true;
+      else if (this.holdPaused) this.userPlays();
+    }
+    this.onPlayState(playing);
   }
 
   private dropHold(): void {
@@ -1159,6 +1186,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.dropPreload();
     this.dropStems();
     this._stemMode.set('original');
+    this.restoreStageMix();
     this.applyGains();
     await this.swapInfo(info);
     await this.load(position, autoplay);
@@ -1366,7 +1394,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.generation++;
     this._muted.set(false);
     // The closing beat ends the stage, so the server stops preparing its queue.
-    this._karaokeStage.set(false);
+    this._stageMix.set(null);
     this.dropHold();
     this.castOut.stop();
     await this.teardown();
@@ -1455,7 +1483,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private async load(position: number, autoplay: boolean): Promise<void> {
     const { index, local } = locate(this.parts, position);
     if (this.nativeAudio) {
-      await this.loadNativeParts(index, local, autoplay);
+      await this.loadNativeParts(index, local, this.autoplays(autoplay));
     } else {
       this.ensureElements();
       this.partIndex = index;
@@ -1472,10 +1500,15 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         this.startAt(el, position, autoplay);
       } else {
         await this.attachHls(el, part.url, position);
-        if (autoplay) void el.play().catch(() => undefined);
+        if (this.autoplays(autoplay)) void el.play().catch(() => undefined);
       }
     }
-    this.pausedStart(autoplay);
+    this.pausedStart(this.autoplays(autoplay));
+  }
+
+  /** Every autoplay a load starts gives way to a karaoke hold. */
+  private autoplays(autoplay: boolean): boolean {
+    return autoplay && this._karaokeHold() === null;
   }
 
   /** A paused start fires no play event, yet its owner must beat like any paused player or the session parks. */
@@ -1496,7 +1529,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       'loadedmetadata',
       () => {
         if (seconds > 0 && this.resumeSeek) el.currentTime = seconds;
-        if (autoplay && this._karaokeHold() === null) void el.play().catch(() => undefined);
+        if (this.autoplays(autoplay)) void el.play().catch(() => undefined);
       },
       { once: true },
     );
@@ -1810,7 +1843,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         state: this.uiPlaying() ? ('playing' as const) : ('paused' as const),
         hasNext: this._musicMode() && this.neighbour(1) !== null,
         playbackRate: this.effectiveRate(),
-        ...(this._musicMode() && { stemMode: this._stemMode(), vocalLevel: this._vocalLevel(), pitch: this._pitch(), stemsAvailable: this._stemsAvailable(), karaokeStage: this._karaokeStage(), karaokeHold: this.karaokeHold(), canShiftKey: this.canShiftKey() }),
+        ...(this._musicMode() && { stemMode: this._stemMode(), vocalLevel: this._vocalLevel(), pitch: this._pitch(), stemsAvailable: this._stemsAvailable(), karaokeStage: this.karaokeStage(), karaokeHold: this.karaokeHold(), canShiftKey: this.canShiftKey() }),
         ...this.volumeReport(),
         ...(this.castOut.active() && { castDevice: this.castOut.deviceName() ?? undefined }),
       } satisfies BeatBody,
@@ -2097,7 +2130,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this._buffering.set(s.buffering);
     // Buffering on its way to play (a skip, a seek) is still playing: no pause flickers out.
     const playing = s.playing || (s.playWhenReady && s.buffering);
-    if (playing !== this._playing()) this.onPlayState(playing);
+    if (playing !== this._playing()) this.onOutputPlayState(playing);
     if (!s.ended) this.nativeEnded = false;
     else if (!this.nativeEnded) {
       this.nativeEnded = true;
@@ -2154,6 +2187,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       this.nativeIndex = e.index;
       this._position.set(this._duration());
       this.beat();
+      this.dropHold();
+      this.restoreStageMix();
       this._track.set(this.audioOf(cur));
       this._duration.set(cur.durationSeconds ?? 0);
       this._position.set(0);

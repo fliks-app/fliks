@@ -27,9 +27,6 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
     playing: signal(false),
     buffering: signal(false),
     rate: signal(1),
-    karaokeHold: signal(false),
-    uiPlaying: signal(false),
-    toggle: vi.fn(),
     setStemMode: vi.fn(),
     setVocalLevel: vi.fn(),
     setPitch: vi.fn(),
@@ -136,16 +133,6 @@ describe('KaraokeStageComponent mix bar', () => {
     out.vocalLevel.set(0.7);
     f.detectChanges();
     expect(slider.value).toBe('70');
-  });
-
-  it("shows the output's hold and plays the original from it without changing the mode", () => {
-    const { f, el, audio } = create();
-    expect(el.querySelector('[data-testid="karaoke-waiting"]')).toBeNull();
-    audio.karaokeHold.set(true);
-    f.detectChanges();
-    el.querySelector<HTMLButtonElement>('[data-testid="karaoke-play-original"]')!.click();
-    expect(audio.toggle).toHaveBeenCalledTimes(1);
-    expect(audio.setStemMode).not.toHaveBeenCalled();
   });
 
   it('gathers quick taps on the key into one reopen at the target key', () => {

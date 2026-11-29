@@ -295,6 +295,14 @@ describe('RemoteAudioOutput', () => {
     expect(remote.send).toHaveBeenCalledWith('pc#1', { action: 'karaoke', stage: false });
   });
 
+  it('offers the stage only to an owner that reports it', async () => {
+    const { out, remote } = await setup(session());
+    remote.targetState.set({ stemMode: 'guide' });
+    expect(out.stageable()).toBe(false);
+    remote.targetState.set({ karaokeStage: false });
+    expect(out.stageable()).toBe(true);
+  });
+
   it("reads the owner's hold for stems", async () => {
     const { out, remote } = await setup(session());
     expect(out.karaokeHold()).toBe(false);

@@ -45,7 +45,7 @@ function setup(isTv = true, opts: { status?: object; item?: KaraokeItemState } =
   const remote = {
     ...stageOf(), ...transport(),
     expanded: remoteView, musicMode: signal(true), track: signal({ itemId: 1 }), position: signal(90), playing: signal(true), rate: signal(1), pitch: signal(5),
-    supports: () => can(), setStemMode: vi.fn(), neighbour: () => null,
+    supports: () => can(), stageable: signal(true), setStemMode: vi.fn(), neighbour: () => null,
   };
   const local = {
     ...stageOf(), ...transport(),
@@ -272,6 +272,9 @@ describe('KaraokeService', () => {
       expect(remote.setStemMode).toHaveBeenCalledWith('original');
       expect(local.setStemMode).not.toHaveBeenCalled();
       can.set(false);
+      expect(karaoke.singKind()).toBeNull();
+      can.set(true);
+      remote.stageable.set(false);
       expect(karaoke.singKind()).toBeNull();
     });
 

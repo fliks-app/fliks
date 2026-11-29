@@ -71,9 +71,9 @@ export class KaraokeService {
   readonly prepared = new Subject<number>();
   /** The displayed music track, while karaoke is on. */
   readonly itemId = computed(() => (this.status()?.enabled && this.audio.musicMode() ? this.audio.track()?.itemId : undefined));
-  /** Karaoke drives the displayed track: an output that applies stems, and a server that can prepare it or stems already made. */
+  /** Karaoke drives the displayed track: an output that applies stems and the stage, and a server that can prepare it or stems already made. */
   readonly available = computed(
-    () => this.itemId() !== undefined && (!this.remoteOut.expanded() || this.remoteOut.supports('karaoke')) && (!!this.status()?.ready || stemsReady(this.itemState())),
+    () => this.itemId() !== undefined && (!this.remoteOut.expanded() || (this.remoteOut.supports('karaoke') && this.remoteOut.stageable())) && (!!this.status()?.ready || stemsReady(this.itemState())),
   );
   /** The Sing button's state; null where karaoke does not apply. */
   readonly singKind = computed(() => (this.available() ? singKind(this.itemState(), this.stage()) : null));

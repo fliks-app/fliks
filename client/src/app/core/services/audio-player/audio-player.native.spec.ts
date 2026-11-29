@@ -69,7 +69,7 @@ describe('AudioPlayerService on the native player', () => {
       { provide: MusicApiService, useValue: { trackRequests: vi.fn(async () => []) } },
       { provide: SessionSyncService, useValue: { registerPlayer: () => () => {}, registerResumer: () => () => {}, handleSuperseded: vi.fn() } },
         provideZonelessChangeDetection(),
-        { provide: PlaybackSession, useValue: { toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false } },
+        { provide: PlaybackSession, useValue: { toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false, partyActive: () => false } },
         { provide: PlayerStateService, useValue: { volume: signal(1) } },
         { provide: NATIVE_AUDIO, useValue: plugin },
         { provide: StreamingApiService, useValue: { getItemPlaybackInfo, updatePlaybackState, stopSession: vi.fn().mockResolvedValue(undefined), buildPlayUrl: (pi: { playUrl: string }) => pi.playUrl, positionRequest: () => ({ url: '/x', init: {} }), stopSessionRequest: () => ({ url: '/x', init: {} }) } },
@@ -117,6 +117,31 @@ describe('AudioPlayerService on the native player', () => {
     audio.setCrossfade(6);
     expect(plugin['setGain']).toHaveBeenLastCalledWith({ mode: 'track', preamp: 0, duck: 1, crossfade: 6 });
     expect(JSON.parse(localStorage.getItem('fliks.audio.prefs')!)).toMatchObject({ crossfade: 6 });
+  });
+
+  it('ends a karaoke hold on a play from outside the page, and drops it on a native track change', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: KaraokeApiService, useValue: { itemState: vi.fn().mockResolvedValue({ state: 'queued', fileId: 10, stems: {} }), stemUrl: () => '' } }],
+    });
+    const audio = TestBed.inject(AudioPlayerService);
+    const state = (playing: boolean) => emit('state', { playing, playWhenReady: playing, buffering: false, ready: true, ended: false });
+    audio.setKaraokeStage(true);
+    audio.setStemMode('instrumental');
+    await audio.playTracks([track(1), track(2)]);
+    await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+    expect(plugin['pause']).toHaveBeenCalled();
+    // The autoplay the hold overtook reports late: not a play of the user's.
+    state(true);
+    expect(audio.karaokeHold()).toBe(true);
+    state(false);
+    state(true);
+    expect(audio.karaokeHold()).toBe(false);
+    await audio.refreshStems();
+    expect(audio.karaokeHold()).toBe(false);
+    emit('track', { index: 1, itemId: 2, mediaFileId: 20, sessionId: 's2' });
+    await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+    emit('track', { index: 0, itemId: 1, mediaFileId: 10, sessionId: 's1' });
+    expect(audio.karaokeHold()).toBe(false);
   });
 
   it('attaches with the device profile and hands the music queue over without resolving streams', async () => {

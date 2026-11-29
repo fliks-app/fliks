@@ -829,6 +829,39 @@ describe('AudioPlayerService music mode', () => {
     });
   });
 
+  describe('stage mix', () => {
+    beforeEach(() => itemState.mockResolvedValue({ state: 'none', fileId: 77, stems: {} }));
+
+    it('plays the stage mix again on the next track and once the key is back to 0', async () => {
+      const audio = TestBed.inject(AudioPlayerService);
+      await audio.playTracks([track(1), track(2)]);
+      audio.setKaraokeStage(true);
+      audio.setStemMode('guide');
+      audio.setVocalLevel(0.3);
+      (audio as unknown as { onStemsFailed(): void }).onStemsFailed();
+      expect(audio.stemMode()).toBe('original');
+      audio.next();
+      await vi.waitFor(() => expect(audio.track()?.itemId).toBe(2));
+      expect([audio.stemMode(), audio.vocalLevel()]).toEqual(['guide', 0.3]);
+      await audio.setPitch(2);
+      expect(audio.stemMode()).toBe('original');
+      await audio.setPitch(0);
+      expect([audio.stemMode(), audio.vocalLevel()]).toEqual(['guide', 0.3]);
+    });
+
+    it('keeps it when the receiver moves on, where a track off stage starts in the original mix', async () => {
+      const audio = TestBed.inject(AudioPlayerService);
+      await audio.playTracks([track(1), track(2), track(3)]);
+      audio.setStemMode('instrumental');
+      host.advanced(track(2), castInfo('cs2', 20) as never);
+      expect(audio.stemMode()).toBe('original');
+      audio.setKaraokeStage(true);
+      audio.setStemMode('instrumental');
+      host.advanced(track(3), castInfo('cs3', 30) as never);
+      expect(audio.stemMode()).toBe('instrumental');
+    });
+  });
+
   describe('karaoke hold', () => {
     const stems = { instrumental: { contentType: 'audio/ogg' }, vocals: { contentType: 'audio/ogg' } };
     const making = { state: 'queued', fileId: 77, stems: {} };
@@ -890,6 +923,35 @@ describe('AudioPlayerService music mode', () => {
       TestBed.tick();
       expect(audio.karaokeHold()).toBe(false);
       expect(play()).toHaveBeenCalled();
+    });
+
+    it('holds a track once: a job queued again after its release does not pause the song', async () => {
+      const audio = await held();
+      itemState.mockResolvedValue({ state: 'failed', fileId: 77, stems: {} });
+      await audio.refreshStems();
+      itemState.mockResolvedValue(making);
+      await audio.refreshStems();
+      expect(audio.karaokeHold()).toBe(false);
+    });
+
+    it('keeps beating through a hold that began before the track ever played', async () => {
+      const intervals = vi.spyOn(globalThis, 'setInterval');
+      const audio = await held();
+      expect(audio.karaokeHold()).toBe(true);
+      const [beat, ms] = intervals.mock.calls.at(-1)!;
+      expect(ms).toBe(15_000);
+      updatePlaybackState.mockClear();
+      (beat as () => void)();
+      expect(updatePlaybackState).toHaveBeenCalledWith(1, expect.objectContaining({ karaokeHold: true, state: 'paused' }));
+    });
+
+    it("ends on the receiver's play once it reported the hold's pause", async () => {
+      const audio = await held();
+      host.playState(true);
+      expect(audio.karaokeHold()).toBe(true);
+      host.playState(false);
+      host.playState(true);
+      expect(audio.karaokeHold()).toBe(false);
     });
 
     it('never holds in the original mix', async () => {

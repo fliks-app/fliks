@@ -55,7 +55,7 @@ pub fn session_upcoming(st: &AppState, sid: &str) {
     tokio::spawn(async move { prepare_session(&st, &sid).await });
 }
 
-/// A stopped session: its owner goes unless another staged session of its target is live (rule 42).
+/// A stopped session: its owner goes unless a live session of its target may still be staged (rule 42).
 pub fn session_stopped(st: &AppState, s: &crate::presence::LiveSession) {
     if let Some(owner) = Owner::of(s) {
         let st = st.clone();

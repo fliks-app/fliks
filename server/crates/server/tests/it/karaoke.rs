@@ -1295,8 +1295,8 @@ fn live(sid: &str, user: i32, target: &str, stage: bool, queue: QueueState) -> L
             target_id: Some(target.into()),
             ..Identity::default()
         }),
-        started_at: 0.0,
-        last_beat: 0.0,
+        started_at: fliks_server::presence::now_ms(),
+        last_beat: fliks_server::presence::now_ms(),
         position: 0.0,
         state: fliks_server::events::event::PlayState::Playing,
         episode_label: None,
@@ -1474,33 +1474,58 @@ async fn a_session_prepares_only_the_tracks_its_user_may_open(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_track_change_that_stops_the_old_session_first_keeps_the_rows(pool: PgPool) {
+    let (_app, st, _t) = upcoming_ctx(&pool, &[(3, MARKED, 1)]).await;
+    st.presence
+        .create(live("a", 1, "pc#1", true, queue(&[1, 2, 3], 0)));
+    fliks_server::karaoke::prepare_session(&st, "a").await;
+    // The next track's session, opened by playback-info, has not beaten yet.
+    let mut next = live("b", 1, "pc#1", true, queue(&[1, 2, 3], 1));
+    (next.karaoke_stage, next.queue) = (None, None);
+    st.presence.create(next.clone());
+    let gone = st.presence.stop("a").unwrap();
+    fliks_server::karaoke::session_stopped(&st, &gone);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(rows(&st).await, [(3, 1)]);
+    // Staged but with no stored queue yet: the entry stays as it was.
+    next.karaoke_stage = Some(true);
+    st.presence.create(next);
+    fliks_server::karaoke::prepare_session(&st, "b").await;
+    assert_eq!(rows(&st).await, [(3, 1)]);
+    st.presence
+        .create(live("b", 1, "pc#1", false, queue(&[1, 2, 3], 1)));
+    fliks_server::karaoke::prepare_session(&st, "b").await;
+    assert_eq!(rows(&st).await, []);
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_request_racing_a_drop_never_joins_a_row_being_deleted(pool: PgPool) {
     use fliks_server::karaoke::{jobs, run::Opts};
-    let (_app, st, _t) = upcoming_ctx(&pool, &[]).await;
-    for _ in 0..20 {
-        sqlx::query("DELETE FROM jobs")
-            .execute(&st.db)
-            .await
-            .unwrap();
-        sqlx::query(
-            r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, state)
-                 VALUES ('separate', 2, $1::jsonb, 'h', 1, 'queued')"#,
-        )
-        .bind(MARKED)
-        .execute(&st.db)
+    let (_app, st, _t) = upcoming_ctx(&pool, &[(2, MARKED, 1)]).await;
+    // Holding the file's lock parks both until they contend for it.
+    let mut tx = st.db.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('karaoke-file:2'))")
+        .execute(&mut *tx)
         .await
         .unwrap();
-        let (start, dropped) = tokio::join!(
-            jobs::enqueue(&st, 2, Opts::ALL, jobs::USER, Some(1), None, false),
-            jobs::drop_upcoming(&st, 2)
+    let (a, b) = (st.clone(), st.clone());
+    let request = tokio::spawn(async move {
+        jobs::enqueue(&a, 2, Opts::ALL, jobs::USER, Some(1), None, false).await
+    });
+    let drop = tokio::spawn(async move { jobs::drop_upcoming(&b, 2).await });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(!request.is_finished() && !drop.is_finished());
+    assert_eq!(rows(&st).await, [(2, 1)], "neither touched the row");
+    tx.commit().await.unwrap();
+    let start = request.await.unwrap();
+    drop.await.unwrap().unwrap();
+    if start == jobs::Start::Idle {
+        assert_eq!(
+            rows(&st).await,
+            [(2, jobs::USER)],
+            "the joined row survives"
         );
-        dropped.unwrap();
-        if start == jobs::Start::Idle {
-            assert_eq!(
-                rows(&st).await,
-                [(2, jobs::USER)],
-                "the joined row survives"
-            );
-        }
+    } else {
+        assert_eq!(rows(&st).await, [], "the request came after the drop");
     }
 }
