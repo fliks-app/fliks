@@ -278,6 +278,7 @@ export class App implements OnInit, OnDestroy {
 
   /** Hardware-back common path shared by Capacitor and Tizen; only the event source differs. */
   private handleBackButton(): void {
+    if (this.tvSpatialNav.leaveSliderEdit()) return;
     // A focused <select> means its picker is open; blur it to close before route-level back.
     const active = document.activeElement as HTMLElement | null;
     if (active?.tagName === 'SELECT') {

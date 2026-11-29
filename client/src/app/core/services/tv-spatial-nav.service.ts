@@ -13,6 +13,9 @@ import {
 } from './focusable.constants';
 import { fitsAtPageTop, rowSnapPending } from '../utils/focus-snap.util';
 
+/** Set on a native slider while its arrows change the value (TV edit mode). */
+const SLIDER_EDITING = 'data-tv-editing';
+
 /** Spatial navigation for D-pad and keyboard arrows: container tree (`[appTvSection]`/`[appTvRow]`) first,
  *  rect fallback outside any container. Keys are caught in capture phase to pre-empt native consumers. */
 
@@ -78,6 +81,7 @@ export class TvSpatialNavService {
       this.updateActiveChild(target);
       this.rememberFocus();
       if (target && !target.closest('[data-tv-nav], [data-tv-modal], dialog')) this.lastPageFocus = target;
+      document.querySelectorAll(`[${SLIDER_EDITING}]`).forEach((el) => el !== target && el.removeAttribute(SLIDER_EDITING));
     };
     document.addEventListener('focusin', focusInHandler);
     this.destroyRef.onDestroy(() => document.removeEventListener('focusin', focusInHandler));
@@ -240,9 +244,36 @@ export class TvSpatialNavService {
     target?.focus({ preventScroll: true });
   }
 
+  /** Leaves a focused slider's edit mode; false when none is being edited. */
+  leaveSliderEdit(): boolean {
+    const active = document.activeElement;
+    if (!active?.hasAttribute(SLIDER_EDITING)) return false;
+    active.removeAttribute(SLIDER_EDITING);
+    return true;
+  }
+
+  /** A native slider's arrows move focus until Enter puts it in edit mode, where left/right step its value. */
+  private sliderEditKey(e: KeyboardEvent): boolean {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement) || active.type !== 'range' || active.matches('[data-tv-skip-spatial]')) return false;
+    if (e.key === 'Enter' || e.keyCode === 13) {
+      active.toggleAttribute(SLIDER_EDITING);
+    } else if (e.key === 'Escape') {
+      if (!this.leaveSliderEdit()) return false;
+    } else {
+      const dir = ARROW_TO_DIR[e.key] ?? KEYCODE_TO_DIR[e.keyCode];
+      if (!dir || !active.hasAttribute(SLIDER_EDITING)) return false;
+      if (dir === 'left' || dir === 'right') return true;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  }
+
   private onKey(e: KeyboardEvent) {
     // The spot is taken before Enter activates, so a replacement lands where the press was.
     this.rememberFocus();
+    if (this.sliderEditKey(e)) return;
     // Some Android WebView builds don't report a `key` for D-pad events but
     // still ship `keyCode` 37/38/39/40 — accept either form.
     const dir = ARROW_TO_DIR[e.key] ?? KEYCODE_TO_DIR[e.keyCode];
