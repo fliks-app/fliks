@@ -110,10 +110,10 @@ fn hidden(hidden: &[&Value], running: &str) -> Value {
 /// A manifest that is not an object is dropped.
 fn with_capabilities(v: &Value) -> Value {
     let mut v = v.clone();
-    if let Some(m) = v.as_object_mut().and_then(|o| o.remove("manifest")) {
-        if m.is_object() {
-            v["capabilities"] = json!(capabilities(&m, requests_network(&m)));
-        }
+    if let Some(m) = v.as_object_mut().and_then(|o| o.remove("manifest"))
+        && m.is_object()
+    {
+        v["capabilities"] = json!(capabilities(&m, requests_network(&m)));
     }
     v
 }
