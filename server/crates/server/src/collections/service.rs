@@ -2,7 +2,7 @@ use crate::{
     http::kinds::Kinds,
     libraries::Visibility,
     media::books,
-    metadata::books::series::{collection_of_ids_listing, held_volume},
+    metadata::books::series::{collection_of_ids_listing, held_volume, number},
     state::AppState,
 };
 use fliks_domain::media::kind::MediaKind;
@@ -79,13 +79,7 @@ async fn listed_missing(
     let (work_ns, volumes) = listing;
     let mut missing: Vec<f64> = vec![];
     for v in &volumes {
-        let Some(n) = v
-            .position
-            .replace(',', ".")
-            .parse::<f64>()
-            .ok()
-            .filter(|n| n.is_finite())
-        else {
+        let Some(n) = number(&v.position) else {
             continue;
         };
         if held_volume(&st.db, work_ns, v, None, Some(collection))

@@ -1,5 +1,5 @@
 //! The series listing of a plugin, read with what the library holds (`docs/spec/book-metadata.md` rule 32).
-use super::{Held, all_isbns, held, people, text};
+use super::{Held, all_isbns, held, link::position, people, text};
 use crate::{
     http::{
         AppError,
@@ -256,13 +256,8 @@ pub(crate) struct Candidate {
     pub new: bool,
 }
 
-fn number(position: &str) -> Option<f64> {
-    position
-        .trim()
-        .replace(',', ".")
-        .parse::<f64>()
-        .ok()
-        .filter(|n| n.is_finite())
+pub(crate) fn number(label: &str) -> Option<f64> {
+    position(label).0?.parse().ok()
 }
 
 /// The volumes the plugins list for the series ids of `collection`, minus the held and the discovered.

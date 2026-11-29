@@ -72,11 +72,7 @@ pub async fn held(
     let Some((collection, position)) = at else {
         return Ok(None);
     };
-    let number = position.trim().replace(',', ".");
-    let number = number
-        .parse::<f64>()
-        .ok()
-        .filter(|n| n.is_finite() && *n >= 0.0);
+    let (number, label) = super::link::position(position);
     let media: Option<i32> = sqlx::query_scalar(
         r#"SELECT e."mediaId" FROM collection_entries e JOIN media m ON m.id = e."mediaId"
            WHERE e."collectionId" = $1 AND e."itemId" IS NULL AND m.type = $2
@@ -87,8 +83,8 @@ pub async fn held(
     )
     .bind(collection)
     .bind(MediaKind::Book.as_str())
-    .bind(number.map(|n| n.to_string()))
-    .bind(position.trim())
+    .bind(number)
+    .bind(label)
     .bind(ns.as_str())
     .fetch_optional(db)
     .await?;

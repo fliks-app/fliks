@@ -625,7 +625,7 @@ pub(crate) async fn replace_credits(
 }
 
 /// `(position, label)` of a series position: a number is the position, anything else the label.
-fn position(s: &str) -> (Option<String>, Option<String>) {
+pub(crate) fn position(s: &str) -> (Option<String>, Option<String>) {
     let t = s.trim().replace(',', ".");
     match t.parse::<f64>() {
         Ok(n) if n.is_finite() && n >= 0.0 => (Some(n.to_string()), None),
