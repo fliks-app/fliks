@@ -297,6 +297,17 @@ jobs:
           git fetch -q --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
           git show "$tag:server/openapi.json" > "$RUNNER_TEMP/released-openapi.json"
           .github/scripts/route-retention.sh "$RUNNER_TEMP/released-openapi.json" server/openapi.json
+      # Same rule for the key paths of the responses the parity scenarios recorded at the last release.
+      - name: no response key of the last release is gone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          git fetch -q --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          mkdir "$RUNNER_TEMP/released"
+          git archive "$tag" server/parity/scenarios | tar -x -C "$RUNNER_TEMP/released"
+          .github/scripts/field-retention.sh "$RUNNER_TEMP/released/server/parity/scenarios" server/parity/scenarios
       # A client URL the oldest release of the window (the last patch of the previous minor) does not serve needs SERVER_SINCE.
       - name: client routes are gated on the support window
         env:

@@ -48,6 +48,7 @@ export CARGO_TARGET_DIR=$PWD/target RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0   
 
 ## Before you open a PR
 
+- Wire: a route or a response field a released client of the current major calls or reads is never removed, renamed or retyped before the next major (`docs/spec/compatibility.md`; `route-retention.sh` and `field-retention.sh` guard it in CI).
 - A migration: update `parity/seed/build.sh`, and the per-group `parity/seed/<group>.sql` when it adds a required column or table; CI rebuilds the seeds, so a break fails there.
 - Parity: don't run the full suite locally. `parity.yml` runs it nightly on main, on a PR labelled `parity` and on demand (`gh workflow run parity.yml --ref <branch>`; all modes, sharded, not a required check); label a PR that changes behaviour, a seed or an `expect`. Read the job summary for the failing scenarios and the `parity-*-logs` artifact. Run a group locally (`PARITY_MODES=up0 parity/run-all.sh <group>`, own slot, not under `fliks-heavy`) only to debug a CI failure or to record `expect`s for a changed behaviour. Provider scenarios are `engine: down`: `up0` alone leaves their `expect`s stale.
 - A backfill (`UPDATE` in a migration) must not bump `updatedAt`: `ALTER TABLE t DISABLE TRIGGER set_updated_at` around it, then re-enable.
