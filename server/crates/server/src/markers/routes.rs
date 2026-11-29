@@ -6,7 +6,7 @@ use crate::{
         validate::{PathParams, ValidJson, from_value, int_param},
     },
     jobs::{Command, Trigger},
-    libraries::accessible_library_ids,
+    libraries::visibility,
     state::AppState,
 };
 use axum::{Json, extract::State, http::StatusCode};
@@ -106,13 +106,13 @@ fn parse_create(body: Value) -> Res<Create> {
 async fn reachable(
     st: &AppState,
     a: &Authed,
-    library: Option<Option<i32>>,
+    library: Option<db::Placement>,
     what: &str,
     id: i32,
 ) -> Res<()> {
-    let ids = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     match library {
-        Some(Some(l)) if ids.contains(&l) => Ok(()),
+        Some((lib, kind, age)) if vis.allows(lib, &kind, age) => Ok(()),
         _ => Err(AppError::not_found(format!("{what} #{id} not found"))),
     }
 }

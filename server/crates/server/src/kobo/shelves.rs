@@ -70,7 +70,7 @@ async fn visible(db: &PgPool, k: &Kobo) -> sqlx::Result<Vec<i32>> {
     .bind(k.a.user.id)
     .fetch_all(db)
     .await?;
-    Ok(books::index(db, &k.acl, Some(&ids))
+    Ok(books::index(db, &k.vis, Some(&ids))
         .await?
         .into_iter()
         .map(|b| b.item)
@@ -214,7 +214,7 @@ async fn lock(tx: &mut PgConnection, k: &Kobo, id: i32) -> Result<Option<Locked>
             .bind(id)
             .fetch_all(&mut *tx)
             .await?;
-    let readable = books::index(&mut *tx, &k.acl, Some(&held))
+    let readable = books::index(&mut *tx, &k.vis, Some(&held))
         .await?
         .into_iter()
         .map(|b| b.item)
@@ -244,7 +244,7 @@ async fn edit(db: &PgPool, k: &Kobo, id: i32, e: Edit<'_>) -> Result<bool, AppEr
     };
     match e {
         Edit::Add(w) => {
-            let readable: Vec<i32> = books::index(&mut *tx, &k.acl, Some(w))
+            let readable: Vec<i32> = books::index(&mut *tx, &k.vis, Some(w))
                 .await?
                 .into_iter()
                 .map(|b| b.item)
@@ -340,12 +340,12 @@ pub async fn create(
         .bind(k.a.user.id)
         .execute(&mut *tx)
         .await?;
-    let wanted: Vec<i32> = books::index(&mut *tx, &k.acl, Some(&revisions(&body)))
+    let wanted: Vec<i32> = books::index(&mut *tx, &k.vis, Some(&revisions(&body)))
         .await?
         .into_iter()
         .map(|b| b.item)
         .collect();
-    let every: Vec<i32> = books::index(&mut *tx, &k.acl, None)
+    let every: Vec<i32> = books::index(&mut *tx, &k.vis, None)
         .await?
         .into_iter()
         .map(|b| b.item)

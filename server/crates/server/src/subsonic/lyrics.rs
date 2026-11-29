@@ -17,7 +17,7 @@ pub async fn by_song_id(st: &AppState, c: &Caller, p: &Params) -> Answer {
     let Some(Id::Track(item)) = Id::parse(p.required("id")?) else {
         return Err(SubError::not_found());
     };
-    if catalog::visible_tracks(&st.db, &c.libraries, &[item])
+    if catalog::visible_tracks(&st.db, &c.visibility, &[item])
         .await?
         .is_empty()
     {
@@ -41,7 +41,7 @@ pub async fn legacy(st: &AppState, c: &Caller, p: &Params) -> Answer {
     .bind(artist)
     .fetch_all(&st.db)
     .await?;
-    for (item, _) in catalog::visible_tracks(&st.db, &c.libraries, &items).await? {
+    for (item, _) in catalog::visible_tracks(&st.db, &c.visibility, &items).await? {
         let mut rows = lyrics::store::list(&st.db, item).await?;
         lyrics::store::sort(&mut rows);
         if let Some(r) = rows.iter().find(|r| r.kind == "main") {

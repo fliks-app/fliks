@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id AS \"id!\", jsonb_build_object('publisher', cd.publisher, 'startYear', cd.\"startYear\",\n  'issueCount', (SELECT count(*) FROM items i JOIN comic_issues ci ON ci.\"itemId\" = i.id\n      JOIN editions e ON e.id = i.\"editionId\"\n      WHERE i.\"mediaId\" = m.id AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $3, $4, $5)),\n  'readCount', (SELECT count(*) FROM items i JOIN comic_issues ci ON ci.\"itemId\" = i.id\n      JOIN editions e ON e.id = i.\"editionId\"\n      JOIN playback_states ps ON ps.\"itemId\" = i.id AND ps.\"userId\" = $2 AND ps.completed\n      WHERE i.\"mediaId\" = m.id AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $3, $4, $5))) AS \"json!: Value\"\nFROM media m LEFT JOIN comic_details cd ON cd.\"mediaId\" = m.id WHERE m.id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "json!: Value",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "Int4",
+        "Int4Array",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "fae2353eeeaac053476e7c4addff2864442eec250f4e83d107596e7156b8c84a"
+}

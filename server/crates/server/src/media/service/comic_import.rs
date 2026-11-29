@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     http::{AppError, auth::Authed},
-    libraries::{accessible_library_ids, paths_visible},
+    libraries::{paths_visible, visibility},
     media::{
         comics,
         external_ids::{self, Link},
@@ -59,12 +59,12 @@ pub(crate) async fn import_comic(
     )
     .await?;
     search_added(st, media).await;
-    let acl = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     let acq = crate::acquisition::journal::status(&st.db, media).await?;
     let mut out = hydrate::detail(&st.db, media, paths_visible(&a.perms), &acq)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(media))?;
-    out["comic"] = comics::detail(&st.db, media, a.user.id, &acl, &acq).await?;
+    out["comic"] = comics::detail(&st.db, media, a.user.id, &vis, &acq).await?;
     Ok((StatusCode::CREATED, Json(out)))
 }
 

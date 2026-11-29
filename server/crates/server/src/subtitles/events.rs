@@ -6,8 +6,10 @@ pub async fn viewers_for_media(st: &AppState, media_id: i32) -> Vec<i32> {
     let r = sqlx::query_scalar::<_, i32>(
         r#"SELECT u.id FROM users u LEFT JOIN roles r ON r.id = u."roleId"
            WHERE u.enabled AND (u."isAdmin" OR r.permissions ? 'manage:all'
-             OR EXISTS (SELECT 1 FROM library_user_access a JOIN media m ON m."libraryId" = a."libraryId"
-                        WHERE a."userId" = u.id AND m.id = $1))
+             OR EXISTS (SELECT 1 FROM media m WHERE m.id = $1 AND media_visible(
+                  m."libraryId", m.type, m."ageRating",
+                  ARRAY(SELECT a."libraryId" FROM library_user_access a WHERE a."userId" = u.id),
+                  NULL, true)))
            ORDER BY u.id"#,
     )
     .bind(media_id)

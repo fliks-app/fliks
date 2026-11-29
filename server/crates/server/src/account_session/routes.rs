@@ -8,7 +8,7 @@ use crate::{
         json::iso_ms,
         validate::ValidJson,
     },
-    libraries::{accessible_library_ids, acl::items_open},
+    libraries::{acl::items_open, visibility},
     remote::{authorize_target, dto::Command, ensure_supported, send},
     state::AppState,
 };
@@ -117,8 +117,8 @@ async fn current(st: &AppState, user: i32) -> Result<Option<(Row, store::Shown)>
 
 /// Whether the caller can still open the row's item: access lost since the claim hides the row.
 async fn readable(st: &AppState, a: &Authed, row: &Row) -> Result<bool, AppError> {
-    let acl = accessible_library_ids(&st.db, a).await?;
-    Ok(items_open(&st.db, &[row.item_id], &acl).await?)
+    let vis = visibility(&st.db, a).await?;
+    Ok(items_open(&st.db, &[row.item_id], &vis).await?)
 }
 
 /// `session.md` rule 20: a device whose stream just registered as `connection` is sent the live

@@ -220,10 +220,10 @@ pub struct Wanted {
     pub last_search: Option<serde_json::Value>,
 }
 
-/// The unsatisfied wants of monitored media in `libraries` (`wants-follows.md` rule 15), and their count.
+/// The unsatisfied wants of monitored media visible to `vis` (`wants-follows.md` rule 15), and their count.
 pub async fn wanted(
     db: &sqlx::PgPool,
-    libraries: &[i32],
+    vis: &crate::libraries::Visibility,
     kinds: &[String],
     kind: Option<MediaKind>,
     released: Option<bool>,
@@ -233,7 +233,8 @@ pub async fn wanted(
         r#"FROM wants w JOIN media m ON m.id = w."mediaId"
            LEFT JOIN LATERAL (SELECT d.date FROM media_release_dates d WHERE d."mediaId" = m.id AND d."editionId" IS NULL
                               ORDER BY (d.kind = 'release') DESC, d.date LIMIT 1) rel ON true
-           WHERE m.monitored = true AND m."libraryId" = ANY($1) AND NOT {sat}
+           WHERE m.monitored = true
+             AND media_visible(m."libraryId", m.type, m."ageRating", $1, $5, $6) AND NOT {sat}
              AND ($2::text IS NULL OR m.type = $2) AND m.type = ANY($4)
              AND ($3::bool IS NULL OR $3 = (rel.date IS NULL OR rel.date <= (now() AT TIME ZONE 'UTC')::date))"#,
         sat = satisfied_sql()
@@ -242,21 +243,25 @@ pub async fn wanted(
     let mut rows: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT m.id AS "mediaId", m.type AS "type", m.title, m.year, m."posterUrl", rel.date AS "releaseDate",
                   w.family, w.language, w.id AS "wantId" {filter}
-           ORDER BY rel.date DESC NULLS LAST, m.id, w.family, w.language NULLS FIRST, w.id OFFSET $5 LIMIT $6"#
+           ORDER BY rel.date DESC NULLS LAST, m.id, w.family, w.language NULLS FIRST, w.id OFFSET $7 LIMIT $8"#
     )))
-    .bind(libraries)
+    .bind(&vis.libs)
     .bind(kind)
     .bind(released)
     .bind(kinds)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .bind(offset)
     .bind(limit)
     .fetch_all(db)
     .await?;
     let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {filter}")))
-        .bind(libraries)
+        .bind(&vis.libs)
         .bind(kind)
         .bind(released)
         .bind(kinds)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_one(db)
         .await?;
     let media: Vec<i32> = rows.iter().map(|w| w.media_id).collect();

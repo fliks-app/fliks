@@ -1,4 +1,4 @@
-use crate::{http::kinds::Kinds, media::books};
+use crate::{http::kinds::Kinds, libraries::Visibility, media::books};
 use fliks_domain::media::kind::MediaKind;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -18,7 +18,7 @@ pub(crate) fn num(f: f64) -> Value {
 /// `books-api.md` A7.
 pub async fn list(
     db: &PgPool,
-    scope: &[i32],
+    scope: &Visibility,
     kinds: &Kinds,
     kind: Option<MediaKind>,
     q: Option<&str>,
@@ -32,15 +32,17 @@ pub async fn list(
 FROM collections c
 JOIN collection_entries e ON e."collectionId" = c.id AND e."itemId" IS NULL
 JOIN media m ON m.id = e."mediaId"
-WHERE m."libraryId" = ANY($1) AND ($2::text IS NULL OR m.type = $2) AND ($3::text IS NULL OR c.name ILIKE $3)
+WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $7, $8) AND ($2::text IS NULL OR m.type = $2) AND ($3::text IS NULL OR c.name ILIKE $3)
   AND m.type = ANY($6)
 GROUP BY c.id ORDER BY c.name ASC, c.id ASC LIMIT $4 OFFSET $5"#,
-        scope,
+        &scope.libs,
         kind.map(MediaKind::as_str),
         q.map(fliks_domain::media::search::contains_pattern),
         paging.map(|p| p.0),
         paging.map(|p| p.1),
-        &kinds.names()
+        &kinds.names(),
+        scope.max_age,
+        scope.unrated
     )
     .fetch_all(db)
     .await
@@ -63,7 +65,7 @@ pub async fn detail(
     db: &PgPool,
     id: i32,
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
 ) -> Result<Option<Value>, sqlx::Error> {
     let Some(head) = sqlx::query!(
@@ -83,12 +85,14 @@ FROM collections c WHERE c.id = $1"#,
   e."positionLabel" AS position_label
 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
 LEFT JOIN media_release_dates d ON d."mediaId" = m.id AND d."editionId" IS NULL AND d.kind = 'release'
-WHERE e."collectionId" = $1 AND e."itemId" IS NULL AND m."libraryId" = ANY($2)
+WHERE e."collectionId" = $1 AND e."itemId" IS NULL AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)
   AND m.type = ANY($3)
 ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST, m.id ASC"#,
         id,
-        acl,
-        &kinds.names()
+        &vis.libs,
+        &kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -96,7 +100,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         return Ok(None);
     }
     let ids: Vec<i32> = rows.iter().map(|r| r.media_id).collect();
-    let mut media = books::summaries(db, &ids, uid, acl).await?;
+    let mut media = books::summaries(db, &ids, uid, vis).await?;
     let spans: Vec<(f64, f64)> = rows
         .iter()
         .filter_map(|r| r.position.map(|p| (p, r.position_end.unwrap_or(p))))

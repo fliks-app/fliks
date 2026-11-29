@@ -1,5 +1,5 @@
 //! The `book` objects of media payloads and the chapters of an edition (`books-api.md` A3-A6).
-use crate::http::AppError;
+use crate::{http::AppError, libraries::Visibility};
 use fliks_domain::media::kind::MediaKind;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -20,12 +20,12 @@ fn book_ids(data: &[Value]) -> Vec<i32> {
         .collect()
 }
 
-/// Adds `book: BookListInfo` to the book items of `data` (A3); `acl` is the caller's readable libraries.
+/// Adds `book: BookListInfo` to the book items of `data` (A3); `vis` is what the caller may see.
 pub(crate) async fn attach_list_info(
     db: &PgPool,
     data: &mut [Value],
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<(), sqlx::Error> {
     let ids = book_ids(data);
     if ids.is_empty() {
@@ -44,16 +44,18 @@ pub(crate) async fn attach_list_info(
   'formats', COALESCE((SELECT jsonb_agg(f.family ORDER BY f.ord) FROM unnest($4::text[]) WITH ORDINALITY f(family, ord)
       WHERE EXISTS (SELECT 1 FROM editions e JOIN items i ON i."editionId" = e.id JOIN item_parts ip ON ip."itemId" = i.id
                     WHERE e."mediaId" = m.id AND e.family = f.family
-                      AND m."libraryId" = ANY($3))), '[]'::jsonb),
+                      AND media_visible(m."libraryId", m.type, m."ageRating", $3, $5, $6))), '[]'::jsonb),
   'lastFamily', (SELECT e.family FROM playback_states ps JOIN items i ON i.id = ps."itemId" JOIN editions e ON e.id = i."editionId"
-      WHERE ps."userId" = $2 AND i."mediaId" = m.id AND m."libraryId" = ANY($3)
+      WHERE ps."userId" = $2 AND i."mediaId" = m.id AND media_visible(m."libraryId", m.type, m."ageRating", $3, $5, $6)
       ORDER BY ps."lastPlayedAt" DESC, ps.id DESC LIMIT 1)
 ) AS "json!: Value"
 FROM media m WHERE m.id = ANY($1)"#,
         &ids,
         uid,
-        acl,
-        &families() as &[&str]
+        &vis.libs,
+        &families() as &[&str],
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -72,7 +74,7 @@ pub(crate) async fn summaries(
     db: &PgPool,
     ids: &[i32],
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<HashMap<i32, Value>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT m.id AS "id!", jsonb_build_object('id', m.id, 'type', m.type, 'title', m.title, 'year', m.year,
@@ -91,7 +93,7 @@ FROM media m WHERE m.id = ANY($1)"#,
             o.insert("progressPercent".into(), p.into());
         }
     }
-    attach_list_info(db, &mut data, uid, acl).await?;
+    attach_list_info(db, &mut data, uid, vis).await?;
     Ok(keys.into_iter().zip(data).collect())
 }
 
@@ -100,7 +102,7 @@ pub(crate) async fn detail(
     db: &PgPool,
     id: i32,
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
     acq: &crate::acquisition::journal::Status,
 ) -> Result<Value, sqlx::Error> {
     let mut book = sqlx::query_scalar!(
@@ -117,12 +119,12 @@ pub(crate) async fn detail(
       'previous', (SELECT jsonb_build_object('id', s.id, 'title', s.title, 'position', se.position::float8)
           FROM collection_entries se JOIN media s ON s.id = se."mediaId"
           WHERE se."collectionId" = c.id AND se."itemId" IS NULL AND se."mediaId" <> m.id AND s.type = 'book'
-            AND s."libraryId" = ANY($2) AND ce.position IS NOT NULL AND se.position < ce.position
+            AND media_visible(s."libraryId", s.type, s."ageRating", $2, $4, $5) AND ce.position IS NOT NULL AND se.position < ce.position
           ORDER BY se.position DESC, se."mediaId" DESC LIMIT 1),
       'next', (SELECT jsonb_build_object('id', s.id, 'title', s.title, 'position', se.position::float8)
           FROM collection_entries se JOIN media s ON s.id = se."mediaId"
           WHERE se."collectionId" = c.id AND se."itemId" IS NULL AND se."mediaId" <> m.id AND s.type = 'book'
-            AND s."libraryId" = ANY($2) AND ce.position IS NOT NULL AND se.position > ce.position
+            AND media_visible(s."libraryId", s.type, s."ageRating", $2, $4, $5) AND ce.position IS NOT NULL AND se.position > ce.position
           ORDER BY se.position ASC, se."mediaId" ASC LIMIT 1)) ORDER BY c.id)
       FROM collection_entries ce JOIN collections c ON c.id = ce."collectionId"
       WHERE ce."mediaId" = m.id AND ce."itemId" IS NULL), '[]'::jsonb),
@@ -149,12 +151,14 @@ pub(crate) async fn detail(
       'fieldSources', COALESCE((SELECT jsonb_agg(jsonb_build_object('field', s.field, 'provider', s.provider, 'locked', s.locked) ORDER BY s.field)
           FROM edition_field_sources s WHERE s."editionId" = e.id), '[]'::jsonb))
       ORDER BY array_position($3::text[], e.family), e.id)
-      FROM editions e WHERE e."mediaId" = m.id AND m."libraryId" = ANY($2)), '[]'::jsonb)
+      FROM editions e WHERE e."mediaId" = m.id AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)), '[]'::jsonb)
 ) AS "json!: Value"
 FROM media m LEFT JOIN book_details bd ON bd."mediaId" = m.id WHERE m.id = $1"#,
         id,
-        acl,
-        &families() as &[&str]
+        &vis.libs,
+        &families() as &[&str],
+        vis.max_age,
+        vis.unrated
     )
     .fetch_one(db)
     .await?;
@@ -167,11 +171,13 @@ FROM media m LEFT JOIN book_details bd ON bd."mediaId" = m.id WHERE m.id = $1"#,
   iso_ms(ps."lastPlayedAt") AS "last_played!"
 FROM playback_states ps JOIN items i ON i.id = ps."itemId" JOIN editions e ON e.id = i."editionId"
 JOIN media m ON m.id = i."mediaId"
-WHERE ps."userId" = $1 AND i."mediaId" = $2 AND m."libraryId" = ANY($3)
+WHERE ps."userId" = $1 AND i."mediaId" = $2 AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)
 ORDER BY ps."lastPlayedAt" DESC, ps.id DESC LIMIT 1"#,
         uid,
         id,
-        acl
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_optional(db)
     .await?
@@ -199,14 +205,16 @@ pub(crate) async fn chapters(
     media: i32,
     edition: i32,
     version: Option<i32>,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<Vec<Value>, AppError> {
     let visible = sqlx::query_scalar!(
         r#"SELECT e.id FROM editions e JOIN media m ON m.id = e."mediaId"
-           WHERE e.id = $1 AND e."mediaId" = $2 AND m."libraryId" = ANY($3)"#,
+           WHERE e.id = $1 AND e."mediaId" = $2 AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)"#,
         edition,
         media,
-        acl
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_optional(db)
     .await?;

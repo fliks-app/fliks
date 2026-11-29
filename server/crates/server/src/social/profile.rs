@@ -2,7 +2,7 @@
 use super::{graph::listable, likes::list_likes, require_user, user_not_found};
 use crate::{
     http::{AppError, auth::Authed, validate::PathParams},
-    libraries::accessible_library_ids,
+    libraries::visibility,
     playback, playlists,
     state::AppState,
 };
@@ -69,7 +69,7 @@ pub async fn profile(
             .filter(|e| e.incoming == incoming && listable(e.enabled, e.share_disabled))
             .count()
     };
-    let viewer = accessible_library_ids(db, &a).await?;
+    let viewer = visibility(db, &a).await?;
     let shown = [
         ("tastes", t.share_tastes),
         ("recommendations", t.share_recommendations),

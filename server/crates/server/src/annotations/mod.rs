@@ -6,7 +6,7 @@ use crate::{
         json::iso_ms,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::visibility,
     state::AppState,
 };
 use axum::{
@@ -73,16 +73,18 @@ fn annotation_missing(id: i32) -> AppError {
     AppError::not_found(format!("Annotation #{id} not found"))
 }
 
-/// Rule 5: a text or comic item whose media sits in a readable library, else a 404 that reads like a missing one.
+/// Rule 5: a text or comic item whose media sits in a visible media, else a 404 that reads like a missing one.
 async fn readable(st: &AppState, a: &Authed, item: i32) -> Result<(), AppError> {
-    let libs = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     let found = sqlx::query_scalar!(
         r#"SELECT i.id FROM items i
-           JOIN media m ON m.id = i."mediaId" AND m."libraryId" = ANY($2)
+           JOIN media m ON m.id = i."mediaId" AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
            JOIN editions e ON e.id = i."editionId" AND e.family IN ('text', 'image')
            WHERE i.id = $1"#,
         item,
-        &libs
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_optional(&st.db)
     .await?;

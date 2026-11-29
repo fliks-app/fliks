@@ -150,14 +150,14 @@ pub async fn library_sync(
     let mut after = start;
     let window = WINDOW.load(Ordering::Relaxed);
     loop {
-        let mut ids = books::page(db, &k.acl, after, window).await?;
+        let mut ids = books::page(db, &k.vis, after, window).await?;
         let last = ids.len() < window;
         let hi = if last { i32::MAX } else { ids[window - 1] };
         let have = rows(db, tid, after, hi).await?;
         ids.extend(have.keys());
         ids.sort_unstable();
         ids.dedup();
-        let index = books::index(db, &k.acl, Some(&ids)).await?;
+        let index = books::index(db, &k.vis, Some(&ids)).await?;
         let visible: HashSet<i32> = index.iter().map(|b| b.item).collect();
         let touched: HashMap<i32, DateTime<Utc>> = sqlx::query_as::<_, (i32, DateTime<Utc>)>(
             r#"SELECT "itemId", "updatedAt" FROM playback_states WHERE "userId" = $1 AND "itemId" = ANY($2)"#,
@@ -224,7 +224,7 @@ pub async fn library_sync(
     let wanted: Vec<_> = page.iter().map(|(b, _)| (b.item, b.created)).collect();
     let states = state::read(db, user, tid, &wanted).await?;
     let sent: Vec<i32> = page.iter().map(|(b, _)| b.item).collect();
-    let full: HashMap<i32, Book> = books::fetch(db, &k.acl, Some(&sent))
+    let full: HashMap<i32, Book> = books::fetch(db, &k.vis, Some(&sent))
         .await?
         .into_iter()
         .map(|b| (b.item, b))

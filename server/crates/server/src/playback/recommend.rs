@@ -1,28 +1,35 @@
 //! Recommendation queries around `fliks_domain::recommend` (rules 19-29).
-use crate::http::kinds::Kinds;
+use crate::{
+    http::kinds::Kinds,
+    libraries::{Visibility, parts},
+};
 use fliks_domain::recommend::{
     Candidate, GenreWeight, HistoryMedia, RecommendationItem, Taste, rank_by_score, stratify,
 };
 use sqlx::{PgPool, types::Json};
 
-/// The user's 15 most recent completed states, only those in `libs` when given; a state without
-/// media still uses a slot unless scoped.
+/// The user's 15 most recent completed states, only those visible in `vis` when given; a state
+/// without media still uses a slot unless scoped.
 async fn window(
     db: &PgPool,
     user: i32,
-    libs: Option<&[i32]>,
+    vis: Option<&Visibility>,
 ) -> sqlx::Result<Vec<Option<HistoryMedia>>> {
+    let (libs, max_age, unrated) = parts(vis);
     let rows = sqlx::query!(
         r#"SELECT m.id AS "id?", m.title AS "title?", m.genres AS "genres?: Json<Vec<String>>"
            FROM playback_states ps
            JOIN items i ON i.id = ps."itemId"
            JOIN media m ON m.id = i."mediaId"
            WHERE ps."userId" = $1 AND ps.completed = true AND m.type <> 'album'
-             AND ($2::int[] IS NULL OR m."libraryId" = ANY($2))
+             AND ($2::int[] IS NULL
+                  OR media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4))
            ORDER BY ps."lastPlayedAt" DESC
            LIMIT 15"#,
         user,
-        libs
+        libs,
+        max_age,
+        unrated
     )
     .fetch_all(db)
     .await?;
@@ -38,25 +45,25 @@ async fn window(
         .collect())
 }
 
-/// Top genres of the user's history inside `libs` (the viewer's libraries).
+/// Top genres of the user's history visible in `vis`.
 pub async fn top_genres(
     db: &PgPool,
     user: i32,
     limit: usize,
-    libs: &[i32],
+    vis: &Visibility,
 ) -> sqlx::Result<Vec<GenreWeight>> {
-    let taste = Taste::from_history(&window(db, user, Some(libs)).await?);
+    let taste = Taste::from_history(&window(db, user, Some(vis)).await?);
     Ok(taste.map(|t| t.top_genres(limit)).unwrap_or_default())
 }
 
 pub async fn recommendations(
     db: &PgPool,
     user: i32,
-    libs: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
     limit: Option<usize>,
 ) -> sqlx::Result<Vec<RecommendationItem>> {
-    if libs.is_empty() {
+    if vis.is_empty() {
         return Ok(vec![]);
     }
     let Some(taste) = Taste::from_history(&window(db, user, None).await?) else {
@@ -67,15 +74,19 @@ pub async fn recommendations(
         r#"SELECT m.id, m.type AS "kind!", m.genres AS "genres: Json<Vec<String>>"
            FROM media m
            WHERE m.genres IS NOT NULL AND m.genres != '[]'::jsonb AND m.type <> 'album'
-             AND m.id != ALL($1) AND m."libraryId" = ANY($2) AND m.type = ANY($3)
+             AND m.id != ALL($1)
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $5, $6)
+             AND m.type = ANY($3)
              AND NOT EXISTS (SELECT 1 FROM playback_states ps JOIN items i ON i.id = ps."itemId"
                              WHERE ps."userId" = $4 AND i."mediaId" = m.id)
              AND NOT EXISTS (SELECT 1 FROM recommendation_dismissals d
                              WHERE d."userId" = $4 AND d."mediaId" = m.id)"#,
         &kept,
-        libs,
+        &vis.libs,
         &kinds.names(),
-        user
+        user,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?

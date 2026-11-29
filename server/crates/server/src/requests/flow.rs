@@ -599,8 +599,8 @@ async fn row_json(st: &AppState, id: i32) -> Res<Map<String, Value>> {
 
 /// `media` of a loaded Media entity: its library, profiles and metadata, without files or seasons.
 pub async fn media_entity(st: &AppState, a: &Authed, media_id: i32) -> Res<Value> {
-    let libs = crate::libraries::accessible_library_ids(&st.db, a).await?;
-    if crate::libraries::assert_media_accessible(&st.db, media_id, &libs)
+    let vis = crate::libraries::visibility(&st.db, a).await?;
+    if crate::libraries::assert_media_accessible(&st.db, media_id, &vis)
         .await
         .is_err()
     {
@@ -1294,10 +1294,15 @@ async fn art_wait(st: &AppState, id: i32, key: TitleKey, wait: bool) -> Option<A
 /// Rule 19.
 async fn create_delete(st: &AppState, a: &Authed, dto: &CreateRequest) -> Res<Value> {
     let key = dto.key();
-    let libs = crate::libraries::accessible_library_ids(&st.db, a).await?;
-    let media = db::media_by_ref(&st.db, &key)
-        .await?
-        .filter(|m| m.library_id.is_some_and(|l| libs.contains(&l)));
+    let vis = crate::libraries::visibility(&st.db, a).await?;
+    let mut media = db::media_by_ref(&st.db, &key).await?;
+    if let Some(m) = &media
+        && crate::libraries::assert_media_accessible(&st.db, m.id, &vis)
+            .await
+            .is_err()
+    {
+        media = None;
+    }
     let Some(media) = media else {
         return Err(AppError::bad_request(
             "This title is not in the library and cannot be deleted",

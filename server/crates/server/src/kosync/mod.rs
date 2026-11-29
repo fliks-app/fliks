@@ -7,7 +7,7 @@ use crate::{
         client_ip,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::{Visibility, visibility},
     playback::{Watch, finish_context, record_watch, serialise},
     state::AppState,
 };
@@ -47,7 +47,7 @@ fn unauthorized() -> Response {
 /// The enabled owner of the `x-auth-key` and the libraries they read.
 struct Caller {
     user: i32,
-    libraries: Vec<i32>,
+    vis: Visibility,
 }
 
 fn md5_hex(k: &str) -> bool {
@@ -72,10 +72,10 @@ async fn authenticate(st: &AppState, headers: &HeaderMap) -> Result<Caller, Box<
         .map_err(fail)?
         .filter(|a| a.require(Action::Read, Subject::Media).is_ok())
         .ok_or_else(|| Box::new(unauthorized()))?;
-    let libraries = accessible_library_ids(&st.db, &a).await.map_err(fail)?;
+    let vis = visibility(&st.db, &a).await.map_err(fail)?;
     Ok(Caller {
         user: a.user.id,
-        libraries,
+        vis,
     })
 }
 
@@ -123,7 +123,7 @@ struct Resolved {
 async fn resolve(
     st: &AppState,
     document: &str,
-    libraries: &[i32],
+    vis: &Visibility,
 ) -> Result<Option<Resolved>, AppError> {
     if !md5_hex(document) || document.bytes().any(|b| b.is_ascii_uppercase()) {
         return Ok(None);
@@ -136,11 +136,13 @@ async fn resolve(
            JOIN editions e ON e.id = i."editionId"
            JOIN media m ON m.id = i."mediaId"
            WHERE h.kind = 'koreader' AND h.hash = $1 AND e.family = 'text'
-             AND m."libraryId" = ANY($2)
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
            ORDER BY h."mediaFileId", i.id LIMIT 1"#,
     )
     .bind(document)
-    .bind(libraries)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?;
     Ok(row.map(|(file, item, media)| Resolved { file, item, media }))
@@ -190,7 +192,7 @@ async fn put_progress(
     let now = Utc::now();
     let reply =
         || Json(json!({"document": u.document, "timestamp": now.timestamp()})).into_response();
-    let Some(r) = resolve(&st, &u.document, &caller.libraries).await? else {
+    let Some(r) = resolve(&st, &u.document, &caller.vis).await? else {
         tracing::info!(
             "KOSync progress of user #{} not stored: no book matches document {}",
             caller.user,
@@ -287,7 +289,7 @@ async fn get_progress(
         Err(r) => return Ok(*r),
     };
     let empty = || Json(json!({})).into_response();
-    if resolve(&st, &document, &caller.libraries).await?.is_none() {
+    if resolve(&st, &document, &caller.vis).await?.is_none() {
         return Ok(empty());
     }
     let row: Option<Stored> = sqlx::query_as(

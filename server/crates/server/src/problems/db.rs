@@ -1,4 +1,5 @@
 //! Queries of the `media_issues` and `media_issue_comments` tables (`problems.md` SQL section).
+use crate::libraries::{Visibility, parts};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool};
@@ -21,6 +22,7 @@ pub struct Row {
     pub resolved_at: Option<DateTime<Utc>>,
     pub library_id: Option<i32>,
     pub media_type: String,
+    pub age_rating: Option<i16>,
     pub title: String,
 }
 
@@ -28,7 +30,8 @@ pub struct Row {
 pub const ROW_COLS: &str = r#"i.id, i."userId" AS user_id, i."mediaId" AS media_id, i."itemId" AS item_id,
   i."seasonNumber" AS season_number, i."episodeNumber" AS episode_number, i."mediaFileId" AS media_file_id,
   i."issueKind" AS kind, i.status, i."resolvedAt" AS resolved_at,
-  m."libraryId" AS library_id, m.type::text AS media_type, m.title"#;
+  m."libraryId" AS library_id, m.type::text AS media_type,
+  m."ageRating" AS age_rating, m.title"#;
 
 pub async fn find(db: &PgPool, id: i32) -> sqlx::Result<Option<Row>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -229,14 +232,15 @@ pub async fn delete(db: &PgPool, id: i32) -> sqlx::Result<()> {
 pub struct Filter<'a> {
     pub id: Option<i32>,
     pub user: Option<i32>,
-    pub libraries: Option<&'a [i32]>,
+    pub visibility: Option<&'a Visibility>,
     pub statuses: Option<Vec<String>>,
     pub media: Option<i32>,
     pub kinds: Vec<String>,
 }
 
 const WHERE: &str = r#"WHERE ($1::int IS NULL OR i.id = $1) AND ($2::int IS NULL OR i."userId" = $2)
-  AND ($3::int[] IS NULL OR m."libraryId" = ANY($3)) AND ($4::text[] IS NULL OR i.status = ANY($4))
+  AND ($3::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $3, $7, $8))
+  AND ($4::text[] IS NULL OR i.status = ANY($4))
   AND ($5::int IS NULL OR i."mediaId" = $5) AND m.type::text = ANY($6)"#;
 
 const PERSON: &str =
@@ -272,15 +276,18 @@ pub async fn rows(
     ORDER BY c."createdAt" DESC, c.id DESC LIMIT 1)) AS json
 FROM media_issues i JOIN media m ON m.id = i."mediaId" LEFT JOIN users u ON u.id = i."userId"
   LEFT JOIN media_files fl ON fl.id = i."mediaFileId" LEFT JOIN users r ON r.id = i."resolvedById"
-{WHERE} ORDER BY i."createdAt" DESC, i.id DESC LIMIT $7 OFFSET $8"#
+{WHERE} ORDER BY i."createdAt" DESC, i.id DESC LIMIT $9 OFFSET $10"#
     );
+    let (libs, max_age, unrated) = parts(f.visibility);
     sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(f.id)
         .bind(f.user)
-        .bind(f.libraries)
+        .bind(libs)
         .bind(f.statuses.as_deref())
         .bind(f.media)
         .bind(&f.kinds)
+        .bind(max_age)
+        .bind(unrated)
         .bind(limit)
         .bind(offset)
         .fetch_all(db)
@@ -288,32 +295,39 @@ FROM media_issues i JOIN media m ON m.id = i."mediaId" LEFT JOIN users u ON u.id
 }
 
 pub async fn count(db: &PgPool, f: &Filter<'_>) -> sqlx::Result<i64> {
+    let (libs, max_age, unrated) = parts(f.visibility);
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM media_issues i JOIN media m ON m.id = i.\"mediaId\" {WHERE}"
     )))
     .bind(f.id)
     .bind(f.user)
-    .bind(f.libraries)
+    .bind(libs)
     .bind(f.statuses.as_deref())
     .bind(f.media)
     .bind(&f.kinds)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_one(db)
     .await
 }
 
-/// Open reports in `libraries` (every library for `None`) of the kinds the client declared.
+/// Open reports on media `vis` shows (every media for `None`) of the kinds the client declared.
 pub async fn open_count(
     db: &PgPool,
-    libraries: Option<&[i32]>,
+    vis: Option<&Visibility>,
     kinds: &[String],
 ) -> sqlx::Result<i64> {
+    let (libs, max_age, unrated) = parts(vis);
     sqlx::query_scalar(
         r#"SELECT count(*) FROM media_issues i JOIN media m ON m.id = i."mediaId"
-           WHERE i.status = 'open' AND ($1::int[] IS NULL OR m."libraryId" = ANY($1))
+           WHERE i.status = 'open'
+             AND ($1::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $1, $3, $4))
              AND m.type::text = ANY($2)"#,
     )
-    .bind(libraries)
+    .bind(libs)
     .bind(kinds)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_one(db)
     .await
 }

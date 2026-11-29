@@ -1,7 +1,7 @@
 //! Library ACL (`libraries.md` rules 30-34), shared by every route that reads library-scoped data.
 use crate::http::{AppError, auth::Authed, kinds::Kinds};
 use fliks_domain::acl::{Action, Subject};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, QueryBuilder};
 
 /// Every library id for admins and `manage:all`, else the user's `library_user_access` rows; `[]` means no access.
 pub async fn accessible_library_ids(db: &PgPool, a: &Authed) -> Result<Vec<i32>, sqlx::Error> {
@@ -24,32 +24,111 @@ pub async fn library_ids_of(db: &PgPool, user: i32, all: bool) -> Result<Vec<i32
     .await
 }
 
-/// 404 `MediaFile #<id> not found` for a missing file or one whose media is outside `ids`.
-pub async fn assert_file_accessible(db: &PgPool, file: i32, ids: &[i32]) -> Result<(), AppError> {
+/// What a user may see of the media: the library grants and the age limit (`media_visible`, `libraries.md` rule 34).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Visibility {
+    pub libs: Vec<i32>,
+    /// Highest `media."ageRating"` of a movie or series; `None` = no limit.
+    pub max_age: Option<i16>,
+    /// Whether an unrated movie or series passes an age limit.
+    pub unrated: bool,
+}
+
+impl Visibility {
+    /// Library grants without an age limit.
+    pub fn in_libs(libs: Vec<i32>) -> Self {
+        Self {
+            libs,
+            max_age: None,
+            unrated: true,
+        }
+    }
+
+    /// Rust twin of the SQL function `media_visible`.
+    pub fn allows(&self, lib: Option<i32>, kind: &str, age: Option<i16>) -> bool {
+        lib.is_some_and(|l| self.libs.contains(&l))
+            && match self.max_age {
+                Some(max) if matches!(kind, "movie" | "series") => {
+                    age.map_or(self.unrated, |a| a <= max)
+                }
+                _ => true,
+            }
+    }
+
+    /// The library grants alone, for library lists and library-level gates.
+    pub fn allows_library(&self, lib: i32) -> bool {
+        self.libs.contains(&lib)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.libs.is_empty()
+    }
+
+    /// Pushes `media_visible(<lib>, <kind>, <age>, $libs, $max_age, $unrated)` with the three values bound.
+    pub fn push_visible(&self, qb: &mut QueryBuilder<Postgres>, lib: &str, kind: &str, age: &str) {
+        qb.push(format!("media_visible({lib}, {kind}, {age}, "))
+            .push_bind(self.libs.clone())
+            .push(", ")
+            .push_bind(self.max_age)
+            .push(", ")
+            .push_bind(self.unrated)
+            .push(")");
+    }
+}
+
+/// The three SQL arguments of `media_visible` for an optional visibility; `None` = unscoped (the SQL side keeps its
+/// `$n::int[] IS NULL OR` wrapper).
+pub fn parts(vis: Option<&Visibility>) -> (Option<&[i32]>, Option<i16>, bool) {
+    (
+        vis.map(|v| v.libs.as_slice()),
+        vis.and_then(|v| v.max_age),
+        vis.is_none_or(|v| v.unrated),
+    )
+}
+
+/// The caller's visibility, built once per request.
+pub async fn visibility(db: &PgPool, a: &Authed) -> Result<Visibility, sqlx::Error> {
+    Ok(Visibility::in_libs(accessible_library_ids(db, a).await?))
+}
+
+/// `visibility` for callers that hold a user row instead of an `Authed`.
+pub async fn visibility_of(db: &PgPool, user: i32, all: bool) -> Result<Visibility, sqlx::Error> {
+    Ok(Visibility::in_libs(library_ids_of(db, user, all).await?))
+}
+
+/// 404 `MediaFile #<id> not found` for a missing file or one whose media is hidden from `vis`.
+pub async fn assert_file_accessible(
+    db: &PgPool,
+    file: i32,
+    vis: &Visibility,
+) -> Result<(), AppError> {
     let ok: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM media_files mf JOIN media m ON m.id = mf."mediaId"
-             WHERE mf.id = $1 AND m."libraryId" = ANY($2))"#,
+             WHERE mf.id = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4))"#,
     )
     .bind(file)
-    .bind(ids)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_one(db)
     .await?;
     ok.then_some(())
         .ok_or_else(|| AppError::not_found(format!("MediaFile #{file} not found")))
 }
 
-/// 404 `Media #<id> not found` for a missing media, one without library or outside `ids`.
+/// 404 `Media #<id> not found` for a missing media, one without library or hidden from `vis`.
 pub async fn assert_media_accessible(
     db: &PgPool,
     media_id: i32,
-    ids: &[i32],
+    vis: &Visibility,
 ) -> Result<(), AppError> {
-    let library = sqlx::query_scalar!(r#"SELECT "libraryId" FROM media WHERE id = $1"#, media_id)
-        .fetch_optional(db)
-        .await?
-        .flatten();
-    match library {
-        Some(l) if ids.contains(&l) => Ok(()),
+    let row: Option<(Option<i32>, String, Option<i16>)> =
+        sqlx::query_as(r#"SELECT "libraryId", type, "ageRating" FROM media WHERE id = $1"#)
+            .bind(media_id)
+            .fetch_optional(db)
+            .await?;
+    match row {
+        Some((lib, kind, age)) if vis.allows(lib, &kind, age) => Ok(()),
         _ => Err(media_not_found(media_id)),
     }
 }
@@ -58,16 +137,16 @@ pub async fn assert_media_accessible(
 pub async fn assert_media_visible(
     db: &PgPool,
     media_id: i32,
-    ids: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
 ) -> Result<(), AppError> {
-    let row: Option<(Option<i32>, String)> =
-        sqlx::query_as(r#"SELECT "libraryId", type FROM media WHERE id = $1"#)
+    let row: Option<(Option<i32>, String, Option<i16>)> =
+        sqlx::query_as(r#"SELECT "libraryId", type, "ageRating" FROM media WHERE id = $1"#)
             .bind(media_id)
             .fetch_optional(db)
             .await?;
     match row {
-        Some((Some(l), kind)) if ids.contains(&l) && kinds.has_name(&kind) => Ok(()),
+        Some((lib, kind, age)) if vis.allows(lib, &kind, age) && kinds.has_name(&kind) => Ok(()),
         _ => Err(media_not_found(media_id)),
     }
 }
@@ -76,17 +155,41 @@ pub fn media_not_found(media_id: i32) -> AppError {
     AppError::not_found(format!("Media #{media_id} not found"))
 }
 
-/// Whether every item's media is in a library of `acl`.
-pub async fn items_open(db: &PgPool, items: &[i32], acl: &[i32]) -> sqlx::Result<bool> {
+/// Whether every item's media is visible to `vis`.
+pub async fn items_open(db: &PgPool, items: &[i32], vis: &Visibility) -> sqlx::Result<bool> {
     sqlx::query_scalar(
         r#"SELECT NOT EXISTS (
                SELECT 1 FROM unnest($1::int[]) AS t(id)
                WHERE NOT EXISTS (
                    SELECT 1 FROM items i JOIN media m ON m.id = i."mediaId"
-                   WHERE i.id = t.id AND m."libraryId" = ANY($2)))"#,
+                   WHERE i.id = t.id
+                     AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)))"#,
     )
     .bind(items)
-    .bind(acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_one(db)
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Visibility;
+
+    #[test]
+    fn age_limit_applies_to_movies_and_series_only() {
+        let v = Visibility {
+            libs: vec![1],
+            max_age: Some(12),
+            unrated: false,
+        };
+        assert!(v.allows(Some(1), "movie", Some(12)));
+        assert!(!v.allows(Some(1), "movie", Some(16)));
+        assert!(!v.allows(Some(1), "series", None));
+        assert!(v.allows(Some(1), "book", Some(18)));
+        assert!(!v.allows(Some(2), "book", None));
+        assert!(!v.allows(None, "book", None));
+        assert!(Visibility { unrated: true, ..v }.allows(Some(1), "movie", None));
+    }
 }

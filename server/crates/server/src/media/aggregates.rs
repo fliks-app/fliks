@@ -1,5 +1,6 @@
 //! Counts, genres, collections and the quality table (`media-query.md` rules 35-38).
 use crate::http::kinds::Kinds;
+use crate::libraries::{Visibility, parts};
 use fliks_domain::{
     media::{family::Family, kind::MediaKind, query::js_parse_int},
     profiles::table,
@@ -8,15 +9,19 @@ use serde::{Serialize, ser::SerializeMap};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-/// The media of `libraries` (all when `None`) counted per kind under each kind's count key, zero when absent.
+/// The media visible to `vis` (all when `None`) counted per kind under each kind's count key, zero when absent.
 pub async fn kind_counts(
     db: &PgPool,
-    libraries: Option<&[i32]>,
+    vis: Option<&Visibility>,
 ) -> Result<serde_json::Map<String, Value>, sqlx::Error> {
+    let (libs, max_age, unrated) = parts(vis);
     let rows = sqlx::query!(
         r#"SELECT type AS "kind!", COUNT(*) AS "n!" FROM media
-           WHERE $1::int[] IS NULL OR "libraryId" = ANY($1) GROUP BY type"#,
-        libraries
+           WHERE $1::int[] IS NULL
+              OR media_visible("libraryId", type, "ageRating", $1, $2, $3) GROUP BY type"#,
+        libs,
+        max_age,
+        unrated
     )
     .fetch_all(db)
     .await?;
@@ -33,8 +38,8 @@ pub async fn kind_counts(
 }
 
 /// The count of an undeclared kind is 0, as if its media were absent.
-pub async fn counts(db: &PgPool, ids: &[i32], kinds: &Kinds) -> Result<Value, sqlx::Error> {
-    let mut counts = kind_counts(db, Some(ids)).await?;
+pub async fn counts(db: &PgPool, vis: &Visibility, kinds: &Kinds) -> Result<Value, sqlx::Error> {
+    let mut counts = kind_counts(db, Some(vis)).await?;
     for k in MediaKind::ALL.into_iter().filter(|k| !kinds.has(*k)) {
         counts.insert(k.count_key().to_owned(), 0.into());
     }
@@ -56,15 +61,18 @@ impl Serialize for ByLibrary {
 
 pub async fn counts_by_library(
     db: &PgPool,
-    ids: &[i32],
+    vis: &Visibility,
     kinds: &Kinds,
 ) -> Result<ByLibrary, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT m."libraryId" AS "library_id!", COUNT(*)::int AS "count!" FROM media m
-           WHERE m."libraryId" IS NOT NULL AND m."libraryId" = ANY($1) AND m.type = ANY($2)
+           WHERE m."libraryId" IS NOT NULL
+             AND media_visible(m."libraryId", m.type, m."ageRating", $1, $3, $4) AND m.type = ANY($2)
            GROUP BY m."libraryId" ORDER BY m."libraryId""#,
-        ids,
-        &kinds.names()
+        &vis.libs,
+        &kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -90,7 +98,7 @@ pub fn scope(ids: &[i32], raw: Option<&str>) -> Vec<i32> {
     }
 }
 
-pub async fn genres(db: &PgPool, ids: &[i32], kinds: &Kinds) -> Result<Value, sqlx::Error> {
+pub async fn genres(db: &PgPool, vis: &Visibility, kinds: &Kinds) -> Result<Value, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT g.genre AS "genre!",
        COUNT(*)::int AS "count!",
@@ -101,14 +109,16 @@ pub async fn genres(db: &PgPool, ids: &[i32], kinds: &Kinds) -> Result<Value, sq
        ) AS "posters!"
 FROM media m
 CROSS JOIN LATERAL jsonb_array_elements_text(m.genres) AS g(genre)
-WHERE m."libraryId" = ANY($1)
+WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $3, $4)
   AND m.type = ANY($2)
   AND m.genres IS NOT NULL
   AND m.genres::text != '[]'
 GROUP BY g.genre
 ORDER BY g.genre ASC"#,
-        ids,
-        &kinds.names()
+        &vis.libs,
+        &kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -118,7 +128,11 @@ ORDER BY g.genre ASC"#,
         .collect())
 }
 
-pub async fn collections(db: &PgPool, ids: &[i32], kinds: &Kinds) -> Result<Value, sqlx::Error> {
+pub async fn collections(
+    db: &PgPool,
+    vis: &Visibility,
+    kinds: &Kinds,
+) -> Result<Value, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT x.value::int AS "id!",
        c.name AS "name!",
@@ -132,14 +146,16 @@ FROM media m
 JOIN collection_entries e ON e."mediaId" = m.id AND e."itemId" IS NULL
 JOIN collections c ON c.id = e."collectionId"
 JOIN collection_external_ids x ON x."collectionId" = c.id AND x.provider = 'tmdb'
-WHERE m."libraryId" = ANY($1)
+WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $3, $4)
   AND m.type = ANY($2)
   AND c.name <> ''
 GROUP BY c.id, x.value, c.name
 HAVING COUNT(*) >= 2
 ORDER BY c.name ASC, x.value::int ASC"#,
-        ids,
-        &kinds.names()
+        &vis.libs,
+        &kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;

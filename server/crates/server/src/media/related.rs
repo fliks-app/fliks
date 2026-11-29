@@ -1,6 +1,6 @@
 //! Similar titles, collection, cast and crew (`media-query.md` rules 52-58).
 use crate::http::AppError;
-use crate::libraries::media_not_found;
+use crate::libraries::{Visibility, media_not_found};
 use fliks_domain::media::kind::MediaKind;
 use fliks_domain::media::similarity::{MIN_SCORE, Signals, score_similarity};
 use serde_json::{Value, json};
@@ -32,12 +32,12 @@ fn item(
         "genres": genres, "hasFile": has_file})
 }
 
-/// A book's neighbours (`media-query.md` rule 52b): other books of `acl` libraries sharing a subject, most shared first.
+/// A book's neighbours (`media-query.md` rule 52b): other books visible to `vis` sharing a subject, most shared first.
 async fn similar_books(
     db: &PgPool,
     id: i32,
     limit: usize,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<Vec<Value>, AppError> {
     let rows = sqlx::query!(
         r#"WITH src AS (SELECT DISTINCT lower(s) AS s FROM book_details d, jsonb_array_elements_text(d.subjects) s WHERE d."mediaId" = $1)
@@ -45,13 +45,16 @@ async fn similar_books(
                   m.rating, m.genres, EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id) AS "has_file!",
                   COUNT(DISTINCT lower(c)) AS "overlap!"
            FROM media m JOIN book_details d ON d."mediaId" = m.id, jsonb_array_elements_text(d.subjects) c
-           WHERE m.type = 'book' AND m.id != $1 AND m."libraryId" = ANY($2) AND lower(c) IN (SELECT s FROM src)
+           WHERE m.type = 'book' AND m.id != $1
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5) AND lower(c) IN (SELECT s FROM src)
            GROUP BY m.id
            ORDER BY "overlap!" DESC, m.rating DESC NULLS LAST, m.id
            LIMIT $3"#,
         id,
-        acl,
-        limit as i64
+        &vis.libs,
+        limit as i64,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -76,7 +79,7 @@ pub async fn similar(
     db: &PgPool,
     id: i32,
     limit: usize,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<Vec<Value>, AppError> {
     let Some(src) = sqlx::query!(
         r#"SELECT m.type AS "kind!", m."libraryId" AS library_id, m.genres, m.year, coll.tmdb_id AS "collection_id?",
@@ -95,7 +98,7 @@ pub async fn similar(
     };
     let library = match crate::db::kind(&src.kind)? {
         MediaKind::Movie => src.library_id,
-        MediaKind::Book => return similar_books(db, id, limit, acl).await,
+        MediaKind::Book => return similar_books(db, id, limit, vis).await,
         MediaKind::Series | MediaKind::Comic | MediaKind::Album => None,
     };
     let Some(library) = library else {
@@ -130,6 +133,7 @@ pub async fn similar(
        EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id) AS "has_file!"
 FROM media m LEFT JOIN movie_details meta ON meta."mediaId" = m.id
 WHERE m."libraryId" = $1 AND m.type = $7 AND m.id != $2
+  AND media_visible(m."libraryId", m.type, m."ageRating", $8, $9, $10)
   AND ((cardinality($3::text[]) > 0 AND jsonb_exists_any(m.genres, $3))
        OR (cardinality($4::text[]) > 0 AND jsonb_exists_any(meta.keywords, $4))
        OR m.id = ANY($5))
@@ -144,7 +148,10 @@ ORDER BY m.id"#,
         &keywords,
         &same_director,
         src.collection_id,
-        src.kind
+        src.kind,
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -200,7 +207,7 @@ ORDER BY m.id"#,
 }
 
 /// `None` is the 200-with-empty-body answer: no collection, or the movie is alone in it.
-pub async fn collection(db: &PgPool, id: i32) -> Result<Option<Value>, AppError> {
+pub async fn collection(db: &PgPool, id: i32, vis: &Visibility) -> Result<Option<Value>, AppError> {
     let Some(src) = sqlx::query!(
         r#"SELECT coll.cid AS "cid?", coll.tmdb_id AS "collection_id?", coll.name AS "collection_name?",
                   m."libraryId" AS library_id
@@ -226,9 +233,13 @@ FROM media m
 JOIN collection_entries ce ON ce."mediaId" = m.id AND ce."itemId" IS NULL
 LEFT JOIN LATERAL (SELECT d.date FROM media_release_dates d WHERE d."mediaId" = m.id AND d."editionId" IS NULL AND d.kind = 'release') dates ON true
 WHERE m."libraryId" = $1 AND ce."collectionId" = $2
+  AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)
 ORDER BY ce.position ASC NULLS LAST, dates.date ASC NULLS LAST, m.year ASC NULLS LAST, m.id ASC"#,
         library,
-        cid
+        cid,
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;

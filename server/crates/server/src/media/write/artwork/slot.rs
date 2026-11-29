@@ -2,7 +2,7 @@
 use crate::{
     http::{AppError, auth::Authed},
     images::paths::{Target, Variant},
-    libraries::{accessible_library_ids, assert_media_accessible},
+    libraries::{assert_media_accessible, visibility},
     media::field_sources::Owner,
     metadata::{CandidateSlot, ImageScope},
     state::AppState,
@@ -106,8 +106,8 @@ pub(crate) async fn resolve(
 }
 
 async fn media(st: &AppState, a: &Authed, id: i32, slot: &str) -> Result<Slot, AppError> {
-    let libs = accessible_library_ids(&st.db, a).await?;
-    assert_media_accessible(&st.db, id, &libs).await?;
+    let vis = visibility(&st.db, a).await?;
+    assert_media_accessible(&st.db, id, &vis).await?;
     let row: (String, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
         r#"SELECT type, "posterUrl", "fanartUrl", "logoUrl" FROM media WHERE id = $1"#,
     )
@@ -192,8 +192,8 @@ async fn group(st: &AppState, a: &Authed, id: i32, slot: &str) -> Result<Slot, A
             .fetch_optional(&st.db)
             .await?
             .ok_or_else(|| AppError::not_found(format!("Season #{id} not found")))?;
-    let libs = accessible_library_ids(&st.db, a).await?;
-    assert_media_accessible(&st.db, row.0, &libs).await?;
+    let vis = visibility(&st.db, a).await?;
+    assert_media_accessible(&st.db, row.0, &vis).await?;
     if slot != "poster" {
         return Err(unknown(slot));
     }
@@ -235,8 +235,8 @@ async fn item(st: &AppState, a: &Authed, id: i32, slot: &str) -> Result<Slot, Ap
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(|| AppError::not_found(format!("Item #{id} not found")))?;
-    let libs = accessible_library_ids(&st.db, a).await?;
-    assert_media_accessible(&st.db, row.0, &libs).await?;
+    let vis = visibility(&st.db, a).await?;
+    assert_media_accessible(&st.db, row.0, &vis).await?;
     let (Some(season), Some(episode)) = (row.2, row.3) else {
         return Err(AppError::bad_request(format!(
             "Item #{id} has no image of its own to edit"

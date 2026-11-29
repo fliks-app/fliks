@@ -592,8 +592,8 @@ pub async fn heartbeat(
         .filter(|i| *i != 0);
     let mut resolved = match bound_file {
         Some(bound) => {
-            let acl = crate::libraries::accessible_library_ids(&st.db, &a).await?;
-            let item = super::db::beat_item(&st.db, media, episode, named, &acl).await?;
+            let vis = crate::libraries::visibility(&st.db, &a).await?;
+            let item = super::db::beat_item(&st.db, media, episode, named, &vis).await?;
             check_bound_file(&st, bound, item, int(&body, "mediaFileId")).await?;
             Some(item)
         }
@@ -616,8 +616,8 @@ pub async fn heartbeat(
         let item = match resolved {
             Some(item) => item,
             None => {
-                let acl = crate::libraries::accessible_library_ids(&st.db, &a).await?;
-                super::db::beat_item(&st.db, media, episode, named, &acl).await?
+                let vis = crate::libraries::visibility(&st.db, &a).await?;
+                super::db::beat_item(&st.db, media, episode, named, &vis).await?
             }
         };
         resolved = Some(item);
@@ -708,8 +708,8 @@ pub async fn heartbeat(
     let item = match resolved {
         Some(item) => item,
         None => {
-            let acl = crate::libraries::accessible_library_ids(&st.db, &a).await?;
-            super::db::beat_item(&st.db, media, episode, named, &acl).await?
+            let vis = crate::libraries::visibility(&st.db, &a).await?;
+            super::db::beat_item(&st.db, media, episode, named, &vis).await?
         }
     };
     let Some(item) = item else {

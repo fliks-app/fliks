@@ -10,7 +10,7 @@ use crate::{
         auth::{Authed, FileBoundAuthed},
         validate::PathParams,
     },
-    libraries::accessible_library_ids,
+    libraries::visibility,
     state::AppState,
     stream::resolve_file,
 };
@@ -96,18 +96,20 @@ async fn source(
     bound_file: Option<u32>,
     item: i32,
 ) -> Result<Source, AppError> {
-    let acl = accessible_library_ids(&st.db, auth).await?;
+    let vis = visibility(&st.db, auth).await?;
     let row: Option<(i32, String)> = sqlx::query_as(
         r#"SELECT mf.id, mf."relativePath" FROM items i
-           JOIN media m ON m.id = i."mediaId" AND m."libraryId" = ANY($2)
+           JOIN media m ON m.id = i."mediaId" AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)
            JOIN editions e ON e.id = i."editionId" AND (e.family = 'image'
              OR (e.family = 'text' AND lower(e.format) = 'cbz'))
            JOIN media_files mf ON mf.id = comic_part(i.id, $3)
            WHERE i.id = $1"#,
     )
     .bind(item)
-    .bind(&acl)
+    .bind(&vis.libs)
     .bind(auth.user.id)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?;
     let (file, rel) = row.ok_or_else(|| item_missing(item))?;

@@ -6,7 +6,7 @@ use crate::http::{
     auth::{ApiAuthed, Authed},
     validate::PathParams,
 };
-use crate::libraries::accessible_library_ids;
+use crate::libraries::{Visibility, visibility};
 use crate::state::AppState;
 use axum::{
     Json, Router,
@@ -156,13 +156,16 @@ fn wire(r: Row) -> Value {
     })
 }
 
-/// The wire rows of these ids that sit in `libraries`, in id order.
-pub(super) async fn rows_by_id(db: &sqlx::PgPool, ids: &[i32], libraries: &[i32]) -> Vec<Value> {
+/// The wire rows of these ids of media `vis` shows, in id order.
+pub(super) async fn rows_by_id(db: &sqlx::PgPool, ids: &[i32], vis: &Visibility) -> Vec<Value> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"{SELECT} WHERE q.id = ANY($1) AND m."libraryId" = ANY($2) ORDER BY q.id"#
+        r#"{SELECT} WHERE q.id = ANY($1)
+           AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4) ORDER BY q.id"#
     )))
     .bind(ids)
-    .bind(libraries)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await
     .unwrap_or_default();
@@ -171,7 +174,7 @@ pub(super) async fn rows_by_id(db: &sqlx::PgPool, ids: &[i32], libraries: &[i32]
 
 async fn list(st: &AppState, a: &Authed, p: &Page, open: bool) -> Result<Json<Value>, AppError> {
     a.require(Action::Grab, Subject::Media)?;
-    let libraries = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     let (page, size) = p.window();
     let (q, state) = if open {
         (None, None)
@@ -193,7 +196,7 @@ async fn list(st: &AppState, a: &Authed, p: &Page, open: bool) -> Result<Json<Va
             AND ($1::text IS NULL OR q.title ILIKE $1 OR m.title ILIKE $1)
             AND ($2::text IS NULL OR q.state = $2)
             AND ($4::int IS NULL OR q."mediaId" = $4)
-            AND q."deletedAt" IS NULL AND m."libraryId" = ANY($3)"#
+            AND q."deletedAt" IS NULL AND media_visible(m."libraryId", m.type, m."ageRating", $3, $5, $6)"#
     );
     let like = q.map(fliks_domain::media::search::contains_pattern);
     let order = if open {
@@ -206,17 +209,21 @@ async fn list(st: &AppState, a: &Authed, p: &Page, open: bool) -> Result<Json<Va
     )))
     .bind(&like)
     .bind(state)
-    .bind(&libraries)
+    .bind(&vis.libs)
     .bind(p.media_id)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_one(&st.db)
     .await?;
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT}{filter} ORDER BY {order} LIMIT $5 OFFSET $6"
+        "{SELECT}{filter} ORDER BY {order} LIMIT $7 OFFSET $8"
     )))
     .bind(&like)
     .bind(state)
-    .bind(&libraries)
+    .bind(&vis.libs)
     .bind(p.media_id)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .bind(size)
     .bind((page - 1) * size)
     .fetch_all(&st.db)
@@ -237,7 +244,7 @@ pub async fn progress(
     ApiAuthed(a): ApiAuthed,
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
-    let libraries = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let gates = &st.plugins.progress;
     let mut media: Vec<i32> = sqlx::query_scalar(
         r#"SELECT DISTINCT "mediaId" FROM acquisition_queue WHERE "finishedAt" IS NULL AND state = ANY($1)"#,
@@ -248,10 +255,13 @@ pub async fn progress(
     media.extend(gates.media_ids());
     media.extend(st.plugins.searching.media_ids());
     let visible: Vec<(i32, String)> = sqlx::query_as(
-        r#"SELECT id, type FROM media WHERE id = ANY($1) AND "libraryId" = ANY($2) ORDER BY id"#,
+        r#"SELECT id, type FROM media
+           WHERE id = ANY($1) AND media_visible("libraryId", type, "ageRating", $2, $3, $4) ORDER BY id"#,
     )
     .bind(&media)
-    .bind(&libraries)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&st.db)
     .await?;
     let mut out = Vec::with_capacity(visible.len());
@@ -289,14 +299,17 @@ pub async fn history_delete(
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
     a.require(Action::Manage, Subject::Queue)?;
-    let libraries = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let done = sqlx::query(
         r#"UPDATE acquisition_queue SET "deletedAt" = now()
            WHERE id = $1 AND "finishedAt" IS NOT NULL AND "deletedAt" IS NULL
-             AND "mediaId" IN (SELECT id FROM media WHERE "libraryId" = ANY($2))"#,
+             AND "mediaId" IN (SELECT id FROM media
+                               WHERE media_visible("libraryId", type, "ageRating", $2, $3, $4))"#,
     )
     .bind(id?.0)
-    .bind(&libraries)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .execute(&st.db)
     .await?;
     if done.rows_affected() == 0 {
@@ -308,13 +321,16 @@ pub async fn history_delete(
 #[utoipa::path(delete, path = "/api/acquisition/history", responses((status = 204)))]
 pub async fn history_clear(State(st): State<AppState>, a: Authed) -> Result<StatusCode, AppError> {
     a.require(Action::Manage, Subject::Queue)?;
-    let libraries = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     sqlx::query(
         r#"UPDATE acquisition_queue SET "deletedAt" = now()
            WHERE "finishedAt" IS NOT NULL AND "deletedAt" IS NULL
-             AND "mediaId" IN (SELECT id FROM media WHERE "libraryId" = ANY($1))"#,
+             AND "mediaId" IN (SELECT id FROM media
+                               WHERE media_visible("libraryId", type, "ageRating", $1, $2, $3))"#,
     )
-    .bind(&libraries)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .execute(&st.db)
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -355,15 +371,18 @@ struct Target {
 async fn find(st: &AppState, a: &Authed, id: i32, name: &str) -> Result<Target, AppError> {
     a.require(Action::Manage, Subject::Queue)?;
     let (states, key) = action(name);
-    let libraries = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     let closed_ok = matches!(name, "import-report" | "manual-import");
     let row: Option<(String, String, String, i32)> = sqlx::query_as(
         r#"SELECT q."pluginId", q."ref", q.state, q."mediaId" FROM acquisition_queue q JOIN media m ON m.id = q."mediaId"
-           WHERE q.id = $1 AND (q."finishedAt" IS NULL OR $3) AND q."deletedAt" IS NULL AND m."libraryId" = ANY($2)"#,
+           WHERE q.id = $1 AND (q."finishedAt" IS NULL OR $3) AND q."deletedAt" IS NULL
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)"#,
     )
     .bind(id)
-    .bind(&libraries)
+    .bind(&vis.libs)
     .bind(closed_ok)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?;
     let (plugin, r#ref, state, media) =

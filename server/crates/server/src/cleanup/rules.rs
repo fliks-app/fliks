@@ -21,6 +21,9 @@ pub struct Match {
     #[sqlx(rename = "libraryId")]
     #[serde(skip)]
     pub library_id: Option<i32>,
+    #[sqlx(rename = "ageRating")]
+    #[serde(skip)]
+    pub age_rating: Option<i16>,
     #[sqlx(rename = "seasonId")]
     #[serde(rename = "seasonId")]
     pub season_id: Option<i32>,
@@ -144,7 +147,7 @@ pub fn compile(
     let last_played = &sc.last_played;
     let mut q = QueryBuilder::new(format!(
         r#"SELECT media.id, media.title, media."type" AS "type", {size}::bigint AS size,
-        {last_played} AS "lastPlayedAt", media."libraryId" AS "libraryId", {ids} FROM {from} WHERE NOT EXISTS
+        {last_played} AS "lastPlayedAt", media."libraryId" AS "libraryId", media."ageRating" AS "ageRating", {ids} FROM {from} WHERE NOT EXISTS
         (SELECT 1 FROM cleanup_exclusions x WHERE x."mediaId" = media.id{excluded})"#
     ));
     if let Some(ep) = &sc.episodes {
@@ -376,9 +379,9 @@ struct Recommendation {
     reasons: Vec<&'static str>,
 }
 
-/// `{reasons: {key, criteria, levels}[], items}`: titles matched by a built-in set in the `libraries`,
+/// `{reasons: {key, criteria, levels}[], items}`: titles matched by a built-in set that `vis` shows,
 /// merged by media, without the whole-media candidates, biggest first.
-pub async fn recommendations(db: &PgPool, libraries: &[i32]) -> sqlx::Result<Value> {
+pub async fn recommendations(db: &PgPool, vis: &libraries::Visibility) -> sqlx::Result<Value> {
     let flagged: HashSet<i32> = sqlx::query_scalar(
         r#"SELECT "mediaId" FROM cleanup_candidates WHERE "groupId" IS NULL AND "itemId" IS NULL"#,
     )
@@ -392,7 +395,7 @@ pub async fn recommendations(db: &PgPool, libraries: &[i32]) -> sqlx::Result<Val
         let criteria: Value = serde_json::from_str(criteria).expect("built-in criteria");
         let lv: Vec<String> = levels.iter().map(|l| (*l).to_owned()).collect();
         for m in matched(db, &criteria, &lv, "delete").await? {
-            if flagged.contains(&m.id) || !m.library_id.is_some_and(|l| libraries.contains(&l)) {
+            if flagged.contains(&m.id) || !vis.allows(m.library_id, &m.media_type, m.age_rating) {
                 continue;
             }
             items.entry(m.id).or_insert_with(|| (m, vec![])).1.push(key);

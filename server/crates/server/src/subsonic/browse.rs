@@ -66,7 +66,7 @@ pub async fn music_folders(st: &AppState, c: &Caller) -> Answer {
     let rows: Vec<(i32, String)> = sqlx::query_as(
         r#"SELECT id, name FROM libraries WHERE id = ANY($1) AND "mediaTypes" @> '["album"]'::jsonb ORDER BY id"#,
     )
-    .bind(&c.libraries)
+    .bind(&c.visibility.libs)
     .fetch_all(&st.db)
     .await?;
     let folders: Vec<Value> = rows
@@ -121,7 +121,7 @@ fn parse(p: &Params, name: &str) -> Result<Id, SubError> {
 }
 
 async fn artist_row(st: &AppState, c: &Caller, id: i32) -> Result<ArtistRow, SubError> {
-    catalog::artists(&st.db, &c.libraries, &None, Some(&[id]), 1, 0)
+    catalog::artists(&st.db, &c.visibility, &None, Some(&[id]), 1, 0)
         .await?
         .pop()
         .ok_or_else(SubError::not_found)
@@ -133,7 +133,7 @@ async fn albums_of(st: &AppState, c: &Caller, artist: i32) -> Result<Vec<Value>,
         limit: ALL,
         ..Default::default()
     };
-    let rows = catalog::albums(&st.db, c.user(), &c.libraries, &f, AlbumOrder::Year).await?;
+    let rows = catalog::albums(&st.db, c.user(), &c.visibility, &f, AlbumOrder::Year).await?;
     catalog::album_values(&st.db, &rows).await
 }
 
@@ -153,7 +153,7 @@ async fn album_row(st: &AppState, c: &Caller, id: i32) -> Result<catalog::AlbumR
         limit: 1,
         ..Default::default()
     };
-    catalog::albums(&st.db, c.user(), &c.libraries, &f, AlbumOrder::Name)
+    catalog::albums(&st.db, c.user(), &c.visibility, &f, AlbumOrder::Name)
         .await?
         .pop()
         .ok_or_else(SubError::not_found)
@@ -165,7 +165,7 @@ async fn songs_of(st: &AppState, c: &Caller, album: i32) -> Result<Vec<Value>, S
         limit: ALL,
         ..Default::default()
     };
-    let rows = catalog::songs(&st.db, c.user(), &c.libraries, &f, SongOrder::Album).await?;
+    let rows = catalog::songs(&st.db, c.user(), &c.visibility, &f, SongOrder::Album).await?;
     catalog::song_values(&st.db, &rows).await
 }
 
@@ -190,7 +190,7 @@ pub async fn song(st: &AppState, c: &Caller, p: &Params) -> Answer {
         limit: 1,
         ..Default::default()
     };
-    let rows = catalog::songs(&st.db, c.user(), &c.libraries, &f, SongOrder::Album).await?;
+    let rows = catalog::songs(&st.db, c.user(), &c.visibility, &f, SongOrder::Album).await?;
     let mut v = catalog::song_values(&st.db, &rows).await?;
     one("song", v.pop().ok_or_else(SubError::not_found)?)
 }

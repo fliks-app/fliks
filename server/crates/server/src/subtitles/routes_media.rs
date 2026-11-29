@@ -9,7 +9,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson, from_value},
     },
-    libraries::{accessible_library_ids, assert_media_accessible},
+    libraries::{assert_media_accessible, visibility},
     state::AppState,
 };
 use axum::{
@@ -33,14 +33,14 @@ pub fn policy(a: &Authed, action: Action) -> Res<()> {
 }
 
 pub async fn gate_media(st: &AppState, a: &Authed, id: i32) -> Res<()> {
-    let ids = accessible_library_ids(&st.db, a).await?;
-    assert_media_accessible(&st.db, id, &ids).await
+    let vis = visibility(&st.db, a).await?;
+    assert_media_accessible(&st.db, id, &vis).await
 }
 
 /// The edition gate of a file, after `gate_media`.
 pub async fn gate_file(st: &AppState, a: &Authed, file: i32) -> Res<()> {
-    let ids = accessible_library_ids(&st.db, a).await?;
-    crate::libraries::assert_file_accessible(&st.db, file, &ids).await
+    let vis = visibility(&st.db, a).await?;
+    crate::libraries::assert_file_accessible(&st.db, file, &vis).await
 }
 
 /// The media gate plus the binding of the subtitle to it (rule 3).
@@ -548,17 +548,17 @@ pub async fn cancel_sync(State(st): State<AppState>, a: Authed, ids: Two) -> Res
 pub async fn sync_queue(State(st): State<AppState>, a: Authed) -> Res<Json<Vec<Value>>> {
     policy(&a, Action::Read)?;
     let all = st.subtitles.sync.snapshot();
-    let ids = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let every = a.user.is_admin || a.perms.can(Action::Manage, &Subject::All);
     if every {
         return Ok(Json(all));
     }
-    // Only the items of media in the caller's libraries.
+    // Only the items of media the caller can see.
     let mut out = vec![];
     for item in all {
         let media = item["subject"]["mediaId"].as_i64().map(|m| m as i32);
         let ok = match media {
-            Some(m) => assert_media_accessible(&st.db, m, &ids).await.is_ok(),
+            Some(m) => assert_media_accessible(&st.db, m, &vis).await.is_ok(),
             None => false,
         };
         if ok {

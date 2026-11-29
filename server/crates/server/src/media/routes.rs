@@ -9,7 +9,7 @@ use crate::{
         auth::{ApiAuthed, Authed},
         validate::PathParams,
     },
-    libraries::{accessible_library_ids, assert_media_visible, media_not_found, paths_visible},
+    libraries::{Visibility, assert_media_visible, media_not_found, paths_visible, visibility},
     metadata::attribution,
     state::AppState,
 };
@@ -58,12 +58,12 @@ async fn gate(
     st: &AppState,
     a: &Authed,
     id: Result<PathParams<i32>, AppError>,
-) -> Result<(i32, Vec<i32>), AppError> {
+) -> Result<(i32, Visibility), AppError> {
     a.require(Action::Read, Subject::Media)?;
     let PathParams(id) = id?;
-    let ids = accessible_library_ids(&st.db, a).await?;
-    assert_media_visible(&st.db, id, &ids, &a.kinds).await?;
-    Ok((id, ids))
+    let vis = visibility(&st.db, a).await?;
+    assert_media_visible(&st.db, id, &vis, &a.kinds).await?;
+    Ok((id, vis))
 }
 
 #[utoipa::path(get, path = "/api/media", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
@@ -74,11 +74,11 @@ pub async fn find(
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let p = Search::parse(&q)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let page = list::find_all(
         &st.db,
         &p,
-        &ids,
+        &vis,
         &a.kinds,
         a.user.id,
         paths_visible(&a.perms),
@@ -95,12 +95,12 @@ pub async fn recent(
 ) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let p = Recent::parse(&q)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     Ok(Json(
         list::recently_added(
             &st.db,
             &p,
-            &ids,
+            &vis,
             &a.kinds,
             a.user.id,
             paths_visible(&a.perms),
@@ -115,8 +115,8 @@ pub async fn count(
     ApiAuthed(a): ApiAuthed,
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    Ok(Json(aggregates::counts(&st.db, &ids, &a.kinds).await?))
+    let vis = visibility(&st.db, &a).await?;
+    Ok(Json(aggregates::counts(&st.db, &vis, &a.kinds).await?))
 }
 
 #[utoipa::path(get, path = "/api/media/counts-by-library", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
@@ -125,9 +125,9 @@ pub async fn count_by_library(
     ApiAuthed(a): ApiAuthed,
 ) -> Result<Json<aggregates::ByLibrary>, AppError> {
     a.require(Action::Read, Subject::Media)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     Ok(Json(
-        aggregates::counts_by_library(&st.db, &ids, &a.kinds).await?,
+        aggregates::counts_by_library(&st.db, &vis, &a.kinds).await?,
     ))
 }
 
@@ -147,8 +147,11 @@ pub async fn genre_list(
     Query(q): Pairs,
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    let scope = aggregates::scope(&ids, bare(&q, "libraryId").as_deref());
+    let vis = visibility(&st.db, &a).await?;
+    let scope = Visibility {
+        libs: aggregates::scope(&vis.libs, bare(&q, "libraryId").as_deref()),
+        ..vis
+    };
     if scope.is_empty() {
         return Ok(Json(json!([])));
     }
@@ -162,8 +165,11 @@ pub async fn collection_list(
     Query(q): Pairs,
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
-    let scope = aggregates::scope(&ids, bare(&q, "libraryId").as_deref());
+    let vis = visibility(&st.db, &a).await?;
+    let scope = Visibility {
+        libs: aggregates::scope(&vis.libs, bare(&q, "libraryId").as_deref()),
+        ..vis
+    };
     if scope.is_empty() {
         return Ok(Json(json!([])));
     }
@@ -180,9 +186,9 @@ pub async fn calendar_entries(
 ) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let p = Calendar::parse(&q)?;
-    let ids = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     Ok(Json(
-        cal::calendar(&st.db, &p, &ids, &a.kinds, a.user.id).await?,
+        cal::calendar(&st.db, &p, &vis, &a.kinds, a.user.id).await?,
     ))
 }
 
@@ -205,8 +211,8 @@ pub async fn get_media(
     ApiAuthed(a): ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<Json<Value>, AppError> {
-    let (id, acl) = gate(&st, &a, id).await?;
-    Ok(Json(full_detail(&st, &a, id, &acl).await?))
+    let (id, vis) = gate(&st, &a, id).await?;
+    Ok(Json(full_detail(&st, &a, id, &vis).await?))
 }
 
 /// `GET /api/media/:id` as the caller reads it: the hydrated media, its kind's block, providers and sources.
@@ -214,21 +220,21 @@ pub(crate) async fn full_detail(
     st: &AppState,
     a: &Authed,
     id: i32,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<Value, AppError> {
     let acq = crate::acquisition::journal::status(&st.db, id).await?;
     let mut media = hydrate::detail(&st.db, id, paths_visible(&a.perms), &acq)
         .await?
         .ok_or_else(|| media_not_found(id))?;
     if media["type"] == MediaKind::Book.as_str() {
-        let book = books::detail(&st.db, id, a.user.id, acl, &acq).await?;
+        let book = books::detail(&st.db, id, a.user.id, vis, &acq).await?;
         media["book"] = book;
     } else if media["type"] == MediaKind::Comic.as_str() {
-        media["comic"] = comics::detail(&st.db, id, a.user.id, acl, &acq).await?;
+        media["comic"] = comics::detail(&st.db, id, a.user.id, vis, &acq).await?;
     } else if media["type"] == MediaKind::Album.as_str() {
-        let mut album = music::detail(&st.db, id, a.user.id, acl, &acq).await?;
+        let mut album = music::detail(&st.db, id, a.user.id, vis, &acq).await?;
         crate::karaoke::tag_tracks(st, &mut album).await?;
-        album["versions"] = crate::metadata::music::versions(st, id, acl).await?.into();
+        album["versions"] = crate::metadata::music::versions(st, id, vis).await?.into();
         media["album"] = album;
     }
     media["providers"] = attribution::providers(&st.db, id).await?.into();
@@ -254,9 +260,9 @@ pub async fn similar_media(
     id: Result<PathParams<i32>, AppError>,
     Query(q): Pairs,
 ) -> Result<Json<Vec<Value>>, AppError> {
-    let (id, acl) = gate(&st, &a, id).await?;
+    let (id, vis) = gate(&st, &a, id).await?;
     Ok(Json(
-        related::similar(&st.db, id, similar_limit(&q), &acl).await?,
+        related::similar(&st.db, id, similar_limit(&q), &vis).await?,
     ))
 }
 
@@ -266,8 +272,8 @@ pub async fn media_collection(
     a: Authed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<Response, AppError> {
-    let (id, _) = gate(&st, &a, id).await?;
-    Ok(match related::collection(&st.db, id).await? {
+    let (id, vis) = gate(&st, &a, id).await?;
+    Ok(match related::collection(&st.db, id, &vis).await? {
         Some(c) => Json(c).into_response(),
         None => StatusCode::OK.into_response(),
     })
@@ -301,9 +307,9 @@ pub async fn media_streams(
 ) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let PathParams((id, file)) = ids?;
-    let libs = accessible_library_ids(&st.db, &a).await?;
-    assert_media_visible(&st.db, id, &libs, &a.kinds).await?;
-    crate::libraries::assert_file_accessible(&st.db, file, &libs).await?;
+    let vis = visibility(&st.db, &a).await?;
+    assert_media_visible(&st.db, id, &vis, &a.kinds).await?;
+    crate::libraries::assert_file_accessible(&st.db, file, &vis).await?;
     Ok(Json(streams::streams(&st, id, file).await?))
 }
 
@@ -316,8 +322,8 @@ pub async fn media_file_owner(
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let PathParams(file) = file?;
-    let libs = accessible_library_ids(&st.db, &a).await?;
-    crate::libraries::assert_file_accessible(&st.db, file, &libs).await?;
+    let vis = visibility(&st.db, &a).await?;
+    crate::libraries::assert_file_accessible(&st.db, file, &vis).await?;
     let (media, episode): (i32, Option<i32>) =
         sqlx::query_as(
             r#"SELECT mf."mediaId", (SELECT fi."episodeId" FROM media_file_items fi WHERE fi."mediaFileId" = mf.id)
@@ -327,7 +333,7 @@ pub async fn media_file_owner(
             .fetch_optional(&st.db)
             .await?
             .ok_or_else(|| AppError::not_found(format!("MediaFile #{file} not found")))?;
-    assert_media_visible(&st.db, media, &libs, &a.kinds).await?;
+    assert_media_visible(&st.db, media, &vis, &a.kinds).await?;
     Ok(Json(json!({"mediaId": media, "episodeId": episode})))
 }
 
@@ -348,10 +354,10 @@ pub async fn edition_chapters(
                 .map_err(|_| AppError::bad_request("version must be an integer"))
         })
         .transpose()?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    assert_media_visible(&st.db, id, &acl, &a.kinds).await?;
+    let vis = visibility(&st.db, &a).await?;
+    assert_media_visible(&st.db, id, &vis, &a.kinds).await?;
     Ok(Json(
-        books::chapters(&st.db, a.user.id, id, edition, version, &acl).await?,
+        books::chapters(&st.db, a.user.id, id, edition, version, &vis).await?,
     ))
 }
 
@@ -371,8 +377,8 @@ pub async fn sidebar_counts(
         if !a.perms.can(Action::Read, &Subject::Media) {
             return Ok(aggregates::ByLibrary(vec![]));
         }
-        let ids = accessible_library_ids(&st.db, &a).await?;
-        aggregates::counts_by_library(&st.db, &ids, &a.kinds).await
+        let vis = visibility(&st.db, &a).await?;
+        aggregates::counts_by_library(&st.db, &vis, &a.kinds).await
     };
     let attention = async { crate::push::attention(&st.db, &a).await };
     let (pending, by_library, attention) = tokio::try_join!(pending, by_library, attention)?;

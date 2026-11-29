@@ -7,7 +7,7 @@ mod profile;
 mod recommend;
 mod stats;
 
-use crate::{http::AppError, state::AppState};
+use crate::{http::AppError, libraries::Visibility, state::AppState};
 use axum::{
     Router,
     routing::{get, post},
@@ -112,22 +112,25 @@ pub async fn follows(db: &PgPool, from: i32, to: i32) -> sqlx::Result<bool> {
 }
 
 /// The media title, or 404 `<what> #<id> not found` for the first of media, season, episode that is
-/// missing, outside `accessible` or not under the media.
+/// missing, hidden from `vis` or not under the media.
 pub async fn assert_targets(
     db: &PgPool,
-    accessible: &[i32],
+    vis: &Visibility,
     media: i32,
     season: Option<i32>,
     episode: Option<i32>,
 ) -> Result<String, AppError> {
     let r = sqlx::query!(
-        r#"SELECT (SELECT title FROM media WHERE id = $1 AND "libraryId" = ANY($4)) AS title,
+        r#"SELECT (SELECT title FROM media
+                   WHERE id = $1 AND media_visible("libraryId", type, "ageRating", $4, $5, $6)) AS title,
                   ($2::int IS NULL OR EXISTS (SELECT 1 FROM item_groups WHERE id = $2 AND "mediaId" = $1)) AS "season!",
                   ($3::int IS NULL OR EXISTS (SELECT 1 FROM items e WHERE e.id = $3 AND e."mediaId" = $1)) AS "episode!""#,
         media,
         season,
         episode,
-        accessible
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_one(db)
     .await?;

@@ -5,7 +5,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::{Visibility, visibility},
     media::{
         aggregates,
         list::fold,
@@ -122,12 +122,12 @@ pub async fn search(
     let (page, limit) = (r.number("page"), r.number("limit"));
     r.finish()?;
     let paging = paging_of(page, limit, SEARCH_PAGE)?.unwrap_or((SEARCH_PAGE as i64, 0));
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     Ok(Json(Value::Array(
         service::search(
             &st.db,
             text.as_deref().map_or("", str::trim),
-            &acl,
+            &vis,
             paging,
             letter.as_deref(),
             department.as_deref().filter(|d| !d.is_empty()),
@@ -217,8 +217,8 @@ pub async fn list(
     }) {
         return Ok(Json(Value::Array(vec![])));
     }
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    let scope = aggregates::scope(&acl, library.map(|l| l.to_string()).as_deref());
+    let vis = visibility(&st.db, &a).await?;
+    let scope = aggregates::scope(&vis.libs, library.map(|l| l.to_string()).as_deref());
     let by_works = sort.as_deref() == Some("works");
     let tsq = tsq.flatten();
     if music {
@@ -227,7 +227,7 @@ pub async fn list(
                 &st.db,
                 &role,
                 &scope,
-                &acl,
+                &vis,
                 tsq.as_deref(),
                 by_works,
                 paging,
@@ -240,7 +240,7 @@ pub async fn list(
             &st.db,
             &role,
             &scope,
-            &acl,
+            &vis,
             tsq.as_deref(),
             by_works,
             paging,
@@ -261,14 +261,14 @@ pub async fn works(
     let mut r = Reader::new(&q, &["role"]);
     let role = role_of(&mut r, &ROLES);
     r.finish()?;
-    let acl = if a.kinds.has(MediaKind::Book) {
-        accessible_library_ids(&st.db, &a).await?
+    let vis = if a.kinds.has(MediaKind::Book) {
+        visibility(&st.db, &a).await?
     } else {
-        vec![]
+        Visibility::default()
     };
     let role = role.unwrap_or_default();
     Ok(Json(
-        service::works(&st.db, id, &role, a.user.id, &acl).await?,
+        service::works(&st.db, id, &role, a.user.id, &vis).await?,
     ))
 }
 

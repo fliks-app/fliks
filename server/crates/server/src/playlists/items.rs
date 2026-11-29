@@ -9,7 +9,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::{accessible_library_ids, paths_visible},
+    libraries::{Visibility, paths_visible, visibility},
     media::external_ids,
     state::AppState,
 };
@@ -158,10 +158,10 @@ pub async fn items(
     PathParams(id): PathParams<i32>,
 ) -> Result<Json<Vec<Value>>, AppError> {
     let (playlist, _) = assert_role(&st.db, a.user.id, id, Role::Viewer).await?;
-    let accessible = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let paths = paths_visible(&a.perms);
     let smart_ids = match &playlist.rules {
-        Some(r) => Some(smart::evaluate(&st.db, playlist.owner_id, &accessible, &r.0).await?),
+        Some(r) => Some(smart::evaluate(&st.db, playlist.owner_id, &vis, &r.0).await?),
         None => None,
     };
     let rows = sqlx::query!(
@@ -230,7 +230,8 @@ pub async fn items(
            FROM pi
            JOIN items e ON e.id = pi."itemId"
            JOIN media m ON m.id = e."mediaId" AND m.type = ANY($8)
-           JOIN libraries l ON l.id = m."libraryId" AND l.id = ANY($2)
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $9, $10)
+           JOIN libraries l ON l.id = m."libraryId"
            LEFT JOIN library_default_folders df ON df."libraryId" = l.id
            LEFT JOIN LATERAL (SELECT max(value) FILTER (WHERE provider = $4)::int AS tmdb,
              max(value) FILTER (WHERE provider = $5)::int AS tvdb,
@@ -254,13 +255,15 @@ pub async fn items(
            LEFT JOIN playback_states ps ON ps."userId" = $3 AND ps."itemId" = pi."itemId"
            ORDER BY pi.position, pi.id"#,
         id,
-        &accessible,
+        &vis.libs,
         a.user.id,
         external_ids::TMDB,
         external_ids::TVDB,
         external_ids::IMDB,
         smart_ids.as_deref() as Option<&[i32]>,
-        &a.kinds.names()
+        &a.kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(&st.db)
     .await?;
@@ -270,7 +273,7 @@ pub async fn items(
         .map(|r| r.track_item)
         .collect();
     let mut tracks =
-        crate::media::music::playlist_tracks(&st.db, a.user.id, &accessible, &track_items).await?;
+        crate::media::music::playlist_tracks(&st.db, a.user.id, &vis, &track_items).await?;
     Ok(Json(
         rows.into_iter()
             .map(|r| {
@@ -308,12 +311,15 @@ pub async fn items(
     ))
 }
 
-async fn assert_series(c: &mut PgConnection, id: i32, accessible: &[i32]) -> Result<(), AppError> {
+async fn assert_series(c: &mut PgConnection, id: i32, vis: &Visibility) -> Result<(), AppError> {
     let ok = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM media WHERE id = $1 AND type = ANY($3) AND "libraryId" = ANY($2)) AS "e!""#,
+        r#"SELECT EXISTS (SELECT 1 FROM media WHERE id = $1 AND type = ANY($3)
+             AND media_visible("libraryId", type, "ageRating", $2, $4, $5)) AS "e!""#,
         id,
-        accessible,
-        &MediaKind::seasonal_names() as &[&str]
+        &vis.libs,
+        &MediaKind::seasonal_names() as &[&str],
+        vis.max_age,
+        vis.unrated
     )
     .fetch_one(c)
     .await?;
@@ -325,15 +331,18 @@ async fn assert_series(c: &mut PgConnection, id: i32, accessible: &[i32]) -> Res
 async fn resolve(
     c: &mut PgConnection,
     dto: &AddDto,
-    accessible: &[i32],
+    vis: &Visibility,
 ) -> Result<(Vec<i32>, bool), AppError> {
     if let Some(item) = dto.item_id {
         let ok = sqlx::query_scalar!(
             r#"SELECT EXISTS (SELECT 1 FROM items i JOIN media m ON m.id = i."mediaId"
                  JOIN editions e ON e.id = i."editionId"
-                 WHERE i.id = $1 AND m."libraryId" = ANY($2)) AS "e!""#,
+                 WHERE i.id = $1
+                   AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)) AS "e!""#,
             item,
-            accessible
+            &vis.libs,
+            vis.max_age,
+            vis.unrated
         )
         .fetch_one(&mut *c)
         .await?;
@@ -350,7 +359,7 @@ async fn resolve(
         .fetch_optional(&mut *c)
         .await?
         .ok_or_else(|| AppError::not_found(format!("Episode #{episode} not found")))?;
-        assert_series(c, series, accessible).await?;
+        assert_series(c, series, vis).await?;
         return Ok((vec![episode], false));
     }
     if let Some(season) = dto.season_id {
@@ -364,16 +373,19 @@ async fn resolve(
         let Some(first) = eps.first() else {
             return Ok((vec![], true));
         };
-        assert_series(c, first.media_id, accessible).await?;
+        assert_series(c, first.media_id, vis).await?;
         return Ok((eps.iter().map(|e| e.id).collect(), true));
     }
     let Some(media) = dto.media_id else {
         return Err(AppError::bad_request("errors.playlist_add_target_required"));
     };
     let kind = sqlx::query_scalar!(
-        r#"SELECT type AS "kind!" FROM media WHERE id = $1 AND "libraryId" = ANY($2)"#,
+        r#"SELECT type AS "kind!" FROM media
+           WHERE id = $1 AND media_visible("libraryId", type, "ageRating", $2, $3, $4)"#,
         media,
-        accessible
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_optional(&mut *c)
     .await?
@@ -385,14 +397,17 @@ async fn resolve(
                    JOIN track_details td ON td."itemId" = i.id
                    JOIN editions e ON e.id = i."editionId"
                    JOIN media m ON m.id = i."mediaId"
-                   WHERE i."mediaId" = $1 AND m."libraryId" = ANY($2)
+                   WHERE i."mediaId" = $1
+                     AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
                      AND CASE WHEN EXISTS (SELECT 1 FROM items o JOIN editions oe ON oe.id = o."editionId"
                                            WHERE o."mediaId" = m.id AND track_file(o.id) IS NOT NULL)
                               THEN track_file(i.id) IS NOT NULL
                               ELSE true END
                    ORDER BY td."discNumber", td.position, i.id"#,
                 media,
-                accessible
+                &vis.libs,
+                vis.max_age,
+                vis.unrated
             )
             .fetch_all(&mut *c)
             .await?,
@@ -401,14 +416,17 @@ async fn resolve(
                    JOIN comic_issues ci ON ci."itemId" = i.id
                    JOIN editions e ON e.id = i."editionId"
                    JOIN media m ON m.id = i."mediaId"
-                   WHERE i."mediaId" = $1 AND m."libraryId" = ANY($2)
+                   WHERE i."mediaId" = $1
+                     AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
                      AND (EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
                           OR NOT EXISTS (SELECT 1 FROM items o JOIN item_parts op ON op."itemId" = o.id
                                          JOIN editions oe ON oe.id = o."editionId"
                                          WHERE o."mediaId" = m.id))
                    ORDER BY ci.kind <> 'issue', ci."sortNumber", ci.kind, i.id"#,
                 media,
-                accessible
+                &vis.libs,
+                vis.max_age,
+                vis.unrated
             )
             .fetch_all(&mut *c)
             .await?,
@@ -460,10 +478,10 @@ pub async fn add_item(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let (playlist, _) = assert_role(&st.db, a.user.id, id, Role::Editor).await?;
     writable(&playlist)?;
-    let accessible = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let mut tx = st.db.begin().await?;
     lock(&mut tx, id).await?;
-    let (targets, bulk) = resolve(&mut tx, &dto, &accessible).await?;
+    let (targets, bulk) = resolve(&mut tx, &dto, &vis).await?;
     let added = |n: usize| Ok((StatusCode::CREATED, Json(json!({"added": n}))));
     if targets.is_empty() {
         return added(0);
@@ -565,16 +583,19 @@ pub async fn reorder(
     writable(&playlist)?;
     let mut tx = st.db.begin().await?;
     lock(&mut tx, id).await?;
-    let accessible = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     // Every row in order, flagged when the caller's list shows it; hidden rows keep their slot.
     let rows: Vec<(i32, bool)> = sqlx::query_as(
-        r#"SELECT pi.id, (m.id IS NOT NULL AND m.type = ANY($3) AND m."libraryId" = ANY($2))
+        r#"SELECT pi.id, (m.id IS NOT NULL AND m.type = ANY($3)
+                  AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5))
            FROM playlist_items pi JOIN items it ON it.id = pi."itemId" LEFT JOIN media m ON m.id = it."mediaId"
            WHERE pi."playlistId" = $1 ORDER BY pi.position, pi.id"#,
     )
     .bind(id)
-    .bind(&accessible)
+    .bind(&vis.libs)
     .bind(a.kinds.names())
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&mut *tx)
     .await?;
     let visible: HashSet<i32> = rows.iter().filter(|r| r.1).map(|r| r.0).collect();

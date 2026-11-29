@@ -1,7 +1,7 @@
 use crate::{
     http::{AppError, auth::Authed},
     images::{ImageStore, paths::Target},
-    libraries::{accessible_library_ids, paths_visible},
+    libraries::{Visibility, paths_visible, visibility},
     media::{
         books,
         field_sources::{Owner, locked_names},
@@ -80,12 +80,12 @@ FROM persons p LEFT JOIN person_ids x ON x."personId" = p.id WHERE p.id = $1"#,
     .await
 }
 
-/// Rules 2-7: the persons credited in a library of `acl`, by name for a blank `q`, else best rank first;
+/// Rules 2-7: the persons credited on media `vis` shows, by name for a blank `q`, else best rank first;
 /// `(limit, offset)` pages them, `letter` keeps one initial (`#` for any other) and `department` one department.
 pub async fn search(
     db: &PgPool,
     q: &str,
-    acl: &[i32],
+    vis: &Visibility,
     (limit, offset): (i64, i64),
     letter: Option<&str>,
     department: Option<&str>,
@@ -108,20 +108,22 @@ pub async fn search(
 FROM persons p LEFT JOIN person_ids x ON x."personId" = p.id
 WHERE ($1::text IS NULL OR p."searchVector" @@ to_tsquery('simple', $1))
   AND (EXISTS (SELECT 1 FROM media_credits mc JOIN media m ON m.id = mc."mediaId"
-                WHERE mc."personId" = p.id AND m."libraryId" = ANY($2))
+                WHERE mc."personId" = p.id AND media_visible(m."libraryId", m.type, m."ageRating", $2, $7, $8))
     OR EXISTS (SELECT 1 FROM item_credits ic JOIN items i ON i.id = ic."itemId" JOIN media m ON m.id = i."mediaId"
-                WHERE ic."personId" = p.id AND m."libraryId" = ANY($2)))
+                WHERE ic."personId" = p.id AND media_visible(m."libraryId", m.type, m."ageRating", $2, $7, $8)))
   AND ($3::text IS NULL OR ($3 = '#' AND p.name !~ '^[A-Za-z]') OR ($3 <> '#' AND UPPER(LEFT(p.name, 1)) = $3))
   AND ($4::text IS NULL OR p.departments @> jsonb_build_array($4::text))
 ORDER BY CASE WHEN $1::text IS NULL THEN 0 ELSE ts_rank(p."searchVector", to_tsquery('simple', $1)) END DESC,
   p.name ASC, p.id ASC
 LIMIT $5 OFFSET $6"#,
         tsq,
-        acl,
+        &vis.libs,
         letter,
         department,
         limit,
-        offset
+        offset,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await
@@ -342,12 +344,14 @@ FROM media_credits mc WHERE mc."personId" = $1 AND mc.role = 'cast' ORDER BY mc.
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    let libs = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     let readable = sqlx::query_scalar!(
-        r#"SELECT id AS "id!" FROM media WHERE id = ANY($1) AND "libraryId" = ANY($2) AND type = ANY($3)"#,
+        r#"SELECT id AS "id!" FROM media WHERE id = ANY($1) AND media_visible("libraryId", type, "ageRating", $2, $4, $5) AND type = ANY($3)"#,
         &wanted,
-        &libs,
-        &a.kinds.names()
+        &vis.libs,
+        &a.kinds.names(),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(&st.db)
     .await?;
@@ -398,18 +402,20 @@ async fn link_credits(
         .collect();
     let mut owned = vec![];
     if !ids.is_empty() {
-        let libs = accessible_library_ids(&st.db, a).await?;
+        let vis = visibility(&st.db, a).await?;
         let wanted: Vec<String> = ids.iter().map(i32::to_string).collect();
         let rows: Vec<(i32, String, i32)> = sqlx::query!(
             r#"SELECT m.id AS "id!", m.type AS "kind!", e.value::int AS "ext!"
                FROM media_external_ids e JOIN media m ON m.id = e."mediaId"
-               WHERE e.provider = $3 AND e.value = ANY($1) AND m."libraryId" = ANY($2)
+               WHERE e.provider = $3 AND e.value = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $5, $6)
                  AND m.type = ANY($4)
                ORDER BY m.id ASC"#,
             &wanted,
-            &libs,
+            &vis.libs,
             served.as_str(),
-            &a.kinds.names()
+            &a.kinds.names(),
+            vis.max_age,
+            vis.unrated
         )
         .fetch_all(&st.db)
         .await?
@@ -511,7 +517,7 @@ pub async fn people(
     db: &PgPool,
     role: &str,
     scope: &[i32],
-    acl: &[i32],
+    vis: &Visibility,
     tsq: Option<&str>,
     by_works: bool,
     paging: Option<(i64, i64)>,
@@ -520,21 +526,23 @@ pub async fn people(
         r#"SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName", 'avatarUrl', p."avatarUrl",
   'workCount', COUNT(DISTINCT m.id)::int) AS "json!: Value"
 FROM persons p JOIN media_credits mc ON mc."personId" = p.id JOIN media m ON m.id = mc."mediaId"
-WHERE m.type = 'book' AND m."libraryId" = ANY($1) AND mc.role = $3
+WHERE m.type = 'book' AND m."libraryId" = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $8, $9) AND mc.role = $3
   AND (($3 = 'author' AND mc."editionId" IS NULL)
     OR ($3 = 'narrator' AND EXISTS (SELECT 1 FROM editions e
-          WHERE e.id = mc."editionId" AND m."libraryId" = ANY($2))))
+          WHERE e.id = mc."editionId")))
   AND ($4::text IS NULL OR p."searchVector" @@ to_tsquery('simple', $4))
 GROUP BY p.id
 ORDER BY CASE WHEN $5 THEN -COUNT(DISTINCT m.id) ELSE 0 END, COALESCE(p."sortName", p.name), p.id
 LIMIT $6 OFFSET $7"#,
         scope,
-        acl,
+        &vis.libs,
         role,
         tsq,
         by_works,
         paging.map(|p| p.0),
-        paging.map(|p| p.1)
+        paging.map(|p| p.1),
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await
@@ -546,20 +554,22 @@ pub async fn works(
     id: i32,
     role: &str,
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<Value, AppError> {
     find(db, id).await?;
     let works = sqlx::query_scalar!(
         r#"SELECT m.id AS "id!" FROM media m
-WHERE m.type = 'book' AND m."libraryId" = ANY($1) AND EXISTS (
+WHERE m.type = 'book' AND media_visible(m."libraryId", m.type, m."ageRating", $1, $4, $5) AND EXISTS (
   SELECT 1 FROM media_credits mc WHERE mc."mediaId" = m.id AND mc."personId" = $2 AND mc.role = $3
     AND (($3 = 'author' AND mc."editionId" IS NULL)
       OR ($3 = 'narrator' AND EXISTS (SELECT 1 FROM editions e
             WHERE e.id = mc."editionId"))))
 ORDER BY m.title, m.id"#,
-        acl,
+        &vis.libs,
         id,
-        role
+        role,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
@@ -573,7 +583,7 @@ ORDER BY c.name, c.id, e.position NULLS LAST, e."mediaId""#,
     )
     .fetch_all(db)
     .await?;
-    let media = books::summaries(db, &works, uid, acl).await?;
+    let media = books::summaries(db, &works, uid, vis).await?;
     let num = crate::collections::service::num;
     let mut series: Vec<Value> = vec![];
     let mut last = None;
@@ -605,7 +615,7 @@ pub async fn music_people(
     db: &PgPool,
     role: &str,
     scope: &[i32],
-    acl: &[i32],
+    vis: &Visibility,
     tsq: Option<&str>,
     by_works: bool,
     paging: Option<(i64, i64)>,
@@ -614,19 +624,19 @@ pub async fn music_people(
         r#"WITH rel AS (
   SELECT c."personId" AS pid, m.id AS mid, NULL::int AS iid FROM media_credits c JOIN media m ON m.id = c."mediaId"
    WHERE $3 = 'artist' AND c.role = 'artist' AND c."editionId" IS NULL AND m.type = 'album'
-     AND m."libraryId" = ANY($1)
+     AND m."libraryId" = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $8, $9)
      AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."mediaId" = m.id)
   UNION ALL
   SELECT c."personId", i."mediaId", i.id FROM item_credits c JOIN items i ON i.id = c."itemId"
    JOIN media m ON m.id = i."mediaId" JOIN editions e ON e.id = i."editionId"
    WHERE c.role = $3 AND m.type = 'album' AND m."libraryId" = ANY($1)
-     AND m."libraryId" = ANY($2)
+     AND media_visible(m."libraryId", m.type, m."ageRating", $2, $8, $9)
      AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
   UNION ALL
   SELECT c."personId", i."mediaId", i.id FROM media_credits c JOIN items i ON i."mediaId" = c."mediaId"
    JOIN media m ON m.id = i."mediaId" JOIN editions e ON e.id = i."editionId"
    WHERE $3 = 'artist' AND c.role = 'artist' AND c."editionId" IS NULL AND m.type = 'album'
-     AND m."libraryId" = ANY($1) AND m."libraryId" = ANY($2)
+     AND m."libraryId" = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $8, $9)
      AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
      AND NOT EXISTS (SELECT 1 FROM item_credits t WHERE t."itemId" = i.id AND t.role = 'artist'))
 SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName", 'avatarUrl', p."avatarUrl",
@@ -639,12 +649,14 @@ ORDER BY CASE WHEN $5 THEN -count(DISTINCT rel.mid) ELSE 0 END, COALESCE(p."sort
 LIMIT $6 OFFSET $7"#,
     )
     .bind(scope)
-    .bind(acl)
+    .bind(&vis.libs)
     .bind(role)
     .bind(tsq)
     .bind(by_works)
     .bind(paging.map(|p| p.0))
     .bind(paging.map(|p| p.1))
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await
 }
@@ -656,10 +668,10 @@ pub async fn discography(st: &AppState, a: &Authed, id: i32) -> Result<Value, Ap
     let lang = st.metadata.lang.resolve(None).await?;
     ensure_details_loaded(&st.db, &st.metadata, &st.images, &lang, &mut p).await;
     let id = p.id;
-    let acl = if a.kinds.has(MediaKind::Album) {
-        accessible_library_ids(&st.db, a).await?
+    let vis = if a.kinds.has(MediaKind::Album) {
+        visibility(&st.db, a).await?
     } else {
-        vec![]
+        Visibility::default()
     };
     let artist: Value = sqlx::query_scalar(
         r#"SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName",
@@ -687,11 +699,13 @@ CROSS JOIN LATERAL (SELECT count(*) AS n,
     count(*) FILTER (WHERE track_file(i.id) IS NOT NULL) AS owned
   FROM items i JOIN editions e ON e.id = i."editionId"
   WHERE i."mediaId" = m.id) t
-WHERE c."personId" = $1 AND m.type = 'album' AND m."libraryId" = ANY($2)
+WHERE c."personId" = $1 AND m.type = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
 ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
     )
     .bind(id)
-    .bind(&acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&st.db)
     .await?;
     let mut albums = owned;
@@ -729,9 +743,11 @@ ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
             .collect();
         let aliases: HashSet<String> = sqlx::query_scalar(
             r#"SELECT a.value FROM media_external_id_aliases a JOIN media m ON m.id = a."mediaId"
-               WHERE a.provider = 'musicbrainz' AND a.kind = 'album' AND m."libraryId" = ANY($1)"#,
+               WHERE a.provider = 'musicbrainz' AND a.kind = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $1, $2, $3)"#,
         )
-        .bind(&acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(&st.db)
         .await?
         .into_iter()
@@ -754,7 +770,7 @@ ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
             )
         });
     }
-    let popular = popular(st, a, id, &acl, &top).await?;
+    let popular = popular(st, a, id, &vis, &top).await?;
     Ok(json!({"artist": artist, "albums": albums, "partial": partial, "popular": popular}))
 }
 
@@ -764,7 +780,7 @@ async fn popular(
     st: &AppState,
     a: &Authed,
     person: i32,
-    acl: &[i32],
+    vis: &Visibility,
     top: &[Value],
 ) -> Result<Vec<Value>, AppError> {
     let owned: Vec<(String, i32)> = if top.is_empty() {
@@ -773,7 +789,7 @@ async fn popular(
                JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"
                JOIN editions e ON e.id = i."editionId"
                WHERE td.popularity IS NOT NULL AND td."recordingMbid" IS NOT NULL
-                 AND m."libraryId" = ANY($2)
+                 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
                  AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
                  AND (EXISTS (SELECT 1 FROM item_credits c WHERE c."itemId" = i.id AND c.role = 'artist'
                                AND c."personId" = $1)
@@ -782,7 +798,9 @@ async fn popular(
                ORDER BY td.popularity DESC, i.id LIMIT 10"#,
         )
         .bind(person)
-        .bind(acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(&st.db)
         .await?
     } else {
@@ -796,17 +814,19 @@ async fn popular(
                JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"
                JOIN editions e ON e.id = i."editionId"
                WHERE td."recordingMbid" = ANY($1::uuid[])
-                 AND m."libraryId" = ANY($2)
+                 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
                  AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
                ORDER BY td."recordingMbid", i.id"#,
         )
         .bind(&ids)
-        .bind(acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(&st.db)
         .await?
     };
     let items: Vec<i32> = owned.iter().map(|(_, i)| *i).collect();
-    let rows = crate::media::music::track_rows(&st.db, a.user.id, acl, &items).await?;
+    let rows = crate::media::music::track_rows(&st.db, a.user.id, vis, &items).await?;
     let track_of = |recording: &str| {
         let item = owned.iter().find(|(r, _)| r == recording)?.1;
         rows.iter().find(|r| r["itemId"] == item).cloned()

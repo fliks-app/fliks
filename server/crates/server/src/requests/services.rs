@@ -3,7 +3,7 @@ use super::{Art, ImportSpec, PortError, Removed, TitleFacts, TitleKey};
 use crate::{
     http::{AppError, auth::load_users},
     images::paths::{Target, Variant},
-    libraries::library_ids_of,
+    libraries::{Visibility, library_ids_of, visibility_of},
     media::service::{
         all_library_ids, import_album_for_request, import_book_for_request, import_in,
         remove_media_with_dir, resolve_target_in,
@@ -168,14 +168,32 @@ pub async fn assert_import_target(
 
 /// The libraries a user reaches: the requester's, or the approver's when the request has no requester.
 pub(crate) async fn libraries_of(st: &AppState, user: i32) -> Result<Vec<i32>, sqlx::Error> {
-    let Some((row, role)) = load_users(&st.db, Some(user), false).await?.pop() else {
+    let Some(all) = reaches_all(st, user).await? else {
         return Ok(vec![]);
+    };
+    library_ids_of(&st.db, user, all).await
+}
+
+/// What a user may see of the media; nothing for a missing user.
+pub(crate) async fn visibility_of_user(
+    st: &AppState,
+    user: i32,
+) -> Result<Visibility, sqlx::Error> {
+    let Some(all) = reaches_all(st, user).await? else {
+        return Ok(Visibility::default());
+    };
+    visibility_of(&st.db, user, all).await
+}
+
+async fn reaches_all(st: &AppState, user: i32) -> Result<Option<bool>, sqlx::Error> {
+    let Some((row, role)) = load_users(&st.db, Some(user), false).await?.pop() else {
+        return Ok(None);
     };
     let perms = Permissions::from(
         role.as_ref().map_or(&[][..], |r| &r.permissions),
         row.is_admin,
     );
-    library_ids_of(&st.db, user, perms.can(Action::Manage, &Subject::All)).await
+    Ok(Some(perms.can(Action::Manage, &Subject::All)))
 }
 
 /// `importFromTmdb`, or the book import of a book request (it calls `Lifecycle::on_media_imported` itself

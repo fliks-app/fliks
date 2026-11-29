@@ -15,7 +15,7 @@ use crate::{
         auth::{Authed, SessionAuthed},
         validate::{PathParams, ValidJson},
     },
-    libraries::acl::{accessible_library_ids, assert_media_accessible},
+    libraries::acl::{assert_media_accessible, visibility},
     state::AppState,
 };
 use axum::{
@@ -250,7 +250,7 @@ async fn add_proposals(
             "party.error_rate_limited",
         ));
     }
-    let ids = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     let items: Vec<Item> = items
         .into_iter()
         .map(|b| Item {
@@ -262,8 +262,8 @@ async fn add_proposals(
         .collect();
     let mut targets = Vec::with_capacity(items.len());
     for item in &items {
-        assert_media_accessible(&st.db, item.media_id, &ids).await?;
-        targets.push(super::routes::check_item(st, item, &ids).await?);
+        assert_media_accessible(&st.db, item.media_id, &vis).await?;
+        targets.push(super::routes::check_item(st, item, &vis).await?);
     }
     let mut tx = st.db.begin().await?;
     // The party row lock serializes the counts and the insert.

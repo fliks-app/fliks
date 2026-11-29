@@ -7,7 +7,7 @@ use crate::{
     comics,
     http::{AppError, auth::Authed, validate::PathParams},
     ingest::books::archive::{EntryError, OPF_CAP, read_entry, rootfile},
-    libraries::accessible_library_ids,
+    libraries::visibility,
     state::AppState,
     stream::resolve_file,
 };
@@ -51,10 +51,10 @@ async fn epub_path(
     a: &Authed,
     item: i32,
 ) -> Result<(PathBuf, comics::cache::Key), AppError> {
-    let acl = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     let file: Option<i32> = sqlx::query_scalar(
         r#"SELECT mf.id FROM items i
-           JOIN media m ON m.id = i."mediaId" AND m."libraryId" = ANY($2)
+           JOIN media m ON m.id = i."mediaId" AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
            JOIN editions e ON e.id = i."editionId" AND e.family = 'text'
            JOIN item_parts ip ON ip."itemId" = i.id
            JOIN media_files mf ON mf.id = ip."mediaFileId" AND lower(mf."relativePath") LIKE '%.epub'
@@ -62,7 +62,9 @@ async fn epub_path(
            ORDER BY ip.version DESC, ip.position, mf.id LIMIT 1"#,
     )
     .bind(item)
-    .bind(&acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?;
     let id = file.ok_or_else(|| item_missing(item))?;

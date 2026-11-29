@@ -1,6 +1,7 @@
 //! The music reads and writes of the import lists (`docs/spec/plugins.md`): a track wanted by its recording, a
 //! playlist mirrored from item ids. The plugin never calls MusicBrainz itself: the host resolves for it.
 use super::*;
+use crate::libraries::Visibility;
 use crate::media::service::{Creation, album_import::want_new, resolve_target_in};
 use crate::metadata::music::want::{self, Recording, Scope};
 use crate::plugins::imports::{db_err, host_err};
@@ -162,10 +163,10 @@ pub async fn want_recording(
         .map(i32::try_from)
         .transpose()
         .map_err(|_| host_err("ERR_VALIDATION", "libraryId is out of range"))?;
-    let looked = library.map(|l| [l]);
+    let looked = library.map(|l| Visibility::in_libs(vec![l]));
     let scope = Scope {
         media: None,
-        libraries: looked.as_ref().map(|l| &l[..]),
+        visibility: looked.as_ref(),
     };
     let known = want::item_of(&st.db, scope, want_ref(&recording), false)
         .await
@@ -256,7 +257,7 @@ pub async fn playlist_sync(
         .filter_map(|i| i32::try_from(*i).ok())
         .filter(|i| seen.insert(*i))
         .collect();
-    let readable = crate::requests::services::libraries_of(st, user)
+    let readable = crate::requests::services::visibility_of_user(st, user)
         .await
         .map_err(db_err)?;
     let mut tx = st.db.begin().await.map_err(db_err)?;
@@ -305,11 +306,13 @@ pub async fn playlist_sync(
         r#"SELECT t.i FROM unnest($1::int[]) WITH ORDINALITY AS t(i, n)
             WHERE EXISTS (SELECT 1 FROM items i JOIN media m ON m.id = i."mediaId"
                            LEFT JOIN editions e ON e.id = i."editionId"
-                          WHERE i.id = t.i AND m."libraryId" = ANY($2))
+                          WHERE i.id = t.i AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4))
             ORDER BY t.n"#,
     )
     .bind(&ids)
-    .bind(&readable)
+    .bind(&readable.libs)
+    .bind(readable.max_age)
+    .bind(readable.unrated)
     .fetch_all(&mut *tx)
     .await
     .map_err(db_err)?;

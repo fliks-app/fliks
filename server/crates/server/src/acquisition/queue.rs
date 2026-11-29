@@ -646,13 +646,12 @@ async fn announce(st: &AppState, plugin: &str, changes: Changes) {
             );
         }
     } else {
-        // Each recipient gets only the rows of the libraries they can open, as the list route does.
+        // Each recipient gets only the rows of the media they can open, as the list route does.
         for (user, all) in users {
-            let Ok(libraries) = crate::libraries::acl::library_ids_of(&st.db, user, all).await
-            else {
+            let Ok(vis) = crate::libraries::visibility_of(&st.db, user, all).await else {
                 continue;
             };
-            let rows = super::queue_routes::rows_by_id(&st.db, &changes.updated, &libraries).await;
+            let rows = super::queue_routes::rows_by_id(&st.db, &changes.updated, &vis).await;
             if !rows.is_empty() {
                 st.hub.emit_to_users(
                     &[user],

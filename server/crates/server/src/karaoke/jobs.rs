@@ -737,8 +737,10 @@ async fn viewers(st: &AppState, item: i32) -> Vec<i32> {
              OR (r.permissions ? 'media.read' AND EXISTS (
                SELECT 1 FROM items i JOIN media m ON m.id = i."mediaId"
                JOIN editions e ON e.id = i."editionId"
-               JOIN library_user_access a ON a."libraryId" = m."libraryId"
-               WHERE i.id = $1 AND a."userId" = u.id)))
+               WHERE i.id = $1 AND media_visible(
+                 m."libraryId", m.type, m."ageRating",
+                 ARRAY(SELECT a."libraryId" FROM library_user_access a WHERE a."userId" = u.id),
+                 NULL, true))))
            ORDER BY u.id"#,
     )
     .bind(item)

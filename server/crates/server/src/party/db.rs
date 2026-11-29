@@ -1,5 +1,6 @@
 //! Queries on `watch_parties`, `watch_party_items` and `watch_party_invitees` (`docs/spec/watch-party.md`, Model).
 use super::cover::Cover;
+use crate::libraries::Visibility;
 use chrono::{DateTime, Utc};
 use fliks_domain::{
     media::kind::MediaKind,
@@ -793,21 +794,27 @@ pub async fn item_infos(
         .collect())
 }
 
-/// Whether `media` is in one of the `allowed` libraries, given the library of each media.
-pub fn can_open(libraries: &HashMap<i32, i32>, allowed: &[i32], media: i32) -> bool {
-    libraries.get(&media).is_some_and(|l| allowed.contains(l))
+/// Library, kind and age rating of a media.
+pub type Placement = (i32, String, Option<i16>);
+
+/// Whether `vis` shows `media`, given the placement of each media.
+pub fn can_open(places: &HashMap<i32, Placement>, vis: &Visibility, media: i32) -> bool {
+    places
+        .get(&media)
+        .is_some_and(|(lib, kind, age)| vis.allows(Some(*lib), kind, *age))
 }
 
-/// The library of each of the media, for access checks done in memory.
-pub async fn media_libraries(db: &PgPool, media: &[i32]) -> sqlx::Result<HashMap<i32, i32>> {
-    let rows: Vec<(i32, Option<i32>)> =
-        sqlx::query_as(r#"SELECT id, "libraryId" FROM media WHERE id = ANY($1)"#)
-            .bind(media)
-            .fetch_all(db)
-            .await?;
+/// The placement of each of the media, for access checks done in memory.
+pub async fn media_libraries(db: &PgPool, media: &[i32]) -> sqlx::Result<HashMap<i32, Placement>> {
+    let rows: Vec<(i32, Option<i32>, String, Option<i16>)> = sqlx::query_as(
+        r#"SELECT id, "libraryId", type, "ageRating" FROM media WHERE id = ANY($1)"#,
+    )
+    .bind(media)
+    .fetch_all(db)
+    .await?;
     Ok(rows
         .into_iter()
-        .filter_map(|(id, lib)| lib.map(|l| (id, l)))
+        .filter_map(|(id, lib, kind, age)| lib.map(|l| (id, (l, kind, age))))
         .collect())
 }
 

@@ -1,5 +1,6 @@
 //! Rule, candidate and exclusion rows; entities built in SQL like `requests/db.rs`.
 use super::dto::Rule;
+use crate::libraries::Visibility;
 use serde_json::Value;
 use sqlx::{FromRow, PgPool, types::Json};
 
@@ -103,8 +104,8 @@ pub async fn rule_delete(db: &PgPool, id: i32) -> sqlx::Result<bool> {
         == 1)
 }
 
-/// Candidates of the media in `libraries`.
-pub async fn candidates(db: &PgPool, libraries: &[i32]) -> sqlx::Result<Vec<Value>> {
+/// Candidates of the media `vis` shows.
+pub async fn candidates(db: &PgPool, vis: &Visibility) -> sqlx::Result<Vec<Value>> {
     sqlx::query_scalar(
         r#"SELECT jsonb_build_object('id', c.id, 'mediaId', m.id, 'seasonId', c."groupId", 'episodeId', c."itemId",
           'seasonNumber', s."number", 'episodeNumber', e."number", 'title', m.title,
@@ -115,10 +116,12 @@ pub async fn candidates(db: &PgPool, libraries: &[i32]) -> sqlx::Result<Vec<Valu
           'flaggedAt', iso_ms(c."flaggedAt"), 'deleteAt', iso_ms(c."deleteAt"))
         FROM cleanup_candidates c JOIN media m ON m.id = c."mediaId" JOIN cleanup_rules r ON r.id = c."ruleId" AND r.enabled
         LEFT JOIN item_groups s ON s.id = c."groupId" LEFT JOIN items e ON e.id = c."itemId"
-        WHERE m."libraryId" = ANY($1)
+        WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $2, $3)
         ORDER BY c."deleteAt" ASC NULLS LAST, m.id ASC, s."number" ASC NULLS FIRST, e."number" ASC NULLS FIRST"#,
     )
-    .bind(libraries)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await
 }
@@ -287,21 +290,23 @@ pub async fn library_names(db: &PgPool) -> sqlx::Result<Vec<(i32, String)>> {
         .await
 }
 
-/// `(media id, deleteAt ISO)` of the 20 soonest dated whole-media candidates in `libraries`.
+/// `(media id, deleteAt ISO)` of the 20 soonest dated whole-media candidates `vis` shows.
 pub async fn leaving_soon(
     db: &PgPool,
-    libraries: &[i32],
+    vis: &Visibility,
     kinds: &[String],
 ) -> sqlx::Result<Vec<(i32, String)>> {
     sqlx::query_as(
         r#"SELECT m.id, iso_ms(c."deleteAt") FROM cleanup_candidates c JOIN media m ON m.id = c."mediaId"
         JOIN cleanup_rules r ON r.id = c."ruleId" AND r.enabled
-        WHERE c."deleteAt" IS NOT NULL AND c."groupId" IS NULL AND c."itemId" IS NULL AND m."libraryId" = ANY($1)
+        WHERE c."deleteAt" IS NOT NULL AND c."groupId" IS NULL AND c."itemId" IS NULL AND media_visible(m."libraryId", m.type, m."ageRating", $1, $3, $4)
         AND m.type = ANY($2)
         ORDER BY c."deleteAt", m.id LIMIT 20"#,
     )
-    .bind(libraries)
+    .bind(&vis.libs)
     .bind(kinds)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await
 }

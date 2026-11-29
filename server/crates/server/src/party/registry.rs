@@ -473,7 +473,7 @@ fn item_key(m: &Message) -> Option<(i32, Option<i32>)> {
 pub struct Titles {
     loaded: bool,
     infos: HashMap<(i32, Option<i32>, Option<i32>), db::ItemInfo>,
-    libraries: HashMap<i32, i32>,
+    libraries: HashMap<i32, db::Placement>,
 }
 
 impl Titles {
@@ -505,11 +505,11 @@ impl Titles {
         messages: &mut [Message],
     ) -> Result<(), AppError> {
         let allowed = if self.loaded {
-            super::routes::user_libraries(st, viewer)
+            super::routes::user_visibility(st, viewer)
                 .await?
                 .unwrap_or_default()
         } else {
-            vec![]
+            Default::default()
         };
         for m in messages.iter_mut().filter(|m| is_item_message(m)) {
             let title = item_key(m)

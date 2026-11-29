@@ -525,7 +525,8 @@ pub(super) async fn find_or_import(
     // An edition provider's id sits on an edition, not on the media.
     let on_edition =
         d.media_type == MediaKind::Book && matches!(ns, Namespace::Core(_)) && !ns.is_unique();
-    let readable = crate::libraries::accessible_library_ids(&st.db, a).await?;
+    let vis = crate::libraries::visibility(&st.db, a).await?;
+    let readable = vis.libs.clone();
     let lookup = async || -> Result<Option<MediaRow>, AppError> {
         let id = if on_edition {
             held_book_in(&st.db, ns, &ext, &readable).await?
@@ -541,12 +542,19 @@ pub(super) async fn find_or_import(
             )
             .await?
         };
-        Ok(match id {
-            Some(id) => load_media(&st.db, id)
-                .await?
-                .filter(|m| m.library_id.is_some_and(|l| readable.contains(&l))),
+        let Some(m) = (match id {
+            Some(id) => load_media(&st.db, id).await?,
             None => None,
-        })
+        }) else {
+            return Ok(None);
+        };
+        let age: Option<i16> = sqlx::query_scalar(r#"SELECT "ageRating" FROM media WHERE id = $1"#)
+            .bind(m.id)
+            .fetch_one(&st.db)
+            .await?;
+        Ok(vis
+            .allows(m.library_id, m.media_type.as_str(), age)
+            .then_some(m))
     };
     if let Some(m) = lookup().await? {
         return Ok((m, false));

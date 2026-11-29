@@ -233,16 +233,26 @@ async fn recommendation_ties_break_by_media_id(pool: PgPool) {
         .collect();
     assert_eq!((s, got), (200, ids.iter().map(|i| i64::from(*i)).collect()));
 
-    let drama = playback::top_genres(&c.pool, c.user, 8, &[lib])
-        .await
-        .unwrap();
+    let drama = playback::top_genres(
+        &c.pool,
+        c.user,
+        8,
+        &fliks_server::libraries::Visibility::in_libs(vec![lib]),
+    )
+    .await
+    .unwrap();
     assert_eq!(drama.len(), 1);
     assert_eq!(drama[0].genre, "Drama");
     assert!(
-        playback::top_genres(&c.pool, c.user, 8, &[lib + 1])
-            .await
-            .unwrap()
-            .is_empty()
+        playback::top_genres(
+            &c.pool,
+            c.user,
+            8,
+            &fliks_server::libraries::Visibility::in_libs(vec![lib + 1])
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
 }
 

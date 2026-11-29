@@ -30,8 +30,8 @@ async fn targets(
     tracks.dedup();
     albums.sort_unstable();
     albums.dedup();
-    let seen = catalog::visible_tracks(&st.db, &c.libraries, &tracks).await?;
-    let seen_albums = catalog::visible_albums(&st.db, &c.libraries, &albums).await?;
+    let seen = catalog::visible_tracks(&st.db, &c.visibility, &tracks).await?;
+    let seen_albums = catalog::visible_albums(&st.db, &c.visibility, &albums).await?;
     if seen.len() != tracks.len() || seen_albums.len() != albums.len() {
         return Err(SubError::not_found());
     }
@@ -100,7 +100,7 @@ pub async fn scrobble(st: &AppState, c: &Caller, p: &Params) -> Answer {
             _ => return Err(SubError::not_found()),
         }
     }
-    let seen = catalog::visible_tracks(&st.db, &c.libraries, &items).await?;
+    let seen = catalog::visible_tracks(&st.db, &c.visibility, &items).await?;
     if items.iter().any(|i| !seen.iter().any(|(s, _)| s == i)) {
         return Err(SubError::not_found());
     }

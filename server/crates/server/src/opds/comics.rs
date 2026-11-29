@@ -3,7 +3,7 @@ use super::{OpdsAuthed, PAGE, Params, ROOT, links, missing, nav_entry, page_of, 
 use crate::{
     comics::{MAX_WIDTH, serve_page},
     http::{AppError, kinds::Kinds, validate::PathParams},
-    libraries::accessible_library_ids,
+    libraries::{Visibility, visibility},
     media::{list::find_ids, params::Search},
     state::AppState,
     stream::{book_format, extname},
@@ -39,7 +39,7 @@ fn issues_count(n: i64) -> String {
 pub async fn volumes(
     db: &PgPool,
     ids: &[i32],
-    acl: &[i32],
+    vis: &Visibility,
     uid: i32,
 ) -> Result<Vec<Entry>, sqlx::Error> {
     let rows: Vec<(i32, String, String, Option<String>, i64)> = sqlx::query_as(
@@ -48,11 +48,14 @@ pub async fn volumes(
      JOIN editions e ON e.id = i."editionId" AND e.family = 'image'
      JOIN media_files f ON f.id = comic_part(i.id, $3)
     WHERE i."mediaId" = m.id)
-FROM media m WHERE m.id = ANY($1) AND m.type = 'comic' AND m."libraryId" = ANY($2)"#,
+FROM media m WHERE m.id = ANY($1) AND m.type = 'comic'
+  AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)"#,
     )
     .bind(ids)
-    .bind(acl)
+    .bind(&vis.libs)
     .bind(uid)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await?;
     let mut by_id: std::collections::HashMap<i32, Entry> = rows
@@ -86,18 +89,18 @@ FROM media m WHERE m.id = ANY($1) AND m.type = 'comic' AND m."libraryId" = ANY($
 pub async fn volume_list(
     st: &AppState,
     uid: i32,
-    acl: &[i32],
+    vis: &Visibility,
     s: &Search,
     (id, title, href, up): (&str, String, &str, &str),
     page: i64,
 ) -> Result<Response, AppError> {
-    let (ids, total) = find_ids(&st.db, s, acl, &Kinds::all(), uid).await?;
+    let (ids, total) = find_ids(&st.db, s, vis, &Kinds::all(), uid).await?;
     let feed = Feed {
         id: id.to_owned(),
         title,
         updated: super::now(),
         links: links(href, Some(up), NAV_TYPE, page, total > page * PAGE),
-        entries: volumes(&st.db, &ids, acl, uid).await?,
+        entries: volumes(&st.db, &ids, vis, uid).await?,
     };
     Ok(xml(NAV_TYPE, render(&feed)))
 }
@@ -109,11 +112,11 @@ pub async fn comics_list(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     volume_list(
         &st,
         a.user.id,
-        &acl,
+        &vis,
         &comic_search(page),
         (
             "urn:fliks:opds:comics",
@@ -206,14 +209,17 @@ pub async fn volume(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let head: Option<(String, String, Option<String>)> = sqlx::query_as(
         r#"SELECT m.title, iso_ms(m."updatedAt"), cd.publisher FROM media m
            LEFT JOIN comic_details cd ON cd."mediaId" = m.id
-           WHERE m.id = $1 AND m.type = 'comic' AND m."libraryId" = ANY($2)"#,
+           WHERE m.id = $1 AND m.type = 'comic'
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)"#,
     )
     .bind(id)
-    .bind(&acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?;
     let (title, updated, publisher) = head.ok_or_else(|| missing("Comic", id))?;
@@ -227,14 +233,16 @@ FROM items i JOIN comic_issues ci ON ci."itemId" = i.id JOIN media m ON m.id = i
   JOIN editions e ON e.id = i."editionId" AND e.family = 'image'
   JOIN media_files f ON f.id = comic_part(i.id, $3)
   LEFT JOIN playback_states ps ON ps."itemId" = i.id AND ps."userId" = $3
-WHERE i."mediaId" = $1 AND m."libraryId" = ANY($2)
+WHERE i."mediaId" = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $6, $7)
 ORDER BY ci.kind <> 'issue', ci."sortNumber", ci.kind, i.id LIMIT $4 OFFSET $5"#,
     )
     .bind(id)
-    .bind(&acl)
+    .bind(&vis.libs)
     .bind(a.user.id)
     .bind(PAGE + 1)
     .bind((page - 1) * PAGE)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(&st.db)
     .await?;
     if rows.is_empty() && page == 1 {

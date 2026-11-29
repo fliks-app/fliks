@@ -35,7 +35,7 @@ pub use update::*;
 use super::hydrate;
 use crate::{
     http::{AppError, auth::Authed, validate::PathParams},
-    libraries::{accessible_library_ids, assert_media_accessible, paths_visible},
+    libraries::{assert_media_accessible, paths_visible, visibility},
     state::AppState,
 };
 use axum::{
@@ -99,8 +99,8 @@ async fn gate(
 ) -> Result<i32, AppError> {
     a.require(action, Subject::Media)?;
     let PathParams(id) = id?;
-    let libs = accessible_library_ids(&st.db, a).await?;
-    assert_media_accessible(&st.db, id, &libs).await?;
+    let vis = visibility(&st.db, a).await?;
+    assert_media_accessible(&st.db, id, &vis).await?;
     Ok(id)
 }
 

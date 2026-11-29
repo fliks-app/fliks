@@ -12,7 +12,7 @@ use crate::{
         auth::{ApiAuthed, Authed},
         validate::PathParams,
     },
-    libraries::accessible_library_ids,
+    libraries::visibility,
     state::AppState,
 };
 use axum::{
@@ -182,18 +182,20 @@ pub(crate) async fn mark_existing(
         .unzip();
     let mut held: Vec<(i32, String, String)> = vec![];
     if !ps.is_empty() {
-        let libs = accessible_library_ids(db, a).await?;
+        let vis = visibility(db, a).await?;
         held = sqlx::query_as(
             r#"SELECT min(m.id), e.provider, e.value FROM media m
                JOIN media_external_ids e ON e."mediaId" = m.id AND e.kind = m.type
-               WHERE m.type = $1 AND m."libraryId" = ANY($2)
+               WHERE m.type = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $5, $6)
                  AND (e.provider, e.value) IN (SELECT * FROM unnest($3::text[], $4::text[]))
                GROUP BY e.provider, e.value"#,
         )
         .bind(kind.as_str())
-        .bind(&libs)
+        .bind(&vis.libs)
         .bind(&ps)
         .bind(&vs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await?;
         if kind == MediaKind::Album {
@@ -208,12 +210,14 @@ pub(crate) async fn mark_existing(
                 sqlx::query_as::<_, (i32, String, String)>(
                     r#"SELECT min(m.id), 'musicbrainz', ad."releaseGroupMbid"::text FROM media m
                        JOIN album_details ad ON ad."mediaId" = m.id
-                       WHERE m.type = 'album' AND m."libraryId" = ANY($1)
+                       WHERE m.type = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $1, $3, $4)
                          AND ad."releaseGroupMbid" = ANY($2::uuid[])
                        GROUP BY ad."releaseGroupMbid""#,
                 )
-                .bind(&libs)
+                .bind(&vis.libs)
                 .bind(&groups)
+                .bind(vis.max_age)
+                .bind(vis.unrated)
                 .fetch_all(db)
                 .await?,
             );
@@ -222,13 +226,15 @@ pub(crate) async fn mark_existing(
                 sqlx::query_as::<_, (i32, String, String)>(
                     r#"SELECT min(m.id), a.provider, a.value FROM media_external_id_aliases a
                        JOIN media m ON m.id = a."mediaId" AND m.type = 'album'
-                       WHERE m."libraryId" = ANY($1)
+                       WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $4, $5)
                          AND (a.provider, a.value) IN (SELECT * FROM unnest($2::text[], $3::text[]))
                        GROUP BY a.provider, a.value"#,
                 )
-                .bind(&libs)
+                .bind(&vis.libs)
                 .bind(&ps)
                 .bind(&vs)
+                .bind(vis.max_age)
+                .bind(vis.unrated)
                 .fetch_all(db)
                 .await?,
             );
@@ -239,13 +245,15 @@ pub(crate) async fn mark_existing(
                     r#"SELECT min(m.id), x.provider, x.value FROM edition_external_ids x
                        JOIN editions e ON e.id = x."editionId"
                        JOIN media m ON m.id = x."mediaId" AND m.type = 'book'
-                       WHERE m."libraryId" = ANY($1)
+                       WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $4, $5)
                          AND (x.provider, x.value) IN (SELECT * FROM unnest($2::text[], $3::text[]))
                        GROUP BY x.provider, x.value"#,
                 )
-                .bind(&libs)
+                .bind(&vis.libs)
                 .bind(&ps)
                 .bind(&vs)
+                .bind(vis.max_age)
+                .bind(vis.unrated)
                 .fetch_all(db)
                 .await?,
             );
@@ -610,12 +618,11 @@ async fn mark_recordings(db: &PgPool, a: &Authed, hits: &mut [Value]) -> Result<
         .iter()
         .filter_map(|h| h["externalId"].as_str())
         .collect();
-    let held: Vec<(i32, i32, String, bool, bool, bool)> =
-        if ids.is_empty() {
-            vec![]
-        } else {
-            let libs = accessible_library_ids(db, a).await?;
-            sqlx::query_as(
+    let held: Vec<(i32, i32, String, bool, bool, bool)> = if ids.is_empty() {
+        vec![]
+    } else {
+        let vis = visibility(db, a).await?;
+        sqlx::query_as(
             r#"SELECT DISTINCT ON (td."recordingMbid") i.id, i."mediaId", td."recordingMbid"::text,
                       track_file(i.id) IS NOT NULL, i.monitored AND m.monitored,
                       EXISTS (SELECT 1 FROM acquisition_queue q WHERE q."mediaId" = i."mediaId"
@@ -624,17 +631,19 @@ async fn mark_recordings(db: &PgPool, a: &Authed, hits: &mut [Value]) -> Result<
                FROM track_details td
                JOIN items i ON i.id = td."itemId" JOIN editions e ON e.id = i."editionId"
                JOIN media m ON m.id = i."mediaId"
-               WHERE td."recordingMbid" = ANY($1::text[]::uuid[]) AND m."libraryId" = ANY($2)
+               WHERE td."recordingMbid" = ANY($1::text[]::uuid[]) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)
                ORDER BY td."recordingMbid",
                         EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id) DESC,
                         track_file(i.id) IS NOT NULL DESC, i.id"#,
         )
         .bind(&ids)
-        .bind(&libs)
+        .bind(&vis.libs)
         .bind(crate::acquisition::queue::IN_FLIGHT.map(String::from).to_vec())
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await?
-        };
+    };
     let asked = recording_requests(db, a, hits).await?;
     for h in hits {
         let id = h["externalId"].as_str().map(str::to_owned);

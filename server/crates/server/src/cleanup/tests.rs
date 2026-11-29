@@ -2,7 +2,7 @@ use super::{
     db::{self, Scope},
     dto, job, routes, rules,
 };
-use crate::{config::Config, http::kinds::Kinds, state::AppState};
+use crate::{config::Config, http::kinds::Kinds, libraries::Visibility, state::AppState};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::{fs, path::PathBuf};
@@ -433,10 +433,14 @@ async fn a_disabled_rule_hides_its_dates_before_the_next_run(pool: PgPool) {
     .await;
     assert!(db::delete_at(&pool, s.m1).await.unwrap().is_some());
     assert!(
-        !db::leaving_soon(&pool, &[lib1], &Kinds::all().names())
-            .await
-            .unwrap()
-            .is_empty()
+        !db::leaving_soon(
+            &pool,
+            &Visibility::in_libs(vec![lib1]),
+            &Kinds::all().names()
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
     exec(
         &pool,
@@ -445,10 +449,14 @@ async fn a_disabled_rule_hides_its_dates_before_the_next_run(pool: PgPool) {
     .await;
     assert_eq!(db::delete_at(&pool, s.m1).await.unwrap(), None);
     assert!(
-        db::leaving_soon(&pool, &[lib1], &Kinds::all().names())
-            .await
-            .unwrap()
-            .is_empty()
+        db::leaving_soon(
+            &pool,
+            &Visibility::in_libs(vec![lib1]),
+            &Kinds::all().names()
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
 }
 
@@ -1288,7 +1296,9 @@ async fn bulk_keep_and_delete_now_report_each_item(pool: PgPool) {
         .unwrap();
     fs::create_dir_all(format!("{lib}/A")).unwrap();
     // m2 is outside the allowed libraries, 999999 does not exist
-    let allowed = [scalar(&pool, "SELECT id FROM libraries WHERE name = 'one'").await];
+    let allowed = Visibility::in_libs(vec![
+        scalar(&pool, "SELECT id FROM libraries WHERE name = 'one'").await,
+    ]);
     assert!(
         routes::delete_one(&st, &allowed, s.m1, no_scope())
             .await
@@ -1306,9 +1316,15 @@ async fn bulk_keep_and_delete_now_report_each_item(pool: PgPool) {
     );
     assert!(!PathBuf::from(format!("{lib}/A")).exists());
     assert_eq!(media_ids(&pool).await, vec![s.m2, s.m3]);
-    routes::keep_one(&st, s.user, &[allowed[0], s.lib2], s.m2, no_scope())
-        .await
-        .unwrap();
+    routes::keep_one(
+        &st,
+        s.user,
+        &Visibility::in_libs(vec![allowed.libs[0], s.lib2]),
+        s.m2,
+        no_scope(),
+    )
+    .await
+    .unwrap();
     assert!(
         routes::keep_one(&st, s.user, &allowed, s.m2, no_scope())
             .await
@@ -1377,7 +1393,9 @@ async fn recommendations_merge_reasons_and_skip_kept_and_flagged(pool: PgPool) {
             .collect()
     };
     let lib = scalar(&pool, "SELECT id FROM libraries WHERE name = 'one'").await;
-    let all = rules::recommendations(&pool, &[lib, s.lib2]).await.unwrap();
+    let all = rules::recommendations(&pool, &Visibility::in_libs(vec![lib, s.lib2]))
+        .await
+        .unwrap();
     assert_eq!(all["reasons"].as_array().unwrap().len(), 4);
     let never = vec!["never_played".to_owned()];
     assert_eq!(
@@ -1393,16 +1411,34 @@ async fn recommendations_merge_reasons_and_skip_kept_and_flagged(pool: PgPool) {
     )
     .await;
     assert_eq!(all["items"][0]["libraryId"], json!(m1_lib));
-    routes::keep_one(&st, s.user, &[lib], s.m3, no_scope())
-        .await
-        .unwrap();
+    routes::keep_one(
+        &st,
+        s.user,
+        &Visibility::in_libs(vec![lib]),
+        s.m3,
+        no_scope(),
+    )
+    .await
+    .unwrap();
     assert_eq!(
-        titles(&rules::recommendations(&pool, &[lib]).await.unwrap()).len(),
+        titles(
+            &rules::recommendations(&pool, &Visibility::in_libs(vec![lib]))
+                .await
+                .unwrap()
+        )
+        .len(),
         1
     );
     rule(&pool, json!({"neverPlayed": true}), "none", None).await;
     job::run(&st).await.unwrap();
-    assert!(titles(&rules::recommendations(&pool, &[lib]).await.unwrap()).is_empty());
+    assert!(
+        titles(
+            &rules::recommendations(&pool, &Visibility::in_libs(vec![lib]))
+                .await
+                .unwrap()
+        )
+        .is_empty()
+    );
 }
 
 #[sqlx::test]
@@ -1410,7 +1446,9 @@ async fn recommendations_and_candidates_stay_in_the_allowed_libraries(pool: PgPo
     let s = seed(&pool).await;
     let st = state(&pool).await;
     assert!(
-        rules::recommendations(&pool, &[s.lib2]).await.unwrap()["items"]
+        rules::recommendations(&pool, &Visibility::in_libs(vec![s.lib2]))
+            .await
+            .unwrap()["items"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -1425,14 +1463,27 @@ async fn recommendations_and_candidates_stay_in_the_allowed_libraries(pool: PgPo
             .collect()
     };
     assert_eq!(
-        seen(db::candidates(&pool, &[s.lib2]).await.unwrap()),
+        seen(
+            db::candidates(&pool, &Visibility::in_libs(vec![s.lib2]))
+                .await
+                .unwrap()
+        ),
         vec![i64::from(s.m2)]
     );
     assert_eq!(
-        seen(db::candidates(&pool, &[lib]).await.unwrap()),
+        seen(
+            db::candidates(&pool, &Visibility::in_libs(vec![lib]))
+                .await
+                .unwrap()
+        ),
         vec![i64::from(s.m1), i64::from(s.m3)]
     );
-    assert!(db::candidates(&pool, &[]).await.unwrap().is_empty());
+    assert!(
+        db::candidates(&pool, &Visibility::in_libs(vec![]))
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[sqlx::test]
@@ -1463,9 +1514,15 @@ async fn act_skips_a_candidate_that_is_gone_or_not_due(pool: PgPool) {
     let due = db::due(&pool, 10).await.unwrap();
     assert_eq!(due.len(), 3);
     // after the due read: m2 is kept, m1 gets a later deadline
-    routes::keep_one(&st, s.user, &[s.lib2], s.m2, no_scope())
-        .await
-        .unwrap();
+    routes::keep_one(
+        &st,
+        s.user,
+        &Visibility::in_libs(vec![s.lib2]),
+        s.m2,
+        no_scope(),
+    )
+    .await
+    .unwrap();
     exec(
         &pool,
         &format!(

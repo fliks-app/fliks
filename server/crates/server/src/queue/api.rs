@@ -161,7 +161,8 @@ pub async fn list_jobs(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<JobRow>>, AppError> {
     manage_jobs(&authed)?;
-    let libs = super::control::scope(&st, &authed).await?;
+    let vis = super::control::scope(&st, &authed).await?;
+    let (libs, max_age, unrated) = crate::libraries::parts(vis.as_ref());
     let rows = sqlx::query(
         r#"SELECT j.id, j.kind, j."mediaFileId", j.state, j.priority, j.attempt, j.failures, j.progress, j.paused,
              j."workerId", j."deviceId", CASE WHEN j.state = 'leased' THEN j."runsOn" END AS runs_on, j.error, j."inPath", j."inSize", j."outSize", j."createdAt", j."updatedAt",
@@ -177,7 +178,7 @@ pub async fn list_jobs(
            FROM jobs j LEFT JOIN media_files f ON f.id = j."mediaFileId" LEFT JOIN media m ON m.id = f."mediaId"
            WHERE NOT (j.state = 'skipped' AND j.error->>'class' IN ('shared', 'ocr_pending'))
              AND ($1::text IS NULL OR j.state = $1) AND ($3::int IS NULL OR m."libraryId" = $3)
-             AND ($4::int[] IS NULL OR m."libraryId" = ANY($4))
+             AND ($4::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $4, $5, $6))
            ORDER BY CASE WHEN $1 = 'queued' THEN j.priority END DESC, CASE WHEN $1 = 'queued' THEN j.id END,
                     j.id DESC LIMIT $2"#,
     )
@@ -185,6 +186,8 @@ pub async fn list_jobs(
     .bind(q.limit.unwrap_or(100).clamp(1, 500))
     .bind(q.library_id)
     .bind(libs)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_all(&st.db)
     .await
     .map_err(db)?;

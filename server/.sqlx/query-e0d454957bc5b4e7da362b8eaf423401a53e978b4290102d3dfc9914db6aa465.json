@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e.\"mediaId\"\n                              WHERE e.\"collectionId\" = $1 AND e.\"itemId\" IS NULL AND m.type = 'book'\n                                AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $2, $3, $4)) AS \"ok!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ok!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4Array",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e0d454957bc5b4e7da362b8eaf423401a53e978b4290102d3dfc9914db6aa465"
+}

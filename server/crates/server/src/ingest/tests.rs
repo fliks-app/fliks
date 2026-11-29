@@ -2618,18 +2618,32 @@ mod book_ingest {
         let n = |v: Option<i32>| {
             let db = c.st.db.clone();
             async move {
-                crate::media::books::chapters(&db, user, m, edition, v, &[lib])
-                    .await
-                    .unwrap()
-                    .len()
+                crate::media::books::chapters(
+                    &db,
+                    user,
+                    m,
+                    edition,
+                    v,
+                    &crate::libraries::Visibility::in_libs(vec![lib]),
+                )
+                .await
+                .unwrap()
+                .len()
             }
         };
         assert_eq!(
             (n(None).await, n(Some(1)).await, n(Some(0)).await),
             (1, 1, 2)
         );
-        let missing =
-            crate::media::books::chapters(&c.st.db, user, m, edition, Some(7), &[lib]).await;
+        let missing = crate::media::books::chapters(
+            &c.st.db,
+            user,
+            m,
+            edition,
+            Some(7),
+            &crate::libraries::Visibility::in_libs(vec![lib]),
+        )
+        .await;
         assert_eq!(
             missing.unwrap_err().status(),
             axum::http::StatusCode::NOT_FOUND
@@ -2686,8 +2700,15 @@ mod book_ingest {
             .await
             .unwrap();
         assert_eq!(state, (Some(m4b), Some(1), 42.0));
-        let chapters =
-            crate::media::books::chapters(&c.st.db, user, m, edition, Some(0), &[lib]).await;
+        let chapters = crate::media::books::chapters(
+            &c.st.db,
+            user,
+            m,
+            edition,
+            Some(0),
+            &crate::libraries::Visibility::in_libs(vec![lib]),
+        )
+        .await;
         assert_eq!(
             chapters.unwrap().len(),
             1,

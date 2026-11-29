@@ -6,6 +6,7 @@ use crate::{
         self,
         paths::{Size, Target, Variant},
     },
+    libraries::Visibility,
     state::AppState,
 };
 use axum::{
@@ -39,12 +40,13 @@ pub struct Book {
 const UPDATED: &str = r#"GREATEST(i."updatedAt", m."updatedAt", f."updatedAt", e."updatedAt",
   (SELECT max(c."updatedAt") FROM media_credits c WHERE c."mediaId" = m.id))"#;
 
-/// The EPUB items `$1` (library ids) lets the caller read; `$2` narrows to item ids (NULL: all), `$3` to
+/// The EPUB items `$1`, `$5`, `$6` (visibility) let the caller read; `$2` narrows to item ids (NULL: all), `$3` to
 /// those after an id, `$4` to the first n (NULL: all).
 fn from_where() -> &'static str {
     r#"FROM items i
 JOIN editions e ON e.id = i."editionId" AND e.family = 'text'
-JOIN media m ON m.id = i."mediaId" AND m.type = 'book' AND m."libraryId" = ANY($1)
+JOIN media m ON m.id = i."mediaId" AND m.type = 'book'
+  AND media_visible(m."libraryId", m.type, m."ageRating", $1, $5, $6)
 JOIN LATERAL (
   SELECT mf.id, mf.size, mf."updatedAt" FROM item_parts ip JOIN media_files mf ON mf.id = ip."mediaFileId"
   WHERE ip."itemId" = i.id
@@ -66,17 +68,19 @@ pub struct Index {
 
 pub async fn index<'e>(
     db: impl sqlx::PgExecutor<'e>,
-    acl: &[i32],
+    vis: &Visibility,
     only: Option<&[i32]>,
 ) -> Result<Vec<Index>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT i.id AS item, m."createdAt" AS created, {UPDATED} AS updated {}"#,
         from_where()
     )))
-    .bind(acl)
+    .bind(&vis.libs)
     .bind(only)
     .bind(0)
     .bind(None::<i64>)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await
 }
@@ -84,22 +88,24 @@ pub async fn index<'e>(
 /// The ids of the next `n` readable books after `after`.
 pub async fn page<'e>(
     db: impl sqlx::PgExecutor<'e>,
-    acl: &[i32],
+    vis: &Visibility,
     after: i32,
     n: usize,
 ) -> Result<Vec<i32>, sqlx::Error> {
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT i.id {}", from_where())))
-        .bind(acl)
+        .bind(&vis.libs)
         .bind(None::<&[i32]>)
         .bind(after)
         .bind(n as i64)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .fetch_all(db)
         .await
 }
 
 pub async fn fetch<'e>(
     db: impl sqlx::PgExecutor<'e>,
-    acl: &[i32],
+    vis: &Visibility,
     only: Option<&[i32]>,
 ) -> Result<Vec<Book>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -111,10 +117,12 @@ pub async fn fetch<'e>(
 {}"#,
         from_where()
     )))
-    .bind(acl)
+    .bind(&vis.libs)
     .bind(only)
     .bind(0)
     .bind(None::<i64>)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_all(db)
     .await
 }
@@ -206,7 +214,7 @@ pub async fn find(db: &PgPool, k: &Kobo, id: &str) -> Result<Option<Book>, sqlx:
     let Some(item) = parse_uuid(BOOK_PREFIX, id) else {
         return Ok(None);
     };
-    Ok(fetch(db, &k.acl, Some(&[item])).await?.into_iter().next())
+    Ok(fetch(db, &k.vis, Some(&[item])).await?.into_iter().next())
 }
 
 pub async fn metadata(

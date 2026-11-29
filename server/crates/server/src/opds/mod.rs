@@ -10,7 +10,7 @@ pub use comics::{
 use crate::{
     collections::service as series,
     http::{AppError, kinds::Kinds},
-    libraries::accessible_library_ids,
+    libraries::{Visibility, visibility},
     media::{list::find_ids, params::Search},
     persons::service as persons,
     state::AppState,
@@ -134,14 +134,14 @@ fn nav_entry(id: String, title: &str, content: Option<String>, href: String) -> 
 /// The readable libraries that hold books or comics, by name, with whether they hold books and comics.
 async fn catalogue_libraries(
     db: &sqlx::PgPool,
-    acl: &[i32],
+    libs: &[i32],
 ) -> Result<Vec<(i32, String, bool, bool)>, sqlx::Error> {
     sqlx::query_as(
         r#"SELECT id, name, "mediaTypes" ? 'book', "mediaTypes" ? 'comic' FROM libraries
            WHERE id = ANY($1) AND "mediaTypes" ?| ARRAY['book', 'comic']
            ORDER BY name COLLATE "C", id"#,
     )
-    .bind(acl)
+    .bind(libs)
     .fetch_all(db)
     .await
 }
@@ -150,11 +150,11 @@ fn count(n: i64) -> String {
     format!("{n} book{}", if n == 1 { "" } else { "s" })
 }
 
-/// An acquisition feed of `ids` (in order), re-read through the ACL by `entries::read`.
+/// An acquisition feed of `ids` (in order), re-read through the visibility by `entries::read`.
 #[allow(clippy::too_many_arguments)]
 async fn acquisition(
     st: &AppState,
-    acl: &[i32],
+    vis: &Visibility,
     ids: &[i32],
     id: String,
     title: String,
@@ -168,7 +168,7 @@ async fn acquisition(
         title,
         updated: now(),
         links: links(href, Some(up), ACQ_TYPE, page, has_next),
-        entries: entries::read(&st.db, ids, acl).await?,
+        entries: entries::read(&st.db, ids, vis).await?,
     };
     Ok(xml(ACQ_TYPE, render(&feed)))
 }
@@ -186,9 +186,9 @@ async fn listed(
     st: &AppState,
     uid: i32,
     s: &Search,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<(Vec<i32>, i64), AppError> {
-    Ok(find_ids(&st.db, s, acl, &Kinds::all(), uid).await?)
+    Ok(find_ids(&st.db, s, vis, &Kinds::all(), uid).await?)
 }
 
 #[utoipa::path(get, path = "/api/opds", responses((status = 200)))]
@@ -196,8 +196,8 @@ pub async fn root(
     State(st): State<AppState>,
     OpdsAuthed(a): OpdsAuthed,
 ) -> Result<Response, AppError> {
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    let libs = catalogue_libraries(&st.db, &acl).await?;
+    let vis = visibility(&st.db, &a).await?;
+    let libs = catalogue_libraries(&st.db, &vis.libs).await?;
     let mut entries: Vec<Entry> = libs
         .iter()
         .map(|(id, name, books, _)| {
@@ -251,8 +251,8 @@ pub async fn library(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    let lib = catalogue_libraries(&st.db, &acl)
+    let vis = visibility(&st.db, &a).await?;
+    let lib = catalogue_libraries(&st.db, &vis.libs)
         .await?
         .into_iter()
         .find(|l| l.0 == id)
@@ -267,7 +267,7 @@ pub async fn library(
         return comics::volume_list(
             &st,
             a.user.id,
-            &acl,
+            &vis,
             &s,
             (&feed_id, lib.1, &href, ROOT),
             page,
@@ -278,11 +278,11 @@ pub async fn library(
         library_id: Some(id),
         ..book_search(page)
     };
-    let (ids, total) = listed(&st, a.user.id, &s, &acl).await?;
+    let (ids, total) = listed(&st, a.user.id, &s, &vis).await?;
     let href = format!("/api/opds/libraries/{id}");
     acquisition(
         &st,
-        &acl,
+        &vis,
         &ids,
         format!("urn:fliks:opds:libraries:{id}"),
         lib.1,
@@ -301,16 +301,16 @@ pub async fn recent(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let s = Search {
         sort_by: Some("createdAt".into()),
         sort_order: Some("DESC".into()),
         ..book_search(page)
     };
-    let (ids, total) = listed(&st, a.user.id, &s, &acl).await?;
+    let (ids, total) = listed(&st, a.user.id, &s, &vis).await?;
     acquisition(
         &st,
-        &acl,
+        &vis,
         &ids,
         "urn:fliks:opds:recent".into(),
         "Recently added".into(),
@@ -329,12 +329,12 @@ pub async fn authors(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let rows = persons::people(
         &st.db,
         "author",
-        &acl,
-        &acl,
+        &vis.libs,
+        &vis,
         None,
         false,
         Some((PAGE + 1, (page - 1) * PAGE)),
@@ -372,12 +372,12 @@ pub async fn author(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let s = Search {
         author_id: Some(id),
         ..book_search(page)
     };
-    let (ids, total) = listed(&st, a.user.id, &s, &acl).await?;
+    let (ids, total) = listed(&st, a.user.id, &s, &vis).await?;
     if total == 0 {
         return Err(missing("Author", id));
     }
@@ -385,7 +385,7 @@ pub async fn author(
     let href = format!("/api/opds/authors/{id}");
     acquisition(
         &st,
-        &acl,
+        &vis,
         &ids,
         format!("urn:fliks:opds:authors:{id}"),
         name,
@@ -404,10 +404,10 @@ pub async fn series_list(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let rows = series::list(
         &st.db,
-        &acl,
+        &vis,
         &Kinds::all(),
         Some(MediaKind::Book),
         None,
@@ -446,8 +446,8 @@ pub async fn series_one(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    let d = series::detail(&st.db, id, a.user.id, &acl, &Kinds::all())
+    let vis = visibility(&st.db, &a).await?;
+    let d = series::detail(&st.db, id, a.user.id, &vis, &Kinds::all())
         .await?
         .ok_or_else(|| missing("Series", id))?;
     let all: Vec<i32> = d["entries"]
@@ -467,7 +467,7 @@ pub async fn series_one(
     let href = format!("/api/opds/series/{id}");
     acquisition(
         &st,
-        &acl,
+        &vis,
         &ids,
         format!("urn:fliks:opds:series:{id}"),
         name,
@@ -486,7 +486,7 @@ pub async fn search(
     Query(q): Params,
 ) -> Result<Response, AppError> {
     let page = page_of(&q)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let term: String = q
         .get("q")
         .map(|t| t.trim().chars().take(200).collect())
@@ -498,20 +498,20 @@ pub async fn search(
             q: Some(term.clone()),
             ..book_search(page)
         };
-        let (ids, total) = listed(&st, a.user.id, &s, &acl).await?;
+        let (ids, total) = listed(&st, a.user.id, &s, &vis).await?;
         let c = Search {
             q: Some(term.clone()),
             ..comics::comic_search(page)
         };
-        let (vols, vtotal) = listed(&st, a.user.id, &c, &acl).await?;
+        let (vols, vtotal) = listed(&st, a.user.id, &c, &vis).await?;
         (ids, total, vols, vtotal)
     };
     let href = format!(
         "/api/opds/search?q={}",
         utf8_percent_encode(&term, NON_ALPHANUMERIC)
     );
-    let mut entries = entries::read(&st.db, &ids, &acl).await?;
-    entries.extend(comics::volumes(&st.db, &vols, &acl, a.user.id).await?);
+    let mut entries = entries::read(&st.db, &ids, &vis).await?;
+    entries.extend(comics::volumes(&st.db, &vols, &vis, a.user.id).await?);
     let feed = Feed {
         id: "urn:fliks:opds:search".into(),
         title: format!("Search: {term}"),

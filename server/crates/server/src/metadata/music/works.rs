@@ -122,7 +122,7 @@ pub async fn set_track_works(
 
 use crate::{
     http::{AppError, auth::Authed, validate::PathParams},
-    libraries::accessible_library_ids,
+    libraries::visibility,
     state::AppState,
 };
 use axum::{
@@ -149,7 +149,7 @@ const SELECT: &str = r#"SELECT jsonb_build_object('id', w.id, 'mbid', w.mbid::te
   FROM works w LEFT JOIN works p ON p.id = w."parentWorkId" LEFT JOIN persons c ON c.id = w."composerPersonId"
   CROSS JOIN LATERAL (SELECT count(DISTINCT iw."itemId") AS n FROM item_works iw
       JOIN items i ON i.id = iw."itemId" JOIN media m ON m.id = i."mediaId"
-     WHERE m."libraryId" = ANY($1)
+     WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $2, $3)
        AND (iw."workId" = w.id OR iw."workId" IN (SELECT ch.id FROM works ch WHERE ch."parentWorkId" = w.id))) t
   WHERE t.n > 0"#;
 
@@ -169,17 +169,19 @@ pub async fn search(
         .find(|(k, _)| k == "limit")
         .and_then(|(_, v)| v.parse::<i64>().ok())
         .map_or(50, |l| l.clamp(1, MAX_LIMIT));
-    let acl = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     let tsq = fliks_domain::persons::tsquery(&crate::media::list::fold(&st.db, text).await?);
     if !text.is_empty() && tsq.is_none() {
         return Ok(Json(Value::Array(vec![])));
     }
     let sql = format!(
-        "{SELECT} AND ($2::text IS NULL OR w.\"searchVector\" @@ to_tsquery('simple', $2)) \
-         ORDER BY CASE WHEN $2::text IS NULL THEN 0 ELSE -ts_rank(w.\"searchVector\", to_tsquery('simple', $2)) END, w.title, w.id LIMIT $3"
+        "{SELECT} AND ($4::text IS NULL OR w.\"searchVector\" @@ to_tsquery('simple', $4)) \
+         ORDER BY CASE WHEN $4::text IS NULL THEN 0 ELSE -ts_rank(w.\"searchVector\", to_tsquery('simple', $4)) END, w.title, w.id LIMIT $5"
     );
     let rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-        .bind(&acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .bind(tsq)
         .bind(limit)
         .fetch_all(&st.db)
@@ -195,10 +197,12 @@ pub async fn detail(
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<Json<Value>, AppError> {
     let id = id?.0;
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    let sql = format!("{SELECT} AND w.id = $2");
+    let vis = visibility(&st.db, &a).await?;
+    let sql = format!("{SELECT} AND w.id = $4");
     let row: Option<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-        .bind(&acl)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(vis.unrated)
         .bind(id)
         .fetch_optional(&st.db)
         .await?;

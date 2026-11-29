@@ -5,7 +5,7 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson},
     },
-    libraries::accessible_library_ids,
+    libraries::{accessible_library_ids, visibility},
     media::{
         service::{body::Body, resolve_target_in},
         wants,
@@ -247,14 +247,17 @@ pub async fn follow_delete(
 
 /// The series name when the collection holds a readable book.
 async fn series_name(st: &AppState, a: &Authed, id: i32) -> Result<String, AppError> {
-    let acl = accessible_library_ids(&st.db, a).await?;
+    let vis = visibility(&st.db, a).await?;
     sqlx::query_scalar(
         r#"SELECT c.name FROM collections c WHERE c.id = $1 AND EXISTS (
              SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
-             WHERE e."collectionId" = c.id AND m.type = 'book' AND m."libraryId" = ANY($2))"#,
+             WHERE e."collectionId" = c.id AND m.type = 'book'
+               AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4))"#,
     )
     .bind(id)
-    .bind(&acl)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(|| AppError::not_found(format!("Collection #{id} not found")))

@@ -2,7 +2,7 @@
 //! its units, appended here and read back as the per-unit status.
 use super::sweep::clean;
 use crate::http::{AppError, auth::Authed, validate::PathParams};
-use crate::libraries::accessible_library_ids;
+use crate::libraries::visibility;
 use crate::state::AppState;
 use axum::{
     Router,
@@ -704,8 +704,8 @@ pub async fn media_journal(
 ) -> Result<axum::Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let id = id?.0;
-    let libraries = accessible_library_ids(&st.db, &a).await?;
-    crate::libraries::assert_media_visible(&st.db, id, &libraries, &a.kinds).await?;
+    let vis = visibility(&st.db, &a).await?;
+    crate::libraries::assert_media_visible(&st.db, id, &vis, &a.kinds).await?;
     let size = q.page_size.unwrap_or(25).clamp(1, 100);
     let number = q.page.unwrap_or(1).clamp(1, MAX_PAGE);
     let who = Viewer {

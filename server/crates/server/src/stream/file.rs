@@ -5,10 +5,7 @@ use crate::{
     ingest::fsx::locate,
     state::AppState,
 };
-use fliks_domain::{
-    acl::{Action, Subject},
-    media::kind::MediaKind,
-};
+use fliks_domain::media::kind::MediaKind;
 use fliks_engine_core::api::MediaInfo;
 use std::path::{Path, PathBuf};
 
@@ -89,7 +86,7 @@ pub async fn resolve_file(
                       (SELECT fi."itemId" FROM media_file_items fi WHERE fi."mediaFileId" = mf.id) AS item_id,
                       m.title AS "title?", m."type" AS "media_type?",
                       m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url,
-                      m."libraryId" AS library_id, lf.path AS folder_path
+                      lf.path AS folder_path
                FROM media_files mf
                LEFT JOIN media m ON m.id = mf."mediaId"
                JOIN library_folders lf ON lf.id = mf."folderId"
@@ -102,24 +99,8 @@ pub async fn resolve_file(
         Err(_) => return Err(missing()),
     };
     if let Some(a) = user {
-        let allowed = match row.library_id {
-            None => false,
-            Some(_) if a.perms.can(Action::Manage, &Subject::All) => true,
-            Some(lib) => {
-                sqlx::query_scalar!(
-                    r#"SELECT EXISTS (SELECT 1 FROM library_user_access WHERE "userId" = $1 AND "libraryId" = $2) AS "ok!""#,
-                    a.user.id,
-                    lib
-                )
-                .fetch_one(&st.db)
-                .await?
-            }
-        };
-        if !allowed {
-            return Err(missing());
-        }
-        let ids = crate::libraries::accessible_library_ids(&st.db, a).await?;
-        crate::libraries::assert_file_accessible(&st.db, row.id, &ids).await?;
+        let vis = crate::libraries::visibility(&st.db, a).await?;
+        crate::libraries::assert_file_accessible(&st.db, row.id, &vis).await?;
     }
     let invalid = || AppError::not_found("Invalid file path");
     let absolute = locate(&row.folder_path, &row.relative_path).ok_or_else(invalid)?;

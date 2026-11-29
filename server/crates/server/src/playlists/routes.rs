@@ -4,7 +4,7 @@ use super::{
     smart,
     view::{list_for, view_for},
 };
-use crate::libraries::accessible_library_ids;
+use crate::libraries::visibility;
 use crate::{
     http::{
         AppError,
@@ -131,8 +131,8 @@ pub async fn preview(
     ValidJson(dto): ValidJson<PreviewDto>,
 ) -> Result<Json<Value>, AppError> {
     check_rules(&dto.rules)?;
-    let acl = accessible_library_ids(&st.db, &a).await?;
-    let ids = smart::evaluate(&st.db, a.user.id, &acl, &dto.rules).await?;
+    let vis = visibility(&st.db, &a).await?;
+    let ids = smart::evaluate(&st.db, a.user.id, &vis, &dto.rules).await?;
     Ok(Json(json!({"count": ids.len()})))
 }
 

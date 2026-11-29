@@ -1,7 +1,7 @@
 //! The watched toggles and the watch recorded by the heartbeat (`docs/spec/playback-state.md`).
 use super::db::{beat_item, find_state, fk};
-use crate::http::AppError;
 use crate::playlists::remove_watched_from_auto_playlists;
+use crate::{http::AppError, libraries::Visibility};
 use chrono::{DateTime, Utc};
 use fliks_domain::media::{
     family::Family,
@@ -106,9 +106,9 @@ pub async fn toggle_watched(
     file: Option<i32>,
     episode: Option<i32>,
     item: Option<i32>,
-    acl: &[i32],
+    vis: &Visibility,
 ) -> Result<Value, AppError> {
-    let item = beat_item(db, media, episode, item, acl)
+    let item = beat_item(db, media, episode, item, vis)
         .await?
         .ok_or_else(|| AppError::not_found("not_found"))?;
     let existing = find_state(db, user, item).await?;

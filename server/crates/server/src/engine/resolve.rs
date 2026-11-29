@@ -8,6 +8,7 @@ use crate::{
         cookies::{ACCESS_COOKIE, cookie_value},
         validate::ValidJson,
     },
+    libraries::Visibility,
     state::AppState,
 };
 use axum::{
@@ -535,6 +536,8 @@ async fn live(
 /// Where a file row sits: its library, its folder root and the path stored under that root.
 struct Located {
     library_id: Option<i32>,
+    kind: Option<String>,
+    age: Option<i16>,
     folder_path: String,
     stored: String,
 }
@@ -542,13 +545,15 @@ struct Located {
 /// Where a subtitle row sits: its library and the path stored under the folder root.
 struct SubLocated {
     library_id: Option<i32>,
+    kind: Option<String>,
+    age: Option<i16>,
     stored: Option<String>,
 }
 
 async fn located(st: &AppState, id: i32) -> Result<Located, Fail> {
     sqlx::query_as!(
         Located,
-        r#"SELECT m."libraryId" AS library_id, lf.path AS folder_path, mf."relativePath" AS stored
+        r#"SELECT m."libraryId" AS library_id, m.type AS kind, m."ageRating" AS age, lf.path AS folder_path, mf."relativePath" AS stored
            FROM media_files mf
            LEFT JOIN media m ON m."id" = mf."mediaId"
            JOIN library_folders lf ON lf."id" = mf."folderId"
@@ -594,22 +599,27 @@ async fn resolve_file(
 ) -> Result<PathBuf, Fail> {
     let id = i32::try_from(id).map_err(|_| Fail::Denied)?;
     let row = located(st, id).await?;
-    check_library(st, user, perms, row.library_id).await?;
-    check_file_edition(st, user, perms, id).await?;
+    let vis = visibility_for(st, user, perms).await?;
+    check_library(&vis, row.library_id, row.kind.as_deref(), row.age)?;
+    check_file_edition(st, &vis, id).await?;
     contained_path(&row).await
 }
 
-/// The file gate: its media's library must be in the user's scope.
-async fn check_file_edition(
+/// The user's visibility, built once per resolution.
+async fn visibility_for(
     st: &AppState,
     user: &UserRow,
     perms: &Permissions,
-    file: i32,
-) -> Result<(), Fail> {
-    let ids =
-        crate::libraries::library_ids_of(&st.db, user.id, perms.can(Action::Manage, &Subject::All))
-            .await?;
-    crate::libraries::assert_file_accessible(&st.db, file, &ids)
+) -> Result<Visibility, Fail> {
+    Ok(
+        crate::libraries::visibility_of(&st.db, user.id, perms.can(Action::Manage, &Subject::All))
+            .await?,
+    )
+}
+
+/// The file gate: its media must be visible to the user.
+async fn check_file_edition(st: &AppState, vis: &Visibility, file: i32) -> Result<(), Fail> {
+    crate::libraries::assert_file_accessible(&st.db, file, vis)
         .await
         .map_err(|_| Fail::Denied)
 }
@@ -624,7 +634,7 @@ async fn subtitle_on_disk(
     let id = i32::try_from(id).map_err(|_| Fail::Denied)?;
     let row = sqlx::query_as!(
         SubLocated,
-        r#"SELECT m."libraryId" AS library_id, sf."filePath" AS stored
+        r#"SELECT m."libraryId" AS library_id, m.type AS kind, m."ageRating" AS age, sf."filePath" AS stored
            FROM subtitle_files sf
            LEFT JOIN media m ON m."id" = sf."mediaId"
            WHERE sf."id" = $1"#,
@@ -633,7 +643,8 @@ async fn subtitle_on_disk(
     .fetch_optional(&st.db)
     .await?
     .ok_or(Fail::Denied)?;
-    check_library(st, user, perms, row.library_id).await?;
+    let vis = visibility_for(st, user, perms).await?;
+    check_library(&vis, row.library_id, row.kind.as_deref(), row.age)?;
     let stored = row
         .stored
         .filter(|s| !s.trim().is_empty())
@@ -645,7 +656,7 @@ async fn subtitle_on_disk(
             .fetch_one(&st.db)
             .await?;
     if let Some(f) = file_id {
-        check_file_edition(st, user, perms, f).await?;
+        check_file_edition(st, &vis, f).await?;
     }
     let media = crate::subtitles::files::load_media_of(&st.db, media_id, file_id)
         .await?
@@ -655,28 +666,16 @@ async fn subtitle_on_disk(
     dunce::canonicalize(&absolute).map_err(|_| Fail::Denied)
 }
 
-/// `getAccessibleLibraryIds`: every library for an admin or `manage:all`, else the user's grants; a media
-/// outside a library is denied to everyone.
-async fn check_library(
-    st: &AppState,
-    user: &UserRow,
-    perms: &Permissions,
+/// The media's visibility to the user; a media outside a library is denied to everyone.
+fn check_library(
+    vis: &Visibility,
     library_id: Option<i32>,
+    kind: Option<&str>,
+    age: Option<i16>,
 ) -> Result<(), Fail> {
-    let Some(library) = library_id else {
-        return Err(Fail::Denied);
-    };
-    if perms.can(Action::Manage, &Subject::All) {
-        return Ok(());
-    }
-    let granted = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM library_user_access WHERE "userId" = $1 AND "libraryId" = $2) AS "granted!""#,
-        user.id,
-        library
-    )
-    .fetch_one(&st.db)
-    .await?;
-    granted.then_some(()).ok_or(Fail::Denied)
+    vis.allows(library_id, kind.unwrap_or_default(), age)
+        .then_some(())
+        .ok_or(Fail::Denied)
 }
 
 /// `path.resolve(base, rel)` without touching the disk: `rel` wins when absolute, `.` and `..` fold.

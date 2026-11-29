@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     http::{AppError, auth::Authed},
-    libraries::{accessible_library_ids, paths_visible},
+    libraries::{Visibility, paths_visible},
     media::{
         external_ids::{self, Link},
         hydrate, wants,
@@ -441,18 +441,19 @@ pub(crate) async fn want_recording(
         id("externalId", &recording)?,
         id("albumExternalId", &group)?,
     );
-    let readable = accessible_library_ids(&st.db, a).await?;
+    let vis = crate::libraries::visibility(&st.db, a).await?;
     let recording = Recording::Mbid(&recording);
-    let looked: Vec<i32> = match library {
+    let libs: Vec<i32> = match library {
         Some(l) => Some(l)
-            .filter(|l| readable.contains(l))
+            .filter(|l| vis.libs.contains(l))
             .into_iter()
             .collect(),
-        None => readable,
+        None => vis.libs.clone(),
     };
+    let looked = Visibility { libs, ..vis };
     let scope = Scope {
         media: None,
-        libraries: Some(&looked),
+        visibility: Some(&looked),
     };
     let (media, item) = match want::item_of(&st.db, scope, recording, false).await? {
         Some((media, item)) => {

@@ -8,7 +8,7 @@ use crate::{
         validate::{PathParams, ValidJson},
     },
     ingest::{MediaRow, load_media},
-    libraries::{accessible_library_ids, assert_media_accessible},
+    libraries::{accessible_library_ids, assert_media_accessible, visibility},
     media::{
         details::{drop_details, set_release_dates},
         external_ids::{self, Link},
@@ -659,9 +659,9 @@ pub async fn bulk(
             "Provide at least one field to update",
         ));
     }
-    let libs = accessible_library_ids(&st.db, &a).await?;
+    let vis = visibility(&st.db, &a).await?;
     for id in &ids {
-        assert_media_accessible(&st.db, *id, &libs).await?;
+        assert_media_accessible(&st.db, *id, &vis).await?;
     }
     if let Some(Some(p)) = q {
         profile_exists(&st, false, p).await?;
@@ -780,8 +780,8 @@ pub(super) async fn season_gate(
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(|| AppError::not_found(format!("Season #{id} not found")))?;
-    let libs = accessible_library_ids(&st.db, a).await?;
-    assert_media_accessible(&st.db, s.media_id, &libs).await?;
+    let vis = visibility(&st.db, a).await?;
+    assert_media_accessible(&st.db, s.media_id, &vis).await?;
     Ok(id)
 }
 
@@ -861,8 +861,8 @@ pub async fn patch_episode(
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(|| AppError::not_found(format!("Episode #{id} not found")))?;
-    let libs = accessible_library_ids(&st.db, &a).await?;
-    assert_media_accessible(&st.db, media, &libs).await?;
+    let vis = visibility(&st.db, &a).await?;
+    assert_media_accessible(&st.db, media, &vis).await?;
     let b = Body::new(v, &["monitored"])?;
     let m = b.required(b.bool("monitored")?, "monitored", "must be a boolean value")?;
     sqlx::query!(
