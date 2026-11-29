@@ -242,7 +242,10 @@ final class MusicHost {
 
     void setObserved(boolean observed) {
         this.observed = observed;
-        if (!observed) player.routed = false;
+        if (!observed) {
+            player.routed = false;
+            stage = false;
+        }
     }
 
     void setWebForeground(boolean foreground) {
