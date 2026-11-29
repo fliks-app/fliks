@@ -552,7 +552,7 @@ export class DownloadManagerService {
 
   /** The files of an edition with their span on the item timeline, and how to fetch each. An audio item answers its parts and chapters. */
   /** Raw downloads open no session: the token mint is the host route that meters them, so a refusal arrives as its coded error. */
-  private async meterRaw(fileId: number): Promise<void> {
+  async meterRaw(fileId: number): Promise<void> {
     await this.auth.mintDownloadToken(fileId);
     await this.auth.ensureStreamToken(fileId);
   }

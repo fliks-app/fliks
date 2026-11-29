@@ -499,7 +499,7 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         guard !destroyed, !failed else { return }
         recordEvent("error", position: position, message: qoeItem?.error?.localizedDescription)
         flushNow()
-        let refused = qoeItem?.errorLog()?.events.last { $0.errorStatusCode == 403 }?.uri.flatMap(URL.init(string:))
+        let refused = qoeItem?.errorLog()?.events.last { $0.errorStatusCode == 403 || $0.errorStatusCode == -12660 || $0.errorComment?.contains("403") == true }?.uri.flatMap(URL.init(string:))
         Task {
             if let refused, let code = await Self.limitRefusal(of: refused) {
                 failed = true
@@ -514,6 +514,7 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
     private static func limitRefusal(of url: URL) async -> String? {
         var req = URLRequest(url: url)
         req.setValue(FliksClient.value, forHTTPHeaderField: "X-Fliks-Client")
+        req.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         guard let (data, response) = try? await URLSession.shared.data(for: req),
               (response as? HTTPURLResponse)?.statusCode == 403 else { return nil }
         return PlaybackCapacity.dataPlaneCode(data)

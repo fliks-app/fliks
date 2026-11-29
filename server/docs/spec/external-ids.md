@@ -36,7 +36,7 @@ The identity a media has in an outside system: a TMDB id, an IMDb id, later an O
 
 ## Episodes
 
-16. `item_external_ids("itemId" integer REFERENCES items ON DELETE CASCADE, provider text CHECK (provider IN ('tmdb', 'tvdb', 'imdb')), value text)`, `PRIMARY KEY ("itemId", provider)`, index `(provider, value)`: the ids of one episode in outside systems, which number episodes differently (TMDB against TVDB or XEM), so `(season, episode)` alone does not name the same episode across services. Values are normalised as rule 10; none is unique. A provider season record lists them in `externalIds` of each episode (`metadata.md`); every refresh upserts them whether or not the episode row changed, which backfills the existing items. `media::external_ids::set_item_ids` writes them, the `watched` host calls read them (`plugins.md` rule 81).
+16. `item_external_ids("itemId" integer REFERENCES items ON DELETE CASCADE, provider text CHECK (provider IN ('tmdb', 'tvdb', 'imdb')), value text)`, `PRIMARY KEY ("itemId", provider)`, index `(provider, value)`: the ids of one episode in outside systems, which number episodes differently (TMDB against TVDB or XEM), so `(season, episode)` alone does not name the same episode across services. Values are normalised as rule 10; none is unique. A provider season record lists them in `externalIds` of each episode (`metadata.md`); every refresh upserts them whether or not the episode row changed, which backfills the existing items. A refresh also deletes the ids an episode no longer lists and the ids another episode of the same media held for the same value. `media::external_ids::set_item_ids` writes them, the `watched` host calls read them (`plugins.md` rule 81).
 
 ## Not in scope
 

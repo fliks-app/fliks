@@ -655,19 +655,38 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         activeTasks.removeValue(forKey: id)
         pausedIds.remove(id)
 
-        if error != nil, var again = requests[id], again.tries < Self.capacityTries,
-           let response = task.response as? HTTPURLResponse, response.statusCode == 429 {
-            let named = Double(response.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
-            let wait = named > 0 ? named : 5
-            if let partial = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: partial) }
-            relativePathById.removeValue(forKey: id)
-            persistAssetState()
-            again.tries += 1
-            again.notBefore = Date().addingTimeInterval(wait)
-            pending.insert(again, at: 0)
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.pumpQueue() }
+        if let failure = error as NSError?, failure.code != NSURLErrorCancelled, let again = requests[id], again.tries < Self.capacityTries {
+            // An aggregate task carries no response: probe the URL that failed.
+            var probe = URLRequest(url: again.url)
+            probe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+            URLSession.shared.dataTask(with: probe) { [weak self] _, response, _ in
+                DispatchQueue.main.async {
+                    guard let self = self, let http = response as? HTTPURLResponse, http.statusCode == 429 else {
+                        self?.finishTask(id: id, error: error)
+                        return
+                    }
+                    self.requeueAfterCapacity(id: id, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+                }
+            }.resume()
             return
         }
+        finishTask(id: id, error: error)
+    }
+
+    private func requeueAfterCapacity(id: String, retryAfter: String?) {
+        guard var again = requests[id] else { return }
+        let named = Double(retryAfter ?? "") ?? 0
+        let wait = named > 0 ? named : 5
+        if let partial = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: partial) }
+        relativePathById.removeValue(forKey: id)
+        persistAssetState()
+        again.tries += 1
+        again.notBefore = Date().addingTimeInterval(wait)
+        pending.insert(again, at: 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.pumpQueue() }
+    }
+
+    private func finishTask(id: String, error: Error?) {
         requests.removeValue(forKey: id)
 
         if let error = error as NSError?, error.code != NSURLErrorCancelled {

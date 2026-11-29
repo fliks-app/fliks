@@ -779,8 +779,9 @@ mod tests {
     }
 }
 
-/// Sets the ids (`tmdb`, `tvdb`, `imdb`) of the episodes `items` (by item id); other namespaces and malformed
-/// values are skipped.
+/// Sets the ids (`tmdb`, `tvdb`, `imdb`) of the episodes `items` (by item id), dropping the ones an item no
+/// longer lists and the ones another item of the same media held for the same value; other namespaces and
+/// malformed values are skipped.
 pub async fn set_item_ids(
     c: &mut PgConnection,
     items: &[(i32, &[(String, String)])],
@@ -810,7 +811,28 @@ pub async fn set_item_ids(
         &provs as &[&str],
         &vals as &[&String]
     )
-    .execute(c)
+    .execute(&mut *c)
+    .await?;
+    let all: Vec<i32> = items.iter().map(|i| i.0).collect();
+    sqlx::query(
+        r#"DELETE FROM item_external_ids e WHERE e."itemId" = ANY($1)
+             AND NOT EXISTS (SELECT 1 FROM UNNEST($2::int[], $3::text[]) v(i, p)
+                             WHERE v.i = e."itemId" AND v.p = e.provider)"#,
+    )
+    .bind(&all)
+    .bind(&ids)
+    .bind(&provs)
+    .execute(&mut *c)
+    .await?;
+    sqlx::query(
+        r#"DELETE FROM item_external_ids e USING items o, UNNEST($1::int[], $2::text[], $3::text[]) v(i, p, val)
+           WHERE e.provider = v.p AND e.value = v.val AND e."itemId" <> v.i
+             AND o.id = e."itemId" AND o."mediaId" = (SELECT "mediaId" FROM items WHERE id = v.i)"#,
+    )
+    .bind(&ids)
+    .bind(&provs)
+    .bind(&vals)
+    .execute(&mut *c)
     .await?;
     Ok(())
 }

@@ -82,6 +82,11 @@ export class BookEditionsComponent implements OnInit {
   async deliver(e: BookEdition): Promise<void> {
     const names = editionFileNames(this.title(), e);
     try {
+      for (const id of e.fileIds) await this.offline.meterRaw(id);
+    } catch {
+      return; // the refusal is toasted by the HTTP interceptor
+    }
+    try {
       await deliverFiles(e.fileIds.map((id, i) => ({ url: this.streaming.getOriginalDownloadUrl(id), name: names[i] })));
     } catch {
       this.toast.error(this.translate.instant('books_work.download_failed'));

@@ -162,6 +162,10 @@ async fn resolve(
     play: &w::WatchPlay,
     vis: &Visibility,
 ) -> Result<Vec<i32>, HostError> {
+    let items = by_episode_ids(db, &play.episode_ids, vis).await?;
+    if !items.is_empty() {
+        return Ok(items);
+    }
     let kind = match (play.season, play.episode) {
         (None, None) => MediaKind::Movie,
         (Some(_), Some(_)) => MediaKind::Series,
@@ -177,12 +181,6 @@ async fn resolve(
     let wanted = wanted
         .map(|(s, e)| Ok::<_, HostError>((n(s)?, n(e)?)))
         .transpose()?;
-    if kind == MediaKind::Series {
-        let items = by_episode_ids(db, &play.episode_ids, vis).await?;
-        if !items.is_empty() {
-            return Ok(items);
-        }
-    }
     for e in &play.ids {
         let Some(p @ (Namespace::TMDB | Namespace::TVDB | Namespace::IMDB)) =
             Namespace::parse(&e.provider)
