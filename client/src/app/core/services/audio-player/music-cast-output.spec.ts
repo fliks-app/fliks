@@ -146,6 +146,20 @@ describe('MusicCastOutput', () => {
     expect(host.reloaded).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1' }));
   });
 
+  it('loads nothing for a new mix once the track has ended', async () => {
+    const out = TestBed.inject(MusicCastOutput);
+    await start(out);
+    out.setStemSource(77);
+    karaoke = { mode: 'guide', level: 0.4 };
+    await out.applyStems();
+    cast.loadMedia.mockClear();
+    cast.ended.set(true);
+    karaoke = { mode: 'original', level: 0 };
+    await out.applyStems();
+    expect(cast.loadMedia).not.toHaveBeenCalled();
+    expect(host.reloaded).not.toHaveBeenCalled();
+  });
+
   it('drops a stem switch that was overtaken by a stop', async () => {
     const out = TestBed.inject(MusicCastOutput);
     await start(out);

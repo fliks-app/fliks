@@ -204,8 +204,15 @@ pub async fn prepare_session(st: &AppState, sid: &str) {
     let Some(owner) = Owner::of(&s) else {
         return;
     };
-    if s.karaoke_stage == Some(true) {
-        reg.staged.insert(owner.clone(), now_ms());
+    match s.karaoke_stage {
+        Some(true) => {
+            reg.staged.insert(owner.clone(), now_ms());
+        }
+        // A closed stage leaves no timestamp, entry or not.
+        Some(false) => {
+            reg.staged.remove(&owner);
+        }
+        None => {}
     }
     // Only a closed stage drops the entry: an unknown stage or a missing queue keeps it.
     let want = match (s.karaoke_stage, s.queue, s.user_id) {

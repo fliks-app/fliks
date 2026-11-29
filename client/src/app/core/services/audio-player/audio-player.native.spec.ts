@@ -162,7 +162,8 @@ describe('AudioPlayerService on the native player', () => {
     audio.setStemMode('instrumental');
     await audio.playTracks([track(1), track(2), track(3)]);
     await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
-    // The hold's pause won before the start ever played.
+    // The hold's pause won before the start ever played: the player reports the track, then that it will not play.
+    emit('track', { index: 0, itemId: 1, mediaFileId: 10, sessionId: 's1' });
     state(false);
     state(true);
     expect(audio.karaokeHold()).toBe(false);
@@ -170,6 +171,27 @@ describe('AudioPlayerService on the native player', () => {
     audio.next();
     emit('track', { index: 1, itemId: 2, mediaFileId: 20, sessionId: 's2' });
     await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+    state(false);
+    state(true);
+    expect(audio.karaokeHold()).toBe(false);
+  });
+
+  it('keeps its own play through the previous queue\'s pause report (iOS), then ends on an outside play', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: KaraokeApiService, useValue: { itemState: vi.fn().mockResolvedValue({ state: 'queued', fileId: 10, stems: {} }), stemUrl: () => '' } }],
+    });
+    const audio = TestBed.inject(AudioPlayerService);
+    const state = (playing: boolean) => emit('state', { playing, playWhenReady: playing, buffering: false, ready: true, ended: false });
+    audio.setKaraokeStage(true);
+    audio.setStemMode('instrumental');
+    await audio.playTracks([track(1), track(2)]);
+    await vi.waitFor(() => expect(audio.karaokeHold()).toBe(true));
+    // The new queue starts by pausing the previous one, before it names its track.
+    state(false);
+    emit('track', { index: 0, itemId: 1, mediaFileId: 10, sessionId: 's1' });
+    state(true);
+    expect(audio.karaokeHold()).toBe(true);
+    expect(plugin['pause']).toHaveBeenCalledTimes(2);
     state(false);
     state(true);
     expect(audio.karaokeHold()).toBe(false);
