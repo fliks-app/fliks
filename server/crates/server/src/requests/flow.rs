@@ -439,8 +439,12 @@ pub async fn title_state(st: &AppState, a: &Authed, key: &TitleKey) -> Res<Value
             .await?;
     state["requestedAt"] =
         json!(at.map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)));
-    let mut pending: Vec<i32> = pending_rows.iter().map(|r| r.id).collect();
+    let mut pending: Vec<i32> = pending_rows
+        .iter()
+        .map(|r| r.parent_id.unwrap_or(r.id))
+        .collect();
     pending.sort_unstable();
+    pending.dedup();
     state["pendingRequestIds"] = json!(pending);
     let mut pending_seasons: Vec<i64> = pending_rows
         .iter()
@@ -489,7 +493,12 @@ pub async fn title_state(st: &AppState, a: &Authed, key: &TitleKey) -> Res<Value
         _ => true,
     };
     state["requestId"] = match state["requested"].as_bool() {
-        Some(true) => json!(active.iter().find(makes_requested).map(|r| r.id)),
+        Some(true) => json!(
+            active
+                .iter()
+                .find(makes_requested)
+                .map(|r| r.parent_id.unwrap_or(r.id))
+        ),
         _ => Value::Null,
     };
     Ok(state)
@@ -1615,7 +1624,10 @@ pub async fn watch(st: &AppState, a: &Authed, id: i32) -> Res<Value> {
     };
     db::watch_add(&mut *tx, id, a.user.id).await?;
     tx.commit().await?;
-    if row.status == "pending" && candidates.approves(a, &dto, row.library_id.unwrap_or_default()) {
+    if row.status == "pending"
+        && !series::is_parent(st, &row).await?
+        && candidates.approves(a, &dto, row.library_id.unwrap_or_default())
+    {
         match settled(tokio::spawn(approve_add(
             st.clone(),
             a.user.id,
@@ -1658,6 +1670,7 @@ pub async fn approve(st: &AppState, a: &Authed, id: i32, body: dto::Approve) -> 
     if row.kind == "delete" {
         return approve_delete(st, a, &row).await;
     }
+    let parent = series::is_parent(st, &row).await?;
     if body.whole && row.media_type != MediaKind::Album {
         return Err(AppError::bad_request(
             "wholeAlbum applies to an album request",
@@ -1671,7 +1684,7 @@ pub async fn approve(st: &AppState, a: &Authed, id: i32, body: dto::Approve) -> 
             "A book or album request takes its profiles per want",
         ));
     }
-    if e.monitor_new_seasons.is_some() && !row.media_type.has_seasons() {
+    if e.monitor_new_seasons.is_some() && !row.media_type.has_seasons() && !parent {
         return Err(AppError::bad_request(
             "monitorNewSeasons applies to a series request",
         ));
@@ -1693,6 +1706,15 @@ pub async fn approve(st: &AppState, a: &Authed, id: i32, body: dto::Approve) -> 
             "Library \"{name}\" does not accept {}",
             row.media_type
         )));
+    }
+    if parent {
+        return settled(tokio::spawn(series::approve(
+            st.clone(),
+            a.user.id,
+            row,
+            body.edits,
+        )))
+        .await;
     }
     settled(tokio::spawn(approve_add(
         st.clone(),
@@ -1875,6 +1897,7 @@ pub async fn decline(st: &AppState, a: &Authed, id: i32, reason: Option<String>)
     if !db::decline(&st.db, id, a.user.id, reason.as_deref()).await? {
         return Err(AppError::conflict("Request is not pending"));
     }
+    series::decline_children(st, id, a.user.id, reason.as_deref()).await?;
     services::announce(st, &[id]).await;
     let event = if row.kind == "delete" {
         "request.delete.declined"

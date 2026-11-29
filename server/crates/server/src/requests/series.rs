@@ -3,7 +3,7 @@ use super::{
     TitleKey, db,
     dto::CreateRequest,
     flow::{self, Res},
-    services,
+    rules, services,
 };
 use crate::{
     events::DomainEvent,
@@ -52,11 +52,18 @@ fn unavailable(plugin: Namespace, e: MetaError) -> AppError {
     }
 }
 
+/// Whether a volume of the series listing has an active child request of any user.
+pub(crate) async fn requested(
+    db: &sqlx::PgPool,
+    plugin: Namespace,
+    id: &str,
+) -> sqlx::Result<bool> {
+    let held = db::active_adds(db, &child_key(plugin, id)).await?;
+    Ok(held.iter().any(|r| r.parent_id.is_some()))
+}
+
 /// Rule 58: the parent and children of a series request, then the collection and the requester's watch.
 pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value> {
-    if !flow::is_adder(a) {
-        return Err(AppError::forbidden("errors.series_request_needs_create"));
-    }
     let key = dto.key.clone();
     let plugin = st.metadata.plugin_of(key.provider).ok_or_else(not_a_work)?;
     let known = st.namespaces();
@@ -111,6 +118,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         None => flow::resolve_sole_library(st, a, MediaKind::Book).await?,
     };
     crate::media::wants::check_profiles(&st.db, &wants).await?;
+    let candidates = rules::candidates(st, a, &dto).await?;
     let lang = library_language(st, library_id).await?;
     let collection = collection_of(&st.db, key.provider, &key.external_id).await?;
     let mut titled: Vec<(Volume, String)> = vec![];
@@ -158,6 +166,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
                 .peek_work(plugin, MediaKind::Book, &v.external_id, &lang)
                 .await;
             match held_volume(&st.db, plugin, &v, record.as_ref(), collection).await? {
+                Some(h) if db::active_on_media(&st.db, h.media).await? => Some("requested"),
                 Some(h) if db::wants_covered(&st.db, h.media, &wants).await? => Some("held"),
                 _ => None,
             }
@@ -170,24 +179,28 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
     if fresh.is_empty() {
         return Err(AppError::conflict("errors.series_volumes_all_skipped"));
     }
-    let live = db::active_adds(&mut *tx, &key)
+    let mine: Vec<db::Req> = db::active_adds(&mut *tx, &key)
         .await?
         .into_iter()
-        .find(|r| {
-            r.user_id == a.user.id
-                && r.parent_id.is_none()
-                && matches!(r.status.as_str(), "approved" | "processing" | "available")
-        });
-    let grown = live.is_some();
-    let parent = match live {
-        Some(r) => r.id,
-        None => {
+        .filter(|r| r.user_id == a.user.id && r.parent_id.is_none())
+        .collect();
+    let live = mine
+        .iter()
+        .find(|r| matches!(r.status.as_str(), "approved" | "processing" | "available"));
+    let pending = mine.iter().find(|r| r.status == "pending");
+    let volumes = db::live_volumes(&mut *tx, a.user.id, &key).await? + fresh.len() as i64;
+    let auto = candidates.approves_volumes(a, &dto, library_id, volumes);
+    let (parent, approved, grown) = match (auto, live, pending) {
+        (true, Some(l), _) => (l.id, true, true),
+        (_, _, Some(p)) => (p.id, false, true),
+        _ => {
             flow::check_quota(&mut tx, a, MediaKind::Book).await?;
-            db::insert(
+            let id = db::insert(
                 &mut *tx,
-                new_row(a, &key, &dto.title, &dto, library_id, None),
+                new_row(a, &key, &dto.title, &dto, library_id, None, auto),
             )
-            .await?
+            .await?;
+            (id, auto, false)
         }
     };
     let mut children = vec![];
@@ -195,7 +208,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         let ck = child_key(plugin, &v.external_id);
         let id = db::insert(
             &mut *tx,
-            new_row(a, &ck, title, &dto, library_id, Some(parent)),
+            new_row(a, &ck, title, &dto, library_id, Some(parent), approved),
         )
         .await
         .map_err(|e| flow::lock_err(e, false))?;
@@ -209,6 +222,9 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
     let row = db::find(&st.db, parent)
         .await?
         .ok_or_else(|| flow::not_found(parent))?;
+    if !approved {
+        return created_pending(st, a, &row, (&key, plugin), &first, skipped).await;
+    }
     let ready = async {
         let collection = prepare(st, &row, &first).await?;
         watch(st, &row, collection).await?;
@@ -237,46 +253,23 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         kind: "add".into(),
         seasons: None,
     });
-    st.hub.emit_domain(DomainEvent::RequestApproved {
-        request_id: i64::from(parent),
-        media_id: None,
-        media_type: MediaKind::Book,
-        external_ids: key.refs(),
-        seasons: None,
-        approved_by_user_id: Some(i64::from(a.user.id)),
-    });
-    services::announce(st, &[parent]).await;
-    services::notify(
-        st,
-        "request.approved",
-        crate::notifications::payload!({"title": row.title, "mediaType": MediaKind::Book}),
-        None,
-    );
-    let background = st.clone();
-    tokio::spawn(async move {
-        let listed = background
-            .metadata
-            .series_listing(
-                &background.namespaces(),
-                row.provider,
-                &row.external_id,
-                &global,
-                Priority::Background,
-            )
-            .await;
-        match (listed, db::find(&background.db, parent).await) {
-            (Ok(l), Ok(Some(p))) => import_children(&background, &p, collection, &l.kept).await,
-            (Err(e), _) => tracing::warn!("Request #{parent}: series listing failed: {e:?}"),
-            (_, Err(e)) => tracing::warn!("Request #{parent}: series import failed: {e}"),
-            _ => {}
-        }
-    });
+    launch(st, &row, collection, a.user.id, None).await;
 
     let art = if created.is_some() {
         flow::art_wait(st, parent, child_key(plugin, &first), true).await
     } else {
         None
     };
+    answer(st, parent, skipped, art).await
+}
+
+/// The create answer: the parent row with the fields of a plain create.
+async fn answer(
+    st: &AppState,
+    parent: i32,
+    skipped: Vec<Value>,
+    art: Option<super::Art>,
+) -> Res<Value> {
     let mut out = flow::row_json(st, parent).await?;
     let shown = db::find(&st.db, parent)
         .await?
@@ -293,6 +286,87 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
     Ok(Value::Object(out))
 }
 
+/// A series request that waits for a manager: announced and notified to the approvers, nothing imported.
+async fn created_pending(
+    st: &AppState,
+    a: &Authed,
+    row: &db::Req,
+    (key, plugin): (&TitleKey, Namespace),
+    first: &str,
+    skipped: Vec<Value>,
+) -> Res<Value> {
+    st.hub.emit_domain(DomainEvent::RequestCreated {
+        request_id: i64::from(row.id),
+        media_type: MediaKind::Book,
+        external_ids: key.refs(),
+        user_id: Some(i64::from(a.user.id)),
+        kind: "add".into(),
+        seasons: None,
+    });
+    services::announce(st, &[row.id]).await;
+    services::notify(
+        st,
+        "request.created",
+        crate::notifications::payload!({"title": row.title, "mediaType": MediaKind::Book}),
+        Some(crate::push::ReqRef {
+            id: row.id,
+            requester: Some(a.user.id),
+            media: None,
+        }),
+    );
+    let art = flow::art_wait(st, row.id, child_key(plugin, first), true).await;
+    answer(st, row.id, skipped, art).await
+}
+
+/// The events, the notification and the background import of a parent whose collection is ready.
+async fn launch(
+    st: &AppState,
+    row: &db::Req,
+    collection: i32,
+    by: i32,
+    user: Option<crate::push::ReqRef>,
+) {
+    let parent = row.id;
+    st.hub.emit_domain(DomainEvent::RequestApproved {
+        request_id: i64::from(parent),
+        media_id: None,
+        media_type: MediaKind::Book,
+        external_ids: row.key().refs(),
+        seasons: None,
+        approved_by_user_id: Some(i64::from(by)),
+    });
+    services::announce(st, &[parent]).await;
+    services::notify(
+        st,
+        "request.approved",
+        crate::notifications::payload!({"title": row.title, "mediaType": MediaKind::Book}),
+        user,
+    );
+    let background = st.clone();
+    let (provider, external_id) = (row.provider, row.external_id.clone());
+    tokio::spawn(async move {
+        let Ok(global) = background.metadata.lang.resolve(None).await else {
+            return tracing::warn!("Request #{parent}: series import: language not resolved");
+        };
+        let listed = background
+            .metadata
+            .series_listing(
+                &background.namespaces(),
+                provider,
+                &external_id,
+                &global,
+                Priority::Background,
+            )
+            .await;
+        match (listed, db::find(&background.db, parent).await) {
+            (Ok(l), Ok(Some(p))) => import_children(&background, &p, collection, &l.kept).await,
+            (Err(e), _) => tracing::warn!("Request #{parent}: series listing failed: {e:?}"),
+            (_, Err(e)) => tracing::warn!("Request #{parent}: series import failed: {e}"),
+            _ => {}
+        }
+    });
+}
+
 fn new_row<'a>(
     a: &Authed,
     key: &'a TitleKey,
@@ -300,6 +374,7 @@ fn new_row<'a>(
     dto: &'a CreateRequest,
     library: i32,
     parent: Option<i32>,
+    approved: bool,
 ) -> db::New<'a> {
     db::New {
         user_id: a.user.id,
@@ -307,8 +382,8 @@ fn new_row<'a>(
         title_key: key,
         title,
         seasons: None,
-        status: "approved",
-        approved_by: Some(a.user.id),
+        status: if approved { "approved" } else { "pending" },
+        approved_by: approved.then_some(a.user.id),
         quality_profile_id: None,
         language_profile_id: None,
         library_id: Some(library),
@@ -408,14 +483,18 @@ async fn watch(st: &AppState, parent: &db::Req, collection: i32) -> Res<()> {
     }
     let wants = serde_json::to_value(parent.wants.as_ref().map(|w| &w.0))
         .map_err(|e| AppError::internal(e.to_string()))?;
+    let adder = Authed::load(&st.db, parent.user_id)
+        .await?
+        .is_some_and(|u| flow::is_adder(&u));
     sqlx::query(
-        r#"INSERT INTO series_watches ("userId", "collectionId", "libraryId", wants)
-           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING"#,
+        r#"INSERT INTO series_watches ("userId", "collectionId", "libraryId", wants, "requestId")
+           VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING"#,
     )
     .bind(parent.user_id)
     .bind(collection)
     .bind(parent.library_id)
     .bind(wants)
+    .bind((!adder).then_some(parent.id))
     .execute(&st.db)
     .await?;
     Ok(())
@@ -633,4 +712,122 @@ pub fn assert_not_child(row: &db::Req) -> Res<()> {
         Some(_) => Err(AppError::conflict("errors.request_acts_on_series")),
         None => Ok(()),
     }
+}
+
+/// Whether `row` is a series request: a row with volume requests.
+pub async fn is_parent(st: &AppState, row: &db::Req) -> sqlx::Result<bool> {
+    sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM requests WHERE "parentId" = $1)"#)
+        .bind(row.id)
+        .fetch_one(&st.db)
+        .await
+}
+
+/// Rule 59: the approval of a `pending` parent takes its `pending` children with it, then runs the import.
+pub async fn approve(st: AppState, by: i32, row: db::Req, edits: db::Edits) -> Res<Value> {
+    let st = &st;
+    let children: Vec<db::Req> = {
+        let ids: Vec<i32> = sqlx::query_scalar(
+            r#"SELECT id FROM requests WHERE "parentId" = $1 AND status = 'pending' ORDER BY id"#,
+        )
+        .bind(row.id)
+        .fetch_all(&st.db)
+        .await?;
+        let mut rows = vec![];
+        for id in ids {
+            rows.extend(db::find(&st.db, id).await?);
+        }
+        rows
+    };
+    let library = edits.library_id.or(row.library_id);
+    services::assert_import_target(st, MediaKind::Book, library).await?;
+    let mut tx = st.db.begin().await?;
+    sqlx::query("SET LOCAL lock_timeout = '10s'")
+        .execute(&mut *tx)
+        .await?;
+    let mut keys = vec![row.key()];
+    keys.extend(children.iter().map(db::Req::key));
+    db::lock_titles(&mut tx, &keys)
+        .await
+        .map_err(|e| flow::lock_err(e, true))?;
+    if !db::claim_edited(&mut *tx, row.id, by, &edits).await? {
+        return Err(AppError::conflict("Request is not pending"));
+    }
+    let ids: Vec<i32> = children.iter().map(|c| c.id).collect();
+    sqlx::query(
+        r#"UPDATE requests SET status = 'approved', "approvedById" = $2, "decidedAt" = now(),
+           "libraryId" = COALESCE($3, "libraryId"),
+           "folderId" = CASE WHEN $4::int IS NOT NULL THEN $4 WHEN $3::int IS NOT NULL THEN NULL ELSE "folderId" END
+           WHERE id = ANY($1) AND status = 'pending'"#,
+    )
+    .bind(&ids)
+    .bind(by)
+    .bind(edits.library_id)
+    .bind(edits.folder_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let mut moved = ids.clone();
+    moved.push(row.id);
+    services::announce(st, &moved).await;
+    let parent = db::find(&st.db, row.id)
+        .await?
+        .ok_or_else(|| flow::not_found(row.id))?;
+    let ready = async {
+        let first = children.first().ok_or_else(|| flow::not_found(row.id))?;
+        let collection = prepare(st, &parent, &first.external_id).await?;
+        watch(st, &parent, collection).await?;
+        Res::Ok(collection)
+    }
+    .await;
+    let collection = match ready {
+        Ok(c) => c,
+        Err(e) => {
+            if let Err(d) = give_back(st, row.id, &ids, by).await {
+                tracing::warn!("Request #{}: failed approval left its rows: {d}", row.id);
+            }
+            services::announce(st, &moved).await;
+            return Err(e);
+        }
+    };
+    let user = crate::push::ReqRef {
+        id: row.id,
+        requester: Some(row.user_id),
+        media: None,
+    };
+    launch(st, &parent, collection, by, Some(user)).await;
+    Ok(Value::Object(flow::row_json(st, row.id).await?))
+}
+
+/// Puts a parent and its children that `by` approved back to `pending`.
+async fn give_back(st: &AppState, parent: i32, children: &[i32], by: i32) -> sqlx::Result<()> {
+    db::rollback_to_pending(&st.db, parent, by).await?;
+    sqlx::query(
+        r#"UPDATE requests SET status = 'pending', "approvedById" = NULL, "decidedAt" = NULL
+           WHERE id = ANY($1) AND status = 'approved' AND "approvedById" = $2"#,
+    )
+    .bind(children)
+    .bind(by)
+    .execute(&st.db)
+    .await?;
+    Ok(())
+}
+
+/// Rule 61: a declined parent declines its `pending` children with the same reason.
+pub async fn decline_children(
+    st: &AppState,
+    parent: i32,
+    by: i32,
+    reason: Option<&str>,
+) -> sqlx::Result<()> {
+    let ids: Vec<i32> = sqlx::query_scalar(
+        r#"UPDATE requests SET status = 'declined', "approvedById" = $2, "decidedAt" = now(),
+           "declinedReason" = $3 WHERE "parentId" = $1 AND status = 'pending' RETURNING id"#,
+    )
+    .bind(parent)
+    .bind(by)
+    .bind(reason)
+    .fetch_all(&st.db)
+    .await?;
+    services::announce(st, &ids).await;
+    Ok(())
 }

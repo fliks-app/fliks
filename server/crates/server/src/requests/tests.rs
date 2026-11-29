@@ -17,6 +17,7 @@ fn ctx() -> Ctx {
         year: Some(2015),
         season_count: Some(2),
         wants: vec![],
+        volumes: None,
     }
 }
 
@@ -259,4 +260,16 @@ fn family_and_language_criteria_hold_for_every_want() {
         "an any-language want fails a language criterion"
     );
     assert!(matches(&json!({"families": ["text"]}), &c));
+}
+
+#[test]
+fn a_series_request_of_books_needs_a_rule_with_a_volume_cap() {
+    let mut c = ctx();
+    c.media_type = MediaKind::Book;
+    c.volumes = Some(10);
+    assert!(!matches(&json!({"mediaType": "book"}), &c), "no cap, no approval");
+    assert!(matches(&json!({"maxSeasons": 10}), &c));
+    assert!(!matches(&json!({"maxSeasons": 9}), &c));
+    c.volumes = None;
+    assert!(matches(&json!({"mediaType": "book"}), &c), "a single book ignores the cap");
 }

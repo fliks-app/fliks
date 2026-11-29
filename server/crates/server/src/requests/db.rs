@@ -154,6 +154,37 @@ pub async fn active_adds(db: impl PgExecutor<'_>, t: &TitleKey) -> sqlx::Result<
     .collect()
 }
 
+/// Whether an active add request is linked to `media`, whatever key it names.
+pub async fn active_on_media(db: impl PgExecutor<'_>, media: i32) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM requests WHERE "mediaId" = $1 AND kind = 'add'
+        AND status::text = ANY($2)) AS "e!""#,
+        media,
+        &strs(&ACTIVE)
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// The caller's volume requests of a series that are live: `approved`, `processing` or `available`.
+pub async fn live_volumes(
+    db: impl PgExecutor<'_>,
+    user: i32,
+    series: &TitleKey,
+) -> sqlx::Result<i64> {
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM requests c JOIN requests p ON p.id = c."parentId"
+        WHERE p."userId" = $1 AND p."mediaType" = $2 AND p.provider = $3 AND p."externalId" = $4
+        AND p.kind = 'add' AND c.status::text = ANY('{approved,processing,available}')"#,
+        user,
+        series.media_type.as_str(),
+        series.provider.as_str(),
+        series.external_id
+    )
+    .fetch_one(db)
+    .await
+}
+
 pub async fn pending_delete_exists(db: &PgPool, t: &TitleKey) -> sqlx::Result<bool> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM requests WHERE "mediaType" = $1 AND provider = $2
@@ -1226,7 +1257,9 @@ pub async fn rows(
                   'available', count(*) FILTER (WHERE k.status = 'available'),
                   'processing', count(*) FILTER (WHERE k.status = 'processing'),
                   'declined', count(*) FILTER (WHERE k.status = 'declined'))
-                FROM requests k WHERE k."parentId" = r.id))
+                FROM requests k WHERE k."parentId" = r.id),
+    'follow', (SELECT jsonb_build_object('inactive', r.status::text <> ALL('{approved,processing,available}'))
+                FROM series_watches w WHERE w."requestId" = r.id))
   ELSE '{}'::jsonb END
 || CASE WHEN r."mediaType" = 'series' THEN
   jsonb_build_object('monitorNewSeasons', r."monitorNewSeasons") ELSE '{}'::jsonb END

@@ -153,6 +153,7 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
             "title": field("title"), "releaseDate": field("releaseDate"),
             "posterUrl": field("posterUrl"),
             "existingMediaId": holder.map(|h| h.media),
+            "requested": crate::requests::series::requested(&st.db, plugin, &v.external_id).await?,
         }));
     }
     Ok(Json(json!({

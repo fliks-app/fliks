@@ -58,6 +58,8 @@ pub(super) struct Found {
 pub(super) struct Job {
     user: i32,
     library: i32,
+    /// The series request a member's watch is tied to.
+    request: Option<i32>,
     since: NaiveDate,
     source: Source,
 }
@@ -80,6 +82,7 @@ impl Job {
         Self {
             user,
             library: 1,
+            request: None,
             since,
             source: Source::Author {
                 person,
@@ -111,6 +114,8 @@ struct SeriesRow {
     library: i32,
     #[sqlx(rename = "collectionId")]
     collection: i32,
+    #[sqlx(rename = "requestId")]
+    request: Option<i32>,
     since: NaiveDate,
 }
 
@@ -141,7 +146,7 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
     .fetch_all(&st.db)
     .await?;
     let series: Vec<SeriesRow> = sqlx::query_as(
-        r#"SELECT w."userId", w."libraryId", w."collectionId", w.since
+        r#"SELECT w."userId", w."libraryId", w."collectionId", w."requestId", w.since
            FROM series_watches w
              JOIN users u ON u.id = w."userId" AND u.enabled
            ORDER BY w."userId", w."collectionId""#,
@@ -153,6 +158,7 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
         .map(|r| Job {
             user: r.user,
             library: r.library,
+            request: None,
             since: r.since,
             source: Source::Author {
                 person: r.person,
@@ -164,6 +170,7 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
             Some(Job {
                 user: r.user,
                 library: r.library,
+                request: None,
                 since: r.since,
                 source: Source::Artist {
                     person: r.person,
@@ -174,6 +181,7 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
         .chain(series.into_iter().map(|r| Job {
             user: r.user,
             library: r.library,
+            request: r.request,
             since: r.since,
             source: Source::Series {
                 collection: r.collection,
@@ -182,13 +190,29 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
         .collect())
 }
 
-/// Whether the follower may still add books to `library`: enabled, `media.create`, library readable.
-async fn allowed(st: &AppState, user: i32, library: i32) -> Result<bool, AppError> {
-    let Some(a) = Authed::load(&st.db, user).await? else {
+/// Whether the follower may still add books to `library`: enabled, library readable, then `media.create` or
+/// a watch tied to a live series request of theirs.
+async fn allowed(st: &AppState, job: &Job) -> Result<bool, AppError> {
+    let Some(a) = Authed::load(&st.db, job.user).await? else {
         return Ok(false);
     };
-    Ok(a.perms.can(Action::Create, &Subject::Media)
-        && accessible_library_ids(&st.db, &a).await?.contains(&library))
+    if !accessible_library_ids(&st.db, &a).await?.contains(&job.library) {
+        return Ok(false);
+    }
+    if a.perms.can(Action::Create, &Subject::Media) {
+        return Ok(true);
+    }
+    let Some(request) = job.request else {
+        return Ok(false);
+    };
+    Ok(sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM requests WHERE id = $1 AND "userId" = $2
+           AND status IN ('approved', 'processing', 'available'))"#,
+    )
+    .bind(request)
+    .bind(job.user)
+    .fetch_one(&st.db)
+    .await?)
 }
 
 async fn discover(
@@ -357,7 +381,7 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
     let Some((library, specs)) = follow else {
         return Ok(false);
     };
-    if !allowed(st, job.user, library).await? {
+    if !allowed(st, job).await? {
         return Ok(false);
     }
     let kind = kind_of(&job.source);
@@ -536,7 +560,7 @@ pub async fn run(st: &AppState) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let (mut added, mut failed, mut ran) = (0, 0, 0);
     for job in &jobs {
-        match allowed(st, job.user, job.library).await {
+        match allowed(st, job).await {
             Ok(true) => {}
             Ok(false) => continue,
             Err(e) => {

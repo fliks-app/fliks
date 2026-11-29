@@ -36,6 +36,8 @@ pub struct Ctx {
     pub season_count: Option<i64>,
     /// The editions a book request asks for; empty for a video title.
     pub wants: Vec<WantSpec>,
+    /// A series request of books: the caller's live volumes of the series plus the new ones.
+    pub volumes: Option<i64>,
 }
 
 fn texts<'a>(c: &'a Value, key: &str) -> Vec<&'a str> {
@@ -107,7 +109,12 @@ pub fn matches(c: &Value, ctx: &Ctx) -> bool {
     if !excluded.is_empty() && has_any(&excluded) != Some(false) {
         return false;
     }
-    if let Some(max) = c["maxSeasons"].as_i64()
+    let cap = c["maxSeasons"].as_i64();
+    if let Some(volumes) = ctx.volumes {
+        if cap.is_none_or(|max| volumes > max) {
+            return false;
+        }
+    } else if let Some(max) = cap
         && ctx.media_type.has_seasons()
         && ctx.season_count.is_none_or(|n| n > max)
     {
@@ -234,6 +241,21 @@ impl Candidates {
 
     /// `shouldAutoApprove`: the first enabled rule that matches wins. An empty `seasons` is no scope.
     pub fn approves(&self, a: &Authed, dto: &CreateRequest, library_id: i32) -> bool {
+        self.decide(a, dto, library_id, None)
+    }
+
+    /// A series request of books: a rule must set `maxSeasons`, which caps `volumes`.
+    pub fn approves_volumes(
+        &self,
+        a: &Authed,
+        dto: &CreateRequest,
+        library_id: i32,
+        volumes: i64,
+    ) -> bool {
+        self.decide(a, dto, library_id, Some(volumes))
+    }
+
+    fn decide(&self, a: &Authed, dto: &CreateRequest, library_id: i32, volumes: Option<i64>) -> bool {
         if self.adder {
             tracing::info!(
                 "Auto-approving {} {} for user {}: media.create",
@@ -258,6 +280,7 @@ impl Candidates {
                 .map(|s| s.len() as i64)
                 .or_else(|| facts.and_then(|f| f.season_count).map(i64::from)),
             wants: dto.wants.clone().unwrap_or_default(),
+            volumes,
         };
         let hit = self.rules.iter().find(|r| matches(&r.criteria.0, &ctx));
         if let Some(r) = hit {
