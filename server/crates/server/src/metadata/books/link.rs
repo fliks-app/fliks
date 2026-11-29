@@ -21,7 +21,7 @@ use crate::{
 use fliks_domain::{
     external_id::{ExternalProvider, Namespace, Namespaces},
     language::normalize_language_code,
-    media::{family::Family, kind::MediaKind, release::ReleaseKind},
+    media::{family::Family, kind::MediaKind, release::ReleaseKind, wants::same_name},
     metadata::{
         field::Field,
         limiter::Priority,
@@ -128,6 +128,7 @@ pub async fn attach_with(
         None => None,
     };
     let order = FieldOrder::book(family, &ctx.first);
+    let seen = series_ids(std::iter::once(&work_record).chain(records.iter().map(|(_, r)| r)));
     let ((wmap, wprov), emerged) = merge::levels(
         work_record,
         &records,
@@ -181,7 +182,11 @@ pub async fn attach_with(
                 Some(h) => super::absorb::same_library(&mut tx, media, h).await?,
                 None => false,
             };
-            match holder.filter(|h| *h != media && edition.is_some() && same_library) {
+            let apart = match holder {
+                Some(h) => super::absorb::at_other_positions(&mut tx, media, h).await?,
+                None => false,
+            };
+            match holder.filter(|h| *h != media && edition.is_some() && same_library && !apart) {
                 Some(holder) => {
                     let held = absorb(&mut tx, media, holder).await?;
                     tx.commit().await?;
@@ -191,7 +196,8 @@ pub async fn attach_with(
                 }
                 None => {
                     tracing::warn!("book #{media}: another work or library holds the {work} id");
-                    return Ok(());
+                    drop(tx);
+                    return Box::pin(attach_with(st, media, edition, None, file, prio)).await;
                 }
             }
         }
@@ -238,7 +244,15 @@ pub async fn attach_with(
         .await?
         .contains(&Field::Series)
     {
-        set_series(&mut tx, media, &wmap, provider_of(&wprov, Field::Series)).await?;
+        set_series(
+            st,
+            &mut tx,
+            media,
+            &wmap,
+            provider_of(&wprov, Field::Series),
+            &seen,
+        )
+        .await?;
     }
     field_sources::merge_field_sources(&mut tx, media, &wprov).await?;
 
@@ -565,17 +579,89 @@ fn position(s: &str) -> (Option<String>, Option<String>) {
     }
 }
 
-/// Puts the media in the series of the merged `series` entries and out of any other; an empty list changes nothing.
+/// A series id some record of the book carries: its namespace, id and the entry's name.
+struct SeriesId {
+    ns: String,
+    id: String,
+    name: String,
+}
+
+/// The series ids (sanitised, so of a series namespace) of the `series` entries of `records`.
+fn series_ids<'a>(records: impl Iterator<Item = &'a Map<String, Value>>) -> Vec<SeriesId> {
+    let mut out: Vec<SeriesId> = vec![];
+    for e in records
+        .filter_map(|r| r.get("series")?.as_array())
+        .flatten()
+    {
+        let get = |k: &str| e.get(k).and_then(Value::as_str).map(str::trim);
+        if let (Some(ns), Some(id), Some(name)) = (get("namespace"), get("id"), get("name"))
+            && !name.is_empty()
+            && !out.iter().any(|s| s.ns == ns && s.id == id)
+        {
+            out.push(SeriesId {
+                ns: ns.into(),
+                id: id.into(),
+                name: name.into(),
+            });
+        }
+    }
+    out
+}
+
+/// The collections the media is in that hold an id of a series namespace: they are listed by a plugin.
+async fn listed(st: &AppState, c: &mut PgConnection, media: i32) -> sqlx::Result<Vec<i32>> {
+    let known = st.namespaces();
+    let rows: Vec<(i32, String)> = sqlx::query_as(
+        r#"SELECT DISTINCT x."collectionId", x.provider FROM collection_entries e
+             JOIN collection_external_ids x ON x."collectionId" = e."collectionId"
+            WHERE e."mediaId" = $1 AND e."itemId" IS NULL"#,
+    )
+    .bind(media)
+    .fetch_all(c)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|(_, p)| {
+            known
+                .parse(p)
+                .is_some_and(|n| st.metadata.plugin_of(n).is_some())
+        })
+        .map(|(id, _)| id)
+        .collect())
+}
+
+/// The first series holding one of these ids.
+async fn by_ids(c: &mut PgConnection, ids: &[(String, String)]) -> sqlx::Result<Option<i32>> {
+    for (ns, value) in ids {
+        let found = sqlx::query_scalar!(
+            r#"SELECT "collectionId" FROM collection_external_ids WHERE provider = $1 AND value = $2"#,
+            ns,
+            value
+        )
+        .fetch_optional(&mut *c)
+        .await?;
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
+}
+
+/// Puts the media in the series of the merged `series` entries and out of any other; an empty list changes
+/// nothing. A series a plugin lists keeps the media and its position, and answers to its own ids only.
 async fn set_series(
+    st: &AppState,
     c: &mut PgConnection,
     media: i32,
     merged: &Map<String, Value>,
     provider: Option<Namespace>,
+    seen: &[SeriesId],
 ) -> sqlx::Result<()> {
     let Some(Value::Array(entries)) = merged.get("series") else {
         return Ok(());
     };
-    let mut keep = vec![];
+    let pinned = listed(st, c, media).await?;
+    let mut keep = pinned.clone();
     for e in entries {
         let Some(name) = e
             .get("name")
@@ -590,7 +676,11 @@ async fn set_series(
             Some(Value::Number(n)) => position(&n.to_string()),
             _ => (None, None),
         };
-        let ext = match (provider, e.get("id").and_then(Value::as_str)) {
+        let own = match (e.get("namespace"), e.get("id")) {
+            (Some(Value::String(ns)), Some(Value::String(i))) => Some((ns.clone(), i.clone())),
+            _ => None,
+        };
+        let legacy = match (provider, e.get("id").and_then(Value::as_str)) {
             (Some(Namespace::AUDIBLE), Some(i)) => {
                 ExternalProvider::Asin.normalize(i).map(|v| ("asin", v))
             }
@@ -599,14 +689,60 @@ async fn set_series(
             }
             _ => None,
         };
-        let id = collection(c, media, name, ext.as_ref()).await?;
-        enter(c, media, id, at).await?;
+        let mut exts: Vec<(String, String)> = own
+            .iter()
+            .cloned()
+            .chain(legacy.map(|(p, v)| (p.to_owned(), v)))
+            .collect();
+        for s in seen.iter().filter(|s| same_name(&s.name, name)) {
+            if !exts.iter().any(|(n, i)| *n == s.ns && *i == s.id) {
+                exts.push((s.ns.clone(), s.id.clone()));
+            }
+        }
+        let known = by_ids(c, &exts).await?;
+        let foreign =
+            known.is_some_and(|k| !pinned.contains(&k)) || (known.is_none() && own.is_some());
+        if !pinned.is_empty() && foreign {
+            continue;
+        }
+        let id = collection(c, media, name, &exts).await?;
+        enter_merged(c, media, id, at, pinned.contains(&id)).await?;
         keep.push(id);
     }
     if keep.is_empty() {
         return Ok(());
     }
     leave_others(c, media, &keep).await
+}
+
+/// `enter` for a merge: a position is never replaced by none, and a listed series keeps the one it has.
+async fn enter_merged(
+    c: &mut PgConnection,
+    media: i32,
+    series: i32,
+    at: (Option<String>, Option<String>),
+    listed: bool,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        r#"INSERT INTO collection_entries ("collectionId", "mediaId", position, "positionLabel")
+           VALUES ($1, $2, $3::text::numeric, $4)
+           ON CONFLICT ON CONSTRAINT "UQ_collection_entries" DO UPDATE SET
+             position = CASE WHEN $5 OR EXCLUDED.position IS NULL AND EXCLUDED."positionLabel" IS NULL
+                             THEN COALESCE(collection_entries.position, EXCLUDED.position)
+                             ELSE EXCLUDED.position END,
+             "positionLabel" = CASE WHEN $5 OR EXCLUDED.position IS NULL AND EXCLUDED."positionLabel" IS NULL
+                             THEN COALESCE(collection_entries."positionLabel", EXCLUDED."positionLabel")
+                             ELSE EXCLUDED."positionLabel" END,
+             "positionEnd" = CASE WHEN $5 THEN collection_entries."positionEnd" ELSE NULL END"#,
+    )
+    .bind(series)
+    .bind(media)
+    .bind(at.0)
+    .bind(at.1)
+    .bind(listed)
+    .execute(c)
+    .await?;
+    Ok(())
 }
 
 /// Writes the media's work-level entry of a series.
@@ -680,7 +816,7 @@ pub(crate) async fn put_series(
                 .await?;
                 match current {
                     Some(id) => id,
-                    None => collection(c, media, name, None).await?,
+                    None => collection(c, media, name, &[]).await?,
                 }
             }
         };
@@ -691,26 +827,14 @@ pub(crate) async fn put_series(
 }
 
 /// The series with this id, else with this name among the series of books sharing an author with `media`,
-/// else a new one; it gains the id when it lacks it.
+/// else a new one; it gains the ids it lacks.
 async fn collection(
     c: &mut PgConnection,
     media: i32,
     name: &str,
-    ext: Option<&(&'static str, String)>,
+    exts: &[(String, String)],
 ) -> sqlx::Result<i32> {
-    let by_id = match ext {
-        Some((ns, value)) => {
-            sqlx::query_scalar!(
-                r#"SELECT "collectionId" FROM collection_external_ids WHERE provider = $1 AND value = $2"#,
-                *ns,
-                value
-            )
-            .fetch_optional(&mut *c)
-            .await?
-        }
-        None => None,
-    };
-    let found = match by_id {
+    let found = match by_ids(c, exts).await? {
         Some(id) => Some(id),
         None => {
             sqlx::query_scalar!(
@@ -740,12 +864,12 @@ async fn collection(
             .await?
         }
     };
-    if let Some((ns, value)) = ext {
+    for (ns, value) in exts {
         sqlx::query!(
             r#"INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES ($1, $2, $3)
                ON CONFLICT DO NOTHING"#,
             id,
-            *ns,
+            ns,
             value
         )
         .execute(&mut *c)

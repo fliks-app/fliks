@@ -845,3 +845,125 @@ async fn an_unanchored_book_keeps_its_provider_record_over_its_file(db: PgPool) 
         );
     }
 }
+
+/// Two books of one series, both at `positions`, in a library; the first holds `OL1W`.
+async fn volumes(db: &PgPool, positions: [i32; 2]) -> (i32, (i32, i32)) {
+    library(db, 1).await;
+    let held = holder_in(db, 1).await;
+    let (dup, ed) = book_in(db, 1).await;
+    sqlx::query("INSERT INTO collections (id, name) VALUES (1, 'Cycle')")
+        .execute(db)
+        .await
+        .unwrap();
+    for (m, p) in [(held, positions[0]), (dup, positions[1])] {
+        sqlx::query(r#"INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (1, $1, $2)"#)
+            .bind(m)
+            .bind(p)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+    (held, (dup, ed))
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_volumes_sharing_a_work_stay_two_and_a_duplicate_keeps_its_series_entry(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let st = state(&db, vec![anchor()]);
+    let (_, (dup, ed)) = volumes(&db, [1, 2]).await;
+    attach(&st, dup, Some(ed), &matched(&[]), P).await.unwrap();
+    let alive: i64 = sqlx::query_scalar("SELECT count(*) FROM media")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(alive, 2, "another position of the series is another book");
+    sqlx::query(r#"UPDATE collection_entries SET position = 1 WHERE "mediaId" = $1"#)
+        .bind(dup)
+        .execute(&db)
+        .await
+        .unwrap();
+    attach(&st, dup, Some(ed), &matched(&[]), P).await.unwrap();
+    let left: Vec<(i32, Option<String>)> = sqlx::query_as(
+        r#"SELECT "mediaId", position::text FROM collection_entries WHERE "collectionId" = 1"#,
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(left.len(), 1, "same position: a duplicate, absorbed");
+    assert_eq!(left[0].1.as_deref(), Some("1"));
+}
+
+/// The anchor's work `OL1W` carries `entries` as its series; the media sits in the listed series `9` at 5.
+async fn listed_attach(db: &PgPool, entries: Value) -> i32 {
+    let (f, _, series) = super::route_tests::bookinfo();
+    let mut ol = anchor();
+    ol.works.insert(
+        "OL1W".into(),
+        json!({"title": "Alpha", "series": entries.to_string().replace("SERIES", series.as_str())
+            .parse::<Value>().unwrap()}),
+    );
+    let st = state(db, vec![ol, f]);
+    st.plugins.namespaces.edit(|k| {
+        k.declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve");
+        k.declare("fliks.bookinfo:series", "Series", "^[0-9]+$", "preserve");
+    });
+    let media = book(db).await;
+    sqlx::query("INSERT INTO collections (id, name) VALUES (9, 'Cycle')")
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (9, 'fliks.bookinfo:series', '9')"#)
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (9, $1, 5)"#,
+    )
+    .bind(media)
+    .execute(db)
+    .await
+    .unwrap();
+    attach(&st, media, None, &matched(&[]), P).await.unwrap();
+    media
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_listed_series_keeps_its_position_and_ignores_the_other_series_ids(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let media = listed_attach(
+        &db,
+        json!([{"name": "Other", "position": "1", "id": "8", "namespace": "SERIES"},
+               {"name": "Cycle", "position": "2", "id": "9", "namespace": "SERIES"}]),
+    )
+    .await;
+    let rows: Vec<(i32, Option<String>)> = sqlx::query_as(
+        r#"SELECT "collectionId", position::text FROM collection_entries WHERE "mediaId" = $1"#,
+    )
+    .bind(media)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(rows, [(9, Some("5".into()))]);
+    let others: i64 = sqlx::query_scalar("SELECT count(*) FROM collections WHERE id <> 9")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(others, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_merge_never_nulls_a_position(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let media = listed_attach(
+        &db,
+        json!([{"name": "Cycle", "id": "9", "namespace": "SERIES"}]),
+    )
+    .await;
+    let at: Option<String> =
+        sqlx::query_scalar(r#"SELECT position::text FROM collection_entries WHERE "mediaId" = $1"#)
+            .bind(media)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(at.as_deref(), Some("5"));
+}

@@ -1194,7 +1194,7 @@ async fn resetting_the_series_unlocks_it_for_the_providers(pool: PgPool) {
 }
 
 /// A plugin that lists the series `9` (volumes `1` and `2`) and serves the work `1`, snapshots kept for an hour.
-fn bookinfo() -> (Fake, Namespace, Namespace) {
+pub(super) fn bookinfo() -> (Fake, Namespace, Namespace) {
     let mut k = fliks_domain::external_id::Namespaces::default();
     let work = k
         .declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve")

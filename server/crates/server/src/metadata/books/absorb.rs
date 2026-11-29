@@ -54,6 +54,21 @@ pub async fn same_library(c: &mut PgConnection, a: i32, b: i32) -> sqlx::Result<
     .await
 }
 
+/// Whether the two books hold the work-level entry of one series at different positions: volumes of a
+/// series, not duplicates.
+pub async fn at_other_positions(c: &mut PgConnection, a: i32, b: i32) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM collection_entries x
+             JOIN collection_entries y ON y."collectionId" = x."collectionId"
+            WHERE x."mediaId" = $1 AND y."mediaId" = $2 AND x."itemId" IS NULL AND y."itemId" IS NULL
+              AND (x.position, x."positionLabel") IS DISTINCT FROM (y.position, y."positionLabel"))"#,
+    )
+    .bind(a)
+    .bind(b)
+    .fetch_one(c)
+    .await
+}
+
 /// Moves what `from` owns onto `into`, fills the facts `into` lacks, then deletes `from`. The caller
 /// `orphans::release`s the result once its transaction commits.
 pub async fn absorb(c: &mut PgConnection, from: i32, into: i32) -> sqlx::Result<Refs> {
@@ -172,6 +187,16 @@ pub async fn absorb(c: &mut PgConnection, from: i32, into: i32) -> sqlx::Result<
         from,
         into
     )
+    .execute(&mut *c)
+    .await?;
+    sqlx::query(
+        r#"INSERT INTO collection_entries ("collectionId", "mediaId", position, "positionLabel", "positionEnd")
+           SELECT "collectionId", $2, position, "positionLabel", "positionEnd" FROM collection_entries
+            WHERE "mediaId" = $1 AND "itemId" IS NULL
+           ON CONFLICT ON CONSTRAINT "UQ_collection_entries" DO NOTHING"#,
+    )
+    .bind(from)
+    .bind(into)
     .execute(&mut *c)
     .await?;
     let held = orphans::refs_of(c, from).await?;
@@ -355,5 +380,33 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(counts, (1, 3, 1, 2, 2, 0));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_duplicate_leaves_its_series_entry_to_the_holder(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO collections (name) VALUES ('c'), ('d');
+               INSERT INTO media (id, title, type) VALUES (1, 'Dup', 'book'), (2, 'Held', 'book');
+               INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES
+                 (1, 1, 3), (2, 1, 1), (1, 2, 3);"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let mut tx = db.begin().await.unwrap();
+        assert!(!at_other_positions(&mut tx, 1, 2).await.unwrap());
+        absorb(&mut tx, 1, 2).await.unwrap();
+        tx.commit().await.unwrap();
+        let n: i64 = sqlx::query_scalar(
+            r#"SELECT count(*) FROM collection_entries WHERE "mediaId" = 2 AND "itemId" IS NULL"#,
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(
+            n, 2,
+            "the series the holder lacked, one row where both held it"
+        );
     }
 }
