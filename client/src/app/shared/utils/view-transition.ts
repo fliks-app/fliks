@@ -101,6 +101,12 @@ export function muteHeroUntilDone(transition: { finished: Promise<unknown> }): v
 }
 
 /** A provider id can equal a library id, so a preview page pairs on a name of its own. */
+/** A card rebuilt since its click (a list outside the route cache) takes over the stamp of its destroyed twin, so the back morph still pairs. */
+export function adoptPosterStamp(img: HTMLElement, name: string, overlay?: HTMLElement | null): void {
+  const held = stamped[0];
+  if (held && !held.isConnected && held.style.viewTransitionName === name) stampPosterNamed(img, name, overlay);
+}
+
 export function previewPosterName(type: string, provider: string, externalId: string): string {
   return `preview-poster-${type}-${provider}-${externalId}`;
 }
