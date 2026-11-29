@@ -118,12 +118,24 @@ async fn answers_are_validated_and_errors_mapped() {
         ("limited", Some(429)),
         ("upstream", Some(503)),
         ("trap", None),
-        ("transport", None),
     ] {
         let e = work(&h, MediaKind::Series, id, &lang).await.unwrap_err();
         assert_eq!(e.status, status, "{id}: {}", e.reason());
         assert_eq!(e.is_outage(), !matches!(id, "unsupported" | "trap"), "{id}");
     }
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transport_failure_a_plugin_reports_is_an_outage() {
+    let Some((s, h, lang)) = up("pvtrans", |_| {}, |_| {}).await else {
+        return;
+    };
+    let e = work(&h, MediaKind::Series, "transport", &lang)
+        .await
+        .unwrap_err();
+    assert!(e.status.is_none() && e.is_outage(), "{}", e.reason());
     h.finish().await;
     s.finish().await;
 }
