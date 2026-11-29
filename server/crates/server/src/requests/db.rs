@@ -154,13 +154,12 @@ pub async fn active_adds(db: impl PgExecutor<'_>, t: &TitleKey) -> sqlx::Result<
     .collect()
 }
 
-/// Whether an active add request is linked to `media`, whatever key it names.
+/// Whether an add request still waiting or importing is linked to `media`, whatever key it names.
 pub async fn active_on_media(db: impl PgExecutor<'_>, media: i32) -> sqlx::Result<bool> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT 1 FROM requests WHERE "mediaId" = $1 AND kind = 'add'
-        AND status::text = ANY($2)) AS "e!""#,
-        media,
-        &strs(&ACTIVE)
+        AND status::text = ANY('{pending,approved,processing}')) AS "e!""#,
+        media
     )
     .fetch_one(db)
     .await

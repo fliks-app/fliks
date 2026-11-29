@@ -192,13 +192,13 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
 
 /// Whether the follower may still add books to `library`: enabled, library readable, then `media.create` or
 /// a watch tied to a live series request of theirs.
-async fn allowed(st: &AppState, job: &Job) -> Result<bool, AppError> {
+async fn allowed(st: &AppState, job: &Job, library: i32) -> Result<bool, AppError> {
     let Some(a) = Authed::load(&st.db, job.user).await? else {
         return Ok(false);
     };
     if !accessible_library_ids(&st.db, &a)
         .await?
-        .contains(&job.library)
+        .contains(&library)
     {
         return Ok(false);
     }
@@ -384,7 +384,7 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
     let Some((library, specs)) = follow else {
         return Ok(false);
     };
-    if !allowed(st, job).await? {
+    if !allowed(st, job, library).await? {
         return Ok(false);
     }
     let kind = kind_of(&job.source);
@@ -563,7 +563,7 @@ pub async fn run(st: &AppState) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let (mut added, mut failed, mut ran) = (0, 0, 0);
     for job in &jobs {
-        match allowed(st, job).await {
+        match allowed(st, job, job.library).await {
             Ok(true) => {}
             Ok(false) => continue,
             Err(e) => {

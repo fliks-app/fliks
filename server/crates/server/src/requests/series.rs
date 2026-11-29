@@ -215,6 +215,14 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         .map_err(|e| flow::lock_err(e, false))?;
         children.push(id);
     }
+    if grown {
+        sqlx::query(r#"UPDATE requests SET "monitorNewSeasons" = $2, "libraryId" = $3 WHERE id = $1"#)
+            .bind(parent)
+            .bind(dto.monitor_new_seasons)
+            .bind(library_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
     drop(turn);
 
@@ -224,7 +232,8 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         .await?
         .ok_or_else(|| flow::not_found(parent))?;
     if !approved {
-        return created_pending(st, a, &row, (&key, plugin), &first, skipped).await;
+        return created_pending(st, a, &row, (&key, plugin), &first, (skipped, &children, grown))
+            .await;
     }
     let asked = db::Req {
         monitor_new_seasons: dto.monitor_new_seasons,
@@ -252,14 +261,16 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
             return Err(e);
         }
     };
-    st.hub.emit_domain(DomainEvent::RequestCreated {
-        request_id: i64::from(parent),
-        media_type: MediaKind::Book,
-        external_ids: key.refs(),
-        user_id: Some(i64::from(a.user.id)),
-        kind: "add".into(),
-        seasons: None,
-    });
+    if !grown {
+        st.hub.emit_domain(DomainEvent::RequestCreated {
+            request_id: i64::from(parent),
+            media_type: MediaKind::Book,
+            external_ids: key.refs(),
+            user_id: Some(i64::from(a.user.id)),
+            kind: "add".into(),
+            seasons: None,
+        });
+    }
     services::announce(st, &children).await;
     launch(st, &row, collection, a.user.id, None).await;
 
@@ -301,27 +312,31 @@ async fn created_pending(
     row: &db::Req,
     (key, plugin): (&TitleKey, Namespace),
     first: &str,
-    skipped: Vec<Value>,
+    (skipped, children, grown): (Vec<Value>, &[i32], bool),
 ) -> Res<Value> {
-    st.hub.emit_domain(DomainEvent::RequestCreated {
-        request_id: i64::from(row.id),
-        media_type: MediaKind::Book,
-        external_ids: key.refs(),
-        user_id: Some(i64::from(a.user.id)),
-        kind: "add".into(),
-        seasons: None,
-    });
-    services::announce(st, &[row.id]).await;
-    services::notify(
-        st,
-        "request.created",
-        crate::notifications::payload!({"title": row.title, "mediaType": MediaKind::Book}),
-        Some(crate::push::ReqRef {
-            id: row.id,
-            requester: Some(a.user.id),
-            media: None,
-        }),
-    );
+    if !grown {
+        st.hub.emit_domain(DomainEvent::RequestCreated {
+            request_id: i64::from(row.id),
+            media_type: MediaKind::Book,
+            external_ids: key.refs(),
+            user_id: Some(i64::from(a.user.id)),
+            kind: "add".into(),
+            seasons: None,
+        });
+        services::notify(
+            st,
+            "request.created",
+            crate::notifications::payload!({"title": row.title, "mediaType": MediaKind::Book}),
+            Some(crate::push::ReqRef {
+                id: row.id,
+                requester: Some(a.user.id),
+                media: None,
+            }),
+        );
+    }
+    let mut moved = children.to_vec();
+    moved.push(row.id);
+    services::announce(st, &moved).await;
     let art = flow::art_wait(st, row.id, child_key(plugin, first), true).await;
     answer(st, row.id, skipped, art).await
 }
@@ -598,8 +613,8 @@ async fn import_child(
         )
         .await
         .map_err(|e| unavailable(plugin, e))?;
+    let readable = services::libraries_of(st, child.user_id).await?;
     if let Some(h) = held_volume(&st.db, plugin, v, Some(&record), Some(collection)).await? {
-        let readable = services::libraries_of(st, child.user_id).await?;
         if h.readable_in(&st.db, &readable).await?.is_none() {
             return decline_child(st, child.id, HELD_ELSEWHERE).await;
         }
@@ -618,6 +633,13 @@ async fn import_child(
         false,
     )
     .await?;
+    let home: Option<i32> = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
+        .bind(media)
+        .fetch_one(&st.db)
+        .await?;
+    if !home.is_some_and(|l| readable.contains(&l)) {
+        return decline_child(st, child.id, HELD_ELSEWHERE).await;
+    }
     db::link_if_unlinked(&st.db, child.id, media).await?;
     super::Lifecycle::of(st).on_import_complete(media).await?;
     Ok(())
