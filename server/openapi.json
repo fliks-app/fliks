@@ -3102,7 +3102,7 @@
     "/api/media/{id}/retention": {
       "put": {
         "tags": [
-          "cleanup"
+          "cleanup::retention"
         ],
         "operationId": "retention_put",
         "responses": {

@@ -354,6 +354,22 @@ async fn me_stream_scope_is_rejected_and_tokens(pool: PgPool) {
             .await
         }
     };
+    let dir = std::env::temp_dir().join(format!("fliks-auth-dl-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("f.bin"), b"x").unwrap();
+    sqlx::query(
+        r#"WITH l AS (INSERT INTO libraries (name) VALUES ('dl') RETURNING id),
+                f AS (INSERT INTO library_folders ("libraryId", path) SELECT id, $2 FROM l RETURNING id),
+                a AS (INSERT INTO library_user_access ("libraryId", "userId") SELECT id, $1 FROM l),
+                m AS (INSERT INTO media (title, type, "libraryId") SELECT 'dl', 'movie', id FROM l RETURNING id)
+           INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality)
+           SELECT 42, m.id, f.id, 'f.bin', 1, 'q' FROM m, f"#,
+    )
+    .bind(id)
+    .bind(dir.to_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
     let (s, _, _) = post(&stream[7..], Some(json!({"mediaFileId": 42}))).await;
     assert_eq!(s, 401, "a stream token cannot mint a download token");
     let (s, _, _) = post(&h[7..], None).await;

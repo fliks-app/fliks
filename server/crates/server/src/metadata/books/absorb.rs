@@ -91,6 +91,7 @@ pub async fn absorb(c: &mut PgConnection, from: i32, into: i32) -> sqlx::Result<
              g AS (UPDATE item_groups SET "mediaId" = $2 WHERE "mediaId" = $1),
              i AS (UPDATE items SET "mediaId" = $2 WHERE "mediaId" = $1),
              td AS (UPDATE track_details SET "mediaId" = $2 WHERE "mediaId" = $1),
+             pe AS (UPDATE podcast_episodes SET "mediaId" = $2 WHERE "mediaId" = $1),
              ci AS (UPDATE comic_issues SET "mediaId" = $2 WHERE "mediaId" = $1),
              p AS (UPDATE item_parts SET "mediaId" = $2 WHERE "mediaId" = $1),
              f AS (UPDATE media_files SET "mediaId" = $2 WHERE "mediaId" = $1),
@@ -279,6 +280,7 @@ mod tests {
         "items",
         "media_credits",
         "media_release_dates",
+        "podcast_episodes",
         "track_details",
     ];
 

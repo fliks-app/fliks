@@ -111,6 +111,15 @@ pub(super) async fn context(
     Ok(episode.and_then(|e| target(m, Some(&e), allowed)))
 }
 
+type EpisodeTarget = (
+    i32,
+    i32,
+    Option<String>,
+    Option<NaiveDate>,
+    Option<i32>,
+    Option<i32>,
+);
+
 /// The monitored episodes without a file, published by `on`, of the monitored shows among `ids`: one
 /// target each, after one want-less target per show.
 pub(super) async fn targets(
@@ -118,7 +127,7 @@ pub(super) async fn targets(
     ids: &[i32],
     on: NaiveDate,
 ) -> sqlx::Result<Vec<t::Target>> {
-    let rows: Vec<(i32, i32, Option<String>, Option<NaiveDate>, Option<i32>, Option<i32>)> =
+    let rows: Vec<EpisodeTarget> =
         sqlx::query_as(
             r#"SELECT i."mediaId", i.id, i.title, i."airDate", e.number, e."durationSeconds"
                FROM items i JOIN podcast_episodes e ON e."itemId" = i.id JOIN media m ON m.id = i."mediaId"
@@ -159,8 +168,8 @@ pub(super) async fn targets(
     }
     for (media, item_id, title, air_date, number, duration_seconds) in rows {
         let Some(m) = shows.get(&media) else { continue };
-        if !allowed_of.contains_key(&media) {
-            allowed_of.insert(media, allowed(db, media).await?);
+        if let std::collections::hash_map::Entry::Vacant(v) = allowed_of.entry(media) {
+            v.insert(allowed(db, media).await?);
         }
         let e = EpisodeRow {
             item_id,
