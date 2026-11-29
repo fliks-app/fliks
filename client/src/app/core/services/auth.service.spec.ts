@@ -98,7 +98,7 @@ describe('AuthService.mintDownloadToken', () => {
       ],
     });
     expect(await TestBed.inject(AuthService).mintDownloadToken(7)).toEqual({ token: 'dt', expiresAt: 99 });
-    expect(post).toHaveBeenCalledWith('/api/auth/download-token', { mediaFileId: 7 }, expect.anything());
+    expect(post).toHaveBeenCalledWith('/api/auth/download-token', { mediaFileId: 7 });
   });
 
   it('answers null for a server without the route, and rejects any other failure', async () => {

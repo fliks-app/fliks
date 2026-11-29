@@ -63,7 +63,7 @@ function setup(initial: DownloadTask[] = [], opts: { wifiOnly?: boolean; connect
         },
       },
       { provide: DownloadNotificationService, useValue: { nativeEvents: new Subject(), setNotificationCopy: vi.fn(), dismissActivity: vi.fn(), removeDownload: vi.fn() } },
-      { provide: AuthService, useValue: { ensureStreamToken: () => Promise.resolve(), sessionEpoch: () => 0, isAuthenticated: () => false } },
+      { provide: AuthService, useValue: { ensureStreamToken: () => Promise.resolve(), mintDownloadToken: () => Promise.resolve(null), sessionEpoch: () => 0, isAuthenticated: () => false } },
       { provide: BrowserDeviceProfileService, useValue: { getProfile: () => ({}) } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
       { provide: AppSettingsService, useValue: {} },
