@@ -44,6 +44,7 @@ describe('CollectionDetailComponent', () => {
   it('reloads when any book is refreshed', async () => {
     const { fixture, http } = await setup();
     (TestBed.inject(SseService) as unknown as ReturnType<typeof sseStub>).deliver({ type: 'metadata.refreshed', mediaId: 99, manual: false });
+    await new Promise((r) => setTimeout(r, 400));
     http.expectOne('/api/collections/10').flush(collectionDetailFixture);
     await fixture.whenStable();
     http.verify();

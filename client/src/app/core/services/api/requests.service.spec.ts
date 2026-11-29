@@ -71,6 +71,7 @@ describe('RequestsService series requests', () => {
     const http = await grow([
       { status: 409, body: { message: 'errors.series_volumes_all_skipped' } },
       { status: 200, body: { id: 1 } },
+      { status: 200, body: { id: 1 } },
     ]);
     http.expectNone('/api/requests');
   });

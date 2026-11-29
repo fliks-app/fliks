@@ -4,7 +4,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
 import { SseService } from '../../../core/services/sse.service';
-import { Subject } from 'rxjs';
+import { sseStub } from '../../../testing/sse.stub';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import { DownloadManagerService } from '../../../core/services/download-manager.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
@@ -26,6 +26,7 @@ class RowStub {
   readonly heading = input('');
   readonly items = input<WorkItem[]>([]);
   readonly currentId = input<number | null>(null);
+  readonly seriesLink = input<unknown[] | null>(null);
 }
 
 function bookMedia(book: Partial<BookDetail> = {}): BookMedia {
@@ -40,7 +41,7 @@ describe('BookWorkComponent', () => {
     TestBed.configureTestingModule({
       providers: bookSpecProviders(
         { provide: AuthService, useValue: { user: () => null, hasPermission: (p: string) => canEdit && p === 'media.edit' } },
-        { provide: SseService, useValue: { likeEvents: new Subject() } },
+        { provide: SseService, useValue: sseStub() },
         { provide: AudioPlayerService, useValue: { play } },
         { provide: PlayableMediaService, useValue: {} },
         { provide: StreamingApiService, useValue: {} },
@@ -115,7 +116,7 @@ describe('BookWorkComponent', () => {
     TestBed.configureTestingModule({
       providers: bookSpecProviders(
         { provide: AuthService, useValue: { user: () => null, hasPermission: () => false } },
-        { provide: SseService, useValue: { likeEvents: new Subject() } },
+        { provide: SseService, useValue: sseStub() },
         { provide: AudioPlayerService, useValue: { play } },
         { provide: PlayableMediaService, useValue: {} },
         { provide: StreamingApiService, useValue: {} },

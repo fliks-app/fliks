@@ -620,10 +620,10 @@ describe('describeAcquisition: every emitted text and icon exists', () => {
     expect(count).toBeGreaterThan(1000);
     expect([...new Set(missing)]).toEqual([]);
     expect([...seen].sort()).toEqual(
-      ['available', 'downloading', 'failed', 'found_none', 'import_failed', 'importing', 'never', 'none_matched', 'queued', 'requested', 'searching', 'stalled', 'unmonitored', 'upcoming'].sort(),
+      ['available', 'awaiting_metadata', 'downloading', 'failed', 'found_none', 'import_failed', 'importing', 'never', 'none_matched', 'queued', 'requested', 'searching', 'stalled', 'unmonitored', 'upcoming'].sort(),
     );
     expect([...families].sort()).toEqual(
-      ['downloading', 'failed', 'found_none', 'import_failed', 'importing', 'never', 'none_matched', 'pack', 'queued', 'requested', 'searching', 'season_pack', 'stalled', 'unmonitored', 'upcoming'].sort(),
+      ['awaiting_metadata', 'downloading', 'failed', 'found_none', 'import_failed', 'importing', 'never', 'none_matched', 'pack', 'queued', 'requested', 'searching', 'season_pack', 'stalled', 'unmonitored', 'upcoming'].sort(),
     );
   });
 
