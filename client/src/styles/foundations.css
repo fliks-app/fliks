@@ -23,6 +23,11 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* A broken image would print its alt text over the artwork frame; screen readers still read it. */
+img {
+  color: transparent;
+}
+
 /* webOS reports `(hover: none)` despite its pointer remote; re-open hover there only, scoped to <html> since popover hosts reparent outside <body>. */
 @custom-variant hover {
   @media (hover: hover) {

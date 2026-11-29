@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, linkedSignal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
@@ -29,4 +29,6 @@ export class HeroPosterComponent {
   protected readonly square = computed(() => this.kind() === 'album' || this.kind() === 'podcast');
   protected readonly bookLike = computed(() => this.kind() === 'book' || this.kind() === 'comic');
   readonly viewTransitionName = input<string | null>(null);
+  /** Cleared by a new url, so another image gets its own try. */
+  protected readonly failed = linkedSignal({ source: this.url, computation: () => false });
 }
