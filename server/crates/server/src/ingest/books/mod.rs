@@ -1088,7 +1088,9 @@ async fn drain_pass(st: &AppState) -> bool {
                 tracing::warn!("Drain[media #{id}]: file merge failed: {e}");
             }
         } else if has_file {
-            settled(st, id).await;
+            if !st.ingest.settle.pending(id) {
+                st.ingest.settle.schedule(st, id);
+            }
         } else {
             match merge_editions(st, id, false, Priority::Background).await {
                 Ok(owner) => announce_enriched(st, owner).await,
