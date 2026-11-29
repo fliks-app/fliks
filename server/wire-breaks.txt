@@ -5,3 +5,5 @@
 # A PR adding a line needs the `wire-break` label. Delete the lines once a release no longer has them.
 PATCH /api/media/{id}/comic
 PATCH /api/comics/issues/{itemId}
+# Recording change (#3166 stopped pinning the SSE snapshot), no wire change.
+GET /api/system/events *
