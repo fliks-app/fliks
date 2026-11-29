@@ -108,7 +108,8 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         var progress = 0.0
     }
     private var fade: Fade?
-    private var fadeTimer: Timer?
+    private var fadeObserver: Any?
+    private var fadeOwner: AVQueuePlayer?
 
     private lazy var nowPlaying: NowPlayingController = {
         let controller = NowPlayingController(
@@ -496,7 +497,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         boundary = nil
     }
 
-    /// A boundary observer, not a timer: it fires reliably while the app is in the background.
+    /// Boundary and ramp observers follow playback time, so they keep firing in the background.
     private func armFade() {
         disarmFade()
         guard crossfade > 0, let item = player.currentItem else { return }
@@ -513,10 +514,16 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         guard fade == nil, isMusic, !routed, stemKey == nil, repeatMode != "one", !loading,
               entries.indices.contains(index), player.timeControlStatus == .playing,
               player.items().count == 2, let next = player.items().last, next.status == .readyToPlay else { return }
+        let nextLength = next.duration.seconds
+        guard nextLength.isFinite, nextLength >= 2 * length else { return }
         let out = player
         let inc = standby
         out.remove(next)
         inc.removeAllItems()
+        guard inc.canInsert(next, after: nil) else {
+            if out.canInsert(next, after: out.currentItem) { out.insert(next, after: out.currentItem) }
+            return
+        }
         inc.insert(next, after: nil)
         inc.defaultRate = rate
         inc.volume = 0
@@ -525,7 +532,10 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         bind(inc)
         inc.playImmediately(atRate: rate)
         currentItemChanged()
-        fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.fadeStep() }
+        fadeOwner = inc
+        fadeObserver = inc.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { [weak self] _ in
+            self?.fadeStep()
+        }
     }
 
     private func fadeStep() {
@@ -535,17 +545,18 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         applyGain()
         guard progress >= 1 else { return }
         endFade()
-        if entries.indices.contains(index) { endSessions(keeping: keptSessions()) }
     }
 
     private func endFade() {
-        fadeTimer?.invalidate()
-        fadeTimer = nil
+        if let o = fadeObserver { fadeOwner?.removeTimeObserver(o) }
+        fadeObserver = nil
+        fadeOwner = nil
         guard fade != nil else { return }
         fade = nil
         standby.pause()
         standby.removeAllItems()
         applyGain()
+        if entries.indices.contains(index) { endSessions(keeping: keptSessions()) }
     }
 
     // MARK: - Streams
