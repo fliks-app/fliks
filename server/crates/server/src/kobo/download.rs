@@ -168,6 +168,11 @@ pub async fn kepub(
     let Some(src) = source(&st, b.file).await? else {
         return Ok(books::not_found());
     };
+    if let Err(refused) =
+        crate::access::downloads::grant(&st.db, k.a.user.id, b.file, &k.a.policy()).await?
+    {
+        return Err(refused.into_error());
+    }
     let plain = format!(
         "{}/cred/{}/api/stream/{}?download=1",
         k.base, k.token, b.file

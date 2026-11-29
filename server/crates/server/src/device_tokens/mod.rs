@@ -73,7 +73,7 @@ impl Kind {
     /// Subsonic or ABS stream credential streams and downloads (`device-tokens.md` rule 16).
     pub fn opens(self, purpose: Purpose) -> bool {
         match self {
-            Self::Opds => purpose != Purpose::Live,
+            Self::Opds => !matches!(purpose, Purpose::Live | Purpose::Probe),
             Self::Kosync | Self::Api => false,
             Self::Kobo => purpose == Purpose::Download,
             Self::Subsonic | Self::Abs => matches!(purpose, Purpose::Stream | Purpose::Download),

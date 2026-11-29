@@ -614,6 +614,7 @@ pub(super) async fn row_json(st: &AppState, id: i32) -> Res<Map<String, Value>> 
         title: None,
         media_type: None,
         kinds: None,
+        visibility: None,
     };
     match db::rows(&st.db, &f, 1, 0).await?.into_iter().next() {
         Some(Value::Object(o)) => Ok(o),
@@ -2007,6 +2008,7 @@ pub async fn list(st: &AppState, a: &Authed, q: dto::List) -> Res<Value> {
         (q.user_id.filter(|u| *u != 0), libraries)
     };
     let kinds = a.kinds.names();
+    let vis = crate::libraries::visibility(&st.db, a).await?;
     let f = db::Filter {
         id: None,
         user_id,
@@ -2016,6 +2018,7 @@ pub async fn list(st: &AppState, a: &Authed, q: dto::List) -> Res<Value> {
         title: q.title.as_ref().map(|(p, e)| (p.as_str(), e.as_str())),
         media_type: q.media_type,
         kinds: Some(&kinds),
+        visibility: (can_manage(a) && vis.max_age.is_some()).then_some(&vis),
     };
     let offset = (q.page - 1).saturating_mul(q.limit);
     let mut data = db::rows(&st.db, &f, q.limit, offset).await?;

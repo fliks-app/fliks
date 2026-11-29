@@ -15,7 +15,7 @@ Every route needs authentication (JWT or API key). The backup routes need `manag
 | `GET /api/system/version` | any authenticated user (`() => true`) | none | 200 `{version: string}`, suffixed `-dev` in a debug build | 401 | none |
 | `GET /api/system/update` | `Read Settings` | none | 200 `UpdateStatus` (rule 10) | 401, 403 | outbound HTTPS to GitHub (cached 6 h) |
 | `GET /api/system/stats` | `Read Settings` | none | 200 `{movies: int, series: int, pendingRequests: int, diskSpace: {path: string, label: string, freeSpace: number, totalSpace: number}[]}` | 401, 403 | `statfs` per folder |
-| `GET /api/system/metrics` | `ApiAuthed` + `manage:all` (admin owner, rule 49) | none | 200 `text/plain; version=0.0.4; charset=utf-8`, Prometheus text exposition (rule 50) | 401, 403 | none |
+| `GET /api/system/metrics` | `ApiAuthed` + `read:settings`, admin owner (rule 49) | none | 200 `text/plain; version=0.0.4; charset=utf-8`, Prometheus text exposition (rule 50) | 401, 403 | none |
 | `GET /api/system/checks` | `Read Settings` | none | 200 `{checkedAt: string\|null, checks: {key, state: 'warn'\|'error', code, params, link: string\|null, since}[]}`, errors first then the oldest (rule 44) | 401, 403 | none |
 | `POST /api/system/checks/run` | `Manage Settings` | none | 201 same body, after one evaluation | 401, 403 | evaluates the checks, may notify (rule 47) |
 | `POST /api/system/backup` | `manage:all` | none | 201 `{filename: string, size: int, pluginsSkipped?: string[]}` (rule 17) | 500 tool message (rule 18) | writes a file, runs `pg_dump` |

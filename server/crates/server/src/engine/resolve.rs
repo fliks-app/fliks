@@ -36,7 +36,7 @@ use subtle::ConstantTimeEq;
 const TTL_S: f64 = 60.0;
 /// A device token answers for less, so a revocation is felt sooner (`device-tokens.md` rule 8).
 const DEVICE_TTL_S: f64 = 30.0;
-const PURPOSES: &str = "stream, download, sprite, subtitle, live";
+const PURPOSES: &str = "stream, download, sprite, subtitle, live, probe";
 const SOURCES: &str = "cookie, bearer, query, path, basic";
 const KEYS: [&str; 6] = [
     "mediaId",
@@ -463,6 +463,9 @@ async fn locate(
         ttl_s: None,
         parts: vec![],
     };
+    if req.purpose == ResolvePurpose::Probe {
+        return Ok(found(None, None));
+    }
     let id = match &req.media_id {
         ResolveMediaId::Live(viewer) => return live(st, viewer, user.id, raw_perms).await,
         ResolveMediaId::File(id) if *id != u32::MAX => *id,

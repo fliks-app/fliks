@@ -667,6 +667,21 @@ mod resolve {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_probe_needs_a_user_credential_and_no_file(pool: PgPool) {
+        let w = world(pool).await;
+        let ask = |credential: String, media: i32| {
+            resolve(
+                &w,
+                json!({"mediaId": media, "credential": credential, "purpose": "probe"}),
+            )
+        };
+        let (_, body) = ask(w.member.1.clone(), 0).await;
+        assert_eq!(body["allow"], true);
+        assert!(body["path"].is_null());
+        assert_eq!(ask("not-a-token".into(), 0).await.1, denied());
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_download_token_opens_the_stream_and_download_of_its_file_only(pool: PgPool) {
         let w = world(pool).await;
         let jwt = &w.c.st.jwt;
@@ -690,7 +705,7 @@ mod resolve {
                 "another file, {purpose}"
             );
         }
-        for purpose in ["sprite", "subtitle", "live"] {
+        for purpose in ["sprite", "subtitle", "live", "probe"] {
             assert_eq!(
                 ask(token(w.file), w.file, purpose).await.1,
                 denied(),
