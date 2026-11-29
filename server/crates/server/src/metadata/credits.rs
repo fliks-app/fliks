@@ -317,10 +317,22 @@ async fn merge_departments(
                 .insert(s(c, "department").unwrap_or_default());
         }
     }
-    let rows: Vec<Value> = wanted
+    let mut rows: Vec<(i32, BTreeSet<String>)> = wanted
         .into_iter()
-        .filter_map(|(e, new)| Some(json!({"id": people.get(&e)?.id, "depts": new})))
+        .filter_map(|(e, new)| Some((people.get(&e)?.id, new)))
         .collect();
+    rows.sort_by_key(|r| r.0);
+    let ids: Vec<i32> = rows.iter().map(|r| r.0).collect();
+    let rows: Vec<Value> = rows
+        .into_iter()
+        .map(|(id, depts)| json!({"id": id, "depts": depts}))
+        .collect();
+    // Row locks in id order: two concurrent merges over shared persons cannot deadlock.
+    let mut tx = st.db.begin().await?;
+    sqlx::query("SELECT 1 FROM persons WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+        .bind(&ids)
+        .fetch_all(&mut *tx)
+        .await?;
     sqlx::query!(
         r#"UPDATE persons p SET departments = (
              SELECT COALESCE(jsonb_agg(d ORDER BY d COLLATE "C"), '[]'::jsonb)
@@ -329,7 +341,7 @@ async fn merge_departments(
            FROM jsonb_to_recordset($1::jsonb) AS x(id int, depts jsonb) WHERE p.id = x.id"#,
         Value::Array(rows)
     )
-    .execute(&st.db)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    tx.commit().await
 }
