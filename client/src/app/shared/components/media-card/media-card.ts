@@ -1,4 +1,4 @@
-import { Component, booleanAttribute, DestroyRef, ElementRef, InjectionToken, Injector, input, output, computed, inject, linkedSignal, viewChild } from '@angular/core';
+import { Component, afterNextRender, booleanAttribute, DestroyRef, ElementRef, InjectionToken, Injector, input, output, computed, inject, linkedSignal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgClass, DecimalPipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -16,7 +16,7 @@ import { IdentifyModalService } from '../../../core/services/identify-modal.serv
 import { TrackingModalService } from '../../../core/services/tracking-modal.service';
 import { CardActionsDirective } from '../../directives/card-actions.directive';
 import { SpoilerDirective } from '../../directives/spoiler.directive';
-import { clearPosterStamps, previewPosterName, stampPoster, stampPosterNamed } from '../../utils/view-transition';
+import { adoptPosterStamp, clearPosterStamps, previewPosterName, stampPoster, stampPosterNamed } from '../../utils/view-transition';
 import { armPageSlide } from '../../utils/page-slide';
 import { PosterMosaicComponent } from '../poster-mosaic/poster-mosaic';
 import { imageUrlWithSize } from '../../../core/pipes/resolve-url.pipe';
@@ -88,6 +88,16 @@ export interface CardDownloadState {
 })
 export class MediaCardComponent {
   protected readonly icons = icons;
+
+  constructor() {
+    afterNextRender({
+      write: () => {
+        const named = this.posterName();
+        const img = this.imgRef()?.nativeElement;
+        if (named && img) adoptPosterStamp(img, named, this.overlayRef()?.nativeElement);
+      },
+    });
+  }
 
   private readonly translate = inject(TranslateService);
   private readonly localeDate = new LocaleDatePipe();
