@@ -792,6 +792,65 @@ async fn a_series_watch_adds_the_new_volumes_its_listing_names(pool: PgPool) {
     assert_eq!(c.admin("DELETE", uri, None).await.0, 204);
 }
 
+/// The reader's watch of series `9`, tied to a series request of theirs in `status`.
+async fn member_watch(c: &Ctx, status: &str) {
+    let request: i32 = sqlx::query_scalar(
+        r#"INSERT INTO requests ("userId", "mediaType", kind, provider, "externalId", title, status)
+           VALUES (2, 'book', 'add', 'fliks.bookinfo:series', '9', 'Cycle', $1) RETURNING id"#,
+    )
+    .bind(status)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"INSERT INTO series_watches ("userId", "collectionId", "libraryId", wants, "requestId")
+           VALUES (2, 1, 1, '[{"family":"text"}]', $1)"#,
+    )
+    .bind(request)
+    .execute(&c.pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_member_watch_adds_volumes_while_its_request_is_live(pool: PgPool) {
+    let c = ctx(pool).await;
+    let st = state(&c.pool, vec![listed_series().0]);
+    declare(&st);
+    followed_series(&c, true).await;
+    member_watch(&c, "approved").await;
+    refresh_follows(&st).await.unwrap();
+    assert_eq!(plugin_works(&c).await, ["1", "2", "4"]);
+
+    let (mut grown, _) = listed_series();
+    let mut listing = grown.listings["9"].as_array().unwrap().clone();
+    listing.push(json!({"externalId": "6", "position": "6"}));
+    grown.listings.insert("9".into(), json!(listing));
+    grown.works.insert(
+        "6".into(),
+        json!({"title": "Zeta", "releaseDate": "2999-06-01", "authors": [{"name": "Una Roe"}]}),
+    );
+    let st = state(&c.pool, vec![grown]);
+    declare(&st);
+    refresh_follows(&st).await.unwrap();
+    assert_eq!(
+        plugin_works(&c).await,
+        ["1", "2", "4", "6"],
+        "a later volume is added for a member whose request is live"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_member_watch_adds_nothing_once_its_request_is_declined(pool: PgPool) {
+    let c = ctx(pool).await;
+    let st = state(&c.pool, vec![listed_series().0]);
+    declare(&st);
+    followed_series(&c, true).await;
+    member_watch(&c, "declined").await;
+    refresh_follows(&st).await.unwrap();
+    assert_eq!(plugin_works(&c).await, ["1"]);
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_series_watch_skips_a_series_whose_plugin_is_down(pool: PgPool) {
     let c = ctx(pool).await;

@@ -905,3 +905,41 @@ async fn a_grow_follows_with_the_new_request_and_reopens_an_available_parent(poo
             .unwrap();
     assert_eq!(follows, 1, "the watch comes from the growing request");
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_pending_grow_notifies_once_and_a_declined_parent_is_not_grown(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, first) = c.series(&c.member, "9", &["1"], false).await;
+    let parent = id(&first);
+    let (_, grown) = c.series(&c.member, "9", &["2"], true).await;
+    assert_eq!(id(&grown), parent);
+    let created = services::SENT
+        .lock_clean()
+        .iter()
+        .filter(|s| s.0 == "request.created" && s.1 == "Cycle")
+        .count();
+    assert_eq!(created, 1, "one notification per parent, not per chunk");
+    let (s, r) = c
+        .call(
+            &c.admin,
+            "POST",
+            &format!("/api/requests/{parent}/decline"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (_, again) = c.series(&c.member, "9", &["3"], false).await;
+    assert_ne!(
+        id(&again),
+        parent,
+        "a declined parent is never absorbed into"
+    );
+    let pending: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM requests WHERE "parentId" = $1 AND status = 'pending'"#,
+    )
+    .bind(parent as i32)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!(pending, 0);
+}

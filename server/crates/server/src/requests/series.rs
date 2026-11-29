@@ -61,7 +61,10 @@ pub(crate) async fn requested(
     id: &str,
     held: Option<i32>,
 ) -> sqlx::Result<bool> {
-    if !db::active_adds(db, &child_key(plugin, id)).await?.is_empty() {
+    if !db::active_adds(db, &child_key(plugin, id))
+        .await?
+        .is_empty()
+    {
         return Ok(true);
     }
     match held {
@@ -223,12 +226,14 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         children.push(id);
     }
     if grown {
-        sqlx::query(r#"UPDATE requests SET "monitorNewSeasons" = $2, "libraryId" = $3 WHERE id = $1"#)
-            .bind(parent)
-            .bind(dto.monitor_new_seasons)
-            .bind(library_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            r#"UPDATE requests SET "monitorNewSeasons" = $2, "libraryId" = $3 WHERE id = $1"#,
+        )
+        .bind(parent)
+        .bind(dto.monitor_new_seasons)
+        .bind(library_id)
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await?;
     drop(turn);
@@ -239,8 +244,15 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         .await?
         .ok_or_else(|| flow::not_found(parent))?;
     if !approved {
-        return created_pending(st, a, &row, (&key, plugin), &first, (skipped, &children, grown))
-            .await;
+        return created_pending(
+            st,
+            a,
+            &row,
+            (&key, plugin),
+            &first,
+            (skipped, &children, grown),
+        )
+        .await;
     }
     let asked = db::Req {
         monitor_new_seasons: dto.monitor_new_seasons,
@@ -568,7 +580,10 @@ async fn import_children(st: &AppState, parent: &db::Req, collection: i32, liste
     let mut seen = std::collections::HashSet::new();
     loop {
         let children = match open_children(st, parent.id).await {
-            Ok(c) => c.into_iter().filter(|c| seen.insert(c.id)).collect::<Vec<_>>(),
+            Ok(c) => c
+                .into_iter()
+                .filter(|c| seen.insert(c.id))
+                .collect::<Vec<_>>(),
             Err(e) => return tracing::warn!("Request #{}: children not read: {e}", parent.id),
         };
         if children.is_empty() {

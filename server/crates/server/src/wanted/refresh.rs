@@ -196,10 +196,7 @@ async fn allowed(st: &AppState, job: &Job, library: i32) -> Result<bool, AppErro
     let Some(a) = Authed::load(&st.db, job.user).await? else {
         return Ok(false);
     };
-    if !accessible_library_ids(&st.db, &a)
-        .await?
-        .contains(&library)
-    {
+    if !accessible_library_ids(&st.db, &a).await?.contains(&library) {
         return Ok(false);
     }
     if a.perms.can(Action::Create, &Subject::Media) {
