@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { filter, firstValueFrom, timeout } from 'rxjs';
 import { SseService } from '../../core/services/sse.service';
+import { releaseSearchContext } from './release-search-stream.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PluginUiRegistryService } from '../../core/plugin-ui/plugin-ui-registry.service';
 import type { ReleasePickerPair } from '@fliks/plugin-ui';
@@ -88,7 +89,7 @@ export class MediaDetailReleasePickerService {
     if (target.language) params['language'] = target.language;
     if (q?.trim()) params['q'] = q.trim();
     if (searchId) params['sid'] = searchId;
-    return firstValueFrom(this.http.get<MovieRelease[]>(url, { params }));
+    return firstValueFrom(this.http.get<MovieRelease[]>(url, { params, context: releaseSearchContext() }));
   }
 
   async grab(pluginId: string, target: AcquisitionTarget, body: GrabBody = {}): Promise<void> {

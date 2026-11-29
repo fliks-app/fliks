@@ -12,6 +12,7 @@ import {
 } from '../media-detail/media-detail-release.utils';
 import {
   ReleaseSearchStreamService,
+  releaseSearchContext,
   type IndexerRosterEntry,
 } from '../media-detail/release-search-stream.service';
 
@@ -68,7 +69,7 @@ export class RowReleasePicker {
       const search = {
         pluginId: this.pluginId(),
         name: this.pluginId(),
-        fetch: (sid: string) => firstValueFrom(this.http.get<MovieRelease[]>(open.search, { params: { sid } })),
+        fetch: (sid: string) => firstValueFrom(this.http.get<MovieRelease[]>(open.search, { params: { sid }, context: releaseSearchContext() })),
       };
       const rows = await this.stream.run([search], { releases: this.releases, indexers: this.indexers });
       if (this.current === open) this.releases.set(rows);
