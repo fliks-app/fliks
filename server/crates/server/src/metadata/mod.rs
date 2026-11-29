@@ -138,6 +138,20 @@ impl Metadata {
             .copied()
     }
 
+    /// The available plugins that declare `seriesNamespaces`, with those namespaces: independent of the
+    /// admin provider order.
+    pub fn series_plugins(&self) -> Vec<(Namespace, Vec<String>)> {
+        let d = self.dynamic.read_clean();
+        d.added
+            .iter()
+            .filter_map(|id| {
+                let p = d.providers.get(id).filter(|p| p.available())?;
+                let own = p.series_namespaces();
+                (!own.is_empty()).then(|| (*id, own.to_vec()))
+            })
+            .collect()
+    }
+
     /// The provider registered under `id`, available or not.
     pub fn get(&self, id: Namespace) -> Option<Arc<dyn MetadataProvider>> {
         self.slot(id).map(|(_, p)| p)

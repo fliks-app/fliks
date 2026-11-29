@@ -2,7 +2,7 @@ use crate::{
     http::kinds::Kinds,
     libraries::Visibility,
     media::books,
-    metadata::books::series::{collection_of_ids_listing, held_volume, number, series_ids},
+    metadata::books::series::{collection_of_ids_listing, held_listed, number, series_ids},
     state::AppState,
 };
 use fliks_domain::media::kind::MediaKind;
@@ -78,12 +78,18 @@ async fn listed_missing(
         return Ok(None);
     };
     let (work_ns, volumes) = listing;
+    let Ok(lang) = st.metadata.lang.resolve(None).await else {
+        return Ok(None);
+    };
     let mut missing: Vec<f64> = vec![];
     for v in &volumes {
         let Some(n) = number(&v.position) else {
             continue;
         };
-        let held = match held_volume(&st.db, work_ns, v, None, Some(collection)).await? {
+        let held = match held_listed(st, work_ns, v, Some(collection), &lang)
+            .await?
+            .1
+        {
             Some(h) => h.readable_in(&st.db, acl).await?,
             None => None,
         };
@@ -199,7 +205,7 @@ mod tests {
     #[sqlx::test(migrations = false)]
     async fn missing_positions_come_from_the_listing_and_fall_back_when_it_is_down(db: PgPool) {
         use crate::metadata::books::{
-            route_tests::{bookinfo, declare},
+            route_tests::{declare, sample},
             tests::state,
         };
         crate::db::migrate(&db).await.unwrap();
@@ -207,13 +213,13 @@ mod tests {
             r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'B', '["book"]');
                INSERT INTO media (id, title, type, "libraryId") VALUES (1, 'One', 'book', 1), (2, 'Three', 'book', 1);
                INSERT INTO collections (id, name) VALUES (1, 'Cycle');
-               INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (1, 'fliks.bookinfo:series', '9');
+               INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES (1, 'fliks.sample:series', '9');
                INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (1, 1, 1), (1, 2, 3);"#,
         )
         .execute(&db)
         .await
         .unwrap();
-        let (mut f, _, _) = bookinfo();
+        let (mut f, _, _) = sample();
         f.listings.insert(
             "9".into(),
             json!([{"externalId": "1", "position": "1"}, {"externalId": "2", "position": "2"},
@@ -221,7 +227,7 @@ mod tests {
         );
         let st = state(&db, vec![f]);
         declare(&st).await;
-        sqlx::query("INSERT INTO media_external_ids (\"mediaId\", kind, provider, value) VALUES (1, 'book', 'fliks.bookinfo:work', '1')")
+        sqlx::query("INSERT INTO media_external_ids (\"mediaId\", kind, provider, value) VALUES (1, 'book', 'fliks.sample:work', '1')")
             .execute(&db)
             .await
             .unwrap();

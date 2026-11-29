@@ -303,13 +303,14 @@ pub async fn watch_put(
     ValidJson(v): ValidJson<Value>,
 ) -> Res {
     let id = id?.0;
-    let mut tx = st.db.begin().await?;
-    crate::media::service::orphans::hold(&mut tx).await?;
     series_name(&st, &a, id).await?;
     let p = read_put(&st, &a, v, true, MediaKind::Book).await?;
     if !crate::metadata::books::series::link_listing(&st, id).await? {
         return Err(AppError::bad_request("errors.series_not_listable"));
     }
+    let mut tx = st.db.begin().await?;
+    crate::media::service::orphans::hold(&mut tx).await?;
+    series_name(&st, &a, id).await?;
     let wants = p
         .wants
         .as_deref()

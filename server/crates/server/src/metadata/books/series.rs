@@ -8,7 +8,7 @@ use crate::{
     },
     libraries::accessible_library_ids,
     metadata::{
-        library_language,
+        MetaError, library_language,
         routes::{Ids, Pairs, Res, bare, fail},
     },
     state::AppState,
@@ -90,6 +90,23 @@ pub(crate) async fn held_volume(
     .await
 }
 
+/// The cached record of volume `v` and the book that holds it, read with that record's ISBNs: the one answer
+/// to "is this volume held" for the listing route and the collection page.
+pub(crate) async fn held_listed(
+    st: &AppState,
+    plugin: Namespace,
+    v: &Volume,
+    collection: Option<i32>,
+    lang: &fliks_domain::metadata::language::Resolved,
+) -> sqlx::Result<(Option<Value>, Option<Held>)> {
+    let record = st
+        .metadata
+        .peek_work(plugin, MediaKind::Book, &v.external_id, lang)
+        .await;
+    let holder = held_volume(&st.db, plugin, v, record.as_ref(), collection).await?;
+    Ok((record, holder))
+}
+
 /// `GET /api/metadata/{provider}/series/{externalId}?libraryId=` (rule 32).
 #[utoipa::path(get, path = "/api/metadata/{provider}/series/{externalId}", responses((status = 200)))]
 pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q): Pairs) -> Res {
@@ -122,10 +139,7 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
     let mut authors = Value::Null;
     let mut volumes = vec![];
     for v in &listed.kept {
-        let record = st
-            .metadata
-            .peek_work(plugin, MediaKind::Book, &v.external_id, &lang)
-            .await;
+        let (record, holder) = held_listed(&st, plugin, v, collection, &lang).await?;
         if let Some(r) = record.as_ref().and_then(Value::as_object) {
             series = series.or_else(|| series_name(r, ns, &id));
             if authors.is_null() {
@@ -137,7 +151,6 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
                 );
             }
         }
-        let holder = held_volume(&st.db, plugin, v, record.as_ref(), collection).await?;
         let raw = holder.as_ref().map(|h| h.media);
         let holder = match holder {
             Some(h) => h.readable_in(&st.db, &readable).await?,
@@ -232,29 +245,11 @@ pub async fn series_of(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
             &json!({"isbn13": all.iter().flat_map(all_isbns).collect::<Vec<_>>()}),
             lang.iso1,
         );
-        'plugins: for plugin in st.metadata.serving(MediaKind::Book) {
-            let p = st.metadata.of(plugin);
-            let own = p.series_namespaces();
-            if own.is_empty() {
-                continue;
-            }
-            for isbn in candidates.iter().take(2) {
-                let Ok(Some((work, _))) = p
-                    .find_by(Namespace::ISBN, isbn, &lang, Priority::Interactive)
-                    .await
-                else {
-                    continue;
-                };
-                let Ok(rec) = st
-                    .metadata
-                    .work(plugin, MediaKind::Book, &work, &lang, Priority::Interactive)
-                    .await
-                else {
-                    continue;
-                };
-                found = listed_entry(&st, &rec, Some(own));
+        for (plugin, own) in st.metadata.series_plugins() {
+            if let Some(rec) = series_work_by_isbns(&st, plugin, &candidates, &lang).await? {
+                found = listed_entry(&st, &rec, Some(&own));
                 if found.is_some() {
-                    break 'plugins;
+                    break;
                 }
             }
         }
@@ -262,6 +257,39 @@ pub async fn series_of(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
     Ok(Json(json!({
         "series": found.map(|(ns, id, name)| json!({"namespace": ns.as_str(), "id": id, "name": name})),
     })))
+}
+
+/// The work record that `plugin` names for the first of at most 2 `candidates` it knows, a miss trying the next;
+/// an outage is the error, a work it cannot read is a miss.
+async fn series_work_by_isbns(
+    st: &AppState,
+    plugin: Namespace,
+    candidates: &[String],
+    lang: &fliks_domain::metadata::language::Resolved,
+) -> Result<Option<Value>, AppError> {
+    let p = st.metadata.of(plugin);
+    for isbn in candidates.iter().take(2) {
+        let Some((work, _)) = (match p
+            .find_by(Namespace::ISBN, isbn, lang, Priority::Interactive)
+            .await
+        {
+            Ok(found) => found,
+            Err(u) if !u.is_outage() => continue,
+            Err(u) => return Err(fail(plugin, &u, false)),
+        }) else {
+            continue;
+        };
+        return match st
+            .metadata
+            .work(plugin, MediaKind::Book, &work, lang, Priority::Interactive)
+            .await
+        {
+            Ok(rec) => Ok(Some(rec)),
+            Err(MetaError::Upstream(u)) if !u.is_outage() => Ok(None),
+            Err(e) => Err(super::routes::meta_fail(plugin, e)),
+        };
+    }
+    Ok(None)
 }
 
 /// A volume of a followed series that is neither held nor in the ledger, and whether it is new.
@@ -275,9 +303,8 @@ pub(crate) fn number(label: &str) -> Option<f64> {
     position(label).0?.parse().ok()
 }
 
-/// The volumes the plugins list for the series ids of `collection`, minus the held and the discovered.
-/// New: released on or after `since`; an undated one is new only above the highest dated or held position.
-/// A series whose plugin is unavailable is skipped; a failing listing or work read is the error.
+/// The volumes the plugins list for the series ids of `collection`, minus the held and the discovered, and
+/// whether each is new (released on or after `since`, else above the highest dated or held position).
 pub(crate) async fn series_volumes(
     st: &AppState,
     collection: i32,
@@ -416,9 +443,7 @@ pub(crate) async fn series_ids(
         .collect())
 }
 
-/// Gives the collection the series id of a plugin that lists it: the one it holds already, else the series
-/// entry, named like the collection, of the work that `find-by` of a member book's ISBN names.
-/// `false` when no plugin can list it.
+/// Gives the collection the series id of a plugin that lists it, from the work its member book's ISBN names.
 pub(crate) async fn link_listing(st: &AppState, collection: i32) -> Result<bool, AppError> {
     if !series_ids(st, &st.db, &[collection]).await?.is_empty() {
         return Ok(true);
@@ -437,22 +462,9 @@ pub(crate) async fn link_listing(st: &AppState, collection: i32) -> Result<bool,
     };
     let lang = st.metadata.lang.resolve(None).await?;
     let known = st.namespaces();
-    for plugin in st.metadata.serving(MediaKind::Book) {
-        let p = st.metadata.of(plugin);
-        let series_ns = p.series_namespaces();
-        if series_ns.is_empty() {
-            continue;
-        }
-        let found = p
-            .find_by(Namespace::ISBN, &isbn, &lang, Priority::Interactive)
-            .await;
-        let Ok(Some((work, _))) = found else {
-            continue;
-        };
-        let Ok(Value::Object(record)) = st
-            .metadata
-            .work(plugin, MediaKind::Book, &work, &lang, Priority::Interactive)
-            .await
+    for (plugin, series_ns) in st.metadata.series_plugins() {
+        let Some(Value::Object(record)) =
+            series_work_by_isbns(st, plugin, std::slice::from_ref(&isbn), &lang).await?
         else {
             continue;
         };
