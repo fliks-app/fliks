@@ -113,8 +113,8 @@ const NO_TIME = signal(0).asReadonly();
   host: {
     class: '[--ctrl-px:1rem] [--ctrl-pb:0.5rem] sm:[--ctrl-pb:1rem] xl:[--ctrl-inset:1rem]',
     style:
-      '--bar-pl: calc(max(var(--ctrl-px), env(safe-area-inset-left)) + 0.25rem + var(--ctrl-inset, 0px)); ' +
-      '--bar-pr: calc(max(var(--ctrl-px), env(safe-area-inset-right)) + 0.25rem + var(--ctrl-inset, 0px)); ' +
+      '--bar-pl: calc(max(var(--ctrl-px), var(--safe-left)) + 0.25rem + var(--ctrl-inset, 0px)); ' +
+      '--bar-pr: calc(max(var(--ctrl-px), var(--safe-right)) + 0.25rem + var(--ctrl-inset, 0px)); ' +
       '--bar-pb: calc(max(var(--ctrl-pb), var(--safe-bottom)) + var(--ctrl-inset, 0px))',
     '[style.--strip-h]': "dock() && !seekOsd() ? '3rem' : null",
     '[style.--bar-h.px]': 'barHeight()',

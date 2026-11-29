@@ -807,6 +807,8 @@
     "speed_test_unavailable": "Le test de débit n'est pas disponible sur ce serveur.",
     "speed_test_offline": "Vous êtes hors ligne.",
     "speed_test_short": "Le test de débit a lu trop peu de données pour mesurer la liaison.",
+    "player_avoid_notch": "Garder le lecteur hors de l'encoche",
+    "player_avoid_notch_hint": "L'image et les contrôles restent à côté de l'encoche. Des bandes noires apparaissent à sa place.",
     "sub_preferred_lang": "Langue préférée pour les sous-titres",
     "sub_mode": "Mode des sous-titres",
     "sub_mode_hint": "Le mode intelligent affiche une piste complète quand l'audio est dans une langue étrangère, et seulement la piste forcée quand l'audio est déjà dans la langue préférée.",

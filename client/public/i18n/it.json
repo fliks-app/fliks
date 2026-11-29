@@ -807,6 +807,8 @@
     "speed_test_unavailable": "Il test di velocità non è disponibile su questo server.",
     "speed_test_offline": "Sei offline.",
     "speed_test_short": "Il test di velocità ha letto troppi pochi dati per misurare il collegamento.",
+    "player_avoid_notch": "Tieni il lettore fuori dal notch",
+    "player_avoid_notch_hint": "Immagine e controlli restano accanto al notch. Al suo posto compaiono bande nere.",
     "sub_preferred_lang": "Lingua preferita per i sottotitoli",
     "sub_mode": "Modalità dei sottotitoli",
     "sub_mode_hint": "La modalità intelligente mostra una traccia completa quando l'audio è in una lingua straniera, e solo la traccia forzata quando l'audio è già nella lingua preferita.",

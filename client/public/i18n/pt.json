@@ -807,6 +807,8 @@
     "speed_test_unavailable": "O teste de velocidade não está disponível neste servidor.",
     "speed_test_offline": "Você está offline.",
     "speed_test_short": "O teste de velocidade leu poucos dados para medir a ligação.",
+    "player_avoid_notch": "Manter o leitor fora do notch",
+    "player_avoid_notch_hint": "A imagem e os controlos ficam ao lado do notch. No seu lugar aparecem barras pretas.",
     "sub_preferred_lang": "Idioma preferido para as legendas",
     "sub_mode": "Modo das legendas",
     "sub_mode_hint": "O modo inteligente apresenta uma faixa completa quando o áudio está num idioma estrangeiro, e apenas a faixa forçada quando o áudio já está no idioma preferido.",

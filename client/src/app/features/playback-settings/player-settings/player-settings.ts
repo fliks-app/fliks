@@ -64,6 +64,7 @@ export class PlayerSettingsPageComponent {
   readonly autoPlayNext = signal(this.initial.autoPlayNext);
   readonly backgroundAudio = signal(this.initial.backgroundAudio);
   readonly landscapeOnOpen = signal(this.initial.landscapeOnOpen);
+  readonly avoidNotch = signal(this.initial.avoidNotch);
   readonly edlEnabled = signal(this.auth.user()?.edlEnabled ?? true);
   readonly edlAutoSkip = signal(this.auth.user()?.edlAutoSkipCommercials !== false);
   readonly showBackgroundAudio =
@@ -95,6 +96,7 @@ export class PlayerSettingsPageComponent {
         backgroundAudio: this.backgroundAudio(),
         landscapeOnOpen: this.landscapeOnOpen(),
         autoSpeedTest: this.autoSpeedTest(),
+        avoidNotch: this.avoidNotch(),
       }),
       // Spread first: other pages own fields of this store.
       (values) => this.ps.save({ ...this.ps.get(), ...values }),

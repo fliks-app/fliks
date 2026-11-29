@@ -807,6 +807,8 @@
     "speed_test_unavailable": "Der Geschwindigkeitstest ist auf diesem Server nicht verfügbar.",
     "speed_test_offline": "Du bist offline.",
     "speed_test_short": "Der Geschwindigkeitstest hat zu wenig Daten gelesen, um die Verbindung zu messen.",
+    "player_avoid_notch": "Player aus dem Kamera-Ausschnitt heraushalten",
+    "player_avoid_notch_hint": "Bild und Bedienelemente bleiben neben der Notch. An ihrer Stelle erscheinen schwarze Balken.",
     "sub_preferred_lang": "Bevorzugte Sprache für Untertitel",
     "sub_mode": "Untertitelmodus",
     "sub_mode_hint": "Der intelligente Modus zeigt eine vollständige Spur, wenn das Audio in einer Fremdsprache ist, und nur die erzwungene Spur, wenn das Audio bereits in der bevorzugten Sprache ist.",
