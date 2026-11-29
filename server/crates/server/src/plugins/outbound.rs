@@ -190,10 +190,17 @@ impl WasiHttpHooks for Outbound {
             {
                 Done::Reply(r) => {
                     let (res, io): Attempt = r.inner;
+                    let res = res.map(|b| {
+                        b.map_err(move |e| {
+                            failed.store(true, Ordering::SeqCst);
+                            e
+                        })
+                        .boxed_unsync()
+                    });
                     Ok((res, io))
                 }
                 Done::Failed(e) => {
-                    failed.store(true, Ordering::SeqCst);
+                    failed.store(is_transport(&e), Ordering::SeqCst);
                     Err(e)
                 }
                 Done::Refused(r) => {
@@ -203,6 +210,12 @@ impl WasiHttpHooks for Outbound {
             }
         })
     }
+}
+
+/// A refusal that retrying cannot change (address policy, NXDOMAIN) is no transport failure.
+fn is_transport(e: &Error) -> bool {
+    !matches!(e, Error::HttpRequestDenied)
+        && !matches!(e, Error::DnsError { rcode: Some(r), .. } if r == "NXDOMAIN")
 }
 
 /// An interactive request never waits longer than this, token waits and pauses together.
@@ -314,7 +327,8 @@ impl Lane {
 pub struct Last {
     pub gate: Arc<Gate>,
     pub path: String,
-    /// The request failed at the transport level (connect, timeout, reset, TLS): no HTTP answer.
+    /// The request failed at the transport level (connect, timeout, reset, TLS) or its body broke after
+    /// the headers; a permanent refusal (address policy, NXDOMAIN) is not one.
     pub failed: Arc<AtomicBool>,
 }
 
@@ -1088,6 +1102,20 @@ impl http_body::Body for IncomingBody {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_permanent_refusal_is_no_transport_failure() {
+        let nx = Error::DnsError {
+            rcode: Some("NXDOMAIN".into()),
+            info_code: None,
+        };
+        let servfail = Error::DnsError {
+            rcode: Some("SERVFAIL".into()),
+            info_code: None,
+        };
+        assert!(!is_transport(&Error::HttpRequestDenied) && !is_transport(&nx));
+        assert!(is_transport(&servfail) && is_transport(&Error::DnsTimeout));
+    }
+
     use super::*;
     use std::sync::atomic::{AtomicU32, AtomicU64};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

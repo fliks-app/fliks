@@ -897,7 +897,11 @@ pub async fn reset_orphans(db: &PgPool) -> sqlx::Result<Vec<i32>> {
 }
 
 /// Links the media of an approval that imported nothing itself (rule 23 step 8).
-pub async fn link_if_unlinked(db: &PgPool, id: i32, media_id: i32) -> sqlx::Result<()> {
+pub async fn link_if_unlinked(
+    db: impl sqlx::PgExecutor<'_>,
+    id: i32,
+    media_id: i32,
+) -> sqlx::Result<()> {
     sqlx::query!(
         r#"UPDATE requests SET "mediaId" = $2 WHERE id = $1 AND status = 'approved' AND "mediaId" IS NULL"#,
         id,

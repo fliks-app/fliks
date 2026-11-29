@@ -438,6 +438,7 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
             Some(&specs),
             Some(job.user),
             true,
+            None,
         )
         .await;
         return match made {

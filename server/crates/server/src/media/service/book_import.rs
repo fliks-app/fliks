@@ -314,11 +314,12 @@ async fn book_from(
 }
 
 /// What the creation core writes with a volume's book, in its transaction: its entry in the series
-/// `collection` at `position`, and the ledger row when `ledger`.
+/// `collection` at `position`, the ledger row when `ledger`, and the link of the series child `request`.
 pub(crate) struct Member<'a> {
     pub collection: i32,
     pub position: &'a str,
     pub ledger: bool,
+    pub request: Option<i32>,
 }
 
 /// The one way a plugin work becomes a book, from its `snapshot` (`title` when it has none), else a record titled `title`.
@@ -393,10 +394,11 @@ pub(crate) async fn create_volume(
     wants: Option<&[WantSpec]>,
     user: Option<i32>,
     discovered: bool,
+    request: Option<i32>,
 ) -> Result<Option<(i32, bool)>, AppError> {
     let lock = lock_work(st, ns, &volume.external_id).await?;
     let made = volume_in(
-        st, collection, ns, volume, library, readable, wants, user, discovered,
+        st, collection, ns, volume, library, readable, wants, user, discovered, request,
     )
     .await;
     if made.is_ok() {
@@ -417,6 +419,7 @@ async fn volume_in(
     wants: Option<&[WantSpec]>,
     user: Option<i32>,
     discovered: bool,
+    request: Option<i32>,
 ) -> Result<Option<(i32, bool)>, AppError> {
     let lang = crate::metadata::library_language(st, library).await?;
     let record = match st
@@ -506,6 +509,7 @@ async fn volume_in(
             collection,
             position: &volume.position,
             ledger: discovered,
+            request,
         }),
     )
     .await?;
@@ -753,6 +757,10 @@ async fn insert_unanchored(
     }
     if let Some(m) = member {
         enter_volume(&mut tx, m.collection, id, m.position).await?;
+        // linked before the commit wakes the drain, so an unmonitoring finds the child
+        if let Some(r) = m.request {
+            crate::requests::link_if_unlinked(&mut *tx, r, id).await?;
+        }
         if m.ledger {
             sqlx::query(
                 r#"INSERT INTO discovered_works (provider, value, "mediaId") VALUES ($1, $2, $3)

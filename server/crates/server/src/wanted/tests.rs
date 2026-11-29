@@ -895,6 +895,7 @@ async fn a_listed_volume_makes_one_book_and_a_position_match_links_no_id(pool: P
             None,
             Some(1),
             false,
+            None,
         )
         .await
         .unwrap()

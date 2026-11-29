@@ -75,6 +75,14 @@ impl MetadataProvider for Fixture {
                     message: "connection refused".into(),
                 }))
             }
+            v if v.starts_with("body-") => {
+                let url = format!("http://127.0.0.1:{}/", &v[5..]);
+                let _ = http::Request::new(Method::Get, &url).send();
+                Err(ProviderError::Upstream(UpstreamError {
+                    status: None,
+                    message: "body cut".into(),
+                }))
+            }
             "limits" => Err(ProviderError::Upstream(UpstreamError {
                 status: None,
                 message: host::provider_set_limits(1.0, 1, Some(5))

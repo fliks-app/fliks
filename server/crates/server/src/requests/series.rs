@@ -637,6 +637,7 @@ async fn import_child(
         wants,
         Some(child.user_id),
         false,
+        Some(child.id),
     )
     .await?
     else {

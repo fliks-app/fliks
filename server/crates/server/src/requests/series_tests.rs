@@ -1612,11 +1612,23 @@ async fn a_work_a_plugin_cannot_parse_is_no_outage_and_the_next_volumes_import(p
         "a statusless non-outage does not fail the create: {r}"
     );
     c.imported(id(&r)).await;
-    let kids = c.children(id(&r)).await;
+    let mut kids = c.children(id(&r)).await;
+    for _ in 0..100 {
+        if kids.iter().any(|k| k.1 == "3" && k.2 == "declined") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        kids = c.children(id(&r)).await;
+    }
     let taken = |v: &str| kids.iter().any(|k| k.1 == v && k.3.is_some());
     assert!(
         kids.len() == 4 && taken("1") && taken("2") && taken("4"),
         "{kids:?}"
+    );
+    let three = kids.iter().find(|k| k.1 == "3").unwrap();
+    assert_eq!(
+        three.2, "declined",
+        "the placeholder is unmonitored: {kids:?}"
     );
 }
 

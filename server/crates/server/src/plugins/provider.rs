@@ -114,10 +114,7 @@ pub struct PluginProvider {
 }
 
 fn bad(why: &str) -> Upstream {
-    Upstream::new(
-        Some(502),
-        format!("provider answered a malformed record: {why}"),
-    )
+    Upstream::new(None, format!("provider answered a malformed record: {why}"))
 }
 
 fn undeclared() -> Upstream {
@@ -410,7 +407,7 @@ impl PluginProvider {
     }
 
     /// `cfg_gen`: the settings generation the call began under; a 401 of an older one is stale. `seen`: the
-    /// gate of the export's latest request, the one a `rate-limited` is about.
+    /// export's latest request: its gate (a `rate-limited` is about it) and whether it failed in transport.
     fn upstream(&self, e: wit::ProviderError, cfg_gen: u64, seen: Option<&Last>) -> Upstream {
         use wit::ProviderError as E;
         match e {
