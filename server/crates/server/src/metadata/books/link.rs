@@ -65,11 +65,12 @@ pub async fn attach_with(
     file: Option<&Map<String, Value>>,
     prio: Priority,
 ) -> Result<(), MetaError> {
-    run(st, media, edition, m, file, prio, true).await.map(drop)
+    run(st, media, edition, m, file, prio, false).await.map(drop)
 }
 
-/// `attach_with`, answering whether a provider record backed the merge (a work, a plugin work or an edition
-/// record), so a caller can tell a book left with nothing but its creation guess.
+/// `attach_with` that also probes the anchor through the ISBNs of the plugin work, answering whether a provider
+/// record backed the merge (a work, a plugin work or an edition record), so a caller can tell a book left
+/// with nothing but its creation guess.
 pub async fn attach_outcome(
     st: &AppState,
     media: i32,
