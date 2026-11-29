@@ -4,7 +4,7 @@ use crate::{
     auth::verify_password,
     device_tokens::{self, Kind},
     http::{AppError, auth::Authed, client_ip, validate::ValidJson},
-    libraries::visibility,
+    libraries::{Visibility, visibility},
     state::AppState,
 };
 use axum::{
@@ -43,6 +43,9 @@ pub struct LoginDto {
     password: String,
 }
 
+/// The name of the row a login creates; the Devices page translates it.
+const LOGIN_ROW_NAME: &str = "device_tokens.abs_default_name";
+
 fn unauthorized() -> Response {
     (StatusCode::UNAUTHORIZED, "Invalid username or password").into_response()
 }
@@ -59,7 +62,7 @@ pub async fn login(
         peer.as_ref().map(|Extension(ConnectInfo(a))| a),
     )
     .await;
-    let (owner, token) = if device_tokens::well_formed(&dto.password) {
+    let (owner, known) = if device_tokens::well_formed(&dto.password) {
         if !st.login_throttle.attempt(ip, THROTTLE_KEY) {
             return Ok((
                 StatusCode::TOO_MANY_REQUESTS,
@@ -72,17 +75,14 @@ pub async fn login(
             return Ok(unauthorized());
         };
         st.login_throttle.clear(ip, THROTTLE_KEY);
-        (owner, dto.password.clone())
+        (owner, Some(dto.password.clone()))
     } else {
         let row = match verify_password(&st, ip, &dto.username, &dto.password).await {
             Ok(r) => r,
             Err(e) if e.status() == StatusCode::UNAUTHORIZED => return Ok(unauthorized()),
             Err(e) => return Err(e),
         };
-        let issued =
-            device_tokens::issue_row(&st, row.id, "Audiobookshelf app", Kind::Abs, None, None)
-                .await?;
-        (row.id, issued.token)
+        (row.id, None)
     };
     let Some(a) = Authed::load(&st.db, owner).await? else {
         return Ok(unauthorized());
@@ -92,15 +92,24 @@ pub async fn login(
     {
         return Ok(unauthorized());
     }
-    Ok(json(payload(&st, &a, &token).await?))
+    let token = match known {
+        Some(t) => t,
+        None => device_tokens::abs_login_token(&st, owner, LOGIN_ROW_NAME).await?,
+    };
+    let vis = visibility(&st.db, &a).await?;
+    Ok(json(payload(&st, &a, &vis, &token).await?))
 }
 
 /// `Auth.getUserLoginResponsePayload`: what `/login` and `/api/authorize` answer.
-async fn payload(st: &AppState, a: &Authed, token: &str) -> Result<Value, AppError> {
-    let vis = visibility(&st.db, a).await?;
-    let libs = super::items::library_ids(&st.db, &vis).await?;
+async fn payload(
+    st: &AppState,
+    a: &Authed,
+    vis: &Visibility,
+    token: &str,
+) -> Result<Value, AppError> {
+    let libs = super::items::library_ids(&st.db, vis).await?;
     Ok(j!({
-        "user": user_json(st, a, token, &libs).await?,
+        "user": user_json(st, a, vis, token, &libs).await?,
         "userDefaultLibraryId": libs.first().map(|l| l.to_string()),
         "serverSettings": {
             "id": "server-settings", "version": VERSION, "language": "en-us", "coverAspectRatio": 1,
@@ -114,18 +123,18 @@ async fn payload(st: &AppState, a: &Authed, token: &str) -> Result<Value, AppErr
 async fn user_json(
     st: &AppState,
     a: &Authed,
+    vis: &Visibility,
     token: &str,
     libs: &[i32],
 ) -> Result<Value, AppError> {
     let u = &a.user;
-    let vis = visibility(&st.db, a).await?;
     Ok(j!({
         "id": u.id.to_string(),
         "username": u.username,
         "email": u.email,
-        "type": if u.is_admin { "admin" } else { "user" },
+        "type": "user",
         "token": token,
-        "mediaProgress": progress::all(&st.db, u.id, &vis).await?,
+        "mediaProgress": progress::all(&st.db, u.id, vis).await?,
         "seriesHideFromContinueListening": [],
         "bookmarks": [],
         "isActive": true,
@@ -144,12 +153,12 @@ async fn user_json(
 }
 
 pub async fn authorize(State(st): State<AppState>, c: Abs) -> Result<Response, AppError> {
-    Ok(json(payload(&st, &c.a, &c.token).await?))
+    Ok(json(payload(&st, &c.a, &c.vis, &c.token).await?))
 }
 
 pub async fn me(State(st): State<AppState>, c: Abs) -> Result<Response, AppError> {
     let libs = super::items::library_ids(&st.db, &c.vis).await?;
-    Ok(json(user_json(&st, &c.a, &c.token, &libs).await?))
+    Ok(json(user_json(&st, &c.a, &c.vis, &c.token, &libs).await?))
 }
 
 /// The apps draw a chart from these: none is kept.

@@ -189,7 +189,7 @@
         <tbody>
           @for (d of devices(); track d.id) {
             <tr>
-              <td class="truncate max-w-48">{{ d.name }}</td>
+              <td class="truncate max-w-48">{{ d.name | translate }}</td>
               <td class="text-base-content/60">
                 {{ 'device_tokens.kind_' + d.kind | translate }}
                 @if (d.scopes?.length) {

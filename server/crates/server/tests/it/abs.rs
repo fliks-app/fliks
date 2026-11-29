@@ -360,3 +360,197 @@ async fn a_sync_records_the_position_on_the_file_that_holds_it(pool: PgPool) {
         .await;
     assert_eq!(bob_session.status(), 404, "a session is its owner's");
 }
+
+async fn login(c: &Ctx, user: &str, password: &str) -> axum::response::Response {
+    c.send(
+        "POST",
+        "/abs/login",
+        None,
+        Some(json!({"username": user, "password": password})),
+    )
+    .await
+}
+
+async fn body(res: axum::response::Response) -> Value {
+    serde_json::from_slice(
+        &axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap()
+}
+
+async fn abs_rows(c: &Ctx, user: i32) -> i64 {
+    sqlx::query_scalar(
+        r#"SELECT count(*) FROM device_tokens WHERE "userId" = $1 AND kind::text = 'abs'"#,
+    )
+    .bind(user)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_password_login_returns_the_same_token_and_never_adds_a_row(pool: PgPool) {
+    let c = ctx(pool).await;
+    let first = body(login(&c, "alice", "pw-alice").await).await;
+    let second = body(login(&c, "ALICE", "pw-alice").await).await;
+    assert_eq!(first["user"]["token"], second["user"]["token"]);
+    assert_eq!(first["user"]["type"], "user");
+    assert_eq!(
+        abs_rows(&c, 1).await,
+        2,
+        "the seeded password and one login row"
+    );
+    let token = first["user"]["token"].as_str().unwrap();
+    assert_eq!(c.json("GET", "/abs/api/me", token, None).await["id"], "1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_login_at_the_cap_is_refused_and_a_reader_without_media_read_gets_no_row(pool: PgPool) {
+    let c = ctx(pool).await;
+    for _ in 0..19 {
+        password(&c.pool, 1).await;
+    }
+    assert_eq!(abs_rows(&c, 1).await, 20);
+    assert_eq!(login(&c, "alice", "pw-alice").await.status(), 400);
+    assert_eq!(abs_rows(&c, 1).await, 20);
+    let hash = fliks_server::auth::hash_password("pw-carol".into())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO roles (id, name, permissions, "isDefault") VALUES (2, 'None', '[]', false);
+           INSERT INTO users (id, username, "isAdmin", "roleId", enabled) VALUES (3, 'carol', false, 2, true);"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"UPDATE users SET "passwordHash" = $1 WHERE id = 3"#)
+        .bind(hash)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(login(&c, "carol", "pw-carol").await.status(), 401);
+    assert_eq!(abs_rows(&c, 3).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn another_users_item_and_session_are_not_found(pool: PgPool) {
+    let c = ctx(pool).await;
+    let session = c
+        .json("POST", "/abs/api/items/1/play", &c.alice, None)
+        .await;
+    let sid = session["id"].as_str().unwrap();
+    for (method, uri) in [
+        ("POST", "/abs/api/items/1/play".to_owned()),
+        ("GET", "/abs/api/items/1".to_owned()),
+        ("GET", "/abs/api/items/1/file/1/download".to_owned()),
+        ("GET", "/abs/api/me/progress/1".to_owned()),
+        ("POST", format!("/abs/api/session/{sid}/close")),
+    ] {
+        let res = c
+            .send(
+                method,
+                &uri,
+                Some(&c.bob),
+                Some(json!({"currentTime": 5.0})),
+            )
+            .await;
+        assert_eq!(res.status(), 404, "{method} {uri}");
+    }
+    let local = c
+        .json(
+            "POST",
+            "/abs/api/session/local",
+            &c.bob,
+            Some(json!({"libraryItemId": "1", "currentTime": 5.0})),
+        )
+        .await;
+    assert_eq!(local["success"], false);
+    let none: i64 =
+        sqlx::query_scalar(r#"SELECT count(*) FROM playback_states WHERE "userId" = 2"#)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(none, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn offline_sessions_replay_by_date_and_a_stale_one_is_not_synced(pool: PgPool) {
+    let c = ctx(pool).await;
+    let now = chrono::Utc::now().timestamp_millis();
+    let sessions = |at: i64, time: f64| json!({"sessions": [{"id": "s", "libraryItemId": "1", "currentTime": time, "updatedAt": at}]});
+    let cr = &c;
+    let sync = |v: Value| async move {
+        let c = cr;
+        c.json("POST", "/abs/api/session/local-all", &c.alice, Some(v))
+            .await["results"][0]
+            .clone()
+    };
+    let first = sync(sessions(now - 60_000, 100.0)).await;
+    assert_eq!(
+        (
+            first["success"].as_bool(),
+            first["progressSynced"].as_bool()
+        ),
+        (Some(true), Some(true))
+    );
+    let stale = sync(sessions(now - 3_600_000, 10.0)).await;
+    assert_eq!(
+        (
+            stale["success"].as_bool(),
+            stale["progressSynced"].as_bool()
+        ),
+        (Some(true), Some(false))
+    );
+    let position = |c: &Ctx| {
+        let pool = c.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, f64>(r#"SELECT "positionSeconds" FROM playback_states WHERE "userId" = 1 AND "itemId" = 100"#)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        position(&c).await,
+        100.0,
+        "the stale replay changed nothing"
+    );
+    let future = sync(sessions(now + 86_400_000 * 30, 120.0)).await;
+    assert_eq!(future["progressSynced"], true);
+    let played: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        r#"SELECT "lastPlayedAt" FROM playback_states WHERE "userId" = 1 AND "itemId" = 100"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert!(
+        played <= chrono::Utc::now(),
+        "a future updatedAt reads as now"
+    );
+    let one = c
+        .json(
+            "POST",
+            "/abs/api/session/local",
+            &c.alice,
+            Some(json!({"libraryItemId": "1", "currentTime": 130.0})),
+        )
+        .await;
+    assert_eq!(one["success"], true);
+    c.json("PATCH", "/abs/api/me/progress/1", &c.alice, Some(json!({})))
+        .await;
+    assert_eq!(
+        position(&c).await,
+        130.0,
+        "a PATCH without a position keeps it"
+    );
+    c.json(
+        "PATCH",
+        "/abs/api/me/progress/1",
+        &c.alice,
+        Some(json!({"currentTime": 40.0})),
+    )
+    .await;
+    assert_eq!(position(&c).await, 40.0);
+}

@@ -1,5 +1,5 @@
 //! The progress of the caller (`abs.md` rules 17-18): `playback_states` of the audio items, as `MediaProgress`.
-use super::{Abs, items, json};
+use super::{Abs, items, json, not_found};
 use crate::{
     http::AppError,
     libraries::Visibility,
@@ -8,8 +8,7 @@ use crate::{
 };
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -74,7 +73,8 @@ pub async fn all(db: &PgPool, user: i32, vis: &Visibility) -> Result<Vec<Value>,
         .collect())
 }
 
-/// Records where the caller is in an item: the file holding `position` is the one the state names.
+/// Records where the caller is in an item: the file holding `position` is the one the state names. Whether
+/// the state was written (a replay older than the stored one is dropped).
 pub async fn record(
     st: &AppState,
     user: i32,
@@ -83,7 +83,7 @@ pub async fn record(
     duration: f64,
     at: Option<DateTime<Utc>>,
     external: bool,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let tracks = items::tracks(&st.db, it.item, it.version).await?;
     let Some(file) = tracks
         .iter()
@@ -92,7 +92,7 @@ pub async fn record(
         .or(tracks.first())
         .map(|t| t.file)
     else {
-        return Ok(());
+        return Ok(false);
     };
     let _one = serialise(user, it.item).await;
     let (family, last_chapter_start) = finish_context(&st.db, it.item, file).await?;
@@ -110,12 +110,8 @@ pub async fn record(
         clear_locator: false,
         external,
     };
-    record_watch(&st.db, user, it.media, &watch).await?;
-    Ok(())
-}
-
-fn not_found() -> Response {
-    (StatusCode::NOT_FOUND, "Not found").into_response()
+    let saved = record_watch(&st.db, user, it.media, &watch).await?;
+    Ok(saved.is_some_and(|s| s.written.is_some()))
 }
 
 pub async fn get_one(
@@ -152,9 +148,14 @@ pub async fn patch_one(
     let position = if body.is_finished == Some(true) {
         duration
     } else {
+        let kept = if it.completed == Some(true) {
+            0.0
+        } else {
+            it.position.unwrap_or(0.0)
+        };
         body.current_time
             .or(body.progress.map(|p| p * duration))
-            .unwrap_or(0.0)
+            .unwrap_or(kept)
     };
     record(
         &st,

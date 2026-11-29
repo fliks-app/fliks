@@ -91,8 +91,13 @@ pub fn router() -> Router<AppState> {
     Router::new().nest("/abs", inner)
 }
 
-async fn unknown() -> Response {
+/// The answer of every unknown path, method or item: a text body, never the app's index page.
+pub fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "Not found").into_response()
+}
+
+async fn unknown() -> Response {
+    not_found()
 }
 
 /// A JSON answer that no cache keeps.
