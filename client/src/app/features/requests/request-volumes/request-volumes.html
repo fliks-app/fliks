@@ -6,6 +6,11 @@
     }
   </p>
 }
+@if (request().follow; as f) {
+  <p class="text-sm text-base-content/70 m-0" data-testid="request-follow">
+    {{ (f.inactive ? 'requests.follow_inactive' : 'requests.follow_active') | translate }}
+  </p>
+}
 @if (folded() && request().volumes?.length) {
   <details class="text-sm text-base-content/70" data-testid="request-volumes">
     <summary class="relative z-20 cursor-pointer select-none">{{ 'requests.volumes_show' | translate }}</summary>

@@ -37,7 +37,7 @@
       [loading]="seasonsLoading()"
       [labelHeaderKey]="seriesMode() ? 'add_dialog.col_volume' : 'discover.col_season'"
       [detailHeaderKey]="seriesMode() ? 'add_dialog.col_released' : 'discover.col_episodes'"
-      [lockedBadgeKey]="seriesMode() ? 'add_dialog.volume_held' : 'discover.already_requested'"
+      [lockedBadgeKey]="seriesMode() ? (auto() ? 'add_dialog.volume_held' : 'add_dialog.volume_locked') : 'discover.already_requested'"
       [selectedBadgeKey]="seriesMode() ? 'add_dialog.volume_added' : auto() ? 'discover.status_monitored' : 'discover.status_selected'"
       [unselectedBadgeKey]="seriesMode() ? 'add_dialog.volume_skipped' : auto() ? 'discover.status_not_monitored' : 'discover.status_not_requested'"
       (seasonToggled)="toggleSeason($event)"
@@ -140,7 +140,7 @@
       @if (busy()) {
         <span class="loading loading-spinner loading-xs"></span>
       }
-      @if (confirmKey() === 'discover.select_seasons' || confirmKey() === 'add_dialog.add_volumes') {
+      @if (confirmKey() === 'discover.select_seasons' || confirmKey() === 'add_dialog.add_volumes' || confirmKey() === 'add_dialog.request_volumes') {
         {{ confirmKey() | translatePlural: selectedSeasons().size }}
       } @else {
         {{ confirmKey() | translate }}

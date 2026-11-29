@@ -95,19 +95,24 @@ export class AddDialogComponent {
   private readonly allowances = signal<RequestAllowance | null>(null);
   protected readonly kind = computed<MediaType>(() => this.req()?.kind ?? 'movie');
   /** The create is certain to be approved: the dialog says "Add". */
-  protected readonly auto = computed(() => this.requestsApi.autoKinds().has(this.kind()));
+  protected readonly auto = computed(
+    () => this.requestsApi.autoKinds().has(this.kind()) && (!this.seriesMode() || this.auth.hasPermission('media.create')),
+  );
   protected readonly canManage = computed(() => this.auth.hasPermission('requests.manage'));
   protected readonly hasSeasons = computed(() => kindOf(this.kind()).hasSeasons);
   protected readonly isVideo = computed(() => this.kind() === 'movie' || this.kind() === 'series');
   protected readonly libraries = computed(() => compatible(this.choices().libraries, this.kind()));
   protected readonly folders = computed(() => this.libraries().find((l) => l.id === this.libraryId())?.folders ?? []);
-  /** An approved add absorbs pending seasons and skips held ones, so nothing is locked for it. */
+  /** An approved add absorbs pending seasons and skips held ones, so nothing is locked for it; a request also locks what others requested. */
   protected readonly alreadyRequested = computed(() =>
-    this.seriesMode() ? this.heldVolumes() : new Set(this.auto() ? [] : (this.req()?.alreadyRequestedSeasons ?? [])),
+    this.seriesMode() ? this.lockedVolumes() : new Set(this.auto() ? [] : (this.req()?.alreadyRequestedSeasons ?? [])),
   );
-  /** Volumes the library already holds: listed, shown ticked and not pickable. */
-  private readonly heldVolumes = computed(
-    () => new Set((this.listing()?.volumes ?? []).flatMap((v, i) => (v.existingMediaId != null ? [i + 1] : []))),
+  /** Volumes the library already holds, and for a request the ones already requested: listed, shown ticked and not pickable. */
+  private readonly lockedVolumes = computed(
+    () =>
+      new Set(
+        (this.listing()?.volumes ?? []).flatMap((v, i) => (v.existingMediaId != null || (!this.auto() && v.requested) ? [i + 1] : [])),
+      ),
   );
   /** Seasons of a series, or volumes of a book series. */
   protected readonly picker = computed(() => this.hasSeasons() || this.seriesMode());
@@ -142,6 +147,7 @@ export class AddDialogComponent {
     return this.auto() ? 'discover.add_title' : 'discover.request_title';
   });
   protected readonly confirmKey = computed(() => {
+    if (this.seriesMode() && !this.auto()) return 'add_dialog.request_volumes';
     if (this.auto()) return 'discover.add_to_library';
     if (this.seriesMode()) return 'add_dialog.add_volumes';
     if (this.hasSeasons()) return 'discover.select_seasons';
@@ -223,7 +229,7 @@ export class AddDialogComponent {
           detail: v.releaseDate?.slice(0, 4) ?? '',
         })),
       );
-      this.selectedSeasons.set(new Set(listing.volumes.flatMap((v, i) => (v.existingMediaId == null ? [i + 1] : []))));
+      this.selectedSeasons.set(new Set(this.seasons().map((s) => s.seasonNumber).filter((n) => !this.lockedVolumes().has(n))));
     } catch {
       this.series.set(null);
       this.seasons.set([]);
@@ -234,7 +240,7 @@ export class AddDialogComponent {
 
   /** Ticks the volumes from the `n`th on, leaving the held ones. */
   protected tickFrom(n: number) {
-    const held = this.heldVolumes();
+    const held = this.lockedVolumes();
     this.selectedSeasons.set(new Set(this.seasons().map((s) => s.seasonNumber).filter((i) => i >= n && !held.has(i))));
   }
 

@@ -84,8 +84,10 @@ export class AutoApprovalSettingsComponent implements OnInit {
   };
   protected readonly showMaxSeasons = computed(() => {
     const type = this.formMediaType();
-    return !type || kindOf(type).hasSeasons;
+    return !type || type === 'book' || kindOf(type).hasSeasons;
   });
+  /** A book rule's cap counts volumes. */
+  protected readonly maxIsVolumes = computed(() => this.formMediaType() === 'book');
   readonly formLibraryIds = signal<number[]>([]);
   readonly formGenreIds = signal<number[]>([]);
   readonly formExcludedGenreIds = signal<number[]>([]);
@@ -165,7 +167,7 @@ export class AutoApprovalSettingsComponent implements OnInit {
     add('families', pick(this.formFamilies(), this.familyOptions()));
     add('languages', pick(this.formLanguages(), this.languageOptions()));
     const max = this.formMaxSeasons();
-    if (max != null && this.showMaxSeasons()) parts.push(t('max_seasons', { count: max }));
+    if (max != null && this.showMaxSeasons()) parts.push(t(this.maxIsVolumes() ? 'max_volumes' : 'max_seasons', { count: max }));
     const [from, to] = [this.formYearFrom(), this.formYearTo()];
     if (from != null && to != null) parts.push(t('years', { from, to }));
     else if (from != null) parts.push(t('year_from', { from }));
@@ -234,7 +236,7 @@ export class AutoApprovalSettingsComponent implements OnInit {
     chips.push(...names(c.genreIds, new Map(this.genresById())));
     if (c.maxSeasons != null)
       chips.push(
-        this.translate.instant('settings.auto_approval.summary_max_seasons', {
+        this.translate.instant(`settings.auto_approval.summary_max_${c.mediaType === 'book' ? 'volumes' : 'seasons'}`, {
           count: c.maxSeasons,
         }),
       );

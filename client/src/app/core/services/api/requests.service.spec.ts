@@ -39,4 +39,22 @@ describe('RequestsService series requests', () => {
     await new Promise((r) => setTimeout(r));
     expect(http.expectOne('/api/requests').request.body.volumes).toHaveLength(50);
   });
+
+  it.each([
+    [['requests.create'], true, true],
+    [['media.create'], true, true],
+    [['requests.create'], false, false],
+  ])('knows series requests for %s on a server with them: %s', (perms, since, expected) => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => since, supportsWhenKnown: async () => false } },
+        { provide: AuthService, useValue: { hasPermission: (p: string) => perms.includes(p) } },
+        { provide: StorageScopeService, useValue: { scope: signal('a') } },
+      ],
+    });
+    expect(TestBed.inject(RequestsService).seriesRequests()).toBe(expected);
+  });
 });

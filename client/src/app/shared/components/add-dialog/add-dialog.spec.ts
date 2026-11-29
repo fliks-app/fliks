@@ -28,7 +28,7 @@ const lib = (id: number, types: string[], folders: number[] = [10], q: number | 
     folders: folders.map((f) => ({ id: f, name: `f${f}` })),
   }) as unknown as LibrarySummary;
 
-type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[] };
+type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[]; requested?: number[] };
 
 function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], o: Opts = {}) {
   const calls: Record<string, unknown[]> = { request: [], series: [], import: [], book: [], album: [], want: [] };
@@ -65,7 +65,7 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
           seriesOf: async () => ({ series: o.series ? { namespace: 'hardcover', id: 's1', name: 'Saga' } : null }),
           seriesListing: async () => ({
             namespace: 'hardcover', id: 's1', name: 'Saga', authors: [], collectionId: 5,
-            volumes: [1, 2, 3].map((n) => ({ externalId: `w${n}`, position: n, title: `V${n}`, releaseDate: '2001-01-01', posterUrl: null, existingMediaId: o.held?.includes(n) ? 90 : null })),
+            volumes: [1, 2, 3].map((n) => ({ externalId: `w${n}`, position: n, title: `V${n}`, releaseDate: '2001-01-01', posterUrl: null, existingMediaId: o.held?.includes(n) ? 90 : null, requested: !!o.requested?.includes(n) })),
           }),
         },
       },
@@ -82,7 +82,7 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
           autoKinds: signal(auto),
           addsByImport: signal(!!o.oldServer && perms.includes('media.create')),
           requestsFollowNewSeasons: signal(!o.oldServer),
-          seriesRequests: signal(!!o.series && perms.includes('media.create')),
+          seriesRequests: signal(!!o.series),
           createSeries: async (b: unknown) => (calls['series']!.push(b), { mediaId: null, status: 'approved', absorbed: [], collectionId: 5 }),
           reloadAutoKinds: reload,
           allowance: async () => o.allowance ?? null,
@@ -110,6 +110,9 @@ type Inner = {
   canSubmit(): boolean;
   selectedSeasons(): Set<number>;
   tickFrom(n: number): void;
+  auto(): boolean;
+  confirmKey(): string;
+  alreadyRequested(): Set<number>;
 };
 const inner = (c: AddDialogComponent) => c as unknown as Inner;
 
@@ -389,10 +392,22 @@ describe('AddDialogComponent', () => {
       expect(calls['request']).toHaveLength(1);
     });
 
-    it('leaves the series request to a caller who cannot add', async () => {
-      const { cmp, calls } = setup([lib(1, ['book'])], ['requests.create'], { series: true });
+    it('lets a member request a series: request mode, requested volumes locked and unticked', async () => {
+      const { cmp, calls } = setup([lib(1, ['book'])], ['requests.create'], { series: true, auto: ['book'], held: [1], requested: [2] });
       await cmp.add(book);
-      expect(calls['series']).toEqual([]);
+      const d = inner(cmp);
+      expect(d.auto()).toBe(false);
+      expect(d.confirmKey()).toBe('add_dialog.request_volumes');
+      expect([...d.alreadyRequested()]).toEqual([1, 2]);
+      expect([...d.selectedSeasons()]).toEqual([3]);
+      await d.submit();
+      expect(calls['series']).toHaveLength(1);
+    });
+
+    it('does not lock the volumes requested by others for an adder', async () => {
+      const { cmp } = setup([lib(1, ['book'])], ['media.create'], { series: true, requested: [2] });
+      await cmp.add(book);
+      expect([...inner(cmp).selectedSeasons()]).toEqual([1, 2, 3]);
     });
   });
 });

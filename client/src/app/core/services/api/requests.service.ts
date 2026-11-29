@@ -186,6 +186,8 @@ export interface FliksRequestRow {
   /** Series request parent: its volumes, oldest first. */
   volumes?: RequestVolume[];
   progress?: { total: number; available: number; processing: number; declined: number };
+  /** Series request parent: the requester's follow of new volumes; `inactive` while its request is not live. */
+  follow?: { inactive: boolean } | null;
 }
 
 /** An approved request still waiting for its file: the one the last search outcome explains. */
@@ -301,10 +303,8 @@ export class RequestsService {
   /** Add or Request is offered: a request, or an import on an older server. */
   readonly canAdd = computed(() => this.auth.hasPermission('requests.create') || this.addsByImport());
   readonly requestsFollowNewSeasons = this.serverVersion.requestAdds;
-  /** A book is added as a whole series: the server knows series requests and the caller adds. */
-  readonly seriesRequests = computed(
-    () => this.serverVersion.supports(SERVER_SINCE.bookSeries) && !this.addsByImport() && this.auth.hasPermission('media.create'),
-  );
+  /** A book is added or requested as a whole series: the server knows series requests. */
+  readonly seriesRequests = computed(() => this.serverVersion.supports(SERVER_SINCE.bookSeries) && !this.addsByImport());
   /** The kinds whose add is certain to land at once for the caller: the one source of "Add" over "Request". */
   readonly autoKinds = computed<ReadonlySet<MediaType>>(() => (this.addsByImport() ? IMPORT_KINDS : this.fetchedKinds()));
 
