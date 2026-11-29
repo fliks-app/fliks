@@ -432,21 +432,42 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
       case 'error': {
         // mpv can't expose the segment's HTTP status: first error after a frame played tries one session-expired recovery.
         const { code, message, detail } = event.payload;
-        // mpv logs the status without the body; a 403 on a stream URL is the rung above the account's caps.
-        const refusal = detail?.includes('HTTP error 403') ? { code: 'above_caps' } : undefined;
-        if (!refusal && this.maybeEmitSessionExpired({ code, message })) return;
-        if (!refusal && this.retryOpen(code)) return;
-        // Append the concrete cause mpv logged (TLS, HTTP status, codec) so the error card shows why.
-        const composed = detail ? `${message} - ${detail}` : message;
-        // code 2 is mpv's TLS/libcurl transport error; source:'media' routes it via the network classifier, not a decode label.
-        this.emit(
-          'error',
-          code === 2 ? { code, message: composed, source: 'media', refusal } : { code, message: composed, refusal },
-        );
+        // mpv logs the status without the body: a 403 is probed to tell a limit refusal from any other.
+        if (detail?.includes('HTTP error 403') && this.currentLoad) {
+          const load = this.currentLoad;
+          void this.probeRefusal(load).then((refusal) => {
+            if (this.dead || this.currentLoad !== load) return;
+            if (refusal) this.emit('error', { code, message: `${message} - ${detail}`, refusal });
+            else this.onMpvError(code, message, detail);
+          });
+          break;
+        }
+        this.onMpvError(code, message, detail);
         break;
       }
       default:
         break;
+    }
+  }
+
+  private onMpvError(code: number, message: string, detail?: string): void {
+    if (this.maybeEmitSessionExpired({ code, message })) return;
+    if (this.retryOpen(code)) return;
+    // Append the concrete cause mpv logged (TLS, HTTP status, codec) so the error card shows why.
+    const composed = detail ? `${message} - ${detail}` : message;
+    // code 2 is mpv's TLS/libcurl transport error; source:'media' routes it via the network classifier, not a decode label.
+    this.emit('error', code === 2 ? { code, message: composed, source: 'media' } : { code, message: composed });
+  }
+
+  /** Probes the load's URL once with the player's credential for the account-limit code a 403 body carries. */
+  private async probeRefusal(load: DesktopLoadOptions): Promise<{ code: string; limit?: number } | null> {
+    try {
+      const res = await fetch(load.url, { headers: { ...load.headers, Range: 'bytes=0-0' } });
+      if (res.status !== 403) return null;
+      const body = (await res.json()) as { code?: string; limit?: number };
+      return body.code === 'above_caps' || body.code === 'transcode_at_capacity' ? { code: body.code, limit: body.limit } : null;
+    } catch {
+      return null;
     }
   }
 

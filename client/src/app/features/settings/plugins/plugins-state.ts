@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -306,8 +307,9 @@ export class PluginsState {
     if (!ok) return;
     try {
       await saveFile(await this.api.exportData(row.pluginId, toggle), `${row.pluginId}.export.json`);
-    } catch {
-      // The global error interceptor already toasts the server's message.
+    } catch (e) {
+      // HTTP errors are toasted by the global interceptor; only a failed save is ours.
+      if (!(e instanceof HttpErrorResponse)) this.toast.error(this.translate.instant('settings.plugins.export.error'));
     }
   }
 
