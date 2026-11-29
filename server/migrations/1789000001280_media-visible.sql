@@ -5,7 +5,7 @@ ALTER TABLE media ADD COLUMN "ageRating" smallint;
 -- series. NULL `max_age` means no limit; not STRICT, so a NULL argument never turns the result into NULL.
 CREATE FUNCTION media_visible(lib int, kind text, age smallint, libs int[], max_age smallint, unrated bool)
 RETURNS bool LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-  SELECT coalesce(lib = ANY(libs), false)
+  SELECT lib IS NOT NULL AND lib = ANY(coalesce(libs, '{}'))
      AND (max_age IS NULL
           OR kind NOT IN ('movie', 'series')
           OR (age IS NULL AND coalesce(unrated, false))

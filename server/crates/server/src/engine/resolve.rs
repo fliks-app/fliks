@@ -8,6 +8,7 @@ use crate::{
         cookies::{ACCESS_COOKIE, cookie_value},
         validate::ValidJson,
     },
+    libraries::Visibility,
     state::AppState,
 };
 use axum::{
@@ -598,30 +599,27 @@ async fn resolve_file(
 ) -> Result<PathBuf, Fail> {
     let id = i32::try_from(id).map_err(|_| Fail::Denied)?;
     let row = located(st, id).await?;
-    check_library(
-        st,
-        user,
-        perms,
-        row.library_id,
-        row.kind.as_deref(),
-        row.age,
-    )
-    .await?;
-    check_file_edition(st, user, perms, id).await?;
+    let vis = visibility_for(st, user, perms).await?;
+    check_library(&vis, row.library_id, row.kind.as_deref(), row.age)?;
+    check_file_edition(st, &vis, id).await?;
     contained_path(&row).await
 }
 
-/// The file gate: its media's library must be in the user's scope.
-async fn check_file_edition(
+/// The user's visibility, built once per resolution.
+async fn visibility_for(
     st: &AppState,
     user: &UserRow,
     perms: &Permissions,
-    file: i32,
-) -> Result<(), Fail> {
-    let vis =
+) -> Result<Visibility, Fail> {
+    Ok(
         crate::libraries::visibility_of(&st.db, user.id, perms.can(Action::Manage, &Subject::All))
-            .await?;
-    crate::libraries::assert_file_accessible(&st.db, file, &vis)
+            .await?,
+    )
+}
+
+/// The file gate: its media must be visible to the user.
+async fn check_file_edition(st: &AppState, vis: &Visibility, file: i32) -> Result<(), Fail> {
+    crate::libraries::assert_file_accessible(&st.db, file, vis)
         .await
         .map_err(|_| Fail::Denied)
 }
@@ -645,15 +643,8 @@ async fn subtitle_on_disk(
     .fetch_optional(&st.db)
     .await?
     .ok_or(Fail::Denied)?;
-    check_library(
-        st,
-        user,
-        perms,
-        row.library_id,
-        row.kind.as_deref(),
-        row.age,
-    )
-    .await?;
+    let vis = visibility_for(st, user, perms).await?;
+    check_library(&vis, row.library_id, row.kind.as_deref(), row.age)?;
     let stored = row
         .stored
         .filter(|s| !s.trim().is_empty())
@@ -665,7 +656,7 @@ async fn subtitle_on_disk(
             .fetch_one(&st.db)
             .await?;
     if let Some(f) = file_id {
-        check_file_edition(st, user, perms, f).await?;
+        check_file_edition(st, &vis, f).await?;
     }
     let media = crate::subtitles::files::load_media_of(&st.db, media_id, file_id)
         .await?
@@ -676,17 +667,12 @@ async fn subtitle_on_disk(
 }
 
 /// The media's visibility to the user; a media outside a library is denied to everyone.
-async fn check_library(
-    st: &AppState,
-    user: &UserRow,
-    perms: &Permissions,
+fn check_library(
+    vis: &Visibility,
     library_id: Option<i32>,
     kind: Option<&str>,
     age: Option<i16>,
 ) -> Result<(), Fail> {
-    let vis =
-        crate::libraries::visibility_of(&st.db, user.id, perms.can(Action::Manage, &Subject::All))
-            .await?;
     vis.allows(library_id, kind.unwrap_or_default(), age)
         .then_some(())
         .ok_or(Fail::Denied)

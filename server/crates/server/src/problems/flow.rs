@@ -105,11 +105,7 @@ async fn gate(st: &AppState, a: &Authed, id: i32) -> Res<Row> {
         return Err(forbidden());
     }
     if let Some(vis) = manager_visibility(st, a).await? {
-        let age: Option<i16> = sqlx::query_scalar(r#"SELECT "ageRating" FROM media WHERE id = $1"#)
-            .bind(row.media_id)
-            .fetch_one(&st.db)
-            .await?;
-        if !vis.allows(row.library_id, &row.media_type, age) {
+        if !vis.allows(row.library_id, &row.media_type, row.age_rating) {
             return Err(forbidden());
         }
     }

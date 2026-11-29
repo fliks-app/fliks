@@ -22,6 +22,7 @@ pub struct Row {
     pub resolved_at: Option<DateTime<Utc>>,
     pub library_id: Option<i32>,
     pub media_type: String,
+    pub age_rating: Option<i16>,
     pub title: String,
 }
 
@@ -29,7 +30,8 @@ pub struct Row {
 pub const ROW_COLS: &str = r#"i.id, i."userId" AS user_id, i."mediaId" AS media_id, i."itemId" AS item_id,
   i."seasonNumber" AS season_number, i."episodeNumber" AS episode_number, i."mediaFileId" AS media_file_id,
   i."issueKind" AS kind, i.status, i."resolvedAt" AS resolved_at,
-  m."libraryId" AS library_id, m.type::text AS media_type, m.title"#;
+  m."libraryId" AS library_id, m.type::text AS media_type,
+  m."ageRating" AS age_rating, m.title"#;
 
 pub async fn find(db: &PgPool, id: i32) -> sqlx::Result<Option<Row>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
