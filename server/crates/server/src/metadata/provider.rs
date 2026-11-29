@@ -155,6 +155,10 @@ pub trait MetadataProvider: Send + Sync {
         false
     }
     fn limits(&self) -> Limits;
+    /// The provider's own namespaces whose ids are series (`seriesNamespaces`); none by default.
+    fn series_namespaces(&self) -> &[String] {
+        &[]
+    }
     /// Whether a call can be made now: a plugin while it is up.
     fn available(&self) -> bool {
         true

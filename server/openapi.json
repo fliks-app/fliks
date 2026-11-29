@@ -3582,6 +3582,18 @@
         }
       }
     },
+    "/api/metadata/{provider}/series/{externalId}": {
+      "get": {
+        "tags": [
+          "metadata::books::series"
+        ],
+        "summary": "`GET /api/metadata/{provider}/series/{externalId}?libraryId=` (rule 32).",
+        "operationId": "series_get",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/metadata/{provider}/tv/{externalId}": {
       "get": {
         "tags": [

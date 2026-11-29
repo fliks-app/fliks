@@ -1,11 +1,13 @@
 //! The identify and attach seams of books (`docs/spec/book-metadata.md`).
 pub mod absorb;
+mod holding;
 pub mod identify;
 pub mod link;
 pub mod merge;
 #[cfg(test)]
 mod route_tests;
 pub mod routes;
+pub mod series;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -19,6 +21,8 @@ use fliks_domain::{
     metadata::{language::Resolved, limiter::Priority},
 };
 use serde_json::{Map, Value};
+
+pub use holding::{By, Held, MAX_ISBNS, all_isbns, held, isbns};
 
 const PAGES: u32 = 3;
 

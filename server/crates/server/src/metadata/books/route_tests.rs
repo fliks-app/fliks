@@ -4,7 +4,7 @@ use crate::auth::testing as session;
 use crate::sync::MutexExt;
 use crate::{media, state::AppState};
 use axum::{Router, body::Body, http::Request};
-use fliks_domain::external_id::Namespace;
+use fliks_domain::{external_id::Namespace, media::kind::MediaKind, metadata::limiter::Priority};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -745,16 +745,14 @@ async fn a_held_book_is_named_only_to_a_reader_of_its_library(pool: PgPool) {
         .execute(&c.pool)
         .await
         .unwrap();
-    let held = |readable: &'static [i32]| {
-        crate::media::service::book_import::held_book_in(
-            &c.pool,
-            Namespace::OPENLIBRARY,
-            "OL1W",
-            readable,
-        )
-    };
-    assert_eq!(held(&[1]).await.unwrap(), None);
-    assert_eq!(held(&[1, 2]).await.unwrap(), Some(hidden));
+    async fn held(pool: &PgPool, readable: &[i32]) -> sqlx::Result<Option<i32>> {
+        match super::held(pool, Namespace::OPENLIBRARY, "OL1W", &[], None).await? {
+            Some(h) => Ok(h.readable_in(pool, readable).await?.map(|h| h.media)),
+            None => Ok(None),
+        }
+    }
+    assert_eq!(held(&c.pool, &[1]).await.unwrap(), None);
+    assert_eq!(held(&c.pool, &[1, 2]).await.unwrap(), Some(hidden));
 }
 
 #[sqlx::test(migrations = false)]
@@ -1193,4 +1191,121 @@ async fn resetting_the_series_unlocks_it_for_the_providers(pool: PgPool) {
         .0,
         403
     );
+}
+
+/// A plugin that lists the series `9` (volumes `1` and `2`) and serves the work `1`, snapshots kept for an hour.
+fn bookinfo() -> (Fake, Namespace, Namespace) {
+    let mut k = fliks_domain::external_id::Namespaces::default();
+    let work = k
+        .declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve")
+        .unwrap();
+    let series = k
+        .declare("fliks.bookinfo:series", "Series", "^[0-9]+$", "preserve")
+        .unwrap();
+    let mut f = Fake::new(work);
+    f.series_ns = vec![series.as_str().to_owned()];
+    f.ttl = std::time::Duration::from_secs(3600);
+    f.listings.insert(
+        "9".into(),
+        json!([{"externalId": "1", "position": "1"}, {"externalId": "2", "position": "2"}, {"externalId": "3", "position": "1-2"}]),
+    );
+    f.works.insert(
+        "1".into(),
+        json!({"title": "Alpha", "releaseDate": "2020-01-01", "posterUrl": "http://img/a.jpg",
+               "authors": [{"name": "Una Roe"}], "isbn13": [ISBN],
+               "series": [{"name": "Cycle", "position": "1", "id": "9", "namespace": series.as_str()}]}),
+    );
+    (f, work, series)
+}
+
+fn declare(st: &AppState) {
+    st.plugins.namespaces.edit(|k| {
+        k.declare("fliks.bookinfo:work", "Work", "^[0-9]+$", "preserve");
+        k.declare("fliks.bookinfo:series", "Series", "^[0-9]+$", "preserve");
+    });
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_series_route_reads_snapshots_and_holders_and_checks_the_library(pool: PgPool) {
+    let (f, work, _) = bookinfo();
+    let (c, st) = ctx(pool, vec![f]).await;
+    declare(&st);
+    let lang = fliks_domain::metadata::language::resolve(None, None);
+    st.metadata
+        .work(work, MediaKind::Book, "1", &lang, Priority::Interactive)
+        .await
+        .unwrap();
+    let held = c.book(1).await;
+    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'book', $2, '2')"#)
+        .bind(held)
+        .bind(work.as_str())
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let uri = "/api/metadata/fliks.bookinfo:series/series/9";
+    let (s, v) = c.get(&format!("{uri}?libraryId=1")).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(
+        (v["name"].as_str(), &v["authors"]),
+        (Some("Cycle"), &json!(["Una Roe"]))
+    );
+    let vols = v["volumes"].as_array().unwrap();
+    assert_eq!(vols.len(), 2, "the omnibus range is not a volume");
+    assert_eq!(
+        (
+            vols[0]["title"].as_str(),
+            vols[0]["existingMediaId"].as_i64()
+        ),
+        (Some("Alpha"), None)
+    );
+    assert_eq!(
+        (
+            vols[1]["title"].is_null(),
+            vols[1]["existingMediaId"].as_i64()
+        ),
+        (true, Some(i64::from(held)))
+    );
+    assert_eq!(c.get(uri).await.0, 400);
+    let (s, _) = c
+        .call(&c.reader, "GET", &format!("{uri}?libraryId=2"), None)
+        .await;
+    assert_eq!(s, 404);
+    assert_eq!(
+        c.get("/api/metadata/tmdb/series/9?libraryId=1").await.0,
+        400
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn held_matches_by_id_then_isbn_then_position_and_a_position_match_is_marked(pool: PgPool) {
+    let (c, _) = ctx(pool, vec![]).await;
+    let ns = Namespace::OPENLIBRARY;
+    let by_isbn = c.book(1).await;
+    let by_position = c.book(1).await;
+    let with_id = c.book(1).await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        r#"INSERT INTO editions (id, "mediaId", family) VALUES (700, {by_isbn}, 'text');
+           INSERT INTO edition_external_ids ("editionId", "mediaId", provider, value) VALUES (700, {by_isbn}, 'isbn', '{ISBN}');
+           INSERT INTO collections (id, name) VALUES (1, 'Cycle');
+           INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES (1, {by_position}, 2), (1, {with_id}, 3);
+           INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ({with_id}, 'book', 'openlibrary', 'OL3W');"#
+    )))
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let get = |id: &str, isbns: &[String], at| {
+        let (pool, id, isbns) = (c.pool.clone(), id.to_owned(), isbns.to_vec());
+        async move { super::held(&pool, ns, &id, &isbns, at).await.unwrap() }
+    };
+    let h = get("OL3W", &[], None).await.unwrap();
+    assert_eq!((h.media, h.by), (with_id, super::By::Id));
+    let h = get("OL9W", &[ISBN.to_owned()], None).await.unwrap();
+    assert_eq!((h.media, h.by), (by_isbn, super::By::Isbn));
+    let h = get("OL9W", &[], Some((1, "2"))).await.unwrap();
+    assert_eq!((h.media, h.by), (by_position, super::By::Position));
+    assert!(
+        get("OL9W", &[], Some((1, "3"))).await.is_none(),
+        "an id of the namespace excludes it"
+    );
+    assert!(get("OL9W", &[], Some((1, "4"))).await.is_none());
 }

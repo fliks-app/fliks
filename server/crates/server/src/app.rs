@@ -428,6 +428,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         metadata::seasons,
         metadata::season_stubs,
         metadata::books::routes::preview_book,
+        metadata::books::series::series_get,
         metadata::music::routes::preview_album,
         metadata::comics::routes::preview_comic,
         metadata::books::routes::sources_get,

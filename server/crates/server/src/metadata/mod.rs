@@ -124,6 +124,20 @@ impl Metadata {
         ids.iter().filter_map(ready).collect()
     }
 
+    /// The registry key of the plugin whose `seriesNamespaces` list `series`, available or not.
+    pub fn plugin_of(&self, series: Namespace) -> Option<Namespace> {
+        let d = self.dynamic.read_clean();
+        d.added
+            .iter()
+            .find(|id| {
+                d.providers[*id]
+                    .series_namespaces()
+                    .iter()
+                    .any(|n| n == series.as_str())
+            })
+            .copied()
+    }
+
     /// The provider registered under `id`, available or not.
     pub fn get(&self, id: Namespace) -> Option<Arc<dyn MetadataProvider>> {
         self.slot(id).map(|(_, p)| p)

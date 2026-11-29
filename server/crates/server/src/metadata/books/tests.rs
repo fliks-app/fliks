@@ -43,6 +43,10 @@ pub(crate) struct Fake {
     /// The kinds served besides books, none by default.
     kinds: Vec<MediaKind>,
     pub(crate) delay: std::time::Duration,
+    /// `seriesNamespaces` and the listing each series id answers.
+    pub(crate) series_ns: Vec<String>,
+    pub(crate) listings: HashMap<String, Value>,
+    pub(crate) ttl: std::time::Duration,
     pub(crate) calls: Arc<Mutex<Vec<String>>>,
 }
 
@@ -94,6 +98,31 @@ impl MetadataProvider for Fake {
     }
     fn limits(&self) -> Limits {
         Limits::new(100.0, 100)
+    }
+    fn series_namespaces(&self) -> &[String] {
+        &self.series_ns
+    }
+    fn snapshot_ttl(&self, _: &str) -> Option<std::time::Duration> {
+        Some(self.ttl)
+    }
+    fn has_lists(&self, _: MediaKind) -> bool {
+        !self.listings.is_empty()
+    }
+    fn list<'a>(
+        &'a self,
+        _: MediaKind,
+        _: &'a str,
+        params: &'a [(String, String)],
+        _: &'a Resolved,
+        _: Priority,
+    ) -> Call<'a, Value> {
+        self.log("list");
+        let id = params
+            .iter()
+            .find(|(k, _)| k == "id")
+            .map(|(_, v)| v.as_str());
+        let r = id.and_then(|i| self.listings.get(i)).cloned();
+        Box::pin(async move { r.ok_or_else(|| Upstream::new(Some(404), "no series")) })
     }
     fn search<'a>(
         &'a self,

@@ -45,13 +45,14 @@ pub const RESOURCES: [&str; 7] = [
 /// The longest `snapshotTtlSecs` value: ten years.
 const MAX_TTL_SECS: u64 = 315_360_000;
 
-const BLOCK_KEYS: [&str; 11] = [
+const BLOCK_KEYS: [&str; 12] = [
     "namespaces",
     "kinds",
     "findBy",
     "sceneNamespaces",
     "editionNamespaces",
     "chapterNamespaces",
+    "seriesNamespaces",
     "limits",
     "requestTimeoutMs",
     "snapshotTtlSecs",
@@ -274,6 +275,11 @@ pub fn validate_block(b: &Value) -> Result<(), &'static str> {
             );
         }
     }
+    if let Some(v) = o.get("seriesNamespaces")
+        && !unique_strings(v, |n| names.contains(&n)).is_some_and(|s| !s.is_empty())
+    {
+        return Err("provider.seriesNamespaces must list the provider's own namespaces");
+    }
     if !o.get("limits").is_some_and(limits_shaped) {
         return Err("provider.limits needs ratePerSec and burst within bounds");
     }
@@ -434,6 +440,37 @@ pub fn sanitize_ids(
         }
     }
     rec.insert("ids".into(), Value::Object(kept));
+    dropped
+}
+
+/// Rule 28 on the `series` entries of a record: an entry keeps its `namespace` and `id` only when the
+/// namespace is one of `series` and the id is valid there; otherwise both are dropped.
+pub fn sanitize_series(rec: &mut Map<String, Value>, series: &[&str], known: &Namespaces) -> usize {
+    let Some(Value::Array(entries)) = rec.get_mut("series") else {
+        return 0;
+    };
+    let mut dropped = 0;
+    for e in entries.iter_mut().filter_map(Value::as_object_mut) {
+        let Some(name) = e.get("namespace").and_then(Value::as_str) else {
+            continue;
+        };
+        let id = series
+            .contains(&name)
+            .then(|| known.parse(name))
+            .flatten()
+            .zip(e.get("id").and_then(Value::as_str))
+            .and_then(|(ns, id)| known.normalize(ns, id));
+        match id {
+            Some(id) => {
+                e.insert("id".into(), Value::String(id));
+            }
+            None => {
+                e.remove("namespace");
+                e.remove("id");
+                dropped += 1;
+            }
+        }
+    }
     dropped
 }
 
@@ -618,5 +655,37 @@ mod tests {
             check_namespaces("a.c", &b, false, |_| false),
             Err("namespace-not-owned")
         );
+    }
+
+    #[test]
+    fn series_entries_keep_a_namespace_only_when_it_is_a_series_namespace_and_the_id_is_valid() {
+        let mut known = Namespaces::default();
+        known.declare("org.s:series", "Series", "^[0-9]+$", "preserve");
+        let mut rec = json!({"series": [
+            {"name": "A", "id": "12", "namespace": "org.s:series"},
+            {"name": "B", "id": "x", "namespace": "org.s:series"},
+            {"name": "C", "id": "12", "namespace": "org.s:work"},
+            {"name": "D", "id": "B000000001"}]});
+        let o = rec.as_object_mut().unwrap();
+        assert_eq!(sanitize_series(o, &["org.s:series"], &known), 2);
+        let s = &rec["series"];
+        assert_eq!(s[0]["namespace"], "org.s:series");
+        assert!(s[1].get("namespace").is_none() && s[1].get("id").is_none());
+        assert!(s[2].get("namespace").is_none());
+        assert_eq!(s[3]["id"], "B000000001");
+    }
+
+    #[test]
+    fn series_namespaces_must_be_own_distinct_namespaces() {
+        let block = |series: Value| {
+            json!({"namespaces": [{"name": "org.s:work", "label": "W", "idPattern": "^[0-9]+$"},
+                                  {"name": "org.s:series", "label": "S", "idPattern": "^[0-9]+$"}],
+                   "kinds": {"book": ["work", "lists"]}, "seriesNamespaces": series,
+                   "limits": {"ratePerSec": 1, "burst": 2}})
+        };
+        assert!(validate_block(&block(json!(["org.s:series"]))).is_ok());
+        assert!(validate_block(&block(json!(["org.s:other"]))).is_err());
+        assert!(validate_block(&block(json!(["org.s:series", "org.s:series"]))).is_err());
+        assert!(validate_block(&block(json!([]))).is_err());
     }
 }

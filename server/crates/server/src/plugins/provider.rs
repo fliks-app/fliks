@@ -52,6 +52,7 @@ struct Block {
     find_by: Vec<String>,
     edition: Vec<String>,
     chapters: Vec<String>,
+    series: Vec<String>,
     scene: Vec<String>,
     image_hosts: Vec<String>,
     /// `snapshotTtlSecs`: a resource it does not name is zero.
@@ -91,6 +92,7 @@ impl Block {
             find_by: strs(&b["findBy"]),
             edition: strs(&b["editionNamespaces"]),
             chapters: strs(&b["chapterNamespaces"]),
+            series: strs(&b["seriesNamespaces"]),
             scene: strs(&b["sceneNamespaces"]),
             image_hosts: strs(&b["imageHosts"]),
             ttl: b["snapshotTtlSecs"]
@@ -220,6 +222,8 @@ impl PluginProvider {
                 &self.block.own(),
                 &self.known.get(),
             );
+            let series: Vec<&str> = self.block.series.iter().map(String::as_str).collect();
+            let n = n + provider::sanitize_series(o, &series, &self.known.get());
             if n > 0 {
                 tracing::warn!(
                     "plugin \"{}\": {n} id(s) of a record dropped",
@@ -450,6 +454,10 @@ impl MetadataProvider for PluginProvider {
     fn serves_persons_of(&self, kind: MediaKind, ns: Namespace) -> bool {
         self.declares(Some(kind), "person")
             && (self.key == ns || self.block.find_by.iter().any(|n| n == ns.as_str()))
+    }
+
+    fn series_namespaces(&self) -> &[String] {
+        &self.block.series
     }
 
     fn limits(&self) -> Limits {

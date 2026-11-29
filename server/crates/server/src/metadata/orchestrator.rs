@@ -86,6 +86,20 @@ impl Metadata {
             .await
     }
 
+    /// The work record of `id` when its snapshot is stored and fresh; never calls the provider.
+    pub async fn peek_work(
+        &self,
+        p: Namespace,
+        kind: MediaKind,
+        id: &str,
+        lang: &Resolved,
+    ) -> Option<Value> {
+        self.cached(&self.key(p, "work", kind, id, lang))
+            .await
+            .ok()
+            .flatten()
+    }
+
     /// The children of `id` (the seasons of a series, the editions of a book), from its snapshot or the provider.
     /// `season` asks for that season alone; its snapshot key is apart from the whole series'.
     pub async fn children(

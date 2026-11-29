@@ -11,14 +11,14 @@ use crate::{
     http::{AppError, auth::Authed},
     libraries::{accessible_library_ids, paths_visible, visibility},
     media::{
-        books, editions,
+        books,
         external_ids::{self, edition_id},
         hydrate, wants,
     },
     metadata::{
         Upstream,
         books::{
-            ANCHOR,
+            ANCHOR, held,
             identify::{BookMatch, work_of},
             link::{attach, discovered, replace_credits, stored},
             merge, people, text, work_id,
@@ -86,7 +86,9 @@ pub(crate) async fn import_book(
     };
     let (library, folder) = (b.id("libraryId")?.flatten(), b.id("folderId")?.flatten());
     let readable = accessible_library_ids(&st.db, a).await?;
-    if held_book_in(&st.db, ns, &id, &readable).await?.is_some() {
+    if let Some(h) = held(&st.db, ns, &id, &[], None).await?
+        && h.readable_in(&st.db, &readable).await?.is_some()
+    {
         return Err(AppError::conflict(TAKEN));
     }
     let target = resolve_target(st, a, MediaKind::Book, library, folder).await?;
@@ -560,34 +562,4 @@ async fn add_to_existing(
     }
     tx.commit().await?;
     Ok(Some(id))
-}
-
-/// The book that holds `id` of `ns`: an edition provider's id sits on an edition, the others on the work.
-pub(crate) async fn held_book(
-    db: &sqlx::PgPool,
-    ns: Namespace,
-    id: &str,
-) -> sqlx::Result<Option<i32>> {
-    match ns {
-        Namespace::Core(_) if ns != ANCHOR => editions::media_of_id(db, ns, id).await,
-        _ => external_ids::find(db, MediaKind::Book, ns, id).await,
-    }
-}
-
-/// `held_book` limited to the books of `readable` libraries, so an answer never names another one.
-pub(crate) async fn held_book_in(
-    db: &sqlx::PgPool,
-    ns: Namespace,
-    id: &str,
-    readable: &[i32],
-) -> sqlx::Result<Option<i32>> {
-    let Some(media) = held_book(db, ns, id).await? else {
-        return Ok(None);
-    };
-    let library: Option<i32> = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
-        .bind(media)
-        .fetch_optional(db)
-        .await?
-        .flatten();
-    Ok(library.filter(|l| readable.contains(l)).map(|_| media))
 }

@@ -1,4 +1,10 @@
-use crate::{http::kinds::Kinds, libraries::Visibility, media::books};
+use crate::{
+    http::kinds::Kinds,
+    libraries::Visibility,
+    media::books,
+    metadata::books::series::{collection_of_ids_listing, held_volume},
+    state::AppState,
+};
 use fliks_domain::media::kind::MediaKind;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -60,14 +66,49 @@ fn missing_positions(spans: &[(f64, f64)]) -> Vec<i64> {
         .collect()
 }
 
+/// The positions the series listing has and no book holds, when the collection holds a series id of a
+/// plugin that answers; `None` falls back on the owned positions.
+async fn listed_missing(
+    st: &AppState,
+    collection: i32,
+    external_ids: &Value,
+) -> sqlx::Result<Option<Vec<Value>>> {
+    let Some(listing) = collection_of_ids_listing(st, external_ids).await else {
+        return Ok(None);
+    };
+    let (work_ns, volumes) = listing;
+    let mut missing: Vec<f64> = vec![];
+    for v in &volumes {
+        let Some(n) = v
+            .position
+            .replace(',', ".")
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
+        else {
+            continue;
+        };
+        if held_volume(&st.db, work_ns, v, None, Some(collection))
+            .await?
+            .is_none()
+            && !missing.contains(&n)
+        {
+            missing.push(n);
+        }
+    }
+    missing.sort_by(f64::total_cmp);
+    Ok(Some(missing.into_iter().map(num).collect()))
+}
+
 /// `books-api.md` A8; `None` when the collection has no entry the caller can read.
 pub async fn detail(
-    db: &PgPool,
+    st: &AppState,
     id: i32,
     uid: i32,
     vis: &Visibility,
     kinds: &Kinds,
 ) -> Result<Option<Value>, sqlx::Error> {
+    let db = &st.db;
     let Some(head) = sqlx::query!(
         r#"SELECT c.name AS "name!",
   COALESCE((SELECT jsonb_agg(jsonb_build_object('provider', x.provider, 'value', x.value) ORDER BY x.provider)
@@ -105,6 +146,13 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         .iter()
         .filter_map(|r| r.position.map(|p| (p, r.position_end.unwrap_or(p))))
         .collect();
+    let missing = match listed_missing(st, id, &head.external_ids).await? {
+        Some(m) => m,
+        None => missing_positions(&spans)
+            .into_iter()
+            .map(Value::from)
+            .collect(),
+    };
     let mut next_up = None;
     let entries: Vec<Value> = rows
         .into_iter()
@@ -121,7 +169,7 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         .collect();
     Ok(Some(json!({
         "id": id, "name": head.name, "externalIds": head.external_ids, "entries": entries,
-        "missingPositions": missing_positions(&spans), "nextUp": next_up,
+        "missingPositions": missing, "nextUp": next_up,
     })))
 }
 

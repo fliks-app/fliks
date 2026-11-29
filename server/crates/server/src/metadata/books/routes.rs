@@ -47,6 +47,10 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
         get(preview_book),
     )
     .route(
+        "/api/metadata/{provider}/series/{externalId}",
+        get(super::series::series_get),
+    )
+    .route(
         "/api/media/{id}/sources",
         get(sources_get).put(sources_put).delete(sources_delete),
     )
