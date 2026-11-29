@@ -4,7 +4,7 @@ use fliks_domain::{
     external_id::{ExternalProvider, Namespace, Namespaces},
     media::kind::MediaKind,
 };
-use sqlx::{PgConnection, PgExecutor};
+use sqlx::{Connection, PgConnection, PgExecutor};
 
 /// Provider names as the queries bind them.
 pub const TMDB: &str = ExternalProvider::Tmdb.as_str();
@@ -189,7 +189,7 @@ fn db_code(e: &sqlx::Error) -> Option<String> {
 }
 
 /// Sets the media's id for `provider`. A value that is not an id of the provider is not stored.
-/// `Gone` and a `Taken` lost to a race abort a transaction: a caller inside one stops there.
+/// The write runs under a savepoint: a `Taken` or `Gone` lost to a race leaves the caller's transaction usable.
 pub async fn link(
     c: &mut PgConnection,
     known: &Namespaces,
@@ -205,6 +205,7 @@ pub async fn link(
     if provider == Namespace::OPENLIBRARY && !value.ends_with('W') {
         return Ok(Link::Linked);
     }
+    let mut sp = c.begin().await?;
     // The key share holds `delete_data` (which locks the rows first) off until this commits.
     let done = sqlx::query_scalar!(
         r#"WITH declared AS (SELECT 1 FROM provider_namespaces WHERE name = $3 FOR KEY SHARE),
@@ -223,8 +224,13 @@ pub async fn link(
         value,
         provider.is_unique()
     )
-    .fetch_one(c)
+    .fetch_one(&mut *sp)
     .await;
+    if done.is_ok() {
+        sp.commit().await?;
+    } else {
+        sp.rollback().await?;
+    }
     match done {
         // `None`: the plugin namespace was deleted meanwhile, nothing is stored.
         Ok(None) | Ok(Some(true)) => Ok(Link::Linked),
