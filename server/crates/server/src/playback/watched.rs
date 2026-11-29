@@ -146,8 +146,7 @@ pub async fn toggle_watched(
         Some(e) => {
             sqlx::query(
                 r#"UPDATE playback_states
-                   SET completed = $2, "lastPlayedAt" = $3,
-                       "playedAt" = CASE WHEN $2 THEN $3 ELSE "playedAt" END, "positionSeconds" = $4,
+                   SET completed = $2, "lastPlayedAt" = $3, "positionSeconds" = $4,
                        "durationSeconds" = $5, "mediaFileId" = COALESCE($6, "mediaFileId")
                    WHERE id = $1"#,
             )
@@ -165,8 +164,8 @@ pub async fn toggle_watched(
             sqlx::query(
                 r#"INSERT INTO playback_states
                      ("userId", "itemId", "mediaFileId", "positionSeconds", "durationSeconds",
-                      completed, "lastPlayedAt", "playedAt")
-                   VALUES ($1, $2, $3, $4, $5, true, $6, $6)"#,
+                      completed, "lastPlayedAt")
+                   VALUES ($1, $2, $3, $4, $5, true, $6)"#,
             )
             .bind(user)
             .bind(item)
@@ -228,7 +227,7 @@ pub async fn toggle_series_watched(
     sqlx::query(
         r#"INSERT INTO playback_states
              ("userId", "itemId", "mediaFileId",
-              "positionSeconds", "durationSeconds", completed, "lastPlayedAt", "playedAt")
+              "positionSeconds", "durationSeconds", completed, "lastPlayedAt")
            SELECT $1::int4, e.id,
                   (SELECT p."mediaFileId" FROM item_parts p
                     WHERE p."itemId" = e.id
@@ -242,7 +241,6 @@ pub async fn toggle_series_watched(
                     0
                   ),
                   true,
-                  $3,
                   $3
            FROM items e
            JOIN item_groups s ON s.id = e."groupId"
@@ -253,8 +251,7 @@ pub async fn toggle_series_watched(
            DO UPDATE SET
              completed = true,
              "positionSeconds" = 0,
-             "lastPlayedAt" = $3,
-             "playedAt" = $3"#,
+             "lastPlayedAt" = $3"#,
     )
     .bind(user)
     .bind(media)
@@ -299,9 +296,9 @@ pub async fn toggle_season_watched(
     let inserted: Vec<i32> = sqlx::query_scalar(
         r#"INSERT INTO playback_states
              ("userId", "itemId", "mediaFileId", "positionSeconds",
-              "durationSeconds", completed, "lastPlayedAt", "playedAt")
+              "durationSeconds", completed, "lastPlayedAt")
            SELECT $1::int4, e.id, f.id, 0,
-                  COALESCE((f."streamInfo"->>'durationSeconds')::float8, 0), true, $3, $3
+                  COALESCE((f."streamInfo"->>'durationSeconds')::float8, 0), true, $3
            FROM items e
            CROSS JOIN LATERAL (SELECT mf.id, mf."streamInfo" FROM media_files mf
                                JOIN item_parts p ON p."mediaFileId" = mf.id
@@ -310,7 +307,7 @@ pub async fn toggle_season_watched(
            ON CONFLICT ("userId", "itemId") DO UPDATE SET
              "mediaFileId" = EXCLUDED."mediaFileId", "positionSeconds" = 0,
              "durationSeconds" = EXCLUDED."durationSeconds", completed = true,
-             "hiddenFromContinueWatching" = false, "lastPlayedAt" = $3, "playedAt" = $3
+             "hiddenFromContinueWatching" = false, "lastPlayedAt" = $3
            RETURNING "itemId""#,
     )
     .bind(user)
@@ -475,10 +472,10 @@ async fn complete_covered(
                WHERE ps."userId" = $1 AND ps."itemId" = cov.id AND ps.completed)),
            done AS (
              INSERT INTO playback_states ("userId", "itemId", "mediaFileId",
-               "positionSeconds", "durationSeconds", completed, "lastPlayedAt", "playedAt")
-             SELECT $1, cov.id, $2, 0, $4, true, $5, $5 FROM cov
+               "positionSeconds", "durationSeconds", completed, "lastPlayedAt")
+             SELECT $1, cov.id, $2, 0, $4, true, $5 FROM cov
              ON CONFLICT ("userId", "itemId")
-             DO UPDATE SET completed = true, "positionSeconds" = 0, "lastPlayedAt" = $5, "playedAt" = $5
+             DO UPDATE SET completed = true, "positionSeconds" = 0, "lastPlayedAt" = $5
              RETURNING 1)
            SELECT id FROM fresh"#,
     )
