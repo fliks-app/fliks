@@ -1,7 +1,7 @@
 //! Reads the records of a book and merges them per level (`book-metadata.md` rules 7-9).
 use super::ANCHOR;
 use crate::{
-    metadata::{MetaError, Metadata},
+    metadata::{MetaError, Metadata, Upstream},
     state::AppState,
 };
 use fliks_domain::{
@@ -81,7 +81,8 @@ pub async fn edition_records(
 }
 
 /// The work record of every plugin id the media holds (a work no anchor id names); a plugin that
-/// fails is skipped, except on an outage, which fails the read so the merge leaves the media unstamped.
+/// fails is skipped, except on an outage or an unserved plugin, which fail the read so the merge leaves
+/// the media unstamped.
 pub async fn plugin_works(
     st: &AppState,
     media: i32,
@@ -96,11 +97,16 @@ pub async fn plugin_works(
     .await?;
     let mut out = vec![];
     for (p, value) in held {
-        let Some(ns) = Namespace::parse(&p)
-            .filter(|n| n.core().is_none() && st.metadata.serves(*n, MediaKind::Book))
-        else {
+        let Some(ns) = Namespace::parse(&p).filter(|n| n.core().is_none()) else {
             continue;
         };
+        if st.metadata.get(ns).is_none() {
+            // Not registered (yet, or any more): the book waits instead of being stamped without its work.
+            return Err(Upstream::outage(format!("the provider of {ns} is not served")).into());
+        }
+        if !st.metadata.serves(ns, MediaKind::Book) {
+            continue;
+        }
         match st
             .metadata
             .work(ns, MediaKind::Book, &value, lang, prio)
