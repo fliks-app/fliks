@@ -23,3 +23,7 @@
 # Cache-key prefixes in cache.interceptor.ts, which sends no request of its own.
 /api/home
 /api/home/featured
+# Branding and plugin update policy (7.4.0): read before sign-in with a silent 404 fallback, or behind a SERVER_SINCE-gated screen.
+/api/auth/branding
+/api/settings/branding/logo
+/api/plugins/{}/update-policy

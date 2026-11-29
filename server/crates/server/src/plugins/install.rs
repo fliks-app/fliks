@@ -111,6 +111,7 @@ pub struct Summary {
     status_message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     held_update: Option<Value>,
+    update_policy: String,
     description: Value,
     author: Value,
     homepage: Value,
@@ -203,6 +204,7 @@ impl Plugins {
                 String::new()
             },
             held_update: p.held_update.clone(),
+            update_policy: p.update_policy.clone(),
             description: p.manifest["description"].clone(),
             author: p.manifest["author"].clone(),
             homepage: p.manifest["homepage"].clone(),

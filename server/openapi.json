@@ -193,6 +193,25 @@
         }
       }
     },
+    "/api/auth/branding": {
+      "get": {
+        "tags": [
+          "crate::settings::branding"
+        ],
+        "operationId": "public",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/cast-info": {
       "post": {
         "tags": [
@@ -5309,6 +5328,15 @@
         }
       }
     },
+    "/api/plugins/{pluginId}/update-policy": {
+      "put": {
+        "tags": [],
+        "operationId": "update_policy",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/plugins/{pluginId}/{*splat}": {
       "options": {
         "tags": [],
@@ -6104,6 +6132,42 @@
         "operationId": "put_bulk",
         "responses": {
           "200": {}
+        }
+      }
+    },
+    "/api/settings/branding/logo": {
+      "post": {
+        "tags": [
+          "crate::settings::branding"
+        ],
+        "operationId": "upload_logo",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "crate::settings::branding"
+        ],
+        "operationId": "clear_logo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -6908,6 +6972,29 @@
         }
       }
     },
+    "/api/system/metrics": {
+      "get": {
+        "tags": [
+          "system::metrics"
+        ],
+        "operationId": "metrics",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
+      }
+    },
     "/api/system/qoe/sessions": {
       "get": {
         "tags": [
@@ -7339,6 +7426,29 @@
   },
   "components": {
     "schemas": {
+      "Branding": {
+        "type": "object",
+        "properties": {
+          "accent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Liveness": {
         "type": "object",
         "required": [

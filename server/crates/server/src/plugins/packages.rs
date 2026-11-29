@@ -24,6 +24,9 @@ pub struct Package {
     /// An update the unattended path did not install: `{version, reason, detail}`.
     #[sqlx(rename = "heldUpdate")]
     pub held_update: Option<Value>,
+    /// `auto`, `ask` or `never` (rule 29).
+    #[sqlx(rename = "updatePolicy")]
+    pub update_policy: String,
 }
 
 impl Package {
@@ -33,7 +36,8 @@ impl Package {
 }
 
 const COLUMNS: &str = r#"id, "pluginId", version, archive, origin::text AS origin, signature, "verifiedByKeyId",
-    manifest, enabled, status::text AS status, "statusReason", "networkInternal", "heldUpdate""#;
+    manifest, enabled, status::text AS status, "statusReason", "networkInternal", "heldUpdate",
+    "updatePolicy"::text AS "updatePolicy""#;
 
 pub async fn all(db: &PgPool) -> sqlx::Result<Vec<Package>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -90,6 +94,18 @@ pub async fn mark_bundled(db: &PgPool, id: &str) -> sqlx::Result<()> {
         .execute(db)
         .await
         .map(drop)
+}
+
+pub async fn set_update_policy(db: &PgPool, id: &str, policy: &str) -> sqlx::Result<()> {
+    sqlx::query(
+        r#"UPDATE plugin_packages SET "updatePolicy" = $2::plugin_packages_update_policy_enum
+           WHERE "pluginId" = $1"#,
+    )
+    .bind(id)
+    .bind(policy)
+    .execute(db)
+    .await
+    .map(drop)
 }
 
 pub async fn set_enabled(db: &PgPool, id: &str, enabled: bool) -> sqlx::Result<()> {

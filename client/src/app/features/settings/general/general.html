@@ -21,22 +21,6 @@
 
         <label class="form-control w-full max-w-md">
           <div class="label">
-            <span class="label-text">{{ 'settings.general.server_name' | translate }}</span>
-          </div>
-          <input
-            type="text"
-            class="input input-bordered input-sm w-full"
-            [ngModel]="serverName()"
-            (ngModelChange)="serverName.set($event)"
-            placeholder="Fliks"
-          />
-          <div class="label">
-            <span class="label-text-alt text-base-content/60">{{ 'settings.general.server_name_hint' | translate }}</span>
-          </div>
-        </label>
-
-        <label class="form-control w-full max-w-md">
-          <div class="label">
             <span class="label-text">{{ 'settings.general.public_url' | translate }}</span>
           </div>
           <input

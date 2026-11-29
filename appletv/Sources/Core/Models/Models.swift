@@ -129,6 +129,12 @@ struct PublicUser: Codable, Identifiable, Hashable {
     let avatar: String?
 }
 
+/// GET /auth/branding: the server's name and logo, shown before sign-in.
+struct Branding: Codable {
+    let name: String?
+    let logoUrl: String?
+}
+
 // MARK: - Pairing (quick connect)
 
 struct PairingRequestResponse: Codable {

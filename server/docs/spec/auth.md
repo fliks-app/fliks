@@ -25,6 +25,7 @@ Covers the auth controllers, services, extractors, `casl/*` and `pairing/*`. Env
 | `DELETE /api/auth/oidc/identities/:providerId` | `SessionAuthed` | path integer | 204 | 400 `oidc.error_last_method` (the only identity and no password); 404 | DELETE `user_identities` |
 | `DELETE /api/users/:id/oidc/:providerId` | `Authed` + `users.manage`, an admin target needs an admin caller | path integers | 204 | 403; 404 | DELETE `user_identities` |
 | `POST /api/auth/register` | `Authed` + `users.manage` | body `{username: string non-empty, password: string non-empty (no min length), email?: string (no email check)}`; unknown keys 400 | 201, `SafeUser` (rule 37) | 409 `Username already taken` (body `key` `errors.username_taken`); 401 no/invalid credentials, 403 authenticated without `users.manage` | INSERT `users` |
+| `GET /api/auth/branding` | none | none | 200 `{name: string\|null, logoUrl: string\|null, accent: string\|null}` (`settings.md` rule 26) | none | none |
 | `GET /api/auth/setup` | none | none | 200 `{required: bool}`, `true` while `users` is empty | none | none |
 | `POST /api/auth/setup` | none | body `{username: string non-empty after trim, password: string, length >= 8}`; unknown keys 400 | 201, empty body | 400 validation; 409 `Setup already completed` once any user exists | INSERT `users` (`isAdmin`, `enabled`, no role), serialised by `pg_advisory_xact_lock` |
 | `GET /api/auth/me` | `Authed` | none | `SafeUser` | 401 | throttled `users.lastLogin` update (rule 42) |

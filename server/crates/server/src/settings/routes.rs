@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 
 /// Keys with their own write path (`settings.md` rule 9) and that path's text.
-const PROTECTED: [(&str, &str); 7] = [
+const PROTECTED: [(&str, &str); 8] = [
     (
         "livetv_restricted_groups",
         "PUT /livetv/admin/access/restricted-groups",
@@ -38,6 +38,10 @@ const PROTECTED: [(&str, &str); 7] = [
     ("engine_token", "PUT /engine/remote"),
     ("engine_path_mappings", "PUT /engine/remote"),
     (crate::queue::settings::KEY, "PUT /api/optimize/settings"),
+    (
+        super::branding::LOGO_KEY,
+        "POST /api/settings/branding/logo",
+    ),
 ];
 
 #[derive(Deserialize)]
@@ -194,6 +198,7 @@ fn validate(key: &str, value: &str) -> Result<(), AppError> {
             ]));
         }
     }
+    super::branding::validate(key, value).map_err(|m| AppError::bad_request(vec![m]))?;
     if key == "music.unrequested_tracks" && !["import_unmonitored", "skip"].contains(&value) {
         return Err(AppError::bad_request(vec![
             "music.unrequested_tracks must be one of the following values: import_unmonitored, skip",

@@ -265,16 +265,6 @@ impl Plugins {
     pub async fn auto_update_of(&self, only: Option<&[String]>) -> Value {
         let mut updated = vec![];
         let mut skipped = vec![];
-        let off = match crate::settings::text(&self.db, "plugins.auto_update").await {
-            Ok(v) => v.as_deref() == Some("false"),
-            Err(e) => {
-                tracing::warn!("auto-update skipped, plugins.auto_update unreadable: {e}");
-                true
-            }
-        };
-        if off {
-            return json!({"updated": updated, "skipped": skipped});
-        }
         let (installed, sources) =
             match tokio::try_join!(packages::all(&self.db), packages::sources(&self.db, true)) {
                 Ok(both) => both,
@@ -284,7 +274,7 @@ impl Plugins {
                 }
             };
         for pkg in installed {
-            if only.is_some_and(|o| !o.contains(&pkg.plugin_id)) {
+            if pkg.update_policy != "auto" || only.is_some_and(|o| !o.contains(&pkg.plugin_id)) {
                 continue;
             }
             let mut best: Option<(&Source, String)> = None;

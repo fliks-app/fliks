@@ -13,6 +13,7 @@ struct SelectUserView: View {
     @State private var loadError = false
     @State private var needsSetup = false
     @State private var notice: String?
+    @State private var branding: Branding?
     @State private var resuming: Int?
     @State private var openSheetFor: PublicUser?
     @Namespace private var focusNamespace
@@ -34,6 +35,13 @@ struct SelectUserView: View {
 
     var body: some View {
         VStack(spacing: 40) {
+            if let logo = ImageURL.build(branding?.logoUrl, size: .full) {
+                CachedAsyncImage(url: logo, contentMode: .fit) { EmptyView() }
+                    .frame(height: 120)
+            }
+            if let name = branding?.name {
+                Text(name).font(.title2).foregroundStyle(.secondary)
+            }
             Text(tr("select_user.title")).font(.system(size: 48, weight: .bold))
 
             if loading {
@@ -123,6 +131,7 @@ struct SelectUserView: View {
         loading = true
         loadError = false
         // A fresh server has no account yet: the first admin is created in a browser.
+        branding = try? await APIClient.shared.get("/api/auth/branding")
         needsSetup = (try? await APIClient.shared.get("/api/auth/setup") as SetupStatus)?.required ?? false
         do {
             serverUsers = try await APIClient.shared.get("/api/auth/users-public")

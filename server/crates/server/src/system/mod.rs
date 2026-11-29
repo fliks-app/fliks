@@ -2,6 +2,7 @@
 pub mod backup;
 pub mod instance;
 pub mod logs;
+pub mod metrics;
 pub mod restore;
 mod routes;
 mod supervisor;
@@ -79,6 +80,7 @@ pub fn api() -> Router<AppState> {
         .route("/api/system/version", get(version))
         .route("/api/system/update", get(update))
         .route("/api/system/stats", get(stats))
+        .route("/api/system/metrics", get(metrics::metrics))
         .route("/api/system/backup", post(backup_create))
         .route("/api/system/backups", get(backup_list))
         .route("/api/system/restore", post(backup_restore))

@@ -54,6 +54,14 @@ Filesystem browse (`/api/fs/browse`)
 24. Any `readdir` failure (missing, not a directory, EACCES) -> `400 BadRequest` with message `Cannot read "<resolved path>": <os error message>`. The OS part of the message is free text, not matched by clients, parity compares `statusCode`+`error` only.
 25. Read-only: nothing is created, written or deleted. Parity browses generated dirs under `/tmp/fliks-parity/` only.
 
+### Branding
+
+26. `GET /api/auth/branding` needs no authentication and answers `{name: string|null, logoUrl: string|null, accent: string|null}` from `branding.server_name`, `branding.logo` and `branding.accent`; an unset or blank key is `null`, `logoUrl` is `/api/images/branding/<id>?v=1`.
+27. `branding.logo` is refused on `PUT /api/settings` (400, "managed by its own endpoint") like the other protected keys; the accent and the name go through the generic write and its validation.
+28. `POST /api/settings/branding/logo` (`Manage Settings`, multipart `file`, at most 5 MiB, JPEG, PNG or WebP told apart by bytes, re-encoded as PNG) stores `<dataDir>/branding/<unguessable id>.png`, points `branding.logo` at it and deletes the previous file; 201 with the branding body. `DELETE` of the same path clears the key and the file; 200 with the branding body. The image is served by `GET /api/images/branding/<id>` (`images.md`, public, `png`).
+29. The unused `server_name` key is folded into `branding.server_name` by migration `1789000001270` and no longer read or written.
+30. Both writes notify `branding.logo` like any settings write.
+
 ## SQL
 
 | Purpose | SQL |
@@ -91,11 +99,12 @@ This domain stores every key; the semantics belong to consumers. Registry of doc
 | `metadata_language`, `metadata_region` | | cache |
 | `party_voice_ice_servers` (JSON `{urls, username?, credential?}[]`; absent = public STUN; a write is validated, an invalid stored value falls back with a warning) | parsed per `GET /api/parties/ice` (`watch-party.md`, Voice) | none |
 | `plugin.<id>.<key>` | plugin `config.get` strips the prefix; writes tagged with the plugin id as origin | running-plugin notification |
-| `plugins.auto_update` (only `'false'` disables), `plugins.skip_compatibility_check` (`'true'`), plugin allow-unsigned key | read on demand | none |
+| `plugins.skip_compatibility_check` (`'true'`), plugin allow-unsigned key | read on demand | none |
 | `engine_url`, `engine_token`, `engine_path_mappings` (JSON `{from,to}[]`) | loaded by the engine remote settings loader, on init and on `reconfigure` | engine service fields, refreshed by an explicit `reconfigure` call, not by the change notification |
 | `livetv_restricted_groups`, `_exempt`, `_vanished`, `livetv_guide_days_past/_future`, `livetv_stale_stream_days`, `livetv_slot_release_seconds`, `livetv_max_viewers_per_user` (`livetv-sessions.md` rule 39) | integer or JSON parse in the livetv services | none |
 | `subtitle_auto_search`, `subtitle_search_interval`, `subtitle_upgrade_interval`, `subtitle_upgrade_threshold`, `subtitle_remove_hi_tags`, `subtitle_custom_exclusions`, `subtitle_burn_in_covers_language`, `subtitle_ocr_*` | read on demand by subtitle services | none |
 | `naming_*`, `companion_file_extensions`, `search_missing_auto`, `markers_auto_detect_on_import`, `sprites_auto_generate_on_import`, `rss_sync_interval` | read on demand | none |
+| `branding.server_name` (at most 60 characters), `branding.accent` (empty or one of `violet, blue, teal, green, yellow, orange, red, pink`; else 400), `branding.logo` (an image id, written only by rule 28) | `GET /api/auth/branding` (rule 26), read per request | none |
 | `public_url` | cast-info | none |
 | `seerr_api_key`, seerr URL key | seerr import | none |
 | `setup_checklist_dismissed_keys` (JSON array) | setup checklist; written by the server with no origin | none |

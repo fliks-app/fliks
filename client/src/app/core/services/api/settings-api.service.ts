@@ -40,6 +40,16 @@ export class SettingsApiService {
     return firstValueFrom(this.http.put<{ ok: boolean }>('/api/settings', { data: settings }));
   }
 
+  uploadBrandingLogo(image: File) {
+    const form = new FormData();
+    form.append('file', image, image.name);
+    return firstValueFrom(this.http.post('/api/settings/branding/logo', form));
+  }
+
+  deleteBrandingLogo() {
+    return firstValueFrom(this.http.delete('/api/settings/branding/logo'));
+  }
+
   delete(key: string) {
     return firstValueFrom(this.http.delete<void>(`/api/settings/${key}`));
   }

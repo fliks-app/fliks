@@ -8,6 +8,8 @@ export type PluginTrust = 'official' | 'unverified' | 'unsigned';
 export type PluginOrigin = 'catalog' | 'manual' | 'bundled';
 export type PluginStatus = 'active' | 'failed';
 
+export type PluginUpdatePolicy = 'auto' | 'ask' | 'never';
+
 export interface PluginSummary {
   pluginId: string;
   name: string;
@@ -24,6 +26,7 @@ export interface PluginSummary {
   statusMessage?: string;
   /** An update the unattended path did not install, with the reason. */
   heldUpdate?: { version: string; reason: 'new-scopes' | 'failed'; detail: string };
+  updatePolicy: PluginUpdatePolicy;
   description: string;
   author: string;
   homepage: string | null;
@@ -184,6 +187,10 @@ export class PluginsApiService {
 
   disable(pluginId: string) {
     return firstValueFrom(this.http.post<PluginSummary>(`/api/plugins/${pluginId}/disable`, {}));
+  }
+
+  setUpdatePolicy(pluginId: string, policy: PluginUpdatePolicy) {
+    return firstValueFrom(this.http.put<PluginSummary>(`/api/plugins/${pluginId}/update-policy`, { policy }));
   }
 
   enable(pluginId: string) {

@@ -1,3 +1,4 @@
+import { BrandingService } from '../../core/services/branding.service';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -49,6 +50,7 @@ export class NavRailComponent {
 
   protected readonly icons = icons;
   protected readonly background = inject(BackgroundService);
+  protected readonly brand = inject(BrandingService);
   protected readonly navbar = inject(NavbarService);
   protected readonly network = inject(NetworkService);
   protected readonly tv = inject(TvService);

@@ -1,3 +1,4 @@
+import { BrandingService } from '../../core/services/branding.service';
 import { Component, DestroyRef, signal, inject, computed } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,6 +22,7 @@ import { icons } from '../../shared/icons';
 export class LoginComponent {
   protected readonly icons = icons;
   private readonly auth = inject(AuthService);
+  protected readonly brand = inject(BrandingService);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly translate = inject(TranslateService);

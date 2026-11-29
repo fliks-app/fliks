@@ -24,6 +24,7 @@ async function settle(fixture: ComponentFixture<unknown>) {
 const ROW: PluginSummary = {
   pluginId: 'fliks.acme',
   name: 'Acme',
+  updatePolicy: 'auto',
   version: '1.0.0',
   kind: 'data',
   origin: 'manual',

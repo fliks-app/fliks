@@ -1,11 +1,15 @@
 //! `/api/settings/*` (`docs/spec/settings.md`): flat KV store over `app_settings`, secrets redacted.
+pub mod branding;
 pub mod checklist;
 mod db;
 mod routes;
 mod secrets;
 
 use crate::state::AppState;
-use axum::{Router, routing::get};
+use axum::{
+    Router,
+    routing::{get, post},
+};
 
 pub use db::{
     delete_keys, flag, list, number, number_of, public_url, text, texts, try_flag, with_prefix,
@@ -44,7 +48,11 @@ pub async fn notify_changed(st: &AppState, keys: &[String], origin: Option<&str>
 }
 
 pub fn router() -> Router<AppState> {
+    let logo = post(branding::upload_logo)
+        .delete(branding::clear_logo)
+        .layer(crate::images::upload::body_limit());
     checklist::router()
+        .route("/api/settings/branding/logo", logo)
         .route("/api/settings", get(routes::list).put(routes::put_bulk))
         .route(
             "/api/settings/{key}",

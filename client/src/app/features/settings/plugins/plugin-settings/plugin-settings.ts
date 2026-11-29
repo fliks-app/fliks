@@ -15,8 +15,6 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { ModalHeaderComponent } from '../../../../shared/components/modal-header';
 import { ModalComponent } from '../../../../shared/components/modal';
 
-/** Mirrors the backend's `PLUGIN_AUTO_UPDATE_SETTING`. */
-const AUTO_UPDATE_KEY = 'plugins.auto_update';
 /** Mirrors the backend's `PLUGIN_SKIP_COMPATIBILITY_SETTING`. */
 const SKIP_COMPATIBILITY_KEY = 'plugins.skip_compatibility_check';
 /** Read by the catalogue alone: it decides whether a card offers other versions to pick. */
@@ -40,8 +38,6 @@ export class PluginSettingsComponent {
 
   private readonly dialogRef = viewChild.required<string, ElementRef<HTMLDialogElement>>('dialog', { read: ElementRef });
 
-  /** On unless the stored value is the explicit 'false' — mirrors the backend's own reading. */
-  readonly autoUpdate = signal(true);
   /** Both off unless the stored value is the explicit 'true' — same reading as the backend. */
   readonly skipCompatibility = signal(false);
   readonly allowOlderVersions = signal(false);
@@ -54,18 +50,15 @@ export class PluginSettingsComponent {
     this.dialogRef().nativeElement.showModal();
     this.loading.set(true);
     try {
-      const [auto, skip, older, unsigned] = await Promise.all([
-        this.settings.get(AUTO_UPDATE_KEY),
+      const [skip, older, unsigned] = await Promise.all([
         this.settings.get(SKIP_COMPATIBILITY_KEY),
         this.settings.get(ALLOW_OLDER_VERSIONS_KEY),
         this.isAdmin() ? this.settings.get(ALLOW_UNSIGNED_KEY) : Promise.resolve(null),
       ]);
-      this.autoUpdate.set(auto?.value !== 'false');
       this.skipCompatibility.set(skip?.value === 'true');
       this.allowOlderVersions.set(older?.value === 'true');
       this.allowUnsigned.set(unsigned?.value === 'true');
     } catch {
-      this.autoUpdate.set(true);
       this.skipCompatibility.set(false);
       this.allowOlderVersions.set(false);
       this.allowUnsigned.set(false);
@@ -76,10 +69,6 @@ export class PluginSettingsComponent {
 
   close(): void {
     this.dialogRef().nativeElement.close();
-  }
-
-  async toggleAutoUpdate(next: boolean): Promise<void> {
-    await this.persist(AUTO_UPDATE_KEY, next, this.autoUpdate);
   }
 
   /** The catalogue reads each source's cache filtered under the old value, so every source is refreshed to widen/narrow the list without waiting for the nightly job. */

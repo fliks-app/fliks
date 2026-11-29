@@ -40,7 +40,7 @@
       <div class="flex-1 min-w-0">
         @if (navbar.heroBrand()) {
           <!-- A hero claim with the brand as its centre (home): the Fliks logo, shaded to read over the art. -->
-          <img src="fliks-logo-ondark.svg" [alt]="'app.name' | translate" class="h-7 w-auto pl-2 object-contain object-left [filter:drop-shadow(0_1px_2px_rgb(0_0_0/0.45))]" />
+          <img [src]="brand.logoSrc() ?? 'fliks-logo-ondark.svg'" [alt]="brand.name() ?? ('app.name' | translate)" class="h-7 w-auto pl-2 object-contain object-left [filter:drop-shadow(0_1px_2px_rgb(0_0_0/0.45))]" />
         } @else if (showHeroLogo()) {
           <!-- Hero clearlogo — kept whether the navbar is transparent (at top)
                or opaque (scrolled), so it doesn't revert to the title text. -->
@@ -59,7 +59,7 @@
         } @else if (navbar.isHeroPage()) {
           <!-- Hero page without a clearlogo or a title: render nothing, so it doesn't fall through to the brand link. -->
         } @else {
-          <a class="btn btn-ghost text-xl" routerLink="/">{{ 'app.name' | translate }}</a>
+          <a class="btn btn-ghost text-xl" routerLink="/">{{ brand.name() ?? ('app.name' | translate) }}</a>
           @if (!networkService.isOnline()) {
             <span class="badge badge-sm badge-warning">{{ 'downloads.offline' | translate }}</span>
           }

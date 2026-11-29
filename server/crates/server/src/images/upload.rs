@@ -118,9 +118,18 @@ pub async fn write(dir: &str, name: impl Display, bytes: &[u8]) -> Result<(), Ap
     tokio::fs::write(&dest, bytes).await.map_err(io)
 }
 
+pub async fn write_png(dir: &str, name: impl Display, bytes: &[u8]) -> Result<(), AppError> {
+    let dest = path(dir, name, ".png");
+    let io = |e: std::io::Error| AppError::internal(e.to_string());
+    tokio::fs::create_dir_all(dest.parent().expect("image dir"))
+        .await
+        .map_err(io)?;
+    tokio::fs::write(&dest, bytes).await.map_err(io)
+}
+
 /// Every file of the image, whichever variants exist.
 pub async fn remove(dir: &str, name: impl Display) {
-    for suffix in [".jpg", "-thumb.jpg", "-medium.jpg", ".src.json"] {
+    for suffix in [".jpg", ".png", "-thumb.jpg", "-medium.jpg", ".src.json"] {
         if let Err(e) = tokio::fs::remove_file(path(dir, &name, suffix)).await
             && e.kind() != std::io::ErrorKind::NotFound
         {
