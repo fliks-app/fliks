@@ -18,6 +18,7 @@
             "memberSince": "2026-01-01T00:00:00.000Z"
           },
           "playback": {
+            "podcastsFinished": 0,
             "albumsFinished": 0,
             "booksFinished": 0,
             "comicsFinished": 0,
@@ -45,6 +46,7 @@
             "memberSince": "2026-01-01T00:00:00.000Z"
           },
           "playback": {
+            "podcastsFinished": 0,
             "albumsFinished": 0,
             "booksFinished": 0,
             "comicsFinished": 0,
@@ -72,6 +74,7 @@
             "memberSince": "2026-01-01T00:00:00.000Z"
           },
           "playback": {
+            "podcastsFinished": 0,
             "albumsFinished": 0,
             "booksFinished": 0,
             "comicsFinished": 0,

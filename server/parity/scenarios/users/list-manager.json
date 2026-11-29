@@ -7,6 +7,7 @@
       "expect": {
         "body": [
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,
@@ -50,6 +51,7 @@
             "whatsNewSeen": "5.0.0"
           },
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,
@@ -98,6 +100,7 @@
             "whatsNewSeen": "5.0.0"
           },
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": "/api/users/4/avatar?v=1767225600000",
             "bookQuotaLimit": 0,
@@ -148,6 +151,7 @@
             "whatsNewSeen": "5.0.0"
           },
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,
@@ -195,6 +199,7 @@
             "whatsNewSeen": "5.0.0"
           },
           {
+            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,

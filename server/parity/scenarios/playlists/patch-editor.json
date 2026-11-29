@@ -18,6 +18,7 @@
       },
       "expect": {
         "body": {
+          "podcastQuotaLimit": 0,
           "albumQuotaLimit": 0,
           "avatar": "/api/users/4/avatar?v=1767225600000",
           "bookQuotaLimit": 0,
