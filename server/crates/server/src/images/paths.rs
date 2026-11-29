@@ -13,6 +13,19 @@ fn art_id(value: &str) -> bool {
     (1..=64).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// A plugin namespace holds `:` and `.`: its art key carries `x` plus the hex of the namespace.
+fn plugin_token(provider: &str) -> bool {
+    provider.strip_prefix('x').is_some_and(|h| {
+        (2..=128).contains(&h.len())
+            && h.len() % 2 == 0
+            && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
+fn hex(s: &str) -> String {
+    s.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn request_key(id: &str) -> bool {
     let Some((kind, rest)) = id.split_once('-') else {
         return false;
@@ -21,7 +34,10 @@ pub fn request_key(id: &str) -> bool {
         && match rest.split_once('-') {
             // `<kind>-<digits>` is art keyed by the TMDB id alone: it stays readable
             None => !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()),
-            Some((provider, value)) => ExternalProvider::parse(provider).is_some() && art_id(value),
+            Some((provider, value)) => {
+                (ExternalProvider::parse(provider).is_some() || plugin_token(provider))
+                    && art_id(value)
+            }
         }
 }
 
@@ -190,8 +206,10 @@ impl Target {
         value: &str,
         variant: Variant,
     ) -> Option<Self> {
-        // a plugin namespace holds `:` and `.`: it names no art directory
-        let provider = provider.core()?;
+        let provider = match provider.core() {
+            Some(p) => p.to_string(),
+            None => format!("x{}", hex(provider.as_str())),
+        };
         art_id(value).then(|| {
             Self::new(
                 Kind::Request,
@@ -292,6 +310,7 @@ mod tests {
             "movie-tmdb-603",
             "series-imdb-tt0133093",
             "book-openlibrary-OL45883W",
+            "book-x666c696b732e73616d706c653a776f726b-OL1W",
         ] {
             assert!(request_key(ok), "{ok}");
         }
@@ -307,6 +326,8 @@ mod tests {
             "track-tmdb-5",
             "movie-tmdb-6-3",
             "movie-imdb-../x",
+            "book-x666-OL1W",
+            "book-xzz-OL1W",
             long.as_str(),
         ] {
             assert!(!request_key(bad), "{bad}");
