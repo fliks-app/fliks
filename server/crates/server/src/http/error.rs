@@ -18,7 +18,7 @@ pub struct AppError {
     /// Seconds for a `Retry-After` header.
     retry_after: Option<u32>,
     /// Fields merged into the body beside `message`.
-    extra: Option<serde_json::Map<String, Value>>,
+    extra: Option<Box<serde_json::Map<String, Value>>>,
 }
 
 impl AppError {
@@ -72,7 +72,7 @@ impl AppError {
         let mut extra = serde_json::Map::from_iter([("code".to_owned(), code.into())]);
         extra.extend(fields.as_object().cloned().unwrap_or_default());
         Self {
-            extra: Some(extra),
+            extra: Some(Box::new(extra)),
             ..Self::plain(status, code)
         }
     }
@@ -150,7 +150,7 @@ impl IntoResponse for AppError {
             body["params"] = params;
         }
         if let Some(extra) = self.extra {
-            body.as_object_mut().expect("object body").extend(extra);
+            body.as_object_mut().expect("object body").extend(*extra);
         }
         let mut res = (self.status, Json(body)).into_response();
         if let Some(secs) = self.retry_after {
