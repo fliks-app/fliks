@@ -1031,35 +1031,10 @@ pub(crate) async fn record_of(
     }
 }
 
-/// Boot sweep: media with files, no id and no merge yet get their files merged, one at a time.
-/// A merge stamps `metadataRefreshedAt`, so each media leaves the sweep once it has been merged.
-pub async fn backfill_unmatched(st: &AppState) {
-    let ids = sqlx::query!(
-        r#"SELECT m.id, m.type FROM media m
-           WHERE m."metadataRefreshedAt" IS NULL
-             AND NOT EXISTS (SELECT 1 FROM media_external_ids x WHERE x."mediaId" = m.id)
-             AND EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
-           ORDER BY m.id"#
-    )
-    .fetch_all(&st.db)
-    .await
-    .unwrap_or_default();
-    let st = st.clone();
-    tokio::spawn(async move {
-        for r in ids {
-            if r.r#type == "book" {
-                settled(&st, r.id).await;
-            } else if let Err(e) = crate::media::service::fields::merge_unmatched(&st, r.id).await {
-                tracing::warn!("Backfill[media #{}]: file merge failed: {e}", r.id);
-            }
-        }
-    });
-}
-
 /// The wait before a drain pass that met an outage runs again.
 const DRAIN_RETRY: std::time::Duration = std::time::Duration::from_secs(300);
 
-/// Asks for a pass over the books that have no file and no merge yet; a request during a pass queues one
+/// Asks for a pass over the media no merge stamped yet; a request during a pass queues one
 /// more, so volumes created meanwhile do not wait for the next tick.
 pub fn wake_drain(st: &AppState) {
     {
@@ -1091,27 +1066,38 @@ pub fn wake_drain(st: &AppState) {
     });
 }
 
-/// One pass: each file-less book no merge stamped yet is merged at background priority. Answers whether a
-/// provider outage ended it; a permanent failure moves on to the next book.
+/// One pass over the media no merge stamped yet: a file book without id is settled, a non-book with files
+/// merged from them, a file-less book merged from its editions, each at background priority. Answers whether
+/// a provider outage ended it; a permanent failure moves on to the next media.
 async fn drain_pass(st: &AppState) -> bool {
-    let ids: Vec<i32> = sqlx::query_scalar(
-        r#"SELECT m.id FROM media m
-           WHERE m.type = 'book' AND m."metadataRefreshedAt" IS NULL
-             AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
-             AND EXISTS (SELECT 1 FROM editions e WHERE e."mediaId" = m.id)
+    let rows: Vec<(i32, String, bool)> = sqlx::query_as(
+        r#"SELECT m.id, m.type, EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
+           FROM media m WHERE m."metadataRefreshedAt" IS NULL AND (
+             (EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
+              AND NOT EXISTS (SELECT 1 FROM media_external_ids x WHERE x."mediaId" = m.id))
+             OR (m.type = 'book' AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
+                 AND EXISTS (SELECT 1 FROM editions e WHERE e."mediaId" = m.id)))
            ORDER BY m.id"#,
     )
     .fetch_all(&st.db)
     .await
     .unwrap_or_default();
-    for id in ids {
-        match merge_editions(st, id, false, Priority::Background).await {
-            Ok(owner) => announce_enriched(st, owner).await,
-            Err(e) if e.retry => {
-                tracing::warn!("Drain[book #{id}]: {}", e.cause);
-                return true;
+    for (id, kind, has_file) in rows {
+        if kind != "book" {
+            if let Err(e) = crate::media::service::fields::merge_unmatched(st, id).await {
+                tracing::warn!("Drain[media #{id}]: file merge failed: {e}");
             }
-            Err(e) => tracing::warn!("Drain[book #{id}]: {}", e.cause),
+        } else if has_file {
+            settled(st, id).await;
+        } else {
+            match merge_editions(st, id, false, Priority::Background).await {
+                Ok(owner) => announce_enriched(st, owner).await,
+                Err(e) if e.retry => {
+                    tracing::warn!("Drain[book #{id}]: {}", e.cause);
+                    return true;
+                }
+                Err(e) => tracing::warn!("Drain[book #{id}]: {}", e.cause),
+            }
         }
     }
     false
