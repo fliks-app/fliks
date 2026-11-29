@@ -10,7 +10,9 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.common.Timeline;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.ShuffleOrder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,7 +78,12 @@ final class Crossfade {
 
         @Override
         public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
-            if (state == State.FADING) standby.setPlayWhenReady(playWhenReady);
+            followActive();
+        }
+
+        @Override
+        public void onPlaybackSuppressionReasonChanged(int reason) {
+            followActive();
         }
     };
     private ExoPlayer active, standby;
@@ -102,6 +109,13 @@ final class Crossfade {
         };
         active.addListener(failures);
         standby.addListener(failures);
+    }
+
+    /** The tail pauses and resumes with the queue player, focus loss included. */
+    private void followActive() {
+        if (state != State.FADING) return;
+        standby.setPlayWhenReady(active.getPlayWhenReady()
+                && active.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE);
     }
 
     /** The level of the queue player: 1 outside a fade, rising during one. */
@@ -156,6 +170,7 @@ final class Crossfade {
             case PREPARED: start(); next = RAMP_TICK_MS; break;
             case FADING: ramp(); next = RAMP_TICK_MS; break;
         }
+        handler.removeCallbacks(tick);
         if (active.isPlaying() && (seconds > 0 || state != State.IDLE)) handler.postDelayed(tick, next);
     }
 
@@ -181,16 +196,30 @@ final class Crossfade {
         }
         long both = Math.min(active.getDuration(), standby.getDuration());
         if (remaining > clampSeconds(seconds, both) * 1000L) return;
-        fadeMs = remaining;
         ExoPlayer old = active;
         int at = old.getNextMediaItemIndex(), cur = old.getCurrentMediaItemIndex(), count = old.getMediaItemCount();
+        if (at == C.INDEX_UNSET || at == cur || !old.getMediaItemAt(at).mediaId.equals(standby.getCurrentMediaItem().mediaId)) {
+            cancel();
+            return;
+        }
+        fadeMs = remaining;
         List<MediaItem> queue = new ArrayList<>();
         for (int i = 0; i < count; i++) queue.add(old.getMediaItemAt(i));
         standby.addMediaItems(0, queue.subList(0, at));
         standby.addMediaItems(queue.subList(at + 1, count));
         standby.setRepeatMode(old.getRepeatMode());
-        standby.setShuffleModeEnabled(old.getShuffleModeEnabled());
+        if (old.getShuffleModeEnabled()) {
+            Timeline t = old.getCurrentTimeline();
+            int[] order = new int[count];
+            for (int i = 0, w = t.getFirstWindowIndex(true); i < count; i++, w = t.getNextWindowIndex(w, Player.REPEAT_MODE_OFF, true)) {
+                order[i] = w;
+            }
+            standby.setShuffleModeEnabled(true);
+            standby.setShuffleOrder(new ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()));
+        }
         standby.setPlaybackParameters(old.getPlaybackParameters());
+        standby.setVolume(0f);
+        standby.setPlayWhenReady(true);
         old.removeListener(queueListener);
         active = standby;
         standby = old;
@@ -205,7 +234,6 @@ final class Crossfade {
         old.removeMediaItems(cur + 1, count);
         old.removeMediaItems(0, cur);
         ramp();
-        active.setPlayWhenReady(true);
     }
 
     private void ramp() {

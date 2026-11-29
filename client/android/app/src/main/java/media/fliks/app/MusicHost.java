@@ -233,6 +233,8 @@ final class MusicHost {
         old.removeListener(listener);
         old.setAudioAttributes(MUSIC_ATTRIBUTES, false);
         exo = next;
+        next.setPauseAtEndOfMediaItems(old.getPauseAtEndOfMediaItems());
+        old.setPauseAtEndOfMediaItems(false);
         next.setAudioAttributes(MUSIC_ATTRIBUTES, true);
         next.addListener(listener);
         stems.setMain(next);
@@ -272,6 +274,7 @@ final class MusicHost {
         if (!observed) {
             routed = false;
             stage = false;
+            main.post(() -> exo.setPauseAtEndOfMediaItems(false));
         }
     }
 
@@ -863,10 +866,14 @@ final class MusicHost {
 
     private void applyGain() {
         float factor = factorOf(exo.getCurrentMediaItem());
-        gains.get(exo).setFactor((float) (factor * duck) * stems.mainLevel() * crossfade.inLevel());
+        gains.get(exo).setFactor((float) (factor * duck) * stems.mainLevel());
+        exo.setVolume(crossfade.inLevel());
         stems.setVolumes((float) (factor * duck));
         ExoPlayer tail = crossfade.tail();
-        if (tail != null) gains.get(tail).setFactor((float) (factorOf(tail.getCurrentMediaItem()) * duck) * crossfade.outLevel());
+        if (tail != null) {
+            gains.get(tail).setFactor((float) (factorOf(tail.getCurrentMediaItem()) * duck));
+            tail.setVolume(crossfade.outLevel());
+        }
     }
 
     /** ReplayGain of a track, before ducking and the fade. */
