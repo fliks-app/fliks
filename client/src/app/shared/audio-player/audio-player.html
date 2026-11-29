@@ -236,10 +236,24 @@
                       {{ 'music_player.preamp' | translate }}: {{ local.preamp() > 0 ? '+' : '' }}{{ local.preamp() }} dB
                     </button>
                   }
-                  <button type="button" class="dropdown-item" (click)="cycleCrossfade(); closeMenu()" data-testid="crossfade-cycle">
-                    <svg [lucideIcon]="icons.Layers" class="h-4 w-4"></svg>
-                    {{ 'music_player.crossfade' | translate }}: {{ local.crossfade() === 0 ? ('music_player.crossfade_off' | translate) : ('music_player.crossfade_seconds' | translate: { n: local.crossfade() }) }}
-                  </button>
+                  <div class="flex flex-col gap-1 px-3 py-2">
+                    <div class="flex items-center gap-2 text-sm">
+                      <svg [lucideIcon]="icons.Layers" class="h-4 w-4"></svg>
+                      <span class="min-w-0 flex-1 truncate">{{ 'music_player.crossfade' | translate }}</span>
+                      <span class="text-base-content/60">{{ local.crossfade() === 0 ? ('music_player.crossfade_off' | translate) : ('music_player.crossfade_seconds' | translate: { n: local.crossfade() }) }}</span>
+                    </div>
+                    <input
+                      type="range"
+                      class="range range-xs w-full"
+                      [attr.aria-label]="'music_player.crossfade' | translate"
+                      min="0"
+                      [max]="crossfadeMax"
+                      step="1"
+                      [value]="local.crossfade()"
+                      (input)="local.setCrossfade(+$any($event.target).value)"
+                      data-testid="crossfade-slider"
+                    />
+                  </div>
                 }
               }
               @if (canStartParty()) {

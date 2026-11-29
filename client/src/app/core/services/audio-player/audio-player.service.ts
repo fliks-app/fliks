@@ -35,7 +35,7 @@ import { PlayerStateService } from '../player-state.service';
 import type { LocalPlayer, MusicHandoff, MusicSnapshot } from '../playback/playback-output';
 import { MusicCastOutput, type MusicAdoption } from './music-cast-output';
 import { MusicQueue, type MusicTrackRequest, type Repeat } from './music-queue';
-import { CROSSFADE_MAX_S, CROSSFADE_STEPS, PRELOAD_MARGIN_S, fadeDue, fadeFactors, fadeLength } from './crossfade';
+import { CROSSFADE_MAX_S, PRELOAD_MARGIN_S, fadeDue, fadeFactors, fadeLength } from './crossfade';
 import { PREAMP_STEPS, REPLAY_GAINS, replayGainFactor, type ReplayGainMode } from './replay-gain';
 import { ImageUrls } from '../../pipes/resolve-url.pipe';
 import {
@@ -551,7 +551,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   setCrossfade(seconds: number): void {
-    this.updatePrefs({ crossfade: seconds });
+    this.updatePrefs({ crossfade: Math.min(CROSSFADE_MAX_S, Math.max(0, Math.round(seconds))) });
     this.pushGain();
   }
 
@@ -2146,7 +2146,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         skipForward: SKIP_STEPS.includes(saved.skipForward ?? 0) ? saved.skipForward! : base.skipForward,
         replayGain: REPLAY_GAINS.includes(saved.replayGain!) ? saved.replayGain! : base.replayGain,
         preamp: PREAMP_STEPS.includes(saved.preamp ?? NaN) ? saved.preamp! : base.preamp,
-        crossfade: CROSSFADE_STEPS.includes(saved.crossfade ?? NaN) ? saved.crossfade! : base.crossfade,
+        crossfade: Number.isInteger(saved.crossfade) && saved.crossfade! >= 0 && saved.crossfade! <= CROSSFADE_MAX_S ? saved.crossfade! : base.crossfade,
       };
     } catch {
       return base;

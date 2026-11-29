@@ -1,5 +1,4 @@
 export const CROSSFADE_MAX_S = 12;
-export const CROSSFADE_STEPS = [0, 2, 4, 6, 8, 10, 12];
 /** Seconds of preload kept on top of the longest fade. */
 export const PRELOAD_MARGIN_S = 8;
 /** Past this lag the fade would outlast the old track: the hand-over is a hard cut. */
