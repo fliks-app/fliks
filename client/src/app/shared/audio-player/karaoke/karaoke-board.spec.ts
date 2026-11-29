@@ -2,20 +2,23 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Board } from '../../../core/services/karaoke/karaoke.service';
 import { KaraokeService } from '../../../core/services/karaoke/karaoke.service';
 import { KaraokeBoardComponent } from './karaoke-board';
 
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+// Other specs replace these on the shared prototype with no-ops: this one sets and restores its own.
+const native = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close };
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
   };
-  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
     this.removeAttribute('open');
     this.dispatchEvent(new Event('close'));
   };
 });
+afterEach(() => Object.assign(HTMLDialogElement.prototype, native));
 
 describe('KaraokeBoardComponent', () => {
   it('shows the scores of the last song on its own, and dismisses them on close', async () => {
