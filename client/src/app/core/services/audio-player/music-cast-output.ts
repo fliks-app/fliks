@@ -306,8 +306,8 @@ export class MusicCastOutput {
     const { mode, level } = host.karaoke();
     const kind = mode === 'original' ? null : 'mix';
     if (kind === this.stemKind()) return kind ? this.setMixVocals(file, level) : undefined;
-    // A finished track is not played again for a new mix: the next track loads in it.
-    if (this.cast.ended()) return;
+    // A finished track is not played again for the original mix; a move also reports finished, so a mix still loads.
+    if (!kind && this.cast.ended()) return;
     // The LOAD below empties the receiver's queue.
     this.dropNext();
     const generation = this.generation;

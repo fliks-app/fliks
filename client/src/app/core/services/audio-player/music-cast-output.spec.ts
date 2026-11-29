@@ -160,6 +160,16 @@ describe('MusicCastOutput', () => {
     expect(host.reloaded).not.toHaveBeenCalled();
   });
 
+  it('still loads the mix while a move to the next track reports the last one finished', async () => {
+    const out = TestBed.inject(MusicCastOutput);
+    await start(out);
+    out.setStemSource(77);
+    cast.ended.set(true);
+    karaoke = { mode: 'instrumental', level: 0 };
+    await out.applyStems();
+    expect(cast.loadMedia).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'fliks-mix:karaoke-77', stem: 'mix' }));
+  });
+
   it('drops a stem switch that was overtaken by a stop', async () => {
     const out = TestBed.inject(MusicCastOutput);
     await start(out);
