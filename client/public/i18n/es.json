@@ -925,7 +925,8 @@
     "back_to_picker": "Elegir otro usuario",
     "sso_sign_in": "Iniciar sesión con {{name}}",
     "admin_sign_in": "Acceso de administrador",
-    "or": "o"
+    "or": "o",
+    "powered_by": "Con tecnología de Fliks"
   },
   "create_admin": {
     "title": "Crear el administrador",
@@ -2590,7 +2591,8 @@
       "optimize_workers": "Workers",
       "karaoke": "Karaoke",
       "acquisition": "Búsqueda automática",
-      "lyrics": "Letras"
+      "lyrics": "Letras",
+      "appearance": "Apariencia"
     },
     "engine": {
       "title": "Motor de streaming remoto",
@@ -2692,8 +2694,6 @@
       "title": "Ajustes generales",
       "subtitle": "Configuración global de Fliks.",
       "section_server": "Servidor",
-      "server_name": "Nombre del servidor",
-      "server_name_hint": "Nombre mostrado en las aplicaciones cliente.",
       "public_url": "Dirección pública",
       "public_url_hint": "Sustituye la URL utilizada por el Chromecast para acceder a los flujos. Deje vacío para usar la dirección detectada automáticamente.",
       "users_public_mode": "Mostrar los usuarios al iniciar sesión",
@@ -3793,8 +3793,6 @@
       "settings": {
         "title": "Ajustes",
         "subtitle": "Gestión de los plugins instalados por Fliks.",
-        "auto_update": "Actualizar los plugins automáticamente",
-        "auto_update_hint": "Activado por defecto. La tarea programada diaria «Actualizar plugins» instala la versión más reciente ofrecida para un plugin instalado y anota cada actualización en el historial de tareas y en los registros. Actualizar las fuentes de plugins nunca instala nada. Solo se instala sin intervención un archivo firmado por el catálogo de la fuente: el resto requiere tu confirmación.",
         "saved": "Ajustes de plugins guardados",
         "skip_compatibility": "Ignorar la versión de Fliks requerida",
         "skip_compatibility_hint": "Instala y carga una versión de plugin aunque no declare compatibilidad con esta versión de Fliks. La comprobación de la API de plugins sigue aplicándose.",
@@ -3829,6 +3827,15 @@
         "download": "Proveedores de descarga",
         "notifications": "Notificaciones",
         "other": "Otros"
+      },
+      "update_policy": {
+        "title": "Actualizaciones",
+        "auto": "Automáticas",
+        "ask": "Preguntarme",
+        "never": "Nunca",
+        "available": "{{version}} disponible",
+        "hint": "Una actualización que pide nuevos permisos siempre espera tu aprobación.",
+        "error": "No se pudo cambiar el ajuste de actualizaciones."
       }
     },
     "cleanup": {
@@ -4476,6 +4483,27 @@
       "live_tv_settings": "iptv epg sintonizador canales",
       "lyrics": "letras karaoke canciones",
       "karaoke": "letras canciones cantar"
+    },
+    "appearance": {
+      "title": "Apariencia",
+      "subtitle": "El nombre, el logotipo y el color de acento que ve quien abre este servidor.",
+      "name": "Nombre del servidor",
+      "logo": "Logotipo",
+      "logo_choose": "Elegir una imagen",
+      "logo_remove": "Quitar",
+      "logo_hint": "PNG, JPEG o WebP, fondo transparente.",
+      "accent": "Color de acento",
+      "accent_default": "Predeterminado",
+      "saved": "Apariencia guardada",
+      "load_error": "No se pudieron cargar los ajustes de apariencia.",
+      "accent_violet": "Violeta",
+      "accent_blue": "Azul",
+      "accent_teal": "Turquesa",
+      "accent_green": "Verde",
+      "accent_yellow": "Amarillo",
+      "accent_orange": "Naranja",
+      "accent_red": "Rojo",
+      "accent_pink": "Rosa"
     }
   },
   "roles": {

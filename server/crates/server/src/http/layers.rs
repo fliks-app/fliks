@@ -202,6 +202,7 @@ pub fn apply(
         .and(NotForContentType::const_new("application/zip"))
         .and(NotForContentType::const_new("application/epub"));
     router
+        .layer(from_fn(crate::system::metrics::track))
         .layer(CatchPanicLayer::custom(panic_response))
         .layer(from_fn_with_state((body_limit_bytes, exempt), body_limit))
         .layer(from_fn(json_etag))

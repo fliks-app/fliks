@@ -27,6 +27,7 @@ const BASELINE_SIDEBAR = [
   ] },
   { label: 'admin.section_settings', links: [
     { label: 'settings.nav.general', href: '/admin/settings/general' },
+    { label: 'settings.nav.appearance', href: '/admin/settings/appearance' },
     { label: 'settings.nav.libraries', href: '/admin/settings/libraries' },
     { label: 'settings.nav.naming', href: '/admin/settings/naming' },
     { label: 'settings.nav.email', href: '/admin/settings/email' },

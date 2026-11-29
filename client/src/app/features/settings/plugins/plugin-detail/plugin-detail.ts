@@ -5,7 +5,8 @@ import { map } from 'rxjs';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { PluginInspectReport } from '../../../../core/services/api/plugins-api.service';
+import { SERVER_SINCE, ServerVersionService } from '../../../../core/services/server-version.service';
+import { PluginInspectReport, PluginUpdatePolicy } from '../../../../core/services/api/plugins-api.service';
 import { ErrorBadgeComponent } from '../../../../shared/components/error-badge';
 import { PluginMetricsPanelComponent } from '../plugin-metrics-panel/plugin-metrics-panel';
 import { PluginInstallConsentComponent } from '../plugin-install-consent/plugin-install-consent';
@@ -31,6 +32,8 @@ export class PluginDetailComponent implements OnInit {
 
   private readonly translate = inject(TranslateService);
   protected readonly state = inject(PluginsState);
+  private readonly versions = inject(ServerVersionService);
+  protected readonly hasUpdatePolicy = computed(() => this.versions.supports(SERVER_SINCE.pluginUpdatePolicy));
   protected readonly posterName = pluginPosterName;
   private readonly consentSheet = viewChild<PluginInstallConsentComponent>('consentSheet');
 
@@ -46,6 +49,7 @@ export class PluginDetailComponent implements OnInit {
   });
   protected readonly metrics = computed(() => this.state.metricsByPluginId().get(this.pluginId()) ?? null);
 
+  protected readonly policies: PluginUpdatePolicy[] = ['auto', 'ask', 'never'];
   protected readonly trustBadgeFor = trustBadgeFor;
   protected readonly status = computed(() => {
     const row = this.entry()?.installed;

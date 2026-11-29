@@ -1,3 +1,4 @@
+import { BrandingService } from '../../core/services/branding.service';
 import { fromEvent, merge, startWith } from 'rxjs';
 import {
   Component,
@@ -121,6 +122,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   protected readonly icons = icons;
 
   readonly auth = inject(AuthService);
+  protected readonly brand = inject(BrandingService);
   private readonly router = inject(Router);
   private readonly libraryPrefs = inject(LibraryPrefsService);
   private readonly countsApi = inject(CountsApiService);

@@ -15,6 +15,7 @@ Every route needs authentication (JWT or API key). The backup routes need `manag
 | `GET /api/system/version` | any authenticated user (`() => true`) | none | 200 `{version: string}`, suffixed `-dev` in a debug build | 401 | none |
 | `GET /api/system/update` | `Read Settings` | none | 200 `UpdateStatus` (rule 10) | 401, 403 | outbound HTTPS to GitHub (cached 6 h) |
 | `GET /api/system/stats` | `Read Settings` | none | 200 `{movies: int, series: int, pendingRequests: int, diskSpace: {path: string, label: string, freeSpace: number, totalSpace: number}[]}` | 401, 403 | `statfs` per folder |
+| `GET /api/system/metrics` | `ApiAuthed` + `manage:all` (admin owner, rule 49) | none | 200 `text/plain; version=0.0.4; charset=utf-8`, Prometheus text exposition (rule 50) | 401, 403 | none |
 | `GET /api/system/checks` | `Read Settings` | none | 200 `{checkedAt: string\|null, checks: {key, state: 'warn'\|'error', code, params, link: string\|null, since}[]}`, errors first then the oldest (rule 44) | 401, 403 | none |
 | `POST /api/system/checks/run` | `Manage Settings` | none | 201 same body, after one evaluation | 401, 403 | evaluates the checks, may notify (rule 47) |
 | `POST /api/system/backup` | `manage:all` | none | 201 `{filename: string, size: int, pluginsSkipped?: string[]}` (rule 17) | 500 tool message (rule 18) | writes a file, runs `pg_dump` |
@@ -96,6 +97,12 @@ Client use: status page, restart, backups page, download link (an `<a href targe
 46. `params` per code: `plugin_*` `{plugin}`, `library_*` `{library, folder}`, `space_low` `{label, freeGb, floorGb}`, `job_failed` `{job}`, `accounts_differ_by_case` `{names}` (the colliding usernames joined by `, `), `*_volatile` `{}`.
 47. After each evaluation, in the same transaction as the rows, an error that was not an error before is a transition `broken` and an error that is gone or only a warning is `fixed`; each dispatches one `health.issue {check: key, state: 'broken'|'fixed', message}` after the commit. A warning notifies nobody; a stored error is not announced again after a restart.
 48. A check that cannot be evaluated (a database error while reading its inputs) aborts the evaluation and leaves the stored rows as they were.
+
+### I. Metrics
+
+49. `GET /api/system/metrics` accepts a session, a JWT or an API key whose owner holds `manage:all`; a non-admin owner gets 403, an API key scope narrows it as everywhere else (`auth.md` API keys).
+50. The body is the Prometheus text format, built per scrape: `fliks_playback_sessions`, `fliks_db_pool_connections{state}`, `fliks_media_items{kind}`, `fliks_acquisition_queue{state}` (open rows), `fliks_engine_jobs{kind,state}` (absent engine: no rows), `fliks_plugin_host_calls_total{plugin}` and `fliks_plugin_host_call_failures_total{plugin}`.
+51. `fliks_http_requests_total{class}` and the `fliks_http_request_duration_seconds` histogram (buckets 5 ms to 10 s) come from a layer over every route that counts on process-wide atomics; they reset at restart and the duration is the time to the response head.
 
 ### G. Pre-migration backup
 

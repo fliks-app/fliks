@@ -925,7 +925,8 @@
     "back_to_picker": "Choisir un autre utilisateur",
     "sso_sign_in": "Se connecter avec {{name}}",
     "admin_sign_in": "Connexion administrateur",
-    "or": "ou"
+    "or": "ou",
+    "powered_by": "Propulsé par Fliks"
   },
   "create_admin": {
     "title": "Créer l'administrateur",
@@ -2590,7 +2591,8 @@
       "optimize_workers": "Workers",
       "karaoke": "Karaoké",
       "acquisition": "Recherche automatique",
-      "lyrics": "Paroles"
+      "lyrics": "Paroles",
+      "appearance": "Apparence"
     },
     "engine": {
       "title": "Moteur de streaming distant",
@@ -2692,8 +2694,6 @@
       "title": "Paramètres généraux",
       "subtitle": "Configuration globale de Fliks.",
       "section_server": "Serveur",
-      "server_name": "Nom du serveur",
-      "server_name_hint": "Nom affiché dans les applications clientes.",
       "public_url": "Adresse publique",
       "public_url_hint": "Override l'URL utilisée par le Chromecast pour accéder aux flux. Laissez vide pour utiliser l'adresse détectée automatiquement.",
       "users_public_mode": "Afficher les utilisateurs à la connexion",
@@ -3793,8 +3793,6 @@
       "settings": {
         "title": "Paramètres",
         "subtitle": "Gestion des plugins installés par Fliks.",
-        "auto_update": "Mettre à jour automatiquement les plugins",
-        "auto_update_hint": "Activé par défaut. La tâche planifiée quotidienne « Mettre à jour les plugins » installe la version la plus récente proposée pour un plugin installé et inscrit chaque mise à jour dans l'historique des tâches et les journaux. Rafraîchir les sources de plugins n'installe jamais rien. Seule une archive signée par le catalogue de la source est installée sans intervention : le reste demande toujours une validation.",
         "saved": "Paramètres des plugins enregistrés",
         "skip_compatibility": "Ignorer la version de Fliks requise",
         "skip_compatibility_hint": "Installe et charge une version de plugin même si elle ne déclare pas prendre en charge cette version de Fliks. La vérification de l'API plugin s'applique toujours.",
@@ -3829,6 +3827,15 @@
         "download": "Fournisseurs de téléchargement",
         "notifications": "Notifications",
         "other": "Autres"
+      },
+      "update_policy": {
+        "title": "Mises à jour",
+        "auto": "Automatiques",
+        "ask": "Me demander",
+        "never": "Jamais",
+        "available": "{{version}} disponible",
+        "hint": "Une mise à jour qui demande de nouvelles permissions attend toujours votre accord.",
+        "error": "Impossible de modifier le réglage des mises à jour."
       }
     },
     "cleanup": {
@@ -4476,6 +4483,27 @@
       "live_tv_settings": "iptv epg tuner chaînes",
       "lyrics": "paroles karaoké chansons",
       "karaoke": "paroles chansons chant"
+    },
+    "appearance": {
+      "title": "Apparence",
+      "subtitle": "Le nom, le logo et la couleur d'accent affichés à toute personne qui ouvre ce serveur.",
+      "name": "Nom du serveur",
+      "logo": "Logo",
+      "logo_choose": "Choisir une image",
+      "logo_remove": "Retirer",
+      "logo_hint": "PNG, JPEG ou WebP, fond transparent.",
+      "accent": "Couleur d'accent",
+      "accent_default": "Par défaut",
+      "saved": "Apparence enregistrée",
+      "load_error": "Impossible de charger les réglages d'apparence.",
+      "accent_violet": "Violet",
+      "accent_blue": "Bleu",
+      "accent_teal": "Turquoise",
+      "accent_green": "Vert",
+      "accent_yellow": "Jaune",
+      "accent_orange": "Orange",
+      "accent_red": "Rouge",
+      "accent_pink": "Rose"
     }
   },
   "roles": {

@@ -925,7 +925,8 @@
     "back_to_picker": "Anderen Benutzer wählen",
     "sso_sign_in": "Mit {{name}} anmelden",
     "admin_sign_in": "Administrator-Anmeldung",
-    "or": "oder"
+    "or": "oder",
+    "powered_by": "Powered by Fliks"
   },
   "create_admin": {
     "title": "Administrator anlegen",
@@ -2590,7 +2591,8 @@
       "optimize_workers": "Worker",
       "karaoke": "Karaoke",
       "acquisition": "Automatische Suche",
-      "lyrics": "Songtexte"
+      "lyrics": "Songtexte",
+      "appearance": "Darstellung"
     },
     "engine": {
       "title": "Remote-Streaming-Engine",
@@ -2692,8 +2694,6 @@
       "title": "Allgemeine Einstellungen",
       "subtitle": "Globale Konfiguration von Fliks.",
       "section_server": "Server",
-      "server_name": "Servername",
-      "server_name_hint": "In den Client-Apps angezeigter Name.",
       "public_url": "Öffentliche Adresse",
       "public_url_hint": "Überschreibt die vom Chromecast zum Zugriff auf die Streams verwendete URL. Leer lassen, um die automatisch erkannte Adresse zu verwenden.",
       "users_public_mode": "Benutzer bei der Anmeldung anzeigen",
@@ -3793,8 +3793,6 @@
       "settings": {
         "title": "Einstellungen",
         "subtitle": "Wie Fliks installierte Plugins verwaltet.",
-        "auto_update": "Plugins automatisch aktualisieren",
-        "auto_update_hint": "Standardmäßig aktiviert. Die tägliche geplante Aufgabe „Plugins aktualisieren“ installiert die neueste angebotene Version eines installierten Plugins und vermerkt jedes Update im Aufgabenverlauf und im Protokoll. Das Aktualisieren der Plugin-Quellen installiert nie etwas. Unbeaufsichtigt wird nur ein Archiv installiert, das der Quellkatalog signiert hat; alles andere braucht weiterhin deine Bestätigung.",
         "saved": "Plugin-Einstellungen gespeichert",
         "skip_compatibility": "Erforderliche Fliks-Version ignorieren",
         "skip_compatibility_hint": "Installiert und lädt eine Plugin-Version auch dann, wenn sie diese Fliks-Version nicht als unterstützt angibt. Die Prüfung der Plugin-API gilt weiterhin.",
@@ -3829,6 +3827,15 @@
         "download": "Download-Anbieter",
         "notifications": "Benachrichtigungen",
         "other": "Sonstige"
+      },
+      "update_policy": {
+        "title": "Updates",
+        "auto": "Automatisch",
+        "ask": "Nachfragen",
+        "never": "Nie",
+        "available": "{{version}} verfügbar",
+        "hint": "Ein Update, das neue Berechtigungen verlangt, wartet immer auf deine Zustimmung.",
+        "error": "Die Update-Einstellung konnte nicht geändert werden."
       }
     },
     "cleanup": {
@@ -4476,6 +4483,27 @@
       "live_tv_settings": "iptv epg tuner sender",
       "lyrics": "liedtexte karaoke lieder",
       "karaoke": "liedtexte lieder singen"
+    },
+    "appearance": {
+      "title": "Darstellung",
+      "subtitle": "Name, Logo und Akzentfarbe, die jeder sieht, der diesen Server öffnet.",
+      "name": "Servername",
+      "logo": "Logo",
+      "logo_choose": "Bild auswählen",
+      "logo_remove": "Entfernen",
+      "logo_hint": "PNG, JPEG oder WebP, transparenter Hintergrund.",
+      "accent": "Akzentfarbe",
+      "accent_default": "Standard",
+      "saved": "Darstellung gespeichert",
+      "load_error": "Die Darstellungseinstellungen konnten nicht geladen werden.",
+      "accent_violet": "Violett",
+      "accent_blue": "Blau",
+      "accent_teal": "Türkis",
+      "accent_green": "Grün",
+      "accent_yellow": "Gelb",
+      "accent_orange": "Orange",
+      "accent_red": "Rot",
+      "accent_pink": "Rosa"
     }
   },
   "roles": {

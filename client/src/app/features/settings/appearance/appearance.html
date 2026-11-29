@@ -1,0 +1,114 @@
+<div class="flex flex-col gap-6">
+  <div>
+    <h1 class="text-2xl font-bold">{{ 'settings.appearance.title' | translate }}</h1>
+    <p class="text-sm text-base-content/60 mt-1">{{ 'settings.appearance.subtitle' | translate }}</p>
+  </div>
+
+  @if (loading()) {
+    <div class="flex justify-center py-16">
+      <span class="loading loading-spinner loading-lg"></span>
+    </div>
+  } @else if (loadFailed()) {
+    <app-load-failed [message]="'settings.appearance.load_error' | translate" (retry)="load()" />
+  } @else {
+    <div class="grid gap-6 lg:grid-cols-2">
+      <div class="card bg-base-100 border border-base-200">
+        <div class="card-body gap-5">
+          <label class="form-control w-full max-w-md">
+            <div class="label">
+              <span class="label-text">{{ 'settings.appearance.name' | translate }}</span>
+            </div>
+            <input
+              type="text"
+              maxlength="60"
+              class="input input-bordered input-sm w-full"
+              [ngModel]="name()"
+              (ngModelChange)="name.set($event)"
+              placeholder="Fliks"
+            />
+          </label>
+
+          <div class="flex flex-col gap-2">
+            <span class="label-text">{{ 'settings.appearance.logo' | translate }}</span>
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="w-14 h-14 rounded-box bg-base-300 grid place-items-center overflow-hidden">
+                @if (brand.logoSrc(); as src) {
+                  <img [src]="src" alt="" class="w-full h-full object-contain" />
+                } @else {
+                  <svg [lucideIcon]="icons.Image" class="h-6 w-6 text-base-content/60"></svg>
+                }
+              </div>
+              <label class="btn btn-sm" [class.btn-disabled]="saving()">
+                {{ 'settings.appearance.logo_choose' | translate }}
+                <input type="file" class="hidden" accept="image/png,image/jpeg,image/webp" (change)="pickLogo($event)" />
+              </label>
+              @if (brand.logoSrc()) {
+                <button type="button" class="btn btn-ghost btn-sm" [disabled]="saving()" (click)="removeLogo()">
+                  {{ 'settings.appearance.logo_remove' | translate }}
+                </button>
+              }
+            </div>
+            <p class="text-sm text-base-content/60">{{ 'settings.appearance.logo_hint' | translate }}</p>
+          </div>
+
+          <fieldset class="flex flex-col gap-2">
+            <legend class="label-text mb-2">{{ 'settings.appearance.accent' | translate }}</legend>
+            <div class="flex flex-wrap gap-3 p-1" role="radiogroup" [attr.aria-label]="'settings.appearance.accent' | translate">
+              <button
+                type="button"
+                class="btn btn-circle btn-sm border-2"
+                [class.border-base-content]="accent() === null"
+                [class.border-transparent]="accent() !== null"
+                role="radio"
+                [attr.aria-checked]="accent() === null"
+                [attr.aria-label]="'settings.appearance.accent_default' | translate"
+                (click)="accent.set(null)"
+              >
+                <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+              </button>
+              @for (p of presets; track p.id) {
+                <button
+                  type="button"
+                  class="btn btn-circle btn-sm border-2"
+                  [class.border-base-content]="accent() === p.id"
+                  [class.border-transparent]="accent() !== p.id"
+                  [style.background-color]="p.color"
+                  role="radio"
+                  [attr.aria-checked]="accent() === p.id"
+                  [attr.aria-label]="'settings.appearance.accent_' + p.id | translate"
+                  (click)="accent.set(p.id)"
+                ></button>
+              }
+            </div>
+          </fieldset>
+
+          <div class="card-actions justify-end">
+            <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()">
+              {{ 'common.save' | translate }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-box bg-base-300 p-6 grid place-items-center" aria-hidden="true">
+        <div class="w-64 flex flex-col gap-3 text-center">
+          <div class="w-14 h-14 rounded-box bg-base-100 mx-auto overflow-hidden">
+            @if (brand.logoSrc(); as src) {
+              <img [src]="src" alt="" class="w-full h-full object-contain" />
+            }
+          </div>
+          <div class="font-semibold">{{ name() || ('app.name' | translate) }}</div>
+          <div class="input input-sm w-full text-sm text-base-content/60 flex items-center">{{ 'login.username' | translate }}</div>
+          <div class="input input-sm w-full text-sm text-base-content/60 flex items-center">{{ 'login.password' | translate }}</div>
+          <div
+            class="btn btn-primary btn-sm w-full"
+            [style.background-color]="preview()?.color"
+            [style.border-color]="preview()?.color"
+            [style.color]="preview()?.content"
+          >{{ 'login.submit' | translate }}</div>
+          <div class="text-sm text-base-content/60">{{ 'login.powered_by' | translate }}</div>
+        </div>
+      </div>
+    </div>
+  }
+</div>

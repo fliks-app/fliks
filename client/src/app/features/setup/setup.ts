@@ -1,3 +1,4 @@
+import { BrandingService } from '../../core/services/branding.service';
 import {
   Component,
   ElementRef,
@@ -34,6 +35,7 @@ export function withHttpsFallback(base: string): string[] {
 export class SetupComponent {
   private readonly serverConfig = inject(ServerConfigService);
   private readonly auth = inject(AuthService);
+  protected readonly brand = inject(BrandingService);
   private readonly sessions = inject(SessionStoreService);
   private readonly http = inject(HttpClient);
   private readonly translate = inject(TranslateService);

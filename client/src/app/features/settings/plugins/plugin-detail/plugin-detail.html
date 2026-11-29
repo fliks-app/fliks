@@ -75,6 +75,35 @@
       <p class="text-sm text-base-content/80 whitespace-pre-line max-w-3xl">{{ description() }}</p>
     }
 
+    @if (hasUpdatePolicy() && e.installed; as row) {
+      <section class="flex flex-col gap-3 max-w-xl">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-lg font-bold">{{ 'settings.plugins.update_policy.title' | translate }}</h2>
+          @if (e.updateTo && row.updatePolicy !== 'never') {
+            <span class="badge badge-info badge-sm">{{ 'settings.plugins.update_policy.available' | translate: { version: e.updateTo } }}</span>
+          }
+        </div>
+        @if (state.isAdmin()) {
+          <div class="join w-fit" role="group" [attr.aria-label]="'settings.plugins.update_policy.title' | translate">
+            @for (p of policies; track p) {
+              <button
+                type="button"
+                class="btn btn-sm join-item"
+                [class.btn-primary]="row.updatePolicy === p"
+                [attr.aria-pressed]="row.updatePolicy === p"
+                (click)="state.setUpdatePolicy(row, p)"
+              >
+                {{ 'settings.plugins.update_policy.' + p | translate }}
+              </button>
+            }
+          </div>
+        } @else {
+          <span class="text-sm">{{ 'settings.plugins.update_policy.' + row.updatePolicy | translate }}</span>
+        }
+        <p class="text-sm text-base-content/60">{{ 'settings.plugins.update_policy.hint' | translate }}</p>
+      </section>
+    }
+
     <div class="grid gap-6 md:grid-cols-2">
       <section>
         <h2 class="text-lg font-bold mb-3">{{ 'settings.plugins.consent.capabilities_title' | translate }}</h2>

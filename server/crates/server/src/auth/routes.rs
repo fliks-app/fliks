@@ -43,6 +43,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/auth/sessions/{id}", delete(revoke_session))
         .route("/api/auth/register", post(register))
         .merge(oidc::router())
+        .route("/api/auth/branding", get(crate::settings::branding::public))
         .route("/api/auth/setup", get(setup_status).post(setup))
         .route("/api/auth/me", get(me))
         .route("/api/auth/users-public", get(users_public))

@@ -576,6 +576,7 @@ export const routes: Routes = [
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'general' },
           { path: 'general', loadComponent: () => import('./features/settings/general/general').then((m) => m.GeneralSettingsComponent) },
+          { path: 'appearance', loadComponent: () => import('./features/settings/appearance/appearance').then((m) => m.AppearanceSettingsComponent) },
           { path: 'quality-profiles', loadComponent: () => import('./features/settings/quality-profiles/quality-profiles').then((m) => m.QualityProfilesComponent) },
           { path: 'language-profiles', loadComponent: () => import('./features/settings/language-profiles/language-profiles').then((m) => m.LanguageProfilesComponent) },
           { path: 'optimize', loadComponent: () => import('./features/settings/optimize/optimize-settings').then((m) => m.OptimizeSettingsComponent) },

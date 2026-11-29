@@ -4,7 +4,11 @@ use super::install::{InstallError, ie};
 use super::packages;
 use super::runtime::{CallError, State as RtState};
 use super::{HttpRequest, Principal};
-use crate::http::{AppError, auth::Authed, validate::int_param};
+use crate::http::{
+    AppError,
+    auth::Authed,
+    validate::{ValidJson, int_param},
+};
 use crate::state::AppState;
 use axum::{
     Json, Router,
@@ -39,6 +43,7 @@ use utoipa::OpenApi;
     sources_inspect,
     enable,
     disable,
+    update_policy,
     restart,
     events_test,
     uninstall,
@@ -104,6 +109,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/plugins/{pluginId}", delete(uninstall))
         .route("/api/plugins/{pluginId}/enable", with_proxy(post(enable)))
         .route("/api/plugins/{pluginId}/disable", with_proxy(post(disable)))
+        .route(
+            "/api/plugins/{pluginId}/update-policy",
+            with_proxy(put(update_policy)),
+        )
         .route("/api/plugins/{pluginId}/restart", with_proxy(post(restart)))
         .route(
             "/api/plugins/{pluginId}/events/test",
@@ -344,6 +353,41 @@ pub async fn disable(State(st): State<AppState>, a: Authed, Path(id): Path<Strin
     need(&a, Action::Manage)?;
     let s = st.plugins.disable(&id).await.map_err(inst)?;
     Ok((StatusCode::CREATED, Json(s)).into_response())
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdatePolicyDto {
+    policy: UpdatePolicy,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum UpdatePolicy {
+    Auto,
+    Ask,
+    Never,
+}
+
+#[utoipa::path(put, path = "/api/plugins/{pluginId}/update-policy", responses((status = 200)))]
+pub async fn update_policy(
+    State(st): State<AppState>,
+    a: Authed,
+    Path(id): Path<String>,
+    ValidJson(dto): ValidJson<UpdatePolicyDto>,
+) -> Res {
+    need(&a, Action::Manage)?;
+    st.plugins.find_installed(&id).await.map_err(inst)?;
+    let policy = match dto.policy {
+        UpdatePolicy::Auto => "auto",
+        UpdatePolicy::Ask => "ask",
+        UpdatePolicy::Never => "never",
+    };
+    packages::set_update_policy(&st.db, &id, policy)
+        .await
+        .map_err(db)?;
+    let pkg = st.plugins.find_installed(&id).await.map_err(inst)?;
+    Ok(Json(st.plugins.summary(&pkg)).into_response())
 }
 
 #[utoipa::path(post, path = "/api/plugins/{pluginId}/restart", responses((status = 204)))]

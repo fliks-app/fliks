@@ -86,6 +86,7 @@ pub fn disk_path(
         "user" => flat("users"),
         "party" => (canonical_id(id) || upload_key(id))
             .then(|| dir("parties").join(format!("{id}{suffix}.jpg"))),
+        "branding" => upload_key(id).then(|| dir("branding").join(format!("{id}{suffix}.png"))),
         "livetv" => canonical_id(id).then(|| dir("livetv").join(format!("{id}{suffix}.png"))),
         _ => None,
     }

@@ -31,7 +31,6 @@ export class GeneralSettingsComponent implements OnInit {
   readonly loadFailed = signal(false);
 
   // Server
-  readonly serverName = signal('');
   readonly publicUrl = signal('');
   readonly usersPublicMode = signal('everyone');
   readonly savingServer = signal(false);
@@ -70,7 +69,6 @@ export class GeneralSettingsComponent implements OnInit {
     this.loadFailed.set(false);
     try {
       const map = await this.api.getAll(true);
-      this.serverName.set(map['server_name'] ?? '');
       this.publicUrl.set(map['public_url'] ?? '');
       this.usersPublicMode.set(map['users_public_mode'] ?? 'everyone');
       this.trustedProxies.set(parseProxyList(map['trusted_proxies']));
@@ -108,7 +106,6 @@ export class GeneralSettingsComponent implements OnInit {
     this.savingServer.set(true);
     try {
       await this.api.setBulk({
-        server_name: this.serverName(),
         public_url: this.publicUrl(),
         users_public_mode: this.usersPublicMode(),
       });

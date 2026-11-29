@@ -109,7 +109,7 @@ describe('PluginSettingsComponent: unsigned plugins switch', () => {
     fixture.nativeElement.querySelector('dialog').showModal = () => undefined;
     fixture.detectChanges();
     const opened = fixture.componentInstance.open();
-    for (const key of ['plugins.auto_update', 'plugins.skip_compatibility_check', 'plugins.allow_older_versions']) {
+    for (const key of ['plugins.skip_compatibility_check', 'plugins.allow_older_versions']) {
       http.expectOne({ url: `/api/settings/${key}`, method: 'GET' }).flush({ key, value: null });
     }
     return { fixture, http, opened };
@@ -121,7 +121,7 @@ describe('PluginSettingsComponent: unsigned plugins switch', () => {
     fixture.detectChanges();
 
     http.expectNone('/api/settings/plugins.allow_unsigned');
-    expect(fixture.nativeElement.querySelectorAll('app-toggle-field')).toHaveLength(3);
+    expect(fixture.nativeElement.querySelectorAll('app-toggle-field')).toHaveLength(2);
   });
 
   it('leaves the compatibility switch disabled for a non-admin', async () => {
@@ -131,8 +131,8 @@ describe('PluginSettingsComponent: unsigned plugins switch', () => {
     await fixture.whenStable();
 
     const toggles = fixture.nativeElement.querySelectorAll('app-toggle-field input');
-    expect(toggles[1].disabled).toBe(true);
-    expect(toggles[0].disabled).toBe(false);
+    expect(toggles[0].disabled).toBe(true);
+    expect(toggles[1].disabled).toBe(false);
   });
 
   it('offers it to an admin', async () => {
@@ -141,6 +141,6 @@ describe('PluginSettingsComponent: unsigned plugins switch', () => {
     await opened;
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelectorAll('app-toggle-field')).toHaveLength(4);
+    expect(fixture.nativeElement.querySelectorAll('app-toggle-field')).toHaveLength(3);
   });
 });

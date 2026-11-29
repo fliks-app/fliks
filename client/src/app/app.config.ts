@@ -46,6 +46,7 @@ import { cacheInterceptor } from './core/interceptors/cache.interceptor';
 import { CachingReuseStrategy } from './core/services/route-reuse.strategy';
 import { AuthService } from './core/services/auth.service';
 import { PushService } from './core/services/push.service';
+import { BrandingService } from './core/services/branding.service';
 import { ShellLanguageService } from './core/services/shell-language.service';
 import { ServerConfigService } from './core/services/server-config.service';
 import { SessionStoreService } from './core/services/session-store.service';
@@ -117,6 +118,7 @@ export const appConfig: ApplicationConfig = {
     // Instantiated at launch so a notification tap is handled on any page.
     provideAppInitializer(() => void inject(PushService)),
     provideAppInitializer(() => void inject(ShellLanguageService)),
+    provideAppInitializer(() => void inject(BrandingService)),
     provideAppInitializer(() => {
       const nav = inject(Router).events.subscribe((e) => {
         if (!(e instanceof NavigationEnd)) return;

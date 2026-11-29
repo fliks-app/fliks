@@ -11,6 +11,7 @@ import {
   CatalogueRow,
   PluginsApiService,
   PluginSummary,
+  PluginUpdatePolicy,
   PluginInspectReport,
   PluginInstallResult,
   PluginMetricsEntry,
@@ -157,6 +158,7 @@ export class PluginsState {
   }
 
   badgeFor(entry: PluginEntry): string | undefined {
+    if (entry.installed?.updatePolicy === 'never') return undefined;
     return entry.updateTo || entry.installed?.heldUpdate
       ? this.translate.instant('settings.plugins.update_badge')
       : undefined;
@@ -282,6 +284,15 @@ export class PluginsState {
       this.toast.error(this.translate.instant('settings.plugins.toggle_error'));
     } finally {
       this.busyId.set(null);
+    }
+  }
+
+  async setUpdatePolicy(row: PluginSummary, policy: PluginUpdatePolicy): Promise<void> {
+    try {
+      const updated = await this.api.setUpdatePolicy(row.pluginId, policy);
+      this.rows.update((rows) => rows.map((r) => (r.pluginId === updated.pluginId ? updated : r)));
+    } catch {
+      this.toast.error(this.translate.instant('settings.plugins.update_policy.error'));
     }
   }
 

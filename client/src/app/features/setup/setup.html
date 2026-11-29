@@ -3,10 +3,13 @@
     <div class="card-body gap-6">
       <div class="text-center">
         <img
-          src="fliks-logo-ondark.svg"
-          alt="{{ 'app.name' | translate }}"
-          class="h-12 w-auto mx-auto"
+          [src]="brand.logoSrc() ?? 'fliks-logo-ondark.svg'"
+          [alt]="brand.name() ?? ('app.name' | translate)"
+          class="h-12 w-auto mx-auto object-contain"
         />
+        @if (brand.name(); as name) {
+          <div class="pt-3 text-xl font-semibold">{{ name }}</div>
+        }
         <p class="text-base-content/60 pt-4">{{ 'setup.subtitle' | translate }}</p>
       </div>
 
