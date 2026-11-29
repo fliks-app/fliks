@@ -47,6 +47,10 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
         get(preview_book),
     )
     .route(
+        "/api/metadata/{provider}/book/{externalId}/series",
+        get(super::series::series_of),
+    )
+    .route(
         "/api/metadata/{provider}/series/{externalId}",
         get(super::series::series_get),
     )
@@ -64,7 +68,7 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
     )
 }
 
-fn meta_fail(p: Namespace, e: MetaError) -> AppError {
+pub(super) fn meta_fail(p: Namespace, e: MetaError) -> AppError {
     match e {
         MetaError::Upstream(e) => fail(p, &e, true),
         MetaError::Db(e) => e.into(),

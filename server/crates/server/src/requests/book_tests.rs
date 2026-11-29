@@ -370,7 +370,7 @@ async fn concurrent_approvals_of_one_work_keep_every_edition_wished(pool: PgPool
         tokio::spawn(async move {
             crate::media::service::import_book_for_request(
                 &st,
-                "OL6W",
+                (fliks_domain::external_id::Namespace::OPENLIBRARY, "OL6W"),
                 &[w],
                 (Some(1), None),
                 (Some(2), &[1]),

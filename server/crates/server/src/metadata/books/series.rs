@@ -162,12 +162,91 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
 }
 
 /// The name of the entry of `ns` and `id` in a work record's `series`.
-fn series_name(r: &serde_json::Map<String, Value>, ns: Namespace, id: &str) -> Option<String> {
+pub(crate) fn series_name(
+    r: &serde_json::Map<String, Value>,
+    ns: Namespace,
+    id: &str,
+) -> Option<String> {
     r.get("series")?.as_array()?.iter().find_map(|e| {
         (e.get("namespace")?.as_str()? == ns.as_str() && e.get("id")?.as_str()? == id)
             .then(|| e.get("name")?.as_str().map(str::to_owned))
             .flatten()
     })
+}
+
+/// The first `series` entry of `record` whose namespace a plugin lists (`known`), as `(ns, id, name)`.
+fn listed_entry(
+    st: &AppState,
+    record: &Value,
+    only: Option<&[String]>,
+) -> Option<(Namespace, String, String)> {
+    let known = st.namespaces();
+    record.get("series")?.as_array()?.iter().find_map(|e| {
+        let ns = known.parse(e.get("namespace")?.as_str()?)?;
+        st.metadata.plugin_of(ns)?;
+        if only.is_some_and(|o| !o.iter().any(|n| n == ns.as_str())) {
+            return None;
+        }
+        let id = known.normalize(ns, e.get("id")?.as_str()?)?;
+        Some((ns, id, e.get("name")?.as_str()?.trim().to_owned()))
+    })
+}
+
+/// `GET /api/metadata/{provider}/book/{externalId}/series` (rule 36): the series a book belongs to, from its
+/// record, else from the work a series plugin names for at most 2 of its ISBNs.
+#[utoipa::path(get, path = "/api/metadata/{provider}/book/{externalId}/series", responses((status = 200)))]
+pub async fn series_of(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
+    a.require(Action::Read, Subject::Media)?;
+    let PathParams((name, id)) = ids?;
+    let known = st.namespaces();
+    let ns = known
+        .parse(&name)
+        .filter(|n| *n == super::ANCHOR || st.metadata.serves(*n, MediaKind::Book))
+        .filter(|n| st.metadata.plugin_of(*n).is_none())
+        .ok_or_else(|| super::routes::unknown_provider(&name))?;
+    let id = match ns {
+        super::ANCHOR => super::work_id(&id),
+        _ => known.normalize(ns, &id),
+    }
+    .ok_or_else(|| AppError::bad_request("externalId is not a work id"))?;
+    let lang = st.metadata.lang.resolve(None).await?;
+    let record = st
+        .metadata
+        .work(ns, MediaKind::Book, &id, &lang, Priority::Interactive)
+        .await
+        .map_err(|e| super::routes::meta_fail(ns, e))?;
+    let mut found = listed_entry(&st, &record, None);
+    if found.is_none() {
+        'plugins: for plugin in st.metadata.serving(MediaKind::Book) {
+            let p = st.metadata.of(plugin);
+            let own = p.series_namespaces();
+            if own.is_empty() {
+                continue;
+            }
+            for isbn in all_isbns(&record).into_iter().take(2) {
+                let Ok(Some((work, _))) = p
+                    .find_by(Namespace::ISBN, &isbn, &lang, Priority::Interactive)
+                    .await
+                else {
+                    continue;
+                };
+                let Ok(rec) = st
+                    .metadata
+                    .work(plugin, MediaKind::Book, &work, &lang, Priority::Interactive)
+                    .await
+                else {
+                    continue;
+                };
+                found = listed_entry(&st, &rec, Some(own));
+                if found.is_some() {
+                    break 'plugins;
+                }
+            }
+        }
+    }
+    Ok(Json(json!({
+        "series": found.map(|(ns, id, name)| json!({"namespace": ns.as_str(), "id": id, "name": name})),
+    })))
 }
 
 /// A volume of a followed series that is neither held nor in the ledger, and whether it is new.

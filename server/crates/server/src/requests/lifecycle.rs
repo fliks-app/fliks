@@ -130,12 +130,14 @@ impl Lifecycle {
             }
             if db::set_status(&self.st.db, r.id, "processing", &["approved"]).await? {
                 services::announce(&self.st, &[r.id]).await;
-                services::notify(
-                    &self.st,
-                    "request.processing",
-                    obj(json!({"title": r.title, "mediaType": r.media_type})),
-                    None,
-                );
+                if r.parent_id.is_none() {
+                    services::notify(
+                        &self.st,
+                        "request.processing",
+                        obj(json!({"title": r.title, "mediaType": r.media_type})),
+                        None,
+                    );
+                }
             }
         }
         Ok(())
@@ -172,6 +174,9 @@ impl Lifecycle {
             }
             if db::set_status(&self.st.db, r.id, "available", &["approved", "processing"]).await? {
                 services::announce(&self.st, &[r.id]).await;
+                if r.parent_id.is_some() {
+                    continue;
+                }
                 services::notify(
                     &self.st,
                     "request.available",
@@ -200,6 +205,7 @@ impl Lifecycle {
             }
             Err(e) => tracing::warn!("request reconcile failed to reset orphans: {e}"),
         }
+        super::series::resume_all(&self.st).await;
         let ids = match db::media_with_open_adds(&self.st.db).await {
             Ok(ids) => ids,
             Err(e) => return tracing::warn!("request reconcile failed: {e}"),

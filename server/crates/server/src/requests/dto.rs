@@ -95,7 +95,12 @@ pub struct CreateRequest {
     pub library_id: Option<i32>,
     pub folder_id: Option<i32>,
     pub monitor_new_seasons: Option<bool>,
+    /// The work ids of a series request (`requests.md` rule 58), as sent.
+    pub volumes: Option<Vec<String>>,
 }
+
+/// The most volumes one series request takes.
+pub const MAX_VOLUMES: usize = 200;
 
 impl CreateRequest {
     pub fn key(&self) -> super::TitleKey {
@@ -118,14 +123,17 @@ const VIDEO_KEYS: [&str; 12] = [
     "monitorNewSeasons",
 ];
 /// A book is an Open Library work asked per edition (`wants`), with no profile of its own.
-const BOOK_KEYS: [&str; 7] = [
+const BOOK_KEYS: [&str; 10] = [
     "mediaType",
     "kind",
+    "provider",
     "externalId",
     "title",
     "wants",
     "libraryId",
     "folderId",
+    "volumes",
+    "monitorNewSeasons",
 ];
 
 const ALBUM_KEYS: [&str; 8] = [
@@ -157,7 +165,7 @@ pub fn create_request(known: &Namespaces, v: Value, can_choose: bool) -> Res<Cre
     let kind = c.one_of("kind", &KINDS, true);
     let delete = kind.as_deref() == Some("delete");
     let key = match media_type {
-        Some(m) if book => book_key(&mut c, &o, m),
+        Some(m) if book => book_key(known, &mut c, &o, m),
         Some(m) if !m.is_video() => {
             c.err(
                 "mediaType",
@@ -223,8 +231,12 @@ pub fn create_request(known: &Namespaces, v: Value, can_choose: bool) -> Res<Cre
     }
     let library = opt_int(&mut c, "libraryId", true, None);
     let folder = opt_int(&mut c, "folderId", true, None);
+    let volumes = match book && !delete {
+        true => volume_ids(&mut c),
+        false => None,
+    };
     let follow_new = match book {
-        true => Field::Absent,
+        true => opt_bool_series(&mut c, volumes.is_some()),
         false => opt_bool_series(&mut c, media_type == Some(MediaKind::Series)),
     };
     let title = o
@@ -248,7 +260,32 @@ pub fn create_request(known: &Namespaces, v: Value, can_choose: bool) -> Res<Cre
         library_id: library.value(),
         folder_id: folder.value(),
         monitor_new_seasons: follow_new.value().filter(|_| !delete),
+        volumes,
     })
+}
+
+/// `volumes` of a series request: 1 to `MAX_VOLUMES` distinct non-empty ids.
+fn volume_ids(c: &mut Check) -> Option<Vec<String>> {
+    let ids = c.text_array(
+        "volumes",
+        |v| Some(v.trim().to_owned()).filter(|v| !v.is_empty()),
+        "a work id",
+    )?;
+    let mut distinct = ids.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    if ids.is_empty() || distinct.len() != ids.len() {
+        c.err("volumes", "must contain at least one distinct work id");
+        return None;
+    }
+    if ids.len() > MAX_VOLUMES {
+        c.err(
+            "volumes",
+            &format!("must contain no more than {MAX_VOLUMES} work ids"),
+        );
+        return None;
+    }
+    Some(ids)
 }
 
 /// `recordings` of an album request: MusicBrainz recording ids, at least one, no duplicate.
@@ -358,6 +395,7 @@ fn tmdb_key(
 }
 
 fn book_key(
+    known: &Namespaces,
     c: &mut Check,
     o: &Map<String, Value>,
     media_type: MediaKind,
@@ -376,18 +414,50 @@ fn book_key(
             external_id,
         });
     }
-    let work = o
-        .get("externalId")
-        .and_then(Value::as_str)
-        .and_then(work_id);
-    if work.is_none() {
-        c.err("externalId", "must be an Open Library work id");
+    let (provider, external_id) = book_ref(known, o.get("provider"), o.get("externalId"));
+    match (provider, external_id) {
+        (Ok(provider), Ok(external_id)) => Some(super::TitleKey {
+            media_type,
+            provider,
+            external_id,
+        }),
+        (p, e) => {
+            if let Err(m) = p {
+                c.err("provider", &m);
+            }
+            if let Err(m) = e {
+                c.err("externalId", &m);
+            }
+            None
+        }
     }
-    work.map(|external_id| super::TitleKey {
-        media_type,
-        provider: ANCHOR,
-        external_id,
-    })
+}
+
+/// The namespace and id a book is asked by: Open Library work ids by default, else a known namespace's own form.
+fn book_ref(
+    known: &Namespaces,
+    provider: Option<&Value>,
+    id: Option<&Value>,
+) -> (Result<Namespace, String>, Result<String, String>) {
+    let ns = match provider {
+        None | Some(Value::Null) => Ok(ANCHOR),
+        Some(Value::String(p)) => known
+            .parse(p)
+            .ok_or_else(|| format!("Unknown provider: {p}")),
+        Some(_) => Err("must be a string".into()),
+    };
+    let id = id.and_then(Value::as_str);
+    let id = match (&ns, id) {
+        (Ok(n), Some(v)) if *n == ANCHOR => {
+            work_id(v).ok_or_else(|| "must be an Open Library work id".to_owned())
+        }
+        (Ok(n), Some(v)) => known
+            .normalize(*n, v)
+            .ok_or_else(|| format!("must be a {n} id")),
+        (_, None) => Err("must be a string".into()),
+        (Err(_), Some(_)) => Err("needs a known provider".into()),
+    };
+    (ns, id)
 }
 
 #[derive(Debug)]
@@ -635,14 +705,25 @@ pub fn title_state(known: &Namespaces, q: &[(String, String)]) -> Res<super::Tit
         });
     }
     if one("mediaType") == Some(MediaKind::Book.as_str()) {
-        let work = one("externalId").and_then(work_id).ok_or_else(|| {
-            AppError::bad_request(vec!["externalId must be an Open Library work id"])
-        })?;
-        return Ok(super::TitleKey {
-            media_type: MediaKind::Book,
-            provider: ANCHOR,
-            external_id: work,
-        });
+        let (provider, id) = book_ref(
+            known,
+            one("provider").map(|p| Value::String(p.into())).as_ref(),
+            one("externalId").map(|p| Value::String(p.into())).as_ref(),
+        );
+        return match (provider, id) {
+            (Ok(provider), Ok(external_id)) => Ok(super::TitleKey {
+                media_type: MediaKind::Book,
+                provider,
+                external_id,
+            }),
+            (p, e) => Err(AppError::bad_request(
+                p.err()
+                    .map(|m| format!("provider {m}"))
+                    .into_iter()
+                    .chain(e.err().map(|m| format!("externalId {m}")))
+                    .collect::<Vec<_>>(),
+            )),
+        };
     }
     let video = one("mediaType")
         .and_then(MediaKind::parse)

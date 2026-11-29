@@ -224,7 +224,7 @@ pub async fn import_title(
             .map_err(|e| port(e.into()))?;
         return import_book_for_request(
             st,
-            &spec.title.external_id,
+            (spec.title.provider, &spec.title.external_id),
             spec.wants.as_deref().unwrap_or_default(),
             (spec.library_id, spec.folder_id),
             (added_by, &readable),
@@ -279,8 +279,18 @@ pub fn notify(
     notifications::dispatch(&st.db, event, payload);
 }
 
-/// `request.changed` for each row (`requests.md` rule 54), the status read after the write.
+/// `request.changed` for each row (`requests.md` rule 54), the status read after the write; the parents of
+/// the volume requests among `ids` are recomputed first (rule 61).
 pub async fn announce(st: &AppState, ids: &[i32]) {
+    if ids.is_empty() {
+        return;
+    }
+    super::series::settle(st, ids).await;
+    announce_rows(st, ids).await;
+}
+
+/// `announce` without the parents' recompute.
+pub(super) async fn announce_rows(st: &AppState, ids: &[i32]) {
     if ids.is_empty() {
         return;
     }

@@ -700,49 +700,64 @@ async fn insert_unanchored(
 /// scope: an existing work outside it is refused.
 pub async fn import_book_for_request(
     st: &AppState,
-    work: &str,
+    (ns, work): (Namespace, &str),
     wants: &[WantSpec],
     (library, folder): (Option<i32>, Option<i32>),
     (added_by, readable): (Option<i32>, &[i32]),
 ) -> Result<i32, AppError> {
-    if let Some(id) = add_to_existing(st, work, wants, readable).await? {
+    if let Some(id) = add_to_existing(st, (ns, work), wants, readable).await? {
         return Ok(id);
     }
     let all = super::all_library_ids(&st.db).await?;
     let target = super::resolve_target_in(st, &all, MediaKind::Book, library, folder).await?;
-    let created = create_book(
+    let created = create_book_from(
         st,
-        &NewBook {
+        &Creation {
+            kind: MediaKind::Book,
+            id: (ns, work),
             target: &target,
+            profiles: (None, None),
             user: added_by.filter(|u| *u != 0),
-            work,
-            prio: Priority::Interactive,
+            links: vec![],
+            seasons: None,
+            follow_new_seasons: None,
             wants: Some(wants),
-            discovered: false,
-            links: &[],
+            prio: Priority::Interactive,
         },
     )
     .await;
     match created {
         // lost a race with another import of the work: it is there now
         Err(e) if e.status() == StatusCode::CONFLICT => {
-            add_to_existing(st, work, wants, readable).await?.ok_or(e)
+            add_to_existing(st, (ns, work), wants, readable)
+                .await?
+                .ok_or(e)
         }
         r => r,
     }
 }
 
-/// Adds the wants the work lacks when it is already in the library, under its row lock; the union stays
-/// within `MAX_WANTS`. A work in a library outside `readable` is 403.
+/// The book holding the work, given the wants it lacks (`add_wants`); `None` when no book holds it.
 async fn add_to_existing(
     st: &AppState,
-    work: &str,
+    (ns, work): (Namespace, &str),
     wants: &[WantSpec],
     readable: &[i32],
 ) -> Result<Option<i32>, AppError> {
-    let Some(id) = external_ids::find(&st.db, MediaKind::Book, ANCHOR, work).await? else {
+    let Some(h) = held(&st.db, ns, work, &[], None).await? else {
         return Ok(None);
     };
+    add_wants(st, h.media, wants, readable).await
+}
+
+/// Adds the wants book `id` lacks, under its row lock; the union stays within `MAX_WANTS`. A book in a library
+/// outside `readable` is 403; `None` when the book is gone.
+pub(crate) async fn add_wants(
+    st: &AppState,
+    id: i32,
+    wants: &[WantSpec],
+    readable: &[i32],
+) -> Result<Option<i32>, AppError> {
     let mut tx = st.db.begin().await?;
     let library: Option<Option<i32>> =
         sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1 FOR UPDATE"#)

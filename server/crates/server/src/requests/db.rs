@@ -38,6 +38,8 @@ pub struct Req {
     pub recordings: Option<Vec<String>>,
     /// The requester's "follow new seasons" choice; `None` derives it (rule 33).
     pub monitor_new_seasons: Option<bool>,
+    /// The series request a volume request belongs to.
+    pub parent_id: Option<i32>,
 }
 
 /// `Req` as the database returns it, before `media_type` is decoded.
@@ -59,6 +61,7 @@ struct RawReq {
     wants: Option<Json<Vec<WantSpec>>>,
     recordings: Option<Vec<String>>,
     monitor_new_seasons: Option<bool>,
+    parent_id: Option<i32>,
 }
 
 impl TryFrom<RawReq> for Req {
@@ -85,6 +88,7 @@ impl TryFrom<RawReq> for Req {
             wants: r.wants,
             recordings: r.recordings,
             monitor_new_seasons: r.monitor_new_seasons,
+            parent_id: r.parent_id,
         })
     }
 }
@@ -114,7 +118,7 @@ pub async fn find(db: impl PgExecutor<'_>, id: i32) -> sqlx::Result<Option<Req>>
         provider, "externalId" AS external_id, title, status::text AS "status!", seasons AS "seasons: Json<Vec<i64>>",
         "qualityProfileId" AS quality_profile_id, "languageProfileId" AS language_profile_id,
         "libraryId" AS library_id, "folderId" AS folder_id, "mediaId" AS media_id,
-        wants AS "wants: Json<Vec<WantSpec>>", recordings, "monitorNewSeasons" AS monitor_new_seasons
+        wants AS "wants: Json<Vec<WantSpec>>", recordings, "monitorNewSeasons" AS monitor_new_seasons, "parentId" AS parent_id
         FROM requests WHERE id = $1"#,
         id
     )
@@ -132,7 +136,7 @@ pub async fn active_adds(db: impl PgExecutor<'_>, t: &TitleKey) -> sqlx::Result<
         provider, "externalId" AS external_id, title, status::text AS "status!", seasons AS "seasons: Json<Vec<i64>>",
         "qualityProfileId" AS quality_profile_id, "languageProfileId" AS language_profile_id,
         "libraryId" AS library_id, "folderId" AS folder_id, "mediaId" AS media_id,
-        wants AS "wants: Json<Vec<WantSpec>>", recordings, "monitorNewSeasons" AS monitor_new_seasons
+        wants AS "wants: Json<Vec<WantSpec>>", recordings, "monitorNewSeasons" AS monitor_new_seasons, "parentId" AS parent_id
         FROM requests
         WHERE "mediaType" = $1 AND provider = $2 AND "externalId" = $3 AND kind = 'add'
         AND "namespaceGeneration" IS NOT DISTINCT FROM
@@ -173,7 +177,7 @@ pub async fn quota_window(
 ) -> sqlx::Result<Vec<chrono::DateTime<chrono::Utc>>> {
     sqlx::query_scalar(
         r#"SELECT "createdAt" FROM requests WHERE "userId" = $1 AND "mediaType" = $2
-        AND kind = 'add' AND status IN ('pending', 'approved') AND "createdAt" >= $3
+        AND kind = 'add' AND status IN ('pending', 'approved') AND "createdAt" >= $3 AND "parentId" IS NULL
         ORDER BY "createdAt""#,
     )
     .bind(user_id)
@@ -273,6 +277,13 @@ fn is_music_album(t: &TitleKey) -> bool {
 
 /// The library media holding the title (rule 8); 409 when a non-unique id names several.
 pub async fn media_by_ref(db: &PgPool, t: &TitleKey) -> Result<Option<MediaRow>, AppError> {
+    if t.media_type == MediaKind::Book {
+        let held = crate::metadata::books::held(db, t.provider, &t.external_id, &[], None).await?;
+        return match held {
+            Some(h) => Ok(media_by_id(db, h.media).await?),
+            None => Ok(None),
+        };
+    }
     media_by_ref_on(&mut *db.acquire().await?, t).await
 }
 
@@ -463,16 +474,17 @@ pub struct New<'a> {
     pub wants: Option<&'a [WantSpec]>,
     pub recordings: Option<&'a [String]>,
     pub monitor_new_seasons: Option<bool>,
+    pub parent_id: Option<i32>,
 }
 
 pub async fn insert(db: impl PgExecutor<'_>, n: New<'_>) -> sqlx::Result<i32> {
     sqlx::query_scalar!(
         r#"INSERT INTO requests ("userId", kind, "mediaType", provider, "externalId", title, seasons, status,
         "approvedById", "decidedAt", "qualityProfileId", "languageProfileId", "libraryId", "folderId", "mediaId",
-        "posterUrl", "fanartUrl", wants, recordings, "monitorNewSeasons", "namespaceGeneration")
+        "posterUrl", "fanartUrl", wants, recordings, "monitorNewSeasons", "parentId", "namespaceGeneration")
         VALUES ($1, $2::text::requests_kind_enum, $3, $4, $5, $6, $7,
         $8::text::requests_status_enum, $9, CASE WHEN $9::int IS NOT NULL THEN now() END,
-        $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
+        $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         (SELECT generation FROM provider_namespaces WHERE name = $4)) RETURNING id"#,
         n.user_id,
         n.kind,
@@ -492,7 +504,8 @@ pub async fn insert(db: impl PgExecutor<'_>, n: New<'_>) -> sqlx::Result<i32> {
         n.fanart_url,
         n.wants.map(|w| Json(w.to_vec())) as Option<Json<Vec<WantSpec>>>,
         n.recordings,
-        n.monitor_new_seasons
+        n.monitor_new_seasons,
+        n.parent_id
     )
     .fetch_one(db)
     .await
@@ -690,12 +703,14 @@ pub async fn promote_watcher(tx: &mut PgConnection, id: i32, owner: i32) -> sqlx
     .fetch_optional(&mut *tx)
     .await?;
     let Some(next) = next else { return Ok(false) };
-    sqlx::query(r#"UPDATE requests SET "userId" = $1 WHERE id = $2 AND "userId" = $3"#)
-        .bind(next)
-        .bind(id)
-        .bind(owner)
-        .execute(tx)
-        .await?;
+    sqlx::query(
+        r#"UPDATE requests SET "userId" = $1 WHERE (id = $2 OR "parentId" = $2) AND "userId" = $3"#,
+    )
+    .bind(next)
+    .bind(id)
+    .bind(owner)
+    .execute(tx)
+    .await?;
     Ok(true)
 }
 
@@ -819,7 +834,8 @@ pub async fn delete_claimed(db: &PgPool, id: i32, by: i32) -> sqlx::Result<()> {
 pub async fn reset_orphans(db: &PgPool) -> sqlx::Result<Vec<i32>> {
     sqlx::query_scalar(
         r#"UPDATE requests SET status = 'pending', "approvedById" = NULL, "decidedAt" = NULL
-           WHERE kind = 'add' AND status = 'approved' AND "mediaId" IS NULL
+           WHERE kind = 'add' AND status = 'approved' AND "mediaId" IS NULL AND "parentId" IS NULL
+             AND NOT EXISTS (SELECT 1 FROM requests c WHERE c."parentId" = requests.id)
              AND "updatedAt" < now() - interval '1 hour' RETURNING id"#,
     )
     .fetch_all(db)
@@ -846,7 +862,7 @@ pub async fn in_flight_for_media(db: &PgPool, media_id: i32) -> sqlx::Result<Vec
         provider, "externalId" AS external_id, title, status::text AS "status!", seasons AS "seasons: Json<Vec<i64>>",
         "qualityProfileId" AS quality_profile_id, "languageProfileId" AS language_profile_id,
         "libraryId" AS library_id, "folderId" AS folder_id, "mediaId" AS media_id,
-        wants AS "wants: Json<Vec<WantSpec>>", recordings, "monitorNewSeasons" AS monitor_new_seasons
+        wants AS "wants: Json<Vec<WantSpec>>", recordings, "monitorNewSeasons" AS monitor_new_seasons, "parentId" AS parent_id
         FROM requests r WHERE status::text = ANY($2) AND (EXISTS (SELECT 1 FROM media_external_ids e
           WHERE e."mediaId" = $1 AND e.kind = r."mediaType" AND e.provider = r.provider
           AND e.value = r."externalId")
@@ -876,7 +892,7 @@ pub async fn linked(
         provider, "externalId" AS external_id, title, status::text AS "status!", seasons AS "seasons: Json<Vec<i64>>",
         "qualityProfileId" AS quality_profile_id, "languageProfileId" AS language_profile_id,
         "libraryId" AS library_id, "folderId" AS folder_id, "mediaId" AS media_id,
-        wants AS "wants: Json<Vec<WantSpec>>", recordings, "monitorNewSeasons" AS monitor_new_seasons
+        wants AS "wants: Json<Vec<WantSpec>>", recordings, "monitorNewSeasons" AS monitor_new_seasons, "parentId" AS parent_id
         FROM requests WHERE "mediaId" = $1 AND ($2::text IS NULL OR kind::text = $2)
         AND status::text = ANY($3) ORDER BY id"#,
         media_id,
@@ -1145,7 +1161,8 @@ pub async fn count(db: &PgPool, f: &Filter<'_>) -> sqlx::Result<i64> {
         AND ($4::text IS NULL OR r.status::text = $4) AND ($5::text IS NULL OR r.kind::text = $5)
         AND ($6::text IS NULL OR (r.provider = $6 AND r."externalId" = $8))
         AND ($7::text IS NULL OR r."mediaType" = $7)
-        AND ($9::text[] IS NULL OR r."mediaType" = ANY($9))"#,
+        AND ($9::text[] IS NULL OR r."mediaType" = ANY($9))
+        AND ($1::int IS NOT NULL OR r."parentId" IS NULL)"#,
         f.id,
         f.user_id,
         f.libraries,
@@ -1196,7 +1213,21 @@ pub async fn rows(
       'languageProfileId', m."languageProfileId", 'addedById', m."addedById", 'path', NULL) END,
   'mediaId', r."mediaId", 'seasons', r.seasons, 'posterUrl', r."posterUrl", 'fanartUrl', r."fanartUrl"
 ) || jsonb_build_object('provider', r.provider, 'externalId', r."externalId")
-|| CASE WHEN r."mediaType" = 'book' THEN jsonb_build_object('wants', r.wants) ELSE '{}'::jsonb END
+|| CASE WHEN r."mediaType" = 'book' THEN jsonb_build_object('wants', r.wants, 'parentId', r."parentId") ELSE '{}'::jsonb END
+|| CASE WHEN r."mediaType" = 'book' AND EXISTS (SELECT 1 FROM requests k WHERE k."parentId" = r.id) THEN
+  jsonb_build_object('monitorNewSeasons', r."monitorNewSeasons",
+    'collectionId', (SELECT x."collectionId" FROM collection_external_ids x
+                      WHERE x.provider = r.provider AND x.value = r."externalId"),
+    'volumes', (SELECT jsonb_agg(jsonb_build_object('requestId', k.id, 'externalId', k."externalId",
+                  'title', k.title, 'status', k.status::text, 'mediaId', k."mediaId",
+                  'declinedReason', k."declinedReason") ORDER BY k.id)
+                FROM requests k WHERE k."parentId" = r.id),
+    'progress', (SELECT jsonb_build_object('total', count(*),
+                  'available', count(*) FILTER (WHERE k.status = 'available'),
+                  'processing', count(*) FILTER (WHERE k.status = 'processing'),
+                  'declined', count(*) FILTER (WHERE k.status = 'declined'))
+                FROM requests k WHERE k."parentId" = r.id))
+  ELSE '{}'::jsonb END
 || CASE WHEN r."mediaType" = 'series' THEN
   jsonb_build_object('monitorNewSeasons', r."monitorNewSeasons") ELSE '{}'::jsonb END
 || CASE WHEN r."mediaType" = 'album' THEN
@@ -1227,6 +1258,7 @@ AND ($4::text IS NULL OR r.status::text = $4) AND ($5::text IS NULL OR r.kind::t
 AND ($6::text IS NULL OR (r.provider = $6 AND r."externalId" = $13))
 AND ($7::text IS NULL OR r."mediaType" = $7)
 AND ($14::text[] IS NULL OR r."mediaType" = ANY($14))
+AND ($1::int IS NOT NULL OR r."parentId" IS NULL)
 ORDER BY (r.status = 'pending') DESC, r."createdAt" DESC, r.id ASC LIMIT $8 OFFSET $9"#,
         f.id,
         f.user_id,

@@ -211,6 +211,7 @@ async fn a_reclaimed_namespace_ignores_the_requests_of_the_earlier_claim(pool: s
         wants: Some(&wants),
         recordings: None,
         monitor_new_seasons: None,
+        parent_id: None,
     };
     sqlx::query("INSERT INTO users (id, username, \"isAdmin\") VALUES (1, 'u', true)")
         .execute(&pool)

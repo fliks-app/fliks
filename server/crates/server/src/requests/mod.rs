@@ -7,6 +7,7 @@ pub(crate) mod dto;
 pub(crate) mod flow;
 mod lifecycle;
 mod routes;
+pub(crate) mod series;
 mod timeline;
 pub use timeline::timeline;
 mod rules;
