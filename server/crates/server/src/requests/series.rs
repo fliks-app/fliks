@@ -542,29 +542,37 @@ async fn import_children(st: &AppState, parent: &db::Req, collection: i32, liste
     if !free.unwrap_or(false) {
         return;
     }
-    let children = match open_children(st, parent.id).await {
-        Ok(c) => c,
-        Err(e) => return tracing::warn!("Request #{}: children not read: {e}", parent.id),
-    };
-    for child in children {
-        let Some(v) = listed.iter().find(|v| v.external_id == child.external_id) else {
-            if let Err(e) = decline_child(st, child.id, NOT_LISTED).await {
-                tracing::warn!("Request #{}: unlisted volume not declined: {e:?}", child.id);
-            }
-            continue;
+    // children added during the pass are picked up by the next read, each id once
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        let children = match open_children(st, parent.id).await {
+            Ok(c) => c.into_iter().filter(|c| seen.insert(c.id)).collect::<Vec<_>>(),
+            Err(e) => return tracing::warn!("Request #{}: children not read: {e}", parent.id),
         };
-        let wants = child.wants.as_ref().map(|w| w.0.clone());
-        if let Err(e) = import_child(st, &child, plugin, collection, v, wants.as_deref()).await {
-            tracing::warn!(
-                "Request #{}: volume {} not imported: {e:?}",
-                child.id,
-                v.external_id
-            );
-            // an outage ends the pass without counting: the next one retries every open child
-            if e.status().is_server_error() {
-                return;
+        if children.is_empty() {
+            return;
+        }
+        for child in children {
+            let Some(v) = listed.iter().find(|v| v.external_id == child.external_id) else {
+                if let Err(e) = decline_child(st, child.id, NOT_LISTED).await {
+                    tracing::warn!("Request #{}: unlisted volume not declined: {e:?}", child.id);
+                }
+                continue;
+            };
+            let wants = child.wants.as_ref().map(|w| w.0.clone());
+            if let Err(e) = import_child(st, &child, plugin, collection, v, wants.as_deref()).await
+            {
+                tracing::warn!(
+                    "Request #{}: volume {} not imported: {e:?}",
+                    child.id,
+                    v.external_id
+                );
+                // an outage ends the pass without counting: the next one retries every open child
+                if e.status().is_server_error() {
+                    return;
+                }
+                fail_child(st, child.id).await;
             }
-            fail_child(st, child.id).await;
         }
     }
 }
