@@ -23,6 +23,11 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Set by hideBrokenImages(): no broken icon or alt text over the artwork frame. */
+img[data-broken] {
+  visibility: hidden;
+}
+
 /* webOS reports `(hover: none)` despite its pointer remote; re-open hover there only, scoped to <html> since popover hosts reparent outside <body>. */
 @custom-variant hover {
   @media (hover: hover) {

@@ -29,6 +29,10 @@ import { ToastService } from '../../core/services/toast.service';
 import { DownloadProgressService } from '../../core/services/download-progress.service';
 import { countLeaves } from '../../shared/utils/download-format';
 import { SseService } from '../../core/services/sse.service';
+import { HttpErrorResponse } from '@angular/common/http';
+import { isUnreachable } from '../../core/interceptors/error.interceptor';
+import { icons } from '../../shared/icons';
+import { LucideDynamicIcon } from '@lucide/angular';
 import { MediaType } from '../../core/enums/media-type.enum';
 import { TvSectionDirective } from '../../shared/directives/tv-section.directive';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
@@ -63,6 +67,7 @@ import { AcquisitionModalsComponent } from '../../shared/components/acquisition-
     AddDialogComponent,
     RequestApproveDialogComponent,
     NgComponentOutlet,
+    LucideDynamicIcon,
     TvSectionDirective,
   ],
   templateUrl: './media-detail.html',
@@ -261,6 +266,15 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   /** False while only a list handover is shown: it carries no `fanartUrl`, so its cover must not stand in for fanart yet. */
   readonly fullLoaded = signal(false);
   readonly notFound = signal(false);
+  readonly unreachable = signal(false);
+  protected readonly icons = icons;
+
+  /** Tracks only the stream: a reconnect means the server answers again. */
+  private readonly reloadWhenBack = effect(() => {
+    if (this.sse.connected() && untracked(this.unreachable) && this.loadedId !== null) {
+      untracked(() => void this.loadMedia(this.loadedId!));
+    }
+  });
   /** Card-known episode data painted into the header while the media request is in flight, so the poster morph has a target. */
   readonly episodeSeed = signal<HandedEpisode | null>(this.handedEpisode());
 
@@ -374,6 +388,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
 
     // Nothing here survives a switch to another title.
     this.notFound.set(false);
+    this.unreachable.set(false);
     this.fullLoaded.set(false);
     this.navTitle.set(null);
 
@@ -420,8 +435,10 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
       });
 
       this.requestFlow.load(m);
-    } catch {
-      if (this.loadedId === id) this.notFound.set(true);
+    } catch (err) {
+      if (this.loadedId !== id) return;
+      if (err instanceof HttpErrorResponse && isUnreachable(err)) this.unreachable.set(true);
+      else this.notFound.set(true);
     } finally {
       if (this.loadedId === id) this.loading.set(false);
     }

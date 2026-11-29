@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
 import { SetupChecklistApiService, type ChecklistItem } from '../../../core/services/api/setup-checklist-api.service';
@@ -27,6 +28,10 @@ describe('SetupChecklistComponent', () => {
         },
       ),
     });
+    const known = ['download-provider', 'subtitle-provider', 'library', 'notification', 'users'];
+    TestBed.inject(TranslateService).setTranslation('en', {
+      setup_checklist: { items: Object.fromEntries(known.map((k) => [k, { label: k }])) },
+    });
     const fixture = TestBed.createComponent(SetupChecklistComponent);
     fixture.componentRef.setInput('showDismissed', showDismissed);
     fixture.detectChanges();
@@ -46,5 +51,9 @@ describe('SetupChecklistComponent', () => {
     expect(render(true, items).querySelectorAll('li')).toHaveLength(1);
     TestBed.resetTestingModule();
     expect(render(true, items, true).querySelectorAll('li')).toHaveLength(2);
+  });
+
+  it('hides a step this client has no strings for', () => {
+    expect(render(true, [item('subtitle-provider'), item('from-a-newer-server')]).querySelectorAll('li')).toHaveLength(1);
   });
 });

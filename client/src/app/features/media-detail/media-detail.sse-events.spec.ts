@@ -1,4 +1,5 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideTranslateService, TranslateLoader } from '@ngx-translate/core';
@@ -144,6 +145,22 @@ describe('MediaDetailComponent: SSE events', () => {
     sse().deliver({ type: 'metadata.refreshed', mediaId: MEDIA_ID + 1 });
 
     expect(toast.success).not.toHaveBeenCalled();
+  });
+  it('an unreachable server shows the offline state, then reloads once the stream is back', async () => {
+    const { fixture, mediaService } = createHarness();
+    Object.assign(TestBed.inject(NavbarService), { navigatedBack: () => false });
+    const c = fixture.componentInstance;
+    const internals = c as unknown as { loadedId: number; loadMedia(id: number): Promise<void> };
+    mediaService.getOne.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    internals.loadedId = MEDIA_ID;
+    await internals.loadMedia(MEDIA_ID);
+    expect(c.unreachable()).toBe(true);
+    expect(c.notFound()).toBe(false);
+
+    sse().connected.set(true);
+    TestBed.tick();
+    await vi.waitFor(() => expect(c.media()?.id).toBe(MEDIA_ID));
+    expect(c.unreachable()).toBe(false);
   });
 });
 

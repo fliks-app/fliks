@@ -1345,6 +1345,8 @@
     "analyze_launched": "Analysis started.",
     "analyze_launch_error": "Unable to start the analysis",
     "not_found": "Content not found",
+    "unreachable_title": "Not available offline",
+    "unreachable_hint": "This page loads as soon as the server is back. Downloaded titles stay playable from Downloads.",
     "download_section": "Downloading",
     "releases_title": "Available releases",
     "download_detail_title": "Download details",

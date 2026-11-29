@@ -1345,6 +1345,8 @@
     "analyze_launched": "Análisis iniciado.",
     "analyze_launch_error": "No se puede iniciar el análisis",
     "not_found": "Contenido no encontrado",
+    "unreachable_title": "No disponible sin conexión",
+    "unreachable_hint": "Esta página se cargará en cuanto vuelva el servidor. Los títulos descargados siguen disponibles en Descargas.",
     "download_section": "Descarga",
     "releases_title": "Releases disponibles",
     "download_detail_title": "Detalles de la descarga",

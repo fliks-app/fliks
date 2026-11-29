@@ -5,10 +5,12 @@ import {
   input,
   OnInit,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { merge } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
 import { TvService } from '../../../core/services/tv.service';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import {
@@ -38,10 +40,21 @@ export class SetupChecklistComponent implements OnInit {
 
   private readonly auth = inject(AuthService);
 
-  /** The catalogue step links to an admin-only page, so a settings-access user who is no admin never sees it. */
-  readonly items = computed(() =>
-    this.auth.user()?.isAdmin ? this.api.items() : this.api.items().filter((i) => i.key !== 'download-provider'),
+  private readonly translate = inject(TranslateService);
+  private readonly translationsChanged = toSignal(
+    merge(this.translate.onLangChange, this.translate.onTranslationChange),
   );
+
+  /** The catalogue step links to an admin-only page, so a settings-access user who is no admin never sees it.
+   *  A step added by a newer server than this client has no strings yet: it waits for the client update. */
+  readonly items = computed(() => {
+    this.translationsChanged();
+    const isAdmin = this.auth.user()?.isAdmin;
+    return this.api.items().filter((i) => {
+      const key = `setup_checklist.items.${i.key}.label`;
+      return (isAdmin || i.key !== 'download-provider') && this.translate.instant(key) !== key;
+    });
+  });
   readonly loading = this.api.loading;
 
   /** Pending items only: done ones never show. */

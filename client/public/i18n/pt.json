@@ -1345,6 +1345,8 @@
     "analyze_launched": "Análise iniciada.",
     "analyze_launch_error": "Não foi possível iniciar a análise",
     "not_found": "Conteúdo não encontrado",
+    "unreachable_title": "Indisponível offline",
+    "unreachable_hint": "Esta página carrega assim que o servidor voltar. Os títulos transferidos continuam disponíveis em Transferências.",
     "download_section": "Transferência",
     "releases_title": "Releases disponíveis",
     "download_detail_title": "Detalhes da transferência",

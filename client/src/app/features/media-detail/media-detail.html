@@ -38,6 +38,12 @@
     <div class="text-center py-16 text-base-content/60">
       <p class="text-lg">{{ 'media_detail.not_found' | translate }}</p>
     </div>
+  } @else if (unreachable()) {
+    <div class="flex flex-col items-center gap-3 text-center py-16 text-base-content/60">
+      <svg [lucideIcon]="icons.CloudOff" class="h-10 w-10"></svg>
+      <p class="text-lg text-base-content">{{ 'media_detail.unreachable_title' | translate }}</p>
+      <p class="text-sm max-w-md">{{ 'media_detail.unreachable_hint' | translate }}</p>
+    </div>
   } @else if (kindPage && media(); as m) {
     <ng-container *ngComponentOutlet="kindPage; inputs: { media: m }" />
 

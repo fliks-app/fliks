@@ -1345,6 +1345,8 @@
     "analyze_launched": "Analyse lancée.",
     "analyze_launch_error": "Impossible de lancer l'analyse",
     "not_found": "Contenu introuvable",
+    "unreachable_title": "Indisponible hors ligne",
+    "unreachable_hint": "Cette page se chargera dès le retour du serveur. Les titres téléchargés restent lisibles depuis Téléchargements.",
     "download_section": "Téléchargement",
     "releases_title": "Releases disponibles",
     "download_detail_title": "Détails du téléchargement",

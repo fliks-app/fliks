@@ -17,7 +17,7 @@
         </div>
       </app-poster-mosaic>
     </div>
-  } @else if (url()) {
+  } @else if (url() && !failed()) {
     <img
       appImgFadeIn
       [cachedSrc]="url()! | resolveUrl:(mode() === 'still' ? 'thumb' : 'medium')" [alt]="alt()"
@@ -31,6 +31,7 @@
       [class.aspect-square]="square()"
       [class.aspect-video]="mode() === 'still'"
       [style.view-transition-name]="viewTransitionName()"
+      (error)="failed.set(true)"
     />
   } @else {
     <div

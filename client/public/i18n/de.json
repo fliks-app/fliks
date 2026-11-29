@@ -1345,6 +1345,8 @@
     "analyze_launched": "Analyse gestartet.",
     "analyze_launch_error": "Die Analyse konnte nicht gestartet werden",
     "not_found": "Inhalt nicht gefunden",
+    "unreachable_title": "Offline nicht verfügbar",
+    "unreachable_hint": "Diese Seite lädt, sobald der Server wieder erreichbar ist. Heruntergeladene Titel bleiben unter Downloads abspielbar.",
     "download_section": "Download",
     "releases_title": "Verfügbare Releases",
     "download_detail_title": "Download-Details",
