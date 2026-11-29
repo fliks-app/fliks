@@ -13,6 +13,7 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingSeasons": [],
           "profilesLocked": false,
           "requested": true,
           "requestedSeasons": [],
@@ -29,6 +30,7 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingSeasons": [],
           "profilesLocked": false,
           "requested": false,
           "requestedSeasons": [],
@@ -45,6 +47,7 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingSeasons": [],
           "profilesLocked": false,
           "requested": false,
           "requestedSeasons": [],
