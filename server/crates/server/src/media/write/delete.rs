@@ -135,6 +135,7 @@ pub async fn remove_library(
     sqlx::query!("DELETE FROM libraries WHERE id = $1", id)
         .execute(&st.db)
         .await?;
+    st.hub.invalidate_scopes();
     tracing::info!("Library #{id} deleted — {n} media row(s) removed, files kept");
     Ok(StatusCode::OK)
 }

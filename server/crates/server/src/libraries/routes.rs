@@ -272,6 +272,7 @@ pub async fn create(
         path::assign(&mut tx, id, &p).await?;
     }
     tx.commit().await?;
+    st.hub.invalidate_scopes();
     Ok((StatusCode::CREATED, Json(one(&st.db, &a, id).await?)).into_response())
 }
 
@@ -365,6 +366,7 @@ pub async fn update(
         path::assign(&mut tx, id, p).await?;
     }
     tx.commit().await?;
+    st.hub.invalidate_scopes();
     if dto.merge_m4b == Some(true) && !was_merging {
         crate::ingest::books::merge::spawn_library(&st, id);
     }
@@ -533,6 +535,7 @@ pub async fn access_put(
     }
     replace_access(&mut tx, id, &user_ids).await?;
     tx.commit().await?;
+    st.hub.invalidate_scopes();
     for removed in revoked(before, &user_ids) {
         let engine = st.engine.clone();
         tokio::spawn(async move { engine.revoke_owner(removed).await });

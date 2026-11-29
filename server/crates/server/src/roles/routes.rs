@@ -228,6 +228,7 @@ pub(crate) async fn create(
         limits.apply(&mut tx, "roles", id).await?;
     }
     tx.commit().await?;
+    st.hub.invalidate_scopes();
     let mut role = one(&st, id).await?.json(paths_visible(&a.perms));
     // The freshly loaded libraries carry no profile-id columns here (`roles-create-ok`).
     for lib in role["defaultLibraries"]
@@ -287,6 +288,7 @@ pub(crate) async fn update(
         limits.apply(&mut tx, "roles", id).await?;
     }
     tx.commit().await?;
+    st.hub.invalidate_scopes();
     if dto.permissions.is_some() {
         crate::livetv::session::revoke_lost_access(&st).await;
     }

@@ -267,7 +267,7 @@ impl Activity {
             tokio::time::sleep(DEBOUNCE).await;
             if let Some(shared) = hub.upgrade() {
                 shared.activity.state().timer_armed = false;
-                super::Hub(shared).emit(super::SseEvent::ActivityChanged {});
+                super::Hub(shared).emit_admin(super::SseEvent::ActivityChanged {});
             }
         });
     }
@@ -395,6 +395,10 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn mutations_coalesce_into_one_ping_per_window() {
         let hub = Hub::new();
+        hub.register_scope_resolver(
+            std::sync::Arc::new(|_, users| Box::pin(async move { users })),
+            std::sync::Arc::new(|| {}),
+        );
         let mut rx = hub.subscribe();
         let a = hub.activity();
         a.upsert_pending("a", "T", None, None);
