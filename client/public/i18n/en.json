@@ -3861,8 +3861,7 @@
         "ask": "Ask me",
         "never": "Never",
         "available": "{{version}} available",
-        "hint": "An update that asks for new permissions always waits for your approval.",
-        "error": "Could not change the update setting."
+        "hint": "An update that asks for new permissions always waits for your approval."
       }
     },
     "cleanup": {

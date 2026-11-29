@@ -18,6 +18,8 @@ pub const LOGO_KEY: &str = "branding.logo";
 pub const ACCENT_KEY: &str = "branding.accent";
 const DIR: &str = "branding";
 const MAX_NAME: usize = 60;
+/// Longest side of a stored logo, in pixels.
+const LOGO_LONG_SIDE: u32 = 512;
 /// The preset ids; the client holds their colours and the matching content colours.
 const ACCENTS: [&str; 8] = [
     "violet", "blue", "teal", "green", "yellow", "orange", "red", "pink",
@@ -80,7 +82,7 @@ pub async fn upload_logo(
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, Json<Branding>), AppError> {
     authed.require(Action::Manage, Subject::Settings)?;
-    let png = upload::read_logo(multipart, "Logo").await?;
+    let png = upload::read_logo(multipart, "Logo", Some(LOGO_LONG_SIDE)).await?;
     let token = crate::images::paths::new_token();
     upload::write_png(DIR, &token, &png).await?;
     if let Err(e) = set_logo(&st, Some(token.clone())).await {

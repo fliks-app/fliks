@@ -3882,8 +3882,7 @@
         "ask": "Nachfragen",
         "never": "Nie",
         "available": "{{version}} verfügbar",
-        "hint": "Ein Update, das neue Berechtigungen verlangt, wartet immer auf deine Zustimmung.",
-        "error": "Die Update-Einstellung konnte nicht geändert werden."
+        "hint": "Ein Update, das neue Berechtigungen verlangt, wartet immer auf deine Zustimmung."
       }
     },
     "cleanup": {

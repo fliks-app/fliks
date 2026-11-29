@@ -69,21 +69,22 @@ pub async fn read_image(
     multipart: Result<Multipart, MultipartRejection>,
     what: &str,
 ) -> Result<Vec<u8>, AppError> {
-    read_as(multipart, what, false).await
+    read_as(multipart, what, None).await
 }
 
-/// `read_image` re-encoded as a PNG, for a logo.
+/// `read_image` re-encoded as a PNG, for a logo, scaled down to `max_side` when given.
 pub async fn read_logo(
     multipart: Result<Multipart, MultipartRejection>,
     what: &str,
+    max_side: Option<u32>,
 ) -> Result<Vec<u8>, AppError> {
-    read_as(multipart, what, true).await
+    read_as(multipart, what, Some(max_side)).await
 }
 
 async fn read_as(
     multipart: Result<Multipart, MultipartRejection>,
     what: &str,
-    png: bool,
+    png: Option<Option<u32>>,
 ) -> Result<Vec<u8>, AppError> {
     let (_, bytes) = read_file(multipart).await?;
     let out = tokio::task::spawn_blocking(move || {
@@ -95,12 +96,9 @@ async fn read_as(
             format,
             Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)
         )
-        .then(|| {
-            if png {
-                store::to_png(&bytes)
-            } else {
-                store::to_jpeg(&bytes)
-            }
+        .then(|| match png {
+            Some(max_side) => store::to_png(&bytes, max_side),
+            None => store::to_jpeg(&bytes),
         })
         .flatten()
     })

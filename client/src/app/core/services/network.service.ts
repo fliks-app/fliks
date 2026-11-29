@@ -12,6 +12,14 @@ export class NetworkService {
   /** The OS connection type on native ('cellular', 'wifi', ...), 'unknown' elsewhere. */
   readonly connectionType = signal('unknown');
 
+  private ready: Promise<unknown> = Promise.resolve();
+
+  /** The connection type once the first native read has landed. */
+  async status(): Promise<string> {
+    await this.ready;
+    return this.connectionType();
+  }
+
   reportDoubt(): void {
     this.connectivityDoubt.update((n) => n + 1);
   }
@@ -22,15 +30,14 @@ export class NetworkService {
 
     // WKWebView keeps `navigator.onLine` true with no route and never fires the DOM events, so native uses the OS reachability API (lazy import keeps it out of the web bundle).
     if (Capacitor.isNativePlatform()) {
-      void import('@capacitor/network')
-        .then(({ Network }) => {
+      this.ready = import('@capacitor/network')
+        .then(async ({ Network }) => {
           let last = '';
           const key = (s: ConnectionStatus) => `${s.connected}:${s.connectionType}`;
-          void Network.getStatus().then((s) => {
-            last = key(s);
-            this.isOnline.set(s.connected);
-            this.connectionType.set(s.connectionType);
-          });
+          const s = await Network.getStatus();
+          last = key(s);
+          this.isOnline.set(s.connected);
+          this.connectionType.set(s.connectionType);
           // Android repeats an unchanged status on every link-property update, every few seconds on some phones.
           void Network.addListener('networkStatusChange', (s) => {
             if (key(s) === last) return;

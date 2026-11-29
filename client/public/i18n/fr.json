@@ -3882,8 +3882,7 @@
         "ask": "Me demander",
         "never": "Jamais",
         "available": "{{version}} disponible",
-        "hint": "Une mise à jour qui demande de nouvelles permissions attend toujours votre accord.",
-        "error": "Impossible de modifier le réglage des mises à jour."
+        "hint": "Une mise à jour qui demande de nouvelles permissions attend toujours votre accord."
       }
     },
     "cleanup": {

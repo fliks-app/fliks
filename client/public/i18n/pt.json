@@ -3882,8 +3882,7 @@
         "ask": "Perguntar-me",
         "never": "Nunca",
         "available": "{{version}} disponível",
-        "hint": "Uma atualização que pede novas permissões espera sempre pela sua aprovação.",
-        "error": "Não foi possível alterar a definição de atualizações."
+        "hint": "Uma atualização que pede novas permissões espera sempre pela sua aprovação."
       }
     },
     "cleanup": {

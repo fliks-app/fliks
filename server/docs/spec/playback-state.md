@@ -66,6 +66,7 @@ Library scoping everywhere: `getAccessibleLibraryIds(user)` (libraries spec) is 
 18. The season and series-wide upserts keep any previous `playedAt` of those rows, so the history entries of the episodes stay when a season is marked watched.
 
 18a. Every flip of `completed` to true in rules 15-17 and in the heartbeat appends a `playback_history` row (`cleanup.md` rule 6a) whose `playedAt` is the instant the write was stamped with (the replay time of an offline beat, else now); un-completing deletes nothing.
+18a1. `playback_history."createdAt"` (`timestamptz NOT NULL DEFAULT now()`) is the row's insertion time, never client-supplied; `watched-list` (`plugins.md` rule 81) reads it for its unsettled-tail guard.
 18b. `playback_history."source"` (`text`, NULL by default) names a write that did not come from this server's playback: `plugin:<id>` for `watched-set` (`plugins.md` rule 81), which is a no-op for an item with a history row at or after the play's instant; otherwise it appends its row with that instant and writes the state through the heartbeat writer only when the state's `lastPlayedAt` is before it (a state played at or after the instant keeps its resume point). Every other write leaves it NULL; `watched-list` reads only those. Cleanup rules (rule 6a) and the play counts count every row whatever its source.
 
 ### Recommendations
