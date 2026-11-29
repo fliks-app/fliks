@@ -1,12 +1,16 @@
-import { Component, OnInit, computed, inject, viewChild } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Location } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SERVER_SINCE, ServerVersionService } from '../../../../core/services/server-version.service';
 import { PluginInspectReport, PluginUpdatePolicy } from '../../../../core/services/api/plugins-api.service';
+import { SettingsApiService } from '../../../../core/services/api/settings-api.service';
+import { DropdownToggleDirective } from '../../../../shared/directives/dropdown-toggle.directive';
+import { SelectedOptionDirective } from '../../../../shared/directives/selected-option.directive';
 import { ErrorBadgeComponent } from '../../../../shared/components/error-badge';
 import { PluginMetricsPanelComponent } from '../plugin-metrics-panel/plugin-metrics-panel';
 import { PluginInstallConsentComponent } from '../plugin-install-consent/plugin-install-consent';
@@ -24,6 +28,8 @@ import { PluginsState, pluginPosterName } from '../plugins-state';
     ErrorBadgeComponent,
     PluginMetricsPanelComponent,
     PluginInstallConsentComponent, LucideDynamicIcon,
+    DropdownToggleDirective,
+    SelectedOptionDirective,
   ],
   templateUrl: './plugin-detail.html',
 })
@@ -33,6 +39,11 @@ export class PluginDetailComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   protected readonly state = inject(PluginsState);
   private readonly versions = inject(ServerVersionService);
+  private readonly settings = inject(SettingsApiService);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  /** `plugins.allow_older_versions`: on, the page lists every version the catalog offers. */
+  private readonly allowOlderVersions = signal(false);
   protected readonly hasUpdatePolicy = computed(() => this.versions.supports(SERVER_SINCE.pluginUpdatePolicy));
   protected readonly posterName = pluginPosterName;
   private readonly consentSheet = viewChild<PluginInstallConsentComponent>('consentSheet');
@@ -46,6 +57,12 @@ export class PluginDetailComponent implements OnInit {
     const e = this.entry();
     const open = (report: PluginInspectReport) => this.consentSheet()?.open(report);
     return e ? this.state.actionsFor(e, open, false) : [];
+  });
+  /** Newest first, as a version list is read top down. */
+  protected readonly pickableVersions = computed(() => {
+    const catalog = this.entry()?.catalog;
+    if (!catalog || !this.allowOlderVersions() || !this.state.isAdmin()) return [];
+    return [...catalog.plugin.installable].reverse().map((v) => v.version);
   });
   protected readonly metrics = computed(() => this.state.metricsByPluginId().get(this.pluginId()) ?? null);
 
@@ -79,6 +96,30 @@ export class PluginDetailComponent implements OnInit {
 
   ngOnInit(): void {
     void this.state.reload();
+    if (this.state.isAdmin()) void this.loadOlderVersionsSetting();
+  }
+
+  private async loadOlderVersionsSetting(): Promise<void> {
+    try {
+      this.allowOlderVersions.set((await this.settings.get('plugins.allow_older_versions'))?.value === 'true');
+    } catch {
+      this.allowOlderVersions.set(false);
+    }
+  }
+
+  /** Back to the list as it was left (filters, search) when that is where this page was opened from. */
+  back(event: Event): void {
+    const from = this.router.lastSuccessfulNavigation()?.previousNavigation?.finalUrl;
+    if (from && this.router.serializeUrl(from).split('?')[0] === '/admin/settings/plugins') {
+      event.preventDefault();
+      this.location.back();
+    }
+  }
+
+  installVersion(version: string): void {
+    const e = this.entry();
+    if (!e?.catalog || version === e.installed?.version) return;
+    void this.state.installVersion(e.catalog, version, (report) => this.consentSheet()?.open(report));
   }
 
   hideBrokenLogo(event: Event): void {

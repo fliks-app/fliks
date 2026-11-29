@@ -3805,23 +3805,13 @@
         "refresh_all_error": "Refresh failed: {{list}}"
       },
       "catalogue": {
-        "title": "Catalogue",
-        "subtitle": "Plugins offered by your configured sources.",
-        "browse_button": "Search for a plugin",
         "back": "Back to plugins",
-        "load_error": "Unable to load the catalogue.",
-        "empty_no_sources": "No sources configured: add one above to browse plugins.",
-        "empty_no_catalog": "No cached catalog yet: refresh a source above.",
         "by": "By {{author}}",
         "installed": "Installed",
-        "installed_version": "Installed version: {{version}}",
-        "update_available": "Update available",
         "install": "Install",
-        "no_installable": "No installable version",
         "switch_to": "Update to {{version}}",
-        "update_keeps_data": "Your settings are kept.",
         "pick_version": "Choose a version",
-        "version_installed": "v{{version}} installed"
+        "no_installable": "No installable version"
       },
       "status_disabled": "Disabled",
       "status_unavailable": "Unavailable",
@@ -3870,6 +3860,23 @@
         "never": "Never",
         "available": "{{version}} available",
         "hint": "An update that asks for new permissions always waits for your approval."
+      },
+      "search": {
+        "placeholder": "Search a plugin, an author, a feature…",
+        "show": "Show",
+        "category": "Category",
+        "show_all": "All",
+        "show_installed": "Installed",
+        "show_updates": "Updates",
+        "show_available": "Available",
+        "section_installed": "Installed",
+        "section_available": "Catalogue",
+        "no_results": "No plugin matches “{{query}}”.",
+        "no_sources": "No source configured. Add one to browse the catalogue.",
+        "no_catalog": "Every plugin the sources offer is installed, or no source has been refreshed yet.",
+        "no_updates": "Every plugin is up to date.",
+        "no_category": "No plugin in this category.",
+        "catalogue_error": "Unable to load the catalogue. Check the sources."
       }
     },
     "cleanup": {

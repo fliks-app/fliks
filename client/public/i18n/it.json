@@ -3826,23 +3826,13 @@
         "refresh_all_error": "Aggiornamento non riuscito: {{list}}"
       },
       "catalogue": {
-        "title": "Catalogo",
-        "subtitle": "Plugin offerti dalle tue fonti configurate.",
-        "browse_button": "Cerca un plugin",
         "back": "Torna ai plugin",
-        "load_error": "Impossibile caricare il catalogo.",
-        "empty_no_sources": "Nessuna fonte configurata: aggiungine una sopra per sfogliare i plugin.",
-        "empty_no_catalog": "Nessun catalogo in cache: aggiorna una fonte sopra.",
         "by": "Di {{author}}",
         "installed": "Installato",
-        "installed_version": "Versione installata: {{version}}",
-        "update_available": "Aggiornamento disponibile",
         "install": "Installa",
-        "no_installable": "Nessuna versione installabile",
         "switch_to": "Aggiorna a {{version}}",
-        "update_keeps_data": "Le tue impostazioni sono conservate.",
         "pick_version": "Scegli una versione",
-        "version_installed": "v{{version}} installata"
+        "no_installable": "Nessuna versione installabile"
       },
       "status_disabled": "Disattivato",
       "status_unavailable": "Non disponibile",
@@ -3891,6 +3881,23 @@
         "never": "Mai",
         "available": "{{version}} disponibile",
         "hint": "Un aggiornamento che richiede nuovi permessi attende sempre la tua approvazione."
+      },
+      "search": {
+        "placeholder": "Cerca un plugin, un autore, una funzione…",
+        "show": "Mostra",
+        "category": "Categoria",
+        "show_all": "Tutti",
+        "show_installed": "Installati",
+        "show_updates": "Aggiornamenti",
+        "show_available": "Disponibili",
+        "section_installed": "Installati",
+        "section_available": "Catalogo",
+        "no_results": "Nessun plugin corrisponde a «{{query}}».",
+        "no_sources": "Nessuna fonte configurata. Aggiungine una per sfogliare il catalogo.",
+        "no_catalog": "Tutti i plugin offerti dalle fonti sono installati, oppure nessuna fonte è ancora stata aggiornata.",
+        "no_updates": "Tutti i plugin sono aggiornati.",
+        "no_category": "Nessun plugin in questa categoria.",
+        "catalogue_error": "Impossibile caricare il catalogo. Controlla le fonti."
       }
     },
     "cleanup": {

@@ -3826,23 +3826,13 @@
         "refresh_all_error": "Échec de l'actualisation : {{list}}"
       },
       "catalogue": {
-        "title": "Catalogue",
-        "subtitle": "Plugins proposés par vos sources configurées.",
-        "browse_button": "Rechercher un plugin",
         "back": "Retour aux plugins",
-        "load_error": "Impossible de charger le catalogue.",
-        "empty_no_sources": "Aucune source configurée : ajoutez-en une ci-dessus pour parcourir les plugins.",
-        "empty_no_catalog": "Aucun catalogue en cache pour le moment : actualisez une source ci-dessus.",
         "by": "Par {{author}}",
         "installed": "Installé",
-        "installed_version": "Version installée : {{version}}",
-        "update_available": "Mise à jour disponible",
         "install": "Installer",
-        "no_installable": "Aucune version installable",
         "switch_to": "Mettre à jour en {{version}}",
-        "update_keeps_data": "Vos réglages sont conservés.",
         "pick_version": "Choisir une version",
-        "version_installed": "v{{version}} installé"
+        "no_installable": "Aucune version installable"
       },
       "status_disabled": "Désactivé",
       "status_unavailable": "Indisponible",
@@ -3891,6 +3881,23 @@
         "never": "Jamais",
         "available": "{{version}} disponible",
         "hint": "Une mise à jour qui demande de nouvelles permissions attend toujours votre accord."
+      },
+      "search": {
+        "placeholder": "Rechercher un plugin, un auteur, une fonction…",
+        "show": "Afficher",
+        "category": "Catégorie",
+        "show_all": "Tous",
+        "show_installed": "Installés",
+        "show_updates": "Mises à jour",
+        "show_available": "Disponibles",
+        "section_installed": "Installés",
+        "section_available": "Catalogue",
+        "no_results": "Aucun plugin ne correspond à « {{query}} ».",
+        "no_sources": "Aucune source configurée. Ajoutez-en une pour parcourir le catalogue.",
+        "no_catalog": "Tous les plugins proposés par les sources sont installés, ou aucune source n’a encore été actualisée.",
+        "no_updates": "Tous les plugins sont à jour.",
+        "no_category": "Aucun plugin dans cette catégorie.",
+        "catalogue_error": "Impossible de charger le catalogue. Vérifiez les sources."
       }
     },
     "cleanup": {
