@@ -23,6 +23,23 @@ struct Ctx {
     reader: String,
 }
 
+/// Waits for the spawned call to commit the decided OL2W row, before its provider call returns.
+async fn decided(pool: &PgPool) {
+    for _ in 0..250 {
+        let done: bool = sqlx::query_scalar(
+            r#"SELECT EXISTS (SELECT 1 FROM requests WHERE "externalId" = 'OL2W' AND status::text <> 'pending')"#,
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if done {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the spawned request never left pending");
+}
+
 async fn ctx(pool: PgPool) -> Ctx {
     slow_ctx(pool, Duration::ZERO).await
 }
@@ -464,7 +481,7 @@ async fn an_auto_approved_import_holds_no_lock_while_the_provider_answers(pool: 
             app.oneshot(req).await.unwrap().status().as_u16()
         })
     };
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    decided(&c.pool).await;
     let t = Instant::now();
     let mut tx = c.pool.begin().await.unwrap();
     sqlx::query("SET LOCAL lock_timeout = '1s'")
@@ -662,7 +679,7 @@ async fn an_approval_holds_no_title_lock_while_the_provider_answers(pool: PgPool
             app.oneshot(req).await.unwrap().status().as_u16()
         })
     };
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    decided(&c.pool).await;
     let t = Instant::now();
     let (s, other) = c
         .request(&c.user, "OL2W", json!([want("text", Some("fr"))]))
