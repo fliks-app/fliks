@@ -12,7 +12,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: parity-${{ github.ref }}
+  # A merged PR's `closed` event carries the base branch as its ref, so PR runs are keyed by number.
+  group: parity-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
