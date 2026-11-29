@@ -4,6 +4,7 @@ use super::run::Opts;
 use super::{Held, Owner, Registry, Shared, aligner, gpu_provider, run, store, verified_providers};
 use crate::account_session::QueueState;
 use crate::events::event::Repeat;
+use crate::libraries::acl::{Visibility, parts};
 use crate::presence::{now_ms, ttl_ms};
 use crate::remote::dto::QUEUE_MAX;
 use crate::sync::MutexExt;
@@ -302,25 +303,32 @@ async fn session_held(st: &AppState, q: &QueueState, user: i32) -> sqlx::Result<
         .ok()
         .and_then(|i| q.item_ids.get(i))
         .and_then(|id| i32::try_from(*id).ok());
-    let acl = crate::requests::services::libraries_of(st, user).await?;
+    let vis = crate::requests::services::visibility_of_user(st, user).await?;
     Ok(Held {
         current,
-        upcoming: first_tracks(st, &next_in_queue(q), Some(&acl)).await?,
+        upcoming: first_tracks(st, &next_in_queue(q), Some(&vis)).await?,
     })
 }
 
-/// The first [`UPCOMING`] of `ids` that are tracks, in a library of `acl` when given.
-async fn first_tracks(st: &AppState, ids: &[i32], acl: Option<&[i32]>) -> sqlx::Result<Vec<i32>> {
+/// The first [`UPCOMING`] of `ids` that are tracks, visible to `vis` when given.
+async fn first_tracks(
+    st: &AppState,
+    ids: &[i32],
+    vis: Option<&Visibility>,
+) -> sqlx::Result<Vec<i32>> {
+    let (libs, max_age, unrated) = parts(vis);
     sqlx::query_scalar(
         r#"SELECT t.id FROM unnest($1::int[]) WITH ORDINALITY t(id, n)
            JOIN items i ON i.id = t.id JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
            JOIN track_details td ON td."itemId" = t.id
-           WHERE $3::int[] IS NULL OR m."libraryId" = ANY($3)
+           WHERE $3::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $5)
            ORDER BY t.n LIMIT $2"#,
     )
     .bind(ids)
     .bind(UPCOMING as i64)
-    .bind(acl)
+    .bind(libs)
+    .bind(max_age)
+    .bind(unrated)
     .fetch_all(&st.db)
     .await
 }
