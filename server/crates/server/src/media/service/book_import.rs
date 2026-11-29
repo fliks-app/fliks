@@ -289,7 +289,19 @@ async fn book_from(
         .map_err(|e| meta_error(ns, e))?;
     let lock = lock_work(st, ns, value).await?;
     if let Some(h) = held(&st.db, ns, value, &[], None).await? {
-        return Ok((h.media, false));
+        let library: Option<i32> =
+            sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
+                .bind(h.media)
+                .fetch_one(&st.db)
+                .await?;
+        let mine = library == Some(c.target.id)
+            || join.is_some_and(|r| library.is_some_and(|l| r.contains(&l)));
+        if mine {
+            return match join {
+                Some(_) => Ok((h.media, false)),
+                None => Err(AppError::conflict(TAKEN)),
+            };
+        }
     }
     let media = create_plugin_book(st, c, Some(&record), "", None).await?;
     lock.commit().await?;
