@@ -16,6 +16,8 @@ import { initialsAvatar } from '../../../core/utils/initials-avatar';
   selector: 'app-user-avatar',
   imports: [TranslatePipe, LucideDynamicIcon],
   templateUrl: './user-avatar.html',
+  // An inline host lays its inline-flex avatar on the text baseline, a few pixels below centre.
+  host: { class: 'inline-flex' },
 })
 export class UserAvatarComponent {
   protected readonly icons = icons;
