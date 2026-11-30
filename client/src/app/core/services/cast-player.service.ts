@@ -780,7 +780,7 @@ export class CastPlayerService {
 
     const meta = await this.nowPlaying.load({ mediaId: this.mediaId(), episodeId: this.episodeId() }).catch(() => NO_NOW_PLAYING);
     const art = meta.fanartUrl ?? meta.posterUrl;
-    const posterUrl = art ? this.images.resolve(art, 'full') : undefined;
+    const posterUrl = art ? this.streamingApi.absoluteUrl(this.images.resolve(art, 'full')) : undefined;
     const load = () => this.cast.loadMedia({
       url: castUrl,
       contentType,

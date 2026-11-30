@@ -657,7 +657,7 @@ final class MusicHost {
             t.put("title", String.valueOf(m.mediaMetadata.title));
             t.put("artists", String.valueOf(m.mediaMetadata.artist));
             t.put("albumTitle", String.valueOf(m.mediaMetadata.albumTitle));
-            t.put("coverUrl", m.mediaMetadata.artworkUri == null ? null : m.mediaMetadata.artworkUri.toString());
+            t.put("coverUrl", m.mediaMetadata.artworkUri == null ? null : api.relative(m.mediaMetadata.artworkUri.toString()));
             t.put("durationSeconds", m.mediaMetadata.durationMs == null ? null : m.mediaMetadata.durationMs / 1000.0);
             for (String k : new String[]{MusicCatalog.X_GAIN, MusicCatalog.X_PEAK, MusicCatalog.X_ALBUM_GAIN, MusicCatalog.X_ALBUM_PEAK}) {
                 double v = x.getDouble(k, Double.NaN);
