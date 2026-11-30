@@ -93,6 +93,11 @@ async fn ctx(pool: PgPool) -> Ctx {
 }
 
 async fn call(c: &Ctx, uri: &str, tok: Option<&str>) -> (u16, Value) {
+    let (s, _, v) = call_full(c, uri, tok).await;
+    (s, v)
+}
+
+async fn call_full(c: &Ctx, uri: &str, tok: Option<&str>) -> (u16, axum::http::HeaderMap, Value) {
     let mut req = Request::builder().uri(uri);
     if let Some(t) = tok {
         req = req.header("authorization", format!("Bearer {t}"));
@@ -103,11 +108,15 @@ async fn call(c: &Ctx, uri: &str, tok: Option<&str>) -> (u16, Value) {
         .oneshot(req.body(Body::empty()).unwrap())
         .await
         .unwrap();
-    let status = res.status().as_u16();
+    let (status, headers) = (res.status().as_u16(), res.headers().clone());
     let b = axum::body::to_bytes(res.into_body(), usize::MAX)
         .await
         .unwrap();
-    (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    (
+        status,
+        headers,
+        serde_json::from_slice(&b).unwrap_or(Value::Null),
+    )
 }
 
 fn movie(id: i64) -> Value {
@@ -429,6 +438,17 @@ async fn discover_params_and_language_reach_the_provider(pool: PgPool) {
             "list/movie/discover?genres=28,12&sort=popularity.desc&voteGte=7.5&yearGte=1999&yearLte=2003"
         ]
     );
+    c.stub.ok("list/movie/discover", json!([]));
+    call(&c, "/api/metadata/discover/movie?page=3", Some(&c.reader)).await;
+    call(&c, "/api/metadata/discover/movie?page=", Some(&c.reader)).await;
+    assert_eq!(
+        c.stub.seen("list/movie/discover")[1..],
+        ["list/movie/discover?page=3", "list/movie/discover"]
+    );
+    for bad in ["0", "501", "x"] {
+        let uri = format!("/api/metadata/discover/tv?page={bad}");
+        assert_eq!(call(&c, &uri, Some(&c.reader)).await.0, 400, "{bad}");
+    }
     sqlx::query(r#"INSERT INTO app_settings ("key", "value") VALUES ('metadata_language', 'fr')"#)
         .execute(&pool)
         .await
@@ -1233,6 +1253,66 @@ async fn a_repeated_search_is_served_from_the_cache_and_still_marked_live(pool: 
     assert_eq!(call(&c, &uri("other"), Some(&c.admin)).await.0, 503);
     c.stub.ok("search/movie", json!([movie(12)]));
     assert_eq!(call(&c, &uri("other"), Some(&c.admin)).await.0, 200);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_search_names_its_provider_and_a_pinned_page_asks_that_provider_alone(pool: PgPool) {
+    let c = ctx(pool).await;
+    let name = |h: &axum::http::HeaderMap| {
+        h.get("x-fliks-provider")
+            .map(|v| v.to_str().unwrap().to_owned())
+    };
+    c.stub.ok("search/movie", json!([movie(11)]));
+    let uri = "/api/metadata/search/movie?q=named";
+    let (_, h, _) = call_full(&c, uri, Some(&c.admin)).await;
+    assert_eq!(name(&h).as_deref(), Some("tmdb"));
+    let (_, h, _) = call_full(&c, uri, Some(&c.admin)).await;
+    assert_eq!(name(&h).as_deref(), Some("tmdb"), "a cache hit too");
+    assert_eq!(c.stub.seen("search/movie").len(), 1);
+    c.stub.ok("search/movie", json!([]));
+    c.tvdb.ok(
+        "search/movie",
+        json!([{"provider": "tvdb", "tvdbId": 90, "title": "V", "year": 2001}]),
+    );
+    let (_, h, v) = call_full(&c, "/api/metadata/search/movie?q=empty", Some(&c.admin)).await;
+    assert_eq!(name(&h).as_deref(), Some("tvdb"));
+    assert_eq!(v.as_array().unwrap().len(), 1);
+    c.tvdb.ok("search/movie", json!([]));
+    let (_, h, v) = call_full(&c, "/api/metadata/search/movie?q=none", Some(&c.admin)).await;
+    assert_eq!(
+        (name(&h), v),
+        (None, json!([])),
+        "no header on an empty answer"
+    );
+    // a pinned page ends with its provider; without `provider` the walk goes on
+    c.tvdb.ok(
+        "search/movie",
+        json!([{"provider": "tvdb", "tvdbId": 91, "title": "W", "year": 2002}]),
+    );
+    let seen = c.tvdb.seen("search/movie").len();
+    let (_, h, v) = call_full(
+        &c,
+        "/api/metadata/search/movie?q=paged&page=2&provider=tmdb",
+        Some(&c.admin),
+    )
+    .await;
+    assert_eq!((name(&h), v), (None, json!([])));
+    assert_eq!(
+        c.tvdb.seen("search/movie").len(),
+        seen,
+        "the other provider is not asked"
+    );
+    let (_, h, v) = call_full(
+        &c,
+        "/api/metadata/search/movie?q=paged&page=2",
+        Some(&c.admin),
+    )
+    .await;
+    assert_eq!(name(&h).as_deref(), Some("tvdb"));
+    assert_eq!(v.as_array().unwrap().len(), 1);
+    c.stub.fail("search/movie", 500);
+    let uri = "/api/metadata/search/movie?q=down&page=2&provider=tmdb";
+    assert_eq!(call(&c, uri, Some(&c.admin)).await.0, 503);
 }
 
 #[sqlx::test(migrations = false)]

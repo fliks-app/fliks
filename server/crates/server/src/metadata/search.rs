@@ -18,6 +18,7 @@ use crate::{
 use axum::{
     Json,
     extract::{Query, State},
+    http::{HeaderMap, HeaderName, HeaderValue},
 };
 use fliks_domain::{
     acl::{Action, Subject},
@@ -41,6 +42,9 @@ use std::{
 /// How long the route waits for one provider before it walks on (`docs/spec/metadata.md` rule 10).
 const PROVIDER_CUT: Duration = Duration::from_secs(3);
 
+/// Names the registry key of the provider that answered a search.
+const PROVIDER_HEADER: HeaderName = HeaderName::from_static("x-fliks-provider");
+
 /// The kind a search segment names.
 pub(crate) fn segment_kind(seg: &str) -> Option<MediaKind> {
     match seg {
@@ -58,7 +62,7 @@ pub(crate) fn segment_kind(seg: &str) -> Option<MediaKind> {
 const MAX_PAGE: u32 = 500;
 
 /// `page`: an integer of at least 1, default 1.
-fn page(q: &[(String, String)]) -> Result<u32, AppError> {
+pub(crate) fn page(q: &[(String, String)]) -> Result<u32, AppError> {
     let Some(raw) = bare(q, "page").filter(|p| !p.is_empty()) else {
         return Ok(1);
     };
@@ -381,7 +385,8 @@ pub async fn search_hits(
     a: ApiAuthed,
     seg: Result<PathParams<String>, AppError>,
     Query(q): Pairs,
-) -> Res {
+) -> Result<(HeaderMap, Json<Value>), AppError> {
+    let none = || Ok((HeaderMap::new(), Json(json!([]))));
     a.require(Action::Read, Subject::Media)?;
     let PathParams(seg) = seg?;
     let kind = segment_kind(&seg)
@@ -398,7 +403,7 @@ pub async fn search_hits(
             .filter(|v| !v.is_empty())
     };
     if matches!(kind, MediaKind::Movie | MediaKind::Series) && a.age_limited() {
-        return Ok(Json(json!([])));
+        return none();
     }
     let book = kind == MediaKind::Book;
     let (title, author, isbn, language) = if book {
@@ -423,7 +428,7 @@ pub async fn search_hits(
         })
         .or_else(|| isbn.clone());
     let Some(query) = query else {
-        return Ok(Json(json!([])));
+        return none();
     };
     let page = page(&q)?;
     let target = target(kind, bare(&q, "target").as_deref())?;
@@ -452,31 +457,38 @@ pub async fn search_hits(
         page,
     };
     let lang = lang(&st, &a).await?;
+    let alone = page > 1 && named.is_some();
+    let pinned = pinned.filter(|_| !alone);
     let key = cache_key(&search, target, (named, pinned), &lang.tmdb_locale);
     let cached = super::search_cache::enabled().then(|| md.search_cache.get(&key, Instant::now()));
-    let mut hits = match cached.flatten() {
-        Some(hits) => hits,
+    let (mut hits, answered_by) = match cached.flatten() {
+        Some(found) => found,
         None => {
             let order = named.into_iter().chain(pinned);
             let walk = Walk {
                 target,
                 cut: Some(PROVIDER_CUT),
                 lang: a.lang(),
+                alone,
             };
-            let (mut hits, degraded) =
-                walk_with(&st, order, &search, Priority::Interactive, &walk).await?;
+            let mut found = walk_with(&st, order, &search, Priority::Interactive, &walk).await?;
             if book {
                 let wanted = title.as_deref().unwrap_or(&query);
-                rank_books(&mut hits, wanted, author.as_deref(), wanted_year);
+                rank_books(&mut found.hits, wanted, author.as_deref(), wanted_year);
             }
-            if super::search_cache::enabled() && !degraded {
-                md.search_cache.put(key, hits.clone(), Instant::now());
+            let answer = (found.hits, found.provider);
+            if super::search_cache::enabled() && !found.degraded {
+                md.search_cache.put(key, answer.clone(), Instant::now());
             }
-            hits
+            answer
         }
     };
     mark_target(&st.db, &a, kind, target, &mut hits).await?;
-    Ok(Json(Value::Array(hits)))
+    let mut headers = HeaderMap::new();
+    if let Some(p) = answered_by.and_then(|p| HeaderValue::from_str(p.as_str()).ok()) {
+        headers.insert(PROVIDER_HEADER, p);
+    }
+    Ok((headers, Json(Value::Array(hits))))
 }
 
 fn target_hit(
@@ -718,6 +730,16 @@ pub(crate) struct Walk {
     pub cut: Option<Duration>,
     /// The viewer's language; `None` is the global setting.
     pub lang: Option<&'static str>,
+    /// Asks `first` only, never the providers serving the kind (a page of one provider's list).
+    pub alone: bool,
+}
+
+/// What a walk found: the hits, the provider that gave them (none for an empty answer) and whether a
+/// provider tried before it failed or ran past the cut.
+pub(crate) struct Found {
+    pub hits: Vec<Value>,
+    pub provider: Option<Namespace>,
+    pub degraded: bool,
 }
 
 /// The hits of the first provider with any, trying `first` then the providers serving the kind; an
@@ -738,10 +760,11 @@ pub(crate) async fn walk(
             target: None,
             cut: None,
             lang: None,
+            alone: false,
         },
     )
     .await?
-    .0)
+    .hits)
 }
 
 pub(crate) async fn walk_with(
@@ -750,10 +773,11 @@ pub(crate) async fn walk_with(
     search: &Search<'_>,
     prio: Priority,
     how: &Walk,
-) -> Result<(Vec<Value>, bool), AppError> {
+) -> Result<Found, AppError> {
     let (md, kind, known) = (&st.metadata, search.kind, st.namespaces());
     let mut order: Vec<Namespace> = vec![];
-    for p in first.chain(md.serving(kind)) {
+    let serving = if how.alone { vec![] } else { md.serving(kind) };
+    for p in first.chain(serving) {
         let usable = md.available(p)
             && md.of(p).supports(kind)
             && how.target.map_or_else(
@@ -787,7 +811,11 @@ pub(crate) async fn walk_with(
                     .filter_map(|v| target_hit(&known, kind, p, how.target, v))
                     .collect();
                 if !hits.is_empty() {
-                    return Ok((hits, failed.is_some()));
+                    return Ok(Found {
+                        hits,
+                        provider: Some(p),
+                        degraded: failed.is_some(),
+                    });
                 }
                 answered = true;
             }
@@ -799,7 +827,11 @@ pub(crate) async fn walk_with(
     }
     match (answered, failed) {
         (false, Some((p, e))) => Err(unavailable("search", p, &e)),
-        (_, failed) => Ok((vec![], failed.is_some())),
+        (_, failed) => Ok(Found {
+            hits: vec![],
+            provider: None,
+            degraded: failed.is_some(),
+        }),
     }
 }
 

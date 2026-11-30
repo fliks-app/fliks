@@ -245,10 +245,14 @@ pub async fn genres_tv(State(st): State<AppState>, a: Authed) -> Res {
 }
 
 async fn discovered(st: AppState, a: Authed, q: Vec<(String, String)>, tv: bool) -> Res {
-    let params: Vec<_> = ["genres", "sort", "voteGte", "yearGte", "yearLte"]
+    let page = super::search::page(&q)?;
+    let mut params: Vec<_> = ["genres", "sort", "voteGte", "yearGte", "yearLte"]
         .into_iter()
         .filter_map(|k| Some((k.to_owned(), bare(&q, k)?)))
         .collect();
+    if bare(&q, "page").is_some_and(|p| !p.is_empty()) {
+        params.push(("page".to_owned(), page.to_string()));
+    }
     listed(&st, &a, tv, "discover", &params).await
 }
 
