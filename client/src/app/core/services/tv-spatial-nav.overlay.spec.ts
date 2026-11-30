@@ -13,7 +13,8 @@ function rendered<T extends HTMLElement>(el: T, parent: HTMLElement): T {
 /** A modal holding a dropdown menu that is open: the menu is the overlay on top. */
 function stack() {
   const page = rendered(document.createElement('button'), document.body);
-  const modal = rendered(document.createElement('div'), document.body);
+  // A fixed overlay (a modal <dialog>) has no offsetParent.
+  const modal = document.body.appendChild(document.createElement('div'));
   modal.setAttribute('data-tv-modal', '');
   const behind = rendered(document.createElement('button'), modal);
   const dropdown = rendered(document.createElement('div'), modal);

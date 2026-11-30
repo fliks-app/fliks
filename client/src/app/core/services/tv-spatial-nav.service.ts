@@ -465,7 +465,7 @@ export class TvSpatialNavService {
 
   /** Open overlays scoping navigation, in document order. */
   private openModals(): HTMLElement[] {
-    return Array.from(document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)).filter((m) => isRendered(m));
+    return Array.from(document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR));
   }
 
   /** The overlay on top: an open one holding no other, the last in document order among those. */
