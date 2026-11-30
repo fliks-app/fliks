@@ -20,7 +20,7 @@ use fliks_engine_core::api::{
     WorkerSettings, apply_path_mappings,
 };
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 use tokio::time::Instant;
 
 pub fn worker_router() -> Router<AppState> {
@@ -203,16 +203,18 @@ pub async fn lease(
         woken.as_mut().enable();
         let reach = reach_of(&st, who).await?;
         let local = matches!(reach, Reach::Path(_));
-        let serving = !matches!(&reach, Reach::Http(b) if b.is_empty());
         let conf = settings::load(&st.db).await.map_err(db)?;
-        if serving && !conf.paused && conf.open_now() {
+        if serves(&reach) && !conf.paused && conf.open_now() && !st.queue.blocked(&key) {
             let (hw, sw) = codec_split(&device.encoders);
-            let anywhere = st.queue.hardware_codecs();
-            let fallback: Vec<String> = sw
-                .iter()
-                .filter(|c| !anywhere.contains(c))
-                .cloned()
-                .collect();
+            let (anywhere, by_path) = hardware_codecs(&st, &conf).await;
+            let without = |elsewhere: &HashSet<String>| -> Vec<String> {
+                sw.iter()
+                    .filter(|c| !elsewhere.contains(*c))
+                    .cloned()
+                    .collect()
+            };
+            let (fallback, path_fallback) = (without(&anywhere), without(&by_path));
+            let cap = conf.max_jobs(who, &device.id, device.max_jobs);
             let karaoke = crate::karaoke::remote::eligible(&st, &key, &worker).await;
             let want = store::Want {
                 key: &key,
@@ -220,7 +222,10 @@ pub async fn lease(
                 hw: &hw,
                 sw: &sw,
                 fallback: &fallback,
-                max_jobs: conf.max_jobs(&device.id, device.max_jobs),
+                path_fallback: &path_fallback,
+                // Capped at 0, the device still runs the jobs that encode nothing, on its own slots.
+                max_jobs: if cap == 0 { device.max_jobs } else { cap },
+                encodes: cap > 0,
                 local,
                 karaoke,
             };
@@ -245,6 +250,40 @@ pub async fn lease(
             return Ok(StatusCode::NO_CONTENT.into_response());
         }
     }
+}
+
+/// A worker without the library and without a `public_url` to read from gets nothing.
+fn serves(reach: &Reach) -> bool {
+    !matches!(reach, Reach::Http(b) if b.is_empty())
+}
+
+/// Codecs an eligible live device encodes in hardware: on every worker, and on the path-reading ones.
+async fn hardware_codecs(
+    st: &AppState,
+    conf: &settings::Settings,
+) -> (HashSet<String>, HashSet<String>) {
+    let (mut anywhere, mut by_path) = (HashSet::new(), HashSet::new());
+    for (key, w, _) in st.queue.workers() {
+        let Ok(reach) = reach_of(st, w.principal).await else {
+            continue;
+        };
+        if !serves(&reach) || st.queue.blocked(&key) {
+            continue;
+        }
+        let path = matches!(reach, Reach::Path(_));
+        for d in &w.devices {
+            if conf.max_jobs(w.principal, &d.id, d.max_jobs) == 0 {
+                continue;
+            }
+            for c in codec_split(&d.encoders).0 {
+                if path {
+                    by_path.insert(c.clone());
+                }
+                anywhere.insert(c);
+            }
+        }
+    }
+    (anywhere, by_path)
 }
 
 /// Read on every poll, so a revoke or a mapping change reaches a long-poll in flight.
@@ -356,6 +395,14 @@ pub async fn result(
         }
     };
     let settled = match failure {
+        // A remote worker that cannot open the file hands the job to another worker.
+        Some(e)
+            if matches!(who, Principal::Token(_))
+                && matches!(e.class, JobErrorClass::Io | JobErrorClass::Access) =>
+        {
+            st.queue.block(&key);
+            store::hand_back(&st.db, id, &key, attempt, &e).await
+        }
         Some(e) => store::fail(&st.db, id, &key, attempt, &e).await,
         None => {
             let mut info = req

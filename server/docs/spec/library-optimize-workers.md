@@ -8,6 +8,13 @@ A remote worker is the engine binary started with `--worker-url` (or `FLIKS_WORK
 - `PATCH /api/optimize/workers/tokens/{id}`: `name`, `enabled`, `pathAccess`, `pathMappings`. `DELETE` revokes. A disable, a revocation or a patch that changes `pathAccess` or `pathMappings` puts the token's leases back in the queue; a rename keeps them.
 - `WorkerAuth` accepts the local `hostToken` or a live token and is the only guard of `/engine/workers/*` and `/engine/jobs/*`. A job is fenced by `workerId = t<tokenId>:<instance>`, so a token can never touch another token's lease.
 
+## Lease routing
+
+1. Device caps: `deviceMaxJobs` keys are `<scope>/<device>`, `scope` = `local` (the main engine) or `t<tokenId>`, or a bare `<device>` for every worker; the scoped key wins. A cap only lowers the device's declared `maxJobs`. A cap of 0 keeps the device out of every job with a `plan.codec` (encodes); it still takes the other jobs (verify, metadata, remux, `separate`) with its declared slots.
+2. Hardware first: a job whose plan has a codec and is not `software` goes to a device whose hardware encoders hold the codec. A device leases it in software only when no eligible device encodes that codec in hardware. Eligible: live (`LIVE`), cap not 0, and its worker can be served (`pathAccess: shared`, or `none` with `public_url` set). For a plan with extra subtitles, which only path-reading workers take ("Reaching the library"), only the devices of path-reading workers count.
+3. A remote worker that fails a job with class `io` or `access` hands it back: the job is queued again at once, no failure counted, and that instance gets no lease until its next hello or a change of its token's access or mappings. `GET /api/optimize/workers` answers `blocked: true` for it. The local engine's `io` and `access` failures stay final.
+4. `GET /api/optimize/workers` rows carry `scope` (the key prefix of rule 1) and `maxJobs`: per device id, the cap a lease applies (rule 1, 0 included).
+
 ## Karaoke separation
 
 A heartbeat's `deviceId` (the device a leased job runs on when it is not the leased one, `cpu` for the software work of a GPU lease) is kept in `jobs."runsOn"`, cleared at each lease. A leased job counts against `maxJobs` of `runsOn` when set, else of `deviceId`, so a GPU whose encode was redone in software is leased again, up to twice its `maxJobs` leases in all. `GET /api/optimize/jobs` answers `runsOn` while the job is leased.
@@ -54,7 +61,7 @@ The lease mints an `fkj_<job>.<attempt>.<file>.<mac>` credential, signed with a 
 
 The released engine binary is the worker; no installer change. Set `FLIKS_WORKER_URL` (https, the server's public URL), `FLIKS_WORKER_TOKEN` (the `fkw_` secret) and `FLIKS_TRANSCODE_DIR` (a folder with room for one output per job). With `pathAccess: shared`, add the mappings in the Workers screen.
 
-- Windows: run `fliks-engine.exe` as a service, e.g. NSSM: `nssm install FliksWorker C:\fliks\fliks-engine.exe`, then `nssm set FliksWorker AppEnvironmentExtra FLIKS_WORKER_URL=... FLIKS_WORKER_TOKEN=... FLIKS_TRANSCODE_DIR=D:\fliks-work`.
+- Windows: run `fliks-engine.exe` as a service, e.g. NSSM: `nssm install FliksWorker C:\fliks\fliks-engine.exe`, then `nssm set FliksWorker AppEnvironmentExtra FLIKS_WORKER_URL=... FLIKS_WORKER_TOKEN=... FLIKS_TRANSCODE_DIR=D:\fliks-work`. With `pathAccess: shared` on an authenticated SMB share, the service runs as a user that can open it (`nssm set FliksWorker ObjectName`): LocalSystem cannot (os error 1312).
 - macOS: a launchd agent in `~/Library/LaunchAgents/app.fliks.worker.plist` with `ProgramArguments` (the binary), `EnvironmentVariables` (the three variables), `RunAtLoad` and `KeepAlive` true; load it with `launchctl bootstrap gui/$UID <plist>`.
 
 ## Workers list

@@ -26,6 +26,14 @@ impl Principal {
             Self::Token(id) => format!("t{id}:{instance}"),
         }
     }
+
+    /// The prefix of its scoped `deviceMaxJobs` keys.
+    pub fn scope(self) -> String {
+        match self {
+            Self::Local => "local".to_owned(),
+            Self::Token(id) => format!("t{id}"),
+        }
+    }
 }
 
 /// Distinct from `HostAuth`: only the worker routes take it.

@@ -64,12 +64,16 @@ pub(super) const CPU_DEVICE: &str = "cpu";
 pub struct Want<'a> {
     pub key: &'a str,
     pub device: &'a str,
-    /// Codecs the device encodes in hardware, in software, and the software ones no registered device
+    /// Codecs the device encodes in hardware, in software, and the software ones no eligible device
     /// encodes in hardware (a hardware-planned job falls back to those only).
     pub hw: &'a [String],
     pub sw: &'a [String],
     pub fallback: &'a [String],
+    /// `fallback` against the path-reading workers only, for the plans only they can take.
+    pub path_fallback: &'a [String],
     pub max_jobs: u32,
+    /// False when the device is capped at 0: it takes no job with a codec.
+    pub encodes: bool,
     /// The worker reads the library by path: only then can it run a verification, a metadata edit or a sidecar.
     pub local: bool,
     /// The worker may run a karaoke `Separate` (`karaoke::remote::eligible`).
@@ -182,15 +186,21 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
                   AND CASE WHEN jsonb_typeof(payload #> '{plan,extraSubtitles}') = 'array'
                        THEN jsonb_array_length(payload #> '{plan,extraSubtitles}') ELSE 0 END = 0))
              AND (CASE WHEN payload #>> '{plan,codec}' IS NULL THEN $5
+                    WHEN NOT $8 THEN false
                     WHEN payload #>> '{plan,software}' = 'true' THEN payload #>> '{plan,codec}' = ANY($2)
-                    ELSE payload #>> '{plan,codec}' = ANY($1) OR payload #>> '{plan,codec}' = ANY($3) END)
+                    ELSE payload #>> '{plan,codec}' = ANY($1) OR payload #>> '{plan,codec}' = ANY($3)
+                      OR (payload #>> '{plan,codec}' = ANY($7)
+                          AND CASE WHEN jsonb_typeof(payload #> '{plan,extraSubtitles}') = 'array'
+                              THEN jsonb_array_length(payload #> '{plan,extraSubtitles}') ELSE 0 END > 0) END)
            ORDER BY priority DESC, id LIMIT 16 FOR UPDATE SKIP LOCKED"#,
         w.hw,
         w.sw,
         w.fallback,
         w.local,
         w.device == CPU_DEVICE,
-        w.karaoke
+        w.karaoke,
+        w.path_fallback,
+        w.encodes
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -632,6 +642,38 @@ pub async fn fail_with(
     err: &JobError,
     result: Option<Value>,
 ) -> sqlx::Result<Settled> {
+    settle(pool, id, key, attempt, err, result, None).await
+}
+
+/// A failure of the worker, not of the job: queued again at once for another worker, not counted.
+pub async fn hand_back(
+    pool: &PgPool,
+    id: i64,
+    key: &str,
+    attempt: i32,
+    err: &JobError,
+) -> sqlx::Result<Settled> {
+    settle(
+        pool,
+        id,
+        key,
+        attempt,
+        err,
+        None,
+        Some(Next::Retry { delay_s: 0 }),
+    )
+    .await
+}
+
+async fn settle(
+    pool: &PgPool,
+    id: i64,
+    key: &str,
+    attempt: i32,
+    err: &JobError,
+    result: Option<Value>,
+    next: Option<Next>,
+) -> sqlx::Result<Settled> {
     let mut tx = pool.begin().await?;
     let Some(row) = lock_fenced(&mut tx, id, key, attempt).await? else {
         return Ok(Settled::Stale);
@@ -641,7 +683,7 @@ pub async fn fail_with(
     }
     let failures = row.failures;
     let error = error_json(err);
-    let (state, delay) = match next_after(err.class, failures) {
+    let (state, delay) = match next.unwrap_or_else(|| next_after(err.class, failures)) {
         Next::Fail => ("failed", 0),
         Next::Skip => ("skipped", 0),
         Next::Retry { delay_s } => ("queued", delay_s),

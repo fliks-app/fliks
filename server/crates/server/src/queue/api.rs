@@ -20,6 +20,7 @@ use fliks_domain::acl::{Action, Subject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::Row;
+use std::collections::BTreeMap;
 
 pub fn router() -> Router<AppState> {
     super::worker_router()
@@ -358,6 +359,12 @@ pub struct WorkerRow {
     devices: Vec<fliks_engine_core::api::WorkerDevice>,
     /// The worker takes karaoke separation jobs now.
     karaoke: bool,
+    /// The prefix of its scoped `deviceMaxJobs` keys.
+    scope: String,
+    /// Per device id: the cap its leases apply, 0 = no encode.
+    max_jobs: BTreeMap<String, u32>,
+    /// It could not open a file: leased nothing until it restarts or its token changes.
+    blocked: bool,
     #[serde(with = "iso_ms")]
     last_seen_at: DateTime<Utc>,
 }
@@ -369,11 +376,19 @@ pub async fn list_workers(
     authed: Authed,
 ) -> Result<Json<Vec<WorkerRow>>, AppError> {
     manage_settings(&authed)?;
+    let conf = settings::load(&st.db).await.map_err(db)?;
     let mut rows = Vec::new();
     for (key, w, silent) in st.queue.workers() {
         rows.push(WorkerRow {
             last_seen_at: Utc::now() - silent,
             karaoke: crate::karaoke::remote::eligible(&st, &key, &w).await,
+            scope: w.principal.scope(),
+            max_jobs: w
+                .devices
+                .iter()
+                .map(|d| (d.id.clone(), conf.max_jobs(w.principal, &d.id, d.max_jobs)))
+                .collect(),
+            blocked: st.queue.blocked(&key),
             instance: key,
             engine_version: w.engine_version,
             token_id: match w.principal {
@@ -476,6 +491,7 @@ pub async fn patch_token(
     // A changed access or mapping, or a disabled token, ends the leases taken under the old terms.
     if ended {
         store::release_token(&st.db, id).await.map_err(db)?;
+        st.queue.unblock_token(id);
     }
     super::remote::sweep(&st).await;
     st.queue.wake.notify_waiters();

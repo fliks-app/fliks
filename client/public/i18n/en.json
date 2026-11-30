@@ -4468,7 +4468,9 @@
         "cpu_weight": "Weight of a software encode",
         "cpu_weight_hint": "How many playback transcodes a software encode counts for in the CPU budget.",
         "no_devices": "No worker has announced itself yet.",
-        "devices_hint": "Leave a field empty to keep the value the device declares.",
+        "devices_hint": "Leave a field empty to keep the value the device declares. 0 keeps a device out of encodes.",
+        "server": "Server",
+        "all_workers": "All workers",
         "max_jobs": "Simultaneous jobs",
         "device_reserve": "Hardware playbacks before pausing (this device)",
         "saved": "Settings saved",
@@ -6097,7 +6099,8 @@
         "paused": "Waiting for resources",
         "slots_one": "{{used}} of {{count}} job",
         "slots_other": "{{used}} of {{count}} jobs",
-        "offline": "Offline"
+        "offline": "Offline",
+        "blocked": "Cannot open files"
       },
       "tab": {
         "active": "Running and waiting",
