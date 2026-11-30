@@ -101,7 +101,7 @@ body.tv :is(a, button, select, input, [role="button"], [tabindex]):focus-visible
   z-index: auto;
 }
 
-/* Filled focus, the TV platform convention: the control inverts to the text colour; the ring above stays for fields, sliders and cards.
+/* Filled focus, the TV platform convention: the control inverts to the text colour; the ring above stays for text fields and the seekbar.
    The theme tokens are swapped too, so descendants with their own text colour invert with it. */
 html.keyboard-modality :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible,
 html.tv-host :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible {
@@ -135,12 +135,20 @@ html.tv-host .btn-light:not(:focus-visible) {
   --btn-fg: var(--color-base-content);
 }
 
-/* A slider in edit mode: its arrows change the value instead of moving focus. */
-input[type='range'][data-tv-editing]:focus-visible {
-  box-shadow: 0 0 0 2px var(--color-base-100, #1d232a), 0 0 0 6px var(--color-accent, #f472b6);
+/* A slider fills like a button, its track inverted inside; in edit mode (Enter), where arrows step the value, the progress turns primary. */
+html.keyboard-modality input[type='range']:focus-visible,
+html.tv-host input[type='range']:focus-visible {
+  background-color: var(--focus-bg);
+  box-shadow: 0 0 0 0.375rem var(--focus-bg);
+  color: var(--focus-fg);
+  --range-thumb: var(--focus-bg);
+}
+html.keyboard-modality input[type='range'][data-tv-editing]:focus-visible,
+html.tv-host input[type='range'][data-tv-editing]:focus-visible {
+  color: var(--color-primary);
 }
 
-/* Over video the ring's base-100 layer reads as a black circle: keep the primary ring alone (seekbar, sliders). */
+/* Over video the ring's base-100 layer reads as a black circle: keep the primary ring alone. */
 app-player-controls :is(select, input, [role="slider"]):focus-visible {
   box-shadow: 0 0 0 3px var(--color-primary, #7a3ff2);
 }

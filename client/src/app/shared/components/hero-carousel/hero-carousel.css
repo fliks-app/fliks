@@ -40,7 +40,8 @@
 .hc-actions { display: flex; align-items: center; gap: 0.5rem; }
 .hc-label:empty { display: none; }
 .hc-dots { display: flex; align-items: center; gap: 0.5rem; }
-.hc-dot { display: grid; place-items: center; }
+/* Tall enough for the focused dot, so growing it never pushes the slide up. */
+.hc-dot { display: grid; place-items: center; min-height: 0.75rem; }
 /* The dot is drawn inside its button, so a touch screen can give the button a finger-sized area around it. */
 .hc-dot::before {
   content: '';
