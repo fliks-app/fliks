@@ -2,6 +2,7 @@
 pub mod branding;
 pub mod checklist;
 mod db;
+pub mod image_links;
 mod routes;
 mod secrets;
 
@@ -53,6 +54,7 @@ pub fn router() -> Router<AppState> {
         .delete(branding::clear_logo)
         .layer(crate::images::upload::body_limit());
     checklist::router()
+        .merge(image_links::router())
         .route("/api/settings/branding/logo", logo)
         .route("/api/settings", get(routes::list).put(routes::put_bulk))
         .route(

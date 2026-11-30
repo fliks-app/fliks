@@ -15,7 +15,8 @@ use axum::{
     http::{
         HeaderValue, StatusCode,
         header::{
-            CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH, LAST_MODIFIED, X_CONTENT_TYPE_OPTIONS,
+            CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH, LAST_MODIFIED, USER_AGENT,
+            X_CONTENT_TYPE_OPTIONS,
         },
     },
     response::{IntoResponse, Response},
@@ -50,10 +51,12 @@ fn not_found() -> AppError {
 
 #[utoipa::path(get, path = "/api/images/{kind}/{id}", responses((status = 200)))]
 pub async fn without_variant(
+    State(st): State<AppState>,
     Path((kind, id)): Path<(String, String)>,
     RawQuery(q): RawQuery,
     req: Request,
 ) -> Result<Response, AppError> {
+    keyless(&st, &Caller::of(&req), &kind, &id).await?;
     serve(&kind, &id, None, q.as_deref(), req).await
 }
 
@@ -66,6 +69,7 @@ pub async fn with_variant(
     req: Request,
 ) -> Result<Response, AppError> {
     if is_variant_kind(&kind) {
+        keyless(&st, &Caller::of(&req), &kind, &id).await?;
         return serve(&kind, &id, Some(&third), q.as_deref(), req).await;
     }
     keyed(&st, &kind, &id, None, &third, q.as_deref(), req).await
@@ -86,6 +90,43 @@ pub async fn with_key(
 
 fn is_variant_kind(kind: &str) -> bool {
     matches!(kind, "media" | "request")
+}
+
+/// Who asked, read before any await (a `Request` is not `Sync`).
+struct Caller {
+    anonymous: bool,
+    agent: Option<String>,
+}
+
+impl Caller {
+    fn of(req: &Request) -> Self {
+        Self {
+            anonymous: !crate::http::auth::carries_credentials(req),
+            agent: req
+                .headers()
+                .get(USER_AGENT)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned),
+        }
+    }
+}
+
+/// Whether a keyless URL is served: during the grace only. An anonymous hit is counted (D8, D9).
+async fn admit_keyless(st: &AppState, who: &Caller, what: &str) -> bool {
+    let allowed = st.image_keys.ring().await.keyless_allowed();
+    if who.anonymous {
+        st.image_keys.count_keyless(allowed, who.agent.as_deref());
+    }
+    tracing::debug!(target: "fliks::images::keyless", what, served = allowed, agent = ?who.agent);
+    allowed
+}
+
+async fn keyless(st: &AppState, who: &Caller, kind: &str, id: &str) -> Result<(), AppError> {
+    if admit_keyless(st, who, &format!("{kind}/{id}")).await {
+        Ok(())
+    } else {
+        Err(not_found())
+    }
 }
 
 /// The image of `<kind>/<id>` when `key` signs that entity, else 404.
@@ -114,7 +155,11 @@ async fn keyed(
 pub async fn proxied(
     State(st): State<AppState>,
     RawQuery(q): RawQuery,
+    req: Request,
 ) -> Result<Response, AppError> {
+    if !admit_keyless(&st, &Caller::of(&req), "remote").await {
+        return Err(not_found());
+    }
     let q = q.unwrap_or_default();
     let mut urls = url::form_urlencoded::parse(q.as_bytes())
         .filter(|(k, _)| k == "url")

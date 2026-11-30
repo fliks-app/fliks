@@ -242,6 +242,7 @@ async fn boot(
     }
     let db = pool.clone();
     let state = AppState::new(pool, cfg, &secret);
+    state.image_keys.spawn_flusher();
     // The plugin host keeps the state for the process lifetime (a cycle only `serve` may create).
     state.plugins.attach(&state);
     // Before any task that reads stored ids, settings or requests.

@@ -1,11 +1,17 @@
 //! Keys in image URLs (`docs/spec/image-store.md` "Keys"): an HMAC of the image identity under a secret
 //! held in `image_keys`. The SQL face is `image_url()`; both replay `fixtures/image-keys/vectors.json`.
 use super::paths::{Target, canonical};
+use crate::sync::MutexExt;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
-use std::sync::Arc;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 use subtle::ConstantTimeEq;
 use tokio::sync::RwLock;
 
@@ -70,9 +76,12 @@ impl Pads {
 }
 
 /// The keys of one moment: what `Keys::ring` hands a request.
+#[derive(Clone)]
 pub struct Ring {
     image: Pads,
     previous: Option<(Pads, DateTime<Utc>)>,
+    /// A rotation's new key, accepted from before its commit so a URL issued by SQL right after verifies.
+    pending: Option<Pads>,
     abs: Pads,
     keyless_until: Option<DateTime<Utc>>,
 }
@@ -115,6 +124,10 @@ impl Ring {
     /// `identity` is `<kind>/<id>` or `remote/<url>`; the previous key counts until it retires.
     pub fn verify(&self, identity: &str, key: &str) -> bool {
         self.image.verify(identity, key)
+            || self
+                .pending
+                .as_ref()
+                .is_some_and(|p| p.verify(identity, key))
             || self
                 .previous
                 .as_ref()
@@ -187,6 +200,90 @@ pub fn wrap_fields(ring: &Ring, v: &mut serde_json::Value) {
 pub struct Keys {
     db: PgPool,
     ring: RwLock<Option<Arc<Ring>>>,
+    hits: Mutex<Hits>,
+    /// Rotations and resets run one at a time.
+    change: tokio::sync::Mutex<()>,
+}
+
+/// Most distinct agents counted per day; the rest count as `other`.
+const MAX_AGENTS: usize = 50;
+const AGENT_LEN: usize = 120;
+const FLUSH_EVERY: Duration = Duration::from_secs(60);
+const LOG_EVERY: Duration = Duration::from_secs(3600);
+
+/// Anonymous keyless hits not yet written to `image_keyless_hits`.
+struct Hits {
+    pending: HashMap<(NaiveDate, String, bool), (i64, DateTime<Utc>)>,
+    agents: (NaiveDate, HashSet<String>),
+    hourly: HashMap<String, u64>,
+    logged: Instant,
+}
+
+impl Default for Hits {
+    fn default() -> Self {
+        Self {
+            pending: HashMap::new(),
+            agents: (NaiveDate::MIN, HashSet::new()),
+            hourly: HashMap::new(),
+            logged: Instant::now(),
+        }
+    }
+}
+
+#[derive(Serialize, Default, Debug)]
+pub struct Counts {
+    pub served: i64,
+    pub refused: i64,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Agent {
+    pub agent: String,
+    pub hits: i64,
+    pub last_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct KeylessStatus {
+    pub accepted_until: Option<DateTime<Utc>>,
+    pub last24h: Counts,
+    pub last7d: Counts,
+    pub last_at: Option<DateTime<Utc>>,
+    pub agents: Vec<Agent>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct KeysStatus {
+    pub created_at: DateTime<Utc>,
+    pub previous_accepted_until: Option<DateTime<Utc>>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AbsStatus {
+    pub created_at: DateTime<Utc>,
+}
+
+/// The body of `GET /api/settings/image-links`.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub keyless: KeylessStatus,
+    pub keys: KeysStatus,
+    pub abs_ids: AbsStatus,
+}
+
+fn clean_agent(agent: Option<&str>) -> String {
+    let a: String = agent
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(AGENT_LEN)
+        .collect();
+    if a.is_empty() { "unknown".into() } else { a }
 }
 
 impl Keys {
@@ -194,11 +291,239 @@ impl Keys {
         Self {
             db,
             ring: RwLock::default(),
+            hits: Mutex::default(),
+            change: tokio::sync::Mutex::default(),
         }
+    }
+
+    /// Counts one anonymous keyless hit (`images.md` "Keys and grace"): per day, agent and outcome.
+    pub fn count_keyless(&self, served: bool, agent: Option<&str>) {
+        let mut agent = clean_agent(agent);
+        let (now, day) = (Utc::now(), Utc::now().date_naive());
+        let mut h = self.hits.lock_clean();
+        if h.agents.0 != day {
+            h.agents = (day, HashSet::new());
+        }
+        if !h.agents.1.contains(&agent) {
+            if h.agents.1.len() >= MAX_AGENTS {
+                agent = "other".into();
+            }
+            h.agents.1.insert(agent.clone());
+        }
+        let e = h
+            .pending
+            .entry((day, agent.clone(), served))
+            .or_insert((0, now));
+        e.0 += 1;
+        e.1 = now;
+        *h.hourly.entry(agent).or_default() += 1;
+        if h.logged.elapsed() >= LOG_EVERY {
+            for (a, n) in h.hourly.drain() {
+                tracing::info!(agent = %a, hits = n, "image links without a key were requested");
+            }
+            h.logged = Instant::now();
+        }
+    }
+
+    /// Writes the counts to `image_keyless_hits` and drops rows older than 30 days.
+    pub async fn flush(&self) -> Result<(), sqlx::Error> {
+        let rows: Vec<_> = self.hits.lock_clean().pending.drain().collect();
+        for ((day, agent, served), (n, at)) in rows {
+            let r = sqlx::query(
+                r#"INSERT INTO image_keyless_hits (day, agent, served, hits, "lastAt") VALUES ($1, $2, $3, $4, $5)
+                   ON CONFLICT (day, agent, served) DO UPDATE
+                   SET hits = image_keyless_hits.hits + EXCLUDED.hits,
+                       "lastAt" = GREATEST(image_keyless_hits."lastAt", EXCLUDED."lastAt")"#,
+            )
+            .bind(day)
+            .bind(&agent)
+            .bind(served)
+            .bind(n)
+            .bind(at)
+            .execute(&self.db)
+            .await;
+            if let Err(e) = r {
+                let mut h = self.hits.lock_clean();
+                let slot = h.pending.entry((day, agent, served)).or_insert((0, at));
+                slot.0 += n;
+                return Err(e);
+            }
+        }
+        sqlx::query("DELETE FROM image_keyless_hits WHERE day < current_date - 30")
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Flushes every minute for the life of the process.
+    pub fn spawn_flusher(self: &Arc<Self>) {
+        let keys = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(FLUSH_EVERY);
+            loop {
+                tick.tick().await;
+                let Some(k) = keys.upgrade() else { return };
+                if let Err(e) = k.flush().await {
+                    tracing::warn!("image link counts not written: {e}");
+                }
+            }
+        });
+    }
+
+    /// Ends the grace now (`D8`): keyless URLs are refused from here on.
+    pub async fn end_keyless(&self) -> Result<Status, sqlx::Error> {
+        let _one = self.change.lock().await;
+        sqlx::query(
+            r#"INSERT INTO app_settings ("key", "value")
+               VALUES ($1, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+               ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = now()"#,
+        )
+        .bind(KEYLESS_UNTIL)
+        .execute(&self.db)
+        .await?;
+        self.reload().await?;
+        self.status().await
+    }
+
+    /// A new current image key; the previous one stays accepted for 7 days, or not at all with
+    /// `revoke_previous`. Older rows go. ABS ids never change here.
+    pub async fn rotate(&self, revoke_previous: bool) -> Result<Status, sqlx::Error> {
+        let _one = self.change.lock().await;
+        let fresh = Pads::random();
+        // Accepted before the commit: SQL issues the new key as soon as the row is visible.
+        let mut ring = (*self.ring().await).clone();
+        ring.pending = Some(fresh.clone());
+        *self.ring.write().await = Some(Arc::new(ring));
+        let done = self
+            .insert_generation("image", &fresh, revoke_previous)
+            .await;
+        self.reload().await?;
+        done?;
+        self.status().await
+    }
+
+    async fn insert_generation(
+        &self,
+        purpose: &str,
+        pads: &Pads,
+        revoke_previous: bool,
+    ) -> Result<(), sqlx::Error> {
+        let mut tx = self.db.begin().await?;
+        let current: i32 =
+            sqlx::query_scalar("SELECT max(generation) FROM image_keys WHERE purpose = $1")
+                .bind(purpose)
+                .fetch_one(&mut *tx)
+                .await?;
+        sqlx::query("DELETE FROM image_keys WHERE purpose = $1 AND generation < $2")
+            .bind(purpose)
+            .bind(current)
+            .execute(&mut *tx)
+            .await?;
+        if purpose == "image" {
+            sqlx::query(
+                r#"UPDATE image_keys SET "retiresAt" = now() + make_interval(days => $2)
+                   WHERE purpose = 'image' AND generation = $1"#,
+            )
+            .bind(current)
+            .bind(if revoke_previous { 0 } else { 7 })
+            .execute(&mut *tx)
+            .await?;
+        } else {
+            sqlx::query("DELETE FROM image_keys WHERE purpose = $1")
+                .bind(purpose)
+                .execute(&mut *tx)
+                .await?;
+        }
+        sqlx::query(
+            "INSERT INTO image_keys (purpose, generation, ipad, opad) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(purpose)
+        .bind(current + 1)
+        .bind(&pads.ipad[..])
+        .bind(&pads.opad[..])
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await
+    }
+
+    /// A new `abs` key replaces the old one at once: every audiobook item id changes.
+    pub async fn reset_abs_ids(&self) -> Result<Status, sqlx::Error> {
+        let _one = self.change.lock().await;
+        self.insert_generation("abs", &Pads::random(), true).await?;
+        self.reload().await?;
+        self.status().await
+    }
+
+    /// The body of `GET /api/settings/image-links`; the counts include what is not flushed yet.
+    pub async fn status(&self) -> Result<Status, sqlx::Error> {
+        self.flush().await?;
+        let ring = self.ring().await;
+        let count = |days: i64| async move {
+            let rows: Vec<(bool, i64)> = sqlx::query_as(
+                r#"SELECT served, COALESCE(sum(hits), 0)::bigint FROM image_keyless_hits
+                   WHERE "lastAt" > now() - make_interval(days => $1::int) GROUP BY served"#,
+            )
+            .bind(days as i32)
+            .fetch_all(&self.db)
+            .await?;
+            let mut c = Counts::default();
+            for (served, n) in rows {
+                if served { c.served = n } else { c.refused = n }
+            }
+            Ok::<_, sqlx::Error>(c)
+        };
+        let agents = sqlx::query(
+            r#"SELECT agent, sum(hits)::bigint AS hits, max("lastAt") AS "lastAt" FROM image_keyless_hits
+               WHERE "lastAt" > now() - interval '7 days' GROUP BY agent ORDER BY 2 DESC, 1 LIMIT 5"#,
+        )
+        .fetch_all(&self.db)
+        .await?
+        .iter()
+        .map(|r| {
+            Ok(Agent {
+                agent: r.try_get("agent")?,
+                hits: r.try_get("hits")?,
+                last_at: r.try_get("lastAt")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
+        let last_at = sqlx::query_scalar(r#"SELECT max("lastAt") FROM image_keyless_hits"#)
+            .fetch_one(&self.db)
+            .await?;
+        let created = |purpose: &'static str| {
+            sqlx::query_scalar::<_, DateTime<Utc>>(
+                r#"SELECT "createdAt" FROM image_keys WHERE purpose = $1 ORDER BY generation DESC LIMIT 1"#,
+            )
+            .bind(purpose)
+            .fetch_one(&self.db)
+        };
+        Ok(Status {
+            keyless: KeylessStatus {
+                accepted_until: ring.keyless_until,
+                last24h: count(1).await?,
+                last7d: count(7).await?,
+                last_at,
+                agents,
+            },
+            keys: KeysStatus {
+                created_at: created("image").await?,
+                previous_accepted_until: ring
+                    .previous
+                    .as_ref()
+                    .map(|(_, t)| *t)
+                    .filter(|t| *t > Utc::now()),
+            },
+            abs_ids: AbsStatus {
+                created_at: created("abs").await?,
+            },
+        })
     }
 
     /// Boot repair: a purpose without a row gets a generation 1 (a re-baselined dev database).
     pub async fn seed(db: &PgPool) -> Result<(), sqlx::Error> {
+        sqlx::query(r#"DELETE FROM image_keys WHERE "retiresAt" <= now()"#)
+            .execute(db)
+            .await?;
         for purpose in ["image", "abs"] {
             let p = Pads::random();
             sqlx::query(
@@ -240,6 +565,7 @@ impl Keys {
         Ok(Ring {
             image: image.ok_or(sqlx::Error::RowNotFound)?,
             previous,
+            pending: None,
             abs: abs.ok_or(sqlx::Error::RowNotFound)?,
             keyless_until: until
                 .and_then(|v| DateTime::parse_from_rfc3339(&v).ok())
@@ -300,6 +626,7 @@ mod tests {
         Ring {
             image: pads(v, "image"),
             previous: None,
+            pending: None,
             abs: pads(v, "abs"),
             keyless_until: None,
         }

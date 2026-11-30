@@ -59,6 +59,8 @@ pub struct ImageStore {
     keys: KeyedLocks<String>,
     remote_cache: remote::Cache,
     remote_net: Semaphore,
+    /// One decode at a time for the anonymous proxy, apart from `cpu` (`images.md` rule 23).
+    remote_cpu: Semaphore,
 }
 
 #[derive(Deserialize)]
@@ -335,6 +337,7 @@ impl ImageStore {
             keys: KeyedLocks::default(),
             remote_cache: remote::Cache::default(),
             remote_net: Semaphore::new(remote::NETWORK_SLOTS),
+            remote_cpu: Semaphore::new(1),
         }
     }
 
@@ -595,6 +598,7 @@ impl ImageStore {
         let png = format == ImageFormat::Png;
         let art = match remote::width(size).filter(|px| tmdb.is_none() && w > *px) {
             Some(px) => {
+                let _cpu = self.remote_cpu.acquire().await.ok()?;
                 let out =
                     tokio::task::spawn_blocking(move || resized_all(&bytes, &[px], png, false))
                         .await

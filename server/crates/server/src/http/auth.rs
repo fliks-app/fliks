@@ -527,6 +527,16 @@ fn query_token(parts: &Parts) -> Option<String> {
         .map(|(_, v)| v)
 }
 
+/// Whether a request carries a cookie, Bearer, API key or `?token=` (valid or not).
+pub fn carries_credentials<B>(req: &axum::http::Request<B>) -> bool {
+    let h = req.headers();
+    cookie_value(h, ACCESS_COOKIE).is_some_and(|t| !t.is_empty())
+        || bearer(h).is_some()
+        || h.contains_key(API_KEY_HEADER)
+        || Query::<Vec<(String, String)>>::try_from_uri(req.uri())
+            .is_ok_and(|Query(p)| p.iter().any(|(k, _)| k == "token"))
+}
+
 /// Where a credential came from.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Via {
