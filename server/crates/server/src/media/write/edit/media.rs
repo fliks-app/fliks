@@ -387,6 +387,13 @@ pub async fn patch_media_metadata(
         write(&mut tx, id, kind, field, &e.set).await?;
         field_sources::lock(&mut *tx, id, field).await?;
     }
+    if !e.set.0.is_empty() {
+        // Credits, authors and detail fields live outside the row, so the media trigger never fires.
+        sqlx::query(r#"UPDATE media SET "updatedAt" = now() WHERE id = $1"#)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
     let free: Vec<Field> = e.unlock.iter().filter_map(|n| Field::parse(n)).collect();
     field_sources::unlock(&mut *tx, id, &free).await?;
     tx.commit().await?;
