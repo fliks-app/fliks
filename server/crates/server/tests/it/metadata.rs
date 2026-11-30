@@ -115,7 +115,11 @@ async fn call_full(c: &Ctx, uri: &str, tok: Option<&str>) -> (u16, axum::http::H
     (
         status,
         headers,
-        serde_json::from_slice(&b).unwrap_or(Value::Null),
+        if b.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&b).expect("a JSON body")
+        },
     )
 }
 
