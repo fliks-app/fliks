@@ -3,7 +3,7 @@
   appTvRow
   animate.enter="mini-player-in"
   animate.leave="mini-player-out"
-  class="flex items-center rounded-box border border-base-300 bg-base-200/95 transition-colors duration-300"
+  class="player-bar flex items-center rounded-box border border-base-300 bg-base-200/95 transition-colors duration-300"
   [class]="docked() ? 'rail-bar relative gap-1 p-1' : 'fixed inset-x-2 z-[37] gap-1 p-1 pb-1.5 pr-2 shadow-xl backdrop-blur-sm lg:inset-x-auto lg:right-4 lg:w-[27rem]'"
   [style.display]="visible() ? null : 'none'"
   [style.bottom]="docked() ? null : raised() ? 'calc(max(var(--chrome-bottom, 1rem), env(safe-area-inset-bottom, 0px)) + 4.25rem)' : 'max(var(--chrome-bottom, 1rem), env(safe-area-inset-bottom, 0px))'"
@@ -24,9 +24,9 @@
       <ng-content />
     </span>
   </button>
-  <!-- D-pad: the whole bar is one focus stop; the remote's play key covers the toggle. -->
+  <!-- The whole bar is one focus stop: the toggle stays for pointers, the remote's play key covers it on D-pad. -->
   @if (playing() !== null && !dpad) {
-    <button type="button" class="btn btn-ghost btn-circle" [class.rail-reveal]="docked()" data-morph="toggle" [attr.aria-label]="(playing() ? 'player.pause' : 'player.play') | translate" (click)="toggled.emit()">
+    <button type="button" tabindex="-1" class="btn btn-ghost btn-circle" [class.rail-reveal]="docked()" data-morph="toggle" [attr.aria-label]="(playing() ? 'player.pause' : 'player.play') | translate" (click)="toggled.emit()">
       @if (playing()) {
         <svg [lucideIcon]="icons.Pause" class="h-5 w-5"></svg>
       } @else {

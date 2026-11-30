@@ -22,7 +22,7 @@
           <span class="truncate">{{ session.deviceName() }}</span>
         </span>
       </span>
-      <button barActions type="button" class="btn btn-ghost btn-circle" (click)="o.disconnect()" [attr.aria-label]="'remote.disconnect_row' | translate">
+      <button barActions type="button" tabindex="-1" class="btn btn-ghost btn-circle" (click)="o.disconnect()" [attr.aria-label]="'remote.disconnect_row' | translate">
         <svg [lucideIcon]="icons.X" class="h-5 w-5"></svg>
       </button>
     </app-player-bar>
@@ -58,7 +58,7 @@
       </span>
     </ng-template>
     @if (!s) {
-      <button barActions type="button" class="btn btn-ghost btn-circle" (click)="output()?.disconnect()" [attr.aria-label]="'remote.disconnect_row' | translate">
+      <button barActions type="button" tabindex="-1" class="btn btn-ghost btn-circle" (click)="output()?.disconnect()" [attr.aria-label]="'remote.disconnect_row' | translate">
         <svg [lucideIcon]="icons.X" class="h-5 w-5"></svg>
       </button>
     }

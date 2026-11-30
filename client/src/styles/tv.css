@@ -209,3 +209,19 @@ body.reduced-effects app-party-reaction-dock .emojis {
   backdrop-filter: none;
   background: rgb(0 0 0 / 0.75);
 }
+
+/* The mini player is one focus stop: its open button lights the whole bar (over its inline cover tint). */
+html.keyboard-modality .player-bar:focus-within,
+html.tv-host .player-bar:focus-within {
+  background-color: var(--focus-bg) !important;
+  border-color: var(--focus-bg) !important;
+  color: var(--focus-fg);
+  --color-base-content: var(--focus-fg) !important;
+  --color-base-100: var(--focus-bg);
+  --color-base-200: rgb(0 0 0 / 0.08);
+  --color-base-300: rgb(0 0 0 / 0.14);
+}
+html.keyboard-modality .player-bar :focus-visible,
+html.tv-host .player-bar :focus-visible {
+  background-color: transparent !important;
+}
