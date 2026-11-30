@@ -1,6 +1,7 @@
 //! Markers through the real router, a fake engine and a throwaway database.
 use super::{detect, *};
 use crate::auth::testing as session;
+use crate::sync::MutexExt;
 use crate::{
     app,
     config::Config,
@@ -502,6 +503,44 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
         "released"
     );
     assert_eq!(c.st.hub.activity().list(1, 50).total, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_run_ticks_every_fingerprint_of_both_passes(pool: PgPool) {
+    let c = ctx(pool, true).await;
+    let files = file_ids(&c).await;
+    c.fake.script(
+        "POST",
+        "/v1/intro-detect",
+        vec![
+            ok(json!({"results": [segment(files[0], 0.0, 30.0), segment(files[1], 0.0, 31.0)]})),
+            ok(json!({"results": [segment(files[2], 1400.0, 1500.0)]})),
+        ],
+    );
+    let ticks = std::sync::Mutex::new(vec![]);
+    let progress = |_: i64, _: i64, m: &str| ticks.lock_clean().push(m.to_owned());
+    detect::detect_all(
+        &c.st,
+        c.season,
+        Some(&progress),
+        fliks_engine_core::api::JobPriority::Normal,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        ticks.into_inner().unwrap(),
+        [
+            "Fingerprinting 0/3",
+            "Fingerprinting 1/3",
+            "Fingerprinting 2/3",
+            "Fingerprinting 3/3",
+            "Detection complete: 2 intro(s)",
+            "Outro fingerprinting 0/3",
+            "Outro fingerprinting 1/3",
+            "Outro fingerprinting 2/3",
+            "Outro fingerprinting 3/3",
+        ]
+    );
 }
 
 #[sqlx::test(migrations = false)]
