@@ -314,7 +314,7 @@ describe('AudioPlayerService on the native player', () => {
     TestBed.tick();
     expect(updatePlaybackState).toHaveBeenLastCalledWith(
       1,
-      expect.objectContaining({ sessionId: 's6', queue: { itemIds: [7, 5, 6], index: 2, shuffle: true, repeat: 'all' } }),
+      expect.objectContaining({ sessionId: 's6', queue: { itemIds: [7, 5, 6], index: 2, shuffle: true, repeat: 'all', fadeOut: 0 } }),
     );
   });
 
