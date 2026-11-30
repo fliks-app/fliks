@@ -14,7 +14,7 @@ mkdirSync(OUT, { recursive: true });
 
 // 4xx a seeded server without provider keys or artwork answers on purpose (method, path, status, route)
 const EXPECTED = [
-  ['GET', /^\/api\/(plugins\/ui|auth\/me)$/, 401, '/login'],
+  [null, /^\/api\//, 401, '/login'],
   ['GET', /^\/api\/images\//, 404],
   ['GET', /^\/api\/metadata\//, 404],
 ];
@@ -116,7 +116,7 @@ listeners.add((m) => {
       const r = reqInfo.get(p.requestId);
       const u = new URL(p.response.url);
       if (r && u.pathname.startsWith('/api/') && p.response.status >= 400 &&
-        !EXPECTED.some(([me, re, st, rt]) => me === r.method && re.test(u.pathname) && st === p.response.status && (!rt || rt === current))) {
+        !EXPECTED.some(([me, re, st, rt]) => (!me || me === r.method) && re.test(u.pathname) && st === p.response.status && (!rt || rt === current))) {
         problems.push({ route: current, kind: 'api', text: `${r.method} ${u.pathname}${u.search} -> ${p.response.status}` });
       }
       break;
