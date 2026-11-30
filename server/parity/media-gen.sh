@@ -28,8 +28,8 @@ for s in A B C; do
   done
 done
 
-# Artwork read by /api/images (`FLIKS_DATA_DIR=$root/data`).
-img="$root/data"
+# Artwork read by /api/images (`FLIKS_DATA_DIR=$root/data`); the parity reset restores it from assets/data.
+img="$root/assets/data"
 mkdir -p "$img"
 put media/art.jpg "$root/assets/art.jpg"
 put media/art.png "$root/assets/art.png"
@@ -38,6 +38,7 @@ for f in media/1/{poster,poster-thumb,fanart,fanart-1}.jpg media/5/poster.jpg pe
   put "$root/assets/art.jpg" "$img/$f"
 done
 put "$root/assets/art.png" "$img/media/1/logo.png"
+mkdir -p "$root/data" && cp -r "$img/." "$root/data/"
 # live TV upload scenarios (scenarios/livetv/sources-playlist-upload*, sources-test-suggestion)
 lt="$root/s7"
 mkdir -p "$lt"

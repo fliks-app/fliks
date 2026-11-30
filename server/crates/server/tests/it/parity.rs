@@ -159,12 +159,25 @@ async fn await_idle(ctx: &Ctx, db: &str, until_busy: bool) {
     }
 }
 
-/// Recreates the scenario database from its seed template, and drops its backups (`<root>/data/backups`).
+/// Recreates the scenario database from its seed template, drops its backups and puts the image store
+/// back to the fixture artwork (`<root>/assets/data`, `media-gen.sh`): only the database names those files.
 fn reset_db(db: &str, tpl: &str) {
-    let backups = PathBuf::from(media_root()).join("data/backups");
-    for e in fs::read_dir(backups).into_iter().flatten().flatten() {
-        let _ = fs::remove_file(e.path());
+    let root = PathBuf::from(media_root());
+    let data = root.join("data");
+    for dir in [
+        "backups", "media", "requests", "persons", "episodes", "seasons", "users", "parties",
+        "branding", "livetv",
+    ] {
+        for e in fs::read_dir(data.join(dir)).into_iter().flatten().flatten() {
+            let p = e.path();
+            let _ = if p.is_dir() {
+                fs::remove_dir_all(p)
+            } else {
+                fs::remove_file(p)
+            };
+        }
     }
+    copy_tree(&root.join("assets/data"), &data);
     psql(
         &[
             "-d",
@@ -176,6 +189,18 @@ fn reset_db(db: &str, tpl: &str) {
         ],
         None,
     );
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    for e in fs::read_dir(from).into_iter().flatten().flatten() {
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        if src.is_dir() {
+            fs::create_dir_all(&dst).expect("fixture dir");
+            copy_tree(&src, &dst);
+        } else {
+            fs::copy(&src, &dst).expect("fixture artwork");
+        }
+    }
 }
 
 // ---- tiny JSONPath: `$.a.b[0]`, `[*]`, and `$..key` at any depth (for ignore) ----
