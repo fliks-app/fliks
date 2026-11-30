@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE requests SET status = $2::text::requests_status_enum,\n                          \"mediaId\" = COALESCE($3, \"mediaId\"), title = COALESCE($4, title)\n                   WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Int4",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ab12135656611fd151b49ddb37e9aacda6f0114eb1b7552b7934649b81087b6"
+}

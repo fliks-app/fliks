@@ -22,7 +22,7 @@ fn fixture(service: &str, name: &str) -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
-/// `/<service>/<variant>/api/...`; variants `ok`, `500`, `redirect` (to `localhost`), `slow` (Seerr lists), `v3`, `tmdb-zero`, `traversal`.
+/// `/<service>/<variant>/api/...`; variants `ok`, `500`, `redirect` (to `localhost`), `slow` (Seerr lists), `seasons` (one series, two requests), `v3`, `tmdb-zero`, `traversal`.
 async fn stub(req: AxReq) -> Response {
     let path = req.uri().path().to_owned();
     let mut seg = path.trim_start_matches('/').splitn(3, '/');
@@ -69,6 +69,15 @@ async fn stub(req: AxReq) -> Response {
         ("sonarr", "/api/v3/series", "v3") => fixture("sonarr", "series-v3"),
         ("sonarr", "/api/v3/series", _) => fixture("sonarr", "series"),
         ("seerr", "/api/v1/settings/main", _) => fixture("seerr", "settings-main"),
+        ("seerr", "/api/v1/request", "seasons") => {
+            let tv = |id: i64, season: i64| {
+                json!({"id": id, "status": 2, "type": "tv", "createdAt": "2026-02-02T10:00:00.000Z",
+                       "updatedAt": "2026-02-02T11:00:00.000Z", "media": {"id": 7, "tmdbId": 3000, "status": 3},
+                       "requestedBy": {"id": 2, "jellyfinUsername": "seerr_bob"},
+                       "seasons": [{"seasonNumber": season}]})
+            };
+            json!({"pageInfo": {"results": 2}, "results": [tv(20, 1), tv(21, 2)]})
+        }
         ("seerr", "/api/v1/request", _) => {
             if req.uri().query().is_some_and(|q| q.contains("skip=0")) {
                 fixture("seerr", "request-page-1")
@@ -810,6 +819,29 @@ async fn seerr_import_never_merges_into_a_same_name_local_account(pool: PgPool) 
         owned, 2,
         "the mapped account now owns Seerr user 1's requests"
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn seerr_requests_for_one_series_with_other_seasons_stay_separate_rows(pool: PgPool) {
+    let c = ctx(pool).await;
+    setting(&c, "seerr_api_key", KEY).await;
+    setting(&c, "seerr_url", &format!("{}/seerr/seasons", c.stub)).await;
+    for _ in 0..2 {
+        run_seerr(&c).await;
+        let rows: Vec<(String, Option<Value>)> = sqlx::query_as(
+            r#"SELECT "externalId", seasons FROM requests WHERE provider = 'tmdb' ORDER BY seasons::text"#,
+        )
+        .fetch_all(&c.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("3000".into(), Some(json!([1]))),
+                ("3000".into(), Some(json!([2])))
+            ]
+        );
+    }
 }
 
 #[sqlx::test(migrations = false)]

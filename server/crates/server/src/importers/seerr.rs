@@ -284,14 +284,16 @@ impl Run<'_> {
             .map_err(db_err)?;
         }
         let existing = sqlx::query!(
-            r#"SELECT id, status::text AS "status!", seasons, "mediaId" AS media_id, title,
+            r#"SELECT id, status::text AS "status!", "mediaId" AS media_id, title,
                       "createdAt" AS created_at, "updatedAt" AS updated_at
                FROM requests WHERE "userId" = $1 AND "mediaType" = $2 AND provider = $3
-                 AND "externalId" = $4 AND kind = 'add' ORDER BY id LIMIT 1"#,
+                 AND "externalId" = $4 AND kind = 'add' AND seasons IS NOT DISTINCT FROM $5
+               ORDER BY id LIMIT 1"#,
             user,
             media_type.as_str(),
             crate::media::external_ids::TMDB,
-            tmdb.to_string()
+            tmdb.to_string(),
+            seasons
         )
         .fetch_optional(self.db)
         .await
@@ -319,18 +321,14 @@ impl Run<'_> {
         };
         let new_title = (e.title.is_empty() && !title.is_empty()).then_some(title.as_str());
         let new_media = media_id.filter(|m| Some(*m) != e.media_id);
-        let changed = e.status != status
-            || e.seasons != seasons
-            || new_title.is_some()
-            || new_media.is_some();
+        let changed = e.status != status || new_title.is_some() || new_media.is_some();
         if changed {
             sqlx::query!(
-                r#"UPDATE requests SET status = $2::text::requests_status_enum, seasons = $3,
-                          "mediaId" = COALESCE($4, "mediaId"), title = COALESCE($5, title)
+                r#"UPDATE requests SET status = $2::text::requests_status_enum,
+                          "mediaId" = COALESCE($3, "mediaId"), title = COALESCE($4, title)
                    WHERE id = $1"#,
                 e.id,
                 status,
-                seasons,
                 new_media,
                 new_title
             )
