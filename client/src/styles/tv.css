@@ -103,8 +103,8 @@ body.tv :is(a, button, select, input, [role="button"], [tabindex]):focus-visible
 
 /* Filled focus, the TV platform convention: the control inverts to the text colour; the ring above stays for text fields and the seekbar.
    The theme tokens are swapped too, so descendants with their own text colour invert with it. */
-html.keyboard-modality :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible,
-html.tv-host :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible {
+html.keyboard-modality :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):not(.link):not([class*="hover:underline"]):focus-visible,
+html.tv-host :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):not(.link):not([class*="hover:underline"]):focus-visible {
   box-shadow: none;
   background-color: var(--focus-bg);
   color: var(--focus-fg);
@@ -113,6 +113,13 @@ html.tv-host :is(a, button, select, [role="button"], [tabindex]):not(input):not(
   --color-base-100: var(--focus-bg);
   --color-base-200: rgb(0 0 0 / 0.08);
   --color-base-300: rgb(0 0 0 / 0.14);
+}
+/* A text link takes the accent colour instead of a fill hugging its text (Apple's highlighted appearance). */
+html.keyboard-modality :is(.link, [class*="hover:underline"]):focus-visible,
+html.tv-host :is(.link, [class*="hover:underline"]):focus-visible {
+  box-shadow: none;
+  color: var(--color-primary);
+  text-decoration: underline;
 }
 /* A slight lift on compact controls; wide rows stay put, their growth would be clipped by their list. */
 .btn,
