@@ -124,6 +124,7 @@ struct CarPlayCatalog {
         e.artist = own.isEmpty ? names(album?["artists"]) : own
         e.gain = number(t["gain"])
         e.peak = number(t["peak"])
+        e.duration = number(t["durationSeconds"])
         return e
     }
 
