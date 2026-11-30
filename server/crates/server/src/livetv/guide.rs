@@ -320,13 +320,24 @@ pub async fn update(
         }
         None => None,
     };
+    // A value that really changes invalidates the validators of the last read.
+    let changed = kind.clone().val().is_some_and(|k| k != stored.kind)
+        || (url.present() && url.clone().val() != stored.url)
+        || (source_id.present() && source_id.clone().val().map(|n| n as i32) != stored.source_id)
+        || offset
+            .clone()
+            .val()
+            .is_some_and(|n| n != i64::from(stored.timezone_offset_minutes))
+        || (language.present() && language.clone().val() != stored.language);
     let saved: GuideSource = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"UPDATE livetv_guide_sources SET name = COALESCE($2, name), kind = COALESCE($3, kind),
              url = CASE WHEN $4 THEN $5 ELSE url END, "sourceId" = CASE WHEN $6 THEN $7 ELSE "sourceId" END,
              "refreshIntervalHours" = COALESCE($8, "refreshIntervalHours"),
              "timezoneOffsetMinutes" = COALESCE($9, "timezoneOffsetMinutes"),
              language = CASE WHEN $10 THEN $11 ELSE language END, priority = COALESCE($12, priority),
-             enabled = COALESCE($13, enabled)
+             enabled = COALESCE($13, enabled),
+             etag = CASE WHEN $14 THEN NULL ELSE etag END,
+             "lastModified" = CASE WHEN $14 THEN NULL ELSE "lastModified" END
            WHERE id = $1 RETURNING {GUIDE_SOURCE_COLS}"#
     )))
     .bind(id)
@@ -342,6 +353,7 @@ pub async fn update(
     .bind(language.val())
     .bind(priority.val().map(|n| n as i32))
     .bind(enabled.val())
+    .bind(changed)
     .fetch_one(&st.db)
     .await?;
     let mut v = serde_json::to_value(&saved).expect("guide source");

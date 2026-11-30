@@ -1133,6 +1133,60 @@ mod guide_import {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_guide_source_change_that_alters_the_feed_forgets_its_validators(pool: PgPool) {
+        let c = ctx(pool).await;
+        let (_, token) = viewer(&c, "admin", true).await;
+        let g = guide_source(&c, "A", "/guide.xml").await;
+        let uri = format!("/api/livetv/admin/guide-sources/{g}");
+        let etag = || async {
+            sqlx::query_scalar::<_, Option<String>>(
+                r#"SELECT etag FROM livetv_guide_sources WHERE id = $1"#,
+            )
+            .bind(g)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap()
+        };
+        let reset = || async {
+            sqlx::query(r#"UPDATE livetv_guide_sources SET etag = '"v1"', "lastModified" = 'x' WHERE id = $1"#)
+                .bind(g)
+                .execute(&c.pool)
+                .await
+                .unwrap();
+        };
+        reset().await;
+        for body in [json!({"name": "B"}), json!({"timezoneOffsetMinutes": 0})] {
+            let (s, _) = call(&c.app, "PATCH", &uri, &token, Some(body)).await;
+            assert_eq!(s, 200);
+            assert!(
+                etag().await.is_some(),
+                "an unchanged feed keeps its validators"
+            );
+        }
+        let (s, _) = call(
+            &c.app,
+            "PATCH",
+            &uri,
+            &token,
+            Some(json!({"timezoneOffsetMinutes": 60})),
+        )
+        .await;
+        assert_eq!(s, 200);
+        assert!(etag().await.is_none());
+        reset().await;
+        let (s, _) = call(
+            &c.app,
+            "PATCH",
+            &uri,
+            &token,
+            Some(json!({"language": "fr"})),
+        )
+        .await;
+        assert_eq!(s, 200);
+        assert!(etag().await.is_none());
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_feed_that_breaks_midway_keeps_the_previous_programmes(pool: PgPool) {
         let c = ctx(pool).await;
         lineup(&c).await;

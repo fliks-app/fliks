@@ -12,8 +12,19 @@ pub fn body_limit() -> DefaultBodyLimit {
     DefaultBodyLimit::max(MAX + 64 * 1024)
 }
 
-fn path(dir: &str, name: impl Display, suffix: &str) -> PathBuf {
-    data_dir().join(dir).join(format!("{name}{suffix}"))
+/// `None` for a name that is not one plain file stem (ids, tokens and `<id>-<hash>` stems pass).
+fn path(dir: &str, name: impl Display, suffix: &str) -> Option<PathBuf> {
+    let name = name.to_string();
+    let plain = !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+    plain.then(|| data_dir().join(dir).join(format!("{name}{suffix}")))
+}
+
+fn dest(dir: &str, name: impl Display, suffix: &str) -> Result<PathBuf, AppError> {
+    path(dir, name, suffix).ok_or_else(|| AppError::bad_request("Invalid image name"))
 }
 
 fn upload_error(e: impl std::fmt::Display) -> AppError {
@@ -108,7 +119,7 @@ async fn read_as(
 }
 
 pub async fn write(dir: &str, name: impl Display, bytes: &[u8]) -> Result<(), AppError> {
-    let dest = path(dir, name, ".jpg");
+    let dest = dest(dir, name, ".jpg")?;
     let io = |e: std::io::Error| AppError::internal(e.to_string());
     tokio::fs::create_dir_all(dest.parent().expect("image dir"))
         .await
@@ -117,7 +128,7 @@ pub async fn write(dir: &str, name: impl Display, bytes: &[u8]) -> Result<(), Ap
 }
 
 pub async fn write_png(dir: &str, name: impl Display, bytes: &[u8]) -> Result<(), AppError> {
-    let dest = path(dir, name, ".png");
+    let dest = dest(dir, name, ".png")?;
     let io = |e: std::io::Error| AppError::internal(e.to_string());
     tokio::fs::create_dir_all(dest.parent().expect("image dir"))
         .await
@@ -128,7 +139,10 @@ pub async fn write_png(dir: &str, name: impl Display, bytes: &[u8]) -> Result<()
 /// Every file of the image, whichever variants exist.
 pub async fn remove(dir: &str, name: impl Display) {
     for suffix in [".jpg", ".png", "-thumb.jpg", "-medium.jpg", ".src.json"] {
-        if let Err(e) = tokio::fs::remove_file(path(dir, &name, suffix)).await
+        let Some(file) = path(dir, &name, suffix) else {
+            return;
+        };
+        if let Err(e) = tokio::fs::remove_file(file).await
             && e.kind() != std::io::ErrorKind::NotFound
         {
             tracing::warn!(dir, %name, error = %e, "image file removal failed");

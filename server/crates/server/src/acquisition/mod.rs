@@ -130,6 +130,31 @@ impl MediaRow {
             .and_then(Family::parse)
             .unwrap_or(Family::Video)
     }
+    /// The target of the media in `family` with no want, scope, creators or edition ids; a kind fills
+    /// what it knows. `None` for a media outside any library.
+    fn base_target(&self, family: t::Family) -> Option<t::Target> {
+        let titles = resolve_search_titles(&self.search(), None);
+        Some(t::Target {
+            media_id: self.id as u32,
+            kind: self.kind.as_str().to_owned(),
+            family,
+            language: None,
+            title: self.title.clone(),
+            original_title: self.original_title.clone(),
+            alternative_titles: self.alt(),
+            creators: vec![],
+            year: None,
+            runtime_minutes: None,
+            external_ids: self.external_ids(),
+            edition_ids: vec![],
+            library_id: self.library_id? as u32,
+            want: None,
+            expected_titles: titles.expected_titles,
+            search_title: titles.search_title,
+            scope: vec![],
+            search_units: vec![],
+        })
+    }
     fn search(&self) -> SearchMedia {
         SearchMedia {
             original_title: self.original_title.clone(),

@@ -514,6 +514,14 @@ pub fn capabilities(m: &Value, network_newly_requested: bool) -> Vec<String> {
     caps
 }
 
+/// A catalog entry's `manifest` names the same plugin as the entry (`validate-entry.mjs`'s checks).
+pub fn names_entry(m: &Value, entry: &Value) -> bool {
+    m.is_object()
+        && ["id", "version", "kind", "pluginApi", "fliks"]
+            .iter()
+            .all(|k| !entry[k].is_null() && m[k] == entry[k])
+}
+
 pub fn requests_network(m: &Value) -> bool {
     m["network"]["internal"] == Value::Bool(true)
 }

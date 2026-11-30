@@ -7,8 +7,6 @@ use crate::{events::SseEvent, state::AppState};
 use fliks_engine_core::api::VerifyPayload;
 use serde_json::json;
 
-/// Below optimizations in the queue: a verification only reads.
-const VERIFY_PRIORITY: i32 = -10;
 /// New files are reviewed again for this long (hard-linked ones become ours once the seeding ends).
 const REVIEW_DAYS: i32 = 30;
 
@@ -62,7 +60,7 @@ pub async fn schedule_verify(st: &AppState) -> sqlx::Result<usize> {
         return Ok(0);
     }
     let ids = due(st, conf.verify_interval_days, conf.verify_batch).await?;
-    queue_verify(st, &ids, VERIFY_PRIORITY).await?;
+    queue_verify(st, &ids, super::priority::VERIFY).await?;
     Ok(ids.len())
 }
 

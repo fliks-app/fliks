@@ -2,28 +2,14 @@
 use super::{Fetched, fetch};
 use crate::{
     http::AppError,
-    images::paths::{Target, Variant},
     media::{
-        field_sources,
-        items::lock_versions,
         podcasts::merge_episodes,
-        service::{
-            fields::{Fields, apply},
-            search_added,
-        },
+        service::{fields::write_provider_fields, search_added},
     },
     state::AppState,
 };
-use fliks_domain::{
-    external_id::Namespace,
-    media::kind::MediaKind,
-    metadata::{
-        field::Field,
-        limiter::Priority,
-        merge::{FieldOrder, merge},
-    },
-};
-use serde_json::{Map, Value};
+use fliks_domain::{external_id::Namespace, media::kind::MediaKind, metadata::limiter::Priority};
+use serde_json::Value;
 
 /// Writes `f` to the podcast `media`, linked to `(ns, id)`: the show fields that are not locked,
 /// then the episodes merged by guid. Returns the number of new episodes.
@@ -34,50 +20,20 @@ pub async fn write(
     f: &Fetched,
 ) -> Result<usize, AppError> {
     let s = &f.show;
-    let stored = match &s.poster_url {
-        Some(url)
-            if !field_sources::locked_fields(&st.db, media)
-                .await?
-                .contains(&Field::PosterUrl) =>
-        {
-            st.images
-                .download_and_store(url, &Target::media(media, Variant::Poster))
-                .await
-        }
-        _ => None,
-    };
-    let mut tx = st.db.begin().await?;
-    lock_versions(&mut tx, media).await?;
-    let alive: Option<String> =
-        sqlx::query_scalar(r#"SELECT type FROM media WHERE id = $1 FOR UPDATE"#)
-            .bind(media)
-            .fetch_optional(&mut *tx)
-            .await?;
-    if alive.as_deref() != Some(MediaKind::Podcast.as_str()) {
-        return Ok(0);
-    }
-    let locked = field_sources::locked_fields(&mut *tx, media).await?;
-    let mut provided = Map::new();
-    for (k, v) in [
-        ("title", Some(Value::from(s.title.clone()))),
-        ("overview", s.overview.clone().map(Value::from)),
-        ("posterUrl", stored.map(Value::from)),
-    ] {
-        if let Some(v) = v {
-            provided.insert(k.into(), v);
-        }
-    }
-    let (merged, provenance) = merge(
-        &[(ns, provided)],
-        &FieldOrder::new(MediaKind::Podcast, &[ns]),
-        &locked,
-    );
-    apply(
-        &mut tx,
-        media,
-        &Fields::from_map(MediaKind::Podcast, &merged),
+    let Some((mut tx, _)) = write_provider_fields(
+        st,
+        (media, MediaKind::Podcast, ns),
+        s.poster_url.as_deref(),
+        vec![
+            ("title", Some(Value::from(s.title.clone()))),
+            ("overview", s.overview.clone().map(Value::from)),
+        ],
+        false,
     )
-    .await?;
+    .await?
+    else {
+        return Ok(0);
+    };
     sqlx::query(
         r#"INSERT INTO podcast_details ("mediaId", author, "feedUrl", "originalLanguage", "refreshedAt")
            VALUES ($1, $2, $3, $4, now())
@@ -91,7 +47,6 @@ pub async fn write(
     .bind(&s.language)
     .execute(&mut *tx)
     .await?;
-    field_sources::merge_field_sources(&mut tx, media, &provenance).await?;
     let added = merge_episodes(&mut tx, media, &f.episodes).await?;
     tx.commit().await?;
     Ok(added)

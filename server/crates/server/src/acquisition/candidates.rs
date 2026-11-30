@@ -29,34 +29,20 @@ pub(super) fn want(m: &MediaRow, d: Option<Decision>, files: &Files) -> Option<t
 
 /// The target of the whole work; callers add the `scope` of a group or an item.
 pub(super) fn target(m: &MediaRow, d: Option<Decision>, files: &Files) -> Option<t::Target> {
-    let Some(library_id) = m.library_id else {
+    if m.library_id.is_none() {
         tracing::warn!(
             "candidate #{} \"{}\" dropped — no library id on the loaded media",
             m.id,
             m.title
         );
         return None;
-    };
-    let titles = resolve_search_titles(&m.search(), None);
+    }
     Some(t::Target {
-        media_id: m.id as u32,
-        kind: m.kind.as_str().to_owned(),
-        family: m.family().into(),
         language: m.want_language.clone(),
-        title: m.title.clone(),
-        original_title: m.original_title.clone(),
-        alternative_titles: m.alt(),
-        creators: vec![],
-        edition_ids: vec![],
         year: m.year.map(|y| y as u32),
         runtime_minutes: m.runtime.map(|r| r as u32),
-        external_ids: m.external_ids(),
-        library_id: library_id as u32,
         want: want(m, d, files),
-        expected_titles: titles.expected_titles,
-        search_title: titles.search_title,
-        scope: vec![],
-        search_units: vec![],
+        ..m.base_target(m.family().into())?
     })
 }
 

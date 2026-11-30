@@ -13,7 +13,7 @@ mod versions;
 pub mod want;
 pub mod works;
 
-pub use apply::{Create, Written, edition_of, refresh, write_album};
+pub use apply::{Create, Written, refresh, write_album};
 pub use release::{Asked, Source, classify, resolve, tracklist};
 pub use versions::versions;
 

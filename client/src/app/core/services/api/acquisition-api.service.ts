@@ -26,8 +26,12 @@ export class AcquisitionApiService {
   private readonly http = inject(HttpClient);
   private readonly serverVersion = inject(ServerVersionService);
 
+  private hasStatus(): Promise<boolean> {
+    return this.serverVersion.supportsWhenKnown(SERVER_SINCE.acquisitionStatus);
+  }
+
   async journal(mediaId: number, q: JournalQuery): Promise<JournalPage> {
-    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.acquisitionStatus))) return { items: [], total: 0 };
+    if (!(await this.hasStatus())) return { items: [], total: 0 };
     const params: Record<string, number> = { page: q.page, pageSize: q.pageSize };
     if (q.groupId != null) params['groupId'] = q.groupId;
     if (q.itemId != null) params['itemId'] = q.itemId;
@@ -44,7 +48,7 @@ export class AcquisitionApiService {
 
   /** A hint panel: a failure leaves the modal with the error alone. */
   async importReport(queueId: number): Promise<ImportReport> {
-    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.acquisitionStatus))) return { files: [], log: [] };
+    if (!(await this.hasStatus())) return { files: [], log: [] };
     return firstValueFrom(
       this.http.post<ImportReport>(`/api/acquisition/queue/${queueId}/import-report`, {}, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }),
     );
@@ -52,7 +56,7 @@ export class AcquisitionApiService {
 
   /** 204 once the plugin has taken the files; a host refusal is a 409 the modal shows itself. */
   async manualImport(queueId: number, files: string[]): Promise<void> {
-    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.acquisitionStatus))) return;
+    if (!(await this.hasStatus())) return;
     return firstValueFrom(
       this.http.post<void>(`/api/acquisition/queue/${queueId}/manual-import`, { files }, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }),
     );

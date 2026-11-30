@@ -381,6 +381,61 @@ async fn stems_are_outdated_by_other_audio_and_evicted_by_the_budget(pool: PgPoo
 }
 
 #[sqlx::test(migrations = false)]
+async fn eviction_spares_stems_a_commit_rewrote_while_it_picked_the_file(pool: PgPool) {
+    let (_app, st, _t) = ctx(&pool).await;
+    let dir = Dir::new();
+    for k in store::KINDS {
+        stem(&st, dir.path(), 1, k, "old").await;
+    }
+    sqlx::query(r#"UPDATE derived_audio SET "lastUsedAt" = now() - interval '1 hour'"#)
+        .execute(&st.db)
+        .await
+        .unwrap();
+    // A commit rewrites the stems and holds their rows; the eviction picked the file before it.
+    let mut tx = st.db.begin().await.unwrap();
+    for k in store::KINDS {
+        let path = dir.path().join(format!("1-{k}-new.opus"));
+        store::put_in(
+            &mut tx,
+            &New {
+                file: 1,
+                kind: k,
+                model: "new",
+                model_version: "1",
+                provider: "cpu",
+                path: path.to_str().unwrap(),
+                size: 10,
+                duration_ms: 200_000,
+                revision: 1,
+                audio: Some("a"),
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let db = st.db.clone();
+    let evicting = tokio::spawn(async move { store::evict(&db, 0).await.unwrap() });
+    loop {
+        let waiting: bool = sqlx::query_scalar(
+            r#"SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE 'DELETE FROM derived_audio%')"#,
+        )
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        if waiting {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    tx.commit().await.unwrap();
+    assert_eq!(evicting.await.unwrap(), 0);
+    assert_eq!(
+        store::rows(&st.db, 1).await.unwrap().len(),
+        store::KINDS.len()
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_karaoke_request_touches_every_stem_of_the_file_and_serving_does_not(pool: PgPool) {
     let (_app, st, _t) = ctx(&pool).await;
     let dir = Dir::new();

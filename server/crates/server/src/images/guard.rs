@@ -3,6 +3,7 @@
 use super::paths::canonical;
 use crate::sync::RwLockExt;
 use serde_json::Value;
+use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, RwLock};
 
@@ -64,7 +65,7 @@ fn walk(v: &Value, path: &mut String) -> Option<String> {
         Value::String(s) => offends(s).then(|| path.clone()),
         Value::Array(a) => a.iter().enumerate().find_map(|(i, e)| {
             let n = path.len();
-            path.push_str(&format!("[{i}]"));
+            let _ = write!(path, "[{i}]");
             let r = walk(e, path);
             path.truncate(n);
             r

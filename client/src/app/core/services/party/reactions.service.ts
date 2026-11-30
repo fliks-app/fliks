@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { PartyApiService, type PartyReactionCatalog } from '../api/party-api.service';
 import { ServerConfigService } from '../server-config.service';
 import { EmojiDataService } from './emoji-data.service';
-import { readFlag, readStored, writeFlag, writeStored } from '../../utils/local-flag';
+import { parseStored, readFlag, writeFlag, writeStored } from '../../utils/local-flag';
 import { sanitizeBar, toggleBar } from './reaction-bar';
 
 const BAR_KEY = 'party.reactionBar';
@@ -10,12 +10,8 @@ const ENABLED_KEY = 'party.reactionsEnabled';
 const DOCK_KEY = 'party.reactionDock';
 
 function readBar(): string[] | null {
-  try {
-    const v: unknown = JSON.parse(readStored(BAR_KEY) ?? 'null');
-    return Array.isArray(v) ? v.filter((e): e is string => typeof e === 'string') : null;
-  } catch {
-    return null;
-  }
+  const v = parseStored(BAR_KEY);
+  return Array.isArray(v) ? v.filter((e): e is string => typeof e === 'string') : null;
 }
 
 /** The server's reaction catalog (fetched once), and this device's reaction bar and settings. */

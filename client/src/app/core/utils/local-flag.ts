@@ -6,6 +6,15 @@ export function readStored(key: string): string | null {
   }
 }
 
+/** The JSON stored under `key`; `null` when absent or corrupt. */
+export function parseStored(key: string): unknown {
+  try {
+    return JSON.parse(readStored(key) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
 /** Storage failures keep the value for this session. */
 export function writeStored(key: string, value: string | null): void {
   try {

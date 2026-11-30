@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, status::text AS \"status!\", seasons, \"mediaId\" AS media_id, title,\n                      \"createdAt\" AS created_at, \"updatedAt\" AS updated_at\n               FROM requests WHERE \"userId\" = $1 AND \"mediaType\" = $2 AND provider = $3\n                 AND \"externalId\" = $4 AND kind = 'add' ORDER BY id LIMIT 1",
+  "query": "SELECT id, status::text AS \"status!\", \"mediaId\" AS media_id, title,\n                      \"createdAt\" AS created_at, \"updatedAt\" AS updated_at\n               FROM requests WHERE \"userId\" = $1 AND \"mediaType\" = $2 AND provider = $3\n                 AND \"externalId\" = $4 AND kind = 'add' AND seasons IS NOT DISTINCT FROM $5\n               ORDER BY id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -22,17 +22,6 @@
       },
       {
         "ordinal": 2,
-        "name": "seasons",
-        "type_info": "Jsonb",
-        "origin": {
-          "Table": {
-            "table": "requests",
-            "name": "seasons"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "media_id",
         "type_info": "Int4",
         "origin": {
@@ -43,7 +32,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "title",
         "type_info": "Varchar",
         "origin": {
@@ -54,7 +43,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -65,7 +54,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,18 +70,18 @@
         "Int4",
         "Text",
         "Text",
-        "Text"
+        "Text",
+        "Jsonb"
       ]
     },
     "nullable": [
       false,
       null,
       true,
-      true,
       false,
       false,
       false
     ]
   },
-  "hash": "e1779c63d7f8a1426b78035bf3d3a4d559288d221f2200989bda87dc6c3730ab"
+  "hash": "931663124869df37b5377263a298a6034be2d5a5a7a65fe80cfa2f1baed88368"
 }

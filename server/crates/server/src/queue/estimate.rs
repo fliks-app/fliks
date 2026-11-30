@@ -35,23 +35,28 @@ pub async fn speeds(st: &AppState) -> sqlx::Result<Speeds> {
     .bind(CPU_DEVICE)
     .fetch_all(&st.db)
     .await?;
-    let conf = settings::load(&st.db).await?;
     let workers = st.queue.workers();
+    // The caps matter only to a device a worker offers; an idle server reads nothing.
+    let conf = if workers.is_empty() || rows.is_empty() {
+        None
+    } else {
+        Some(settings::load(&st.db).await?)
+    };
     let mut out = Speeds::default();
     for r in rows {
         let (device, level): (String, Option<String>) = (r.get("deviceId"), r.get("level"));
         let (dur, wall): (f64, f64) = (r.get("dur"), r.get("wall"));
         let Some(level) = level else { continue };
         // A device nobody offers any more does not count; with no worker known yet, history alone does.
-        let slots: u32 = if workers.is_empty() {
-            1
-        } else {
+        let slots: u32 = if let Some(conf) = &conf {
             workers
                 .iter()
                 .flat_map(|(_, w, _)| w.devices.iter().map(|d| (w.principal, d)))
                 .filter(|(_, d)| d.id == device)
                 .map(|(who, d)| conf.max_jobs(who, &d.id, d.max_jobs))
                 .sum()
+        } else {
+            1
         };
         *out.throughput.entry(level).or_default() += dur / wall * f64::from(slots);
     }

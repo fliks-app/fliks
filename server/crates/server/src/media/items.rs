@@ -1,4 +1,5 @@
 //! Editions and items of a media (`docs/spec/items.md`).
+use chrono::NaiveDate;
 use fliks_domain::media::{family::Family, kind::MediaKind};
 use sqlx::{Acquire, PgConnection, PgExecutor, PgPool};
 
@@ -248,6 +249,77 @@ pub async fn video_edition(db: impl PgExecutor<'_>, media: i32) -> sqlx::Result<
     .await
 }
 
+/// The media's `family` edition, made when it has none. The caller holds the versions lock of the media,
+/// which serialises two concurrent callers.
+pub(crate) async fn edition_of(
+    c: &mut PgConnection,
+    media: i32,
+    family: Family,
+) -> sqlx::Result<i32> {
+    if let Some(id) = sqlx::query_scalar!(
+        r#"SELECT id FROM editions WHERE "mediaId" = $1 AND family = $2 ORDER BY id LIMIT 1"#,
+        media,
+        family.as_str()
+    )
+    .fetch_optional(&mut *c)
+    .await?
+    {
+        return Ok(id);
+    }
+    sqlx::query_scalar!(
+        r#"INSERT INTO editions ("mediaId", family) VALUES ($1, $2) RETURNING id"#,
+        media,
+        family.as_str()
+    )
+    .fetch_one(c)
+    .await
+}
+
+/// An item to insert; a `monitored` of `None` follows the media: monitored and not aired yet.
+pub(crate) struct NewItem<'a> {
+    pub title: Option<&'a str>,
+    pub air_date: Option<NaiveDate>,
+    pub number: Option<i32>,
+    pub monitored: Option<bool>,
+}
+
+/// Inserts `rows` as items of `media` on `edition` and returns their ids, in order, so the caller
+/// can attach its kind's own rows to them.
+pub(crate) async fn insert_items(
+    c: &mut PgConnection,
+    media: i32,
+    edition: i32,
+    rows: &[NewItem<'_>],
+) -> sqlx::Result<Vec<i32>> {
+    let ids: Vec<i32> = sqlx::query_scalar(
+        r#"SELECT nextval(pg_get_serial_sequence('items', 'id'))::int FROM generate_series(1, $1::int)"#,
+    )
+    .bind(rows.len() as i32)
+    .fetch_all(&mut *c)
+    .await?;
+    let titles: Vec<Option<&str>> = rows.iter().map(|r| r.title).collect();
+    let dates: Vec<Option<NaiveDate>> = rows.iter().map(|r| r.air_date).collect();
+    let flags: Vec<Option<bool>> = rows.iter().map(|r| r.monitored).collect();
+    let numbers: Vec<Option<i32>> = rows.iter().map(|r| r.number).collect();
+    sqlx::query(
+        r#"INSERT INTO items (id, "mediaId", "editionId", monitored, title, "airDate", number)
+           SELECT u.id, $1, $2,
+                  COALESCE(u.mon, (SELECT monitored FROM media WHERE id = $1) AND (u.air IS NULL OR u.air > CURRENT_DATE)),
+                  u.title, u.air, u.number
+           FROM UNNEST($3::int[], $4::text[], $5::date[], $6::bool[], $7::int[]) AS u(id, title, air, mon, number)"#,
+    )
+    .bind(media)
+    .bind(edition)
+    .bind(&ids)
+    .bind(&titles)
+    .bind(&dates)
+    .bind(&flags)
+    .bind(&numbers)
+    .execute(c)
+    .await?;
+    Ok(ids)
+}
+
 /// The group of season `number`, inserted when missing (`true` then) monitored by the media's policy; a concurrent insert of the same season wins.
 pub async fn ensure_group(
     c: &mut PgConnection,
@@ -374,4 +446,39 @@ async fn move_rows_apart(
             .await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[sqlx::test(migrations = false)]
+    async fn concurrent_callers_share_one_edition_per_family(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        let media: i32 = sqlx::query_scalar(
+            r#"INSERT INTO media (title, type) VALUES ('t', 'podcast') RETURNING id"#,
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let make = |family| {
+            let db = db.clone();
+            async move {
+                let mut tx = db.begin().await.unwrap();
+                lock_versions(&mut tx, media).await.unwrap();
+                let id = edition_of(&mut tx, media, family).await.unwrap();
+                tx.commit().await.unwrap();
+                id
+            }
+        };
+        let ids = futures_util::future::join_all((0..8).map(|_| make(Family::Audio))).await;
+        assert!(ids.iter().all(|i| *i == ids[0]));
+        assert_ne!(make(Family::Image).await, ids[0]);
+        let n: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM editions WHERE "mediaId" = $1"#)
+            .bind(media)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
+    }
 }

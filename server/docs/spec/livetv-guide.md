@@ -39,7 +39,7 @@ Auth, validation body, numeric path ids and 403 are `auth.md` rules 16, 18, 27; 
 11. 304: the body is dropped, row `lastSyncAt = now, lastSyncStatus 'ok', lastSyncError null`; response `{ok:true, programCount:<stored>, channelsTouched:0}`; nothing else changes.
 12. Gzip: the first two bytes are sniffed; `1f 8b` → gunzip (a `.gz` feed and a transport gzip read the same; concatenated members are decoded), anything else, an empty body included, is read as is. Decompressed bytes are capped at 1 GiB. A `compress` Content-Encoding is not supported.
 13. The body is parsed as a stream, never held whole: memory is bounded by one XML element (capped at 1 MiB, an oversize element is skipped), the feed's channel list, the chunk buffer (rule 38) and the touched set (rules 36-38), not by the file size (rule 40 measures it; the thresholds are rule 52).
-14. New validators `ETag` / `Last-Modified` (strings, else null) are stored only after the whole import commits.
+14. New validators `ETag` / `Last-Modified` (strings, else null) are stored only after the whole import commits. A `PATCH` that really changes `kind`, `url`, `sourceId`, `timezoneOffsetMinutes` or `language` clears both, so the next read is not answered 304.
 
 ### C. XMLTV parsing (`parseXmltvStream`, pure over a chunked byte stream; vectors)
 

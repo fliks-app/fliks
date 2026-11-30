@@ -160,22 +160,8 @@ async fn of_kind(db: &PgPool, media: i32, kind: &str) -> sqlx::Result<Vec<IssueR
 }
 
 fn target(m: &MediaRow, issue: Option<&IssueRow>, start_year: Option<i32>) -> Option<t::Target> {
-    let library_id = m.library_id?;
-    let titles = resolve_search_titles(&m.search(), None);
     Some(t::Target {
-        media_id: m.id as u32,
-        kind: m.kind.as_str().to_owned(),
-        family: t::Family::Image,
-        language: None,
-        title: m.title.clone(),
-        original_title: m.original_title.clone(),
-        alternative_titles: m.alt(),
-        creators: vec![],
         year: start_year.map(|y| y as u32),
-        runtime_minutes: None,
-        external_ids: m.external_ids(),
-        edition_ids: vec![],
-        library_id: library_id as u32,
         want: issue.map(|i| t::Want {
             decision: if i.has_file {
                 t::WantDecision::Skip
@@ -189,10 +175,9 @@ fn target(m: &MediaRow, issue: Option<&IssueRow>, start_year: Option<i32>) -> Op
             min_resolution: 0,
             resolution_upgrade_only: false,
         }),
-        expected_titles: titles.expected_titles,
-        search_title: titles.search_title,
         scope: issue.map(|i| vec![i.unit()]).unwrap_or_default(),
         search_units: issue.map(|i| vec![i.unit().ref_]).unwrap_or_default(),
+        ..m.base_target(t::Family::Image)?
     })
 }
 
