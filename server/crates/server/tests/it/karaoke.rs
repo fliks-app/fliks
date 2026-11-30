@@ -828,6 +828,7 @@ fn uploaded(job: i64, sha_vocals: Option<&str>) -> JobResultRequest {
         level: None,
         copy_reason: None,
         cpu_fallback: None,
+        cpu_fallback_reason: None,
         sampled_savings_pct: None,
         savings_pct: None,
         ssim: None,

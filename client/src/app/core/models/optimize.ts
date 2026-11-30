@@ -351,6 +351,8 @@ export interface OptimizeJobDetail {
   doneLevel: OptimizeLevel | null;
   copyReason: string | null;
   cpuFallback: boolean;
+  /** The failure that sent the encode to the CPU. */
+  cpuFallbackReason: string | null;
   /** Video savings the engine's test encode predicted and the encode reached, in percent. */
   sampledSavingsPct: number | null;
   savingsPct: number | null;

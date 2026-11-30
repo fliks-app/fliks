@@ -92,8 +92,11 @@
     <div role="alert" class="alert alert-info text-sm">{{ r | translate }}</div>
   }
   @if (detail()?.cpuFallback) {
-    <div role="alert" class="alert alert-info text-sm">
-      {{ 'optimize.queue.info.cpu_fallback' | translate }}
+    <div role="alert" class="alert alert-info text-sm flex flex-col items-start gap-1">
+      <span>{{ 'optimize.queue.info.cpu_fallback' | translate }}</span>
+      @if (detail()?.cpuFallbackReason; as reason) {
+        <code class="text-sm break-all whitespace-pre-wrap">{{ reason }}</code>
+      }
     </div>
   }
 
