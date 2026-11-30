@@ -75,6 +75,8 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The web layer's shuffle flag for the order it pushed, handed back with the queue.
     private var shuffled = false
     private var rate: Float = 1
+    /// The entry whose fade could not start (next item not ready): it plays to its end, shown whole.
+    private var refusedIndex: Int?
     private var gainMode = "track"
     private var preamp = 0
     private var duck = 1.0
@@ -120,6 +122,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                 self?.notifyListeners("command", data: ["command": name == "nativePlayerNext" ? "next" : "previous", "value": 0])
             },
             didSeek: { [weak self] in
+                self?.refusedIndex = nil
                 self?.emitPosition()
                 self?.armFade()
             },
@@ -286,6 +289,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.begin(at: target, startAt: position, autoplay: self.player.timeControlStatus != .paused)
             } else {
                 self.endFade()
+                self.refusedIndex = nil
                 self.player.seek(to: CMTime(seconds: position, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
                     DispatchQueue.main.async { self?.armFade() }
                 }
@@ -514,7 +518,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The fade into the lined-up track: the common cross-platform rule, nil when none will happen.
     /// An unknown next duration bounds nothing; the same value ends the shown track in Now Playing.
     private func plannedFade() -> Double? {
-        guard crossfade > 0, !stageOpen, isMusic, !routed, stemKey == nil, repeatMode != "one",
+        guard crossfade > 0, rate == 1, refusedIndex != index, !stageOpen, isMusic, !routed, stemKey == nil, repeatMode != "one",
               nextIndex() != nil, let item = player.currentItem else { return nil }
         let d = item.duration.seconds
         guard d.isFinite, d > 0 else { return nil }
@@ -541,9 +545,13 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The lined-up item moves to the idle player and becomes the active one; the old player fades out.
     /// Anything that makes a fade unsafe leaves the gapless hand-over to the queue.
     private func startFade() {
-        guard fade == nil, !loading, let length = plannedFade(),
-              entries.indices.contains(index), player.timeControlStatus == .playing,
-              player.items().count == 2, let next = player.items().last, next.status == .readyToPlay else { return }
+        guard fade == nil, let length = plannedFade() else { return }
+        guard !loading, entries.indices.contains(index), player.timeControlStatus == .playing,
+              player.items().count == 2, let next = player.items().last, next.status == .readyToPlay else {
+            refusedIndex = index
+            nowPlaying.refresh()
+            return
+        }
         let out = player
         let inc = standby
         out.remove(next)

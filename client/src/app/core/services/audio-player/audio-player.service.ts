@@ -211,7 +211,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private readonly fadeS = computed(() => (this._stageMix() ? 0 : this.crossfade()));
   /** Seconds the crossfade into the next track cuts off the playing one; 0 when it plays to its end. */
   readonly fadeOut = computed(() => {
-    if (this._repeat() === 'one' || this._stemMode() !== 'original' || this.routed({ type: 'drives' })) return 0;
+    if (this._repeat() === 'one' || this._stemMode() !== 'original' || this.rate() !== 1 || this.routed({ type: 'drives' })) return 0;
     if (this.castOut.active() || (!this.nativeAudio && !this.preloads())) return 0;
     const next = this.neighbour(1);
     const n = next ? fadeLength(this.fadeS(), this._duration(), next.durationSeconds ?? 0) : 0;
