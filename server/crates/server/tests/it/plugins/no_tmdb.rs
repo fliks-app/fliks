@@ -439,7 +439,12 @@ async fn a_plugin_brings_its_own_collection_for_a_series_and_never_a_tmdb_one() 
     }
     assert_eq!(
         got,
-        [("Sample Saga".to_owned(), NS.to_owned(), "7".to_owned(), Some("2".to_owned()))],
+        [(
+            "Sample Saga".to_owned(),
+            NS.to_owned(),
+            "7".to_owned(),
+            Some("2".to_owned())
+        )],
         "the plugin's own collection joined, its tmdb keys dropped"
     );
     h.finish().await;

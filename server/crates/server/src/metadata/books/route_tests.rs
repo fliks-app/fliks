@@ -931,7 +931,11 @@ async fn a_collection_is_edited_by_hand_for_a_movie_a_series_and_a_book(pool: Pg
     assert_eq!((s, &v["collection"]["name"]), (200, &json!("Saga")), "{v}");
     let id = v["collection"]["id"].clone();
     let (s, v) = put(m2, json!({"id": id, "position": "2"})).await;
-    assert_eq!((s, &v["collection"]["position"]), (200, &json!(2.0)), "{v}");
+    assert_eq!(
+        (s, v["collection"]["position"].as_f64()),
+        (200, Some(2.0)),
+        "{v}"
+    );
     let (s, v) = c.get(&uri(m1, "collection")).await;
     assert_eq!(s, 200);
     assert_eq!(
