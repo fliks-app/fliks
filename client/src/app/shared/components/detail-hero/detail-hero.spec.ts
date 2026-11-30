@@ -182,7 +182,6 @@ async function createFixture(
           setPageTitle: () => {},
           resetNavHistory: () => {},
           goBack: () => {},
-          lastWasBack: () => false,
         },
       },
       {

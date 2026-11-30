@@ -112,8 +112,7 @@ export class NavbarService {
     let lastWasEntry = false;
     this.router.events.subscribe((e) => {
       if (e instanceof NavigationStart) {
-        // A returned-to page must look as left; not `isPoppingBack` (top-level nav sets it too). backNavPending, not lastWasBack:
-        // it must not survive into a push that starts before lastWasBack's .then() reset.
+        // A returned-to page must look as left; not `isPoppingBack` (top-level nav sets it too).
         const back = e.navigationTrigger === 'popstate' || this.backNavPending;
         this.backNavPending = false;
         this.navigatedBack.set(back);
@@ -191,42 +190,31 @@ export class NavbarService {
   }
 
   /** Navigate back in history when possible, else to `fallback` (or home if none given). */
-  /** Set when goBack() is currently navigating; consumed by the destination
-   *  page's ngOnInit to decide between restoring focus vs. landing default. */
-  readonly lastWasBack = signal(false);
-
-  /** Whether the navigation in flight is a return, held until the next one; wider than {@link lastWasBack} (browser and gesture back skip goBack()). */
+  /** Whether the navigation in flight is a return (goBack, browser or gesture back), held until the next one. */
   readonly navigatedBack = signal(false);
 
-  /** Reset a macrotask later so the destination's ngOnInit still sees `true`; runs on rejection too. */
-  private resetLastWasBack(): void {
-    // backNavPending is normally already closed by its own NavigationStart;
-    // cleared here too as a backstop if that navigation never started one.
-    setTimeout(() => {
-      this.lastWasBack.set(false);
-      this.backNavPending = false;
-    }, 0);
+  /** Backstop for a return that never started its NavigationStart, which normally closes `backNavPending`; runs on rejection too. */
+  private releaseBackNav(): void {
+    setTimeout(() => (this.backNavPending = false), 0);
   }
 
   goBack(fallback?: readonly (string | number)[]): void {
     const prev = this.history.pop();
     if (prev) {
       this.isPoppingBack = true;
-      this.lastWasBack.set(true);
       this.backNavPending = true;
       void this.router
         .navigateByUrl(prev)
-        .then(() => this.resetLastWasBack(), () => this.resetLastWasBack());
+        .then(() => this.releaseBackNav(), () => this.releaseBackNav());
       return;
     }
     if (!this.isNative && window.history.length > 1) {
       this.isPoppingBack = true;
-      this.lastWasBack.set(true);
       this.backNavPending = true;
       const sub = this.router.events.subscribe((e) => {
         if (e instanceof NavigationEnd) {
           sub.unsubscribe();
-          this.resetLastWasBack();
+          this.releaseBackNav();
         }
       });
       window.history.back();

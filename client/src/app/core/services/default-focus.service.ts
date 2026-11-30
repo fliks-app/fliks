@@ -141,7 +141,7 @@ export class DefaultFocusService {
   }
 
   private tryRestore(t: DefaultFocusTarget): HTMLElement | null {
-    if (!t.focusKey || !this.navbar.lastWasBack()) return null;
+    if (!t.focusKey || !this.navbar.navigatedBack()) return null;
     const saved = this.focusMemory.retrieve(t.focusKey);
     if (!saved) return null;
     const items = this.itemsWithId(t, saved.id);
