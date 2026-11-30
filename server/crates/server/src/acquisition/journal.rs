@@ -138,6 +138,7 @@ impl Kind {
         Some(match state {
             "queued" | "paused" if new => Self::Grabbed,
             "active" if new => Self::Started,
+            "stalled" if new => Self::Grabbed,
             "stalled" => Self::Stalled,
             "importing" => Self::Downloaded,
             "import_failed" => Self::ImportFailed,
@@ -172,14 +173,14 @@ pub(super) fn search_data(outcome: &str, tally: &Tally, next_at: Option<DateTime
     })
 }
 
-/// Two searches are the same when outcome, counts and rejection codes agree (`nextAt` moves every pass).
+/// Two searches are the same when outcome, counts and rejections (codes and counts) agree (`nextAt` moves every pass).
 fn same_search(a: &Value, b: &Value) -> bool {
-    let codes = |v: &Value| -> Vec<String> {
+    let codes = |v: &Value| -> Vec<(String, Value)> {
         v["rejections"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|r| r["code"].as_str().map(str::to_owned))
+            .filter_map(|r| Some((r["code"].as_str()?.to_owned(), r["count"].clone())))
             .collect()
     };
     ["outcome", "found", "eligible"]
@@ -342,13 +343,13 @@ struct QueueRow {
 /// A user action on a transfer, on the units its queue row covers; a failed write is logged, never fatal.
 pub async fn record_action(db: &PgPool, queue: i32, kind: Kind) {
     let res = async {
-        let mut c = db.acquire().await?;
+        let mut tx = db.begin().await?;
         let row: QueueRow = sqlx::query_as(
             r#"SELECT "mediaId", season, episode, "itemIds", family, language
                    FROM acquisition_queue WHERE id = $1"#,
         )
         .bind(queue)
-        .fetch_one(&mut *c)
+        .fetch_one(&mut *tx)
         .await?;
         let t = Transition {
             media: row.media,
@@ -363,7 +364,8 @@ pub async fn record_action(db: &PgPool, queue: i32, kind: Kind) {
             kind,
             data: json!({}),
         };
-        transition(&mut c, t).await
+        transition(&mut tx, t).await?;
+        tx.commit().await
     }
     .await;
     if let Err(err) = res {
@@ -572,14 +574,24 @@ struct Entry {
     size: Option<i64>,
 }
 
-/// The journal events of a media, or of one unit when `unit` names a group or an item, with the release
-/// of their transfer for a `media.grab` holder.
+/// The newest `limit` journal events of a media, or of one unit when `unit` names a group or an item,
+/// with the release of their transfer for a `media.grab` holder; and how many there are in all.
 pub async fn events(
     db: &PgPool,
     media: i32,
     unit: UnitKey,
     who: &Viewer,
-) -> sqlx::Result<Vec<JournalItem>> {
+    limit: i64,
+) -> sqlx::Result<(Vec<JournalItem>, i64)> {
+    let total: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM acquisition_events e
+           WHERE e."mediaId" = $1 AND ($2::int IS NULL OR e."groupId" = $2) AND ($3::int IS NULL OR e."itemId" = $3)"#,
+    )
+    .bind(media)
+    .bind(unit.0)
+    .bind(unit.1)
+    .fetch_one(db)
+    .await?;
     let rows: Vec<Entry> = sqlx::query_as(
         r#"SELECT e."at", e."lastAt", e.repeat, e.kind, g."number" AS season, i."number" AS episode,
                   e."itemId", CASE WHEN $4 THEN e.data ELSE e.data - 'error' END AS data, CASE WHEN $4 THEN q.id END AS "queueId",
@@ -590,15 +602,16 @@ pub async fn events(
            LEFT JOIN items i ON i.id = e."itemId" AND i."groupId" IS NOT NULL
            LEFT JOIN acquisition_queue q ON q.id = e."queueId"
            WHERE e."mediaId" = $1 AND ($2::int IS NULL OR e."groupId" = $2) AND ($3::int IS NULL OR e."itemId" = $3)
-           ORDER BY e."lastAt" DESC, e.id DESC"#,
+           ORDER BY e."lastAt" DESC, e.id DESC LIMIT $5"#,
     )
     .bind(media)
     .bind(unit.0)
     .bind(unit.1)
     .bind(who.grabber)
+    .bind(limit)
     .fetch_all(db)
     .await?;
-    Ok(rows
+    let items = rows
         .into_iter()
         .map(|r| JournalItem {
             at: r.at,
@@ -615,7 +628,8 @@ pub async fn events(
             ),
             request: None,
         })
-        .collect())
+        .collect();
+    Ok((items, total))
 }
 
 /// The events of a media (or unit) merged with `lines`, the request lifecycle of its title, newest first,
@@ -628,8 +642,11 @@ pub async fn page(
     who: &Viewer,
     (offset, limit): (usize, usize),
 ) -> sqlx::Result<(Vec<Value>, usize)> {
-    let mut all = events(db, media, unit, who).await?;
+    // The page of the merge lies within the newest `offset + limit` events and all the lines.
+    let (mut all, events_total) = events(db, media, unit, who, (offset + limit) as i64).await?;
+    let mut total = events_total as usize;
     if unit == (None, None) {
+        total += lines.len();
         all.extend(lines);
     }
     all.sort_by(|a, b| {
@@ -637,7 +654,6 @@ pub async fn page(
             .cmp(&(a.last_at, a.rank))
             .then(b.at.cmp(&a.at))
     });
-    let total = all.len();
     let items = all
         .into_iter()
         .skip(offset)
@@ -773,7 +789,7 @@ mod tests {
     }
 
     #[test]
-    fn a_search_repeats_on_outcome_counts_and_codes_not_on_next_at() {
+    fn a_search_repeats_on_outcome_counts_and_rejections_not_on_next_at() {
         let s = |outcome, found, codes: &[(&str, i32)], next| {
             json!({"outcome": outcome, "found": found, "eligible": 0, "nextAt": next,
                    "rejections": codes.iter().map(|(c, n)| json!({"code": c, "count": n})).collect::<Vec<_>>()})
@@ -792,6 +808,10 @@ mod tests {
             &s("busy", 4, &[("SIZE_TOO_HIGH", 4)], "t1")
         ));
         assert!(!same_search(&a, &s("none", 4, &[("MIN_SEEDERS", 4)], "t1")));
+        assert!(!same_search(
+            &a,
+            &s("none", 4, &[("SIZE_TOO_HIGH", 3)], "t1")
+        ));
     }
 
     #[test]
@@ -801,6 +821,8 @@ mod tests {
         assert_eq!(Kind::of_state("active", false), None);
         assert_eq!(Kind::of_state("importing", false), Some(Kind::Downloaded));
         assert_eq!(Kind::of_state("paused", false), None);
+        assert_eq!(Kind::of_state("stalled", true), Some(Kind::Grabbed));
+        assert_eq!(Kind::of_state("stalled", false), Some(Kind::Stalled));
     }
 
     async fn series(db: &PgPool) {

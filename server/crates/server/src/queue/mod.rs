@@ -9,6 +9,7 @@ pub(crate) mod control;
 pub(crate) mod enqueue;
 mod estimate;
 pub mod ocr;
+pub mod priority;
 pub mod recover;
 pub(crate) mod remote;
 pub(crate) mod routes;

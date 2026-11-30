@@ -225,7 +225,7 @@ pub async fn queue_new(st: &AppState, id: i32) -> sqlx::Result<Queued> {
 pub type Cache = std::collections::HashMap<i32, Option<select::Context>>;
 
 pub async fn queue_new_cached(st: &AppState, id: i32, cache: &mut Cache) -> sqlx::Result<Queued> {
-    let q = queue_one(st, id, false, 0, true, Some(cache)).await?;
+    let q = queue_one(st, id, false, super::priority::NORMAL, true, Some(cache)).await?;
     match q.outcome {
         Outcome::Shared => record_marker(st, id, "shared").await?,
         Outcome::OcrPending => record_marker(st, id, "ocr_pending").await?,
