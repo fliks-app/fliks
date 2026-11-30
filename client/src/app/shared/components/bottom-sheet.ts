@@ -19,7 +19,6 @@ import { DismissableStackService } from '../../core/services/dismissable-stack.s
 import { TvService } from '../../core/services/tv.service';
 import { onParked } from '../../core/services/keep-route-fresh';
 import {
-  TABBABLE_SELECTOR,
   focusOverlayEntry,
   initialOverlayFocus,
   restoreOpenerFocus,
@@ -82,15 +81,6 @@ export class BottomSheetComponent {
 
   /** TV-only focus trap: at the last item, spatial nav targets the background and the browser scrolls it into view even with `overflow: hidden`.
    *  Bouncing `focusin` back inside prevents that. */
-  private readonly onFocusIn = (e: FocusEvent) => {
-    const sheetEl = this.sheet()?.nativeElement;
-    if (!sheetEl) return;
-    const target = e.target as HTMLElement | null;
-    if (!target || sheetEl.contains(target)) return;
-    const first = sheetEl.querySelector<HTMLElement>(TABBABLE_SELECTOR);
-    first?.focus({ preventScroll: true });
-  };
-
   constructor() {
     const destroyRef = inject(DestroyRef);
 
@@ -125,7 +115,6 @@ export class BottomSheetComponent {
           if (this.tv.isTv() && !this.focusTrapActive && typeof document !== 'undefined') {
             // Snapshot the trigger before the trap can bounce focus; restored on close.
             this.prevFocused = document.activeElement as HTMLElement | null;
-            document.addEventListener('focusin', this.onFocusIn);
             this.focusTrapActive = true;
             if (this.fullHeight()) {
               coverPage(true);
@@ -245,7 +234,6 @@ export class BottomSheetComponent {
       this.registered = false;
     }
     if (this.focusTrapActive && typeof document !== 'undefined') {
-      document.removeEventListener('focusin', this.onFocusIn);
       this.focusTrapActive = false;
       if (this.coversPage) {
         coverPage(false);

@@ -433,7 +433,7 @@
         <button type="button" class="btn btn-ghost btn-circle" [disabled]="!controllable()" (click)="audio.previous()" [attr.aria-label]="'music_player.previous' | translate">
           <svg [lucideIcon]="icons.SkipBack" class="h-6 w-6"></svg>
         </button>
-        <button type="button" class="btn btn-primary btn-circle btn-lg [--size:4.25rem]" data-morph="toggle" [attr.autofocus]="isTv() ? '' : null" [disabled]="!canToggle()" (click)="audio.toggle()" [attr.aria-label]="(audio.uiPlaying() ? 'audio_player.pause' : 'audio_player.play') | translate">
+        <button type="button" class="btn btn-primary btn-circle btn-lg [--size:4.25rem]" data-morph="toggle" autofocus [disabled]="!canToggle()" (click)="audio.toggle()" [attr.aria-label]="(audio.uiPlaying() ? 'audio_player.pause' : 'audio_player.play') | translate">
           @if (audio.uiPlaying()) {
             <svg [lucideIcon]="icons.Pause" class="h-7 w-7"></svg>
           } @else {
@@ -558,7 +558,7 @@
         <button type="button" class="btn btn-ghost btn-circle" (click)="local.skip(-local.skipBack())" [attr.aria-label]="'audio_player.skip_back' | translate: { s: local.skipBack() }">
           <svg [lucideIcon]="icons.RotateCcw" class="h-6 w-6"></svg>
         </button>
-        <button type="button" class="btn btn-primary btn-circle btn-lg" [attr.autofocus]="isTv() ? '' : null" (click)="audio.toggle()" [attr.aria-label]="(audio.uiPlaying() ? 'audio_player.pause' : 'audio_player.play') | translate">
+        <button type="button" class="btn btn-primary btn-circle btn-lg" autofocus (click)="audio.toggle()" [attr.aria-label]="(audio.uiPlaying() ? 'audio_player.pause' : 'audio_player.play') | translate">
           @if (audio.uiPlaying()) {
             <svg [lucideIcon]="icons.Pause" class="h-7 w-7"></svg>
           } @else {

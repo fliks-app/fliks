@@ -187,6 +187,19 @@ describe('NavRailComponent', () => {
     expect(pinned.el.querySelector('.nav-rail')!.classList.contains('rail-open')).toBe(true);
   });
 
+  it('closes when the keyboard leaves it, even under a resting mouse pointer', async () => {
+    const { fixture, el } = await setup({ tv: true });
+    const root = el.querySelector('.nav-rail')!;
+    const link = el.querySelector('.rail-list a') as HTMLElement;
+    root.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+    document.documentElement.classList.add('tv-host');
+    link.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    link.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
+    document.documentElement.classList.remove('tv-host');
+    fixture.detectChanges();
+    expect(root.classList.contains('rail-open')).toBe(false);
+  });
+
   it('opens on a first tap without following the link, and closes on a tap outside', async () => {
     const { fixture, el } = await setup();
     const root = el.querySelector('.nav-rail')!;

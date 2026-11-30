@@ -12,6 +12,7 @@ import { keyboardModality } from '../../../core/services/focusable.constants';
 import { mediaQuerySignal } from '../../../core/utils/viewport';
 import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
 import { TvRowDirective } from '../../directives/tv-row.directive';
+import { TvSectionDirective } from '../../directives/tv-section.directive';
 import { heroDesktopLayout } from '../hero-base/hero-base';
 import { HeroMetaRowComponent, type HeroChip } from '../hero-base/hero-meta-row';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -30,7 +31,7 @@ interface SeriesStart {
  *  Before its items arrive it draws an empty frame of its final size, so the page under it never moves. */
 @Component({
   selector: 'app-hero-carousel',
-  imports: [RouterLink, TranslatePipe, ResolveUrlPipe, TvRowDirective, HeroMetaRowComponent, LucideDynamicIcon, MobileFanartHeroComponent],
+  imports: [RouterLink, TranslatePipe, ResolveUrlPipe, TvRowDirective, TvSectionDirective, HeroMetaRowComponent, LucideDynamicIcon, MobileFanartHeroComponent],
   templateUrl: './hero-carousel.html',
   styleUrl: './hero-carousel.css',
   host: {

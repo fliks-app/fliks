@@ -1,6 +1,6 @@
-<!-- One spatial-nav row for the actions and the dots: Right from the last action reaches the dots, Down leaves for the first row. -->
+<!-- A spatial-nav column: the actions, then the dots below them; Down from the dots leaves for the first row. -->
 <!-- Desktop layout: the frame is where the page backdrop shows the picture; a phone marks its own picture. -->
-<section appTvRow class="hc-frame" [attr.data-hero-picture]="desktop() ? '' : null" aria-roledescription="carousel" [attr.aria-label]="'hero_carousel.label' | translate">
+<section appTvSection class="hc-frame" [attr.data-hero-picture]="desktop() ? '' : null" aria-roledescription="carousel" [attr.aria-label]="'hero_carousel.label' | translate">
   @if (!desktop()) {
     <app-mobile-fanart-hero class="block" [fanartUrl]="current()?.fanartUrl" />
   }
@@ -25,7 +25,7 @@
               <p class="hc-item hc-overview" style="--i: 2">{{ s.overview }}</p>
             }
             <div class="hc-item" style="--i: 3">
-              <div class="hc-actions">
+              <div appTvRow class="hc-actions">
                 @if (primary(); as p) {
                   <!-- One element whatever it does: a series swaps Details for Play once its episode is known, and focus must stay on it. -->
                   <button type="button" class="btn btn-light" (click)="primaryAction(s)">
@@ -55,6 +55,7 @@
           <button
             type="button"
             class="hc-dot"
+            data-no-focus-ring
             [class.hc-dot-on]="$index === index()"
             [attr.aria-current]="$index === index() ? 'true' : null"
             [attr.aria-label]="'hero_carousel.go_to' | translate: { n: $index + 1 }"

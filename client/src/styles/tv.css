@@ -101,18 +101,74 @@ body.tv :is(a, button, select, input, [role="button"], [tabindex]):focus-visible
   z-index: auto;
 }
 
-/* The TV downlevel unwraps daisyUI's `:where()` (Chromium 85 can't parse it), lifting its box-shadow above the ring. */
-body.tv .menu li > .menu-active:focus-visible {
-  box-shadow: var(--focus-ring) !important;
+/* Filled focus, the TV platform convention: the control inverts to the text colour; the ring above stays for text fields and the seekbar.
+   The theme tokens are swapped too, so descendants with their own text colour invert with it. */
+html.keyboard-modality :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):not(.link):not([class*="hover:underline"]):focus-visible,
+html.tv-host :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):not(.link):not([class*="hover:underline"]):focus-visible {
+  box-shadow: none;
+  background-color: var(--focus-bg);
+  color: var(--focus-fg);
+  --color-base-content: var(--focus-fg);
+  --color-white: var(--focus-fg);
+  --color-base-100: var(--focus-bg);
+  --color-base-200: rgb(0 0 0 / 0.08);
+  --color-base-300: rgb(0 0 0 / 0.14);
+}
+/* A text link takes the accent colour instead of a fill hugging its text (Apple's highlighted appearance). */
+html.keyboard-modality :is(.link, [class*="hover:underline"]):focus-visible,
+html.tv-host :is(.link, [class*="hover:underline"]):focus-visible {
+  box-shadow: none;
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+/* A slight lift on compact controls and rail entries; wide rows stay put, their growth would be clipped by their list. */
+.btn,
+select.select,
+.tab,
+.rail-item {
+  transition-property: color, background-color, border-color, box-shadow, transform, scale, opacity;
+  transition-duration: 0.15s;
+}
+html.keyboard-modality :is(.btn, select.select, .tab, .rail-item):focus-visible,
+html.tv-host :is(.btn, select.select, .tab, .rail-item):focus-visible {
+  scale: 1.04;
+}
+/* A switch or checkbox fills its whole clickable row; the spread shadow pads the fill without moving the layout. */
+html.keyboard-modality label.cursor-pointer:focus-within,
+html.tv-host label.cursor-pointer:focus-within {
+  border-radius: var(--radius-box, 0.5rem);
+  background-color: var(--focus-bg);
+  box-shadow: 0 0 0 0.5rem var(--focus-bg);
+  color: var(--focus-fg);
+  --color-base-content: var(--focus-fg);
+  --color-base-100: var(--focus-bg);
+}
+html.keyboard-modality label.cursor-pointer:focus-within input:focus-visible,
+html.tv-host label.cursor-pointer:focus-within input:focus-visible {
+  box-shadow: none;
+}
+/* A light button already wears the focus fill: it rests translucent while navigating, so only the focused one is lit. */
+html.keyboard-modality .btn-light:not(:focus-visible),
+html.tv-host .btn-light:not(:focus-visible) {
+  --btn-color: rgb(var(--glass) / 0.24);
+  --btn-fg: var(--color-base-content);
 }
 
-/* A slider in edit mode: its arrows change the value instead of moving focus. */
-input[type='range'][data-tv-editing]:focus-visible {
-  box-shadow: 0 0 0 2px var(--color-base-100, #1d232a), 0 0 0 6px var(--color-accent, #f472b6);
+/* A slider fills like a button, its track inverted inside; in edit mode (Enter), where arrows step the value, the progress turns primary. */
+html.keyboard-modality input[type='range']:focus-visible,
+html.tv-host input[type='range']:focus-visible {
+  background-color: var(--focus-bg);
+  box-shadow: 0 0 0 0.375rem var(--focus-bg);
+  color: var(--focus-fg);
+  --range-thumb: var(--focus-bg);
+}
+html.keyboard-modality input[type='range'][data-tv-editing]:focus-visible,
+html.tv-host input[type='range'][data-tv-editing]:focus-visible {
+  color: var(--color-primary);
 }
 
 /* Over video the ring's base-100 layer reads as a black circle: keep the primary ring alone. */
-app-player-controls :is(a, button, select, input, [role="button"], [tabindex]):focus-visible {
+app-player-controls :is(select, input, [role="slider"]):focus-visible {
   box-shadow: 0 0 0 3px var(--color-primary, #7a3ff2);
 }
 
@@ -171,4 +227,20 @@ html.tv-host app-hero-poster .poster-ring:focus-within::after {
 body.reduced-effects app-party-reaction-dock .emojis {
   backdrop-filter: none;
   background: rgb(0 0 0 / 0.75);
+}
+
+/* The mini player is one focus stop: its open button lights the whole bar (over its inline cover tint). */
+html.keyboard-modality .player-bar:focus-within,
+html.tv-host .player-bar:focus-within {
+  background-color: var(--focus-bg) !important;
+  border-color: var(--focus-bg) !important;
+  color: var(--focus-fg);
+  --color-base-content: var(--focus-fg) !important;
+  --color-base-100: var(--focus-bg);
+  --color-base-200: rgb(0 0 0 / 0.08);
+  --color-base-300: rgb(0 0 0 / 0.14);
+}
+html.keyboard-modality .player-bar :focus-visible,
+html.tv-host .player-bar :focus-visible {
+  background-color: transparent !important;
 }
