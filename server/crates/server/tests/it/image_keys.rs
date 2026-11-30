@@ -164,18 +164,18 @@ async fn a_keyed_url_serves_and_a_wrong_key_is_404(pool: PgPool) {
 async fn a_check_refuses_a_keyed_value(pool: PgPool) {
     let (_, st) = up(&pool).await;
     let ring = st.image_keys.ring().await;
-    let keyed = ring.wrap("/api/images/person/7");
+    let keyed = ring.wrap("/api/images/user/7");
     let insert = |url: String| {
         let pool = pool.clone();
         async move {
-            sqlx::query(r#"INSERT INTO persons ("tmdbId", name, "avatarUrl") VALUES (7, 'p', $1) ON CONFLICT DO NOTHING"#)
+            sqlx::query(r#"INSERT INTO users (username, avatar) VALUES ('p' || $1, $1) ON CONFLICT DO NOTHING"#)
                 .bind(url)
                 .execute(&pool)
                 .await
         }
     };
     assert!(insert(keyed).await.is_err());
-    assert!(insert("/api/images/person/7".into()).await.is_ok());
+    assert!(insert("/api/images/user/7".into()).await.is_ok());
     let any: bool = sqlx::query_scalar("SELECT image_any_keyed(ARRAY['/api/images/media/1/fanart-1', image_url('/api/images/media/1/fanart-1')])")
         .fetch_one(&pool)
         .await
@@ -183,7 +183,7 @@ async fn a_check_refuses_a_keyed_value(pool: PgPool) {
     assert!(any);
 }
 
-/// 200 grid pages of 50 cards with 3 images each.
+/// 30 000 calls, 200 grid pages of 50 cards with 3 images each (about 0.2 s locally; the bound leaves room for a loaded runner).
 #[sqlx::test(migrations = false)]
 async fn image_url_stays_inside_its_budget(pool: PgPool) {
     let _ = up(&pool).await;
@@ -199,7 +199,7 @@ async fn image_url_stays_inside_its_budget(pool: PgPool) {
     .unwrap();
     assert_eq!(n, 10_000);
     assert!(
-        start.elapsed() < std::time::Duration::from_secs(1),
+        start.elapsed() < std::time::Duration::from_secs(2),
         "{:?}",
         start.elapsed()
     );

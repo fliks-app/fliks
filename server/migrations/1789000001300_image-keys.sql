@@ -22,6 +22,14 @@ SELECT s.purpose, 1,
   FROM (SELECT p AS purpose, uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()) AS k
           FROM unnest(ARRAY['image', 'abs']) p) s;
 
+-- The key of an identity under the current `image` secret (a function of its own so that `image_url`, free
+-- of sub-selects, is inlined into the calling query).
+CREATE FUNCTION "image_key"(ident text) RETURNS text
+LANGUAGE sql STABLE PARALLEL SAFE SECURITY INVOKER AS $f$
+SELECT translate(rtrim(encode(substr(sha256(opad || sha256(ipad || convert_to(ident, 'UTF8'))), 1, 16), 'base64'), '='), '+/', '-_')
+  FROM "image_keys" WHERE purpose = 'image' ORDER BY generation DESC LIMIT 1
+$f$;
+
 -- A canonical `/api/images/...` path (kind, id, variant) gains `/<key>`; an http(s) URL becomes
 -- `/api/images/remote/<key>/<base64url>`; a keyed value and anything else come back unchanged.
 -- The Rust face is `images::keys::Ring::wrap`; both replay `fixtures/image-keys/vectors.json`.
@@ -29,35 +37,21 @@ CREATE FUNCTION "image_url"(raw text) RETURNS text
 LANGUAGE sql STABLE PARALLEL SAFE SECURITY INVOKER AS $f$
 SELECT CASE
   WHEN raw IS NULL THEN NULL
-  WHEN raw NOT LIKE '/api/images/%' AND raw NOT LIKE 'http://%' AND raw NOT LIKE 'https://%' THEN raw
-  ELSE (
-    SELECT CASE
-      WHEN p.remote THEN '/api/images/remote/' || h.key || '/'
+  WHEN raw LIKE 'http://%' OR raw LIKE 'https://%' THEN '/api/images/remote/' || "image_key"('remote/' || raw) || '/'
         || translate(replace(rtrim(encode(convert_to(raw, 'UTF8'), 'base64'), '='), E'\n', ''), '+/', '-_')
-      WHEN p.id = '' THEN raw
-      WHEN p.kind IN ('media', 'request') THEN
-        CASE WHEN p.s7 <> '' THEN raw
-             ELSE '/api/images/' || p.kind || '/' || p.id || '/' || COALESCE(NULLIF(p.s6, ''), 'poster') || '/' || h.key || p.qs
-        END
-      WHEN p.kind IN ('person', 'episode', 'season', 'user', 'party', 'branding') THEN
-        CASE WHEN p.s6 <> '' THEN raw
-             ELSE '/api/images/' || p.kind || '/' || p.id || '/' || h.key || p.qs
-        END
-      ELSE raw
-    END
-    FROM (SELECT raw NOT LIKE '/api/images/%' AS remote,
-                 split_part(split_part(raw, '?', 1), '/', 4) AS kind,
-                 split_part(split_part(raw, '?', 1), '/', 5) AS id,
-                 split_part(split_part(raw, '?', 1), '/', 6) AS s6,
-                 split_part(split_part(raw, '?', 1), '/', 7) AS s7,
-                 substr(raw, length(split_part(raw, '?', 1)) + 1) AS qs) p
-    CROSS JOIN LATERAL (
-      SELECT translate(rtrim(encode(substr(sha256(k.opad || sha256(k.ipad
-               || convert_to(CASE WHEN p.remote THEN 'remote/' || raw ELSE p.kind || '/' || p.id END, 'UTF8'))), 1, 16),
-               'base64'), '='), '+/', '-_') AS key
-        FROM (SELECT ipad, opad FROM "image_keys" WHERE purpose = 'image' ORDER BY generation DESC LIMIT 1) k
-    ) h
-  )
+  WHEN raw NOT LIKE '/api/images/%' OR split_part(split_part(raw, '?', 1), '/', 5) = '' THEN raw
+  WHEN split_part(split_part(raw, '?', 1), '/', 4) IN ('media', 'request') THEN
+    CASE WHEN split_part(split_part(raw, '?', 1), '/', 7) <> '' THEN raw
+         ELSE '/api/images/' || split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5) || '/'
+              || COALESCE(NULLIF(split_part(split_part(raw, '?', 1), '/', 6), ''), 'poster') || '/'
+              || "image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
+              || substr(raw, length(split_part(raw, '?', 1)) + 1) END
+  WHEN split_part(split_part(raw, '?', 1), '/', 4) IN ('person', 'episode', 'season', 'user', 'party', 'branding') THEN
+    CASE WHEN split_part(split_part(raw, '?', 1), '/', 6) <> '' THEN raw
+         ELSE '/api/images/' || split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5) || '/'
+              || "image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
+              || substr(raw, length(split_part(raw, '?', 1)) + 1) END
+  ELSE raw
 END
 $f$;
 
