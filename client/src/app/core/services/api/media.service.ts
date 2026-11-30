@@ -451,14 +451,12 @@ export class MediaService {
 
   /** From `SERVER_SINCE.collections` the collections of `kinds` by their own id; before, the TMDB ones. */
   async getCollections(libraryId?: number, opts: CacheRead = {}, kinds: ('movie' | 'series')[] = []) {
-    if (kinds.length && this.serverVersion.supports(SERVER_SINCE.collections)) {
-      const lists = await Promise.all(
-        kinds.map((kind) =>
-          firstValueFrom(this.http.get<CollectionSummary[]>('/api/collections', { params: { ...(libraryId && { libraryId }), kind }, headers: cacheHeaders(opts) })),
-        ),
+    if (kinds.length && (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.collections))) {
+      const rows = await firstValueFrom(
+        this.http.get<CollectionSummary[]>('/api/collections', { params: { ...(libraryId && { libraryId }), kind: kinds.join(',') }, headers: cacheHeaders(opts) }),
       );
       // Same rows as the TMDB list: a collection with one title in the library is not browsed.
-      return lists.flat().filter((c) => c.count >= 2).sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+      return rows.filter((c) => c.count >= 2).sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
     }
     const reqOpts: { params?: { libraryId: string }; headers?: { [k: string]: string } } = {};
     if (libraryId) reqOpts.params = { libraryId: String(libraryId) };

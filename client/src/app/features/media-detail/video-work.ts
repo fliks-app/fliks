@@ -148,13 +148,20 @@ export abstract class VideoWorkBase {
     });
   });
 
+  /** Tracks the media object, not its id: a reload after a collection edit replaces it. */
+  private readonly collectionEffect = effect(() => {
+    const id = this.media().id;
+    untracked(() =>
+      this.paintThenRefresh((opts) =>
+        this.mediaService.getCollection(id, opts).then(afterViewTransition).then((c) => this.mediaId() === id && this.collection.set(c)),
+      ),
+    );
+  });
+
   private requestCastAndCrew(): void {
     const id = this.mediaId();
     this.cast.set([]);
     this.crew.set([]);
-    this.paintThenRefresh((opts) =>
-      this.mediaService.getCollection(id, opts).then(afterViewTransition).then((c) => this.mediaId() === id && this.collection.set(c)),
-    );
     // Provider-derived sections have nothing to fetch for an unidentified title; a handover stub can't tell yet.
     if (this.host.fullLoaded() && !this.identified()) return;
     this.paintThenRefresh((opts) =>

@@ -409,7 +409,7 @@ pub async fn series_list(
         &st.db,
         &vis,
         &Kinds::all(),
-        Some(MediaKind::Book),
+        &[MediaKind::Book],
         None,
         Some((PAGE + 1, (page - 1) * PAGE)),
     )

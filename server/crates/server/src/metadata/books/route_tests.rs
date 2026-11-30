@@ -1638,4 +1638,55 @@ async fn the_series_of_an_edition_hit_is_read_from_its_work(pool: PgPool) {
         v["series"],
         json!({"namespace": "fliks.sample:series", "id": "9", "name": "Cycle"})
     );
+
+#[sqlx::test(migrations = false)]
+async fn two_id_less_entries_of_one_name_make_one_collection(pool: PgPool) {
+    let (c, st) = ctx(pool, vec![]).await;
+    let a = c.book(1).await;
+    let merged = json!({"collection": [
+        {"name": "Cycle", "position": 1},
+        {"name": "cycle", "position": 2}
+    ]});
+    let mut conn = c.pool.acquire().await.unwrap();
+    crate::collections::write::provider_book(
+        &st,
+        &mut conn,
+        a,
+        merged.as_object().unwrap(),
+        None,
+        &[],
+    )
+    .await
+    .unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM collections")
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn resetting_the_collection_of_an_unidentified_movie_answers_200(pool: PgPool) {
+    let (c, _st) = ctx(pool, vec![]).await;
+    sqlx::query(
+        r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (3, 'Films', '["movie"]')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let m: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId") VALUES ('Solo', 'movie', 3) RETURNING id"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    let uri = format!("/api/media/{m}/collection");
+    let (s, v) = c
+        .call(&c.admin, "PUT", &uri, Some(json!({"name": "Saga"})))
+        .await;
+    assert_eq!(s, 200, "{v}");
+    let (s, v) = c
+        .call(&c.admin, "POST", &format!("{uri}/reset"), None)
+        .await;
+    assert_eq!(s, 200, "{v}");
 }

@@ -416,7 +416,7 @@ async fn a_plugin_brings_its_own_collection_for_a_series_and_never_a_tmdb_one() 
         .install(&pack(&template("fixture-provider"), "0.1.0", &w, None))
         .await;
     assert_eq!(r["status"], "active", "{r}");
-    held(&h, 202, &[(NS, "2")]).await;
+    held(&h, 202, &[(NS, "coll")]).await;
     let (st, r) = h
         .call("POST", "/api/media/202/refresh", Some(&h.admin), None)
         .await;
@@ -446,6 +446,70 @@ async fn a_plugin_brings_its_own_collection_for_a_series_and_never_a_tmdb_one() 
             Some("2".to_owned())
         )],
         "the plugin's own collection joined, its tmdb keys dropped"
+    );
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_collection_lock_taken_when_the_refresh_read_it_holds_after_a_release() {
+    let Some(w) = wasm("fixture_provider") else {
+        return;
+    };
+    let Some(s) = Scratch::create("notmdblocked").await else {
+        return;
+    };
+    let h = harness(&s, "notmdblocked", |_| {}).await;
+    allow_unsigned(&h).await;
+    series_library(&h).await;
+    let r = h
+        .install(&pack(&template("fixture-provider"), "0.1.0", &w, None))
+        .await;
+    assert_eq!(r["status"], "active", "{r}");
+    held(&h, 203, &[(NS, "slow-coll")]).await;
+    let (st, r) = h
+        .call(
+            "PUT",
+            "/api/media/203/collection",
+            Some(&h.admin),
+            Some(json!({"name": "Mine"})),
+        )
+        .await;
+    assert_eq!(st, 200, "{r}");
+    let (st, r) = h
+        .call("POST", "/api/media/203/refresh", Some(&h.admin), None)
+        .await;
+    assert_eq!(st, 201, "{r}");
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    sqlx::query(
+        r#"DELETE FROM media_field_sources WHERE "mediaId" = 203 AND field = 'collection'"#,
+    )
+    .execute(&h.st.db)
+    .await
+    .unwrap();
+    let mut title = String::new();
+    for _ in 0..100 {
+        title = sqlx::query_scalar("SELECT title FROM media WHERE id = 203")
+            .fetch_one(&h.st.db)
+            .await
+            .unwrap();
+        if title == "Sample" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(title, "Sample", "the refresh finished");
+    let names: Vec<String> = sqlx::query_scalar(
+        r#"SELECT c.name FROM collection_entries e JOIN collections c ON c.id = e."collectionId"
+           WHERE e."mediaId" = 203"#,
+    )
+    .fetch_all(&h.st.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        names,
+        ["Mine"],
+        "the lock the refresh read still guards the write"
     );
     h.finish().await;
     s.finish().await;

@@ -378,8 +378,12 @@ pub(crate) async fn provider_book(
     lock_ids(c, media, exts.iter().flatten()).await?;
     let pinned = listed(st, c, media).await?;
     let mut keep = pinned.clone();
-    let mut writes = vec![];
+    let mut writes: Vec<(i32, At)> = vec![];
+    let mut made: Vec<(&str, i32)> = vec![];
     for (e, ids) in entries.iter().zip(&exts) {
+        if ids.is_empty() && made.iter().any(|(n, _)| same_name(n, &e.name)) {
+            continue;
+        }
         let known = by_ids(c, ids).await?;
         let foreign =
             known.is_some_and(|k| !pinned.contains(&k)) || (known.is_none() && !e.ids.is_empty());
@@ -387,6 +391,7 @@ pub(crate) async fn provider_book(
             continue;
         }
         let id = find_or_create(c, media, &e.name, ids).await?;
+        made.push((&e.name, id));
         writes.push((id, e.at.clone()));
         keep.push(id);
     }

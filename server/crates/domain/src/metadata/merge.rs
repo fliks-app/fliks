@@ -1,5 +1,6 @@
 //! The per-field merge of provider records (`metadata-orchestrator.md` rules 25-27).
 use super::field::{Field, TMDB_COLLECTION_KEYS, blank, normalize_collection};
+use crate::plugins::provider::{Class, classify};
 use crate::{
     external_id::{ExternalProvider, Namespace},
     media::{family::Family, kind::MediaKind},
@@ -97,6 +98,32 @@ fn unowned(p: Namespace, key: &str) -> bool {
         && (Field::Ids.keys().contains(&key) || TMDB_COLLECTION_KEYS.contains(&key))
 }
 
+/// A third-party provider or the files name no collection id outside the provider's own namespaces.
+fn strip_foreign_ids(p: Namespace, rec: &mut Map<String, Value>) {
+    if p.core().is_some() && p != Namespace::FILE {
+        return;
+    }
+    let own = match (p, classify(p.as_str())) {
+        (Namespace::Plugin(_), Some(Class::Plugin { plugin_id, .. })) => Some(plugin_id),
+        _ => None,
+    };
+    let entries = rec.get_mut("collection").and_then(Value::as_array_mut);
+    for e in entries
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        let ns = e.get("namespace").and_then(Value::as_str);
+        let mine = ns.is_some_and(|n| {
+            matches!(classify(n), Some(Class::Plugin { plugin_id, .. }) if Some(plugin_id) == own)
+        });
+        if !mine {
+            e.remove("namespace");
+            e.remove("id");
+        }
+    }
+}
+
 /// Merges `records` key by key: the first provider of the field's order with a non-empty value wins,
 /// else the first record that has the key supplies it as it is. Locked fields are left out.
 pub fn merge(
@@ -109,6 +136,7 @@ pub fn merge(
         .map(|(p, r)| {
             let mut r = r.clone();
             normalize_collection(&mut r);
+            strip_foreign_ids(*p, &mut r);
             (*p, r)
         })
         .collect();
@@ -199,6 +227,38 @@ mod tests {
         );
         assert_eq!(m, rec(json!({"title": "A", "collection": [{"name": "S"}]})));
         assert!(p.contains(&(Field::Collection, third)));
+    }
+
+    #[test]
+    fn a_third_party_or_file_collection_entry_keeps_only_its_own_namespace() {
+        let third = Namespace::parse("org.merge.t:aid").unwrap();
+        let entries = json!({"collection": [
+            {"name": "A", "namespace": "org.merge.t:aid", "id": "1"},
+            {"name": "B", "namespace": "tmdb", "id": "2"},
+            {"name": "C", "namespace": "org.other:aid", "id": "3"}
+        ]});
+        let (m, _) = merge(
+            &[(third, rec(entries.clone()))],
+            &FieldOrder::new(MediaKind::Series, &[third]),
+            &[],
+        );
+        assert_eq!(
+            m["collection"],
+            json!([
+                {"name": "A", "namespace": "org.merge.t:aid", "id": "1"},
+                {"name": "B"},
+                {"name": "C"}
+            ])
+        );
+        let (m, _) = merge(
+            &[(Namespace::FILE, rec(entries))],
+            &FieldOrder::new(MediaKind::Series, &[]),
+            &[],
+        );
+        assert_eq!(
+            m["collection"],
+            json!([{"name": "A"}, {"name": "B"}, {"name": "C"}])
+        );
     }
 
     #[test]

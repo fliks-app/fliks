@@ -353,7 +353,9 @@ async fn refresh_metadata_with(
         true,
     )
     .await?;
-    write::provider_video(&mut tx, id, &d.collection()).await?;
+    if free(Field::Collection) {
+        write::provider_video(&mut tx, id, &d.collection()).await?;
+    }
     merge_field_sources(&mut tx, id, &found.provenance).await?;
     tx.commit().await?;
     let ids = Ids {

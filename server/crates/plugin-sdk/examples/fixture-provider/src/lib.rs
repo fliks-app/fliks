@@ -44,7 +44,7 @@ impl MetadataProvider for Fixture {
     fn fetch_work(_kind: String, id: ExternalId, lang: Lang) -> Result<String, ProviderError> {
         match id.value.as_str() {
             "1" => Ok(json!({ "title": "Sample", "language": lang.locale }).to_string()),
-            "2" => Ok(json!({
+            "coll" | "slow-coll" => Ok(json!({
                 "title": "Sample",
                 "collection": [{ "name": "Sample Saga", "namespace": "org.example.anime:aid", "id": "7", "position": 2 }],
                 "tmdbCollectionId": 9, "tmdbCollectionName": "Foreign"
@@ -105,10 +105,13 @@ impl MetadataProvider for Fixture {
     }
     fn fetch_children(
         _kind: String,
-        _id: ExternalId,
+        id: ExternalId,
         season: Option<u32>,
         _lang: Lang,
     ) -> Result<String, ProviderError> {
+        if id.value == "slow-coll" {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+        }
         Ok(json!([{ "seasonNumber": season.unwrap_or(1), "episodes": [] }]).to_string())
     }
     fn list(

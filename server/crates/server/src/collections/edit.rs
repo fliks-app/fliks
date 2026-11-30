@@ -9,7 +9,10 @@ use crate::{
         validate::{PathParams, ValidJson},
     },
     libraries::{Visibility, assert_media_accessible, visibility},
-    media::{field_sources, service::body::Body},
+    media::{
+        field_sources,
+        service::{body::Body, refresh_any},
+    },
     metadata::Res,
     state::AppState,
 };
@@ -145,21 +148,10 @@ pub(crate) async fn delete(st: &AppState, g: &Gate) -> Result<Option<Value>, App
 /// unavailable, the lock then already gone).
 pub(crate) async fn reset(st: &AppState, g: &Gate) -> Result<Option<Value>, AppError> {
     field_sources::unlock(&st.db, g.media, &[Field::Collection]).await?;
-    match g.kind {
-        MediaKind::Book => {
-            crate::ingest::books::refresh_media(st, g.media, GO)
-                .await
-                .map_err(|e| match e.retry {
-                    true => {
-                        AppError::with_message(axum::http::StatusCode::SERVICE_UNAVAILABLE, e.cause)
-                    }
-                    false => AppError::internal_shown(e.cause),
-                })?;
-        }
-        _ => {
-            crate::media::service::refresh_metadata(st, g.media, false, GO).await?;
-        }
-    }
+    let media = crate::ingest::load_media(&st.db, g.media)
+        .await?
+        .ok_or_else(|| crate::libraries::media_not_found(g.media))?;
+    refresh_any(st, &media, false, GO).await?;
     Ok(current(&mut *st.db.acquire().await?, g.media).await?)
 }
 
@@ -183,7 +175,7 @@ async fn write_hand(
 ) -> Result<Option<Value>, AppError> {
     let media = g.media;
     let mut tx = st.db.begin().await?;
-    if matches!(entry, Some((Pick::Name(_), _))) {
+    if g.kind == MediaKind::Book {
         sqlx::query!("SELECT pg_advisory_xact_lock(hashtext('books:link'))")
             .execute(&mut *tx)
             .await?;
@@ -215,15 +207,13 @@ async fn write_hand(
             return Err(AppError::not_found(format!("{label} #{id} not found")));
         }
     }
-    let id = match &entry {
+    let picked = match &entry {
         Some((Pick::Id(id), _)) => Some(*id),
         _ => None,
     };
-    if !write::hand(&mut tx, media, entry).await? {
-        return Err(AppError::not_found(format!(
-            "{label} #{} not found",
-            id.unwrap_or_default()
-        )));
+    let wrote = write::hand(&mut tx, media, entry).await?;
+    if let Some(id) = picked.filter(|_| !wrote) {
+        return Err(AppError::not_found(format!("{label} #{id} not found")));
     }
     field_sources::lock(&mut *tx, media, Field::Collection).await?;
     let collection = current(&mut tx, media).await?;
