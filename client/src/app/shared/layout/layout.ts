@@ -1,5 +1,5 @@
 import { BrandingService } from '../../core/services/branding.service';
-import { fromEvent, merge, startWith } from 'rxjs';
+import { merge } from 'rxjs';
 import {
   Component,
   inject,
@@ -18,7 +18,7 @@ import { Title } from '@angular/platform-browser';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router, NavigationEnd, Scroll } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { Immersive } from '../../core/plugins/immersive.plugin';
-import { Keyboard } from '@capacitor/keyboard';
+import { SoftKeyboardService } from '../../core/services/soft-keyboard.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
 import { LibraryPrefsService } from '../../core/services/library-prefs.service';
@@ -201,10 +201,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   readonly isNative = Capacitor.isNativePlatform();
   readonly bottomMenuOpen = signal(false);
-  readonly keyboardOpen = signal(false);
-  private readonly keyboardClass = effect(() =>
-    document.documentElement.classList.toggle('keyboard-open', this.keyboardOpen()),
-  );
+  readonly keyboardOpen = inject(SoftKeyboardService).open;
   readonly navbarHidden = signal(false);
   readonly navbarTransparent = this.navbar.navbarTransparent;
   /** Hero logo URL whose image failed to load (the backend may return a path for a file never stored): fall back to the title. */
@@ -434,22 +431,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // DownloadManagerService is activated by injection (effect in constructor)
     this.pageScroller.changes().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(this.onScroll);
     this.sse.pairingEvents.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => this.onPairingEvent(e));
-    if (this.isNative) {
-      Keyboard.addListener('keyboardWillShow', () => this.keyboardOpen.set(true));
-      Keyboard.addListener('keyboardWillHide', () => this.keyboardOpen.set(false));
-      // Android's settled state (MainActivity), which the plugin misses when a back
-      // gesture over the keyboard is cancelled.
-      fromEvent<CustomEvent<{ visible: boolean }>>(window, 'ime')
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((e) => this.keyboardOpen.set(e.detail.visible));
-      // The height before the keyboard took its share, for what must hold still over it.
-      fromEvent(window, 'resize')
-        .pipe(startWith(null), takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => {
-          if (this.keyboardOpen()) return;
-          document.documentElement.style.setProperty('--keyboard-closed-height', `${window.innerHeight}px`);
-        });
-    }
     this.translate.onLangChange.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.langTick.update((n) => n + 1);
       this.syncNavbarTitleFromRoute();
@@ -522,9 +503,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.clearChromeVars();
     this.navbar.showPage(null);
     this.stopScrollWork();
-    if (this.isNative) {
-      Keyboard.removeAllListeners();
-    }
     if (this.sidebarCountsDebounceTimer) clearTimeout(this.sidebarCountsDebounceTimer);
   }
 
