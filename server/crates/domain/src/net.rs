@@ -109,6 +109,11 @@ pub fn is_loopback_or_metadata(ip: IpAddr) -> bool {
     unmapped(ip).is_loopback() || is_metadata(ip)
 }
 
+/// Whether `host` is the listed `name`, or one of its subdomains when `subdomains`.
+pub fn host_listed(host: &str, name: &str, subdomains: bool) -> bool {
+    host == name || (subdomains && host.strip_suffix(name).is_some_and(|p| p.ends_with('.')))
+}
+
 /// An address range `a.b.c.d/n` or `x::y/n`; a bare address is a single-host range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cidr {
