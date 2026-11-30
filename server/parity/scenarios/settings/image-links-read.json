@@ -1,6 +1,10 @@
 {
   "ignore": [
-    "$..createdAt"
+    "$..createdAt",
+    "$..agents",
+    "$..last24h",
+    "$..last7d",
+    "$..lastAt"
   ],
   "name": "settings-image-links-read",
   "seed": "base",
