@@ -1,0 +1,36 @@
+{
+  "ignore": [
+    "$..createdAt"
+  ],
+  "name": "settings-image-links-read",
+  "seed": "base",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "absIds": {},
+          "keyless": {
+            "acceptedUntil": null,
+            "agents": [],
+            "last24h": {
+              "refused": 0,
+              "served": 0
+            },
+            "last7d": {
+              "refused": 0,
+              "served": 0
+            },
+            "lastAt": null
+          },
+          "keys": {
+            "previousAcceptedUntil": null
+          }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/settings/image-links"
+    }
+  ]
+}
