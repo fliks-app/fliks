@@ -20,6 +20,8 @@ import { ImageCacheService } from './image-cache.service';
 import { ServerConfigService } from './server-config.service';
 import { NetworkService } from './network.service';
 
+vi.mock('@capacitor/keyboard', () => ({ Keyboard: { addListener: vi.fn() } }));
+
 const task = (id: number, status: DownloadTask['status'], progress = 0): DownloadTask => ({
   id,
   mediaId: 0,
