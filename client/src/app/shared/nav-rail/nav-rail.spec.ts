@@ -97,11 +97,11 @@ function entries(el: HTMLElement) {
 describe('NavRailComponent', () => {
   it('is translucent over a backdrop and solid without one', async () => {
     const over = await setup({ backdrop: '/art.jpg' });
-    const rail = over.el.querySelector('.nav-rail')!;
+    const rail = over.el.querySelector('.rail-bg')!;
     expect(rail.classList.contains('app-sidebar-veil')).toBe(true);
     expect(rail.classList.contains('bg-base-100')).toBe(false);
     TestBed.resetTestingModule();
-    expect((await setup()).el.querySelector('.nav-rail')!.classList.contains('bg-base-100')).toBe(true);
+    expect((await setup()).el.querySelector('.rail-bg')!.classList.contains('bg-base-100')).toBe(true);
   });
 
   it('lists the first three libraries between the core items, then "Plus"', async () => {

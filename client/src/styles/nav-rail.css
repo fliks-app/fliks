@@ -19,13 +19,57 @@ body.tv {
   display: flex;
   flex-direction: column;
   width: var(--rail-w);
-  transition: width 0.2s ease-out, box-shadow 0.2s ease-out, background-color 0.2s ease-out;
 }
 .nav-rail.rail-open {
   width: 16rem;
 }
-.nav-rail.rail-collapsed.rail-open {
+/* The collapsed rail opens with transform and opacity alone, composited on a TV: the panel slides out
+   and the entries, counter-slid inside it, are revealed in place. Widths change once, never per frame. */
+.rail-bg,
+.rail-clip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 16rem;
+  transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+}
+.rail-clip {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rail-bg::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   box-shadow: 24px 0 60px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.2s ease-out;
+}
+.nav-rail.rail-collapsed.rail-open .rail-bg::after {
+  opacity: 1;
+}
+.nav-rail.rail-collapsed .rail-bg,
+.nav-rail.rail-collapsed .rail-clip {
+  transform: translateX(calc(var(--rail-w) - 16rem));
+}
+.nav-rail.rail-collapsed .rail-scroll {
+  width: var(--rail-w);
+  transform: translateX(calc(16rem - var(--rail-w)));
+  transition: transform 0.2s ease-out, width 0s 0.2s;
+}
+.nav-rail.rail-collapsed.rail-open .rail-bg,
+.nav-rail.rail-collapsed.rail-open .rail-clip,
+.nav-rail.rail-collapsed.rail-open .rail-scroll {
+  transform: none;
+}
+.nav-rail.rail-collapsed.rail-open .rail-scroll {
+  width: 16rem;
+  transition: transform 0.2s ease-out;
 }
 /* Docked, the rail is part of the page: no fade-in at boot or on rotation. */
 .drawer-open > .drawer-side {
@@ -47,10 +91,8 @@ body.tv {
 }
 
 /* TV at rest: no panel over the page, the icons carry a shadow to stay readable over bright art. */
-body.tv .nav-rail.rail-collapsed:not(.rail-open) {
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+body.tv .nav-rail.rail-collapsed:not(.rail-open) .rail-bg {
+  opacity: 0;
 }
 body.tv .nav-rail.rail-collapsed:not(.rail-open) .rail-icon {
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8));
@@ -136,7 +178,12 @@ body.tv .rail-item {
   max-width: 0;
   overflow: hidden;
   opacity: 0;
-  transition: max-width 0.2s ease-out, opacity 0.15s ease-out;
+  transition: opacity 0s 0.2s, max-width 0s 0.2s, margin-left 0s 0.2s;
+}
+/* The sliding panel reveals them: they show at once and hide once it is shut, with no per-frame work. */
+.nav-rail.rail-open .rail-label,
+.nav-rail.rail-open .rail-reveal {
+  transition: none;
 }
 .rail-label {
   margin-left: 0;

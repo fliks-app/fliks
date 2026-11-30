@@ -259,7 +259,7 @@ export class BottomSheetComponent {
 
 /** Shared by every open sheet: nested sheets release out of order (a child torn down after its parent closed), so only the last one restores. */
 let scrollLocks = 0;
-let savedOverflow: { body: string; html: string } | null = null;
+let savedOverflow: { body: string; html: string; gutter: string } | null = null;
 
 let pageCovers = 0;
 
@@ -272,14 +272,18 @@ function coverPage(on: boolean): void {
 /** TV scrolls on html (body is scaled); elsewhere locking html shifts the pinned drawer. */
 function lockPageScroll(tv: boolean): void {
   if (scrollLocks++ > 0) return;
-  savedOverflow = { body: document.body.style.overflow, html: document.documentElement.style.overflow };
+  const html = document.documentElement;
+  savedOverflow = { body: document.body.style.overflow, html: html.style.overflow, gutter: html.style.scrollbarGutter };
+  // Hiding the page's scrollbar would widen and reflow it under the sheet: keep its room.
+  if (window.innerWidth > html.clientWidth) html.style.scrollbarGutter = 'stable';
   document.body.style.overflow = 'hidden';
-  if (tv) document.documentElement.style.overflow = 'hidden';
+  if (tv) html.style.overflow = 'hidden';
 }
 
 function unlockPageScroll(): void {
   if (--scrollLocks > 0 || !savedOverflow) return;
   document.body.style.overflow = savedOverflow.body;
   document.documentElement.style.overflow = savedOverflow.html;
+  document.documentElement.style.scrollbarGutter = savedOverflow.gutter;
   savedOverflow = null;
 }
