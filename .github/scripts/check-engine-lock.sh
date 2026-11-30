@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # engine.lock, the Dockerfile image (tag and digest), the engine crate tag and both Cargo.lock files
-# must name the same engine release, and engine.lock's checksums must be the release's.
+# must name the same engine release; engine.lock's checksums and jellyfin-ffmpeg pin must be that release's.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "::error::$*"; exit 1; }
@@ -38,3 +38,10 @@ for pack in karaoke tools; do
         [ "$have" = "$want" ] || fail "engine.lock sha256_${pack}_${p//-/_} is $have, the release has $want"
     done
 done
+
+want="$(gh api -H 'Accept: application/vnd.github.raw' "repos/fliks-app/engine/contents/Dockerfile?ref=v$v" | sed -n 's/^ARG JELLYFIN_FFMPEG_VERSION=//p')"
+jf="$(sed -n 's/^jellyfin_ffmpeg_version=//p' engine.lock)"
+[ "$jf" = "$want" ] || fail "engine.lock jellyfin_ffmpeg_version is $jf, the engine image at v$v ships $want"
+want="$(gh api "repos/jellyfin/jellyfin-ffmpeg/releases/tags/v$jf" --jq '.assets[] | select(.name | endswith("-noble_amd64.deb")) | .digest')"
+have="$(sed -n 's/^sha256_jellyfin_ffmpeg_noble_amd64=//p' engine.lock)"
+[ "sha256:$have" = "$want" ] || fail "engine.lock sha256_jellyfin_ffmpeg_noble_amd64 is $have, jellyfin-ffmpeg v$jf has $want"
