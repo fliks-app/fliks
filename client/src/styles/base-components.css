@@ -145,11 +145,6 @@ body.reduced-effects .stagger-children [data-scroller] > * { animation-name: car
 body.tv main.page-enter {
   animation: page-enter 220ms ease-out;
 }
-/* Closing the player already animates the swap; fading the destination in from
-   `opacity: 0` underneath would show the app background through it. */
-html.vt-player-close body.tv main.page-enter {
-  animation: none;
-}
 
 /* CDK's content wrapper ships `contain: content`, which clips a card's focus
    ring and scale-up where they overflow its row. */

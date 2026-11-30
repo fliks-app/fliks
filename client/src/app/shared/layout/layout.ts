@@ -82,6 +82,7 @@ import { RemotePickerComponent } from '../remote-picker/remote-picker';
 import { parseDeviceLabel } from '../../core/utils/format-device-label';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../icons';
+import { viewTransitionRunning } from '../utils/view-transition';
 
 /** Coalesces a burst of count-bearing SSE events (e.g. a season-pack import) into one request. */
 const SIDEBAR_COUNTS_DEBOUNCE_MS = 400;
@@ -483,7 +484,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   /** Restart the page-enter animation by re-adding the class a frame later; a forced synchronous reflow is a full-document relayout. */
   private replayPageEnter(): void {
-    if (!this.device.isTv()) return;
+    // A view transition (closing the player, on TV) already animates the swap.
+    if (!this.device.isTv() || viewTransitionRunning()) return;
     const main = document.querySelector('main');
     if (!main) return;
     main.classList.remove('page-enter');
