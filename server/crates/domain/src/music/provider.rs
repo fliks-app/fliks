@@ -1,7 +1,7 @@
 //! The records a music provider returns, checked where the host receives them
 //! (`docs/spec/music.md`, section Provider records).
 use crate::{
-    comics::provider::{https, int, prose, text},
+    comics::provider::{https, image, int, prose, text},
     external_id::ExternalProvider,
 };
 use chrono::NaiveDate;
@@ -222,7 +222,7 @@ pub fn album(v: &Value) -> Result<Album, &'static str> {
         overview: prose(v, "overview", MAX_OVERVIEW),
         year: int(v, "year", 1, 9999)
             .or_else(|| first_release_date.map(|d| chrono::Datelike::year(&d))),
-        poster_url: https(v, "posterUrl"),
+        poster_url: image(v, "posterUrl"),
         artists,
         primary_type: one_of(v, "primaryType", &PRIMARY_TYPES),
         secondary_types,
@@ -466,7 +466,7 @@ pub fn edition(v: &Value) -> Result<Edition, &'static str> {
     Ok(Edition {
         release_group_id: text(v, "releaseGroupId", 128),
         language: text(v, "language", 8),
-        cover_url: https(v, "coverUrl"),
+        cover_url: image(v, "coverUrl"),
         album_gain: float(v, "albumGain", |n| n.abs() <= 100.0),
         album_peak: float(v, "albumPeak", |n| n > 0.0 && n <= 100.0),
         artists: credits(v.get("artists"), "artist"),
@@ -507,7 +507,7 @@ pub fn person(v: &Value) -> Result<Person, &'static str> {
         deathday: date(v, "deathday"),
         place_of_birth: text(v, "placeOfBirth", MAX_NAME),
         biography: prose(v, "biography", MAX_OVERVIEW),
-        avatar_url: https(v, "avatarUrl"),
+        avatar_url: image(v, "avatarUrl"),
     })
 }
 

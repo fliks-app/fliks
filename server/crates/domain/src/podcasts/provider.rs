@@ -1,5 +1,5 @@
 //! The records a podcast provider returns, checked where the host receives them.
-use crate::comics::provider::{https, int, prose, text};
+use crate::comics::provider::{https, image, int, prose, text};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -38,7 +38,7 @@ pub fn show(v: &Value) -> Result<Show, &'static str> {
         author: text(v, "author", 255),
         overview: prose(v, "description", MAX_OVERVIEW)
             .or_else(|| prose(v, "overview", MAX_OVERVIEW)),
-        poster_url: https(v, "artwork").or_else(|| https(v, "posterUrl")),
+        poster_url: image(v, "artwork").or_else(|| image(v, "posterUrl")),
         language: text(v, "language", 16),
         feed_url,
         episode_count: int(v, "episodeCount", 0, i64::from(i32::MAX)),
@@ -138,5 +138,24 @@ mod tests {
             json!({"title": "bad"}),
         ]);
         assert_eq!((got.kept.len(), got.repeats, got.invalid), (1, 1, 1));
+    }
+
+    #[test]
+    fn artwork_is_https_or_a_stamped_reference() {
+        let art = |a: &str| {
+            show(&json!({"feedUrl": "https://x.test/f", "title": "A", "artwork": a}))
+                .unwrap()
+                .poster_url
+        };
+        assert_eq!(
+            art("plugin://org.example/a").as_deref(),
+            Some("plugin://org.example/a")
+        );
+        assert_eq!(art("https://p.test/a").as_deref(), Some("https://p.test/a"));
+        for bad in ["plugin:a", "plugin://org.example/%2Fa", "plugin://Org/a"] {
+            assert_eq!(art(bad), None, "{bad}");
+        }
+        let feed = show(&json!({"feedUrl": "plugin://org.example/f", "title": "A"}));
+        assert!(feed.is_err(), "feedUrl is no image key");
     }
 }

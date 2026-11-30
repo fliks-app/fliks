@@ -37,8 +37,8 @@ wasmtime::component::bindgen!({
     require_store_data_send: true,
 });
 
-/// The `full-provider` world, for the `metadata-provider`, `scene`, `lyrics-provider` and `image-provider` exports only: its other
-/// interfaces are the `plugin` world's.
+/// The `full-provider` world, for the `metadata-provider`, `scene`, `lyrics-provider`, `image-provider` and `image-source`
+/// exports only: its other interfaces are the `plugin` world's.
 mod provider_world {
     wasmtime::component::bindgen!({
         path: "../plugin-sdk/wit",
@@ -69,20 +69,17 @@ pub use fliks::plugin::types::{
     HealthReport, HostError, HttpRequest, HttpResponse, ManifestCheck, Principal,
 };
 pub use provider_world::exports::fliks::plugin::{
-    image_provider as wit_images, lyrics_provider as wit_lyrics, metadata_provider as wit_provider,
-    scene as wit_scene,
+    image_provider as wit_images, image_source as wit_bytes, lyrics_provider as wit_lyrics,
+    metadata_provider as wit_provider, scene as wit_scene,
 };
 
-/// Whether the manifest's `provider` block declares the `scene` capability.
-fn has_scene(manifest: &Json) -> bool {
+/// Whether the manifest's `provider` block declares `cap` under any kind.
+fn declares(manifest: &Json, cap: &str) -> bool {
     manifest["provider"]["kinds"]
         .as_object()
         .into_iter()
         .flatten()
-        .any(|(_, caps)| {
-            caps.as_array()
-                .is_some_and(|c| c.iter().any(|c| c == "scene"))
-        })
+        .any(|(_, caps)| caps.as_array().is_some_and(|c| c.iter().any(|c| c == cap)))
 }
 
 /// Whether the manifest's `provider` block declares the `lyrics` capability under `album`.
@@ -90,18 +87,6 @@ fn has_lyrics(manifest: &Json) -> bool {
     manifest["provider"]["kinds"]["album"]
         .as_array()
         .is_some_and(|c| c.iter().any(|c| c == "lyrics"))
-}
-
-/// Whether the manifest's `provider` block declares the `images` capability under any kind.
-fn has_images(manifest: &Json) -> bool {
-    manifest["provider"]["kinds"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .any(|(_, caps)| {
-            caps.as_array()
-                .is_some_and(|c| c.iter().any(|c| c == "images"))
-        })
 }
 
 pub const EPOCH_TICK: Duration = Duration::from_millis(100);
@@ -430,6 +415,8 @@ pub struct Inst {
     lyrics: Option<wit_lyrics::Guest>,
     /// The optional `image-provider` export, of a provider that declares the capability.
     images: Option<wit_images::Guest>,
+    /// The optional `image-source` export, of a provider that declares `imageBytes`.
+    bytes: Option<wit_bytes::Guest>,
     cfg_gen: u64,
 }
 
@@ -452,6 +439,11 @@ impl Inst {
     pub fn images(&mut self) -> (&wit_images::Guest, &mut Store<Ctx>) {
         let images = self.images.as_ref().expect("an image provider instance");
         (images, &mut self.store)
+    }
+
+    pub fn image_source(&mut self) -> (&wit_bytes::Guest, &mut Store<Ctx>) {
+        let bytes = self.bytes.as_ref().expect("an image source instance");
+        (bytes, &mut self.store)
     }
 }
 
@@ -558,6 +550,7 @@ pub struct PluginRt {
     scene_idx: Option<wit_scene::GuestIndices>,
     lyrics_idx: Option<wit_lyrics::GuestIndices>,
     images_idx: Option<wit_images::GuestIndices>,
+    bytes_idx: Option<wit_bytes::GuestIndices>,
     pub jobs: HashMap<String, Lane>,
     sup: Mutex<Sup>,
     state: watch::Sender<State>,
@@ -611,6 +604,7 @@ pub struct Linked {
     scene_idx: Option<wit_scene::GuestIndices>,
     lyrics_idx: Option<wit_lyrics::GuestIndices>,
     images_idx: Option<wit_images::GuestIndices>,
+    bytes_idx: Option<wit_bytes::GuestIndices>,
 }
 
 impl Linked {
@@ -620,14 +614,17 @@ impl Linked {
         let provider_idx = provider
             .then(|| wit_provider::GuestIndices::new(&instance_pre))
             .transpose()?;
-        let scene_idx = (provider && has_scene(manifest))
+        let scene_idx = (provider && declares(manifest, "scene"))
             .then(|| wit_scene::GuestIndices::new(&instance_pre))
             .transpose()?;
         let lyrics_idx = (provider && has_lyrics(manifest))
             .then(|| wit_lyrics::GuestIndices::new(&instance_pre))
             .transpose()?;
-        let images_idx = (provider && has_images(manifest))
+        let images_idx = (provider && declares(manifest, "images"))
             .then(|| wit_images::GuestIndices::new(&instance_pre))
+            .transpose()?;
+        let bytes_idx = (provider && declares(manifest, "imageBytes"))
+            .then(|| wit_bytes::GuestIndices::new(&instance_pre))
             .transpose()?;
         Ok(Linked {
             pre: PluginPre::new(instance_pre)?,
@@ -635,6 +632,7 @@ impl Linked {
             scene_idx,
             lyrics_idx,
             images_idx,
+            bytes_idx,
         })
     }
 }
@@ -653,6 +651,7 @@ impl PluginRt {
             scene_idx,
             lyrics_idx,
             images_idx,
+            bytes_idx,
         } = linked;
         let jobs = manifest["jobs"]
             .as_array()
@@ -678,6 +677,7 @@ impl PluginRt {
             scene_idx,
             lyrics_idx,
             images_idx,
+            bytes_idx,
             jobs,
             sup: Mutex::new(Sup {
                 crashes: VecDeque::new(),
@@ -822,12 +822,13 @@ impl PluginRt {
             });
         let fail = |e: String| SpawnError::Failed(e);
         let work = async {
-            let (guest, prov, scene, lyrics, images) = match &self.provider_idx {
+            let (guest, prov, scene, lyrics, images, bytes) = match &self.provider_idx {
                 None => (
                     self.pre
                         .instantiate_async(&mut store)
                         .await
                         .map_err(|e| fail(format!("{e:?}")))?,
+                    None,
                     None,
                     None,
                     None,
@@ -863,7 +864,13 @@ impl PluginRt {
                         .map(|i| i.load(&mut store, &instance))
                         .transpose()
                         .map_err(|e| fail(format!("{e:?}")))?;
-                    (guest, Some(prov), scene, lyrics, images)
+                    let bytes = self
+                        .bytes_idx
+                        .as_ref()
+                        .map(|i| i.load(&mut store, &instance))
+                        .transpose()
+                        .map_err(|e| fail(format!("{e:?}")))?;
+                    (guest, Some(prov), scene, lyrics, images, bytes)
                 }
             };
             let check = guest
@@ -872,9 +879,9 @@ impl PluginRt {
                 .await
                 .map_err(|e| fail(format!("{e:?}")))?
                 .map_err(fail)?;
-            Ok::<_, SpawnError>((guest, prov, scene, lyrics, images, check))
+            Ok::<_, SpawnError>((guest, prov, scene, lyrics, images, bytes, check))
         };
-        let (guest, prov, scene, lyrics, images, check) =
+        let (guest, prov, scene, lyrics, images, bytes, check) =
             match tokio::time::timeout(hello, work).await {
                 Ok(Ok(r)) => r,
                 Ok(Err(SpawnError::Failed(m))) if store.data().budget_refused => {
@@ -904,6 +911,7 @@ impl PluginRt {
             scene,
             lyrics,
             images,
+            bytes,
             cfg_gen: self.cfg_gen.load(Ordering::SeqCst),
         })
     }

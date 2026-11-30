@@ -5,6 +5,7 @@ mod books;
 mod bundled;
 mod create;
 mod harness;
+mod image_bytes;
 mod namespaces;
 pub(crate) mod net;
 mod no_tmdb;

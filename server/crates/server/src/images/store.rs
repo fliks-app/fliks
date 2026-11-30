@@ -6,7 +6,8 @@ use crate::net::guard::{self, Net};
 use crate::plugins::outbound::Override;
 use crate::sync::RwLockExt;
 use crate::{atomic_file::write_atomic, paths::data_dir};
-use fliks_domain::net::host_listed;
+use fliks_domain::plugins::image_ref;
+use futures_util::future::BoxFuture;
 use image::{
     ColorType, DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader,
     codecs::jpeg::JpegEncoder, codecs::png::PngEncoder, imageops::FilterType,
@@ -32,32 +33,24 @@ const JPEG_QUALITY: u8 = 90;
 /// Largest source decoded: 160 MB as RGBA, far above any artwork.
 const MAX_PIXELS: u64 = 40_000_000;
 
-/// `provider.imageHosts` of one provider plugin (`provider-plugins.md` rule 32).
-struct Hosts {
-    names: Vec<String>,
-    /// A bundled plugin: a name also covers its subdomains.
-    bundled: bool,
-    /// The plugin holds `network.internal`: a name may resolve to a private address.
-    internal: bool,
+/// Where the bytes of a plugin's stamped image references come from (`image-store.md` rule 31).
+pub trait ImageSource: Send + Sync {
+    fn fetch_image<'a>(&'a self, reference: &'a str) -> BoxFuture<'a, Result<Vec<u8>, String>>;
 }
 
-/// What a download may reach besides listed hosts at public addresses (`image-store.md` rule 26).
-#[derive(Clone, Copy, PartialEq)]
-enum Reach {
-    /// The public artwork proxy: nothing more.
-    Public,
-    /// A stored image: a private address under the listing plugin's `network.internal`.
-    Granted,
-    /// A live TV logo: any host, private addresses included.
-    Lan,
+/// What the store holds of one provider plugin.
+struct PluginImages {
+    /// `imageHosts`; a bundled plugin's host also covers its subdomains (`provider-plugins.md` rule 32).
+    hosts: Vec<String>,
+    bundled: bool,
+    /// Set only for a plugin that declares `imageBytes`.
+    source: Option<Arc<dyn ImageSource>>,
 }
 
 pub struct ImageStore {
     /// `None` is the shared data directory, resolved on first use.
     root: Option<PathBuf>,
-    plugin_hosts: RwLock<HashMap<String, Hosts>>,
-    /// This server's own listener ports, refused on every address this host owns.
-    own_ports: Arc<[u16]>,
+    plugin_hosts: RwLock<HashMap<String, PluginImages>>,
     /// `FLIKS_PLUGIN_UPSTREAM_OVERRIDE`, empty outside the `parity` feature (`image-store.md` rule 26).
     over: Override,
     dns: Arc<dyn Net>,
@@ -278,43 +271,61 @@ impl ImageStore {
         self
     }
 
-    /// Forgets the hosts of an unregistered plugin.
+    /// Forgets the hosts and the image source of an unregistered plugin.
     pub fn forget_hosts(&self, plugin: &str) {
         self.plugin_hosts.write_clean().remove(plugin);
     }
 
-    pub fn with_own_ports(mut self, ports: Arc<[u16]>) -> Self {
-        self.own_ports = ports;
-        self
+    /// The hosts `plugin`'s manifest declares as its image CDNs, with their subdomains when `bundled`, and
+    /// the source of its stamped references; replaces its earlier registration.
+    pub fn allow_hosts(
+        &self,
+        plugin: &str,
+        hosts: Vec<String>,
+        bundled: bool,
+        source: Option<Arc<dyn ImageSource>>,
+    ) {
+        self.plugin_hosts.write_clean().insert(
+            plugin.to_owned(),
+            PluginImages {
+                hosts,
+                bundled,
+                source,
+            },
+        );
     }
 
-    /// The hosts `plugin`'s manifest declares as its image CDNs, with their subdomains when `bundled` and
-    /// at a private address when it holds `network.internal`; replaces its earlier list.
-    pub fn allow_hosts(&self, plugin: &str, names: Vec<String>, bundled: bool, internal: bool) {
-        let hosts = Hosts {
-            names,
-            bundled,
-            internal,
-        };
-        self.plugin_hosts
-            .write_clean()
-            .insert(plugin.to_owned(), hosts);
-    }
-
-    /// `None` for a host no plugin lists, else whether one that lists it holds `network.internal`.
-    fn listed(&self, host: &str) -> Option<bool> {
+    fn listed(&self, host: &str) -> bool {
         let all = self.plugin_hosts.read_clean();
-        all.values()
-            .filter(|p| p.names.iter().any(|n| host_listed(host, n, p.bundled)))
-            .map(|p| p.internal)
-            .reduce(|a, b| a | b)
+        all.values().any(|p| {
+            p.hosts
+                .iter()
+                .any(|h| fliks_domain::net::host_listed(host, h, p.bundled))
+        })
+    }
+
+    /// Rule 31: the bytes of a stamped reference come from its plugin's source, never from the network;
+    /// anything else fails like an unlisted host.
+    async fn plugin_bytes(&self, url: &str) -> Result<Vec<u8>, String> {
+        let refused = || "host not allowed".to_owned();
+        let (plugin, reference) = image_ref::parse(url).ok_or_else(refused)?;
+        let source = self
+            .plugin_hosts
+            .read_clean()
+            .get(plugin)
+            .and_then(|p| p.source.clone())
+            .ok_or_else(refused)?;
+        let bytes = source.fetch_image(&reference).await?;
+        if bytes.len() > MAX_DOWNLOAD_BYTES {
+            return Err("response too large".into());
+        }
+        Ok(bytes)
     }
 
     fn build(root: Option<PathBuf>) -> Self {
         Self {
             root,
             plugin_hosts: RwLock::default(),
-            own_ports: Arc::default(),
             over: Override::from_env(),
             dns: guard::system(),
             net: Semaphore::new(NETWORK_SLOTS),
@@ -349,7 +360,7 @@ impl ImageStore {
     async fn client(
         &self,
         url: &reqwest::Url,
-        reach: Reach,
+        live: bool,
         over: bool,
     ) -> Result<reqwest::Client, String> {
         let host = url
@@ -360,10 +371,11 @@ impl ImageStore {
             .to_owned();
         let port = url.port_or_known_default().unwrap_or(80);
         let b = guard::client_builder().redirect(reqwest::redirect::Policy::none());
-        let internal = over
-            || reach == Reach::Lan
-            || (self.listed(&host).ok_or("host not allowed")? && reach == Reach::Granted);
-        let addrs = guard::vet(&*self.dns, &host, port, internal, &self.own_ports)
+        let internal = live || over;
+        if !internal && !self.listed(&host) {
+            return Err("host not allowed".into());
+        }
+        let addrs = guard::vet(&*self.dns, &host, port, internal, &[])
             .await
             .map_err(|e| format!("address refused: {e:?}"))?;
         if !over
@@ -380,14 +392,21 @@ impl ImageStore {
             .expect("reqwest client"))
     }
 
-    async fn download(&self, url: &str, reach: Reach) -> Result<Vec<u8>, String> {
-        let first = reqwest::Url::parse(url).map_err(|_| "invalid url".to_owned())?;
-        tokio::time::timeout(DOWNLOAD_TIMEOUT, self.fetch(first, reach))
-            .await
-            .map_err(|_| "timeout".to_owned())?
+    async fn download(&self, url: &str, live: bool) -> Result<Vec<u8>, String> {
+        let got = if image_ref::is_reference(url) {
+            // A logo's address comes from a playlist, never from a plugin record.
+            if live {
+                return Err("host not allowed".into());
+            }
+            tokio::time::timeout(DOWNLOAD_TIMEOUT, self.plugin_bytes(url)).await
+        } else {
+            let first = reqwest::Url::parse(url).map_err(|_| "invalid url".to_owned())?;
+            tokio::time::timeout(DOWNLOAD_TIMEOUT, self.fetch(first, live)).await
+        };
+        got.map_err(|_| "timeout".to_owned())?
     }
 
-    async fn fetch(&self, mut url: reqwest::Url, reach: Reach) -> Result<Vec<u8>, String> {
+    async fn fetch(&self, mut url: reqwest::Url, live: bool) -> Result<Vec<u8>, String> {
         let mut hop = 0;
         let mut resp = loop {
             if !matches!(url.scheme(), "http" | "https") {
@@ -395,7 +414,7 @@ impl ImageStore {
             }
             let over = self.over.rewrite_url(&mut url);
             let resp = self
-                .client(&url, reach, over)
+                .client(&url, live, over)
                 .await?
                 .get(url.clone())
                 .send()
@@ -541,8 +560,13 @@ impl ImageStore {
 
     /// Provider artwork for `GET /api/images/remote` (`images.md` rules 20-23); `None` is a 404.
     pub async fn remote(&self, url: &str, size: Size) -> Option<Arc<Art>> {
+        // Before the host list: a plugin may list a host named like its own id.
+        if image_ref::is_reference(url) {
+            tracing::debug!("remote image: a plugin reference is not served anonymously");
+            return None;
+        }
         let parsed = reqwest::Url::parse(url).ok()?;
-        if url.len() > remote::MAX_URL_LEN || self.listed(parsed.host_str()?).is_none() {
+        if url.len() > remote::MAX_URL_LEN || !self.listed(parsed.host_str()?) {
             tracing::debug!("remote image {}: host not allowed", redacted(url));
             return None;
         }
@@ -557,8 +581,7 @@ impl ImageStore {
         let tmdb = remote::tmdb_sized(url, size);
         let fetched = {
             let _slot = self.remote_net.acquire().await.ok()?;
-            self.download(tmdb.as_deref().unwrap_or(url), Reach::Public)
-                .await
+            self.download(tmdb.as_deref().unwrap_or(url), false).await
         };
         let bytes = fetched
             .map_err(|e| tracing::warn!("remote image {}: {e}", redacted(url)))
@@ -598,20 +621,31 @@ impl ImageStore {
             return None;
         }
         let shown = redacted(url);
-        let reach = match t.kind {
-            Kind::Livetv => Reach::Lan,
-            _ => Reach::Granted,
-        };
         self.serialized(
             t,
             self.run(
                 t,
                 url,
-                self.download(&self.fetch_url(url, t), reach),
+                self.download(&self.fetch_url(url, t), t.kind == Kind::Livetv),
                 &shown,
             ),
         )
         .await
+    }
+
+    /// The bytes of a stamped reference for a preview, nothing stored; any other URL is refused.
+    pub async fn reference_bytes(&self, url: &str) -> Result<Vec<u8>, String> {
+        if !image_ref::is_reference(url) {
+            return Err("not a plugin reference".into());
+        }
+        let bytes = {
+            let _slot = self.net.acquire().await.map_err(|e| e.to_string())?;
+            self.download(url, false).await?
+        };
+        match probe(&bytes) {
+            Some(_) => Ok(bytes),
+            None => Err("not a decodable image".into()),
+        }
     }
 
     pub async fn store_from_disk(&self, abs: &Path, t: &Target) -> Option<String> {
@@ -837,8 +871,12 @@ mod tests {
         /// `bare`, with `cdn.test` and `image.tmdb.org` listed.
         fn with_names(&self, names: &[(&str, &str)]) -> ImageStore {
             let s = self.bare(names);
-            let hosts = vec!["cdn.test".into(), "image.tmdb.org".into()];
-            s.allow_hosts("t", hosts, false, false);
+            s.allow_hosts(
+                "t",
+                vec!["cdn.test".into(), "image.tmdb.org".into()],
+                false,
+                None,
+            );
             s
         }
 
@@ -1204,7 +1242,7 @@ mod tests {
         );
         assert_eq!(
             f.store
-                .download(&format!("{}/hop/3", f.base), Reach::Granted)
+                .download(&format!("{}/hop/3", f.base), false)
                 .await
                 .unwrap_err(),
             "too many redirects"
@@ -1322,7 +1360,7 @@ mod tests {
         ];
         for url in urls {
             // a live TV logo is the most permissive caller
-            let err = s.download(url, Reach::Lan).await.unwrap_err();
+            let err = s.download(url, true).await.unwrap_err();
             assert!(err.starts_with("address refused"), "{url}: {err}");
         }
     }
@@ -1375,47 +1413,175 @@ mod tests {
         let port = f.port();
         let cdn = format!("http://cdn.test:{port}/f/poster.jpg");
         assert_eq!(
-            s.download(&cdn, Reach::Granted).await.unwrap_err(),
+            s.download(&cdn, false).await.unwrap_err(),
             "host not allowed"
         );
-        let hosts = || vec!["cdn.test".into(), "lan.test".into()];
-        s.allow_hosts("org.example", hosts(), false, false);
-        assert!(s.download(&cdn, Reach::Granted).await.is_ok());
+        s.allow_hosts(
+            "org.example",
+            vec!["cdn.test".into(), "lan.test".into()],
+            false,
+            None,
+        );
+        assert!(s.download(&cdn, false).await.is_ok());
         s.forget_hosts("org.example");
         assert_eq!(
-            s.download(&cdn, Reach::Granted).await.unwrap_err(),
+            s.download(&cdn, false).await.unwrap_err(),
             "host not allowed"
         );
-        s.allow_hosts("org.example", hosts(), false, false);
+        s.allow_hosts(
+            "org.example",
+            vec!["cdn.test".into(), "lan.test".into()],
+            false,
+            None,
+        );
         let lan = format!("http://lan.test:{port}/f/poster.jpg");
         assert_eq!(
-            s.download(&lan, Reach::Granted).await.unwrap_err(),
+            s.download(&lan, false).await.unwrap_err(),
             "address refused: Address(\"private\", 192.168.1.50)"
         );
-        // the grant of one plugin that lists the host lifts the private class
-        s.allow_hosts("org.granted", vec!["lan.test".into()], false, true);
-        assert!(s.download(&lan, Reach::Granted).await.is_ok());
-        assert_eq!(
-            s.download(&lan, Reach::Public).await.unwrap_err(),
-            "address refused: Address(\"private\", 192.168.1.50)"
-        );
-        assert_eq!(s.listed("cdn.test"), Some(false));
-        s.forget_hosts("org.granted");
         // a redirect keeps to the list
         let hop = format!("http://cdn.test:{port}/to-other");
         assert_eq!(
-            s.download(&hop, Reach::Granted).await.unwrap_err(),
+            s.download(&hop, false).await.unwrap_err(),
             "host not allowed"
         );
-        s.allow_hosts("org.example", vec!["archive.org".into()], false, false);
-        assert!(s.listed("archive.org").is_some() && s.listed("ia800.us.archive.org").is_none());
-        s.allow_hosts("org.bundled", vec!["archive.org".into()], true, false);
+        s.allow_hosts("org.example", vec!["archive.org".into()], false, None);
+        assert!(s.listed("archive.org") && !s.listed("ia800.us.archive.org"));
+        s.allow_hosts(
+            "org.example.bundled",
+            vec!["archive.org".into()],
+            true,
+            None,
+        );
         for host in ["archive.org", "ia800.us.archive.org"] {
-            assert!(s.listed(host).is_some(), "{host}");
+            assert!(s.listed(host), "{host}");
         }
         for host in ["notarchive.org", "evil.org", "archive.org.evil.org"] {
-            assert!(s.listed(host).is_none(), "{host}");
+            assert!(!s.listed(host), "{host}");
         }
+    }
+
+    /// Serves `bytes` for every reference and counts the calls.
+    struct Source {
+        bytes: Vec<u8>,
+        asked: Mutex<Vec<String>>,
+    }
+
+    impl ImageSource for Source {
+        fn fetch_image<'a>(&'a self, r: &'a str) -> BoxFuture<'a, Result<Vec<u8>, String>> {
+            self.asked.lock_clean().push(r.to_owned());
+            Box::pin(async move { Ok(self.bytes.clone()) })
+        }
+    }
+
+    fn source(bytes: Vec<u8>) -> Arc<Source> {
+        Arc::new(Source {
+            bytes,
+            asked: Mutex::default(),
+        })
+    }
+
+    #[tokio::test]
+    async fn a_stamped_reference_is_stored_from_its_plugin_and_never_dialled() {
+        let f = fx().await;
+        let s = f.bare(&[]);
+        let src = source(jpeg(300, 450));
+        s.allow_hosts("org.example", vec![], false, Some(src.clone()));
+        let url = image_ref::stamp("org.example", "plugin:poster/1").unwrap();
+        let t = Target::media(1, Variant::Poster);
+        let got = s.download_and_store(&url, &t).await.unwrap();
+        assert_eq!(
+            got,
+            format!("/api/images/media/1/poster?v={}", hash8(&jpeg(300, 450)))
+        );
+        let side: Sidecar =
+            serde_json::from_slice(&std::fs::read(f.root.join("media/1/poster.src.json")).unwrap())
+                .unwrap();
+        assert_eq!(side.url, url);
+        s.download_and_store(&url, &t).await.unwrap();
+        assert_eq!(
+            src.asked.lock_clean().as_slice(),
+            ["poster/1"],
+            "a cache hit"
+        );
+        assert_eq!(f.hits(), 0);
+        assert!(s.reference_bytes(&url).await.is_ok());
+        assert!(
+            s.reference_bytes(&format!("{}/f/x.jpg", f.base))
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_reference_without_a_registered_source_fails_like_an_unlisted_host() {
+        let f = fx().await;
+        let s = f.bare(&[]);
+        let url = image_ref::stamp("org.example", "plugin:p").unwrap();
+        let refused = Err("host not allowed".to_owned());
+        assert_eq!(s.download(&url, false).await, refused, "unknown plugin");
+        s.allow_hosts("org.example", vec!["cdn.test".into()], false, None);
+        assert_eq!(s.download(&url, false).await, refused, "no imageBytes");
+        s.allow_hosts("org.example", vec![], false, Some(source(jpeg(8, 8))));
+        assert!(s.download(&url, false).await.is_ok());
+        assert_eq!(s.download(&url, true).await, refused, "a live TV logo");
+        for unstamped in [
+            "plugin:p",
+            "PLUGIN://org.example/p",
+            "plugin://org.example/%2Fp",
+        ] {
+            assert_eq!(s.download(unstamped, false).await, refused, "{unstamped}");
+        }
+        s.forget_hosts("org.example");
+        assert_eq!(s.download(&url, false).await, refused, "forgotten");
+    }
+
+    #[tokio::test]
+    async fn a_reference_over_the_cap_or_undecodable_is_not_stored() {
+        let f = fx().await;
+        let s = f.bare(&[]);
+        let t = Target::media(1, Variant::Poster);
+        let url = image_ref::stamp("org.example", "plugin:p").unwrap();
+        s.allow_hosts(
+            "org.example",
+            vec![],
+            false,
+            Some(source(vec![0; MAX_DOWNLOAD_BYTES + 1])),
+        );
+        assert_eq!(
+            s.download(&url, false).await.unwrap_err(),
+            "response too large"
+        );
+        assert_eq!(s.download_and_store(&url, &t).await, None);
+        s.allow_hosts(
+            "org.example",
+            vec![],
+            false,
+            Some(source(b"<html>".to_vec())),
+        );
+        assert_eq!(s.download_and_store(&url, &t).await, None);
+        assert_eq!(
+            s.reference_bytes(&url).await.unwrap_err(),
+            "not a decodable image"
+        );
+        assert!(!f.root.join("media/1").exists());
+    }
+
+    #[tokio::test]
+    async fn the_proxy_refuses_a_reference_even_on_a_host_named_like_the_plugin() {
+        let f = fx().await;
+        let s = f.bare(&[("org.example", "93.184.216.34")]);
+        let src = source(jpeg(300, 450));
+        s.allow_hosts(
+            "org.example",
+            vec!["org.example".into()],
+            false,
+            Some(src.clone()),
+        );
+        let url = image_ref::stamp("org.example", "plugin:p").unwrap();
+        assert!(s.remote(&url, Size::Thumb).await.is_none());
+        assert!(s.remote("plugin:p", Size::Thumb).await.is_none());
+        assert!(src.asked.lock_clean().is_empty() && f.hits() == 0);
     }
 
     #[tokio::test]
