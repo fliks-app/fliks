@@ -124,6 +124,8 @@ pub enum Kind {
     Season,
     Request,
     User,
+    Party,
+    Branding,
     Livetv,
 }
 
@@ -136,9 +138,55 @@ impl Kind {
             Self::Season => "season",
             Self::Request => "request",
             Self::User => "user",
+            Self::Party => "party",
+            Self::Branding => "branding",
             Self::Livetv => "livetv",
         }
     }
+}
+
+/// The kinds a `/api/images/<kind>/...` path can name besides `remote`.
+const KINDS: [&str; 8] = [
+    "media", "request", "person", "episode", "season", "user", "party", "branding",
+];
+
+/// A stored-image path split by the key rules of `images.md`: `media` and `request` carry an optional
+/// variant then the key, every other kind the key right after the id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Parsed<'a> {
+    pub kind: &'a str,
+    pub id: &'a str,
+    pub variant: Option<&'a str>,
+    pub key: Option<&'a str>,
+}
+
+/// Splits the path of `/api/images/<kind>/<id>[/<variant>][/<key>]` (query ignored); mirrors `image_url()`.
+pub fn canonical(path: &str) -> Option<Parsed<'_>> {
+    let path = path.split('?').next().unwrap_or_default();
+    let mut s = path.strip_prefix("/api/images/")?.split('/');
+    let (kind, id) = (s.next()?, s.next()?);
+    if !KINDS.contains(&kind) || id.is_empty() {
+        return None;
+    }
+    let (s6, s7) = (s.next().unwrap_or(""), s.next().unwrap_or(""));
+    fn non_empty(v: &str) -> Option<&str> {
+        (!v.is_empty()).then_some(v)
+    }
+    Some(if matches!(kind, "media" | "request") {
+        Parsed {
+            kind,
+            id,
+            variant: non_empty(s6),
+            key: non_empty(s7),
+        }
+    } else {
+        Parsed {
+            kind,
+            id,
+            variant: None,
+            key: non_empty(s6),
+        }
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,6 +277,19 @@ impl Target {
 
     pub fn season(id: i32) -> Self {
         Self::new(Kind::Season, id, None)
+    }
+
+    pub fn user(id: i32) -> Self {
+        Self::new(Kind::User, id, None)
+    }
+
+    /// A party cover is named by the party id or by an upload key.
+    pub fn party(id: &str) -> Self {
+        Self::new(Kind::Party, id, None)
+    }
+
+    pub fn branding(key: &str) -> Self {
+        Self::new(Kind::Branding, key, None)
     }
 
     pub fn livetv(id: i32) -> Self {

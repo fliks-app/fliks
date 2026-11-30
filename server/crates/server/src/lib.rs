@@ -213,6 +213,7 @@ async fn boot(
     upgrading.store(pending.is_some(), std::sync::atomic::Ordering::Relaxed);
     system::backup::before_migration(&cfg, &pool, pending).await?;
     db::migrate(&pool).await?;
+    images::keys::Keys::seed(&pool).await?;
     jobs::sweep(&pool).await?;
     queue::boot(&pool).await?;
     email::sweep(&pool).await?;

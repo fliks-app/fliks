@@ -163,8 +163,21 @@ async fn preflight_204(req: Request, next: Next) -> Response {
     res
 }
 
-/// The path without the credential of `/kobo/<token>/`, `/cred/<token>/` and `/abs/public/session/<sid>/` URLs.
+/// The path without the credential of `/kobo/<token>/`, `/cred/<token>/` and `/abs/public/session/<sid>/`
+/// URLs, and without the key of an image URL.
 fn redact(path: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(rest) = path.strip_prefix("/api/images/") {
+        let mut seg: Vec<&str> = rest.split('/').collect();
+        let at = match seg[0] {
+            "remote" => 1,
+            "media" | "request" => 3,
+            _ => 2,
+        };
+        if seg.len() == at + 1 + usize::from(at == 1) {
+            seg[at] = "<key>";
+            return format!("/api/images/{}", seg.join("/")).into();
+        }
+    }
     for prefix in ["/kobo/", "/cred/", "/abs/public/session/"] {
         if let Some(rest) = path.strip_prefix(prefix) {
             let tail = rest.find('/').map_or("", |i| &rest[i..]);
@@ -270,6 +283,30 @@ mod tests {
         );
         assert_eq!(redact("/kobo/fkd_x"), "/kobo/<token>");
         assert_eq!(redact("/api/items"), "/api/items");
+    }
+
+    #[test]
+    fn image_keys_never_reach_the_logs() {
+        for (path, want) in [
+            (
+                "/api/images/media/1/poster/k",
+                "/api/images/media/1/poster/<key>",
+            ),
+            (
+                "/api/images/request/movie-tmdb-1/logo/k",
+                "/api/images/request/movie-tmdb-1/logo/<key>",
+            ),
+            ("/api/images/person/5/k", "/api/images/person/5/<key>"),
+            (
+                "/api/images/remote/k/aHR0cHM",
+                "/api/images/remote/<key>/aHR0cHM",
+            ),
+            ("/api/images/media/1/poster", "/api/images/media/1/poster"),
+            ("/api/images/person/5", "/api/images/person/5"),
+            ("/api/images/remote", "/api/images/remote"),
+        ] {
+            assert_eq!(redact(path), want, "{path}");
+        }
     }
 
     #[tokio::test]

@@ -22,6 +22,7 @@ mod events_ticket;
 mod fakes;
 mod health;
 mod heartbeat;
+mod image_keys;
 mod importers;
 mod item_pairs;
 mod items;
