@@ -1,6 +1,7 @@
 import {
   FOCUSABLE_SELECTOR,
   centerInScroller,
+  initialOverlayFocus,
   isFocusOptedOut,
   scrollSelectedIntoView,
 } from './focusable.constants';
@@ -34,6 +35,11 @@ describe('focus opt-outs', () => {
   it('rejects the full-screen click-outside button of a modal backdrop', () => {
     const form = html('<form class="modal-backdrop"><button>close</button></form>');
     expect(isFocusOptedOut(form.querySelector('button') as HTMLElement)).toBe(true);
+  });
+
+  it('rejects the content of a closed dialog', () => {
+    const dialog = html('<dialog><button autofocus>x</button></dialog>');
+    expect(isFocusOptedOut(dialog.querySelector('button') as HTMLElement)).toBe(true);
   });
 
   it('takes the same element once its section is no longer inert', () => {
@@ -129,5 +135,12 @@ describe('scrollSelectedIntoView', () => {
     row.setAttribute('aria-disabled', 'true');
     scrollSelectedIntoView(box);
     expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('initialOverlayFocus', () => {
+  it('passes over an autofocus inside a closed dialog', () => {
+    const root = html('<div><dialog><button autofocus>close</button></dialog><button>collapse</button><button id="play" autofocus>play</button></div>');
+    expect(initialOverlayFocus(root)?.id).toBe('play');
   });
 });

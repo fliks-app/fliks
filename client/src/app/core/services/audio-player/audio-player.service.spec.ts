@@ -15,6 +15,7 @@ import { MusicApiService } from '../api/music-api.service';
 import type { RemoteCommand } from '../sse.service';
 import { Subject } from 'rxjs';
 import { PlayerStateService } from '../player-state.service';
+import type { EngineTraits } from '../engine-traits';
 
 const info = {
   playMethod: 'DirectPlay',
@@ -30,6 +31,7 @@ const info = {
 };
 
 const partyRouter = signal<((c: never, p: string) => boolean) | null>(null);
+let traits: EngineTraits = { supportsAbr: true, supportsDirectPlay: true };
 
 describe('AudioPlayerService', () => {
   const getItemPlaybackInfo = vi.fn();
@@ -38,6 +40,7 @@ describe('AudioPlayerService', () => {
 
   beforeEach(() => {
     partyRouter.set(null);
+    traits = { supportsAbr: true, supportsDirectPlay: true };
     localStorage.clear();
     getItemPlaybackInfo.mockResolvedValue(info);
     updatePlaybackState.mockResolvedValue(null);
@@ -65,7 +68,7 @@ describe('AudioPlayerService', () => {
           },
         },
         { provide: MusicCastOutput, useValue: { attach: () => () => {}, active: signal(false), isConnected: signal(false), hasNext: () => false, dropNext: () => {}, clearStems: () => {}, stop: () => {}, release: () => {} } },
-        { provide: BrowserDeviceProfileService, useValue: { getProfile: () => ({}) } },
+        { provide: BrowserDeviceProfileService, useValue: { getProfile: () => ({}), engineTraits: () => traits } },
         { provide: MediaService, useValue: {} },
         { provide: ServerConfigService, useValue: { resolveUrl: (u: string) => u } },
         { provide: StorageScopeService, useValue: { suffix: () => 's', canPersist: () => true } },
@@ -77,10 +80,19 @@ describe('AudioPlayerService', () => {
 
   const req = { mediaId: 1, itemId: 5, title: 'Book' };
 
+  it('offers crossfade only where tracks can Direct Play', () => {
+    traits = { supportsAbr: true, supportsDirectPlay: false };
+    expect(TestBed.inject(AudioPlayerService).canCrossfade()).toBe(false);
+  });
+
+  it('offers crossfade on a Direct Play engine', () => {
+    expect(TestBed.inject(AudioPlayerService).canCrossfade()).toBe(true);
+  });
+
   it('opens the item session and lays its parts on one timeline with a chapter per part', async () => {
     const audio = TestBed.inject(AudioPlayerService);
     await audio.play(req);
-    expect(getItemPlaybackInfo).toHaveBeenCalledWith(5, {});
+    expect(getItemPlaybackInfo).toHaveBeenCalledWith(5, {}, {});
     expect(audio.duration()).toBe(30);
     expect(audio.chapters().map((c) => c.start)).toEqual([0, 10]);
     expect(audio.track()?.title).toBe('Book');

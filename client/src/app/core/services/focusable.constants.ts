@@ -78,12 +78,13 @@ export function focusOverlayEntry(el: HTMLElement | null | undefined): void {
 
 export function initialOverlayFocus(root: ParentNode | null | undefined): HTMLElement | null {
   if (!root) return null;
+  // Opt-out check only: this can run before layout, where a size check would always reject.
+  const first = (selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector)).find((el) => !isFocusOptedOut(el));
   for (const marker of ['[autofocus]', ...SELECTED_MARKERS]) {
-    const el = root.querySelector<HTMLElement>(marker);
-    // Opt-out check only: this can run before layout, where a size check would always reject.
-    if (el && !isFocusOptedOut(el)) return el;
+    const el = first(marker);
+    if (el) return el;
   }
-  return root.querySelector<HTMLElement>(TABBABLE_SELECTOR);
+  return first(TABBABLE_SELECTOR) ?? null;
 }
 
 /** A horizontally scrolling rail: arrow keys stay inside one while stepping and its off-screen cards remain valid targets. */
@@ -115,5 +116,6 @@ export function isFocusOptedOut(el: HTMLElement): boolean {
   // (tabindex=-1 on TV) would otherwise show up as separate targets.
   if (el.getAttribute('tabindex') === '-1') return true;
   // `[inert]` sections stay laid out and measure visible; `.modal-backdrop`'s full-viewport button would win every direction.
-  return !!el.closest('[inert], .modal-backdrop');
+  // A closed `<dialog>` keeps its content in the DOM, where `focus()` is a no-op.
+  return !!el.closest('[inert], .modal-backdrop, dialog:not([open])');
 }

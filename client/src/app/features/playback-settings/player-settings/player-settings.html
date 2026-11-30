@@ -132,22 +132,24 @@
           }
         </app-select-field>
       }
-      <label class="flex w-full max-w-xs flex-col gap-2">
-        <span class="flex items-center gap-2 text-sm font-medium">
-          <span class="flex-1">{{ 'music_player.crossfade' | translate }}</span>
-          <span class="font-normal text-base-content/60">{{ audio.crossfade() === 0 ? ('music_player.crossfade_off' | translate) : ('music_player.crossfade_seconds' | translate: { n: audio.crossfade() }) }}</span>
-        </span>
-        <input
-          type="range"
-          class="range range-sm w-full"
-          min="0"
-          [max]="crossfadeMax"
-          step="1"
-          [value]="audio.crossfade()"
-          (input)="audio.setCrossfade(+$any($event.target).value)"
-          data-testid="crossfade-slider"
-        />
-      </label>
+      @if (audio.canCrossfade()) {
+        <label class="flex w-full max-w-xs flex-col gap-2">
+          <span class="flex items-center gap-2 text-sm font-medium">
+            <span class="flex-1">{{ 'music_player.crossfade' | translate }}</span>
+            <span class="font-normal text-base-content/60">{{ audio.crossfade() === 0 ? ('music_player.crossfade_off' | translate) : ('music_player.crossfade_seconds' | translate: { n: audio.crossfade() }) }}</span>
+          </span>
+          <input
+            type="range"
+            class="range range-sm w-full"
+            min="0"
+            [max]="crossfadeMax"
+            step="1"
+            [value]="audio.crossfade()"
+            (input)="audio.setCrossfade(+$any($event.target).value)"
+            data-testid="crossfade-slider"
+          />
+        </label>
+      }
     </section>
 
     <div class="divider my-0"></div>

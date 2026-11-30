@@ -29,7 +29,7 @@ describe('DefaultFocusService', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: DeviceService, useValue: { isTv: () => true } },
-        { provide: NavbarService, useValue: { lastWasBack: () => back } },
+        { provide: NavbarService, useValue: { navigatedBack: () => back } },
       ],
     });
   });

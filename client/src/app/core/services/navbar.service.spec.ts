@@ -243,7 +243,7 @@ describe('NavbarService', () => {
     expect(document.documentElement.classList.contains('nav-back')).toBe(false);
 
     navbar.goBack();
-    // goBack() releases `lastWasBack` a macrotask after its navigation settles,
+    // goBack() releases its pending return a macrotask after its navigation settles,
     // so the forward hop below has to come after that, not inside the same tick.
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(document.documentElement.classList.contains('nav-back')).toBe(true);
@@ -253,8 +253,8 @@ describe('NavbarService', () => {
   });
 
   /** A resolver error or an unloaded lazy chunk around a background/resume
-   *  gap rejects the return navigate — this must not strand the flag `true`. */
-  it('clears lastWasBack even when the return navigation rejects', async () => {
+   *  gap rejects the return navigate: the next push must not read as a return. */
+  it('releases the pending return even when the return navigation rejects', async () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -269,15 +269,17 @@ describe('NavbarService', () => {
     await router.navigateByUrl('/');
     await router.navigateByUrl('/library');
 
-    vi.spyOn(router, 'navigateByUrl').mockReturnValue(Promise.reject(new Error('boom')));
+    const spy = vi.spyOn(router, 'navigateByUrl').mockReturnValue(Promise.reject(new Error('boom')));
 
     navbar.goBack();
     await new Promise((resolve) => setTimeout(resolve, 10));
+    spy.mockRestore();
 
-    expect(navbar.lastWasBack()).toBe(false);
+    await router.navigateByUrl('/');
+    expect(navbar.navigatedBack()).toBe(false);
   });
 
-  /** goBack() only closes `lastWasBack` a macrotask after its own navigation
+  /** goBack() only closes its pending return a macrotask after its own navigation
    *  settles; a push that starts inside that window must not read as a return
    *  too, or the page-slide stack spends a pop the push never earned. */
   it("does not read a push started during goBack()'s own window as a return", async () => {
@@ -300,7 +302,7 @@ describe('NavbarService', () => {
 
     navbar.goBack();
     // No await in between: this push starts while goBack()'s own navigation to
-    // /library is still in flight, superseding it before lastWasBack resets.
+    // /library is still in flight, superseding it before the pending return resets.
     await router.navigateByUrl('/search');
 
     expect(router.url).toBe('/search');

@@ -217,6 +217,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const n = next ? fadeLength(this.fadeS(), this._duration(), next.durationSeconds ?? 0) : 0;
     return fadePassed(n, this._duration(), this._position()) ? 0 : n;
   });
+  /** A native player fades on its own; the page's elements need DirectPlay and a second pipeline to preload. */
+  readonly canCrossfade = computed(() => !!this.nativeAudio || (!this.singlePipeline && this.deviceProfile.engineTraits().supportsDirectPlay !== false));
   /** The page's own elements hand over to a preloaded second one only between DirectPlay tracks at their pitch. */
   private readonly preloads = computed(() => !this.singlePipeline && this._info()?.playMethod === 'DirectPlay' && this._pitch() === 0);
   readonly active = computed(() => this._track() !== null);
@@ -390,8 +392,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       if (!local || this.network.isOnline()) {
         // Replayed first: the server's playedAt guard orders it against progress from another device.
         if (this.network.isOnline()) await this.sync.flush();
-        opened = await this.streaming
-          .getItemPlaybackInfo(req.itemId, this.deviceProfile.getProfile())
+        opened = await this.openInfo(req.itemId)
           .catch((e) => {
             if (!local) throw e;
             return null;
@@ -755,7 +756,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       }
       const local = await this.localParts(req.itemId);
       const opened = !local || this.network.isOnline()
-        ? await this.streaming.getItemPlaybackInfo(req.itemId, this.deviceProfile.getProfile(), { startAt }).catch((e) => {
+        ? await this.openInfo(req.itemId, { startAt }).catch((e) => {
             if (!local) throw e;
             return null;
           })
@@ -849,7 +850,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     void this.localParts(next.itemId)
       .then(async (local) => {
         const opened = !local || this.network.isOnline()
-          ? await this.streaming.getItemPlaybackInfo(next.itemId, this.deviceProfile.getProfile(), { startAt: 0 }).catch((e) => {
+          ? await this.openInfo(next.itemId, { startAt: 0 }).catch((e) => {
               if (!local) throw e;
               return null;
             })
@@ -1210,6 +1211,17 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     });
   }
 
+  /** Opens a track, minting the file-bound token a standalone shell's URLs need. */
+  private async openInfo(
+    itemId: number,
+    opts: { startAt?: number; pitchSemitones?: number } = {},
+    extra: { rejectCopy?: boolean } = {},
+  ): Promise<PlaybackInfoResponse> {
+    const info = await this.streaming.getItemPlaybackInfo(itemId, { ...this.deviceProfile.getProfile(), ...extra }, opts);
+    if (this.serverConfig.isNative) await this.auth.ensureStreamToken(info.mediaFileId).catch(() => null);
+    return info;
+  }
+
   /** A shell with an absolute server URL names the stems with a file-bound stream token. */
   private stemToken(file: number): Promise<unknown> {
     return this.serverConfig.isNative ? this.auth.ensureStreamToken(file).catch(() => null) : Promise.resolve();
@@ -1223,7 +1235,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const generation = ++this.generation;
     const position = this._position();
     const autoplay = this._playing();
-    const info = await this.streaming.getItemPlaybackInfo(req.itemId, this.deviceProfile.getProfile(), { startAt: position, pitchSemitones: n }).catch(() => null);
+    const info = await this.openInfo(req.itemId, { startAt: position, pitchSemitones: n }).catch(() => null);
     if (!info || generation !== this.generation) {
       if (info?.sessionId) void this.streaming.stopSession(info.sessionId).catch(() => undefined);
       return;
@@ -1255,8 +1267,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (!req || !this._musicMode() || this.castOut.active() || this.nativeAudio) return;
     const generation = ++this.generation;
     const position = this._position();
-    const profile = { ...this.deviceProfile.getProfile(), rejectCopy: true };
-    const info = await this.streaming.getItemPlaybackInfo(req.itemId, profile, { startAt: position }).catch(() => null);
+    const info = await this.openInfo(req.itemId, { startAt: position }, { rejectCopy: true }).catch(() => null);
     if (!info || generation !== this.generation || info.playMethod === 'DirectPlay') {
       if (info?.sessionId) void this.streaming.stopSession(info.sessionId).catch(() => undefined);
       return;
@@ -1564,7 +1575,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private resumeSeek = true;
 
   private native(el: HTMLAudioElement): boolean {
-    return el.canPlayType('application/vnd.apple.mpegurl') !== '';
+    // Tizen's WebView answers "maybe" for HLS yet its <audio> fails on it.
+    return typeof MediaSource === 'undefined' && el.canPlayType('application/vnd.apple.mpegurl') !== '';
   }
 
   private startAt(el: HTMLAudioElement, seconds: number, autoplay: boolean): void {
