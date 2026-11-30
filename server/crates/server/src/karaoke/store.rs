@@ -522,10 +522,12 @@ pub async fn evict(db: &PgPool, budget: i64) -> sqlx::Result<u64> {
     let mut removed = 0;
     while total(db).await? > budget {
         let paths: Vec<String> = sqlx::query_scalar(
+            // The outer qual is re-evaluated on a row a concurrent commit rewrote, so it survives.
             r#"DELETE FROM derived_audio WHERE "mediaFileId" = (
                  SELECT "mediaFileId" FROM derived_audio GROUP BY "mediaFileId"
                  HAVING bool_and(provider <> 'import') AND max("lastUsedAt") < now() - make_interval(mins => $1)
                  ORDER BY max("lastUsedAt") LIMIT 1)
+               AND provider <> 'import' AND "lastUsedAt" < now() - make_interval(mins => $1)
                RETURNING path"#,
         )
         .bind(EVICT_GRACE_MINUTES)

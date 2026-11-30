@@ -123,6 +123,32 @@ pub async fn retime(
     .map(drop)
 }
 
+/// Locks the rows an alignment of `src` (still holding `doc`) writes over: false once the source was
+/// edited or removed, or the generated row of `(item, lang)` was reviewed by a user meanwhile.
+pub async fn lock_for_align(
+    db: &mut sqlx::PgConnection,
+    src: i32,
+    doc: &Doc,
+    (item, lang): (i32, &str),
+) -> sqlx::Result<bool> {
+    let held = sqlx::query_scalar::<_, i32>(
+        r#"SELECT id FROM lyrics WHERE id = $1 AND doc = $2 FOR UPDATE"#,
+    )
+    .bind(src)
+    .bind(Json(doc))
+    .fetch_optional(&mut *db)
+    .await?;
+    let reviewed: Option<bool> = sqlx::query_scalar(
+        r#"SELECT reviewed FROM lyrics WHERE "itemId" = $1 AND kind = 'main' AND lang = $2
+             AND source = 'generated' FOR UPDATE"#,
+    )
+    .bind(item)
+    .bind(lang)
+    .fetch_optional(db)
+    .await?;
+    Ok(held.is_some() && reviewed != Some(true))
+}
+
 /// Records the `Align` that made the generated row `id`.
 pub async fn stamp_alignment(
     db: &mut sqlx::PgConnection,

@@ -14,12 +14,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 pub const KINDS: [&str; 3] = ["separate", "align", "melody"];
-/// Queue priorities: a user's request, the programme of a party, the background pass and rule 41.
-pub const USER: i32 = 2;
-pub const PROGRAMME: i32 = 1;
-pub const BACKGROUND: i32 = -1;
-/// From this priority up someone waits for the job: it never queues behind the unattended slot.
-pub const ATTENDED: i32 = PROGRAMME;
+pub use crate::queue::priority::{ATTENDED, BACKGROUND, PROGRAMME, USER};
 /// Most queued or running preparations one user holds (rule 13).
 const MAX_PER_USER: i64 = 2;
 

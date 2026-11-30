@@ -793,6 +793,16 @@ async fn align(
             provider: None,
         });
     }
+    if !lstore::lock_for_align(&mut tx, src.id, &src.doc.0, (item, &src.lang)).await? {
+        tracing::info!("karaoke align of item #{item} dropped: the lyrics changed meanwhile");
+        queue_store::done_in(&mut tx, id, Some(jobs::chained(serde_json::json!({})))).await?;
+        tx.commit().await?;
+        crate::queue::watch::changed();
+        return Ok(Ran {
+            committed: true,
+            provider: None,
+        });
+    }
     // A line-synced source follows the audio: lines the engine found take its time, the others the fit.
     if src.sync == "line" && !src.reviewed {
         let fitted = match a.lrc_fit {
