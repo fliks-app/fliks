@@ -65,8 +65,7 @@ export class AcquisitionStatusComponent {
 
   protected title(): string {
     this.translate.currentLang();
-    const t = renderAcquisitionText(this.translate, this.view().title);
-    return this.variant() === 'banner' || /[.…!?]$/.test(t) ? t : `${t}.`;
+    return renderAcquisitionText(this.translate, this.view().title);
   }
 
   protected detail(): string {

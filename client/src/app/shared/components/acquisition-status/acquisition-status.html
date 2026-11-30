@@ -31,24 +31,28 @@
       }
     </div>
   } @else {
-    @if (stepper()) {
-      <app-acquisition-stepper class="mt-5" [view]="v" [desktop]="desktop()" />
-    }
-    <p class="mt-4 text-sm m-0" [class.text-center]="!desktop()">
-      <span class="font-semibold" [class]="toneText[v.tone]">{{ title() }}</span>
-      @if (detail(); as d) {
-        <span class="text-base-content/70"> {{ d }}</span>
-      }
-    </p>
-    @if (v.actions.length) {
-      <div appTvRow class="flex flex-wrap gap-2 mt-3" [class.justify-center]="!desktop()">
-        @for (a of v.actions; track a.id) {
-          <button type="button" class="btn btn-sm gap-1.5" [class.btn-outline]="a.lead" [class.btn-ghost]="!a.lead" [disabled]="busy().has(a.id)" (click)="run(a)">
-            <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
-            {{ label(a) }}
-          </button>
+    <div class="mt-5 rounded-box border border-base-content/15 bg-base-100/50 p-4">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-5">
+        @if (stepper()) {
+          <app-acquisition-stepper class="w-full sm:w-80 shrink-0" [view]="v" [desktop]="desktop()" />
         }
+        <div class="flex-1 min-w-48 text-sm" [class.text-center]="!desktop()">
+          <p class="font-semibold m-0" [class]="toneText[v.tone]">{{ title() }}</p>
+          @if (detail(); as d) {
+            <p class="text-base-content/70 m-0 mt-0.5">{{ d }}</p>
+          }
+        </div>
       </div>
-    }
+      @if (v.actions.length) {
+        <div appTvRow class="flex flex-wrap gap-2 mt-3 pt-3 border-t border-base-content/10" [class.justify-center]="!desktop()">
+          @for (a of v.actions; track a.id) {
+            <button type="button" class="btn btn-sm gap-1.5" [class.btn-outline]="a.lead" [class.btn-ghost]="!a.lead" [disabled]="busy().has(a.id)" (click)="run(a)">
+              <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+              {{ label(a) }}
+            </button>
+          }
+        </div>
+      }
+    </div>
   }
 }
