@@ -232,6 +232,7 @@ export interface DiscoverFilters {
   voteMin?: number;
   yearMin?: number | null;
   yearMax?: number | null;
+  page?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -239,11 +240,17 @@ export class MetadataService {
   private readonly http = inject(HttpClient);
 
   /** One search for every kind; the server walks the providers serving it. */
-  search(kind: MediaType, q: string, opts: SearchOptions = {}, signal?: AbortSignal) {
-    return abortable(
-      this.http.get<SearchHit[]>(`/api/metadata/search/${kindOf(kind).providerSegment}`, this.searchRequest(q, opts)),
+  async search(kind: MediaType, q: string, opts: SearchOptions = {}, signal?: AbortSignal) {
+    return (await this.searchAnswer(kind, q, opts, signal)).hits;
+  }
+
+  /** The hits with the registry key of the provider that answered, which a later page pins; null when none did or an older server. */
+  async searchAnswer(kind: MediaType, q: string, opts: SearchOptions = {}, signal?: AbortSignal): Promise<{ hits: SearchHit[]; provider: string | null }> {
+    const res = await abortable(
+      this.http.get<SearchHit[]>(`/api/metadata/search/${kindOf(kind).providerSegment}`, { ...this.searchRequest(q, opts), observe: 'response' }),
       signal,
     );
+    return { hits: res.body ?? [], provider: res.headers.get('X-Fliks-Provider') };
   }
 
   searchArtists(q: string, opts: SearchOptions = {}, signal?: AbortSignal) {
@@ -289,6 +296,7 @@ export class MetadataService {
     if (opts.voteMin) params = params.set('voteGte', String(opts.voteMin));
     if (opts.yearMin) params = params.set('yearGte', String(opts.yearMin));
     if (opts.yearMax) params = params.set('yearLte', String(opts.yearMax));
+    if (opts.page && opts.page > 1) params = params.set('page', String(opts.page));
     return params;
   }
 

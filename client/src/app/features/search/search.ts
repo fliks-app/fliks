@@ -29,11 +29,12 @@ import {
   RecordingHit,
   SearchHit,
   DiscoverFilters,
+  TmdbGenre,
   searchResultKey,
 } from '../../core/services/api/metadata.service';
 import { AuthService } from '../../core/services/auth.service';
 import { RecentSearchesService } from '../../core/services/recent-searches.service';
-import { SearchStateService, type SearchScope } from '../../core/services/search-state.service';
+import { SearchStateService, type MoreList, type SearchScope } from '../../core/services/search-state.service';
 import { SocialApiService } from '../../core/services/api/social-api.service';
 import { TvService } from '../../core/services/tv.service';
 import { DeviceService } from '../../core/services/device.service';
@@ -48,6 +49,7 @@ import { libraryFilterParams } from '../../shared/components/search-filters/sear
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
+import { InViewDirective } from '../../shared/directives/in-view.directive';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
@@ -66,6 +68,9 @@ import type { MediaType } from '../../core/enums/media-type.enum';
 import { ModalComponent } from '../../shared/components/modal';
 
 const DEBOUNCE_MS = 250;
+/** A text search under filters pages the provider until this many cards remain, at most TOP_UP_PAGES pages per search. */
+const TOP_UP_MIN = 20;
+const TOP_UP_PAGES = 3;
 
 /** The scopes the filter panel (genre, year, rating, sort) narrows. */
 const hasFilters = (s: SearchScope) => s === 'video' || s === 'movie' || s === 'series';
@@ -76,7 +81,7 @@ const discoveryKind = (s: SearchScope): 'all' | MediaType | null =>
 
 @Component({
   selector: 'app-search',
-  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, HitStateComponent, ResolveUrlPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon],
+  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, HitStateComponent, ResolveUrlPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
   templateUrl: './search.html',
   providers: [{ provide: SEARCH_CARD_CONTEXT, useValue: true }],
 })
@@ -185,18 +190,45 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   });
 
+  /** Provider pages loaded by the current text search, page 1 included; a filter change gives the budget back. */
+  private readonly topUpPages = signal(1);
+  /** The provider hits are filtered here, so a page can leave few cards: ask the next one. */
+  private readonly topUpEffect = effect(() => {
+    const s = this.state;
+    const pages = this.topUpPages();
+    if (!s.hasQuery() || !s.filtersEngaged() || !s.canMore().has('video') || s.loadingMore().has('video') || s.externalLoading()) return;
+    if (pages >= TOP_UP_PAGES || this.state.videoToAdd().length >= TOP_UP_MIN) return;
+    untracked(() => {
+      this.topUpPages.set(pages + 1);
+      void this.runner.moreVideo();
+    });
+  });
+  /** The year the provider search was last pinned to. */
+  private lastPinnedYear: number | null = null;
+
+  /** The panel's single year, which the provider searches by. */
+  private pinnedYear(): number | null {
+    const min = this.state.discoverYearMin();
+    return min != null && min === this.state.discoverYearMax() ? min : null;
+  }
+
   /** Apply filters to the right source: text query → local library; filters → TMDB /discover (external on) or local browse; none → discovery rows. */
   private async applyFiltersNow(): Promise<void> {
     const ct = this.state.scope();
     if (!hasFilters(ct)) return;
     if (this.state.hasQuery()) {
       const q = this.state.query().trim();
-      if (this.filterSig(q, ct) !== this.lastLocalSig) await this.runLocalSearch(q, ct);
+      if (this.state.externalEnabled() && this.pinnedYear() !== this.lastPinnedYear) await this.runSearch();
+      else if (this.filterSig(q, ct) !== this.lastLocalSig) await this.runLocalSearch(q, ct);
+      this.topUpPages.set(1);
       return;
     }
     if (!this.state.filtersEngaged()) {
+      this.lastDiscoverSig = '';
       this.state.discoverActive.set(false);
       this.state.discoverResults.set([]);
+      this.state.setMore(this.state.canMore, 'discover', false);
+      this.state.setMore(this.state.loadingMore, 'discover', false);
       return;
     }
     if (this.state.externalEnabled()) {
@@ -587,12 +619,19 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     };
     this.state.discoverActive.set(true);
     this.state.discoverLoading.set(true);
+    this.state.setMore(this.state.canMore, 'discover', false);
+    this.state.setMore(this.state.loadingMore, 'discover', false);
+    this.discoverOpen.clear();
     const fresh = () => this.lastDiscoverSig === sig;
     try {
-      const rows = await this.metadata.discoverByKind(kindOfListFilter(ct), opts);
-      if (fresh()) {
-        this.state.discoverResults.set(rows);
-      }
+      const asks = await this.discoverAsks(ct, opts);
+      const lists = await Promise.all(asks.map(([kind, o]) => this.metadata.discoverByKind(kind, o)));
+      if (!fresh()) return;
+      asks.forEach(([kind, o], i) => {
+        if (lists[i]!.length) this.discoverOpen.set(kind, { opts: o, page: 1 });
+      });
+      this.state.setMore(this.state.canMore, 'discover', this.discoverOpen.size > 0);
+      this.state.discoverResults.set(this.interleave(lists[0] ?? [], lists[1] ?? []));
     } catch {
       if (fresh()) this.state.discoverResults.set([]);
     } finally {
@@ -600,6 +639,62 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
   private lastDiscoverSig = '';
+  /** The kinds a discover query still has pages for, with the options they were asked. */
+  private readonly discoverOpen = new Map<MediaType, { opts: DiscoverFilters; page: number }>();
+
+  /** The calls of a discover query: the panel holds the movie genre ids, so the series call maps them by name and is skipped when one has no namesake. */
+  private async discoverAsks(ct: 'all' | MediaType, opts: DiscoverFilters): Promise<[MediaType, DiscoverFilters][]> {
+    if (ct !== 'all') return [[kindOfListFilter(ct), opts]];
+    const tv = await this.seriesGenreIds();
+    return [['movie', opts], ...(tv ? [['series', { ...opts, genreIds: tv }] as [MediaType, DiscoverFilters]] : [])];
+  }
+
+  private async seriesGenreIds(): Promise<number[] | null> {
+    const names = this.state.selectedGenreNames();
+    if (!this.state.discoverSelectedGenres().size) return [];
+    if (names.length < this.state.discoverSelectedGenres().size) return null;
+    const tv = await this.metadata.getTvGenres().catch(() => [] as TmdbGenre[]);
+    const ids = names.map((n) => tv.find((g) => g.name.toLowerCase() === n.toLowerCase())?.id);
+    return ids.every((id) => id != null) ? (ids as number[]) : null;
+  }
+
+  /** The next page of each discover kind still open; a kind that brings nothing new closes. */
+  private async moreDiscover(): Promise<void> {
+    const s = this.state;
+    const sig = this.lastDiscoverSig;
+    if (!this.discoverOpen.size || s.loadingMore().has('discover')) return;
+    const fresh = () => this.lastDiscoverSig === sig;
+    s.setMore(s.loadingMore, 'discover', true);
+    try {
+      const answers = await Promise.all(
+        [...this.discoverOpen].map(async ([kind, o]) => ({
+          kind,
+          o,
+          rows: await this.metadata.discoverByKind(kind, { ...o.opts, page: o.page + 1 }).catch(() => [] as MetadataSearchResult[]),
+        })),
+      );
+      if (!fresh()) return;
+      const key = (r: MetadataSearchResult) => `${r.mediaType}:${searchResultKey(r)}`;
+      const known = new Set(s.discoverResults().map(key));
+      const byKind = new Map<MediaType, MetadataSearchResult[]>();
+      for (const { kind, o, rows } of answers) {
+        const add = rows.filter((r) => !known.has(key(r)) && !!known.add(key(r)));
+        byKind.set(kind, add);
+        if (add.length) o.page++;
+        else this.discoverOpen.delete(kind);
+      }
+      s.discoverResults.update((l) => [...l, ...this.interleave(byKind.get('movie') ?? [], byKind.get('series') ?? [])]);
+      s.setMore(s.canMore, 'discover', this.discoverOpen.size > 0);
+    } finally {
+      if (fresh()) s.setMore(s.loadingMore, 'discover', false);
+    }
+  }
+
+  protected loadMore(list: MoreList): void {
+    if (list === 'media') void this.runner.moreMedia();
+    else if (list === 'video') void this.runner.moreVideo();
+    else void this.moreDiscover();
+  }
 
   /** Preload the discover panel on a caller-resolved genre id (language-proof); liveFilterEffect auto-applies it. */
   private applyGenreFilter(genreId: number): void {
@@ -683,7 +778,9 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     else void this.ensureDiscoverGenres();
     this.lastLocalSig = this.filterSig(q, scope);
     this.more.set(new Set());
-    this.runner.run(q, scope, { external: this.state.externalEnabled(), people: this.showPeople(), mediaParams: this.mediaParams(scope) });
+    this.topUpPages.set(1);
+    this.lastPinnedYear = this.pinnedYear();
+    this.runner.run(q, scope, { external: this.state.externalEnabled(), people: this.showPeople(), mediaParams: this.mediaParams(scope), year: this.lastPinnedYear });
   }
 
   /** The library query of the discover panel filters: text, genres, year, rating and sort. */

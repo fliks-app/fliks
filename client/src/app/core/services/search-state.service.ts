@@ -21,6 +21,8 @@ export type SearchSource =
   | 'media' | 'tracks' | 'artists' | 'authors' | 'series' | 'persons' | 'people'
   | 'movie' | 'tv' | 'book' | 'album' | 'artist' | 'recording';
 
+export type MoreList = 'media' | 'video' | 'discover';
+
 export const LOCAL_SOURCES: SearchSource[] = ['media', 'tracks', 'artists', 'authors', 'series', 'persons'];
 export const PROVIDER_SOURCES: SearchSource[] = ['movie', 'tv', 'book', 'album', 'artist', 'recording'];
 
@@ -49,6 +51,11 @@ export class SearchStateService {
   readonly albumHits = signal<SearchHit[]>([]);
   readonly artistHits = signal<ArtistHit[]>([]);
   readonly recordingHits = signal<RecordingHit[]>([]);
+  /** Provider video pages after the first, in load order, so a loaded page never reorders the cards shown. */
+  readonly moreVideoHits = signal<SearchHit[]>([]);
+  /** The lists a "show more" can still extend, and those being extended. */
+  readonly canMore = signal<ReadonlySet<MoreList>>(new Set());
+  readonly loadingMore = signal<ReadonlySet<MoreList>>(new Set());
   /** Sources asked and not answered yet, and those that failed or timed out. */
   readonly pending = signal<ReadonlySet<SearchSource>>(new Set());
   readonly failed = signal<ReadonlySet<SearchSource>>(new Set());
@@ -110,6 +117,12 @@ export class SearchStateService {
     this.discoverYearMax.set(null);
     this.discoverResults.set([]);
     this.discoverActive.set(false);
+    this.setMore(this.canMore, 'discover', false);
+    this.setMore(this.loadingMore, 'discover', false);
+  }
+
+  setMore(list: WritableSignal<ReadonlySet<MoreList>>, key: MoreList, on: boolean): void {
+    list.update((s) => (s.has(key) === on ? s : new Set(on ? [...s, key] : [...s].filter((k) => k !== key))));
   }
   /** A counter, not a boolean, so back-to-back refocus requests both fire the search page's effect. */
   readonly focusRequestId = signal(0);
@@ -130,7 +143,7 @@ export class SearchStateService {
 
   /** Video hits of the providers, best rated first, the panel filters applied. */
   readonly externalResults = computed(() =>
-    this.applyPanelFilters([...this.movieHits(), ...this.seriesHits()].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))),
+    this.applyPanelFilters([...[...this.movieHits(), ...this.seriesHits()].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)), ...this.moreVideoHits()]),
   );
 
   /** Whether a hit of the provider zone is held by the library: the library zone shows those the local search did not return. */
@@ -182,6 +195,9 @@ export class SearchStateService {
   clearResults() {
     for (const l of [this.localResults, this.localTracks, this.localArtists, this.localAuthors, this.localSeries, this.localPersons, this.peopleResults]) (l as WritableSignal<unknown[]>).set([]);
     for (const l of [this.movieHits, this.seriesHits, this.bookHits, this.albumHits, this.artistHits, this.recordingHits]) (l as WritableSignal<unknown[]>).set([]);
+    this.moreVideoHits.set([]);
+    this.canMore.update((s) => new Set([...s].filter((k) => k === 'discover')));
+    this.loadingMore.update((s) => new Set([...s].filter((k) => k === 'discover')));
     this.pending.set(new Set());
     this.failed.set(new Set());
   }
