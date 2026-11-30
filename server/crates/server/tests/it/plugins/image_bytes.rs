@@ -89,7 +89,7 @@ async fn an_import_stores_the_poster_the_plugin_serves() {
     }
     let url = url.unwrap();
     assert!(
-        url.starts_with(&format!("/api/images/media/{id}/poster/")) && url.contains("?v="),
+        url.starts_with(&format!("/api/images/media/{id}/poster?v=")),
         "{url}"
     );
     let side =
