@@ -1373,6 +1373,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn remote_resizes_decode_one_at_a_time() {
+        let f = fx().await;
+        let big = f.serve("big.jpg", jpeg(1000, 1500));
+        let held = f.store.remote_cpu.acquire().await.unwrap();
+        let job = f.store.remote(&big, Size::Thumb);
+        tokio::pin!(job);
+        let wait = Duration::from_millis(300);
+        let early = tokio::time::timeout(wait, &mut job).await;
+        assert!(
+            early.is_err(),
+            "a resize ran while the decode permit was held"
+        );
+        drop(held);
+        assert!(job.await.is_some());
+    }
+
+    #[tokio::test]
     async fn remote_art_is_sized_cached_and_bound_to_listed_hosts() {
         let f = fx().await;
         let width = |a: &Art| image::load_from_memory(&a.bytes).unwrap().width();

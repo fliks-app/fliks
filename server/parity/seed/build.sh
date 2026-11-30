@@ -102,13 +102,8 @@ print('INSERT INTO items (id, "mediaId", "editionId") SELECT 12 + id, id, id FRO
 print('INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, language, "streamInfo") VALUES\n ' + ",\n ".join(files) + ";")
 print('INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", "version") VALUES\n ' + ",\n ".join(parts) + ";")
 PY
-# fixed image keys, so every keyed URL of a recording is deterministic (no grace: no user at migration time)
-python3 - "$here/../../fixtures/image-keys/vectors.json" <<'PY'
-import json, sys
-v = json.load(open(sys.argv[1]))
-for p in ("image", "abs"):
-    print(f"UPDATE image_keys SET ipad = '\\x{v[p]['ipad']}', opad = '\\x{v[p]['opad']}' WHERE purpose = '{p}';")
-PY
+# fixed image keys and no grace (see image-keys.sh)
+"$here/image-keys.sh"
 cat <<'SQL'
 INSERT INTO requests (id, "mediaType", provider, "externalId", title, status, "userId", "libraryId") VALUES
  (1, 'movie', 'tmdb', '9001', 'Requested Movie', 'pending', 2, 1),

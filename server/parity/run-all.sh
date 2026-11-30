@@ -128,6 +128,7 @@ else
 fi
 # scenario databases are copies of the template: bring it to the current schema once
 env -u DATABASE_URL DB_HOST=$DBHOST DB_PORT=$DBPORT DB_USERNAME=$DBUSER DB_PASSWORD=$DBPASS DB_NAME=$TPL "$BIN" migrate || die "migrating the template"
+"$SERVER/parity/seed/image-keys.sh" | psql_admin -d "$TPL" >/dev/null || die "image key pads"
 
 # ---- stubs that live for the whole run ----
 start arr-stub "$SERVER/parity/stubs" env ARR_STUB_PORT=$P_ARR node arr-stub.mjs
