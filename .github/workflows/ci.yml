@@ -308,6 +308,9 @@ jobs:
           mkdir "$RUNNER_TEMP/released"
           git archive "$tag" server/parity/scenarios | tar -x -C "$RUNNER_TEMP/released"
           .github/scripts/field-retention.sh "$RUNNER_TEMP/released/server/parity/scenarios" server/parity/scenarios
+      # A GET route the client calls needs a recorded non-empty body, or a line in server/parity/uncovered.txt (shrinks only).
+      - name: client GET routes are recorded by parity
+        run: .github/scripts/wire-coverage.sh
       # A client URL the oldest release of the window (the last patch of the previous minor) does not serve needs SERVER_SINCE.
       - name: client routes are gated on the support window
         env:
