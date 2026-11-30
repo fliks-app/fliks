@@ -57,6 +57,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -122,6 +123,8 @@ final class MusicHost {
         }
     }
 
+    private static final AudioAttributes MUSIC_ATTRIBUTES = new AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build();
     private static MusicHost instance;
 
     static synchronized MusicHost get(Context context) {
@@ -138,14 +141,16 @@ final class MusicHost {
     private final SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newCachedThreadPool();
-    private final AudioGainProcessor gain = new AudioGainProcessor();
-    private final AudioGainProcessor incomingGain = new AudioGainProcessor();
+    private final Map<ExoPlayer, AudioGainProcessor> gains = new IdentityHashMap<>();
     private final FliksApi api;
     private final MusicCatalog catalog;
-    private final ExoPlayer exo;
+    /** The queue player: a crossfade hands the role to the other player. */
+    private volatile ExoPlayer exo;
+    private final Player.Listener listener = new Listener();
+    private volatile boolean routed;
     /** Paused at the end of a routed track: the party, not the queue, picks what plays next. */
     private boolean heldAtEnd;
-    private final RoutedPlayer player;
+    private RoutedPlayer player;
     private final Map<Long, Resolved> resolved = new ConcurrentHashMap<>();
     private final Map<String, List<MediaItem>> searches = new ConcurrentHashMap<>();
 
@@ -197,22 +202,46 @@ final class MusicHost {
         DataSource.Factory source = new ResolvingDataSource.Factory(new DefaultDataSource.Factory(context, http), this::resolve);
         DefaultMediaSourceFactory base = new DefaultMediaSourceFactory(context).setDataSourceFactory(source);
         TrackSourceFactory tracks = new TrackSourceFactory(base);
-        exo = new ExoPlayer.Builder(context, renderers(gain))
+        exo = build(tracks, true);
+        ExoPlayer standby = build(tracks, false);
+        player = new RoutedPlayer(exo);
+        face = new NativeFace(context, api, io, main, this::onRemote);
+        exo.addListener(listener);
+        stems = new StemCompanions(context, source, exo, this::applyGain, () -> emit("stems", new JSObject().put("state", "failed")));
+        crossfade = new Crossfade(exo, standby, this::crossfadeAllowed, this::applyGain, this::swapTo);
+        crossfade.setSeconds(prefs.getInt("crossfade", 0));
+    }
+
+    private ExoPlayer build(MediaSource.Factory tracks, boolean focus) {
+        AudioGainProcessor processor = new AudioGainProcessor();
+        ExoPlayer p = new ExoPlayer.Builder(context, renderers(processor))
                 .setMediaSourceFactory(tracks)
-                .setAudioAttributes(new AudioAttributes.Builder()
-                        .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+                .setAudioAttributes(MUSIC_ATTRIBUTES, focus)
                 .setSeekBackIncrementMs(15_000)
                 .setSeekForwardIncrementMs(30_000)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setLooper(Looper.getMainLooper())
                 .build();
-        player = new RoutedPlayer(exo);
-        face = new NativeFace(context, api, io, main, this::onRemote);
-        exo.addListener(new Listener());
-        stems = new StemCompanions(context, source, exo, this::applyGain, () -> emit("stems", new JSObject().put("state", "failed")));
-        crossfade = new Crossfade(context, exo, renderers(incomingGain), tracks, this::crossfadeAllowed, this::applyGain);
-        crossfade.setSeconds(prefs.getInt("crossfade", 0));
+        gains.put(p, processor);
+        return p;
+    }
+
+    /** The crossfade hands the queue to `next`: focus, listeners, session and level follow it. */
+    private void swapTo(ExoPlayer next) {
+        ExoPlayer old = exo;
+        old.removeListener(listener);
+        old.setAudioAttributes(MUSIC_ATTRIBUTES, false);
+        exo = next;
+        next.setPauseAtEndOfMediaItems(old.getPauseAtEndOfMediaItems());
+        old.setPauseAtEndOfMediaItems(false);
+        next.setAudioAttributes(MUSIC_ATTRIBUTES, true);
+        next.addListener(listener);
+        stems.setMain(next);
+        player = new RoutedPlayer(next);
+        if (session != null) session.setPlayer(player);
+        onTrack(next.getCurrentMediaItem());
+        emitState();
     }
 
     private DefaultRenderersFactory renderers(AudioGainProcessor processor) {
@@ -230,7 +259,7 @@ final class MusicHost {
 
     /** Repeat one, audiobook parts, stems, a karaoke stage and a party driving the audio hard-cut. */
     private boolean crossfadeAllowed() {
-        return exo.getRepeatMode() != Player.REPEAT_MODE_ONE && !player.routed && !stems.active() && !stage
+        return exo.getRepeatMode() != Player.REPEAT_MODE_ONE && !routed && !stems.active() && !stage
                 && itemOf(exo.getCurrentMediaItem()) != null;
     }
 
@@ -243,8 +272,9 @@ final class MusicHost {
     void setObserved(boolean observed) {
         this.observed = observed;
         if (!observed) {
-            player.routed = false;
+            routed = false;
             stage = false;
+            main.post(() -> exo.setPauseAtEndOfMediaItems(false));
         }
     }
 
@@ -292,7 +322,7 @@ final class MusicHost {
     }
 
     void setRouted(boolean routed) {
-        player.routed = routed;
+        this.routed = routed;
         main.post(() -> exo.setPauseAtEndOfMediaItems(routed));
     }
 
@@ -836,10 +866,14 @@ final class MusicHost {
 
     private void applyGain() {
         float factor = factorOf(exo.getCurrentMediaItem());
-        gain.setFactor((float) (factor * duck) * stems.mainLevel() * crossfade.outLevel());
+        gains.get(exo).setFactor((float) (factor * duck) * stems.mainLevel());
+        exo.setVolume(crossfade.inLevel());
         stems.setVolumes((float) (factor * duck));
-        MediaItem next = crossfade.item();
-        incomingGain.setFactor(next == null ? 0f : (float) (factorOf(next) * duck) * crossfade.inLevel());
+        ExoPlayer tail = crossfade.tail();
+        if (tail != null) {
+            gains.get(tail).setFactor((float) (factorOf(tail.getCurrentMediaItem()) * duck));
+            tail.setVolume(crossfade.outLevel());
+        }
     }
 
     /** ReplayGain of a track, before ducking and the fade. */
@@ -869,30 +903,34 @@ final class MusicHost {
         return first >= 0;
     }
 
+    private void onTrack(@Nullable MediaItem item) {
+        heldAtEnd = false;
+        if (stems.active()) {
+            stems.clear();
+            emit("stems", new JSObject().put("state", "cleared"));
+        }
+        applyGain();
+        int index = exo.getCurrentMediaItemIndex();
+        if (index != lastIndex) {
+            beat(exo.getPlayWhenReady());
+            lastIndex = index;
+            // The next track resolves ahead; the one left ends a track later (sooner would park the account
+            // session) and leaves the cache: a session that claimed once is ignored, so a return opens a new one.
+            Long next = exo.hasNextMediaItem() ? itemOf(exo.getMediaItemAt(exo.getNextMediaItemIndex())) : null;
+            Long current = itemOf(item);
+            Resolved left = previousItem == null || previousItem.equals(current) ? null : resolved.remove(previousItem);
+            stopSessions(current, next);
+            endLeaving();
+            leaving = left;
+            previousItem = current;
+            emitTrack();
+        }
+    }
+
     private final class Listener implements Player.Listener {
         @Override
         public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
-            heldAtEnd = false;
-            if (stems.active()) {
-                stems.clear();
-                emit("stems", new JSObject().put("state", "cleared"));
-            }
-            applyGain();
-            int index = exo.getCurrentMediaItemIndex();
-            if (index != lastIndex) {
-                beat(exo.getPlayWhenReady());
-                lastIndex = index;
-                // The next track resolves ahead; the one left ends a track later (sooner would park the account
-                // session) and leaves the cache: a session that claimed once is ignored, so a return opens a new one.
-                Long next = exo.hasNextMediaItem() ? itemOf(exo.getMediaItemAt(exo.getNextMediaItemIndex())) : null;
-                Long current = itemOf(item);
-                Resolved left = previousItem == null || previousItem.equals(current) ? null : resolved.remove(previousItem);
-                stopSessions(current, next);
-                endLeaving();
-                leaving = left;
-                previousItem = current;
-                emitTrack();
-            }
+            onTrack(item);
         }
 
         @Override
@@ -911,7 +949,6 @@ final class MusicHost {
 
         @Override
         public void onIsPlayingChanged(boolean playing) {
-            if (!playing && crossfade.handingOver()) return;
             main.removeCallbacks(tick);
             playedAt = System.currentTimeMillis();
             if (playing) {
@@ -925,7 +962,6 @@ final class MusicHost {
 
         @Override
         public void onPlaybackStateChanged(int state) {
-            if (state == Player.STATE_BUFFERING && crossfade.handingOver()) return;
             emitState();
             if (state == Player.STATE_ENDED) emitPosition();
         }
@@ -960,8 +996,6 @@ final class MusicHost {
     /** What a controller (Auto, notification, headset) does goes to the web layer while a
      *  party drives the audio, which sends it as an intent to the server. */
     private final class RoutedPlayer extends ForwardingPlayer {
-        volatile boolean routed;
-
         RoutedPlayer(Player p) {
             super(p);
         }
