@@ -4,12 +4,14 @@ import { DefaultFocusService } from './default-focus.service';
 import { DismissableStackService } from './dismissable-stack.service';
 import {
   FOCUSABLE_SELECTOR,
+  OVERLAY_SELECTOR,
   SCROLLER_SELECTOR,
   SELECTED_MARKERS,
   focusOverlayEntry,
   initialOverlayFocus,
   isFocusCandidate,
   isRendered,
+  isRestoringOpener,
   wantsFocusRestore,
 } from './focusable.constants';
 import { fitsAtPageTop, rowSnapPending } from '../utils/focus-snap.util';
@@ -80,6 +82,7 @@ export class TvSpatialNavService {
     // Track the deepest focused element per container for last-active-child memory.
     const focusInHandler = (e: FocusEvent) => {
       const target = e.target as HTMLElement | null;
+      if (this.keepFocusOnTop(target)) return;
       this.updateActiveChild(target);
       this.rememberFocus();
       if (target && !target.closest('[data-tv-nav], [data-tv-modal], dialog')) this.lastPageFocus = target;
@@ -188,7 +191,7 @@ export class TvSpatialNavService {
     this.lastFocus = {
       el,
       parent: el.parentElement,
-      overlay: el.closest<HTMLElement>('[data-tv-modal], dialog[open]'),
+      overlay: el.closest<HTMLElement>(OVERLAY_SELECTOR),
       rect: el.getBoundingClientRect(),
     };
     this.focusLostAt = 0;
@@ -460,15 +463,27 @@ export class TvSpatialNavService {
     }
   }
 
-  /** Open overlays scoping navigation: `[data-tv-modal]`, `.dropdown-open .dropdown-content` (closed content stays in the DOM), and open `<dialog>`s. */
+  /** Open overlays scoping navigation, in document order. */
   private openModals(): HTMLElement[] {
-    return [
-      ...Array.from(document.querySelectorAll<HTMLElement>('dialog[open]')),
-      ...Array.from(document.querySelectorAll<HTMLElement>('[data-tv-modal]')),
-      ...Array.from(
-        document.querySelectorAll<HTMLElement>('.dropdown-open .dropdown-content'),
-      ),
-    ];
+    return Array.from(document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)).filter((m) => isRendered(m));
+  }
+
+  /** The overlay on top: an open one holding no other, the last in document order among those. */
+  private topModal(): HTMLElement | null {
+    const open = this.openModals();
+    const leaves = open.filter((m) => !open.some((o) => o !== m && m.contains(o)));
+    return leaves[leaves.length - 1] ?? null;
+  }
+
+  /** Keyboard focus never lands behind the overlay on top (Tab, autofocus, a rescue): it is sent back into it. */
+  private keepFocusOnTop(target: HTMLElement | null): boolean {
+    if (!target || !wantsFocusRestore() || isRestoringOpener()) return false;
+    const top = this.topModal();
+    // A flyout submenu's way out is its opener, in the menu behind it; the submenu then closes.
+    if (!top || top.contains(target) || (top as { __tvOpener?: HTMLElement }).__tvOpener === target) return false;
+    const last = this.lastFocus?.el;
+    focusOverlayEntry(last?.isConnected && top.contains(last) ? last : initialOverlayFocus(top));
+    return true;
   }
 
   /** The rail is a column of its own: steps between it and the page go through its entry and the page memory only. */
@@ -497,8 +512,6 @@ export class TvSpatialNavService {
   private findNeighborIn(dir: 'left' | 'right' | 'up' | 'down'): HTMLElement | null {
     const active = document.activeElement as HTMLElement | null;
     // Modal trap beats tree-aware nav: walking the tree would bridge out to the page behind the dropdown/sheet.
-    // Prefer the modal containing focus, else the first open one.
-    const modals = this.openModals();
     // Flyout submenus trap up/down; left jumps back to the recorded opener, right has nowhere to go.
     const submenu = active?.closest<HTMLElement>('[data-tv-submenu]') ?? null;
     if (submenu && (dir === 'left' || dir === 'right')) {
@@ -506,16 +519,7 @@ export class TvSpatialNavService {
         .__tvOpener;
       return dir === 'left' && opener?.isConnected ? opener : null;
     }
-    let openModal: HTMLElement | null;
-    if (submenu) {
-      openModal = submenu;
-    } else {
-      // Innermost containing modal: a popover inside an open <dialog> must not pick the enclosing dialog.
-      const containing = modals.filter((m) => active && m.contains(active));
-      openModal = containing.length
-        ? containing.reduce((inner, m) => (inner.contains(m) ? m : inner))
-        : modals[0] ?? null;
-    }
+    const openModal = submenu ?? this.topModal();
     // Inside a modal the tree still orders a section's children, as long as the step stays in the modal.
     if (active && active !== document.body && this.containers.size > 0 && (!openModal || this.inContainerWithin(active, openModal))) {
       const tree = this.findNeighborInTree(active, dir);

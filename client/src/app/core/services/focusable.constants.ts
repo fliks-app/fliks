@@ -3,6 +3,9 @@
 export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [data-tv-focusable]';
 
+/** Open overlays that scope keyboard focus; a dropdown's content stays in the DOM once closed, hence `.dropdown-open`. */
+export const OVERLAY_SELECTOR = 'dialog[open], [data-tv-modal], .dropdown-open .dropdown-content';
+
 /** Tab-cycle targets inside a trapped overlay (bottom sheet, dropdown menu). */
 export const TABBABLE_SELECTOR =
   'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -21,11 +24,22 @@ export function wantsFocusRestore(): boolean {
   return keyboardModality();
 }
 
+let restoring = false;
+/** True while an overlay hands focus back to its opener, which may sit behind the overlay still being torn down. */
+export function isRestoringOpener(): boolean {
+  return restoring;
+}
+
 /** Settle focus after an overlay closes: keyboard/D-pad refocus the opener, touch blurs it (the backdrop deliberately doesn't blur). */
 export function restoreOpenerFocus(opener: HTMLElement | null | undefined): void {
   if (!opener?.isConnected) return;
   if (wantsFocusRestore()) {
-    opener.focus({ preventScroll: true });
+    restoring = true;
+    try {
+      opener.focus({ preventScroll: true });
+    } finally {
+      restoring = false;
+    }
     return;
   }
   if (document.activeElement === opener) opener.blur();
