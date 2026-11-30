@@ -97,6 +97,8 @@ export interface CatalogVersionEntry {
   version: string;
   pluginApi: number;
   fliks: string;
+  /** Rule 12 permissions of this version; absent on a catalog that publishes no manifest. */
+  capabilities?: string[];
   [key: string]: unknown;
 }
 

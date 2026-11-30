@@ -84,9 +84,12 @@ export class PluginDetailComponent implements OnInit {
     const e = this.entry();
     return e?.installed?.author || e?.catalog?.plugin.author || '';
   });
-  protected readonly capabilities = computed(() =>
-    capabilityLabels(this.translate, this.entry()?.installed?.capabilities ?? []),
-  );
+  protected readonly capabilities = computed(() => {
+    const e = this.entry();
+    return capabilityLabels(this.translate, e?.installed?.capabilities ?? this.offeredCapabilities() ?? []);
+  });
+  /** The permissions the latest installable version declares; null when the catalog publishes none. */
+  protected readonly offeredCapabilities = computed(() => this.entry()?.catalog?.plugin.installable.at(-1)?.capabilities ?? null);
   protected readonly heldDetail = computed(() => {
     const h = this.entry()?.installed?.heldUpdate;
     if (!h) return null;

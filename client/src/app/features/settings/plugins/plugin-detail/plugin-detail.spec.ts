@@ -44,7 +44,7 @@ async function settle(fixture: ComponentFixture<unknown>) {
   fixture.detectChanges();
 }
 
-async function createComponent(allowOlder: boolean) {
+async function createComponent(allowOlder: boolean, rows: PluginSummary[] = [ROW], offer: object = OFFER) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -63,12 +63,12 @@ async function createComponent(allowOlder: boolean) {
   const fixture = TestBed.createComponent(PluginDetailComponent);
   fixture.detectChanges();
   http.expectOne('/api/settings/plugins.allow_older_versions').flush({ key: 'plugins.allow_older_versions', value: String(allowOlder) });
-  http.expectOne({ url: '/api/plugins', method: 'GET' }).flush([ROW]);
+  http.expectOne({ url: '/api/plugins', method: 'GET' }).flush(rows);
   await settle(fixture);
   http.expectOne({ url: '/api/plugins/sources', method: 'GET' }).flush([{ id: 1, url: 'https://example.com/c.json', enabled: true }]);
   http.expectOne({ url: '/api/plugins/metrics', method: 'GET' }).flush([]);
   await settle(fixture);
-  http.expectOne('/api/plugins/sources/1/catalog').flush({ cachedCatalog: { plugins: [OFFER] }, lastRefreshedAt: null, lastRefreshError: null });
+  http.expectOne('/api/plugins/sources/1/catalog').flush({ cachedCatalog: { plugins: [offer] }, lastRefreshedAt: null, lastRefreshError: null });
   await settle(fixture);
   http.match('/api/system/version').forEach((r) => r.flush({ version: '7.1.1' }));
   await settle(fixture);
@@ -112,5 +112,32 @@ describe('PluginDetailComponent: the version picker', () => {
     running.click();
     await settle(fixture);
     http.expectNone({ url: '/api/plugins/sources/1/inspect', method: 'POST' });
+  });
+});
+
+describe('PluginDetailComponent: permissions of a catalogue plugin', () => {
+  const offerWith = (capabilities?: string[]) => ({
+    ...OFFER,
+    installable: [
+      { version: '1.0.0', pluginApi: 3, fliks: '*', capabilities: ['webhook'] },
+      { version: '1.1.0', pluginApi: 3, fliks: '*', ...(capabilities ? { capabilities } : {}) },
+    ],
+  });
+  const text = (f: ComponentFixture<unknown>) => (f.nativeElement as HTMLElement).textContent ?? '';
+
+  it('lists the permissions of the latest installable version before installing', async () => {
+    const { fixture } = await createComponent(false, [], offerWith(['scope:library:read']));
+    expect(text(fixture)).toContain('settings.plugins.consent.capability.scope');
+    expect(text(fixture)).not.toContain('permissions_on_install');
+  });
+
+  it('says there are none when the latest version asks for nothing', async () => {
+    const { fixture } = await createComponent(false, [], offerWith([]));
+    expect(text(fixture)).toContain('settings.plugins.detail.no_permissions');
+  });
+
+  it('keeps the on-install text when the catalog publishes no manifest', async () => {
+    const { fixture } = await createComponent(false, [], offerWith());
+    expect(text(fixture)).toContain('settings.plugins.detail.permissions_on_install');
   });
 });
