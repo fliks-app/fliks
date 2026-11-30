@@ -242,6 +242,8 @@
       </div>
     </div>
 
-    <app-image-links-card />
+    @if (imageLinks()) {
+      <app-image-links-card />
+    }
   }
 </div>

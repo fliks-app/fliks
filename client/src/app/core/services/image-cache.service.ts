@@ -163,7 +163,7 @@ export class ImageCacheService {
     return this.write(remoteUrl, key);
   }
 
-  /** Only the server's own art. Provider art, keyed (`/api/images/remote/<key>/..`) or not, comes from a
+  /** Only the server's own art. Provider art, keyed or not, comes from a
    *  search result, has nothing to do with offline use and would just churn the LRU. */
   private cacheable(url: string): boolean {
     return (

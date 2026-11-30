@@ -1,8 +1,9 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, computed, inject } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { firstValueFrom } from 'rxjs';
 import { SECRETS_SET_KEY } from '@fliks/plugin-ui';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 export interface AppSetting {
   key: string;
@@ -30,6 +31,10 @@ export interface ImageLinksStatus {
 @Injectable({ providedIn: 'root' })
 export class SettingsApiService {
   private readonly http = inject(HttpClient);
+  private readonly version = inject(ServerVersionService);
+
+  /** The image links routes exist from this release; an older server answers 404. */
+  readonly imageLinksSupported = computed(() => this.version.supports(SERVER_SINCE.imageLinks));
 
   /** `quiet` suppresses the error toast for a caller that renders its own failed state. */
   getAll(quiet = false) {
