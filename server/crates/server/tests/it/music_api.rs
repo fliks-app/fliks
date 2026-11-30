@@ -289,6 +289,24 @@ async fn a_track_row_carries_the_latest_transfer_event_of_its_unit(pool: PgPool)
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_detail_carries_the_latest_search_of_any_unit(pool: PgPool) {
+    let (app, t) = ctx(&pool).await;
+    let (_, d) = call(&app, &t, "GET", "/api/media/10", None).await;
+    assert_eq!(d["lastSearch"], Value::Null);
+    sqlx::raw_sql(
+        r#"INSERT INTO acquisition_events ("mediaId", "itemId", kind, data, "lastAt")
+           VALUES (10, 1, 'search', '{"outcome":"none","found":3,"eligible":0,"rejections":[],"nextAt":null}', now())"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, d) = call(&app, &t, "GET", "/api/media/10", None).await;
+    assert_eq!(d["lastSearch"]["found"], 3);
+    assert_eq!(d["lastSearch"]["failed"], json!([]));
+    assert_eq!(d["acquisition"]["lastSearch"], Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_like_change_is_announced_to_its_user(pool: PgPool) {
     use fliks_server::events::Bus;
     let (app, t, st) = ctx_with_state(&pool).await;
