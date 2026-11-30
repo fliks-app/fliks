@@ -157,6 +157,11 @@ struct Plain {
 }
 
 impl Plain {
+    fn keyed(mut self, ring: &Ring) -> Self {
+        self.image = ring.wrap_opt(self.image.as_deref());
+        self
+    }
+
     /// The JSON to encrypt, with the body then the title shortened to fit (`push.md` rule 18); `None`
     /// when even empty texts leave it too large (a huge `url` or `image`).
     fn bytes(&mut self) -> Option<Vec<u8>> {
@@ -449,7 +454,6 @@ impl Push {
         badge: i64,
         ts: i64,
         key: &[u8],
-        ring: &Ring,
     ) -> Plain {
         let mut actions = vec![];
         for a in &n.actions {
@@ -475,7 +479,7 @@ impl Push {
             title: self.texts.render(&n.title, lang),
             body: self.texts.render(&n.body, lang),
             url: n.url.clone(),
-            image: n.image.as_deref().map(|i| ring.wrap(i)),
+            image: n.image.clone(),
             actions,
             badge,
             user,
@@ -588,7 +592,7 @@ impl Push {
         let (nid, key, vapid_sub) = (&nid, &key, &vapid_sub);
         self.texts.warm().await;
         let sends = rows.iter().map(|row| async move {
-            let mut plain = self.build(n, user, &row.locale, badge, ts, key, ring);
+            let mut plain = self.build(n, user, &row.locale, badge, ts, key).keyed(ring);
             let res = match plain.bytes() {
                 None => Err("the notification is too large".to_owned()),
                 Some(bytes) => {
@@ -613,7 +617,8 @@ impl Push {
             .flatten()
             .collect();
         st.hub.emit_to_user_langs(user, |lang| {
-            self.build(n, user, lang.unwrap_or("en"), badge, ts, key, ring)
+            self.build(n, user, lang.unwrap_or("en"), badge, ts, key)
+                .keyed(ring)
                 .event()
         });
         Ok(out)
@@ -652,20 +657,14 @@ impl Push {
         for user in users {
             let badge = self.attention_of(st, user).await;
             st.hub.emit_to_user_langs(user, |lang| {
-                self.build(
-                    &n,
-                    user,
-                    lang.unwrap_or("en"),
-                    badge,
-                    ts,
-                    &st.grant_key,
-                    &ring,
-                )
-                .event()
+                self.build(&n, user, lang.unwrap_or("en"), badge, ts, &st.grant_key)
+                    .keyed(&ring)
+                    .event()
             });
             for row in rows.iter().filter(|r| r.user_id == user).cloned() {
                 let Some(bytes) = self
-                    .build(&n, user, &row.locale, badge, ts, &st.grant_key, &ring)
+                    .build(&n, user, &row.locale, badge, ts, &st.grant_key)
+                    .keyed(&ring)
                     .bytes()
                 else {
                     tracing::warn!("push notification too large for subscription {}", row.id);

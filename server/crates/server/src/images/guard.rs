@@ -1,6 +1,7 @@
 //! Debug and parity guard (`image-store.md` "Keys"): a response, hub event or push body that carries a
 //! keyless image URL, or an absolute URL on an image host, is a bug in an emitter. Never in a release build.
 use super::paths::canonical;
+use crate::sync::RwLockExt;
 use serde_json::Value;
 use std::sync::{LazyLock, RwLock};
 
@@ -8,7 +9,7 @@ static HOSTS: LazyLock<RwLock<Vec<String>>> = LazyLock::new(RwLock::default);
 
 /// Image hosts of the registered providers (the union over every server of the process).
 pub fn register_hosts(hosts: &[String]) {
-    let mut all = HOSTS.write().unwrap_or_else(|e| e.into_inner());
+    let mut all = HOSTS.write_clean();
     for h in hosts {
         if !all.contains(h) {
             all.push(h.clone());
@@ -25,8 +26,7 @@ fn on_image_host(url: &str) -> bool {
     };
     let host = rest.split(['/', '?', ':']).next().unwrap_or_default();
     HOSTS
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
+        .read_clean()
         .iter()
         .any(|h| host == h || host.ends_with(&format!(".{h}")))
 }
@@ -87,9 +87,8 @@ pub fn scan_xml(body: &str) -> Option<String> {
         let end = body[at..].find(['"', '<']).map_or(body.len(), |p| at + p);
         if offends(&body[start..end]) {
             let before = &body[..start];
-            let name = if before.ends_with("=\"") {
-                before[..before.len() - 2]
-                    .rsplit(|c: char| c.is_whitespace())
+            let name = if let Some(attr) = before.strip_suffix("=\"") {
+                attr.rsplit(|c: char| c.is_whitespace())
                     .next()
                     .unwrap_or_default()
             } else {
