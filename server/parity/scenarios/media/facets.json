@@ -324,12 +324,12 @@
               "year": 2020
             }
           ],
-          "total": null
+          "total": 2
         },
         "status": 200
       },
       "method": "GET",
-      "path": "/api/media?countries=JP&sortBy=title&view=grid&withTotal=false"
+      "path": "/api/media?countries=JP&sortBy=title&view=grid"
     }
   ]
 }
