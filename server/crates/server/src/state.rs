@@ -95,7 +95,7 @@ impl AppState {
             folder_moves: Arc::default(),
             busy: crate::busy::Busy::default(),
             metadata: Arc::new(Metadata::new(db.clone())),
-            images: Arc::new(ImageStore::new()),
+            images: Arc::new(ImageStore::new().with_own_ports(cfg.own_ports())),
             xem: Arc::default(),
             system: Arc::default(),
             jobs,

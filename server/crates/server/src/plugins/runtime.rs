@@ -640,7 +640,7 @@ impl Linked {
 }
 
 impl PluginRt {
-    /// A bundled plugin: its image hosts also cover their subdomains.
+    /// The plugin holds the `network.internal` grant.
     pub fn is_internal(&self) -> bool {
         self.internal
     }

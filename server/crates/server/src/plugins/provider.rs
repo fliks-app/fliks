@@ -112,6 +112,8 @@ pub struct PluginProvider {
     key: Namespace,
     block: Block,
     gate: Arc<super::outbound::Gates>,
+    /// A bundled plugin: its image hosts also cover their subdomains.
+    bundled: bool,
 }
 
 fn bad(why: &str) -> Upstream {
@@ -170,7 +172,11 @@ fn call_error(e: CallError) -> Upstream {
 
 impl PluginProvider {
     /// The provider of a plugin, keyed by its first declared namespace; `None` when it has none.
-    pub fn new(rt: Arc<PluginRt>, known: Arc<super::namespaces::Known>) -> Option<Self> {
+    pub fn new(
+        rt: Arc<PluginRt>,
+        known: Arc<super::namespaces::Known>,
+        bundled: bool,
+    ) -> Option<Self> {
         let b = rt.manifest.get("provider")?;
         let block = Block::parse(b);
         let key = known.get().parse(block.namespaces.first()?)?;
@@ -181,6 +187,7 @@ impl PluginProvider {
             key,
             block,
             gate,
+            bundled,
         })
     }
 
@@ -360,17 +367,10 @@ impl PluginProvider {
             .ok()
             .filter(|u| u.scheme() == "https")?;
         let host = u.host_str()?;
-        let internal = self.rt.is_internal();
         self.block
             .image_hosts
             .iter()
-            .any(|h| {
-                host == h
-                    || (internal
-                        && host
-                            .strip_suffix(h.as_str())
-                            .is_some_and(|p| p.ends_with('.')))
-            })
+            .any(|h| fliks_domain::net::host_listed(host, h, self.bundled))
             .then_some(())?;
         let n = |k: &str| e[k].as_u64().and_then(|n| u32::try_from(n).ok());
         Some(ImageCandidate {
@@ -1086,10 +1086,10 @@ impl Plugins {
             return;
         }
         if let Some(app) = self.app() {
-            match PluginProvider::new(rt.clone(), self.namespaces.clone()) {
+            match PluginProvider::new(rt.clone(), self.namespaces.clone(), bundled) {
                 Some(provider) => {
-                    app.images
-                        .allow_hosts(id, provider.image_hosts().to_vec(), bundled);
+                    let hosts = provider.image_hosts().to_vec();
+                    app.images.allow_hosts(id, hosts, bundled, rt.is_internal());
                     let scene = provider.has_scene();
                     app.metadata.add_plugin(Arc::new(provider));
                     crate::ingest::books::wake_drain(app);
