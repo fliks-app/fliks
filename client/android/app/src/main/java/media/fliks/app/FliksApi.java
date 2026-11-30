@@ -141,6 +141,12 @@ final class FliksApi {
         return base == null || path.startsWith("http") ? path : base + path;
     }
 
+    /** Inverse of absolute(): a URL on the active server back to its server-relative path. */
+    String relative(String url) {
+        String base = serverUrl();
+        return base != null && url.startsWith(base) ? url.substring(base.length()) : url;
+    }
+
     /** A stream URL bound to `mediaFileId`, minted (and reused while it has life left) on the stream scope. */
     String streamUrl(String path, String sessionId, long mediaFileId, String boundKey) throws IOException {
         String base = serverUrl();
