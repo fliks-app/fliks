@@ -194,7 +194,7 @@
     </main>
     <!-- Native bottom navigation bar — phones only.
          Tablets and TV use the drawer/sidebar instead. -->
-    @if (navbar.phoneDock() && !keyboardOpen()) {
+    @if (dockShown()) {
       <div class="dock z-40 dock-with-fab-cradle bg-base-100/80 backdrop-blur-sm reduced-effects:bg-base-100/95" [class.dock-joined]="librarySheetSettled()">
         @if (dockHome(); as item) {
           <a [routerLink]="item.route" routerLinkActive #dockLink="routerLinkActive" [class.dock-active]="dockLink.isActive && !librarySheetOpen()" [routerLinkActiveOptions]="{ exact: item.exact }"

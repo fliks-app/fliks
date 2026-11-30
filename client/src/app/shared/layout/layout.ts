@@ -201,7 +201,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   readonly isNative = Capacitor.isNativePlatform();
   readonly bottomMenuOpen = signal(false);
-  readonly keyboardOpen = inject(SoftKeyboardService).open;
+  private readonly keyboardOpen = inject(SoftKeyboardService).open;
+  /** The keyboard covers the dock, so it is dropped along with the room it holds. */
+  readonly dockShown = computed(() => this.navbar.phoneDock() && !this.keyboardOpen());
   readonly navbarHidden = signal(false);
   readonly navbarTransparent = this.navbar.navbarTransparent;
   /** Hero logo URL whose image failed to load (the backend may return a path for a file never stored): fall back to the title. */
@@ -227,7 +229,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** Published as a CSS var so content still scrolls under the fixed navbar. */
   readonly chromeTop = computed(() => `calc(${this.navbarSpacerHeight()} + ${this.contentGapTop()})`);
   /** The native phone dock is daisyUI's 4rem plus the bottom safe area it pads itself with. */
-  readonly dockHeight = computed(() => (this.navbar.phoneDock() ? 'calc(4rem + env(safe-area-inset-bottom, 0px))' : '0px'));
+  readonly dockHeight = computed(() => (this.dockShown() ? 'calc(4rem + env(safe-area-inset-bottom, 0px))' : '0px'));
   readonly chromeBottom = computed(() => `calc(${this.dockHeight()} + 1rem)`);
   /** `chromeBottom` plus the cast and audio mini-bars (3.5rem, borders, 0.5rem gap each) while they float over the page: what content and sticky bars clear. Bars docked in the rail count for nothing. */
   readonly chromeBottomTotal = computed(() => {
