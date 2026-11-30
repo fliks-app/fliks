@@ -9,7 +9,10 @@ use crate::{
     metadata::{ImageCandidate, library_language},
     state::AppState,
 };
-use fliks_domain::{external_id::Namespace, media::kind::MediaKind, metadata::limiter::Priority};
+use fliks_domain::{
+    external_id::Namespace, media::kind::MediaKind, metadata::limiter::Priority,
+    plugins::image_ref::is_reference,
+};
 use fliks_engine_core::api::JobPriority;
 use futures_util::future::join_all;
 use serde_json::{Value, json};
@@ -39,7 +42,7 @@ pub(crate) struct Cand {
 impl Cand {
     pub fn json(&self, slot: &Slot) -> Value {
         let preview = match &self.pick {
-            Pick::Url(u) => format!(
+            Pick::Url(u) if !is_reference(u) => format!(
                 "/api/images/remote?url={}&size=thumb",
                 url::form_urlencoded::byte_serialize(u.as_bytes()).collect::<String>()
             ),
@@ -286,9 +289,10 @@ pub(crate) async fn current(st: &AppState, slot: &Slot) -> Result<Value, AppErro
     }))
 }
 
-/// A frame or the embedded picture for a preview or a pick, read at the attended priority.
+/// A frame, the embedded picture or a plugin's reference for a preview or a pick, read at the attended priority.
 pub(crate) async fn bytes(st: &AppState, pick: &Pick) -> Result<Option<Vec<u8>>, String> {
     match pick {
+        Pick::Url(u) if is_reference(u) => st.images.reference_bytes(u).await.map(Some),
         Pick::Url(_) => Ok(None),
         Pick::Embedded(file) => capture::embedded(st, *file, JobPriority::Normal).await,
         Pick::Sidecar(path) => tokio::fs::read(path)

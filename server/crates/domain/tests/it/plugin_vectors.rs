@@ -116,3 +116,23 @@ fn provider_namespace() {
         }
     });
 }
+
+#[test]
+fn plugin_image_ref() {
+    use fliks_domain::plugins::image_ref::{parse, stamp, stamp_record};
+    replay("plugin-image-ref", 49, |i| {
+        let s = |k: &str| i[k].as_str().unwrap_or_default();
+        match s("kind") {
+            "stamp" => json!({"stamped": stamp(s("pluginId"), s("value"))}),
+            "parse" => match parse(s("value")) {
+                Some((id, r)) => json!({"pluginId": id, "ref": r}),
+                None => json!({"parsed": null}),
+            },
+            _ => {
+                let mut rec = i["record"].clone();
+                let dropped = stamp_record(&mut rec, s("pluginId"), i["allowed"] == true);
+                json!({"record": rec, "dropped": dropped})
+            }
+        }
+    });
+}

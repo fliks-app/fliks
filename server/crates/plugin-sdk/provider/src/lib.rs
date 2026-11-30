@@ -1,5 +1,5 @@
-//! Provider plugins: the `full-provider` world, which adds `metadata-provider`, `scene`, `lyrics-provider` and
-//! `image-provider` to the `plugin` world (a provider without those capabilities is also a valid `provider` world).
+//! Provider plugins: the `full-provider` world, which adds `metadata-provider`, `scene`, `lyrics-provider`,
+//! `image-provider` and `image-source` to the `plugin` world (a provider without those capabilities is also a valid `provider` world).
 //! Its imports are those of `fliks_plugin_sdk::bindings`; only the new exports are generated here.
 
 pub mod bindings {
@@ -176,6 +176,11 @@ pub trait MetadataProvider {
     ) -> Result<String, ProviderError> {
         Err(ProviderError::Unsupported)
     }
+    /// The bytes of an image this provider named `plugin:<reference>` in a record or a candidate. Called only for a
+    /// manifest that declares `imageBytes` under some kind.
+    fn fetch_image(_reference: String) -> Result<Vec<u8>, ProviderError> {
+        Err(ProviderError::Unsupported)
+    }
 }
 
 /// Exports a type that is both a [`Plugin`](fliks_plugin_sdk::Plugin) and a [`MetadataProvider`].
@@ -288,6 +293,11 @@ macro_rules! export_provider {
                 <$t as $crate::MetadataProvider>::fetch_images(kind, id, scope, lang)
             }
         }
+        impl $crate::bindings::exports::fliks::plugin::image_source::Guest for __FliksProvider {
+            fn fetch_image(reference: String) -> Result<Vec<u8>, $crate::ProviderError> {
+                <$t as $crate::MetadataProvider>::fetch_image(reference)
+            }
+        }
         // Native builds (unit tests, clippy) cannot link the component export names.
         #[cfg(target_arch = "wasm32")]
         $crate::bindings::__export_provider_world!(
@@ -299,6 +309,7 @@ macro_rules! export_provider {
             use $crate::bindings::exports::fliks::plugin::guest::Guest as G;
             use $crate::bindings::exports::fliks::plugin::metadata_provider::Guest as P;
             use $crate::bindings::exports::fliks::plugin::image_provider::Guest as I;
+            use $crate::bindings::exports::fliks::plugin::image_source::Guest as B;
             use $crate::bindings::exports::fliks::plugin::lyrics_provider::Guest as L;
             use $crate::bindings::exports::fliks::plugin::scene::Guest as S;
             let _ = (
@@ -326,6 +337,7 @@ macro_rules! export_provider {
                 <__FliksProvider as S>::scene_mapping,
                 <__FliksProvider as L>::fetch_lyrics,
                 <__FliksProvider as I>::fetch_images,
+                <__FliksProvider as B>::fetch_image,
             );
         };
     };

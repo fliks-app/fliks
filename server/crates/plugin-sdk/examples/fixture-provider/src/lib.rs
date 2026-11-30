@@ -3,11 +3,21 @@
 use fliks_plugin_sdk::bindings::wasi::http::types::Method;
 use fliks_plugin_sdk::{ExternalId, HttpRequest, HttpResponse, Plugin, host, http, json_response};
 use fliks_plugin_sdk_provider::{
-    Lang, MetadataProvider, ProviderError, SearchQuery, UpstreamError, export_provider,
+    ImageCandidate, ImageScope, Lang, MetadataProvider, ProviderError, SearchQuery, UpstreamError,
+    export_provider, images_json,
 };
 use serde_json::json;
 
 struct Fixture;
+
+/// A 2x3 RGB PNG, the image every `plugin:poster...` reference names.
+const POSTER: [u8; 73] = [
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x08, 0x02, 0x00, 0x00, 0x00, 0x36, 0x88, 0x49,
+    0xd6, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x38, 0x91, 0x62, 0x04,
+    0x44, 0x0c, 0x28, 0x14, 0x00, 0x59, 0xbb, 0x08, 0x35, 0xe3, 0x1b, 0x7a, 0xa4, 0x00, 0x00, 0x00,
+    0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
 
 impl Plugin for Fixture {
     /// `/fetch?url=` gets the url, to test the pacing of route calls; anything else answers the
@@ -43,7 +53,9 @@ impl MetadataProvider for Fixture {
     }
     fn fetch_work(_kind: String, id: ExternalId, lang: Lang) -> Result<String, ProviderError> {
         match id.value.as_str() {
-            "1" => Ok(json!({ "title": "Sample", "language": lang.locale }).to_string()),
+            "1" => Ok(json!({ "title": "Sample", "language": lang.locale,
+                "posterUrl": "plugin:poster/1" })
+            .to_string()),
             "coll" | "slow-coll" => Ok(json!({
                 "title": "Sample",
                 "collection": [{ "name": "Sample Saga", "namespace": "org.example.anime:aid", "id": "7", "position": 2 }],
@@ -136,6 +148,30 @@ impl MetadataProvider for Fixture {
             "popular" => Ok("[1]".into()),
             "upcoming" => Ok("{}".into()),
             _ => Err(ProviderError::Unsupported),
+        }
+    }
+    fn fetch_images(
+        _kind: String,
+        _id: ExternalId,
+        _scope: ImageScope,
+        _lang: Lang,
+    ) -> Result<String, ProviderError> {
+        let c = |url: &str| ImageCandidate {
+            url: url.into(),
+            slot: "poster".into(),
+            ..ImageCandidate::default()
+        };
+        Ok(images_json(&[
+            c("plugin:poster/2"),
+            c("https://cdn.example.org/p.jpg"),
+            c("https://img.cdn.example.org/p.jpg"),
+        ]))
+    }
+    fn fetch_image(reference: String) -> Result<Vec<u8>, ProviderError> {
+        if reference.starts_with("poster/") {
+            Ok(POSTER.to_vec())
+        } else {
+            Err(ProviderError::NotFound)
         }
     }
     fn recording_releases(recording: ExternalId) -> Result<Vec<ExternalId>, ProviderError> {

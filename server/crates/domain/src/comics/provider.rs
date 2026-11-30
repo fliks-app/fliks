@@ -53,6 +53,14 @@ pub(crate) fn https(v: &Value, key: &str) -> Option<String> {
     text(v, key, MAX_URL).filter(|u| u.starts_with("https://"))
 }
 
+/// `https` for an image key, which may also hold a stamped reference (`provider-plugins.md` rule 18e).
+pub(crate) fn image(v: &Value, key: &str) -> Option<String> {
+    https(v, key).or_else(|| {
+        let u = v.get(key)?.as_str()?;
+        crate::plugins::image_ref::parse(u).map(|_| u.to_owned())
+    })
+}
+
 /// The volume a record describes; `Err` when the id or the title is missing or the record is no
 /// comic. An optional key out of its bounds is dropped, not the record.
 pub fn work(v: &Value) -> Result<Work, &'static str> {
@@ -67,7 +75,7 @@ pub fn work(v: &Value) -> Result<Work, &'static str> {
         title: text(v, "title", MAX_TITLE).ok_or("title is missing")?,
         overview: prose(v, "overview", MAX_OVERVIEW),
         year: int(v, "year", 1, 9999),
-        poster_url: https(v, "posterUrl"),
+        poster_url: image(v, "posterUrl"),
         publisher: text(v, "publisher", 255),
         volume: int(v, "volume", 0, 9999),
         issue_count: int(v, "issueCount", 0, i64::from(i32::MAX)),

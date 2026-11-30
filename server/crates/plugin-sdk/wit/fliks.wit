@@ -509,8 +509,16 @@ interface image-provider {
   /// What the images are of: the work itself, a season or an episode of a series, a person or an edition.
   variant image-scope { work, season(u32), episode(tuple<u32, u32>), person, edition }
   /// A json list of `{ url, slot, language?, width?, height?, score? }`; `slot` is one of `poster fanart logo still
-  /// cover photo`, `url` an https address on the plugin's `imageHosts`.
+  /// cover photo`, `url` an https address on the plugin's `imageHosts` or, with `imageBytes`, a `plugin:` reference.
   fetch-images: func(kind: kind, id: external-id, scope: image-scope, lang: lang) -> result<json, provider-error>;
+}
+
+/// An optional export of a provider that declares the `imageBytes` capability under a kind.
+interface image-source {
+  use metadata-provider.{provider-error};
+
+  /// The bytes of the image a record or a candidate named `plugin:<reference>`, downloaded by the plugin.
+  fetch-image: func(reference: string) -> result<list<u8>, provider-error>;
 }
 
 world plugin {
@@ -535,10 +543,11 @@ world scene-provider {
   export scene;
 }
 
-/// The world a provider built with the SDK exports: `metadata-provider`, `scene`, `lyrics-provider` and
-/// `image-provider`; the host reads the last three only for a manifest that declares the capability.
+/// The world a provider built with the SDK exports: `metadata-provider`, `scene`, `lyrics-provider`,
+/// `image-provider` and `image-source`; the host reads the last four only for a manifest that declares the capability.
 world full-provider {
   include scene-provider;
   export lyrics-provider;
   export image-provider;
+  export image-source;
 }

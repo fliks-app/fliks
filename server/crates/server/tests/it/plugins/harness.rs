@@ -261,6 +261,9 @@ pub async fn harness_with(
     std::fs::create_dir_all(&dir).unwrap();
     init_tracing();
     let mut st = AppState::new(s.pool.clone(), Config::from_lookup(|_| None), SECRET);
+    st.images = Arc::new(fliks_server::images::ImageStore::with_root(
+        dir.join("images"),
+    ));
     let mut opts = options(s, &dir, tune);
     edit(&mut opts);
     st.plugins = Arc::new(Plugins::new(s.pool.clone(), opts));

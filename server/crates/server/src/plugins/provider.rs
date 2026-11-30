@@ -6,6 +6,7 @@ use super::runtime::{
     wit_lyrics, wit_provider as wit,
 };
 use super::{Plugins, packages};
+use crate::images::store::ImageSource;
 use crate::metadata::{
     Call, CandidateSlot, Credits, EditionRef, ImageCandidate, ImageScope, LyricsHit, LyricsQuery,
     MetadataProvider, PersonDetails, Search, Target, Upstream,
@@ -19,7 +20,7 @@ use fliks_domain::{
         limiter::{Limits, Priority},
     },
     music::provider as music,
-    plugins::provider,
+    plugins::{image_ref, provider},
     podcasts::provider as podcasts,
     release::scene::Entry,
 };
@@ -218,8 +219,14 @@ impl PluginProvider {
         r
     }
 
-    /// Rules 14, 26 and 28 on one record; a dropped id is warned by namespace count, never value.
+    /// Rule 18e: the plugin serves its own `plugin:` images.
+    fn image_bytes(&self) -> bool {
+        self.declares(None, "imageBytes")
+    }
+
+    /// Rules 14, 18e, 26 and 28 on one record; a dropped id or image is warned by count, never value.
     fn sanitized(&self, mut v: Value) -> Value {
+        let images = image_ref::stamp_record(&mut v, &self.rt.sh.id, self.image_bytes());
         if let Value::Object(o) = &mut v {
             let n = provider::sanitize_ids(
                 o,
@@ -228,9 +235,10 @@ impl PluginProvider {
                 &self.known.get(),
             );
             let n = n + provider::sanitize_collection(o, &self.block.own(), &self.known.get());
+            let n = n + images;
             if n > 0 {
                 tracing::warn!(
-                    "plugin \"{}\": {n} id(s) of a record dropped",
+                    "plugin \"{}\": {n} id(s) or image reference(s) of a record dropped",
                     self.rt.sh.id
                 );
             }
@@ -358,22 +366,29 @@ impl PluginProvider {
         self.array(&seen, &json)
     }
 
-    /// An image candidate whose url is https on `imageHosts` (and their subdomains for a bundled plugin) and
-    /// whose slot is known; anything else is `None`.
+    /// An image candidate whose url is https on `imageHosts` (and their subdomains for a bundled plugin), or a
+    /// `plugin:` reference stamped by rule 18e, and whose slot is known; anything else is `None`.
     fn candidate(&self, e: &Value) -> Option<ImageCandidate> {
         let url = e["url"].as_str()?;
-        let u = reqwest::Url::parse(url)
-            .ok()
-            .filter(|u| u.scheme() == "https")?;
-        let host = u.host_str()?;
-        self.block
-            .image_hosts
-            .iter()
-            .any(|h| fliks_domain::net::host_listed(host, h, self.bundled))
-            .then_some(())?;
+        let url = if image_ref::is_reference(url) {
+            self.image_bytes()
+                .then(|| image_ref::stamp(&self.rt.sh.id, url))
+                .flatten()?
+        } else {
+            let u = reqwest::Url::parse(url)
+                .ok()
+                .filter(|u| u.scheme() == "https")?;
+            let host = u.host_str()?;
+            self.block
+                .image_hosts
+                .iter()
+                .any(|h| fliks_domain::net::host_listed(host, h, self.bundled))
+                .then_some(())?;
+            url.to_owned()
+        };
         let n = |k: &str| e[k].as_u64().and_then(|n| u32::try_from(n).ok());
         Some(ImageCandidate {
-            url: url.to_owned(),
+            url,
             slot: CandidateSlot::parse(e["slot"].as_str()?)?,
             language: e["language"].as_str().map(str::to_owned),
             width: n("width"),
@@ -422,6 +437,23 @@ impl PluginProvider {
         }
     }
 
+    /// Rule 18e: the bytes of one of this plugin's references, at the priority of a background refresh.
+    pub async fn fetch_image(&self, reference: &str) -> Result<Vec<u8>, Upstream> {
+        if !self.image_bytes() {
+            return Err(undeclared());
+        }
+        let reference = reference.to_owned();
+        let (bytes, seen) = self
+            .call(false, Priority::Background, move |i| {
+                Box::pin(async move {
+                    let (g, s) = i.image_source();
+                    g.call_fetch_image(s, &reference).await
+                })
+            })
+            .await?;
+        self.checked(&seen, Ok(bytes))
+    }
+
     /// `cfg_gen`: the settings generation the call began under; a 401 of an older one is stale. `seen`: the
     /// export's latest request: its gate (a `rate-limited` is about it) and whether it failed in transport.
     fn upstream(&self, e: wit::ProviderError, cfg_gen: u64, seen: Option<&Last>) -> Upstream {
@@ -459,7 +491,7 @@ impl MetadataProvider for PluginProvider {
             *k == kind
                 && caps
                     .iter()
-                    .any(|c| c != "scene" && c != "lyrics" && c != "images")
+                    .any(|c| !matches!(c.as_str(), "scene" | "lyrics" | "images" | "imageBytes"))
         })
     }
 
@@ -1058,6 +1090,12 @@ impl MetadataProvider for PluginProvider {
     }
 }
 
+impl ImageSource for PluginProvider {
+    fn fetch_image<'a>(&'a self, reference: &'a str) -> BoxFuture<'a, Result<Vec<u8>, String>> {
+        async move { self.fetch_image(reference).await.map_err(|e| e.to_string()) }.boxed()
+    }
+}
+
 /// Re-reads whether every key of `requires` resolves non-empty.
 pub async fn refresh_availability(rt: Arc<PluginRt>) {
     let sh = &rt.sh;
@@ -1087,10 +1125,14 @@ impl Plugins {
         if let Some(app) = self.app() {
             match PluginProvider::new(rt.clone(), self.namespaces.clone(), bundled) {
                 Some(provider) => {
+                    let provider = Arc::new(provider);
+                    let source = provider
+                        .image_bytes()
+                        .then(|| provider.clone() as Arc<dyn ImageSource>);
                     let hosts = provider.image_hosts().to_vec();
-                    app.images.allow_hosts(id, hosts, bundled, rt.is_internal());
+                    app.images.allow_hosts(id, hosts, bundled, source);
                     let scene = provider.has_scene();
-                    app.metadata.add_plugin(Arc::new(provider));
+                    app.metadata.add_plugin(provider);
                     crate::ingest::books::wake_drain(app);
                     if scene {
                         crate::scene::spawn_boot_refresh(app);
