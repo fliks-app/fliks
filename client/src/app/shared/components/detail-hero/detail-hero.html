@@ -182,8 +182,7 @@
 
   </ng-container>
 
-  <!-- After the synopsis: the default slot of the hero base. -->
-  <ng-content select="[heroAcquisition]" />
+  <ng-container ngProjectAs="[heroFooter]"><ng-content select="[heroAcquisition]" /></ng-container>
   <ng-content />
 </app-hero-base>
 
