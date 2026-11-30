@@ -11,7 +11,7 @@
             "genres": [],
             "hasFile": true,
             "id": 5,
-            "posterUrl": "/api/images/5/poster",
+            "posterUrl": "/api/images/media/5/poster/yDJd9g7WO19_UnPr26VkdQ",
             "rating": null,
             "title": "Parity Movie 05",
             "year": null
@@ -36,7 +36,7 @@
             ],
             "hasFile": true,
             "id": 7,
-            "posterUrl": "/api/images/7/poster",
+            "posterUrl": "/api/images/media/7/poster/SMCrSAE04CTo0Pp6qwUlyA",
             "rating": 7.5,
             "title": "Parity Movie 07",
             "year": 2020
@@ -67,14 +67,14 @@
             "year": 2020
           },
           {
-            "fanartUrl": "/api/images/2/fanart",
+            "fanartUrl": "/api/images/media/2/fanart/b-YkhYv4_GCH1FoBmcEHhA",
             "genres": [
               "Action",
               "Drama"
             ],
             "hasFile": true,
             "id": 2,
-            "posterUrl": "/api/images/2/poster",
+            "posterUrl": "/api/images/media/2/poster/b-YkhYv4_GCH1FoBmcEHhA",
             "rating": 8,
             "title": "Parity Movie 02",
             "year": 2019
@@ -87,7 +87,7 @@
             ],
             "hasFile": true,
             "id": 24,
-            "posterUrl": "/api/images/24/poster",
+            "posterUrl": "/api/images/media/24/poster/5sF5HEqD9Dg28OU978IZcw",
             "rating": 7.6,
             "title": "L'Impossible",
             "year": 2012
@@ -100,7 +100,7 @@
             ],
             "hasFile": true,
             "id": 33,
-            "posterUrl": "/api/images/33/poster",
+            "posterUrl": "/api/images/media/33/poster/REssK97zwcDRSfyHLwSqww",
             "rating": 7.2,
             "title": "Collection Alpha 2",
             "year": 2012

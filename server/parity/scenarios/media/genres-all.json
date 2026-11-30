@@ -10,19 +10,19 @@
             "count": 6,
             "genre": "Action",
             "posters": [
-              "/api/images/2/poster",
-              "/api/images/3/poster",
-              "/api/images/7/poster",
-              "/api/images/33/poster"
+              "/api/images/media/2/poster/b-YkhYv4_GCH1FoBmcEHhA",
+              "/api/images/media/3/poster/ScwBjZWqbNOkL6enZ7N17g",
+              "/api/images/media/7/poster/SMCrSAE04CTo0Pp6qwUlyA",
+              "/api/images/media/33/poster/REssK97zwcDRSfyHLwSqww"
             ]
           },
           {
             "count": 7,
             "genre": "Comedy",
             "posters": [
-              "/api/images/4/poster",
-              "/api/images/8/poster",
-              "/api/images/21/poster"
+              "/api/images/media/4/poster/ozWDJ9AS1kXst5on8QPl6Q",
+              "/api/images/media/8/poster/lBD9UFegkS6zyASQK8QimA",
+              "/api/images/media/21/poster/_ZZeuSZ-vwQU1SdnemJalQ"
             ]
           },
           {
@@ -34,10 +34,10 @@
             "count": 17,
             "genre": "Drama",
             "posters": [
-              "/api/images/1/poster",
-              "/api/images/2/poster",
-              "/api/images/6/poster",
-              "/api/images/8/poster"
+              "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw",
+              "/api/images/media/2/poster/b-YkhYv4_GCH1FoBmcEHhA",
+              "/api/images/media/6/poster/aBm-Of03-I0g3ikhD64GOg",
+              "/api/images/media/8/poster/lBD9UFegkS6zyASQK8QimA"
             ]
           },
           {
@@ -49,15 +49,15 @@
             "count": 3,
             "genre": "Sci-Fi",
             "posters": [
-              "/api/images/7/poster"
+              "/api/images/media/7/poster/SMCrSAE04CTo0Pp6qwUlyA"
             ]
           },
           {
             "count": 3,
             "genre": "Thriller",
             "posters": [
-              "/api/images/3/poster",
-              "/api/images/24/poster"
+              "/api/images/media/3/poster/ScwBjZWqbNOkL6enZ7N17g",
+              "/api/images/media/24/poster/5sF5HEqD9Dg28OU978IZcw"
             ]
           },
           {

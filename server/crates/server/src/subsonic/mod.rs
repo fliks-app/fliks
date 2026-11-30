@@ -11,6 +11,7 @@ mod render;
 
 use crate::{
     http::{auth::Authed, client_ip},
+    images::keys::Ring,
     libraries::Visibility,
     state::AppState,
 };
@@ -23,7 +24,7 @@ use axum::{
     routing::any,
 };
 use render::{Answer, Format, SubError, respond};
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 pub fn router() -> Router<AppState> {
     Router::new().route("/rest/{endpoint}", any(rest))
@@ -82,6 +83,7 @@ pub struct Caller {
     /// The `subsonic` row that authenticated the call.
     pub token: i32,
     pub base: String,
+    pub ring: Arc<Ring>,
 }
 
 impl Caller {
@@ -143,6 +145,7 @@ async fn rest(
                         visibility,
                         token,
                         base: crate::http::public_base(&st, &headers).await,
+                        ring: st.image_keys.ring().await,
                     };
                     match endpoint {
                         "getCoverArt" => return media::cover_art(&st, &caller, &p, &format).await,

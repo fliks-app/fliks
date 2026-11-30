@@ -78,7 +78,7 @@
               },
               "order": 0,
               "person": {
-                "avatarUrl": "/api/images/person/1",
+                "avatarUrl": "/api/images/person/1/IHLZzs-Y8elFQXKJXVWHBQ",
                 "biography": "Fresh bio",
                 "birthday": "1979-04-12",
                 "createdAt": "2026-01-01T00:00:00.000Z",
@@ -153,7 +153,7 @@
               },
               "order": 0,
               "person": {
-                "avatarUrl": "/api/images/person/1",
+                "avatarUrl": "/api/images/person/1/IHLZzs-Y8elFQXKJXVWHBQ",
                 "biography": "Fresh bio",
                 "birthday": "1979-04-12",
                 "createdAt": "2026-01-01T00:00:00.000Z",
@@ -228,7 +228,7 @@
               },
               "order": 1,
               "person": {
-                "avatarUrl": "/api/images/person/1",
+                "avatarUrl": "/api/images/person/1/IHLZzs-Y8elFQXKJXVWHBQ",
                 "biography": "Fresh bio",
                 "birthday": "1979-04-12",
                 "createdAt": "2026-01-01T00:00:00.000Z",
@@ -305,7 +305,7 @@
                 "year": 2020
               },
               "person": {
-                "avatarUrl": "/api/images/person/1",
+                "avatarUrl": "/api/images/person/1/IHLZzs-Y8elFQXKJXVWHBQ",
                 "biography": "Fresh bio",
                 "birthday": "1979-04-12",
                 "createdAt": "2026-01-01T00:00:00.000Z",
@@ -380,7 +380,7 @@
                 "year": 2021
               },
               "person": {
-                "avatarUrl": "/api/images/person/1",
+                "avatarUrl": "/api/images/person/1/IHLZzs-Y8elFQXKJXVWHBQ",
                 "biography": "Fresh bio",
                 "birthday": "1979-04-12",
                 "createdAt": "2026-01-01T00:00:00.000Z",
@@ -401,7 +401,7 @@
             }
           ],
           "person": {
-            "avatarUrl": "/api/images/person/1",
+            "avatarUrl": "/api/images/person/1/IHLZzs-Y8elFQXKJXVWHBQ",
             "biography": "Fresh bio",
             "birthday": "1979-04-12",
             "createdAt": "2026-01-01T00:00:00.000Z",

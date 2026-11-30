@@ -151,7 +151,7 @@
           "collection": null,
           "contentRating": null,
           "digitalRelease": "1999-09-21",
-          "fanartUrl": "https://image.tmdb.org/t/p/original/back1002.jpg",
+          "fanartUrl": "/api/images/remote/4Itjviq1chcnLKh0KhZfLw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazEwMDIuanBn",
           "fieldSources": {
             "alternativeTitles": {
               "locked": false,
@@ -247,7 +247,7 @@
             "preferredProvider": null
           },
           "libraryId": 8,
-          "logoUrl": "https://image.tmdb.org/t/p/original/logo_en.png",
+          "logoUrl": "/api/images/remote/rSoZfn_dxWXTPIcXZ4mriQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nb19lbi5wbmc",
           "metadata": {
             "budget": "1000",
             "id": 1,
@@ -283,7 +283,7 @@
           "overview": "Overview of Casablanca Redux",
           "path": "/tmp/fliks-parity/providers/movies/Old Title (1990)",
           "physicalRelease": "2000-01-01",
-          "posterUrl": "/api/images/media/201/poster?v=612f4295",
+          "posterUrl": "/api/images/media/201/poster/ZfRZMH7T5z-kNdccK3nlWQ?v=612f4295",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": null,

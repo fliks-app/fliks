@@ -1,6 +1,9 @@
 //! The host-chosen picture of a party (`docs/spec/watch-party.md`, `watch_parties.cover`).
 use super::dto::PartyItem;
-use crate::http::AppError;
+use crate::{
+    http::AppError,
+    images::{keys::Ring, paths::Target},
+};
 use fliks_domain::party::{Item, same_row};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -99,7 +102,12 @@ impl Cover {
     }
 
     /// The viewer-facing cover, taking its items from `resolved` (the `items()` of every cover, in order).
-    pub fn dto(&self, party: i32, resolved: &mut impl Iterator<Item = PartyItem>) -> CoverDto {
+    pub fn dto(
+        &self,
+        party: i32,
+        ring: &Ring,
+        resolved: &mut impl Iterator<Item = PartyItem>,
+    ) -> CoverDto {
         match self {
             Self::Item(_) => CoverDto::Item {
                 item: Box::new(resolved.next().expect("one item resolved per ref")),
@@ -109,8 +117,8 @@ impl Cover {
             },
             Self::Upload { v, .. } => CoverDto::Upload {
                 url: format!(
-                    "/api/images/party/{}?v={v}",
-                    self.upload_stem(party).unwrap_or_default()
+                    "{}?v={v}",
+                    ring.url(&Target::party(&self.upload_stem(party).unwrap_or_default()))
                 ),
             },
         }

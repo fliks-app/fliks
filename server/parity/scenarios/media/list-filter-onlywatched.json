@@ -15,7 +15,7 @@
               "contentRating": null,
               "createdAt": "2026-01-03T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/2/fanart",
+              "fanartUrl": "/api/images/media/2/fanart/b-YkhYv4_GCH1FoBmcEHhA",
               "files": [
                 {
                   "createdAt": "2026-02-04T02:00:00.000Z",
@@ -116,7 +116,7 @@
               "originalTitle": null,
               "overview": "Synthetic movie 2",
               "physicalRelease": null,
-              "posterUrl": "/api/images/2/poster",
+              "posterUrl": "/api/images/media/2/poster/b-YkhYv4_GCH1FoBmcEHhA",
               "preferredProvider": null,
               "progressPercent": 0,
               "qualityProfile": null,

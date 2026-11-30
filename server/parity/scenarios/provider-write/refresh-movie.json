@@ -67,7 +67,7 @@
           },
           "contentRating": null,
           "digitalRelease": "1999-09-21",
-          "fanartUrl": "https://image.tmdb.org/t/p/original/back1001.jpg",
+          "fanartUrl": "/api/images/remote/QQV-k7tYdujVvQOYdOjNBA/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazEwMDEuanBn",
           "fieldSources": {
             "alternativeTitles": {
               "locked": false,
@@ -167,7 +167,7 @@
             "preferredProvider": null
           },
           "libraryId": 8,
-          "logoUrl": "https://image.tmdb.org/t/p/original/logo_en.png",
+          "logoUrl": "/api/images/remote/rSoZfn_dxWXTPIcXZ4mriQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nb19lbi5wbmc",
           "metadata": {
             "budget": "63000000",
             "id": 1,
@@ -203,7 +203,7 @@
           "overview": "Overview of The Matrix",
           "path": "/tmp/fliks-parity/providers/movies/Old Title (1990)",
           "physicalRelease": "2000-01-01",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/poster1001.jpg",
+          "posterUrl": "/api/images/remote/JLi6Mi7EEJYKeIl1930cwQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIxMDAxLmpwZw",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": null,

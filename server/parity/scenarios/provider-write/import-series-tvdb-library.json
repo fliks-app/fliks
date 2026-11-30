@@ -41,7 +41,7 @@
           ],
           "contentRating": null,
           "digitalRelease": null,
-          "fanartUrl": "https://image.tmdb.org/t/p/original/bg1.jpg",
+          "fanartUrl": "/api/images/remote/GRLyU8kqdzdR4ZQ4aUzljw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmcxLmpwZw",
           "folderName": "Better Call",
           "genres": [
             "Drama"
@@ -73,7 +73,7 @@
             "preferredProvider": "tvdb"
           },
           "libraryId": 2,
-          "logoUrl": "https://image.tmdb.org/t/p/original/logo.png",
+          "logoUrl": "/api/images/remote/H5j5mLQcUrW01jK5ZbzB4A/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nby5wbmc",
           "minimumAvailability": "released",
           "monitorNewSeasons": true,
           "monitored": true,
@@ -146,7 +146,7 @@
           "collection": null,
           "contentRating": null,
           "digitalRelease": null,
-          "fanartUrl": "https://image.tmdb.org/t/p/original/bg1.jpg",
+          "fanartUrl": "/api/images/remote/GRLyU8kqdzdR4ZQ4aUzljw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmcxLmpwZw",
           "fieldSources": {
             "alternativeTitles": {
               "locked": false,
@@ -234,7 +234,7 @@
             "preferredProvider": "tvdb"
           },
           "libraryId": 2,
-          "logoUrl": "https://image.tmdb.org/t/p/original/logo.png",
+          "logoUrl": "/api/images/remote/H5j5mLQcUrW01jK5ZbzB4A/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nby5wbmc",
           "metadata": {
             "budget": null,
             "id": 1,
@@ -276,7 +276,7 @@
           "overview": "",
           "path": "/tmp/fliks-parity/media/series/Better Call",
           "physicalRelease": null,
-          "posterUrl": "https://image.tmdb.org/t/p/original/poster.jpg",
+          "posterUrl": "/api/images/remote/QcYHq97yUQuxbHhv-Y8v3g/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvcG9zdGVyLmpwZw",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": {

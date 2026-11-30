@@ -103,8 +103,8 @@ pub async fn genres(db: &PgPool, vis: &Visibility, kinds: &Kinds) -> Result<Valu
         r#"SELECT g.genre AS "genre!",
        COUNT(*)::int AS "count!",
        COALESCE(
-         (ARRAY_AGG(m."posterUrl" ORDER BY m.id)
-          FILTER (WHERE m."posterUrl" IS NOT NULL))[1:4],
+         image_urls((ARRAY_AGG(m."posterUrl" ORDER BY m.id)
+          FILTER (WHERE m."posterUrl" IS NOT NULL))[1:4]),
          ARRAY[]::text[]
        ) AS "posters!"
 FROM media m
@@ -138,8 +138,8 @@ pub async fn collections(
        c.name AS "name!",
        COUNT(*)::int          AS "count!",
        COALESCE(
-         (ARRAY_AGG(m."posterUrl" ORDER BY m.id)
-          FILTER (WHERE m."posterUrl" IS NOT NULL))[1:4],
+         image_urls((ARRAY_AGG(m."posterUrl" ORDER BY m.id)
+          FILTER (WHERE m."posterUrl" IS NOT NULL))[1:4]),
          ARRAY[]::text[]
        ) AS "posters!"
 FROM media m

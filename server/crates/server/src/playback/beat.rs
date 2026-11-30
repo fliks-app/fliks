@@ -344,13 +344,23 @@ pub fn remote_state(target_id: String, s: &LiveSession, media: i32, b: &Value) -
     }
 }
 
-fn emit_state(st: &AppState, user: i32, s: &LiveSession, media: i32, b: &Value) {
+async fn emit_state(st: &AppState, user: i32, s: &LiveSession, media: i32, b: &Value) {
     let Some(target_id) = s.target_id() else {
         tracing::debug!(session = %s.session_id, "remote.state without a target");
         return;
     };
-    st.hub
-        .emit_to_user(user, remote_state(target_id.to_owned(), s, media, b));
+    let mut ev = remote_state(target_id.to_owned(), s, media, b);
+    if let SseEvent::RemoteState {
+        poster_url,
+        fanart_url,
+        ..
+    } = &mut ev
+    {
+        let ring = st.image_keys.ring().await;
+        *poster_url = ring.wrap_opt(poster_url.as_deref());
+        *fanart_url = ring.wrap_opt(fanart_url.as_deref());
+    }
+    st.hub.emit_to_user(user, ev);
 }
 
 /// A device with a registered native face beats through it, whichever layer sent the beat.
@@ -672,7 +682,7 @@ pub async fn heartbeat(
             keep_history = item.is_some() && st.account_sessions.item_of(sid).await != item;
         } else if let Some(u) = &updated {
             record_qoe(&st, user, u, body.get("qoe").unwrap_or(&Value::Null));
-            emit_state(&st, user, u, media, &body);
+            emit_state(&st, user, u, media, &body).await;
         }
     }
     if superseded && !keep_history {

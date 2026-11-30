@@ -33,8 +33,8 @@ pub async fn list(
     sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('id', c.id, 'name', c.name, 'count', COUNT(*)::int,
   'maxPosition', max(COALESCE(e."positionEnd", e.position))::float8,
-  'posters', COALESCE((ARRAY_AGG(m."posterUrl" ORDER BY e.position NULLS LAST, m.id)
-                       FILTER (WHERE m."posterUrl" IS NOT NULL))[1:4], ARRAY[]::text[])) AS "json!: Value"
+  'posters', COALESCE(image_urls((ARRAY_AGG(m."posterUrl" ORDER BY e.position NULLS LAST, m.id)
+                       FILTER (WHERE m."posterUrl" IS NOT NULL))[1:4]), ARRAY[]::text[])) AS "json!: Value"
 FROM collections c
 JOIN collection_entries e ON e."collectionId" = c.id AND e."itemId" IS NULL
 JOIN media m ON m.id = e."mediaId"

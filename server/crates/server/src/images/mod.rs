@@ -25,6 +25,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
+#[cfg(any(debug_assertions, feature = "parity"))]
+pub mod guard;
 pub mod keys;
 pub mod paths;
 pub mod remote;

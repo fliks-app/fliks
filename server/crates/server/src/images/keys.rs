@@ -139,6 +139,50 @@ impl Ring {
     }
 }
 
+/// Image fields of a provider result (and of any JSON value read from a stored column): their values are keyed.
+const IMAGE_FIELDS: &[&str] = &[
+    "posterUrl",
+    "fanartUrl",
+    "logoUrl",
+    "stillUrl",
+    "avatarUrl",
+    "coverUrl",
+    "coverImageUrl",
+    "thumbnailUrl",
+    "backdropUrl",
+    "imageUrl",
+    "additionalFanartUrls",
+];
+
+/// Keys every image field of a provider result in place, at any depth; a value that is not a string (or an
+/// array of strings) is left alone.
+pub fn wrap_fields(ring: &Ring, v: &mut serde_json::Value) {
+    use serde_json::Value;
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                if IMAGE_FIELDS.contains(&k.as_str()) {
+                    match x {
+                        Value::String(s) => *s = ring.wrap(s),
+                        Value::Array(a) => {
+                            for e in a {
+                                if let Value::String(s) = e {
+                                    *s = ring.wrap(s);
+                                }
+                            }
+                        }
+                        _ => wrap_fields(ring, x),
+                    }
+                } else {
+                    wrap_fields(ring, x);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|e| wrap_fields(ring, e)),
+        _ => {}
+    }
+}
+
 /// Loads the keys on first use and again on `reload`.
 pub struct Keys {
     db: PgPool,

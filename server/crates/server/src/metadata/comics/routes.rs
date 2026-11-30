@@ -9,7 +9,7 @@ use crate::{
     },
     state::AppState,
 };
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{Router, extract::State, routing::get};
 use fliks_domain::{
     acl::{Action, Subject},
     comics::provider::{self, Work},
@@ -104,7 +104,7 @@ pub async fn preview_comic(State(st): State<AppState>, a: Authed, ids: Ids) -> R
     let mut one = [out];
     mark_existing(&st.db, &a, MediaKind::Comic, &mut one).await?;
     let [out] = one;
-    Ok(Json(out))
+    Ok(crate::metadata::routes::keyed(&st, out).await)
 }
 
 /// `serving.comic` of `GET /api/metadata/providers` (rule 38).

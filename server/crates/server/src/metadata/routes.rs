@@ -23,6 +23,12 @@ use serde_json::{Value, json};
 pub(crate) type Pairs = Query<Vec<(String, String)>>;
 pub(crate) type Res = Result<Json<Value>, AppError>;
 
+/// A provider answer as a response: its image fields keyed, the last step after every internal use.
+pub(crate) async fn keyed(st: &AppState, mut v: Value) -> Json<Value> {
+    crate::images::keys::wrap_fields(&*st.image_keys.ring().await, &mut v);
+    Json(v)
+}
+
 pub fn router() -> Router<AppState> {
     let m = "/api/metadata";
     super::music::routes::routes(super::comics::routes::routes(super::books::routes::routes(
@@ -173,7 +179,7 @@ async fn listed(
     let mut items = v.as_array().cloned().unwrap_or_default();
     stamp(&mut items, id, kind);
     mark_existing(&st.db, a, kind, &mut items).await?;
-    Ok(Json(Value::Array(items)))
+    Ok(keyed(st, Value::Array(items)).await)
 }
 
 /// Exactly `day`, else `week`; a repeated key is an array and so `week`.
@@ -312,7 +318,7 @@ async fn work(
 }
 
 async fn details(st: &AppState, a: &Authed, p: Namespace, kind: MediaKind, id: &str) -> Res {
-    Ok(Json(work(st, a, p, kind, id).await?))
+    Ok(keyed(st, work(st, a, p, kind, id).await?).await)
 }
 
 async fn seasons_of(st: &AppState, a: &Authed, p: Namespace, id: &str, stubs: bool) -> Res {
@@ -327,7 +333,7 @@ async fn seasons_of(st: &AppState, a: &Authed, p: Namespace, id: &str, stubs: bo
     } else {
         provider.fetch_children(series, id, None, &l, go).await
     };
-    Ok(Json(Value::Array(found.map_err(|e| fail(p, &e, true))?)))
+    Ok(keyed(st, Value::Array(found.map_err(|e| fail(p, &e, true))?)).await)
 }
 
 #[utoipa::path(get, path = "/api/metadata/{provider}/movie/{externalId}", responses((status = 200)))]

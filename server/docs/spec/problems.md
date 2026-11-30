@@ -43,7 +43,7 @@ Bodies reject unknown keys (400). Text fields are at most 2000 characters; a bla
 
 ### D. Wire
 
-12. A row is `{id, createdAt, updatedAt, status, kind, itemId, seasonNumber, episodeNumber, fileSize, autoResolved, resolvedAt, media: {id, type, title, posterUrl}, file: {id, name, quality, size} | null, user, resolvedBy | null, commentCount, lastReply | null, source}`. `user` (null for a `health` row) and `resolvedBy` are `{id, username, avatar}`; `file.name` is the last path segment; `lastReply` is the latest comment by someone other than the reporter. The detail adds `comments` (oldest first) and, for a manager, `playback`: the reporter's latest QoE session of the pinned file started before the report, or null.
+12. A row is `{id, createdAt, updatedAt, status, kind, itemId, seasonNumber, episodeNumber, fileSize, autoResolved, resolvedAt, media: {id, type, title, posterUrl} (`posterUrl` keyed and no longer carrying `?size=medium`), file: {id, name, quality, size} | null, user, resolvedBy | null, commentCount, lastReply | null, source}`. `user` (null for a `health` row) and `resolvedBy` are `{id, username, avatar}` (`avatar` keyed); `file.name` is the last path segment; `lastReply` is the latest comment by someone other than the reporter. The detail adds `comments` (oldest first) and, for a manager, `playback`: the reporter's latest QoE session of the pinned file started before the report, or null.
 13. A comment is `{id, createdAt, updatedAt, issueId, userId, user | null, message}`.
 
 ### E. Notifications, counts

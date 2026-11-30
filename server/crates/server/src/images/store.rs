@@ -285,6 +285,8 @@ impl ImageStore {
         bundled: bool,
         source: Option<Arc<dyn ImageSource>>,
     ) {
+        #[cfg(any(debug_assertions, feature = "parity"))]
+        super::guard::register_hosts(&hosts);
         self.plugin_hosts.write_clean().insert(
             plugin.to_owned(),
             PluginImages {

@@ -738,7 +738,7 @@ pub async fn watch_pairs(db: &mut PgConnection, ids: &[i32]) -> sqlx::Result<Vec
 /// A manager's view of a request's watchers, earliest first.
 pub async fn watchers(db: &PgPool, id: i32) -> sqlx::Result<Vec<Value>> {
     sqlx::query_scalar(
-        r#"SELECT jsonb_build_object('id', u.id, 'username', u.username, 'avatar', u.avatar,
+        r#"SELECT jsonb_build_object('id', u.id, 'username', u.username, 'avatar', image_url(u.avatar),
         'createdAt', iso_ms(w."createdAt")) FROM request_watchers w JOIN users u ON u.id = w."userId"
         WHERE w."requestId" = $1 ORDER BY w."createdAt", w."userId""#,
     )
@@ -1259,12 +1259,12 @@ pub async fn rows(
         r#"SELECT jsonb_build_object(
   'id', r.id, 'createdAt', iso_ms(r."createdAt"), 'updatedAt', iso_ms(r."updatedAt"),
   'user', CASE WHEN u.id IS NULL THEN 'null'::jsonb
-    ELSE jsonb_build_object('id', u.id, 'username', u.username, 'avatar', u.avatar) END,
+    ELSE jsonb_build_object('id', u.id, 'username', u.username, 'avatar', image_url(u.avatar)) END,
   'userId', r."userId", 'mediaType', r."mediaType", 'kind', r.kind::text,
   'tmdbId', CASE WHEN r.provider = $10 THEN r."externalId"::int END,
   'title', r.title, 'status', r.status::text,
   'approvedBy', CASE WHEN ab.id IS NULL THEN 'null'::jsonb
-    ELSE jsonb_build_object('id', ab.id, 'username', ab.username, 'avatar', ab.avatar) END,
+    ELSE jsonb_build_object('id', ab.id, 'username', ab.username, 'avatar', image_url(ab.avatar)) END,
   'approvedById', r."approvedById", 'declinedReason', r."declinedReason",
   'qualityProfileId', r."qualityProfileId", 'languageProfileId', r."languageProfileId",
   'libraryId', r."libraryId",
@@ -1274,14 +1274,15 @@ pub async fn rows(
       'year', m.year, 'type', m.type, 'tmdbId', ids.tmdb, 'imdbId', ids.imdb, 'tvdbId', ids.tvdb,
       'overview', m.overview, 'status', m.status::text, 'monitored', m.monitored,
       'libraryId', m."libraryId", 'preferredProvider', m."preferredProvider", 'folderName', m."folderName",
-      'posterUrl', m."posterUrl", 'metadataRefreshedAt', iso_ms(m."metadataRefreshedAt"),
-      'fanartUrl', m."fanartUrl", 'logoUrl', m."logoUrl", 'additionalFanartUrls', to_jsonb(m."additionalFanartUrls"))
+      'posterUrl', image_url(m."posterUrl"), 'metadataRefreshedAt', iso_ms(m."metadataRefreshedAt"),
+      'fanartUrl', image_url(m."fanartUrl"), 'logoUrl', image_url(m."logoUrl"),
+      'additionalFanartUrls', to_jsonb(image_urls(m."additionalFanartUrls")))
     || jsonb_build_object('rating', m.rating, 'genres', m.genres, 'tmdbCollectionId', coll.tmdb_id,
       'tmdbCollectionName', coll.name, 'runtime', m.runtime, 'releaseDate', dates.release_date,
       'inCinemas', dates.cinema_date, 'digitalRelease', dates.digital_date, 'physicalRelease', dates.physical_date,
       'minimumAvailability', w."minimumAvailability", 'qualityProfileId', w."qualityProfileId",
       'languageProfileId', m."languageProfileId", 'addedById', m."addedById", 'path', NULL) END,
-  'mediaId', r."mediaId", 'seasons', r.seasons, 'posterUrl', r."posterUrl", 'fanartUrl', r."fanartUrl"
+  'mediaId', r."mediaId", 'seasons', r.seasons, 'posterUrl', image_url(r."posterUrl"), 'fanartUrl', image_url(r."fanartUrl")
 ) || jsonb_build_object('provider', r.provider, 'externalId', r."externalId")
 || CASE WHEN r."mediaType" = 'book' THEN jsonb_build_object('wants', r.wants, 'parentId', r."parentId") ELSE '{}'::jsonb END
 || CASE WHEN r."mediaType" = 'book' AND EXISTS (SELECT 1 FROM requests k WHERE k."parentId" = r.id) THEN
@@ -1364,7 +1365,7 @@ pub async fn comments(db: &PgPool, request_id: i32) -> sqlx::Result<Vec<Value>> 
         r#"SELECT jsonb_build_object('id', c.id, 'createdAt', iso_ms(c."createdAt"), 'updatedAt', iso_ms(c."updatedAt"),
   'requestId', c."requestId",
   'user', CASE WHEN u.id IS NULL THEN 'null'::jsonb
-    ELSE jsonb_build_object('id', u.id, 'username', u.username, 'avatar', u.avatar) END,
+    ELSE jsonb_build_object('id', u.id, 'username', u.username, 'avatar', image_url(u.avatar)) END,
   'userId', c."userId", 'message', c.message) AS "json!: Value"
 FROM request_comments c LEFT JOIN users u ON u.id = c."userId"
 WHERE c."requestId" = $1 ORDER BY c."createdAt" ASC, c.id ASC"#,
@@ -1420,7 +1421,7 @@ pub async fn comment_delete(db: &PgPool, id: i32) -> sqlx::Result<()> {
 /// A user's public identity, as embedded everywhere (rule 6).
 pub async fn identity(db: &PgPool, id: i32) -> sqlx::Result<Value> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT jsonb_build_object('id', id, 'username', username, 'avatar', avatar) AS "json!: Value"
+        r#"SELECT jsonb_build_object('id', id, 'username', username, 'avatar', image_url(avatar)) AS "json!: Value"
         FROM users WHERE id = $1"#,
         id
     )

@@ -22,10 +22,10 @@
             {
               "character": "Neo",
               "externalId": 1001,
-              "fanartUrl": "https://image.tmdb.org/t/p/original/f1.jpg",
+              "fanartUrl": "/api/images/remote/hxG8tHndieeRvPcYtKW0mg/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvZjEuanBn",
               "mediaId": 1,
               "mediaType": "movie",
-              "posterUrl": "https://image.tmdb.org/t/p/w500/p1.jpg",
+              "posterUrl": "/api/images/remote/cIZ66aAEu7jrS9YDQ3b53g/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wMS5qcGc",
               "rating": 7.5,
               "releaseDate": "2020-01-01",
               "title": "Parity Movie 01"

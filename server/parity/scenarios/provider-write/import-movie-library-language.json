@@ -42,7 +42,7 @@
           ],
           "contentRating": null,
           "digitalRelease": "1999-09-21",
-          "fanartUrl": "https://image.tmdb.org/t/p/original/back1002.jpg",
+          "fanartUrl": "/api/images/remote/4Itjviq1chcnLKh0KhZfLw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazEwMDIuanBn",
           "folderName": "Casablanca Redux (orig) (2001)",
           "genres": [
             "Action",
@@ -75,7 +75,7 @@
             "preferredProvider": null
           },
           "libraryId": 7,
-          "logoUrl": "https://image.tmdb.org/t/p/original/logo_fr.png",
+          "logoUrl": "/api/images/remote/k1IBl3BZY9vPaEwLi99_cQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nb19mci5wbmc",
           "minimumAvailability": "released",
           "monitorNewSeasons": null,
           "monitored": true,
@@ -177,7 +177,7 @@
           "collection": null,
           "contentRating": null,
           "digitalRelease": "1999-09-21",
-          "fanartUrl": "https://image.tmdb.org/t/p/original/back1002.jpg",
+          "fanartUrl": "/api/images/remote/4Itjviq1chcnLKh0KhZfLw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazEwMDIuanBn",
           "fieldSources": {
             "alternativeTitles": {
               "locked": false,
@@ -278,7 +278,7 @@
             "preferredProvider": null
           },
           "libraryId": 7,
-          "logoUrl": "https://image.tmdb.org/t/p/original/logo_fr.png",
+          "logoUrl": "/api/images/remote/k1IBl3BZY9vPaEwLi99_cQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nb19mci5wbmc",
           "metadata": {
             "budget": "1000",
             "id": 1,
@@ -314,7 +314,7 @@
           "overview": "Overview of Casablanca Redux",
           "path": "/tmp/fliks-parity/providers/movies-fr/Casablanca Redux (orig) (2001)",
           "physicalRelease": "2000-01-01",
-          "posterUrl": "/api/images/media/211/poster?v=612f4295",
+          "posterUrl": "/api/images/media/211/poster/IQdtxCBXE-vYuDl0ZiBoLg?v=612f4295",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": {

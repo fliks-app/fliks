@@ -155,7 +155,7 @@
           "overview": "Synthetic movie 3",
           "path": "/tmp/fliks-parity/media/movies/Parity Movie 03 (2020)",
           "physicalRelease": null,
-          "posterUrl": "/api/images/3/poster",
+          "posterUrl": "/api/images/media/3/poster/ScwBjZWqbNOkL6enZ7N17g",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": null,

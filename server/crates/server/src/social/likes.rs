@@ -99,10 +99,11 @@ pub async fn list_likes(
     let rows = sqlx::query!(
         r#"SELECT l."groupId" AS season_id, l."itemId" AS episode_id,
                   m.id AS "media_id?", m.type AS "media_type?", m.title AS "title?",
-                  m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url, m."libraryId" AS library_id,
+                  image_url(m."posterUrl") AS poster_url, image_url(m."fanartUrl") AS fanart_url,
+                  m."libraryId" AS library_id,
                   m."ageRating" AS age_rating,
                   s."number" AS "season_number?", e."number" AS "episode_number?",
-                  e.title AS episode_title, e."stillUrl" AS still_url,
+                  e.title AS episode_title, image_url(e."stillUrl") AS still_url,
                   es."number" AS "episode_season_number?"
            FROM likes l
            LEFT JOIN media m ON m.id = l."mediaId"

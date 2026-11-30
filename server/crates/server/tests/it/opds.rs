@@ -212,7 +212,8 @@ async fn entries_carry_acquisition_links_and_hide_what_is_hidden(pool: PgPool) {
     assert!(r.contains(
         r#"href="/api/stream/1?download=1" type="application/epub+zip" title="EPUB" length="11""#
     ));
-    assert!(r.contains("/api/images/media/10/poster?v=ab&amp;size=thumb"));
+    assert!(r.contains("/api/images/media/10/poster/"));
+    assert!(r.contains("?v=ab&amp;size=thumb"));
     assert!(r.contains("<summary type=\"text\">A &amp; &lt;b&gt;</summary>"));
     assert!(
         r.contains("<dc:language>fr</dc:language>")

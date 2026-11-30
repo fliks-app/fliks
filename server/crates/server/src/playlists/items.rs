@@ -176,13 +176,13 @@ pub async fn items(
                     'id', m.id, 'createdAt', m."createdAt", 'updatedAt', m."updatedAt", 'title', m.title,
                     'originalTitle', m."originalTitle", 'year', m.year, 'type', m.type, 'overview', m.overview,
                     'status', m.status, 'monitored', m.monitored, 'preferredProvider', m."preferredProvider",
-                    'folderName', m."folderName", 'posterUrl', m."posterUrl",
-                    'metadataRefreshedAt', m."metadataRefreshedAt", 'fanartUrl', m."fanartUrl",
+                    'folderName', m."folderName", 'posterUrl', image_url(m."posterUrl"),
+                    'metadataRefreshedAt', m."metadataRefreshedAt", 'fanartUrl', image_url(m."fanartUrl"),
                     'rating', m.rating, 'genres', m.genres, 'runtime', m.runtime,
                     'contentRating', m."contentRating", 'ageRating', m."ageRating", 'libraryId', m."libraryId",
                     'languageProfileId', m."languageProfileId", 'addedById', m."addedById",
-                    'alternativeTitles', m."alternativeTitles", 'additionalFanartUrls', m."additionalFanartUrls",
-                    'logoUrl', m."logoUrl") || jsonb_build_object(
+                    'alternativeTitles', m."alternativeTitles", 'additionalFanartUrls', image_urls(m."additionalFanartUrls"),
+                    'logoUrl', image_url(m."logoUrl")) || jsonb_build_object(
                     'tmdbId', ids.tmdb, 'imdbId', ids.imdb, 'tvdbId', ids.tvdb,
                     'tmdbCollectionId', coll.tmdb_id, 'tmdbCollectionName', coll.name,
                     'releaseDate', dates.release_date, 'inCinemas', dates.cinema_date,
@@ -219,13 +219,13 @@ pub async fn items(
                     'id', e.id, 'createdAt', e."createdAt", 'updatedAt', e."updatedAt",
                     'episodeNumber', e."number", 'endEpisodeNumber', e."endNumber", 'title', e.title,
                     'overview', e.overview, 'airDate', e."airDate", 'runtime', e.runtime,
-                    'monitored', e.monitored, 'hasFile', EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id), 'stillUrl', e."stillUrl",
+                    'monitored', e.monitored, 'hasFile', EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id), 'stillUrl', image_url(e."stillUrl"),
                     'markersScannedAt', e."markersScannedAt", 'seasonId', e."groupId") END AS "episode: Jsonb<Value>",
                   CASE WHEN s.id IS NOT NULL THEN jsonb_build_object(
                     'id', s.id, 'createdAt', s."createdAt", 'updatedAt', s."updatedAt",
                     'seasonNumber', s."number", 'monitored', s.monitored,
                     'preferredProvider', s."preferredProvider", 'mediaId', s."mediaId",
-                    'posterUrl', s."posterUrl", 'overview', s.overview, 'airDate', s."airDate") END AS "season: Jsonb<Value>",
+                    'posterUrl', image_url(s."posterUrl"), 'overview', s.overview, 'airDate', s."airDate") END AS "season: Jsonb<Value>",
                   ps.completed AS "completed?", ps."positionSeconds" AS "position_seconds?",
                   ps."durationSeconds" AS duration_seconds
            FROM pi

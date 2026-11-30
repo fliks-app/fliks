@@ -107,7 +107,7 @@ async fn find_users(
         .map(fliks_domain::media::search::contains_pattern);
     let users = sqlx::query_as!(
         Brief,
-        r#"SELECT u.id, u.username, u.avatar, u.enabled, u."shareDisabled" AS share_disabled FROM users u
+        r#"SELECT u.id, u.username, image_url(u.avatar) AS avatar, u.enabled, u."shareDisabled" AS share_disabled FROM users u
            WHERE u.enabled = true AND u."shareDisabled" = false AND u.id <> $1
              AND ($2::text IS NULL OR u.username ILIKE $2)
              AND (NOT $3 OR u."profileVisibility" = 'public' OR EXISTS (
@@ -150,7 +150,7 @@ pub async fn requests(
 ) -> Result<Json<Vec<SocialUser>>, AppError> {
     let users = sqlx::query_as!(
         Brief,
-        r#"SELECT u.id, u.username, u.avatar, u.enabled, u."shareDisabled" AS share_disabled FROM user_follows uf
+        r#"SELECT u.id, u.username, image_url(u.avatar) AS avatar, u.enabled, u."shareDisabled" AS share_disabled FROM user_follows uf
            JOIN users u ON u.id = uf."followerId"
            WHERE uf."followingId" = $1 AND uf.status = 'pending'
            ORDER BY uf.id"#,
@@ -206,7 +206,8 @@ pub async fn follow(
         .unwrap_or_else(|| status.to_owned());
         return Ok((StatusCode::CREATED, Json(json!({"status": existing}))));
     }
-    let (user_id, username, avatar) = (me.id.into(), me.username.clone(), me.avatar.clone());
+    let avatar = st.image_keys.ring().await.wrap_opt(me.avatar.as_deref());
+    let (user_id, username) = (me.id.into(), me.username.clone());
     st.hub.emit_to_user(
         target,
         if t.public {
@@ -273,7 +274,11 @@ pub(crate) async fn accept_request(
         SseEvent::SocialFollowAccepted {
             user_id: a.user.id.into(),
             username: a.user.username.clone(),
-            avatar: a.user.avatar.clone(),
+            avatar: st
+                .image_keys
+                .ring()
+                .await
+                .wrap_opt(a.user.avatar.as_deref()),
         },
     );
     Ok(StatusCode::CREATED)
@@ -326,7 +331,7 @@ pub async fn followers(
     }
     let users = sqlx::query_as!(
         Brief,
-        r#"SELECT u.id, u.username, u.avatar, u.enabled, u."shareDisabled" AS share_disabled FROM user_follows uf
+        r#"SELECT u.id, u.username, image_url(u.avatar) AS avatar, u.enabled, u."shareDisabled" AS share_disabled FROM user_follows uf
            JOIN users u ON u.id = uf."followerId"
            WHERE uf."followingId" = $1 AND uf.status = 'accepted'
            ORDER BY uf.id"#,
@@ -348,7 +353,7 @@ pub async fn following(
     }
     let users = sqlx::query_as!(
         Brief,
-        r#"SELECT u.id, u.username, u.avatar, u.enabled, u."shareDisabled" AS share_disabled FROM user_follows uf
+        r#"SELECT u.id, u.username, image_url(u.avatar) AS avatar, u.enabled, u."shareDisabled" AS share_disabled FROM user_follows uf
            JOIN users u ON u.id = uf."followingId"
            WHERE uf."followerId" = $1 AND uf.status = 'accepted'
            ORDER BY uf.id"#,

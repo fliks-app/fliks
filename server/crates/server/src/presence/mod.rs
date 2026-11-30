@@ -182,8 +182,14 @@ pub struct NowPlaying {
 }
 
 /// Sessions with an SSE connection id, oldest first; the swap point for `live_sessions` in remote.
-pub fn live_sessions(st: &AppState) -> Vec<Live> {
-    live_at(st.presence.list(), now_ms(), ttl_ms())
+pub async fn live_sessions(st: &AppState) -> Vec<Live> {
+    let ring = st.image_keys.ring().await;
+    let mut live = live_at(st.presence.list(), now_ms(), ttl_ms());
+    for n in live.iter_mut().filter_map(|l| l.now_playing.as_mut()) {
+        n.poster_url = ring.wrap_opt(n.poster_url.as_deref());
+        n.fanart_url = ring.wrap_opt(n.fanart_url.as_deref());
+    }
+    live
 }
 
 fn live_at(sessions: Vec<LiveSession>, now: f64, ttl: f64) -> Vec<Live> {

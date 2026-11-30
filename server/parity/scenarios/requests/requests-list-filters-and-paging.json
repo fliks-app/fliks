@@ -254,7 +254,7 @@
               "mediaId": null,
               "mediaType": "series",
               "monitorNewSeasons": null,
-              "posterUrl": "/api/images/request/series-9004/poster",
+              "posterUrl": "/api/images/request/series-9004/poster/j72ABPn8WwTtH-MDNA5RYQ",
               "provider": "tmdb",
               "qualityProfileId": 1,
               "seasons": [
@@ -328,7 +328,7 @@
               "mediaId": null,
               "mediaType": "series",
               "monitorNewSeasons": null,
-              "posterUrl": "/api/images/request/series-9004/poster",
+              "posterUrl": "/api/images/request/series-9004/poster/j72ABPn8WwTtH-MDNA5RYQ",
               "provider": "tmdb",
               "qualityProfileId": 1,
               "seasons": [
@@ -630,7 +630,7 @@
               "mediaId": null,
               "mediaType": "series",
               "monitorNewSeasons": null,
-              "posterUrl": "/api/images/request/series-9004/poster",
+              "posterUrl": "/api/images/request/series-9004/poster/j72ABPn8WwTtH-MDNA5RYQ",
               "provider": "tmdb",
               "qualityProfileId": 1,
               "seasons": [
@@ -1097,7 +1097,7 @@
               "mediaId": null,
               "mediaType": "series",
               "monitorNewSeasons": null,
-              "posterUrl": "/api/images/request/series-9004/poster",
+              "posterUrl": "/api/images/request/series-9004/poster/j72ABPn8WwTtH-MDNA5RYQ",
               "provider": "tmdb",
               "qualityProfileId": 1,
               "seasons": [

@@ -19,7 +19,7 @@
       "expect": {
         "body": {
           "additionalFanartUrls": [
-            "https://artworks.thetvdb.com/bg2.jpg"
+            "/api/images/remote/RyK1kt2e3hZhm94pXeEaCw/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9iZzIuanBn"
           ],
           "alternativeTitles": [
             "BB"
@@ -27,7 +27,7 @@
           "budget": null,
           "cast": [
             {
-              "avatarUrl": "https://artworks.thetvdb.com/bc.jpg",
+              "avatarUrl": "/api/images/remote/CqH_CoqMIwZqmN0jjky2vQ/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9iYy5qcGc",
               "character": "Walter White",
               "externalId": 1,
               "name": "Bryan Cranston",
@@ -45,7 +45,7 @@
           ],
           "digitalRelease": null,
           "episodeCount": null,
-          "fanartUrl": "https://artworks.thetvdb.com/bg1.jpg",
+          "fanartUrl": "/api/images/remote/SKFkhxHtk_xp6S1YKPVClQ/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9iZzEuanBn",
           "genres": [
             "Drama"
           ],
@@ -54,14 +54,14 @@
           "keywords": [
             "crime"
           ],
-          "logoUrl": "https://artworks.thetvdb.com/logo.png",
+          "logoUrl": "/api/images/remote/OPSGJAAoulwvrTPOGg5AiA/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9sb2dvLnBuZw",
           "mediaType": "series",
           "originalLanguage": "eng",
           "originalTitle": "Breaking Bad",
           "overview": "",
           "physicalRelease": null,
           "popularity": null,
-          "posterUrl": "https://artworks.thetvdb.com/poster.jpg",
+          "posterUrl": "/api/images/remote/pym8XUYGy7r6U5gfEINR1w/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9wb3N0ZXIuanBn",
           "productionCompanies": [
             "AMC",
             "Gran Via"

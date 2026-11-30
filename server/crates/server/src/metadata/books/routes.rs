@@ -201,7 +201,7 @@ pub async fn preview_book(State(st): State<AppState>, a: Authed, ids: Ids) -> Re
         out["existingMediaId"] = own["existingMediaId"].clone();
         out["existingMediaType"] = own["existingMediaType"].clone();
     }
-    Ok(Json(out))
+    Ok(crate::metadata::routes::keyed(&st, out).await)
 }
 
 /// The anchor, an available core edition provider a search hit can name, or a plugin serving books.

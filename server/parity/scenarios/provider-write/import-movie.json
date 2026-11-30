@@ -42,7 +42,7 @@
           ],
           "contentRating": null,
           "digitalRelease": "1999-09-21",
-          "fanartUrl": "https://image.tmdb.org/t/p/original/back1002.jpg",
+          "fanartUrl": "/api/images/remote/4Itjviq1chcnLKh0KhZfLw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazEwMDIuanBn",
           "folderName": "Casablanca Redux (orig) (2001)",
           "genres": [
             "Action",
@@ -75,7 +75,7 @@
             "preferredProvider": null
           },
           "libraryId": 1,
-          "logoUrl": "https://image.tmdb.org/t/p/original/logo_en.png",
+          "logoUrl": "/api/images/remote/rSoZfn_dxWXTPIcXZ4mriQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nb19lbi5wbmc",
           "minimumAvailability": "released",
           "monitorNewSeasons": null,
           "monitored": true,
@@ -135,7 +135,7 @@
           "collection": null,
           "contentRating": null,
           "digitalRelease": "1999-09-21",
-          "fanartUrl": "https://image.tmdb.org/t/p/original/back1002.jpg",
+          "fanartUrl": "/api/images/remote/4Itjviq1chcnLKh0KhZfLw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazEwMDIuanBn",
           "fieldSources": {
             "alternativeTitles": {
               "locked": false,
@@ -236,7 +236,7 @@
             "preferredProvider": null
           },
           "libraryId": 1,
-          "logoUrl": "https://image.tmdb.org/t/p/original/logo_en.png",
+          "logoUrl": "/api/images/remote/rSoZfn_dxWXTPIcXZ4mriQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nb19lbi5wbmc",
           "metadata": {
             "budget": "1000",
             "id": 1,
@@ -272,7 +272,7 @@
           "overview": "Overview of Casablanca Redux",
           "path": "/tmp/fliks-parity/media/movies/Casablanca Redux (orig) (2001)",
           "physicalRelease": "2000-01-01",
-          "posterUrl": "/api/images/media/211/poster?v=612f4295",
+          "posterUrl": "/api/images/media/211/poster/IQdtxCBXE-vYuDl0ZiBoLg?v=612f4295",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": {
@@ -317,7 +317,7 @@
             "id": 1,
             "order": 0,
             "person": {
-              "avatarUrl": "/api/images/person/201?v=612f4295",
+              "avatarUrl": "/api/images/person/201/9X33N3kKJGWGJqKsVww9WA?v=612f4295",
               "birthday": null,
               "deathday": null,
               "departments": [
@@ -386,7 +386,7 @@
             "id": 4,
             "job": "Cameo",
             "person": {
-              "avatarUrl": "/api/images/person/201?v=612f4295",
+              "avatarUrl": "/api/images/person/201/9X33N3kKJGWGJqKsVww9WA?v=612f4295",
               "birthday": null,
               "deathday": null,
               "departments": [

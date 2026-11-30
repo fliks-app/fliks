@@ -172,10 +172,14 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
             "requested": crate::requests::series::requested(&st.db, plugin, &v.external_id, raw).await?,
         }));
     }
-    Ok(Json(json!({
-        "namespace": ns.as_str(), "id": id, "name": series, "authors": authors,
-        "collectionId": collection, "volumes": volumes,
-    })))
+    Ok(crate::metadata::routes::keyed(
+        &st,
+        json!({
+            "namespace": ns.as_str(), "id": id, "name": series, "authors": authors,
+            "collectionId": collection, "volumes": volumes,
+        }),
+    )
+    .await)
 }
 
 /// The name of the entry of `ns` and `id` in a work record's `collection`.

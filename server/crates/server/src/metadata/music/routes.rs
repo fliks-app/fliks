@@ -8,7 +8,7 @@ use crate::{
     },
     state::AppState,
 };
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{Router, extract::State, routing::get};
 use fliks_domain::{
     external_id::{Namespace, Namespaces},
     media::kind::MediaKind,
@@ -105,7 +105,7 @@ pub async fn preview_album(State(st): State<AppState>, a: Authed, ids: Ids) -> R
     let mut one = [out];
     mark_existing(&st.db, &a, MediaKind::Album, &mut one).await?;
     let [out] = one;
-    Ok(Json(out))
+    Ok(crate::metadata::routes::keyed(&st, out).await)
 }
 
 fn card(p: Namespace, a: &Album) -> Value {

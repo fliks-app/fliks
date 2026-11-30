@@ -16,7 +16,7 @@
               "contentRating": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/media/3/fanart",
+              "fanartUrl": "/api/images/media/3/fanart/ScwBjZWqbNOkL6enZ7N17g",
               "fileCount": 1,
               "files": [
                 {
@@ -79,7 +79,7 @@
               "contentRating": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/media/4/fanart",
+              "fanartUrl": "/api/images/media/4/fanart/ozWDJ9AS1kXst5on8QPl6Q",
               "fileCount": 1,
               "files": [
                 {
@@ -142,7 +142,7 @@
               "contentRating": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/media/1/fanart",
+              "fanartUrl": "/api/images/media/1/fanart/da5Z7egGT4iBEvaDzGIjAw",
               "fileCount": 1,
               "files": [
                 {
@@ -205,7 +205,7 @@
               "contentRating": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/media/202/fanart",
+              "fanartUrl": "/api/images/media/202/fanart/NiUNDukMeAboI4dY_HxOAg",
               "fileCount": 1,
               "files": [
                 {
@@ -239,7 +239,7 @@
               "originalTitle": null,
               "overview": "Synthetic filed movie",
               "physicalRelease": null,
-              "posterUrl": "/api/images/media/202/poster",
+              "posterUrl": "/api/images/media/202/poster/NiUNDukMeAboI4dY_HxOAg",
               "preferredProvider": null,
               "qualityProfile": null,
               "qualityProfileId": null,
@@ -278,7 +278,7 @@
               "contentRating": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/media/1/fanart",
+              "fanartUrl": "/api/images/media/1/fanart/da5Z7egGT4iBEvaDzGIjAw",
               "fileCount": 1,
               "files": [
                 {
@@ -343,7 +343,7 @@
               "contentRating": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/media/2/fanart",
+              "fanartUrl": "/api/images/media/2/fanart/b-YkhYv4_GCH1FoBmcEHhA",
               "fileCount": 1,
               "files": [
                 {
@@ -408,7 +408,7 @@
               "contentRating": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/media/3/fanart",
+              "fanartUrl": "/api/images/media/3/fanart/ScwBjZWqbNOkL6enZ7N17g",
               "fileCount": 1,
               "files": [
                 {
@@ -473,7 +473,7 @@
               "contentRating": null,
               "createdAt": "2026-01-01T00:00:00.000Z",
               "digitalRelease": null,
-              "fanartUrl": "/api/images/media/4/fanart",
+              "fanartUrl": "/api/images/media/4/fanart/ozWDJ9AS1kXst5on8QPl6Q",
               "fileCount": 1,
               "files": [
                 {
@@ -547,7 +547,7 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deleteAt": "2026-02-01T00:00:00.000Z",
             "digitalRelease": null,
-            "fanartUrl": "/api/images/media/3/fanart",
+            "fanartUrl": "/api/images/media/3/fanart/ScwBjZWqbNOkL6enZ7N17g",
             "fileCount": 1,
             "files": [
               {

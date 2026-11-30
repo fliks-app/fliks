@@ -130,7 +130,7 @@ pub async fn targets(
     let me = a.user.id;
     let slf = param(&q, "self");
     let keep = |t: &crate::events::Target| t.is_remote() && t.identity.target_id != slf;
-    let mut live = live_sessions(&st);
+    let mut live = live_sessions(&st).await;
     let mut rows: Vec<TargetDto> = st
         .hub
         .list_for_user(me)

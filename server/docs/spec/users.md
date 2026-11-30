@@ -116,7 +116,7 @@ A scoped (`stream`) token is answered 401 on every one of these (auth rule 12).
 
 30. `POST /users/me/avatar`: the upload is buffered in memory with a 5 MiB limit; a file field other than `file` → 400 `Unexpected field - <name>`; a file over 5 242 880 bytes → 413 `{"message":"File too large","error":"Payload Too Large","statusCode":413}` (the media-upload too-large message is NOT used here).
 31. Service checks in order: no file or an empty buffer (also a non-multipart request) → 400 `No image uploaded`; part `Content-Type` is not exactly `image/jpeg` → 400 `Avatar must be a JPEG image` (no magic-byte or dimension check; the client crops and downsizes); user row missing → 404 `User #<id> not found`.
-32. Storage: write the bytes to `<dataDir>/users/<id>.jpg` (`mkdir -p`, overwrite; `<dataDir>` as in `config.md` `FLIKS_DATA_DIR`), set `users.avatar = '/api/images/user/<id>?v=<Date.now() ms>'`, respond `findOne(id)`.
+32. Storage: write the bytes to `<dataDir>/users/<id>.jpg` (`mkdir -p`, overwrite; `<dataDir>` as in `config.md` `FLIKS_DATA_DIR`), set `users.avatar = '/api/images/user/<id>?v=<Date.now() ms>'` (the column stays the raw path; every user DTO emits it keyed, `/api/images/user/<id>/<key>?v=<ms>`, `image-store.md` rule 35), respond `findOne(id)`.
 33. `DELETE /users/me/avatar`: user missing → 404; unlink `users/<id>.jpg`, `users/<id>-thumb.jpg`, `users/<id>-medium.jpg` and the sidecar `users/<id>.src.json` (missing files ignored); `avatar = NULL`; respond `findOne(id)`. Serving the image is the images module (`GET /api/images/user/:id`).
 34. Both avatar routes act on the caller only (`user.id` from the token); no id in the path.
 

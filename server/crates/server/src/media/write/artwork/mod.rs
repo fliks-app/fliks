@@ -68,6 +68,7 @@ async fn save(st: &AppState, slot: &Slot, stored: Option<String>) -> Result<Json
         _ => {}
     }
     tx.commit().await?;
+    let url = st.image_keys.ring().await.wrap(&url);
     Ok(Json(json!({ "url": url, "locked": true })))
 }
 
@@ -79,9 +80,10 @@ async fn candidates(
 ) -> Result<Json<Value>, AppError> {
     let slot = slot_of(st, a, level, ids).await?;
     let list = list(st, &slot).await?;
+    let ring = st.image_keys.ring().await;
     Ok(Json(json!({
         "current": current(st, &slot).await?,
-        "candidates": list.iter().map(|c| c.json(&slot)).collect::<Vec<_>>(),
+        "candidates": list.iter().map(|c| c.json(&slot, &ring)).collect::<Vec<_>>(),
     })))
 }
 

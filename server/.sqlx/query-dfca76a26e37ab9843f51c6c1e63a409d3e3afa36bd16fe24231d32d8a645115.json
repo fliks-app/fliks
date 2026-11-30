@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object('id', s.id, 'createdAt', iso_ms(s.\"createdAt\"), 'updatedAt', iso_ms(s.\"updatedAt\"),\n             'seasonNumber', s.\"number\", 'monitored', s.monitored, 'preferredProvider', s.\"preferredProvider\",\n             'posterUrl', image_url(s.\"posterUrl\"), 'overview', s.overview, 'airDate', s.\"airDate\", 'mediaId', s.\"mediaId\",\n             'fieldSources', locked_sources(s.\"lockedFields\"))\n             AS \"j!: Value\" FROM item_groups s WHERE s.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "j!: Value",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dfca76a26e37ab9843f51c6c1e63a409d3e3afa36bd16fe24231d32d8a645115"
+}

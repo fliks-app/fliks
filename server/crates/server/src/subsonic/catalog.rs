@@ -1,9 +1,9 @@
 //! Queries over the visible albums, tracks and artists, and their wire objects (`opensubsonic.md` rules 15-22).
 use super::{
-    ids,
+    Caller, ids,
     render::{Obj, SubError},
 };
-use crate::libraries::Visibility;
+use crate::{images::paths::Target, libraries::Visibility};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgPool, types::Json};
@@ -837,7 +837,7 @@ pub fn album(r: &AlbumRow, c: &Credits, discs: &HashMap<i32, Vec<Value>>) -> Obj
     o
 }
 
-pub fn artist(r: &ArtistRow, base: &str) -> Obj {
+pub fn artist(r: &ArtistRow, c: &Caller) -> Obj {
     let mut o = Obj::new();
     set(&mut o, "id", ids::artist(r.id));
     set(&mut o, "name", r.name.clone());
@@ -847,7 +847,7 @@ pub fn artist(r: &ArtistRow, base: &str) -> Obj {
         set(
             &mut o,
             "artistImageUrl",
-            format!("{base}/api/images/person/{}", r.id),
+            format!("{}{}", c.base, c.ring.url(&Target::person(r.id))),
         );
     }
     if let Some(m) = &r.mbid {

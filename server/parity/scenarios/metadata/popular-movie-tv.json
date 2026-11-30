@@ -31,7 +31,7 @@
             "originalTitle": "Breaking Bad (orig)",
             "othersRequestStatus": null,
             "overview": "Overview of Breaking Bad",
-            "posterUrl": "https://image.tmdb.org/t/p/w500/poster2000.jpg",
+            "posterUrl": "/api/images/remote/HxHxv_ie48Y03ltiDXdMvg/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIyMDAwLmpwZw",
             "provider": "tmdb",
             "rating": 8.1,
             "requestStatus": null,
@@ -53,7 +53,7 @@
             "originalTitle": "Better Call (orig)",
             "othersRequestStatus": null,
             "overview": "Overview of Better Call",
-            "posterUrl": "https://image.tmdb.org/t/p/w500/poster1396.jpg",
+            "posterUrl": "/api/images/remote/NQKootPA51CX0_dXto1-1g/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIxMzk2LmpwZw",
             "provider": "tmdb",
             "rating": 8.1,
             "requestStatus": null,
@@ -76,7 +76,7 @@
             "existingMediaId": 1,
             "existingMediaType": "movie",
             "externalId": "1001",
-            "fanartUrl": "https://image.tmdb.org/t/p/original/back1001.jpg",
+            "fanartUrl": "/api/images/remote/QQV-k7tYdujVvQOYdOjNBA/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazEwMDEuanBn",
             "genreIds": [
               28,
               878
@@ -86,7 +86,7 @@
             "originalTitle": "The Matrix (orig)",
             "othersRequestStatus": null,
             "overview": "Overview of The Matrix",
-            "posterUrl": "https://image.tmdb.org/t/p/w500/poster1001.jpg",
+            "posterUrl": "/api/images/remote/JLi6Mi7EEJYKeIl1930cwQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIxMDAxLmpwZw",
             "provider": "tmdb",
             "rating": 7.5,
             "requestStatus": null,
@@ -99,7 +99,7 @@
             "existingMediaId": null,
             "existingMediaType": null,
             "externalId": "603001",
-            "fanartUrl": "https://image.tmdb.org/t/p/original/back603001.jpg",
+            "fanartUrl": "/api/images/remote/3QmIvmNe3gNgayQjjgFx2A/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazYwMzAwMS5qcGc",
             "genreIds": [
               28,
               878
@@ -109,7 +109,7 @@
             "originalTitle": "Matrix Reloaded (orig)",
             "othersRequestStatus": null,
             "overview": "Overview of Matrix Reloaded",
-            "posterUrl": "https://image.tmdb.org/t/p/w500/poster603001.jpg",
+            "posterUrl": "/api/images/remote/cq3q2Etm0pN126iZRhwDSw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXI2MDMwMDEuanBn",
             "provider": "tmdb",
             "rating": 7.5,
             "requestStatus": null,
@@ -122,7 +122,7 @@
             "existingMediaId": null,
             "existingMediaType": null,
             "externalId": "603002",
-            "fanartUrl": "https://image.tmdb.org/t/p/original/back603002.jpg",
+            "fanartUrl": "/api/images/remote/rUsZMA03n767QVziOxBWVQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazYwMzAwMi5qcGc",
             "genreIds": [
               28,
               878
@@ -132,7 +132,7 @@
             "originalTitle": "No Date (orig)",
             "othersRequestStatus": null,
             "overview": "Overview of No Date",
-            "posterUrl": "https://image.tmdb.org/t/p/w500/poster603002.jpg",
+            "posterUrl": "/api/images/remote/eXoJwRehQLxQLo8ZT6NSYQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXI2MDMwMDIuanBn",
             "provider": "tmdb",
             "rating": 7.5,
             "requestStatus": null,

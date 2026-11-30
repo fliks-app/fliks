@@ -64,8 +64,8 @@ pub async fn calendar(
             .map(MediaKind::as_str)
             .collect();
         let rows = sqlx::query!(
-            r#"SELECT m.id AS "id!", m.title AS "title!", m.type AS "kind!", m."posterUrl" AS poster_url,
-  m."fanartUrl" AS fanart_url, m.status::text AS "status!", m.year,
+            r#"SELECT m.id AS "id!", m.title AS "title!", m.type AS "kind!", image_url(m."posterUrl") AS poster_url,
+  image_url(m."fanartUrl") AS fanart_url, m.status::text AS "status!", m.year,
   dates.by_kind AS "dates!: Value",
   EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id) AS "has_file!"
 FROM media m
@@ -121,7 +121,7 @@ ORDER BY m.id"#,
         let rows = sqlx::query!(
             r#"SELECT ep.id AS "id!", ep."number" AS "episode_number!", ep.title, to_char(ep."airDate", 'YYYY-MM-DD') AS "date!",
   season."number" AS "season_number!", media.id AS "media_id!", media.title AS "media_title!",
-  media."posterUrl" AS poster_url, media."fanartUrl" AS fanart_url, media.status::text AS "status!", media.year, media.type AS "kind!",
+  image_url(media."posterUrl") AS poster_url, image_url(media."fanartUrl") AS fanart_url, media.status::text AS "status!", media.year, media.type AS "kind!",
   EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = ep.id) AS "on_disk!"
 FROM items ep
 INNER JOIN item_groups season ON season.id = ep."groupId"
@@ -165,8 +165,8 @@ ORDER BY ep."airDate" ASC, ep.id ASC"#,
             on_disk: bool,
         }
         let rows: Vec<Issue> = sqlx::query_as(
-            r#"SELECT i.id, m.id AS media_id, m.title AS media_title, m."posterUrl" AS poster_url,
-  m."fanartUrl" AS fanart_url, m.status::text AS status, m.year, ci.label, i.title,
+            r#"SELECT i.id, m.id AS media_id, m.title AS media_title, image_url(m."posterUrl") AS poster_url,
+  image_url(m."fanartUrl") AS fanart_url, m.status::text AS status, m.year, ci.label, i.title,
   to_char(i."airDate", 'YYYY-MM-DD') AS date,
   EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id) AS on_disk
 FROM items i JOIN comic_issues ci ON ci."itemId" = i.id JOIN media m ON m.id = i."mediaId"

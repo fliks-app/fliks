@@ -5,7 +5,10 @@ use super::{
     ids::{self, Id},
     render::{Answer, Obj, SubError},
 };
-use crate::state::AppState;
+use crate::{
+    images::paths::{Target, Variant},
+    state::AppState,
+};
 use fliks_domain::music::matcher::normalize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -103,7 +106,7 @@ pub async fn indexes(st: &AppState, c: &Caller, p: &Params, folders: bool) -> An
         groups
             .entry(index_letter(r))
             .or_default()
-            .push(catalog::artist(r, &c.base).into());
+            .push(catalog::artist(r, c).into());
     }
     let index: Vec<Value> = groups
         .into_iter()
@@ -142,7 +145,7 @@ pub async fn artist(st: &AppState, c: &Caller, p: &Params) -> Answer {
         return Err(SubError::not_found());
     };
     let row = artist_row(st, c, id).await?;
-    let mut o = catalog::artist(&row, &c.base);
+    let mut o = catalog::artist(&row, c);
     o.insert("album".into(), albums_of(st, c, id).await?.into());
     one("artist", o)
 }
@@ -244,7 +247,8 @@ pub async fn genres(st: &AppState, c: &Caller, p: &Params) -> Answer {
     one("genres", json!({"genre": genre}))
 }
 
-fn image_urls(o: &mut Value, base: &str, path: &str) {
+fn image_urls(o: &mut Value, c: &Caller, target: &Target) {
+    let (base, path) = (&c.base, c.ring.url(target));
     for (key, size) in [
         ("smallImageUrl", "thumb"),
         ("mediumImageUrl", "medium"),
@@ -267,7 +271,7 @@ pub async fn artist_info(st: &AppState, c: &Caller, p: &Params) -> Answer {
         o["musicBrainzId"] = m.into();
     }
     if r.has_image {
-        image_urls(&mut o, &c.base, &format!("/api/images/person/{id}"));
+        image_urls(&mut o, c, &Target::person(id));
     }
     one("artistInfo2", o)
 }
@@ -285,7 +289,7 @@ pub async fn album_info(st: &AppState, c: &Caller, p: &Params) -> Answer {
         o["musicBrainzId"] = m.into();
     }
     if r.has_cover {
-        image_urls(&mut o, &c.base, &format!("/api/images/media/{id}/poster"));
+        image_urls(&mut o, c, &Target::media(id, Variant::Poster));
     }
     one("albumInfo", o)
 }
@@ -451,7 +455,7 @@ pub async fn search(st: &AppState, c: &Caller, p: &Params, legacy: bool) -> Answ
             "searchResult3"
         },
         json!({
-            "artist": artists.iter().map(|r| Value::Object(catalog::artist(r, &c.base))).collect::<Vec<_>>(),
+            "artist": artists.iter().map(|r| Value::Object(catalog::artist(r, c))).collect::<Vec<_>>(),
             "album": if legacy { legacy_albums(albums) } else { albums },
             "song": catalog::song_values(&st.db, &songs).await?,
         }),

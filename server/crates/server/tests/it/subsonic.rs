@@ -1088,7 +1088,7 @@ async fn info_endpoints_give_notes_and_image_urls(pool: PgPool) {
         a["mediumImageUrl"]
             .as_str()
             .unwrap()
-            .ends_with("/api/images/media/10/poster?size=medium")
+            .contains("/api/images/media/10/poster/")
     );
     let p = c.alice("getArtistInfo2", "id=ar-1").await["artistInfo2"].clone();
     assert_eq!(p["biography"], "Bio");
@@ -1096,7 +1096,7 @@ async fn info_endpoints_give_notes_and_image_urls(pool: PgPool) {
         p["smallImageUrl"]
             .as_str()
             .unwrap()
-            .ends_with("/api/images/person/1?size=thumb")
+            .contains("/api/images/person/1/")
     );
     assert_eq!(
         c.alice("getAlbum", "id=al-10").await["album"]["coverArt"],

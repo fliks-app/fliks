@@ -98,7 +98,7 @@ pub(crate) struct SafeUser {
 
 async fn safe_user(
     st: &AppState,
-    user: UserRow,
+    mut user: UserRow,
     role: Option<crate::http::auth::RoleRow>,
 ) -> SafeUser {
     let permissions = if user.is_admin {
@@ -108,6 +108,7 @@ async fn safe_user(
             .map(|r| r.permissions.clone())
             .unwrap_or_default()
     };
+    user.avatar = st.image_keys.ring().await.wrap_opt(user.avatar.as_deref());
     SafeUser {
         role: role
             .map(|r| r.name)
@@ -613,9 +614,10 @@ pub(crate) async fn users_public(
     )
     .fetch_all(&st.db)
     .await?;
+    let ring = st.image_keys.ring().await;
     Ok(Json(
         rows.into_iter()
-            .map(|r| json!({"id": r.id, "username": r.username, "avatar": r.avatar}))
+            .map(|r| json!({"id": r.id, "username": r.username, "avatar": ring.wrap_opt(r.avatar.as_deref())}))
             .collect(),
     ))
 }

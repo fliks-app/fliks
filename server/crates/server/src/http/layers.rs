@@ -111,6 +111,44 @@ async fn json_etag(req: Request, next: Next) -> Response {
     Response::from_parts(parts, Body::from(bytes))
 }
 
+/// Debug and parity guard: a JSON or XML response carrying a keyless image URL is an emitter bug.
+#[cfg(any(debug_assertions, feature = "parity"))]
+async fn image_guard(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_owned();
+    let res = next.run(req).await;
+    let ct = res
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let xml = ct.contains("xml");
+    if path == "/api/system/logs"
+        || !(xml || ct.starts_with("application/json"))
+        || res.body().size_hint().exact().is_none()
+    {
+        return res;
+    }
+    let (parts, body) = res.into_parts();
+    let Ok(bytes) = to_bytes(body, usize::MAX).await else {
+        return AppError::plain(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
+            .into_response();
+    };
+    let found = if xml {
+        crate::images::guard::scan_xml(&String::from_utf8_lossy(&bytes))
+    } else {
+        serde_json::from_slice(&bytes)
+            .ok()
+            .and_then(|v| crate::images::guard::scan_json(&v))
+    };
+    if let Some(field) = found {
+        tracing::error!("keyless image URL in the response of {path}: field {field}");
+        return AppError::plain(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
+            .into_response();
+    }
+    Response::from_parts(parts, Body::from(bytes))
+}
+
 /// The panic itself is logged by `system::logs::log_panics`; the client gets the generic 500.
 fn panic_response(_: Box<dyn std::any::Any + Send>) -> Response {
     AppError::plain(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error").into_response()
@@ -220,6 +258,9 @@ pub fn apply(
         .and(NotForContentType::const_new("application/sql"))
         .and(NotForContentType::const_new("application/zip"))
         .and(NotForContentType::const_new("application/epub"));
+    let router = router;
+    #[cfg(any(debug_assertions, feature = "parity"))]
+    let router = router.layer(from_fn(image_guard));
     router
         .layer(CatchPanicLayer::custom(panic_response))
         .layer(from_fn_with_state((body_limit_bytes, exempt), body_limit))

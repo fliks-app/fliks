@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT jsonb_build_object('id', e.id, 'createdAt', iso_ms(e.\"createdAt\"), 'updatedAt', iso_ms(e.\"updatedAt\"),\n             'episodeNumber', e.\"number\", 'endEpisodeNumber', e.\"endNumber\", 'title', e.title,\n             'overview', e.overview, 'airDate', e.\"airDate\", 'runtime', e.runtime, 'monitored', e.monitored,\n             'hasFile', EXISTS (SELECT 1 FROM item_parts ip WHERE ip.\"itemId\" = e.id), 'stillUrl', image_url(e.\"stillUrl\"), 'markersScannedAt', iso_ms(e.\"markersScannedAt\"),\n             'seasonId', e.\"groupId\", 'fieldSources', locked_sources(e.\"lockedFields\")) AS \"j!: Value\" FROM items e WHERE e.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "j!: Value",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3b9e1551720cf68ac91ce8ca1b57f5fca0170d4c8b0faaf74250dd43dcffd81b"
+}

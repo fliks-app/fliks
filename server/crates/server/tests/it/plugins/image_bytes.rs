@@ -89,7 +89,7 @@ async fn an_import_stores_the_poster_the_plugin_serves() {
     }
     let url = url.unwrap();
     assert!(
-        url.starts_with(&format!("/api/images/media/{id}/poster?v=")),
+        url.starts_with(&format!("/api/images/media/{id}/poster/")) && url.contains("?v="),
         "{url}"
     );
     let side =
@@ -172,7 +172,7 @@ async fn a_reference_candidate_is_previewed_and_applied_and_a_subdomain_is_not_l
         r["url"]
             .as_str()
             .unwrap()
-            .starts_with("/api/images/media/300/poster?v="),
+            .starts_with("/api/images/media/300/poster/"),
         "{r}"
     );
     h.finish().await;
@@ -215,7 +215,7 @@ async fn without_image_bytes_a_plugin_value_is_dropped() {
         list[0]["previewUrl"]
             .as_str()
             .unwrap()
-            .starts_with("/api/images/remote?")
+            .starts_with("/api/images/remote/")
     );
     h.finish().await;
     s.finish().await;

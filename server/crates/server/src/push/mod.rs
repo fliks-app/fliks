@@ -24,6 +24,7 @@ use crate::{
     config::Config,
     events::SseEvent,
     http::auth::Authed,
+    images::keys::Ring,
     state::AppState,
     sync::{MutexExt, RwLockExt},
 };
@@ -169,7 +170,15 @@ impl Plain {
         fit(&mut self.title, &mut self.body, PLAINTEXT_MAX, |t, b| {
             base + jl(t) + jl(b)
         })
-        .then(|| serde_json::to_vec(&*self).expect("typed plaintext"))
+        .then(|| {
+            let bytes = serde_json::to_vec(&*self).expect("typed plaintext");
+            #[cfg(any(debug_assertions, feature = "parity"))]
+            crate::images::guard::deny_json(
+                "a push message",
+                &serde_json::from_slice(&bytes).expect("json"),
+            );
+            bytes
+        })
     }
 
     fn event(self) -> SseEvent {
@@ -440,6 +449,7 @@ impl Push {
         badge: i64,
         ts: i64,
         key: &[u8],
+        ring: &Ring,
     ) -> Plain {
         let mut actions = vec![];
         for a in &n.actions {
@@ -465,7 +475,7 @@ impl Push {
             title: self.texts.render(&n.title, lang),
             body: self.texts.render(&n.body, lang),
             url: n.url.clone(),
-            image: n.image.clone(),
+            image: n.image.as_deref().map(|i| ring.wrap(i)),
             actions,
             badge,
             user,
@@ -570,13 +580,15 @@ impl Push {
         let rows = db::of_user(&st.db, user).await?;
         let nid = B64.encode(identity::random::<16>());
         let key = st.grant_key.clone();
+        let ring = st.image_keys.ring().await;
+        let ring: &Ring = &ring;
         let (ts, badge) = (now(), self.attention_of(st, user).await);
         let vapid_sub = self.vapid_sub(&st.db).await;
         let n = &n;
         let (nid, key, vapid_sub) = (&nid, &key, &vapid_sub);
         self.texts.warm().await;
         let sends = rows.iter().map(|row| async move {
-            let mut plain = self.build(n, user, &row.locale, badge, ts, key);
+            let mut plain = self.build(n, user, &row.locale, badge, ts, key, ring);
             let res = match plain.bytes() {
                 None => Err("the notification is too large".to_owned()),
                 Some(bytes) => {
@@ -601,7 +613,7 @@ impl Push {
             .flatten()
             .collect();
         st.hub.emit_to_user_langs(user, |lang| {
-            self.build(n, user, lang.unwrap_or("en"), badge, ts, key)
+            self.build(n, user, lang.unwrap_or("en"), badge, ts, key, ring)
                 .event()
         });
         Ok(out)
@@ -636,15 +648,24 @@ impl Push {
             String::new()
         };
         let n = Arc::new(n);
+        let ring = st.image_keys.ring().await;
         for user in users {
             let badge = self.attention_of(st, user).await;
             st.hub.emit_to_user_langs(user, |lang| {
-                self.build(&n, user, lang.unwrap_or("en"), badge, ts, &st.grant_key)
-                    .event()
+                self.build(
+                    &n,
+                    user,
+                    lang.unwrap_or("en"),
+                    badge,
+                    ts,
+                    &st.grant_key,
+                    &ring,
+                )
+                .event()
             });
             for row in rows.iter().filter(|r| r.user_id == user).cloned() {
                 let Some(bytes) = self
-                    .build(&n, user, &row.locale, badge, ts, &st.grant_key)
+                    .build(&n, user, &row.locale, badge, ts, &st.grant_key, &ring)
                     .bytes()
                 else {
                     tracing::warn!("push notification too large for subscription {}", row.id);

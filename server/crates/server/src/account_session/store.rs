@@ -153,7 +153,7 @@ pub async fn shown(
     file: Option<i32>,
 ) -> Result<Option<Shown>, sqlx::Error> {
     let r = sqlx::query!(
-        r#"SELECT m.title AS "media_title!", m."posterUrl" AS poster_url, m."type"::text AS "kind!",
+        r#"SELECT m.title AS "media_title!", image_url(m."posterUrl") AS poster_url, m."type"::text AS "kind!",
                   i.title AS item_title, i.number AS item_number, g.number AS "season: i32",
                   i."mediaId" AS media_id, i."groupId" AS group_id, e.family AS "family?",
                   EXISTS (SELECT 1 FROM media_files f WHERE f.id = $2) AS "file_exists!"

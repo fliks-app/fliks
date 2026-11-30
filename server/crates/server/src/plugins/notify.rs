@@ -3,6 +3,9 @@ use super::events::{media_row, recipients, viewers};
 use super::imports::host_err;
 use super::runtime::HostError;
 use super::runtime::fliks::plugin::notify as w;
+use crate::http::auth::Authed;
+use crate::images::paths::canonical;
+use crate::libraries::visibility;
 use crate::push::{self, ActionSpec, Msg, Notification, media_url, poster};
 use crate::state::AppState;
 use crate::sync::MutexExt;
@@ -14,7 +17,6 @@ use std::time::{Duration, Instant};
 
 const PER_HOUR: usize = 10;
 const WINDOW: Duration = Duration::from_secs(3600);
-const IMAGES: &str = "/api/images/";
 const DAY: u32 = 86_400;
 const MAX_USERS: usize = 500;
 const MAX_PARAMS: usize = 16;
@@ -69,6 +71,59 @@ fn local_path(what: &str, path: &str) -> Result<(), HostError> {
             "notify.users: {what} must be a path of this server"
         ))
     })
+}
+
+/// The stored-image path of a plugin's `image` without its key and with its query; `None` when it is
+/// not a canonical `/api/images/<kind>/...` path.
+fn stored_image(path: &str) -> Option<String> {
+    let c = canonical(path)?;
+    let (bare, query) = path.split_at(path.find('?').unwrap_or(path.len()));
+    let bare = match c.key {
+        Some(k) => bare.strip_suffix(k)?.strip_suffix('/')?,
+        None => bare,
+    };
+    Some(format!("{bare}{query}"))
+}
+
+/// Splits `to` into the recipients who may see `image` and the others: a `media`, `season` or `episode`
+/// image follows the visibility of its media, any other kind is shown to everyone.
+async fn split_by_image(st: &AppState, to: Vec<i32>, image: &str) -> (Vec<i32>, Vec<i32>) {
+    let Some(c) = canonical(image) else {
+        return (to, vec![]);
+    };
+    let sql = match c.kind {
+        "media" => r#"SELECT "libraryId", type, "ageRating" FROM media WHERE id = $1"#,
+        "season" => {
+            r#"SELECT m."libraryId", m.type, m."ageRating" FROM seasons s
+               JOIN media m ON m.id = s."mediaId" WHERE s.id = $1"#
+        }
+        "episode" => {
+            r#"SELECT m."libraryId", m.type, m."ageRating" FROM episodes e
+               JOIN seasons s ON s.id = e."seasonId" JOIN media m ON m.id = s."mediaId" WHERE e.id = $1"#
+        }
+        _ => return (to, vec![]),
+    };
+    let owner: Option<(Option<i32>, String, Option<i16>)> = match c.id.parse::<i32>() {
+        Ok(id) => sqlx::query_as(sql)
+            .bind(id)
+            .fetch_optional(&st.db)
+            .await
+            .ok()
+            .flatten(),
+        Err(_) => None,
+    };
+    let mut seen = (vec![], vec![]);
+    for user in to {
+        let allowed = match (&owner, Authed::load(&st.db, user).await) {
+            (Some((lib, kind, age)), Ok(Some(a))) => visibility(&st.db, &a)
+                .await
+                .is_ok_and(|v| v.allows(*lib, kind, *age)),
+            _ => false,
+        };
+        let side = if allowed { &mut seen.0 } else { &mut seen.1 };
+        side.push(user);
+    }
+    seen
 }
 
 /// The texts of `key` by base language: the plain tag (`fr`) before a regional one (`fr-CA`, then `fr-FR`);
@@ -140,12 +195,13 @@ pub async fn send(
             local_path(what, v)?;
         }
     }
-    if n.image.as_deref().is_some_and(|i| !i.starts_with(IMAGES)) {
-        return Err(invalid(format!(
-            "notify.users: image must be under {IMAGES}"
-        )));
-    }
-    let (mut url, mut image) = (n.url, n.image);
+    let mut image = match n.image.as_deref() {
+        Some(i) => Some(stored_image(i).ok_or_else(|| {
+            invalid("notify.users: image must be a stored image path of this server")
+        })?),
+        None => None,
+    };
+    let mut url = n.url;
     if let Some(m) = n.media_id {
         let (_, kind) = media_row(st, m as i32)
             .await
@@ -177,30 +233,39 @@ pub async fn send(
         .map(|(k, v)| (k, Value::String(v)))
         .collect();
     let url = url.unwrap_or_else(|| "/".into());
-    push::notify(
-        st,
-        to,
-        Notification {
-            category,
-            title: Msg::Table {
-                by_locale: title,
-                params: params.clone(),
-            },
-            body: Msg::Table {
-                by_locale: body,
-                params,
-            },
-            actions: vec![ActionSpec::Open {
-                id: "open",
+    let (shown, hidden) = match image.as_deref() {
+        Some(i) => split_by_image(st, to, i).await,
+        None => (vec![], to),
+    };
+    for (to, image) in [(shown, image), (hidden, None)] {
+        if to.is_empty() {
+            continue;
+        }
+        push::notify(
+            st,
+            to,
+            Notification {
+                category: category.clone(),
+                title: Msg::Table {
+                    by_locale: title.clone(),
+                    params: params.clone(),
+                },
+                body: Msg::Table {
+                    by_locale: body.clone(),
+                    params: params.clone(),
+                },
+                actions: vec![ActionSpec::Open {
+                    id: "open",
+                    url: url.clone(),
+                }],
                 url: url.clone(),
-            }],
-            url,
-            image,
-            ttl: DAY,
-            urgent: false,
-            tag: None,
-        },
-    );
+                image,
+                ttl: DAY,
+                urgent: false,
+                tag: None,
+            },
+        );
+    }
     Ok(())
 }
 

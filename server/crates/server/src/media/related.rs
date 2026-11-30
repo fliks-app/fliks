@@ -41,7 +41,7 @@ async fn similar_books(
 ) -> Result<Vec<Value>, AppError> {
     let rows = sqlx::query!(
         r#"WITH src AS (SELECT DISTINCT lower(s) AS s FROM book_details d, jsonb_array_elements_text(d.subjects) s WHERE d."mediaId" = $1)
-           SELECT m.id AS "id!", m.title AS "title!", m.year, m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url,
+           SELECT m.id AS "id!", m.title AS "title!", m.year, image_url(m."posterUrl") AS poster_url, image_url(m."fanartUrl") AS fanart_url,
                   m.rating, m.genres, EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id) AS "has_file!",
                   COUNT(DISTINCT lower(c)) AS "overlap!"
            FROM media m JOIN book_details d ON d."mediaId" = m.id, jsonb_array_elements_text(d.subjects) c
@@ -127,7 +127,7 @@ pub async fn similar(
         return Ok(vec![]);
     }
     let rows = sqlx::query!(
-        r#"SELECT m.id AS "id!", m.title AS "title!", m.year, m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url,
+        r#"SELECT m.id AS "id!", m.title AS "title!", m.year, image_url(m."posterUrl") AS poster_url, image_url(m."fanartUrl") AS fanart_url,
        m.rating, m.genres, meta.keywords AS "keywords?",
        EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id) AS "has_file!"
 FROM media m LEFT JOIN movie_details meta ON meta."mediaId" = m.id
@@ -226,7 +226,7 @@ pub async fn collection(db: &PgPool, id: i32, vis: &Visibility) -> Result<Option
         return Ok(None);
     };
     let rows = sqlx::query!(
-        r#"SELECT m.id AS "id!", m.title AS "title!", m.year, m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url,
+        r#"SELECT m.id AS "id!", m.title AS "title!", m.year, image_url(m."posterUrl") AS poster_url, image_url(m."fanartUrl") AS fanart_url,
        m.rating, m.genres, EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id) AS "has_file!"
 FROM media m
 JOIN collection_entries ce ON ce."mediaId" = m.id AND ce."itemId" IS NULL
@@ -269,7 +269,7 @@ pub async fn cast(db: &PgPool, id: i32) -> Result<Vec<Value>, sqlx::Error> {
         r#"SELECT jsonb_build_object('id', mc.id, 'createdAt', iso_ms(mc."createdAt"), 'updatedAt', iso_ms(mc."updatedAt"),
   'character', mc.character, 'order', mc.position,
   'person', jsonb_build_object('id', p.id, 'createdAt', iso_ms(p."createdAt"), 'updatedAt', iso_ms(p."updatedAt"),
-    'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', p."avatarUrl",
+    'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', image_url(p."avatarUrl"),
     'birthday', p.birthday, 'deathday', p.deathday, 'placeOfBirth', p."placeOfBirth",
     'knownForDepartment', p."knownForDepartment", 'departments', p.departments,
     'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt"))) AS "json!: Value"
@@ -286,7 +286,7 @@ pub async fn crew(db: &PgPool, id: i32) -> Result<Vec<Value>, sqlx::Error> {
         r#"SELECT jsonb_build_object('id', mc.id, 'createdAt', iso_ms(mc."createdAt"), 'updatedAt', iso_ms(mc."updatedAt"),
   'job', mc.job, 'department', mc.department,
   'person', jsonb_build_object('id', p.id, 'createdAt', iso_ms(p."createdAt"), 'updatedAt', iso_ms(p."updatedAt"),
-    'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', p."avatarUrl",
+    'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', image_url(p."avatarUrl"),
     'birthday', p.birthday, 'deathday', p.deathday, 'placeOfBirth', p."placeOfBirth",
     'knownForDepartment', p."knownForDepartment", 'departments', p.departments,
     'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt"))) AS "json!: Value"
