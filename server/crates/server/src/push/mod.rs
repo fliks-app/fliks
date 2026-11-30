@@ -135,6 +135,15 @@ fn serves_api(info: &Value) -> bool {
         .is_some_and(|l| l.iter().any(|v| v.as_u64() == Some(RELAY_API)))
 }
 
+/// What `build` needs besides the notification: the clock, the badge, the grant key and the image keys.
+#[derive(Clone, Copy)]
+struct Stamp<'a> {
+    ts: i64,
+    badge: i64,
+    key: &'a [u8],
+    ring: &'a Ring,
+}
+
 /// The plaintext of one notification for one recipient: also the `notification` SSE event.
 #[derive(Serialize)]
 struct Plain {
@@ -157,11 +166,6 @@ struct Plain {
 }
 
 impl Plain {
-    fn keyed(mut self, ring: &Ring) -> Self {
-        self.image = ring.wrap_opt(self.image.as_deref());
-        self
-    }
-
     /// The JSON to encrypt, with the body then the title shortened to fit (`push.md` rule 18); `None`
     /// when even empty texts leave it too large (a huge `url` or `image`).
     fn bytes(&mut self) -> Option<Vec<u8>> {
@@ -446,15 +450,13 @@ impl Push {
         }
     }
 
-    fn build(
-        &self,
-        n: &Notification,
-        user: i32,
-        lang: &str,
-        badge: i64,
-        ts: i64,
-        key: &[u8],
-    ) -> Plain {
+    fn build(&self, n: &Notification, user: i32, lang: &str, stamp: &Stamp) -> Plain {
+        let Stamp {
+            ts,
+            badge,
+            key,
+            ring,
+        } = *stamp;
         let mut actions = vec![];
         for a in &n.actions {
             actions.push(match a {
@@ -479,7 +481,7 @@ impl Push {
             title: self.texts.render(&n.title, lang),
             body: self.texts.render(&n.body, lang),
             url: n.url.clone(),
-            image: n.image.clone(),
+            image: ring.wrap_opt(n.image.as_deref()),
             actions,
             badge,
             user,
@@ -589,10 +591,17 @@ impl Push {
         let (ts, badge) = (now(), self.attention_of(st, user).await);
         let vapid_sub = self.vapid_sub(&st.db).await;
         let n = &n;
-        let (nid, key, vapid_sub) = (&nid, &key, &vapid_sub);
+        let stamp = Stamp {
+            ts,
+            badge,
+            key: &key,
+            ring,
+        };
+        let stamp = &stamp;
+        let (nid, vapid_sub) = (&nid, &vapid_sub);
         self.texts.warm().await;
         let sends = rows.iter().map(|row| async move {
-            let mut plain = self.build(n, user, &row.locale, badge, ts, key).keyed(ring);
+            let mut plain = self.build(n, user, &row.locale, stamp);
             let res = match plain.bytes() {
                 None => Err("the notification is too large".to_owned()),
                 Some(bytes) => {
@@ -617,9 +626,7 @@ impl Push {
             .flatten()
             .collect();
         st.hub.emit_to_user_langs(user, |lang| {
-            self.build(n, user, lang.unwrap_or("en"), badge, ts, key)
-                .keyed(ring)
-                .event()
+            self.build(n, user, lang.unwrap_or("en"), stamp).event()
         });
         Ok(out)
     }
@@ -656,17 +663,17 @@ impl Push {
         let ring = st.image_keys.ring().await;
         for user in users {
             let badge = self.attention_of(st, user).await;
+            let stamp = Stamp {
+                ts,
+                badge,
+                key: &st.grant_key,
+                ring: &ring,
+            };
             st.hub.emit_to_user_langs(user, |lang| {
-                self.build(&n, user, lang.unwrap_or("en"), badge, ts, &st.grant_key)
-                    .keyed(&ring)
-                    .event()
+                self.build(&n, user, lang.unwrap_or("en"), &stamp).event()
             });
             for row in rows.iter().filter(|r| r.user_id == user).cloned() {
-                let Some(bytes) = self
-                    .build(&n, user, &row.locale, badge, ts, &st.grant_key)
-                    .keyed(&ring)
-                    .bytes()
-                else {
+                let Some(bytes) = self.build(&n, user, &row.locale, &stamp).bytes() else {
                     tracing::warn!("push notification too large for subscription {}", row.id);
                     continue;
                 };

@@ -3,7 +3,15 @@
 use super::paths::canonical;
 use crate::sync::RwLockExt;
 use serde_json::Value;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, RwLock};
+
+/// Keyless images found in hub events and push bodies; the IT harness asserts it stays zero.
+static VIOLATIONS: AtomicU64 = AtomicU64::new(0);
+
+pub fn violations() -> u64 {
+    VIOLATIONS.load(Ordering::Relaxed)
+}
 
 static HOSTS: LazyLock<RwLock<Vec<String>>> = LazyLock::new(RwLock::default);
 
@@ -109,11 +117,11 @@ pub fn scan_xml(body: &str) -> Option<String> {
     None
 }
 
-/// An event or push body that must never carry a keyless image: logs where, then panics in the emitter.
+/// An event or push body that must never carry a keyless image: logs where and counts it.
 pub fn deny_json(what: &str, v: &Value) {
     if let Some(field) = scan_json(v) {
+        VIOLATIONS.fetch_add(1, Ordering::Relaxed);
         tracing::error!("keyless image URL in {what}: field {field}");
-        panic!("keyless image URL in {what}: field {field}");
     }
 }
 
@@ -201,9 +209,15 @@ mod source_tests {
             let code = src.split("#[cfg(test)]").next().unwrap();
             for (i, l) in code.lines().enumerate() {
                 let t = l.trim_start();
-                let reads = ["starts_with(", "strip_prefix(", "contains(", "split_once("]
-                    .iter()
-                    .any(|p| l.contains(p));
+                let reads = [
+                    "starts_with(",
+                    "strip_prefix(",
+                    "contains(",
+                    "split_once(",
+                    "image_url(",
+                ]
+                .iter()
+                .any(|p| l.contains(p));
                 if l.contains("/api/images/") && !t.starts_with("//") && !reads {
                     found.push(format!("{}:{}", f.display(), i + 1));
                 }

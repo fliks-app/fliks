@@ -1,5 +1,8 @@
 //! Enforcement of image keys: the grace, its counts, rotation and the audiobook id reset (`docs/spec/images.md`).
-use crate::{fakes::jpeg, session};
+use crate::{
+    fakes::{Images, jpeg},
+    session,
+};
 use axum::{Router, body::Body, http::Request};
 use fliks_server::{
     app,
@@ -10,6 +13,7 @@ use fliks_server::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use std::sync::Arc;
 use tower::ServiceExt;
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
@@ -460,4 +464,132 @@ async fn a_remote_url_needs_its_key(pool: PgPool) {
         .await,
         404
     );
+}
+
+/// An app whose image store reaches a loopback host standing for `image.tmdb.org`.
+async fn with_remote(pool: PgPool) -> (Router, AppState, Arc<Images>) {
+    fliks_server::db::migrate(&pool).await.unwrap();
+    let mut st = AppState::new(pool, Config::from_lookup(|_| None), SECRET);
+    let img = Images::start(true).await;
+    let data = std::env::temp_dir().join(format!(
+        "fliks-remote-{}",
+        fliks_server::config::random_hex(6)
+    ));
+    st.images = Arc::new(img.store(data));
+    (
+        app::router(st.clone(), None, "/nonexistent".into(), None),
+        st,
+        img,
+    )
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_keyed_remote_url_serves_anonymously(pool: PgPool) {
+    let (app, st, img) = with_remote(pool).await;
+    let keyed = st
+        .image_keys
+        .ring()
+        .await
+        .wrap("http://image.tmdb.org/t/p/w500/keyed.jpg");
+    assert!(keyed.starts_with("/api/images/remote/"), "{keyed}");
+    assert_eq!(get(&app, &keyed, &[]).await, 200);
+    assert!(!img.seen("/t/p/w500/keyed.jpg").is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_keyed_remote_route_keeps_the_host_list_and_the_redirect_guard(pool: PgPool) {
+    let (app, st, img) = with_remote(pool).await;
+    let ring = st.image_keys.ring().await;
+    let unlisted = ring.wrap("http://unlisted.example/y.jpg");
+    assert_eq!(get(&app, &unlisted, &[]).await, 404);
+    assert!(img.seen("/y.jpg").is_empty(), "never dialled");
+    let hop = ring.wrap("http://image.tmdb.org/to-other");
+    assert_eq!(get(&app, &hop, &[]).await, 404);
+    assert!(
+        img.seen("/x.jpg").is_empty(),
+        "the redirect is not followed"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_image_links_bodies_follow_the_wire_contract(pool: PgPool) {
+    let c = ctx(pool).await;
+    let read = "/api/settings/image-links";
+    let (s, body) = call(&c.app, "GET", read, Some(&c.admin), json!({})).await;
+    assert_eq!(s, 200);
+    assert!(body["keyless"]["acceptedUntil"].is_null());
+    for w in ["last24h", "last7d"] {
+        assert_eq!(body["keyless"][w], json!({"served": 0, "refused": 0}));
+    }
+    assert!(body["keyless"]["lastAt"].is_null());
+    assert_eq!(body["keyless"]["agents"], json!([]));
+    assert!(body["keys"]["createdAt"].is_string());
+    assert!(body["keys"]["previousAcceptedUntil"].is_null());
+    assert!(body["absIds"]["createdAt"].is_string());
+
+    let p = Poster::new(990_000_107);
+    let old = c.st.image_keys.ring().await.url(&p.0);
+    let created = body["keys"]["createdAt"].clone();
+    let (s, rotated) = call(
+        &c.app,
+        "POST",
+        &format!("{read}/rotate"),
+        Some(&c.admin),
+        json!({"revokePrevious": false}),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert_ne!(rotated["keys"]["createdAt"], created);
+    assert!(rotated["keys"]["previousAcceptedUntil"].is_string());
+    assert_eq!(rotated["absIds"], body["absIds"]);
+    assert_eq!(
+        get(&c.app, &old, &[]).await,
+        200,
+        "the old key still verifies"
+    );
+
+    let (s, ended) = call(
+        &c.app,
+        "POST",
+        &format!("{read}/end-keyless"),
+        Some(&c.admin),
+        json!(null),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert!(ended["keyless"]["acceptedUntil"].is_string());
+    for k in ["keyless", "keys", "absIds"] {
+        assert!(ended[k].is_object(), "{k}");
+    }
+
+    let ids: Vec<String> = {
+        let ring = c.st.image_keys.ring().await;
+        (1..=3).map(|e| ring.abs_id(e)).collect()
+    };
+    let (s, reset) = call(
+        &c.app,
+        "POST",
+        &format!("{read}/reset-abs-ids"),
+        Some(&c.admin),
+        json!(null),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert_ne!(reset["absIds"]["createdAt"], body["absIds"]["createdAt"]);
+    let ring = c.st.image_keys.ring().await;
+    for (e, id) in (1..=3).zip(&ids) {
+        assert_ne!(&ring.abs_id(e), id, "edition {e}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_hub_guard_counts_a_keyless_image_and_ignores_a_keyed_one(pool: PgPool) {
+    let c = ctx(pool).await;
+    let ring = c.st.image_keys.ring().await;
+    let keyless = "/api/images/media/1/poster";
+    let before = fliks_server::images::guard::violations();
+    fliks_server::images::guard::deny_json("a test event", &json!({"image": ring.wrap(keyless)}));
+    assert_eq!(fliks_server::images::guard::violations(), before);
+    fliks_server::images::guard::deny_json("a test event", &json!({"image": keyless}));
+    assert!(fliks_server::images::guard::violations() > before);
 }

@@ -264,7 +264,7 @@ pub async fn rows(
   'episodeNumber', i."episodeNumber", 'fileSize', i."fileSize", 'autoResolved', i."autoResolved",
   'resolvedAt', iso_ms(i."resolvedAt"), 'source', i.source,
   'media', jsonb_build_object('id', m.id, 'type', m.type::text, 'title', m.title,
-    'posterUrl', image_url(m."posterUrl")),
+    'posterUrl', CASE WHEN m."posterUrl" IS NULL THEN NULL ELSE image_url('/api/images/media/' || m.id || '/poster?size=medium') END),
   'file', CASE WHEN fl.id IS NULL THEN NULL ELSE jsonb_build_object('id', fl.id,
     'name', regexp_replace(fl."relativePath", '^.*/', ''), 'quality', fl.quality, 'size', fl.size) END,
   'user', CASE WHEN u.id IS NULL THEN NULL ELSE {u} END, 'resolvedBy', CASE WHEN r.id IS NULL THEN NULL ELSE {r} END,

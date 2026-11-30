@@ -1,4 +1,5 @@
 //! `/abs/*` (`docs/spec/abs.md`): login, items, the play session, the track redirect and progress.
+use crate::fakes::jpeg;
 use axum::{
     Router,
     body::Body,
@@ -8,6 +9,8 @@ use fliks_server::{
     abs,
     config::Config,
     device_tokens::{self, Kind},
+    images::paths::{Size, Target, Variant},
+    paths::data_dir,
     state::AppState,
 };
 use serde_json::{Value, json};
@@ -668,4 +671,19 @@ async fn item_ids_are_opaque_and_a_bare_or_wrong_id_is_not_found(pool: PgPool) {
         };
         assert_eq!(ok, false, "{path} refuses a bare libraryItemId");
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_keyed_cover_serves_without_a_credential_and_a_bare_id_does_not(pool: PgPool) {
+    let c = ctx(pool).await;
+    let file = Target::media(10, Variant::Poster).file(data_dir(), Size::Full);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, jpeg()).unwrap();
+    let ok = c
+        .send("GET", &format!("/abs/api/items/{}/cover", c.i1), None, None)
+        .await;
+    let bare = c.send("GET", "/abs/api/items/1/cover", None, None).await;
+    std::fs::remove_file(&file).ok();
+    assert_eq!(ok.status(), 200);
+    assert_eq!(bare.status(), 404);
 }

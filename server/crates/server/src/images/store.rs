@@ -584,11 +584,11 @@ impl ImageStore {
             return Some(hit);
         }
         let tmdb = remote::tmdb_sized(url, size);
-        let fetched = {
-            let _slot = self.remote_net.acquire().await.ok()?;
-            self.download(tmdb.as_deref().unwrap_or(url), false).await
-        };
-        let bytes = fetched
+        // The slot is held until the decode permit is taken, so queued decodes pin at most one buffer per slot.
+        let slot = self.remote_net.acquire().await.ok()?;
+        let bytes = self
+            .download(tmdb.as_deref().unwrap_or(url), false)
+            .await
             .map_err(|e| tracing::warn!("remote image {}: {e}", redacted(url)))
             .ok()?;
         let Some((format, w, _)) = probe(&bytes) else {
@@ -599,6 +599,7 @@ impl ImageStore {
         let art = match remote::width(size).filter(|px| tmdb.is_none() && w > *px) {
             Some(px) => {
                 let _cpu = self.remote_cpu.acquire().await.ok()?;
+                drop(slot);
                 let out =
                     tokio::task::spawn_blocking(move || resized_all(&bytes, &[px], png, false))
                         .await

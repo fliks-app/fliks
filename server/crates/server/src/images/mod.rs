@@ -56,7 +56,7 @@ pub async fn without_variant(
     RawQuery(q): RawQuery,
     req: Request,
 ) -> Result<Response, AppError> {
-    keyless(&st, &Caller::of(&req), &kind, &id).await?;
+    keyless(&st, &Caller::of(&req), &kind, &id, None).await?;
     serve(&kind, &id, None, q.as_deref(), req).await
 }
 
@@ -69,7 +69,7 @@ pub async fn with_variant(
     req: Request,
 ) -> Result<Response, AppError> {
     if is_variant_kind(&kind) {
-        keyless(&st, &Caller::of(&req), &kind, &id).await?;
+        keyless(&st, &Caller::of(&req), &kind, &id, Some(&third)).await?;
         return serve(&kind, &id, Some(&third), q.as_deref(), req).await;
     }
     keyed(&st, &kind, &id, None, &third, q.as_deref(), req).await
@@ -121,7 +121,17 @@ async fn admit_keyless(st: &AppState, who: &Caller, what: &str) -> bool {
     allowed
 }
 
-async fn keyless(st: &AppState, who: &Caller, kind: &str, id: &str) -> Result<(), AppError> {
+/// A path that names no image on this server is a 404 and never a counted keyless hit.
+async fn keyless(
+    st: &AppState,
+    who: &Caller,
+    kind: &str,
+    id: &str,
+    variant: Option<&str>,
+) -> Result<(), AppError> {
+    if kind == "livetv" || paths::disk_path(data_dir(), kind, id, variant, "full").is_none() {
+        return Err(not_found());
+    }
     if admit_keyless(st, who, &format!("{kind}/{id}")).await {
         Ok(())
     } else {
