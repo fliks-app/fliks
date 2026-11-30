@@ -43,7 +43,7 @@ final class StemCompanions {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExoPlayer instrumental, vocals;
-    private Player main;
+    private final Player main;
     private final Runnable onChange;
     private final Runnable onFailed;
     private final Runnable tick = this::tick;
@@ -56,20 +56,11 @@ final class StemCompanions {
         this.onFailed = onFailed;
         instrumental = build(context, source);
         vocals = build(context, source);
-        main.addListener(follow);
-    }
-
-    private final Player.Listener follow = new Player.Listener() {
-        @Override public void onIsPlayingChanged(boolean playing) { sync(); }
-        @Override public void onPlaybackParametersChanged(PlaybackParameters p) { sync(); }
-        @Override public void onPositionDiscontinuity(Player.PositionInfo a, Player.PositionInfo b, int reason) { sync(); }
-    };
-
-    /** The queue player changed hands: the companions follow the new one. */
-    void setMain(Player next) {
-        main.removeListener(follow);
-        main = next;
-        main.addListener(follow);
+        main.addListener(new Player.Listener() {
+            @Override public void onIsPlayingChanged(boolean playing) { sync(); }
+            @Override public void onPlaybackParametersChanged(PlaybackParameters p) { sync(); }
+            @Override public void onPositionDiscontinuity(Player.PositionInfo a, Player.PositionInfo b, int reason) { sync(); }
+        });
     }
 
     private ExoPlayer build(Context context, DataSource.Factory source) {

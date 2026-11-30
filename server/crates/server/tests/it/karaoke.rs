@@ -1334,6 +1334,7 @@ fn queue(ids: &[i64], index: i64) -> QueueState {
         index,
         shuffle: false,
         repeat: Repeat::Off,
+        fade_out: 0.0,
     }
 }
 

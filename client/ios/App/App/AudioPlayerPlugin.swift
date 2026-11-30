@@ -102,6 +102,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var durationObserver: NSKeyValueObservation?
     private var observed: AVQueuePlayer?
     private var boundary: Any?
+    private var nextDurationObserver: NSKeyValueObservation?
 
     private struct Fade {
         let entry: Entry
@@ -118,9 +119,13 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             emitEvent: { [weak self] name in
                 self?.notifyListeners("command", data: ["command": name == "nativePlayerNext" ? "next" : "previous", "value": 0])
             },
-            didSeek: { [weak self] in self?.emitPosition() },
+            didSeek: { [weak self] in
+                self?.emitPosition()
+                self?.armFade()
+            },
             mediaType: .audio
         )
+        controller.fadeOut = { [weak self] in self?.plannedFade() ?? 0 }
         controller.intercept = { [weak self] command, value in
             guard let self = self, self.routed else { return false }
             self.notifyListeners("command", data: ["command": command, "value": value])
@@ -282,7 +287,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             } else {
                 self.endFade()
                 self.player.seek(to: CMTime(seconds: position, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-                    DispatchQueue.main.async { self?.nowPlaying.refresh() }
+                    DispatchQueue.main.async { self?.armFade() }
                 }
                 self.ended = false
             }
@@ -335,6 +340,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             self.repeatMode = mode
             for item in self.player.items().dropFirst() { self.player.remove(item) }
             self.prefetchNext()
+            self.armFade()
             call.resolve()
         }
     }
@@ -349,6 +355,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             } else {
                 self.prefetchNext()
             }
+            self.armFade()
             call.resolve()
         }
     }
@@ -421,6 +428,9 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let (item, found) = await self.makeItem(from: next), mine == self.generation, current == self.index, !self.routed, self.player.items().count < 2 else { return }
             self.indexOfItem[ObjectIdentifier(item)] = found
             self.player.insert(item, after: self.player.items().last)
+            self.nextDurationObserver = item.observe(\.duration, options: [.initial, .new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.armFade() }
+            }
         }
     }
 
@@ -501,25 +511,39 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         boundary = nil
     }
 
+    /// The fade into the lined-up track: the common cross-platform rule, nil when none will happen.
+    /// An unknown next duration bounds nothing; the same value ends the shown track in Now Playing.
+    private func plannedFade() -> Double? {
+        guard crossfade > 0, !stageOpen, isMusic, !routed, stemKey == nil, repeatMode != "one",
+              nextIndex() != nil, let item = player.currentItem else { return nil }
+        let d = item.duration.seconds
+        guard d.isFinite, d > 0 else { return nil }
+        var n = min(crossfade, 12, d / 2)
+        if player.items().count == 2, let next = player.items().last {
+            let nd = next.duration.seconds
+            if nd.isFinite, nd > 0 { n = min(n, nd / 2) }
+        }
+        // Entered past the fade start (seek, transfer): the track plays to its end, as on the other devices.
+        if d - player.currentTime().seconds <= n - 1.5 { return nil }
+        return n
+    }
+
     /// Boundary and ramp observers follow playback time, so they keep firing in the background.
+    /// Re-run whenever a planned-fade input changes: it also refreshes the Now Playing duration.
     private func armFade() {
         disarmFade()
-        guard crossfade > 0, !stageOpen, let item = player.currentItem else { return }
-        let d = item.duration.seconds
-        guard d.isFinite, d > 0 else { return }
-        let n = min(crossfade, d / 2)
+        defer { nowPlaying.refresh() }
+        guard let n = plannedFade(), let d = player.currentItem?.duration.seconds else { return }
         let at = NSValue(time: CMTime(seconds: d - n, preferredTimescale: 600))
-        boundary = player.addBoundaryTimeObserver(forTimes: [at], queue: .main) { [weak self] in self?.startFade(n) }
+        boundary = player.addBoundaryTimeObserver(forTimes: [at], queue: .main) { [weak self] in self?.startFade() }
     }
 
     /// The lined-up item moves to the idle player and becomes the active one; the old player fades out.
     /// Anything that makes a fade unsafe leaves the gapless hand-over to the queue.
-    private func startFade(_ length: Double) {
-        guard fade == nil, isMusic, !routed, stemKey == nil, repeatMode != "one", !loading,
+    private func startFade() {
+        guard fade == nil, !loading, let length = plannedFade(),
               entries.indices.contains(index), player.timeControlStatus == .playing,
               player.items().count == 2, let next = player.items().last, next.status == .readyToPlay else { return }
-        let nextLength = next.duration.seconds
-        guard nextLength.isFinite, nextLength >= 2 * length else { return }
         let out = player
         let inc = standby
         out.remove(next)
@@ -773,6 +797,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private func loadStems(_ key: String, _ instrumental: URL, _ vocals: URL) {
         clearStems()
         stemKey = key
+        armFade()
         stemPlayers = [instrumental, vocals].map { url in
             let item = AVPlayerItem(url: url)
             item.audioTimePitchAlgorithm = .spectral
@@ -804,6 +829,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         stemPlayers.forEach { $0.pause(); $0.replaceCurrentItem(with: nil) }
         stemPlayers = []
         stemKey = nil
+        armFade()
         if had { applyGain() }
     }
 

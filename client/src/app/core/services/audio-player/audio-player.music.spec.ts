@@ -337,6 +337,29 @@ describe('AudioPlayerService music mode', () => {
       return { audio, a, b };
     };
 
+    it('ends the shown track where the fade hands over, except before the last track', async () => {
+      const audio = TestBed.inject(AudioPlayerService);
+      audio.setCrossfade(6);
+      await audio.playTracks([track(1), track(2, { durationSeconds: 8 })]);
+      expect(audio.fadeOut()).toBe(4);
+      audio.next();
+      await vi.waitFor(() => expect(audio.track()?.itemId).toBe(2));
+      expect(audio.fadeOut()).toBe(0);
+    });
+
+    it('shows the full track entered past its fade start, which then plays to its end', async () => {
+      const audio = TestBed.inject(AudioPlayerService);
+      audio.setCrossfade(6);
+      await audio.playTracks([track(1), track(2)]);
+      const [a] = els(audio);
+      Object.defineProperty(a, 'paused', { value: false, configurable: true });
+      a.currentTime = 97;
+      a.dispatchEvent(new Event('timeupdate'));
+      expect(audio.fadeOut()).toBe(0);
+      expect(fadeOf(audio)).toBeNull();
+      expect(audio.track()?.itemId).toBe(1);
+    });
+
     it('starts the next track early, and keeps the old one sounding', async () => {
       const { a } = await fading();
       expect(a.getAttribute('src')).toBe('/s/1');
@@ -381,7 +404,7 @@ describe('AudioPlayerService music mode', () => {
       audio.setCrossfade(6);
       await audio.playTracks([track(1), track(2), track(3)]);
       audio.setKaraokeStage(true);
-      expect(host.crossfade()).toBe(0);
+      expect(audio.fadeOut()).toBe(0);
       const [a, b] = els(audio);
       Object.defineProperty(a, 'paused', { value: false, configurable: true });
       Object.defineProperty(b, 'readyState', { value: 4, configurable: true });
@@ -393,7 +416,7 @@ describe('AudioPlayerService music mode', () => {
       expect(fadeOf(audio)).toBeNull();
       expect(audio.track()?.itemId).toBe(1);
       audio.setKaraokeStage(false);
-      expect(host.crossfade()).toBe(6);
+      expect(audio.fadeOut()).toBe(6);
       a.dispatchEvent(new Event('timeupdate'));
       expect(fadeOf(audio)?.old).toBe(a);
     });
@@ -1059,7 +1082,7 @@ describe('AudioPlayerService music mode', () => {
       await audio.playTracks([track(1), track(2)]);
       TestBed.tick();
       const queues = () => updatePlaybackState.mock.calls.map((c) => c[1].queue);
-      expect(queues().at(-1)).toEqual({ itemIds: [1, 2], index: 0, shuffle: false, repeat: 'off' });
+      expect(queues().at(-1)).toEqual({ itemIds: [1, 2], index: 0, shuffle: false, repeat: 'off', fadeOut: 0 });
       expect(updatePlaybackState.mock.calls.at(-1)![1]).toMatchObject({ hasNext: true, playbackRate: 1 });
       updatePlaybackState.mockClear();
       (audio as unknown as { beat(): void }).beat();

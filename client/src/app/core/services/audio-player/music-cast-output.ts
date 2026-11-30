@@ -43,8 +43,6 @@ export interface MusicCastHost {
   /** The play order, reactive; null outside music. */
   queue(): ResumeQueue | null;
   karaoke(): { mode: StemMode; level: number };
-  /** Crossfade seconds from the user's preference, 0 for a hard cut. */
-  crossfade(): number;
   /** Where the receiver is and whether it plays, as of now. */
   playhead(): { position: number; playing: boolean };
   position(seconds: number): void;
@@ -262,8 +260,7 @@ export class MusicCastOutput {
           return;
         }
         this.next = { req: next, info: pi };
-        const fadeS = this.stemKind() ? 0 : (this.host()?.crossfade() ?? 0);
-        this.cast.queueNext(media, Math.min(fadeS, (pi.durationSeconds ?? Infinity) / 2));
+        this.cast.queueNext(media);
       })
       .catch(() => undefined);
   }

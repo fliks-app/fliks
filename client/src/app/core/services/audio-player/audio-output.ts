@@ -16,6 +16,8 @@ export interface AudioOutput {
   readonly uiPlaying: Signal<boolean>;
   readonly position: Signal<number>;
   readonly duration: Signal<number>;
+  /** Seconds cut off the playing track's end by the crossfade into the next one. */
+  readonly fadeOut?: Signal<number>;
   readonly rate: Signal<number>;
   /** A track queue (music) rather than one long recording (audiobook). */
   readonly musicMode: Signal<boolean>;

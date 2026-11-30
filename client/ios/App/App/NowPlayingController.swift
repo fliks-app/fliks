@@ -11,6 +11,8 @@ final class NowPlayingController {
     private let mediaType: MPNowPlayingInfoMediaType
     /// Offered each play, pause, toggle and seek first; true means the owner took the command (a party drives playback).
     var intercept: ((_ command: String, _ value: Double) -> Bool)?
+    /// Seconds cut off the end of the current item (a crossfade hands over there); 0 shows the full duration.
+    var fadeOut: () -> Double = { 0 }
 
     private weak var player: AVPlayer?
     private var durationObserver: NSKeyValueObservation?
@@ -128,10 +130,15 @@ final class NowPlayingController {
         if let artist = artist { info[MPMediaItemPropertyArtist] = artist }
         if let artwork = artwork { info[MPMediaItemPropertyArtwork] = artwork }
         if let item = player.currentItem {
-            let duration = item.duration.seconds
-            if duration.isFinite, duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
+            var duration = item.duration.seconds
+            if duration.isFinite, duration > 0 {
+                duration -= fadeOut()
+                info[MPMediaItemPropertyPlaybackDuration] = duration
+            }
             let elapsed = player.currentTime().seconds
-            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed.isFinite ? max(elapsed, 0) : 0
+            var shown = elapsed.isFinite ? max(elapsed, 0) : 0
+            if let end = info[MPMediaItemPropertyPlaybackDuration] as? Double { shown = min(shown, end) }
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = shown
         }
         let center = MPNowPlayingInfoCenter.default()
         center.nowPlayingInfo = info

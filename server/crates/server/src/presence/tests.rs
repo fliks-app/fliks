@@ -279,6 +279,7 @@ fn a_beat_queue_replaces_the_stored_one_an_absent_one_keeps_it_and_the_listing_c
         index: 1,
         shuffle: true,
         repeat: Repeat::All,
+        fade_out: 0.0,
     };
     s.apply(
         &Beat {
@@ -293,7 +294,7 @@ fn a_beat_queue_replaces_the_stored_one_an_absent_one_keeps_it_and_the_listing_c
     let np = serde_json::to_value(live[0].now_playing.as_ref().unwrap()).unwrap();
     assert_eq!(
         np["queue"],
-        json!({"itemIds": [11, 12], "index": 1, "shuffle": true, "repeat": "all"})
+        json!({"itemIds": [11, 12], "index": 1, "shuffle": true, "repeat": "all", "fadeOut": 0.0})
     );
 }
 

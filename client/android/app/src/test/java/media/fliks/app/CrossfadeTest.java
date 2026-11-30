@@ -1,6 +1,8 @@
 package media.fliks.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -34,5 +36,24 @@ public class CrossfadeTest {
             float o = Crossfade.outLevel(p), i = Crossfade.inLevel(p);
             assertEquals(1f, o * o + i * i, 1e-5);
         }
+    }
+
+    @Test
+    public void fadeOutIsTheClampedTailOnlyWhenANextTrackWillFade() {
+        assertEquals(5_000, Crossfade.fadeOutMs(true, true, 5, 200_000, 180_000));
+        assertEquals(3_000, Crossfade.fadeOutMs(true, true, 5, 200_000, 7_000));
+        assertEquals(5_000, Crossfade.fadeOutMs(true, true, 5, 200_000, -1));
+        assertEquals(0, Crossfade.fadeOutMs(false, true, 5, 200_000, 180_000));
+        assertEquals(0, Crossfade.fadeOutMs(true, false, 5, 200_000, 180_000));
+        assertEquals(0, Crossfade.fadeOutMs(true, true, 0, 200_000, 180_000));
+        assertEquals(0, Crossfade.fadeOutMs(true, true, 5, -1, 180_000));
+    }
+
+    @Test
+    public void aTrackEnteredPastTheFadeStartPlaysOutWhole() {
+        assertFalse(Crossfade.pastGrace(5_000, 5_000));
+        assertFalse(Crossfade.pastGrace(3_600, 5_000));
+        assertTrue(Crossfade.pastGrace(3_400, 5_000));
+        assertFalse(Crossfade.pastGrace(100, 0));
     }
 }
