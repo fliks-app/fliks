@@ -10,7 +10,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-03T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": "/api/images/2/fanart",
@@ -39,7 +41,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -107,7 +110,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 2",
               "physicalRelease": null,
@@ -134,7 +139,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-14T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -186,7 +193,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": null,
               "physicalRelease": null,

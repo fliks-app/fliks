@@ -1,0 +1,252 @@
+{
+  "ignore": [
+    "$..createdAt",
+    "$..updatedAt",
+    "$..lastSeenAt"
+  ],
+  "name": "wire-problems",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "user",
+      "body": {
+        "kind": "other",
+        "note": "wire problem"
+      },
+      "expect": {
+        "body": {
+          "autoResolved": false,
+          "commentCount": 1,
+          "episodeNumber": null,
+          "file": {
+            "id": 1,
+            "name": "Parity Movie 01 (2020).mkv",
+            "quality": "WEBDL-1080p",
+            "size": 73237
+          },
+          "fileSize": 73237,
+          "id": 1,
+          "itemId": null,
+          "kind": "other",
+          "lastReply": null,
+          "media": {
+            "id": 1,
+            "posterUrl": null,
+            "title": "Parity Movie 01",
+            "type": "movie"
+          },
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "seasonNumber": null,
+          "source": "user",
+          "status": "open",
+          "user": {
+            "avatar": null,
+            "id": 2,
+            "username": "user"
+          }
+        },
+        "status": 201
+      },
+      "method": "POST",
+      "path": "/api/media/1/problems"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "autoResolved": false,
+              "commentCount": 1,
+              "episodeNumber": null,
+              "file": {
+                "id": 1,
+                "name": "Parity Movie 01 (2020).mkv",
+                "quality": "WEBDL-1080p",
+                "size": 73237
+              },
+              "fileSize": 73237,
+              "id": 1,
+              "itemId": null,
+              "kind": "other",
+              "lastReply": null,
+              "media": {
+                "id": 1,
+                "posterUrl": null,
+                "title": "Parity Movie 01",
+                "type": "movie"
+              },
+              "resolvedAt": null,
+              "resolvedBy": null,
+              "seasonNumber": null,
+              "source": "user",
+              "status": "open",
+              "user": {
+                "avatar": null,
+                "id": 2,
+                "username": "user"
+              }
+            }
+          ],
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/problems"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "autoResolved": false,
+          "commentCount": 1,
+          "comments": [
+            {
+              "id": 1,
+              "issueId": 1,
+              "message": "wire problem",
+              "user": {
+                "avatar": null,
+                "id": 2,
+                "username": "user"
+              },
+              "userId": 2
+            }
+          ],
+          "episodeNumber": null,
+          "file": {
+            "id": 1,
+            "name": "Parity Movie 01 (2020).mkv",
+            "quality": "WEBDL-1080p",
+            "size": 73237
+          },
+          "fileSize": 73237,
+          "id": 1,
+          "itemId": null,
+          "kind": "other",
+          "lastReply": null,
+          "media": {
+            "id": 1,
+            "posterUrl": null,
+            "title": "Parity Movie 01",
+            "type": "movie"
+          },
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "seasonNumber": null,
+          "source": "user",
+          "status": "open",
+          "user": {
+            "avatar": null,
+            "id": 2,
+            "username": "user"
+          }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/problems/1"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "autoResolved": false,
+              "commentCount": 1,
+              "episodeNumber": null,
+              "file": {
+                "id": 1,
+                "name": "Parity Movie 01 (2020).mkv",
+                "quality": "WEBDL-1080p",
+                "size": 73237
+              },
+              "fileSize": 73237,
+              "id": 1,
+              "itemId": null,
+              "kind": "other",
+              "lastReply": null,
+              "media": {
+                "id": 1,
+                "posterUrl": null,
+                "title": "Parity Movie 01",
+                "type": "movie"
+              },
+              "resolvedAt": null,
+              "resolvedBy": null,
+              "seasonNumber": null,
+              "source": "user",
+              "status": "open",
+              "user": {
+                "avatar": null,
+                "id": 2,
+                "username": "user"
+              }
+            }
+          ],
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/problems"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "autoResolved": false,
+          "commentCount": 1,
+          "comments": [
+            {
+              "id": 1,
+              "issueId": 1,
+              "message": "wire problem",
+              "user": {
+                "avatar": null,
+                "id": 2,
+                "username": "user"
+              },
+              "userId": 2
+            }
+          ],
+          "episodeNumber": null,
+          "file": {
+            "id": 1,
+            "name": "Parity Movie 01 (2020).mkv",
+            "quality": "WEBDL-1080p",
+            "size": 73237
+          },
+          "fileSize": 73237,
+          "id": 1,
+          "itemId": null,
+          "kind": "other",
+          "lastReply": null,
+          "media": {
+            "id": 1,
+            "posterUrl": null,
+            "title": "Parity Movie 01",
+            "type": "movie"
+          },
+          "playback": null,
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "seasonNumber": null,
+          "source": "user",
+          "status": "open",
+          "user": {
+            "avatar": null,
+            "id": 2,
+            "username": "user"
+          }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/problems/1"
+    }
+  ]
+}

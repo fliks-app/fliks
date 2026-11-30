@@ -32,6 +32,9 @@
             "request.created",
             "request.available"
           ],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "Phone",
           "settings": {
             "secretsSet": [
@@ -63,6 +66,9 @@
             "request.created",
             "request.available"
           ],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "Phone",
           "settings": {
             "secretsSet": [],

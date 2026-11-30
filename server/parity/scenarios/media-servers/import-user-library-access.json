@@ -50,11 +50,15 @@
           },
           {
             "data": {
+              "errorCount": 0,
+              "errors": [],
               "imported": 6,
               "serverId": 1,
               "serverName": "Emby Main",
               "skipped": 6,
               "type": "watch-history.import.completed",
+              "unmapped": [],
+              "unmappedCount": 0,
               "users": 2,
               "usersCreated": 1
             },

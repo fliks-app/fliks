@@ -44,11 +44,174 @@
       "as": "admin",
       "expect": {
         "body": {
+          "channelPrograms": {
+            "1": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Before",
+                "episodeNumber": 2,
+                "guideChannelId": "one.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 9,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": 1,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Before EN",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Now",
+                "episodeNumber": 2,
+                "guideChannelId": "one.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 11,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": 1,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Now EN",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About One Later",
+                "episodeNumber": null,
+                "guideChannelId": "one.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 3,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "One Later",
+                "year": null
+              }
+            ],
+            "2": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Before",
+                "episodeNumber": 2,
+                "guideChannelId": "two.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 10,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": 1,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Before",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Now",
+                "episodeNumber": 2,
+                "guideChannelId": "two.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 12,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": 1,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Now",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Two Later",
+                "episodeNumber": null,
+                "guideChannelId": "two.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 6,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Two Later",
+                "year": null
+              }
+            ],
+            "3": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Adult Now",
+                "episodeNumber": null,
+                "guideChannelId": "adult.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 7,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Adult Now",
+                "year": null
+              }
+            ],
+            "5": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Hidden Now",
+                "episodeNumber": null,
+                "guideChannelId": "hidden.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 8,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Hidden Now",
+                "year": null
+              }
+            ]
+          },
           "channels": [
             {
               "favorite": false,
               "groupName": "Old News",
               "guideChannelId": "one.fr",
+              "guideShiftMinutes": 0,
               "id": 1,
               "name": "One",
               "number": 1
@@ -57,6 +220,7 @@
               "favorite": false,
               "groupName": "Mine",
               "guideChannelId": "two.fr",
+              "guideShiftMinutes": 0,
               "id": 2,
               "name": "Two",
               "number": 2
@@ -65,6 +229,7 @@
               "favorite": false,
               "groupName": "Adult XXX",
               "guideChannelId": "adult.fr",
+              "guideShiftMinutes": 0,
               "id": 3,
               "name": "Adult XXX 1",
               "number": 3
@@ -73,6 +238,7 @@
               "favorite": false,
               "groupName": "News",
               "guideChannelId": "hidden.fr",
+              "guideShiftMinutes": 30,
               "id": 5,
               "name": "Hidden One",
               "number": 5
@@ -81,6 +247,7 @@
               "favorite": false,
               "groupName": "__livetv_ungrouped__",
               "guideChannelId": null,
+              "guideShiftMinutes": 0,
               "id": 4,
               "name": "No Group",
               "number": null
@@ -290,11 +457,174 @@
       "as": "admin",
       "expect": {
         "body": {
+          "channelPrograms": {
+            "1": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Before",
+                "episodeNumber": 2,
+                "guideChannelId": "one.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 9,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": 1,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Before EN",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Now",
+                "episodeNumber": 2,
+                "guideChannelId": "one.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 13,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": 1,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Now EN",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About One Later",
+                "episodeNumber": null,
+                "guideChannelId": "one.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 3,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "One Later",
+                "year": null
+              }
+            ],
+            "2": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Before",
+                "episodeNumber": 2,
+                "guideChannelId": "two.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 10,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": 1,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Before",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Now",
+                "episodeNumber": 2,
+                "guideChannelId": "two.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 14,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": 1,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Now",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Two Later",
+                "episodeNumber": null,
+                "guideChannelId": "two.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 6,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Two Later",
+                "year": null
+              }
+            ],
+            "3": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Adult Now",
+                "episodeNumber": null,
+                "guideChannelId": "adult.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 7,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Adult Now",
+                "year": null
+              }
+            ],
+            "5": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Hidden Now",
+                "episodeNumber": null,
+                "guideChannelId": "hidden.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 8,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Hidden Now",
+                "year": null
+              }
+            ]
+          },
           "channels": [
             {
               "favorite": false,
               "groupName": "Old News",
               "guideChannelId": "one.fr",
+              "guideShiftMinutes": 0,
               "id": 1,
               "name": "One",
               "number": 1
@@ -303,6 +633,7 @@
               "favorite": false,
               "groupName": "Mine",
               "guideChannelId": "two.fr",
+              "guideShiftMinutes": 0,
               "id": 2,
               "name": "Two",
               "number": 2
@@ -311,6 +642,7 @@
               "favorite": false,
               "groupName": "Adult XXX",
               "guideChannelId": "adult.fr",
+              "guideShiftMinutes": 0,
               "id": 3,
               "name": "Adult XXX 1",
               "number": 3
@@ -319,6 +651,7 @@
               "favorite": false,
               "groupName": "News",
               "guideChannelId": "hidden.fr",
+              "guideShiftMinutes": 30,
               "id": 5,
               "name": "Hidden One",
               "number": 5
@@ -327,6 +660,7 @@
               "favorite": false,
               "groupName": "__livetv_ungrouped__",
               "guideChannelId": null,
+              "guideShiftMinutes": 0,
               "id": 4,
               "name": "No Group",
               "number": null

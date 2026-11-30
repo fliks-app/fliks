@@ -711,53 +711,6 @@ fn uses_stub(sc: &Value) -> bool {
         .is_some_and(|s| s.iter().any(|st| st["stub"].as_bool() == Some(true)))
 }
 
-/// Keys the recordings predate (additive contract keys): never compared.
-const ADDITIVE: &[&str] = &[
-    "$..trackMarkers",
-    "$.providers",
-    "$..monitoring",
-    "$..monitorNewSeasons",
-    "$.fieldSources",
-    "$..lastSearch",
-    "$..identities",
-    "$..accessManagedBy",
-    "$..hasPassword",
-    "$..sessionSync",
-    "$..sessionKinds",
-    "$..pushMuted",
-    "$..updatePolicy",
-    "$..limits",
-    "$..effectiveLimits",
-    "$..inheritedLimits",
-    "$..contentRating",
-    "$..ageRating",
-    "$[*].state",
-    "$[*].requestStatus",
-    "$[*].othersRequestStatus",
-    "$.absorbed",
-    "$.pendingRequestIds",
-    "$.channelPrograms",
-    "$[*].guideShiftMinutes",
-    "$.channels[*].guideShiftMinutes",
-    "$.entries[*].channel.guideShiftMinutes",
-    "$..unmapped",
-    "$..unmappedCount",
-    "$[*].data.errorCount",
-    "$[*].data.errors",
-    "$..lastError",
-    "$..lastErrorAt",
-    "$..lastSentAt",
-    "$..settledAt",
-    "$.watchers",
-    "$.requestId",
-    "$.requestedByMe",
-    "$.requesterCount",
-    "$.watching",
-    "$.dbGaps",
-    "$.dbLimited",
-    "$.dbSuperuser",
-];
-
 /// Step-level `ignore`: paths dropped from that step's body only.
 fn step_ignore(step: &Value) -> Vec<Vec<Seg>> {
     step["ignore"]
@@ -780,6 +733,42 @@ fn live_body(step: &Value, resp: &Resp, ignore: &[Vec<Seg>]) -> Value {
         body = Value::Null;
     }
     body
+}
+
+/// Whether `live` has every key of `e` with the same scalars: the element an `expect` row was recorded from.
+fn holds(e: &Value, live: &Value) -> bool {
+    match (e, live) {
+        (Value::Object(e), Value::Object(l)) => {
+            e.iter().all(|(k, v)| l.get(k).is_some_and(|x| holds(v, x)))
+        }
+        (Value::Array(e), Value::Array(l)) => {
+            e.len() == l.len() && e.iter().zip(l).all(|(a, b)| holds(a, b))
+        }
+        _ => e == live,
+    }
+}
+
+/// `PARITY_MERGE=1` with record mode: copies the keys of the live body an `expect` lacks, keeps its other values.
+fn add_missing(e: &mut Value, live: &Value) {
+    match (e, live) {
+        (Value::Object(e), Value::Object(l)) => {
+            for (k, v) in l {
+                match e.get_mut(k) {
+                    Some(x) => add_missing(x, v),
+                    None => {
+                        e.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+        }
+        (Value::Array(e), Value::Array(l)) if e.len() == l.len() => {
+            for (i, x) in e.iter_mut().enumerate() {
+                let same = l.iter().find(|v| holds(x, v));
+                add_missing(x, same.unwrap_or(&l[i]));
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Record mode: the `expect` of a step from its live response.
@@ -862,7 +851,6 @@ async fn run(ctx: &Ctx, sc: &mut Value, record: bool) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(|p| p.as_str())
-        .chain(ADDITIVE.iter().copied())
         .map(parse_path)
         .collect();
     let unordered: Vec<Vec<Seg>> = sc["unordered"]
@@ -890,6 +878,7 @@ async fn run(ctx: &Ctx, sc: &mut Value, record: bool) -> Vec<String> {
     for i in 0..n {
         let step = sc["steps"][i].clone();
         let fill = record && step["expect"].is_null();
+        let merge = record && env("PARITY_MERGE", "") == "1";
         let mut resp = match send(ctx, &step, &vars).await {
             Ok(r) => r,
             Err(e) => {
@@ -931,6 +920,11 @@ async fn run(ctx: &Ctx, sc: &mut Value, record: bool) -> Vec<String> {
         }
         if fill {
             sc["steps"][i]["expect"] = recorded(&step, &resp, &ignore);
+            continue;
+        }
+        if merge && !step["expect"]["body"].is_null() {
+            let live = live_body(&step, &resp, &ignore);
+            add_missing(&mut sc["steps"][i]["expect"]["body"], &live);
             continue;
         }
         let mut d = verdict(&step, &resp, &ignore, &unordered, strict);

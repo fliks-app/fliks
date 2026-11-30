@@ -9,9 +9,12 @@
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-22T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 2,
             "files": [
               {
                 "episodeId": null,
@@ -39,7 +42,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": "Alpha Original",
             "overview": "A comedy about impossible things",
             "path": "/tmp/fliks-parity/media/movies/alpha test (2020)",
@@ -63,12 +68,13 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2015,
-            "fileCount": 2
+            "year": 2015
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-15T00:00:00.000Z",
             "digitalRelease": null,
             "episodeStats": {
@@ -76,6 +82,7 @@
               "totalEpisodes": 3
             },
             "fanartUrl": null,
+            "fileCount": 2,
             "files": [
               {
                 "episodeId": 23,
@@ -101,7 +108,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": true,
+            "monitoring": "all",
             "originalTitle": null,
             "overview": null,
             "path": "/tmp/fliks-parity/media/series/Series Half Watched (2020)",
@@ -122,8 +131,7 @@
             "tvdbId": null,
             "type": "series",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2023,
-            "fileCount": 2
+            "year": 2023
           }
         ],
         "status": 200

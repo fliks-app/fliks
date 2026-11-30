@@ -1,0 +1,249 @@
+{
+  "ignore": [],
+  "name": "wire-book-wants",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "acquisition": {
+            "lastSearch": {
+              "at": "2026-01-02T08:00:00.000Z",
+              "eligible": 0,
+              "failed": [],
+              "found": 2,
+              "nextAt": "2026-01-04T08:00:00.000Z",
+              "outcome": "none",
+              "rejections": [
+                {
+                  "code": "TITLE_MISMATCH",
+                  "count": 2
+                }
+              ]
+            },
+            "transfer": {
+              "at": "2026-01-02T09:00:00.000Z",
+              "kind": "grabbed",
+              "queueId": null
+            }
+          },
+          "addedById": null,
+          "additionalFanartUrls": [],
+          "ageRating": null,
+          "alternativeTitles": [],
+          "book": {
+            "authors": [],
+            "editions": [
+              {
+                "coverUrl": null,
+                "durationSeconds": null,
+                "externalIds": [],
+                "family": "text",
+                "fieldSources": [],
+                "fileIds": [],
+                "format": "epub",
+                "hasFile": false,
+                "id": 211,
+                "itemId": null,
+                "label": null,
+                "language": "en",
+                "narrators": [],
+                "pageCount": null,
+                "published": null,
+                "publisher": null,
+                "title": null,
+                "translators": []
+              }
+            ],
+            "originalLanguage": null,
+            "progress": null,
+            "series": [],
+            "subjects": [],
+            "subtitle": null,
+            "translators": [],
+            "wants": [
+              {
+                "family": "audio",
+                "hasFile": false,
+                "language": "fr",
+                "lastSearch": {
+                  "at": "2026-01-02T08:00:00.000Z",
+                  "eligible": 0,
+                  "failed": [],
+                  "found": 2,
+                  "nextAt": "2026-01-04T08:00:00.000Z",
+                  "outcome": "none",
+                  "rejections": [
+                    {
+                      "code": "TITLE_MISMATCH",
+                      "count": 2
+                    }
+                  ]
+                },
+                "transfer": {
+                  "at": "2026-01-02T09:00:00.000Z",
+                  "kind": "grabbed",
+                  "queueId": null
+                }
+              },
+              {
+                "family": "text",
+                "hasFile": false,
+                "language": null,
+                "lastSearch": null,
+                "transfer": null
+              }
+            ]
+          },
+          "contentRating": null,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "digitalRelease": null,
+          "fanartUrl": null,
+          "fieldSources": {},
+          "files": [],
+          "folderName": "Wire Book",
+          "genres": null,
+          "id": 211,
+          "imdbId": null,
+          "inCinemas": null,
+          "languageProfile": null,
+          "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T08:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 2,
+            "nextAt": "2026-01-04T08:00:00.000Z",
+            "outcome": "none",
+            "rejections": [
+              {
+                "code": "TITLE_MISMATCH",
+                "count": 2
+              }
+            ]
+          },
+          "library": {
+            "color": "#8b5cf6",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "defaultLanguageProfileId": null,
+            "defaultQualityProfileId": null,
+            "icon": "book",
+            "id": 3,
+            "label": null,
+            "mediaTypes": [
+              "book"
+            ],
+            "metadataLanguage": null,
+            "metadataRegion": null,
+            "name": "Books",
+            "path": "/tmp/fliks-parity/media/books",
+            "preferredProvider": null,
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "libraryId": 3,
+          "logoUrl": null,
+          "metadata": null,
+          "metadataRefreshedAt": null,
+          "minimumAvailability": null,
+          "monitorNewSeasons": null,
+          "monitored": true,
+          "monitoring": null,
+          "originalTitle": null,
+          "overview": "Synthetic book",
+          "path": "/tmp/fliks-parity/media/books/Wire Book",
+          "physicalRelease": null,
+          "posterUrl": null,
+          "preferredProvider": null,
+          "providers": [],
+          "qualityProfile": null,
+          "qualityProfileId": null,
+          "rating": null,
+          "releaseDate": null,
+          "runtime": null,
+          "seasons": [],
+          "status": "tba",
+          "title": "Wire Book",
+          "tmdbCollectionId": null,
+          "tmdbCollectionName": null,
+          "tmdbId": null,
+          "tvdbId": null,
+          "type": "book",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "year": 2010
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/211"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "wants": [
+            {
+              "family": "audio",
+              "folderId": null,
+              "id": 23,
+              "language": "fr",
+              "qualityProfileId": null,
+              "satisfied": false
+            },
+            {
+              "family": "text",
+              "folderId": null,
+              "id": 24,
+              "language": null,
+              "qualityProfileId": null,
+              "satisfied": false
+            }
+          ]
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/211/wants"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "wants": [
+            {
+              "family": "video",
+              "folderId": null,
+              "id": 21,
+              "language": null,
+              "qualityProfileId": null,
+              "satisfied": false
+            }
+          ]
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/201/wants"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "wants": [
+            {
+              "family": "video",
+              "folderId": 2,
+              "id": 18,
+              "language": null,
+              "qualityProfileId": null,
+              "satisfied": true
+            }
+          ]
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/18/wants"
+    }
+  ]
+}

@@ -9,9 +9,12 @@
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-22T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 2,
             "files": [
               {
                 "episodeId": null,
@@ -38,7 +41,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": "Alpha Original",
             "overview": "A comedy about impossible things",
             "physicalRelease": null,
@@ -61,12 +66,13 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2015,
-            "fileCount": 2
+            "year": 2015
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-15T00:00:00.000Z",
             "digitalRelease": null,
             "episodeStats": {
@@ -74,6 +80,7 @@
               "totalEpisodes": 3
             },
             "fanartUrl": null,
+            "fileCount": 2,
             "files": [
               {
                 "episodeId": 23,
@@ -98,7 +105,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": true,
+            "monitoring": "all",
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -118,12 +127,13 @@
             "tvdbId": null,
             "type": "series",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2023,
-            "fileCount": 2
+            "year": 2023
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-19T00:00:00.000Z",
             "digitalRelease": null,
             "episodeStats": {
@@ -131,6 +141,7 @@
               "totalEpisodes": 4
             },
             "fanartUrl": null,
+            "fileCount": 4,
             "files": [
               {
                 "episodeId": 1,
@@ -157,7 +168,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": true,
+            "monitoring": "all",
             "originalTitle": null,
             "overview": "Synthetic series A",
             "physicalRelease": null,
@@ -177,15 +190,17 @@
             "tvdbId": null,
             "type": "series",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2021,
-            "fileCount": 4
+            "year": 2021
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-11T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -217,7 +232,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -237,15 +254,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2020,
-            "fileCount": 1
+            "year": 2020
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-09T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -273,7 +292,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": "Synthetic movie 8",
             "physicalRelease": null,
@@ -293,15 +314,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2016,
-            "fileCount": 1
+            "year": 2016
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-30T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -328,7 +351,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": false,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": "2026-03-25",
@@ -348,12 +373,13 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2023,
-            "fileCount": 1
+            "year": 2023
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-21T00:00:00.000Z",
             "digitalRelease": null,
             "episodeStats": {
@@ -361,6 +387,7 @@
               "totalEpisodes": 4
             },
             "fanartUrl": null,
+            "fileCount": 4,
             "files": [
               {
                 "episodeId": 9,
@@ -388,7 +415,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": true,
+            "monitoring": "all",
             "originalTitle": null,
             "overview": "Synthetic series C",
             "physicalRelease": null,
@@ -408,12 +437,13 @@
             "tvdbId": null,
             "type": "series",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2022,
-            "fileCount": 4
+            "year": 2022
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-13T00:00:00.000Z",
             "digitalRelease": null,
             "episodeStats": {
@@ -421,6 +451,7 @@
               "totalEpisodes": 6
             },
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": 13,
@@ -448,7 +479,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": true,
+            "monitoring": "partial",
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -471,15 +504,17 @@
             "tvdbId": null,
             "type": "series",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2022,
-            "fileCount": 1
+            "year": 2022
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-17T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -506,7 +541,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": "Synthetic movie 16",
             "physicalRelease": null,
@@ -526,15 +563,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2013,
-            "fileCount": 1
+            "year": 2013
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-08T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -559,7 +598,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -582,15 +623,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2020,
-            "fileCount": 1
+            "year": 2020
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-06T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -615,7 +658,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": "Synthetic movie 5",
             "physicalRelease": null,
@@ -635,15 +680,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": null,
-            "fileCount": 1
+            "year": null
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-27T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -670,7 +717,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -690,12 +739,13 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2018,
-            "fileCount": 1
+            "year": 2018
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-20T00:00:00.000Z",
             "digitalRelease": null,
             "episodeStats": {
@@ -703,6 +753,7 @@
               "totalEpisodes": 4
             },
             "fanartUrl": null,
+            "fileCount": 4,
             "files": [
               {
                 "episodeId": 5,
@@ -729,7 +780,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": true,
+            "monitoring": "all",
             "originalTitle": null,
             "overview": "Synthetic series B",
             "physicalRelease": null,
@@ -749,15 +802,17 @@
             "tvdbId": null,
             "type": "series",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2020,
-            "fileCount": 4
+            "year": 2020
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-21T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -782,7 +837,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -802,15 +859,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2020,
-            "fileCount": 1
+            "year": 2020
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-14T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -837,7 +896,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": "Synthetic movie 13",
             "physicalRelease": null,
@@ -857,15 +918,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": null,
-            "fileCount": 1
+            "year": null
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-05T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -890,7 +953,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -910,15 +975,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2011,
-            "fileCount": 1
+            "year": 2011
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-24T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -943,7 +1010,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -963,12 +1032,13 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": null,
-            "fileCount": 1
+            "year": null
           },
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-17T00:00:00.000Z",
             "digitalRelease": null,
             "episodeStats": {
@@ -976,6 +1046,7 @@
               "totalEpisodes": 5
             },
             "fanartUrl": null,
+            "fileCount": 2,
             "files": [
               {
                 "episodeId": 27,
@@ -1002,7 +1073,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": true,
+            "monitoring": "all",
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -1022,15 +1095,17 @@
             "tvdbId": null,
             "type": "series",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2026,
-            "fileCount": 2
+            "year": 2026
           },
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-18T00:00:00.000Z",
             "digitalRelease": "2026-03-20",
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -1055,7 +1130,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": "2026-04-10",
@@ -1075,15 +1152,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2026,
-            "fileCount": 1
+            "year": 2026
           },
           {
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-11T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -1110,7 +1189,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": "Synthetic movie 10",
             "physicalRelease": null,
@@ -1130,8 +1211,7 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2019,
-            "fileCount": 1
+            "year": 2019
           }
         ],
         "status": 200

@@ -10,7 +10,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-15T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -39,7 +41,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -107,7 +110,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 14",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 14 (2020)",
@@ -135,7 +140,9 @@
             {
               "addedById": 2,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-22T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -204,7 +211,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": "Alpha Original",
               "overview": "A comedy about impossible things",
               "path": "/tmp/fliks-parity/media/movies/alpha test (2020)",
@@ -242,7 +251,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-28T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -294,7 +305,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/movies/Unidentified Movie (2020)",
@@ -322,7 +335,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-29T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -373,7 +388,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/movies/Empty Imdb Movie (2020)",
@@ -401,7 +418,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-21T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -433,7 +452,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -492,7 +512,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -551,7 +572,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -610,7 +632,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -679,7 +702,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": "Synthetic series C",
               "path": "/tmp/fliks-parity/media/series/Parity Series C",

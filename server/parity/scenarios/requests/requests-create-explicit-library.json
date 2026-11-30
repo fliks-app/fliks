@@ -17,6 +17,7 @@
       },
       "expect": {
         "body": {
+          "absorbed": [],
           "approvedBy": null,
           "approvedById": null,
           "declinedReason": null,
@@ -66,6 +67,7 @@
       },
       "expect": {
         "body": {
+          "absorbed": [],
           "approvedBy": null,
           "approvedById": null,
           "declinedReason": null,

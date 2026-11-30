@@ -17,6 +17,19 @@
           "defaultLibraryIds": [],
           "id": 3,
           "isDefault": true,
+          "limits": {
+            "downloadPeriodDays": null,
+            "downloadRateKbps": null,
+            "downloadsAllowed": true,
+            "downloadsConcurrent": null,
+            "downloadsPerPeriod": null,
+            "maxAge": null,
+            "maxBitrateKbps": null,
+            "maxHeight": null,
+            "maxStreams": null,
+            "maxTranscodes": null,
+            "unratedVisible": false
+          },
           "name": "Readonly",
           "permissions": [
             "media.read",
@@ -38,6 +51,19 @@
             "defaultLibraryIds": [],
             "id": 1,
             "isDefault": false,
+            "limits": {
+              "downloadPeriodDays": null,
+              "downloadRateKbps": null,
+              "downloadsAllowed": true,
+              "downloadsConcurrent": null,
+              "downloadsPerPeriod": null,
+              "maxAge": null,
+              "maxBitrateKbps": null,
+              "maxHeight": null,
+              "maxStreams": null,
+              "maxTranscodes": null,
+              "unratedVisible": false
+            },
             "name": "Admin",
             "permissions": [
               "media.read",
@@ -63,6 +89,19 @@
             "defaultLibraryIds": [],
             "id": 4,
             "isDefault": false,
+            "limits": {
+              "downloadPeriodDays": null,
+              "downloadRateKbps": null,
+              "downloadsAllowed": true,
+              "downloadsConcurrent": null,
+              "downloadsPerPeriod": null,
+              "maxAge": null,
+              "maxBitrateKbps": null,
+              "maxHeight": null,
+              "maxStreams": null,
+              "maxTranscodes": null,
+              "unratedVisible": false
+            },
             "name": "Manager",
             "permissions": [
               "media.read",
@@ -75,6 +114,19 @@
             "defaultLibraryIds": [],
             "id": 3,
             "isDefault": true,
+            "limits": {
+              "downloadPeriodDays": null,
+              "downloadRateKbps": null,
+              "downloadsAllowed": true,
+              "downloadsConcurrent": null,
+              "downloadsPerPeriod": null,
+              "maxAge": null,
+              "maxBitrateKbps": null,
+              "maxHeight": null,
+              "maxStreams": null,
+              "maxTranscodes": null,
+              "unratedVisible": false
+            },
             "name": "Readonly",
             "permissions": [
               "media.read",
@@ -123,6 +175,19 @@
             ],
             "id": 2,
             "isDefault": false,
+            "limits": {
+              "downloadPeriodDays": null,
+              "downloadRateKbps": null,
+              "downloadsAllowed": true,
+              "downloadsConcurrent": null,
+              "downloadsPerPeriod": null,
+              "maxAge": null,
+              "maxBitrateKbps": null,
+              "maxHeight": null,
+              "maxStreams": null,
+              "maxTranscodes": null,
+              "unratedVisible": false
+            },
             "name": "User",
             "permissions": [
               "media.read",

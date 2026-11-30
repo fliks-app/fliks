@@ -54,12 +54,84 @@
           },
           "addedById": null,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [
             "Matrix",
             "Matrix 1"
           ],
+          "contentRating": null,
           "digitalRelease": "1999-09-21",
           "fanartUrl": "https://image.tmdb.org/t/p/original/back1001.jpg",
+          "fieldSources": {
+            "alternativeTitles": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "collection": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "credits": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "details": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "fanartUrl": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "genres": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "ids": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "logoUrl": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "originalTitle": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "overview": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "posterUrl": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "rating": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "releaseDates": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "runtime": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "status": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "title": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "year": {
+              "locked": false,
+              "provider": "tmdb"
+            }
+          },
           "files": [],
           "folderName": "Old Title (1990)",
           "genres": [
@@ -71,6 +143,7 @@
           "inCinemas": "1999-03-31",
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": null,
           "library": {
             "color": "#666666",
             "defaultLanguageProfileId": null,
@@ -117,13 +190,16 @@
             "voteCount": 25000
           },
           "minimumAvailability": "released",
+          "monitorNewSeasons": null,
           "monitored": true,
+          "monitoring": null,
           "originalTitle": "The Matrix (orig)",
           "overview": "Overview of The Matrix",
           "path": "/tmp/fliks-parity/providers/movies/Old Title (1990)",
           "physicalRelease": "2000-01-01",
           "posterUrl": "https://image.tmdb.org/t/p/w500/poster1001.jpg",
           "preferredProvider": null,
+          "providers": [],
           "qualityProfile": null,
           "qualityProfileId": null,
           "rating": 7.5,

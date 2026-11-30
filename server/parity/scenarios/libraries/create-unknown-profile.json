@@ -11,6 +11,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "defaultQualityProfileId must reference an existing quality profile"
+          ],
           "statusCode": 400
         },
         "status": 400

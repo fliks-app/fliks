@@ -10,6 +10,7 @@
       "expect": {
         "body": {
           "error": "Conflict",
+          "message": "Cannot remove the last enabled admin",
           "statusCode": 409
         },
         "status": 409
@@ -25,6 +26,7 @@
       "expect": {
         "body": {
           "error": "Conflict",
+          "message": "Cannot remove the last enabled admin",
           "statusCode": 409
         },
         "status": 409
@@ -37,6 +39,7 @@
       "expect": {
         "body": {
           "error": "Conflict",
+          "message": "Cannot remove the last enabled admin",
           "statusCode": 409
         },
         "status": 409

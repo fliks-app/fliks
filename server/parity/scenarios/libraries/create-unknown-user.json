@@ -19,6 +19,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "userIds must reference existing users"
+          ],
           "statusCode": 400
         },
         "status": 400
@@ -31,6 +34,7 @@
       "expect": {
         "body": [
           {
+            "allowRename": false,
             "color": "#3b82f6",
             "defaultLanguageProfileId": null,
             "defaultQualityProfileId": null,
@@ -56,12 +60,11 @@
             ],
             "mergeM4b": false,
             "mergeM4bReplace": false,
-            "allowRename": false,
-            "optimizeNewFiles": false,
-            "optimizeProfileId": null,
             "metadataLanguage": null,
             "metadataRegion": null,
             "name": "Movies",
+            "optimizeNewFiles": false,
+            "optimizeProfileId": null,
             "path": "/tmp/fliks-parity/media/movies",
             "preferredProvider": null,
             "userIds": [
@@ -72,6 +75,7 @@
             ]
           },
           {
+            "allowRename": false,
             "color": "#10b981",
             "defaultLanguageProfileId": null,
             "defaultQualityProfileId": null,
@@ -97,12 +101,11 @@
             ],
             "mergeM4b": false,
             "mergeM4bReplace": false,
-            "allowRename": false,
-            "optimizeNewFiles": false,
-            "optimizeProfileId": null,
             "metadataLanguage": null,
             "metadataRegion": null,
             "name": "Series",
+            "optimizeNewFiles": false,
+            "optimizeProfileId": null,
             "path": "/tmp/fliks-parity/media/series",
             "preferredProvider": null,
             "userIds": [

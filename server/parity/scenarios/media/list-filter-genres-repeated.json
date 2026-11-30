@@ -10,7 +10,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-03T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -62,7 +64,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/movies/Collection Alpha 2 (2020)",
@@ -90,7 +94,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-03T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": "/api/images/2/fanart",
@@ -119,7 +125,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -188,7 +195,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 2",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 02 (2020)",
@@ -216,7 +225,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-18T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -244,7 +255,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -313,7 +325,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 17",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 17 (2020)",

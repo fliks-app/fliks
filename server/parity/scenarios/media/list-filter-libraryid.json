@@ -10,7 +10,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-05T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -59,7 +61,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Collection Other Library (2020)",
@@ -87,7 +91,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-19T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -119,7 +125,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -178,7 +185,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -237,7 +245,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -296,7 +305,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -364,7 +374,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": "Synthetic series A",
               "path": "/tmp/fliks-parity/media/series/Parity Series A",
@@ -392,7 +404,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-20T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -424,7 +438,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -483,7 +498,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -542,7 +558,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -601,7 +618,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -669,7 +687,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": "Synthetic series B",
               "path": "/tmp/fliks-parity/media/series/Parity Series B",
@@ -697,7 +717,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-21T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -729,7 +751,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -788,7 +811,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -847,7 +871,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -906,7 +931,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -975,7 +1001,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": "Synthetic series C",
               "path": "/tmp/fliks-parity/media/series/Parity Series C",
@@ -1003,7 +1031,9 @@
             {
               "addedById": 2,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-17T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -1072,7 +1102,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Series Calendar (2020)",
@@ -1100,7 +1132,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-15T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -1171,7 +1205,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Series Half Watched (2020)",
@@ -1199,7 +1235,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-13T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -1255,7 +1293,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "partial",
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Series Multi (2020)",
@@ -1293,7 +1333,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-16T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -1331,7 +1373,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": false,
               "monitored": false,
+              "monitoring": "none",
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Series No Files (2020)",
@@ -1359,7 +1403,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-14T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -1412,7 +1458,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Series Watched (2020)",

@@ -34,6 +34,7 @@
       "expect": {
         "body": {
           "error": "Service Unavailable",
+          "message": "Metadata request failed on tmdb: HTTP 500: scripted failure",
           "statusCode": 503
         },
         "status": 503

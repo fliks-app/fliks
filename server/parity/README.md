@@ -52,8 +52,8 @@ export FLIKS_CAST_DIR=$PWD/public   # from server/
 ```
 
 Record mode never overwrites an existing `expect`: edit it by hand in the PR that changes the behaviour.
-Keys added to the contract after the recordings (additive keys, e.g. `trackMarkers`) are listed in
-`ADDITIVE` (`crates/server/tests/it/parity.rs`) and never compared.
+A key added to the contract is recorded in the PR that adds it: `PARITY_RECORD=1 PARITY_MERGE=1` copies the keys of
+the live body that an `expect` lacks and keeps its other values; a key that varies per run goes in the scenario's `ignore`.
 
 - Actors log in as `<name>` / `<name>-pass` (`admin user readonly other manager`); `engine` sends Bearer `PARITY_HOST_TOKEN`.
 - Seed profiles: a scenario `"seed": "<name>"` other than `base` runs on `base` plus `seed/<name>.sql` (built once per run as `<tpl>_<name>`); `PARITY_DB` / `PARITY_TPL` rename the working and template databases so runs can be parallel. `media-query` adds 31 media, a `noread` actor and the catalog fixtures of `docs/spec/media-query.md`.

@@ -65,6 +65,7 @@
               "id": 9,
               "kind": "delete",
               "languageProfileId": null,
+              "lastSearch": null,
               "libraryId": 1,
               "media": {
                 "addedById": null,

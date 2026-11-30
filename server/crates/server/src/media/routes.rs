@@ -236,6 +236,10 @@ pub(crate) async fn full_detail(
         album["versions"] = crate::metadata::music::versions(st, id, vis).await?.into();
         media["album"] = album;
     }
+    media["lastSearch"] = crate::acquisition::journal::latest_of(&st.db, &[id])
+        .await?
+        .remove(&id)
+        .unwrap_or_default();
     media["providers"] = attribution::providers(&st.db, id).await?.into();
     media["fieldSources"] = attribution::field_sources(&st.db, id).await?;
     Ok(media)

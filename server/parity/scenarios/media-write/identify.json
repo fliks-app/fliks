@@ -47,7 +47,9 @@
       "expect": {
         "body": {
           "addedById": null,
+          "ageRating": null,
           "alternativeTitles": [],
+          "contentRating": null,
           "digitalRelease": null,
           "fanartUrl": null,
           "folderName": "Work Solo (2019)",
@@ -77,7 +79,9 @@
           "logoUrl": null,
           "metadata": null,
           "minimumAvailability": "released",
+          "monitorNewSeasons": null,
           "monitored": true,
+          "monitoring": null,
           "originalTitle": null,
           "overview": "Own folder",
           "path": "/tmp/fliks-parity/s5-ingest/work/movies/Work Solo (2019)",

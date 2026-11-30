@@ -70,7 +70,8 @@
               "outputChannels": 1,
               "outputCodec": "aac",
               "reasonFlags": [],
-              "sampleRate": 48000
+              "sampleRate": 48000,
+              "trackMarkers": []
             }
           ],
           "clientTonemap": false,

@@ -1,0 +1,654 @@
+{
+  "ignore": [],
+  "name": "wire-home-library",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "user",
+      "expect": {
+        "body": [
+          {
+            "becauseTitle": "Parity Movie 02",
+            "media": {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": null,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": "/api/images/media/3/fanart",
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 3,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Parity Movie 03 (2020)/Parity Movie 03 (2020).mkv",
+                  "size": 73237
+                }
+              ],
+              "folderName": "Parity Movie 03 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 3,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 3",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 90,
+              "sizeOnDisk": 73237,
+              "status": "released",
+              "title": "Parity Movie 03",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1003,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "year": 2020
+            },
+            "reason": "recommended"
+          },
+          {
+            "becauseTitle": "Parity Movie 02",
+            "media": {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": null,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": "/api/images/media/4/fanart",
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 4,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Parity Movie 04 (2020)/Parity Movie 04 (2020).mp4",
+                  "size": 74465
+                }
+              ],
+              "folderName": "Parity Movie 04 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 4,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 4",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 90,
+              "sizeOnDisk": 74465,
+              "status": "released",
+              "title": "Parity Movie 04",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1004,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "year": 2020
+            },
+            "reason": "recommended"
+          },
+          {
+            "becauseTitle": null,
+            "media": {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": null,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": "/api/images/media/1/fanart",
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 1,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Parity Movie 01 (2020)/Parity Movie 01 (2020).mkv",
+                  "size": 73237
+                }
+              ],
+              "folderName": "Parity Movie 01 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 1,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 1",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 90,
+              "sizeOnDisk": 73237,
+              "status": "released",
+              "title": "Parity Movie 01",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1001,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "year": 2020
+            },
+            "reason": "recent"
+          },
+          {
+            "becauseTitle": null,
+            "media": {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": null,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": "/api/images/media/202/fanart",
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 201,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Wire Movie Filed (2021)/Wire Movie Filed (2021).mkv",
+                  "size": 73237
+                }
+              ],
+              "folderName": "Wire Movie Filed (2021)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 202,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic filed movie",
+              "physicalRelease": null,
+              "posterUrl": "/api/images/media/202/poster",
+              "preferredProvider": null,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7,
+              "releaseDate": "2021-01-01",
+              "runtime": 90,
+              "sizeOnDisk": 73237,
+              "status": "released",
+              "title": "Wire Movie Filed",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": null,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "year": 2021
+            },
+            "reason": "recent"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/home/featured"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "becauseTitle": null,
+            "media": {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": null,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": "/api/images/media/1/fanart",
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 1,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Parity Movie 01 (2020)/Parity Movie 01 (2020).mkv",
+                  "size": 73237
+                }
+              ],
+              "folderName": "Parity Movie 01 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 1,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies",
+                "path": "/tmp/fliks-parity/media/movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 1",
+              "path": "/tmp/fliks-parity/media/movies/Parity Movie 01 (2020)",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 90,
+              "sizeOnDisk": 73237,
+              "status": "released",
+              "title": "Parity Movie 01",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1001,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "year": 2020
+            },
+            "reason": "recent"
+          },
+          {
+            "becauseTitle": null,
+            "media": {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": null,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": "/api/images/media/2/fanart",
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 2,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Parity Movie 02 (2020)/Parity Movie 02 (2020).mp4",
+                  "size": 74465
+                }
+              ],
+              "folderName": "Parity Movie 02 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 2,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies",
+                "path": "/tmp/fliks-parity/media/movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 2",
+              "path": "/tmp/fliks-parity/media/movies/Parity Movie 02 (2020)",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 90,
+              "sizeOnDisk": 74465,
+              "status": "released",
+              "title": "Parity Movie 02",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1002,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "year": 2020
+            },
+            "reason": "recent"
+          },
+          {
+            "becauseTitle": null,
+            "media": {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": null,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": "/api/images/media/3/fanart",
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 3,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Parity Movie 03 (2020)/Parity Movie 03 (2020).mkv",
+                  "size": 73237
+                }
+              ],
+              "folderName": "Parity Movie 03 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 3,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies",
+                "path": "/tmp/fliks-parity/media/movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 3",
+              "path": "/tmp/fliks-parity/media/movies/Parity Movie 03 (2020)",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 90,
+              "sizeOnDisk": 73237,
+              "status": "released",
+              "title": "Parity Movie 03",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1003,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "year": 2020
+            },
+            "reason": "recent"
+          },
+          {
+            "becauseTitle": null,
+            "media": {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": null,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": "/api/images/media/4/fanart",
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 4,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Parity Movie 04 (2020)/Parity Movie 04 (2020).mp4",
+                  "size": 74465
+                }
+              ],
+              "folderName": "Parity Movie 04 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 4,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies",
+                "path": "/tmp/fliks-parity/media/movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 4",
+              "path": "/tmp/fliks-parity/media/movies/Parity Movie 04 (2020)",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 90,
+              "sizeOnDisk": 74465,
+              "status": "released",
+              "title": "Parity Movie 04",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1004,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "year": 2020
+            },
+            "reason": "recent"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/home/featured"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": [
+          {
+            "addedById": null,
+            "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "deleteAt": "2026-02-01T00:00:00.000Z",
+            "digitalRelease": null,
+            "fanartUrl": "/api/images/media/3/fanart",
+            "fileCount": 1,
+            "files": [
+              {
+                "episodeId": null,
+                "id": 3,
+                "quality": "WEBDL-1080p",
+                "relativePath": "Parity Movie 03 (2020)/Parity Movie 03 (2020).mkv",
+                "size": 73237
+              }
+            ],
+            "folderName": "Parity Movie 03 (2020)",
+            "genres": [
+              "Drama"
+            ],
+            "id": 3,
+            "imdbId": null,
+            "inCinemas": null,
+            "languageProfile": null,
+            "languageProfileId": null,
+            "library": {
+              "id": 1,
+              "name": "Movies"
+            },
+            "libraryId": 1,
+            "logoUrl": null,
+            "metadataRefreshedAt": null,
+            "minimumAvailability": "released",
+            "monitorNewSeasons": null,
+            "monitored": true,
+            "monitoring": null,
+            "originalTitle": null,
+            "overview": "Synthetic movie 3",
+            "physicalRelease": null,
+            "posterUrl": null,
+            "preferredProvider": null,
+            "qualityProfile": null,
+            "qualityProfileId": null,
+            "rating": 7.5,
+            "releaseDate": "2020-01-01",
+            "runtime": 90,
+            "sizeOnDisk": 73237,
+            "status": "released",
+            "title": "Parity Movie 03",
+            "tmdbCollectionId": null,
+            "tmdbCollectionName": null,
+            "tmdbId": 1003,
+            "tvdbId": null,
+            "type": "movie",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "year": 2020
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/leaving-soon"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "episodeId": null,
+          "mediaId": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media-files/1"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "episodeId": null,
+          "mediaId": 202
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media-files/201"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "episodeId": null,
+          "mediaId": 13
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media-files/13"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": [],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/playback/recently-played"
+    }
+  ]
+}

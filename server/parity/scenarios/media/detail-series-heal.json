@@ -12,10 +12,13 @@
           },
           "addedById": null,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [],
+          "contentRating": null,
           "createdAt": "2026-01-19T00:00:00.000Z",
           "digitalRelease": null,
           "fanartUrl": null,
+          "fieldSources": {},
           "files": [
             {
               "createdAt": "2026-02-03T12:00:00.000Z",
@@ -40,7 +43,8 @@
                     "profile": "LC",
                     "sampleRate": 48000,
                     "startTimeSeconds": 0,
-                    "streamIndex": 1
+                    "streamIndex": 1,
+                    "trackMarkers": []
                   }
                 ],
                 "chapters": [],
@@ -99,7 +103,8 @@
                     "profile": "LC",
                     "sampleRate": 48000,
                     "startTimeSeconds": 0,
-                    "streamIndex": 1
+                    "streamIndex": 1,
+                    "trackMarkers": []
                   }
                 ],
                 "chapters": [],
@@ -158,7 +163,8 @@
                     "profile": "LC",
                     "sampleRate": 48000,
                     "startTimeSeconds": 0,
-                    "streamIndex": 1
+                    "streamIndex": 1,
+                    "trackMarkers": []
                   }
                 ],
                 "chapters": [],
@@ -217,7 +223,8 @@
                     "profile": "LC",
                     "sampleRate": 48000,
                     "startTimeSeconds": 0,
-                    "streamIndex": 1
+                    "streamIndex": 1,
+                    "trackMarkers": []
                   }
                 ],
                 "chapters": [],
@@ -263,6 +270,7 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": null,
           "library": {
             "color": "#10b981",
             "createdAt": "2026-01-01T00:00:00.000Z",
@@ -286,13 +294,16 @@
           "metadata": null,
           "metadataRefreshedAt": null,
           "minimumAvailability": "released",
+          "monitorNewSeasons": true,
           "monitored": true,
+          "monitoring": "all",
           "originalTitle": null,
           "overview": "Synthetic series A",
           "path": "/tmp/fliks-parity/media/series/Parity Series A",
           "physicalRelease": null,
           "posterUrl": null,
           "preferredProvider": null,
+          "providers": [],
           "qualityProfile": null,
           "qualityProfileId": null,
           "rating": 8,

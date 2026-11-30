@@ -19,6 +19,7 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": "Validation failed (numeric string is expected)",
           "statusCode": 400
         },
         "status": 400
@@ -31,6 +32,7 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": "Validation failed (numeric string is expected)",
           "statusCode": 400
         },
         "status": 400

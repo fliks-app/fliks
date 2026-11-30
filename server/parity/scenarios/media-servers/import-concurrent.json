@@ -9,8 +9,6 @@
   "steps": [
     {
       "as": "admin",
-      "method": "POST",
-      "path": "/api/imports/user-mappings",
       "body": {
         "externalId": "u1",
         "provider": "emby:6",
@@ -21,14 +19,13 @@
           "ok": true
         },
         "status": 201
-      }
+      },
+      "method": "POST",
+      "path": "/api/imports/user-mappings"
     },
     {
       "as": "admin",
-      "method": "GET",
-      "path": "/api/system/events?device=ms",
       "expect": {
-        "status": 200,
         "body": [
           {
             "data": {
@@ -51,24 +48,27 @@
             },
             "event": ""
           }
-        ]
+        ],
+        "status": 200
       },
+      "method": "GET",
+      "path": "/api/system/events?device=ms",
       "sse": {
-        "events": 3,
-        "timeoutMs": 8000,
         "after": [
           {
             "as": "admin",
             "expect": {
-              "status": 201,
               "body": {
                 "ok": true
-              }
+              },
+              "status": 201
             },
             "method": "POST",
             "path": "/api/media-servers/6/import-watch-history"
           }
-        ]
+        ],
+        "events": 3,
+        "timeoutMs": 8000
       }
     },
     {
@@ -96,11 +96,15 @@
           },
           {
             "data": {
+              "errorCount": 0,
+              "errors": [],
               "imported": 6,
               "serverId": 6,
               "serverName": "Emby Slow",
               "skipped": 6,
               "type": "watch-history.import.completed",
+              "unmapped": [],
+              "unmappedCount": 0,
               "users": 2,
               "usersCreated": 1
             },

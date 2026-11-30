@@ -22,6 +22,9 @@
         "body": {
           "enabled": false,
           "events": [],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "Hook",
           "settings": {
             "secretsSet": [
@@ -55,6 +58,9 @@
           "events": [
             "download.complete"
           ],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "Gotify",
           "settings": {
             "secretsSet": [

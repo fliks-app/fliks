@@ -55,6 +55,7 @@
           "id": 1,
           "kind": "add",
           "languageProfileId": null,
+          "lastSearch": null,
           "libraryId": 1,
           "media": null,
           "mediaId": null,
@@ -71,7 +72,8 @@
             "id": 2,
             "username": "user"
           },
-          "userId": 2
+          "userId": 2,
+          "watchers": []
         },
         "status": 200
       },

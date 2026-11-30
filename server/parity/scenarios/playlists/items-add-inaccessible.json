@@ -125,7 +125,9 @@
             "media": {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "digitalRelease": null,
               "fanartUrl": null,
               "folderName": "Parity Movie 01 (2020)",

@@ -9,9 +9,12 @@
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-22T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 2,
             "files": [
               {
                 "episodeId": null,
@@ -38,7 +41,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": "Alpha Original",
             "overview": "A comedy about impossible things",
             "physicalRelease": null,
@@ -61,12 +66,13 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2015,
-            "fileCount": 2
+            "year": 2015
           },
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-17T00:00:00.000Z",
             "digitalRelease": null,
             "episodeStats": {
@@ -74,6 +80,7 @@
               "totalEpisodes": 5
             },
             "fanartUrl": null,
+            "fileCount": 2,
             "files": [
               {
                 "episodeId": 27,
@@ -100,7 +107,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": true,
+            "monitoring": "all",
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -120,15 +129,17 @@
             "tvdbId": null,
             "type": "series",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2026,
-            "fileCount": 2
+            "year": 2026
           },
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-18T00:00:00.000Z",
             "digitalRelease": "2026-03-20",
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -153,7 +164,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": "2026-04-10",
@@ -173,15 +186,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2026,
-            "fileCount": 1
+            "year": 2026
           },
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-01-23T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -208,7 +223,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": "Twelve jurors decide a verdict",
             "physicalRelease": null,
@@ -228,15 +245,17 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 1957,
-            "fileCount": 1
+            "year": 1957
           },
           {
             "addedById": 2,
             "additionalFanartUrls": [],
+            "ageRating": null,
+            "contentRating": null,
             "createdAt": "2026-02-06T00:00:00.000Z",
             "digitalRelease": null,
             "fanartUrl": null,
+            "fileCount": 1,
             "files": [
               {
                 "episodeId": null,
@@ -261,7 +280,9 @@
             "logoUrl": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": null,
             "physicalRelease": null,
@@ -284,8 +305,7 @@
             "tvdbId": null,
             "type": "movie",
             "updatedAt": "2026-01-01T00:00:00.000Z",
-            "year": 2020,
-            "fileCount": 1
+            "year": 2020
           }
         ],
         "status": 200

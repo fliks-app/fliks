@@ -1,0 +1,438 @@
+{
+  "ignore": [
+    "$..updatedAt"
+  ],
+  "name": "wire-requests-last-search",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "approvedBy": null,
+              "approvedById": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "declinedReason": null,
+              "externalId": "9001",
+              "fanartUrl": null,
+              "id": 1,
+              "kind": "add",
+              "languageProfileId": null,
+              "lastSearch": {
+                "at": "2026-01-02T12:00:00.000Z",
+                "eligible": 0,
+                "failed": [],
+                "found": 3,
+                "nextAt": "2026-01-03T10:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "SIZE_TOO_HIGH",
+                    "count": 2
+                  },
+                  {
+                    "code": "MIN_SEEDERS",
+                    "count": 1
+                  }
+                ]
+              },
+              "libraryId": 1,
+              "media": null,
+              "mediaId": 201,
+              "mediaType": "movie",
+              "posterUrl": null,
+              "provider": "tmdb",
+              "qualityProfileId": null,
+              "seasons": null,
+              "status": "pending",
+              "title": "Requested Movie",
+              "tmdbId": 9001,
+              "user": {
+                "avatar": null,
+                "id": 2,
+                "username": "user"
+              },
+              "userId": 2
+            },
+            {
+              "approvedBy": null,
+              "approvedById": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "declinedReason": null,
+              "externalId": "9002",
+              "fanartUrl": null,
+              "id": 2,
+              "kind": "add",
+              "languageProfileId": null,
+              "lastSearch": {
+                "at": "2026-01-02T08:00:00.000Z",
+                "eligible": 1,
+                "failed": [],
+                "found": 4,
+                "nextAt": null,
+                "outcome": "grabbed",
+                "rejections": []
+              },
+              "libraryId": 2,
+              "media": null,
+              "mediaId": 18,
+              "mediaType": "series",
+              "monitorNewSeasons": null,
+              "posterUrl": null,
+              "provider": "tmdb",
+              "qualityProfileId": null,
+              "seasons": null,
+              "status": "approved",
+              "title": "Requested Series",
+              "tmdbId": 9002,
+              "user": {
+                "avatar": "/api/users/4/avatar?v=1767225600000",
+                "id": 4,
+                "username": "other"
+              },
+              "userId": 4
+            }
+          ],
+          "total": 2
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/requests"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "approvedBy": null,
+          "approvedById": null,
+          "comments": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "declinedReason": null,
+          "externalId": "9001",
+          "fanartUrl": null,
+          "id": 1,
+          "kind": "add",
+          "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T12:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 3,
+            "nextAt": "2026-01-03T10:00:00.000Z",
+            "outcome": "none",
+            "rejections": [
+              {
+                "code": "SIZE_TOO_HIGH",
+                "count": 2
+              },
+              {
+                "code": "MIN_SEEDERS",
+                "count": 1
+              }
+            ]
+          },
+          "libraryId": 1,
+          "media": {
+            "acquisition": {
+              "lastSearch": {
+                "at": "2026-01-02T12:00:00.000Z",
+                "eligible": 0,
+                "failed": [],
+                "found": 3,
+                "nextAt": "2026-01-03T10:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "SIZE_TOO_HIGH",
+                    "count": 2
+                  },
+                  {
+                    "code": "MIN_SEEDERS",
+                    "count": 1
+                  }
+                ]
+              },
+              "transfer": {
+                "at": "2026-01-02T12:30:00.000Z",
+                "kind": "grabbed",
+                "queueId": 1
+              }
+            },
+            "addedById": null,
+            "additionalFanartUrls": [],
+            "ageRating": null,
+            "alternativeTitles": [],
+            "contentRating": null,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "digitalRelease": null,
+            "fanartUrl": null,
+            "folderName": "Wire Movie Wanted (2020)",
+            "genres": [
+              "Drama"
+            ],
+            "id": 201,
+            "imdbId": null,
+            "inCinemas": null,
+            "languageProfile": null,
+            "languageProfileId": null,
+            "library": {
+              "color": "#3b82f6",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "defaultLanguageProfileId": null,
+              "defaultQualityProfileId": null,
+              "icon": "film",
+              "id": 1,
+              "label": null,
+              "mediaTypes": [
+                "movie"
+              ],
+              "metadataLanguage": null,
+              "metadataRegion": null,
+              "name": "Movies",
+              "path": "/tmp/fliks-parity/media/movies",
+              "preferredProvider": null
+            },
+            "libraryId": 1,
+            "logoUrl": null,
+            "metadata": null,
+            "metadataRefreshedAt": null,
+            "minimumAvailability": "released",
+            "monitorNewSeasons": null,
+            "monitored": true,
+            "monitoring": null,
+            "originalTitle": null,
+            "overview": "Synthetic wanted movie",
+            "path": "/tmp/fliks-parity/media/movies/Wire Movie Wanted (2020)",
+            "physicalRelease": null,
+            "posterUrl": "/api/images/media/201/poster",
+            "preferredProvider": null,
+            "qualityProfile": null,
+            "qualityProfileId": null,
+            "rating": 7,
+            "releaseDate": "2020-01-01",
+            "runtime": 90,
+            "status": "released",
+            "title": "Wire Movie Wanted",
+            "tmdbCollectionId": null,
+            "tmdbCollectionName": null,
+            "tmdbId": null,
+            "tvdbId": null,
+            "type": "movie",
+            "year": 2020
+          },
+          "mediaId": 201,
+          "mediaType": "movie",
+          "posterUrl": null,
+          "provider": "tmdb",
+          "qualityProfileId": null,
+          "seasons": null,
+          "status": "pending",
+          "title": "Requested Movie",
+          "tmdbId": 9001,
+          "user": {
+            "avatar": null,
+            "id": 2,
+            "username": "user"
+          },
+          "userId": 2,
+          "watchers": []
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/requests/1"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "approvedBy": null,
+          "approvedById": null,
+          "comments": [],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "declinedReason": null,
+          "externalId": "9002",
+          "fanartUrl": null,
+          "id": 2,
+          "kind": "add",
+          "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T08:00:00.000Z",
+            "eligible": 1,
+            "failed": [],
+            "found": 4,
+            "nextAt": null,
+            "outcome": "grabbed",
+            "rejections": []
+          },
+          "libraryId": 2,
+          "media": {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "addedById": null,
+            "additionalFanartUrls": [],
+            "ageRating": null,
+            "alternativeTitles": [],
+            "contentRating": null,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "digitalRelease": null,
+            "fanartUrl": null,
+            "folderName": "Parity Series A",
+            "genres": [
+              "Drama"
+            ],
+            "id": 18,
+            "imdbId": null,
+            "inCinemas": null,
+            "languageProfile": null,
+            "languageProfileId": null,
+            "library": {
+              "color": "#10b981",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "defaultLanguageProfileId": null,
+              "defaultQualityProfileId": null,
+              "icon": "tv",
+              "id": 2,
+              "label": null,
+              "mediaTypes": [
+                "series"
+              ],
+              "metadataLanguage": null,
+              "metadataRegion": null,
+              "name": "Series",
+              "path": "/tmp/fliks-parity/media/series",
+              "preferredProvider": null
+            },
+            "libraryId": 2,
+            "logoUrl": null,
+            "metadata": null,
+            "metadataRefreshedAt": null,
+            "minimumAvailability": "released",
+            "monitorNewSeasons": true,
+            "monitored": true,
+            "monitoring": "all",
+            "originalTitle": null,
+            "overview": "Synthetic series A",
+            "path": "/tmp/fliks-parity/media/series/Parity Series A",
+            "physicalRelease": null,
+            "posterUrl": null,
+            "preferredProvider": null,
+            "qualityProfile": null,
+            "qualityProfileId": null,
+            "rating": 8,
+            "releaseDate": null,
+            "runtime": 30,
+            "status": "continuing",
+            "title": "Parity Series A",
+            "tmdbCollectionId": null,
+            "tmdbCollectionName": null,
+            "tmdbId": 2000,
+            "tvdbId": null,
+            "type": "series",
+            "year": 2021
+          },
+          "mediaId": 18,
+          "mediaType": "series",
+          "monitorNewSeasons": null,
+          "posterUrl": null,
+          "provider": "tmdb",
+          "qualityProfileId": null,
+          "seasons": null,
+          "status": "approved",
+          "title": "Requested Series",
+          "tmdbId": 9002,
+          "user": {
+            "avatar": "/api/users/4/avatar?v=1767225600000",
+            "id": 4,
+            "username": "other"
+          },
+          "userId": 4,
+          "watchers": []
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/requests/2"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "approvedBy": null,
+              "approvedById": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "declinedReason": null,
+              "externalId": "9001",
+              "fanartUrl": null,
+              "id": 1,
+              "kind": "add",
+              "languageProfileId": null,
+              "lastSearch": {
+                "at": "2026-01-02T12:00:00.000Z",
+                "eligible": 0,
+                "failed": [],
+                "found": 3,
+                "nextAt": "2026-01-03T10:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "SIZE_TOO_HIGH",
+                    "count": 2
+                  },
+                  {
+                    "code": "MIN_SEEDERS",
+                    "count": 1
+                  }
+                ]
+              },
+              "libraryId": 1,
+              "media": null,
+              "mediaId": 201,
+              "mediaType": "movie",
+              "posterUrl": null,
+              "provider": "tmdb",
+              "qualityProfileId": null,
+              "seasons": null,
+              "status": "pending",
+              "title": "Requested Movie",
+              "tmdbId": 9001,
+              "user": {
+                "avatar": null,
+                "id": 2,
+                "username": "user"
+              },
+              "userId": 2
+            }
+          ],
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/requests"
+    },
+    {
+      "as": "other",
+      "expect": {
+        "body": {
+          "movie": {
+            "limit": 1,
+            "nextFreeAt": null,
+            "periodDays": 7,
+            "used": 0
+          }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/requests/allowance"
+    }
+  ]
+}

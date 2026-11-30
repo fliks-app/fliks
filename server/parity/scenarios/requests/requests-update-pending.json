@@ -50,6 +50,7 @@
             "id": 2
           },
           "languageProfileId": 2,
+          "lastSearch": null,
           "library": {
             "id": 2
           },
@@ -133,6 +134,7 @@
           "id": 1,
           "kind": "add",
           "languageProfileId": 2,
+          "lastSearch": null,
           "libraryId": 2,
           "media": null,
           "mediaId": null,

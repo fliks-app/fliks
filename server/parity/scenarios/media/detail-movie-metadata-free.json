@@ -12,10 +12,13 @@
           },
           "addedById": null,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [],
+          "contentRating": null,
           "createdAt": "2026-01-05T00:00:00.000Z",
           "digitalRelease": null,
           "fanartUrl": "/api/images/4/fanart",
+          "fieldSources": {},
           "files": [
             {
               "createdAt": "2026-02-02T23:00:00.000Z",
@@ -41,7 +44,8 @@
                     "profile": "LC",
                     "sampleRate": 48000,
                     "startTimeSeconds": 0,
-                    "streamIndex": 1
+                    "streamIndex": 1,
+                    "trackMarkers": []
                   }
                 ],
                 "chapters": [],
@@ -87,6 +91,7 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": null,
           "library": {
             "color": "#3b82f6",
             "createdAt": "2026-01-01T00:00:00.000Z",
@@ -110,13 +115,16 @@
           "metadata": null,
           "metadataRefreshedAt": null,
           "minimumAvailability": "released",
+          "monitorNewSeasons": null,
           "monitored": true,
+          "monitoring": null,
           "originalTitle": null,
           "overview": "Synthetic movie 4",
           "path": "/tmp/fliks-parity/media/movies/Parity Movie 04 (2020)",
           "physicalRelease": null,
           "posterUrl": "/api/images/4/poster",
           "preferredProvider": null,
+          "providers": [],
           "qualityProfile": null,
           "qualityProfileId": null,
           "rating": 6,

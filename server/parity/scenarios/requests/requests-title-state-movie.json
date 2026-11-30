@@ -13,10 +13,17 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingRequestIds": [
+            1
+          ],
           "pendingSeasons": [],
           "profilesLocked": false,
+          "requestId": 1,
           "requested": true,
+          "requestedByMe": true,
           "requestedSeasons": [],
+          "requesterCount": 1,
+          "watching": false,
           "wholeSeriesRequested": false
         },
         "status": 200
@@ -30,10 +37,15 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingRequestIds": [],
           "pendingSeasons": [],
           "profilesLocked": false,
+          "requestId": null,
           "requested": false,
+          "requestedByMe": false,
           "requestedSeasons": [],
+          "requesterCount": 0,
+          "watching": false,
           "wholeSeriesRequested": false
         },
         "status": 200
@@ -47,10 +59,15 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingRequestIds": [],
           "pendingSeasons": [],
           "profilesLocked": false,
+          "requestId": null,
           "requested": false,
+          "requestedByMe": false,
           "requestedSeasons": [],
+          "requesterCount": 0,
+          "watching": false,
           "wholeSeriesRequested": false
         },
         "status": 200

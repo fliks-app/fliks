@@ -1,0 +1,103 @@
+{
+  "ignore": [],
+  "name": "wire-acquisition-queue",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "bytesPerSecond": null,
+              "date": "2026-01-02T00:00:00.000Z",
+              "eta": null,
+              "finishedAt": null,
+              "id": 1,
+              "infoUrl": null,
+              "mediaId": 201,
+              "mediaType": "movie",
+              "method": "auto",
+              "pluginId": "parity.provider",
+              "progress": 50.0,
+              "quality": "WEBDL-1080p",
+              "ref": "ref-1",
+              "size": 1000,
+              "source": "Source",
+              "sourceTitle": "Wire Movie Wanted 2020 1080p",
+              "state": "active",
+              "statusMessage": null,
+              "title": "Wire Movie Wanted"
+            }
+          ],
+          "page": 1,
+          "pageSize": 25,
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/acquisition/queue"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "bytesPerSecond": null,
+              "date": "2026-01-02T00:00:00.000Z",
+              "eta": null,
+              "finishedAt": "2026-01-03T00:00:00.000Z",
+              "id": 2,
+              "infoUrl": null,
+              "mediaId": 202,
+              "mediaType": "movie",
+              "method": "manual",
+              "pluginId": "parity.provider",
+              "progress": 100.0,
+              "quality": "WEBDL-1080p",
+              "ref": "ref-2",
+              "size": 1000,
+              "source": "Source",
+              "sourceTitle": "Wire Movie Filed 2021 1080p",
+              "state": "imported",
+              "statusMessage": null,
+              "title": "Wire Movie Filed"
+            }
+          ],
+          "page": 1,
+          "pageSize": 25,
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/acquisition/history"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "downloads": [
+              {
+                "dlspeed": 0,
+                "eta": 0,
+                "progress": 0.5,
+                "ref": "ref-1",
+                "size": 1000,
+                "state": "active"
+              }
+            ],
+            "mediaId": 201,
+            "mediaType": "movie"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/acquisition/progress"
+    }
+  ]
+}

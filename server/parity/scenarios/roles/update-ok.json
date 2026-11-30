@@ -20,6 +20,19 @@
           "defaultLibraryIds": [],
           "id": 3,
           "isDefault": false,
+          "limits": {
+            "downloadPeriodDays": null,
+            "downloadRateKbps": null,
+            "downloadsAllowed": true,
+            "downloadsConcurrent": null,
+            "downloadsPerPeriod": null,
+            "maxAge": null,
+            "maxBitrateKbps": null,
+            "maxHeight": null,
+            "maxStreams": null,
+            "maxTranscodes": null,
+            "unratedVisible": false
+          },
           "name": "Viewer",
           "permissions": [
             "media.read"
@@ -38,6 +51,19 @@
           "defaultLibraryIds": [],
           "id": 3,
           "isDefault": false,
+          "limits": {
+            "downloadPeriodDays": null,
+            "downloadRateKbps": null,
+            "downloadsAllowed": true,
+            "downloadsConcurrent": null,
+            "downloadsPerPeriod": null,
+            "maxAge": null,
+            "maxBitrateKbps": null,
+            "maxHeight": null,
+            "maxStreams": null,
+            "maxTranscodes": null,
+            "unratedVisible": false
+          },
           "name": "Viewer",
           "permissions": [
             "media.read"

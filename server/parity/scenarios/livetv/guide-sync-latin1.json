@@ -59,11 +59,54 @@
       "as": "admin",
       "expect": {
         "body": {
+          "channelPrograms": {
+            "2": [
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Two Now",
+                "episodeNumber": null,
+                "guideChannelId": "two.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 5,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Two Now",
+                "year": null
+              },
+              {
+                "categories": [
+                  "Cat"
+                ],
+                "description": "About Two Later",
+                "episodeNumber": null,
+                "guideChannelId": "two.fr",
+                "guideSourceId": 1,
+                "iconUrl": null,
+                "id": 6,
+                "isLive": false,
+                "isNew": false,
+                "rating": null,
+                "seasonNumber": null,
+                "seriesId": null,
+                "subtitle": null,
+                "title": "Two Later",
+                "year": null
+              }
+            ]
+          },
           "channels": [
             {
               "favorite": false,
               "groupName": "Mine",
               "guideChannelId": "two.fr",
+              "guideShiftMinutes": 0,
               "id": 2,
               "name": "Two",
               "number": 2

@@ -1,0 +1,1330 @@
+{
+  "ignore": [],
+  "name": "wire-detail-last-search",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "acquisition": {
+            "lastSearch": {
+              "at": "2026-01-02T12:00:00.000Z",
+              "eligible": 0,
+              "failed": [],
+              "found": 3,
+              "nextAt": "2026-01-03T10:00:00.000Z",
+              "outcome": "none",
+              "rejections": [
+                {
+                  "code": "SIZE_TOO_HIGH",
+                  "count": 2
+                },
+                {
+                  "code": "MIN_SEEDERS",
+                  "count": 1
+                }
+              ]
+            },
+            "transfer": {
+              "at": "2026-01-02T12:30:00.000Z",
+              "kind": "grabbed",
+              "queueId": 1
+            }
+          },
+          "addedById": null,
+          "additionalFanartUrls": [],
+          "ageRating": null,
+          "alternativeTitles": [],
+          "contentRating": null,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "digitalRelease": null,
+          "fanartUrl": null,
+          "fieldSources": {},
+          "files": [],
+          "folderName": "Wire Movie Wanted (2020)",
+          "genres": [
+            "Drama"
+          ],
+          "id": 201,
+          "imdbId": null,
+          "inCinemas": null,
+          "languageProfile": null,
+          "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T12:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 3,
+            "nextAt": "2026-01-03T10:00:00.000Z",
+            "outcome": "none",
+            "rejections": [
+              {
+                "code": "SIZE_TOO_HIGH",
+                "count": 2
+              },
+              {
+                "code": "MIN_SEEDERS",
+                "count": 1
+              }
+            ]
+          },
+          "library": {
+            "color": "#3b82f6",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "defaultLanguageProfileId": null,
+            "defaultQualityProfileId": null,
+            "icon": "film",
+            "id": 1,
+            "label": null,
+            "mediaTypes": [
+              "movie"
+            ],
+            "metadataLanguage": null,
+            "metadataRegion": null,
+            "name": "Movies",
+            "path": "/tmp/fliks-parity/media/movies",
+            "preferredProvider": null,
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "libraryId": 1,
+          "logoUrl": null,
+          "metadata": null,
+          "metadataRefreshedAt": null,
+          "minimumAvailability": "released",
+          "monitorNewSeasons": null,
+          "monitored": true,
+          "monitoring": null,
+          "originalTitle": null,
+          "overview": "Synthetic wanted movie",
+          "path": "/tmp/fliks-parity/media/movies/Wire Movie Wanted (2020)",
+          "physicalRelease": null,
+          "posterUrl": "/api/images/media/201/poster",
+          "preferredProvider": null,
+          "providers": [],
+          "qualityProfile": null,
+          "qualityProfileId": null,
+          "rating": 7,
+          "releaseDate": "2020-01-01",
+          "runtime": 90,
+          "seasons": [],
+          "status": "released",
+          "title": "Wire Movie Wanted",
+          "tmdbCollectionId": null,
+          "tmdbCollectionName": null,
+          "tmdbId": null,
+          "tvdbId": null,
+          "type": "movie",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "year": 2020
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/201"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "acquisition": {
+            "lastSearch": {
+              "at": "2026-01-02T09:00:00.000Z",
+              "eligible": 2,
+              "failed": [],
+              "found": 5,
+              "nextAt": null,
+              "outcome": "grabbed",
+              "rejections": []
+            },
+            "transfer": {
+              "at": "2026-01-03T09:00:00.000Z",
+              "kind": "imported",
+              "queueId": 2
+            }
+          },
+          "addedById": null,
+          "additionalFanartUrls": [],
+          "ageRating": null,
+          "alternativeTitles": [],
+          "contentRating": null,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "digitalRelease": null,
+          "fanartUrl": "/api/images/media/202/fanart",
+          "fieldSources": {},
+          "files": [
+            {
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "episodeId": null,
+              "id": 201,
+              "language": "en",
+              "mediaId": 202,
+              "osdbBytesize": null,
+              "osdbHash": null,
+              "quality": "WEBDL-1080p",
+              "relativePath": "Wire Movie Filed (2021)/Wire Movie Filed (2021).mkv",
+              "size": 73237,
+              "streamInfo": {
+                "audio": [
+                  {
+                    "channelLayout": "mono",
+                    "channels": 1,
+                    "codec": "aac",
+                    "endSeconds": 3.021,
+                    "isDefault": false,
+                    "language": "eng",
+                    "profile": "LC",
+                    "sampleRate": 48000,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 1,
+                    "trackMarkers": []
+                  }
+                ],
+                "chapters": [],
+                "durationSeconds": 3.021,
+                "formatBitRate": 193941,
+                "formatName": "matroska,webm",
+                "formatStartSeconds": 0,
+                "subtitles": [],
+                "video": [
+                  {
+                    "avgFrameRate": "24/1",
+                    "bitDepth": 8,
+                    "codec": "h264",
+                    "colorRange": "tv",
+                    "displayAspectRatio": "16:9",
+                    "dvBlPresent": false,
+                    "dvElPresent": false,
+                    "dvRpuPresent": false,
+                    "endSeconds": 3,
+                    "firstFrameSeconds": 0,
+                    "frameRate": "24",
+                    "hdr10Plus": false,
+                    "height": 90,
+                    "level": 10,
+                    "pixelFormat": "yuv420p",
+                    "profile": "High",
+                    "reorderFrames": 2,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 0,
+                    "width": 160
+                  }
+                ]
+              },
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "folderName": "Wire Movie Filed (2021)",
+          "genres": [
+            "Drama"
+          ],
+          "id": 202,
+          "imdbId": null,
+          "inCinemas": null,
+          "languageProfile": null,
+          "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T09:00:00.000Z",
+            "eligible": 2,
+            "failed": [],
+            "found": 5,
+            "nextAt": null,
+            "outcome": "grabbed",
+            "rejections": []
+          },
+          "library": {
+            "color": "#3b82f6",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "defaultLanguageProfileId": null,
+            "defaultQualityProfileId": null,
+            "icon": "film",
+            "id": 1,
+            "label": null,
+            "mediaTypes": [
+              "movie"
+            ],
+            "metadataLanguage": null,
+            "metadataRegion": null,
+            "name": "Movies",
+            "path": "/tmp/fliks-parity/media/movies",
+            "preferredProvider": null,
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "libraryId": 1,
+          "logoUrl": null,
+          "metadata": null,
+          "metadataRefreshedAt": null,
+          "minimumAvailability": "released",
+          "monitorNewSeasons": null,
+          "monitored": true,
+          "monitoring": null,
+          "originalTitle": null,
+          "overview": "Synthetic filed movie",
+          "path": "/tmp/fliks-parity/media/movies/Wire Movie Filed (2021)",
+          "physicalRelease": null,
+          "posterUrl": "/api/images/media/202/poster",
+          "preferredProvider": null,
+          "providers": [],
+          "qualityProfile": null,
+          "qualityProfileId": null,
+          "rating": 7,
+          "releaseDate": "2021-01-01",
+          "runtime": 90,
+          "seasons": [],
+          "status": "released",
+          "title": "Wire Movie Filed",
+          "tmdbCollectionId": null,
+          "tmdbCollectionName": null,
+          "tmdbId": null,
+          "tvdbId": null,
+          "type": "movie",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "year": 2021
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/202"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "acquisition": {
+            "lastSearch": {
+              "at": "2026-01-02T08:00:00.000Z",
+              "eligible": 0,
+              "failed": [],
+              "found": 0,
+              "nextAt": null,
+              "outcome": "none",
+              "rejections": []
+            },
+            "transfer": null
+          },
+          "addedById": null,
+          "additionalFanartUrls": [],
+          "ageRating": null,
+          "alternativeTitles": [],
+          "contentRating": null,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "digitalRelease": null,
+          "fanartUrl": "/api/images/media/1/fanart",
+          "fieldSources": {},
+          "files": [
+            {
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "episodeId": null,
+              "id": 1,
+              "language": "en",
+              "mediaId": 1,
+              "osdbBytesize": null,
+              "osdbHash": null,
+              "quality": "WEBDL-1080p",
+              "relativePath": "Parity Movie 01 (2020)/Parity Movie 01 (2020).mkv",
+              "size": 73237,
+              "streamInfo": {
+                "audio": [
+                  {
+                    "channelLayout": "mono",
+                    "channels": 1,
+                    "codec": "aac",
+                    "endSeconds": 3.021,
+                    "isDefault": false,
+                    "language": "eng",
+                    "profile": "LC",
+                    "sampleRate": 48000,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 1,
+                    "trackMarkers": []
+                  }
+                ],
+                "chapters": [],
+                "durationSeconds": 3.021,
+                "formatBitRate": 193941,
+                "formatName": "matroska,webm",
+                "formatStartSeconds": 0,
+                "subtitles": [],
+                "video": [
+                  {
+                    "avgFrameRate": "24/1",
+                    "bitDepth": 8,
+                    "codec": "h264",
+                    "colorRange": "tv",
+                    "displayAspectRatio": "16:9",
+                    "dvBlPresent": false,
+                    "dvElPresent": false,
+                    "dvRpuPresent": false,
+                    "endSeconds": 3,
+                    "firstFrameSeconds": 0,
+                    "frameRate": "24",
+                    "hdr10Plus": false,
+                    "height": 90,
+                    "level": 10,
+                    "pixelFormat": "yuv420p",
+                    "profile": "High",
+                    "reorderFrames": 2,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 0,
+                    "width": 160
+                  }
+                ]
+              },
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "folderName": "Parity Movie 01 (2020)",
+          "genres": [
+            "Drama"
+          ],
+          "id": 1,
+          "imdbId": null,
+          "inCinemas": null,
+          "languageProfile": null,
+          "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T08:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 0,
+            "nextAt": null,
+            "outcome": "none",
+            "rejections": []
+          },
+          "library": {
+            "color": "#3b82f6",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "defaultLanguageProfileId": null,
+            "defaultQualityProfileId": null,
+            "icon": "film",
+            "id": 1,
+            "label": null,
+            "mediaTypes": [
+              "movie"
+            ],
+            "metadataLanguage": null,
+            "metadataRegion": null,
+            "name": "Movies",
+            "path": "/tmp/fliks-parity/media/movies",
+            "preferredProvider": null,
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "libraryId": 1,
+          "logoUrl": null,
+          "metadata": null,
+          "metadataRefreshedAt": null,
+          "minimumAvailability": "released",
+          "monitorNewSeasons": null,
+          "monitored": true,
+          "monitoring": null,
+          "originalTitle": null,
+          "overview": "Synthetic movie 1",
+          "path": "/tmp/fliks-parity/media/movies/Parity Movie 01 (2020)",
+          "physicalRelease": null,
+          "posterUrl": null,
+          "preferredProvider": null,
+          "providers": [],
+          "qualityProfile": null,
+          "qualityProfileId": null,
+          "rating": 7.5,
+          "releaseDate": "2020-01-01",
+          "runtime": 90,
+          "seasons": [],
+          "status": "released",
+          "title": "Parity Movie 01",
+          "tmdbCollectionId": null,
+          "tmdbCollectionName": null,
+          "tmdbId": 1001,
+          "tvdbId": null,
+          "type": "movie",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "year": 2020
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/1"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
+          "addedById": null,
+          "additionalFanartUrls": [],
+          "ageRating": null,
+          "alternativeTitles": [],
+          "contentRating": null,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "digitalRelease": null,
+          "fanartUrl": null,
+          "fieldSources": {},
+          "files": [
+            {
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "episodeId": 1,
+              "id": 18,
+              "language": "en",
+              "mediaId": 18,
+              "osdbBytesize": null,
+              "osdbHash": null,
+              "quality": "WEBDL-1080p",
+              "relativePath": "Parity Series A/Season 01/Parity Series A - S01E01.mkv",
+              "size": 73237,
+              "streamInfo": {
+                "audio": [
+                  {
+                    "channelLayout": "mono",
+                    "channels": 1,
+                    "codec": "aac",
+                    "endSeconds": 3.021,
+                    "isDefault": false,
+                    "language": "eng",
+                    "profile": "LC",
+                    "sampleRate": 48000,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 1,
+                    "trackMarkers": []
+                  }
+                ],
+                "chapters": [],
+                "durationSeconds": 3.021,
+                "formatBitRate": 193941,
+                "formatName": "matroska,webm",
+                "formatStartSeconds": 0,
+                "subtitles": [],
+                "video": [
+                  {
+                    "avgFrameRate": "24/1",
+                    "bitDepth": 8,
+                    "codec": "h264",
+                    "colorRange": "tv",
+                    "displayAspectRatio": "16:9",
+                    "dvBlPresent": false,
+                    "dvElPresent": false,
+                    "dvRpuPresent": false,
+                    "endSeconds": 3,
+                    "firstFrameSeconds": 0,
+                    "frameRate": "24",
+                    "hdr10Plus": false,
+                    "height": 90,
+                    "level": 10,
+                    "pixelFormat": "yuv420p",
+                    "profile": "High",
+                    "reorderFrames": 2,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 0,
+                    "width": 160
+                  }
+                ]
+              },
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "episodeId": 2,
+              "id": 19,
+              "language": "en",
+              "mediaId": 18,
+              "osdbBytesize": null,
+              "osdbHash": null,
+              "quality": "WEBDL-1080p",
+              "relativePath": "Parity Series A/Season 01/Parity Series A - S01E02.mkv",
+              "size": 73237,
+              "streamInfo": {
+                "audio": [
+                  {
+                    "channelLayout": "mono",
+                    "channels": 1,
+                    "codec": "aac",
+                    "endSeconds": 3.021,
+                    "isDefault": false,
+                    "language": "eng",
+                    "profile": "LC",
+                    "sampleRate": 48000,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 1,
+                    "trackMarkers": []
+                  }
+                ],
+                "chapters": [],
+                "durationSeconds": 3.021,
+                "formatBitRate": 193941,
+                "formatName": "matroska,webm",
+                "formatStartSeconds": 0,
+                "subtitles": [],
+                "video": [
+                  {
+                    "avgFrameRate": "24/1",
+                    "bitDepth": 8,
+                    "codec": "h264",
+                    "colorRange": "tv",
+                    "displayAspectRatio": "16:9",
+                    "dvBlPresent": false,
+                    "dvElPresent": false,
+                    "dvRpuPresent": false,
+                    "endSeconds": 3,
+                    "firstFrameSeconds": 0,
+                    "frameRate": "24",
+                    "hdr10Plus": false,
+                    "height": 90,
+                    "level": 10,
+                    "pixelFormat": "yuv420p",
+                    "profile": "High",
+                    "reorderFrames": 2,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 0,
+                    "width": 160
+                  }
+                ]
+              },
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "episodeId": 3,
+              "id": 20,
+              "language": "en",
+              "mediaId": 18,
+              "osdbBytesize": null,
+              "osdbHash": null,
+              "quality": "WEBDL-1080p",
+              "relativePath": "Parity Series A/Season 02/Parity Series A - S02E01.mkv",
+              "size": 73237,
+              "streamInfo": {
+                "audio": [
+                  {
+                    "channelLayout": "mono",
+                    "channels": 1,
+                    "codec": "aac",
+                    "endSeconds": 3.021,
+                    "isDefault": false,
+                    "language": "eng",
+                    "profile": "LC",
+                    "sampleRate": 48000,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 1,
+                    "trackMarkers": []
+                  }
+                ],
+                "chapters": [],
+                "durationSeconds": 3.021,
+                "formatBitRate": 193941,
+                "formatName": "matroska,webm",
+                "formatStartSeconds": 0,
+                "subtitles": [],
+                "video": [
+                  {
+                    "avgFrameRate": "24/1",
+                    "bitDepth": 8,
+                    "codec": "h264",
+                    "colorRange": "tv",
+                    "displayAspectRatio": "16:9",
+                    "dvBlPresent": false,
+                    "dvElPresent": false,
+                    "dvRpuPresent": false,
+                    "endSeconds": 3,
+                    "firstFrameSeconds": 0,
+                    "frameRate": "24",
+                    "hdr10Plus": false,
+                    "height": 90,
+                    "level": 10,
+                    "pixelFormat": "yuv420p",
+                    "profile": "High",
+                    "reorderFrames": 2,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 0,
+                    "width": 160
+                  }
+                ]
+              },
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "episodeId": 4,
+              "id": 21,
+              "language": "en",
+              "mediaId": 18,
+              "osdbBytesize": null,
+              "osdbHash": null,
+              "quality": "WEBDL-1080p",
+              "relativePath": "Parity Series A/Season 02/Parity Series A - S02E02.mkv",
+              "size": 73237,
+              "streamInfo": {
+                "audio": [
+                  {
+                    "channelLayout": "mono",
+                    "channels": 1,
+                    "codec": "aac",
+                    "endSeconds": 3.021,
+                    "isDefault": false,
+                    "language": "eng",
+                    "profile": "LC",
+                    "sampleRate": 48000,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 1,
+                    "trackMarkers": []
+                  }
+                ],
+                "chapters": [],
+                "durationSeconds": 3.021,
+                "formatBitRate": 193941,
+                "formatName": "matroska,webm",
+                "formatStartSeconds": 0,
+                "subtitles": [],
+                "video": [
+                  {
+                    "avgFrameRate": "24/1",
+                    "bitDepth": 8,
+                    "codec": "h264",
+                    "colorRange": "tv",
+                    "displayAspectRatio": "16:9",
+                    "dvBlPresent": false,
+                    "dvElPresent": false,
+                    "dvRpuPresent": false,
+                    "endSeconds": 3,
+                    "firstFrameSeconds": 0,
+                    "frameRate": "24",
+                    "hdr10Plus": false,
+                    "height": 90,
+                    "level": 10,
+                    "pixelFormat": "yuv420p",
+                    "profile": "High",
+                    "reorderFrames": 2,
+                    "startTimeSeconds": 0,
+                    "streamIndex": 0,
+                    "width": 160
+                  }
+                ]
+              },
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "folderName": "Parity Series A",
+          "genres": [
+            "Drama"
+          ],
+          "id": 18,
+          "imdbId": null,
+          "inCinemas": null,
+          "languageProfile": null,
+          "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T08:00:00.000Z",
+            "eligible": 1,
+            "failed": [],
+            "found": 4,
+            "nextAt": null,
+            "outcome": "grabbed",
+            "rejections": []
+          },
+          "library": {
+            "color": "#10b981",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "defaultLanguageProfileId": null,
+            "defaultQualityProfileId": null,
+            "icon": "tv",
+            "id": 2,
+            "label": null,
+            "mediaTypes": [
+              "series"
+            ],
+            "metadataLanguage": null,
+            "metadataRegion": null,
+            "name": "Series",
+            "path": "/tmp/fliks-parity/media/series",
+            "preferredProvider": null,
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "libraryId": 2,
+          "logoUrl": null,
+          "metadata": null,
+          "metadataRefreshedAt": null,
+          "minimumAvailability": "released",
+          "monitorNewSeasons": true,
+          "monitored": true,
+          "monitoring": "all",
+          "originalTitle": null,
+          "overview": "Synthetic series A",
+          "path": "/tmp/fliks-parity/media/series/Parity Series A",
+          "physicalRelease": null,
+          "posterUrl": null,
+          "preferredProvider": null,
+          "providers": [],
+          "qualityProfile": null,
+          "qualityProfileId": null,
+          "rating": 8,
+          "releaseDate": null,
+          "runtime": 30,
+          "seasons": [
+            {
+              "acquisition": {
+                "lastSearch": {
+                  "at": "2026-01-02T08:00:00.000Z",
+                  "eligible": 0,
+                  "failed": [],
+                  "found": 1,
+                  "nextAt": null,
+                  "outcome": "none",
+                  "rejections": [
+                    {
+                      "code": "LANGUAGE_NOT_ALLOWED",
+                      "count": 1
+                    }
+                  ]
+                },
+                "transfer": null
+              },
+              "airDate": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "episodes": [
+                {
+                  "acquisition": {
+                    "lastSearch": {
+                      "at": "2026-01-02T08:00:00.000Z",
+                      "eligible": 1,
+                      "failed": [],
+                      "found": 4,
+                      "nextAt": null,
+                      "outcome": "grabbed",
+                      "rejections": []
+                    },
+                    "transfer": null
+                  },
+                  "airDate": null,
+                  "createdAt": "2026-01-01T00:00:00.000Z",
+                  "endEpisodeNumber": null,
+                  "episodeNumber": 1,
+                  "fieldSources": {},
+                  "hasFile": true,
+                  "id": 1,
+                  "markersScannedAt": null,
+                  "monitored": true,
+                  "overview": null,
+                  "runtime": null,
+                  "seasonId": 1,
+                  "stillUrl": null,
+                  "title": "Episode 1",
+                  "updatedAt": "2026-01-01T00:00:00.000Z"
+                },
+                {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
+                  "airDate": null,
+                  "createdAt": "2026-01-01T00:00:00.000Z",
+                  "endEpisodeNumber": null,
+                  "episodeNumber": 2,
+                  "fieldSources": {},
+                  "hasFile": true,
+                  "id": 2,
+                  "markersScannedAt": null,
+                  "monitored": true,
+                  "overview": null,
+                  "runtime": null,
+                  "seasonId": 1,
+                  "stillUrl": null,
+                  "title": "Episode 2",
+                  "updatedAt": "2026-01-01T00:00:00.000Z"
+                }
+              ],
+              "fieldSources": {},
+              "id": 1,
+              "mediaId": 18,
+              "monitored": true,
+              "overview": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "seasonNumber": 1,
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
+              "airDate": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "episodes": [
+                {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
+                  "airDate": null,
+                  "createdAt": "2026-01-01T00:00:00.000Z",
+                  "endEpisodeNumber": null,
+                  "episodeNumber": 1,
+                  "fieldSources": {},
+                  "hasFile": true,
+                  "id": 3,
+                  "markersScannedAt": null,
+                  "monitored": true,
+                  "overview": null,
+                  "runtime": null,
+                  "seasonId": 2,
+                  "stillUrl": null,
+                  "title": "Episode 1",
+                  "updatedAt": "2026-01-01T00:00:00.000Z"
+                },
+                {
+                  "acquisition": {
+                    "lastSearch": null,
+                    "transfer": null
+                  },
+                  "airDate": null,
+                  "createdAt": "2026-01-01T00:00:00.000Z",
+                  "endEpisodeNumber": null,
+                  "episodeNumber": 2,
+                  "fieldSources": {},
+                  "hasFile": true,
+                  "id": 4,
+                  "markersScannedAt": null,
+                  "monitored": true,
+                  "overview": null,
+                  "runtime": null,
+                  "seasonId": 2,
+                  "stillUrl": null,
+                  "title": "Episode 2",
+                  "updatedAt": "2026-01-01T00:00:00.000Z"
+                }
+              ],
+              "fieldSources": {},
+              "id": 2,
+              "mediaId": 18,
+              "monitored": true,
+              "overview": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "seasonNumber": 2,
+              "updatedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "status": "continuing",
+          "title": "Parity Series A",
+          "tmdbCollectionId": null,
+          "tmdbCollectionName": null,
+          "tmdbId": 2000,
+          "tvdbId": null,
+          "type": "series",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "year": 2021
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/18"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "acquisition": {
+            "lastSearch": {
+              "at": "2026-01-02T12:00:00.000Z",
+              "eligible": 0,
+              "failed": [],
+              "found": 3,
+              "nextAt": "2026-01-03T10:00:00.000Z",
+              "outcome": "none",
+              "rejections": [
+                {
+                  "code": "SIZE_TOO_HIGH",
+                  "count": 2
+                },
+                {
+                  "code": "MIN_SEEDERS",
+                  "count": 1
+                }
+              ]
+            },
+            "transfer": {
+              "at": "2026-01-02T12:30:00.000Z",
+              "kind": "grabbed",
+              "queueId": 1
+            }
+          },
+          "addedById": null,
+          "additionalFanartUrls": [],
+          "ageRating": null,
+          "alternativeTitles": [],
+          "contentRating": null,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "digitalRelease": null,
+          "fanartUrl": null,
+          "fieldSources": {},
+          "files": [],
+          "folderName": "Wire Movie Wanted (2020)",
+          "genres": [
+            "Drama"
+          ],
+          "id": 201,
+          "imdbId": null,
+          "inCinemas": null,
+          "languageProfile": null,
+          "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T12:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 3,
+            "nextAt": "2026-01-03T10:00:00.000Z",
+            "outcome": "none",
+            "rejections": [
+              {
+                "code": "SIZE_TOO_HIGH",
+                "count": 2
+              },
+              {
+                "code": "MIN_SEEDERS",
+                "count": 1
+              }
+            ]
+          },
+          "library": {
+            "color": "#3b82f6",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "defaultLanguageProfileId": null,
+            "defaultQualityProfileId": null,
+            "icon": "film",
+            "id": 1,
+            "label": null,
+            "mediaTypes": [
+              "movie"
+            ],
+            "metadataLanguage": null,
+            "metadataRegion": null,
+            "name": "Movies",
+            "preferredProvider": null,
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "libraryId": 1,
+          "logoUrl": null,
+          "metadata": null,
+          "metadataRefreshedAt": null,
+          "minimumAvailability": "released",
+          "monitorNewSeasons": null,
+          "monitored": true,
+          "monitoring": null,
+          "originalTitle": null,
+          "overview": "Synthetic wanted movie",
+          "physicalRelease": null,
+          "posterUrl": "/api/images/media/201/poster",
+          "preferredProvider": null,
+          "providers": [],
+          "qualityProfile": null,
+          "qualityProfileId": null,
+          "rating": 7,
+          "releaseDate": "2020-01-01",
+          "runtime": 90,
+          "seasons": [],
+          "status": "released",
+          "title": "Wire Movie Wanted",
+          "tmdbCollectionId": null,
+          "tmdbCollectionName": null,
+          "tmdbId": null,
+          "tvdbId": null,
+          "type": "movie",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "year": 2020
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/201"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "items": [
+            {
+              "at": "2026-01-03T09:00:00.000Z",
+              "data": {},
+              "kind": "imported",
+              "lastAt": "2026-01-03T09:00:00.000Z",
+              "queue": {
+                "id": 2,
+                "quality": "WEBDL-1080p",
+                "size": 1000,
+                "sourceTitle": "Wire Movie Filed 2021 1080p"
+              },
+              "repeat": 1,
+              "request": null,
+              "unit": null
+            },
+            {
+              "at": "2026-01-02T09:00:00.000Z",
+              "data": {
+                "eligible": 2,
+                "found": 5,
+                "nextAt": null,
+                "outcome": "grabbed",
+                "rejections": []
+              },
+              "kind": "search",
+              "lastAt": "2026-01-02T09:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": null,
+              "unit": null
+            },
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "data": {},
+              "kind": "added",
+              "lastAt": "2026-01-01T00:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": null,
+              "unit": null
+            }
+          ],
+          "total": 3
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/202/acquisition-journal"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "items": [
+            {
+              "at": "2026-01-02T12:30:00.000Z",
+              "data": {},
+              "kind": "grabbed",
+              "lastAt": "2026-01-02T12:30:00.000Z",
+              "queue": {
+                "id": 1,
+                "quality": "WEBDL-1080p",
+                "size": 1000,
+                "sourceTitle": "Wire Movie Wanted 2020 1080p"
+              },
+              "repeat": 1,
+              "request": null,
+              "unit": null
+            },
+            {
+              "at": "2026-01-02T10:00:00.000Z",
+              "data": {
+                "eligible": 0,
+                "found": 3,
+                "nextAt": "2026-01-03T10:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "SIZE_TOO_HIGH",
+                    "count": 2
+                  },
+                  {
+                    "code": "MIN_SEEDERS",
+                    "count": 1
+                  }
+                ]
+              },
+              "kind": "search",
+              "lastAt": "2026-01-02T12:00:00.000Z",
+              "queue": null,
+              "repeat": 2,
+              "request": null,
+              "unit": null
+            },
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "data": {
+                "seasons": null,
+                "wants": null
+              },
+              "kind": "requested",
+              "lastAt": "2026-01-01T00:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": {
+                "auto": null,
+                "by": "user",
+                "id": 1,
+                "reason": null
+              },
+              "unit": null
+            }
+          ],
+          "total": 3
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/201/acquisition-journal"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "items": [
+            {
+              "at": "2026-01-02T08:00:00.000Z",
+              "data": {
+                "eligible": 1,
+                "found": 4,
+                "nextAt": null,
+                "outcome": "grabbed",
+                "rejections": []
+              },
+              "kind": "search",
+              "lastAt": "2026-01-02T08:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": null,
+              "unit": {
+                "episodeNumber": 1,
+                "itemId": 1,
+                "seasonNumber": 1
+              }
+            },
+            {
+              "at": "2026-01-02T08:00:00.000Z",
+              "data": {
+                "eligible": 0,
+                "found": 1,
+                "nextAt": null,
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "LANGUAGE_NOT_ALLOWED",
+                    "count": 1
+                  }
+                ]
+              },
+              "kind": "search",
+              "lastAt": "2026-01-02T08:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": null,
+              "unit": {
+                "episodeNumber": null,
+                "itemId": null,
+                "seasonNumber": 1
+              }
+            },
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "data": {
+                "seasons": null,
+                "wants": null
+              },
+              "kind": "requested",
+              "lastAt": "2026-01-01T00:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": {
+                "auto": null,
+                "by": "other",
+                "id": 2,
+                "reason": null
+              },
+              "unit": null
+            }
+          ],
+          "total": 3
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/18/acquisition-journal"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "items": [
+            {
+              "at": "2026-01-02T08:00:00.000Z",
+              "data": {
+                "eligible": 1,
+                "found": 4,
+                "nextAt": null,
+                "outcome": "grabbed",
+                "rejections": []
+              },
+              "kind": "search",
+              "lastAt": "2026-01-02T08:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": null,
+              "unit": {
+                "episodeNumber": 1,
+                "itemId": 1,
+                "seasonNumber": 1
+              }
+            }
+          ],
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/18/acquisition-journal?itemId=1"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "items": [
+            {
+              "at": "2026-01-02T09:00:00.000Z",
+              "data": {},
+              "kind": "grabbed",
+              "lastAt": "2026-01-02T09:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": null,
+              "unit": null
+            },
+            {
+              "at": "2026-01-02T08:00:00.000Z",
+              "data": {
+                "eligible": 0,
+                "found": 2,
+                "nextAt": "2026-01-04T08:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "TITLE_MISMATCH",
+                    "count": 2
+                  }
+                ]
+              },
+              "kind": "search",
+              "lastAt": "2026-01-02T08:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": null,
+              "unit": null
+            },
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "data": {},
+              "kind": "added",
+              "lastAt": "2026-01-01T00:00:00.000Z",
+              "queue": null,
+              "repeat": 1,
+              "request": null,
+              "unit": null
+            }
+          ],
+          "total": 3
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/211/acquisition-journal"
+    }
+  ]
+}
