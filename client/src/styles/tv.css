@@ -114,6 +114,17 @@ html.tv-host :is(a, button, select, [role="button"], [tabindex]):not(input):not(
   --color-base-200: rgb(0 0 0 / 0.08);
   --color-base-300: rgb(0 0 0 / 0.14);
 }
+/* A slight lift on compact controls; wide rows stay put, their growth would be clipped by their list. */
+.btn,
+select.select,
+.tab {
+  transition-property: color, background-color, border-color, box-shadow, transform, scale, opacity;
+  transition-duration: 0.15s;
+}
+html.keyboard-modality :is(.btn, select.select, .tab):focus-visible,
+html.tv-host :is(.btn, select.select, .tab):focus-visible {
+  scale: 1.04;
+}
 /* A switch or checkbox fills its whole clickable row; the spread shadow pads the fill without moving the layout. */
 html.keyboard-modality label.cursor-pointer:focus-within,
 html.tv-host label.cursor-pointer:focus-within {
