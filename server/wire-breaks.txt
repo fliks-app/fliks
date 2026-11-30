@@ -39,3 +39,5 @@ GET /api/images/user/2 *
 GET /api/images/user/2?size=thumb *
 GET /api/images/person/-5 *
 GET /api/images/media/1/poster?size[]=thumb *
+GET /api/images/request/movie-tmdb-603 *
+GET /api/images/person/2 *
