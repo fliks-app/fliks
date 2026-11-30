@@ -547,6 +547,18 @@ describe('LibraryComponent: book library', () => {
     await vi.waitFor(() => expect(getAll.mock.calls[0][0]).toMatchObject({ type: 'book', format: 'text' }));
   });
 
+  it('hides the filter chips until the filter button shows them, and remembers it', () => {
+    localStorage.removeItem('fliks.library.filtersShown');
+    const { component } = createHarness();
+    const c = component as unknown as { filtersShown: () => boolean; toggleFilters: () => void };
+    expect(c.filtersShown()).toBe(false);
+    c.toggleFilters();
+    expect(c.filtersShown()).toBe(true);
+    expect(localStorage.getItem('fliks.library.filtersShown')).toBe('true');
+    c.toggleFilters();
+    expect(localStorage.getItem('fliks.library.filtersShown')).toBe('false');
+  });
+
   it('loads the series of the library and opens one', async () => {
     const { component } = createHarness();
     component.library.set(library(['book']));

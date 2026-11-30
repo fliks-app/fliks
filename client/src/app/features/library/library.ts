@@ -82,6 +82,15 @@ import { EMPTY_ADVANCED_FILTERS, advancedCount, advancedFromParams, advancedToPa
 const ALPHABET = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const SEARCH_DEBOUNCE_MS = 250;
 
+const FILTERS_SHOWN_KEY = 'fliks.library.filtersShown';
+function readFiltersShown(): boolean {
+  try {
+    return localStorage.getItem(FILTERS_SHOWN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 /** Top-bar tab — `all` is the existing library grid (label = library name),
  *  `suggestions` / `genres` are placeholders for upcoming views. */
 export type LibraryViewMode = 'all' | 'suggestions' | 'genres' | 'collections' | 'likes' | 'series' | 'authors' | 'artists' | 'tracks' | 'composers';
@@ -464,6 +473,17 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, ''])));
     this.advancedFilters.set(EMPTY_ADVANCED_FILTERS);
     this.onFilterChange();
+  }
+  /** The chip bar's visibility, one choice for every library. */
+  protected readonly filtersShown = signal(readFiltersShown());
+  protected toggleFilters(): void {
+    const shown = !this.filtersShown();
+    this.filtersShown.set(shown);
+    try {
+      localStorage.setItem(FILTERS_SHOWN_KEY, String(shown));
+    } catch {
+      /* private mode: the choice lasts for the session */
+    }
   }
   readonly hasActiveFilters = computed(() =>
     this.filterMonitored() !== '' ||

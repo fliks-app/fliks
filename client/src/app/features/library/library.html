@@ -132,9 +132,23 @@
             [ngModelOptions]="{ standalone: true }"
           />
         </form>
+        <button
+          type="button"
+          class="btn btn-sm btn-square btn-ghost relative"
+          [class.btn-active]="filtersShown()"
+          [attr.aria-label]="'library.filter_button' | translate"
+          [attr.aria-expanded]="filtersShown()"
+          (click)="toggleFilters()"
+        >
+          <svg [lucideIcon]="icons.SlidersHorizontal" class="h-5 w-5"></svg>
+          @if (hasActiveFilters()) {
+            <span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave"></span>
+          }
+        </button>
       </div>
     </div>
 
+    @if (filtersShown()) {
     <app-library-filter-bar
       [libraryId]="library()?.id"
       [bookOnly]="bookOnly()"
@@ -149,6 +163,7 @@
       (advancedChange)="applyAdvancedFilters($event)"
       (cleared)="clearFilters()"
     />
+    }
 
     @if (loading()) {
       <!-- Same grid as the real one below, so the cards land where the
