@@ -30,32 +30,8 @@
 
     <ng-container *ngTemplateOutlet="streamInfoBlock"></ng-container>
 
-    <!-- Quality / language profiles and tags. -->
-    @if (desktop) {
-      @if ((canSeeProfiles() && (qualityProfileName() || languageProfileName())) || tags().length) {
-        <div class="hidden lg:flex flex-wrap gap-x-8 gap-y-2 mt-4">
-          @if (canSeeProfiles() && qualityProfileName()) {
-            <div class="flex flex-col">
-              <span class="text-base-content/60 text-sm">{{ 'media_detail.quality_profile_label' | translate }}</span>
-              <span>{{ qualityProfileName() }}</span>
-            </div>
-          }
-          @if (canSeeProfiles() && languageProfileName()) {
-            <div class="flex flex-col">
-              <span class="text-base-content/60 text-sm">{{ 'media_detail.language_profile_label' | translate }}</span>
-              <span>{{ languageProfileName() }}</span>
-            </div>
-          }
-          @if (tags().length) {
-            <div class="flex flex-col">
-              <span class="text-base-content/60 text-sm">{{ 'media_detail.tags_label' | translate }}</span>
-              <span>{{ tags().join(', ') }}</span>
-            </div>
-          }
-        </div>
-      }
-    } @else if (tags().length) {
-      <div class="flex flex-wrap gap-x-6 gap-y-2 mt-4">
+    @if (tags().length) {
+      <div class="flex flex-wrap gap-x-6 gap-y-2 mt-4" [class.hidden]="desktop" [class.lg:flex]="desktop">
         <div class="flex flex-col">
           <span class="text-base-content/60 text-sm">{{ 'media_detail.tags_label' | translate }}</span>
           <span>{{ tags().join(', ') }}</span>
@@ -157,8 +133,6 @@
       </div>
     }
 
-    <ng-content select="[heroAcquisition]" />
-
     @if (!desktop && mediaType() !== 'album') {
       <!-- A download in flight is the headline state, so it gets its own full-width bar rather than a chip crowding the action row on phones. -->
       @if (badge(); as b) {
@@ -208,6 +182,8 @@
 
   </ng-container>
 
+  <!-- After the synopsis: the default slot of the hero base. -->
+  <ng-content select="[heroAcquisition]" />
   <ng-content />
 </app-hero-base>
 

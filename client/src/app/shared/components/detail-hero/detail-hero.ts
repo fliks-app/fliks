@@ -681,6 +681,11 @@ export class DetailHeroComponent {
     } else if (desktop && !this.monitored()) {
       chips.push({ label: 'media_detail.unmonitored', cls: 'hidden lg:inline-flex badge badge-ghost' });
     }
+    if (desktop && this.canSeeProfiles()) {
+      for (const name of [this.qualityProfileName(), this.languageProfileName()]) {
+        if (name) chips.push({ label: name, cls: 'hidden lg:inline-flex badge badge-ghost' });
+      }
+    }
     if (this.libraryName()) chips.push({ label: this.libraryName()!, cls: 'badge badge-primary badge-outline' });
     if (this.leavingLabel()) chips.push({ label: this.leavingLabel()!, cls: 'badge badge-warning' });
     if (!desktop) for (const label of this.scopedLeaving()) chips.push({ label, cls: 'badge badge-warning' });
