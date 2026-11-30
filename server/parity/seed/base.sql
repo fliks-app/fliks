@@ -318,7 +318,7 @@ CREATE FUNCTION public.f_unaccent(text) RETURNS text
 CREATE FUNCTION public.image_any_keyed(raw text[]) RETURNS boolean
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     AS $$
-SELECT EXISTS (SELECT 1 FROM unnest(raw) u WHERE "image_is_keyed"(u))
+SELECT EXISTS (SELECT 1 FROM unnest(raw) u WHERE public."image_is_keyed"(u))
 $$;
 
 
@@ -353,7 +353,7 @@ CREATE FUNCTION public.image_key(ident text) RETURNS text
     LANGUAGE sql STABLE PARALLEL SAFE
     AS $$
 SELECT translate(rtrim(encode(substr(sha256(opad || sha256(ipad || convert_to(ident, 'UTF8'))), 1, 16), 'base64'), '='), '+/', '-_')
-  FROM "image_keys" WHERE purpose = 'image' ORDER BY generation DESC LIMIT 1
+  FROM public."image_keys" WHERE purpose = 'image' ORDER BY generation DESC LIMIT 1
 $$;
 
 
@@ -366,19 +366,19 @@ CREATE FUNCTION public.image_url(raw text) RETURNS text
     AS $$
 SELECT CASE
   WHEN raw IS NULL THEN NULL
-  WHEN raw LIKE 'http://%' OR raw LIKE 'https://%' THEN '/api/images/remote/' || "image_key"('remote/' || raw) || '/'
+  WHEN raw LIKE 'http://%' OR raw LIKE 'https://%' THEN '/api/images/remote/' || public."image_key"('remote/' || raw) || '/'
         || translate(replace(rtrim(encode(convert_to(raw, 'UTF8'), 'base64'), '='), E'\n', ''), '+/', '-_')
   WHEN raw NOT LIKE '/api/images/%' OR split_part(split_part(raw, '?', 1), '/', 5) = '' THEN raw
   WHEN split_part(split_part(raw, '?', 1), '/', 4) IN ('media', 'request') THEN
     CASE WHEN split_part(split_part(raw, '?', 1), '/', 7) <> '' THEN raw
          ELSE '/api/images/' || split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5) || '/'
               || COALESCE(NULLIF(split_part(split_part(raw, '?', 1), '/', 6), ''), 'poster') || '/'
-              || "image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
+              || public."image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
               || substr(raw, length(split_part(raw, '?', 1)) + 1) END
   WHEN split_part(split_part(raw, '?', 1), '/', 4) IN ('person', 'episode', 'season', 'user', 'party', 'branding') THEN
     CASE WHEN split_part(split_part(raw, '?', 1), '/', 6) <> '' THEN raw
          ELSE '/api/images/' || split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5) || '/'
-              || "image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
+              || public."image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
               || substr(raw, length(split_part(raw, '?', 1)) + 1) END
   ELSE raw
 END
@@ -393,7 +393,7 @@ CREATE FUNCTION public.image_urls(raw text[]) RETURNS text[]
     LANGUAGE sql STABLE PARALLEL SAFE
     AS $$
 SELECT CASE WHEN raw IS NULL THEN NULL
-            ELSE ARRAY(SELECT "image_url"(u) FROM unnest(raw) WITH ORDINALITY AS t(u, n) ORDER BY n)
+            ELSE ARRAY(SELECT public."image_url"(u) FROM unnest(raw) WITH ORDINALITY AS t(u, n) ORDER BY n)
        END
 $$;
 
@@ -6314,7 +6314,7 @@ COPY public._sqlx_migrations (version, description, installed_on, success, check
 1789000001270	parity-gaps	2026-01-01 00:00:00+00	t	\\xad94dd14a7938e95690b012c42842fc8c7bde5d84d0483e25f43dbe92fe4bf8476ecfa8374d9aeaad86fdd270d5a1e1e	0
 1789000001280	abs-login-row-unique	2026-01-01 00:00:00+00	t	\\xf26d2b7f9440ff502fb028a6aadaae6604e63fa5bd4b5e43eeeae945f689071e8496aa9f4d1dfcfc3487efa980b84b76	0
 1789000001290	unified-collections	2026-01-01 00:00:00+00	t	\\xf731ac5bdd57b86a176da445df4ed2298d84b0854317a1759f6b14c594af0f744a6ed1a19ded4a5362c9cbc531e82a9b	0
-1789000001300	image-keys	2026-01-01 00:00:00+00	t	\\x5bfa375aed77ab320533d386914e07318268d016f8154eaf868bc471cfaa75bf37ade46bccd0fcd02c134c6d60fa44eb	0
+1789000001300	image-keys	2026-01-01 00:00:00+00	t	\\x83d8c20de48c9969bb25ca34de996b88e9f174bdc44e9b192b80a256b360239976516ab9e52e04568a4d466d05eb5410	0
 \.
 
 
@@ -6618,8 +6618,8 @@ COPY public.image_keyless_hits (day, agent, served, hits, "lastAt") FROM stdin;
 --
 
 COPY public.image_keys (purpose, generation, ipad, opad, "createdAt", "retiresAt") FROM stdin;
-image	1	\\x36373435323330313e3f3c3d3a3b383926272425222320212e2f2c2d2a2b28293636363636363636363636363636363636363636363636363636363636363636	\\x5c5d5e5f58595a5b54555657505152534c4d4e4f48494a4b44454647404142435c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c	2026-11-30 20:17:22.747531+00	\N
-abs	1	\\x16171415121310111e1f1c1d1a1b181906070405020300010e0f0c0d0a0b08093636363636363636363636363636363636363636363636363636363636363636	\\x7c7d7e7f78797a7b74757677707172736c6d6e6f68696a6b64656667606162635c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c	2026-11-30 20:17:22.747531+00	\N
+image	1	\\x36373435323330313e3f3c3d3a3b383926272425222320212e2f2c2d2a2b28293636363636363636363636363636363636363636363636363636363636363636	\\x5c5d5e5f58595a5b54555657505152534c4d4e4f48494a4b44454647404142435c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c	2026-11-30 20:39:59.68879+00	\N
+abs	1	\\x16171415121310111e1f1c1d1a1b181906070405020300010e0f0c0d0a0b08093636363636363636363636363636363636363636363636363636363636363636	\\x7c7d7e7f78797a7b74757677707172736c6d6e6f68696a6b64656667606162635c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c	2026-11-30 20:39:59.68879+00	\N
 \.
 
 
@@ -6789,8 +6789,8 @@ COPY public.language_profiles (id, "createdAt", "updatedAt", name, "audioLanguag
 --
 
 COPY public.libraries (id, "createdAt", "updatedAt", name, icon, color, "mediaTypes", "preferredProvider", "defaultQualityProfileId", "defaultLanguageProfileId", "metadataLanguage", "metadataRegion", "mergeM4b", "mergeM4bReplace", "mergeM4bBackfill", "optimizeProfileId", "optimizeNewFiles", "allowRename", "optimizeNewFilesSince", "metadataProfile") FROM stdin;
-1	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Movies	film	#3b82f6	["movie"]	\N	\N	\N	\N	\N	f	f	0	\N	f	f	2026-11-30 20:17:26.992437+00	\N
-2	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Series	tv	#10b981	["series"]	\N	\N	\N	\N	\N	f	f	0	\N	f	f	2026-11-30 20:17:26.992437+00	\N
+1	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Movies	film	#3b82f6	["movie"]	\N	\N	\N	\N	\N	f	f	0	\N	f	f	2026-11-30 20:40:03.611121+00	\N
+2	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Series	tv	#10b981	["series"]	\N	\N	\N	\N	\N	f	f	0	\N	f	f	2026-11-30 20:40:03.611121+00	\N
 \.
 
 
@@ -6924,6 +6924,7 @@ COPY public.media (id, "createdAt", "updatedAt", title, "originalTitle", year, t
 7	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 07	\N	2020	movie	Synthetic movie 7	released	t	\N	Parity Movie 07 (2020)	\N	\N	\N	7.5	["Drama"]	90	'07':3A '7':6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 8	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 08	\N	2020	movie	Synthetic movie 8	released	t	\N	Parity Movie 08 (2020)	\N	\N	\N	7.5	["Drama"]	90	'08':3A '8':6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 9	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 09	\N	2020	movie	Synthetic movie 9	released	t	\N	Parity Movie 09 (2020)	\N	\N	\N	7.5	["Drama"]	90	'09':3A '9':6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
+18	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Series A	\N	2021	series	Synthetic series A	continuing	t	\N	Parity Series A	\N	\N	\N	8	["Drama"]	30	'a':3A,6C 'parity':1A 'ser':5C 'series':2A 'synthetic':4C	2	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 10	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 10	\N	2020	movie	Synthetic movie 10	released	t	\N	Parity Movie 10 (2020)	\N	\N	\N	7.5	["Drama"]	90	'10':3A,6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 11	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 11	\N	2020	movie	Synthetic movie 11	released	t	\N	Parity Movie 11 (2020)	\N	\N	\N	7.5	["Drama"]	90	'11':3A,6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 12	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 12	\N	2020	movie	Synthetic movie 12	released	t	\N	Parity Movie 12 (2020)	\N	\N	\N	7.5	["Drama"]	90	'12':3A,6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
@@ -6932,7 +6933,6 @@ COPY public.media (id, "createdAt", "updatedAt", title, "originalTitle", year, t
 15	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 15	\N	2020	movie	Synthetic movie 15	released	t	\N	Parity Movie 15 (2020)	\N	\N	\N	7.5	["Drama"]	90	'15':3A,6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 16	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 16	\N	2020	movie	Synthetic movie 16	released	t	\N	Parity Movie 16 (2020)	\N	\N	\N	7.5	["Drama"]	90	'16':3A,6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 17	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Movie 17	\N	2020	movie	Synthetic movie 17	released	t	\N	Parity Movie 17 (2020)	\N	\N	\N	7.5	["Drama"]	90	'17':3A,6C 'mov':5C 'movie':2A 'parity':1A 'synthetic':4C	1	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
-18	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Series A	\N	2021	series	Synthetic series A	continuing	t	\N	Parity Series A	\N	\N	\N	8	["Drama"]	30	'a':3A,6C 'parity':1A 'ser':5C 'series':2A 'synthetic':4C	2	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 19	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Series B	\N	2021	series	Synthetic series B	continuing	t	\N	Parity Series B	\N	\N	\N	8	["Drama"]	30	'b':3A,6C 'parity':1A 'ser':5C 'series':2A 'synthetic':4C	2	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 20	2026-01-01 00:00:00+00	2026-01-01 00:00:00+00	Parity Series C	\N	2021	series	Synthetic series C	continuing	t	\N	Parity Series C	\N	\N	\N	8	["Drama"]	30	'c':3A 'parity':1A 'ser':5C 'series':2A 'synthetic':4C	2	\N	\N	[]	{}	\N	\N	2026-01-01 00:00:00+00	\N	t	\N	\N
 \.

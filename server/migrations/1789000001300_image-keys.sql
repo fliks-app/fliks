@@ -24,10 +24,11 @@ SELECT s.purpose, 1,
 
 -- The key of an identity under the current `image` secret (a function of its own so that `image_url`, free
 -- of sub-selects, is inlined into the calling query).
-CREATE FUNCTION "image_key"(ident text) RETURNS text
+-- Calls and tables are schema-qualified: pg_restore and pg_dump evaluate the CHECKs with an empty search_path.
+CREATE FUNCTION public."image_key"(ident text) RETURNS text
 LANGUAGE sql STABLE PARALLEL SAFE SECURITY INVOKER AS $f$
 SELECT translate(rtrim(encode(substr(sha256(opad || sha256(ipad || convert_to(ident, 'UTF8'))), 1, 16), 'base64'), '='), '+/', '-_')
-  FROM "image_keys" WHERE purpose = 'image' ORDER BY generation DESC LIMIT 1
+  FROM public."image_keys" WHERE purpose = 'image' ORDER BY generation DESC LIMIT 1
 $f$;
 
 -- A canonical `/api/images/...` path (kind, id, variant) gains `/<key>`; an http(s) URL becomes
@@ -37,19 +38,19 @@ CREATE FUNCTION "image_url"(raw text) RETURNS text
 LANGUAGE sql STABLE PARALLEL SAFE SECURITY INVOKER AS $f$
 SELECT CASE
   WHEN raw IS NULL THEN NULL
-  WHEN raw LIKE 'http://%' OR raw LIKE 'https://%' THEN '/api/images/remote/' || "image_key"('remote/' || raw) || '/'
+  WHEN raw LIKE 'http://%' OR raw LIKE 'https://%' THEN '/api/images/remote/' || public."image_key"('remote/' || raw) || '/'
         || translate(replace(rtrim(encode(convert_to(raw, 'UTF8'), 'base64'), '='), E'\n', ''), '+/', '-_')
   WHEN raw NOT LIKE '/api/images/%' OR split_part(split_part(raw, '?', 1), '/', 5) = '' THEN raw
   WHEN split_part(split_part(raw, '?', 1), '/', 4) IN ('media', 'request') THEN
     CASE WHEN split_part(split_part(raw, '?', 1), '/', 7) <> '' THEN raw
          ELSE '/api/images/' || split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5) || '/'
               || COALESCE(NULLIF(split_part(split_part(raw, '?', 1), '/', 6), ''), 'poster') || '/'
-              || "image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
+              || public."image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
               || substr(raw, length(split_part(raw, '?', 1)) + 1) END
   WHEN split_part(split_part(raw, '?', 1), '/', 4) IN ('person', 'episode', 'season', 'user', 'party', 'branding') THEN
     CASE WHEN split_part(split_part(raw, '?', 1), '/', 6) <> '' THEN raw
          ELSE '/api/images/' || split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5) || '/'
-              || "image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
+              || public."image_key"(split_part(split_part(raw, '?', 1), '/', 4) || '/' || split_part(split_part(raw, '?', 1), '/', 5))
               || substr(raw, length(split_part(raw, '?', 1)) + 1) END
   ELSE raw
 END
@@ -58,7 +59,7 @@ $f$;
 CREATE FUNCTION "image_urls"(raw text[]) RETURNS text[]
 LANGUAGE sql STABLE PARALLEL SAFE SECURITY INVOKER AS $f$
 SELECT CASE WHEN raw IS NULL THEN NULL
-            ELSE ARRAY(SELECT "image_url"(u) FROM unnest(raw) WITH ORDINALITY AS t(u, n) ORDER BY n)
+            ELSE ARRAY(SELECT public."image_url"(u) FROM unnest(raw) WITH ORDINALITY AS t(u, n) ORDER BY n)
        END
 $f$;
 
@@ -82,7 +83,7 @@ $f$;
 
 CREATE FUNCTION "image_any_keyed"(raw text[]) RETURNS boolean
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $f$
-SELECT EXISTS (SELECT 1 FROM unnest(raw) u WHERE "image_is_keyed"(u))
+SELECT EXISTS (SELECT 1 FROM unnest(raw) u WHERE public."image_is_keyed"(u))
 $f$;
 
 ALTER TABLE "media"
