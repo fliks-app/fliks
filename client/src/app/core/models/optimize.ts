@@ -378,6 +378,12 @@ export interface OptimizeWorker {
   devices: WorkerDevice[];
   /** Takes karaoke separation jobs now. */
   karaoke: boolean;
+  /** Prefix of its scoped `deviceMaxJobs` keys: `local` or `t<tokenId>`. */
+  scope: string;
+  /** Per device id: the cap its leases apply, 0 = no encode. */
+  maxJobs: Record<string, number>;
+  /** It could not open a file: takes no job until it restarts or its token changes. */
+  blocked: boolean;
 }
 
 export interface PathMapping {

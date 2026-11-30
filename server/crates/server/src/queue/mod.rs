@@ -66,6 +66,8 @@ pub struct Shared {
     uploads: Mutex<HashMap<(i64, i32, String), remote::Slot>>,
     /// Instances that failed a `Separate` with the `model` class, until their next hello.
     karaoke_blocked: Mutex<HashSet<String>>,
+    /// Remote instances that could not open a file, leased nothing until their next hello or a token change.
+    blocked: Mutex<HashSet<String>>,
     /// Files whose OCR just ended; their queueing runs in the queue's own task.
     ocr_ended: Mutex<Vec<i32>>,
     ocr_wake: Notify,
@@ -96,8 +98,24 @@ impl Shared {
 
     pub fn register(&self, key: String, w: Worker) {
         self.karaoke_blocked.lock_clean().remove(&key);
+        self.blocked.lock_clean().remove(&key);
         self.seen.lock_clean().insert(key.clone(), Instant::now());
         self.workers.lock_clean().insert(key, w);
+    }
+
+    pub fn block(&self, key: &str) {
+        self.blocked.lock_clean().insert(key.to_owned());
+    }
+
+    pub fn blocked(&self, key: &str) -> bool {
+        self.blocked.lock_clean().contains(key)
+    }
+
+    pub fn unblock_token(&self, id: i32) {
+        let prefix = Principal::Token(id).owner_key("");
+        self.blocked
+            .lock_clean()
+            .retain(|k| !k.starts_with(&prefix));
     }
 
     pub fn block_karaoke(&self, key: &str) {
@@ -108,7 +126,7 @@ impl Shared {
         self.karaoke_blocked.lock_clean().contains(key)
     }
 
-    /// The local instances seen recently: the only ones that get jobs.
+    /// The local instances seen recently: the main engine's own devices.
     fn live_local(&self) -> Vec<Worker> {
         let seen = self.seen.lock_clean();
         self.workers
@@ -168,19 +186,6 @@ impl Shared {
             encodable,
             main_decodes_av1_hw,
         }
-    }
-
-    /// Codecs some registered device encodes in hardware.
-    pub fn hardware_codecs(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .live_local()
-            .iter()
-            .flat_map(|w| w.devices.iter())
-            .flat_map(|d| routes::codec_split(&d.encoders).0)
-            .collect();
-        out.sort();
-        out.dedup();
-        out
     }
 
     /// The live instances with the time since their last sign of life; a restarted engine is a new instance.

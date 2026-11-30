@@ -4468,7 +4468,9 @@
         "cpu_weight": "Peso de una codificación por software",
         "cpu_weight_hint": "Cuántas transcodificaciones de reproducción cuenta una codificación por software en el presupuesto de CPU.",
         "no_devices": "Ningún worker se ha anunciado todavía.",
-        "devices_hint": "Deje un campo vacío para conservar el valor que declara el dispositivo.",
+        "devices_hint": "Deje un campo vacío para conservar el valor que declara el dispositivo. 0 excluye un dispositivo de las codificaciones.",
+        "server": "Servidor",
+        "all_workers": "Todos los workers",
         "max_jobs": "Trabajos simultáneos",
         "device_reserve": "Reproducciones por hardware antes de pausar (este dispositivo)",
         "saved": "Ajustes guardados",
@@ -6097,7 +6099,8 @@
         "paused": "Esperando recursos",
         "slots_one": "{{used}} de {{count}} trabajo",
         "slots_other": "{{used}} de {{count}} trabajos",
-        "offline": "Sin conexión"
+        "offline": "Sin conexión",
+        "blocked": "Archivos inaccesibles"
       },
       "tab": {
         "active": "En curso y en espera",

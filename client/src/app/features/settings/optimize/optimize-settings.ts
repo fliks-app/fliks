@@ -9,6 +9,7 @@ import {
   type OptimizeSettings,
   type OptimizeWorker,
   type OriginalPolicy,
+  type WorkerToken,
 } from '../../../core/models/optimize';
 import { InputFieldComponent } from '../../../shared/components/forms/input-field/input-field';
 import { SelectFieldComponent } from '../../../shared/components/forms/select-field/select-field';
@@ -47,26 +48,55 @@ export class OptimizeSettingsComponent implements OnInit {
   readonly cpuWeight = signal('2');
   readonly verifyDays = signal('30');
   readonly verifyBatch = signal('50');
-  /** Per device id: the job cap, blank = the device's own value. */
+  /** Per `<scope>/<device>` (or a bare device id for every worker): the job cap, blank = the device's own value. */
   readonly caps = signal<Record<string, string>>({});
   /** Per device id: the playback reserve, blank = the global one. */
   readonly reserves = signal<Record<string, string>>({});
   readonly workers = signal<OptimizeWorker[]>([]);
+  private readonly tokens = signal<WorkerToken[]>([]);
 
-  readonly deviceIds = computed(() => {
+  /** One cap per device of each worker, plus the saved caps of workers now offline. */
+  readonly capKeys = computed(() => {
+    const keys = new Set([
+      ...this.workers().flatMap((w) => w.devices.map((d) => `${w.scope}/${d.id}`)),
+      ...Object.keys(this.caps()),
+    ]);
+    return [...keys].sort();
+  });
+
+  readonly reserveIds = computed(() => {
     const ids = new Set([
       ...this.workers().flatMap((w) => w.devices.map((d) => d.id)),
-      ...Object.keys(this.caps()),
       ...Object.keys(this.reserves()),
     ]);
-    return [...ids].sort();
+    return [...ids].filter((id) => id !== 'cpu').sort();
   });
+
+  /** `Server · cpu`, `<token name> · gpu0`; a bare key applies to every worker. */
+  capLabel(key: string) {
+    const slash = key.indexOf('/');
+    if (slash < 0) {
+      return `${this.translate.instant('settings.optimize.global.all_workers')} · ${key}`;
+    }
+    const scope = key.slice(0, slash);
+    const token = this.tokens().find((t) => `t${t.id}` === scope);
+    const who =
+      scope === 'local'
+        ? this.translate.instant('settings.optimize.global.server')
+        : (token?.name ?? scope);
+    return `${who} · ${key.slice(slash + 1)}`;
+  }
 
   async ngOnInit() {
     try {
-      const [s, workers] = await Promise.all([this.api.settings(), this.api.workers()]);
+      const [s, workers, tokens] = await Promise.all([
+        this.api.settings(),
+        this.api.workers(),
+        this.api.workerTokens(),
+      ]);
       this.current = s;
       this.workers.set(workers);
+      this.tokens.set(tokens);
       this.windowOn.set(s.window != null);
       if (s.window) {
         this.start.set(minutesToTime(s.window.startMin));

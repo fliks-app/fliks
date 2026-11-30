@@ -58,6 +58,8 @@ export interface DeviceRow {
   /** No job of the device progresses: each yields its slot or waits for one. */
   paused: boolean;
   offline: boolean;
+  /** The worker could not open a file and takes no job until it restarts. */
+  blocked: boolean;
 }
 
 @Component({
@@ -96,7 +98,6 @@ export class OptimizeQueueComponent implements OnInit {
   readonly status = signal<QueueStatus | null>(null);
   readonly workers = signal<OptimizeWorker[]>([]);
   /** The admin's per-device job caps, which override what a device declares. */
-  readonly deviceCaps = signal<Record<string, number>>({});
   readonly now = signal(Date.now());
   readonly jobs = signal<OptimizeJob[]>([]);
   readonly loading = signal(true);
@@ -125,10 +126,11 @@ export class OptimizeQueueComponent implements OnInit {
         return {
           worker: w.instance,
           id: d.id,
-          maxJobs: Math.min(d.maxJobs, this.deviceCaps()[d.id] ?? d.maxJobs),
+          maxJobs: w.maxJobs[d.id] ?? d.maxJobs,
           jobs,
           paused: jobs.length > 0 && jobs.every((j) => j.paused),
           offline: this.isOffline(w),
+          blocked: w.blocked,
         };
       }),
     ),
@@ -210,14 +212,9 @@ export class OptimizeQueueComponent implements OnInit {
 
   private async loadStatus() {
     try {
-      const [status, workers, settings] = await Promise.all([
-        this.api.queueStatus(),
-        this.api.workers(),
-        this.api.settings(),
-      ]);
+      const [status, workers] = await Promise.all([this.api.queueStatus(), this.api.workers()]);
       this.status.set(status);
       this.workers.set(workers);
-      this.deviceCaps.set(settings.deviceMaxJobs);
       this.now.set(Date.now());
     } catch {
       // The global interceptor toasts the reason.

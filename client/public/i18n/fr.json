@@ -4468,7 +4468,9 @@
         "cpu_weight": "Poids d'un encodage logiciel",
         "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU.",
         "no_devices": "Aucun worker ne s'est encore annoncé.",
-        "devices_hint": "Laissez un champ vide pour garder la valeur déclarée par l'appareil.",
+        "devices_hint": "Laissez un champ vide pour garder la valeur déclarée par l'appareil. 0 exclut un appareil des encodages.",
+        "server": "Serveur",
+        "all_workers": "Tous les workers",
         "max_jobs": "Travaux simultanés",
         "device_reserve": "Lectures matérielles avant la pause (cet appareil)",
         "saved": "Réglages enregistrés",
@@ -6097,7 +6099,8 @@
         "paused": "En attente de ressources",
         "slots_one": "{{used}} sur {{count}} travail",
         "slots_other": "{{used}} sur {{count}} travaux",
-        "offline": "Hors ligne"
+        "offline": "Hors ligne",
+        "blocked": "Fichiers inaccessibles"
       },
       "tab": {
         "active": "En cours et en attente",

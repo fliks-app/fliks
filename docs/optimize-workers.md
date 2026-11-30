@@ -27,6 +27,8 @@ nssm set FliksWorker AppEnvironmentExtra FLIKS_WORKER_URL=https://fliks.example.
 nssm start FliksWorker
 ```
 
+NSSM runs the service as LocalSystem, which cannot sign in to an SMB share that needs a user name and password. With shared folders, run the service as a user that can open the share: `nssm set FliksWorker ObjectName .\<user> <password>`.
+
 ## macOS
 
 Apple Silicon only (the engine ships for darwin-arm64).
@@ -40,3 +42,9 @@ launchctl bootstrap gui/$UID ~/Library/LaunchAgents/app.fliks.worker.plist
 ## Shared folders
 
 A worker that mounts the library (access "Shared folders") needs path mappings when its paths differ from the server's, for example `/media/films` on the server and `Z:\films` on a Windows worker.
+
+## Which machine encodes
+
+An encode that a GPU can do goes to a GPU, on the server or on a worker; a CPU takes it only when no online GPU encodes that codec. In Settings > Optimization, each device of each worker has its own job limit; set 0 to keep a device out of encodes (it still runs verifications and metadata edits).
+
+A worker that cannot open a file of a shared folder hands the job back to the queue for another machine, and gets no more jobs until it restarts or its token's access changes.

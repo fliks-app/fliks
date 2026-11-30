@@ -1,4 +1,5 @@
 //! The global optimizer settings: one JSON document under `app_settings`, written by `PUT /api/optimize/settings`.
+use super::Principal;
 use crate::settings;
 use chrono::{Timelike, Utc};
 use serde::{Deserialize, Serialize};
@@ -47,7 +48,7 @@ pub struct Settings {
     pub trash_retention_days: u32,
     /// Trash is purged oldest first below this free space.
     pub trash_min_free_gb: u32,
-    /// Caps the `maxJobs` a device declares.
+    /// Caps the `maxJobs` a device declares, by `<scope>/<device>` or a bare device id; 0 takes no encode.
     pub device_max_jobs: BTreeMap<String, u32>,
     /// Hardware playback reads on a device that pause its background GPU jobs; 0 never pauses.
     pub gpu_playback_before_pause: u32,
@@ -89,9 +90,6 @@ impl Settings {
         if self.cpu_weight == 0 {
             return Err("cpuWeight must be at least 1");
         }
-        if self.device_max_jobs.values().any(|n| *n == 0) {
-            return Err("deviceMaxJobs values must be at least 1");
-        }
         if self.verify_batch == 0 {
             return Err("verifyBatch must be at least 1");
         }
@@ -108,9 +106,10 @@ impl Settings {
         self.open_at((t.hour() * 60 + t.minute()) as u16)
     }
 
-    pub fn max_jobs(&self, device: &str, declared: u32) -> u32 {
+    pub fn max_jobs(&self, who: Principal, device: &str, declared: u32) -> u32 {
         self.device_max_jobs
-            .get(device)
+            .get(&format!("{}/{device}", who.scope()))
+            .or_else(|| self.device_max_jobs.get(device))
             .map_or(declared, |cap| declared.min(*cap))
     }
 }
@@ -152,8 +151,19 @@ mod tests {
     fn device_caps_only_lower_the_declared_slots() {
         let mut s = Settings::default();
         s.device_max_jobs.insert("gpu0".into(), 2);
-        assert_eq!((s.max_jobs("gpu0", 4), s.max_jobs("gpu0", 1)), (2, 1));
-        assert_eq!(s.max_jobs("cpu", 3), 3);
+        let l = Principal::Local;
+        assert_eq!((s.max_jobs(l, "gpu0", 4), s.max_jobs(l, "gpu0", 1)), (2, 1));
+        assert_eq!(s.max_jobs(l, "cpu", 3), 3);
+    }
+
+    #[test]
+    fn a_scoped_cap_wins_over_the_bare_one() {
+        let mut s = Settings::default();
+        s.device_max_jobs.insert("cpu".into(), 2);
+        s.device_max_jobs.insert("local/cpu".into(), 0);
+        assert_eq!(s.max_jobs(Principal::Local, "cpu", 3), 0);
+        assert_eq!(s.max_jobs(Principal::Token(4), "cpu", 9), 2);
+        assert!(s.check().is_ok());
     }
 
     #[test]

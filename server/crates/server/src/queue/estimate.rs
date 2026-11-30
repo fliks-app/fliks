@@ -48,9 +48,9 @@ pub async fn speeds(st: &AppState) -> sqlx::Result<Speeds> {
         } else {
             workers
                 .iter()
-                .flat_map(|(_, w, _)| w.devices.iter())
-                .filter(|d| d.id == device)
-                .map(|d| conf.max_jobs(&d.id, d.max_jobs))
+                .flat_map(|(_, w, _)| w.devices.iter().map(|d| (w.principal, d)))
+                .filter(|(_, d)| d.id == device)
+                .map(|(who, d)| conf.max_jobs(who, &d.id, d.max_jobs))
                 .sum()
         };
         *out.throughput.entry(level).or_default() += dur / wall * f64::from(slots);

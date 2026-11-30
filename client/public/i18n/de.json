@@ -4468,7 +4468,9 @@
         "cpu_weight": "Gewicht einer Software-Kodierung",
         "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt.",
         "no_devices": "Noch kein Worker hat sich gemeldet.",
-        "devices_hint": "Lassen Sie ein Feld leer, um den vom Gerät gemeldeten Wert zu behalten.",
+        "devices_hint": "Lassen Sie ein Feld leer, um den vom Gerät gemeldeten Wert zu behalten. 0 schließt ein Gerät von Kodierungen aus.",
+        "server": "Server",
+        "all_workers": "Alle Worker",
         "max_jobs": "Gleichzeitige Aufträge",
         "device_reserve": "Hardware-Wiedergaben vor der Pause (dieses Gerät)",
         "saved": "Einstellungen gespeichert",
@@ -6097,7 +6099,8 @@
         "paused": "Wartet auf Ressourcen",
         "slots_one": "{{used}} von {{count}} Auftrag",
         "slots_other": "{{used}} von {{count}} Aufträgen",
-        "offline": "Offline"
+        "offline": "Offline",
+        "blocked": "Dateien nicht lesbar"
       },
       "tab": {
         "active": "Laufend und wartend",

@@ -25,7 +25,9 @@ fn want<'a>(key: &'a str, codecs: &'a [String]) -> Want<'a> {
         hw: &[],
         sw: codecs,
         fallback: codecs,
+        path_fallback: codecs,
         max_jobs: 1,
+        encodes: true,
         local: false,
         karaoke: false,
     }
@@ -185,6 +187,82 @@ async fn a_hardware_planned_encode_stays_off_the_cpu_while_a_gpu_exists(pool: Pg
             .unwrap()
             .is_some()
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_device_capped_at_zero_takes_no_encode_but_the_other_jobs(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let hevc = vec!["hevc".to_string()];
+    let encode = job(&pool, Some("hevc"), "/m/a.mkv").await;
+    let off = Want {
+        encodes: false,
+        ..want("w1", &hevc)
+    };
+    let remux = job(&pool, None, "/m/b.mkv").await;
+    assert_eq!(store::take(&pool, &off).await.unwrap().unwrap().id, remux);
+    assert!(store::take(&pool, &off).await.unwrap().is_none());
+    assert_eq!(state(&pool, encode).await, "queued");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_plan_with_sidecars_falls_back_against_path_readers_only(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let hevc = vec!["hevc".to_string()];
+    let plain = job(&pool, Some("hevc"), "/m/a.mkv").await;
+    let sidecar = job(&pool, Some("hevc"), "/m/b.mkv").await;
+    sqlx::query(r#"UPDATE jobs SET payload = jsonb_set(payload, '{plan,extraSubtitles}', '["/m/b.srt"]') WHERE id = $1"#)
+        .bind(sidecar)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // A remote GPU encodes hevc: the local cpu only takes what that GPU cannot read.
+    let cpu = Want {
+        local: true,
+        fallback: &[],
+        ..want("w", &hevc)
+    };
+    assert_eq!(store::take(&pool, &cpu).await.unwrap().unwrap().id, sidecar);
+    assert!(store::take(&pool, &cpu).await.unwrap().is_none());
+    assert_eq!(state(&pool, plain).await, "queued");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_handed_back_job_is_queued_again_at_once_without_counting(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let hevc = vec!["hevc".to_string()];
+    let id = job(&pool, Some("hevc"), "/m/a.mkv").await;
+    store::take(&pool, &want("t1:w", &hevc))
+        .await
+        .unwrap()
+        .unwrap();
+    store::hand_back(&pool, id, "t1:w", 1, &err(JobErrorClass::Io))
+        .await
+        .unwrap();
+    let (state, failures, worker): (String, i32, Option<String>) = sqlx::query_as(
+        r#"SELECT state, failures, "workerId" FROM jobs WHERE id = $1 AND "notBefore" <= now()"#,
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((state.as_str(), failures, worker), ("queued", 0, None));
+}
+
+#[test]
+fn a_blocked_instance_is_freed_by_its_hello_or_its_token() {
+    let q = super::Shared::default();
+    let w = super::Worker {
+        principal: super::Principal::Token(1),
+        engine_version: "1".into(),
+        devices: vec![],
+        features: vec![],
+    };
+    q.block("t1:a");
+    q.block("t2:a");
+    q.unblock_token(1);
+    assert!(!q.blocked("t1:a") && q.blocked("t2:a"));
+    q.register("t2:a".into(), w);
+    assert!(!q.blocked("t2:a"));
 }
 
 #[sqlx::test(migrations = false)]
@@ -549,7 +627,9 @@ fn want_karaoke() -> Want<'static> {
         hw: &[],
         sw: &[],
         fallback: &[],
+        path_fallback: &[],
         max_jobs: 4,
+        encodes: true,
         local: true,
         karaoke: false,
     }

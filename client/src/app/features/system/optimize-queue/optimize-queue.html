@@ -90,14 +90,22 @@
               <span class="font-medium truncate">{{ d.id }}</span>
               <span
                 class="badge badge-sm"
-                [class.badge-error]="d.offline"
-                [class.badge-warning]="!d.offline && d.paused"
-                [class.badge-primary]="!d.offline && !d.paused && d.jobs.length > 0"
-                [class.badge-ghost]="!d.offline && d.jobs.length === 0"
+                [class.badge-error]="d.offline || d.blocked"
+                [class.badge-warning]="!d.offline && !d.blocked && d.paused"
+                [class.badge-primary]="!d.offline && !d.blocked && !d.paused && d.jobs.length > 0"
+                [class.badge-ghost]="!d.offline && !d.blocked && d.jobs.length === 0"
               >
                 {{
                   'optimize.queue.device.' +
-                    (d.offline ? 'offline' : d.paused ? 'paused' : d.jobs.length > 0 ? 'busy' : 'free')
+                    (d.offline
+                      ? 'offline'
+                      : d.blocked
+                        ? 'blocked'
+                        : d.paused
+                          ? 'paused'
+                          : d.jobs.length > 0
+                            ? 'busy'
+                            : 'free')
                     | translate
                 }}
               </span>
