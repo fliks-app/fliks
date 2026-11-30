@@ -1,7 +1,7 @@
 //! The `file` record of a group of files: one parser per format, one dispatcher on the kind
 //! (`metadata-orchestrator.md` rule 39). Scan guesses and file ids are read back from it.
-use super::{books, comics, fsx, library::file_name};
-use crate::{importers::nfo, state::AppState};
+use super::{books, comics, fsx, library::file_name, transfer::split_ext};
+use crate::{importers::nfo, media::service::Artwork, state::AppState};
 use fliks_domain::{
     comics::{info, name},
     media::kind::MediaKind,
@@ -22,6 +22,57 @@ pub struct Group<'a> {
     pub dir: &'a Path,
     pub sample: &'a Path,
     pub at_root: bool,
+}
+
+impl Group<'_> {
+    /// `findLocalArtwork` of the group (`ingest.md` rule 68).
+    pub async fn artwork(&self) -> Artwork {
+        match self.kind {
+            MediaKind::Series | MediaKind::Podcast => local_artwork(self.dir, None, false).await,
+            _ => {
+                let name = file_name(self.sample);
+                let dir = self.sample.parent().unwrap_or(self.sample);
+                local_artwork(dir, Some(split_ext(&name).0), self.at_root).await
+            }
+        }
+    }
+}
+
+/// One `readdir`, case-insensitive, read only.
+async fn local_artwork(dir: &Path, base: Option<&str>, base_only: bool) -> Artwork {
+    let mut names = vec![];
+    if let Ok(mut rd) = tokio::fs::read_dir(dir).await {
+        while let Ok(Some(e)) = rd.next_entry().await {
+            names.extend(e.file_name().into_string().ok());
+        }
+    }
+    let pick = |cands: Vec<String>| {
+        cands.iter().find_map(|c| {
+            ["jpg", "jpeg", "png", "webp"].iter().find_map(|e| {
+                let want = format!("{c}.{e}").to_lowercase();
+                names
+                    .iter()
+                    .find(|n| n.to_lowercase() == want)
+                    .map(|n| dir.join(n))
+            })
+        })
+    };
+    let with = |suffix: &str, generic: &[&str]| -> Vec<String> {
+        let mut v: Vec<String> = base.map(|b| format!("{b}-{suffix}")).into_iter().collect();
+        if !base_only {
+            v.extend(generic.iter().map(|s| s.to_string()));
+        }
+        v
+    };
+    Artwork {
+        poster: pick(with("poster", &["poster", "folder", "cover", "movie"])),
+        fanart: pick(with("fanart", &["fanart", "backdrop"])),
+        logo: if base_only {
+            None
+        } else {
+            pick(vec!["clearlogo".into(), "logo".into()])
+        },
+    }
 }
 
 /// An id the files name, as the scan offers it for a pick.
@@ -178,7 +229,54 @@ pub fn file_ids(r: &Record) -> Vec<FileId> {
 /// The file records of a media's files: what its first file (a comic's lowest issue) says; none
 /// when that file is unreachable.
 pub async fn file_records(st: &AppState, media: i32) -> Vec<Record> {
-    let row = sqlx::query!(
+    let Some(f) = first_file(st, media).await else {
+        return vec![];
+    };
+    if f.kind == MediaKind::Album {
+        return super::music::records(st, media).await.into_iter().collect();
+    }
+    match f.reach().await {
+        Some(p) => of_group(&p.group()).await.into_iter().collect(),
+        None => vec![],
+    }
+}
+
+/// The sidecar art of a media's group, none when its first file is unreachable.
+pub async fn artwork_of(st: &AppState, media: i32) -> Option<Artwork> {
+    let p = first_file(st, media).await?.reach().await?;
+    Some(p.group().artwork().await)
+}
+
+struct FirstFile {
+    kind: MediaKind,
+    folder: String,
+    rel: String,
+    root: String,
+}
+
+/// A group whose paths are owned, for a media read back from the database.
+struct Place {
+    kind: MediaKind,
+    root: PathBuf,
+    dir: PathBuf,
+    sample: PathBuf,
+    at_root: bool,
+}
+
+impl Place {
+    fn group(&self) -> Group<'_> {
+        Group {
+            kind: self.kind,
+            root: &self.root,
+            dir: &self.dir,
+            sample: &self.sample,
+            at_root: self.at_root,
+        }
+    }
+}
+
+async fn first_file(st: &AppState, media: i32) -> Option<FirstFile> {
+    let r = sqlx::query!(
         r#"SELECT m.type AS "kind!", COALESCE(m."folderName", '') AS "folder!",
                   f."relativePath" AS rel, lf.path AS root
            FROM media m JOIN media_files f ON f."mediaId" = m.id
@@ -190,26 +288,29 @@ pub async fn file_records(st: &AppState, media: i32) -> Vec<Record> {
         media
     )
     .fetch_optional(&st.db)
-    .await;
-    let Ok(Some(r)) = row else { return vec![] };
-    if r.kind == MediaKind::Album.as_str() {
-        return super::music::records(st, media).await.into_iter().collect();
+    .await
+    .ok()??;
+    Some(FirstFile {
+        kind: MediaKind::parse(&r.kind)?,
+        folder: r.folder,
+        rel: r.rel,
+        root: r.root,
+    })
+}
+
+impl FirstFile {
+    async fn reach(self) -> Option<Place> {
+        let root = PathBuf::from(&self.root);
+        let sample = root.join(fsx::safe_rel(&self.rel)?);
+        if !tokio::fs::try_exists(&sample).await.unwrap_or(false) {
+            return None;
+        }
+        Some(Place {
+            kind: self.kind,
+            dir: root.join(&self.folder),
+            root,
+            sample,
+            at_root: self.folder.is_empty(),
+        })
     }
-    let (Some(kind), Some(rel)) = (MediaKind::parse(&r.kind), fsx::safe_rel(&r.rel)) else {
-        return vec![];
-    };
-    let root = PathBuf::from(&r.root);
-    let sample = root.join(rel);
-    if !tokio::fs::try_exists(&sample).await.unwrap_or(false) {
-        return vec![];
-    }
-    let dir = root.join(&r.folder);
-    let group = Group {
-        kind,
-        root: &root,
-        dir: &dir,
-        sample: &sample,
-        at_root: r.folder.is_empty(),
-    };
-    of_group(&group).await.into_iter().collect()
 }

@@ -3,6 +3,7 @@ use crate::{
     events::{Hub, Num, SseEvent, Subject},
     ingest::rescan::{PROBE_VERSION, rescan_files},
     markers::{self, ScanSeason},
+    media::write::artwork::auto::{When, fill},
     state::AppState,
     stream::{self, sprite},
     system::backup,
@@ -334,6 +335,9 @@ async fn rescan(st: &AppState, job: &str, select: MediaQuery<'_>) -> Outcome {
         let guard = st.ingest.media.lock(*id).await;
         let scanned = rescan_files(st, &guard, *id, false).await;
         drop(guard);
+        if scanned.is_ok() {
+            fill(st, *id, When::Rescan).await;
+        }
         match scanned {
             Ok(r) => changes += r.added + r.removed + r.updated,
             Err(e) => {

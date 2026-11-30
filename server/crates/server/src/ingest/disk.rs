@@ -4,7 +4,7 @@ use super::{
     library::{self, caller_nums, file_name},
     load_media, music, naming_formats, record,
     rescan::{Slots, link_in_place, resolve_episodes},
-    transfer::{Method, split_ext},
+    transfer::Method,
 };
 use crate::sync::MutexExt;
 use crate::{
@@ -1237,7 +1237,6 @@ async fn relink_core(
 
 mod link;
 mod relink_dto;
-pub(crate) use link::local_artwork;
 use link::*;
 use relink_dto::*;
 

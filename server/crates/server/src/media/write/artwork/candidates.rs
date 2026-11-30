@@ -5,7 +5,6 @@ use super::{
 };
 use crate::{
     http::AppError,
-    ingest::post_import::file_path,
     media::field_sources,
     metadata::{ImageCandidate, library_language},
     state::AppState,
@@ -196,35 +195,18 @@ async fn from_providers(st: &AppState, slot: &Slot) -> Result<Vec<Cand>, AppErro
     Ok(out)
 }
 
-/// The art found beside the first file of a media (`ingest.md` rule 68), read-only.
-async fn sidecar(st: &AppState, slot: &Slot) -> Result<Option<Cand>, AppError> {
+/// The sidecar art of the media's group (`ingest.md` rule 68), read-only.
+async fn sidecar(st: &AppState, slot: &Slot) -> Option<Cand> {
     let (Level::Media, Some(media)) = (slot.level, slot.media) else {
-        return Ok(None);
+        return None;
     };
-    let file: Option<i32> = sqlx::query_scalar(
-        r#"SELECT id FROM media_files WHERE "mediaId" = $1 ORDER BY id LIMIT 1"#,
-    )
-    .bind(media)
-    .fetch_optional(&st.db)
-    .await?;
-    let Some(file) = file else { return Ok(None) };
-    let Some((path, _)) = file_path(st, file).await? else {
-        return Ok(None);
-    };
-    let name = slot.name;
-    let found = tokio::task::spawn_blocking(move || {
-        let dir = path.parent()?;
-        let stem = path.file_stem()?.to_str()?;
-        let art = crate::ingest::disk::local_artwork(dir, Some(stem), false);
-        match name {
-            "poster" => art.poster,
-            "fanart" => art.fanart,
-            _ => art.logo,
-        }
-    })
-    .await
-    .map_err(|e| AppError::internal(e.to_string()))?;
-    Ok(found.map(|p| Cand {
+    let art = crate::ingest::record::artwork_of(st, media).await?;
+    let found = match slot.name {
+        "poster" => art.poster,
+        "fanart" => art.fanart,
+        _ => art.logo,
+    }?;
+    Some(Cand {
         id: "file".to_owned(),
         origin: "file",
         source: "file".to_owned(),
@@ -232,8 +214,8 @@ async fn sidecar(st: &AppState, slot: &Slot) -> Result<Option<Cand>, AppError> {
         width: None,
         height: None,
         score: None,
-        pick: Pick::Sidecar(p),
-    }))
+        pick: Pick::Sidecar(found),
+    })
 }
 
 /// Provider candidates first, then the file's picture, its sidecar art and a frame; best first.
@@ -256,7 +238,7 @@ pub(crate) async fn list(st: &AppState, slot: &Slot) -> Result<Vec<Cand>, AppErr
             pick: Pick::Embedded(file),
         });
     }
-    out.extend(sidecar(st, slot).await?);
+    out.extend(sidecar(st, slot).await);
     if let Some(file) = slot.capture.filter(|_| capture::can_frame(st)) {
         out.push(Cand {
             id: "capture".to_owned(),
