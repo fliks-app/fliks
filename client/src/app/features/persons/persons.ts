@@ -102,9 +102,6 @@ export class PersonsComponent implements OnInit, OnDestroy {
     this.list.grid.bindRow(ref?.nativeElement);
   }
 
-  /** A resize can change the column count, which re-chunks the rows. */
-  private readonly onResize = () => this.list.grid.measure();
-
   ngOnInit() {
     const qp = this.route.snapshot.queryParamMap;
     const stored = this.loadFilters();
@@ -112,7 +109,6 @@ export class PersonsComponent implements OnInit, OnDestroy {
 
     this.scrollMemory.activate(this.scrollKey);
     this.list.trackScroll();
-    window.addEventListener('resize', this.onResize, { passive: true });
     this.syncQueryParams();
     this.load().then(() =>
       this.scrollMemory.restore(this.scrollKey, this.injector),
@@ -123,7 +119,6 @@ export class PersonsComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.scrollMemory.deactivateIf(this.scrollKey);
     this.list.destroy();
-    window.removeEventListener('resize', this.onResize);
   }
 
   /** Book people are all loaded, so a letter scrolls; cast and crew are paged, so a letter filters. */

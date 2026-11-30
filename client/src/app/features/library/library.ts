@@ -369,7 +369,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   });
   readonly libraryName = signal('');
 
-  readonly list = new InfiniteScrollList<Media>();
+  readonly list = new InfiniteScrollList<Media>(520);
   readonly loading = signal(true);
   readonly searchQuery = signal('');
   readonly sortBy = signal('title');
@@ -516,32 +516,14 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   /** The page's scroll container in every view mode, so the claim and the
    *  scroll listener follow its lifetime, not the CDK viewport's. */
 
-  /** The `all`-view card grid — measured for DOM windowing on TV. */
-  private onResize?: () => void;
-
   /** Placeholder counts for the tab skeletons: a screenful for a grid, a row
    *  for a horizontal scroller. */
   protected readonly skeletonCards = Array.from({ length: 24 }, (_, i) => i);
   protected readonly skeletonRow = Array.from({ length: 6 }, (_, i) => i);
 
   // ── CDK virtual scroll ───────────────────────────────────────────────────
-  /** Columns and row pitch, measured from the first laid-out row; initial values only need to be plausible.
-   *  The row carries the gap as bottom padding, so its height IS the pitch (height + row-gap drifted). */
-  readonly gridCols = signal(6);
-  readonly rowHeight = signal(520);
-  /** All items chunked into rows — the viewport scrolls rows, not cards. */
-  readonly gridRows = computed(() => {
-    const cols = this.gridCols();
-    const items = this.list.all();
-    const rows: { index: number; items: Media[] }[] = [];
-    for (let i = 0; i < items.length; i += cols) {
-      rows.push({ index: rows.length, items: items.slice(i, i + cols) });
-    }
-    return rows;
-  });
-  protected trackRow(_: number, row: { index: number }): number {
-    return row.index;
-  }
+  /** The `all` grid's rows, columns and pitch, re-measured whenever the row's width changes. */
+  readonly grid = this.list.grid;
   /** Alphabet highlight, derived from the scroll offset: few rows exist in the DOM and `scrolledIndexChange` stays 0 when the window scrolls. */
   private letterRaf: number | null = null;
   /** How long a deliberate jump outranks the scroll-driven recompute: the row
@@ -559,8 +541,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
    *  derived once the grid exists and not only when the offset changes. */
   private syncActiveLetter(): void {
     if (!this.viewport || performance.now() < this.letterHeldUntil) return;
-    const row = Math.max(0, Math.round(this.viewport.measureScrollOffset() / this.rowHeight()));
-    this.list.activeLetter.set(this.list.letterAt(row * this.gridCols()));
+    const row = Math.max(0, Math.round(this.viewport.measureScrollOffset() / this.grid.rowHeight()));
+    this.list.activeLetter.set(this.list.letterAt(row * this.grid.cols()));
   }
   /** Recreated whenever the `@if` block toggles (tab switch, loading state), so
    *  only what genuinely needs a viewport belongs here. */
@@ -586,9 +568,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     if (!vp) return;
     const range = vp.getRenderedRange();
     const span = Math.max(1, range.end - range.start);
-    const rows = this.gridRows().length;
+    const rows = this.grid.rows().length;
     const first = Math.max(0, Math.min(
-      Math.floor(Math.max(0, offset - this.rowsOffset()) / this.rowHeight()),
+      Math.floor(Math.max(0, offset - this.rowsOffset()) / this.grid.rowHeight()),
       Math.max(0, rows - span),
     ));
     const wrapper = vp.elementRef.nativeElement.querySelector<HTMLElement>(
@@ -596,9 +578,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     );
     // The range held through the trip, drawn at its own offset, already has these rows: re-ranging rebuilds them all.
     const drawnAt = Number(/translateY\(([\d.]+)px\)/.exec(wrapper?.style.transform ?? '')?.[1] ?? NaN);
-    const covers = first >= range.start && first + Math.ceil(window.innerHeight / this.rowHeight()) <= range.end;
-    if (covers && Math.abs(drawnAt - range.start * this.rowHeight()) < 1) return;
-    const top = first * this.rowHeight();
+    const covers = first >= range.start && first + Math.ceil(window.innerHeight / this.grid.rowHeight()) <= range.end;
+    if (covers && Math.abs(drawnAt - range.start * this.grid.rowHeight()) < 1) return;
+    const top = first * this.grid.rowHeight();
     if (first !== range.start) vp.setRenderedRange({ start: first, end: first + span });
     vp.setRenderedContentOffset(top);
     // The rows only sit where that offset says once CDK's own pass writes their
@@ -649,26 +631,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     this.letterHeldUntil = performance.now() + LibraryComponent.LETTER_HOLD_MS;
   }
   private viewport?: CdkVirtualScrollViewport;
-  private cardRowEl?: HTMLElement;
-  /** Measured once per layout: the fixed-size strategy places rows at `index * itemSize`, so re-measuring accumulates pitch error. */
-  private rowMeasured = false;
   @ViewChild('cardRow') set cardRowRef(ref: ElementRef<HTMLElement> | undefined) {
-    this.cardRowEl = ref?.nativeElement;
-    this.measureRow();
-  }
-  private measureRow(force = false): void {
-    const row = this.cardRowEl;
-    if (!row || (this.rowMeasured && !force)) return;
-    const cs = getComputedStyle(row);
-    const cols = cs.gridTemplateColumns.split(' ').filter((t) => t && t !== '0px').length;
-    const gap = parseFloat(cs.rowGap) || 0;
-    // Height of the cards themselves: the row is pinned to `rowHeight` below,
-    // so measure a child, not the row.
-    const cell = row.firstElementChild?.getBoundingClientRect().height ?? 0;
-    if (cols < 1 || cell <= 0) return;
-    this.rowMeasured = true;
-    this.gridCols.set(cols);
-    this.rowHeight.set(cell + gap);
+    this.grid.bindRow(ref?.nativeElement);
   }
 
   // Bulk editing
@@ -689,13 +653,6 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
 
   ngOnInit() {
     this.bindLetterScroll();
-    // A resize can change the column count, which re-chunks the rows.
-    this.onResize = () => {
-      this.rowMeasured = false;
-      this.measureRow(true);
-      for (const grid of this.tabGrids) grid.measure();
-    };
-    window.addEventListener('resize', this.onResize, { passive: true });
     // Subscribe to route param changes (handles initial load + sidebar nav).
     this.paramSub = this.route.params.subscribe(async (params) => {
       const rawName = params['libraryName'] as string;
@@ -828,7 +785,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
 
   ngOnDestroy() {
     this.list.destroy();
-    if (this.onResize) window.removeEventListener('resize', this.onResize);
+    for (const grid of this.tabGrids) grid.bindRow(undefined);
     const scrollKey = this.scrollMemoryKey();
     if (scrollKey) this.scrollMemory.deactivateIf(scrollKey);
     this.unbindLetterScroll();
@@ -847,10 +804,10 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       if (index < 0) return;
       this.list.activeLetter.set(letter);
       this.holdLetter();
-      const row = Math.floor(index / this.gridCols());
+      const row = Math.floor(index / this.grid.cols());
       // Instant: the rows in between are not rendered, so an animated jump
       // would spend its whole duration crossing blank space.
-      this.viewport.scrollToOffset(row * this.rowHeight() + this.rowsOffset(), 'instant');
+      this.viewport.scrollToOffset(row * this.grid.rowHeight() + this.rowsOffset(), 'instant');
     }
   }
 

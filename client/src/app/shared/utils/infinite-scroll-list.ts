@@ -13,6 +13,8 @@ export class VirtualGrid<T> {
   readonly rowHeight: WritableSignal<number>;
   readonly rows: Signal<GridRow<T>[]>;
   private row?: HTMLElement;
+  private observer?: ResizeObserver;
+  private measuredWidth = -1;
 
   constructor(items: () => T[], rowHeight = 320) {
     this.rowHeight = signal(rowHeight);
@@ -29,25 +31,34 @@ export class VirtualGrid<T> {
     return row.index;
   }
 
-  /** Measures the first row of each layout only: the fixed-size strategy places rows at `index * itemSize`,
-   *  and a row re-measured under a focus lift would skew that pitch. */
+  /** Measures once per row width: the fixed-size strategy places rows at `index * itemSize`, and a row
+   *  re-measured under a focus lift would skew that pitch, but a wider row (rail, sidebar, scrollbar) has taller cards. */
   bindRow(el: HTMLElement | undefined): void {
-    const fresh = !this.row;
+    if (el === this.row) return;
+    this.observer?.disconnect();
     this.row = el;
-    if (fresh) this.measure();
+    // Unbound means a new layout: its first row measures afresh.
+    if (!el) return void (this.measuredWidth = -1);
+    if (typeof ResizeObserver === 'undefined') return void this.measure();
+    this.observer ??= new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width !== this.measuredWidth && this.measure()) this.measuredWidth = width;
+    });
+    this.observer.observe(el);
   }
 
   /** Reads the columns and the pitch off the bound row; the row carries the gap below its cards. */
-  measure(): void {
+  measure(): boolean {
     const row = this.row;
-    if (!row?.isConnected) return;
+    if (!row?.isConnected) return false;
     const cs = getComputedStyle(row);
     const cols = cs.gridTemplateColumns.split(' ').filter((t) => t && t !== '0px').length;
     // The row is pinned to `rowHeight`, so measure a card, not the row.
     const cell = row.firstElementChild?.getBoundingClientRect().height ?? 0;
-    if (cols < 1 || cell <= 0) return;
+    if (cols < 1 || cell <= 0) return false;
     this.cols.set(cols);
     this.rowHeight.set(cell + (parseFloat(cs.rowGap) || 0));
+    return true;
   }
 }
 
@@ -70,7 +81,12 @@ export class InfiniteScrollList<T extends { id: number }> {
   readonly availableLetters = signal<Set<string>>(new Set());
   /** Currently visible letter based on scroll position. */
   readonly activeLetter = signal('');
-  readonly grid = new VirtualGrid<T>(() => this.all());
+  readonly grid: VirtualGrid<T>;
+
+  /** `rowHeight` is the pitch assumed until the first row is measured. */
+  constructor(rowHeight?: number) {
+    this.grid = new VirtualGrid<T>(() => this.all(), rowHeight);
+  }
 
   /** Replace all items. */
   setItems(items: T[], titleFn?: (item: T) => string) {
@@ -153,6 +169,7 @@ export class InfiniteScrollList<T extends { id: number }> {
 
   /** Call in ngOnDestroy. */
   destroy() {
+    this.grid.bindRow(undefined);
     if (this.scrollHandler) {
       window.removeEventListener('scroll', this.scrollHandler);
       this.scrollHandler = null;
