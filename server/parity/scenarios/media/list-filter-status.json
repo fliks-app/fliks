@@ -10,7 +10,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-16T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -48,7 +50,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": false,
               "monitored": false,
+              "monitoring": "none",
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Series No Files (2020)",
@@ -76,7 +80,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-14T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -129,7 +135,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": true,
               "monitored": true,
+              "monitoring": "all",
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Series Watched (2020)",

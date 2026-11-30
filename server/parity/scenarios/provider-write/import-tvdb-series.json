@@ -35,10 +35,12 @@
         "body": {
           "addedById": 1,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [
             "BB",
             "breaking bad"
           ],
+          "contentRating": null,
           "digitalRelease": null,
           "fanartUrl": "https://image.tmdb.org/t/p/original/bg1.jpg",
           "folderName": "Better Call",
@@ -74,7 +76,9 @@
           "libraryId": 6,
           "logoUrl": "https://image.tmdb.org/t/p/original/logo.png",
           "minimumAvailability": "released",
+          "monitorNewSeasons": true,
           "monitored": true,
+          "monitoring": "all",
           "originalTitle": "Better Call",
           "overview": "",
           "path": "/tmp/fliks-parity/providers/series/Better Call",
@@ -135,12 +139,68 @@
           },
           "addedById": 1,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [
             "BB",
             "breaking bad"
           ],
+          "contentRating": null,
           "digitalRelease": null,
           "fanartUrl": "https://image.tmdb.org/t/p/original/bg1.jpg",
+          "fieldSources": {
+            "alternativeTitles": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "credits": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "details": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "fanartUrl": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "genres": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "ids": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "logoUrl": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "originalTitle": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "posterUrl": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "rating": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "releaseDates": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "status": {
+              "locked": false,
+              "provider": "tvdb"
+            },
+            "title": {
+              "locked": false,
+              "provider": "tvdb"
+            }
+          },
           "files": [],
           "folderName": "Better Call",
           "genres": [
@@ -208,13 +268,16 @@
             "voteCount": null
           },
           "minimumAvailability": "released",
+          "monitorNewSeasons": true,
           "monitored": true,
+          "monitoring": "all",
           "originalTitle": "Better Call",
           "overview": "",
           "path": "/tmp/fliks-parity/providers/series/Better Call",
           "physicalRelease": null,
           "posterUrl": "https://image.tmdb.org/t/p/original/poster.jpg",
           "preferredProvider": null,
+          "providers": [],
           "qualityProfile": {
             "cutoff": 18,
             "id": 1,

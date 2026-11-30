@@ -13,6 +13,9 @@
         "body": {
           "enabled": false,
           "events": [],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "Fliks Relay",
           "settings": {},
           "type": "fliks-relay"
@@ -88,6 +91,9 @@
         "body": {
           "enabled": false,
           "events": [],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "Fliks Relay",
           "settings": {},
           "type": "fliks-relay"

@@ -16,6 +16,7 @@
       },
       "expect": {
         "body": {
+          "absorbed": [],
           "approvedBy": null,
           "approvedById": null,
           "declinedReason": null,
@@ -32,6 +33,7 @@
           "media": null,
           "mediaId": null,
           "mediaType": "series",
+          "monitorNewSeasons": null,
           "posterUrl": null,
           "provider": "tmdb",
           "qualityProfile": {

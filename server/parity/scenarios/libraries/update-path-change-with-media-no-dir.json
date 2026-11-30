@@ -23,6 +23,7 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": "Cannot read \"/tmp/fliks-parity/libs/inuse\": ENOENT: no such file or directory, scandir '/tmp/fliks-parity/libs/inuse'",
           "statusCode": 400
         },
         "status": 400

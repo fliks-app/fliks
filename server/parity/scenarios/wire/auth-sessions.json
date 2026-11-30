@@ -1,0 +1,54 @@
+{
+  "ignore": [],
+  "name": "wire-auth-sessions",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "user",
+      "expect": {
+        "body": [
+          {
+            "client": "ios",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "current": false,
+            "id": 2,
+            "lastSeenAt": "2026-01-03T00:00:00.000Z",
+            "method": "password",
+            "userAgent": "Parity Phone"
+          },
+          {
+            "client": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "current": false,
+            "id": 1,
+            "lastSeenAt": "2026-01-02T00:00:00.000Z",
+            "method": "password",
+            "userAgent": "Parity Browser"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/auth/sessions"
+    },
+    {
+      "as": "other",
+      "expect": {
+        "body": [
+          {
+            "client": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "current": false,
+            "id": 3,
+            "lastSeenAt": "2026-01-02T00:00:00.000Z",
+            "method": "password",
+            "userAgent": "Parity Browser"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/auth/sessions"
+    }
+  ]
+}

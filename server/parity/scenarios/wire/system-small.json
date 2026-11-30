@@ -1,0 +1,835 @@
+{
+  "ignore": [],
+  "name": "wire-system-small",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "mobile": false,
+          "plugins": []
+        },
+        "status": 200
+      },
+      "ignore": [
+        "$.vapidPublicKey"
+      ],
+      "method": "GET",
+      "path": "/api/push/config"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "dismissed": false,
+            "done": true,
+            "key": "library",
+            "route": [
+              "/admin",
+              "settings",
+              "libraries"
+            ],
+            "severity": "required"
+          },
+          {
+            "dismissed": false,
+            "done": true,
+            "key": "quality-profile",
+            "route": [
+              "/admin",
+              "settings",
+              "quality-profiles"
+            ],
+            "severity": "required"
+          },
+          {
+            "dismissed": false,
+            "done": true,
+            "key": "language-profile",
+            "route": [
+              "/admin",
+              "settings",
+              "language-profiles"
+            ],
+            "severity": "required"
+          },
+          {
+            "dismissed": false,
+            "done": false,
+            "key": "download-provider",
+            "route": [
+              "/admin",
+              "settings",
+              "plugin-catalogue"
+            ],
+            "severity": "recommended"
+          },
+          {
+            "dismissed": false,
+            "done": false,
+            "key": "subtitle-provider",
+            "route": [
+              "/admin",
+              "settings",
+              "subtitle-providers"
+            ],
+            "severity": "recommended"
+          },
+          {
+            "dismissed": false,
+            "done": false,
+            "key": "notification",
+            "route": [
+              "/admin",
+              "settings",
+              "notifications"
+            ],
+            "severity": "recommended"
+          },
+          {
+            "dismissed": false,
+            "done": true,
+            "key": "non-admin-user",
+            "route": [
+              "/admin",
+              "settings",
+              "users"
+            ],
+            "severity": "recommended"
+          },
+          {
+            "dismissed": false,
+            "done": false,
+            "key": "auto-approval-rule",
+            "route": [
+              "/admin",
+              "settings",
+              "auto-approval"
+            ],
+            "severity": "recommended"
+          },
+          {
+            "dismissed": false,
+            "done": false,
+            "key": "data-import",
+            "route": [
+              "/admin",
+              "settings",
+              "data-imports"
+            ],
+            "severity": "recommended"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/setup-checklist"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "checkedAt": "1970-01-01T00:00:00.000Z",
+          "checks": []
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/system/checks"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "serving": {
+            "album": [
+              {
+                "label": "MusicBrainz",
+                "provider": "musicbrainz"
+              },
+              {
+                "label": "Fanart.tv",
+                "provider": "fanarttv"
+              }
+            ],
+            "book": [
+              {
+                "label": "Open Library",
+                "provider": "openlibrary"
+              },
+              {
+                "label": "BnF",
+                "provider": "bnf"
+              },
+              {
+                "label": "Google Books",
+                "provider": "googlebooks"
+              },
+              {
+                "label": "Audible",
+                "provider": "audible"
+              },
+              {
+                "label": "Audnexus",
+                "provider": "audnexus"
+              }
+            ],
+            "comic": [],
+            "movie": [
+              {
+                "label": "TMDB",
+                "provider": "tmdb"
+              },
+              {
+                "label": "TVDB",
+                "provider": "tvdb"
+              }
+            ],
+            "podcast": [],
+            "series": [
+              {
+                "label": "TMDB",
+                "provider": "tmdb"
+              },
+              {
+                "label": "TVDB",
+                "provider": "tvdb"
+              }
+            ]
+          },
+          "tmdb": true
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/metadata/providers"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "document": {
+              "audio": {
+                "default": [
+                  "original",
+                  "media_profile"
+                ],
+                "drop": [
+                  "commentary",
+                  "audio_description"
+                ],
+                "drop_other_languages": false,
+                "incompatible": "add",
+                "languages": [
+                  "original",
+                  "media_profile"
+                ],
+                "reorder": true
+              },
+              "eligible": {
+                "min_age_days": 14,
+                "skip_hardlinked": true
+              },
+              "file": {
+                "clean": true,
+                "container": "keep",
+                "rename_tokens": true
+              },
+              "guards": {
+                "min_savings_pct": 20,
+                "vmaf_sample": "auto"
+              },
+              "subtitles": {
+                "drop_other_languages": false,
+                "image": "ocr_then_drop",
+                "languages": [
+                  "original",
+                  "media_profile"
+                ],
+                "reorder": true
+              },
+              "video": {
+                "codec": "auto",
+                "crop_in_file": false,
+                "enabled": true,
+                "goal": "space",
+                "max_resolution": "source",
+                "prefer_software": false,
+                "quality": "balanced",
+                "software_max_hours": 12,
+                "too_slow": "hardware",
+                "when": {
+                  "codec": [
+                    "h264",
+                    "vc1",
+                    "mpeg2"
+                  ],
+                  "min_bitrate": null,
+                  "only_if_transcoding_here": false,
+                  "skip_hdr10plus_dv": true
+                }
+              }
+            },
+            "key": "balanced"
+          },
+          {
+            "document": {
+              "audio": {
+                "default": [
+                  "original",
+                  "media_profile"
+                ],
+                "drop": [
+                  "commentary",
+                  "audio_description"
+                ],
+                "drop_other_languages": false,
+                "incompatible": "keep",
+                "languages": [
+                  "original",
+                  "media_profile"
+                ],
+                "reorder": true
+              },
+              "eligible": {
+                "min_age_days": 14,
+                "skip_hardlinked": true
+              },
+              "file": {
+                "clean": true,
+                "container": "keep",
+                "rename_tokens": true
+              },
+              "guards": {
+                "min_savings_pct": 20,
+                "vmaf_sample": "auto"
+              },
+              "subtitles": {
+                "drop_other_languages": false,
+                "image": "keep",
+                "languages": [
+                  "original",
+                  "media_profile"
+                ],
+                "reorder": true
+              },
+              "video": {
+                "codec": "auto",
+                "crop_in_file": false,
+                "enabled": false,
+                "goal": "space",
+                "max_resolution": "source",
+                "prefer_software": false,
+                "quality": "balanced",
+                "software_max_hours": 12,
+                "too_slow": "hardware",
+                "when": {
+                  "codec": [
+                    "h264",
+                    "vc1",
+                    "mpeg2"
+                  ],
+                  "min_bitrate": null,
+                  "only_if_transcoding_here": false,
+                  "skip_hdr10plus_dv": true
+                }
+              }
+            },
+            "key": "cleanup_only"
+          },
+          {
+            "document": {
+              "audio": {
+                "default": [
+                  "original",
+                  "media_profile"
+                ],
+                "drop": [
+                  "commentary",
+                  "audio_description"
+                ],
+                "drop_other_languages": false,
+                "incompatible": "add",
+                "languages": [
+                  "original",
+                  "media_profile"
+                ],
+                "reorder": true
+              },
+              "eligible": {
+                "min_age_days": 14,
+                "skip_hardlinked": true
+              },
+              "file": {
+                "clean": true,
+                "container": "keep",
+                "rename_tokens": true
+              },
+              "guards": {
+                "min_savings_pct": 20,
+                "vmaf_sample": "auto"
+              },
+              "subtitles": {
+                "drop_other_languages": false,
+                "image": "ocr_then_drop",
+                "languages": [
+                  "original",
+                  "media_profile"
+                ],
+                "reorder": true
+              },
+              "video": {
+                "codec": "auto",
+                "crop_in_file": false,
+                "enabled": true,
+                "goal": "compatibility",
+                "max_resolution": "source",
+                "prefer_software": false,
+                "quality": "balanced",
+                "software_max_hours": 12,
+                "too_slow": "hardware",
+                "when": {
+                  "codec": [],
+                  "min_bitrate": null,
+                  "only_if_transcoding_here": true,
+                  "skip_hdr10plus_dv": true
+                }
+              }
+            },
+            "key": "direct_playback"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/presets"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "cpuWeight": 2,
+          "deviceGpuPlaybackBeforePause": {},
+          "deviceMaxJobs": {},
+          "gpuPlaybackBeforePause": 1,
+          "optimizeOriginal": "trash",
+          "paused": false,
+          "trashMinFreeGb": 20,
+          "trashRetentionDays": 7,
+          "verifyBatch": 20,
+          "verifyIntervalDays": 0,
+          "window": null
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/settings"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": [],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/profiles"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "counts": {},
+          "estimate": {
+            "etaSeconds": 0.0,
+            "perLevel": {}
+          },
+          "open": true,
+          "paused": false
+        },
+        "status": 200
+      },
+      "ignore": [
+        "$..endsAt"
+      ],
+      "method": "GET",
+      "path": "/api/optimize/queue"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "action": "none",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "criteria": {},
+            "deleteSeriesWhenEmpty": false,
+            "enabled": true,
+            "graceDays": 7,
+            "id": 1,
+            "levels": [
+              "movie"
+            ],
+            "name": "Wire rule",
+            "reminderDays": [
+              7,
+              1
+            ],
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/cleanup/rules"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "action": "none",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "criteria": {},
+          "deleteSeriesWhenEmpty": false,
+          "enabled": true,
+          "graceDays": 7,
+          "id": 1,
+          "levels": [
+            "movie"
+          ],
+          "name": "Wire rule",
+          "reminderDays": [
+            7,
+            1
+          ],
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/cleanup/rules/1"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "action": "none",
+            "deleteAt": "2026-02-01T00:00:00.000Z",
+            "episodeId": null,
+            "episodeNumber": null,
+            "flaggedAt": "2026-01-01T00:00:00.000Z",
+            "id": 1,
+            "mediaId": 3,
+            "posterUrl": null,
+            "ruleId": 1,
+            "ruleName": "Wire rule",
+            "seasonId": null,
+            "seasonNumber": null,
+            "size": 73237,
+            "title": "Parity Movie 03",
+            "type": "movie"
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/cleanup/candidates"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "items": [
+            {
+              "lastPlayedAt": null,
+              "libraryId": 2,
+              "mediaId": 19,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 292948,
+              "title": "Parity Series B",
+              "type": "series"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 2,
+              "mediaId": 20,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 292948,
+              "title": "Parity Series C",
+              "type": "series"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 4,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 74465,
+              "title": "Parity Movie 04",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 6,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 74465,
+              "title": "Parity Movie 06",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 8,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 74465,
+              "title": "Parity Movie 08",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 10,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 74465,
+              "title": "Parity Movie 10",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 12,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 74465,
+              "title": "Parity Movie 12",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 14,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 74465,
+              "title": "Parity Movie 14",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 16,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 74465,
+              "title": "Parity Movie 16",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 5,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 73237,
+              "title": "Parity Movie 05",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 7,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 73237,
+              "title": "Parity Movie 07",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 9,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 73237,
+              "title": "Parity Movie 09",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 11,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 73237,
+              "title": "Parity Movie 11",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 13,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 73237,
+              "title": "Parity Movie 13",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 15,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 73237,
+              "title": "Parity Movie 15",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 17,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 73237,
+              "title": "Parity Movie 17",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 202,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 73237,
+              "title": "Wire Movie Filed",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 1,
+              "mediaId": 201,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 0,
+              "title": "Wire Movie Wanted",
+              "type": "movie"
+            },
+            {
+              "lastPlayedAt": null,
+              "libraryId": 3,
+              "mediaId": 211,
+              "reasons": [
+                "never_played"
+              ],
+              "size": 0,
+              "title": "Wire Book",
+              "type": "book"
+            }
+          ],
+          "reasons": [
+            {
+              "criteria": {
+                "addedOlderThanDays": 90,
+                "neverPlayed": true
+              },
+              "key": "never_played",
+              "levels": [
+                "movie",
+                "series",
+                "book",
+                "comic"
+              ]
+            },
+            {
+              "criteria": {
+                "lastPlayedOlderThanDays": 60,
+                "watchedByRequester": true
+              },
+              "key": "watched_by_requester",
+              "levels": [
+                "movie",
+                "series",
+                "book",
+                "comic"
+              ]
+            },
+            {
+              "criteria": {
+                "addedOlderThanDays": 365,
+                "notPlayedInLastDays": 365
+              },
+              "key": "not_played_for_a_year",
+              "levels": [
+                "movie",
+                "series",
+                "book",
+                "comic"
+              ]
+            },
+            {
+              "criteria": {
+                "addedOlderThanDays": 180,
+                "lastPlayedOlderThanDays": 180,
+                "seriesEnded": true
+              },
+              "key": "series_ended",
+              "levels": [
+                "series"
+              ]
+            }
+          ]
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/cleanup/recommendations"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "attention": 0,
+          "badgeCounts": {},
+          "mediaByLibrary": {
+            "1": 19,
+            "2": 3,
+            "3": 1
+          },
+          "openProblems": 0,
+          "pendingRequests": 1,
+          "systemAttention": 0
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/counts"
+    }
+  ]
+}

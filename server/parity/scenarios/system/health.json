@@ -16,6 +16,9 @@
           "database": {
             "ok": true
           },
+          "dbGaps": [],
+          "dbLimited": false,
+          "dbSuperuser": true,
           "installedPlugins": 11,
           "runningPlugins": 11
         },

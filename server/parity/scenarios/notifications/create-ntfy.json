@@ -29,6 +29,9 @@
             "request.created",
             "request.available"
           ],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "Phone",
           "settings": {
             "secretsSet": [
@@ -51,6 +54,9 @@
           {
             "enabled": false,
             "events": [],
+            "lastError": null,
+            "lastErrorAt": null,
+            "lastSentAt": null,
             "name": "Fliks Relay",
             "settings": {},
             "type": "fliks-relay"
@@ -61,6 +67,9 @@
               "request.created",
               "request.available"
             ],
+            "lastError": null,
+            "lastErrorAt": null,
+            "lastSentAt": null,
             "name": "Phone",
             "settings": {
               "secretsSet": [

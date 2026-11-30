@@ -21,6 +21,9 @@
         "body": {
           "enabled": true,
           "events": [],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "b-second",
           "settings": {
             "secretsSet": [
@@ -48,6 +51,9 @@
         "body": {
           "enabled": true,
           "events": [],
+          "lastError": null,
+          "lastErrorAt": null,
+          "lastSentAt": null,
           "name": "a-first",
           "settings": {
             "secretsSet": [],
@@ -67,6 +73,9 @@
           {
             "enabled": false,
             "events": [],
+            "lastError": null,
+            "lastErrorAt": null,
+            "lastSentAt": null,
             "name": "Fliks Relay",
             "settings": {},
             "type": "fliks-relay"
@@ -74,6 +83,9 @@
           {
             "enabled": true,
             "events": [],
+            "lastError": null,
+            "lastErrorAt": null,
+            "lastSentAt": null,
             "name": "a-first",
             "settings": {
               "secretsSet": [],
@@ -84,6 +96,9 @@
           {
             "enabled": true,
             "events": [],
+            "lastError": null,
+            "lastErrorAt": null,
+            "lastSentAt": null,
             "name": "b-second",
             "settings": {
               "secretsSet": [

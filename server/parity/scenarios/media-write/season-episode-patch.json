@@ -16,10 +16,13 @@
       "expect": {
         "body": {
           "airDate": null,
+          "fieldSources": {},
           "id": 101,
           "media": {
             "addedById": null,
+            "ageRating": null,
             "alternativeTitles": [],
+            "contentRating": null,
             "digitalRelease": null,
             "fanartUrl": null,
             "folderName": "Work Show",
@@ -49,7 +52,9 @@
             "logoUrl": null,
             "metadata": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": true,
             "monitored": false,
+            "monitoring": "none",
             "originalTitle": null,
             "overview": "Work show",
             "path": "/tmp/fliks-parity/s5-ingest/work/series/Work Show",
@@ -108,6 +113,7 @@
           "airDate": null,
           "endEpisodeNumber": null,
           "episodeNumber": 2,
+          "fieldSources": {},
           "hasFile": false,
           "id": 102,
           "markersScannedAt": null,

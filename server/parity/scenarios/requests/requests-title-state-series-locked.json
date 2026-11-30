@@ -13,16 +13,23 @@
         "body": {
           "lockedLanguageProfileId": 2,
           "lockedQualityProfileId": 1,
+          "pendingRequestIds": [
+            4
+          ],
           "pendingSeasons": [
             1,
             2
           ],
           "profilesLocked": true,
+          "requestId": null,
           "requested": false,
+          "requestedByMe": true,
           "requestedSeasons": [
             1,
             2
           ],
+          "requesterCount": 1,
+          "watching": false,
           "wholeSeriesRequested": false
         },
         "status": 200
@@ -36,10 +43,15 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingRequestIds": [],
           "pendingSeasons": [],
           "profilesLocked": true,
+          "requestId": 5,
           "requested": true,
+          "requestedByMe": false,
           "requestedSeasons": [],
+          "requesterCount": 1,
+          "watching": false,
           "wholeSeriesRequested": true
         },
         "status": 200
@@ -53,10 +65,15 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingRequestIds": [],
           "pendingSeasons": [],
           "profilesLocked": true,
+          "requestId": null,
           "requested": false,
+          "requestedByMe": false,
           "requestedSeasons": [],
+          "requesterCount": 0,
+          "watching": false,
           "wholeSeriesRequested": false
         },
         "status": 200
@@ -70,10 +87,15 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": null,
+          "pendingRequestIds": [],
           "pendingSeasons": [],
           "profilesLocked": false,
+          "requestId": null,
           "requested": false,
+          "requestedByMe": false,
           "requestedSeasons": [],
+          "requesterCount": 0,
+          "watching": false,
           "wholeSeriesRequested": false
         },
         "status": 200

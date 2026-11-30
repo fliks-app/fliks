@@ -38,6 +38,7 @@
             "favorite": true,
             "groupName": "Mine",
             "guideChannelId": "two.fr",
+            "guideShiftMinutes": 0,
             "id": 2,
             "name": "Two",
             "number": 2
@@ -46,6 +47,7 @@
             "favorite": false,
             "groupName": "__livetv_ungrouped__",
             "guideChannelId": null,
+            "guideShiftMinutes": 0,
             "id": 4,
             "name": "No Group",
             "number": null

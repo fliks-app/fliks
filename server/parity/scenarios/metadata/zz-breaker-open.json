@@ -49,7 +49,7 @@
       "expect": {
         "body": {
           "error": "Service Unavailable",
-          "message": "Metadata search failed on tmdb: HTTP 500 — scripted failure",
+          "message": "Metadata search failed on tmdb: HTTP 500 \u2014 scripted failure",
           "statusCode": 503
         },
         "status": 503
@@ -62,7 +62,7 @@
       "expect": {
         "body": {
           "error": "Service Unavailable",
-          "message": "Metadata search failed on tmdb: HTTP 500 — scripted failure",
+          "message": "Metadata search failed on tmdb: HTTP 500 \u2014 scripted failure",
           "statusCode": 503
         },
         "status": 503
@@ -75,7 +75,7 @@
       "expect": {
         "body": {
           "error": "Service Unavailable",
-          "message": "Metadata search failed on tmdb: HTTP 500 — scripted failure",
+          "message": "Metadata search failed on tmdb: HTTP 500 \u2014 scripted failure",
           "statusCode": 503
         },
         "status": 503
@@ -151,10 +151,13 @@
             "genres": [],
             "mediaType": "movie",
             "originalTitle": "The Matrix (orig)",
+            "othersRequestStatus": null,
             "overview": "Overview of The Matrix",
             "posterUrl": "https://image.tmdb.org/t/p/w500/poster1001.jpg",
             "provider": "tmdb",
             "rating": 7.5,
+            "requestStatus": null,
+            "state": "owned",
             "title": "The Matrix",
             "tmdbId": 1001,
             "year": 1999
@@ -171,10 +174,13 @@
             "genres": [],
             "mediaType": "movie",
             "originalTitle": "Matrix Reloaded (orig)",
+            "othersRequestStatus": null,
             "overview": "Overview of Matrix Reloaded",
             "posterUrl": "https://image.tmdb.org/t/p/w500/poster603001.jpg",
             "provider": "tmdb",
             "rating": 7.5,
+            "requestStatus": null,
+            "state": null,
             "title": "Matrix Reloaded",
             "tmdbId": 603001,
             "year": 2003
@@ -191,10 +197,13 @@
             "genres": [],
             "mediaType": "movie",
             "originalTitle": "No Date (orig)",
+            "othersRequestStatus": null,
             "overview": "Overview of No Date",
             "posterUrl": "https://image.tmdb.org/t/p/w500/poster603002.jpg",
             "provider": "tmdb",
             "rating": 7.5,
+            "requestStatus": null,
+            "state": null,
             "title": "No Date",
             "tmdbId": 603002,
             "year": null

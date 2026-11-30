@@ -16,6 +16,7 @@
       },
       "expect": {
         "body": {
+          "absorbed": [],
           "approvedBy": null,
           "approvedById": null,
           "declinedReason": null,
@@ -68,6 +69,7 @@
               "id": 11,
               "kind": "add",
               "languageProfileId": null,
+              "lastSearch": null,
               "libraryId": 1,
               "media": null,
               "mediaId": null,

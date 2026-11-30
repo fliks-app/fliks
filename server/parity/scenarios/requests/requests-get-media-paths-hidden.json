@@ -23,6 +23,7 @@
           "id": 6,
           "kind": "add",
           "languageProfileId": null,
+          "lastSearch": null,
           "libraryId": 1,
           "media": {
             "acquisition": {
@@ -31,7 +32,9 @@
             },
             "addedById": null,
             "additionalFanartUrls": [],
+            "ageRating": null,
             "alternativeTitles": [],
+            "contentRating": null,
             "digitalRelease": null,
             "fanartUrl": null,
             "folderName": "Parity Movie 01 (2020)",
@@ -63,7 +66,9 @@
             "metadata": null,
             "metadataRefreshedAt": null,
             "minimumAvailability": "released",
+            "monitorNewSeasons": null,
             "monitored": true,
+            "monitoring": null,
             "originalTitle": null,
             "overview": "Synthetic movie 1",
             "physicalRelease": null,

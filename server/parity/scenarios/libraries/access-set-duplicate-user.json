@@ -13,6 +13,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "userIds must not contain duplicate values"
+          ],
           "statusCode": 400
         },
         "status": 400

@@ -11,6 +11,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "path must be an absolute path"
+          ],
           "statusCode": 400
         },
         "status": 400
@@ -26,6 +29,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "path must be an absolute path"
+          ],
           "statusCode": 400
         },
         "status": 400

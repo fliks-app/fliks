@@ -59,7 +59,8 @@
               "outputChannels": 1,
               "outputCodec": "aac",
               "reasonFlags": [],
-              "sampleRate": 48000
+              "sampleRate": 48000,
+              "trackMarkers": []
             }
           ],
           "clientTonemap": false,
@@ -127,6 +128,7 @@
             "container": "mkv",
             "containerReasons": [],
             "device": null,
+            "download": false,
             "durationSeconds": 3.021,
             "episodeId": null,
             "episodeLabel": null,
@@ -167,8 +169,7 @@
             "videoBitrate": null,
             "videoCodec": "H264",
             "videoReasons": [],
-            "videoResolution": "144p",
-            "download": false
+            "videoResolution": "144p"
           }
         ],
         "status": 200

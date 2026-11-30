@@ -10,6 +10,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "name must be a string"
+          ],
           "statusCode": 400
         },
         "status": 400

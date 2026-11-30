@@ -12,6 +12,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "userIds must reference existing users"
+          ],
           "statusCode": 400
         },
         "status": 400

@@ -94,9 +94,25 @@
           },
           "addedById": 1,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [],
+          "contentRating": null,
           "digitalRelease": null,
           "fanartUrl": null,
+          "fieldSources": {
+            "originalTitle": {
+              "locked": false,
+              "provider": "file"
+            },
+            "title": {
+              "locked": false,
+              "provider": "file"
+            },
+            "year": {
+              "locked": false,
+              "provider": "file"
+            }
+          },
           "files": [
             {
               "episodeId": null,
@@ -138,13 +154,16 @@
           "logoUrl": null,
           "metadata": null,
           "minimumAvailability": "released",
+          "monitorNewSeasons": null,
           "monitored": false,
+          "monitoring": null,
           "originalTitle": "Orphan Film",
           "overview": null,
           "path": "/tmp/fliks-parity/s5-ingest/work/movies/Orphan Film (2018)",
           "physicalRelease": null,
           "posterUrl": null,
           "preferredProvider": null,
+          "providers": [],
           "qualityProfile": {
             "cutoff": 18,
             "id": 1,

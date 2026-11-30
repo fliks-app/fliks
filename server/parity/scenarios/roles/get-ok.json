@@ -1,4 +1,7 @@
 {
+  "ignore": [
+    "$..updatedAt"
+  ],
   "name": "roles-get-ok",
   "seed": "base",
   "steps": [
@@ -51,6 +54,19 @@
           ],
           "id": 2,
           "isDefault": true,
+          "limits": {
+            "downloadPeriodDays": null,
+            "downloadRateKbps": null,
+            "downloadsAllowed": true,
+            "downloadsConcurrent": null,
+            "downloadsPerPeriod": null,
+            "maxAge": null,
+            "maxBitrateKbps": null,
+            "maxHeight": null,
+            "maxStreams": null,
+            "maxTranscodes": null,
+            "unratedVisible": false
+          },
           "name": "User",
           "permissions": [
             "media.read",
@@ -66,8 +82,5 @@
       "method": "GET",
       "path": "/api/roles/2"
     }
-  ],
-  "ignore": [
-    "$..updatedAt"
   ]
 }

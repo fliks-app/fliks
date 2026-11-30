@@ -81,9 +81,12 @@
           },
           "addedById": null,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [],
+          "contentRating": null,
           "digitalRelease": null,
           "fanartUrl": null,
+          "fieldSources": {},
           "files": [
             {
               "episodeId": 203,
@@ -109,7 +112,8 @@
                     "profile": "LC",
                     "sampleRate": 44100,
                     "startTimeSeconds": 0,
-                    "streamIndex": 1
+                    "streamIndex": 1,
+                    "trackMarkers": []
                   }
                 ],
                 "chapters": [],
@@ -175,13 +179,16 @@
           "logoUrl": null,
           "metadata": null,
           "minimumAvailability": "released",
+          "monitorNewSeasons": true,
           "monitored": true,
+          "monitoring": "all",
           "originalTitle": null,
           "overview": "old",
           "path": "/tmp/fliks-parity/s5-ingest/work/provider-series/Rescan Show",
           "physicalRelease": null,
           "posterUrl": null,
           "preferredProvider": null,
+          "providers": [],
           "qualityProfile": null,
           "qualityProfileId": null,
           "rating": null,

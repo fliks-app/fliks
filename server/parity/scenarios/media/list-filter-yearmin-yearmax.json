@@ -10,7 +10,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-29T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -61,7 +63,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/movies/Empty Imdb Movie (2020)",
@@ -89,7 +93,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-03T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": "/api/images/2/fanart",
@@ -118,7 +124,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -187,7 +194,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 2",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 02 (2020)",
@@ -215,7 +224,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-05T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": "/api/images/4/fanart",
@@ -244,7 +255,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -312,7 +324,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 4",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 04 (2020)",
@@ -340,7 +354,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-07T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -369,7 +385,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -437,7 +454,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 6",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 06 (2020)",
@@ -465,7 +484,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-09T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -494,7 +515,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -563,7 +585,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 8",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 08 (2020)",
@@ -591,7 +615,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-10T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -619,7 +645,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -685,7 +712,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 9",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 09 (2020)",
@@ -713,7 +742,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-11T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -742,7 +773,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -810,7 +842,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 10",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 10 (2020)",
@@ -838,7 +872,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-15T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -867,7 +903,8 @@
                         "profile": "LC",
                         "sampleRate": 48000,
                         "startTimeSeconds": 0,
-                        "streamIndex": 1
+                        "streamIndex": 1,
+                        "trackMarkers": []
                       }
                     ],
                     "chapters": [],
@@ -935,7 +972,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": "Synthetic movie 14",
               "path": "/tmp/fliks-parity/media/movies/Parity Movie 14 (2020)",
@@ -963,7 +1002,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-02-16T00:00:00.000Z",
               "digitalRelease": null,
               "episodeStats": {
@@ -1001,7 +1042,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": false,
               "monitored": false,
+              "monitoring": "none",
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/series/Series No Files (2020)",
@@ -1029,7 +1072,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-28T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -1081,7 +1126,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/movies/Unidentified Movie (2020)",
@@ -1109,7 +1156,9 @@
             {
               "addedById": null,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-27T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -1164,7 +1213,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": null,
               "overview": null,
               "path": "/tmp/fliks-parity/media/movies/Zeta Alpha Alpha (2020)",
@@ -1192,7 +1243,9 @@
             {
               "addedById": 2,
               "additionalFanartUrls": [],
+              "ageRating": null,
               "alternativeTitles": [],
+              "contentRating": null,
               "createdAt": "2026-01-22T00:00:00.000Z",
               "digitalRelease": null,
               "fanartUrl": null,
@@ -1261,7 +1314,9 @@
               "logoUrl": null,
               "metadataRefreshedAt": null,
               "minimumAvailability": "released",
+              "monitorNewSeasons": null,
               "monitored": true,
+              "monitoring": null,
               "originalTitle": "Alpha Original",
               "overview": "A comedy about impossible things",
               "path": "/tmp/fliks-parity/media/movies/alpha test (2020)",

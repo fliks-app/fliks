@@ -69,9 +69,12 @@
           },
           "addedById": null,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [],
+          "contentRating": null,
           "digitalRelease": null,
           "fanartUrl": null,
+          "fieldSources": {},
           "files": [
             {
               "episodeId": null,
@@ -95,7 +98,8 @@
                     "profile": "LC",
                     "sampleRate": 48000,
                     "startTimeSeconds": 0,
-                    "streamIndex": 1
+                    "streamIndex": 1,
+                    "trackMarkers": []
                   }
                 ],
                 "chapters": [],
@@ -189,13 +193,16 @@
           "metadata": null,
           "metadataRefreshedAt": null,
           "minimumAvailability": "released",
+          "monitorNewSeasons": null,
           "monitored": true,
+          "monitoring": null,
           "originalTitle": null,
           "overview": "Synthetic movie 1",
           "path": "/tmp/fliks-parity/media/movies/Parity Movie 01 (2020)",
           "physicalRelease": null,
           "posterUrl": null,
           "preferredProvider": null,
+          "providers": [],
           "qualityProfile": {
             "cutoff": 18,
             "id": 1,
@@ -270,6 +277,7 @@
           "id": 1,
           "kind": "add",
           "languageProfileId": 2,
+          "lastSearch": null,
           "libraryId": 1,
           "media": null,
           "mediaId": null,
@@ -286,7 +294,8 @@
             "id": 2,
             "username": "user"
           },
-          "userId": 2
+          "userId": 2,
+          "watchers": []
         },
         "status": 200
       },
@@ -370,9 +379,12 @@
           },
           "addedById": null,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [],
+          "contentRating": null,
           "digitalRelease": null,
           "fanartUrl": null,
+          "fieldSources": {},
           "files": [
             {
               "episodeId": null,
@@ -396,7 +408,8 @@
                     "profile": "LC",
                     "sampleRate": 48000,
                     "startTimeSeconds": 0,
-                    "streamIndex": 1
+                    "streamIndex": 1,
+                    "trackMarkers": []
                   }
                 ],
                 "chapters": [],
@@ -462,13 +475,16 @@
           "metadata": null,
           "metadataRefreshedAt": null,
           "minimumAvailability": "released",
+          "monitorNewSeasons": null,
           "monitored": true,
+          "monitoring": null,
           "originalTitle": null,
           "overview": "Synthetic movie 1",
           "path": "/tmp/fliks-parity/media/movies/Parity Movie 01 (2020)",
           "physicalRelease": null,
           "posterUrl": null,
           "preferredProvider": null,
+          "providers": [],
           "qualityProfile": null,
           "qualityProfileId": null,
           "rating": 7.5,
@@ -502,6 +518,7 @@
           "id": 1,
           "kind": "add",
           "languageProfileId": null,
+          "lastSearch": null,
           "libraryId": 1,
           "media": null,
           "mediaId": null,
@@ -518,7 +535,8 @@
             "id": 2,
             "username": "user"
           },
-          "userId": 2
+          "userId": 2,
+          "watchers": []
         },
         "status": 200
       },

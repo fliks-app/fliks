@@ -24,7 +24,6 @@
       "expect": {
         "body": {
           "user": {
-            "podcastQuotaLimit": 0,
             "albumQuotaLimit": 0,
             "avatar": null,
             "bookQuotaLimit": 0,
@@ -45,6 +44,19 @@
             "isAdmin": false,
             "libraryIds": [],
             "libraryOrder": [],
+            "limits": {
+              "downloadPeriodDays": null,
+              "downloadRateKbps": null,
+              "downloadsAllowed": null,
+              "downloadsConcurrent": null,
+              "downloadsPerPeriod": null,
+              "maxAge": null,
+              "maxBitrateKbps": null,
+              "maxHeight": null,
+              "maxStreams": null,
+              "maxTranscodes": null,
+              "unratedVisible": null
+            },
             "mediaServerId": null,
             "mediaServerType": "local",
             "movieQuotaLimit": 0,
@@ -53,12 +65,16 @@
               "livetv.read",
               "parties.read_public"
             ],
+            "podcastQuotaLimit": 0,
             "profileVisibility": "private",
+            "pushMuted": [],
             "quotaPeriodDays": 7,
             "requirePasswordChange": false,
             "role": "Readonly",
             "roleId": 3,
             "seriesQuotaLimit": 0,
+            "sessionKinds": null,
+            "sessionSync": false,
             "shareDisabled": false,
             "shareLikes": false,
             "shareRecommendations": false,

@@ -21,6 +21,7 @@
       },
       "expect": {
         "body": {
+          "absorbed": [],
           "approvedBy": null,
           "approvedById": null,
           "declinedReason": null,
@@ -37,6 +38,7 @@
           "media": null,
           "mediaId": null,
           "mediaType": "series",
+          "monitorNewSeasons": null,
           "posterUrl": null,
           "provider": "tmdb",
           "qualityProfile": {
@@ -68,16 +70,23 @@
         "body": {
           "lockedLanguageProfileId": null,
           "lockedQualityProfileId": 1,
+          "pendingRequestIds": [
+            11
+          ],
           "pendingSeasons": [
             1,
             2
           ],
           "profilesLocked": true,
+          "requestId": null,
           "requested": false,
+          "requestedByMe": true,
           "requestedSeasons": [
             1,
             2
           ],
+          "requesterCount": 1,
+          "watching": false,
           "wholeSeriesRequested": false
         },
         "status": 200

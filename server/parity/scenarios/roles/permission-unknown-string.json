@@ -21,6 +21,19 @@
           "defaultLibraryIds": [],
           "id": 4,
           "isDefault": false,
+          "limits": {
+            "downloadPeriodDays": null,
+            "downloadRateKbps": null,
+            "downloadsAllowed": true,
+            "downloadsConcurrent": null,
+            "downloadsPerPeriod": null,
+            "maxAge": null,
+            "maxBitrateKbps": null,
+            "maxHeight": null,
+            "maxStreams": null,
+            "maxTranscodes": null,
+            "unratedVisible": false
+          },
           "name": "Manager",
           "permissions": [
             "media.read",
@@ -44,6 +57,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "permissions contains invalid values"
+          ],
           "statusCode": 400
         },
         "status": 400
@@ -62,6 +78,9 @@
       "expect": {
         "body": {
           "error": "Bad Request",
+          "message": [
+            "permissions contains invalid values"
+          ],
           "statusCode": 400
         },
         "status": 400

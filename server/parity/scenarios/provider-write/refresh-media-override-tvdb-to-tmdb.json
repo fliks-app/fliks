@@ -54,11 +54,75 @@
           },
           "addedById": null,
           "additionalFanartUrls": [],
+          "ageRating": null,
           "alternativeTitles": [
             "Breaking Bad (US)"
           ],
+          "contentRating": null,
           "digitalRelease": null,
           "fanartUrl": null,
+          "fieldSources": {
+            "alternativeTitles": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "credits": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "details": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "fanartUrl": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "genres": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "ids": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "originalTitle": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "overview": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "posterUrl": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "rating": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "releaseDates": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "runtime": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "status": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "title": {
+              "locked": false,
+              "provider": "tmdb"
+            },
+            "year": {
+              "locked": false,
+              "provider": "tmdb"
+            }
+          },
           "files": [],
           "folderName": "Tvdb Only",
           "genres": [
@@ -108,13 +172,16 @@
             "voteCount": 12000
           },
           "minimumAvailability": "released",
+          "monitorNewSeasons": true,
           "monitored": true,
+          "monitoring": "all",
           "originalTitle": "Better Call (orig)",
           "overview": "Overview of Breaking Bad",
           "path": "/tmp/fliks-parity/providers/series/Tvdb Only",
           "physicalRelease": null,
           "posterUrl": "https://image.tmdb.org/t/p/w500/poster2000.jpg",
           "preferredProvider": "tmdb",
+          "providers": [],
           "qualityProfile": null,
           "qualityProfileId": null,
           "rating": 8.1,

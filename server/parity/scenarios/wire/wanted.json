@@ -1,0 +1,202 @@
+{
+  "ignore": [],
+  "name": "wire-wanted",
+  "seed": "wire",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "family": "video",
+              "language": null,
+              "lastSearch": {
+                "at": "2026-01-02T12:00:00.000Z",
+                "eligible": 0,
+                "found": 3,
+                "nextAt": "2026-01-03T10:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "SIZE_TOO_HIGH",
+                    "count": 2
+                  },
+                  {
+                    "code": "MIN_SEEDERS",
+                    "count": 1
+                  }
+                ]
+              },
+              "mediaId": 201,
+              "posterUrl": "/api/images/media/201/poster",
+              "releaseDate": "2020-01-01",
+              "title": "Wire Movie Wanted",
+              "type": "movie",
+              "wantId": 21,
+              "year": 2020
+            },
+            {
+              "family": "audio",
+              "language": "fr",
+              "lastSearch": {
+                "at": "2026-01-02T08:00:00.000Z",
+                "eligible": 0,
+                "found": 2,
+                "nextAt": "2026-01-04T08:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "TITLE_MISMATCH",
+                    "count": 2
+                  }
+                ]
+              },
+              "mediaId": 211,
+              "posterUrl": null,
+              "releaseDate": null,
+              "title": "Wire Book",
+              "type": "book",
+              "wantId": 23,
+              "year": 2010
+            },
+            {
+              "family": "text",
+              "language": null,
+              "lastSearch": null,
+              "mediaId": 211,
+              "posterUrl": null,
+              "releaseDate": null,
+              "title": "Wire Book",
+              "type": "book",
+              "wantId": 24,
+              "year": 2010
+            }
+          ],
+          "total": 3
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/wanted"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "family": "video",
+              "language": null,
+              "lastSearch": {
+                "at": "2026-01-02T12:00:00.000Z",
+                "eligible": 0,
+                "found": 3,
+                "nextAt": "2026-01-03T10:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "SIZE_TOO_HIGH",
+                    "count": 2
+                  },
+                  {
+                    "code": "MIN_SEEDERS",
+                    "count": 1
+                  }
+                ]
+              },
+              "mediaId": 201,
+              "posterUrl": "/api/images/media/201/poster",
+              "releaseDate": "2020-01-01",
+              "title": "Wire Movie Wanted",
+              "type": "movie",
+              "wantId": 21,
+              "year": 2020
+            }
+          ],
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/wanted?type=movie&released=true"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "family": "video",
+              "language": null,
+              "lastSearch": {
+                "at": "2026-01-02T12:00:00.000Z",
+                "eligible": 0,
+                "found": 3,
+                "nextAt": "2026-01-03T10:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "SIZE_TOO_HIGH",
+                    "count": 2
+                  },
+                  {
+                    "code": "MIN_SEEDERS",
+                    "count": 1
+                  }
+                ]
+              },
+              "mediaId": 201,
+              "posterUrl": "/api/images/media/201/poster",
+              "releaseDate": "2020-01-01",
+              "title": "Wire Movie Wanted",
+              "type": "movie",
+              "wantId": 21,
+              "year": 2020
+            },
+            {
+              "family": "audio",
+              "language": "fr",
+              "lastSearch": {
+                "at": "2026-01-02T08:00:00.000Z",
+                "eligible": 0,
+                "found": 2,
+                "nextAt": "2026-01-04T08:00:00.000Z",
+                "outcome": "none",
+                "rejections": [
+                  {
+                    "code": "TITLE_MISMATCH",
+                    "count": 2
+                  }
+                ]
+              },
+              "mediaId": 211,
+              "posterUrl": null,
+              "releaseDate": null,
+              "title": "Wire Book",
+              "type": "book",
+              "wantId": 23,
+              "year": 2010
+            },
+            {
+              "family": "text",
+              "language": null,
+              "lastSearch": null,
+              "mediaId": 211,
+              "posterUrl": null,
+              "releaseDate": null,
+              "title": "Wire Book",
+              "type": "book",
+              "wantId": 24,
+              "year": 2010
+            }
+          ],
+          "total": 3
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/wanted"
+    }
+  ]
+}

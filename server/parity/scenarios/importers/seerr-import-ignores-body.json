@@ -38,6 +38,8 @@
               "imported": 5,
               "skipped": 0,
               "type": "seerr.import.completed",
+              "unmapped": [],
+              "unmappedCount": 0,
               "updated": 0,
               "users": 3,
               "usersCreated": 3

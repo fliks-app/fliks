@@ -19,6 +19,7 @@
       "expect": {
         "body": {
           "error": "Not Found",
+          "message": "not_found",
           "statusCode": 404
         },
         "status": 404
@@ -31,6 +32,7 @@
       "expect": {
         "body": {
           "error": "Not Found",
+          "message": "not_found",
           "statusCode": 404
         },
         "status": 404
