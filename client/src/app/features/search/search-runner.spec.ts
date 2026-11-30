@@ -31,16 +31,17 @@ function setup(delay = 0) {
     return d.promise;
   };
   const getAll = vi.fn((p: unknown, o: unknown, s?: AbortSignal) => ask<{ data: unknown[] }>('media', s));
+  const searchAnswer = (k: string, q: string, o: unknown, s?: AbortSignal) => {
+    queries[k] = [q, o];
+    (calls[k] ??= []).push([q, o]);
+    return ask<unknown>(k, s).then((r) => (Array.isArray(r) ? { hits: r, provider: 'tmdb' } : r));
+  };
   const runner = new SearchRunner({
     state,
     media: { getAll } as never,
     metadata: {
-      searchAnswer: (k: string, q: string, o: unknown, s?: AbortSignal) => {
-        queries[k] = [q, o];
-        (calls[k] ??= []).push([q, o]);
-        return ask<unknown>(k, s).then((r) => (Array.isArray(r) ? { hits: r, provider: 'tmdb' } : r));
-      },
-      search: () => Promise.resolve([]),
+      searchAnswer,
+      search: (k: string, q: string, o: unknown, s?: AbortSignal) => searchAnswer(k, q, o, s).then((a) => (a as { hits: unknown[] }).hits),
       searchArtists: (_q: string, _o: unknown, s?: AbortSignal) => ask('artist', s),
       searchRecordings: (_q: string, _o: unknown, s?: AbortSignal) => ask('recording', s),
     } as never,
