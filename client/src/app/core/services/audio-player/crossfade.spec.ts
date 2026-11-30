@@ -20,11 +20,13 @@ describe('crossfade', () => {
     expect(fadeDue(0, 200, 199)).toBe(false);
   });
 
-  it('keeps the power constant across the fade', () => {
+  it('ramps both gains linearly, summing to 1', () => {
     for (const p of [0, 0.25, 0.5, 1]) {
       const { out, incoming } = fadeFactors(p);
-      expect(out ** 2 + incoming ** 2).toBeCloseTo(1);
+      expect(out + incoming).toBeCloseTo(1);
     }
     expect(fadeFactors(0)).toEqual({ out: 1, incoming: 0 });
+    expect(fadeFactors(0.5)).toEqual({ out: 0.5, incoming: 0.5 });
+    expect(fadeFactors(2)).toEqual({ out: 0, incoming: 1 });
   });
 });
