@@ -929,7 +929,7 @@ mod tests {
 
     #[test]
     fn the_state_relays_the_queue_of_the_beat_only_and_the_presence_keeps_it() {
-        let q = json!({"itemIds": [11, 12], "index": 1, "shuffle": true, "repeat": "all"});
+        let q = json!({"itemIds": [11, 12], "index": 1, "shuffle": true, "repeat": "all", "fadeOut": 0.0});
         let beat = presence_beat(&json!({ "queue": q }), None, None, (None, None));
         assert_eq!(beat.queue, QueueState::from_beat(&q));
         let bad = json!({"queue": {"itemIds": [1], "index": 4}});
