@@ -49,7 +49,7 @@
   border-radius: 9999px;
   background: currentColor;
   opacity: 0.3;
-  transition: opacity 200ms, width 200ms;
+  transition: opacity 200ms, width 200ms, height 200ms;
 }
 .hc-dot-on::before { opacity: 1; width: 1.5rem; }
 @media (pointer: coarse) {
@@ -110,8 +110,6 @@
 :host(.hc-desktop) .btn { gap: 0.25rem; }
 :host(.hc-desktop) .hc-icon { width: 1rem; height: 1rem; }
 :host(.hc-desktop) .hc-dots { margin-top: var(--hc-dots-gap); }
-/* As wide as the dots only: a full-width row would share the actions' column and spatial nav would not step Right into it. */
-:host(.hc-desktop) .hc-dots { align-self: flex-start; }
 /* The page's name on the picture (a library page), top left. */
 :host(.hc-desktop) .hc-label { position: absolute; top: 1.5rem; left: var(--hc-inset); filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.8)); }
 /* The title page's gap between its poster and text, so the block breathes from the rail. */

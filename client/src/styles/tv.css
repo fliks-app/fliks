@@ -101,16 +101,32 @@ body.tv :is(a, button, select, input, [role="button"], [tabindex]):focus-visible
   z-index: auto;
 }
 
-
 /* Filled focus, the TV platform convention: the control inverts to the text colour; the ring above stays for fields, sliders and cards.
    The theme tokens are swapped too, so descendants with their own text colour invert with it. */
-html.keyboard-modality :is(a, button, [role="button"], [tabindex]):not(input):not(select):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible,
-html.tv-host :is(a, button, [role="button"], [tabindex]):not(input):not(select):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible {
+html.keyboard-modality :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible,
+html.tv-host :is(a, button, select, [role="button"], [tabindex]):not(input):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible {
   box-shadow: none;
   background-color: var(--focus-bg);
   color: var(--focus-fg);
   --color-base-content: var(--focus-fg);
   --color-white: var(--focus-fg);
+  --color-base-100: var(--focus-bg);
+  --color-base-200: rgb(0 0 0 / 0.08);
+  --color-base-300: rgb(0 0 0 / 0.14);
+}
+/* A switch or checkbox fills its whole clickable row; the spread shadow pads the fill without moving the layout. */
+html.keyboard-modality label.cursor-pointer:focus-within,
+html.tv-host label.cursor-pointer:focus-within {
+  border-radius: var(--radius-box, 0.5rem);
+  background-color: var(--focus-bg);
+  box-shadow: 0 0 0 0.5rem var(--focus-bg);
+  color: var(--focus-fg);
+  --color-base-content: var(--focus-fg);
+  --color-base-100: var(--focus-bg);
+}
+html.keyboard-modality label.cursor-pointer:focus-within input:focus-visible,
+html.tv-host label.cursor-pointer:focus-within input:focus-visible {
+  box-shadow: none;
 }
 /* A light button already wears the focus fill: it rests translucent while navigating, so only the focused one is lit. */
 html.keyboard-modality .btn-light:not(:focus-visible),

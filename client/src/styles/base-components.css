@@ -855,3 +855,10 @@ html.tv-host .toggle-primary[aria-checked='true'] {
   body:not(.tv) .tooltip::after,
   body:not(.tv) .tooltip > .tooltip-content { display: none; }
 }
+
+/* A focused carousel dot grows and lights instead of filling its touch-sized button; global, as `:focus-visible` needs the TV downlevel. */
+app-hero-carousel .hc-dot:focus-visible::before {
+  opacity: 1;
+  width: 2.25rem;
+  height: 0.75rem;
+}
