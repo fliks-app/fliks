@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
+import { Capacitor } from '@capacitor/core';
 import { cacheKey, ImageCacheService } from './image-cache.service';
 import { DeviceService } from './device.service';
 import { NetworkService } from './network.service';
@@ -12,10 +13,6 @@ const fs = vi.hoisted(() => ({
   getUri: vi.fn(() => Promise.resolve({ uri: 'file:///data/fliks-images' })),
 }));
 vi.mock('@capacitor/filesystem', () => ({ Filesystem: fs, Directory: { Data: 'DATA' } }));
-vi.mock('@capacitor/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@capacitor/core')>()),
-  Capacitor: { isNativePlatform: () => true, convertFileSrc: (s: string) => s },
-}));
 
 /**
  * A Live TV logo's `?token=` rotates with the session even though the image
@@ -60,8 +57,13 @@ describe('ImageCacheService on native', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    vi.spyOn(Capacitor, 'convertFileSrc').mockImplementation((s) => s);
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it('deletes the directory and index an older install left on TV, once', async () => {
     localStorage.setItem(INDEX_KEY, '{}');
