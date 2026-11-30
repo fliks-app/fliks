@@ -594,7 +594,7 @@ async fn identify_then_read(pool: PgPool, held_id: bool) -> Kept {
     let left: i64 = sqlx::query_scalar(
         r#"SELECT (SELECT count(*) FROM movie_details WHERE "mediaId" = 1)
                 + (SELECT count(*) FROM media_release_dates WHERE "mediaId" = 1)
-                + (SELECT count("fanartUrl") + cardinality("additionalFanartUrls")
+                + (SELECT ("fanartUrl" IS NOT NULL)::int + cardinality("additionalFanartUrls")
                      + jsonb_array_length("alternativeTitles") FROM media WHERE id = 1)"#,
     )
     .fetch_one(&pool)
