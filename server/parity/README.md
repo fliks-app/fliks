@@ -69,3 +69,12 @@ the live body that an `expect` lacks and keeps its other values; a key that vari
 - Only the DB is reset between scenarios: in-memory state (engine sessions, SSE, targets) persists, so scenarios close what they open.
 - Subtitle scenarios (`scenarios/subtitles*`): generated media under `/tmp/fliks-parity/s6/subtitles-work` (scenario `fsDir`, seed `subtitles-work`). `scenarios/subtitles-provider/` needs the loopback stub (`PARITY_PROVIDERS=1`, `external/stub.py` serves a Subdl clone): the target is built with `--features parity` and gets `FLIKS_SUBTITLE_PROVIDERS_URL=<stub>`. Sync and OCR scenarios are `"engine": "up"`. The in-memory sync queue persists across scenarios: restart the target before a replay of `subtitles-provider`.
 - Plugin scenarios (`scenarios/plugins/`, plugin-free only, `plugins.md` Vectors/parity): `FLIKS_PLUGINS_DISABLED=1`, `PARITY_ENGINE=up` (no engine is needed). The base seed carries catalog source #1, so the scenarios create and edit source #2; the refresh scenario points at `https://127.0.0.1:1` (`network-error`, no network).
+
+## Released-client smoke
+
+Parity compares bodies; it cannot see a released client choke on a body that still matches its recorded shape (a dropped field read as `e.failed.length`). `client-smoke/` builds the web client of the latest release tag (`build-client.sh`, `npm ci` and the production build from `git archive`), serves it from HEAD `fliks-server` (`SERVE_STATIC_PATH`, as the image does) on `base.sql` + `seed/wire.sql`, and drives headless Chrome over CDP (`smoke.mjs`, no dependency) through the home, detail (movie, series, episode, book, a searched wanted movie), requests, acquisition and admin settings routes. It fails on uncaught exceptions, `console.error` and `/api` responses of 4xx/5xx not listed in `EXPECTED`; waits are network-idle, never sleeps. `.github/workflows/client-smoke.yml` runs nightly, on a PR labelled `parity` and by hand, not required; a failure uploads the screenshots and `errors.json`.
+
+```bash
+cargo build -p fliks-server    # from server/
+PARITY_PG=<postgres container> CHROME=chromium client-smoke/run.sh   # SMOKE_TAG=v7.3.1, SMOKE_CLIENT=<built dir>, SMOKE_BIN=<binary> to reuse builds; PGHOST for a local psql
+```
