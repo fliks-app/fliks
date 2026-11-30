@@ -14,7 +14,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/media/1/poster?size=huge"
+      "path": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw?size=huge"
     },
     {
       "as": "anon",
@@ -28,7 +28,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/media/1/poster?size=THUMB"
+      "path": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw?size=THUMB"
     },
     {
       "as": "anon",
@@ -42,7 +42,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/media/1/poster?size="
+      "path": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw?size="
     }
   ]
 }

@@ -16,7 +16,7 @@
         "status": 404
       },
       "method": "GET",
-      "path": "/api/images/person/999999"
+      "path": "/api/images/person/999999/jvwcYCP4jRJazZvb_PMnew"
     },
     {
       "as": "anon",
@@ -32,7 +32,7 @@
         "status": 404
       },
       "method": "GET",
-      "path": "/api/images/media/1/nope"
+      "path": "/api/images/media/1/nope/da5Z7egGT4iBEvaDzGIjAw"
     },
     {
       "as": "anon",
@@ -48,7 +48,7 @@
         "status": 404
       },
       "method": "GET",
-      "path": "/api/images/person/abc"
+      "path": "/api/images/person/abc/kxoAhMD_VZoDA6Vfznn9oA"
     },
     {
       "as": "anon",
@@ -64,7 +64,7 @@
         "status": 404
       },
       "method": "GET",
-      "path": "/api/images/person/-5"
+      "path": "/api/images/person/-5/cskhaa2kuIDbcALyex7d_A"
     }
   ],
   "strictMessage": true

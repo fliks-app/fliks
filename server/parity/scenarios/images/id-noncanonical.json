@@ -16,7 +16,7 @@
         "status": 404
       },
       "method": "GET",
-      "path": "/api/images/media/01/poster"
+      "path": "/api/images/media/01/poster/7K9G3tCdkaSgsDPRYoPXUQ"
     },
     {
       "as": "anon",
@@ -32,7 +32,7 @@
         "status": 404
       },
       "method": "GET",
-      "path": "/api/images/person/0x5"
+      "path": "/api/images/person/0x5/jX7AGKk6Z3U96nWUh_w3cg"
     },
     {
       "as": "anon",
@@ -48,7 +48,7 @@
         "status": 404
       },
       "method": "GET",
-      "path": "/api/images/person/5.0"
+      "path": "/api/images/person/5.0/4ntdTUKtRXVPl5HljiaYkw"
     }
   ],
   "strictMessage": true

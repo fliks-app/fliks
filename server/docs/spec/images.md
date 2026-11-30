@@ -1,6 +1,6 @@
 # Spec: images (serving only)
 
-Scope: the `/api/images/*` serving routes: four for stored images, two proxies for provider artwork (section E). They are public, with no auth extractor; a URL carries a key (rule 5a, `image-store.md` "Keys"). 404 bodies and `Cache-Control: no-store` on 4xx/5xx = `bootstrap.md` rule 7.
+Scope: the `/api/images/*` serving routes: four for stored images, two proxies for provider artwork (section E). They are public, with no auth extractor; a URL carries a key (keyless URLs only during the grace, rule 24) (rule 5a, `image-store.md` "Keys"). 404 bodies and `Cache-Control: no-store` on 4xx/5xx = `bootstrap.md` rule 7.
 
 **Out of scope:** the image store (download, resize, store, delete, the TMDB size map, the `.src.json` sidecars, the `?v=<sha1[0..8]>` cache-busting hash) and every caller that writes images (persons, media import/metadata, requests, live TV logos), see `image-store.md`. Avatar upload/delete is `users.md`. Live TV channel logos are `/api/livetv/channels/:id/logo`, not these routes.
 
@@ -25,7 +25,7 @@ Scope: the `/api/images/*` serving routes: four for stored images, two proxies f
 3. `id`: for `request` it must match `^(movie|series)-(tmdb|tvdb|imdb)-[A-Za-z0-9]{1,64}$` or `^(movie|series)-\d+$` (`\d` is ASCII `[0-9]`, no whitespace tolerated; the string key lands in a filesystem path, so this is the traversal guard), else 404. For `party` it is a canonical integer or a 22-character upload key `^[A-Za-z0-9_-]{22}$`; for every other type it must be a canonical integer (rule 16), else 404.
 4. `size` query: one of `thumb`, `medium`, `full` (exact, lower-case); anything else, absent, empty, or repeated (`?size=a&size=b` / `size[]=`: an array, not a string) means `full`.
 5. For `media` and `request`, the third segment is the `variant` (a raw string, poster default); well-formed values are `poster`, `fanart`, `fanart-<N>` and `logo` (`logo` selects `.png`, everything else `.jpg`). For `person`, `episode`, `season`, `user`, `party` and `branding` the third segment is the key (rule 5a), no longer an ignored variant: `/api/images/person/5/anything` is 404. A path parameter is percent-decoded, so `..%2F..%2Fusers%2F5` would resolve outside `media/<id>/`: for `media` and `request`, `variant` is validated (rule 15).
-5a. Keys (`image-store.md` rules 32-36). A keyed URL is the canonical path plus `/<key>` (`/api/images/media/<id>/<variant>/<key>`, `/api/images/<type>/<id>/<key>`); `media` and `request` have 2 or 3 segments keyless and 4 keyed, every other type 2 keyless and 3 keyed. The key must verify for `<type>/<id>` (the current key, or the previous one until it retires): a wrong key, another entity's key and a key that is not 22 URL-safe characters are the bare 404 of rule 9, checked before the disk is read. Keyless URLs are still served (the grace of a later batch ends them). Query rules (1, 4) are unchanged.
+5a. Keys (`image-store.md` rules 32-36). A keyed URL is the canonical path plus `/<key>` (`/api/images/media/<id>/<variant>/<key>`, `/api/images/<type>/<id>/<key>`); `media` and `request` have 2 or 3 segments keyless and 4 keyed, every other type 2 keyless and 3 keyed. The key must verify for `<type>/<id>` (the current key, or the previous one until it retires): a wrong key, another entity's key and a key that is not 22 URL-safe characters are the bare 404 of rule 9, checked before the disk is read. A keyless URL (rule 24) is served only during the grace. Query rules (1, 4) are unchanged.
 
 ### B. File resolution and fallback
 
@@ -71,13 +71,21 @@ Scope: the `/api/images/*` serving routes: four for stored images, two proxies f
 22. 200 headers: `Content-Type` of the served format (`image/jpeg`, `image/png`, `image/webp`, `image/gif`), `Cache-Control: public, max-age=604800`, `X-Content-Type-Options: nosniff`. No `ETag`, no range support.
 23. Answers are kept in memory keyed by `(size, url)`, at most 64 MiB in total, the oldest evicted first; concurrent requests for one key share one fetch. Nothing is written to disk: a title that enters the library gets its stored copy from the image store. Fetches run at most 4 at a time, apart from the store's download slots, so a page of results never waits on a library scan.
 
-19a. `GET /api/images/remote/:key/:url` is the keyed form: `url` is the unpadded base64url of the provider URL, `key` is the key of identity `remote/<url>` (`image-store.md` rule 33). A key that does not verify, or a `url` that is not valid base64url UTF-8, is the bare 404; a valid pair is served exactly like rule 19 and keeps every guard of rules 20-23. The keyless `?url=` form stays served for now.
+19a. `GET /api/images/remote/:key/:url` is the keyed form: `url` is the unpadded base64url of the provider URL, `key` is the key of identity `remote/<url>` (`image-store.md` rule 33). A key that does not verify, or a `url` that is not valid base64url UTF-8, is the bare 404; a valid pair is served exactly like rule 19 and keeps every guard of rules 20-23. The keyless `?url=` form is served only during the grace (rule 24).
 
 23a. The write side of artwork has routes of its own (`media-write.md` rules 110-111): candidates, pick, upload and frame capture per level, all through `ImageStore`.
 
+### F. Keys and grace
+
+24. Keyless URLs (a stored-image URL with no key: 2 segments, or 3 for `media` and `request`; `GET /api/images/remote?url=`) are served while `now() < images.keyless_until` and are the bare 404 of rule 9 otherwise. The setting is an ISO instant written by the migration as `now() + 30 days` only when `users` already has a row (an upgrade); a fresh install has no grace and refuses keyless URLs from the start. It ends early through `POST /api/settings/image-links/end-keyless` (`settings.md` rule 29), which sets it to `now()`; it is never extended. A wrong key is the bare 404 at all times.
+25. Counting: an anonymous keyless hit (no cookie, Bearer, `X-Api-Key` or `?token=` on the request), served or refused, is counted per UTC day, agent and outcome. A keyless hit that carries a credential is served or refused the same way and is not counted; a keyed hit and a wrong key are not counted. `agent` is the `User-Agent` with control characters stripped and cut to 120 characters (`unknown` when absent); a day holds at most 50 distinct agents, every further one counts as `other`. No address and no user is stored.
+26. The counts live in memory and a 60 s timer adds them to `image_keyless_hits (day, agent, served, hits, lastAt)` and deletes rows older than 30 days; reading the status flushes first. Each counted hit logs at `debug` (target `fliks::images::keyless`), and one `info` line per agent per hour carries its count.
+27. The remote proxy's decode and resize take one permit of their own (`remote_cpu`, 1), apart from the store's, so anonymous proxy traffic runs one decode at a time and never stalls library image work.
+28. Keys rotate through `POST /api/settings/image-links/rotate` (`settings.md` rule 30): the new key becomes current, the previous one stays accepted 7 days (or not at all with `revokePrevious`), older rows are deleted. The new key is accepted before its row commits, so a URL SQL issues right after verifies. The keys reload (`Keys::reload`: `image_keys` and `images.keyless_until`) after a rotation, after `end-keyless` and after an unsupervised restore.
+
 ## SQL
 
-none. The serving routes never touch the database after the keys are loaded: `Keys::ring()` reads `image_keys` once (`image-store.md` rule 34).
+The serving routes read `image_keys` and `images.keyless_until` once (`Keys::ring()`, `image-store.md` rule 34), then touch no table. The flush timer upserts `image_keyless_hits` (rule 26).
 
 ## Events
 
@@ -85,17 +93,17 @@ none.
 
 ## Settings keys
 
-none. The only configuration is the environment (`FLIKS_DATA_DIR`, rule 12, `config.md`).
+`images.keyless_until` (rule 24, protected: `settings.md` rule 9). The only other configuration is the environment (`FLIKS_DATA_DIR`, rule 12, `config.md`).
 
 ## Jobs/timers
 
-none.
+The 60 s flush of the keyless counts (rule 26), started at boot.
 
 ## Vectors/parity
 
 No fixture set: the pure logic is the `id`/`size` parsing, covered by Rust unit tests (`request` id regex, canonical-id cases of rule 16 (`007`, `0x7`, `7.0`, ` 7 ` give 404), `variant` regex cases of rule 15, size parsing with array values, the path table for each type/variant/size).
 
-Parity scenarios (`server/parity/scenarios/images/`; the seed's data dir is `/tmp/fliks-parity/data` with generated 1x1 JPEG/PNG files, never real artwork; steps run `as: anon`, and each success step lists `expect.headers`): `media-poster` (200, `image/jpeg`, `Cache-Control: public, max-age=86400`, no `X-Image-Size-Served`), `media-poster-thumb-present` (no downgrade header), `media-poster-thumb-fallback` (thumb absent: 200 + `X-Image-Size-Served: full` + `Cache-Control: no-cache`), `media-medium-fallback`, `media-fanart`, `media-fanart-n` (`fanart-1`), `media-logo-png` (`image/png`), `person`, `episode`, `season`, `request-ok` (`movie-603`), `request-new-key` (`movie-tmdb-603`), `request-bad-key` (`..%2Fx`, `movie-abc`: 404), `user-avatar` (after an avatar upload on the same stack: 200; `?size=thumb` falls back), `user-avatar-deleted` (404), `bad-type` (`livetv`, `foo`: 404), `missing-id` (404 bare body, `Cache-Control: no-store, no-cache, must-revalidate`), `bad-size` (`?size=huge` serves full, no header), `size-array` (`?size=thumb&size=medium` serves full), `conditional` (second request with `If-None-Match` / `If-Modified-Since`: 304, status only), `range` (206), `anonymous-ok` (no credential: 200), `variant-traversal` (`variant = ..%2F..%2F<an existing .jpg under the parity data dir>`: 404), `id-noncanonical` (`/media/007/poster`, `/person/0x7`: 404), `person-variant-ignored` (`/person/<id>/zzz` 200).
+Parity scenarios (`server/parity/scenarios/images/`; the seed's data dir is `/tmp/fliks-parity/data` with generated 1x1 JPEG/PNG files, never real artwork; steps run `as: anon`, and each success step lists `expect.headers`): `media-poster` (200, `image/jpeg`, `Cache-Control: public, max-age=86400`, no `X-Image-Size-Served`), `media-poster-thumb-present` (no downgrade header), `media-poster-thumb-fallback` (thumb absent: 200 + `X-Image-Size-Served: full` + `Cache-Control: no-cache`), `media-medium-fallback`, `media-fanart`, `media-fanart-n` (`fanart-1`), `media-logo-png` (`image/png`), `person`, `episode`, `season`, `request-ok` (`movie-603`), `request-new-key` (`movie-tmdb-603`), `request-bad-key` (`..%2Fx`, `movie-abc`: 404), `user-avatar` (after an avatar upload on the same stack: 200; `?size=thumb` falls back), `user-avatar-deleted` (404), `bad-type` (`livetv`, `foo`: 404), `missing-id` (404 bare body, `Cache-Control: no-store, no-cache, must-revalidate`), `bad-size` (`?size=huge` serves full, no header), `size-array` (`?size=thumb&size=medium` serves full), `conditional` (second request with `If-None-Match` / `If-Modified-Since`: 304, status only), `range` (206), `anonymous-ok` (no credential: 200), `keyless-refused` (keyless URLs: 404, the parity seed has no grace), `remote-keyed-wrong-key` (404), `variant-traversal` (`variant = ..%2F..%2F<an existing .jpg under the parity data dir>`: 404), `id-noncanonical` (`/media/007/poster`, `/person/0x7`: 404), `person-variant-ignored` (`/person/<id>/zzz`: 404, the third segment is a key). Every success scenario uses the keyed path of its image (keys are deterministic: the seed fixes the pads, `fixtures/image-keys/vectors.json`).
 
 ## Open questions
 

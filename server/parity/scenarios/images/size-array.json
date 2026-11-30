@@ -14,7 +14,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/media/1/poster?size=thumb&size=medium"
+      "path": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw?size=thumb&size=medium"
     },
     {
       "as": "anon",
@@ -28,7 +28,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/media/1/poster?size[]=thumb"
+      "path": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw?size[]=thumb"
     }
   ]
 }

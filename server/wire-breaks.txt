@@ -9,3 +9,33 @@ PATCH /api/comics/issues/{itemId}
 GET /api/system/events *
 # The third segment of a person, episode, season, user, party or branding image URL is a key, no longer an ignored variant.
 GET /api/images/person/5/zzz *
+# Keyless image URLs are refused once the grace ends (`images.md` "Keys and grace"); released clients only read the URLs the server hands out, which are keyed.
+GET /api/images/episode/3 *
+GET /api/images/media/01/poster *
+GET /api/images/media/1 *
+GET /api/images/media/1/..%2F..%2Fpersons%2F5 *
+GET /api/images/media/1/fanart *
+GET /api/images/media/1/fanart-1 *
+GET /api/images/media/1/logo *
+GET /api/images/media/1/nope *
+GET /api/images/media/1/poster *
+GET /api/images/media/1/poster?size= *
+GET /api/images/media/1/poster?size=huge *
+GET /api/images/media/1/poster?size=medium *
+GET /api/images/media/1/poster?size=thumb *
+GET /api/images/media/1/poster?size=THUMB *
+GET /api/images/media/1/poster?size=thumb&size=medium *
+GET /api/images/media/5/poster?size=thumb *
+GET /api/images/person/0x5 *
+GET /api/images/person/5 *
+GET /api/images/person/5.0 *
+GET /api/images/person/999999 *
+GET /api/images/person/abc *
+GET /api/images/request/movie-603 *
+GET /api/images/request/movie-603/poster *
+GET /api/images/request/movie-tmdb-603/poster *
+GET /api/images/season/2 *
+GET /api/images/user/2 *
+GET /api/images/user/2?size=thumb *
+GET /api/images/person/-5 *
+GET /api/images/media/1/poster?size[]=thumb *

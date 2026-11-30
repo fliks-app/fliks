@@ -373,14 +373,10 @@ impl Keys {
     /// Ends the grace now (`D8`): keyless URLs are refused from here on.
     pub async fn end_keyless(&self) -> Result<Status, sqlx::Error> {
         let _one = self.change.lock().await;
-        sqlx::query(
-            r#"INSERT INTO app_settings ("key", "value")
-               VALUES ($1, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
-               ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = now()"#,
-        )
-        .bind(KEYLESS_UNTIL)
-        .execute(&self.db)
-        .await?;
+        let mut tx = self.db.begin().await?;
+        let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        crate::settings::set_in(&mut tx, KEYLESS_UNTIL, Some(&now)).await?;
+        tx.commit().await?;
         self.reload().await?;
         self.status().await
     }

@@ -12,6 +12,10 @@ All routes use `Authed` (a `scope:'stream'` token is 401, auth rule 12) and the 
 | `PUT /api/settings` | `Authed`; `Manage Settings` | `{ data: Record<string, string\|null> }` (`data` must be an object, values unchecked) | `{ ok: true }` | 400 (validation, protected key), 401, 403 | writes `app_settings` in one transaction; one change notification per entry (rules 7-8) |
 | `GET /api/settings/:key` | `Authed`; `Manage Settings` | none | `{ key: string, value: string \| null }` (`value: null` when the row is absent, never 404) | 401, 403 | none |
 | `PUT /api/settings/:key` | `Authed`; `Manage Settings` | `{ value?: string \| null }` | the saved row: `{ id: number, createdAt: ISO string, updatedAt: ISO string, key: string, value: string \| null }` | 400 (validation, protected key), 401, 403 | upsert in `app_settings`; change notification (rules 6, 8) |
+| `GET /api/settings/image-links` | `Authed`; `Manage Settings` | none | `{ keyless: { acceptedUntil: string\|null, last24h: {served, refused}, last7d: {served, refused}, lastAt: string\|null, agents: {agent, hits, lastAt}[] }, keys: { createdAt, previousAcceptedUntil: string\|null }, absIds: { createdAt } }` (rule 28) | 401, 403 | flushes the keyless counts |
+| `POST /api/settings/image-links/end-keyless` | `Authed`; `manage:all` | none | the body above | 401, 403 | sets `images.keyless_until` to now, reloads the keys, change notification |
+| `POST /api/settings/image-links/rotate` | `Authed`; `manage:all` | `{ revokePrevious?: boolean }` | the body above | 400, 401, 403 | a new image key, reload (rule 30) |
+| `POST /api/settings/image-links/reset-abs-ids` | `Authed`; `manage:all` | none | the body above | 401, 403 | a new `abs` key, every audiobook item id changes (rule 31) |
 | `GET /api/fs/browse?path=` | `Authed`; `Manage Settings` | query `path?: string` (no validation) | `{ current: string, parent: string \| null, entries: { name: string, path: string, isDirectory: true }[] }` | 400 `Cannot read "<abs>": <os message>`, 401, 403 | none (read-only directory listing) |
 
 Route order: `PUT /settings` and `PUT /settings/:key` do not collide (`:key` never matches an empty segment).
@@ -29,7 +33,7 @@ Store and encoding
 8. Every successful write (a single `PUT`, each bulk entry, and a `delete`) sends the change notification `(key, origin)` unconditionally, even when the stored value did not change.
 
 Protected keys
-9. Six keys have their own write path and are refused by the generic API with `400 { statusCode: 400, message: "\"<key>\" is managed by its own endpoint: <endpoint>", error: "Bad Request" }`: `livetv_restricted_groups`, `livetv_restricted_groups_exempt`, `livetv_restricted_groups_vanished` -> `PUT /livetv/admin/access/restricted-groups`; `engine_url`, `engine_token`, `engine_path_mappings` -> `PUT /engine/remote` (note: path text has no `/api` prefix). The check is on the exact key, before any DB access. Reads are not restricted (rule 16).
+9. Seven keys have their own write path and are refused by the generic API with `400 { statusCode: 400, message: "\"<key>\" is managed by its own endpoint: <endpoint>", error: "Bad Request" }`: `livetv_restricted_groups`, `livetv_restricted_groups_exempt`, `livetv_restricted_groups_vanished` -> `PUT /livetv/admin/access/restricted-groups`; `engine_url`, `engine_token`, `engine_path_mappings` -> `PUT /engine/remote` (note: path text has no `/api` prefix); `images.keyless_until` -> `/settings/image-links` (rules 28-31). The check is on the exact key, before any DB access. Reads are not restricted (rule 16).
 10. The bypass is the origin `own-module-write`, passed only by the owning services (engine remote route, livetv access service). The HTTP routes never set an origin, so the API cannot bypass. Other origins in use: a plugin id (config writes) and `plugin-import:<pluginId>` (backup restore).
 
 Change notification
@@ -82,6 +86,12 @@ Schema (baseline migration): `CREATE TABLE "app_settings" ("id" SERIAL NOT NULL,
 
 No SSE event is emitted by this domain.
 
+Image links
+28. `GET /api/settings/image-links` reads with `Manage Settings`. `acceptedUntil` is `images.keyless_until` (null when no grace ever ran; a past instant once the grace ended); the 24 h and 7 day counts add `image_keyless_hits` rows whose `lastAt` is within that window, split served and refused (`images.md` rules 24-26); `agents` are the five agents with most hits over 7 days; `keys.previousAcceptedUntil` is null unless a previous image key is still accepted; `absIds.createdAt` is the creation of the current audiobook-id key. Dates are ISO strings.
+29. `POST .../end-keyless` ends the grace at once (it cannot be extended); the three actions need `manage:all`, so `settings.access` alone is 403, and answer 200 with the body of rule 28.
+30. `POST .../rotate` makes a new random image key current. The previous key stays accepted for 7 days, or not at all with `revokePrevious: true`; any older row is deleted. Audiobook item ids never change here.
+31. `POST .../reset-abs-ids` replaces the audiobook-id key at once, with no overlap: every ABS item id changes, so every ABS app signs in and syncs again. Image keys do not change. Server-side progress is keyed on the edition and survives.
+
 ## Settings keys
 
 This domain stores every key; the semantics belong to consumers. Registry of documented keys, with the in-memory state each consumer keeps:
@@ -105,6 +115,7 @@ This domain stores every key; the semantics belong to consumers. Registry of doc
 | `livetv_restricted_groups`, `_exempt`, `_vanished`, `livetv_guide_days_past/_future`, `livetv_stale_stream_days`, `livetv_slot_release_seconds`, `livetv_max_viewers_per_user` (`livetv-sessions.md` rule 39) | integer or JSON parse in the livetv services | none |
 | `subtitle_auto_search`, `subtitle_search_interval`, `subtitle_upgrade_interval`, `subtitle_upgrade_threshold`, `subtitle_remove_hi_tags`, `subtitle_custom_exclusions`, `subtitle_burn_in_covers_language`, `subtitle_ocr_*` | read on demand by subtitle services | none |
 | `naming_*`, `companion_file_extensions`, `search_missing_auto`, `markers_auto_detect_on_import`, `sprites_auto_generate_on_import`, `rss_sync_interval` | read on demand | none |
+| `images.keyless_until` (an ISO instant; protected, written by the migration and by `end-keyless`) | `images.md` rule 24 | `Keys` holds it in memory, reloaded by `end-keyless`, a rotation and a restore |
 | `branding.server_name` (at most 60 characters), `branding.accent` (empty or one of `violet, blue, teal, green, yellow, orange, red, pink`; else 400), `branding.logo` (an image id, written only by rule 28) | `GET /api/auth/branding` (rule 26), read per request | none |
 | `public_url` | cast-info | none |
 | `seerr_api_key`, seerr URL key | seerr import | none |

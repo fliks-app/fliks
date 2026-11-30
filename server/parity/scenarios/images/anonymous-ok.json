@@ -14,7 +14,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/media/1/poster"
+      "path": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw"
     },
     {
       "as": "user",
@@ -28,7 +28,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/media/1/poster"
+      "path": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw"
     },
     {
       "as": "anon",
@@ -45,7 +45,7 @@
         "authorization": "Bearer nonsense"
       },
       "method": "GET",
-      "path": "/api/images/media/1/poster"
+      "path": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw"
     }
   ]
 }
