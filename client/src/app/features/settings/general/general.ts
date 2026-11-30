@@ -15,11 +15,12 @@ import {
   METADATA_LANGUAGE_OPTIONS,
   metadataRegionOptions,
 } from '../../../core/constants/metadata-locale';
+import { ImageLinksCardComponent } from './image-links-card';
 import { LoadFailedComponent } from '../../../shared/components/load-failed/load-failed';
 
 @Component({
   selector: 'app-general-settings',
-  imports: [LoadFailedComponent, TvSelectDirective, FormsModule, TranslatePipe, SetupChecklistComponent],
+  imports: [LoadFailedComponent, TvSelectDirective, FormsModule, TranslatePipe, SetupChecklistComponent, ImageLinksCardComponent],
   templateUrl: './general.html',
 })
 export class GeneralSettingsComponent implements OnInit {

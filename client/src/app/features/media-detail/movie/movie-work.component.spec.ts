@@ -94,6 +94,7 @@ describe('MovieWorkComponent', () => {
       const ready = { id: 5, mediaFileId: 7, quality: '1080p', status: 'ready', progress: 100 };
       const manager = {
         tasks: signal([ready]),
+        refreshArtwork: vi.fn(),
         deleteDownload: vi.fn(async () => void calls.push('delete')),
         createDownload: vi.fn(async () => void calls.push('create')),
       };
@@ -105,7 +106,7 @@ describe('MovieWorkComponent', () => {
     });
 
     it('only creates when nothing is downloaded', async () => {
-      const manager = { tasks: signal([]), deleteDownload: vi.fn(), createDownload: vi.fn(async () => {}) };
+      const manager = { tasks: signal([]), refreshArtwork: vi.fn(), deleteDownload: vi.fn(), createDownload: vi.fn(async () => {}) };
       const { c } = render(BASE_MOVIE, { downloadManager: manager });
       await download(c);
 

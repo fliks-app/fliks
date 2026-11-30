@@ -649,7 +649,7 @@ describe('media-card artwork radius', () => {
     h.fixture.nativeElement.querySelector('img');
 
   it('VERDICT: matches the figure clip, so the poster morph keeps the resting radius', async () => {
-    const art = { posterUrl: '/api/images/poster.jpg' };
+    const art = { posterUrl: '/api/images/media/5/poster/AbC_-123456789012345' };
     const resting = await createFixture(FULL_MEMBER, { media: makeMedia(art) });
     expect(img(resting)!.classList.contains('rounded-lg')).toBe(true);
     expect(img(resting)!.classList.contains('rounded-md')).toBe(false);
@@ -675,7 +675,7 @@ describe('media-card artwork placeholder', () => {
 
   it('keeps the placeholder until the poster actually loads', async () => {
     const h = await createFixture(FULL_MEMBER, {
-      media: makeMedia({ posterUrl: '/api/images/1.jpg' }),
+      media: makeMedia({ posterUrl: '/api/images/media/1/poster/AbC_-123456789012345' }),
     });
     expect(placeholder(h)).toBeTruthy();
     expect(img(h)!.classList).toContain('opacity-0');
@@ -691,7 +691,7 @@ describe('media-card artwork placeholder', () => {
 
   it('falls back to the placeholder when the poster fails to load', async () => {
     const h = await createFixture(FULL_MEMBER, {
-      media: makeMedia({ posterUrl: '/api/images/gone.jpg' }),
+      media: makeMedia({ posterUrl: '/api/images/media/9/poster/AbC_-123456789012345' }),
     });
     img(h)!.dispatchEvent(new Event('error'));
     h.fixture.detectChanges();
@@ -716,7 +716,7 @@ describe('media-card poster morph opt-out', () => {
     stampPoster(stale, 3);
 
     const h = await createFixture(FULL_MEMBER, {
-      media: makeMedia({ posterUrl: '/api/images/poster.jpg' }),
+      media: makeMedia({ posterUrl: '/api/images/media/5/poster/AbC_-123456789012345' }),
       posterMorph: false,
     });
     (h.fixture.componentInstance as unknown as { flagPosterForTransition(): void })
@@ -738,12 +738,12 @@ describe('media-card title link morph', () => {
       finished: Promise.resolve(),
     });
     const h = await createFixture(FULL_MEMBER, {
-      imageUrl: '/api/images/still.jpg',
-      fanartUrl: '/api/images/fanart.jpg',
+      imageUrl: '/api/images/episode/3/AbC_-123456789012345',
+      fanartUrl: '/api/images/media/5/fanart/AbC_-123456789012345',
       title: 'Arcane',
       link: ['/series', '7', 'episode', '42'],
       titleLink: ['/series', '7'],
-      titlePosterUrl: '/api/images/poster.jpg',
+      titlePosterUrl: '/api/images/media/5/poster/AbC_-123456789012345',
     });
     const card = h.fixture.componentInstance;
 
@@ -752,8 +752,8 @@ describe('media-card title link morph', () => {
         id: 7,
         type: 'series',
         title: 'Arcane',
-        posterUrl: '/api/images/poster.jpg',
-        fanartUrl: '/api/images/fanart.jpg',
+        posterUrl: '/api/images/media/5/poster/AbC_-123456789012345',
+        fanartUrl: '/api/images/media/5/fanart/AbC_-123456789012345',
       },
     });
     (card as unknown as { onTitleAnchorPointerdown(): void }).onTitleAnchorPointerdown();
@@ -772,7 +772,7 @@ describe('media-card preview handoff', () => {
       finished: Promise.resolve(),
     });
     const h = await createFixture(FULL_MEMBER, {
-      imageUrl: '/api/images/poster.jpg',
+      imageUrl: '/api/images/media/5/poster/AbC_-123456789012345',
       title: 'Placeholder',
       link: ['/add/tv', 'tvdb', '42'],
     });
@@ -782,7 +782,7 @@ describe('media-card preview handoff', () => {
       preview: {
         externalId: '42',
         title: 'Placeholder',
-        posterUrl: '/api/images/poster.jpg',
+        posterUrl: '/api/images/media/5/poster/AbC_-123456789012345',
         fanartUrl: null,
       },
     });

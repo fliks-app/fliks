@@ -13,6 +13,21 @@ describe('imageUrlWithSize', () => {
     );
   });
 
+  it('keeps the key segment of a keyed URL and appends the size after it', () => {
+    expect(imageUrlWithSize('/api/images/media/795/poster/AbC_-123456789012345?v=1a2b3c4d', 'thumb', true)).toBe(
+      '/api/images/media/795/poster/AbC_-123456789012345?v=1a2b3c4d&size=thumb',
+    );
+    expect(imageUrlWithSize('/api/images/person/5/AbC_-123456789012345', 'medium', false)).toBe(
+      '/api/images/person/5/AbC_-123456789012345?size=medium',
+    );
+  });
+
+  it('treats a keyed provider URL as a stored image, never rewritten to the proxy', () => {
+    expect(imageUrlWithSize('/api/images/remote/AbC_-123456789012345/aHR0cHM6Ly94', 'thumb', true)).toBe(
+      '/api/images/remote/AbC_-123456789012345/aHR0cHM6Ly94?size=thumb',
+    );
+  });
+
   it('starts the query string when the URL has none', () => {
     expect(imageUrlWithSize('/api/images/media/795/poster', 'medium', false)).toBe(
       '/api/images/media/795/poster?size=medium',

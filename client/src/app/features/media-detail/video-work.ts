@@ -136,7 +136,10 @@ export abstract class VideoWorkBase {
   private readonly loadEffect = effect(() => {
     this.mediaId();
     if (!this.host.fullLoaded()) return;
-    untracked(() => void this.loadPlaybackState());
+    untracked(() => {
+      void this.loadPlaybackState();
+      void this.downloadManager.refreshArtwork(this.media());
+    });
   });
 
   /** Needs the id alone, so it runs beside the media request rather than after it. */

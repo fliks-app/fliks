@@ -108,7 +108,7 @@ export function videoSpecProviders(
     { provide: SpoilerService, useValue: { title: (_w: boolean, _l: string, t: string) => t, still: () => false, overview: () => false } },
     { provide: ConfirmationService, useValue: {} },
     { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
-    { provide: DownloadManagerService, useValue: services.downloadManager ?? { tasks: signal([]) } },
+    { provide: DownloadManagerService, useValue: services.downloadManager ?? { tasks: signal([]), refreshArtwork: () => Promise.resolve() } },
     { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
     { provide: TrackingModalService, useValue: { open: vi.fn() } },
     { provide: TvService, useValue: { isTv: () => false } },
