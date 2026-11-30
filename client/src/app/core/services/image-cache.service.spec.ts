@@ -12,7 +12,8 @@ const fs = vi.hoisted(() => ({
   getUri: vi.fn(() => Promise.resolve({ uri: 'file:///data/fliks-images' })),
 }));
 vi.mock('@capacitor/filesystem', () => ({ Filesystem: fs, Directory: { Data: 'DATA' } }));
-vi.mock('@capacitor/core', () => ({
+vi.mock('@capacitor/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@capacitor/core')>()),
   Capacitor: { isNativePlatform: () => true, convertFileSrc: (s: string) => s },
 }));
 
