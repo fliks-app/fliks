@@ -141,9 +141,12 @@ import UIKit
         async let subtitleFetch = Self.fetchSubtitles(mediaId)
         async let tokenFetch = AuthService.shared.ensureStreamToken(mediaFileId: mediaFileId)
         // Without the media the track preferences and next-episode logic would silently drop: fail the load.
-        media = try await mediaFetch
+        // Every child is awaited before a media failure propagates, so no async let is left unawaited.
+        var mediaError: Error?
+        do { media = try await mediaFetch } catch { mediaError = error }
         externalSubtitles = await subtitleFetch
         _ = await tokenFetch
+        if let mediaError { throw mediaError }
         resolveNextEpisode()
 
         let (url, start) = try await playback.start(
