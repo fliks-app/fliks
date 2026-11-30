@@ -33,11 +33,7 @@ use fliks_domain::{
     acl::{Action, Subject},
     external_id::{Namespace, Namespaces},
     media::{is_audio_format, kind::MediaKind},
-    metadata::{
-        field::{Field, collection_entries},
-        language::Resolved,
-        limiter::Priority,
-    },
+    metadata::{field::collection_entries, language::Resolved, limiter::Priority},
 };
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;

@@ -1638,6 +1638,7 @@ async fn the_series_of_an_edition_hit_is_read_from_its_work(pool: PgPool) {
         v["series"],
         json!({"namespace": "fliks.sample:series", "id": "9", "name": "Cycle"})
     );
+}
 
 #[sqlx::test(migrations = false)]
 async fn two_id_less_entries_of_one_name_make_one_collection(pool: PgPool) {
@@ -1689,4 +1690,41 @@ async fn resetting_the_collection_of_an_unidentified_movie_answers_200(pool: PgP
         .call(&c.admin, "POST", &format!("{uri}/reset"), None)
         .await;
     assert_eq!(s, 200, "{v}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_movie_detail_carries_its_own_collection_even_alone_in_it(pool: PgPool) {
+    let (c, _st) = ctx(pool, vec![]).await;
+    sqlx::query(
+        r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (3, 'Films', '["movie"]')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let m: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId") VALUES ('Solo', 'movie', 3) RETURNING id"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    let (_, v) = c.get(&format!("/api/media/{m}")).await;
+    assert!(
+        v["collection"].is_null() && v.get("collection").is_some(),
+        "{v}"
+    );
+    let uri = format!("/api/media/{m}/collection");
+    let (s, _) = c
+        .call(
+            &c.admin,
+            "PUT",
+            &uri,
+            Some(json!({"name": "Saga", "position": "2"})),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let (_, v) = c.get(&format!("/api/media/{m}")).await;
+    assert_eq!(v["collection"]["name"], "Saga", "{v}");
+    assert_eq!(v["collection"]["position"], 2);
+    let (_, v) = c.get(&uri).await;
+    assert!(v.is_null(), "the released empty answer stays: {v}");
 }

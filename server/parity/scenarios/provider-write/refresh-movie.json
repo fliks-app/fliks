@@ -59,6 +59,12 @@
             "Matrix",
             "Matrix 1"
           ],
+          "collection": {
+            "id": 1,
+            "name": "The Matrix Collection",
+            "position": null,
+            "positionLabel": null
+          },
           "contentRating": null,
           "digitalRelease": "1999-09-21",
           "fanartUrl": "https://image.tmdb.org/t/p/original/back1001.jpg",

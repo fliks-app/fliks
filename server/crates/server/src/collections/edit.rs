@@ -155,7 +155,7 @@ pub(crate) async fn reset(st: &AppState, g: &Gate) -> Result<Option<Value>, AppE
     Ok(current(&mut *st.db.acquire().await?, g.media).await?)
 }
 
-async fn current(c: &mut PgConnection, media: i32) -> sqlx::Result<Option<Value>> {
+pub(crate) async fn current(c: &mut PgConnection, media: i32) -> sqlx::Result<Option<Value>> {
     Ok(sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('id', c.id, 'name', c.name, 'position', e.position::float8,
                                      'positionLabel', e."positionLabel") AS "json: Value"

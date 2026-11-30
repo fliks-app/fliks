@@ -198,18 +198,15 @@ export class MetadataEditorComponent {
     const sections = model.sections.map((i) => new EditSection(i.spec, i.entity, i.sources));
     this.model.set(model);
     this.sections.set(sections);
-    void this.loadCollection(t);
+    this.loadCollection(t);
     if (t.kind === 'media' && sections[0]?.spec.fields.some((f) => f.key === 'credits')) {
       const credits = await this.credits(t.media).catch(() => null);
       if (credits && this.model() === model) sections[0].seed('credits', credits);
     }
   }
 
-  private async loadCollection(t: EditorTarget): Promise<void> {
-    this.collection.set(null);
-    if (t.kind !== 'media' || this.book() || !this.collectionKind()) return;
-    const c = await this.mediaApi.getCollection(t.media.id, { force: true }).catch(() => null);
-    if (c?.collectionId != null && this.model()?.media?.id === t.media.id) this.collection.set({ id: c.collectionId, name: c.name, position: null, positionLabel: null });
+  private loadCollection(t: EditorTarget): void {
+    this.collection.set(t.kind === 'media' && !this.book() && this.collectionKind() ? (t.media.collection ?? null) : null);
   }
 
   private async credits(m: Media): Promise<CreditEntry[]> {

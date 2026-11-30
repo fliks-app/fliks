@@ -1,3 +1,4 @@
+import type { SeriesRef } from './books.models';
 import type { FieldSources } from './metadata-edit.models';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
@@ -104,6 +105,8 @@ export interface SeasonWriteResult extends Season {
 
 export interface Media {
   id: number;
+  /** The media's own collection, on a movie or series detail (`SERVER_SINCE.collections`). */
+  collection?: SeriesRef | null;
   title: string;
   originalTitle: string;
   year: number;

@@ -53,4 +53,5 @@ What a media carries beyond the columns every kind shares: its release dates, th
 
 Edition release dates: a `media_release_dates` row with an `"editionId"` is the date of one edition of a book; every read and write of a work's dates filters `"editionId" IS NULL` (`books.md` rule 9). Series of books are collections (`books.md` rule 13).
 
+22a. The detail of a movie or a series (`GET /api/media/:id`) carries `collection`: the media's first whole-work collection as `{id, name, position, positionLabel}` (`collections.id`, the `current()` query of the hand edit), or `null`. It is the editor's read, so a collection with one member shows; `GET /api/media/:id/collection` keeps its empty answer under two visible members. No other kind carries the key (`fieldSources.collection` is a different, nested key).
 23. The detail of every kind carries `providers` and `fieldSources` (`metadata-orchestrator.md` rule 42); the client shows one attribution from `providers` (a plugin or Comic Vine link, the "unofficial" notice of a book provider).

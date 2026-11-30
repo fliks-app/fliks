@@ -94,11 +94,8 @@ describe('MetadataEditorComponent', () => {
     const { service, http, el, settle } = setup();
     service.open({ kind: 'media', media: movie });
     await settle();
-    http.expectOne((r) => r.url === '/api/media/7').flush({ ...movie, fieldSources: { collection: { provider: null, locked: true } } });
+    http.expectOne((r) => r.url === '/api/media/7').flush({ ...movie, collection: { id: 40, name: 'Saga', position: 2, positionLabel: null }, fieldSources: { collection: { provider: null, locked: true } } });
     await settle();
-    http.expectOne('/api/media/7/collection').flush({ id: null, collectionId: 40, name: 'Saga', items: [] });
-    await settle();
-    http.expectOne((r) => r.url === '/api/collections' && r.params.get('kind') === 'movie').flush([]);
     http.expectOne('/api/media/7/cast').flush([]);
     http.expectOne('/api/media/7/crew').flush([]);
     await settle();
