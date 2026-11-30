@@ -6,13 +6,11 @@ import { SUBTITLE_LANGUAGE_CODES } from '../../core/constants/subtitle-languages
 import type { PersonListItem } from '../../core/services/api/books.models';
 import { MediaService, type FacetValue, type HdrFormat, type MediaFacets } from '../../core/services/api/media.service';
 import { PersonsApiService, type Person } from '../../core/services/api/persons-api.service';
-import { DeviceService } from '../../core/services/device.service';
-import { TvService } from '../../core/services/tv.service';
 import { isAbort } from '../../core/utils/abortable';
 import { localizeLanguage, localizeRegion } from '../../core/utils/language.utils';
 import { resolutionLabel } from '../../core/utils/player.utils';
 import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
-import { TvRowDirective } from '../../shared/directives/tv-row.directive';
+import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 import { icons } from '../../shared/icons';
 import { INT_KEYS, toInt4, type LibraryAdvancedFilters } from './library-advanced-filters.model';
 
@@ -32,12 +30,22 @@ interface Option {
   count?: number;
 }
 
-interface Chip {
+type Group = 'library' | 'title' | 'file' | 'books';
+
+interface Field {
   id: string;
+  group: Group;
   kind: 'single' | 'multi' | 'person' | 'range' | 'vote';
-  title: string;
-  /** Value summary when the filter is active. */
-  display: string | null;
+  label: string;
+  active: boolean;
+  /** Trigger text of a multi field: the value, the values or a count; null when empty. */
+  summary: string | null;
+}
+
+interface Section {
+  group: Group;
+  titleKey: string;
+  fields: Field[];
 }
 
 interface SingleDef {
@@ -47,6 +55,7 @@ interface SingleDef {
 }
 
 const SEARCHABLE_FROM = 12;
+const SUMMARY_MAX_CHARS = 24;
 const PERSON_DEBOUNCE_MS = 250;
 const PERSON_RESULTS = 8;
 const HDR_LABEL_KEYS: Record<HdrFormat, string> = {
@@ -60,18 +69,16 @@ const FORMAT_OPTIONS = [
   { value: 'audio', labelKey: 'books_library.format_audio' },
 ];
 
-/** Chip row of the library page: every filter is a chip opening its own menu, and a change applies at once. */
+/** Criteria panel of the library page: one labelled field per filter, grouped in sections, and a change applies at once. */
 @Component({
-  selector: 'app-library-filter-bar',
-  imports: [FormsModule, TranslatePipe, DropdownMenuComponent, TvRowDirective, LucideDynamicIcon],
-  templateUrl: './library-filter-bar.html',
+  selector: 'app-library-filter-panel',
+  imports: [FormsModule, TranslatePipe, DropdownMenuComponent, TvSelectDirective, LucideDynamicIcon],
+  templateUrl: './library-filter-panel.html',
 })
-export class LibraryFilterBarComponent {
+export class LibraryFilterPanelComponent {
   private readonly media = inject(MediaService);
   private readonly persons = inject(PersonsApiService);
   private readonly translate = inject(TranslateService);
-  private readonly tv = inject(TvService);
-  private readonly device = inject(DeviceService);
 
   readonly libraryId = input<number | undefined>();
   readonly bookOnly = input(false);
@@ -88,8 +95,6 @@ export class LibraryFilterBarComponent {
   readonly cleared = output<void>();
 
   protected readonly icons = icons;
-  /** Menus are clipped by a scrolling row, so only the bottom-sheet form factors scroll. */
-  protected readonly scrolls = computed(() => this.tv.isTv() || this.device.isTouch());
   protected readonly textFilter = signal<Record<string, string>>({});
   protected readonly personQuery = signal('');
   protected readonly personResults = signal<Person[]>([]);
@@ -112,13 +117,13 @@ export class LibraryFilterBarComponent {
       ...(this.bookOnly() ? [{ value: 'inProgress', label: t('books_library.filter_in_progress') }] : []),
     ];
     return {
-      ...adv('watched', 'library.filter_watched_label', 'library.filter_disabled', watched),
-      ...adv('status', 'library.filter_status_label', 'library.filter_disabled', [
+      ...adv('watched', 'library.filter_watched_label', 'library.advanced.any', watched),
+      ...adv('status', 'library.filter_status_label', 'library.advanced.any', [
         { value: 'downloaded', label: t('library.filter_downloaded') },
         { value: 'missing', label: t('library.filter_missing') },
         { value: 'cutoffUnmet', label: t('library.filter_cutoff_unmet') },
       ]),
-      ...adv('monitored', 'library.filter_monitoring_label', 'library.filter_disabled', [
+      ...adv('monitored', 'library.filter_monitoring_label', 'library.advanced.any', [
         { value: 'true', label: t('library.filter_monitored') },
         { value: 'false', label: t('library.filter_unmonitored') },
       ]),
@@ -150,55 +155,47 @@ export class LibraryFilterBarComponent {
     ]);
   });
 
-  protected readonly chips = computed<Chip[]>(() => {
-    const out: Chip[] = [];
+  protected readonly sections = computed<Section[]>(() => {
+    const fields: Field[] = [];
     const vals = this.values();
-    const singles = this.singles();
-    const single = (id: string) => {
-      const s = singles[id];
-      const v = vals[id] ?? '';
-      out.push({ id, kind: 'single', title: this.translate.instant(s.titleKey), display: v ? (s.options.find((o) => o.value === v)?.label ?? v) : null });
-    };
-    single('watched');
-    if (!this.bookOnly()) single('status');
-    if (!this.bookOnly() && this.canMonitoring()) single('monitored');
-    if (this.bookOnly()) for (const id of ['format', 'language', 'authorId', 'narratorId']) single(id);
-    const f = this.facets();
-    if (!f) return out;
     const adv = this.advanced();
-    const lists = this.lists();
+    const f = this.facets();
+    const t = (k: string) => this.translate.instant(k);
+    const add = (id: string, group: Group, kind: Field['kind'], labelKey: string, active: boolean, summary: string | null = null) =>
+      fields.push({ id, group, kind, label: t(labelKey), active, summary });
+    const single = (id: string, group: Group) => add(id, group, 'single', this.singles()[id].titleKey, !!vals[id]);
     const multi = (id: ListKey) => {
-      const l = lists[id];
+      const l = this.lists()[id];
       if (!l.options.length) return;
       const picked = adv[id] as (string | number)[];
-      const first = l.options.find((o) => o.value === picked[0])?.label ?? String(picked[0]);
-      out.push({ id, kind: 'multi', title: this.translate.instant(l.titleKey), display: picked.length ? (picked.length === 1 ? first : String(picked.length)) : null });
+      const names = picked.map((v) => l.options.find((o) => o.value === v)?.label ?? String(v));
+      const joined = names.join(', ');
+      const summary = !names.length ? null : names.length === 1 || (names.length === 2 && joined.length <= SUMMARY_MAX_CHARS) ? joined : this.translate.instant('library.filters.n_selected', { count: names.length });
+      add(id, id === 'resolutions' || id === 'hdrFormats' || id === 'audioLanguages' || id === 'subtitleLanguages' ? 'file' : 'title', 'multi', l.titleKey, picked.length > 0, summary);
     };
-    const t = (k: string) => this.translate.instant(k);
-    const range = (id: RangeKey, titleKey: string, unit = '') => {
-      if (!f[id]) return;
-      const lo = adv[`${id}Min`];
-      const hi = adv[`${id}Max`];
-      const u = unit ? ` ${unit}` : '';
-      out.push({ id, kind: 'range', title: t(titleKey), display: lo == null && hi == null ? null : lo != null && hi != null ? `${lo}–${hi}${u}` : lo != null ? `≥ ${lo}${u}` : `≤ ${hi}${u}` });
-    };
-    multi('countries');
-    multi('originalLanguages');
-    multi('studios');
-    multi('keywords');
-    out.push({ id: 'person', kind: 'person', title: t('library.advanced.person'), display: adv.person?.name ?? null });
-    range('year', 'library.advanced.year');
-    range('runtime', 'library.advanced.runtime', t('library.advanced.minutes'));
-    if (singles['ageRatingMax'].options.length) {
-      const v = adv.ageRatingMax;
-      out.push({ id: 'ageRatingMax', kind: 'single', title: t('library.advanced.age_rating'), display: v == null ? null : this.translate.instant('library.advanced.age_max', { age: v }) });
+    single('watched', 'library');
+    if (!this.bookOnly()) single('status', 'library');
+    if (!this.bookOnly() && this.canMonitoring()) single('monitored', 'library');
+    if (this.bookOnly()) for (const id of ['format', 'language', 'authorId', 'narratorId']) single(id, 'books');
+    if (f) {
+      multi('countries');
+      multi('originalLanguages');
+      multi('studios');
+      multi('keywords');
+      add('person', 'title', 'person', 'library.advanced.person', !!adv.person);
+      if (f.year) add('year', 'title', 'range', 'library.advanced.year', adv.yearMin != null || adv.yearMax != null);
+      if (f.runtime) add('runtime', 'title', 'range', 'library.advanced.runtime', adv.runtimeMin != null || adv.runtimeMax != null);
+      if (this.singles()['ageRatingMax'].options.length) add('ageRatingMax', 'title', 'single', 'library.advanced.age_rating', adv.ageRatingMax != null);
+      add('voteMin', 'title', 'vote', 'search.rating_label', adv.voteMin != null);
+      multi('resolutions');
+      multi('hdrFormats');
+      multi('audioLanguages');
+      multi('subtitleLanguages');
     }
-    out.push({ id: 'voteMin', kind: 'vote', title: t('search.rating_label'), display: adv.voteMin == null ? null : `≥ ${adv.voteMin}` });
-    multi('resolutions');
-    multi('hdrFormats');
-    multi('audioLanguages');
-    multi('subtitleLanguages');
-    return out;
+    const heads: [Group, string][] = [['library', 'group_library'], ['title', 'group_title'], ['file', 'group_file'], ['books', 'group_books']];
+    return heads
+      .map(([group, key]) => ({ group, titleKey: `library.filters.${key}`, fields: fields.filter((x) => x.group === group) }))
+      .filter((x) => x.fields.length);
   });
 
   constructor() {
@@ -219,10 +216,8 @@ export class LibraryFilterBarComponent {
     }
   }
 
-  protected single(id: string): { anyKey: string; options: Option[]; searchable: boolean } {
-    const s = this.singles()[id];
-    const q = (this.textFilter()[id] ?? '').trim().toLowerCase();
-    return { anyKey: s.anyKey, searchable: s.options.length >= SEARCHABLE_FROM, options: q ? s.options.filter((o) => o.label.toLowerCase().includes(q)) : s.options };
+  protected single(id: string): { anyKey: string; options: Option[] } {
+    return this.singles()[id];
   }
 
   protected singleValue(id: string): string {

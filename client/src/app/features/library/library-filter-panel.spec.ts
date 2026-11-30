@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MediaService, type MediaFacets } from '../../core/services/api/media.service';
 import { PersonsApiService } from '../../core/services/api/persons-api.service';
 import { EMPTY_ADVANCED_FILTERS, type LibraryAdvancedFilters } from './library-advanced-filters.model';
-import { LibraryFilterBarComponent } from './library-filter-bar';
+import { LibraryFilterPanelComponent } from './library-filter-panel';
 
 const facets: MediaFacets = {
   countries: [{ value: 'JP', count: 3 }, { value: 'FR', count: 1 }],
@@ -18,12 +18,15 @@ async function create(advanced: LibraryAdvancedFilters = EMPTY_ADVANCED_FILTERS,
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
-      provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
+      provideTranslateService({
+        lang: 'en',
+        loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({ 'library.filters.all': 'All', 'library.filters.n_selected': '{{count}} selected' }) } },
+      }),
       { provide: MediaService, useValue: { facets: vi.fn().mockResolvedValue(facets) } },
       { provide: PersonsApiService, useValue: { search: vi.fn() } },
     ],
   });
-  const fixture = TestBed.createComponent(LibraryFilterBarComponent);
+  const fixture = TestBed.createComponent(LibraryFilterPanelComponent);
   fixture.componentRef.setInput('libraryId', 1);
   fixture.componentRef.setInput('canAdvanced', true);
   fixture.componentRef.setInput('values', values);
@@ -31,32 +34,45 @@ async function create(advanced: LibraryAdvancedFilters = EMPTY_ADVANCED_FILTERS,
   fixture.detectChanges();
   await vi.waitFor(() => {
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[data-testid=filter-chip-countries]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid=filter-field-countries]')).not.toBeNull();
   });
   const el = fixture.nativeElement as HTMLElement;
-  return { fixture, el, chip: (id: string) => el.querySelector<HTMLElement>(`[data-testid=filter-chip-${id}]`) };
+  return {
+    fixture,
+    el,
+    field: (id: string) => el.querySelector<HTMLElement>(`[data-testid=filter-field-${id}]`),
+    trigger: (id: string) => el.querySelector<HTMLElement>(`[data-testid=filter-trigger-${id}]`)!,
+  };
 }
 
-describe('LibraryFilterBarComponent', () => {
+describe('LibraryFilterPanelComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('shows a chip only when its facet has values', async () => {
-    const { chip } = await create();
-    expect(chip('year')).not.toBeNull();
-    expect(chip('runtime')).toBeNull();
-    expect(chip('studios')).toBeNull();
+  it('shows a field only when its facet has values', async () => {
+    const { field } = await create();
+    expect(field('year')).not.toBeNull();
+    expect(field('runtime')).toBeNull();
+    expect(field('studios')).toBeNull();
   });
 
-  it('labels an inactive chip with its name and an active one with its value', async () => {
-    const { chip } = await create();
-    expect(chip('countries')!.textContent).not.toContain(':');
+  it('does not render a section without visible fields', async () => {
+    const { el } = await create();
+    expect(el.querySelector('[data-testid=filter-section-title]')).not.toBeNull();
+    expect(el.querySelector('[data-testid=filter-section-file]')).toBeNull();
+    expect(el.querySelector('[data-testid=filter-section-books]')).toBeNull();
+  });
+
+  it('summarises a multi field as All, one value or a count', async () => {
+    const all = await create();
+    expect(all.trigger('countries').textContent!.trim()).toBe('All');
+    expect(all.trigger('countries').className).not.toContain('text-primary');
     TestBed.resetTestingModule();
     const one = await create({ ...EMPTY_ADVANCED_FILTERS, countries: ['JP'] });
-    expect(one.chip('countries')!.textContent).toMatch(/: .*JP|: Japan/);
-    expect(one.chip('countries')!.className).toContain('text-primary');
+    expect(one.trigger('countries').textContent).toMatch(/JP|Japan/);
+    expect(one.trigger('countries').className).toContain('text-primary');
     TestBed.resetTestingModule();
-    const two = await create({ ...EMPTY_ADVANCED_FILTERS, countries: ['JP', 'FR'] });
-    expect(two.chip('countries')!.textContent).toContain(': 2');
+    const many = await create({ ...EMPTY_ADVANCED_FILTERS, countries: ['JP', 'FR', 'DE'] });
+    expect(many.trigger('countries').textContent!.trim()).toBe('3 selected');
   });
 
   it('emits the new state when a value is ticked', async () => {
@@ -67,15 +83,17 @@ describe('LibraryFilterBarComponent', () => {
     expect(changed).toHaveBeenCalledWith(expect.objectContaining({ countries: ['JP'] }));
   });
 
-  it('emits a simple filter change', async () => {
-    const { fixture, el } = await create();
+  it('emits a simple filter change from its select', async () => {
+    const { fixture, field } = await create();
     const changed = vi.fn();
     fixture.componentInstance.valueChange.subscribe(changed);
-    el.querySelectorAll<HTMLInputElement>('input[name=library-filter-watched]')[1].click();
+    const select = field('watched')!.querySelector('select')!;
+    select.value = 'watched';
+    select.dispatchEvent(new Event('change'));
     expect(changed).toHaveBeenCalledWith({ key: 'watched', value: 'watched' });
   });
 
-  it('clears all from the end of the row only when a filter is active', async () => {
+  it('offers clear all only when a filter is active', async () => {
     const { fixture, el } = await create();
     expect(el.querySelector('.btn-ghost')).toBeNull();
     fixture.componentRef.setInput('hasActive', true);

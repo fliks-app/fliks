@@ -76,7 +76,7 @@ import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { canMarkWatched, mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { isAbort } from '../../core/utils/abortable';
-import { LibraryFilterBarComponent } from './library-filter-bar';
+import { LibraryFilterPanelComponent } from './library-filter-panel';
 import { EMPTY_ADVANCED_FILTERS, advancedCount, advancedFromParams, advancedToParams, advancedToSearch, type LibraryAdvancedFilters } from './library-advanced-filters.model';
 
 const ALPHABET = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -196,7 +196,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     CardSkeletonComponent,
     ImportProgressBannerComponent,
     MusicPeopleComponent,
-    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent, LibraryFilterBarComponent,
+    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent, LibraryFilterPanelComponent,
   ],
   templateUrl: './library.html',
 })

@@ -1165,7 +1165,6 @@
     "order_asc": "Aufsteigend sortieren",
     "order_desc": "Absteigend sortieren",
     "filter_button": "Filter",
-    "filter_disabled": "Deaktiviert",
     "filter_monitoring_label": "Überwachung",
     "filter_status_label": "Status",
     "filter_watched_label": "Gesehen",
@@ -1188,6 +1187,14 @@
     "empty_title": "Noch nichts hier",
     "import_existing": "Vorhandene Dateien importieren",
     "library_settings": "Bibliothekseinstellungen",
+    "filters": {
+      "group_library": "Bibliothek",
+      "group_title": "Titel",
+      "group_file": "Datei",
+      "group_books": "Bücher",
+      "all": "Alle",
+      "n_selected": "{{count}} ausgewählt"
+    },
     "advanced": {
       "countries": "Land",
       "original_language": "Originalsprache",
@@ -1198,7 +1205,6 @@
       "clear_person": "Personenfilter entfernen",
       "year": "Jahr",
       "runtime": "Laufzeit",
-      "minutes": "Min.",
       "age_rating": "Altersfreigabe",
       "age_max": "{{age}}+ oder niedriger",
       "any": "Beliebig",

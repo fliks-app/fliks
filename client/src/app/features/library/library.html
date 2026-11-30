@@ -151,7 +151,7 @@
     @if (filtersShown()) {
     <!-- A one-row grid so the row's height can animate from 0fr. -->
     <div class="grid grid-rows-[1fr]" animate.enter="filter-row-in" animate.leave="filter-row-out">
-    <app-library-filter-bar
+    <app-library-filter-panel
       class="min-h-0"
       [libraryId]="library()?.id"
       [bookOnly]="bookOnly()"
