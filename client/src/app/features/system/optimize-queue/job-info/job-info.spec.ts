@@ -30,6 +30,7 @@ const detail: OptimizeJobDetail = {
   doneLevel: 'reencode',
   copyReason: null,
   cpuFallback: false,
+  cpuFallbackReason: null,
   sampledSavingsPct: 30.4,
   savingsPct: -22.2,
   ssim: 0.98765,

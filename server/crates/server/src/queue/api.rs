@@ -239,6 +239,8 @@ pub struct JobDetail {
     done_level: Option<String>,
     copy_reason: Option<String>,
     cpu_fallback: bool,
+    /// The failure that sent the encode to the CPU.
+    cpu_fallback_reason: Option<String>,
     /// Video savings the engine's samples predicted and the encode reached, in percent.
     sampled_savings_pct: Option<f64>,
     savings_pct: Option<f64>,
@@ -267,6 +269,7 @@ pub async fn job_detail(
                'formatName', result -> 'formatName', 'formatBitRate', result -> 'formatBitRate') END AS output,
              result ->> 'level' AS done_level, result ->> 'copyReason' AS copy_reason,
              COALESCE((result ->> 'cpuFallback')::boolean, false) AS cpu_fallback,
+             result ->> 'cpuFallbackReason' AS cpu_fallback_reason,
              (result ->> 'sampledSavingsPct')::float8 AS sampled_savings_pct,
              (result ->> 'savingsPct')::float8 AS savings_pct, (result ->> 'ssim')::float8 AS ssim,
              "startedAt", "encodedAt", "finishedAt"
@@ -283,6 +286,7 @@ pub async fn job_detail(
         done_level: r.get("done_level"),
         copy_reason: r.get("copy_reason"),
         cpu_fallback: r.get("cpu_fallback"),
+        cpu_fallback_reason: r.get("cpu_fallback_reason"),
         sampled_savings_pct: r.get("sampled_savings_pct"),
         savings_pct: r.get("savings_pct"),
         ssim: r.get("ssim"),

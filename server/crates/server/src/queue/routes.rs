@@ -310,6 +310,7 @@ fn result_meta(req: &JobResultRequest) -> serde_json::Map<String, Value> {
         ("level", json!(req.level)),
         ("copyReason", json!(req.copy_reason)),
         ("cpuFallback", json!(req.cpu_fallback)),
+        ("cpuFallbackReason", json!(req.cpu_fallback_reason)),
         ("sampledSavingsPct", json!(req.sampled_savings_pct)),
         ("savingsPct", json!(req.savings_pct)),
         ("ssim", json!(req.ssim)),
@@ -510,12 +511,14 @@ mod tests {
     #[test]
     fn an_optimize_result_keeps_what_the_engine_measured() {
         let req = serde_json::from_value(json!({ "workerId": "w", "attempt": 1, "ok": true,
-            "outSize": 4, "level": "reencode", "cpuFallback": false,
+            "outSize": 4, "level": "reencode", "cpuFallback": true,
+            "cpuFallbackReason": "engine: av1_nvenc failed",
             "sampledSavingsPct": 30.5, "savingsPct": 25.0, "ssim": 0.99 }))
         .unwrap();
         assert_eq!(
             serde_json::Value::Object(result_meta(&req)),
-            json!({ "level": "reencode", "cpuFallback": false,
+            json!({ "level": "reencode", "cpuFallback": true,
+                "cpuFallbackReason": "engine: av1_nvenc failed",
                 "sampledSavingsPct": 30.5, "savingsPct": 25.0, "ssim": 0.99 })
         );
     }
