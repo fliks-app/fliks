@@ -1,5 +1,6 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
+import { SoftKeyboardService } from './soft-keyboard.service';
 
 export type InputMode = 'mouse' | 'touch' | 'dpad';
 export type FormFactor = 'desktop' | 'phone' | 'tablet' | 'tv';
@@ -177,6 +178,7 @@ interface DetectResult {
  *  `?tv=1`/`?tablet=1`/`?phone=1` force one for QA. Keeps `body.{tv,tablet,phone}` and `body.tv-{platform}` classes in sync. */
 @Injectable({ providedIn: 'root' })
 export class DeviceService {
+  private readonly softKeyboard = inject(SoftKeyboardService);
   readonly input = signal<InputMode>('mouse');
   readonly formFactor = signal<FormFactor>('desktop');
   readonly tvPlatform = signal<TvPlatform>(null);
@@ -244,6 +246,8 @@ export class DeviceService {
   private bindResize() {
     if (typeof window === 'undefined') return;
     const onResize = () => {
+      // The keyboard's share of the height says nothing about the device.
+      if (this.softKeyboard.open()) return;
       // Only the form-factor side changes with viewport — input mode + tv platform stay put.
       const next = detectDevice();
       if (next.formFactor !== this.formFactor()) {
