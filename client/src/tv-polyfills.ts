@@ -22,6 +22,19 @@ for (const proto of [Array.prototype, String.prototype] as { at?: unknown }[]) {
   }
 }
 
+for (const proto of [Element.prototype, Document.prototype, DocumentFragment.prototype] as { replaceChildren?: unknown }[]) {
+  if (!proto.replaceChildren) {
+    Object.defineProperty(proto, 'replaceChildren', {
+      value: function (this: ParentNode, ...nodes: (Node | string)[]) {
+        while (this.lastChild) this.removeChild(this.lastChild);
+        this.append(...nodes);
+      },
+      configurable: true,
+      writable: true,
+    });
+  }
+}
+
 if (typeof globalThis.structuredClone !== 'function') {
   // JSON round trip: enough for the plain rule objects the TV clones.
   globalThis.structuredClone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
