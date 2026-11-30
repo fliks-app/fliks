@@ -46,12 +46,6 @@
   box-shadow: none !important;
 }
 
-/* Player ghost buttons stay ghost while focused: daisyUI's focus fill obscures the video and the primary ring is the cue. */
-body.tv app-player-controls .btn-ghost:focus,
-body.tv app-player-controls .btn-ghost:focus-visible {
-  background-color: transparent !important;
-  --btn-bg: rgba(0, 0, 0, 0) !important;
-}
 /* daisyUI paints a pressed ghost button grey; on touch `:active` outlives the click, so the grey lingers over the new state. */
 .btn-ghost:active {
   --btn-bg: #0000;
@@ -228,25 +222,21 @@ body.tv app-media-card p {
   opacity: 0.5;
 }
 
-/* Lit-from-within ring: 2px surface spacer, 4px primary ring, soft glow and drop shadow.
+/* Artwork can't take a fill: a light 3px border and a drop shadow, as Google TV cards.
    Spread at 0 offset so it follows `border-radius` (Tizen 6.5 Chromium 85 paints a rectangle otherwise). */
 app-media-card figure:focus-visible,
 [data-home-focus]:focus-visible,
 app-mosaic-card button:focus-visible .mosaic-art {
   outline: none !important;
   box-shadow:
-    0 0 0 2px var(--color-base-100, #1d232a),
-    0 0 0 6px var(--color-primary, #7a3ff2),
-    0 0 18px -4px var(--color-primary, #7a3ff2),
+    0 0 0 3px var(--focus-bg),
     0 8px 22px rgb(0 0 0 / 35%) !important;
 }
 /* TV SoCs: blurred box-shadows are the costliest compositor work and D-pad focus moves card to card; keep only the crisp ring. */
 body.tv app-media-card figure:focus-visible,
 body.tv [data-home-focus]:focus-visible,
 body.tv app-mosaic-card button:focus-visible .mosaic-art {
-  box-shadow:
-    0 0 0 2px var(--color-base-100, #1d232a),
-    0 0 0 6px var(--color-primary, #7a3ff2) !important;
+  box-shadow: 0 0 0 3px var(--focus-bg) !important;
 }
 /* Rounded corners without an ancestor clip: this WebView drops `border-radius` + `overflow: hidden` once the box is composited.
    The nth-child arms mirror mosaic-card's 2x2 grid, rounding only each quadrant's outer corner. */

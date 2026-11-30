@@ -101,9 +101,22 @@ body.tv :is(a, button, select, input, [role="button"], [tabindex]):focus-visible
   z-index: auto;
 }
 
-/* The TV downlevel unwraps daisyUI's `:where()` (Chromium 85 can't parse it), lifting its box-shadow above the ring. */
-body.tv .menu li > .menu-active:focus-visible {
-  box-shadow: var(--focus-ring) !important;
+
+/* Filled focus, the TV platform convention: the control inverts to the text colour; the ring above stays for fields, sliders and cards.
+   The theme tokens are swapped too, so descendants with their own text colour invert with it. */
+html.keyboard-modality :is(a, button, [role="button"], [tabindex]):not(input):not(select):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible,
+html.tv-host :is(a, button, [role="button"], [tabindex]):not(input):not(select):not(textarea):not(figure):not([role="slider"]):not([data-home-focus]):not([data-tv-focusable]):not([data-no-focus-ring]):focus-visible {
+  box-shadow: none;
+  background-color: var(--focus-bg);
+  color: var(--focus-fg);
+  --color-base-content: var(--focus-fg);
+  --color-white: var(--focus-fg);
+}
+/* A light button already wears the focus fill: it rests translucent while navigating, so only the focused one is lit. */
+html.keyboard-modality .btn-light:not(:focus-visible),
+html.tv-host .btn-light:not(:focus-visible) {
+  --btn-color: rgb(var(--glass) / 0.24);
+  --btn-fg: var(--color-base-content);
 }
 
 /* A slider in edit mode: its arrows change the value instead of moving focus. */
@@ -111,8 +124,8 @@ input[type='range'][data-tv-editing]:focus-visible {
   box-shadow: 0 0 0 2px var(--color-base-100, #1d232a), 0 0 0 6px var(--color-accent, #f472b6);
 }
 
-/* Over video the ring's base-100 layer reads as a black circle: keep the primary ring alone. */
-app-player-controls :is(a, button, select, input, [role="button"], [tabindex]):focus-visible {
+/* Over video the ring's base-100 layer reads as a black circle: keep the primary ring alone (seekbar, sliders). */
+app-player-controls :is(select, input, [role="slider"]):focus-visible {
   box-shadow: 0 0 0 3px var(--color-primary, #7a3ff2);
 }
 

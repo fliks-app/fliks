@@ -74,6 +74,9 @@ html.tv-webos .table-zebra tbody tr.row-hover:where(:nth-child(2n)):hover {
   --radius-field: 1rem;
   --radius-box: 0.5rem;
   --focus-ring: 0 0 0 2px var(--color-base-100, #1d232a), 0 0 0 4px var(--color-primary, #7a3ff2);
+  /* Resolved here, so a focused control can swap the theme tokens below and still read the originals. */
+  --focus-bg: var(--color-base-content);
+  --focus-fg: var(--color-base-100);
 }
 
 /* Active menu item styled like the hover state. daisyUI's neutral default is
