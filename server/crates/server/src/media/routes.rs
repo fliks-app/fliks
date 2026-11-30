@@ -257,9 +257,7 @@ pub(crate) async fn full_detail(
     }
     if media["type"] == MediaKind::Movie.as_str() || media["type"] == MediaKind::Series.as_str() {
         let mut c = st.db.acquire().await?;
-        media["collection"] = crate::collections::edit::current(&mut c, id)
-            .await?
-            .unwrap_or(Value::Null);
+        media["collection"] = crate::collections::edit::current(&mut c, id).await?.into();
     }
     media["lastSearch"] = crate::acquisition::journal::latest_of(&st.db, &[id])
         .await?
