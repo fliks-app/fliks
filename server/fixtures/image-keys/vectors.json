@@ -1,0 +1,156 @@
+{
+  "abs": {
+    "ipad": "16171415121310111e1f1c1d1a1b181906070405020300010e0f0c0d0a0b08093636363636363636363636363636363636363636363636363636363636363636",
+    "opad": "7c7d7e7f78797a7b74757677707172736c6d6e6f68696a6b64656667606162635c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c"
+  },
+  "abs_ids": [
+    {
+      "edition": 1,
+      "id": "1-41uFMAjduYc-R34c1pEglQ"
+    },
+    {
+      "edition": 812,
+      "id": "812-1gsMMbjY1u0HQopPywosTw"
+    },
+    {
+      "edition": 2147483647,
+      "id": "2147483647-V_ge0KmiqCWk_87gltKg9w"
+    }
+  ],
+  "cases": [
+    {
+      "expected": "/api/images/media/1234/poster/r7Xy1RFB6w84RJm9Olyytg?v=ab12",
+      "input": "/api/images/media/1234/poster?v=ab12",
+      "name": "media poster with v"
+    },
+    {
+      "expected": "/api/images/media/1234/poster/r7Xy1RFB6w84RJm9Olyytg?size=thumb",
+      "input": "/api/images/media/1234/poster?size=thumb",
+      "name": "media poster with size"
+    },
+    {
+      "expected": "/api/images/media/1234/poster/r7Xy1RFB6w84RJm9Olyytg?v=x&size=thumb",
+      "input": "/api/images/media/1234/poster?v=x&size=thumb",
+      "name": "media poster with v and size"
+    },
+    {
+      "expected": "/api/images/media/1234/poster/r7Xy1RFB6w84RJm9Olyytg",
+      "input": "/api/images/media/1234",
+      "name": "media without variant"
+    },
+    {
+      "expected": "/api/images/media/5/fanart-12/yDJd9g7WO19_UnPr26VkdQ?v=x",
+      "input": "/api/images/media/5/fanart-12?v=x",
+      "name": "media fanart-12"
+    },
+    {
+      "expected": "/api/images/media/5/logo/yDJd9g7WO19_UnPr26VkdQ",
+      "input": "/api/images/media/5/logo",
+      "name": "media logo"
+    },
+    {
+      "expected": "/api/images/request/movie-tmdb-603/poster/ITyqqOgQXAh6gSmh6m9IzQ",
+      "input": "/api/images/request/movie-tmdb-603/poster",
+      "name": "request"
+    },
+    {
+      "expected": "/api/images/request/book-x666c696b732e73616d706c653a776f726b-OL1W/poster/naZh3NOctTJ2bQNKpTCThg?v=1",
+      "input": "/api/images/request/book-x666c696b732e73616d706c653a776f726b-OL1W/poster?v=1",
+      "name": "request plugin namespace"
+    },
+    {
+      "expected": "/api/images/person/5/qBi5-pKEsJSIEONAwH57_A?v=h",
+      "input": "/api/images/person/5?v=h",
+      "name": "person"
+    },
+    {
+      "expected": "/api/images/episode/6/8QvIFLaopWdc59pxZEP22A",
+      "input": "/api/images/episode/6",
+      "name": "episode"
+    },
+    {
+      "expected": "/api/images/season/7/LOe9UF63XWfuLWgG6KW9rw",
+      "input": "/api/images/season/7",
+      "name": "season"
+    },
+    {
+      "expected": "/api/images/user/8/nRbi80rFYnvofoh7FzK-Fw?v=h",
+      "input": "/api/images/user/8?v=h",
+      "name": "user"
+    },
+    {
+      "expected": "/api/images/party/9/6pqjKEmGl8TrP7Qf8D-apg",
+      "input": "/api/images/party/9",
+      "name": "party id"
+    },
+    {
+      "expected": "/api/images/party/AbCdEfGhIjKlMnOpQrSt-_/JEmeKH-ytl_h4N-aT6Mlow?v=h",
+      "input": "/api/images/party/AbCdEfGhIjKlMnOpQrSt-_?v=h",
+      "name": "party upload key"
+    },
+    {
+      "expected": "/api/images/branding/AbCdEfGhIjKlMnOpQrSt-_/yKZIxxJ1sMTEqaxS44efiA",
+      "input": "/api/images/branding/AbCdEfGhIjKlMnOpQrSt-_",
+      "name": "branding upload key"
+    },
+    {
+      "expected": "/api/images/media/1234/poster/r7Xy1RFB6w84RJm9Olyytg?v=ab12",
+      "input": "/api/images/media/1234/poster/r7Xy1RFB6w84RJm9Olyytg?v=ab12",
+      "name": "keyed media unchanged"
+    },
+    {
+      "expected": "/api/images/person/5/qBi5-pKEsJSIEONAwH57_A?v=h",
+      "input": "/api/images/person/5/qBi5-pKEsJSIEONAwH57_A?v=h",
+      "name": "keyed person unchanged"
+    },
+    {
+      "expected": "/api/images/remote/UTQDphvXmbL1OV8gcbCYFA/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU2Nzg5YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXouanBn",
+      "input": "https://image.tmdb.org/t/p/original/abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz.jpg",
+      "name": "provider url over 57 bytes"
+    },
+    {
+      "expected": "/api/images/remote/bKaCHgxQZvQp6hDyv3mP8g/aHR0cHM6Ly9pbWFnZS5leGFtcGxlLm9yZy9hJTIwYi9jLmpwZz94PTEmeT0lQzMlQTk",
+      "input": "https://image.example.org/a%20b/c.jpg?x=1&y=%C3%A9",
+      "name": "provider url with & and %"
+    },
+    {
+      "expected": "/api/images/remote/AftQBPuxGPb6nA9Qm3O6Qg/aHR0cDovL2ltYWdlLmV4YW1wbGUub3JnL2MuanBn",
+      "input": "http://image.example.org/c.jpg",
+      "name": "http provider url"
+    },
+    {
+      "expected": "/api/images/remote/UTQDphvXmbL1OV8gcbCYFA/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU2Nzg5YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXouanBn",
+      "input": "/api/images/remote/UTQDphvXmbL1OV8gcbCYFA/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU2Nzg5YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXouanBn",
+      "name": "keyed remote unchanged"
+    },
+    {
+      "expected": null,
+      "input": null,
+      "name": "null"
+    },
+    {
+      "expected": "/api/livetv/channels/1/logo",
+      "input": "/api/livetv/channels/1/logo",
+      "name": "livetv logo"
+    },
+    {
+      "expected": "/api/images/2/poster",
+      "input": "/api/images/2/poster",
+      "name": "non-canonical"
+    },
+    {
+      "expected": "/api/images/remote?url=https%3A%2F%2Fa.example%2Fb.jpg",
+      "input": "/api/images/remote?url=https%3A%2F%2Fa.example%2Fb.jpg",
+      "name": "keyless remote proxy"
+    },
+    {
+      "expected": "/media/1/poster",
+      "input": "/media/1/poster",
+      "name": "relative path"
+    }
+  ],
+  "image": {
+    "ipad": "36373435323330313e3f3c3d3a3b383926272425222320212e2f2c2d2a2b28293636363636363636363636363636363636363636363636363636363636363636",
+    "opad": "5c5d5e5f58595a5b54555657505152534c4d4e4f48494a4b44454647404142435c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c"
+  }
+}

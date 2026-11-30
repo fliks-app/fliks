@@ -1158,6 +1158,18 @@
         }
       }
     },
+    "/api/images/remote/{key}/{url}": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "summary": "The keyed form: the key signs the base64url of the provider URL.",
+        "operationId": "proxied_keyed",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/images/{kind}/{id}": {
       "get": {
         "tags": [
@@ -1174,7 +1186,19 @@
         "tags": [
           "images"
         ],
+        "summary": "`media` and `request` take a variant here; every other kind takes its key (`images.md` rule 5).",
         "operationId": "with_variant",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/images/{kind}/{id}/{variant}/{key}": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "operationId": "with_key",
         "responses": {
           "200": {}
         }

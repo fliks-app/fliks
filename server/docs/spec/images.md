@@ -1,28 +1,31 @@
 # Spec: images (serving only)
 
-Scope: the `/api/images/*` serving routes: two for stored images, one proxy for provider artwork (section E). They are public, with no auth extractor. 404 bodies and `Cache-Control: no-store` on 4xx/5xx = `bootstrap.md` rule 7.
+Scope: the `/api/images/*` serving routes: four for stored images, two proxies for provider artwork (section E). They are public, with no auth extractor; a URL carries a key (rule 5a, `image-store.md` "Keys"). 404 bodies and `Cache-Control: no-store` on 4xx/5xx = `bootstrap.md` rule 7.
 
 **Out of scope:** the image store (download, resize, store, delete, the TMDB size map, the `.src.json` sidecars, the `?v=<sha1[0..8]>` cache-busting hash) and every caller that writes images (persons, media import/metadata, requests, live TV logos), see `image-store.md`. Avatar upload/delete is `users.md`. Live TV channel logos are `/api/livetv/channels/:id/logo`, not these routes.
 
 ## Routes
 
-3 routes, no guard and no policy: anonymous callers, cookie, Bearer and `scope:'stream'` tokens are all ignored, never 401/403. The 3-segment route is matched first; both are plain `GET`.
+6 routes, no guard and no policy: anonymous callers, cookie, Bearer and `scope:'stream'` tokens are all ignored, never 401/403. The routes with more segments are matched first; all are plain `GET`.
 
 | Method path | Auth (extractor + policy) | Request (fields, constraints) | Response (fields, types, nesting) | Errors (status, message/code) | Side effects |
 |---|---|---|---|---|---|
 | `GET /api/images/:type/:id` | none (public) | path `type` (rule 2), `id` (rule 3); query `size` (rule 4) | 200, the image file bytes (rule 8), `Cache-Control` of rule 8, `X-Image-Size-Served` when downgraded (rule 6) | 404 bare body (rule 9) | none (read-only) |
-| `GET /api/images/:type/:id/:variant` | none (public) | as above plus path `variant` (rule 5) | as above | 404 bare body | none |
+| `GET /api/images/:type/:id/:variant` | none (public) | as above plus path `variant` (`media`, `request`) or `key` (every other type) (rule 5) | as above | 404 bare body | none |
+| `GET /api/images/:type/:id/:variant/:key` | none (public) | `media` and `request` only; path `key` (rule 5a) | as above | 404 bare body | none |
+| `GET /api/images/remote/:key/:url` | none (public) | path `key` (rule 5a), `url` the base64url of the provider URL; query `size` (rule 4) | 200, the artwork bytes (rules 21-22) | 404 bare body (rule 20) | an outbound fetch (rule 23) |
 | `GET /api/images/remote` | none (public) | query `url` (rule 20), `size` (rule 4) | 200, the artwork bytes (rules 21-22) | 404 bare body (rule 20) | an outbound fetch (rule 23) |
 
 ## Rules
 
 ### A. Request handling
 
-1. Both routes call the same `serve(type, id, variant, size)`; the no-variant route passes no `variant`. Unknown query keys (e.g. the client's `?v=<hash>`) are ignored.
+1. Every stored-image route calls the same `serve(type, id, variant, size)` once the key is checked (rule 5a); the no-variant route passes no `variant`. Unknown query keys (e.g. the client's `?v=<hash>`) are ignored.
 2. `type` must be exactly one of `media`, `person`, `episode`, `season`, `request`, `user`, `party`, `branding` (case-sensitive), else 404. `livetv` is deliberately absent (its logos can belong to a restricted group and are served by the live TV controller with an access check).
 3. `id`: for `request` it must match `^(movie|series)-(tmdb|tvdb|imdb)-[A-Za-z0-9]{1,64}$` or `^(movie|series)-\d+$` (`\d` is ASCII `[0-9]`, no whitespace tolerated; the string key lands in a filesystem path, so this is the traversal guard), else 404. For `party` it is a canonical integer or a 22-character upload key `^[A-Za-z0-9_-]{22}$`; for every other type it must be a canonical integer (rule 16), else 404.
 4. `size` query: one of `thumb`, `medium`, `full` (exact, lower-case); anything else, absent, empty, or repeated (`?size=a&size=b` / `size[]=`: an array, not a string) means `full`.
-5. `variant` is a raw string. It is used only for `media` and `request` (poster default); for `person`, `episode`, `season`, `user`, `party` it is accepted and ignored (`/api/images/person/5/anything` serves person 5). Well-formed values are `poster`, `fanart`, `fanart-<N>` and `logo` (`logo` selects `.png`, everything else `.jpg`). A path parameter is percent-decoded, so `..%2F..%2Fusers%2F5` would resolve outside `media/<id>/`: for `media` and `request`, `variant` is validated (rule 15).
+5. For `media` and `request`, the third segment is the `variant` (a raw string, poster default); well-formed values are `poster`, `fanart`, `fanart-<N>` and `logo` (`logo` selects `.png`, everything else `.jpg`). For `person`, `episode`, `season`, `user`, `party` and `branding` the third segment is the key (rule 5a), no longer an ignored variant: `/api/images/person/5/anything` is 404. A path parameter is percent-decoded, so `..%2F..%2Fusers%2F5` would resolve outside `media/<id>/`: for `media` and `request`, `variant` is validated (rule 15).
+5a. Keys (`image-store.md` rules 32-36). A keyed URL is the canonical path plus `/<key>` (`/api/images/media/<id>/<variant>/<key>`, `/api/images/<type>/<id>/<key>`); `media` and `request` have 2 or 3 segments keyless and 4 keyed, every other type 2 keyless and 3 keyed. The key must verify for `<type>/<id>` (the current key, or the previous one until it retires): a wrong key, another entity's key and a key that is not 22 URL-safe characters are the bare 404 of rule 9, checked before the disk is read. Keyless URLs are still served (the grace of a later batch ends them). Query rules (1, 4) are unchanged.
 
 ### B. File resolution and fallback
 
@@ -68,11 +71,13 @@ Scope: the `/api/images/*` serving routes: two for stored images, one proxy for 
 22. 200 headers: `Content-Type` of the served format (`image/jpeg`, `image/png`, `image/webp`, `image/gif`), `Cache-Control: public, max-age=604800`, `X-Content-Type-Options: nosniff`. No `ETag`, no range support.
 23. Answers are kept in memory keyed by `(size, url)`, at most 64 MiB in total, the oldest evicted first; concurrent requests for one key share one fetch. Nothing is written to disk: a title that enters the library gets its stored copy from the image store. Fetches run at most 4 at a time, apart from the store's download slots, so a page of results never waits on a library scan.
 
+19a. `GET /api/images/remote/:key/:url` is the keyed form: `url` is the unpadded base64url of the provider URL, `key` is the key of identity `remote/<url>` (`image-store.md` rule 33). A key that does not verify, or a `url` that is not valid base64url UTF-8, is the bare 404; a valid pair is served exactly like rule 19 and keeps every guard of rules 20-23. The keyless `?url=` form stays served for now.
+
 23a. The write side of artwork has routes of its own (`media-write.md` rules 110-111): candidates, pick, upload and frame capture per level, all through `ImageStore`.
 
 ## SQL
 
-none. The serving routes never touch the database.
+none. The serving routes never touch the database after the keys are loaded: `Keys::ring()` reads `image_keys` once (`image-store.md` rule 34).
 
 ## Events
 

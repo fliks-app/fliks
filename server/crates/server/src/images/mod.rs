@@ -25,6 +25,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
+pub mod keys;
 pub mod paths;
 pub mod remote;
 pub mod store;
@@ -35,8 +36,10 @@ pub use store::ImageStore;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/images/remote", get(proxied))
+        .route("/api/images/remote/{key}/{url}", get(proxied_keyed))
         .route("/api/images/{kind}/{id}", get(without_variant))
         .route("/api/images/{kind}/{id}/{variant}", get(with_variant))
+        .route("/api/images/{kind}/{id}/{variant}/{key}", get(with_key))
 }
 
 fn not_found() -> AppError {
@@ -52,13 +55,56 @@ pub async fn without_variant(
     serve(&kind, &id, None, q.as_deref(), req).await
 }
 
+/// `media` and `request` take a variant here; every other kind takes its key (`images.md` rule 5).
 #[utoipa::path(get, path = "/api/images/{kind}/{id}/{variant}", responses((status = 200)))]
 pub async fn with_variant(
-    Path((kind, id, variant)): Path<(String, String, String)>,
+    State(st): State<AppState>,
+    Path((kind, id, third)): Path<(String, String, String)>,
     RawQuery(q): RawQuery,
     req: Request,
 ) -> Result<Response, AppError> {
-    serve(&kind, &id, Some(&variant), q.as_deref(), req).await
+    if is_variant_kind(&kind) {
+        return serve(&kind, &id, Some(&third), q.as_deref(), req).await;
+    }
+    keyed(&st, &kind, &id, None, &third, q.as_deref(), req).await
+}
+
+#[utoipa::path(get, path = "/api/images/{kind}/{id}/{variant}/{key}", responses((status = 200)))]
+pub async fn with_key(
+    State(st): State<AppState>,
+    Path((kind, id, variant, key)): Path<(String, String, String, String)>,
+    RawQuery(q): RawQuery,
+    req: Request,
+) -> Result<Response, AppError> {
+    if !is_variant_kind(&kind) {
+        return Err(not_found());
+    }
+    keyed(&st, &kind, &id, Some(&variant), &key, q.as_deref(), req).await
+}
+
+fn is_variant_kind(kind: &str) -> bool {
+    matches!(kind, "media" | "request")
+}
+
+/// The image of `<kind>/<id>` when `key` signs that entity, else 404.
+async fn keyed(
+    st: &AppState,
+    kind: &str,
+    id: &str,
+    variant: Option<&str>,
+    key: &str,
+    query: Option<&str>,
+    req: Request,
+) -> Result<Response, AppError> {
+    if !st
+        .image_keys
+        .ring()
+        .await
+        .verify(&format!("{kind}/{id}"), key)
+    {
+        return Err(not_found());
+    }
+    serve(kind, id, variant, query, req).await
 }
 
 /// Provider artwork the store has not stored (`images.md` section E).
@@ -74,12 +120,40 @@ pub async fn proxied(
     let (Some(u), None) = (urls.next(), urls.next()) else {
         return Err(not_found());
     };
-    let size = match size_of(Some(&q)) {
+    remote(&st, &u, &q).await
+}
+
+/// The keyed form: the key signs the base64url of the provider URL.
+#[utoipa::path(get, path = "/api/images/remote/{key}/{url}", responses((status = 200)))]
+pub async fn proxied_keyed(
+    State(st): State<AppState>,
+    Path((key, encoded)): Path<(String, String)>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, AppError> {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    let u = URL_SAFE_NO_PAD
+        .decode(encoded)
+        .ok()
+        .and_then(|b| String::from_utf8(b).ok())
+        .ok_or_else(not_found)?;
+    if !st
+        .image_keys
+        .ring()
+        .await
+        .verify(&format!("remote/{u}"), &key)
+    {
+        return Err(not_found());
+    }
+    remote(&st, &u, &q.unwrap_or_default()).await
+}
+
+async fn remote(st: &AppState, url: &str, query: &str) -> Result<Response, AppError> {
+    let size = match size_of(Some(query)) {
         "thumb" => Size::Thumb,
         "medium" => Size::Medium,
         _ => Size::Full,
     };
-    let art = st.images.remote(&u, size).await.ok_or_else(not_found)?;
+    let art = st.images.remote(url, size).await.ok_or_else(not_found)?;
     let headers = [
         (CONTENT_TYPE, art.mime),
         (CACHE_CONTROL, "public, max-age=604800"),
