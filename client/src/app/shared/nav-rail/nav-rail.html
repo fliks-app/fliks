@@ -1,8 +1,5 @@
 <div #root
      class="nav-rail"
-     [class.bg-base-100]="!background.url()"
-     [class.app-sidebar-veil]="!!background.url()"
-     [class.backdrop-blur-sm]="!!background.url()"
      appTvSection
      data-tv-nav
      [class.rail-open]="open()"
@@ -11,6 +8,11 @@
      (focusout)="onFocusOut($event, root)"
      (pointerenter)="onPointer($event, true)"
      (pointerleave)="onPointer($event, false)">
+  <div class="rail-bg"
+       [class.bg-base-100]="!background.url()"
+       [class.app-sidebar-veil]="!!background.url()"
+       [class.backdrop-blur-sm]="!!background.url()"></div>
+  <div class="rail-clip">
   <div class="rail-scroll scrollbar-none">
   <div class="rail-head">
     <div class="rail-item pointer-events-none">
@@ -110,6 +112,7 @@
         <svg [lucideIcon]="icons.Settings" class="h-5 w-5"></svg>
       </a>
     </div>
+  </div>
   </div>
   </div>
 </div>
