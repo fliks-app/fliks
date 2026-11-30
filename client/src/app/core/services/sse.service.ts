@@ -98,6 +98,8 @@ export interface WireQueue {
 export interface ReportedQueue extends WireQueue {
   shuffle: boolean;
   repeat: 'off' | 'all' | 'one';
+  /** Seconds the device's crossfade cuts off the playing track. */
+  fadeOut?: number;
 }
 
 export interface RemoteState {

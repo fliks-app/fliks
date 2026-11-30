@@ -144,6 +144,10 @@ export class AudioPlayerComponent {
     return this.remoteView() ? this.remoteOut : this.local;
   }
 
+  /** Where the playing track hands over: its end, less the crossfade into the next one. */
+  protected readonly end = computed(() => endOf(this.audio));
+  protected readonly remaining = computed(() => Math.max(0, this.end() - this.audio.position()));
+
   /** The mini-player's output: the local player, else a parked music session shown as this device's own. */
   protected readonly mini = computed<AudioOutput | null>(() => (this.local.track() ? this.local : this.surface.parkedMusic() ? this.remoteOut : null));
   /** The full player of a parked music session: it reads as this device's, paused, and play takes it here. */
@@ -521,7 +525,11 @@ function next<T>(steps: T[], value: T): T {
   return steps[(steps.indexOf(value) + 1) % steps.length];
 }
 
+function endOf(o: AudioOutput): number {
+  return Math.max(0, o.duration() - (o.fadeOut?.() ?? 0));
+}
+
 function percentOf(o: AudioOutput): number {
-  const d = o.duration();
+  const d = endOf(o);
   return d ? Math.min(100, (o.position() / d) * 100) : 0;
 }

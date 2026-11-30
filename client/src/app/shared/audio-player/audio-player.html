@@ -393,14 +393,14 @@
         <app-seekbar
           [variant]="isTv() ? 'player' : 'cast'"
           [playhead]="audio.position"
-          [duration]="audio.duration()"
+          [duration]="end()"
           [showBuffered]="false"
           [disabled]="!controllable()"
           (seek)="audio.seek($event)"
         />
         <div class="flex justify-between text-sm tabular-nums text-base-content/60 tv:text-base">
           <span>{{ clock(audio.position()) }}</span>
-          <span>-{{ clock(audio.duration() - audio.position()) }}</span>
+          <span>-{{ clock(remaining()) }}</span>
         </div>
       </div>
 

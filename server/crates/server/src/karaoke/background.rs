@@ -391,6 +391,7 @@ mod tests {
             index,
             shuffle: false,
             repeat,
+            fade_out: 0.0,
         }
     }
 

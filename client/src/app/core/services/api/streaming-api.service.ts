@@ -757,7 +757,7 @@ export class StreamingApiService {
       lastCmdId?: string;
       lastCmdRefused?: string;
       /** An audio playback's queue, sent when it changes and on the first beat. */
-      queue?: { itemIds: number[]; index: number; shuffle: boolean; repeat: 'off' | 'all' | 'one' };
+      queue?: { itemIds: number[]; index: number; shuffle: boolean; repeat: 'off' | 'all' | 'one'; fadeOut: number };
       /** The Cast receiver this playback plays on: the account session shows it as the owner. */
       castDevice?: string;
       qoe?: QoeSample;

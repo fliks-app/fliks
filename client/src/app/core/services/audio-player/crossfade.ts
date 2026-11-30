@@ -16,6 +16,11 @@ export function fadeDue(n: number, duration: number, position: number): boolean 
   return n > 0 && left <= n && left > n - START_GRACE_S;
 }
 
+/** The fade start lies behind `position` beyond the grace: a track entered there (seek, transfer) plays to its end. */
+export function fadePassed(n: number, duration: number, position: number): boolean {
+  return n > 0 && duration - position <= n - START_GRACE_S;
+}
+
 /** Equal-power factors at progress `p` (0 to 1). */
 export function fadeFactors(p: number): { out: number; incoming: number } {
   const x = Math.min(1, Math.max(0, p)) * (Math.PI / 2);

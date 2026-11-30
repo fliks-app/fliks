@@ -27,7 +27,7 @@ The routes below require a session credential: a `scope:'stream'`/`'cast'` token
   state: 'playing'|'paused'|'buffering'|'parked',
   positionSeconds: number, positionAt: ISO-8601 ms string, playing: boolean,
   durationSeconds: number|null,
-  queue: { itemIds: number[], index: number, shuffle: boolean, repeat: 'off'|'all'|'one' }|null }
+  queue: { itemIds: number[], index: number, shuffle: boolean, repeat: 'off'|'all'|'one', fadeOut: number }|null }
 ```
 
 `owner` is the device holding the session, `targetId` being where commands go. While the owner casts the playback, `deviceName` is the Cast receiver's name and `formFactor` is `'cast'` (`heartbeat.md` rule 22b), so observers show the receiver; the target stays the casting device. `positionAt` is the server time the position was last reported: observers extrapolate `positionSeconds + (now - positionAt)` while `playing` (`state = 'playing'`). `title` is the media title and `subtitle` the episode or track label, `posterUrl` the same poster the item page uses. `mediaId` and `episodeId` are the routing pair a player needs to open the item: the item's media, and the item itself when it sits in a group (episode, disc), else `null`.

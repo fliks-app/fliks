@@ -55,6 +55,9 @@ impl State {
     }
 }
 
+/// The longest music crossfade a client applies.
+const FADE_MAX_S: f64 = 12.0;
+
 /// The queue of an audio playback as stored and served.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,6 +68,9 @@ pub struct QueueState {
     pub shuffle: bool,
     #[serde(default = "off")]
     pub repeat: Repeat,
+    /// Seconds the crossfade into the next track cuts off the playing one.
+    #[serde(default)]
+    pub fade_out: f64,
 }
 
 fn off() -> Repeat {
@@ -75,7 +81,9 @@ impl QueueState {
     /// A beat's `queue`: anything malformed or oversized counts as absent (`heartbeat.md` rule 25).
     pub fn from_beat(v: &serde_json::Value) -> Option<Self> {
         let q: Self = serde_json::from_value(v.clone()).ok()?;
-        let in_range = q.index >= 0 && (q.item_ids.is_empty() || q.index < q.item_ids.len() as i64);
+        let in_range = q.index >= 0
+            && (q.item_ids.is_empty() || q.index < q.item_ids.len() as i64)
+            && (0.0..=FADE_MAX_S).contains(&q.fade_out);
         (q.item_ids.len() <= QUEUE_MAX && in_range).then_some(q)
     }
 }

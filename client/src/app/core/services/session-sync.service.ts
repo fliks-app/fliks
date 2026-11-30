@@ -36,7 +36,7 @@ export interface AccountSession {
   positionAt: string;
   playing: boolean;
   durationSeconds: number | null;
-  queue: { itemIds: number[]; index: number; shuffle: boolean; repeat: 'off' | 'all' | 'one' } | null;
+  queue: { itemIds: number[]; index: number; shuffle: boolean; repeat: 'off' | 'all' | 'one'; fadeOut?: number } | null;
 }
 
 /** `owner` plays it here, `observer` sees it elsewhere (or parked), `none` when the account has no session. */

@@ -362,6 +362,7 @@ async fn a_parked_owner_that_beats_again_resumes_and_a_new_beat_keeps_the_queue(
         index: 1,
         shuffle: true,
         repeat: Repeat::All,
+        fade_out: 0.0,
     });
     s.beat(&st, first).await;
     s.sweep(&st).await;
@@ -425,6 +426,9 @@ fn a_beat_queue_is_taken_only_when_well_formed() {
     assert!(q(serde_json::json!({"itemIds": [4], "index": 0, "repeat": "x"})).is_none());
     assert!(q(serde_json::json!({"itemIds": vec![1; 501], "index": 0})).is_none());
     assert!(q(serde_json::json!("queue")).is_none());
+    let faded = q(serde_json::json!({"itemIds": [4, 5], "index": 0, "fadeOut": 6.0})).unwrap();
+    assert_eq!(faded.fade_out, 6.0);
+    assert!(q(serde_json::json!({"itemIds": [4, 5], "index": 0, "fadeOut": 13.0})).is_none());
 }
 
 fn reading(account: i32, item: i32, progression: f64) -> ReadingIn {
@@ -482,6 +486,7 @@ fn queued(ids: Vec<i64>) -> Option<QueueState> {
         index: 0,
         shuffle: false,
         repeat: Repeat::Off,
+        fade_out: 0.0,
     })
 }
 
@@ -748,6 +753,7 @@ async fn a_claim_keeps_the_queue_only_for_the_same_owner(pool: PgPool) {
         index: 0,
         shuffle: false,
         repeat: Repeat::Off,
+        fade_out: 0.0,
     });
     s.beat(&st, first).await;
     alive(&st, "s1");

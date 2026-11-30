@@ -37,7 +37,7 @@ import { PlayerStateService } from '../player-state.service';
 import type { LocalPlayer, MusicHandoff, MusicSnapshot } from '../playback/playback-output';
 import { MusicCastOutput, type MusicAdoption } from './music-cast-output';
 import { MusicQueue, type MusicTrackRequest, type Repeat } from './music-queue';
-import { CROSSFADE_MAX_S, PRELOAD_MARGIN_S, fadeDue, fadeFactors, fadeLength } from './crossfade';
+import { CROSSFADE_MAX_S, PRELOAD_MARGIN_S, fadeDue, fadeFactors, fadeLength, fadePassed } from './crossfade';
 import { PREAMP_STEPS, REPLAY_GAINS, replayGainFactor, type ReplayGainMode } from './replay-gain';
 import { ImageUrls } from '../../pipes/resolve-url.pipe';
 import {
@@ -209,6 +209,16 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   readonly crossfade = computed(() => this._prefs().crossfade);
   /** The crossfade the outputs apply: none on stage, where each song starts on its own from 0 (karaoke rule 43). */
   private readonly fadeS = computed(() => (this._stageMix() ? 0 : this.crossfade()));
+  /** Seconds the crossfade into the next track cuts off the playing one; 0 when it plays to its end. */
+  readonly fadeOut = computed(() => {
+    if (this._repeat() === 'one' || this._stemMode() !== 'original' || this.rate() !== 1 || this.routed({ type: 'drives' })) return 0;
+    if (this.castOut.active() || (!this.nativeAudio && !this.preloads())) return 0;
+    const next = this.neighbour(1);
+    const n = next ? fadeLength(this.fadeS(), this._duration(), next.durationSeconds ?? 0) : 0;
+    return fadePassed(n, this._duration(), this._position()) ? 0 : n;
+  });
+  /** The page's own elements hand over to a preloaded second one only between DirectPlay tracks at their pitch. */
+  private readonly preloads = computed(() => !this.singlePipeline && this._info()?.playMethod === 'DirectPlay' && this._pitch() === 0);
   readonly active = computed(() => this._track() !== null);
   readonly rate = computed(() => this._prefs().rate);
   readonly skipBack = computed(() => this._prefs().skipBack);
@@ -268,7 +278,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const info = this._info();
     if (!track || !info) return null;
     if (this.queueAhead()) return null;
-    const queue = this._musicMode() ? [this._queue().map((t) => t.itemId), this._queueIndex(), this._shuffle(), this._repeat(), this.neighbour(1) !== null] : null;
+    const queue = this._musicMode() ? [this._queue().map((t) => t.itemId), this._queueIndex(), this._shuffle(), this._repeat(), this.neighbour(1) !== null, this.fadeOut()] : null;
     // The vocal level is left out: a dragged slider reports once it settles.
     const mix = this._musicMode() ? [this._stemMode(), this._pitch(), this._stemsAvailable(), this.karaokeStage(), this.karaokeHold()] : null;
     return JSON.stringify([track.itemId, info.mediaFileId, this._playing(), this.effectiveRate(), queue, mix]);
@@ -281,7 +291,6 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     window.addEventListener('keydown', (e) => this.onMediaKey(e));
     this.castOut.attach({
       current: () => (this._track() ? this.mq.current : null),
-      crossfade: () => this.fadeS(),
       karaoke: () => ({ mode: this._stemMode(), level: this._vocalLevel() }),
       playhead: () => ({ position: this._position(), playing: this._playing() }),
       position: (t) => {
@@ -834,8 +843,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const next = this.mq.peekNext();
     if (!next || this.routed({ type: 'drives' })) return;
     if (this.castOut.active()) return this.castOut.queueNext(next);
-    if (this.singlePipeline || this.preTried === next) return;
-    if (this.info?.playMethod !== 'DirectPlay' || this._pitch() !== 0) return;
+    if (!this.preloads() || this.preTried === next) return;
     this.preTried = next;
     const generation = this.generation;
     void this.localParts(next.itemId)
@@ -909,8 +917,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (this._stemMode() !== 'original' || this.mq.peekNext() !== pre.req) return;
     const standby = this.els[1 - this.current];
     const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : this._duration();
-    const incoming = Number.isFinite(standby.duration) && standby.duration > 0 ? standby.duration : (pre.info.durationSeconds ?? 0);
-    const n = fadeLength(this.fadeS(), duration, incoming);
+    const n = this.fadeOut();
     if (!fadeDue(n, duration, position) || standby.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
     const from = this.mq.current;
     this.mq.next(true);
@@ -1943,6 +1950,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       index: this.mq.index - start,
       shuffle: this.mq.shuffle,
       repeat: this.mq.repeat,
+      fadeOut: this.fadeOut(),
     };
   }
 
@@ -2057,9 +2065,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private updatePositionState(): void {
     if (this.nativeAudio || !('mediaSession' in navigator) || !this._duration()) return;
     try {
+      const end = Math.max(0, this._duration() - this.fadeOut());
       navigator.mediaSession.setPositionState({
-        duration: this._duration(),
-        position: Math.min(this._position(), this._duration()),
+        duration: end,
+        position: Math.min(this._position(), end),
         playbackRate: this.rate(),
       });
     } catch {

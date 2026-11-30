@@ -20,7 +20,6 @@ const playerManager = context.getPlayerManager();
 const { EdlSkipPolicy, MuteGate, decodeWire } = self.FliksEdl;
 const { activeCue, cueText, bandGeometry } = self.FliksCues;
 const { createAssembler, activeIndex, segments, createClock, claim, owns } = self.FliksLyrics;
-const { due: fadeDue, gains: fadeGains, preload: fadePreload } = self.FliksCrossfade;
 
 // Receiver → sender bus. A fatal player error is forwarded here so web
 // senders can recover (refresh the live-session sid) or toast. Keep in
@@ -49,8 +48,7 @@ playerManager.addEventListener(
     document.body.classList.add('playing');
     if (loadHold) Object.assign(loadHold, { loaded: true, until: Date.now() + LOAD_HOLD_SETTLE_MS });
     const current = playerManager.getQueueManager().getCurrentItem();
-    if (fade && fade.handover) handOverFade();
-    if (current && current.itemId === upNext) upNext = null;
+    if (current && current.media && current.media.contentId === upNextUrl) upNextUrl = null;
     renderMusic(playerManager.getMediaInformation());
     qoeLoaded();
     publishAudioTracks();
@@ -596,7 +594,6 @@ playerManager.setMessageInterceptor(
     // CAF runs this for the queued track it preloads too: the playing track and its mix stay as they are.
     if (media && upNextUrl && media.contentId === upNextUrl && playerManager.getPlayerState() !== cast.framework.messages.PlayerState.IDLE) return loadRequest;
     // A LOAD starts a new queue: the up-next item went with the old one.
-    upNext = null;
     upNextUrl = null;
     const prevFile = fileOf(playerManager.getMediaInformation());
     const prevDuration = playerData.duration;
@@ -978,10 +975,19 @@ context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, (e
 // The sender queues the next music track ahead of the end of the current one; CAF moves on to it by itself,
 // with no IDLE in between. One item at most: a new one replaces it, `media: null` drops it.
 
-let upNext = null;
+const UP_NEXT_PRELOAD_S = 15;
 let upNextUrl = null;
-let upNextMedia = null;
-let upNextFadeS = 0;
+
+/** The queued track's item id, once CAF has inserted it (asynchronously) after the playing one. */
+function queuedId() {
+  if (!upNextUrl) return null;
+  const queue = playerManager.getQueueManager();
+  const items = queue.getItems() || [];
+  const current = queue.getCurrentItem();
+  const after = items.slice(current ? items.findIndex((i) => i.itemId === current.itemId) + 1 : 0);
+  const item = after.find((i) => i.media && i.media.contentId === upNextUrl);
+  return item ? item.itemId : null;
+}
 
 function queuedMedia(m) {
   const media = new cast.framework.messages.MediaInformation();
@@ -1003,117 +1009,16 @@ context.addCustomMessageListener(FLIKS_NAMESPACE, (event) => {
   const msg = event.data;
   if (!msg || msg.kind !== 'queue_next' || !owns(cueState, event.senderId)) return;
   const queue = playerManager.getQueueManager();
-  const current = queue.getCurrentItem();
-  // The queue may already have moved on to it: never drop the playing item.
-  if (upNext !== null && (!current || current.itemId !== upNext)) queue.removeItems([upNext]);
-  upNext = null;
-  if (fade && !fade.handover) endFade();
+  const queued = queuedId();
+  if (queued !== null) queue.removeItems([queued]);
   upNextUrl = msg.media ? msg.media.url : null;
-  upNextMedia = msg.media || null;
-  upNextFadeS = +msg.crossfadeS || 0;
   if (!msg.media) return;
   const item = new cast.framework.messages.QueueItem();
   item.media = queuedMedia(msg.media);
   item.autoplay = true;
-  item.preloadTime = fadePreload(upNextFadeS);
+  item.preloadTime = UP_NEXT_PRELOAD_S;
   queue.insertItems([item]);
-  const items = queue.getItems() || [];
-  upNext = items.length ? items[items.length - 1].itemId : null;
-  console.log('[fliks-cast] up next', upNext, msg.media.title);
-});
-
-// --- Crossfade ----------------------------------------------------------------
-// The queued track starts on a second element N s before the end while CAF's fades out; CAF is then seeked to it.
-// A source the second element cannot play (HLS on most devices) keeps the hard cut; a track is tried once.
-
-const FADE_HANDOVER_MS = 400;
-const FADE_HANDOVER_LAG_S = 0.25;
-const FADE_STEP_MS = 50;
-let fade = null;
-let fadeRamp = 0;
-let fadeSkipped = null;
-
-function endFade() {
-  if (!fade) return;
-  const { audio } = fade;
-  fade = null;
-  clearInterval(fadeRamp);
-  audio.pause();
-  audio.removeAttribute('src');
-  audio.load();
-  const el = findMediaElement();
-  if (el) el.volume = 1;
-}
-
-function startFade(n) {
-  const audio = new Audio();
-  fadeSkipped = upNext;
-  if (!audio.canPlayType(upNextMedia.contentType)) return;
-  audio.volume = 0;
-  audio.src = upNextMedia.url;
-  fade = { audio, n, handover: false, at: performance.now() };
-  const stale = () => fade && fade.audio === audio && endFade();
-  audio.addEventListener('error', stale, { once: true });
-  audio.play().catch(stale);
-}
-
-/** CAF started the queued track: it takes the second element's place at its position, level by level. */
-function handOverFade() {
-  const el = findMediaElement();
-  const { audio } = fade;
-  if (!el || audio.paused || audio.readyState < 2) return endFade();
-  el.volume = 0;
-  playerManager.seek(audio.currentTime + FADE_HANDOVER_LAG_S);
-  fade.settle = setTimeout(rampFadeIn, 3000);
-}
-
-function rampFadeIn() {
-  if (!fade || !fade.handover || fade.ramping) return;
-  clearTimeout(fade.settle);
-  fade.ramping = true;
-  const el = findMediaElement();
-  const started = performance.now();
-  clearInterval(fadeRamp);
-  fadeRamp = setInterval(() => {
-    const p = (performance.now() - started) / FADE_HANDOVER_MS;
-    if (!fade || p >= 1) return endFade();
-    const g = fadeGains(p);
-    if (el) el.volume = g.in;
-    fade.audio.volume = g.out;
-  }, FADE_STEP_MS);
-}
-
-function fadeTick() {
-  const el = findMediaElement();
-  if (!el) return;
-  if (!fade) {
-    if (el.paused || activeMix || !upNextMedia || upNext === null || fadeSkipped === upNext) return;
-    const n = fadeDue(upNextFadeS, el.currentTime, playerManager.getDurationSec());
-    const queue = playerManager.getQueueManager();
-    const current = queue.getCurrentItem();
-    if (n && current && current.itemId !== upNext && (queue.getItems() || []).some((i) => i.itemId === upNext)) startFade(n);
-    return;
-  }
-  if (fade.handover) return;
-  // The element is paused once ended, while CAF has not yet moved on: only a stuck fade is cut.
-  if ((el.paused && !el.ended) || performance.now() - fade.at > (fade.n + 5) * 1000) return endFade();
-  const g = fadeGains(1 - (playerManager.getDurationSec() - el.currentTime) / fade.n);
-  el.volume = g.out;
-  fade.audio.volume = g.in;
-}
-setInterval(fadeTick, 100);
-
-playerManager.addEventListener(EventType.SEEKING, () => {
-  if (fade && !fade.handover) endFade();
-});
-playerManager.addEventListener(EventType.SEEKED, rampFadeIn);
-playerManager.addEventListener(EventType.ABORT, () => endFade());
-playerManager.addEventListener(EventType.ERROR, () => endFade());
-playerManager.addEventListener(EventType.LOAD_START, () => {
-  if (!fade) return;
-  const current = playerManager.getQueueManager().getCurrentItem();
-  if (current && current.itemId === upNext) fade.handover = true;
-  else endFade();
+  console.log('[fliks-cast] up next', msg.media.title);
 });
 
 // --- Music view -------------------------------------------------------------
