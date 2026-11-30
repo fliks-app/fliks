@@ -50,22 +50,7 @@ async fn allowed(db: &PgPool, media: i32) -> sqlx::Result<Vec<u32>> {
 }
 
 fn target(m: &MediaRow, episode: Option<&EpisodeRow>, allowed: Vec<u32>) -> Option<t::Target> {
-    let library_id = m.library_id?;
-    let titles = resolve_search_titles(&m.search(), None);
     Some(t::Target {
-        media_id: m.id as u32,
-        kind: m.kind.as_str().to_owned(),
-        family: t::Family::Audio,
-        language: None,
-        title: m.title.clone(),
-        original_title: m.original_title.clone(),
-        alternative_titles: m.alt(),
-        creators: vec![],
-        year: None,
-        runtime_minutes: None,
-        external_ids: m.external_ids(),
-        edition_ids: vec![],
-        library_id: library_id as u32,
         want: episode.map(|e| t::Want {
             decision: if e.has_file {
                 t::WantDecision::Skip
@@ -79,10 +64,9 @@ fn target(m: &MediaRow, episode: Option<&EpisodeRow>, allowed: Vec<u32>) -> Opti
             min_resolution: 0,
             resolution_upgrade_only: false,
         }),
-        expected_titles: titles.expected_titles,
-        search_title: titles.search_title,
         scope: episode.map(|e| vec![e.unit()]).unwrap_or_default(),
         search_units: episode.map(|e| vec![e.unit().ref_]).unwrap_or_default(),
+        ..m.base_target(t::Family::Audio)?
     })
 }
 

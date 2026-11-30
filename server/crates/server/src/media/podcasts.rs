@@ -1,29 +1,14 @@
 //! The `podcast` object of a show's payload and the episodes merged onto it (`docs/spec/podcasts.md`).
-use crate::{acquisition::journal::Status, libraries::Visibility};
+use crate::{
+    acquisition::journal::Status,
+    libraries::Visibility,
+    media::items::{NewItem, edition_of, insert_items},
+};
 use chrono::{DateTime, Utc};
-use fliks_domain::podcasts::provider::Episode;
+use fliks_domain::{media::family::Family, podcasts::provider::Episode};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool};
 use std::collections::{HashMap, HashSet};
-
-/// The show's audio edition, made when it has none.
-pub(crate) async fn audio_edition(c: &mut PgConnection, media: i32) -> sqlx::Result<i32> {
-    if let Some(id) = sqlx::query_scalar(
-        r#"SELECT id FROM editions WHERE "mediaId" = $1 AND family = 'audio' ORDER BY id LIMIT 1"#,
-    )
-    .bind(media)
-    .fetch_optional(&mut *c)
-    .await?
-    {
-        return Ok(id);
-    }
-    sqlx::query_scalar(
-        r#"INSERT INTO editions ("mediaId", family) VALUES ($1, 'audio') RETURNING id"#,
-    )
-    .bind(media)
-    .fetch_one(c)
-    .await
-}
 
 /// Merges `episodes` onto the show by guid: a known one is refreshed, a new one is adopted by the local
 /// file of the same flattened title or becomes an item. A new episode is monitored when the show is and
@@ -112,30 +97,20 @@ pub(crate) async fn merge_episodes(
         .enumerate()
         .map(|(rank, e)| monitored && cutoff.map_or(rank < top, |c| e.published_at > c))
         .collect();
-    let edition = audio_edition(&mut *c, media).await?;
-    let ids: Vec<i32> = sqlx::query_scalar(
-        r#"SELECT nextval(pg_get_serial_sequence('items', 'id'))::int FROM generate_series(1, $1::int)"#,
-    )
-    .bind(fresh.len() as i32)
-    .fetch_all(&mut *c)
-    .await?;
-    let f_titles: Vec<&str> = fresh.iter().map(|e| e.title.as_str()).collect();
+    let edition = edition_of(&mut *c, media, Family::Audio).await?;
+    let rows: Vec<NewItem> = fresh
+        .iter()
+        .zip(&flags)
+        .map(|(e, mon)| NewItem {
+            title: Some(e.title.as_str()),
+            air_date: Some(e.published_at.date_naive()),
+            number: e.number,
+            monitored: Some(*mon),
+        })
+        .collect();
+    let ids = insert_items(&mut *c, media, edition, &rows).await?;
     let f_dates: Vec<DateTime<Utc>> = fresh.iter().map(|e| e.published_at).collect();
     let f_numbers: Vec<Option<i32>> = fresh.iter().map(|e| e.number).collect();
-    sqlx::query(
-        r#"INSERT INTO items (id, "mediaId", "editionId", monitored, title, "airDate", number)
-           SELECT u.id, $1, $2, u.mon, u.title, u.at::date, u.number
-           FROM UNNEST($3::int[], $4::text[], $5::timestamptz[], $6::bool[], $7::int[]) AS u(id, title, at, mon, number)"#,
-    )
-    .bind(media)
-    .bind(edition)
-    .bind(&ids)
-    .bind(&f_titles)
-    .bind(&f_dates)
-    .bind(&flags)
-    .bind(&f_numbers)
-    .execute(&mut *c)
-    .await?;
     let f_guids: Vec<&str> = fresh.iter().map(|e| e.guid.as_str()).collect();
     let f_durations: Vec<Option<i32>> = fresh.iter().map(|e| e.duration_seconds).collect();
     let f_urls: Vec<Option<&str>> = fresh.iter().map(|e| e.enclosure_url.as_deref()).collect();

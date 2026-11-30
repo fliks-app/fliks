@@ -126,31 +126,31 @@ async fn from_providers(st: &AppState, slot: &Slot) -> Result<Vec<Cand>, AppErro
     if slot.media.is_some() {
         let known: Vec<(Namespace, String)> =
             held.iter().map(|h| (h.ns, h.value.clone())).collect();
-        for ns in order
+        let lookups = order
             .iter()
             .filter(|ns| !known.iter().any(|(k, _)| k == *ns))
-        {
-            let Some(p) = st
-                .metadata
-                .get(*ns)
-                .filter(|p| p.available() && p.has_images(slot.kind))
-            else {
-                continue;
-            };
-            for (source, value) in &known {
-                if let Ok(Some((id, _))) = p
-                    .find_by(*source, value, &lang, Priority::Interactive)
-                    .await
-                {
-                    held.push(Held {
-                        ns: *ns,
-                        value: id,
-                        kind: slot.kind,
-                    });
-                    break;
-                }
-            }
-        }
+            .filter_map(|ns| {
+                let p = st
+                    .metadata
+                    .get(*ns)
+                    .filter(|p| p.available() && p.has_images(slot.kind))?;
+                let (known, lang) = (&known, &lang);
+                Some(async move {
+                    for (source, value) in known {
+                        if let Ok(Some((id, _))) =
+                            p.find_by(*source, value, lang, Priority::Interactive).await
+                        {
+                            return Some(Held {
+                                ns: *ns,
+                                value: id,
+                                kind: slot.kind,
+                            });
+                        }
+                    }
+                    None
+                })
+            });
+        held.extend(join_all(lookups).await.into_iter().flatten());
     }
     held.sort_by_key(|h| order.iter().position(|o| *o == h.ns));
     let lang = &lang;

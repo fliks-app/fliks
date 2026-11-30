@@ -5124,9 +5124,10 @@ mod music_ingest {
         let l = library(&c, "Pods", &c.dir.join("music"), r#"["podcast"]"#).await;
         let m = media(&c, l, "Show", "podcast").await;
         let mut tx = c.st.db.begin().await.unwrap();
-        let ed = crate::media::podcasts::audio_edition(&mut tx, m)
-            .await
-            .unwrap();
+        let ed =
+            crate::media::items::edition_of(&mut tx, m, fliks_domain::media::family::Family::Audio)
+                .await
+                .unwrap();
         tx.commit().await.unwrap();
         sqlx::query(
             r#"WITH i AS (INSERT INTO items ("mediaId", "editionId", monitored, title, "airDate")

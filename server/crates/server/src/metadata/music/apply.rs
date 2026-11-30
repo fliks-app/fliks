@@ -11,7 +11,7 @@ use crate::{
     ingest::record::file_records,
     media::{
         field_sources::{self, Owner, locked_names},
-        items::lock_versions,
+        items::{edition_of, lock_versions},
         service::{
             fields::{Fields, apply, merge_unmatched},
             orphans,
@@ -22,7 +22,7 @@ use crate::{
 use axum::http::StatusCode;
 use fliks_domain::{
     external_id::Namespace,
-    media::kind::MediaKind,
+    media::{family::Family, kind::MediaKind},
     metadata::{
         field::Field,
         language::Resolved,
@@ -387,27 +387,6 @@ pub enum Create {
     Unmonitored,
 }
 
-/// The audio edition of the album, made when it has none. The caller holds the versions lock of the media.
-pub async fn edition_of(c: &mut sqlx::PgConnection, media: i32) -> sqlx::Result<i32> {
-    let held: Option<i32> = sqlx::query_scalar(
-        r#"SELECT id FROM editions WHERE "mediaId" = $1 AND family = 'audio' ORDER BY id LIMIT 1"#,
-    )
-    .bind(media)
-    .fetch_optional(&mut *c)
-    .await?;
-    match held {
-        Some(id) => Ok(id),
-        None => {
-            sqlx::query_scalar(
-                r#"INSERT INTO editions ("mediaId", family) VALUES ($1, 'audio') RETURNING id"#,
-            )
-            .bind(media)
-            .fetch_one(&mut *c)
-            .await
-        }
-    }
-}
-
 /// Writes the release `ed` to the album's edition: its facts, and its tracklist onto the tracks the files
 /// made (matched by id, then by distance). A track the files do not have is created as `create` says; a track
 /// of the edition that the release does not list is flagged.
@@ -427,7 +406,7 @@ async fn write_release(
     if alive.is_none() {
         return Ok(0);
     }
-    let edition = edition_of(&mut tx, media).await?;
+    let edition = edition_of(&mut tx, media, Family::Audio).await?;
     let r = &ed.release;
     sqlx::query(
         r#"UPDATE editions SET country = COALESCE($2, country), status = COALESCE($3, status),

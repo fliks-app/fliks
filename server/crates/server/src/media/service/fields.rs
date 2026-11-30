@@ -1,8 +1,10 @@
 //! The one writer of the `media` columns every kind shares (`metadata-orchestrator.md` rule 41).
 use super::map_status;
 use crate::{
+    http::AppError,
+    images::paths::{Target, Variant},
     ingest::record::file_records,
-    media::{details::set_release_dates, field_sources},
+    media::{details::set_release_dates, field_sources, items::lock_versions},
     state::AppState,
 };
 use fliks_domain::{
@@ -14,7 +16,7 @@ use fliks_domain::{
     },
 };
 use serde_json::{Map, Value};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 
 /// The values of a merged record; a field the merge left out (locked or absent) stays `None`.
 #[derive(Default)]
@@ -109,6 +111,61 @@ pub async fn apply(c: &mut PgConnection, media: i32, f: &Fields) -> sqlx::Result
     .execute(c)
     .await?;
     Ok(())
+}
+
+/// The common half of a provider write to a `kind` media linked to `(ns, ...)`: stores the poster
+/// unless locked, takes the locks, merges `provided` (and the file records when `with_files`) under
+/// the locked fields, and writes the shared columns and sources. `None` when the media is gone or
+/// of another kind; else the open transaction, for the caller's kind-specific rows, and the merged record.
+pub(crate) async fn write_provider_fields(
+    st: &AppState,
+    (media, kind, ns): (i32, MediaKind, Namespace),
+    poster_url: Option<&str>,
+    provided: Vec<(&str, Option<Value>)>,
+    with_files: bool,
+) -> Result<Option<(Transaction<'static, Postgres>, Map<String, Value>)>, AppError> {
+    // Only a stored local copy is ever written as the poster.
+    let stored = match poster_url {
+        Some(url)
+            if !field_sources::locked_fields(&st.db, media)
+                .await?
+                .contains(&Field::PosterUrl) =>
+        {
+            st.images
+                .download_and_store(url, &Target::media(media, Variant::Poster))
+                .await
+        }
+        _ => None,
+    };
+    let mut tx = st.db.begin().await?;
+    lock_versions(&mut tx, media).await?;
+    let alive: Option<String> =
+        sqlx::query_scalar(r#"SELECT type FROM media WHERE id = $1 FOR UPDATE"#)
+            .bind(media)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if alive.as_deref() != Some(kind.as_str()) {
+        return Ok(None);
+    }
+    let locked = field_sources::locked_fields(&mut *tx, media).await?;
+    let mut map = Map::new();
+    for (k, v) in provided
+        .into_iter()
+        .chain([("posterUrl", stored.map(Value::from))])
+    {
+        if let Some(v) = v {
+            map.insert(k.into(), v);
+        }
+    }
+    let mut records = vec![(ns, map)];
+    if with_files {
+        let files = file_records(st, media).await;
+        records.extend(files.into_iter().map(|r| (Namespace::FILE, r)));
+    }
+    let (merged, provenance) = merge(&records, &FieldOrder::new(kind, &[ns]), &locked);
+    apply(&mut tx, media, &Fields::from_map(kind, &merged)).await?;
+    field_sources::merge_field_sources(&mut tx, media, &provenance).await?;
+    Ok(Some((tx, merged)))
 }
 
 /// The shared columns of `media` a merge or an edit reasons about, as `jsonb_build_object` arguments.

@@ -13,7 +13,7 @@ use super::{
     rescan::{PROBE_VERSION, mtime_ms},
 };
 use crate::{
-    media::{items::lock_versions, podcasts::audio_edition},
+    media::items::{edition_of, lock_versions},
     state::AppState,
 };
 use fliks_domain::media::family::Family;
@@ -206,7 +206,7 @@ async fn lay_out(
                 let ed = match edition {
                     Some(e) => e,
                     None => *edition.insert(
-                        audio_edition(&mut tx, media)
+                        edition_of(&mut tx, media, Family::Audio)
                             .await
                             .map_err(|e| e.to_string())?,
                     ),

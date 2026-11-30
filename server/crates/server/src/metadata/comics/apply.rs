@@ -3,24 +3,18 @@
 use super::{Fetched, fetch};
 use crate::{
     http::AppError,
-    images::paths::{Target, Variant},
-    ingest::{comics::edition, record::file_records},
     media::{
-        field_sources,
-        items::lock_versions,
-        service::fields::{Fields, apply, merge_unmatched},
+        items::{NewItem, edition_of, insert_items},
+        service::fields::{merge_unmatched, write_provider_fields},
     },
     state::AppState,
 };
+use chrono::NaiveDate;
 use fliks_domain::comics::provider::Issue;
 use fliks_domain::{
     external_id::Namespace,
-    media::kind::MediaKind,
-    metadata::{
-        field::Field,
-        limiter::Priority,
-        merge::{FieldOrder, merge},
-    },
+    media::{family::Family, kind::MediaKind},
+    metadata::limiter::Priority,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -29,50 +23,24 @@ use std::collections::{HashMap, HashSet};
 /// then the issues merged by `(kind, sortNumber)` (a special by its label: its sort is a rank).
 pub async fn write(st: &AppState, media: i32, ns: Namespace, f: &Fetched) -> Result<(), AppError> {
     let w = &f.work;
-    // Only a stored local copy is ever written as the poster.
-    let stored = match &w.poster_url {
-        Some(url)
-            if !field_sources::locked_fields(&st.db, media)
-                .await?
-                .contains(&Field::PosterUrl) =>
-        {
-            st.images
-                .download_and_store(url, &Target::media(media, Variant::Poster))
-                .await
-        }
-        _ => None,
-    };
-    let mut tx = st.db.begin().await?;
-    lock_versions(&mut tx, media).await?;
-    let alive: Option<String> =
-        sqlx::query_scalar(r#"SELECT type FROM media WHERE id = $1 FOR UPDATE"#)
-            .bind(media)
-            .fetch_optional(&mut *tx)
-            .await?;
-    if alive.as_deref() != Some(MediaKind::Comic.as_str()) {
+    let Some((mut tx, merged)) = write_provider_fields(
+        st,
+        (media, MediaKind::Comic, ns),
+        w.poster_url.as_deref(),
+        vec![
+            ("title", Some(Value::from(w.title.clone()))),
+            ("overview", w.overview.clone().map(Value::from)),
+            ("year", w.year.map(Value::from)),
+            ("publisher", w.publisher.clone().map(Value::from)),
+            ("volume", w.volume.map(Value::from)),
+        ],
+        true,
+    )
+    .await?
+    else {
         return Ok(());
-    }
-    let locked = field_sources::locked_fields(&mut *tx, media).await?;
-    let mut provided = Map::new();
-    for (k, v) in [
-        ("title", Some(Value::from(w.title.clone()))),
-        ("overview", w.overview.clone().map(Value::from)),
-        ("year", w.year.map(Value::from)),
-        ("posterUrl", stored.map(Value::from)),
-        ("publisher", w.publisher.clone().map(Value::from)),
-        ("volume", w.volume.map(Value::from)),
-    ] {
-        if let Some(v) = v {
-            provided.insert(k.into(), v);
-        }
-    }
-    let mut records = vec![(ns, provided)];
-    let files = file_records(st, media).await;
-    records.extend(files.into_iter().map(|r| (Namespace::FILE, r)));
-    let (merged, provenance) = merge(&records, &FieldOrder::new(MediaKind::Comic, &[ns]), &locked);
-    apply(&mut tx, media, &Fields::from_map(MediaKind::Comic, &merged)).await?;
+    };
     set_details(&mut tx, media, &merged).await?;
-    field_sources::merge_field_sources(&mut tx, media, &provenance).await?;
     merge_issues(&mut tx, media, &f.issues).await?;
     tx.commit().await?;
     Ok(())
@@ -214,26 +182,18 @@ async fn merge_issues(
         f_titles.push(i.title.as_deref());
         f_dates.push(i.release_date.as_deref());
     }
-    let edition = edition(&mut *tx, media).await?;
-    let new_ids: Vec<i32> = sqlx::query_scalar(
-        r#"SELECT nextval(pg_get_serial_sequence('items', 'id'))::int FROM generate_series(1, $1::int)"#,
-    )
-    .bind(fresh.len() as i32)
-    .fetch_all(&mut *tx)
-    .await?;
-    sqlx::query(
-        r#"INSERT INTO items (id, "mediaId", "editionId", monitored, title, "airDate")
-           SELECT u.id, $1, $2, (SELECT monitored FROM media WHERE id = $1) AND (u.date IS NULL OR u.date::date > CURRENT_DATE),
-                  u.title, u.date::date
-           FROM UNNEST($3::int[], $4::text[], $5::text[]) AS u(id, title, date)"#,
-    )
-    .bind(media)
-    .bind(edition)
-    .bind(&new_ids)
-    .bind(&f_titles)
-    .bind(&f_dates)
-    .execute(&mut *tx)
-    .await?;
+    let edition = edition_of(&mut *tx, media, Family::Image).await?;
+    let rows: Vec<NewItem> = f_titles
+        .iter()
+        .zip(&f_dates)
+        .map(|(title, date)| NewItem {
+            title: *title,
+            air_date: date.and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()),
+            number: None,
+            monitored: None,
+        })
+        .collect();
+    let new_ids = insert_items(&mut *tx, media, edition, &rows).await?;
     sqlx::query(
         r#"INSERT INTO comic_issues ("itemId", "mediaId", kind, "sortNumber", label,
                                     "providerKind", "providerSort", "providerLabel")

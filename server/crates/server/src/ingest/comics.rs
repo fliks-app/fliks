@@ -5,7 +5,11 @@ use super::{
     books::{Placed, Registered, Registration},
     library::file_name,
 };
-use crate::{comics::archive, media::items::lock_versions, state::AppState};
+use crate::{
+    comics::archive,
+    media::items::{edition_of, lock_versions},
+    state::AppState,
+};
 use fliks_domain::{
     comics::{
         info::{self, ComicInfo},
@@ -13,7 +17,7 @@ use fliks_domain::{
     },
     media::family::Family,
 };
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use std::path::Path;
 
 const FORMATS: [&str; 4] = ["cbz", "cb7", "cbr", "pdf"];
@@ -179,25 +183,6 @@ pub async fn register(st: &AppState, media: i32, files: &[Placed]) -> Result<Reg
     })
 }
 
-/// The volume's `image` edition, created when it has none.
-pub(crate) async fn edition(c: &mut PgConnection, media: i32) -> sqlx::Result<i32> {
-    if let Some(e) = sqlx::query_scalar!(
-        r#"SELECT id FROM editions WHERE "mediaId" = $1 AND family = 'image' ORDER BY id LIMIT 1"#,
-        media
-    )
-    .fetch_optional(&mut *c)
-    .await?
-    {
-        return Ok(e);
-    }
-    sqlx::query_scalar!(
-        r#"INSERT INTO editions ("mediaId", family) VALUES ($1, 'image') RETURNING id"#,
-        media
-    )
-    .fetch_one(&mut *c)
-    .await
-}
-
 /// One issue per `(kind, sort)`: a file of a number the volume has joins that issue as a version.
 async fn lay_out(db: &PgPool, media: i32, rows: &[Row]) -> sqlx::Result<()> {
     let mut tx = db.begin().await?;
@@ -208,7 +193,7 @@ async fn lay_out(db: &PgPool, media: i32, rows: &[Row]) -> sqlx::Result<()> {
     .bind(media)
     .execute(&mut *tx)
     .await?;
-    let edition = edition(&mut tx, media).await?;
+    let edition = edition_of(&mut tx, media, Family::Image).await?;
     for r in rows {
         let placed: bool = sqlx::query_scalar(
             r#"SELECT EXISTS (SELECT 1 FROM item_parts WHERE "mediaFileId" = $1)"#,

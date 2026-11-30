@@ -7,7 +7,7 @@ import type { ConfigPage, SlotId, UiContribution } from '@fliks/plugin-ui';
 import type { AcquisitionProvider, PluginUiEntry } from './plugin-ui-response';
 import { ServerConfigService } from '../services/server-config.service';
 import { SessionStoreService, sessionKey } from '../services/session-store.service';
-import { readStored, writeStored } from '../utils/local-flag';
+import { parseStored, writeStored } from '../utils/local-flag';
 
 /** Bounds the boot-blocking wait: a dead plugin endpoint must never hold the splash. */
 const FETCH_TIMEOUT_MS = 3000;
@@ -157,10 +157,6 @@ export class PluginUiRegistryService {
 }
 
 function readEntries(key: string): PluginUiEntry[] | null {
-  try {
-    const parsed: unknown = JSON.parse(readStored(key) ?? 'null');
-    return Array.isArray(parsed) ? (parsed as PluginUiEntry[]) : null;
-  } catch {
-    return null;
-  }
+  const parsed = parseStored(key);
+  return Array.isArray(parsed) ? (parsed as PluginUiEntry[]) : null;
 }

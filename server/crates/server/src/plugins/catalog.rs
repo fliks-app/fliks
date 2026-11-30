@@ -1,6 +1,6 @@
 //! The signed catalog document (`plugins.md` rules 21, 27): parse, filter, denylist.
 use super::manifest::{SUPPORTED_PLUGIN_API_VERSIONS, range_version};
-use fliks_plugin_manifest::manifest::{capabilities, requests_network};
+use fliks_plugin_manifest::manifest::{capabilities, names_entry, requests_network};
 use nodejs_semver::{Range, Version};
 use serde_json::{Map, Value, json};
 
@@ -108,14 +108,13 @@ fn hidden(hidden: &[&Value], running: &str) -> Value {
 
 /// Swaps a version's `manifest` for its `capabilities` (an unpublished plugin has no grant yet).
 /// Only server-computed capabilities are served; a manifest disagreeing with its entry is dropped.
-fn with_capabilities(v: &Value, kind: &Value) -> Value {
+fn with_capabilities(v: &Value, id: &Value, kind: &Value) -> Value {
     let mut v = v.clone();
     let Some(o) = v.as_object_mut() else { return v };
     o.remove("capabilities");
+    let entry = json!({ "id": id, "kind": kind, "version": o["version"], "pluginApi": o["pluginApi"], "fliks": o["fliks"] });
     if let Some(m) = o.remove("manifest")
-        && m.is_object()
-        && m["kind"] == *kind
-        && m["version"] == o["version"]
+        && names_entry(&m, &entry)
     {
         o.insert(
             "capabilities".into(),
@@ -161,7 +160,7 @@ pub fn filter(doc: &Value, running: &str, skip_range: bool) -> Value {
                 "installable".into(),
                 Value::Array(
                     ok.into_iter()
-                        .map(|v| with_capabilities(v, &p["kind"]))
+                        .map(|v| with_capabilities(v, &p["id"], &p["kind"]))
                         .collect(),
                 ),
             );
@@ -269,7 +268,7 @@ mod tests {
     #[test]
     fn filter_turns_a_version_manifest_into_capabilities() {
         let ok = "a".repeat(64);
-        let m = json!({"kind":"process","version":"1.0.0","scopes":["library:read"],
+        let m = json!({"id":"p","pluginApi":3,"fliks":">=5.0.0 <6.0.0","kind":"process","version":"1.0.0","scopes":["library:read"],
             "network":{"internal":true},"ui":{"contributions":[{"slot":"settings"}]}});
         let with = |manifest: Value| {
             let mut ver = v("1.0.0", 3, ">=5.0.0 <6.0.0", &ok);
@@ -296,9 +295,14 @@ mod tests {
         assert!(caps.contains(&"ui:settings") && caps.contains(&"scope:library:read"));
         assert!(caps.contains(&"network:internal"));
         assert!(!caps.contains(&"forged"));
+        let m2 = m.clone();
         let mut other_kind = m;
         other_kind["kind"] = json!("data");
-        for manifest in [json!("nope"), other_kind] {
+        let mut other_id = m2.clone();
+        other_id["id"] = json!("q");
+        let mut other_range = m2;
+        other_range["fliks"] = json!(">=1.0.0 <9.0.0");
+        for manifest in [json!("nope"), other_kind, other_id, other_range] {
             let got = with(manifest);
             let x = &got["plugins"][0]["installable"][1];
             assert!(x.get("manifest").is_none() && x.get("capabilities").is_none());

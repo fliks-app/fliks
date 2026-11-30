@@ -1,5 +1,5 @@
 import type { KaraokeAnalysis, KaraokeKey } from '../api/karaoke.models';
-import { readStored, writeStored } from '../../utils/local-flag';
+import { parseStored, writeStored } from '../../utils/local-flag';
 import type { LaneRange } from './pitch-lane';
 
 /** Under this correlation the key is a guess, not an estimate. */
@@ -63,11 +63,7 @@ export class VoiceRange {
 }
 
 function load(): number[] {
-  try {
-    const v = JSON.parse(readStored(VOICE_KEY) ?? 'null') as unknown;
-    if (Array.isArray(v) && v.length === 128 && v.every((n) => Number.isFinite(n) && n >= 0)) return v as number[];
-  } catch {
-    // corrupt value: start over
-  }
+  const v = parseStored(VOICE_KEY);
+  if (Array.isArray(v) && v.length === 128 && v.every((n) => Number.isFinite(n) && n >= 0)) return v as number[];
   return new Array<number>(128).fill(0);
 }

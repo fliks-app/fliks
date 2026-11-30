@@ -166,23 +166,14 @@ pub(super) async fn extras(db: &PgPool, media: &[i32]) -> sqlx::Result<Extras> {
 }
 
 pub(super) fn target(m: &MediaRow, w: &WantRow, x: &Extras) -> Option<t::Target> {
-    let library_id = m.library_id?;
     let family = w.family();
-    let titles = resolve_search_titles(&m.search(), None);
     Some(t::Target {
-        media_id: m.id as u32,
-        kind: m.kind.as_str().to_owned(),
-        family: family.into(),
         language: w.language.clone(),
-        title: m.title.clone(),
-        original_title: m.original_title.clone(),
-        alternative_titles: m.alt(),
         creators: x.creators.get(&m.id).cloned().unwrap_or_default(),
         year: m.year.map(|y| y as u32),
         runtime_minutes: (family == Family::Audio)
             .then(|| x.minutes.get(&m.id).copied())
             .flatten(),
-        external_ids: m.external_ids(),
         edition_ids: x
             .editions
             .get(&m.id)
@@ -193,7 +184,6 @@ pub(super) fn target(m: &MediaRow, w: &WantRow, x: &Extras) -> Option<t::Target>
             })
             .map(|(_, _, id)| id.clone())
             .collect(),
-        library_id: library_id as u32,
         want: Some(t::Want {
             decision: if w.satisfied {
                 t::WantDecision::Skip
@@ -207,10 +197,7 @@ pub(super) fn target(m: &MediaRow, w: &WantRow, x: &Extras) -> Option<t::Target>
             min_resolution: 0,
             resolution_upgrade_only: false,
         }),
-        expected_titles: titles.expected_titles,
-        search_title: titles.search_title,
-        scope: vec![],
-        search_units: vec![],
+        ..m.base_target(family.into())?
     })
 }
 
