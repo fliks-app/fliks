@@ -22,6 +22,9 @@ struct Ctx {
     /// App password of alice (reads library 1) and bob (reads none).
     alice: String,
     bob: String,
+    /// Keyed ids of the audio editions 1 (alice's) and 2 (hidden).
+    i1: String,
+    i2: String,
 }
 
 async fn password(pool: &PgPool, user: i32) -> String {
@@ -74,7 +77,10 @@ async fn ctx(pool: PgPool) -> Ctx {
         .await
         .unwrap();
     let (alice, bob) = (password(&pool, 1).await, password(&pool, 2).await);
+    let ring = st.image_keys.ring().await;
     Ctx {
+        i1: ring.abs_id(1),
+        i2: ring.abs_id(2),
         app: abs::router().with_state(st),
         pool,
         alice,
@@ -216,13 +222,23 @@ async fn a_user_lists_the_audio_books_of_their_libraries_only(pool: PgPool) {
         0
     );
     assert_eq!(
-        c.send("GET", "/abs/api/items/2", Some(&c.alice), None)
-            .await
-            .status(),
+        c.send(
+            "GET",
+            &format!("/abs/api/items/{}", c.i2),
+            Some(&c.alice),
+            None
+        )
+        .await
+        .status(),
         404
     );
     let item = c
-        .json("GET", "/abs/api/items/1?expanded=1", &c.alice, None)
+        .json(
+            "GET",
+            &format!("/abs/api/items/{}?expanded=1", c.i1),
+            &c.alice,
+            None,
+        )
         .await;
     let tracks = item["media"]["tracks"].as_array().unwrap();
     assert_eq!(
@@ -242,7 +258,7 @@ async fn a_track_redirects_to_the_data_plane_until_the_token_is_renewed(pool: Pg
     let session = c
         .json(
             "POST",
-            "/abs/api/items/1/play",
+            &format!("/abs/api/items/{}/play", c.i1),
             &c.alice,
             Some(json!({"deviceInfo": {"deviceId": "d"}})),
         )
@@ -300,7 +316,12 @@ async fn a_track_redirects_to_the_data_plane_until_the_token_is_renewed(pool: Pg
 async fn a_sync_records_the_position_on_the_file_that_holds_it(pool: PgPool) {
     let c = ctx(pool).await;
     let session = c
-        .json("POST", "/abs/api/items/1/play", &c.alice, None)
+        .json(
+            "POST",
+            &format!("/abs/api/items/{}/play", c.i1),
+            &c.alice,
+            None,
+        )
         .await;
     let sid = session["id"].as_str().unwrap();
     c.json(
@@ -316,7 +337,12 @@ async fn a_sync_records_the_position_on_the_file_that_holds_it(pool: PgPool) {
         .unwrap();
     assert_eq!((file, pos), (2, 150.0));
     let p = c
-        .json("GET", "/abs/api/me/progress/1", &c.alice, None)
+        .json(
+            "GET",
+            &format!("/abs/api/me/progress/{}", c.i1),
+            &c.alice,
+            None,
+        )
         .await;
     assert_eq!(
         (p["currentTime"].as_f64(), p["isFinished"].as_bool()),
@@ -328,26 +354,36 @@ async fn a_sync_records_the_position_on_the_file_that_holds_it(pool: PgPool) {
     assert_eq!(shelf["libraryItems"].as_array().unwrap().len(), 1);
     c.json(
         "PATCH",
-        "/abs/api/me/progress/1",
+        &format!("/abs/api/me/progress/{}", c.i1),
         &c.alice,
         Some(json!({"isFinished": true})),
     )
     .await;
     assert_eq!(
-        c.json("GET", "/abs/api/me/progress/1", &c.alice, None)
-            .await["isFinished"],
+        c.json(
+            "GET",
+            &format!("/abs/api/me/progress/{}", c.i1),
+            &c.alice,
+            None
+        )
+        .await["isFinished"],
         true
     );
     c.json(
         "PATCH",
-        "/abs/api/me/progress/1",
+        &format!("/abs/api/me/progress/{}", c.i1),
         &c.alice,
         Some(json!({"currentTime": 0.0, "isFinished": false})),
     )
     .await;
     assert_eq!(
-        c.json("GET", "/abs/api/me/progress/1", &c.alice, None)
-            .await["isFinished"],
+        c.json(
+            "GET",
+            &format!("/abs/api/me/progress/{}", c.i1),
+            &c.alice,
+            None
+        )
+        .await["isFinished"],
         false
     );
     let bob_session = c
@@ -438,14 +474,19 @@ async fn a_login_at_the_cap_is_refused_and_a_reader_without_media_read_gets_no_r
 async fn another_users_item_and_session_are_not_found(pool: PgPool) {
     let c = ctx(pool).await;
     let session = c
-        .json("POST", "/abs/api/items/1/play", &c.alice, None)
+        .json(
+            "POST",
+            &format!("/abs/api/items/{}/play", c.i1),
+            &c.alice,
+            None,
+        )
         .await;
     let sid = session["id"].as_str().unwrap();
     for (method, uri) in [
-        ("POST", "/abs/api/items/1/play".to_owned()),
-        ("GET", "/abs/api/items/1".to_owned()),
-        ("GET", "/abs/api/items/1/file/1/download".to_owned()),
-        ("GET", "/abs/api/me/progress/1".to_owned()),
+        ("POST", format!("/abs/api/items/{}/play", c.i1)),
+        ("GET", format!("/abs/api/items/{}", c.i1)),
+        ("GET", format!("/abs/api/items/{}/file/1/download", c.i1)),
+        ("GET", format!("/abs/api/me/progress/{}", c.i1)),
         ("POST", format!("/abs/api/session/{sid}/close")),
     ] {
         let res = c
@@ -463,7 +504,7 @@ async fn another_users_item_and_session_are_not_found(pool: PgPool) {
             "POST",
             "/abs/api/session/local",
             &c.bob,
-            Some(json!({"libraryItemId": "1", "currentTime": 5.0})),
+            Some(json!({"libraryItemId": c.i1, "currentTime": 5.0})),
         )
         .await;
     assert_eq!(local["success"], false);
@@ -479,7 +520,8 @@ async fn another_users_item_and_session_are_not_found(pool: PgPool) {
 async fn offline_sessions_replay_by_date_and_a_stale_one_is_not_synced(pool: PgPool) {
     let c = ctx(pool).await;
     let now = chrono::Utc::now().timestamp_millis();
-    let sessions = |at: i64, time: f64| json!({"sessions": [{"id": "s", "libraryItemId": "1", "currentTime": time, "updatedAt": at}]});
+    let i1 = c.i1.clone();
+    let sessions = |at: i64, time: f64| json!({"sessions": [{"id": "s", "libraryItemId": i1, "currentTime": time, "updatedAt": at}]});
     let cr = &c;
     let sync = |v: Value| async move {
         let c = cr;
@@ -534,12 +576,17 @@ async fn offline_sessions_replay_by_date_and_a_stale_one_is_not_synced(pool: PgP
             "POST",
             "/abs/api/session/local",
             &c.alice,
-            Some(json!({"libraryItemId": "1", "currentTime": 130.0})),
+            Some(json!({"libraryItemId": c.i1, "currentTime": 130.0})),
         )
         .await;
     assert_eq!(one["success"], true);
-    c.json("PATCH", "/abs/api/me/progress/1", &c.alice, Some(json!({})))
-        .await;
+    c.json(
+        "PATCH",
+        &format!("/abs/api/me/progress/{}", c.i1),
+        &c.alice,
+        Some(json!({})),
+    )
+    .await;
     assert_eq!(
         position(&c).await,
         130.0,
@@ -547,10 +594,78 @@ async fn offline_sessions_replay_by_date_and_a_stale_one_is_not_synced(pool: PgP
     );
     c.json(
         "PATCH",
-        "/abs/api/me/progress/1",
+        &format!("/abs/api/me/progress/{}", c.i1),
         &c.alice,
         Some(json!({"currentTime": 40.0})),
     )
     .await;
     assert_eq!(position(&c).await, 40.0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn item_ids_are_opaque_and_a_bare_or_wrong_id_is_not_found(pool: PgPool) {
+    let c = ctx(pool).await;
+    let wrong = format!("1-{}", "A".repeat(c.i1.len() - 2));
+    for id in ["1", wrong.as_str(), "1-"] {
+        for (method, uri) in [
+            ("GET", format!("/abs/api/items/{id}")),
+            ("POST", format!("/abs/api/items/{id}/play")),
+            ("GET", format!("/abs/api/items/{id}/file/1/download")),
+            ("GET", format!("/abs/api/items/{id}/cover")),
+            ("GET", format!("/abs/api/me/progress/{id}")),
+            ("PATCH", format!("/abs/api/me/progress/{id}")),
+            ("DELETE", format!("/abs/api/me/progress/{id}")),
+        ] {
+            let res = c.send(method, &uri, Some(&c.alice), Some(json!({}))).await;
+            assert_eq!(res.status(), 404, "{method} {uri}");
+        }
+    }
+    let item = c
+        .json("GET", &format!("/abs/api/items/{}", c.i1), &c.alice, None)
+        .await;
+    assert_eq!(item["id"], c.i1.as_str());
+    let session = c
+        .json(
+            "POST",
+            &format!("/abs/api/items/{}/play", c.i1),
+            &c.alice,
+            None,
+        )
+        .await;
+    assert_eq!(session["libraryItemId"], c.i1.as_str());
+    c.json(
+        "PATCH",
+        &format!("/abs/api/me/progress/{}", c.i1),
+        &c.alice,
+        Some(json!({"currentTime": 10.0})),
+    )
+    .await;
+    let progress = c
+        .json(
+            "GET",
+            &format!("/abs/api/me/progress/{}", c.i1),
+            &c.alice,
+            None,
+        )
+        .await;
+    assert_eq!(progress["libraryItemId"], c.i1.as_str());
+    let cover = c
+        .send("GET", &format!("/abs/api/items/{}/cover", c.i1), None, None)
+        .await;
+    assert_eq!(cover.status(), 404, "no poster, and no credential asked");
+    for path in ["/abs/api/session/local", "/abs/api/session/local-all"] {
+        let session = json!({"id": "s", "libraryItemId": "1", "currentTime": 5.0});
+        let body = if path.ends_with("all") {
+            json!({"sessions": [session]})
+        } else {
+            session
+        };
+        let out = c.json("POST", path, &c.alice, Some(body)).await;
+        let ok = if path.ends_with("all") {
+            &out["results"][0]["success"]
+        } else {
+            &out["success"]
+        };
+        assert_eq!(ok, false, "{path} refuses a bare libraryItemId");
+    }
 }
