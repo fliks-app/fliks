@@ -121,15 +121,16 @@ html.tv-host :is(.link, [class*="hover:underline"]):focus-visible {
   color: var(--color-primary);
   text-decoration: underline;
 }
-/* A slight lift on compact controls; wide rows stay put, their growth would be clipped by their list. */
+/* A slight lift on compact controls and rail entries; wide rows stay put, their growth would be clipped by their list. */
 .btn,
 select.select,
-.tab {
+.tab,
+.rail-item {
   transition-property: color, background-color, border-color, box-shadow, transform, scale, opacity;
   transition-duration: 0.15s;
 }
-html.keyboard-modality :is(.btn, select.select, .tab):focus-visible,
-html.tv-host :is(.btn, select.select, .tab):focus-visible {
+html.keyboard-modality :is(.btn, select.select, .tab, .rail-item):focus-visible,
+html.tv-host :is(.btn, select.select, .tab, .rail-item):focus-visible {
   scale: 1.04;
 }
 /* A switch or checkbox fills its whole clickable row; the spread shadow pads the fill without moving the layout. */
