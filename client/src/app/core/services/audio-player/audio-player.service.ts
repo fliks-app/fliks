@@ -217,6 +217,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const n = next ? fadeLength(this.fadeS(), this._duration(), next.durationSeconds ?? 0) : 0;
     return fadePassed(n, this._duration(), this._position()) ? 0 : n;
   });
+  /** A native player fades on its own; the page's elements need DirectPlay and a second pipeline to preload. */
+  readonly canCrossfade = computed(() => !!this.nativeAudio || (!this.singlePipeline && this.deviceProfile.engineTraits().supportsDirectPlay !== false));
   /** The page's own elements hand over to a preloaded second one only between DirectPlay tracks at their pitch. */
   private readonly preloads = computed(() => !this.singlePipeline && this._info()?.playMethod === 'DirectPlay' && this._pitch() === 0);
   readonly active = computed(() => this._track() !== null);
