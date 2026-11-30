@@ -23,6 +23,7 @@
               "lastSearch": {
                 "at": "2026-01-02T12:00:00.000Z",
                 "eligible": 0,
+                "failed": [],
                 "found": 3,
                 "nextAt": "2026-01-03T10:00:00.000Z",
                 "outcome": "none",
@@ -68,6 +69,7 @@
               "lastSearch": {
                 "at": "2026-01-02T08:00:00.000Z",
                 "eligible": 1,
+                "failed": [],
                 "found": 4,
                 "nextAt": null,
                 "outcome": "grabbed",
@@ -117,6 +119,7 @@
           "lastSearch": {
             "at": "2026-01-02T12:00:00.000Z",
             "eligible": 0,
+            "failed": [],
             "found": 3,
             "nextAt": "2026-01-03T10:00:00.000Z",
             "outcome": "none",
@@ -137,6 +140,7 @@
               "lastSearch": {
                 "at": "2026-01-02T12:00:00.000Z",
                 "eligible": 0,
+                "failed": [],
                 "found": 3,
                 "nextAt": "2026-01-03T10:00:00.000Z",
                 "outcome": "none",
@@ -258,6 +262,7 @@
           "lastSearch": {
             "at": "2026-01-02T08:00:00.000Z",
             "eligible": 1,
+            "failed": [],
             "found": 4,
             "nextAt": null,
             "outcome": "grabbed",
@@ -372,6 +377,7 @@
               "lastSearch": {
                 "at": "2026-01-02T12:00:00.000Z",
                 "eligible": 0,
+                "failed": [],
                 "found": 3,
                 "nextAt": "2026-01-03T10:00:00.000Z",
                 "outcome": "none",

@@ -93,6 +93,7 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": null,
           "library": {
             "color": "#111111",
             "defaultLanguageProfileId": null,

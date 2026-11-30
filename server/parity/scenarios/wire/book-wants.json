@@ -11,6 +11,7 @@
             "lastSearch": {
               "at": "2026-01-02T08:00:00.000Z",
               "eligible": 0,
+              "failed": [],
               "found": 2,
               "nextAt": "2026-01-04T08:00:00.000Z",
               "outcome": "none",
@@ -69,6 +70,7 @@
                 "lastSearch": {
                   "at": "2026-01-02T08:00:00.000Z",
                   "eligible": 0,
+                  "failed": [],
                   "found": 2,
                   "nextAt": "2026-01-04T08:00:00.000Z",
                   "outcome": "none",
@@ -107,6 +109,20 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T08:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 2,
+            "nextAt": "2026-01-04T08:00:00.000Z",
+            "outcome": "none",
+            "rejections": [
+              {
+                "code": "TITLE_MISMATCH",
+                "count": 2
+              }
+            ]
+          },
           "library": {
             "color": "#8b5cf6",
             "createdAt": "2026-01-01T00:00:00.000Z",

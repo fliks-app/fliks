@@ -198,6 +198,7 @@
             "subtitleLanguages": []
           },
           "languageProfileId": 1,
+          "lastSearch": null,
           "library": {
             "color": "#555555",
             "defaultLanguageProfileId": null,

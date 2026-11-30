@@ -270,6 +270,7 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": null,
           "library": {
             "color": "#10b981",
             "createdAt": "2026-01-01T00:00:00.000Z",

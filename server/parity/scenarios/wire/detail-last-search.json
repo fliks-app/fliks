@@ -11,6 +11,7 @@
             "lastSearch": {
               "at": "2026-01-02T12:00:00.000Z",
               "eligible": 0,
+              "failed": [],
               "found": 3,
               "nextAt": "2026-01-03T10:00:00.000Z",
               "outcome": "none",
@@ -50,6 +51,24 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T12:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 3,
+            "nextAt": "2026-01-03T10:00:00.000Z",
+            "outcome": "none",
+            "rejections": [
+              {
+                "code": "SIZE_TOO_HIGH",
+                "count": 2
+              },
+              {
+                "code": "MIN_SEEDERS",
+                "count": 1
+              }
+            ]
+          },
           "library": {
             "color": "#3b82f6",
             "createdAt": "2026-01-01T00:00:00.000Z",
@@ -112,6 +131,7 @@
             "lastSearch": {
               "at": "2026-01-02T09:00:00.000Z",
               "eligible": 2,
+              "failed": [],
               "found": 5,
               "nextAt": null,
               "outcome": "grabbed",
@@ -203,6 +223,15 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T09:00:00.000Z",
+            "eligible": 2,
+            "failed": [],
+            "found": 5,
+            "nextAt": null,
+            "outcome": "grabbed",
+            "rejections": []
+          },
           "library": {
             "color": "#3b82f6",
             "createdAt": "2026-01-01T00:00:00.000Z",
@@ -265,6 +294,7 @@
             "lastSearch": {
               "at": "2026-01-02T08:00:00.000Z",
               "eligible": 0,
+              "failed": [],
               "found": 0,
               "nextAt": null,
               "outcome": "none",
@@ -352,6 +382,15 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T08:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 0,
+            "nextAt": null,
+            "outcome": "none",
+            "rejections": []
+          },
           "library": {
             "color": "#3b82f6",
             "createdAt": "2026-01-01T00:00:00.000Z",
@@ -674,6 +713,15 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T08:00:00.000Z",
+            "eligible": 1,
+            "failed": [],
+            "found": 4,
+            "nextAt": null,
+            "outcome": "grabbed",
+            "rejections": []
+          },
           "library": {
             "color": "#10b981",
             "createdAt": "2026-01-01T00:00:00.000Z",
@@ -718,6 +766,7 @@
                 "lastSearch": {
                   "at": "2026-01-02T08:00:00.000Z",
                   "eligible": 0,
+                  "failed": [],
                   "found": 1,
                   "nextAt": null,
                   "outcome": "none",
@@ -738,6 +787,7 @@
                     "lastSearch": {
                       "at": "2026-01-02T08:00:00.000Z",
                       "eligible": 1,
+                      "failed": [],
                       "found": 4,
                       "nextAt": null,
                       "outcome": "grabbed",
@@ -878,6 +928,7 @@
             "lastSearch": {
               "at": "2026-01-02T12:00:00.000Z",
               "eligible": 0,
+              "failed": [],
               "found": 3,
               "nextAt": "2026-01-03T10:00:00.000Z",
               "outcome": "none",
@@ -917,6 +968,24 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": {
+            "at": "2026-01-02T12:00:00.000Z",
+            "eligible": 0,
+            "failed": [],
+            "found": 3,
+            "nextAt": "2026-01-03T10:00:00.000Z",
+            "outcome": "none",
+            "rejections": [
+              {
+                "code": "SIZE_TOO_HIGH",
+                "count": 2
+              },
+              {
+                "code": "MIN_SEEDERS",
+                "count": 1
+              }
+            ]
+          },
           "library": {
             "color": "#3b82f6",
             "createdAt": "2026-01-01T00:00:00.000Z",

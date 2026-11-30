@@ -735,6 +735,19 @@ fn live_body(step: &Value, resp: &Resp, ignore: &[Vec<Seg>]) -> Value {
     body
 }
 
+/// Whether `live` has every key of `e` with the same scalars: the element an `expect` row was recorded from.
+fn holds(e: &Value, live: &Value) -> bool {
+    match (e, live) {
+        (Value::Object(e), Value::Object(l)) => {
+            e.iter().all(|(k, v)| l.get(k).is_some_and(|x| holds(v, x)))
+        }
+        (Value::Array(e), Value::Array(l)) => {
+            e.len() == l.len() && e.iter().zip(l).all(|(a, b)| holds(a, b))
+        }
+        _ => e == live,
+    }
+}
+
 /// `PARITY_MERGE=1` with record mode: copies the keys of the live body an `expect` lacks, keeps its other values.
 fn add_missing(e: &mut Value, live: &Value) {
     match (e, live) {
@@ -750,8 +763,8 @@ fn add_missing(e: &mut Value, live: &Value) {
         }
         (Value::Array(e), Value::Array(l)) if e.len() == l.len() => {
             for (i, x) in e.iter_mut().enumerate() {
-                let by_id = l.iter().find(|v| !x["id"].is_null() && v["id"] == x["id"]);
-                add_missing(x, by_id.unwrap_or(&l[i]));
+                let same = l.iter().find(|v| holds(x, v));
+                add_missing(x, same.unwrap_or(&l[i]));
             }
         }
         _ => {}

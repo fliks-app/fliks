@@ -301,6 +301,7 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": null,
           "library": {
             "color": "#10b981",
             "defaultLanguageProfileId": null,
@@ -736,6 +737,7 @@
           "inCinemas": null,
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": null,
           "library": {
             "color": "#10b981",
             "defaultLanguageProfileId": null,

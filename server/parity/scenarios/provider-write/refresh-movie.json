@@ -143,6 +143,7 @@
           "inCinemas": "1999-03-31",
           "languageProfile": null,
           "languageProfileId": null,
+          "lastSearch": null,
           "library": {
             "color": "#666666",
             "defaultLanguageProfileId": null,
