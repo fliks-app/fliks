@@ -269,11 +269,12 @@ mod tests {
     #[test]
     fn filter_turns_a_version_manifest_into_capabilities() {
         let ok = "a".repeat(64);
-        let m = json!({"kind":"process","scopes":["library:read"],"network":{"internal":true},
-            "ui":{"contributions":[{"slot":"settings"}]}});
+        let m = json!({"kind":"process","version":"1.0.0","scopes":["library:read"],
+            "network":{"internal":true},"ui":{"contributions":[{"slot":"settings"}]}});
         let with = |manifest: Value| {
             let mut ver = v("1.0.0", 3, ">=5.0.0 <6.0.0", &ok);
             ver["manifest"] = manifest;
+            ver["capabilities"] = json!(["forged"]);
             let doc = json!({"plugins":[{"id":"p","name":"P","description":"","author":"a",
                 "kind":"process","versions":[ver, v("0.9.0",3,">=5.0.0 <6.0.0",&ok)]}]});
             filter(
@@ -282,7 +283,7 @@ mod tests {
                 false,
             )
         };
-        let got = with(m);
+        let got = with(m.clone());
         let list = got["plugins"][0]["installable"].as_array().unwrap();
         assert!(list.iter().all(|x| x.get("manifest").is_none()));
         assert!(list[0].get("capabilities").is_none());
@@ -294,9 +295,14 @@ mod tests {
             .collect();
         assert!(caps.contains(&"ui:settings") && caps.contains(&"scope:library:read"));
         assert!(caps.contains(&"network:internal"));
-        let bad = with(json!("nope"));
-        let x = &bad["plugins"][0]["installable"][1];
-        assert!(x.get("manifest").is_none() && x.get("capabilities").is_none());
+        assert!(!caps.contains(&"forged"));
+        let mut other_kind = m;
+        other_kind["kind"] = json!("data");
+        for manifest in [json!("nope"), other_kind] {
+            let got = with(manifest);
+            let x = &got["plugins"][0]["installable"][1];
+            assert!(x.get("manifest").is_none() && x.get("capabilities").is_none());
+        }
     }
 
     #[test]
