@@ -8,6 +8,10 @@ trap 'rm -rf "$tmp"' EXIT
 v="${1:?usage: bump-engine.sh <version>}"
 v="${v#v}"
 gh release download "v$v" -R fliks-app/engine -p 'fliks-engine-*.sha256' -D "$tmp"
+jf="$(gh api -H 'Accept: application/vnd.github.raw' "repos/fliks-app/engine/contents/Dockerfile?ref=v$v" | sed -n 's/^ARG JELLYFIN_FFMPEG_VERSION=//p')"
+jf_sha="$(gh api "repos/jellyfin/jellyfin-ffmpeg/releases/tags/v${jf:?no JELLYFIN_FFMPEG_VERSION in the engine Dockerfile at v$v}" --jq '.assets[] | select(.name | endswith("-noble_amd64.deb")) | .digest')"
+jf_sha="${jf_sha#sha256:}"
+: "${jf_sha:?no noble amd64 deb in jellyfin-ffmpeg v$jf}"
 
 {
     echo "# fliks-app/engine release consumed by the image and the desktop bundles. Bump: scripts/bump-engine.sh"
@@ -22,6 +26,8 @@ gh release download "v$v" -R fliks-app/engine -p 'fliks-engine-*.sha256' -D "$tm
     for p in darwin-arm64 windows-x64; do
         echo "sha256_karaoke_${p//-/_}=$(awk '{print $1}' "$tmp/fliks-engine-karaoke-$p".*.sha256)"
     done
+    echo "jellyfin_ffmpeg_version=$jf"
+    echo "sha256_jellyfin_ffmpeg_noble_amd64=$jf_sha"
 } > engine.lock.new
 mv engine.lock.new engine.lock
 digest="$(docker buildx imagetools inspect "ghcr.io/fliks-app/engine:$v" --format '{{.Manifest.Digest}}')"

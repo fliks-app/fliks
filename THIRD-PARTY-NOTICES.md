@@ -31,7 +31,7 @@ Fliks rather than linked into it.
 | ffsubsync (PyPI) | MIT | https://github.com/smacke/ffsubsync |
 | libarchive (built into `fliks-server` on Linux through `libarchive2-sys`, reads CB7 and CBR) | BSD-2-Clause | https://www.libarchive.org |
 | PostgreSQL client (PGDG archive, `pg_dump` for the backup before a migration) | PostgreSQL License | https://www.postgresql.org |
-| ffmpeg-pitch (FFmpeg 8.1.2 built with `--enable-gpl --enable-librubberband`, for key changes; license and source pointer in `/usr/share/doc/ffmpeg-pitch`) | GPL-3.0-or-later | https://ffmpeg.org |
+| ffmpeg-pitch (FFmpeg built with `--enable-gpl --enable-librubberband`, for key changes; license and source pointer in `/usr/share/doc/ffmpeg-pitch`) | GPL-3.0-or-later | https://ffmpeg.org |
 | Rubber Band Library (`librubberband2`, Ubuntu archive, used by ffmpeg-pitch) | GPL-2.0-or-later | https://breakfastquay.com/rubberband/ |
 | whisper.cpp (`whisper-cli` v1.9.5, built from the sha256-pinned release tarball with its Vulkan backend, for lyrics alignment) | MIT | https://github.com/ggml-org/whisper.cpp |
 | Vulkan loader (`libvulkan1`, Ubuntu archive, used by whisper-cli; licence in `/usr/share/doc/libvulkan1`) | Apache-2.0 | https://github.com/KhronosGroup/Vulkan-Loader |
