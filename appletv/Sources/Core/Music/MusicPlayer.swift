@@ -9,7 +9,7 @@ enum MusicTransport: Equatable {
 }
 
 /// The music player: an AVQueuePlayer holding the playing and the next track for a gapless hand-over,
-/// a stream session and file-bound token per track, and beats to the server like the other clients.
+/// or a second one holding the next track when it fades in, a stream session and file-bound token per track, and beats to the server like the other clients.
 @MainActor @Observable final class MusicPlayer {
     static let shared = MusicPlayer()
 
@@ -27,9 +27,18 @@ enum MusicTransport: Equatable {
         }
     }
 
+    /// Seconds the next track fades in over the end of the playing one; 0 is off, 12 the most.
+    var crossfade: Double {
+        didSet {
+            UserDefaults.standard.set(crossfade, forKey: "music.crossfade")
+            refusedUid = nil
+            armFade()
+        }
+    }
+
     /// The karaoke stems carry the sound: the track's own audio stays silent but keeps the clock.
     var stemsActive = false {
-        didSet { applyGain() }
+        didSet { applyGain(); armFade() }
     }
 
     /// The playing track's key change in semitones; 0 outside karaoke and on any other track.
@@ -70,7 +79,9 @@ enum MusicTransport: Equatable {
     }
 
     @ObservationIgnored private let api = APIClient.shared
-    @ObservationIgnored private let player = AVQueuePlayer()
+    /// The active player; `standby` holds the next track when it fades in, then the outgoing one.
+    @ObservationIgnored private var player = AVQueuePlayer()
+    @ObservationIgnored private var standby = AVQueuePlayer()
     @ObservationIgnored private var uidOfItem: [ObjectIdentifier: UUID] = [:]
     @ObservationIgnored private var resolved: [Int: Resolved] = [:]
     @ObservationIgnored private var generation = 0
@@ -85,28 +96,55 @@ enum MusicTransport: Equatable {
     /// Where the track opened by `begin` starts: its first item change keeps it instead of zero.
     @ObservationIgnored private var startPosition: Double = 0
     @ObservationIgnored private var artwork: (uid: UUID, art: MPMediaItemArtwork)?
-    @ObservationIgnored private var observers: [NSKeyValueObservation] = []
+    @ObservationIgnored private var observed: AVQueuePlayer?
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var itemObserver: NSKeyValueObservation?
+    @ObservationIgnored private var statusObserver: NSKeyValueObservation?
+    @ObservationIgnored private var durationObserver: NSKeyValueObservation?
+    @ObservationIgnored private var boundary: Any?
+    @ObservationIgnored private var fade: Fade?
+    @ObservationIgnored private var fadeObserver: Any?
+    @ObservationIgnored private var fadeOwner: AVQueuePlayer?
+    /// The track whose fade could not start: it plays to its end, shown whole.
+    @ObservationIgnored private var refusedUid: UUID?
+
+    private struct Fade {
+        let track: QueueTrack
+        let start: Double
+        let length: Double
+        var progress = 0.0
+    }
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
     private static let beatInterval: TimeInterval = 15
 
     private init() {
         replayGain = UserDefaults.standard.string(forKey: "music.replayGain").flatMap(ReplayGain.init) ?? .track
+        crossfade = min(12, max(0, UserDefaults.standard.double(forKey: "music.crossfade")))
         player.automaticallyWaitsToMinimizeStalling = true
-        player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
-        }
-        observers.append(player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
-            Task { @MainActor in self?.currentItemChanged() }
-        })
-        observers.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
-            Task { @MainActor in self?.statusChanged() }
-        })
+        standby.automaticallyWaitsToMinimizeStalling = true
+        bind(player)
         NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             guard let item = note.object as? AVPlayerItem else { return }
             Task { @MainActor in self?.itemEnded(item) }
         }
         registerRemoteCommands()
+    }
+
+    private func bind(_ p: AVQueuePlayer) {
+        disarmFade()
+        if let old = observed, let t = timeObserver { old.removeTimeObserver(t) }
+        player = p
+        observed = p
+        timeObserver = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        itemObserver = p.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.currentItemChanged() }
+        }
+        statusObserver = p.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.statusChanged() }
+        }
     }
 
     // MARK: - Controls
@@ -155,6 +193,7 @@ enum MusicTransport: Equatable {
     func setRate(_ rate: Float) {
         player.defaultRate = rate
         if player.rate != 0 { player.rate = rate }
+        armFade()
     }
 
     enum PitchOutcome { case shifted, unsupported, failed }
@@ -257,6 +296,8 @@ enum MusicTransport: Equatable {
         beat(state: "paused")
         generation += 1
         loading = false
+        endFade()
+        dropLinedUp()
         player.pause()
         player.removeAllItems()
         uidOfItem = [:]
@@ -284,7 +325,11 @@ enum MusicTransport: Equatable {
 
     private func seek(to seconds: Double) {
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+        endFade()
+        refusedUid = nil
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in self?.armFade() }
+        }
         position = target
         ended = false
         beat()
@@ -318,6 +363,8 @@ enum MusicTransport: Equatable {
         ended = false
         loading = true
         lastItem = nil
+        endFade()
+        dropLinedUp()
         player.pause()
         player.removeAllItems()
         uidOfItem = [:]
@@ -348,25 +395,40 @@ enum MusicTransport: Equatable {
 
     /// A queue edit while playing: the lined-up track is dropped and picked again.
     private func queueChanged() {
-        for item in player.items().dropFirst() { player.remove(item) }
+        dropLinedUp()
         prefetchNext()
-        publishNowPlaying()
+        armFade()
         beat()
+    }
+
+    /// The next track: in the queue for a gapless hand-over, on the standby player when it fades in.
+    /// During a crossfade the standby player still holds the outgoing track.
+    private var linedUp: AVPlayerItem? {
+        player.items().dropFirst().first ?? (fade == nil ? standby.currentItem : nil)
+    }
+
+    private func dropLinedUp() {
+        for item in player.items().dropFirst() { player.remove(item) }
+        if fade == nil { standby.removeAllItems() }
     }
 
     private func nextTrack() -> QueueTrack? { queue.repeatMode == .one ? current : queue.peekNext() }
 
     private func prefetchNext() {
-        guard player.items().count < 2, let next = nextTrack(),
+        guard fade == nil, linedUp == nil, let next = nextTrack(),
               let index = queue.tracks.firstIndex(of: next) else { return }
         let mine = generation
         let uid = current?.uid
         let nextUid = next.uid
         Task {
             guard case .success(let item) = await makeItem(index), mine == generation, uid == current?.uid,
-                  nextTrack()?.uid == nextUid, player.items().count < 2 else { return }
+                  nextTrack()?.uid == nextUid, fade == nil, linedUp == nil else { return }
             uidOfItem[ObjectIdentifier(item)] = nextUid
-            player.insert(item, after: player.items().last)
+            if plannedFade() != nil {
+                standby.insert(item, after: nil)
+            } else {
+                player.insert(item, after: player.items().last)
+            }
         }
     }
 
@@ -453,6 +515,7 @@ enum MusicTransport: Equatable {
         isPlaying = status == .playing
         isBuffering = status == .waitingToPlayAtSpecifiedRate && player.currentItem != nil
         if status == .playing { recoveredUid = nil }
+        if status == .paused { endFade() }
         if current != nil, !loading { beat() }
         publishNowPlaying()
     }
@@ -460,6 +523,8 @@ enum MusicTransport: Equatable {
     /// The item the player moved on to becomes the current track and the next one is lined up.
     private func currentItemChanged() {
         guard let item = player.currentItem else {
+            // The fade did not run (paused at its start, a stall): the lined-up track follows without one.
+            if fade == nil, standby.currentItem != nil { return promoteStandby() }
             if current != nil, !loading, !ended {
                 ended = true
                 isPlaying = false
@@ -472,20 +537,22 @@ enum MusicTransport: Equatable {
         let id = ObjectIdentifier(item)
         guard id != lastItem, let uid = uidOfItem[id] else { return }
         lastItem = id
+        durationObserver = item.observe(\.duration, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor in self?.armFade() }
+        }
         itemStatusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard item.status == .failed else { return }
             Task { @MainActor in self?.recover(item) }
         }
         if let i = queue.tracks.firstIndex(where: { $0.uid == uid }) { queue.play(at: i) }
-        let live = Set(player.items().map(ObjectIdentifier.init))
+        let live = Set((player.items() + standby.items()).map(ObjectIdentifier.init))
         uidOfItem = uidOfItem.filter { live.contains($0.key) }
         position = startPosition
         startPosition = 0
         duration = current?.durationSeconds ?? 0
         applyGain()
         prefetchNext()
-        let keep = [current?.itemId, nextTrack()?.itemId].compactMap { $0 }
-        endSessions(keeping: keep)
+        endSessions(keeping: keptSessions())
         beat()
         publishNowPlaying()
         onTrackChange?(current)
@@ -493,8 +560,96 @@ enum MusicTransport: Equatable {
 
     @ObservationIgnored private var itemStatusObserver: NSKeyValueObservation?
 
+    /// The playing track, the lined-up one and, mid-crossfade, the outgoing one.
+    private func keptSessions() -> [Int] { [current?.itemId, nextTrack()?.itemId, fade?.track.itemId].compactMap { $0 } }
+
+    // MARK: - Crossfade
+
+    private func disarmFade() {
+        if let b = boundary { observed?.removeTimeObserver(b) }
+        boundary = nil
+    }
+
+    /// The fade into the lined-up track: nil when none will happen, 0 while the duration is unknown.
+    private func plannedFade() -> Double? {
+        guard crossfade > 0, player.defaultRate == 1, refusedUid != current?.uid, !stemsActive, intercept == nil,
+              queue.repeatMode != .one, let next = queue.peekNext(), let item = player.currentItem else { return nil }
+        let d = item.duration.seconds
+        guard d.isFinite, d > 0 else { return 0 }
+        var n = min(crossfade, 12, d / 2)
+        if let nd = next.durationSeconds, nd > 0 { n = min(n, nd / 2) }
+        // Entered past the fade start (seek, transfer): the track plays to its end.
+        if d - player.currentTime().seconds <= n - 1.5 { return nil }
+        return n
+    }
+
+    /// Re-run whenever a planned-fade input changes: it also refreshes the Now Playing duration.
+    private func armFade() {
+        disarmFade()
+        defer { publishNowPlaying() }
+        let plan = plannedFade()
+        if let next = linedUp, (next === standby.currentItem) != (plan != nil) {
+            dropLinedUp()
+            prefetchNext()
+        }
+        guard let n = plan, n > 0, let d = player.currentItem?.duration.seconds else { return }
+        let at = NSValue(time: CMTime(seconds: d - n, preferredTimescale: 600))
+        boundary = player.addBoundaryTimeObserver(forTimes: [at], queue: .main) { [weak self] in
+            Task { @MainActor in self?.startFade() }
+        }
+    }
+
+    /// The standby player, already holding the next track, takes over; the old player fades out.
+    /// A fade that cannot start hands the next track back to the queue.
+    private func startFade() {
+        guard fade == nil, let length = plannedFade(), length > 0, let track = current else { return }
+        guard !loading, player.timeControlStatus == .playing, standby.currentItem?.status == .readyToPlay else {
+            refusedUid = track.uid
+            armFade()
+            return
+        }
+        fade = Fade(track: track, start: player.currentTime().seconds, length: length)
+        promoteStandby()
+        fadeOwner = standby
+        fadeObserver = standby.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.fadeStep() }
+        }
+    }
+
+    private func promoteStandby() {
+        let incoming = standby
+        standby = player
+        incoming.defaultRate = standby.defaultRate
+        bind(incoming)
+        currentItemChanged()
+        incoming.playImmediately(atRate: incoming.defaultRate)
+    }
+
+    private func fadeStep() {
+        guard let f = fade else { return }
+        let progress = standby.currentItem == nil ? 1 : min(1, max(0, (standby.currentTime().seconds - f.start) / f.length))
+        fade?.progress = progress
+        applyGain()
+        if progress >= 1 { endFade() }
+    }
+
+    /// The outgoing player stops and the incoming one goes to full level.
+    private func endFade() {
+        if let o = fadeObserver { fadeOwner?.removeTimeObserver(o) }
+        fadeObserver = nil
+        fadeOwner = nil
+        guard fade != nil else { return }
+        fade = nil
+        standby.pause()
+        standby.removeAllItems()
+        applyGain()
+        endSessions(keeping: keptSessions())
+        prefetchNext()
+    }
+
     /// A track that ran to its end reports its last position, which the finish rule counts as a play.
     private func itemEnded(_ item: AVPlayerItem) {
+        if fade != nil, item !== player.currentItem { endFade() }
         guard let uid = uidOfItem[ObjectIdentifier(item)], let track = queue.tracks.first(where: { $0.uid == uid }) else { return }
         let d = item.duration.seconds
         beat(track, position: d.isFinite && d > 0 ? d : (track.durationSeconds ?? position), state: "paused")
@@ -594,7 +749,10 @@ enum MusicTransport: Equatable {
 
     private func applyGain() {
         guard let track = current else { return }
-        player.volume = stemsActive ? 0 : ReplayGain.volume(replayGain, track, oneAlbum: queue.singleAlbum)
+        func level(_ t: QueueTrack) -> Float { stemsActive ? 0 : ReplayGain.volume(replayGain, t, oneAlbum: queue.singleAlbum) }
+        // Linear ramps on the final factor: the two gains sum to 1.
+        player.volume = level(track) * Float(fade?.progress ?? 1)
+        if let f = fade { standby.volume = level(f.track) * Float(1 - f.progress) }
     }
 
     private func activateSession() { AppAudioSession.acquire(.music, by: self) }
@@ -614,12 +772,14 @@ enum MusicTransport: Equatable {
             center.playbackState = .stopped
             return
         }
+        // The track ends where the next one fades in.
+        let shown = duration > 0 ? max(0, duration - (plannedFade() ?? 0)) : duration
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: t.title,
             MPMediaItemPropertyArtist: t.artists,
             MPMediaItemPropertyAlbumTitle: t.albumTitle,
-            MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPMediaItemPropertyPlaybackDuration: shown,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: duration > 0 ? min(position, shown) : position,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
