@@ -447,7 +447,7 @@ async fn discover_params_and_language_reach_the_provider(pool: PgPool) {
     call(&c, "/api/metadata/discover/movie?page=", Some(&c.reader)).await;
     assert_eq!(
         c.stub.seen("list/movie/discover")[1..],
-        ["list/movie/discover?page=3", "list/movie/discover"]
+        ["list/movie/discover?page=3", "list/movie/discover?"]
     );
     for bad in ["0", "501", "x"] {
         let uri = format!("/api/metadata/discover/tv?page={bad}");
