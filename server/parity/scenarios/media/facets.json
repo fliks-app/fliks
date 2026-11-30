@@ -1,0 +1,335 @@
+{
+  "name": "media-facets",
+  "seed": "media-facets",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "ageRatings": [
+            {
+              "count": 1,
+              "value": 12
+            },
+            {
+              "count": 1,
+              "value": 16
+            }
+          ],
+          "audioLanguages": [
+            {
+              "count": 19,
+              "value": "en"
+            },
+            {
+              "count": 1,
+              "value": "fr"
+            },
+            {
+              "count": 1,
+              "value": "pt"
+            }
+          ],
+          "countries": [
+            {
+              "count": 2,
+              "value": "JP"
+            },
+            {
+              "count": 1,
+              "value": "KR"
+            },
+            {
+              "count": 1,
+              "value": "US"
+            }
+          ],
+          "hdrFormats": [
+            {
+              "count": 1,
+              "value": "dv"
+            },
+            {
+              "count": 1,
+              "value": "hdr10"
+            },
+            {
+              "count": 1,
+              "value": "hdr10plus"
+            }
+          ],
+          "keywords": [
+            {
+              "count": 3,
+              "value": "anime"
+            },
+            {
+              "count": 1,
+              "value": "heist"
+            }
+          ],
+          "originalLanguages": [
+            {
+              "count": 1,
+              "value": "en"
+            },
+            {
+              "count": 1,
+              "value": "ja"
+            },
+            {
+              "count": 1,
+              "value": "ko"
+            }
+          ],
+          "resolutions": [
+            {
+              "count": 19,
+              "value": 1080
+            },
+            {
+              "count": 1,
+              "value": 2160
+            }
+          ],
+          "runtime": {
+            "max": 128,
+            "min": 30
+          },
+          "studios": [
+            {
+              "count": 1,
+              "value": "Network A"
+            },
+            {
+              "count": 1,
+              "value": "Studio A"
+            },
+            {
+              "count": 1,
+              "value": "Studio B, Inc."
+            }
+          ],
+          "subtitleLanguages": [
+            {
+              "count": 1,
+              "value": "en"
+            },
+            {
+              "count": 1,
+              "value": "fr"
+            }
+          ],
+          "year": {
+            "max": 2021,
+            "min": 2020
+          }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/facets"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "ageRatings": [],
+          "audioLanguages": [
+            {
+              "count": 3,
+              "value": "en"
+            }
+          ],
+          "countries": [
+            {
+              "count": 1,
+              "value": "KR"
+            }
+          ],
+          "hdrFormats": [],
+          "keywords": [
+            {
+              "count": 1,
+              "value": "anime"
+            }
+          ],
+          "originalLanguages": [
+            {
+              "count": 1,
+              "value": "ko"
+            }
+          ],
+          "resolutions": [
+            {
+              "count": 3,
+              "value": 1080
+            }
+          ],
+          "runtime": {
+            "max": 45,
+            "min": 30
+          },
+          "studios": [
+            {
+              "count": 1,
+              "value": "Network A"
+            }
+          ],
+          "subtitleLanguages": [
+            {
+              "count": 1,
+              "value": "en"
+            }
+          ],
+          "year": {
+            "max": 2021,
+            "min": 2021
+          }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media/facets?libraryId=2"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": 12,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": null,
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 1,
+                  "quality": "Bluray-2160p",
+                  "relativePath": "Parity Movie 01 (2020)/Parity Movie 01 (2020).mkv",
+                  "size": 73237
+                }
+              ],
+              "folderName": "Parity Movie 01 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 1,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies",
+                "path": "/tmp/fliks-parity/media/movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 1",
+              "path": "/tmp/fliks-parity/media/movies/Parity Movie 01 (2020)",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "progressPercent": 0,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 95,
+              "sizeOnDisk": 73237,
+              "status": "released",
+              "title": "Parity Movie 01",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1001,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "watched": false,
+              "year": 2020
+            },
+            {
+              "addedById": null,
+              "additionalFanartUrls": [],
+              "ageRating": 16,
+              "contentRating": null,
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "digitalRelease": null,
+              "fanartUrl": null,
+              "fileCount": 1,
+              "files": [
+                {
+                  "episodeId": null,
+                  "id": 2,
+                  "quality": "WEBDL-1080p",
+                  "relativePath": "Parity Movie 02 (2020)/Parity Movie 02 (2020).mp4",
+                  "size": 74465
+                }
+              ],
+              "folderName": "Parity Movie 02 (2020)",
+              "genres": [
+                "Drama"
+              ],
+              "id": 2,
+              "imdbId": null,
+              "inCinemas": null,
+              "languageProfile": null,
+              "languageProfileId": null,
+              "library": {
+                "id": 1,
+                "name": "Movies",
+                "path": "/tmp/fliks-parity/media/movies"
+              },
+              "libraryId": 1,
+              "logoUrl": null,
+              "metadataRefreshedAt": null,
+              "minimumAvailability": "released",
+              "monitorNewSeasons": null,
+              "monitored": true,
+              "monitoring": null,
+              "originalTitle": null,
+              "overview": "Synthetic movie 2",
+              "path": "/tmp/fliks-parity/media/movies/Parity Movie 02 (2020)",
+              "physicalRelease": null,
+              "posterUrl": null,
+              "preferredProvider": null,
+              "progressPercent": 0,
+              "qualityProfile": null,
+              "qualityProfileId": null,
+              "rating": 7.5,
+              "releaseDate": "2020-01-01",
+              "runtime": 128,
+              "sizeOnDisk": 74465,
+              "status": "released",
+              "title": "Parity Movie 02",
+              "tmdbCollectionId": null,
+              "tmdbCollectionName": null,
+              "tmdbId": 1002,
+              "tvdbId": null,
+              "type": "movie",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "watched": false,
+              "year": 2020
+            }
+          ],
+          "total": null
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/media?countries=JP&sortBy=title&view=grid&withTotal=false"
+    }
+  ]
+}
