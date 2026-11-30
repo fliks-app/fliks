@@ -46,6 +46,11 @@
   box-shadow: none !important;
 }
 
+/* Over video a toggle shows its state in its icon: daisyUI's pressed disc would read as a second focus. */
+app-player-controls .btn-ghost[aria-pressed='true']:not(:focus-visible) {
+  --btn-bg: #0000;
+  --btn-border: #0000;
+}
 /* daisyUI paints a pressed ghost button grey; on touch `:active` outlives the click, so the grey lingers over the new state. */
 .btn-ghost:active {
   --btn-bg: #0000;
