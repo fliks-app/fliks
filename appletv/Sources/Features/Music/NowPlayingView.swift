@@ -209,6 +209,15 @@ struct NowPlayingView: View {
                     } label: {
                         Label(tr("music_player.replay_gain"), systemImage: "speaker.wave.2")
                     }
+                    Menu {
+                        ForEach([0, 2, 4, 6, 8, 10, 12], id: \.self) { n in
+                            Toggle(isOn: Binding(get: { Int(player.crossfade) == n }, set: { if $0 { player.crossfade = Double(n) } })) {
+                                Text(n == 0 ? tr("music_player.crossfade_off") : trp("music_player.crossfade_seconds", ["n": String(n)]))
+                            }
+                        }
+                    } label: {
+                        Label(tr("music_player.crossfade"), systemImage: "waveform.path")
+                    }
                 }
             }
         }
