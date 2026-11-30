@@ -21,8 +21,8 @@ export function fadePassed(n: number, duration: number, position: number): boole
   return n > 0 && duration - position <= n - START_GRACE_S;
 }
 
-/** Equal-power factors at progress `p` (0 to 1). */
+/** Linear gain ramps at progress `p` (0 to 1): the two factors always sum to 1. */
 export function fadeFactors(p: number): { out: number; incoming: number } {
-  const x = Math.min(1, Math.max(0, p)) * (Math.PI / 2);
-  return { out: Math.cos(x), incoming: Math.sin(x) };
+  const x = Math.min(1, Math.max(0, p));
+  return { out: 1 - x, incoming: x };
 }

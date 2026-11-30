@@ -27,14 +27,15 @@ public class CrossfadeTest {
     }
 
     @Test
-    public void curvesKeepConstantPower() {
+    public void curvesAreLinearAndSumToOne() {
         assertEquals(1f, Crossfade.outLevel(0f), 1e-6);
         assertEquals(0f, Crossfade.inLevel(0f), 1e-6);
         assertEquals(0f, Crossfade.outLevel(1f), 1e-6);
         assertEquals(1f, Crossfade.inLevel(1f), 1e-6);
         for (float p = 0; p <= 1; p += 0.1f) {
             float o = Crossfade.outLevel(p), i = Crossfade.inLevel(p);
-            assertEquals(1f, o * o + i * i, 1e-5);
+            assertEquals(1f, o + i, 1e-5);
+            assertEquals(p, i, 1e-6);
         }
     }
 

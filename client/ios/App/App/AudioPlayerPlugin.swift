@@ -764,10 +764,10 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     private func applyGain() {
         let scale = entries.indices.contains(index) ? gainScale(entries[index]) : min(1, duck)
         let ready = stemsReady
-        // Equal-power ramp on the final factor, never on the dB value.
-        let rise = fade.map { sin($0.progress * .pi / 2) } ?? 1
+        // Linear ramps on the final factor, never on the dB value: the two gains sum to 1.
+        let rise = fade?.progress ?? 1
         player.volume = Float(scale * (ready ? stemMix.main : 1) * rise)
-        if let f = fade { standby.volume = Float(gainScale(f.entry) * cos(f.progress * .pi / 2)) }
+        if let f = fade { standby.volume = Float(gainScale(f.entry) * (1 - f.progress)) }
         stemPlayers.first?.volume = Float(ready ? min(1, stemMix.instrumental * scale) : 0)
         stemPlayers.last?.volume = Float(ready ? min(1, stemMix.vocals * scale) : 0)
     }

@@ -63,13 +63,13 @@ final class Crossfade {
         return Math.max(0f, Math.min(1f, 1f - (float) remainingMs / fadeMs));
     }
 
-    /** Equal-power curves keep the loudness steady across the overlap: `out` is the old track's tail. */
+    /** Linear gain ramps that always sum to 1: `out` is the old track's tail. */
     static float outLevel(float progress) {
-        return (float) Math.cos(progress * Math.PI / 2);
+        return 1f - progress;
     }
 
     static float inLevel(float progress) {
-        return (float) Math.sin(progress * Math.PI / 2);
+        return progress;
     }
 
     private enum State { IDLE, PREPARED, FADING }
