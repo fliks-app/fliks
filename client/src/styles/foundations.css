@@ -321,7 +321,8 @@ html.native-player-active app-background {
   }
   /* Mosaic art: playlists, genres, collections. */
   .animate-pulse .aspect-square::before,
-  .mosaic-art::before {
+  .mosaic-art::before,
+  app-audio-player .aspect-square::before {
     content: '';
     display: block;
     padding-bottom: 100%;
@@ -335,9 +336,13 @@ html.native-player-active app-background {
   app-profile-recommendations .aspect-video > img,
   app-playlist-detail .aspect-video > img,
   app-media-info-extra .aspect-video > iframe,
+  app-audio-player .aspect-square > img,
   .mosaic-art > * {
     position: absolute;
     inset: 0;
+  }
+  app-audio-player .aspect-square {
+    position: relative;
   }
   /* daisyUI's `.loading` takes its height from `aspect-ratio` alone, so without
      it the spinner is zero-height. Mirror the width ladder it does set. */
