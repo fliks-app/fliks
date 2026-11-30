@@ -270,7 +270,7 @@ describe('LibraryComponent — page scroll', () => {
     await nextFrame();
     expect(component.list.activeLetter()).toBe('A');
 
-    viewport.measureScrollOffset.mockReturnValue(component.rowHeight());
+    viewport.measureScrollOffset.mockReturnValue(component.grid.rowHeight());
     window.dispatchEvent(new Event('scroll'));
     await nextFrame();
     expect(component.list.activeLetter()).toBe('B');
@@ -360,7 +360,7 @@ describe('LibraryComponent — page scroll', () => {
     component.list.setItems(manyRows(), (m) => m.title);
     const viewport = attachViewport(component);
     viewport.elementRef.nativeElement.querySelector<HTMLElement>('.cdk-virtual-scroll-content-wrapper')!.style.transform =
-      `translateY(${47 * component.rowHeight()}px)`;
+      `translateY(${47 * component.grid.rowHeight()}px)`;
 
     detached$.next(OWN_KEY);
     attached$.next(OWN_KEY);
@@ -375,7 +375,7 @@ describe('LibraryComponent — page scroll', () => {
     component.list.setItems(twoSections(), (m) => m.title);
     const viewport = attachViewport(component);
 
-    viewport.measureScrollOffset.mockReturnValue(component.rowHeight());
+    viewport.measureScrollOffset.mockReturnValue(component.grid.rowHeight());
     window.dispatchEvent(new Event('scroll'));
     await nextFrame();
     expect(component.list.activeLetter()).toBe('B');
@@ -394,7 +394,7 @@ describe('LibraryComponent — page scroll', () => {
     const { component, detached$ } = createHarness();
     component.list.setItems(twoSections(), (m) => m.title);
     const viewport = attachViewport(component);
-    viewport.measureScrollOffset.mockReturnValue(component.rowHeight());
+    viewport.measureScrollOffset.mockReturnValue(component.grid.rowHeight());
     window.dispatchEvent(new Event('scroll'));
     await nextFrame();
     expect(component.list.activeLetter()).toBe('B');
@@ -418,7 +418,7 @@ describe('LibraryComponent — page scroll', () => {
     attached$.next(OWN_KEY);
     // Past the hold that protects the restore's own scroll event.
     vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
-    viewport.measureScrollOffset.mockReturnValue(component.rowHeight());
+    viewport.measureScrollOffset.mockReturnValue(component.grid.rowHeight());
     window.dispatchEvent(new Event('scroll'));
     await nextFrame();
 
@@ -453,7 +453,7 @@ describe('LibraryComponent — page scroll', () => {
     try {
       const { component } = createHarness();
       component.list.setItems(twoSections(), (m) => m.title);
-      component.rowHeight.set(200);
+      component.grid.rowHeight.set(200);
       const viewport = attachViewport(component);
       stubTop(viewport.elementRef.nativeElement, 400);
 
@@ -542,9 +542,21 @@ describe('LibraryComponent: book library', () => {
     component.library.set(library(['book']));
     spyWindowScrollTo();
     const getAll = TestBed.inject(MediaService).getAll as ReturnType<typeof vi.fn>;
-    component.setBookFilter('format', 'text');
+    component.setFilter('format', 'text');
     expect(component.hasActiveFilters()).toBe(true);
     await vi.waitFor(() => expect(getAll.mock.calls[0][0]).toMatchObject({ type: 'book', format: 'text' }));
+  });
+
+  it('hides the filter chips until the filter button shows them, and remembers it', () => {
+    localStorage.removeItem('fliks.library.filtersShown');
+    const { component } = createHarness();
+    const c = component as unknown as { filtersShown: () => boolean; toggleFilters: () => void };
+    expect(c.filtersShown()).toBe(false);
+    c.toggleFilters();
+    expect(c.filtersShown()).toBe(true);
+    expect(localStorage.getItem('fliks.library.filtersShown')).toBe('true');
+    c.toggleFilters();
+    expect(localStorage.getItem('fliks.library.filtersShown')).toBe('false');
   });
 
   it('loads the series of the library and opens one', async () => {

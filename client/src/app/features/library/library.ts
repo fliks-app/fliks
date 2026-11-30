@@ -29,8 +29,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MediaService, Media, GenreSummary, CollectionSummary, SearchParams } from '../../core/services/api/media.service';
 import { BooksApiService } from '../../core/services/api/books-api.service';
 import type { BookListInfo, CollectionSummary as SeriesSummary, PersonListItem } from '../../core/services/api/books.models';
-import { SUBTITLE_LANGUAGE_CODES } from '../../core/constants/subtitle-languages';
-import { LocalizeLanguagePipe } from '../../core/pipes/localize-language.pipe';
 import { PersonAvatarCardComponent } from '../../shared/components/person-avatar-card/person-avatar-card';
 import {
   SocialApiService,
@@ -38,12 +36,11 @@ import {
 } from '../../core/services/api/social-api.service';
 import { LikesApiService, LikedItem } from '../../core/services/api/likes-api.service';
 import { StreamingApiService, featuredSupported } from '../../core/services/api/streaming-api.service';
-import { ServerVersionService } from '../../core/services/server-version.service';
+import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { ProfilesService, QualityProfile } from '../../core/services/api/profiles.service';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
-import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 import { HorizontalScrollerComponent } from '../../shared/components/horizontal-scroller';
 import type {
@@ -79,9 +76,20 @@ import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { canMarkWatched, mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { isAbort } from '../../core/utils/abortable';
+import { LibraryFilterPanelComponent } from './library-filter-panel';
+import { EMPTY_ADVANCED_FILTERS, advancedCount, advancedFromParams, advancedToParams, advancedToSearch, type LibraryAdvancedFilters } from './library-advanced-filters.model';
 
 const ALPHABET = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const SEARCH_DEBOUNCE_MS = 250;
+
+const FILTERS_SHOWN_KEY = 'fliks.library.filtersShown';
+function readFiltersShown(): boolean {
+  try {
+    return localStorage.getItem(FILTERS_SHOWN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 /** Top-bar tab — `all` is the existing library grid (label = library name),
  *  `suggestions` / `genres` are placeholders for upcoming views. */
@@ -173,12 +181,10 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     DefaultFocusDirective,
     TvRowDirective,
     HeroCarouselComponent,
-    DropdownMenuComponent,
     TvSelectDirective,
     HorizontalScrollerComponent,
     FormsModule,
     RouterLink,
-    LocalizeLanguagePipe,
     PersonAvatarCardComponent,
     TranslatePipe, TranslatePluralPipe,
     MosaicCardComponent,
@@ -190,7 +196,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     CardSkeletonComponent,
     ImportProgressBannerComponent,
     MusicPeopleComponent,
-    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent,
+    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent, LibraryFilterPanelComponent,
   ],
   templateUrl: './library.html',
 })
@@ -338,6 +344,12 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     const kinds = this.library()?.mediaTypes;
     return !!kinds?.length && kinds.every((k) => k === 'book');
   });
+  /** Advanced filters query video metadata, which only movies and series have. */
+  protected readonly canFilterAdvanced = computed(
+    () =>
+      this.serverVersion.supports(SERVER_SINCE.libraryFacets) &&
+      !!this.library()?.mediaTypes.some((k) => k === 'movie' || k === 'series'),
+  );
   readonly sortOptions = computed(() => (this.bookOnly() ? BOOK_SORTS : MEDIA_SORTS));
   readonly tabs = computed(() => {
     const books = this.hasBooks();
@@ -357,7 +369,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   });
   readonly libraryName = signal('');
 
-  readonly list = new InfiniteScrollList<Media>();
+  readonly list = new InfiniteScrollList<Media>(520);
   readonly loading = signal(true);
   readonly searchQuery = signal('');
   readonly sortBy = signal('title');
@@ -365,14 +377,16 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly filterMonitored = signal<FilterMonitored>('');
   readonly filterStatus = signal('');
   readonly filterWatched = signal<FilterWatched>('');
+  readonly advancedFilters = signal<LibraryAdvancedFilters>(EMPTY_ADVANCED_FILTERS);
+  protected readonly advancedCount = computed(() => (this.canFilterAdvanced() ? advancedCount(this.advancedFilters()) : 0));
   readonly viewMode = signal<LibraryViewMode>('all');
   readonly bookFilters = signal<Record<string, string>>({});
-  readonly formatOptions = [
-    { value: '', labelKey: 'books_library.filter_any' },
-    { value: 'text', labelKey: 'books_library.format_text' },
-    { value: 'audio', labelKey: 'books_library.format_audio' },
-  ];
-  readonly languageCodes = SUBTITLE_LANGUAGE_CODES;
+  protected readonly filterValues = computed(() => ({
+    ...this.bookFilters(),
+    monitored: this.filterMonitored(),
+    status: this.filterStatus(),
+    watched: this.filterWatched(),
+  }));
 
   // ── Series and Authors views (book libraries) ───────────────────────
   /** Bumped when the library changes, so an answer for the previous one is dropped. */
@@ -449,17 +463,34 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
 
   protected clearSearchAndFilters() {
     this.searchQuery.set('');
+    this.clearFilters();
+  }
+
+  protected clearFilters() {
     this.filterMonitored.set('');
     this.filterStatus.set('');
     this.filterWatched.set('');
     this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, ''])));
+    this.advancedFilters.set(EMPTY_ADVANCED_FILTERS);
     this.onFilterChange();
+  }
+  /** The chip bar's visibility, one choice for every library. */
+  protected readonly filtersShown = signal(readFiltersShown());
+  protected toggleFilters(): void {
+    const shown = !this.filtersShown();
+    this.filtersShown.set(shown);
+    try {
+      localStorage.setItem(FILTERS_SHOWN_KEY, String(shown));
+    } catch {
+      /* private mode: the choice lasts for the session */
+    }
   }
   readonly hasActiveFilters = computed(() =>
     this.filterMonitored() !== '' ||
     this.filterStatus() !== '' ||
     this.filterWatched() !== '' ||
-    BOOK_FILTER_KEYS.some((k) => !!this.bookFilters()[k]),
+    BOOK_FILTER_KEYS.some((k) => !!this.bookFilters()[k]) ||
+    this.advancedCount() > 0,
   );
 
   /** The genres, collections, series and authors tabs, windowed like the `all` grid; one is on screen at a time. */
@@ -485,32 +516,14 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   /** The page's scroll container in every view mode, so the claim and the
    *  scroll listener follow its lifetime, not the CDK viewport's. */
 
-  /** The `all`-view card grid — measured for DOM windowing on TV. */
-  private onResize?: () => void;
-
   /** Placeholder counts for the tab skeletons: a screenful for a grid, a row
    *  for a horizontal scroller. */
   protected readonly skeletonCards = Array.from({ length: 24 }, (_, i) => i);
   protected readonly skeletonRow = Array.from({ length: 6 }, (_, i) => i);
 
   // ── CDK virtual scroll ───────────────────────────────────────────────────
-  /** Columns and row pitch, measured from the first laid-out row; initial values only need to be plausible.
-   *  The row carries the gap as bottom padding, so its height IS the pitch (height + row-gap drifted). */
-  readonly gridCols = signal(6);
-  readonly rowHeight = signal(520);
-  /** All items chunked into rows — the viewport scrolls rows, not cards. */
-  readonly gridRows = computed(() => {
-    const cols = this.gridCols();
-    const items = this.list.all();
-    const rows: { index: number; items: Media[] }[] = [];
-    for (let i = 0; i < items.length; i += cols) {
-      rows.push({ index: rows.length, items: items.slice(i, i + cols) });
-    }
-    return rows;
-  });
-  protected trackRow(_: number, row: { index: number }): number {
-    return row.index;
-  }
+  /** The `all` grid's rows, columns and pitch, re-measured whenever the row's width changes. */
+  readonly grid = this.list.grid;
   /** Alphabet highlight, derived from the scroll offset: few rows exist in the DOM and `scrolledIndexChange` stays 0 when the window scrolls. */
   private letterRaf: number | null = null;
   /** How long a deliberate jump outranks the scroll-driven recompute: the row
@@ -528,8 +541,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
    *  derived once the grid exists and not only when the offset changes. */
   private syncActiveLetter(): void {
     if (!this.viewport || performance.now() < this.letterHeldUntil) return;
-    const row = Math.max(0, Math.round(this.viewport.measureScrollOffset() / this.rowHeight()));
-    this.list.activeLetter.set(this.list.letterAt(row * this.gridCols()));
+    const row = Math.max(0, Math.round(this.viewport.measureScrollOffset() / this.grid.rowHeight()));
+    this.list.activeLetter.set(this.list.letterAt(row * this.grid.cols()));
   }
   /** Recreated whenever the `@if` block toggles (tab switch, loading state), so
    *  only what genuinely needs a viewport belongs here. */
@@ -555,9 +568,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     if (!vp) return;
     const range = vp.getRenderedRange();
     const span = Math.max(1, range.end - range.start);
-    const rows = this.gridRows().length;
+    const rows = this.grid.rows().length;
     const first = Math.max(0, Math.min(
-      Math.floor(Math.max(0, offset - this.rowsOffset()) / this.rowHeight()),
+      Math.floor(Math.max(0, offset - this.rowsOffset()) / this.grid.rowHeight()),
       Math.max(0, rows - span),
     ));
     const wrapper = vp.elementRef.nativeElement.querySelector<HTMLElement>(
@@ -565,9 +578,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     );
     // The range held through the trip, drawn at its own offset, already has these rows: re-ranging rebuilds them all.
     const drawnAt = Number(/translateY\(([\d.]+)px\)/.exec(wrapper?.style.transform ?? '')?.[1] ?? NaN);
-    const covers = first >= range.start && first + Math.ceil(window.innerHeight / this.rowHeight()) <= range.end;
-    if (covers && Math.abs(drawnAt - range.start * this.rowHeight()) < 1) return;
-    const top = first * this.rowHeight();
+    const covers = first >= range.start && first + Math.ceil(window.innerHeight / this.grid.rowHeight()) <= range.end;
+    if (covers && Math.abs(drawnAt - range.start * this.grid.rowHeight()) < 1) return;
+    const top = first * this.grid.rowHeight();
     if (first !== range.start) vp.setRenderedRange({ start: first, end: first + span });
     vp.setRenderedContentOffset(top);
     // The rows only sit where that offset says once CDK's own pass writes their
@@ -618,26 +631,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     this.letterHeldUntil = performance.now() + LibraryComponent.LETTER_HOLD_MS;
   }
   private viewport?: CdkVirtualScrollViewport;
-  private cardRowEl?: HTMLElement;
-  /** Measured once per layout: the fixed-size strategy places rows at `index * itemSize`, so re-measuring accumulates pitch error. */
-  private rowMeasured = false;
   @ViewChild('cardRow') set cardRowRef(ref: ElementRef<HTMLElement> | undefined) {
-    this.cardRowEl = ref?.nativeElement;
-    this.measureRow();
-  }
-  private measureRow(force = false): void {
-    const row = this.cardRowEl;
-    if (!row || (this.rowMeasured && !force)) return;
-    const cs = getComputedStyle(row);
-    const cols = cs.gridTemplateColumns.split(' ').filter((t) => t && t !== '0px').length;
-    const gap = parseFloat(cs.rowGap) || 0;
-    // Height of the cards themselves: the row is pinned to `rowHeight` below,
-    // so measure a child, not the row.
-    const cell = row.firstElementChild?.getBoundingClientRect().height ?? 0;
-    if (cols < 1 || cell <= 0) return;
-    this.rowMeasured = true;
-    this.gridCols.set(cols);
-    this.rowHeight.set(cell + gap);
+    this.grid.bindRow(ref?.nativeElement);
   }
 
   // Bulk editing
@@ -658,13 +653,6 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
 
   ngOnInit() {
     this.bindLetterScroll();
-    // A resize can change the column count, which re-chunks the rows.
-    this.onResize = () => {
-      this.rowMeasured = false;
-      this.measureRow(true);
-      for (const grid of this.tabGrids) grid.measure();
-    };
-    window.addEventListener('resize', this.onResize, { passive: true });
     // Subscribe to route param changes (handles initial load + sidebar nav).
     this.paramSub = this.route.params.subscribe(async (params) => {
       const rawName = params['libraryName'] as string;
@@ -720,6 +708,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
         (qp.get('sortOrder') ?? stored['sortOrder'] ?? 'ASC') as SortOrder,
       );
       this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, qp.get(k) ?? stored[k] ?? ''])));
+      this.advancedFilters.set(advancedFromParams((k) => qp.get(k) ?? stored[k]));
       // View / genre / collection are navigation state read only from the URL, never persisted filters, so a fresh open lands on `all`.
       this.viewMode.set((qp.get('view') ?? 'all') as LibraryViewMode);
       this.selectedGenre.set(qp.get('genre') ?? '');
@@ -763,6 +752,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       this.sortBy.set(qp.get('sortBy') ?? 'title');
       this.sortOrder.set((qp.get('sortOrder') ?? 'ASC') as SortOrder);
       this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, qp.get(k) ?? ''])));
+      this.advancedFilters.set(advancedFromParams((k) => qp.get(k)));
       this.viewMode.set((qp.get('view') ?? 'all') as LibraryViewMode);
       this.selectedGenre.set(qp.get('genre') ?? '');
       const collId = qp.get('collectionId');
@@ -795,7 +785,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
 
   ngOnDestroy() {
     this.list.destroy();
-    if (this.onResize) window.removeEventListener('resize', this.onResize);
+    for (const grid of this.tabGrids) grid.bindRow(undefined);
     const scrollKey = this.scrollMemoryKey();
     if (scrollKey) this.scrollMemory.deactivateIf(scrollKey);
     this.unbindLetterScroll();
@@ -814,10 +804,10 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       if (index < 0) return;
       this.list.activeLetter.set(letter);
       this.holdLetter();
-      const row = Math.floor(index / this.gridCols());
+      const row = Math.floor(index / this.grid.cols());
       // Instant: the rows in between are not rendered, so an animated jump
       // would spend its whole duration crossing blank space.
-      this.viewport.scrollToOffset(row * this.rowHeight() + this.rowsOffset(), 'instant');
+      this.viewport.scrollToOffset(row * this.grid.rowHeight() + this.rowsOffset(), 'instant');
     }
   }
 
@@ -856,8 +846,16 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     this.onFilterChange();
   }
 
-  setBookFilter(key: (typeof BOOK_FILTER_KEYS)[number], value: string) {
-    this.bookFilters.update((f) => ({ ...f, [key]: value }));
+  applyAdvancedFilters(filters: LibraryAdvancedFilters) {
+    this.advancedFilters.set(filters);
+    this.onFilterChange();
+  }
+
+  setFilter(key: string, value: string) {
+    if (key === 'monitored') this.filterMonitored.set(value as FilterMonitored);
+    else if (key === 'status') this.filterStatus.set(value);
+    else if (key === 'watched') this.filterWatched.set(value as FilterWatched);
+    else this.bookFilters.update((f) => ({ ...f, [key]: value }));
     this.onFilterChange();
   }
 
@@ -1091,7 +1089,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     if (this.sortBy() !== 'title') p['sortBy'] = this.sortBy();
     if (this.sortOrder() !== 'ASC') p['sortOrder'] = this.sortOrder();
     for (const k of BOOK_FILTER_KEYS) if (this.bookFilters()[k]) p[k] = this.bookFilters()[k];
-    return p;
+    return { ...p, ...advancedToParams(this.advancedFilters()) };
   }
 
   /** The full state mirrored into the URL (preferences plus active tab and selection) so back/forward and deep links restore the view. */
@@ -1164,6 +1162,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
             narratorId: Number(bookFilters['narratorId']) || undefined,
             inProgress: fw === 'inProgress' ? true : undefined,
           }
+        : this.canFilterAdvanced()
+        ? advancedToSearch(this.advancedFilters())
         : {}),
       libraryId,
       q: this.searchQuery() || undefined,

@@ -1165,7 +1165,6 @@
     "order_asc": "Ascending order",
     "order_desc": "Descending order",
     "filter_button": "Filters",
-    "filter_disabled": "Disabled",
     "filter_monitoring_label": "Monitoring",
     "filter_status_label": "Status",
     "filter_watched_label": "Watched",
@@ -1187,7 +1186,37 @@
     "clear_filters": "Clear filters",
     "empty_title": "Nothing here yet",
     "import_existing": "Import existing files",
-    "library_settings": "Library settings"
+    "library_settings": "Library settings",
+    "filters": {
+      "group_library": "Library",
+      "group_title": "Title",
+      "group_file": "File",
+      "group_books": "Books",
+      "all": "All",
+      "n_selected": "{{count}} selected"
+    },
+    "advanced": {
+      "countries": "Country",
+      "original_language": "Original language",
+      "studios": "Studio / network",
+      "keywords": "Keywords",
+      "person": "Person",
+      "person_placeholder": "Search a person",
+      "clear_person": "Clear person filter",
+      "year": "Year",
+      "runtime": "Runtime",
+      "age_rating": "Age rating",
+      "age_max": "{{age}}+ or lower",
+      "any": "Any",
+      "resolution": "Resolution",
+      "hdr": "HDR",
+      "hdr_hdr10": "HDR10",
+      "hdr_hdr10plus": "HDR10+",
+      "hdr_hlg": "HLG",
+      "hdr_dv": "Dolby Vision",
+      "audio_language": "Audio language",
+      "subtitle_language": "Subtitle language"
+    }
   },
   "series": {
     "title": "TV Series"

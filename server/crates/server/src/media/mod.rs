@@ -6,6 +6,7 @@ pub(crate) mod comics;
 pub mod details;
 pub mod editions;
 pub mod external_ids;
+pub(crate) mod facets;
 pub mod field_sources;
 pub mod hydrate;
 pub mod items;

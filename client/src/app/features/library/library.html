@@ -114,7 +114,7 @@
         </button>
       </div>
 
-      <!-- Filter and search share a wrapper so they wrap together on narrow viewports. -->
+      <!-- Search keeps its own wrapper so it wraps as one block on narrow viewports. -->
       <div class="flex items-center gap-2 ml-auto flex-1 min-w-40 md:max-w-md">
         <!-- A form so the virtual keyboard's Enter key submits and dismisses it. -->
         <form class="relative flex-1" (ngSubmit)="dismissKeyboard(searchInput)">
@@ -132,206 +132,42 @@
             [ngModelOptions]="{ standalone: true }"
           />
         </form>
-        <app-dropdown-menu placement="bottom-end">
-          <button
-            trigger
-            type="button"
-            class="btn btn-sm btn-square btn-ghost relative"
-            [attr.aria-label]="'library.filter_button' | translate"
-          >
-            <svg [lucideIcon]="icons.SlidersHorizontal" class="h-5 w-5"></svg>
-            @if (hasActiveFilters()) {
-              <span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave"></span>
-            }
-          </button>
-
-          <div class="p-3 min-w-56 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-4 lg:min-w-md">
-          <!-- Section: Surveillance -->
-          @if (!bookOnly() && canFilterMonitoring()) {
-          <div>
-            <h4 class="text-sm font-semibold uppercase tracking-wide text-base-content/60 mb-2">
-              {{ 'library.filter_monitoring_label' | translate }}
-            </h4>
-            <div class="space-y-1">
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-monitored"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterMonitored() === ''"
-                  (change)="filterMonitored.set(''); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_disabled' | translate }}</span>
-              </label>
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-monitored"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterMonitored() === 'true'"
-                  (change)="filterMonitored.set('true'); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_monitored' | translate }}</span>
-              </label>
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-monitored"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterMonitored() === 'false'"
-                  (change)="filterMonitored.set('false'); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_unmonitored' | translate }}</span>
-              </label>
-            </div>
-          </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-square btn-ghost relative"
+          [class.btn-active]="filtersShown()"
+          [attr.aria-label]="'library.filter_button' | translate"
+          [attr.aria-expanded]="filtersShown()"
+          (click)="toggleFilters()"
+        >
+          <svg [lucideIcon]="icons.SlidersHorizontal" class="h-5 w-5"></svg>
+          @if (hasActiveFilters()) {
+            <span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave"></span>
           }
-
-          <!-- Section: Vu -->
-          <div>
-            <h4 class="text-sm font-semibold uppercase tracking-wide text-base-content/60 mb-2">
-              {{ 'library.filter_watched_label' | translate }}
-            </h4>
-            <div class="space-y-1">
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-watched"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterWatched() === ''"
-                  (change)="filterWatched.set(''); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_disabled' | translate }}</span>
-              </label>
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-watched"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterWatched() === 'watched'"
-                  (change)="filterWatched.set('watched'); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_watched' | translate }}</span>
-              </label>
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-watched"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterWatched() === 'unwatched'"
-                  (change)="filterWatched.set('unwatched'); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_unwatched' | translate }}</span>
-              </label>
-              @if (bookOnly()) {
-                <label class="flex items-center gap-2 cursor-pointer py-1">
-                  <input
-                    type="radio" name="library-filter-watched"
-                    class="radio radio-sm radio-primary"
-                    [checked]="filterWatched() === 'inProgress'"
-                    (change)="filterWatched.set('inProgress'); onFilterChange()"
-                  />
-                  <span class="text-sm">{{ 'books_library.filter_in_progress' | translate }}</span>
-                </label>
-              }
-            </div>
-          </div>
-
-          <!-- Section: Statut -->
-          @if (!bookOnly()) {
-          <div>
-            <h4 class="text-sm font-semibold uppercase tracking-wide text-base-content/60 mb-2">
-              {{ 'library.filter_status_label' | translate }}
-            </h4>
-            <div class="space-y-1">
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-status"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterStatus() === ''"
-                  (change)="filterStatus.set(''); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_disabled' | translate }}</span>
-              </label>
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-status"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterStatus() === 'downloaded'"
-                  (change)="filterStatus.set('downloaded'); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_downloaded' | translate }}</span>
-              </label>
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-status"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterStatus() === 'missing'"
-                  (change)="filterStatus.set('missing'); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_missing' | translate }}</span>
-              </label>
-              <label class="flex items-center gap-2 cursor-pointer py-1">
-                <input
-                  type="radio" name="library-filter-status"
-                  class="radio radio-sm radio-primary"
-                  [checked]="filterStatus() === 'cutoffUnmet'"
-                  (change)="filterStatus.set('cutoffUnmet'); onFilterChange()"
-                />
-                <span class="text-sm">{{ 'library.filter_cutoff_unmet' | translate }}</span>
-              </label>
-            </div>
-          </div>
-          }
-
-          <!-- Section: book format, language, people -->
-          @if (bookOnly()) {
-            <div>
-              <h4 class="text-sm font-semibold uppercase tracking-wide text-base-content/60 mb-2">
-                {{ 'books_library.filter_format' | translate }}
-              </h4>
-              <div class="space-y-1">
-                @for (o of formatOptions; track o.value) {
-                  <label class="flex items-center gap-2 cursor-pointer py-1">
-                    <input
-                      type="radio" name="library-filter-format"
-                      class="radio radio-sm radio-primary"
-                      [checked]="(bookFilters()['format'] ?? '') === o.value"
-                      (change)="setBookFilter('format', o.value)"
-                    />
-                    <span class="text-sm">{{ o.labelKey | translate }}</span>
-                  </label>
-                }
-              </div>
-            </div>
-            <div class="space-y-3">
-              <label class="flex flex-col gap-1">
-                <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'books_library.filter_language' | translate }}</span>
-                <select appTvSelect class="select select-bordered select-sm w-full" [ngModel]="bookFilters()['language'] ?? ''" (ngModelChange)="setBookFilter('language', $event)">
-                  <option value="">{{ 'books_library.filter_any' | translate }}</option>
-                  @for (code of languageCodes; track code) {
-                    <option [value]="code">{{ code | localizeLanguage }}</option>
-                  }
-                </select>
-              </label>
-              <label class="flex flex-col gap-1">
-                <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'books_library.filter_author' | translate }}</span>
-                <select appTvSelect class="select select-bordered select-sm w-full" [ngModel]="bookFilters()['authorId'] ?? ''" (ngModelChange)="setBookFilter('authorId', $event)">
-                  <option value="">{{ 'books_library.filter_any' | translate }}</option>
-                  @for (p of authorsList(); track p.id) {
-                    <option [value]="'' + p.id">{{ p.name }}</option>
-                  }
-                </select>
-              </label>
-              <label class="flex flex-col gap-1">
-                <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'books_library.filter_narrator' | translate }}</span>
-                <select appTvSelect class="select select-bordered select-sm w-full" [ngModel]="bookFilters()['narratorId'] ?? ''" (ngModelChange)="setBookFilter('narratorId', $event)">
-                  <option value="">{{ 'books_library.filter_any' | translate }}</option>
-                  @for (p of narratorsList(); track p.id) {
-                    <option [value]="'' + p.id">{{ p.name }}</option>
-                  }
-                </select>
-              </label>
-            </div>
-          }
-        </div>
-        </app-dropdown-menu>
+        </button>
       </div>
     </div>
+
+    @if (filtersShown()) {
+    <!-- A one-row grid so the row's height can animate from 0fr. -->
+    <div class="grid grid-rows-[1fr]" animate.enter="filter-row-in" animate.leave="filter-row-out">
+    <app-library-filter-panel
+      class="min-h-0"
+      [libraryId]="library()?.id"
+      [bookOnly]="bookOnly()"
+      [canMonitoring]="canFilterMonitoring()"
+      [canAdvanced]="canFilterAdvanced()"
+      [values]="filterValues()"
+      [advanced]="advancedFilters()"
+      [authors]="authorsList()"
+      [narrators]="narratorsList()"
+      [hasActive]="hasActiveFilters()"
+      (valueChange)="setFilter($event.key, $event.value)"
+      (advancedChange)="applyAdvancedFilters($event)"
+      (cleared)="clearFilters()"
+    />
+    </div>
+    }
 
     @if (loading()) {
       <!-- Same grid as the real one below, so the cards land where the
@@ -421,14 +257,14 @@
           #allViewport
           [pageScrollWindow]="gridFrozen"
           data-tv-zone
-          [itemSize]="rowHeight()"
-          [minBufferPx]="rowHeight() * 2"
-          [maxBufferPx]="rowHeight() * 4"
+          [itemSize]="grid.rowHeight()"
+          [minBufferPx]="grid.rowHeight() * 2"
+          [maxBufferPx]="grid.rowHeight() * 4"
           class="flex-1 min-w-0 library-viewport">
-          <div *cdkVirtualFor="let row of gridRows(); trackBy: trackRow"
+          <div *cdkVirtualFor="let row of grid.rows(); trackBy: grid.trackRow"
                #cardRow
                class="pr-2 grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8 tv:pr-4"
-               [style.height.px]="rowHeight()">
+               [style.height.px]="grid.rowHeight()">
             <ng-container [ngTemplateOutlet]="rowCells" [ngTemplateOutletContext]="{ $implicit: row }" />
           </div>
         </cdk-virtual-scroll-viewport>

@@ -1,5 +1,5 @@
 use super::{
-    aggregates, books, calendar as cal, comics, hydrate, list, music,
+    aggregates, books, calendar as cal, comics, facets, hydrate, list, music,
     params::{Calendar, Recent, Search, bare},
     podcasts, related, streams, tracking,
 };
@@ -37,6 +37,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/counts", get(sidebar_counts))
         .route("/api/media/qualities", get(quality_table))
         .route("/api/media/genres", get(genre_list))
+        .route("/api/media/facets", get(facet_list))
         .route("/api/media/collections", get(collection_list))
         .route("/api/media/calendar", get(calendar_entries))
         .route("/api/media/{id}", get(get_media))
@@ -153,6 +154,24 @@ pub async fn genre_list(
         return Ok(Json(json!([])));
     }
     Ok(Json(aggregates::genres(&st.db, &scope, &a.kinds).await?))
+}
+
+#[utoipa::path(get, path = "/api/media/facets", responses((status = 200)))]
+pub async fn facet_list(
+    State(st): State<AppState>,
+    a: Authed,
+    Query(q): Pairs,
+) -> Result<Json<facets::Facets>, AppError> {
+    a.require(Action::Read, Subject::Media)?;
+    let vis = visibility(&st.db, &a).await?;
+    let scope = Visibility {
+        libs: aggregates::scope(&vis.libs, bare(&q, "libraryId").as_deref()),
+        ..vis
+    };
+    if scope.is_empty() {
+        return Ok(Json(facets::Facets::default()));
+    }
+    Ok(Json(facets::facets(&st.db, &scope, &a.kinds).await?))
 }
 
 #[utoipa::path(get, path = "/api/media/collections", responses((status = 200)))]

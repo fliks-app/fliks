@@ -19,7 +19,7 @@ import { RequestDeclineFlow, RequestEditFlow } from '../../../requests/request-f
 import { AddDialogComponent } from '../../../../shared/components/add-dialog/add-dialog';
 import type { AddResult } from '../../../../shared/components/add-dialog/add-plan';
 import { PreviewSeasonsComponent } from '../preview-seasons/preview-seasons.component';
-import { localizeLanguage } from '../../../../core/utils/language.utils';
+import { localizeLanguage, localizeRegion } from '../../../../core/utils/language.utils';
 import { TvRowDirective } from '../../../../shared/directives/tv-row.directive';
 import { DetailSectionComponent } from '../../../../shared/components/detail-section/detail-section';
 import { FactsGridComponent, type Fact } from '../../../../shared/components/facts-grid/facts-grid';
@@ -208,7 +208,7 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
       { label: 'discover.preview_physical', value: m.physicalRelease, format: 'date' },
       { label: 'discover.preview_budget', value: m.budget, format: 'currency' },
       { label: 'discover.preview_revenue', value: m.revenue, format: 'currency' },
-      { label: 'discover.preview_countries', value: m.productionCountries.join(', ') },
+      { label: 'discover.preview_countries', value: m.productionCountries.map((c) => localizeRegion(c, this.translate)).join(', ') },
       { label: 'discover.preview_studios', value: m.productionCompanies.join(', ') },
       { label: 'IMDB', translate: false, value: m.imdbId },
       { label: 'TMDB', translate: false, value: m.tmdbId },

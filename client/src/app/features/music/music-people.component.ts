@@ -60,10 +60,7 @@ export class MusicPeopleComponent {
       const row = this.firstRow()?.nativeElement;
       untracked(() => this.grid.bindRow(row));
     });
-    // A resize can change the column count, which re-chunks the rows.
-    const onResize = () => this.grid.measure();
-    window.addEventListener('resize', onResize, { passive: true });
-    inject(DestroyRef).onDestroy(() => window.removeEventListener('resize', onResize));
+    inject(DestroyRef).onDestroy(() => this.grid.bindRow(undefined));
   }
 
   protected link(p: MusicPersonRow): string[] {

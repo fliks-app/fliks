@@ -1165,7 +1165,6 @@
     "order_asc": "Aufsteigend sortieren",
     "order_desc": "Absteigend sortieren",
     "filter_button": "Filter",
-    "filter_disabled": "Deaktiviert",
     "filter_monitoring_label": "Überwachung",
     "filter_status_label": "Status",
     "filter_watched_label": "Gesehen",
@@ -1187,7 +1186,37 @@
     "clear_filters": "Filter zurücksetzen",
     "empty_title": "Noch nichts hier",
     "import_existing": "Vorhandene Dateien importieren",
-    "library_settings": "Bibliothekseinstellungen"
+    "library_settings": "Bibliothekseinstellungen",
+    "filters": {
+      "group_library": "Bibliothek",
+      "group_title": "Titel",
+      "group_file": "Datei",
+      "group_books": "Bücher",
+      "all": "Alle",
+      "n_selected": "{{count}} ausgewählt"
+    },
+    "advanced": {
+      "countries": "Land",
+      "original_language": "Originalsprache",
+      "studios": "Studio / Sender",
+      "keywords": "Schlagwörter",
+      "person": "Person",
+      "person_placeholder": "Person suchen",
+      "clear_person": "Personenfilter entfernen",
+      "year": "Jahr",
+      "runtime": "Laufzeit",
+      "age_rating": "Altersfreigabe",
+      "age_max": "{{age}}+ oder niedriger",
+      "any": "Beliebig",
+      "resolution": "Auflösung",
+      "hdr": "HDR",
+      "hdr_hdr10": "HDR10",
+      "hdr_hdr10plus": "HDR10+",
+      "hdr_hlg": "HLG",
+      "hdr_dv": "Dolby Vision",
+      "audio_language": "Audiosprache",
+      "subtitle_language": "Untertitelsprache"
+    }
   },
   "series": {
     "title": "Serien"

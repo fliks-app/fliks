@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
-import { InfiniteScrollList } from './infinite-scroll-list';
+import { InfiniteScrollList, VirtualGrid } from './infinite-scroll-list';
 
 interface Item {
   id: number;
@@ -41,5 +41,55 @@ describe('InfiniteScrollList', () => {
     // Charlie is the third item: the second row, 50 px down the document.
     expect(scrollToOffset).toHaveBeenCalledWith(100 + 50 + window.scrollY, 'instant');
     expect(l.activeLetter()).toBe('C');
+  });
+});
+
+describe('VirtualGrid', () => {
+  /** A row of `cols` cards `card` px tall, the width it reports, and the observer callback that fires on a resize. */
+  function setup() {
+    let fire: (width: number) => void = () => undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: ResizeObserverCallback) {
+        fire = (width) => cb([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      observe() {}
+      disconnect = disconnect;
+    });
+    const row = document.createElement('div');
+    row.style.gridTemplateColumns = '1fr 1fr 1fr';
+    row.style.rowGap = '10px';
+    const card = document.createElement('div');
+    row.append(card);
+    document.body.append(row);
+    let height = 300;
+    card.getBoundingClientRect = () => ({ height }) as DOMRect;
+    return { row, fire: (width: number, h: number) => { height = h; fire(width); }, disconnect };
+  }
+
+  it('re-measures when the row gets wider, not when only its height changes', () => {
+    const { row, fire } = setup();
+    const grid = new VirtualGrid<number>(() => []);
+    grid.bindRow(row);
+    fire(900, 300);
+    expect(grid.rowHeight()).toBe(310);
+    fire(900, 280);
+    expect(grid.rowHeight()).toBe(310);
+    fire(930, 306);
+    expect(grid.rowHeight()).toBe(316);
+    vi.unstubAllGlobals();
+  });
+
+  it('retries a width whose row was not laid out yet, and disconnects on unbind', () => {
+    const { row, fire, disconnect } = setup();
+    const grid = new VirtualGrid<number>(() => []);
+    grid.bindRow(row);
+    fire(900, 0);
+    expect(grid.rowHeight()).toBe(320);
+    fire(900, 300);
+    expect(grid.rowHeight()).toBe(310);
+    grid.bindRow(undefined);
+    expect(disconnect).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

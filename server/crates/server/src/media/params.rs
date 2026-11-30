@@ -1,8 +1,12 @@
 //! Query-string DTOs of the media routes (`media-query.md` rules 4-9): JS-style number coercion, a 400 for what Postgres rejects.
+use super::facets::{self, HdrFormat, country_code};
 use crate::http::AppError;
-use fliks_domain::media::{
-    kind::MediaKind,
-    query::{is_iso8601, js_number},
+use fliks_domain::{
+    language::parse_language_code,
+    media::{
+        kind::MediaKind,
+        query::{is_iso8601, js_number},
+    },
 };
 
 pub type Pairs = [(String, String)];
@@ -100,6 +104,44 @@ impl<'a> Reader<'a> {
         parsed.into_iter().flatten().collect()
     }
 
+    /// Rule 7: one value is a comma list, repeated keys are taken whole; trimmed, empties dropped.
+    pub(crate) fn list(&self, key: &str) -> Vec<String> {
+        let all = self.all(key);
+        let tokens: Box<dyn Iterator<Item = &str>> = match all.as_slice() {
+            [one] => Box::new(one.split(',')),
+            many => Box::new(many.iter().copied()),
+        };
+        tokens
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Every value whole (a name may hold a comma), trimmed, empties dropped.
+    pub(crate) fn names(&self, key: &str) -> Vec<String> {
+        self.all(key)
+            .into_iter()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// `list`, each token mapped by `parse`; one it refuses is a 400 naming `expected`.
+    pub(crate) fn list_of<T>(
+        &mut self,
+        key: &str,
+        expected: &str,
+        parse: impl Fn(&str) -> Option<T>,
+    ) -> Vec<T> {
+        let parsed: Option<Vec<T>> = self.list(key).iter().map(|t| parse(t)).collect();
+        parsed.unwrap_or_else(|| {
+            self.errors.push(format!("{key} must be {expected}"));
+            vec![]
+        })
+    }
+
     /// `@Type(() => Number)` + `IsNumber`: an array, NaN or an infinity is a 400.
     pub(crate) fn number(&mut self, key: &str) -> Option<f64> {
         match self.all(key).as_slice() {
@@ -153,6 +195,18 @@ pub struct Search {
     pub year: Option<i32>,
     pub genre: Option<String>,
     pub genres: Vec<String>,
+    pub countries: Vec<String>,
+    pub original_languages: Vec<String>,
+    pub studios: Vec<String>,
+    pub keywords: Vec<String>,
+    pub person_id: Option<i32>,
+    pub runtime_min: Option<i32>,
+    pub runtime_max: Option<i32>,
+    pub age_rating_max: Option<i32>,
+    pub resolutions: Vec<u32>,
+    pub hdr_formats: Vec<HdrFormat>,
+    pub audio_languages: Vec<String>,
+    pub subtitle_languages: Vec<String>,
     pub year_min: Option<i32>,
     pub year_max: Option<i32>,
     pub vote_min: Option<f64>,
@@ -195,7 +249,7 @@ const BOOK_KEYS: [&str; 6] = [
 
 impl Search {
     pub fn parse(pairs: &Pairs) -> Result<Self, AppError> {
-        const KEYS: [&str; 33] = [
+        const KEYS: [&str; 45] = [
             "q",
             "type",
             "status",
@@ -229,6 +283,18 @@ impl Search {
             "seriesId",
             "inProgress",
             "withTotal",
+            "countries",
+            "originalLanguages",
+            "studios",
+            "keywords",
+            "personId",
+            "runtimeMin",
+            "runtimeMax",
+            "ageRatingMax",
+            "resolutions",
+            "hdrFormats",
+            "audioLanguages",
+            "subtitleLanguages",
         ];
         let mut r = Reader::new(pairs, &KEYS);
         let families: Vec<&str> = MediaKind::Book
@@ -236,20 +302,16 @@ impl Search {
             .iter()
             .map(|f| f.as_str())
             .collect();
-        let genres = match r.all("genres").as_slice() {
-            [one] => one
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect(),
-            many => many
+        const LANGS: &str = "language codes";
+        let resolutions = facets::resolutions();
+        let resolutions_expected = format!(
+            "one of the following values: {}",
+            resolutions
                 .iter()
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect(),
-        };
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
         let s = Self {
             q: r.string("q"),
             media_types: r.kinds("type"),
@@ -257,7 +319,28 @@ impl Search {
             monitored: r.flag("monitored"),
             year: r.int("year"),
             genre: r.string("genre"),
-            genres,
+            genres: r.list("genres"),
+            countries: r.list_of("countries", "ISO 3166-1 alpha-2 codes", country_code),
+            original_languages: r.list_of("originalLanguages", LANGS, parse_language_code),
+            studios: r.names("studios"),
+            keywords: r.names("keywords"),
+            person_id: r.int("personId"),
+            runtime_min: r.int("runtimeMin"),
+            runtime_max: r.int("runtimeMax"),
+            age_rating_max: r.int("ageRatingMax"),
+            resolutions: r.list_of("resolutions", &resolutions_expected, |t| {
+                t.parse().ok().filter(|n| resolutions.contains(n))
+            }),
+            hdr_formats: r.list_of(
+                "hdrFormats",
+                &format!(
+                    "one of the following values: {}",
+                    HdrFormat::TOKENS.join(", ")
+                ),
+                HdrFormat::parse,
+            ),
+            audio_languages: r.list_of("audioLanguages", LANGS, parse_language_code),
+            subtitle_languages: r.list_of("subtitleLanguages", LANGS, parse_language_code),
             year_min: r.int("yearMin"),
             year_max: r.int("yearMax"),
             vote_min: r.number("voteMin"),

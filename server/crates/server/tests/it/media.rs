@@ -680,3 +680,113 @@ async fn a_file_names_its_media_within_the_caller_libraries(pool: PgPool) {
     let (s, _) = c.get(&c.admin, "/api/media-files/x").await;
     assert_eq!(s, 400);
 }
+
+#[sqlx::test]
+async fn advanced_filters_match_any_value_and_facets_count_media(pool: PgPool) {
+    let c = ctx(pool).await;
+    sqlx::raw_sql(
+        r#"
+        UPDATE media SET runtime = 100, "ageRating" = 12 WHERE id = 1;
+        UPDATE media SET runtime = 150, "ageRating" = 16 WHERE id = 2;
+        INSERT INTO movie_details ("mediaId", "originalLanguage", "productionCountries", "productionCompanies", keywords) VALUES
+          (1, 'ja', '["JP"]', '["Studio A"]', '["anime"]'),
+          (2, 'en', '["US", "JP"]', '["Studio B"]', '["heist"]'),
+          (3, 'eng', '"United States"', '["Studio C, Inc."]', NULL);
+        UPDATE media_files SET "streamInfo" = '{"video": [{"hdrFormat": "HDR10"}], "audio": [{"language": "jpn"}]}' WHERE "mediaId" = 1;
+        UPDATE media_files SET "streamInfo" = '{"video": [{"dvProfile": 8}], "audio": [{"language": "fre"}, {"language": "und"}]}' WHERE "mediaId" = 2;
+        UPDATE media_files SET "streamInfo" = '{"audio": [{"language": "pt_BR"}, {"language": "nob"}]}' WHERE "mediaId" = 3;
+        INSERT INTO subtitle_files ("mediaId", language, "providerType", status) VALUES
+          (1, 'fr', 'embedded', 'embedded'), (1, 'und', 'embedded', 'embedded'), (2, 'fr', 'opensubtitles', 'failed');
+        INSERT INTO persons (id, name) VALUES (1, 'Person One');
+        INSERT INTO media_credits ("mediaId", "personId", role, character) VALUES (2, 1, 'cast', 'Role One');
+        "#,
+    )
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    for (query, want) in [
+        ("countries=JP", vec![1, 2]),
+        ("countries=us", vec![2]),
+        ("countries=JP&originalLanguages=en", vec![2]),
+        ("originalLanguages=jpn", vec![1]),
+        ("studios=Studio%20B", vec![2]),
+        ("keywords=anime&keywords=heist", vec![1, 2]),
+        ("keywords=anime,heist", vec![]),
+        ("personId=1", vec![2]),
+        ("runtimeMin=120", vec![2]),
+        ("runtimeMax=120", vec![1]),
+        ("ageRatingMax=12", vec![1]),
+        ("resolutions=1080", vec![2]),
+        ("resolutions=720&resolutions=1080", vec![1, 2, 3]),
+        ("hdrFormats=dv", vec![2]),
+        ("hdrFormats=hdr10,hlg", vec![1]),
+        ("audioLanguages=fr", vec![2]),
+        ("audioLanguages=pt,no", vec![3]),
+        ("studios=Studio%20C,%20Inc.", vec![3]),
+        ("originalLanguages=en", vec![2]),
+        ("subtitleLanguages=fr", vec![1]),
+    ] {
+        let (s, r) = c
+            .get(&c.admin, &format!("/api/media?{query}&sortBy=title"))
+            .await;
+        assert_eq!(s, 200, "{query}: {r}");
+        let mut got = ids(&r);
+        got.sort();
+        assert_eq!(got, want, "{query}");
+    }
+    for query in [
+        "countries=Japan",
+        "resolutions=900",
+        "hdrFormats=HDR10",
+        "audioLanguages=und",
+    ] {
+        assert_eq!(
+            c.get(&c.admin, &format!("/api/media?{query}")).await.0,
+            400,
+            "{query}"
+        );
+    }
+
+    let (s, f) = c.get(&c.admin, "/api/media/facets").await;
+    assert_eq!(s, 200);
+    assert_eq!(
+        f["countries"],
+        json!([{"value": "JP", "count": 2}, {"value": "US", "count": 1}])
+    );
+    assert_eq!(
+        f["originalLanguages"],
+        json!([{"value": "en", "count": 1}, {"value": "ja", "count": 1}])
+    );
+    assert_eq!(
+        f["resolutions"],
+        json!([{"value": 720, "count": 2}, {"value": 1080, "count": 1}])
+    );
+    assert_eq!(
+        f["hdrFormats"],
+        json!([{"value": "dv", "count": 1}, {"value": "hdr10", "count": 1}])
+    );
+    assert_eq!(
+        f["audioLanguages"],
+        json!([
+            {"value": "fr", "count": 1},
+            {"value": "ja", "count": 1},
+            {"value": "no", "count": 1},
+            {"value": "pt", "count": 1}
+        ])
+    );
+    assert_eq!(
+        f["studios"][2],
+        json!({"value": "Studio C, Inc.", "count": 1})
+    );
+    assert_eq!(f["subtitleLanguages"], json!([{"value": "fr", "count": 1}]));
+    assert_eq!(
+        f["ageRatings"],
+        json!([{"value": 12, "count": 1}, {"value": 16, "count": 1}])
+    );
+    assert_eq!(f["runtime"], json!({"min": 100, "max": 150}));
+    let (_, other) = c.get(&c.admin, "/api/media/facets?libraryId=2").await;
+    assert_eq!(
+        (other["countries"].clone(), other["year"].clone()),
+        (json!([]), json!({"min": 2000, "max": 2000}))
+    );
+}

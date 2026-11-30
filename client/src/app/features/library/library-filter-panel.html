@@ -1,0 +1,106 @@
+<div class="relative flex flex-col gap-4 rounded-box bg-base-200/60 p-4">
+  <!-- Overlaid on the first heading's line so showing it never shifts the fields. -->
+  @if (hasActive()) {
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm absolute right-2 top-2"
+      animate.enter="animate-fade-enter"
+      animate.leave="animate-fade-leave"
+      (click)="cleared.emit()"
+    >{{ 'library.clear_filters' | translate }}</button>
+  }
+  @for (s of sections(); track s.group) {
+    <section [attr.data-testid]="'filter-section-' + s.group">
+      <h3 class="mb-2 text-sm font-semibold text-base-content">{{ s.titleKey | translate }}</h3>
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-3">
+        @for (f of s.fields; track f.id) {
+          <div class="flex min-w-0 flex-col gap-1" [attr.data-testid]="'filter-field-' + f.id">
+            <span class="truncate text-sm text-base-content/60" [title]="f.label">{{ f.label }}</span>
+            @switch (f.kind) {
+              @case ('single') {
+                @let d = single(f.id);
+                <select
+                  appTvSelect
+                  class="select select-bordered select-sm w-full"
+                  [class.border-primary]="f.active"
+                  [class.text-primary]="f.active"
+                  [attr.aria-label]="f.label"
+                  (change)="setSingle(f.id, $any($event.target).value)"
+                >
+                  <option value="" [selected]="singleValue(f.id) === ''">{{ d.anyKey | translate }}</option>
+                  @for (o of d.options; track o.value) {
+                    <option [value]="o.value" [selected]="singleValue(f.id) === '' + o.value">{{ o.label }}</option>
+                  }
+                </select>
+              }
+              @case ('multi') {
+                @let l = list(f.id);
+                <app-dropdown-menu class="block [&_.dropdown]:w-full" placement="bottom-start" [heading]="f.label">
+                  <button
+                    trigger
+                    type="button"
+                    class="select select-bordered select-sm w-full text-left"
+                    [class.border-primary]="f.active"
+                    [class.text-primary]="f.active"
+                    [attr.aria-label]="f.label"
+                    [attr.data-testid]="'filter-trigger-' + f.id"
+                  >
+                    <span class="block truncate">{{ f.summary ?? ('library.filters.all' | translate) }}</span>
+                  </button>
+                  <div class="min-w-56 max-w-72 p-3">
+                    @if (l.searchable || textFilter()[f.id]) {
+                      <input type="search" class="input input-bordered input-sm mb-2 w-full" [placeholder]="'common.search' | translate" [attr.aria-label]="f.label" [ngModel]="textFilter()[f.id] ?? ''" (ngModelChange)="setText(f.id, $event)" />
+                    }
+                    <ul class="scroll-ring-safe flex max-h-60 flex-col overflow-y-auto">
+                      @for (o of l.options; track o.value) {
+                        <li>
+                          <label class="flex cursor-pointer items-center gap-2 rounded-box px-1 py-1 hover:bg-base-300">
+                            <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" [checked]="isOn(f.id, o.value)" (change)="toggle(f.id, o.value)" />
+                            <span class="min-w-0 flex-1 truncate text-sm">{{ o.label }}</span>
+                            <span class="text-sm tabular-nums text-base-content/60">{{ o.count }}</span>
+                          </label>
+                        </li>
+                      } @empty {
+                        <li class="px-1 text-sm text-base-content/60">{{ 'common.no_results' | translate }}</li>
+                      }
+                    </ul>
+                  </div>
+                </app-dropdown-menu>
+              }
+              @case ('person') {
+                <div class="relative">
+                  @if (advanced().person; as p) {
+                    <input type="text" readonly class="input input-bordered input-sm w-full border-primary pr-8 text-primary" [value]="p.name" [attr.aria-label]="f.label" />
+                    <button type="button" class="btn btn-ghost btn-circle btn-xs absolute right-1 top-1/2 -translate-y-1/2" [attr.aria-label]="'library.advanced.clear_person' | translate" (click)="pickPerson(null)">
+                      <svg [lucideIcon]="icons.X" class="h-3 w-3"></svg>
+                    </button>
+                  } @else {
+                    <input type="search" class="input input-bordered input-sm w-full" [placeholder]="'library.advanced.person_placeholder' | translate" [attr.aria-label]="f.label" [ngModel]="personQuery()" (ngModelChange)="onPersonInput($event)" />
+                    @if (personResults().length) {
+                      <ul class="absolute inset-x-0 top-full z-[101] mt-1 flex max-h-44 flex-col overflow-y-auto rounded-box bg-base-200 p-1 shadow-xl">
+                        @for (r of personResults(); track r.id) {
+                          <li><button type="button" class="w-full rounded-box px-2 py-1 text-left text-sm hover:bg-base-300" (click)="pickPerson(r)">{{ r.name }}</button></li>
+                        }
+                      </ul>
+                    }
+                  }
+                </div>
+              }
+              @case ('range') {
+                @let b = rangeBounds(f.id)!;
+                <div class="flex items-center gap-1.5">
+                  <input #lo type="number" inputmode="numeric" step="1" class="input input-bordered input-sm min-w-0 flex-1" [class.border-primary]="numberOf(f.id + 'Min') != null" [min]="b.min" [max]="b.max" [placeholder]="b.min" [attr.aria-label]="'search.year_from' | translate" [value]="numberOf(f.id + 'Min') ?? ''" (change)="onNumber(f.id + 'Min', lo)" />
+                  <span class="text-base-content/60">–</span>
+                  <input #hi type="number" inputmode="numeric" step="1" class="input input-bordered input-sm min-w-0 flex-1" [class.border-primary]="numberOf(f.id + 'Max') != null" [min]="b.min" [max]="b.max" [placeholder]="b.max" [attr.aria-label]="'search.year_to' | translate" [value]="numberOf(f.id + 'Max') ?? ''" (change)="onNumber(f.id + 'Max', hi)" />
+                </div>
+              }
+              @case ('vote') {
+                <input #vote type="number" inputmode="decimal" min="0" max="10" step="0.5" class="input input-bordered input-sm w-full" [class.border-primary]="f.active" [placeholder]="'library.advanced.any' | translate" [attr.aria-label]="f.label" [value]="numberOf('voteMin') ?? ''" (change)="onNumber('voteMin', vote)" />
+              }
+            }
+          </div>
+        }
+      </div>
+    </section>
+  }
+</div>

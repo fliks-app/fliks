@@ -1165,7 +1165,6 @@
     "order_asc": "Orden ascendente",
     "order_desc": "Orden descendente",
     "filter_button": "Filtros",
-    "filter_disabled": "Desactivado",
     "filter_monitoring_label": "Vigilancia",
     "filter_status_label": "Estado",
     "filter_watched_label": "Visto",
@@ -1187,7 +1186,37 @@
     "clear_filters": "Borrar filtros",
     "empty_title": "Aún no hay nada aquí",
     "import_existing": "Importar archivos existentes",
-    "library_settings": "Ajustes de la biblioteca"
+    "library_settings": "Ajustes de la biblioteca",
+    "filters": {
+      "group_library": "Biblioteca",
+      "group_title": "Título",
+      "group_file": "Archivo",
+      "group_books": "Libros",
+      "all": "Todos",
+      "n_selected": "{{count}} seleccionados"
+    },
+    "advanced": {
+      "countries": "País",
+      "original_language": "Idioma original",
+      "studios": "Estudio / cadena",
+      "keywords": "Palabras clave",
+      "person": "Persona",
+      "person_placeholder": "Buscar una persona",
+      "clear_person": "Quitar el filtro de persona",
+      "year": "Año",
+      "runtime": "Duración",
+      "age_rating": "Clasificación por edad",
+      "age_max": "{{age}}+ o menos",
+      "any": "Cualquiera",
+      "resolution": "Resolución",
+      "hdr": "HDR",
+      "hdr_hdr10": "HDR10",
+      "hdr_hdr10plus": "HDR10+",
+      "hdr_hlg": "HLG",
+      "hdr_dv": "Dolby Vision",
+      "audio_language": "Idioma del audio",
+      "subtitle_language": "Idioma de los subtítulos"
+    }
   },
   "series": {
     "title": "Series de TV"
