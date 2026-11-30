@@ -528,12 +528,14 @@ async fn identify_keeps_the_namespace_an_explicit_provider_names(pool: PgPool) {
 }
 
 const OLD_VALUES: &str = r#"UPDATE media SET overview = 'old', rating = 7.5, runtime = 100, year = 1999,
-         "originalTitle" = 'kept' WHERE id = 1;
+         "originalTitle" = 'kept', "fanartUrl" = 'old', "additionalFanartUrls" = '{old}',
+         "alternativeTitles" = '["old"]' WHERE id = 1;
        INSERT INTO movie_details ("mediaId", tagline) VALUES (1, 'old tagline');
        INSERT INTO media_release_dates ("mediaId", kind, date) VALUES (1, 'digital', '2000-01-01');
        INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES
          (1, 'overview', 'tmdb', false), (1, 'rating', 'tmdb', true),
          (1, 'details', 'tmdb', false), (1, 'releaseDates', 'tmdb', false),
+         (1, 'fanartUrl', 'tmdb', false), (1, 'alternativeTitles', 'tmdb', false),
          (1, 'year', NULL, false), (1, 'runtime', 'file', false);"#;
 
 type Kept = (
@@ -591,7 +593,9 @@ async fn identify_then_read(pool: PgPool, held_id: bool) -> Kept {
     .unwrap();
     let left: i64 = sqlx::query_scalar(
         r#"SELECT (SELECT count(*) FROM movie_details WHERE "mediaId" = 1)
-                + (SELECT count(*) FROM media_release_dates WHERE "mediaId" = 1)"#,
+                + (SELECT count(*) FROM media_release_dates WHERE "mediaId" = 1)
+                + (SELECT ("fanartUrl" IS NOT NULL)::int + cardinality("additionalFanartUrls")
+                     + jsonb_array_length("alternativeTitles") FROM media WHERE id = 1)"#,
     )
     .fetch_one(&pool)
     .await
@@ -624,7 +628,7 @@ async fn identifying_with_the_same_id_clears_nothing(pool: PgPool) {
             Some(100),
             Some(1999),
             Some("kept".into()),
-            2
+            5
         )
     );
 }

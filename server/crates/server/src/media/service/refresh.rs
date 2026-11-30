@@ -546,29 +546,29 @@ async fn clear_media_values(c: &mut PgConnection, id: i32) -> Result<(), AppErro
     .await?;
     let sourced = |f: Field| fields.iter().any(|n| n == f.as_str());
     let columns = [
-        (Field::OriginalTitle, r#""originalTitle""#),
-        (Field::Overview, "overview"),
-        (Field::Year, "year"),
-        (Field::PosterUrl, r#""posterUrl""#),
+        (Field::OriginalTitle, r#""originalTitle" = NULL"#),
+        (Field::Overview, "overview = NULL"),
+        (Field::Year, "year = NULL"),
+        (Field::PosterUrl, r#""posterUrl" = NULL"#),
         (
             Field::FanartUrl,
-            r#""fanartUrl" = NULL, "additionalFanartUrls""#,
+            r#""fanartUrl" = NULL, "additionalFanartUrls" = '{}'"#,
         ),
-        (Field::LogoUrl, r#""logoUrl""#),
-        (Field::Rating, "rating"),
-        (Field::Genres, "genres"),
-        (Field::Runtime, "runtime"),
-        (Field::AlternativeTitles, r#""alternativeTitles""#),
-        (Field::Certifications, r#""contentRating""#),
+        (Field::LogoUrl, r#""logoUrl" = NULL"#),
+        (Field::Rating, "rating = NULL"),
+        (Field::Genres, "genres = NULL"),
+        (Field::Runtime, "runtime = NULL"),
+        (Field::AlternativeTitles, r#""alternativeTitles" = '[]'"#),
+        (
+            Field::Certifications,
+            r#""contentRating" = NULL, "ageRating" = NULL"#,
+        ),
     ];
-    let mut set: Vec<String> = columns
+    let set: Vec<&str> = columns
         .into_iter()
         .filter(|(f, _)| sourced(*f))
-        .map(|(_, col)| format!("{col} = NULL"))
+        .map(|(_, assign)| assign)
         .collect();
-    if sourced(Field::Certifications) {
-        set.push(r#""ageRating" = NULL"#.to_owned());
-    }
     if !set.is_empty() {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE media SET {} WHERE id = $1",
