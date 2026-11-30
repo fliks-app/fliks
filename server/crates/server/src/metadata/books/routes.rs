@@ -34,7 +34,7 @@ use fliks_domain::{
     acl::{Action, Subject},
     external_id::{Namespace, Namespaces},
     media::{is_audio_format, kind::MediaKind},
-    metadata::{field::Field, limiter::Priority},
+    metadata::{field::Field, language::Resolved, limiter::Priority},
 };
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
@@ -169,65 +169,167 @@ fn edition_entry(p: Namespace, r: &Value) -> Option<Value> {
 pub async fn preview_book(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
     a.require(Action::Read, Subject::Media)?;
     let PathParams((name, id)) = ids?;
-    if Namespace::parse(&name) != Some(ANCHOR) || st.metadata.get(ANCHOR).is_none() {
-        return Err(unknown_provider(&name));
-    }
-    let work = work_id(&id)
-        .ok_or_else(|| AppError::bad_request("externalId must be an Open Library work id"))?;
+    let known = st.namespaces();
+    let ns = known
+        .parse(&name)
+        .filter(|n| previewable(&st, *n))
+        .ok_or_else(|| unknown_provider(&name))?;
+    let not_id = || AppError::bad_request(format!("externalId is not a {ns} id"));
     let lang = lang(&st, &a).await?;
+    let (own, out) = match ns {
+        ANCHOR => {
+            let work = work_id(&id).ok_or_else(|| {
+                AppError::bad_request("externalId must be an Open Library work id")
+            })?;
+            (work.clone(), work_preview(&st, ANCHOR, &work, &lang).await?)
+        }
+        Namespace::Plugin(_) => {
+            let work = known.normalize(ns, &id).ok_or_else(not_id)?;
+            (work.clone(), work_preview(&st, ns, &work, &lang).await?)
+        }
+        Namespace::Core(_) => {
+            let v = edition_id(&known, ns, &id).ok_or_else(not_id)?;
+            (v.clone(), edition_preview(&st, ns, v, &lang).await?)
+        }
+    };
+    let mut both = [
+        Value::Object(out),
+        json!({"provider": ns.as_str(), "externalId": own}),
+    ];
+    mark_existing(&st.db, &a, MediaKind::Book, &mut both).await?;
+    let [mut out, own] = both;
+    if out["existingMediaId"].is_null() {
+        out["existingMediaId"] = own["existingMediaId"].clone();
+        out["existingMediaType"] = own["existingMediaType"].clone();
+    }
+    Ok(Json(out))
+}
+
+/// The anchor, an available core edition provider a search hit can name, or a plugin serving books.
+fn previewable(st: &AppState, n: Namespace) -> bool {
+    let md = &st.metadata;
+    match n {
+        ANCHOR => md.get(ANCHOR).is_some(),
+        Namespace::ISBN => false,
+        Namespace::Core(_) => EDITION_NAMESPACES.contains(&n) && md.answers(n),
+        Namespace::Plugin(_) => {
+            md.plugin_of(n).is_none() && md.serves(n, MediaKind::Book) && md.answers(n)
+        }
+    }
+}
+
+/// The preview of a work of `p` (the anchor or a plugin) and its editions.
+async fn work_preview(
+    st: &AppState,
+    p: Namespace,
+    work: &str,
+    lang: &Resolved,
+) -> Result<Map<String, Value>, AppError> {
     let md = &st.metadata;
     let Value::Object(record) = md
-        .work(ANCHOR, MediaKind::Book, &work, &lang, GO)
+        .work(p, MediaKind::Book, work, lang, GO)
         .await
-        .map_err(|e| meta_fail(ANCHOR, e))?
+        .map_err(|e| meta_fail(p, e))?
     else {
         return Err(unavailable(
             "request",
-            ANCHOR,
+            p,
             &crate::metadata::Upstream::new(None, "unexpected work record"),
         ));
     };
-    let children = md
-        .children(ANCHOR, MediaKind::Book, &work, None, &lang, GO)
-        .await
-        .map_err(|e| meta_fail(ANCHOR, e))?;
+    let children = match md.children(p, MediaKind::Book, work, None, lang, GO).await {
+        Ok(c) => c,
+        Err(MetaError::Upstream(u)) if p != ANCHOR && !u.is_outage() => vec![],
+        Err(e) => return Err(meta_fail(p, e)),
+    };
     let editions: Vec<Value> = children
         .iter()
-        .filter_map(|c| edition_entry(ANCHOR, c))
+        .filter_map(|c| edition_entry(p, c))
         .collect();
+    preview_of(st, p, work, &record, editions, false)
+}
+
+/// The preview of a core edition id: that of the anchor work it names, led by the edition, else its own.
+async fn edition_preview(
+    st: &AppState,
+    ns: Namespace,
+    v: String,
+    lang: &Resolved,
+) -> Result<Map<String, Value>, AppError> {
+    let found = identify::edition_work(st, (ns, v.clone()), lang, GO)
+        .await
+        .map_err(|e| meta_fail(ns, e))?;
+    let records = &found.records;
+    let Some((from, record)) = records
+        .iter()
+        .find(|(p, _)| p.id_namespace() == ns)
+        .or(records.first())
+    else {
+        return Err(AppError::not_found("not_found"));
+    };
+    let mut own = record.clone();
+    own.entry("externalId").or_insert_with(|| v.clone().into());
+    let entry = edition_entry(*from, &Value::Object(own)).into_iter();
+    let unofficial = records
+        .iter()
+        .any(|(p, _)| matches!(*p, Namespace::AUDIBLE | Namespace::AUDNEXUS));
+    let Some(work) = found.work.map_err(|e| meta_fail(ANCHOR, e))? else {
+        return preview_of(st, ns, &v, record, entry.collect(), unofficial);
+    };
+    let mut out = work_preview(st, ANCHOR, &work, lang).await?;
+    let mut editions: Vec<Value> = entry.collect();
+    if let Some(Value::Array(rest)) = out.remove("editions") {
+        editions.extend(rest);
+    }
+    for (key, field) in [("description", "overview"), ("posterUrl", "posterUrl")] {
+        if out[key].is_null() {
+            out.insert(key.into(), opt(text(record, field)));
+        }
+    }
+    out.insert("editionCount".into(), editions.len().into());
+    out.insert("editions".into(), editions.into());
+    out.insert("unofficial".into(), unofficial.into());
+    Ok(out)
+}
+
+/// A `BookPreview` (without `existingMediaId`) of `record`, the work or edition `id` of `p`.
+fn preview_of(
+    st: &AppState,
+    p: Namespace,
+    id: &str,
+    record: &Map<String, Value>,
+    editions: Vec<Value>,
+    unofficial: bool,
+) -> Result<Map<String, Value>, AppError> {
     let mut head = record.clone();
-    head.insert("externalId".into(), work.clone().into());
-    let mut out = hit(&st.namespaces(), ANCHOR, &Value::Object(head)).ok_or_else(|| {
-        unavailable(
+    head.insert("externalId".into(), id.into());
+    let Some(Value::Object(mut out)) = hit(&st.namespaces(), p, &Value::Object(head)) else {
+        return Err(unavailable(
             "request",
-            ANCHOR,
+            p,
             &crate::metadata::Upstream::new(None, "the work has no title"),
-        )
-    })?;
-    out["editionCount"] = i64::try_from(editions.len())
-        .ok()
-        .filter(|n| *n > 0)
-        .map_or(out["editionCount"].take(), Value::from);
-    out["description"] = opt(text(&record, "overview"));
-    out["subjects"] = match record.get("subjects") {
+        ));
+    };
+    if let Some(n) = i64::try_from(editions.len()).ok().filter(|n| *n > 0) {
+        out.insert("editionCount".into(), n.into());
+    }
+    out.insert("description".into(), opt(text(record, "overview")));
+    let subjects: Vec<Value> = match record.get("subjects") {
         Some(Value::Array(s)) => s.iter().filter(|v| v.is_string()).cloned().collect(),
         _ => vec![],
-    }
-    .into();
+    };
+    out.insert("subjects".into(), subjects.into());
     if out["posterUrl"].is_null() {
         // The work merge falls back to its editions' covers too (rule 8).
         if let Some(cover) = editions.iter().find(|e| e["coverUrl"].is_string()) {
-            out["posterUrl"] = cover["coverUrl"].clone();
+            out.insert("posterUrl".into(), cover["coverUrl"].clone());
         }
     }
-    out["published"] = opt(text(&record, "releaseDate"));
-    out["language"] = opt(text(&record, "language"));
-    out["editions"] = editions.into();
-    out["unofficial"] = false.into();
-    let mut one = [out];
-    mark_existing(&st.db, &a, MediaKind::Book, &mut one).await?;
-    let [out] = one;
-    Ok(Json(out))
+    out.insert("published".into(), opt(text(record, "releaseDate")));
+    out.insert("language".into(), opt(text(record, "language")));
+    out.insert("editions".into(), editions.into());
+    out.insert("unofficial".into(), unofficial.into());
+    Ok(out)
 }
 
 struct Gate {
@@ -452,9 +554,10 @@ pub(crate) async fn identify_to(
         let v = edition_id(&st.namespaces(), provider, value).ok_or_else(|| {
             AppError::bad_request(format!("value is not a {provider} edition id"))
         })?;
-        let work = identify::work_of(st, &[(provider, v.clone())], &lang, GO)
+        let work = identify::edition_work(st, (provider, v.clone()), &lang, GO)
             .await
-            .unwrap_or(None);
+            .ok()
+            .and_then(|f| f.work.ok().flatten());
         (work, Some((provider, v)))
     };
     if let Some(work) = work.as_deref() {

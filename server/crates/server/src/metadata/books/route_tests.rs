@@ -1366,3 +1366,154 @@ async fn importing_a_plugin_work_makes_an_edition_that_is_stamped_then_searched(
     }
     assert!(searched, "the first stamp fires the search");
 }
+
+fn gb_edition() -> Fake {
+    Fake::new(Namespace::GOOGLEBOOKS).edition(
+        Namespace::GOOGLEBOOKS,
+        "gb1",
+        json!({"externalId": "gb1", "title": "Alpha GB", "overview": "GB text", "posterUrl": "http://img/gb.jpg",
+               "isbn13": [ISBN], "format": "EPUB"}),
+    )
+}
+
+#[sqlx::test(migrations = false)]
+async fn preview_of_an_edition_hit_is_its_work_led_by_the_edition(pool: PgPool) {
+    let ol = full_anchor().find(Namespace::ISBN, ISBN, "OL1W");
+    let (c, _) = ctx(pool, vec![ol, gb_edition()]).await;
+    let (s, v) = c.get("/api/metadata/googlebooks/book/gb1").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(
+        (v["provider"].as_str(), v["externalId"].as_str()),
+        (Some("openlibrary"), Some("OL1W"))
+    );
+    assert_eq!(
+        (v["description"].as_str(), v["editionCount"].as_i64()),
+        (Some("OL text"), Some(3))
+    );
+    assert_eq!(
+        (
+            v["editions"][0]["provider"].as_str(),
+            v["editions"][0]["externalId"].as_str()
+        ),
+        (Some("googlebooks"), Some("gb1"))
+    );
+    assert_eq!(v["editions"][1]["externalId"], "OL5M");
+    assert_eq!(v["unofficial"], false);
+    assert_eq!(c.get("/api/metadata/googlebooks/book/gb9").await.0, 404);
+    assert_eq!(c.get("/api/metadata/isbn/book/9780000000002").await.0, 400);
+}
+
+#[sqlx::test(migrations = false)]
+async fn preview_of_an_edition_without_work_is_the_edition_itself(pool: PgPool) {
+    let (c, _) = ctx(pool, vec![anchor(), gb_edition()]).await;
+    let (s, v) = c.get("/api/metadata/googlebooks/book/gb1").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(
+        (
+            v["provider"].as_str(),
+            v["externalId"].as_str(),
+            v["title"].as_str()
+        ),
+        (Some("googlebooks"), Some("gb1"), Some("Alpha GB"))
+    );
+    assert_eq!(
+        (
+            v["description"].as_str(),
+            v["posterUrl"].as_str(),
+            v["editionCount"].as_i64()
+        ),
+        (Some("GB text"), Some("http://img/gb.jpg"), Some(1))
+    );
+    assert_eq!(v["subjects"], json!([]));
+    assert_eq!(v["editions"][0]["isbn13"], json!([ISBN]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn preview_of_an_edition_is_a_503_when_its_provider_is_down(pool: PgPool) {
+    let mut gb = gb_edition();
+    gb.broken = true;
+    let (c, _) = ctx(pool, vec![anchor(), gb]).await;
+    assert_eq!(c.get("/api/metadata/googlebooks/book/gb1").await.0, 503);
+}
+
+#[sqlx::test(migrations = false)]
+async fn preview_of_an_edition_is_a_503_when_the_work_lookup_is_down(pool: PgPool) {
+    let mut ol = anchor();
+    ol.find_fails = Some(503);
+    let (c, _) = ctx(pool, vec![ol, gb_edition()]).await;
+    assert_eq!(c.get("/api/metadata/googlebooks/book/gb1").await.0, 503);
+}
+
+#[sqlx::test(migrations = false)]
+async fn preview_of_an_asin_hit_is_unofficial(pool: PgPool) {
+    let audible = Fake::new(Namespace::AUDIBLE).edition(
+        Namespace::ASIN,
+        "B000000001",
+        json!({"externalId": "B000000001", "title": "Alpha", "durationSeconds": 3600}),
+    );
+    let (c, _) = ctx(pool, vec![anchor(), audible]).await;
+    let (s, v) = c.get("/api/metadata/asin/book/B000000001").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(
+        (v["provider"].as_str(), v["unofficial"].as_bool()),
+        (Some("asin"), Some(true))
+    );
+    assert_eq!(v["editions"][0]["family"], "audio");
+}
+
+#[sqlx::test(migrations = false)]
+async fn preview_of_a_plugin_work_has_no_editions_when_the_plugin_lists_none(pool: PgPool) {
+    let (f, work, _) = sample();
+    let (c, st) = ctx(pool, vec![anchor(), f]).await;
+    declare(&st).await;
+    let (s, v) = c
+        .get(&format!("/api/metadata/{}/book/1", work.as_str()))
+        .await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(
+        (
+            v["provider"].as_str(),
+            v["externalId"].as_str(),
+            v["title"].as_str()
+        ),
+        (Some(work.as_str()), Some("1"), Some("Alpha"))
+    );
+    assert_eq!(v["editions"], json!([]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn preview_of_an_edition_names_the_book_holding_the_edition(pool: PgPool) {
+    let ol = full_anchor().find(Namespace::ISBN, ISBN, "OL1W");
+    let (c, _) = ctx(pool, vec![ol, gb_edition()]).await;
+    let media = c.book(1).await;
+    sqlx::query(
+        r#"WITH e AS (INSERT INTO editions ("mediaId", family) VALUES ($1, 'text') RETURNING id)
+           INSERT INTO edition_external_ids ("editionId", "mediaId", provider, value)
+           SELECT id, $1, 'googlebooks', 'gb1' FROM e"#,
+    )
+    .bind(media)
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let (_, v) = c.get("/api/metadata/googlebooks/book/gb1").await;
+    assert_eq!(v["existingMediaId"], media);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_series_of_an_edition_hit_is_read_from_its_work(pool: PgPool) {
+    let mut ol = anchor().find(Namespace::ISBN, ISBN, "OL1W");
+    ol.works.insert(
+        "OL1W".into(),
+        json!({"title": "Alpha", "series": [{"name": "Cycle", "position": "1", "id": "9",
+               "namespace": "fliks.sample:series"}]}),
+    );
+    let (f, _, _) = sample();
+    let (c, st) = ctx(pool, vec![ol, gb_edition(), f]).await;
+    declare(&st).await;
+    let (s, v) = c.get("/api/metadata/googlebooks/book/gb1/series").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(
+        v["series"],
+        json!({"namespace": "fliks.sample:series", "id": "9", "name": "Cycle"})
+    );
+}

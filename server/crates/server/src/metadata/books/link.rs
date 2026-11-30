@@ -142,7 +142,7 @@ async fn run(
         }
         if probe
             && edition.is_some()
-            && let Some(work) = work_of(st, &selected, &lang, prio).await?
+            && let Some(work) = work_of(st, &selected, &lang, prio, false).await?
         {
             let m = BookMatch {
                 work,
