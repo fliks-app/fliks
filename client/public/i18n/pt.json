@@ -1187,7 +1187,32 @@
     "clear_filters": "Limpar filtros",
     "empty_title": "Ainda nada aqui",
     "import_existing": "Importar os ficheiros existentes",
-    "library_settings": "Definições da biblioteca"
+    "library_settings": "Definições da biblioteca",
+    "advanced": {
+      "title": "Filtros avançados",
+      "genres": "Géneros",
+      "countries": "País",
+      "original_language": "Idioma original",
+      "studios": "Estúdio / canal",
+      "keywords": "Palavras-chave",
+      "person": "Pessoa",
+      "person_placeholder": "Procurar uma pessoa",
+      "clear_person": "Remover o filtro de pessoa",
+      "year": "Ano",
+      "runtime": "Duração",
+      "minutes": "min",
+      "age_rating": "Classificação etária",
+      "age_max": "{{age}}+ ou menos",
+      "any": "Qualquer",
+      "resolution": "Resolução",
+      "hdr": "HDR",
+      "hdr_hdr10": "HDR10",
+      "hdr_hdr10plus": "HDR10+",
+      "hdr_hlg": "HLG",
+      "hdr_dv": "Dolby Vision",
+      "audio_language": "Idioma do áudio",
+      "subtitle_language": "Idioma das legendas"
+    }
   },
   "series": {
     "title": "Séries TV"

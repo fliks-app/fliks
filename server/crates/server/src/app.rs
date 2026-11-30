@@ -278,6 +278,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         crate::settings::checklist::undismiss,
         media::quality_table,
         media::genre_list,
+        media::facet_list,
         media::collection_list,
         media::calendar_entries,
         media::track,

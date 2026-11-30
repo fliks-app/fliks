@@ -136,6 +136,11 @@ function tagQualifiers(code: string | undefined | null, tag: string | undefined 
   ].filter((n): n is string => !!n);
 }
 
+/** The country name of an ISO 3166-1 code in the UI locale; any other value (a legacy name) comes back as is. */
+export function localizeRegion(code: string, translate: TranslateService): string {
+  return displayName('region', code, uiLocale(translate)) ?? code;
+}
+
 /** The language name with the region or script of a BCP-47 tag (`es-419` → `Espagnol (Amérique latine)`); plain {@link localizeLanguage} when none.
  *  Labels only: the canonical `language` stays what selection matches on. */
 export function localizeLanguageTag(

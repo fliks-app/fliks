@@ -2634,6 +2634,17 @@
         }
       }
     },
+    "/api/media/facets": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "facet_list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/media/genres": {
       "get": {
         "tags": [

@@ -38,7 +38,7 @@ import {
 } from '../../core/services/api/social-api.service';
 import { LikesApiService, LikedItem } from '../../core/services/api/likes-api.service';
 import { StreamingApiService, featuredSupported } from '../../core/services/api/streaming-api.service';
-import { ServerVersionService } from '../../core/services/server-version.service';
+import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { ProfilesService, QualityProfile } from '../../core/services/api/profiles.service';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
@@ -79,6 +79,8 @@ import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { canMarkWatched, mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { isAbort } from '../../core/utils/abortable';
+import { LibraryAdvancedFiltersComponent } from './library-advanced-filters';
+import { EMPTY_ADVANCED_FILTERS, advancedCount, advancedFromParams, advancedToParams, advancedToSearch, type LibraryAdvancedFilters } from './library-advanced-filters.model';
 
 const ALPHABET = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const SEARCH_DEBOUNCE_MS = 250;
@@ -190,7 +192,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     CardSkeletonComponent,
     ImportProgressBannerComponent,
     MusicPeopleComponent,
-    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent,
+    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent, LibraryAdvancedFiltersComponent,
   ],
   templateUrl: './library.html',
 })
@@ -338,6 +340,12 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     const kinds = this.library()?.mediaTypes;
     return !!kinds?.length && kinds.every((k) => k === 'book');
   });
+  /** Advanced filters query video metadata, which only movies and series have. */
+  protected readonly canFilterAdvanced = computed(
+    () =>
+      this.serverVersion.supports(SERVER_SINCE.libraryFacets) &&
+      !!this.library()?.mediaTypes.some((k) => k === 'movie' || k === 'series'),
+  );
   readonly sortOptions = computed(() => (this.bookOnly() ? BOOK_SORTS : MEDIA_SORTS));
   readonly tabs = computed(() => {
     const books = this.hasBooks();
@@ -365,6 +373,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly filterMonitored = signal<FilterMonitored>('');
   readonly filterStatus = signal('');
   readonly filterWatched = signal<FilterWatched>('');
+  readonly advancedFilters = signal<LibraryAdvancedFilters>(EMPTY_ADVANCED_FILTERS);
+  protected readonly advancedOpen = signal(false);
+  protected readonly advancedCount = computed(() => advancedCount(this.advancedFilters()));
   readonly viewMode = signal<LibraryViewMode>('all');
   readonly bookFilters = signal<Record<string, string>>({});
   readonly formatOptions = [
@@ -453,13 +464,15 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     this.filterStatus.set('');
     this.filterWatched.set('');
     this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, ''])));
+    this.advancedFilters.set(EMPTY_ADVANCED_FILTERS);
     this.onFilterChange();
   }
   readonly hasActiveFilters = computed(() =>
     this.filterMonitored() !== '' ||
     this.filterStatus() !== '' ||
     this.filterWatched() !== '' ||
-    BOOK_FILTER_KEYS.some((k) => !!this.bookFilters()[k]),
+    BOOK_FILTER_KEYS.some((k) => !!this.bookFilters()[k]) ||
+    this.advancedCount() > 0,
   );
 
   /** The genres, collections, series and authors tabs, windowed like the `all` grid; one is on screen at a time. */
@@ -720,6 +733,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
         (qp.get('sortOrder') ?? stored['sortOrder'] ?? 'ASC') as SortOrder,
       );
       this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, qp.get(k) ?? stored[k] ?? ''])));
+      this.advancedFilters.set(advancedFromParams((k) => qp.get(k) ?? stored[k]));
       // View / genre / collection are navigation state read only from the URL, never persisted filters, so a fresh open lands on `all`.
       this.viewMode.set((qp.get('view') ?? 'all') as LibraryViewMode);
       this.selectedGenre.set(qp.get('genre') ?? '');
@@ -763,6 +777,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       this.sortBy.set(qp.get('sortBy') ?? 'title');
       this.sortOrder.set((qp.get('sortOrder') ?? 'ASC') as SortOrder);
       this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, qp.get(k) ?? ''])));
+      this.advancedFilters.set(advancedFromParams((k) => qp.get(k)));
       this.viewMode.set((qp.get('view') ?? 'all') as LibraryViewMode);
       this.selectedGenre.set(qp.get('genre') ?? '');
       const collId = qp.get('collectionId');
@@ -853,6 +868,11 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     this.sortBy.set(field);
     // Snap to the field's natural order; the arrow button still flips it.
     this.sortOrder.set(NATURAL_ORDER_BY_SORT[field] ?? 'ASC');
+    this.onFilterChange();
+  }
+
+  applyAdvancedFilters(filters: LibraryAdvancedFilters) {
+    this.advancedFilters.set(filters);
     this.onFilterChange();
   }
 
@@ -1091,7 +1111,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     if (this.sortBy() !== 'title') p['sortBy'] = this.sortBy();
     if (this.sortOrder() !== 'ASC') p['sortOrder'] = this.sortOrder();
     for (const k of BOOK_FILTER_KEYS) if (this.bookFilters()[k]) p[k] = this.bookFilters()[k];
-    return p;
+    return { ...p, ...advancedToParams(this.advancedFilters()) };
   }
 
   /** The full state mirrored into the URL (preferences plus active tab and selection) so back/forward and deep links restore the view. */
@@ -1164,6 +1184,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
             narratorId: Number(bookFilters['narratorId']) || undefined,
             inProgress: fw === 'inProgress' ? true : undefined,
           }
+        : this.canFilterAdvanced()
+        ? advancedToSearch(this.advancedFilters())
         : {}),
       libraryId,
       q: this.searchQuery() || undefined,

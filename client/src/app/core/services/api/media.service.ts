@@ -281,6 +281,28 @@ export interface CollectionSummary {
   posters: string[];
 }
 
+export type HdrFormat = 'hdr10' | 'hdr10plus' | 'hlg' | 'dv';
+
+export interface FacetValue<T = string> {
+  value: T;
+  count: number;
+}
+
+/** What the library's advanced filters may offer; lists come sorted by count. */
+export interface MediaFacets {
+  countries: FacetValue[];
+  originalLanguages: FacetValue[];
+  studios: FacetValue[];
+  keywords: FacetValue[];
+  audioLanguages: FacetValue[];
+  subtitleLanguages: FacetValue[];
+  ageRatings: FacetValue<number>[];
+  resolutions: FacetValue<number>[];
+  hdrFormats: FacetValue<HdrFormat>[];
+  year: { min: number; max: number } | null;
+  runtime: { min: number; max: number } | null;
+}
+
 export interface SearchParams {
   q?: string;
   type?: MediaType | MediaType[];
@@ -295,6 +317,22 @@ export interface SearchParams {
   /** Minimum rating (compared against media.rating). */
   voteMin?: number;
   collectionId?: number;
+  /** ISO 3166-1 alpha-2. */
+  countries?: string[];
+  /** ISO 639-1. */
+  originalLanguages?: string[];
+  studios?: string[];
+  keywords?: string[];
+  /** Any credit role. */
+  personId?: number;
+  runtimeMin?: number;
+  runtimeMax?: number;
+  /** Minimum age in years; unrated titles are excluded. */
+  ageRatingMax?: number;
+  resolutions?: number[];
+  hdrFormats?: HdrFormat[];
+  audioLanguages?: string[];
+  subtitleLanguages?: string[];
   sortBy?: string;
   sortOrder?: 'ASC' | 'DESC';
   page?: number;
@@ -402,6 +440,10 @@ export class MediaService {
     );
   }
 
+  facets(libraryId: number) {
+    return firstValueFrom(this.http.get<MediaFacets>('/api/media/facets', { params: { libraryId } }));
+  }
+
   getCollections(libraryId?: number, opts: CacheRead = {}) {
     const reqOpts: { params?: { libraryId: string }; headers?: { [k: string]: string } } = {};
     if (libraryId) reqOpts.params = { libraryId: String(libraryId) };
@@ -419,7 +461,7 @@ export class MediaService {
     for (const [key, value] of Object.entries(params)) {
       if (value === undefined || value === null || value === '') continue;
       if (Array.isArray(value)) {
-        if (value.length) httpParams = httpParams.set(key, value.join(','));
+        for (const v of value) httpParams = httpParams.append(key, String(v));
         continue;
       }
       httpParams = httpParams.set(key, String(value));

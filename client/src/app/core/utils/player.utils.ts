@@ -28,8 +28,12 @@ export function resolutionFromQualityName(
   quality?: string | null,
 ): string | null {
   const m = quality?.match(/-(\d+)p$/i);
-  if (!m) return null;
-  return m[1] === '2160' ? '4K' : `${m[1]}p`;
+  return m ? resolutionLabel(Number(m[1])) : null;
+}
+
+/** Label of a resolution given by its height in pixels: "4K" for 2160, "1080p" otherwise. */
+export function resolutionLabel(height: number): string {
+  return height === 2160 ? '4K' : `${height}p`;
 }
 
 /** Format seconds to h:mm:ss or m:ss. */

@@ -132,6 +132,20 @@
             [ngModelOptions]="{ standalone: true }"
           />
         </form>
+        @if (canFilterAdvanced()) {
+          <button
+            type="button"
+            class="btn btn-sm btn-square btn-ghost relative"
+            [attr.aria-label]="'library.advanced.title' | translate"
+            (click)="advancedOpen.set(true)"
+          >
+            <svg [lucideIcon]="icons.Filter" class="h-5 w-5"></svg>
+            @if (advancedCount()) {
+              <span class="badge badge-primary badge-xs absolute -top-1 -right-1">{{ advancedCount() }}</span>
+            }
+          </button>
+          <app-library-advanced-filters [libraryId]="library()?.id" [value]="advancedFilters()" [(open)]="advancedOpen" (applied)="applyAdvancedFilters($event)" />
+        }
         <app-dropdown-menu placement="bottom-end">
           <button
             trigger

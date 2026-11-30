@@ -1187,7 +1187,32 @@
     "clear_filters": "Cancella i filtri",
     "empty_title": "Ancora niente qui",
     "import_existing": "Importa i file esistenti",
-    "library_settings": "Impostazioni della libreria"
+    "library_settings": "Impostazioni della libreria",
+    "advanced": {
+      "title": "Filtri avanzati",
+      "genres": "Generi",
+      "countries": "Paese",
+      "original_language": "Lingua originale",
+      "studios": "Studio / rete",
+      "keywords": "Parole chiave",
+      "person": "Persona",
+      "person_placeholder": "Cerca una persona",
+      "clear_person": "Rimuovi il filtro persona",
+      "year": "Anno",
+      "runtime": "Durata",
+      "minutes": "min",
+      "age_rating": "Classificazione per età",
+      "age_max": "{{age}}+ o meno",
+      "any": "Qualsiasi",
+      "resolution": "Risoluzione",
+      "hdr": "HDR",
+      "hdr_hdr10": "HDR10",
+      "hdr_hdr10plus": "HDR10+",
+      "hdr_hlg": "HLG",
+      "hdr_dv": "Dolby Vision",
+      "audio_language": "Lingua audio",
+      "subtitle_language": "Lingua dei sottotitoli"
+    }
   },
   "series": {
     "title": "Serie TV"

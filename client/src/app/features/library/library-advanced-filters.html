@@ -1,0 +1,93 @@
+<dialog appModal fill boxClass="h-[86dvh] w-11/12 max-w-4xl" [shown]="open()" (close)="open.set(false)" [attr.aria-label]="'library.advanced.title' | translate">
+  <app-modal-header flush [title]="'library.advanced.title' | translate" />
+  <div class="flex min-h-0 flex-1 flex-col px-5 py-3 sm:px-6">
+    <div class="scroll-ring-safe grid min-h-0 flex-1 content-start gap-x-6 gap-y-5 overflow-y-auto md:grid-cols-2">
+      <div class="flex flex-col gap-1">
+        <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'library.advanced.person' | translate }}</span>
+        @if (draft().person; as p) {
+          <span class="inline-flex w-fit items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-1 text-sm text-primary">
+            <span class="font-medium">{{ p.name }}</span>
+            <button type="button" class="rounded-full p-0.5 hover:bg-primary/20" [attr.aria-label]="'library.advanced.clear_person' | translate" (click)="pickPerson(null)">
+              <svg [lucideIcon]="icons.X" class="h-3 w-3"></svg>
+            </button>
+          </span>
+        } @else {
+          <input type="search" class="input input-bordered input-sm w-full" [placeholder]="'library.advanced.person_placeholder' | translate" [ngModel]="personQuery()" (ngModelChange)="onPersonInput($event)" />
+          @if (personResults().length) {
+            <ul class="scroll-ring-safe flex max-h-44 flex-col overflow-y-auto">
+              @for (r of personResults(); track r.id) {
+                <li><button type="button" class="w-full rounded-box px-2 py-1 text-left text-sm hover:bg-base-200" (click)="pickPerson(r)">{{ r.name }}</button></li>
+              }
+            </ul>
+          }
+        }
+      </div>
+
+      @if (facets()?.year; as y) {
+        <div class="flex flex-col gap-1">
+          <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'library.advanced.year' | translate }}</span>
+          <div class="flex items-center gap-2">
+            <input type="number" inputmode="numeric" class="input input-bordered input-sm w-full" [min]="y.min" [max]="y.max" [placeholder]="y.min" [attr.aria-label]="'search.year_from' | translate" [ngModel]="draft().yearMin" (ngModelChange)="setNumber('yearMin', $event)" />
+            <span class="text-base-content/60">–</span>
+            <input type="number" inputmode="numeric" class="input input-bordered input-sm w-full" [min]="y.min" [max]="y.max" [placeholder]="y.max" [attr.aria-label]="'search.year_to' | translate" [ngModel]="draft().yearMax" (ngModelChange)="setNumber('yearMax', $event)" />
+          </div>
+        </div>
+      }
+
+      @if (facets()?.runtime; as r) {
+        <div class="flex flex-col gap-1">
+          <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'library.advanced.runtime' | translate }}</span>
+          <div class="flex items-center gap-2">
+            <input type="number" inputmode="numeric" class="input input-bordered input-sm w-full" [min]="r.min" [max]="r.max" [placeholder]="r.min" [attr.aria-label]="'search.year_from' | translate" [ngModel]="draft().runtimeMin" (ngModelChange)="setNumber('runtimeMin', $event)" />
+            <span class="text-base-content/60">–</span>
+            <input type="number" inputmode="numeric" class="input input-bordered input-sm w-full" [min]="r.min" [max]="r.max" [placeholder]="r.max" [attr.aria-label]="'search.year_to' | translate" [ngModel]="draft().runtimeMax" (ngModelChange)="setNumber('runtimeMax', $event)" />
+            <span class="text-sm text-base-content/60">{{ 'library.advanced.minutes' | translate }}</span>
+          </div>
+        </div>
+      }
+
+      <div class="flex flex-col gap-1">
+        <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'search.rating_label' | translate }}</span>
+        <input type="number" inputmode="decimal" min="0" max="10" step="0.5" class="input input-bordered input-sm w-full" [placeholder]="'library.advanced.any' | translate" [ngModel]="draft().voteMin" (ngModelChange)="setNumber('voteMin', $event)" />
+      </div>
+
+      @if (facets()?.ageRatings?.length) {
+        <label class="flex flex-col gap-1">
+          <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'library.advanced.age_rating' | translate }}</span>
+          <select appTvSelect class="select select-bordered select-sm w-full" [ngModel]="draft().ageRatingMax" (ngModelChange)="setNumber('ageRatingMax', $event)">
+            <option [ngValue]="null">{{ 'library.advanced.any' | translate }}</option>
+            @for (a of facets()!.ageRatings; track a.value) {
+              <option [ngValue]="a.value">{{ 'library.advanced.age_max' | translate: { age: a.value } }}</option>
+            }
+          </select>
+        </label>
+      }
+
+      @for (s of sections(); track s.key) {
+        <div class="flex min-w-0 flex-col gap-1">
+          <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ s.titleKey | translate }}</span>
+          @if (s.searchable || textFilter()[s.key]) {
+            <input type="search" class="input input-bordered input-sm w-full" [placeholder]="'common.search' | translate" [attr.aria-label]="s.titleKey | translate" [ngModel]="textFilter()[s.key] ?? ''" (ngModelChange)="setTextFilter(s.key, $event)" />
+          }
+          <ul class="scroll-ring-safe flex max-h-44 flex-col overflow-y-auto">
+            @for (o of s.options; track o.value) {
+              <li>
+                <label class="flex cursor-pointer items-center gap-2 rounded-box px-1 py-1 hover:bg-base-200">
+                  <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" [checked]="isOn(s.key, o.value)" (change)="toggle(s.key, o.value)" />
+                  <span class="min-w-0 flex-1 truncate text-sm">{{ o.label }}</span>
+                  <span class="text-sm tabular-nums text-base-content/60">{{ o.count }}</span>
+                </label>
+              </li>
+            } @empty {
+              <li class="px-1 text-sm text-base-content/60">{{ 'common.no_results' | translate }}</li>
+            }
+          </ul>
+        </div>
+      }
+    </div>
+  </div>
+  <app-modal-footer flush>
+    <button type="button" class="btn btn-ghost me-auto" (click)="clear()">{{ 'common.clear' | translate }}</button>
+    <button type="button" class="btn btn-primary" (click)="apply()">{{ 'common.apply' | translate }}</button>
+  </app-modal-footer>
+</dialog>

@@ -51,6 +51,17 @@ pub fn iso639_2(code: &str) -> Option<&'static str> {
         .map(|(k, _)| *k)
 }
 
+/// Every bare tag `normalize_language_code` folds into the canonical `code`, `code` first.
+pub fn language_aliases(code: &str) -> Vec<&str> {
+    let iso2 = ISO_639_2_TO_1.iter().filter(|(_, v)| *v == code);
+    let folded = FOLDED
+        .iter()
+        .filter(|(k, v)| *v == code && !k.contains('-'));
+    std::iter::once(code)
+        .chain(iso2.chain(folded).map(|(k, _)| *k))
+        .collect()
+}
+
 /// The canonical code of `lang`, none when it is not a language code (`und`, over 8 characters, not alphanumeric).
 pub fn parse_language_code(lang: &str) -> Option<String> {
     let code = normalize_language_code(Some(lang));
@@ -336,4 +347,20 @@ pub static UNKNOWN_LANGUAGE: &AppLanguage = &APP_LANGUAGES[37];
 
 pub fn app_language_by_iso(iso_code: &str) -> Option<&'static AppLanguage> {
     APP_LANGUAGES.iter().find(|l| l.iso_code == iso_code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aliases_are_every_tag_that_normalises_to_the_code() {
+        assert_eq!(language_aliases("fr"), ["fr", "fra", "fre"]);
+        assert_eq!(language_aliases("he"), ["he", "heb", "iw"]);
+        for code in ["fr", "he", "no", "zh"] {
+            for tag in language_aliases(code) {
+                assert_eq!(normalize_language_code(Some(tag)), code, "{tag}");
+            }
+        }
+    }
 }

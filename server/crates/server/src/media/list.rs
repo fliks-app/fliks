@@ -1,12 +1,15 @@
 //! `GET /api/media` and `recently-added` (`media-query.md` rules 14-27, 33-34, 67-72).
 use super::{
-    books, comics, hydrate, music,
+    books, comics,
+    facets::{DETAILS, qualities_of},
+    hydrate, music,
     params::{Recent, Search},
     wants::video_want_join,
 };
 use crate::{http::kinds::Kinds, libraries::Visibility};
 use chrono::{NaiveDate, Utc};
 use fliks_domain::{
+    language::language_aliases,
     media::{kind::MediaKind, search::prefix_tsquery},
     release::parsing::quality::{APP_QUALITIES, rank_from_quality_string},
 };
@@ -132,6 +135,7 @@ fn push_scope(
             .push(")");
     }
     push_book_filters(qb, p, uid);
+    push_advanced_filters(qb, p);
     for (table, col, v) in [
         ("w", "qualityProfileId", p.quality_profile_id),
         ("media", "languageProfileId", p.language_profile_id),
@@ -192,6 +196,73 @@ fn push_scope(
     }
     if let Some(map) = cutoff {
         push_cutoff(qb, map);
+    }
+}
+
+/// Rule 19's advanced filters: each list matches any of its values.
+fn push_advanced_filters(qb: &mut QueryBuilder<Postgres>, p: &Search) {
+    let details = |qb: &mut QueryBuilder<Postgres>, test: &str, v: &Vec<String>| {
+        if !v.is_empty() {
+            qb.push(format!(
+                " AND EXISTS (SELECT 1 FROM {DETAILS} d WHERE d.\"mediaId\" = media.id AND {test}"
+            ))
+            .push_bind(v.clone())
+            .push("))");
+        }
+    };
+    details(
+        qb,
+        "jsonb_exists_any(d.\"productionCountries\", ",
+        &p.countries,
+    );
+    details(qb, "d.\"originalLanguage\" = ANY(", &p.original_languages);
+    details(
+        qb,
+        "jsonb_exists_any(d.\"productionCompanies\", ",
+        &p.studios,
+    );
+    details(qb, "jsonb_exists_any(d.keywords, ", &p.keywords);
+    if let Some(id) = p.person_id {
+        qb.push(" AND EXISTS (SELECT 1 FROM media_credits c WHERE c.\"mediaId\" = media.id AND c.\"editionId\" IS NULL AND c.\"personId\" = ")
+            .push_bind(id)
+            .push(")");
+    }
+    for (col, op, v) in [
+        ("runtime", ">=", p.runtime_min),
+        ("runtime", "<=", p.runtime_max),
+        ("\"ageRating\"", "<=", p.age_rating_max),
+    ] {
+        if let Some(v) = v {
+            qb.push(format!(" AND media.{col} {op} ")).push_bind(v);
+        }
+    }
+    const FILE: &str =
+        " AND EXISTS (SELECT 1 FROM media_files f WHERE f.\"mediaId\" = media.id AND ";
+    if !p.resolutions.is_empty() {
+        qb.push(FILE)
+            .push("f.quality = ANY(")
+            .push_bind(qualities_of(&p.resolutions))
+            .push("))");
+    }
+    if !p.hdr_formats.is_empty() {
+        let any: Vec<_> = p.hdr_formats.iter().map(|h| h.predicate()).collect();
+        qb.push(format!("{FILE}({}))", any.join(" OR ")));
+    }
+    if !p.audio_languages.is_empty() {
+        let tags: Vec<String> = p
+            .audio_languages
+            .iter()
+            .flat_map(|c| language_aliases(c))
+            .map(str::to_owned)
+            .collect();
+        qb.push(" AND EXISTS (SELECT 1 FROM media_files f CROSS JOIN LATERAL jsonb_array_elements(f.\"streamInfo\"->'audio') a WHERE f.\"mediaId\" = media.id AND lower(a->>'language') = ANY(")
+            .push_bind(tags)
+            .push("))");
+    }
+    if !p.subtitle_languages.is_empty() {
+        qb.push(" AND EXISTS (SELECT 1 FROM subtitle_files s WHERE s.\"mediaId\" = media.id AND s.status NOT IN ('missing', 'failed') AND s.language = ANY(")
+            .push_bind(p.subtitle_languages.clone())
+            .push("))");
     }
 }
 
