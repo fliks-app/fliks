@@ -220,8 +220,7 @@ impl PluginProvider {
                 &self.block.own(),
                 &self.known.get(),
             );
-            let series: Vec<&str> = self.block.series.iter().map(String::as_str).collect();
-            let n = n + provider::sanitize_series(o, &series, &self.known.get());
+            let n = n + provider::sanitize_collection(o, &self.block.own(), &self.known.get());
             if n > 0 {
                 tracing::warn!(
                     "plugin \"{}\": {n} id(s) of a record dropped",

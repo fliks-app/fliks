@@ -1,0 +1,125 @@
+{
+  "name": "media-write-collection-hand-edit",
+  "seed": "media-query",
+  "steps": [
+    {
+      "as": "admin",
+      "body": {
+        "name": "Hand Saga",
+        "position": "2"
+      },
+      "expect": {
+        "body": {
+          "collection": {
+            "id": 3,
+            "name": "Hand Saga",
+            "position": 2,
+            "positionLabel": null
+          }
+        },
+        "status": 200
+      },
+      "method": "PUT",
+      "path": "/api/media/27/collection"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "id": 1
+      },
+      "expect": {
+        "body": {
+          "collection": {
+            "id": 1,
+            "name": "Alpha Collection",
+            "position": null,
+            "positionLabel": null
+          }
+        },
+        "status": 200
+      },
+      "method": "PUT",
+      "path": "/api/media/27/collection"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "id": 99999
+      },
+      "expect": {
+        "body": {
+          "error": "Not Found",
+          "message": "Collection #99999 not found",
+          "statusCode": 404
+        },
+        "status": 404
+      },
+      "method": "PUT",
+      "path": "/api/media/27/collection"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "position": "1"
+      },
+      "expect": {
+        "body": {
+          "error": "Bad Request",
+          "message": [
+            "name must be between 1 and 255 characters"
+          ],
+          "statusCode": 400
+        },
+        "status": 400
+      },
+      "method": "PUT",
+      "path": "/api/media/27/collection"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "collection": null
+        },
+        "status": 200
+      },
+      "method": "DELETE",
+      "path": "/api/media/27/collection"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "name": "Hand Saga"
+      },
+      "expect": {
+        "body": {
+          "collection": {
+            "id": 4,
+            "name": "Hand Saga",
+            "position": null,
+            "positionLabel": null
+          }
+        },
+        "status": 200
+      },
+      "method": "PUT",
+      "path": "/api/media/27/collection"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "collection": {
+            "id": 4,
+            "name": "Hand Saga",
+            "position": null,
+            "positionLabel": null
+          }
+        },
+        "status": 200
+      },
+      "method": "POST",
+      "path": "/api/media/27/collection/reset"
+    }
+  ]
+}

@@ -5,8 +5,9 @@ use super::{
     identified::{Creation, TAKEN, create_identified},
     refresh,
 };
+use crate::collections::write;
 use crate::media::{
-    details::{set_release_dates, set_tmdb_collection},
+    details::set_release_dates,
     external_ids::{self, Ids},
     field_sources::merge_field_sources,
     items::{self, NewWant},
@@ -433,7 +434,7 @@ async fn insert_media(
         false,
     )
     .await?;
-    set_tmdb_collection(tx, id, d.tmdb_collection()).await?;
+    write::provider_video(tx, id, &d.collection()).await?;
     let want = NewWant {
         quality_profile_id: imp.quality_profile_id,
         folder_id: imp.folder_id,

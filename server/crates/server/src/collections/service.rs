@@ -26,7 +26,7 @@ pub async fn list(
     db: &PgPool,
     scope: &Visibility,
     kinds: &Kinds,
-    kind: Option<MediaKind>,
+    kinds_wanted: &[MediaKind],
     q: Option<&str>,
     paging: Option<(i64, i64)>,
 ) -> Result<Vec<Value>, sqlx::Error> {
@@ -38,11 +38,11 @@ pub async fn list(
 FROM collections c
 JOIN collection_entries e ON e."collectionId" = c.id AND e."itemId" IS NULL
 JOIN media m ON m.id = e."mediaId"
-WHERE media_visible(m."libraryId", m.type, m."ageRating", $1, $7, $8) AND ($2::text IS NULL OR m.type = $2) AND ($3::text IS NULL OR c.name ILIKE $3)
+WHERE c.name <> '' AND media_visible(m."libraryId", m.type, m."ageRating", $1, $7, $8) AND (cardinality($2::text[]) = 0 OR m.type = ANY($2)) AND ($3::text IS NULL OR c.name ILIKE $3)
   AND m.type = ANY($6)
 GROUP BY c.id ORDER BY c.name ASC, c.id ASC LIMIT $4 OFFSET $5"#,
         &scope.libs,
-        kind.map(MediaKind::as_str),
+        &kinds_wanted.iter().map(|k| k.as_str().to_owned()).collect::<Vec<_>>(),
         q.map(fliks_domain::media::search::contains_pattern),
         paging.map(|p| p.0),
         paging.map(|p| p.1),

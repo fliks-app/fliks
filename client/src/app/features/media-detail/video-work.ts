@@ -1,6 +1,6 @@
 import { Directive, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { MediaService, type Media, type MediaCastEntry, type MediaCrewEntry, type Season } from '../../core/services/api/media.service';
+import { MediaService, type Media, type MediaCastEntry, type MediaCollection, type MediaCrewEntry, type Season } from '../../core/services/api/media.service';
 import type { CacheRead } from '../../core/interceptors/cache.interceptor';
 import { StreamingApiService, type MediaResumeInfo } from '../../core/services/api/streaming-api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -76,6 +76,7 @@ export abstract class VideoWorkBase {
   protected readonly cast = signal<MediaCastEntry[]>([]);
   protected readonly castMembers = computed(() => libraryCast(this.cast()));
   protected readonly crew = signal<MediaCrewEntry[]>([]);
+  protected readonly collection = signal<MediaCollection | null>(null);
   protected readonly directors = computed(() =>
     this.crew()
       .filter((c) => c.job?.toLowerCase() === 'director')
@@ -127,6 +128,7 @@ export abstract class VideoWorkBase {
       this.resumeInfo.set(null);
       this.watched.reset();
       this.selectedFileId.set(null);
+      this.collection.set(null);
       this.onTitleChange();
     });
   });
@@ -144,6 +146,16 @@ export abstract class VideoWorkBase {
       this.requestCastAndCrew();
       void this.playbackFor(id);
     });
+  });
+
+  /** Tracks the media object, not its id: a reload after a collection edit replaces it. */
+  private readonly collectionEffect = effect(() => {
+    const id = this.media().id;
+    untracked(() =>
+      this.paintThenRefresh((opts) =>
+        this.mediaService.getCollection(id, opts).then(afterViewTransition).then((c) => this.mediaId() === id && this.collection.set(c)),
+      ),
+    );
   });
 
   private requestCastAndCrew(): void {

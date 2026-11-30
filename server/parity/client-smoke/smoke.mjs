@@ -175,7 +175,10 @@ try {
   console.log(uniq.length ? `client-smoke: ${uniq.length} problem(s)` : 'client-smoke: clean');
   exitCode = uniq.length ? 1 : 0;
   ws.close();
-  chrome.kill('SIGTERM');
+  // Chrome keeps writing its profile until it has exited.
+  if (chrome.exitCode === null && chrome.signalCode === null) {
+    await new Promise((res) => { chrome.once('exit', res); chrome.kill('SIGTERM'); });
+  }
   if (!process.env.SMOKE_CHROME_PROFILE) rmSync(chromeDir, { recursive: true, force: true });
 }
 process.exit(exitCode);

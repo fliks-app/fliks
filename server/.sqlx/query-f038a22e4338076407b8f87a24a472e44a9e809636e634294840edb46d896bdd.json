@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.type AS \"kind!\", m.\"libraryId\" AS library_id, m.genres, m.year, coll.tmdb_id AS \"collection_id?\",\n                  mm.keywords AS \"keywords?\"\n           FROM media m LEFT JOIN movie_details mm ON mm.\"mediaId\" = m.id\n           LEFT JOIN LATERAL (SELECT c.id AS cid, x.value::int AS tmdb_id, NULLIF(c.name, '') AS name\n             FROM collection_entries e JOIN collections c ON c.id = e.\"collectionId\"\n             JOIN collection_external_ids x ON x.\"collectionId\" = c.id AND x.provider = 'tmdb'\n             WHERE e.\"mediaId\" = m.id AND e.\"itemId\" IS NULL ORDER BY c.id LIMIT 1) coll ON true WHERE m.id = $1",
+  "query": "SELECT m.type AS \"kind!\", m.\"libraryId\" AS library_id, m.genres, m.year, coll.cid AS \"collection_id?\",\n                  mm.keywords AS \"keywords?\"\n           FROM media m LEFT JOIN movie_details mm ON mm.\"mediaId\" = m.id\n           LEFT JOIN LATERAL (SELECT e.\"collectionId\" AS cid FROM collection_entries e\n             WHERE e.\"mediaId\" = m.id AND e.\"itemId\" IS NULL ORDER BY e.\"collectionId\" LIMIT 1) coll ON true\n           WHERE m.id = $1",
   "describe": {
     "columns": [
       {
@@ -51,7 +51,12 @@
         "ordinal": 4,
         "name": "collection_id?",
         "type_info": "Int4",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "collection_entries",
+            "name": "collectionId"
+          }
+        }
       },
       {
         "ordinal": 5,
@@ -79,5 +84,5 @@
       true
     ]
   },
-  "hash": "f57da3c84e613ed6d88b5c977e89622395f9f294b6f8fb03b0735ae875e1f476"
+  "hash": "f038a22e4338076407b8f87a24a472e44a9e809636e634294840edb46d896bdd"
 }

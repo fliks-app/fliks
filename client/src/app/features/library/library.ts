@@ -945,7 +945,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     const gen = this.listsGen;
     if (!this.collectionsList().length) this.collectionsLoading.set(true);
     try {
-      const rows = await this.mediaService.getCollections(lib.id).catch(() => null);
+      const rows = await this.mediaService.getCollections(lib.id, {}, lib.mediaTypes.filter((k): k is 'movie' | 'series' => k === 'movie' || k === 'series')).catch(() => null);
       if (rows && gen === this.listsGen) this.collectionsList.set(rows);
     } finally {
       if (gen === this.listsGen) this.collectionsLoading.set(false);

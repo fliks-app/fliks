@@ -41,20 +41,21 @@
                   </div>
                 </section>
               }
-              @if (book(); as b) {
+              @if (collectionKind(); as kind) {
                 <section class="flex flex-col gap-3" data-testid="series-section">
                   <div class="flex items-center gap-2">
-                    <h3 class="text-lg font-semibold">{{ 'books_work.series_edit' | translate }}</h3>
-                    @if (seriesLocked()) {
+                    <h3 class="text-lg font-semibold">{{ collectionTitle() | translate }}</h3>
+                    @if (collectionLocked()) {
                       <span class="badge badge-soft badge-warning">{{ 'metadata_editor.source.manual' | translate }}</span>
                     }
                   </div>
                   <app-book-series-form
                     [mediaId]="m.media!.id"
-                    [series]="b.series[0] ?? null"
-                    [authorIds]="b.authors.map((a) => a.id)"
-                    [locked]="seriesLocked()"
-                    (done)="seriesSaved()"
+                    [kind]="kind"
+                    [series]="book()?.series?.[0] ?? collection()"
+                    [authorIds]="book()?.authors?.map((a) => a.id) ?? []"
+                    [locked]="collectionLocked()"
+                    (done)="collectionSaved()"
                   />
                 </section>
               }

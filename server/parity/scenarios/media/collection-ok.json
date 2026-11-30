@@ -6,6 +6,7 @@
       "as": "admin",
       "expect": {
         "body": {
+          "collectionId": 1,
           "id": 500,
           "items": [
             {

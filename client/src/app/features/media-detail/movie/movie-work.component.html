@@ -50,13 +50,13 @@
 
 @if (collection(); as coll) {
   <app-detail-section [heading]="'media_detail.part_of' | translate: { name: coll.name }" persistKey="collection">
-    <ng-container *ngTemplateOutlet="movieRow; context: { $implicit: coll.items, activeId: m.id }" />
+    <app-related-row [items]="coll.items" route="movies" [activeId]="m.id" />
   </app-detail-section>
 }
 
 @if (similar().length) {
   <app-detail-section [heading]="'media_detail.similar' | translate" persistKey="similar">
-    <ng-container *ngTemplateOutlet="movieRow; context: { $implicit: similar() }" />
+    <app-related-row [items]="similar()" route="movies" />
   </app-detail-section>
 }
 
@@ -87,22 +87,3 @@
 @if (downloadOpener.built()) {
   <app-download-quality-modal #downloadModal [progress]="activeDownloadProgress()" (download)="onDownload($event)" (remove)="onRemoveDownload()" />
 }
-
-<ng-template #movieRow let-items let-activeId="activeId">
-  <app-horizontal-scroller [items]="items" [trackBy]="movieKey">
-    <ng-template let-item>
-      <app-media-card
-        class="shrink-0 w-28 sm:w-32 lg:w-40"
-        [aspect]="'portrait'"
-        [imageUrl]="item.posterUrl"
-        [fanartUrl]="item.fanartUrl"
-        [title]="item.title"
-        [subtitle]="item.year ? '' + item.year : ''"
-        [rating]="item.rating ?? 0"
-        [status]="item.hasFile ? null : 'missing'"
-        [highlighted]="item.id === activeId"
-        [link]="['/movies', '' + item.id]"
-      />
-    </ng-template>
-  </app-horizontal-scroller>
-</ng-template>

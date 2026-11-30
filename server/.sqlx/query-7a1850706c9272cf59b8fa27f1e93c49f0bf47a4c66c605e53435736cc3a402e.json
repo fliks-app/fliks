@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id AS \"id!\", m.title AS \"title!\", m.year, m.\"posterUrl\" AS poster_url, m.\"fanartUrl\" AS fanart_url,\n       m.rating, m.genres, meta.keywords AS \"keywords?\",\n       EXISTS (SELECT 1 FROM media_files f WHERE f.\"mediaId\" = m.id) AS \"has_file!\"\nFROM media m LEFT JOIN movie_details meta ON meta.\"mediaId\" = m.id\nWHERE m.\"libraryId\" = $1 AND m.type = $7 AND m.id != $2\n  AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $8, $9, $10)\n  AND ((cardinality($3::text[]) > 0 AND jsonb_exists_any(m.genres, $3))\n       OR (cardinality($4::text[]) > 0 AND jsonb_exists_any(meta.keywords, $4))\n       OR m.id = ANY($5))\n  AND ($6::int IS NULL OR NOT EXISTS (\n        SELECT 1 FROM collection_entries e JOIN collection_external_ids x\n          ON x.\"collectionId\" = e.\"collectionId\" AND x.provider = 'tmdb'\n        WHERE e.\"mediaId\" = m.id AND e.\"itemId\" IS NULL AND x.value = $6::int::text))\nORDER BY m.id",
+  "query": "SELECT m.id AS \"id!\", m.title AS \"title!\", m.year, m.\"posterUrl\" AS poster_url, m.\"fanartUrl\" AS fanart_url,\n       m.rating, m.genres, meta.keywords AS \"keywords?\",\n       EXISTS (SELECT 1 FROM media_files f WHERE f.\"mediaId\" = m.id) AS \"has_file!\"\nFROM media m LEFT JOIN movie_details meta ON meta.\"mediaId\" = m.id\nWHERE m.\"libraryId\" = $1 AND m.type = $7 AND m.id != $2\n  AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $8, $9, $10)\n  AND ((cardinality($3::text[]) > 0 AND jsonb_exists_any(m.genres, $3))\n       OR (cardinality($4::text[]) > 0 AND jsonb_exists_any(meta.keywords, $4))\n       OR m.id = ANY($5))\n  AND ($6::int IS NULL OR NOT EXISTS (\n        SELECT 1 FROM collection_entries e\n        WHERE e.\"mediaId\" = m.id AND e.\"itemId\" IS NULL AND e.\"collectionId\" = $6))\nORDER BY m.id",
   "describe": {
     "columns": [
       {
@@ -124,5 +124,5 @@
       null
     ]
   },
-  "hash": "2b6bfc1bbe4c2e9a330eda81ace9905bff9ffdaba06b26c031cb04a1571d478d"
+  "hash": "7a1850706c9272cf59b8fa27f1e93c49f0bf47a4c66c605e53435736cc3a402e"
 }

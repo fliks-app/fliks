@@ -2843,6 +2843,38 @@
         "responses": {
           "200": {}
         }
+      },
+      "put": {
+        "tags": [
+          "collections::edit"
+        ],
+        "summary": "`PUT /api/media/:id/collection`: the media's collection by hand, locked against a refresh.",
+        "operationId": "collection_put",
+        "responses": {
+          "200": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "collections::edit"
+        ],
+        "summary": "`DELETE /api/media/:id/collection`.",
+        "operationId": "collection_delete",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/media/{id}/collection/reset": {
+      "post": {
+        "tags": [
+          "collections::edit"
+        ],
+        "summary": "`POST /api/media/:id/collection/reset`: unlocks `collection` and reads the providers again.",
+        "operationId": "collection_reset",
+        "responses": {
+          "200": {}
+        }
       }
     },
     "/api/media/{id}/crew": {
@@ -3146,7 +3178,7 @@
         "tags": [
           "metadata::books::routes"
         ],
-        "summary": "`PUT /api/media/:id/series` (rule 26): the book's series by hand, locked against a refresh.",
+        "summary": "`PUT /api/media/:id/series` (rule 26): the alias of `PUT /api/media/:id/collection` for a book.",
         "operationId": "series_put",
         "responses": {
           "200": {}
@@ -3168,7 +3200,7 @@
         "tags": [
           "metadata::books::routes"
         ],
-        "summary": "`POST /api/media/:id/series/reset` (rule 26): unlocks `series` and reads the providers again.",
+        "summary": "`POST /api/media/:id/series/reset` (rule 26): the alias of `.../collection/reset`.",
         "operationId": "series_reset",
         "responses": {
           "200": {}

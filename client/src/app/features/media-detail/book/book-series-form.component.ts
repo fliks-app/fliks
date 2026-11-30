@@ -2,11 +2,20 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { TranslatePipe } from '@ngx-translate/core';
 import { SelectFieldComponent } from '../../../shared/components/forms/select-field/select-field';
 import { BooksApiService } from '../../../core/services/api/books-api.service';
-import type { BookDetail } from '../../../core/services/api/books.models';
+import { MediaService } from '../../../core/services/api/media.service';
+import type { MediaType } from '../../../core/enums/media-type.enum';
+import type { SeriesRef } from '../../../core/services/api/books.models';
 
 const NEW = 'new';
 
-/** Puts a book in a series of its authors by hand, or in a new one, or takes it out. */
+/** Wording of the form: a book is in a series, any other title in a collection. */
+export const COLLECTION_KEYS = {
+  book: { edit: 'books_work.series_edit', name: 'books_work.series_name', new: 'books_work.series_new', reset: 'books_work.series_reset', remove: 'books_work.series_remove' },
+  other: { edit: 'collection_edit.edit', name: 'collection_edit.name', new: 'collection_edit.new', reset: 'collection_edit.reset', remove: 'collection_edit.remove' },
+};
+export const collectionKeys = (kind: MediaType) => (kind === 'book' ? COLLECTION_KEYS.book : COLLECTION_KEYS.other);
+
+/** Puts a title in a collection by hand (a book in a series of its authors), or in a new one, or takes it out. */
 @Component({
   selector: 'app-book-series-form',
   imports: [TranslatePipe, SelectFieldComponent],
@@ -15,13 +24,16 @@ const NEW = 'new';
 })
 export class BookSeriesFormComponent {
   readonly mediaId = input.required<number>();
-  readonly series = input<BookDetail['series'][number] | null>(null);
+  readonly kind = input<MediaType>('book');
+  readonly series = input<SeriesRef | null>(null);
   readonly authorIds = input<number[]>([]);
   /** The series is a hand choice the providers no longer overwrite. */
   readonly locked = input(false);
   readonly done = output<void>();
 
   private readonly api = inject(BooksApiService);
+  private readonly mediaApi = inject(MediaService);
+  protected readonly keys = computed(() => collectionKeys(this.kind()));
   protected readonly NEW = NEW;
   protected readonly name = signal('');
   protected readonly choice = signal(NEW);
@@ -30,6 +42,7 @@ export class BookSeriesFormComponent {
   private readonly ofAuthors = signal<{ id: number; name: string }[]>([]);
   private readonly allSeries = signal<{ id: number; name: string }[]>([]);
 
+  private readonly isBook = computed(() => this.kind() === 'book');
   protected readonly options = computed(() => {
     const current = this.series();
     const others = [...this.allSeries()].sort((a, b) => a.name.localeCompare(b.name));
@@ -48,7 +61,10 @@ export class BookSeriesFormComponent {
         this.position.set(s?.positionLabel ?? (s?.position != null ? String(s.position) : ''));
       });
     });
-    void this.loadAllSeries();
+    effect(() => {
+      const kind = this.kind();
+      untracked(() => void this.loadAllSeries(kind));
+    });
     effect(() => {
       const ids = this.authorIds();
       untracked(() => void this.loadAuthorSeries(ids));
@@ -58,15 +74,15 @@ export class BookSeriesFormComponent {
   protected save(): Promise<void> {
     const position = this.position().trim() || null;
     const target = this.isNew() ? { name: this.name().trim() } : { id: Number(this.choice()) };
-    return this.run(() => this.api.putSeries(this.mediaId(), { ...target, position }));
+    return this.run(() => (this.isBook() ? this.api.putSeries(this.mediaId(), { ...target, position }) : this.mediaApi.putCollection(this.mediaId(), { ...target, position })));
   }
 
   protected remove(): Promise<void> {
-    return this.run(() => this.api.deleteSeries(this.mediaId()));
+    return this.run(() => (this.isBook() ? this.api.deleteSeries(this.mediaId()) : this.mediaApi.deleteCollection(this.mediaId())));
   }
 
   protected reset(): Promise<void> {
-    return this.run(() => this.api.resetSeries(this.mediaId()));
+    return this.run(() => (this.isBook() ? this.api.resetSeries(this.mediaId()) : this.mediaApi.resetCollection(this.mediaId())));
   }
 
   private async run(call: () => Promise<unknown>): Promise<void> {
@@ -81,8 +97,8 @@ export class BookSeriesFormComponent {
     }
   }
 
-  private async loadAllSeries(): Promise<void> {
-    const all = await this.api.collections({ kind: 'book' }, undefined, true).catch(() => []);
+  private async loadAllSeries(kind: MediaType): Promise<void> {
+    const all = await this.api.collections({ kind }, undefined, true).catch(() => []);
     this.allSeries.set(all.map((c) => ({ id: c.id, name: c.name })));
   }
 

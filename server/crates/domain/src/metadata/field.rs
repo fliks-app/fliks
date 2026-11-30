@@ -1,5 +1,5 @@
 //! The closed set of fields a provider record fills (`metadata-orchestrator.md` rules 23-24).
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Field {
@@ -24,7 +24,6 @@ pub enum Field {
     Authors,
     Narrators,
     Translators,
-    Series,
     Publisher,
     Language,
     PageCount,
@@ -33,8 +32,25 @@ pub enum Field {
     Certifications,
 }
 
+/// The record keys TMDB answers a collection under; a third-party or file record never carries them.
+pub const TMDB_COLLECTION_KEYS: [&str; 2] = ["tmdbCollectionId", "tmdbCollectionName"];
+
+/// The `collection` entries of a record, else its `series` ones (the book-era alias).
+pub fn collection_entries(rec: &Map<String, Value>) -> Option<&Vec<Value>> {
+    rec.get("collection")
+        .or_else(|| rec.get("series"))?
+        .as_array()
+}
+
+/// Folds the `series` alias into `collection`; `collection` wins when both are present.
+pub fn normalize_collection(rec: &mut Map<String, Value>) {
+    if let Some(alias) = rec.remove("series") {
+        rec.entry("collection").or_insert(alias);
+    }
+}
+
 impl Field {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 27] = [
         Self::Title,
         Self::OriginalTitle,
         Self::Overview,
@@ -56,7 +72,6 @@ impl Field {
         Self::Authors,
         Self::Narrators,
         Self::Translators,
-        Self::Series,
         Self::Publisher,
         Self::Language,
         Self::PageCount,
@@ -89,7 +104,6 @@ impl Field {
             Self::Authors => "authors",
             Self::Narrators => "narrators",
             Self::Translators => "translators",
-            Self::Series => "series",
             Self::Publisher => "publisher",
             Self::Language => "language",
             Self::PageCount => "pageCount",
@@ -124,7 +138,7 @@ impl Field {
                 "digitalRelease",
                 "physicalRelease",
             ],
-            Self::Collection => &["tmdbCollectionId", "tmdbCollectionName"],
+            Self::Collection => &["collection", "tmdbCollectionId", "tmdbCollectionName"],
             Self::Credits => &["cast", "crew"],
             Self::Details => &[
                 "budget",
@@ -144,7 +158,6 @@ impl Field {
             Self::Authors => &["authors"],
             Self::Narrators => &["narrators"],
             Self::Translators => &["translators"],
-            Self::Series => &["series"],
             Self::Publisher => &["publisher"],
             Self::Language => &["language"],
             Self::PageCount => &["pageCount"],

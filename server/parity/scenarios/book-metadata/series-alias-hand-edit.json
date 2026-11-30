@@ -1,0 +1,73 @@
+{
+  "name": "book-metadata-series-alias-hand-edit",
+  "seed": "books",
+  "steps": [
+    {
+      "as": "admin",
+      "body": {
+        "name": "Parity Cycle",
+        "position": "2"
+      },
+      "expect": {
+        "body": {
+          "series": {
+            "id": 101,
+            "name": "Parity Cycle",
+            "position": 2,
+            "positionLabel": null
+          }
+        },
+        "status": 200
+      },
+      "method": "PUT",
+      "path": "/api/media/101/series"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "name": "parity cycle",
+        "position": "3"
+      },
+      "expect": {
+        "body": {
+          "series": {
+            "id": 101,
+            "name": "Parity Cycle",
+            "position": 3,
+            "positionLabel": null
+          }
+        },
+        "status": 200
+      },
+      "method": "PUT",
+      "path": "/api/media/101/series"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "series": null
+        },
+        "status": 200
+      },
+      "method": "DELETE",
+      "path": "/api/media/101/series"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "name": "Not A Book"
+      },
+      "expect": {
+        "body": {
+          "error": "Not Found",
+          "message": "Media #9999 not found",
+          "statusCode": 404
+        },
+        "status": 404
+      },
+      "method": "PUT",
+      "path": "/api/media/9999/series"
+    }
+  ]
+}

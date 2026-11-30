@@ -2,11 +2,11 @@
 use super::{
     ANCHOR,
     identify::{self, BookMatch},
-    link::{Pick, attach, put_series, stored},
+    link::{attach, stored},
     people, text, work_id,
 };
 use crate::{
-    events::SseEvent,
+    collections::edit,
     http::{
         AppError,
         auth::Authed,
@@ -15,7 +15,6 @@ use crate::{
     libraries::{Visibility, assert_media_accessible, visibility},
     media::{
         external_ids::{self, EDITION_NAMESPACES, edition_id},
-        field_sources,
         service::body::Body,
     },
     metadata::{
@@ -34,7 +33,7 @@ use fliks_domain::{
     acl::{Action, Subject},
     external_id::{Namespace, Namespaces},
     media::{is_audio_format, kind::MediaKind},
-    metadata::{field::Field, language::Resolved, limiter::Priority},
+    metadata::{field::collection_entries, language::Resolved, limiter::Priority},
 };
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
@@ -79,9 +78,9 @@ pub(crate) fn unknown_provider(name: &str) -> AppError {
     AppError::bad_request(format!("Unknown provider: {name}"))
 }
 
-/// The first series entry of a record as `{name, position}`.
+/// The first collection entry of a record as `{name, position}`.
 fn first_series(r: &Map<String, Value>) -> Value {
-    let Some(Value::Object(s)) = r.get("series").and_then(|a| a.as_array()?.first()) else {
+    let Some(Value::Object(s)) = collection_entries(r).and_then(|a| a.first()) else {
         return Value::Null;
     };
     let Some(name) = text(s, "name") else {
@@ -642,7 +641,7 @@ pub async fn sources_delete(
     Ok(Json(sources(&st.db, &g).await?))
 }
 
-/// `PUT /api/media/:id/series` (rule 26): the book's series by hand, locked against a refresh.
+/// `PUT /api/media/:id/series` (rule 26): the alias of `PUT /api/media/:id/collection` for a book.
 #[utoipa::path(put, path = "/api/media/{id}/series", responses((status = 200)))]
 pub async fn series_put(
     State(st): State<AppState>,
@@ -650,28 +649,8 @@ pub async fn series_put(
     id: Result<PathParams<i32>, AppError>,
     ValidJson(v): ValidJson<Value>,
 ) -> Res {
-    let g = gate(&st, &a, Action::Update, id).await?;
-    let b = Body::new(v, &["id", "name", "position"])?;
-    let series = b.id("id")?.flatten();
-    let name = b.str("name")?.flatten().map(|n| n.trim().to_owned());
-    if series.is_none() && name.as_deref().is_none_or(str::is_empty)
-        || name.as_deref().is_some_and(|n| n.chars().count() > 255)
-    {
-        return Err(AppError::bad_request(vec![
-            "name must be between 1 and 255 characters".to_owned(),
-        ]));
-    }
-    let at = b.str("position")?.flatten();
-    if at.as_deref().is_some_and(|p| p.chars().count() > 100) {
-        return Err(AppError::bad_request(vec![
-            "position must be shorter than or equal to 100 characters".to_owned(),
-        ]));
-    }
-    let pick = match (series, name.as_deref()) {
-        (Some(id), _) => Pick::Id(id),
-        (None, name) => Pick::Name(name.unwrap_or_default()),
-    };
-    write_series(&st, &g, Some((pick, at.as_deref()))).await
+    let g = edit::gate(&st, &a, id, true).await?;
+    Ok(Json(json!({ "series": edit::put(&st, &g, v).await? })))
 }
 
 /// `DELETE /api/media/:id/series` (rule 26).
@@ -681,85 +660,17 @@ pub async fn series_delete(
     a: Authed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Res {
-    let g = gate(&st, &a, Action::Update, id).await?;
-    write_series(&st, &g, None).await
+    let g = edit::gate(&st, &a, id, true).await?;
+    Ok(Json(json!({ "series": edit::delete(&st, &g).await? })))
 }
 
-/// `POST /api/media/:id/series/reset` (rule 26): unlocks `series` and reads the providers again.
+/// `POST /api/media/:id/series/reset` (rule 26): the alias of `.../collection/reset`.
 #[utoipa::path(post, path = "/api/media/{id}/series/reset", responses((status = 200)))]
 pub async fn series_reset(
     State(st): State<AppState>,
     a: Authed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Res {
-    let g = gate(&st, &a, Action::Update, id).await?;
-    sqlx::query!(
-        r#"DELETE FROM media_field_sources WHERE "mediaId" = $1 AND field = 'series' AND locked"#,
-        g.media
-    )
-    .execute(&st.db)
-    .await?;
-    crate::ingest::books::refresh_media(&st, g.media, GO)
-        .await
-        .map_err(|e| match e.retry {
-            true => AppError::with_message(axum::http::StatusCode::SERVICE_UNAVAILABLE, e.cause),
-            false => AppError::internal_shown(e.cause),
-        })?;
-    let series = current_series(&mut *st.db.acquire().await?, g.media).await?;
-    Ok(Json(json!({ "series": series })))
-}
-
-async fn current_series(c: &mut sqlx::PgConnection, media: i32) -> sqlx::Result<Option<Value>> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT jsonb_build_object('id', c.id, 'name', c.name, 'position', e.position::float8,
-                                     'positionLabel', e."positionLabel") AS "json: Value"
-           FROM collection_entries e JOIN collections c ON c.id = e."collectionId"
-           WHERE e."mediaId" = $1 AND e."itemId" IS NULL ORDER BY c.id LIMIT 1"#,
-        media
-    )
-    .fetch_optional(c)
-    .await?
-    .flatten())
-}
-
-async fn write_series(st: &AppState, g: &Gate, entry: Option<(Pick<'_>, Option<&str>)>) -> Res {
-    let media = g.media;
-    let mut tx = st.db.begin().await?;
-    sqlx::query!("SELECT pg_advisory_xact_lock(hashtext('books:link'))")
-        .execute(&mut *tx)
-        .await?;
-    crate::media::service::orphans::hold(&mut tx).await?;
-    let title = sqlx::query_scalar!("SELECT title FROM media WHERE id = $1 FOR UPDATE", media)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| crate::libraries::media_not_found(media))?;
-    if let Some((Pick::Id(id), _)) = &entry {
-        let ok = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM collection_entries e JOIN media m ON m.id = e."mediaId"
-                              WHERE e."collectionId" = $1 AND e."itemId" IS NULL AND m.type = 'book'
-                                AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)) AS "ok!""#,
-            id,
-            &g.vis.libs,
-            g.vis.max_age,
-            g.vis.unrated
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        if !ok {
-            return Err(AppError::not_found(format!("Series #{id} not found")));
-        }
-    }
-    put_series(&mut tx, media, entry).await?;
-    field_sources::lock(&mut *tx, media, Field::Series).await?;
-    let series = current_series(&mut tx, media).await?;
-    tx.commit().await?;
-    st.hub.emit_scoped(
-        crate::events::Scope::Media(media),
-        SseEvent::MetadataRefreshed {
-            media_id: i64::from(media),
-            title,
-            manual: true,
-        },
-    );
-    Ok(Json(json!({ "series": series })))
+    let g = edit::gate(&st, &a, id, true).await?;
+    Ok(Json(json!({ "series": edit::reset(&st, &g).await? })))
 }

@@ -20,6 +20,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/collections", get(list))
         .route("/api/collections/{id}", get(detail))
+        .merge(super::edit::router())
 }
 
 #[utoipa::path(get, path = "/api/collections", responses((status = 200)))]
@@ -30,7 +31,7 @@ pub async fn list(
 ) -> Result<Json<Vec<Value>>, AppError> {
     a.require(Action::Read, Subject::Media)?;
     let mut r = Reader::new(&q, &["libraryId", "kind", "q", "page", "limit"]);
-    let (library, kind, name) = (r.int("libraryId"), r.kind("kind"), r.string("q"));
+    let (library, kind, name) = (r.int("libraryId"), r.kinds("kind"), r.string("q"));
     let (page, limit) = (r.number("page"), r.number("limit"));
     r.finish()?;
     if page.is_some_and(|p| p < 1.0) {
@@ -45,7 +46,7 @@ pub async fn list(
         ..vis
     };
     Ok(Json(
-        service::list(&st.db, &scope, &a.kinds, kind, name.as_deref(), paging).await?,
+        service::list(&st.db, &scope, &a.kinds, &kind, name.as_deref(), paging).await?,
     ))
 }
 

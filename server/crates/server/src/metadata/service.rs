@@ -2,6 +2,7 @@
 //! provider choice per library, media and season, cross-references, season overrides and credits.
 use super::{MetaError, Override, Upstream};
 use crate::{
+    collections::write::Entry,
     http::AppError,
     media::{external_ids, field_sources::locked_fields},
     state::AppState,
@@ -68,10 +69,22 @@ fn strings(v: &Value, k: &str) -> Vec<String> {
 }
 
 impl Details {
-    /// The TMDB collection the provider names, its name `''` when it gives none.
-    pub fn tmdb_collection(&self) -> Option<(i32, &str)> {
-        let id = self.tmdb_collection_id?;
-        Some((id, self.tmdb_collection_name.as_deref().unwrap_or_default()))
+    /// The collections the record names: its `collection` entries, else the TMDB pair (name `''` when
+    /// it gives none).
+    pub fn collection(&self) -> Vec<Entry> {
+        let listed = self
+            .raw
+            .as_object()
+            .map(Entry::of_record)
+            .unwrap_or_default();
+        match (listed.is_empty(), self.tmdb_collection_id) {
+            (true, Some(id)) => vec![Entry {
+                name: self.tmdb_collection_name.clone().unwrap_or_default(),
+                ids: vec![("tmdb".into(), id.to_string())],
+                ..Entry::default()
+            }],
+            _ => listed,
+        }
     }
 
     /// The record's certification for `region` and its minimum age (`fliks_domain::rating`).

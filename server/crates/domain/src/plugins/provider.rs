@@ -1,7 +1,7 @@
 //! The `provider` manifest block and plugin id namespaces (`docs/spec/provider-plugins.md`).
 use crate::{
     external_id::{ExternalProvider, Namespace, Namespaces},
-    metadata::field::Field,
+    metadata::field::{Field, TMDB_COLLECTION_KEYS, normalize_collection},
 };
 use regex::{Regex, RegexBuilder};
 use serde_json::{Map, Value};
@@ -428,7 +428,7 @@ pub fn sanitize_ids(
         let core = Field::Ids
             .keys()
             .iter()
-            .chain(Field::Collection.keys())
+            .chain(&TMDB_COLLECTION_KEYS)
             .copied();
         dropped += core.filter(|k| rec.remove(*k).is_some()).count();
     }
@@ -479,10 +479,16 @@ pub fn sanitize_ids(
     dropped
 }
 
-/// Rule 28 on the `series` entries of a record: an entry keeps its `namespace` and `id` only when the
-/// namespace is one of `series` and the id is valid there; otherwise both are dropped.
-pub fn sanitize_series(rec: &mut Map<String, Value>, series: &[&str], known: &Namespaces) -> usize {
-    let Some(Value::Array(entries)) = rec.get_mut("series") else {
+/// Rule 28 on the `collection` entries of a record (a `series` alias is folded first): an entry keeps
+/// its `namespace` and `id` only when the namespace is one of `own` and the id is valid there;
+/// otherwise both are dropped.
+pub fn sanitize_collection(
+    rec: &mut Map<String, Value>,
+    own: &[&str],
+    known: &Namespaces,
+) -> usize {
+    normalize_collection(rec);
+    let Some(Value::Array(entries)) = rec.get_mut("collection") else {
         return 0;
     };
     let mut dropped = 0;
@@ -490,7 +496,7 @@ pub fn sanitize_series(rec: &mut Map<String, Value>, series: &[&str], known: &Na
         let Some(name) = e.get("namespace").and_then(Value::as_str) else {
             continue;
         };
-        let id = series
+        let id = own
             .contains(&name)
             .then(|| known.parse(name))
             .flatten()
@@ -694,17 +700,18 @@ mod tests {
     }
 
     #[test]
-    fn series_entries_keep_a_namespace_only_when_it_is_a_series_namespace_and_the_id_is_valid() {
+    fn collection_entries_keep_a_namespace_only_when_it_is_an_own_namespace_and_the_id_is_valid() {
         let mut known = Namespaces::default();
         known.declare("org.s:series", "Series", "^[0-9]+$", "preserve");
         let mut rec = json!({"series": [
             {"name": "A", "id": "12", "namespace": "org.s:series"},
             {"name": "B", "id": "x", "namespace": "org.s:series"},
-            {"name": "C", "id": "12", "namespace": "org.s:work"},
+            {"name": "C", "id": "12", "namespace": "org.other:work"},
             {"name": "D", "id": "B000000001"}]});
         let o = rec.as_object_mut().unwrap();
-        assert_eq!(sanitize_series(o, &["org.s:series"], &known), 2);
-        let s = &rec["series"];
+        assert_eq!(sanitize_collection(o, &["org.s:series"], &known), 2);
+        assert!(rec.get("series").is_none(), "the alias is folded");
+        let s = &rec["collection"];
         assert_eq!(s[0]["namespace"], "org.s:series");
         assert!(s[1].get("namespace").is_none() && s[1].get("id").is_none());
         assert!(s[2].get("namespace").is_none());

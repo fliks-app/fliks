@@ -76,6 +76,7 @@ Every route requires a credential (JWT or API key) and the policy `ability.can(A
     | `voteMin` | `!== undefined` | `media.rating >= $n` | float, NULL excluded |
     | `genre` | truthy | `media.genres @> $n::jsonb` with `$n = JSON.stringify([genre])` | jsonb array containment: exact element, case-sensitive, NULL `genres` excluded |
     | `genres` | `length > 0` | `media.genres @> $n::jsonb` with `$n = JSON.stringify(genres)` | all listed genres must be present (AND); combines with `genre` by AND |
+    | `collection` (alias `seriesId`; `collection` wins) | truthy | `EXISTS (SELECT 1 FROM collection_entries ce WHERE ce."mediaId" = media.id AND ce."itemId" IS NULL AND ce."collectionId" = $n)`: a `collections.id` of any kind, accepted with any `type` | |
     | `collectionId` | truthy | `EXISTS (SELECT 1 FROM collection_entries e JOIN collection_external_ids x ON x."collectionId" = e."collectionId" AND x.provider = 'tmdb' WHERE e."mediaId" = media.id AND e."itemId" IS NULL AND x.value = $n::text)` | |
     | `qualityProfileId` | truthy | `w."qualityProfileId" = $n` (the video want, `items.md` rule 29) | |
     | `languageProfileId` | truthy | `media."languageProfileId" = $n` | |

@@ -289,7 +289,7 @@ fn push_book_filters(qb: &mut QueryBuilder<Postgres>, p: &Search, uid: Option<i3
             .push_bind(n);
         qb.push(")");
     }
-    if let Some(s) = p.series_id {
+    if let Some(s) = p.collection {
         qb.push(" AND EXISTS (SELECT 1 FROM collection_entries ce WHERE ce.\"mediaId\" = media.id AND ce.\"itemId\" IS NULL AND ce.\"collectionId\" = ")
             .push_bind(s)
             .push(")");

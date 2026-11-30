@@ -255,12 +255,17 @@ pub(crate) async fn full_detail(
         album["versions"] = crate::metadata::music::versions(st, id, vis).await?.into();
         media["album"] = album;
     }
+    if media["type"] == MediaKind::Movie.as_str() || media["type"] == MediaKind::Series.as_str() {
+        let mut c = st.db.acquire().await?;
+        media["collection"] = crate::collections::edit::current(&mut c, id).await?.into();
+    }
     media["lastSearch"] = crate::acquisition::journal::latest_of(&st.db, &[id])
         .await?
         .remove(&id)
         .unwrap_or_default();
     media["providers"] = attribution::providers(&st.db, id).await?.into();
-    media["fieldSources"] = attribution::field_sources(&st.db, id).await?;
+    let book = media["type"] == MediaKind::Book.as_str();
+    media["fieldSources"] = attribution::field_sources(&st.db, id, book).await?;
     Ok(media)
 }
 

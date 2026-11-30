@@ -27,6 +27,7 @@ import { centerRailOnCard } from '../../../shared/utils/center-rail';
 import { LikeController } from '../../../shared/utils/like-controller';
 import { MediaDetailSeasonsComponent } from '../components/media-detail-seasons/media-detail-seasons.component';
 import { MediaCastComponent } from '../components/media-cast/media-cast.component';
+import { RelatedRowComponent } from '../components/related-row/related-row.component';
 import { EpisodeViewController } from '../episode-view-controller';
 import { heroAcquisitionChip } from '../acquisition-hero';
 import { seriesAcquisition } from '../series-acquisition';
@@ -60,6 +61,7 @@ function readEpisodesHasFileOnlyFromStorage(): boolean {
     HorizontalScrollerComponent,
     MediaCardComponent,
     MediaCastComponent,
+    RelatedRowComponent,
     MediaDetailSeasonsComponent,
     MediaFileInfoComponent,
     MediaInfoExtraComponent,

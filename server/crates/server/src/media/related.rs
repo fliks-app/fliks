@@ -82,13 +82,12 @@ pub async fn similar(
     vis: &Visibility,
 ) -> Result<Vec<Value>, AppError> {
     let Some(src) = sqlx::query!(
-        r#"SELECT m.type AS "kind!", m."libraryId" AS library_id, m.genres, m.year, coll.tmdb_id AS "collection_id?",
+        r#"SELECT m.type AS "kind!", m."libraryId" AS library_id, m.genres, m.year, coll.cid AS "collection_id?",
                   mm.keywords AS "keywords?"
            FROM media m LEFT JOIN movie_details mm ON mm."mediaId" = m.id
-           LEFT JOIN LATERAL (SELECT c.id AS cid, x.value::int AS tmdb_id, NULLIF(c.name, '') AS name
-             FROM collection_entries e JOIN collections c ON c.id = e."collectionId"
-             JOIN collection_external_ids x ON x."collectionId" = c.id AND x.provider = 'tmdb'
-             WHERE e."mediaId" = m.id AND e."itemId" IS NULL ORDER BY c.id LIMIT 1) coll ON true WHERE m.id = $1"#,
+           LEFT JOIN LATERAL (SELECT e."collectionId" AS cid FROM collection_entries e
+             WHERE e."mediaId" = m.id AND e."itemId" IS NULL ORDER BY e."collectionId" LIMIT 1) coll ON true
+           WHERE m.id = $1"#,
         id
     )
     .fetch_optional(db)
@@ -138,9 +137,8 @@ WHERE m."libraryId" = $1 AND m.type = $7 AND m.id != $2
        OR (cardinality($4::text[]) > 0 AND jsonb_exists_any(meta.keywords, $4))
        OR m.id = ANY($5))
   AND ($6::int IS NULL OR NOT EXISTS (
-        SELECT 1 FROM collection_entries e JOIN collection_external_ids x
-          ON x."collectionId" = e."collectionId" AND x.provider = 'tmdb'
-        WHERE e."mediaId" = m.id AND e."itemId" IS NULL AND x.value = $6::int::text))
+        SELECT 1 FROM collection_entries e
+        WHERE e."mediaId" = m.id AND e."itemId" IS NULL AND e."collectionId" = $6))
 ORDER BY m.id"#,
         library,
         id,
@@ -211,10 +209,12 @@ pub async fn collection(db: &PgPool, id: i32, vis: &Visibility) -> Result<Option
     let Some(src) = sqlx::query!(
         r#"SELECT coll.cid AS "cid?", coll.tmdb_id AS "collection_id?", coll.name AS "collection_name?",
                   m."libraryId" AS library_id
-           FROM media m LEFT JOIN LATERAL (SELECT c.id AS cid, x.value::int AS tmdb_id, NULLIF(c.name, '') AS name
+           FROM media m LEFT JOIN LATERAL (SELECT c.id AS cid, NULLIF(c.name, '') AS name,
+               (SELECT x.value::int FROM collection_external_ids x
+                 WHERE x."collectionId" = c.id AND x.provider = 'tmdb') AS tmdb_id
              FROM collection_entries e JOIN collections c ON c.id = e."collectionId"
-             JOIN collection_external_ids x ON x."collectionId" = c.id AND x.provider = 'tmdb'
-             WHERE e."mediaId" = m.id AND e."itemId" IS NULL ORDER BY c.id LIMIT 1) coll ON true WHERE m.id = $1"#,
+             WHERE e."mediaId" = m.id AND e."itemId" IS NULL ORDER BY c.id LIMIT 1) coll ON true
+           WHERE m.id = $1"#,
         id
     )
     .fetch_optional(db)
@@ -222,8 +222,7 @@ pub async fn collection(db: &PgPool, id: i32, vis: &Visibility) -> Result<Option
     else {
         return Err(media_not_found(id));
     };
-    let (Some(tmdb_id), Some(cid), Some(library)) = (src.collection_id, src.cid, src.library_id)
-    else {
+    let (Some(cid), Some(library)) = (src.cid, src.library_id) else {
         return Ok(None);
     };
     let rows = sqlx::query!(
@@ -261,9 +260,8 @@ ORDER BY ce.position ASC NULLS LAST, dates.date ASC NULLS LAST, m.year ASC NULLS
             )
         })
         .collect();
-    Ok(Some(
-        json!({"id": tmdb_id, "name": src.collection_name.unwrap_or_default(), "items": items}),
-    ))
+    Ok(Some(json!({"id": src.collection_id, "collectionId": cid,
+               "name": src.collection_name.unwrap_or_default(), "items": items})))
 }
 
 pub async fn cast(db: &PgPool, id: i32) -> Result<Vec<Value>, sqlx::Error> {

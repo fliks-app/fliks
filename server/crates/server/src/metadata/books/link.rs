@@ -8,6 +8,7 @@ use super::{
     people, text, work_id,
 };
 use crate::{
+    collections::write,
     images::paths::{Target, Variant},
     media::{
         details::set_release_dates,
@@ -22,7 +23,7 @@ use crate::{
 use fliks_domain::{
     external_id::{ExternalProvider, Namespace, Namespaces},
     language::normalize_language_code,
-    media::{family::Family, kind::MediaKind, release::ReleaseKind, wants::same_name},
+    media::{family::Family, kind::MediaKind, release::ReleaseKind},
     metadata::{
         field::Field,
         limiter::Priority,
@@ -44,7 +45,7 @@ tokio::task_local! {
     pub(crate) static BEFORE_TX: Hook;
 }
 
-/// Links the work and the edition ids, fetches, merges and writes work and edition facts, credits, series.
+/// Links the work and the edition ids, fetches, merges and writes work and edition facts, credits, collections.
 pub async fn attach(
     st: &AppState,
     media: i32,
@@ -183,7 +184,7 @@ async fn run(
         None => None,
     };
     let order = FieldOrder::book(family, &ctx.first);
-    let seen = series_ids(std::iter::once(&work_record).chain(records.iter().map(|(_, r)| r)));
+    let seen = write::seen(std::iter::once(&work_record).chain(records.iter().map(|(_, r)| r)));
     let ((wmap, wprov), emerged) = merge::levels(
         work_record,
         &records,
@@ -294,21 +295,15 @@ async fn run(
         &authors,
     )
     .await?;
-    // A hand edit committed since `work_locked` was read still wins.
-    if !field_sources::locked_fields(&mut *tx, media)
-        .await?
-        .contains(&Field::Series)
-    {
-        set_series(
-            st,
-            &mut tx,
-            media,
-            &wmap,
-            provider_of(&wprov, Field::Series),
-            &seen,
-        )
-        .await?;
-    }
+    write::provider_book(
+        st,
+        &mut tx,
+        media,
+        &wmap,
+        provider_of(&wprov, Field::Collection),
+        &seen,
+    )
+    .await?;
     field_sources::merge_field_sources(&mut tx, media, &wprov).await?;
 
     if let (Some(e), Some((emap, eprov))) = (edition, &emerged) {
@@ -622,310 +617,6 @@ pub(crate) async fn replace_credits(
     .execute(&mut *c)
     .await?;
     Ok(())
-}
-
-/// `(position, label)` of a series position: a number is the position, anything else the label.
-pub(crate) fn position(s: &str) -> (Option<String>, Option<String>) {
-    let t = s.trim().replace(',', ".");
-    match t.parse::<f64>() {
-        Ok(n) if n.is_finite() && n >= 0.0 => (Some(n.to_string()), None),
-        _ if t.is_empty() => (None, None),
-        _ => (None, Some(t)),
-    }
-}
-
-/// A series id some record of the book carries: its namespace, id and the entry's name.
-struct SeriesId {
-    ns: String,
-    id: String,
-    name: String,
-}
-
-/// The series ids (sanitised, so of a series namespace) of the `series` entries of `records`.
-fn series_ids<'a>(records: impl Iterator<Item = &'a Map<String, Value>>) -> Vec<SeriesId> {
-    let mut out: Vec<SeriesId> = vec![];
-    for e in records
-        .filter_map(|r| r.get("series")?.as_array())
-        .flatten()
-    {
-        let get = |k: &str| e.get(k).and_then(Value::as_str).map(str::trim);
-        if let (Some(ns), Some(id), Some(name)) = (get("namespace"), get("id"), get("name"))
-            && !name.is_empty()
-            && !out.iter().any(|s| s.ns == ns && s.id == id)
-        {
-            out.push(SeriesId {
-                ns: ns.into(),
-                id: id.into(),
-                name: name.into(),
-            });
-        }
-    }
-    out
-}
-
-/// The collections the media is in that hold an id of a series namespace: they are listed by a plugin.
-async fn listed(st: &AppState, c: &mut PgConnection, media: i32) -> sqlx::Result<Vec<i32>> {
-    let entered: Vec<i32> = sqlx::query_scalar(
-        r#"SELECT "collectionId" FROM collection_entries WHERE "mediaId" = $1 AND "itemId" IS NULL"#,
-    )
-    .bind(media)
-    .fetch_all(&mut *c)
-    .await?;
-    let mut out: Vec<i32> = super::series::series_ids(st, c, &entered)
-        .await?
-        .into_iter()
-        .map(|(id, ..)| id)
-        .collect();
-    out.dedup();
-    Ok(out)
-}
-
-/// The first series holding one of these ids.
-async fn by_ids(c: &mut PgConnection, ids: &[(String, String)]) -> sqlx::Result<Option<i32>> {
-    for (ns, value) in ids {
-        let found = sqlx::query_scalar!(
-            r#"SELECT "collectionId" FROM collection_external_ids WHERE provider = $1 AND value = $2"#,
-            ns,
-            value
-        )
-        .fetch_optional(&mut *c)
-        .await?;
-        if found.is_some() {
-            return Ok(found);
-        }
-    }
-    Ok(None)
-}
-
-/// Puts the media in the series of the merged `series` entries and out of any other; an empty list changes
-/// nothing. A series a plugin lists keeps the media and its position, and answers to its own ids only.
-async fn set_series(
-    st: &AppState,
-    c: &mut PgConnection,
-    media: i32,
-    merged: &Map<String, Value>,
-    provider: Option<Namespace>,
-    seen: &[SeriesId],
-) -> sqlx::Result<()> {
-    let Some(Value::Array(entries)) = merged.get("series") else {
-        return Ok(());
-    };
-    let pinned = listed(st, c, media).await?;
-    let mut keep = pinned.clone();
-    for e in entries {
-        let Some(name) = e
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|n| !n.is_empty())
-        else {
-            continue;
-        };
-        let at = match e.get("position") {
-            Some(Value::String(s)) => position(s),
-            Some(Value::Number(n)) => position(&n.to_string()),
-            _ => (None, None),
-        };
-        let own = match (e.get("namespace"), e.get("id")) {
-            (Some(Value::String(ns)), Some(Value::String(i))) => Some((ns.clone(), i.clone())),
-            _ => None,
-        };
-        let legacy = match (provider, e.get("id").and_then(Value::as_str)) {
-            (Some(Namespace::AUDIBLE), Some(i)) => {
-                ExternalProvider::Asin.normalize(i).map(|v| ("asin", v))
-            }
-            (Some(Namespace::BNF), Some(i)) => {
-                ExternalProvider::Bnf.normalize(i).map(|v| ("bnf", v))
-            }
-            _ => None,
-        };
-        let mut exts: Vec<(String, String)> = own
-            .iter()
-            .cloned()
-            .chain(legacy.map(|(p, v)| (p.to_owned(), v)))
-            .collect();
-        for s in seen.iter().filter(|s| same_name(&s.name, name)) {
-            if !exts.iter().any(|(n, i)| *n == s.ns && *i == s.id) {
-                exts.push((s.ns.clone(), s.id.clone()));
-            }
-        }
-        let known = by_ids(c, &exts).await?;
-        let foreign =
-            known.is_some_and(|k| !pinned.contains(&k)) || (known.is_none() && own.is_some());
-        if !pinned.is_empty() && foreign {
-            continue;
-        }
-        let id = collection(c, media, name, &exts).await?;
-        enter_merged(c, media, id, at, pinned.contains(&id)).await?;
-        keep.push(id);
-    }
-    if keep.is_empty() {
-        return Ok(());
-    }
-    leave_others(c, media, &keep).await
-}
-
-/// `enter` for a merge: a position is never replaced by none, and a listed series keeps the one it has.
-async fn enter_merged(
-    c: &mut PgConnection,
-    media: i32,
-    series: i32,
-    at: (Option<String>, Option<String>),
-    listed: bool,
-) -> sqlx::Result<()> {
-    sqlx::query(
-        r#"INSERT INTO collection_entries ("collectionId", "mediaId", position, "positionLabel")
-           VALUES ($1, $2, $3::text::numeric, $4)
-           ON CONFLICT ON CONSTRAINT "UQ_collection_entries" DO UPDATE SET
-             position = CASE WHEN $5 OR EXCLUDED.position IS NULL AND EXCLUDED."positionLabel" IS NULL
-                             THEN COALESCE(collection_entries.position, EXCLUDED.position)
-                             ELSE EXCLUDED.position END,
-             "positionLabel" = CASE WHEN $5 OR EXCLUDED.position IS NULL AND EXCLUDED."positionLabel" IS NULL
-                             THEN COALESCE(collection_entries."positionLabel", EXCLUDED."positionLabel")
-                             ELSE EXCLUDED."positionLabel" END,
-             "positionEnd" = CASE WHEN $5 THEN collection_entries."positionEnd" ELSE NULL END"#,
-    )
-    .bind(series)
-    .bind(media)
-    .bind(at.0)
-    .bind(at.1)
-    .bind(listed)
-    .execute(c)
-    .await?;
-    Ok(())
-}
-
-/// Writes the media's work-level entry of a series.
-async fn enter(
-    c: &mut PgConnection,
-    media: i32,
-    series: i32,
-    at: (Option<String>, Option<String>),
-) -> sqlx::Result<()> {
-    sqlx::query!(
-        r#"INSERT INTO collection_entries ("collectionId", "mediaId", position, "positionLabel")
-           VALUES ($1, $2, $3::text::numeric, $4)
-           ON CONFLICT ON CONSTRAINT "UQ_collection_entries" DO UPDATE
-           SET position = EXCLUDED.position, "positionLabel" = EXCLUDED."positionLabel",
-                        "positionEnd" = NULL"#,
-        series,
-        media,
-        at.0,
-        at.1
-    )
-    .execute(&mut *c)
-    .await?;
-    Ok(())
-}
-
-/// Takes the media out of every work-level series but `keep`, deleting a series left empty.
-async fn leave_others(c: &mut PgConnection, media: i32, keep: &[i32]) -> sqlx::Result<()> {
-    sqlx::query!(
-        r#"WITH left_ AS (
-             DELETE FROM collection_entries
-              WHERE "mediaId" = $1 AND "itemId" IS NULL AND NOT ("collectionId" = ANY($2))
-              RETURNING "collectionId")
-           DELETE FROM collections c WHERE c.id IN (SELECT "collectionId" FROM left_)
-             AND NOT EXISTS (SELECT 1 FROM collection_entries e
-                              WHERE e."collectionId" = c.id AND e."mediaId" <> $1)
-             AND NOT EXISTS (SELECT 1 FROM series_watches w WHERE w."collectionId" = c.id)"#,
-        media,
-        keep
-    )
-    .execute(&mut *c)
-    .await?;
-    Ok(())
-}
-
-/// The series a hand edit names: an existing collection by id, or one by name.
-pub(crate) enum Pick<'a> {
-    Id(i32),
-    Name(&'a str),
-}
-
-/// Puts the media in one series at `position` (`None`: in none), as a hand edit (rule 26). A name
-/// keeps the media's current series of that `name_key`, so a re-save never swaps the collection.
-pub(crate) async fn put_series(
-    c: &mut PgConnection,
-    media: i32,
-    entry: Option<(Pick<'_>, Option<&str>)>,
-) -> sqlx::Result<()> {
-    let mut keep = vec![];
-    if let Some((pick, at)) = entry {
-        let id = match pick {
-            Pick::Id(id) => id,
-            Pick::Name(name) => {
-                let current = sqlx::query_scalar!(
-                    r#"SELECT c.id FROM collection_entries e JOIN collections c ON c.id = e."collectionId"
-                       WHERE e."mediaId" = $1 AND e."itemId" IS NULL AND name_key(c.name) = name_key($2)
-                       ORDER BY c.id LIMIT 1"#,
-                    media,
-                    name
-                )
-                .fetch_optional(&mut *c)
-                .await?;
-                match current {
-                    Some(id) => id,
-                    None => collection(c, media, name, &[]).await?,
-                }
-            }
-        };
-        enter(c, media, id, at.map_or((None, None), position)).await?;
-        keep.push(id);
-    }
-    leave_others(c, media, &keep).await
-}
-
-/// The series with this id, else with this name among the series of books sharing an author with `media`,
-/// else a new one; it gains the ids it lacks.
-async fn collection(
-    c: &mut PgConnection,
-    media: i32,
-    name: &str,
-    exts: &[(String, String)],
-) -> sqlx::Result<i32> {
-    let found = match by_ids(c, exts).await? {
-        Some(id) => Some(id),
-        None => {
-            sqlx::query_scalar!(
-                r#"SELECT c.id FROM collections c
-                   WHERE name_key(c.name) = name_key($1) AND EXISTS (
-                     SELECT 1 FROM collection_entries e
-                       JOIN media_credits a ON a."mediaId" = e."mediaId" AND a.role = 'author' AND a."editionId" IS NULL
-                       JOIN media_credits mine ON mine."mediaId" = $2 AND mine.role = 'author'
-                         AND mine."editionId" IS NULL AND mine."personId" = a."personId"
-                      WHERE e."collectionId" = c.id)
-                   ORDER BY c.id LIMIT 1"#,
-                name,
-                media
-            )
-            .fetch_optional(&mut *c)
-            .await?
-        }
-    };
-    let id = match found {
-        Some(id) => id,
-        None => {
-            sqlx::query_scalar!(
-                "INSERT INTO collections (name) VALUES ($1) RETURNING id",
-                name
-            )
-            .fetch_one(&mut *c)
-            .await?
-        }
-    };
-    for (ns, value) in exts {
-        sqlx::query!(
-            r#"INSERT INTO collection_external_ids ("collectionId", provider, value) VALUES ($1, $2, $3)
-               ON CONFLICT DO NOTHING"#,
-            id,
-            ns,
-            value
-        )
-        .execute(&mut *c)
-        .await?;
-    }
-    Ok(id)
 }
 
 #[cfg(test)]

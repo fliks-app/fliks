@@ -147,6 +147,38 @@ async fn updating_a_row_bumps_updated_at(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_collection_migration_folds_series_field_sources(pool: PgPool) {
+    fliks_server::db::migrate(&pool).await.unwrap();
+    sql(
+        &pool,
+        r#"INSERT INTO media (id, title, type) VALUES (1, 'a', 'book'), (2, 'b', 'book'), (3, 'c', 'book');
+           INSERT INTO media_field_sources ("mediaId", field, provider, locked, "updatedAt") VALUES
+             (1, 'series', 'openlibrary', false, '2020-01-01'), (1, 'collection', NULL, true, '2020-01-01'),
+             (2, 'series', NULL, true, '2020-01-01'), (3, 'title', 'file', false, '2020-01-01')"#,
+    )
+    .await;
+    sql(
+        &pool,
+        include_str!("../../../../migrations/1789000001290_unified-collections.sql"),
+    )
+    .await;
+    let got: Vec<(i32, String, bool, bool)> = rows(
+        &pool,
+        r#"SELECT "mediaId", field, locked, "updatedAt" = '2020-01-01+00' FROM media_field_sources ORDER BY 1, 2"#,
+    )
+    .await;
+    assert_eq!(
+        got,
+        [
+            (1, "collection".into(), true, true),
+            (2, "collection".into(), true, true),
+            (3, "title".into(), false, true)
+        ],
+        "a media with both keeps its collection row; the rename bumps nothing"
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn migrate_enables_pg_trgm(pool: PgPool) {
     fliks_server::db::migrate(&pool).await.unwrap();
     let sim: f32 = sqlx::query_scalar("SELECT similarity('a', 'a')")
