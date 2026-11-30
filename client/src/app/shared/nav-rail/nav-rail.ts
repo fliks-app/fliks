@@ -118,8 +118,11 @@ export class NavRailComponent {
     if (keyboardModality()) this.focused.set(true);
   }
 
+  /** Leaving with the keyboard closes it even under a resting pointer: a new hover reopens it. */
   protected onFocusOut(e: FocusEvent, host: HTMLElement): void {
-    if (!host.contains(e.relatedTarget as Node | null)) this.focused.set(false);
+    if (host.contains(e.relatedTarget as Node | null)) return;
+    this.focused.set(false);
+    this.hovered.set(false);
   }
 
   /** Touch has no hover: a first tap opens the collapsed rail, a tap outside or a navigation closes it. */
