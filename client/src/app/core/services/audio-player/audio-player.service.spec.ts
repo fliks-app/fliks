@@ -80,7 +80,7 @@ describe('AudioPlayerService', () => {
   it('opens the item session and lays its parts on one timeline with a chapter per part', async () => {
     const audio = TestBed.inject(AudioPlayerService);
     await audio.play(req);
-    expect(getItemPlaybackInfo).toHaveBeenCalledWith(5, {});
+    expect(getItemPlaybackInfo).toHaveBeenCalledWith(5, {}, {});
     expect(audio.duration()).toBe(30);
     expect(audio.chapters().map((c) => c.start)).toEqual([0, 10]);
     expect(audio.track()?.title).toBe('Book');
