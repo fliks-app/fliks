@@ -19,10 +19,10 @@ use crate::{
         Upstream,
         books::{
             ANCHOR, By, held,
-            identify::{BookMatch, work_of},
+            identify::{BookMatch, EditionWork, edition_work},
             isbns,
-            link::{attach, discovered, position, replace_credits, stored},
-            merge, people,
+            link::{attach, position, replace_credits, stored},
+            people,
             series::held_volume,
             text, work_id,
         },
@@ -568,8 +568,7 @@ async fn create_from_edition(
     let pick = edition_id(&known, ns, value)
         .ok_or_else(|| AppError::bad_request(format!("{ns} names no book edition")))?;
     let lang = crate::metadata::library_language(st, c.target.id).await?;
-    let mut ids = vec![(ns, pick)];
-    let records = merge::edition_records(st, &ids, &lang, c.prio)
+    let EditionWork { records, ids, work } = edition_work(st, (ns, pick), &lang, c.prio)
         .await
         .map_err(|e| meta_error(ns, e))?;
     let Some((from, record)) = records.iter().find(|(p, _)| *p == ns).or(records.first()) else {
@@ -577,18 +576,8 @@ async fn create_from_edition(
             "the provider does not know this edition",
         ));
     };
-    for id in discovered(&known, &records) {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-    }
-    let hinted: Vec<_> = ids
-        .iter()
-        .filter(|(n, _)| *n == Namespace::ISBN || *n == Namespace::ASIN)
-        .cloned()
-        .collect();
     let family = family_of(record);
-    let work = work_of(st, &hinted, &lang, c.prio).await.unwrap_or(None);
+    let work = work.unwrap_or(None);
     let held = match (&work, join) {
         (Some(work), Some(_)) => external_ids::find(&st.db, MediaKind::Book, ANCHOR, work).await?,
         _ => None,

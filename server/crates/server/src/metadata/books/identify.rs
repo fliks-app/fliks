@@ -1,5 +1,10 @@
 //! Finds the work and edition ids of a set of hints (`docs/spec/book-metadata.md` rule 12).
-use super::{ANCHOR, merge, people, text, work_id};
+use super::{
+    ANCHOR, MAX_ISBNS,
+    link::discovered,
+    merge::{self, Records},
+    people, text, work_id,
+};
 use crate::{
     media::external_ids::edition_id,
     metadata::{MetaError, Override, Search, Upstream},
@@ -37,30 +42,80 @@ pub struct BookMatch {
 }
 
 /// The anchor work the first provider that knows one of the edition ids names; an outage only when none
-/// named it and the anchor's own lookup failed with one.
+/// named it and the anchor's own lookup failed with one. `cached` reads through the find-by snapshots.
 pub async fn work_of(
     st: &AppState,
     edition: &[(Namespace, String)],
     lang: &Resolved,
     p: Priority,
-) -> Result<Option<String>, Upstream> {
+    cached: bool,
+) -> Result<Option<String>, MetaError> {
     let providers = merge::providers(&st.metadata);
     let mut outage = None;
     for (ns, v) in edition {
         for pr in &providers {
-            match st.metadata.of(*pr).find_by(*ns, v, lang, p).await {
+            let found = if cached {
+                st.metadata.find_by(*pr, *ns, v, lang, p).await
+            } else {
+                st.metadata
+                    .of(*pr)
+                    .find_by(*ns, v, lang, p)
+                    .await
+                    .map_err(MetaError::from)
+            };
+            match found {
                 Ok(Some((id, _))) if work_id(&id).is_some() => return Ok(work_id(&id)),
                 Ok(_) => {}
-                Err(e) => {
+                Err(MetaError::Upstream(e)) => {
                     tracing::warn!("{pr} lookup of {ns}:{v} skipped: {e}");
                     if *pr == ANCHOR && e.is_outage() {
                         outage = Some(e);
                     }
                 }
+                Err(e) => return Err(e),
             }
         }
     }
-    outage.map_or(Ok(None), Err)
+    outage.map_or(Ok(None), |e| Err(e.into()))
+}
+
+/// An edition id read as the import reads it (`book-metadata.md` rules 20 and 21).
+pub struct EditionWork {
+    pub records: Records,
+    /// The id, then the ids its records carry.
+    pub ids: Vec<(Namespace, String)>,
+    /// The anchor work their ISBNs (at most [`MAX_ISBNS`]) and ASIN name.
+    pub work: Result<Option<String>, MetaError>,
+}
+
+/// The records of an edition id, the ids they carry and its anchor work; an outage when no record came.
+pub async fn edition_work(
+    st: &AppState,
+    id: (Namespace, String),
+    lang: &Resolved,
+    p: Priority,
+) -> Result<EditionWork, MetaError> {
+    let (records, outage) = merge::edition_reads(st, std::slice::from_ref(&id), lang, p).await?;
+    if records.is_empty()
+        && let Some(e) = outage
+    {
+        return Err(e.into());
+    }
+    let mut ids = vec![id];
+    for i in discovered(&st.namespaces(), &records) {
+        if !ids.contains(&i) {
+            ids.push(i);
+        }
+    }
+    let hinted: Vec<_> = ids
+        .iter()
+        .filter(|(n, _)| *n == Namespace::ISBN)
+        .take(MAX_ISBNS)
+        .chain(ids.iter().filter(|(n, _)| *n == Namespace::ASIN))
+        .cloned()
+        .collect();
+    let work = work_of(st, &hinted, lang, p, true).await;
+    Ok(EditionWork { records, ids, work })
 }
 
 pub async fn identify(
@@ -99,7 +154,7 @@ pub async fn identify(
         confidence: 100,
     };
 
-    if let Some(work) = work_of(st, &edition, &lang, p).await? {
+    if let Some(work) = work_of(st, &edition, &lang, p, false).await? {
         return Ok(Some(found(work, &edition)));
     }
 

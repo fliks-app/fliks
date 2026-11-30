@@ -1,5 +1,6 @@
 //! The series listing of a plugin, read with what the library holds (`docs/spec/book-metadata.md` rule 32).
 use super::{Held, all_isbns, held, isbns, link::position, people, text};
+use crate::media::external_ids::edition_id;
 use crate::{
     http::{
         AppError,
@@ -219,25 +220,62 @@ pub async fn series_of(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
         .filter(|n| *n == super::ANCHOR || st.metadata.serves(*n, MediaKind::Book))
         .filter(|n| st.metadata.plugin_of(*n).is_none())
         .ok_or_else(|| super::routes::unknown_provider(&name))?;
-    let id = match ns {
-        super::ANCHOR => super::work_id(&id),
-        _ => known.normalize(ns, &id),
-    }
-    .ok_or_else(|| AppError::bad_request("externalId is not a work id"))?;
     let lang = st.metadata.lang.resolve(None).await?;
-    let record = st
-        .metadata
-        .work(ns, MediaKind::Book, &id, &lang, Priority::Interactive)
-        .await
-        .map_err(|e| super::routes::meta_fail(ns, e))?;
+    let read = |p: Namespace, id: String| {
+        let (st, lang) = (&st, &lang);
+        async move {
+            let record = st
+                .metadata
+                .work(p, MediaKind::Book, &id, lang, Priority::Interactive)
+                .await
+                .map_err(|e| super::routes::meta_fail(p, e))?;
+            Ok::<_, AppError>((record, Some((p, id))))
+        }
+    };
+    let (record, work, mut all) = match ns {
+        super::ANCHOR | Namespace::Plugin(_) => {
+            let id = match ns {
+                super::ANCHOR => super::work_id(&id),
+                _ => known.normalize(ns, &id),
+            }
+            .ok_or_else(|| AppError::bad_request("externalId is not a work id"))?;
+            let (record, work) = read(ns, id).await?;
+            (record.clone(), work, vec![record])
+        }
+        Namespace::Core(_) => {
+            let v = edition_id(&known, ns, &id)
+                .ok_or_else(|| AppError::bad_request("externalId is not a work or edition id"))?;
+            let found = super::identify::edition_work(&st, (ns, v), &lang, Priority::Interactive)
+                .await
+                .map_err(|e| super::routes::meta_fail(ns, e))?;
+            let editions: Vec<Value> = found
+                .records
+                .into_iter()
+                .map(|(_, r)| Value::Object(r))
+                .collect();
+            match found
+                .work
+                .map_err(|e| super::routes::meta_fail(super::ANCHOR, e))?
+            {
+                Some(w) => {
+                    let (record, work) = read(super::ANCHOR, w).await?;
+                    (record.clone(), work, [vec![record], editions].concat())
+                }
+                None => match editions.first() {
+                    Some(first) => (first.clone(), None, editions),
+                    None => return Err(AppError::not_found("not_found")),
+                },
+            }
+        }
+    };
     let mut found = listed_entry(&st, &record, None);
     if found.is_none() {
-        let mut all = vec![record.clone()];
         // A work record carries no ISBN: they live on its editions.
-        if let Ok(editions) = st
-            .metadata
-            .children(ns, MediaKind::Book, &id, None, &lang, Priority::Interactive)
-            .await
+        if let Some((p, id)) = &work
+            && let Ok(editions) = st
+                .metadata
+                .children(*p, MediaKind::Book, id, None, &lang, Priority::Interactive)
+                .await
         {
             all.extend(editions);
         }

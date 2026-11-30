@@ -64,7 +64,17 @@ pub async fn edition_records(
     lang: &Resolved,
     prio: Priority,
 ) -> Result<Records, MetaError> {
-    let mut out = vec![];
+    Ok(edition_reads(st, refs, lang, prio).await?.0)
+}
+
+/// [`edition_records`] with the last outage of a skipped provider.
+pub async fn edition_reads(
+    st: &AppState,
+    refs: &[(Namespace, String)],
+    lang: &Resolved,
+    prio: Priority,
+) -> Result<(Records, Option<Upstream>), MetaError> {
+    let (mut out, mut outage) = (vec![], None);
     for p in providers(&st.metadata) {
         for (ns, value) in refs {
             match st.metadata.edition(p, (*ns, value), lang, prio).await {
@@ -72,12 +82,15 @@ pub async fn edition_records(
                 Ok(_) => {}
                 Err(MetaError::Upstream(e)) => {
                     tracing::warn!("{p} edition {ns}:{value} skipped: {e}");
+                    if e.is_outage() {
+                        outage = Some(e);
+                    }
                 }
                 Err(e) => return Err(e),
             }
         }
     }
-    Ok(out)
+    Ok((out, outage))
 }
 
 /// The work record of every plugin id the media holds (a work no anchor id names); a plugin that
