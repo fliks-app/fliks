@@ -1,8 +1,13 @@
-<div class="flex flex-col gap-4 rounded-box bg-base-200/60 p-4">
+<div class="relative flex flex-col gap-4 rounded-box bg-base-200/60 p-4">
+  <!-- Overlaid on the first heading's line so showing it never shifts the fields. -->
   @if (hasActive()) {
-    <div class="flex justify-end">
-      <button type="button" class="btn btn-ghost btn-sm" (click)="cleared.emit()">{{ 'library.clear_filters' | translate }}</button>
-    </div>
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm absolute right-2 top-2"
+      animate.enter="animate-fade-enter"
+      animate.leave="animate-fade-leave"
+      (click)="cleared.emit()"
+    >{{ 'library.clear_filters' | translate }}</button>
   }
   @for (s of sections(); track s.group) {
     <section [attr.data-testid]="'filter-section-' + s.group">
