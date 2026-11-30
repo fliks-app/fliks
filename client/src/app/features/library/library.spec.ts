@@ -542,7 +542,7 @@ describe('LibraryComponent: book library', () => {
     component.library.set(library(['book']));
     spyWindowScrollTo();
     const getAll = TestBed.inject(MediaService).getAll as ReturnType<typeof vi.fn>;
-    component.setBookFilter('format', 'text');
+    component.setFilter('format', 'text');
     expect(component.hasActiveFilters()).toBe(true);
     await vi.waitFor(() => expect(getAll.mock.calls[0][0]).toMatchObject({ type: 'book', format: 'text' }));
   });

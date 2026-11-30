@@ -29,8 +29,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MediaService, Media, GenreSummary, CollectionSummary, SearchParams } from '../../core/services/api/media.service';
 import { BooksApiService } from '../../core/services/api/books-api.service';
 import type { BookListInfo, CollectionSummary as SeriesSummary, PersonListItem } from '../../core/services/api/books.models';
-import { SUBTITLE_LANGUAGE_CODES } from '../../core/constants/subtitle-languages';
-import { LocalizeLanguagePipe } from '../../core/pipes/localize-language.pipe';
 import { PersonAvatarCardComponent } from '../../shared/components/person-avatar-card/person-avatar-card';
 import {
   SocialApiService,
@@ -43,7 +41,6 @@ import { OfflinePlaybackSyncService } from '../../core/services/offline-playback
 import { ProfilesService, QualityProfile } from '../../core/services/api/profiles.service';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
-import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 import { HorizontalScrollerComponent } from '../../shared/components/horizontal-scroller';
 import type {
@@ -79,7 +76,7 @@ import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { canMarkWatched, mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { isAbort } from '../../core/utils/abortable';
-import { LibraryAdvancedFiltersComponent } from './library-advanced-filters';
+import { LibraryFilterBarComponent } from './library-filter-bar';
 import { EMPTY_ADVANCED_FILTERS, advancedCount, advancedFromParams, advancedToParams, advancedToSearch, type LibraryAdvancedFilters } from './library-advanced-filters.model';
 
 const ALPHABET = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -175,12 +172,10 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     DefaultFocusDirective,
     TvRowDirective,
     HeroCarouselComponent,
-    DropdownMenuComponent,
     TvSelectDirective,
     HorizontalScrollerComponent,
     FormsModule,
     RouterLink,
-    LocalizeLanguagePipe,
     PersonAvatarCardComponent,
     TranslatePipe, TranslatePluralPipe,
     MosaicCardComponent,
@@ -192,7 +187,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     CardSkeletonComponent,
     ImportProgressBannerComponent,
     MusicPeopleComponent,
-    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent, LibraryAdvancedFiltersComponent,
+    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent, LibraryFilterBarComponent,
   ],
   templateUrl: './library.html',
 })
@@ -374,16 +369,15 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly filterStatus = signal('');
   readonly filterWatched = signal<FilterWatched>('');
   readonly advancedFilters = signal<LibraryAdvancedFilters>(EMPTY_ADVANCED_FILTERS);
-  protected readonly advancedOpen = signal(false);
   protected readonly advancedCount = computed(() => (this.canFilterAdvanced() ? advancedCount(this.advancedFilters()) : 0));
   readonly viewMode = signal<LibraryViewMode>('all');
   readonly bookFilters = signal<Record<string, string>>({});
-  readonly formatOptions = [
-    { value: '', labelKey: 'books_library.filter_any' },
-    { value: 'text', labelKey: 'books_library.format_text' },
-    { value: 'audio', labelKey: 'books_library.format_audio' },
-  ];
-  readonly languageCodes = SUBTITLE_LANGUAGE_CODES;
+  protected readonly filterValues = computed(() => ({
+    ...this.bookFilters(),
+    monitored: this.filterMonitored(),
+    status: this.filterStatus(),
+    watched: this.filterWatched(),
+  }));
 
   // ── Series and Authors views (book libraries) ───────────────────────
   /** Bumped when the library changes, so an answer for the previous one is dropped. */
@@ -460,6 +454,10 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
 
   protected clearSearchAndFilters() {
     this.searchQuery.set('');
+    this.clearFilters();
+  }
+
+  protected clearFilters() {
     this.filterMonitored.set('');
     this.filterStatus.set('');
     this.filterWatched.set('');
@@ -876,8 +874,11 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     this.onFilterChange();
   }
 
-  setBookFilter(key: (typeof BOOK_FILTER_KEYS)[number], value: string) {
-    this.bookFilters.update((f) => ({ ...f, [key]: value }));
+  setFilter(key: string, value: string) {
+    if (key === 'monitored') this.filterMonitored.set(value as FilterMonitored);
+    else if (key === 'status') this.filterStatus.set(value);
+    else if (key === 'watched') this.filterWatched.set(value as FilterWatched);
+    else this.bookFilters.update((f) => ({ ...f, [key]: value }));
     this.onFilterChange();
   }
 
