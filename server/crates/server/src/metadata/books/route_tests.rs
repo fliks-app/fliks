@@ -1535,6 +1535,8 @@ async fn preview_of_an_edition_hit_is_its_work_led_by_the_edition(pool: PgPool) 
 async fn preview_of_an_edition_without_work_is_the_edition_itself(pool: PgPool) {
     let (c, _) = ctx(pool, vec![anchor(), gb_edition()]).await;
     let (s, v) = c.get("/api/metadata/googlebooks/book/gb1").await;
+    let mut v = v;
+    crate::images::guard::unkey_json(&mut v);
     assert_eq!(s, 200, "{v}");
     assert_eq!(
         (
