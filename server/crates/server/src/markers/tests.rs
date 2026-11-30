@@ -485,15 +485,18 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
         command_status(&c, body["id"].as_i64().unwrap()).await,
         "completed"
     );
-    assert_eq!(progress.first().unwrap(), "Fingerprinting 0/3");
-    for m in [
-        "Fingerprinting 3/3",
-        "Detection complete: 2 intro(s)",
-        "Outro fingerprinting 0/3",
-        "Outro fingerprinting 3/3",
-    ] {
-        assert!(progress.contains(&m.to_owned()), "{m} in {progress:?}");
-    }
+    // The hub coalesces progress frames queued together, so only the last one is certain to arrive.
+    let emitted: Vec<String> = (0..=3)
+        .map(|n| format!("Fingerprinting {n}/3"))
+        .chain(["Detection complete: 2 intro(s)".to_owned()])
+        .chain((0..=3).map(|n| format!("Outro fingerprinting {n}/3")))
+        .collect();
+    let mut rest = emitted.iter();
+    assert!(
+        progress.iter().all(|m| rest.any(|e| e == m)),
+        "{progress:?} in order within {emitted:?}"
+    );
+    assert_eq!(progress.last().unwrap(), "Outro fingerprinting 3/3");
     assert!(
         c.st.busy.marker_seasons.claim(c.season).is_some(),
         "released"
