@@ -644,41 +644,61 @@ pub async fn create_unmatched(st: &AppState, u: Unmatched, added_by: i32) -> Res
     Ok(id)
 }
 
-/// Rule 20: copies found beside the files go to the data dir (never a library write).
-async fn store_local_artwork(st: &AppState, id: i32, a: &Artwork) {
-    let mut urls: [Option<String>; 3] = Default::default();
-    for (i, (p, v)) in [
-        (&a.poster, Variant::Poster),
-        (&a.fanart, Variant::Fanart),
-        (&a.logo, Variant::Logo),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        if let Some(p) = p {
-            urls[i] = st.images.store_from_disk(p, &Art::media(id, v)).await;
-            if urls[i].is_none() {
-                tracing::warn!("local {v} of media #{id} not stored: \"{}\"", p.display());
-            }
-        }
-    }
-    if urls.iter().all(Option::is_none) {
-        return;
-    }
-    let [p, f, l] = urls;
-    if let Err(e) = sqlx::query!(
-        r#"UPDATE media SET "posterUrl" = COALESCE($2, "posterUrl"), "fanartUrl" = COALESCE($3, "fanartUrl"),
-             "logoUrl" = COALESCE($4, "logoUrl") WHERE id = $1"#,
-        id,
-        p,
-        f,
-        l
-    )
-    .execute(&st.db)
-    .await
-    {
+/// Rule 20: sidecar art goes to the data dir (never a library write), in the slots a file may write.
+pub(crate) async fn store_local_artwork(st: &AppState, id: i32, a: &Artwork) {
+    if let Err(e) = store_artwork(st, id, a).await {
         tracing::warn!("local artwork of media #{id}: {e}");
     }
+}
+
+async fn store_artwork(st: &AppState, id: i32, a: &Artwork) -> sqlx::Result<()> {
+    let found: Vec<_> = [
+        (&a.poster, Variant::Poster, Field::PosterUrl),
+        (&a.fanart, Variant::Fanart, Field::FanartUrl),
+        (&a.logo, Variant::Logo, Field::LogoUrl),
+    ]
+    .into_iter()
+    .filter_map(|(p, v, f)| Some((p.as_ref()?, v, f)))
+    .collect();
+    if found.is_empty() {
+        return Ok(());
+    }
+    // The store overwrites the slot's files, so a held slot is never stored.
+    let held = fields::held_from_file(&mut *st.db.acquire().await?, id).await?;
+    let mut stored = vec![];
+    for (p, v, f) in found.into_iter().filter(|s| !held.contains(&s.2)) {
+        match st.images.store_from_disk(p, &Art::media(id, v)).await {
+            Some(url) => stored.push((f, url)),
+            None => tracing::warn!("local {v} of media #{id} not stored: \"{}\"", p.display()),
+        }
+    }
+    if stored.is_empty() {
+        return Ok(());
+    }
+    let mut tx = st.db.begin().await?;
+    if sqlx::query("SELECT 1 FROM media WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .is_none()
+    {
+        return Ok(());
+    }
+    let held = fields::held_from_file(&mut tx, id).await?;
+    for (f, url) in stored.into_iter().filter(|s| !held.contains(&s.0)) {
+        let set = sqlx::query(sqlx::AssertSqlSafe(format!(
+            r#"UPDATE media SET "{0}" = $2 WHERE id = $1 AND "{0}" IS DISTINCT FROM $2"#,
+            f.as_str()
+        )))
+        .bind(id)
+        .bind(&url)
+        .execute(&mut *tx)
+        .await?;
+        if set.rows_affected() > 0 {
+            merge_field_sources(&mut tx, id, &[(f, Namespace::FILE)]).await?;
+        }
+    }
+    tx.commit().await
 }
 
 /// Rule 15: a requested id must exist, else the library default when it still exists, else the lowest id.

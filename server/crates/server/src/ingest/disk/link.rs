@@ -621,43 +621,6 @@ pub(super) fn series_folder_of(file: &Path, folder: &str, scan_root: Option<&str
     best.unwrap_or(start)
 }
 
-/// `findLocalArtwork` (rule 68): one `readdir`, case-insensitive, read only.
-pub(crate) fn local_artwork(dir: &Path, base: Option<&str>, base_only: bool) -> mw::Artwork {
-    let names: Vec<String> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
-    let pick = |cands: Vec<String>| {
-        cands.iter().find_map(|c| {
-            ["jpg", "jpeg", "png", "webp"].iter().find_map(|e| {
-                let want = format!("{c}.{e}").to_lowercase();
-                names
-                    .iter()
-                    .find(|n| n.to_lowercase() == want)
-                    .map(|n| dir.join(n))
-            })
-        })
-    };
-    let with = |suffix: &str, generic: &[&str]| -> Vec<String> {
-        let mut v: Vec<String> = base.map(|b| format!("{b}-{suffix}")).into_iter().collect();
-        if !base_only {
-            v.extend(generic.iter().map(|s| s.to_string()));
-        }
-        v
-    };
-    mw::Artwork {
-        poster: pick(with("poster", &["poster", "folder", "cover", "movie"])),
-        fanart: pick(with("fanart", &["fanart", "backdrop"])),
-        logo: if base_only {
-            None
-        } else {
-            pick(vec!["clearlogo".into(), "logo".into()])
-        },
-    }
-}
-
 /// The folder the media lives in: named from the formats on a transfer, else the one the caller gave.
 async fn target_folder(
     st: &AppState,
@@ -760,12 +723,6 @@ pub(super) async fn find_or_create_unmatched(
         }
     };
     let root_movie = d.folder_name.is_empty();
-    let art_base = match d.media_type {
-        MediaKind::Movie | MediaKind::Book | MediaKind::Comic | MediaKind::Album => {
-            Some(split_ext(&file_name(&sample)).0.to_owned())
-        }
-        MediaKind::Series | MediaKind::Podcast => None,
-    };
     let root = d.scan_root.as_deref().map_or_else(
         || PathBuf::from(lib.root_of(d.folder_id)),
         |r| PathBuf::from(resolve(&crate::libraries::sanitize_path(r), "/")),
@@ -774,18 +731,16 @@ pub(super) async fn find_or_create_unmatched(
         MediaKind::Album => crate::ingest::music::sample(st, &sample).await,
         _ => None,
     };
+    let group = record::Group {
+        kind: d.media_type,
+        root: &root,
+        dir: &art_dir,
+        sample: &sample,
+        at_root: root_movie,
+    };
     let record = match &tagged {
         Some(s) => Some(s.record.clone()),
-        None => {
-            record::of_group(&record::Group {
-                kind: d.media_type,
-                root: &root,
-                dir: &art_dir,
-                sample: &sample,
-                at_root: root_movie,
-            })
-            .await
-        }
+        None => record::of_group(&group).await,
     };
     let (guessed_title, guessed_year) = record::title_year(record.as_ref());
     let typed = d
@@ -835,7 +790,7 @@ pub(super) async fn find_or_create_unmatched(
             // An album's cover is read once its files are settled: embedded first, then the folder's.
             let artwork = match d.media_type {
                 MediaKind::Album => mw::Artwork::default(),
-                _ => local_artwork(&art_dir, art_base.as_deref(), root_movie),
+                _ => group.artwork().await,
             };
             let id = mw::create_unmatched(
                 st,

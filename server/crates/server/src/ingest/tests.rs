@@ -7424,6 +7424,7 @@ mod music_ingest {
 
 mod album_acquisition;
 mod replace_existing;
+mod sidecar_art;
 
 mod keeps_user_data {
     use super::*;

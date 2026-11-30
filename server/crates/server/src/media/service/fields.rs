@@ -145,6 +145,13 @@ pub(crate) async fn unsourced(c: &mut PgConnection, media: i32) -> sqlx::Result<
         .collect())
 }
 
+/// The fields a `file` source may not write: locked, set by hand or by a provider, or unsourced.
+pub(crate) async fn held_from_file(c: &mut PgConnection, media: i32) -> sqlx::Result<Vec<Field>> {
+    let mut held = field_sources::not_from_file(&mut *c, media).await?;
+    held.extend(unsourced(c, media).await?);
+    Ok(held)
+}
+
 /// Merges the file records into `media` and writes the result: the shared columns, the kind's own,
 /// and the sources. A file only fills a field that is empty or already attributed to `file`.
 pub async fn merge_files(
@@ -153,8 +160,7 @@ pub async fn merge_files(
     kind: MediaKind,
     records: &[Map<String, Value>],
 ) -> sqlx::Result<()> {
-    let mut held = field_sources::not_from_file(&mut *c, media).await?;
-    held.extend(unsourced(c, media).await?);
+    let held = held_from_file(c, media).await?;
     let records: Vec<_> = records
         .iter()
         .map(|r| (Namespace::FILE, r.clone()))

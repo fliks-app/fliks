@@ -1,4 +1,4 @@
-//! The image of a slot no provider filled: the file's embedded picture or a captured frame, never locked.
+//! The image of a slot no provider filled: sidecar art, the file's embedded picture or a captured frame, never locked.
 use super::capture;
 use crate::{
     images::paths::{Target, Variant},
@@ -11,11 +11,13 @@ use fliks_engine_core::api::{JobPriority, MediaFamily};
 /// Settings key set once the one-shot sweep of the existing library ran to its end.
 const SWEPT: &str = "images.autoSweep";
 
-/// What asks for the check: an import waits for the provider of an identified media.
+/// What asks for the check: an import waits for the provider of an identified media, a rescan
+/// reads only the sidecar art.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum When {
     Import,
     Refresh,
+    Rescan,
     Sweep,
 }
 
@@ -33,12 +35,8 @@ pub(crate) async fn fill(st: &AppState, media: i32, when: When) {
     }
 }
 
-async fn fill_media(st: &AppState, media: i32, when: When) -> Result<(), String> {
-    if !st.engine.enabled() {
-        return Ok(());
-    }
-    let _one = st.ingest.covers.lock(media).await;
-    let row: Option<Row> = sqlx::query_as(
+async fn row(st: &AppState, media: i32) -> Result<Option<Row>, String> {
+    sqlx::query_as(
         r#"SELECT m.type, m."posterUrl", m."fanartUrl", m."metadataRefreshedAt" IS NOT NULL,
              EXISTS (SELECT 1 FROM media_external_ids x WHERE x."mediaId" = m.id)
            FROM media m WHERE m.id = $1"#,
@@ -46,8 +44,12 @@ async fn fill_media(st: &AppState, media: i32, when: When) -> Result<(), String>
     .bind(media)
     .fetch_optional(&st.db)
     .await
-    .map_err(|e| e.to_string())?;
-    let Some((kind, poster, fanart, refreshed, identified)) = row else {
+    .map_err(|e| e.to_string())
+}
+
+async fn fill_media(st: &AppState, media: i32, when: When) -> Result<(), String> {
+    let _one = st.ingest.covers.lock(media).await;
+    let Some((kind, _, _, refreshed, identified)) = row(st, media).await? else {
         return Ok(());
     };
     let Some(kind @ (MediaKind::Movie | MediaKind::Series)) = MediaKind::parse(&kind) else {
@@ -56,6 +58,16 @@ async fn fill_media(st: &AppState, media: i32, when: When) -> Result<(), String>
     if when == When::Import && identified && !refreshed {
         return Ok(());
     }
+    if let Some(art) = crate::ingest::record::artwork_of(st, media).await {
+        crate::media::service::store_local_artwork(st, media, &art).await;
+    }
+    if when == When::Rescan || !st.engine.enabled() {
+        return Ok(());
+    }
+    // Read again: a slot the sidecar art just filled is no longer empty.
+    let Some((_, poster, fanart, ..)) = row(st, media).await? else {
+        return Ok(());
+    };
     let locked = crate::media::field_sources::locked_fields(&st.db, media)
         .await
         .map_err(|e| e.to_string())?;

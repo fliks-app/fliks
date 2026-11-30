@@ -1,5 +1,8 @@
 //! `POST /api/media/:id/rescan` and `/analyze` (rules 59-61): detached work, answered at once.
-use super::gate;
+use super::{
+    artwork::auto::{When, fill},
+    gate,
+};
 use crate::media::service::already_running;
 use crate::{
     events::{DomainEvent, SseEvent},
@@ -57,6 +60,9 @@ pub async fn rescan(
         let guard = st2.ingest.media.lock(id).await;
         let r = rescan::rescan_files(&st2, &guard, id, force).await;
         drop(guard);
+        if r.is_ok() {
+            fill(&st2, id, When::Rescan).await;
+        }
         st2.hub.activity().remove(&key);
         let title = media.title.clone();
         match r {

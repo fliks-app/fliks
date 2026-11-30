@@ -515,6 +515,8 @@ pub(crate) async fn refresh_any_with(
         }
         _ if !external_ids::any(&st.db, id).await? => {
             merge_unmatched(st, id).await?;
+            let st = st.clone();
+            tokio::spawn(async move { fill(&st, id, When::Refresh).await });
         }
         _ => {
             return Ok(Some(
