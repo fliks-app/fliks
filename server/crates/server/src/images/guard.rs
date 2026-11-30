@@ -117,6 +117,43 @@ pub fn scan_xml(body: &str) -> Option<String> {
     None
 }
 
+/// The raw form of a keyed image URL (a key stripped, a keyed remote URL decoded): tests that pin the
+/// stored value of a response compare after this.
+pub fn unkey(s: &str) -> String {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+    if let Some(rest) = s.strip_prefix("/api/images/remote/")
+        && let Some((_, b)) = rest.split_once('/')
+        && let Ok(raw) = B64.decode(b.split('?').next().unwrap_or_default())
+        && let Ok(url) = String::from_utf8(raw)
+    {
+        return url;
+    }
+    let Some(p) = canonical(s).filter(|p| p.key.is_some()) else {
+        return s.to_owned();
+    };
+    let query = s.find('?').map_or("", |i| &s[i..]);
+    if matches!(p.kind, "media" | "request") {
+        format!(
+            "/api/images/{}/{}/{}{query}",
+            p.kind,
+            p.id,
+            p.variant.unwrap_or("poster")
+        )
+    } else {
+        format!("/api/images/{}/{}{query}", p.kind, p.id)
+    }
+}
+
+/// `unkey` over every string of a JSON value.
+pub fn unkey_json(v: &mut Value) {
+    match v {
+        Value::String(s) => *s = unkey(s),
+        Value::Array(a) => a.iter_mut().for_each(unkey_json),
+        Value::Object(m) => m.values_mut().for_each(unkey_json),
+        _ => {}
+    }
+}
+
 /// An event or push body that must never carry a keyless image: logs where and counts it.
 pub fn deny_json(what: &str, v: &Value) {
     if let Some(field) = scan_json(v) {

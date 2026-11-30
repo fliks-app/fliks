@@ -1451,7 +1451,11 @@ async fn the_parent_of_a_plugin_series_has_the_art_of_its_first_volume(pool: PgP
     std::fs::write(&file, b"jpeg").unwrap();
     let (s, r) = c.series(&c.adder, "9", &["2"], false).await;
     assert_eq!(s, 201, "{r}");
-    assert_eq!(r["posterUrl"], json!(t.api_path()), "{r}");
+    assert_eq!(
+        crate::images::guard::unkey(r["posterUrl"].as_str().unwrap()),
+        t.api_path(),
+        "{r}"
+    );
 }
 
 #[sqlx::test(migrations = false)]

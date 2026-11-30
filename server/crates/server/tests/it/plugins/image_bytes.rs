@@ -119,17 +119,16 @@ async fn a_reference_candidate_is_previewed_and_applied_and_a_subdomain_is_not_l
         )
         .await;
     assert_eq!(st, 200, "{r}");
-    let previews: Vec<&str> = r["candidates"]
+    let previews: Vec<String> = r["candidates"]
         .as_array()
         .unwrap()
         .iter()
         .filter_map(|c| c["previewUrl"].as_str())
+        .map(|p| fliks_server::images::guard::unkey(p.split('?').next().unwrap()))
         .collect();
     assert_eq!(previews.len(), 2, "{r}");
     assert!(
-        previews
-            .iter()
-            .any(|p| p.contains("cdn.example.org%2Fp.jpg")),
+        previews.iter().any(|p| p.contains("cdn.example.org/p.jpg")),
         "{r}"
     );
     assert!(!previews.iter().any(|p| p.contains("img.cdn")), "{r}");

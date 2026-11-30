@@ -213,7 +213,7 @@ fn redact(path: &str) -> std::borrow::Cow<'_, str> {
         };
         if seg.len() == at + 1 + usize::from(at == 1) {
             seg[at] = "<key>";
-            return format!("/api/images/{}", seg.join("/")).into();
+            return format!("{}{}", &path[..path.len() - rest.len()], seg.join("/")).into();
         }
     }
     for prefix in ["/kobo/", "/cred/", "/abs/public/session/"] {

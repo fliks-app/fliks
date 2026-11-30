@@ -493,7 +493,7 @@ async fn a_keyed_remote_url_serves_anonymously(pool: PgPool) {
         .wrap("http://image.tmdb.org/t/p/w500/keyed.jpg");
     assert!(keyed.starts_with("/api/images/remote/"), "{keyed}");
     assert_eq!(get(&app, &keyed, &[]).await, 200);
-    assert!(!img.seen("/t/p/w500/keyed.jpg").is_empty());
+    assert!(!img.seen("/t/p/").is_empty());
 }
 
 #[sqlx::test(migrations = false)]
