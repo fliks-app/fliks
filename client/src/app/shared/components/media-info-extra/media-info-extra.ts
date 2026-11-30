@@ -9,7 +9,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { Media } from '../../../core/services/api/media.service';
-import { localizeLanguage } from '../../../core/utils/language.utils';
+import { localizeLanguage, localizeRegion } from '../../../core/utils/language.utils';
 import { FactsGridComponent, type Fact } from '../facts-grid/facts-grid';
 import { DetailSectionComponent } from '../detail-section/detail-section';
 import { bestTrailerKey } from '../../utils/trailer.util';
@@ -59,7 +59,7 @@ export class MediaInfoExtraComponent {
   );
 
   readonly productionCountries = computed(() =>
-    (this.media().metadata?.productionCountries ?? []).join(', '),
+    (this.media().metadata?.productionCountries ?? []).map((c) => localizeRegion(c, this.translate)).join(', '),
   );
 
   readonly productionCompanies = computed(() =>

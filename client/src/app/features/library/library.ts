@@ -375,7 +375,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly filterWatched = signal<FilterWatched>('');
   readonly advancedFilters = signal<LibraryAdvancedFilters>(EMPTY_ADVANCED_FILTERS);
   protected readonly advancedOpen = signal(false);
-  protected readonly advancedCount = computed(() => advancedCount(this.advancedFilters()));
+  protected readonly advancedCount = computed(() => (this.canFilterAdvanced() ? advancedCount(this.advancedFilters()) : 0));
   readonly viewMode = signal<LibraryViewMode>('all');
   readonly bookFilters = signal<Record<string, string>>({});
   readonly formatOptions = [

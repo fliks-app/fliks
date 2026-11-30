@@ -255,7 +255,7 @@ fn push_advanced_filters(qb: &mut QueryBuilder<Postgres>, p: &Search) {
             .flat_map(|c| language_aliases(c))
             .map(str::to_owned)
             .collect();
-        qb.push(" AND EXISTS (SELECT 1 FROM media_files f CROSS JOIN LATERAL jsonb_array_elements(f.\"streamInfo\"->'audio') a WHERE f.\"mediaId\" = media.id AND lower(a->>'language') = ANY(")
+        qb.push(" AND EXISTS (SELECT 1 FROM media_files f CROSS JOIN LATERAL jsonb_array_elements(f.\"streamInfo\"->'audio') a WHERE f.\"mediaId\" = media.id AND split_part(translate(lower(a->>'language'), '_', '-'), '-', 1) = ANY(")
             .push_bind(tags)
             .push("))");
     }

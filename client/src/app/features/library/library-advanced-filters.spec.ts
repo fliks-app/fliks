@@ -22,7 +22,7 @@ async function open() {
     providers: [
       provideZonelessChangeDetection(),
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
-      { provide: MediaService, useValue: { facets: vi.fn().mockResolvedValue(facets), getGenres: vi.fn().mockResolvedValue([]) } },
+      { provide: MediaService, useValue: { facets: vi.fn().mockResolvedValue(facets) } },
       { provide: PersonsApiService, useValue: { search: vi.fn() } },
     ],
   });

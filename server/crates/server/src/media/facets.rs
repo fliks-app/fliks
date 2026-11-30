@@ -102,7 +102,8 @@ pub async fn facets(db: &PgPool, vis: &Visibility, kinds: &Kinds) -> Result<Face
     let array = |col: &str| {
         format!(
             "SELECT v, COUNT(DISTINCT s.id) FROM scope s JOIN {DETAILS} d ON d.\"mediaId\" = s.id
-             CROSS JOIN LATERAL jsonb_array_elements_text(d.\"{col}\") v GROUP BY v"
+             CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(d.\"{col}\") = 'array' THEN d.\"{col}\" END) v
+             GROUP BY v"
         )
     };
     let hdr = HdrFormat::ALL
@@ -110,35 +111,48 @@ pub async fn facets(db: &PgPool, vis: &Visibility, kinds: &Kinds) -> Result<Face
         .map(|h| format!("COUNT(DISTINCT s.id) FILTER (WHERE {})", h.predicate()))
         .collect::<Vec<_>>()
         .join(", ");
-    let (countries, studios, keywords, languages, ages, qualities, hdr, audio, subtitles, ranges) = tokio::try_join!(
-        q.counts(array("productionCountries")),
-        q.counts(array("productionCompanies")),
-        q.counts(array("keywords")),
-        q.counts(format!(
+    // Sequential: a panel open must not hold a third of the pool.
+    let countries = q.counts(array("productionCountries")).await?;
+    let studios = q.counts(array("productionCompanies")).await?;
+    let keywords = q.counts(array("keywords")).await?;
+    let languages = q
+        .counts(format!(
             "SELECT d.\"originalLanguage\", COUNT(*) FROM scope s JOIN {DETAILS} d ON d.\"mediaId\" = s.id
              WHERE d.\"originalLanguage\" IS NOT NULL GROUP BY 1"
-        )),
-        q.rows::<(i32, i64)>(
-            "SELECT \"ageRating\"::int, COUNT(*) FROM scope WHERE \"ageRating\" IS NOT NULL GROUP BY 1"
-        ),
-        q.rows::<(i32, String)>(
-            "SELECT DISTINCT s.id, f.quality FROM scope s JOIN media_files f ON f.\"mediaId\" = s.id"
-        ),
-        q.rows::<(i64, i64, i64, i64)>(format!(
+        ))
+        .await?;
+    let ages = q
+        .rows::<(i32, i64)>(
+            "SELECT \"ageRating\"::int, COUNT(*) FROM scope WHERE \"ageRating\" IS NOT NULL GROUP BY 1",
+        )
+        .await?;
+    let qualities = q
+        .rows::<(i32, String)>(
+            "SELECT DISTINCT s.id, f.quality FROM scope s JOIN media_files f ON f.\"mediaId\" = s.id",
+        )
+        .await?;
+    let hdr = q
+        .rows::<(i64, i64, i64, i64)>(format!(
             "SELECT {hdr} FROM scope s JOIN media_files f ON f.\"mediaId\" = s.id"
-        )),
-        q.rows::<(i32, String)>(
+        ))
+        .await?;
+    let audio = q
+        .rows::<(i32, String)>(
             "SELECT DISTINCT s.id, a->>'language' FROM scope s JOIN media_files f ON f.\"mediaId\" = s.id
-             CROSS JOIN LATERAL jsonb_array_elements(f.\"streamInfo\"->'audio') a WHERE a->>'language' IS NOT NULL"
-        ),
-        q.counts(
+             CROSS JOIN LATERAL jsonb_array_elements(f.\"streamInfo\"->'audio') a WHERE a->>'language' IS NOT NULL",
+        )
+        .await?;
+    let subtitles = q
+        .counts(
             "SELECT s.language, COUNT(DISTINCT s.\"mediaId\") FROM scope m JOIN subtitle_files s ON s.\"mediaId\" = m.id
-             WHERE s.status NOT IN ('missing', 'failed') GROUP BY 1"
-        ),
-        q.rows::<(Option<i32>, Option<i32>, Option<i32>, Option<i32>)>(
-            "SELECT MIN(year), MAX(year), MIN(runtime), MAX(runtime) FROM scope"
-        ),
-    )?;
+             WHERE s.status NOT IN ('missing', 'failed') GROUP BY 1",
+        )
+        .await?;
+    let ranges = q
+        .rows::<(Option<i32>, Option<i32>, Option<i32>, Option<i32>)>(
+            "SELECT MIN(year), MAX(year), MIN(runtime), MAX(runtime) FROM scope",
+        )
+        .await?;
     let by_quality: HashMap<&str, u32> = APP_QUALITIES
         .iter()
         .map(|q| (q.name, q.resolution))
@@ -171,8 +185,8 @@ pub async fn facets(db: &PgPool, vis: &Visibility, kinds: &Kinds) -> Result<Face
         .first()
         .map_or((None, None), |&(a, b, c, d)| (range(a, b), range(c, d)));
     Ok(Facets {
-        countries,
-        original_languages: languages,
+        countries: canonical(countries, country_code),
+        original_languages: canonical(languages, parse_language_code),
         studios: truncated(studios),
         keywords: truncated(keywords),
         age_ratings: sorted(
@@ -182,10 +196,22 @@ pub async fn facets(db: &PgPool, vis: &Visibility, kinds: &Kinds) -> Result<Face
         resolutions,
         hdr_formats: hdr,
         audio_languages: audio,
-        subtitle_languages: subtitles,
+        subtitle_languages: canonical(subtitles, parse_language_code),
         year,
         runtime,
     })
+}
+
+/// An ISO 3166-1 alpha-2 code, upper-cased.
+pub fn country_code(t: &str) -> Option<String> {
+    (t.len() == 2 && t.bytes().all(|b| b.is_ascii_alphabetic())).then(|| t.to_ascii_uppercase())
+}
+
+/// The stored values a filter matches as they are: a legacy name or a non-canonical tag waits for its refresh.
+fn canonical(v: Vec<Facet<String>>, parse: fn(&str) -> Option<String>) -> Vec<Facet<String>> {
+    v.into_iter()
+        .filter(|f| parse(&f.value).as_deref() == Some(f.value.as_str()))
+        .collect()
 }
 
 struct Scoped<'a> {
@@ -201,14 +227,11 @@ impl Scoped<'_> {
         T: for<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> + Send + Unpin,
     {
         let mut qb = QueryBuilder::<Postgres>::new(
-            "WITH scope AS (SELECT m.id, m.year, m.runtime, m.\"ageRating\" FROM media m WHERE media_visible(m.\"libraryId\", m.type, m.\"ageRating\", ",
+            "WITH scope AS (SELECT m.id, m.year, m.runtime, m.\"ageRating\" FROM media m WHERE ",
         );
-        qb.push_bind(&self.vis.libs)
-            .push(", ")
-            .push_bind(self.vis.max_age)
-            .push(", ")
-            .push_bind(self.vis.unrated)
-            .push(") AND m.type = ANY(")
+        self.vis
+            .push_visible(&mut qb, "m.\"libraryId\"", "m.type", "m.\"ageRating\"");
+        qb.push(" AND m.type = ANY(")
             .push_bind(self.kinds.names())
             .push(")) ")
             .push(sql.as_ref());

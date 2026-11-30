@@ -27,9 +27,9 @@
         <div class="flex flex-col gap-1">
           <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'library.advanced.year' | translate }}</span>
           <div class="flex items-center gap-2">
-            <input type="number" inputmode="numeric" class="input input-bordered input-sm w-full" [min]="y.min" [max]="y.max" [placeholder]="y.min" [attr.aria-label]="'search.year_from' | translate" [ngModel]="draft().yearMin" (ngModelChange)="setNumber('yearMin', $event)" />
+            <input type="number" inputmode="numeric" step="1" class="input input-bordered input-sm w-full" [min]="y.min" [max]="y.max" [placeholder]="y.min" [attr.aria-label]="'search.year_from' | translate" [ngModel]="draft().yearMin" (ngModelChange)="setNumber('yearMin', $event)" />
             <span class="text-base-content/60">–</span>
-            <input type="number" inputmode="numeric" class="input input-bordered input-sm w-full" [min]="y.min" [max]="y.max" [placeholder]="y.max" [attr.aria-label]="'search.year_to' | translate" [ngModel]="draft().yearMax" (ngModelChange)="setNumber('yearMax', $event)" />
+            <input type="number" inputmode="numeric" step="1" class="input input-bordered input-sm w-full" [min]="y.min" [max]="y.max" [placeholder]="y.max" [attr.aria-label]="'search.year_to' | translate" [ngModel]="draft().yearMax" (ngModelChange)="setNumber('yearMax', $event)" />
           </div>
         </div>
       }
@@ -38,9 +38,9 @@
         <div class="flex flex-col gap-1">
           <span class="text-sm font-semibold uppercase tracking-wide text-base-content/60">{{ 'library.advanced.runtime' | translate }}</span>
           <div class="flex items-center gap-2">
-            <input type="number" inputmode="numeric" class="input input-bordered input-sm w-full" [min]="r.min" [max]="r.max" [placeholder]="r.min" [attr.aria-label]="'search.year_from' | translate" [ngModel]="draft().runtimeMin" (ngModelChange)="setNumber('runtimeMin', $event)" />
+            <input type="number" inputmode="numeric" step="1" class="input input-bordered input-sm w-full" [min]="r.min" [max]="r.max" [placeholder]="r.min" [attr.aria-label]="'search.year_from' | translate" [ngModel]="draft().runtimeMin" (ngModelChange)="setNumber('runtimeMin', $event)" />
             <span class="text-base-content/60">–</span>
-            <input type="number" inputmode="numeric" class="input input-bordered input-sm w-full" [min]="r.min" [max]="r.max" [placeholder]="r.max" [attr.aria-label]="'search.year_to' | translate" [ngModel]="draft().runtimeMax" (ngModelChange)="setNumber('runtimeMax', $event)" />
+            <input type="number" inputmode="numeric" step="1" class="input input-bordered input-sm w-full" [min]="r.min" [max]="r.max" [placeholder]="r.max" [attr.aria-label]="'search.year_to' | translate" [ngModel]="draft().runtimeMax" (ngModelChange)="setNumber('runtimeMax', $event)" />
             <span class="text-sm text-base-content/60">{{ 'library.advanced.minutes' | translate }}</span>
           </div>
         </div>

@@ -27,6 +27,13 @@ describe('library advanced filters model', () => {
     });
   });
 
+  it('keeps integer filters integral and drops malformed tokens', () => {
+    const q: Record<string, string> = { yearMin: '1990.7', runtimeMax: '99999999999', ageRatingMax: '12', voteMin: '7.5', hdrFormats: 'dv,bogus', resolutions: '1080,999', countries: 'jp,USA', originalLanguages: 'EN,e' };
+    expect(advancedFromParams((k) => q[k])).toMatchObject({
+      yearMin: 1990, runtimeMax: null, ageRatingMax: 12, voteMin: 7.5, hdrFormats: ['dv'], resolutions: [1080], countries: ['JP'], originalLanguages: ['en'],
+    });
+  });
+
   it('counts a list or a range once', () => {
     expect(advancedCount(EMPTY_ADVANCED_FILTERS)).toBe(0);
     expect(advancedCount({ ...EMPTY_ADVANCED_FILTERS, yearMin: 1, yearMax: 2, countries: ['JP', 'FR'] })).toBe(2);

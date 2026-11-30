@@ -53,13 +53,10 @@ pub fn iso639_2(code: &str) -> Option<&'static str> {
 
 /// Every bare tag `normalize_language_code` folds into the canonical `code`, `code` first.
 pub fn language_aliases(code: &str) -> Vec<&str> {
-    let iso2 = ISO_639_2_TO_1.iter().filter(|(_, v)| *v == code);
-    let folded = FOLDED
-        .iter()
-        .filter(|(k, v)| *v == code && !k.contains('-'));
-    std::iter::once(code)
-        .chain(iso2.chain(folded).map(|(k, _)| *k))
-        .collect()
+    let tags = ISO_639_2_TO_1.iter().chain(&FOLDED).map(|(k, _)| *k);
+    let folding =
+        tags.filter(|k| !k.contains('-') && *k != code && normalize_language_code(Some(k)) == code);
+    std::iter::once(code).chain(folding).collect()
 }
 
 /// The canonical code of `lang`, none when it is not a language code (`und`, over 8 characters, not alphanumeric).
@@ -357,10 +354,14 @@ mod tests {
     fn aliases_are_every_tag_that_normalises_to_the_code() {
         assert_eq!(language_aliases("fr"), ["fr", "fra", "fre"]);
         assert_eq!(language_aliases("he"), ["he", "heb", "iw"]);
-        for code in ["fr", "he", "no", "zh"] {
-            for tag in language_aliases(code) {
-                assert_eq!(normalize_language_code(Some(tag)), code, "{tag}");
-            }
+        assert!(language_aliases("no").contains(&"nob"));
+        for (tag, _) in ISO_639_2_TO_1
+            .iter()
+            .chain(&FOLDED)
+            .filter(|(k, _)| !k.contains('-'))
+        {
+            let code = normalize_language_code(Some(tag));
+            assert!(language_aliases(&code).contains(tag), "{tag} -> {code}");
         }
     }
 }

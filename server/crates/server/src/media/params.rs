@@ -1,5 +1,5 @@
 //! Query-string DTOs of the media routes (`media-query.md` rules 4-9): JS-style number coercion, a 400 for what Postgres rejects.
-use super::facets::{self, HdrFormat};
+use super::facets::{self, HdrFormat, country_code};
 use crate::http::AppError;
 use fliks_domain::{
     language::parse_language_code,
@@ -235,11 +235,6 @@ pub struct Search {
     pub in_progress: bool,
     /// `withTotal=false`: no `COUNT(*)`, `total` is null (rule 28).
     pub skip_total: bool,
-}
-
-/// An ISO 3166-1 alpha-2 code, upper-cased.
-fn country_code(t: &str) -> Option<String> {
-    (t.len() == 2 && t.bytes().all(|b| b.is_ascii_alphabetic())).then(|| t.to_ascii_uppercase())
 }
 
 /// Query keys that only mean something for a book (`books-api.md` A1).

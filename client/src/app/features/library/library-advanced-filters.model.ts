@@ -1,7 +1,6 @@
 import type { HdrFormat, SearchParams } from '../../core/services/api/media.service';
 
 export interface LibraryAdvancedFilters {
-  genres: string[];
   countries: string[];
   originalLanguages: string[];
   studios: string[];
@@ -20,14 +19,32 @@ export interface LibraryAdvancedFilters {
 }
 
 export const EMPTY_ADVANCED_FILTERS: LibraryAdvancedFilters = {
-  genres: [], countries: [], originalLanguages: [], studios: [], keywords: [], audioLanguages: [], subtitleLanguages: [],
+  countries: [], originalLanguages: [], studios: [], keywords: [], audioLanguages: [], subtitleLanguages: [],
   resolutions: [], hdrFormats: [], person: null,
   yearMin: null, yearMax: null, runtimeMin: null, runtimeMax: null, ageRatingMax: null, voteMin: null,
 };
 
-const LIST_KEYS = ['genres', 'countries', 'originalLanguages', 'studios', 'keywords', 'audioLanguages', 'subtitleLanguages', 'resolutions', 'hdrFormats'] as const;
+const LIST_KEYS = ['countries', 'originalLanguages', 'studios', 'keywords', 'audioLanguages', 'subtitleLanguages', 'resolutions', 'hdrFormats'] as const;
 const NUMBER_KEYS = ['yearMin', 'yearMax', 'runtimeMin', 'runtimeMax', 'ageRatingMax', 'voteMin'] as const;
-const NUMERIC_LISTS = new Set<string>(['resolutions']);
+const HDR_FORMATS = new Set(['hdr10', 'hdr10plus', 'hlg', 'dv']);
+const RESOLUTIONS = new Set([480, 720, 1080, 2160]);
+export const INT_KEYS = new Set<string>(['yearMin', 'yearMax', 'runtimeMin', 'runtimeMax', 'ageRatingMax']);
+const INT4_MAX = 2_147_483_647;
+
+/** An integer within int4, else null: what the API accepts for the integer filters. */
+export function toInt4(n: number): number | null {
+  const i = Math.trunc(n);
+  return Number.isFinite(i) && Math.abs(i) <= INT4_MAX ? i : null;
+}
+
+const normalizers: Partial<Record<(typeof LIST_KEYS)[number], (items: string[]) => (string | number)[]>> = {
+  resolutions: (items) => items.map(Number).filter((n) => RESOLUTIONS.has(n)),
+  hdrFormats: (items) => items.filter((v) => HDR_FORMATS.has(v)),
+  countries: (items) => items.filter((v) => /^[A-Za-z]{2}$/.test(v)).map((v) => v.toUpperCase()),
+  originalLanguages: (items) => items.filter((v) => /^[A-Za-z]{2,3}$/.test(v)).map((v) => v.toLowerCase()),
+  audioLanguages: (items) => items.filter((v) => /^[A-Za-z]{2,3}$/.test(v)).map((v) => v.toLowerCase()),
+  subtitleLanguages: (items) => items.filter((v) => /^[A-Za-z]{2,3}$/.test(v)).map((v) => v.toLowerCase()),
+};
 
 // Studio and keyword names may hold a comma: items escape it so the list stays one comma-joined param.
 const joinList = (items: readonly (string | number)[]) =>
@@ -40,11 +57,11 @@ export function advancedFromParams(get: (key: string) => string | null | undefin
   const f: Record<string, unknown> = { ...EMPTY_ADVANCED_FILTERS };
   for (const k of LIST_KEYS) {
     const items = splitList(get(k) ?? '');
-    f[k] = NUMERIC_LISTS.has(k) ? items.map(Number).filter(Number.isFinite) : items;
+    f[k] = normalizers[k]?.(items) ?? items;
   }
   for (const k of NUMBER_KEYS) {
     const n = get(k) ? Number(get(k)) : NaN;
-    f[k] = Number.isFinite(n) ? n : null;
+    f[k] = INT_KEYS.has(k) ? toInt4(n) : Number.isFinite(n) ? n : null;
   }
   const id = Number(get('personId'));
   f['person'] = id ? { id, name: get('personName') ?? '' } : null;

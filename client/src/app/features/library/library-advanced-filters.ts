@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, model, output, signal, untr
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { MediaService, type FacetValue, type GenreSummary, type HdrFormat, type MediaFacets } from '../../core/services/api/media.service';
+import { MediaService, type FacetValue, type HdrFormat, type MediaFacets } from '../../core/services/api/media.service';
 import { PersonsApiService, type Person } from '../../core/services/api/persons-api.service';
 import { isAbort } from '../../core/utils/abortable';
 import { localizeLanguage, localizeRegion } from '../../core/utils/language.utils';
@@ -12,9 +12,9 @@ import { ModalHeaderComponent } from '../../shared/components/modal-header';
 import { ModalFooterComponent } from '../../shared/components/modal-footer';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 import { icons } from '../../shared/icons';
-import { EMPTY_ADVANCED_FILTERS, type LibraryAdvancedFilters } from './library-advanced-filters.model';
+import { EMPTY_ADVANCED_FILTERS, INT_KEYS, toInt4, type LibraryAdvancedFilters } from './library-advanced-filters.model';
 
-type ListKey = 'genres' | 'countries' | 'originalLanguages' | 'studios' | 'keywords' | 'audioLanguages' | 'subtitleLanguages' | 'resolutions' | 'hdrFormats';
+type ListKey = 'countries' | 'originalLanguages' | 'studios' | 'keywords' | 'audioLanguages' | 'subtitleLanguages' | 'resolutions' | 'hdrFormats';
 type NumberKey = 'yearMin' | 'yearMax' | 'runtimeMin' | 'runtimeMax' | 'voteMin';
 
 interface Section {
@@ -57,13 +57,17 @@ export class LibraryAdvancedFiltersComponent {
   protected readonly textFilter = signal<Partial<Record<ListKey, string>>>({});
   protected readonly personQuery = signal('');
   protected readonly personResults = signal<Person[]>([]);
-  private readonly loaded = signal<{ libraryId: number; facets: MediaFacets; genres: GenreSummary[] } | null>(null);
-  protected readonly facets = computed(() => this.loaded()?.facets ?? null);
+  private readonly loaded = signal<{ libraryId: number; facets: MediaFacets } | null>(null);
+  private readonly current = computed(() => {
+    const l = this.loaded();
+    return l && l.libraryId === this.libraryId() ? l : null;
+  });
+  protected readonly facets = computed(() => this.current()?.facets ?? null);
   private personTimer?: ReturnType<typeof setTimeout>;
   private personCtl?: AbortController;
 
   protected readonly sections = computed<Section[]>(() => {
-    const l = this.loaded();
+    const l = this.current();
     if (!l) return [];
     const f = l.facets;
     const lang = (v: string) => localizeLanguage(v, this.translate);
@@ -74,7 +78,6 @@ export class LibraryAdvancedFiltersComponent {
     };
     const raw = (v: string) => v;
     return [
-      list('genres', 'library.advanced.genres', l.genres.map((g) => ({ value: g.genre, count: g.count })), raw),
       list('countries', 'library.advanced.countries', f.countries, (v: string) => localizeRegion(v, this.translate)),
       list('originalLanguages', 'library.advanced.original_language', f.originalLanguages, lang),
       list('studios', 'library.advanced.studios', f.studios, raw),
@@ -95,7 +98,7 @@ export class LibraryAdvancedFiltersComponent {
         this.textFilter.set({});
         this.personQuery.set('');
         this.personResults.set([]);
-        if (id && this.loaded()?.libraryId !== id) void this.loadFacets(id);
+        if (id) void this.loadFacets(id);
       });
     });
   }
@@ -105,8 +108,12 @@ export class LibraryAdvancedFiltersComponent {
   }
 
   private async loadFacets(libraryId: number): Promise<void> {
-    const [facets, genres] = await Promise.all([this.media.facets(libraryId), this.media.getGenres(libraryId)]);
-    if (this.libraryId() === libraryId) this.loaded.set({ libraryId, facets, genres });
+    try {
+      const facets = await this.media.facets(libraryId);
+      if (this.libraryId() === libraryId) this.loaded.set({ libraryId, facets });
+    } catch {
+      if (this.loaded()?.libraryId === libraryId) this.loaded.set(null);
+    }
   }
 
   protected isOn(key: ListKey, value: string | number): boolean {
@@ -119,7 +126,8 @@ export class LibraryAdvancedFiltersComponent {
   }
 
   protected setNumber(key: NumberKey | 'ageRatingMax', value: number | null): void {
-    this.draft.update((d) => ({ ...d, [key]: value ?? null }));
+    const v = value != null && INT_KEYS.has(key) ? toInt4(value) : value;
+    this.draft.update((d) => ({ ...d, [key]: v ?? null }));
   }
 
   protected setTextFilter(key: ListKey, q: string): void {
@@ -139,7 +147,7 @@ export class LibraryAdvancedFiltersComponent {
       try {
         this.personResults.set(await this.persons.search(q.trim(), signal, { limit: PERSON_RESULTS }));
       } catch (e) {
-        if (!isAbort(e)) throw e;
+        if (!isAbort(e)) this.personResults.set([]);
       }
     }, PERSON_DEBOUNCE_MS);
   }

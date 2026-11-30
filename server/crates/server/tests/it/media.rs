@@ -690,10 +690,13 @@ async fn advanced_filters_match_any_value_and_facets_count_media(pool: PgPool) {
         UPDATE media SET runtime = 150, "ageRating" = 16 WHERE id = 2;
         INSERT INTO movie_details ("mediaId", "originalLanguage", "productionCountries", "productionCompanies", keywords) VALUES
           (1, 'ja', '["JP"]', '["Studio A"]', '["anime"]'),
-          (2, 'en', '["US", "JP"]', '["Studio B"]', '["heist"]');
+          (2, 'en', '["US", "JP"]', '["Studio B"]', '["heist"]'),
+          (3, 'eng', '"United States"', '["Studio C, Inc."]', NULL);
         UPDATE media_files SET "streamInfo" = '{"video": [{"hdrFormat": "HDR10"}], "audio": [{"language": "jpn"}]}' WHERE "mediaId" = 1;
         UPDATE media_files SET "streamInfo" = '{"video": [{"dvProfile": 8}], "audio": [{"language": "fre"}, {"language": "und"}]}' WHERE "mediaId" = 2;
-        INSERT INTO subtitle_files ("mediaId", language, "providerType", status) VALUES (1, 'fr', 'embedded', 'embedded'), (2, 'fr', 'opensubtitles', 'failed');
+        UPDATE media_files SET "streamInfo" = '{"audio": [{"language": "pt_BR"}, {"language": "nob"}]}' WHERE "mediaId" = 3;
+        INSERT INTO subtitle_files ("mediaId", language, "providerType", status) VALUES
+          (1, 'fr', 'embedded', 'embedded'), (1, 'und', 'embedded', 'embedded'), (2, 'fr', 'opensubtitles', 'failed');
         INSERT INTO persons (id, name) VALUES (1, 'Person One');
         INSERT INTO media_credits ("mediaId", "personId", role, character) VALUES (2, 1, 'cast', 'Role One');
         "#,
@@ -718,6 +721,9 @@ async fn advanced_filters_match_any_value_and_facets_count_media(pool: PgPool) {
         ("hdrFormats=dv", vec![2]),
         ("hdrFormats=hdr10,hlg", vec![1]),
         ("audioLanguages=fr", vec![2]),
+        ("audioLanguages=pt,no", vec![3]),
+        ("studios=Studio%20C,%20Inc.", vec![3]),
+        ("originalLanguages=en", vec![2]),
         ("subtitleLanguages=fr", vec![1]),
     ] {
         let (s, r) = c
@@ -761,7 +767,16 @@ async fn advanced_filters_match_any_value_and_facets_count_media(pool: PgPool) {
     );
     assert_eq!(
         f["audioLanguages"],
-        json!([{"value": "fr", "count": 1}, {"value": "ja", "count": 1}])
+        json!([
+            {"value": "fr", "count": 1},
+            {"value": "ja", "count": 1},
+            {"value": "no", "count": 1},
+            {"value": "pt", "count": 1}
+        ])
+    );
+    assert_eq!(
+        f["studios"][2],
+        json!({"value": "Studio C, Inc.", "count": 1})
     );
     assert_eq!(f["subtitleLanguages"], json!([{"value": "fr", "count": 1}]));
     assert_eq!(
