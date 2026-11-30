@@ -253,7 +253,7 @@ describe('NavbarService', () => {
   });
 
   /** A resolver error or an unloaded lazy chunk around a background/resume
-   *  gap rejects the return navigate — the next push must not read as a return. */
+   *  gap rejects the return navigate: the next push must not read as a return. */
   it('releases the pending return even when the return navigation rejects', async () => {
     TestBed.configureTestingModule({
       providers: [
