@@ -14,6 +14,7 @@ async function getFs() {
 
 const DIR = 'fliks-images';
 const INDEX_KEY = 'fliks.imageCache.index';
+const PINS_KEY = 'fliks.imageCache.pins';
 /** Posters and stills only — a few tens of KB each, so the cap is about
  *  bounding the directory, not the bytes. */
 const MAX_ENTRIES = 800;
@@ -39,6 +40,8 @@ export class ImageCacheService {
    *  lookup costs nothing; a bridge `stat` per image would not be affordable. */
   private readonly index = new Map<string, [string, number]>();
   private readonly inFlight = new Set<string>();
+  /** owner → cache keys it holds; a pinned entry is never evicted. */
+  private readonly pins = new Map<string, string[]>();
   private readonly queue: string[] = [];
   private active = 0;
   private loaded = false;
@@ -128,6 +131,26 @@ export class ImageCacheService {
     );
   }
 
+  /** Replaces what `owner` holds: its entries survive eviction, so a downloaded title's art outlives the LRU. */
+  pin(owner: string, urls: string[]): void {
+    this.load();
+    this.pins.set(owner, urls.filter((u) => this.cacheable(u)).map(cacheKey));
+    this.persistPins();
+  }
+
+  unpin(owner: string): void {
+    this.load();
+    if (this.pins.delete(owner)) this.persistPins();
+  }
+
+  private persistPins(): void {
+    try {
+      localStorage.setItem(PINS_KEY, JSON.stringify([...this.pins]));
+    } catch {
+      /* quota exceeded */
+    }
+  }
+
   /** Fetch and write now, bypassing the queue. Used to guarantee the artwork of
    *  a downloaded title is there rather than hoping it was scrolled past. */
   async prefetch(remoteUrl: string): Promise<boolean> {
@@ -140,12 +163,13 @@ export class ImageCacheService {
     return this.write(remoteUrl, key);
   }
 
-  /** Only the server's own art. A TMDB URL rendered straight from a search
-   *  result has nothing to do with offline use and would just churn the LRU. */
+  /** Only the server's own art. Provider art, keyed or not, comes from a
+   *  search result, has nothing to do with offline use and would just churn the LRU. */
   private cacheable(url: string): boolean {
     return (
       this.enabled &&
       !!url &&
+      !REMOTE_IMAGE.test(url) &&
       (url.includes('/api/images/') || url.includes('/api/livetv/channels/'))
     );
   }
@@ -195,9 +219,11 @@ export class ImageCacheService {
 
   private async evict(): Promise<boolean> {
     if (this.index.size <= MAX_ENTRIES) return false;
+    const pinned = new Set([...this.pins.values()].flat());
     const stale = [...this.index.entries()]
+      .filter(([key]) => !pinned.has(key))
       .sort((a, b) => a[1][1] - b[1][1])
-      .slice(0, this.index.size - EVICT_TO);
+      .slice(0, Math.max(0, this.index.size - EVICT_TO));
     const { Filesystem, Directory } = await getFs();
     for (const [key, [name]] of stale) {
       this.index.delete(key);
@@ -239,6 +265,12 @@ export class ImageCacheService {
     } catch {
       /* corrupt index — start over, the files are just orphaned */
     }
+    try {
+      const pins = JSON.parse(localStorage.getItem(PINS_KEY) ?? '[]') as [string, string[]][];
+      for (const [owner, keys] of pins) if (Array.isArray(keys)) this.pins.set(owner, keys);
+    } catch {
+      /* corrupt pins: the entries just become evictable */
+    }
   }
 
   private persistScheduled = false;
@@ -267,6 +299,8 @@ export class ImageCacheService {
     }
   }
 }
+
+const REMOTE_IMAGE = /\/api\/images\/remote[/?]/;
 
 /** FNV-1a over the URL minus any `token` param (a Live TV logo's rotating token is the same image); size and host still count. */
 export function cacheKey(url: string): string {

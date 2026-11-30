@@ -152,7 +152,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/user/2"
+      "path": "/api/images/user/2/VjvFoxYDSdlKOKK_rZDYwA"
     },
     {
       "as": "anon",
@@ -166,7 +166,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/images/user/2?size=thumb"
+      "path": "/api/images/user/2/VjvFoxYDSdlKOKK_rZDYwA?size=thumb"
     }
   ]
 }

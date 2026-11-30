@@ -134,7 +134,7 @@ async fn user_json(
         "email": u.email,
         "type": "user",
         "token": token,
-        "mediaProgress": progress::all(&st.db, u.id, vis).await?,
+        "mediaProgress": progress::all(&st.db, &*st.image_keys.ring().await, u.id, vis).await?,
         "seriesHideFromContinueListening": [],
         "bookmarks": [],
         "isActive": true,

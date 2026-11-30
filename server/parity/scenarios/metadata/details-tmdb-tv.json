@@ -19,7 +19,7 @@
       "expect": {
         "body": {
           "additionalFanartUrls": [
-            "https://image.tmdb.org/t/p/original/bb2.jpg"
+            "/api/images/remote/eFIqOpspUXU3kmfrikuD0w/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmIyLmpwZw"
           ],
           "alternativeTitles": [
             "Breaking Bad (US)"
@@ -27,7 +27,7 @@
           "budget": null,
           "cast": [
             {
-              "avatarUrl": "https://image.tmdb.org/t/p/w185/bc.jpg",
+              "avatarUrl": "/api/images/remote/YPPAcxSC6kP_6GqwtfFb1A/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzE4NS9iYy5qcGc",
               "character": "Walter White",
               "externalId": 17419,
               "name": "Bryan Cranston",
@@ -56,7 +56,7 @@
           "overview": "Overview of Breaking Bad",
           "physicalRelease": null,
           "popularity": 90.1,
-          "posterUrl": "https://image.tmdb.org/t/p/w500/poster2000.jpg",
+          "posterUrl": "/api/images/remote/HxHxv_ie48Y03ltiDXdMvg/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIyMDAwLmpwZw",
           "productionCompanies": [
             "AMC",
             "Gran Via"

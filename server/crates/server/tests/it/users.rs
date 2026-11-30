@@ -563,12 +563,12 @@ async fn avatar_upload_and_clear(pool: PgPool) {
     );
     let (s, b) = send("image/jpeg", "file", b"jpegbytes").await;
     assert_eq!(s, 201);
+    let avatar = b["avatar"].as_str().unwrap();
     assert!(
-        b["avatar"]
-            .as_str()
-            .unwrap()
-            .starts_with(&format!("/api/images/user/{a}?v="))
+        avatar.starts_with(&format!("/api/images/user/{a}/")),
+        "{avatar}"
     );
+    assert!(avatar.contains("?v="), "{avatar}");
     let file = dir.join("users").join(format!("{a}.jpg"));
     assert_eq!(std::fs::read(&file).unwrap(), b"jpegbytes");
     let (s, b) = c.call("DELETE", "/api/users/me/avatar", &ta, None).await;

@@ -488,7 +488,7 @@ pub async fn search_hits(
     if let Some(p) = answered_by.and_then(|p| HeaderValue::from_str(p.as_str()).ok()) {
         headers.insert(PROVIDER_HEADER, p);
     }
-    Ok((headers, Json(Value::Array(hits))))
+    Ok((headers, super::routes::keyed(&st, Value::Array(hits)).await))
 }
 
 fn target_hit(
@@ -547,7 +547,7 @@ pub async fn trending_album(State(st): State<AppState>, a: Authed, Query(q): Pai
         .filter_map(|v| target_hit(&known, kind, p, target, v))
         .collect();
     mark_target(&st.db, &a, kind, target, &mut hits).await?;
-    Ok(Json(Value::Array(hits)))
+    Ok(super::routes::keyed(&st, Value::Array(hits)).await)
 }
 
 /// `target` of an album search: `album` or none is the albums themselves.

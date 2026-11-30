@@ -107,8 +107,9 @@ pub async fn following_popular(
     .fetch_all(&st.db)
     .await?;
     let mut media: HashMap<i32, RecommendedMedia> = sqlx::query!(
-        r#"SELECT m.id, m.title, m.type AS "kind!", m.year, m."posterUrl" AS poster_url,
-                  m."fanartUrl" AS fanart_url, m."additionalFanartUrls" AS additional_fanart_urls,
+        r#"SELECT m.id, m.title, m.type AS "kind!", m.year, image_url(m."posterUrl") AS poster_url,
+                  image_url(m."fanartUrl") AS fanart_url,
+                  image_urls(m."additionalFanartUrls") AS "additional_fanart_urls!",
                   m.genres AS "genres: Jsonb<Vec<String>>"
            FROM media m WHERE m.id = ANY($1)"#,
         &ids
@@ -234,7 +235,7 @@ pub async fn recommend(
         SseEvent::SocialContentRecommended {
             user_id: me.id.into(),
             username: me.username.clone(),
-            avatar: me.avatar.clone(),
+            avatar: st.image_keys.ring().await.wrap_opt(me.avatar.as_deref()),
             media_title: title,
         },
     );
@@ -287,12 +288,13 @@ async fn cards(
         r#"SELECT cr.id, cr.message, cr."createdAt" AS created_at, cr."groupId" AS season_id,
                   cr."itemId" AS episode_id,
                   m.id AS "media_id?", m.type AS "media_type?", m.title AS "title?",
-                  m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url, m."libraryId" AS library_id,
+                  image_url(m."posterUrl") AS poster_url, image_url(m."fanartUrl") AS fanart_url,
+                  m."libraryId" AS library_id,
                   m."ageRating" AS age_rating,
                   s."number" AS "season_number?", e."number" AS "episode_number?",
-                  e.title AS episode_title, e."stillUrl" AS still_url,
+                  e.title AS episode_title, image_url(e."stillUrl") AS still_url,
                   es."number" AS "episode_season_number?",
-                  u.id AS other_id, u.username AS other_username, u.avatar AS other_avatar,
+                  u.id AS other_id, u.username AS other_username, image_url(u.avatar) AS other_avatar,
                   u.enabled AS other_enabled, u."shareDisabled" AS other_share_disabled
            FROM content_recommendations cr
            JOIN users u ON u.id = CASE WHEN $2 THEN cr."senderId" ELSE cr."recipientId" END

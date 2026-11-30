@@ -18,7 +18,7 @@
           "contentRating": null,
           "createdAt": "2026-01-05T00:00:00.000Z",
           "digitalRelease": null,
-          "fanartUrl": "/api/images/4/fanart",
+          "fanartUrl": "/api/images/media/4/fanart/ozWDJ9AS1kXst5on8QPl6Q",
           "fieldSources": {},
           "files": [
             {
@@ -123,7 +123,7 @@
           "overview": "Synthetic movie 4",
           "path": "/tmp/fliks-parity/media/movies/Parity Movie 04 (2020)",
           "physicalRelease": null,
-          "posterUrl": "/api/images/4/poster",
+          "posterUrl": "/api/images/media/4/poster/ozWDJ9AS1kXst5on8QPl6Q",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": null,

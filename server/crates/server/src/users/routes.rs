@@ -8,7 +8,7 @@ use crate::{
         auth::{Authed, UserRow, load_users},
         validate::{PathParams, ValidJson, int_param},
     },
-    images::upload,
+    images::{keys::Ring, paths::Target, upload},
     state::AppState,
 };
 use axum::{
@@ -61,11 +61,16 @@ fn revoke_in_background(st: &AppState, id: i32) {
     tokio::spawn(async move { engine.revoke_owner(id).await });
 }
 
-async fn public(db: &PgPool, id: i32) -> Result<Json<PublicUser>, AppError> {
-    db::find_one(db, id)
+fn key_avatar(ring: &Ring, u: &mut PublicUser) {
+    u.user.avatar = ring.wrap_opt(u.user.avatar.as_deref());
+}
+
+async fn public(st: &AppState, id: i32) -> Result<Json<PublicUser>, AppError> {
+    let mut u = db::find_one(&st.db, id)
         .await?
-        .map(Json)
-        .ok_or_else(|| not_found(id))
+        .ok_or_else(|| not_found(id))?;
+    key_avatar(&*st.image_keys.ring().await, &mut u);
+    Ok(Json(u))
 }
 
 #[utoipa::path(get, path = "/api/users", responses((status = 200)))]
@@ -74,7 +79,10 @@ pub async fn list(
     a: Authed,
 ) -> Result<Json<Vec<PublicUser>>, AppError> {
     a.require(Action::Manage, Subject::User)?;
-    Ok(Json(db::list(&st.db).await?))
+    let mut users = db::list(&st.db).await?;
+    let ring = st.image_keys.ring().await;
+    users.iter_mut().for_each(|u| key_avatar(&ring, u));
+    Ok(Json(users))
 }
 
 #[utoipa::path(post, path = "/api/users", responses((status = 201)))]
@@ -115,7 +123,7 @@ pub async fn create(
     .await?;
     tx.commit().await?;
     st.hub.invalidate_scopes();
-    Ok((StatusCode::CREATED, public(&st.db, id).await?))
+    Ok((StatusCode::CREATED, public(&st, id).await?))
 }
 
 #[utoipa::path(get, path = "/api/users/{id}", responses((status = 200)))]
@@ -129,7 +137,7 @@ pub async fn get_one(
     if a.user.id != id && !a.perms.can(Action::Manage, &Subject::User) {
         return Err(forbidden());
     }
-    public(&st.db, id).await
+    public(&st, id).await
 }
 
 #[utoipa::path(put, path = "/api/users/{id}", responses((status = 200)))]
@@ -221,7 +229,7 @@ pub async fn update(
     if dto.enabled == Some(false) || role_changing || admin_changing || dto.library_ids.is_some() {
         revoke_in_background(&st, id);
     }
-    public(&st.db, id).await
+    public(&st, id).await
 }
 
 /// Longest age of a session's login for an account without a password to prove it is still the owner.
@@ -532,10 +540,10 @@ pub async fn set_avatar(
     set_avatar_url(
         &st.db,
         id,
-        Some(format!("/api/images/user/{id}?v={version}")),
+        Some(format!("{}?v={version}", Target::user(id).api_path())),
     )
     .await?;
-    Ok((StatusCode::CREATED, public(&st.db, id).await?))
+    Ok((StatusCode::CREATED, public(&st, id).await?))
 }
 
 #[utoipa::path(delete, path = "/api/users/me/avatar", responses((status = 200)))]
@@ -546,7 +554,7 @@ pub async fn clear_avatar(
     let id = a.user.id;
     set_avatar_url(&st.db, id, None).await?;
     upload::remove(AVATAR_DIR, id).await;
-    public(&st.db, id).await
+    public(&st, id).await
 }
 
 #[cfg(test)]

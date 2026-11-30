@@ -67,7 +67,7 @@ function setup(initial: DownloadTask[] = [], opts: { wifiOnly?: boolean; connect
       { provide: BrowserDeviceProfileService, useValue: { getProfile: () => ({}) } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
       { provide: AppSettingsService, useValue: {} },
-      { provide: ImageCacheService, useValue: { prefetch: () => Promise.resolve() } },
+      { provide: ImageCacheService, useValue: { prefetch: () => Promise.resolve(), pin: vi.fn(), unpin: vi.fn() } },
       { provide: DownloadSettingsService, useValue: { maxConcurrent: () => 3, wifiOnly: () => !!opts.wifiOnly } },
       { provide: ServerConfigService, useValue: { isNative: false, resolveUrl: (u: string) => u } },
       { provide: ImageUrls, useValue: { resolve: (u: string) => u } },

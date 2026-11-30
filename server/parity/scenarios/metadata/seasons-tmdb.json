@@ -27,7 +27,7 @@
                 "episodeNumber": 1,
                 "overview": null,
                 "runtime": 47,
-                "stillUrl": "https://image.tmdb.org/t/p/w780/still0.jpg",
+                "stillUrl": "/api/images/remote/T7WvUEXgPlZzzEOaEKFz8Q/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avdzc4MC9zdGlsbDAuanBn",
                 "title": "Episode 1"
               }
             ],
@@ -44,7 +44,7 @@
                 "episodeNumber": 1,
                 "overview": null,
                 "runtime": 47,
-                "stillUrl": "https://image.tmdb.org/t/p/w780/still0.jpg",
+                "stillUrl": "/api/images/remote/T7WvUEXgPlZzzEOaEKFz8Q/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avdzc4MC9zdGlsbDAuanBn",
                 "title": "Episode 1"
               },
               {
@@ -57,7 +57,7 @@
               }
             ],
             "overview": "Season 1 overview",
-            "posterUrl": "https://image.tmdb.org/t/p/w500/s1.jpg",
+            "posterUrl": "/api/images/remote/kFtVXpQoDStaBqMYFEatVA/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9zMS5qcGc",
             "seasonNumber": 1
           }
         ],

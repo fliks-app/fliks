@@ -78,7 +78,7 @@ pub(crate) async fn summaries(
 ) -> Result<HashMap<i32, Value>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT m.id AS "id!", jsonb_build_object('id', m.id, 'type', m.type, 'title', m.title, 'year', m.year,
-  'posterUrl', m."posterUrl") AS "json!: Value"
+  'posterUrl', image_url(m."posterUrl")) AS "json!: Value"
 FROM media m WHERE m.id = ANY($1)"#,
         ids
     )
@@ -133,7 +133,7 @@ pub(crate) async fn detail(
       'itemId', (SELECT min(i.id) FROM items i WHERE i."editionId" = e.id AND i."groupId" IS NULL),
       'family', e.family, 'format', e.format, 'language', e.language, 'title', e.title, 'publisher', e.publisher,
       'published', (SELECT d.date FROM media_release_dates d WHERE d."editionId" = e.id AND d.kind = 'release'),
-      'coverUrl', e."coverUrl", 'durationSeconds', e."durationSeconds", 'pageCount', e."pageCount",
+      'coverUrl', image_url(e."coverUrl"), 'durationSeconds', e."durationSeconds", 'pageCount', e."pageCount",
       'label', e.label,
       'narrators', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName") ORDER BY c.position, c.id)
           FROM media_credits c JOIN persons p ON p.id = c."personId"

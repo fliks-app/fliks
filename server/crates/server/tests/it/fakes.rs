@@ -316,6 +316,9 @@ impl Images {
 
 async fn serve(State(i): State<Arc<Images>>, uri: Uri) -> impl IntoResponse {
     i.log.lock_clean().push(uri.path().to_owned());
+    if uri.path() == "/to-other" {
+        return axum::response::Redirect::temporary("http://other.example/x.jpg").into_response();
+    }
     let held = i.files.lock_clean().get(uri.path()).cloned();
     match held.or_else(|| i.any.load(Ordering::SeqCst).then(jpeg)) {
         Some(b) => ([("content-type", "image/jpeg")], b).into_response(),

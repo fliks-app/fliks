@@ -41,8 +41,9 @@ pub async fn profile(
     let is_following = edge.as_deref() == Some("accepted");
     let follows_you = !is_self && super::follows(db, target, me.id).await?;
     let can_see = is_self || t.public || is_following;
+    let ring = st.image_keys.ring().await;
     let mut out = json!({
-        "id": t.id, "username": t.username, "avatar": t.avatar,
+        "id": t.id, "username": t.username, "avatar": ring.wrap_opt(t.avatar.as_deref()),
         "isFollowing": is_following, "requested": edge.as_deref() == Some("pending"),
         "followsYou": follows_you, "isSelf": is_self,
         "visibility": if t.public { "public" } else { "private" },

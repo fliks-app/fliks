@@ -78,6 +78,7 @@ export class DownloadsComponent {
   protected readonly entryKey = entryKey;
 
   readonly items = this.dlManager.tasks;
+  private readonly artworkRefresh = void this.dlManager.refreshAllArtwork();
 
   protected readonly auto = inject(AutoDownloadService);
   readonly entries = computed(() => groupDownloads(this.items()));

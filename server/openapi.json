@@ -6278,6 +6278,50 @@
         }
       }
     },
+    "/api/settings/image-links": {
+      "get": {
+        "tags": [
+          "crate::settings::image_links"
+        ],
+        "operationId": "read",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/settings/image-links/end-keyless": {
+      "post": {
+        "tags": [
+          "crate::settings::image_links"
+        ],
+        "operationId": "end_keyless",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/settings/image-links/reset-abs-ids": {
+      "post": {
+        "tags": [
+          "crate::settings::image_links"
+        ],
+        "operationId": "reset_abs_ids",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/settings/image-links/rotate": {
+      "post": {
+        "tags": [
+          "crate::settings::image_links"
+        ],
+        "operationId": "rotate",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/settings/{key}": {
       "get": {
         "tags": [

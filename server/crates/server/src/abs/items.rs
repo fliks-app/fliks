@@ -1,6 +1,6 @@
 //! Libraries, items, series and authors (`abs.md` rules 7-13): audio editions of books as library items.
 use super::{Abs, json, not_found};
-use crate::{http::AppError, libraries::Visibility, state::AppState};
+use crate::{http::AppError, images::keys::Ring, libraries::Visibility, state::AppState};
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
@@ -17,6 +17,8 @@ type Params = Query<HashMap<String, String>>;
 /// One audio edition of a book, its item, the version played and the caller's progress on it.
 #[derive(sqlx::FromRow)]
 pub struct Item {
+    #[sqlx(skip)]
+    pub id: String,
     pub edition: i32,
     pub media: i32,
     pub library: i32,
@@ -137,11 +139,12 @@ fn order(sort: &str, desc: bool) -> String {
 /// The library items `vis` lets `user` read, filtered and ordered by `q`, with the total before the page.
 pub async fn list(
     db: &PgPool,
+    ring: &Ring,
     vis: &Visibility,
     user: i32,
     q: &Listing,
 ) -> Result<Vec<Item>, sqlx::Error> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let mut rows: Vec<Item> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT e.id AS edition, m.id AS media, m."libraryId" AS library, i.id AS item,
   COALESCE(e.title, m.title) AS title, bd.subtitle, m.overview, m.year, e.language, e.publisher,
   (SELECT min(x.value) FROM edition_external_ids x WHERE x."editionId" = e.id AND x.provider = 'asin') AS asin,
@@ -205,24 +208,29 @@ ORDER BY {} LIMIT $12 OFFSET $13"#,
     .bind(if q.limit > 0 { q.limit } else { i64::MAX })
     .bind(q.offset)
     .fetch_all(db)
-    .await
+    .await?;
+    for r in &mut rows {
+        r.id = ring.abs_id(r.edition);
+    }
+    Ok(rows)
 }
 
 /// The item of one edition when the caller reads it.
 pub async fn find(
     db: &PgPool,
+    ring: &Ring,
     vis: &Visibility,
     user: i32,
-    edition: &str,
+    id: &str,
 ) -> Result<Option<Item>, sqlx::Error> {
-    let Ok(id) = edition.parse::<i32>() else {
+    let Some(id) = ring.abs_edition(id) else {
         return Ok(None);
     };
     let q = Listing {
         editions: Some(vec![id]),
         ..Listing::default()
     };
-    Ok(list(db, vis, user, &q).await?.into_iter().next())
+    Ok(list(db, ring, vis, user, &q).await?.into_iter().next())
 }
 
 /// The files of an item's version in play order, with their offsets on the item's timeline.
@@ -346,7 +354,7 @@ pub fn metadata_json(it: &Item) -> Value {
 
 pub fn cover_path(it: &Item) -> Value {
     it.has_cover
-        .then(|| format!("/metadata/items/{}/cover.jpg", it.edition))
+        .then(|| format!("/metadata/items/{}/cover.jpg", it.id))
         .map_or(Value::Null, Value::String)
 }
 
@@ -369,7 +377,7 @@ pub fn item_json(it: &Item, files: Option<(&[Track], &[Value], &str)>) -> Value 
         o.insert("chapters".into(), chapters.to_vec().into());
         o.insert("ebookFile".into(), Value::Null);
     }
-    let id = it.edition.to_string();
+    let id = &it.id;
     let mut out = j!({
         "id": id, "ino": id, "libraryId": it.library.to_string(), "folderId": it.library.to_string(),
         "path": format!("/{}", it.title), "relPath": it.title, "isFile": false,
@@ -429,6 +437,7 @@ pub async fn library(
     Path(id): Path<i32>,
     Query(p): Params,
 ) -> Result<Response, AppError> {
+    let ring = st.image_keys.ring().await;
     let want = id.to_string();
     let Some(lib) = library_json(&st.db, &c.vis)
         .await?
@@ -441,7 +450,7 @@ pub async fn library(
         return Ok(json(lib));
     }
     let authors = authors(&st.db, &c.vis, Some(id), None).await?;
-    let series = series_of(&st.db, &c.vis, c.user(), Some(id), None).await?;
+    let series = series_of(&st.db, &ring, &c.vis, c.user(), Some(id), None).await?;
     Ok(json(j!({
         "filterdata": {
             "authors": authors.iter().map(|a| j!({"id": a["id"], "name": a["name"]})).collect::<Vec<_>>(),
@@ -463,11 +472,12 @@ pub async fn library_items(
     Path(id): Path<i32>,
     Query(p): Params,
 ) -> Result<Response, AppError> {
+    let ring = st.image_keys.ring().await;
     if !in_library(&c, id) {
         return Ok(not_found());
     }
     let q = Listing::of(&p, Some(id));
-    let rows = list(&st.db, &c.vis, c.user(), &q).await?;
+    let rows = list(&st.db, &ring, &c.vis, c.user(), &q).await?;
     let total = rows.first().map_or(0, |r| r.total);
     let results: Vec<Value> = rows
         .iter()
@@ -509,7 +519,8 @@ pub async fn item(
     c: Abs,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
-    let Some(it) = find(&st.db, &c.vis, c.user(), &id).await? else {
+    let ring = st.image_keys.ring().await;
+    let Some(it) = find(&st.db, &ring, &c.vis, c.user(), &id).await? else {
         return Ok(not_found());
     };
     Ok(json(expanded(&st, &c, &it, "").await?))
@@ -541,6 +552,7 @@ struct AuthorRow {
 /// The series with a book the caller reads, each with those books in order.
 async fn series_of(
     db: &PgPool,
+    ring: &Ring,
     vis: &Visibility,
     user: i32,
     library: Option<i32>,
@@ -571,6 +583,7 @@ async fn series_of(
         .collect();
     let items = list(
         db,
+        ring,
         vis,
         user,
         &Listing {
@@ -601,10 +614,11 @@ pub async fn library_series(
     Path(id): Path<i32>,
     Query(p): Params,
 ) -> Result<Response, AppError> {
+    let ring = st.image_keys.ring().await;
     if !in_library(&c, id) {
         return Ok(not_found());
     }
-    let mut results = series_of(&st.db, &c.vis, c.user(), Some(id), None).await?;
+    let mut results = series_of(&st.db, &ring, &c.vis, c.user(), Some(id), None).await?;
     if p.get("desc").is_some_and(|d| d == "1") {
         results.reverse();
     }
@@ -619,8 +633,9 @@ pub async fn series(
     c: Abs,
     Path(id): Path<i32>,
 ) -> Result<Response, AppError> {
+    let ring = st.image_keys.ring().await;
     Ok(
-        match series_of(&st.db, &c.vis, c.user(), None, Some(id))
+        match series_of(&st.db, &ring, &c.vis, c.user(), None, Some(id))
             .await?
             .pop()
         {
@@ -684,6 +699,7 @@ pub async fn author(
     Path(id): Path<i32>,
     Query(p): Params,
 ) -> Result<Response, AppError> {
+    let ring = st.image_keys.ring().await;
     let Some(mut a) = authors(&st.db, &c.vis, None, Some(id)).await?.pop() else {
         return Ok(not_found());
     };
@@ -694,7 +710,7 @@ pub async fn author(
             sort: "media.metadata.title".into(),
             ..Listing::default()
         };
-        let rows = list(&st.db, &c.vis, c.user(), &q).await?;
+        let rows = list(&st.db, &ring, &c.vis, c.user(), &q).await?;
         a["libraryItems"] = rows
             .iter()
             .map(|r| item_json(r, None))
@@ -710,6 +726,7 @@ pub async fn search(
     Path(id): Path<i32>,
     Query(p): Params,
 ) -> Result<Response, AppError> {
+    let ring = st.image_keys.ring().await;
     if !in_library(&c, id) {
         return Ok(not_found());
     }
@@ -726,8 +743,8 @@ pub async fn search(
         sort: "media.metadata.title".into(),
         ..Listing::of(&HashMap::new(), Some(id))
     };
-    let books = list(&st.db, &c.vis, c.user(), &q).await?;
-    let series: Vec<Value> = series_of(&st.db, &c.vis, c.user(), Some(id), None)
+    let books = list(&st.db, &ring, &c.vis, c.user(), &q).await?;
+    let series: Vec<Value> = series_of(&st.db, &ring, &c.vis, c.user(), Some(id), None)
         .await?
         .into_iter()
         .filter(|s| s["name"].as_str().is_some_and(|n| n.to_lowercase().contains(&needle)))
@@ -754,6 +771,7 @@ pub async fn personalized(
     c: Abs,
     Path(id): Path<i32>,
 ) -> Result<Response, AppError> {
+    let ring = st.image_keys.ring().await;
     if !in_library(&c, id) {
         return Ok(not_found());
     }
@@ -797,7 +815,7 @@ pub async fn personalized(
             limit: 10,
             ..Listing::default()
         };
-        let rows = list(&st.db, &c.vis, c.user(), &q).await?;
+        let rows = list(&st.db, &ring, &c.vis, c.user(), &q).await?;
         if !rows.is_empty() {
             shelves.push(shelf(sid, label, key, &rows));
         }

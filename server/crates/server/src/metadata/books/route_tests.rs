@@ -167,6 +167,8 @@ async fn search_maps_hits_and_marks_owned_works(pool: PgPool) {
         .await
         .unwrap();
     let (s, v) = c.get("/api/metadata/search/book?q=alpha").await;
+    let mut v = v;
+    crate::images::guard::unkey_json(&mut v);
     assert_eq!(s, 200, "{v}");
     assert_eq!(
         v,
@@ -336,6 +338,8 @@ async fn preview_takes_an_edition_cover_when_the_work_has_none(pool: PgPool) {
     );
     let (c, _) = ctx(pool, vec![ol]).await;
     let (s, v) = c.get("/api/metadata/openlibrary/book/OL3W").await;
+    let mut v = v;
+    crate::images::guard::unkey_json(&mut v);
     assert_eq!(s, 200, "{v}");
     assert_eq!(v["posterUrl"], "http://img/e.jpg");
 }
@@ -1503,6 +1507,8 @@ async fn preview_of_an_edition_hit_is_its_work_led_by_the_edition(pool: PgPool) 
     let ol = full_anchor().find(Namespace::ISBN, ISBN, "OL1W");
     let (c, _) = ctx(pool, vec![ol, gb_edition()]).await;
     let (s, v) = c.get("/api/metadata/googlebooks/book/gb1").await;
+    let mut v = v;
+    crate::images::guard::unkey_json(&mut v);
     assert_eq!(s, 200, "{v}");
     assert_eq!(
         (v["provider"].as_str(), v["externalId"].as_str()),
@@ -1529,6 +1535,8 @@ async fn preview_of_an_edition_hit_is_its_work_led_by_the_edition(pool: PgPool) 
 async fn preview_of_an_edition_without_work_is_the_edition_itself(pool: PgPool) {
     let (c, _) = ctx(pool, vec![anchor(), gb_edition()]).await;
     let (s, v) = c.get("/api/metadata/googlebooks/book/gb1").await;
+    let mut v = v;
+    crate::images::guard::unkey_json(&mut v);
     assert_eq!(s, 200, "{v}");
     assert_eq!(
         (

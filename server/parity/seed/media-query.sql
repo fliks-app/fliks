@@ -38,8 +38,8 @@ UPDATE media m SET year = v.year, rating = v.rating, genres = v.genres FROM (VAL
  (19, 2020, NULL::float8, '["Comedy"]'::jsonb),
  (20, 2022, 7.0, '["Sci-Fi", "Drama"]'::jsonb)
 ) AS v(id, year, rating, genres) WHERE m.id = v.id;
-UPDATE media SET "posterUrl" = '/api/images/' || id || '/poster' WHERE id <= 8;
-UPDATE media SET "fanartUrl" = '/api/images/' || id || '/fanart' WHERE id IN (2, 4);
+UPDATE media SET "posterUrl" = '/api/images/media/' || id || '/poster' WHERE id <= 8;
+UPDATE media SET "fanartUrl" = '/api/images/media/' || id || '/fanart' WHERE id IN (2, 4);
 -- updated before any insert so the heap order stays the id order
 UPDATE media_files SET "createdAt" = '2026-02-01'::timestamptz + (id * 37 % 101) * interval '1 hour' WHERE id <= 29;
 
@@ -129,7 +129,7 @@ INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES
 
 -- distinct, non-id-ordered creation times so added/recently-added are deterministic
 UPDATE media SET "createdAt" = '2026-01-01'::timestamptz + id * interval '1 day' WHERE id <= 20;
-UPDATE media SET "posterUrl" = '/api/images/' || id || '/poster' WHERE id IN (21, 22, 24, 32, 33, 34);
+UPDATE media SET "posterUrl" = '/api/images/media/' || id || '/poster' WHERE id IN (21, 22, 24, 32, 33, 34);
 UPDATE media SET "searchVector" = NULL WHERE id = 24;
 
 -- the base movies' items move out of the episode id range the scenarios record
@@ -145,7 +145,7 @@ UPDATE items SET id = -id WHERE "groupId" IS NULL;
 INSERT INTO editions ("mediaId", family)
   SELECT id, 'video' FROM media m WHERE NOT EXISTS (SELECT 1 FROM editions e WHERE e."mediaId" = m.id) ORDER BY id;
 INSERT INTO item_groups (id, "createdAt", "updatedAt", "number", monitored, "mediaId", "posterUrl", overview, "airDate") VALUES
- (7, '2026-01-01', '2026-01-01', 1, true, 43, '/api/images/43/season-1', 'Season one overview', '2022-01-01'),
+ (7, '2026-01-01', '2026-01-01', 1, true, 43, '/api/images/season/7', 'Season one overview', '2022-01-01'),
  (8, '2026-01-01', '2026-01-01', 0, true, 43, NULL, NULL, NULL),
  (9, '2026-01-01', '2026-01-01', 2, false, 43, NULL, NULL, NULL),
  (10, '2026-01-01', '2026-01-01', 1, true, 44, NULL, NULL, NULL),
@@ -157,7 +157,7 @@ INSERT INTO item_groups (id, "createdAt", "updatedAt", "number", monitored, "med
  (16, '2026-01-01', '2026-01-01', 2, true, 47, NULL, NULL, NULL);
 UPDATE media SET "monitorNewSeasons" = false WHERE id = 46;
 INSERT INTO items (id, "createdAt", "updatedAt", "number", "endNumber", title, "airDate", runtime, monitored, "stillUrl", "markersScannedAt", "groupId", "mediaId", "editionId") VALUES
- (13, '2026-01-01', '2026-01-01', 1, 2, 'Episode 1', '2000-01-01', 45, true, '/api/images/43/still-1', '2026-01-10T00:00:00Z', 7, 43, (SELECT id FROM editions WHERE "mediaId" = 43)),
+ (13, '2026-01-01', '2026-01-01', 1, 2, 'Episode 1', '2000-01-01', 45, true, '/api/images/episode/13', '2026-01-10T00:00:00Z', 7, 43, (SELECT id FROM editions WHERE "mediaId" = 43)),
  (14, '2026-01-01', '2026-01-01', 2, NULL, 'Episode 2', '2000-01-01', NULL, true, NULL, NULL, 7, 43, (SELECT id FROM editions WHERE "mediaId" = 43)),
  (15, '2026-01-01', '2026-01-01', 3, NULL, 'Episode 3', '2000-01-01', NULL, false, NULL, NULL, 7, 43, (SELECT id FROM editions WHERE "mediaId" = 43)),
  (16, '2026-01-01', '2026-01-01', 4, NULL, 'Episode 4', '2099-01-01', NULL, true, NULL, NULL, 7, 43, (SELECT id FROM editions WHERE "mediaId" = 43)),

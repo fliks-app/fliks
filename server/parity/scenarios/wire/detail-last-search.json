@@ -100,7 +100,7 @@
           "overview": "Synthetic wanted movie",
           "path": "/tmp/fliks-parity/media/movies/Wire Movie Wanted (2020)",
           "physicalRelease": null,
-          "posterUrl": "/api/images/media/201/poster",
+          "posterUrl": "/api/images/media/201/poster/ZfRZMH7T5z-kNdccK3nlWQ",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": null,
@@ -152,7 +152,7 @@
           "contentRating": null,
           "createdAt": "2026-01-01T00:00:00.000Z",
           "digitalRelease": null,
-          "fanartUrl": "/api/images/media/202/fanart",
+          "fanartUrl": "/api/images/media/202/fanart/NiUNDukMeAboI4dY_HxOAg",
           "fieldSources": {},
           "files": [
             {
@@ -264,7 +264,7 @@
           "overview": "Synthetic filed movie",
           "path": "/tmp/fliks-parity/media/movies/Wire Movie Filed (2021)",
           "physicalRelease": null,
-          "posterUrl": "/api/images/media/202/poster",
+          "posterUrl": "/api/images/media/202/poster/NiUNDukMeAboI4dY_HxOAg",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": null,
@@ -312,7 +312,7 @@
           "contentRating": null,
           "createdAt": "2026-01-01T00:00:00.000Z",
           "digitalRelease": null,
-          "fanartUrl": "/api/images/media/1/fanart",
+          "fanartUrl": "/api/images/media/1/fanart/da5Z7egGT4iBEvaDzGIjAw",
           "fieldSources": {},
           "files": [
             {
@@ -1019,7 +1019,7 @@
           "originalTitle": null,
           "overview": "Synthetic wanted movie",
           "physicalRelease": null,
-          "posterUrl": "/api/images/media/201/poster",
+          "posterUrl": "/api/images/media/201/poster/ZfRZMH7T5z-kNdccK3nlWQ",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": null,

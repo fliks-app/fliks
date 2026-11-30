@@ -315,7 +315,7 @@ pub async fn recordings(
     let vis = visibility(&st.db, &a).await?;
     let sql = format!(
         r#"SELECT jsonb_build_object('itemId', i.id, 'mediaId', m.id, 'albumTitle', m.title,
-  'posterUrl', m."posterUrl", 'title', COALESCE(i.title, ''),
+  'posterUrl', image_url(m."posterUrl"), 'title', COALESCE(i.title, ''),
   'performers', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'role', c.role)
       ORDER BY c.role, c.position) FROM item_credits c JOIN persons p ON p.id = c."personId"
       WHERE c."itemId" = i.id AND c.role NOT IN ('composer', 'lyricist')), '[]'::jsonb),

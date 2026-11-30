@@ -244,7 +244,7 @@ const WHERE: &str = r#"WHERE ($1::int IS NULL OR i.id = $1) AND ($2::int IS NULL
   AND ($5::int IS NULL OR i."mediaId" = $5) AND m.type::text = ANY($6)"#;
 
 const PERSON: &str =
-    "jsonb_build_object('id', {u}.id, 'username', {u}.username, 'avatar', {u}.avatar)";
+    "jsonb_build_object('id', {u}.id, 'username', {u}.username, 'avatar', image_url({u}.avatar))";
 
 fn person(alias: &str) -> String {
     PERSON.replace("{u}", alias)
@@ -264,7 +264,7 @@ pub async fn rows(
   'episodeNumber', i."episodeNumber", 'fileSize', i."fileSize", 'autoResolved', i."autoResolved",
   'resolvedAt', iso_ms(i."resolvedAt"), 'source', i.source,
   'media', jsonb_build_object('id', m.id, 'type', m.type::text, 'title', m.title,
-    'posterUrl', CASE WHEN m."posterUrl" IS NULL THEN NULL ELSE '/api/images/media/' || m.id || '/poster?size=medium' END),
+    'posterUrl', CASE WHEN m."posterUrl" IS NULL THEN NULL ELSE image_url('/api/images/media/' || m.id || '/poster?size=medium') END),
   'file', CASE WHEN fl.id IS NULL THEN NULL ELSE jsonb_build_object('id', fl.id,
     'name', regexp_replace(fl."relativePath", '^.*/', ''), 'quality', fl.quality, 'size', fl.size) END,
   'user', CASE WHEN u.id IS NULL THEN NULL ELSE {u} END, 'resolvedBy', CASE WHEN r.id IS NULL THEN NULL ELSE {r} END,
@@ -368,7 +368,7 @@ pub async fn created_at(db: &PgPool, id: i32) -> sqlx::Result<DateTime<Utc>> {
 
 const COMMENT_JSON: &str = r#"jsonb_build_object('id', c.id, 'createdAt', iso_ms(c."createdAt"),
   'updatedAt', iso_ms(c."updatedAt"), 'issueId', c."issueId", 'userId', c."userId",
-  'user', CASE WHEN u.id IS NULL THEN NULL ELSE jsonb_build_object('id', u.id, 'username', u.username, 'avatar', u.avatar) END,
+  'user', CASE WHEN u.id IS NULL THEN NULL ELSE jsonb_build_object('id', u.id, 'username', u.username, 'avatar', image_url(u.avatar)) END,
   'message', c.message)"#;
 
 /// Comments of a report with their authors, oldest first.

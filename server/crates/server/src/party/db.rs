@@ -736,8 +736,8 @@ pub async fn item_infos(
     let episode: Vec<Option<i32>> = keys.iter().map(|k| k.1).collect();
     let item: Vec<Option<i32>> = keys.iter().map(|k| k.2).collect();
     let rows: Vec<Row> = sqlx::query_as(
-        r#"SELECT q.media, q.episode, q.item, m.title, m."posterUrl", m."fanartUrl", m."additionalFanartUrls",
-                  s."number", e."number", e."stillUrl", e.title, ti.id IS NOT NULL, COALESCE(ti.title, ''), m.type::text
+        r#"SELECT q.media, q.episode, q.item, m.title, image_url(m."posterUrl"), image_url(m."fanartUrl"),
+                  image_urls(m."additionalFanartUrls"), s."number", e."number", image_url(e."stillUrl"), e.title, ti.id IS NOT NULL, COALESCE(ti.title, ''), m.type::text
            FROM unnest($1::int[], $2::int[], $3::int[]) AS q(media, episode, item)
            JOIN media m ON m.id = q.media
            LEFT JOIN items e ON e.id = q.episode

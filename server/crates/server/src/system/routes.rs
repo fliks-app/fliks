@@ -321,10 +321,12 @@ pub async fn backup_restore(
         )
         .await?;
         st.queue.recover.notify_one();
+        let reloaded = st.image_keys.reload().await;
         if o.restarting {
             tracing::warn!("Restart after the restore");
             schedule_restart(st);
         }
+        reloaded?;
         Ok(o)
     })
     .await?;

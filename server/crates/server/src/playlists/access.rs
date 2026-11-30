@@ -112,7 +112,7 @@ pub async fn find(db: &PgPool, id: i32) -> sqlx::Result<Option<Playlist>> {
         r#"SELECT id, "createdAt" AS created_at, "updatedAt" AS updated_at, name, "ownerId" AS owner_id,
                   "autoRemoveWatched" AS auto_remove_watched, "autoDownload" AS auto_download,
                   "autoPlay" AS auto_play, visibility::text AS "visibility!",
-                  "coverImageUrl" AS cover_image_url,
+                  image_url("coverImageUrl") AS cover_image_url,
                   rules AS "rules?: Json<SmartRules>"
            FROM playlists WHERE id = $1"#,
         id

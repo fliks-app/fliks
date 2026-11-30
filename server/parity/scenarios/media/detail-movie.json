@@ -122,7 +122,7 @@
           "overview": "Synthetic movie 1",
           "path": "/tmp/fliks-parity/media/movies/Parity Movie 01 (2020)",
           "physicalRelease": null,
-          "posterUrl": "/api/images/1/poster",
+          "posterUrl": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": null,

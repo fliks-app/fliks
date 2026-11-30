@@ -84,4 +84,31 @@ describe('ImageCacheService on native', () => {
     expect(fs.deleteFile).toHaveBeenCalledTimes(101);
     expect(Object.keys(JSON.parse(localStorage.getItem(INDEX_KEY)!))).toHaveLength(700);
   });
+
+  it('never caches provider art, keyed or not', () => {
+    const cache = setup(false);
+    for (const url of [
+      `${base}/api/images/remote/AbC_-123456789012345/aHR0cHM6Ly94?size=thumb`,
+      `${base}/api/images/remote?url=https%3A%2F%2Fx.example%2Fa.jpg&size=thumb`,
+    ]) {
+      expect(cache.resolveNow(url)).toBe(url);
+      expect(cache.store(url)).toBeUndefined();
+    }
+    expect(Object.keys(JSON.parse(localStorage.getItem(INDEX_KEY) ?? '{}'))).toHaveLength(0);
+  });
+
+  it('keeps pinned entries through an eviction batch and drops them once unpinned', async () => {
+    const pinned = `${base}/api/images/media/1/poster/AbC_-123456789012345?size=thumb`;
+    const old = Object.fromEntries(Array.from({ length: 800 }, (_, i) => [`k${i}`, [`f${i}.jpg`, i + 1]]));
+    old[cacheKey(pinned)] = ['pinned.jpg', 0];
+    localStorage.setItem(INDEX_KEY, JSON.stringify(old));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['x'], { type: 'image/jpeg' }))));
+    const cache = setup(false);
+    cache.pin('dl:1', [pinned]);
+    await cache.prefetch(`${base}/api/images/media/2/poster`);
+    const kept = JSON.parse(localStorage.getItem(INDEX_KEY)!);
+    expect(kept[cacheKey(pinned)]).toBeDefined();
+    cache.unpin('dl:1');
+    expect(JSON.parse(localStorage.getItem('fliks.imageCache.pins')!)).toEqual([]);
+  });
 });

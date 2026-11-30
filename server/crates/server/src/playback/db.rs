@@ -399,9 +399,9 @@ pub async fn continue_watching(
            FROM (
              SELECT c.id, c."mediaId", e.id AS item, f.id AS file, c.pos, c.dur, c."lastPlayedAt",
                     CASE WHEN e."groupId" IS NOT NULL THEN e.id END AS "episodeId",
-                    m.title, m."posterUrl" AS poster, m."fanartUrl" AS fanart,
+                    m.title, image_url(m."posterUrl") AS poster, image_url(m."fanartUrl") AS fanart,
                     m.type AS kind,
-                    e."stillUrl" AS still,
+                    image_url(e."stillUrl") AS still,
                     to_char(CASE WHEN e."groupId" IS NOT NULL THEN e."airDate"
                                  ELSE (SELECT d.date FROM media_release_dates d
                                        WHERE d."mediaId" = m.id AND d.kind = 'release') END,
@@ -481,7 +481,7 @@ pub async fn history(
              ps.completed,
              ps."lastPlayedAt" AS last_played_at,
              m.title AS media_title, m.type AS "media_type!",
-             m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url, e."stillUrl" AS still_url,
+             image_url(m."posterUrl") AS poster_url, image_url(m."fanartUrl") AS fanart_url, image_url(e."stillUrl") AS still_url,
              CASE WHEN ps."durationSeconds" > 0
                   THEN ROUND((ps."positionSeconds" / ps."durationSeconds") * 100)
                   ELSE 0 END AS "progress_percent!",

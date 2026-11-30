@@ -269,7 +269,7 @@
           "overview": "Overview of Breaking Bad",
           "path": "/tmp/fliks-parity/providers/series/Better Call",
           "physicalRelease": null,
-          "posterUrl": "https://image.tmdb.org/t/p/w500/poster2000.jpg",
+          "posterUrl": "/api/images/remote/HxHxv_ie48Y03ltiDXdMvg/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIyMDAwLmpwZw",
           "preferredProvider": null,
           "providers": [],
           "qualityProfile": {

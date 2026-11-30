@@ -1,0 +1,19 @@
+{
+  "name": "settings-image-links-reset-abs-ids-forbidden",
+  "seed": "base",
+  "steps": [
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "error": "Forbidden",
+          "message": "Forbidden resource",
+          "statusCode": 403
+        },
+        "status": 403
+      },
+      "method": "POST",
+      "path": "/api/settings/image-links/reset-abs-ids"
+    }
+  ]
+}

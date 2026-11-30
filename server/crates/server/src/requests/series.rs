@@ -315,7 +315,12 @@ async fn answer(
     flow::put(&mut out, "absorbed", json!([]));
     flow::put(&mut out, "skipped", json!(skipped));
     if let Some(art) = art {
-        flow::put(&mut out, "posterUrl", json!(art.poster));
+        let ring = st.image_keys.ring().await;
+        flow::put(
+            &mut out,
+            "posterUrl",
+            json!(ring.wrap_opt(art.poster.as_deref())),
+        );
     }
     Ok(Value::Object(out))
 }

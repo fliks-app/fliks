@@ -107,8 +107,8 @@ pub async fn recommendations(
     let mut top = stratify(scored, limit);
     let ids: Vec<i32> = top.iter().map(|s| s.media.id as i32).collect();
     let cards = sqlx::query!(
-        r#"SELECT m.id, m.title, m.year, m."posterUrl" AS poster_url, m."fanartUrl" AS fanart_url,
-                  m."additionalFanartUrls" AS additional_fanart_urls
+        r#"SELECT m.id, m.title, m.year, image_url(m."posterUrl") AS poster_url, image_url(m."fanartUrl") AS fanart_url,
+                  image_urls(m."additionalFanartUrls") AS "additional_fanart_urls!"
            FROM media m WHERE m.id = ANY($1)"#,
         &ids
     )

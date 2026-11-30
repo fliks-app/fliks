@@ -629,7 +629,7 @@ export class DownloadManagerService {
       signal.throwIfAborted();
       this.cache.save(this.cache.load().map((t) => (t.id === task.id ? { ...t, sizeBytes: bytes } : t)));
       this.updateTaskStatus(task.id, 'ready', 100);
-      this.prefetchArtwork(task.media?.posterUrl, null, null);
+      this.prefetchArtwork(task.id, task.media?.posterUrl, null, null);
     } catch (err) {
       // An EPUB's resources are keyed by item, not task: a dead run leaves them to a live task of the same item.
       const epub = book.family === 'text' && book.format === 'epub';
@@ -689,6 +689,7 @@ export class DownloadManagerService {
 
   async deleteDownload(task: DownloadTask) {
     this.deleting.update((s) => new Set(s).add(task.id));
+    this.imageCache.unpin(`dl:${task.id}`);
     try {
       this.webGates.get(task.id)?.open();
       this.webGates.delete(task.id);
@@ -848,7 +849,7 @@ export class DownloadManagerService {
       if (si?.audio?.length > 1) audioStreams = si.audio;
 
       const logoUrl = media?.logoUrl ?? null;
-      this.prefetchArtwork(task.media?.posterUrl, fanartUrl, logoUrl);
+      this.prefetchArtwork(task.id, task.media?.posterUrl, fanartUrl, logoUrl);
 
       // Persist subtitle + audio metadata on the task
       const tasks = this.cache.load();
@@ -867,17 +868,46 @@ export class DownloadManagerService {
     }
   }
 
-  /** Pins the artwork on disk so the downloads page and detail header render offline. */
-  private prefetchArtwork(posterUrl?: string | null, fanartUrl?: string | null, logoUrl?: string | null) {
+  private artworkUrls(posterUrl?: string | null, fanartUrl?: string | null, logoUrl?: string | null): string[] {
     const wanted: [string | null | undefined, ImageSize][] = [
       [posterUrl, 'thumb'],
       [posterUrl, 'medium'],
       [fanartUrl, 'medium'],
       [logoUrl, 'medium'],
     ];
-    for (const [url, size] of wanted) {
-      if (!url) continue;
-      void this.imageCache.prefetch(this.images.resolve(url, size));
+    return wanted.filter(([url]) => !!url).map(([url, size]) => this.images.resolve(url!, size));
+  }
+
+  /** Pins the artwork on disk so the downloads page and detail header render offline. */
+  private prefetchArtwork(taskId: number, posterUrl?: string | null, fanartUrl?: string | null, logoUrl?: string | null) {
+    const urls = this.artworkUrls(posterUrl, fanartUrl, logoUrl);
+    this.imageCache.pin(`dl:${taskId}`, urls);
+    for (const url of urls) void this.imageCache.prefetch(url);
+  }
+
+  /** The downloads page: fetches the media of each ready download and swaps in its current artwork. */
+  async refreshAllArtwork() {
+    const ids = new Set(this.cache.load().filter((t) => t.status === 'ready' && !t.book && t.mediaId).map((t) => t.mediaId));
+    for (const id of ids) {
+      const media = await this.mediaService.getOne(id).catch(() => null);
+      if (media) await this.refreshArtwork(media);
+    }
+  }
+
+  /** A fresh media DTO carries the current (re-keyed) artwork URLs: store them, then swap them into the downloads
+   *  of that title and pin them, so what the task points at is on disk. */
+  async refreshArtwork(media: { id: number; posterUrl?: string | null; fanartUrl?: string | null; logoUrl?: string | null }) {
+    const posterUrl = media.posterUrl ?? null;
+    const logoUrl = media.logoUrl ?? null;
+    const urls = this.artworkUrls(posterUrl, media.fanartUrl, logoUrl);
+    for (const task of this.cache.load().filter((t) => t.mediaId === media.id && t.media && t.status === 'ready')) {
+      if (task.media!.posterUrl === posterUrl && (task.media!.logoUrl ?? null) === logoUrl) continue;
+      const stored = await Promise.all(urls.map((u) => this.imageCache.prefetch(u)));
+      if (!stored.every(Boolean)) continue;
+      this.imageCache.pin(`dl:${task.id}`, urls);
+      this.cache.save(
+        this.cache.load().map((t) => (t.id === task.id && t.media ? { ...t, media: { ...t.media, posterUrl, logoUrl } } : t)),
+      );
     }
   }
 

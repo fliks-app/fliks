@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{
     http::AppError,
+    images::keys::Ring,
     media::field_sources,
     metadata::{ImageCandidate, library_language},
     state::AppState,
@@ -40,12 +41,9 @@ pub(crate) struct Cand {
 }
 
 impl Cand {
-    pub fn json(&self, slot: &Slot) -> Value {
+    pub fn json(&self, slot: &Slot, ring: &Ring) -> Value {
         let preview = match &self.pick {
-            Pick::Url(u) if !is_reference(u) => format!(
-                "/api/images/remote?url={}&size=thumb",
-                url::form_urlencoded::byte_serialize(u.as_bytes()).collect::<String>()
-            ),
+            Pick::Url(u) if !is_reference(u) => format!("{}?size=thumb", ring.wrap(u)),
             _ => format!(
                 "/api/{}/{}/images/{}/candidates/{}/preview",
                 slot.level.segment(),
@@ -283,8 +281,9 @@ pub(crate) async fn current(st: &AppState, slot: &Slot) -> Result<Value, AppErro
         ),
         _ => (None, false),
     };
+    let ring = st.image_keys.ring().await;
     Ok(json!({
-        "url": slot.current.as_deref().filter(|u| !u.is_empty()),
+        "url": ring.wrap_opt(slot.current.as_deref().filter(|u| !u.is_empty())),
         "source": source, "locked": locked,
     }))
 }

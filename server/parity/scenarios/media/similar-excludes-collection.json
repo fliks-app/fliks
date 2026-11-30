@@ -13,7 +13,7 @@
             ],
             "hasFile": true,
             "id": 6,
-            "posterUrl": "/api/images/6/poster",
+            "posterUrl": "/api/images/media/6/poster/aBm-Of03-I0g3ikhD64GOg",
             "rating": 9,
             "title": "Parity Movie 06",
             "year": 2017
@@ -37,7 +37,7 @@
             ],
             "hasFile": true,
             "id": 1,
-            "posterUrl": "/api/images/1/poster",
+            "posterUrl": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw",
             "rating": 7.5,
             "title": "Parity Movie 01",
             "year": 2020
@@ -49,7 +49,7 @@
             ],
             "hasFile": true,
             "id": 22,
-            "posterUrl": "/api/images/22/poster",
+            "posterUrl": "/api/images/media/22/poster/9kzU2PNhRdqWiiE99aj9ig",
             "rating": 9,
             "title": "12 Angry Men",
             "year": 1957
@@ -62,7 +62,7 @@
             ],
             "hasFile": true,
             "id": 24,
-            "posterUrl": "/api/images/24/poster",
+            "posterUrl": "/api/images/media/24/poster/5sF5HEqD9Dg28OU978IZcw",
             "rating": 7.6,
             "title": "L'Impossible",
             "year": 2012
@@ -75,20 +75,20 @@
             ],
             "hasFile": true,
             "id": 8,
-            "posterUrl": "/api/images/8/poster",
+            "posterUrl": "/api/images/media/8/poster/lBD9UFegkS6zyASQK8QimA",
             "rating": 6,
             "title": "Parity Movie 08",
             "year": 2016
           },
           {
-            "fanartUrl": "/api/images/2/fanart",
+            "fanartUrl": "/api/images/media/2/fanart/b-YkhYv4_GCH1FoBmcEHhA",
             "genres": [
               "Action",
               "Drama"
             ],
             "hasFile": true,
             "id": 2,
-            "posterUrl": "/api/images/2/poster",
+            "posterUrl": "/api/images/media/2/poster/b-YkhYv4_GCH1FoBmcEHhA",
             "rating": 8,
             "title": "Parity Movie 02",
             "year": 2019

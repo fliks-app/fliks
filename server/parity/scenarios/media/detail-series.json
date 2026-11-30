@@ -121,7 +121,7 @@
                   "overview": null,
                   "runtime": 45,
                   "seasonId": 7,
-                  "stillUrl": "/api/images/43/still-1",
+                  "stillUrl": "/api/images/episode/13/kVGvUjvnThVtkGdB-9bqdg",
                   "title": "Episode 1",
                   "updatedAt": "2026-01-01T00:00:00.000Z"
                 },
@@ -194,7 +194,7 @@
               "mediaId": 43,
               "monitored": true,
               "overview": "Season one overview",
-              "posterUrl": "/api/images/43/season-1",
+              "posterUrl": "/api/images/season/7/LOe9UF63XWfuLWgG6KW9rw",
               "preferredProvider": null,
               "seasonNumber": 1,
               "updatedAt": "2026-01-01T00:00:00.000Z"

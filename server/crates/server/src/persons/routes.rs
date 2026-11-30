@@ -47,6 +47,12 @@ pub fn router() -> Router<AppState> {
 
 type Res = Result<Json<Value>, AppError>;
 
+/// Keys the provider and stored image fields of a result at the wire.
+async fn keyed(st: &AppState, mut v: Value) -> Res {
+    crate::images::keys::wrap_fields(&*st.image_keys.ring().await, &mut v);
+    Ok(Json(v))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResolveDto {
@@ -152,7 +158,7 @@ pub async fn provider_credits(
     id: Result<PathParams<i32>, AppError>,
 ) -> Res {
     a.require(Action::Read, Subject::Media)?;
-    Ok(Json(service::provider_credits(&st, &a, id?.0).await?))
+    keyed(&st, service::provider_credits(&st, &a, id?.0).await?).await
 }
 
 #[utoipa::path(get, path = "/api/persons/{id}/bibliography", responses((status = 200)))]
@@ -162,7 +168,7 @@ pub async fn bibliography(
     id: Result<PathParams<i32>, AppError>,
 ) -> Res {
     a.require(Action::Read, Subject::Media)?;
-    Ok(Json(service::bibliography(&st, &a, id?.0).await?))
+    keyed(&st, service::bibliography(&st, &a, id?.0).await?).await
 }
 
 const ROLES: [&str; 2] = ["author", "narrator"];
@@ -279,5 +285,5 @@ pub async fn discography(
     id: Result<PathParams<i32>, AppError>,
 ) -> Res {
     a.require(Action::Read, Subject::Media)?;
-    Ok(Json(service::discography(&st, &a, id?.0).await?))
+    keyed(&st, service::discography(&st, &a, id?.0).await?).await
 }

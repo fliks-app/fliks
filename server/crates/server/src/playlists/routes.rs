@@ -270,17 +270,20 @@ pub struct Member {
 
 /// The owner, then the share holders by share id (rule 17).
 async fn roster(db: &PgPool, playlist: i32, owner: i32) -> sqlx::Result<Vec<Member>> {
-    let owner = sqlx::query!("SELECT username, avatar FROM users WHERE id = $1", owner)
-        .fetch_optional(db)
-        .await?
-        .map(|o| Member {
-            user_id: owner,
-            username: o.username,
-            avatar: o.avatar,
-            role: Role::Owner,
-        });
+    let owner = sqlx::query!(
+        "SELECT username, image_url(avatar) AS avatar FROM users WHERE id = $1",
+        owner
+    )
+    .fetch_optional(db)
+    .await?
+    .map(|o| Member {
+        user_id: owner,
+        username: o.username,
+        avatar: o.avatar,
+        role: Role::Owner,
+    });
     let shares = sqlx::query!(
-        r#"SELECT u.id, u.username, u.avatar, ps.role::text AS "role!"
+        r#"SELECT u.id, u.username, image_url(u.avatar) AS avatar, ps.role::text AS "role!"
            FROM playlist_shares ps JOIN users u ON u.id = ps."userId"
            WHERE ps."playlistId" = $1 ORDER BY ps.id"#,
         playlist

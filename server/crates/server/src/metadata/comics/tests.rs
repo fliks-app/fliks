@@ -592,6 +592,8 @@ async fn the_detail_names_the_providers_that_contributed(pool: PgPool) {
 async fn search_and_preview_answer_cards_and_the_issue_list(pool: PgPool) {
     let c = ctx(pool, None).await;
     let (s, v) = c.get("/api/metadata/search/comic?q=alpha").await;
+    let mut v = v;
+    crate::images::guard::unkey_json(&mut v);
     assert_eq!(s, 200, "{v}");
     assert_eq!(
         v,

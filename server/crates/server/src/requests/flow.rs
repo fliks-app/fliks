@@ -1290,8 +1290,17 @@ pub async fn create(st: &AppState, a: &Authed, mut dto: CreateRequest) -> Res<Va
     );
     if id.is_some() {
         let art = art.unwrap_or_default();
-        put(&mut row, "posterUrl", json!(art.poster));
-        put(&mut row, "fanartUrl", json!(art.fanart));
+        let ring = st.image_keys.ring().await;
+        put(
+            &mut row,
+            "posterUrl",
+            json!(ring.wrap_opt(art.poster.as_deref())),
+        );
+        put(
+            &mut row,
+            "fanartUrl",
+            json!(ring.wrap_opt(art.fanart.as_deref())),
+        );
     }
     put(&mut row, "absorbed", json!(claimed));
     Ok(Value::Object(row))

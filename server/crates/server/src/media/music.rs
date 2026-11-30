@@ -13,7 +13,7 @@ fn album_ids(data: &[Value]) -> Vec<i32> {
 }
 
 const ARTISTS: &str = r#"SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName",
-    'avatarUrl', p."avatarUrl", 'creditedName', NULL, 'joinPhrase', NULL) AS j, c.position
+    'avatarUrl', image_url(p."avatarUrl"), 'creditedName', NULL, 'joinPhrase', NULL) AS j, c.position
   FROM media_credits c JOIN persons p ON p.id = c."personId"
   WHERE c."mediaId" = m.id AND c.role = 'artist' AND c."editionId" IS NULL"#;
 
@@ -94,7 +94,7 @@ pub(crate) async fn detail(
       'trackCount', COALESCE(e."trackCount", (SELECT count(*) FROM items i WHERE i."editionId" = e.id)),
       'discCount', COALESCE(e."discCount", (SELECT count(DISTINCT td."discNumber") FROM track_details td
           JOIN items i ON i.id = td."itemId" WHERE i."editionId" = e.id), 1),
-      'albumGain', e."albumGain", 'albumPeak', e."albumPeak", 'coverUrl', e."coverUrl")
+      'albumGain', e."albumGain", 'albumPeak', e."albumPeak", 'coverUrl', image_url(e."coverUrl"))
     FROM editions e WHERE e."mediaId" = m.id AND e.family = 'audio'
       AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4) ORDER BY e.id LIMIT 1),
   'sharedTracks', (SELECT count(*) FROM track_details o
@@ -177,7 +177,7 @@ pub(crate) async fn track_rows(
   'playCount', (SELECT count(*) FROM playback_history h WHERE h."userId" = $1 AND h."itemId" = i.id),
   'lastPlayedAt', (SELECT iso_ms(max(h."playedAt")) FROM playback_history h
       WHERE h."userId" = $1 AND h."itemId" = i.id),
-  'mediaId', m.id, 'albumTitle', m.title, 'posterUrl', m."posterUrl")
+  'mediaId', m.id, 'albumTitle', m.title, 'posterUrl', image_url(m."posterUrl"))
 FROM items i JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
 JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
 LEFT JOIN LATERAL (SELECT f.id, (f."streamInfo"->>'durationSeconds')::float8 AS dur

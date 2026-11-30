@@ -32,7 +32,7 @@ function setup(initial: DownloadTask[]) {
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService(),
-      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn() } },
+      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn(), refreshAllArtwork: vi.fn() } },
       { provide: DownloadNotificationService, useValue: { getFreeSpace: vi.fn().mockResolvedValue({ freeBytes: 5e9, totalBytes: 1e10 }) } },
       { provide: ConfirmationService, useValue: {} },
       { provide: ToastService, useValue: {} },

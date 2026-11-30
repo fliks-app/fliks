@@ -3,6 +3,7 @@ use super::{ActionSpec, Notification, notify};
 use crate::{
     events::{DomainEvent, SseEvent},
     http::auth::{Authed, load_users},
+    images::paths::{Target, Variant},
     libraries::library_ids_of,
     state::AppState,
     sync::MutexExt,
@@ -36,11 +37,16 @@ fn open(url: &str) -> ActionSpec {
 }
 
 pub fn poster(media: i32) -> String {
-    format!("/api/images/media/{media}/poster?size=medium")
+    format!(
+        "{}?size=medium",
+        Target::media(media, Variant::Poster).api_path()
+    )
 }
 
 fn avatar(user: i64, has: &Option<String>) -> Option<String> {
-    has.as_ref().map(|_| format!("/api/images/user/{user}"))
+    has.as_ref()
+        .and_then(|_| i32::try_from(user).ok())
+        .map(|u| Target::user(u).api_path())
 }
 
 pub fn media_url(id: i32, kind: MediaKind) -> String {

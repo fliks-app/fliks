@@ -315,6 +315,7 @@ async fn summaries_with(
         .collect();
     let cover_items: Vec<Item> = covers.iter().flat_map(|c| c.items()).collect();
     let mut resolved = item_dtos(st, &cover_items).await?.into_iter();
+    let ring = st.image_keys.ring().await;
     Ok(rows
         .iter()
         .zip(hosts)
@@ -337,7 +338,10 @@ async fn summaries_with(
             }),
             member_count: brief.as_ref().map_or(0, |b| b.member_count),
             public: row.public,
-            cover: row.cover.as_deref().map(|c| c.dto(row.id, &mut resolved)),
+            cover: row
+                .cover
+                .as_deref()
+                .map(|c| c.dto(row.id, &ring, &mut resolved)),
         })
         .collect())
 }

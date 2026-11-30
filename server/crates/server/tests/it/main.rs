@@ -23,6 +23,7 @@ mod fakes;
 mod health;
 mod heartbeat;
 mod image_keys;
+mod images;
 mod importers;
 mod item_pairs;
 mod items;

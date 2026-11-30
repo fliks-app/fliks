@@ -275,7 +275,7 @@ pub async fn summary(
     qb.push(
         r#") s)
 SELECT (SELECT count(*) FROM sel)::int,
-       COALESCE((SELECT array_agg(p ORDER BY first) FROM (
+       COALESCE((SELECT array_agg(image_url(p) ORDER BY first) FROM (
            SELECT m."posterUrl" AS p, min(sel.rn) AS first FROM sel
              JOIN items i ON i.id = sel.id JOIN media m ON m.id = i."mediaId"
             WHERE m."posterUrl" IS NOT NULL GROUP BY 1 ORDER BY 2 LIMIT 4) x), '{}')"#,

@@ -87,7 +87,8 @@ pub async fn start(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Response, AppError> {
-    let Some(it) = items::find(&st.db, &c.vis, c.user(), &id).await? else {
+    let ring = st.image_keys.ring().await;
+    let Some(it) = items::find(&st.db, &ring, &c.vis, c.user(), &id).await? else {
         return Ok(not_found());
     };
     let Some(stamp) = device_tokens::stream_stamp(&st.db, c.token_id).await? else {
@@ -131,7 +132,8 @@ pub async fn start(
 }
 
 async fn item_of(c: &Abs, st: &AppState, s: &Sid) -> Result<Option<items::Item>, AppError> {
-    Ok(items::find(&st.db, &c.vis, c.user(), &s.edition.to_string()).await?)
+    let ring = st.image_keys.ring().await;
+    Ok(items::find(&st.db, &ring, &c.vis, c.user(), &ring.abs_id(s.edition)).await?)
 }
 
 async fn sync_body(st: &AppState, c: &Abs, sid: &str, body: &Bytes) -> Result<Response, AppError> {
@@ -173,11 +175,12 @@ pub async fn close(
 /// One offline session: where the app left the item, and when. `None` when the item is not the caller's to
 /// read, else whether the position was stored.
 async fn offline(st: &AppState, c: &Abs, s: &Value) -> Result<Option<bool>, AppError> {
+    let ring = st.image_keys.ring().await;
     let (Some(id), Some(position)) = (s["libraryItemId"].as_str(), s["currentTime"].as_f64())
     else {
         return Ok(None);
     };
-    let Some(it) = items::find(&st.db, &c.vis, c.user(), id).await? else {
+    let Some(it) = items::find(&st.db, &ring, &c.vis, c.user(), id).await? else {
         return Ok(None);
     };
     let now = Utc::now();
@@ -258,7 +261,8 @@ pub async fn download(
     c: Abs,
     Path((id, ino)): Path<(String, i32)>,
 ) -> Result<Response, AppError> {
-    let Some(it) = items::find(&st.db, &c.vis, c.user(), &id).await? else {
+    let ring = st.image_keys.ring().await;
+    let Some(it) = items::find(&st.db, &ring, &c.vis, c.user(), &id).await? else {
         return Ok(not_found());
     };
     if !items::tracks(&st.db, it.item, it.version)
@@ -275,7 +279,13 @@ pub async fn download(
 }
 
 /// The poster of a book: the apps send no credential for it, as the image routes (`images.md` rule 1).
-pub async fn cover(State(st): State<AppState>, Path(id): Path<i32>) -> Result<Response, AppError> {
+pub async fn cover(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    let Some(id) = st.image_keys.ring().await.abs_edition(&id) else {
+        return Ok(not_found());
+    };
     let media: Option<i32> = sqlx::query_scalar(
         r#"SELECT e."mediaId" FROM editions e JOIN media m ON m.id = e."mediaId" AND m.type = 'book'
            WHERE e.id = $1 AND e.family = 'audio'"#,

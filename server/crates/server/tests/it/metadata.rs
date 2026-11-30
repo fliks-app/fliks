@@ -733,7 +733,7 @@ async fn a_stale_person_is_refreshed_with_its_avatar(pool: PgPool) {
         p["avatarUrl"]
             .as_str()
             .unwrap()
-            .starts_with("/api/images/person/1?v=")
+            .starts_with("/api/images/person/1/")
     );
     assert_eq!(
         p["birthday"], "1970-01-01",
@@ -825,7 +825,7 @@ async fn a_musicbrainz_artist_is_read_from_its_provider_and_filled_from_the_next
         p["avatarUrl"]
             .as_str()
             .unwrap()
-            .starts_with("/api/images/person/1?v=")
+            .starts_with("/api/images/person/1/")
     );
     assert_eq!(
         (mb.seen("person").len(), fanart.seen("person").len()),

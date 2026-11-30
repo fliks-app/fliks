@@ -1,7 +1,7 @@
 //! Server branding (`docs/spec/settings.md` rules 26-30): name, logo and accent, public at `GET /api/auth/branding`.
 use crate::{
     http::{AppError, auth::Authed},
-    images::upload,
+    images::{paths::Target, upload},
     state::AppState,
 };
 use axum::{
@@ -56,10 +56,12 @@ pub async fn public(State(st): State<AppState>) -> Result<Json<Branding>, AppErr
     let mut v = super::texts(&st.db, &[NAME_KEY, LOGO_KEY, ACCENT_KEY])
         .await
         .map_err(db)?;
+    let ring = st.image_keys.ring().await;
     let mut take = |k: &str| v.remove(k).filter(|s| !s.trim().is_empty());
     Ok(Json(Branding {
         name: take(NAME_KEY),
-        logo_url: take(LOGO_KEY).map(|t| format!("/api/images/branding/{t}?v=1")),
+        logo_url: take(LOGO_KEY)
+            .map(|t| ring.wrap(&format!("{}?v=1", Target::branding(&t).api_path()))),
         accent: take(ACCENT_KEY),
     }))
 }

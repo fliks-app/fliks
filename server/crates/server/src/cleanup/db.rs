@@ -109,7 +109,7 @@ pub async fn candidates(db: &PgPool, vis: &Visibility) -> sqlx::Result<Vec<Value
     sqlx::query_scalar(
         r#"SELECT jsonb_build_object('id', c.id, 'mediaId', m.id, 'seasonId', c."groupId", 'episodeId', c."itemId",
           'seasonNumber', s."number", 'episodeNumber', e."number", 'title', m.title,
-          'type', m."type", 'posterUrl', m."posterUrl", 'ruleId', r.id, 'ruleName', r.name, 'action', r.action,
+          'type', m."type", 'posterUrl', image_url(m."posterUrl"), 'ruleId', r.id, 'ruleName', r.name, 'action', r.action,
           'size', COALESCE((SELECT SUM(f.size) FROM media_files f WHERE f."mediaId" = m.id
             AND (c."itemId" IS NULL OR EXISTS (SELECT 1 FROM item_parts p WHERE p."mediaFileId" = f.id AND p."itemId" = c."itemId"))
             AND (c."groupId" IS NULL OR EXISTS (SELECT 1 FROM item_parts p JOIN items i ON i.id = p."itemId" WHERE p."mediaFileId" = f.id AND i."groupId" = c."groupId"))), 0),

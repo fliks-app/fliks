@@ -34,7 +34,7 @@ async fn stats(db: &PgPool, ids: &[i32], vis: &Visibility, kinds: &Kinds) -> sql
              GROUP BY pi."playlistId"
            ) c
            LEFT JOIN (
-             SELECT "playlistId", (ARRAY_AGG(poster ORDER BY minpos))[1:4] AS posters
+             SELECT "playlistId", image_urls((ARRAY_AGG(poster ORDER BY minpos))[1:4]) AS posters
              FROM (
                SELECT pi."playlistId" AS "playlistId",
                       m."posterUrl"   AS poster,
@@ -116,7 +116,7 @@ pub async fn list_for(db: &PgPool, a: &Authed) -> Result<Vec<PlaylistView>, AppE
                   p.id, p."createdAt" AS created_at, p."updatedAt" AS updated_at, p.name,
                   p."ownerId" AS owner_id, p."autoRemoveWatched" AS auto_remove_watched,
                   p."autoDownload" AS auto_download, p."autoPlay" AS auto_play,
-                  p.visibility::text AS "visibility!", p."coverImageUrl" AS cover_image_url,
+                  p.visibility::text AS "visibility!", image_url(p."coverImageUrl") AS cover_image_url,
                   p.rules AS "rules?: Json<SmartRules>",
                   x.role AS "role!", x.saved AS "saved!"
            FROM (
@@ -201,7 +201,7 @@ pub async fn visible_for_owner(
         r#"SELECT id, "createdAt" AS created_at, "updatedAt" AS updated_at, name, "ownerId" AS owner_id,
                   "autoRemoveWatched" AS auto_remove_watched, "autoDownload" AS auto_download,
                   "autoPlay" AS auto_play, visibility::text AS "visibility!",
-                  "coverImageUrl" AS cover_image_url,
+                  image_url("coverImageUrl") AS cover_image_url,
                   rules AS "rules?: Json<SmartRules>"
            FROM playlists WHERE "ownerId" = $1 AND visibility::text = ANY($2)"#,
         owner,

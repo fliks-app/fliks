@@ -43,7 +43,7 @@ pub async fn volumes(
     uid: i32,
 ) -> Result<Vec<Entry>, sqlx::Error> {
     let rows: Vec<(i32, String, String, Option<String>, i64)> = sqlx::query_as(
-        r#"SELECT m.id, m.title, iso_ms(m."updatedAt"), m."posterUrl",
+        r#"SELECT m.id, m.title, iso_ms(m."updatedAt"), image_url(m."posterUrl"),
   (SELECT count(*) FROM comic_issues ci JOIN items i ON i.id = ci."itemId"
      JOIN editions e ON e.id = i."editionId" AND e.family = 'image'
      JOIN media_files f ON f.id = comic_part(i.id, $3)

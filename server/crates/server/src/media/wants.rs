@@ -246,7 +246,7 @@ pub async fn wanted(
     );
     let kind = kind.map(MediaKind::as_str);
     let mut rows: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"SELECT m.id AS "mediaId", m.type AS "type", m.title, m.year, m."posterUrl", rel.date AS "releaseDate",
+        r#"SELECT m.id AS "mediaId", m.type AS "type", m.title, m.year, image_url(m."posterUrl") AS "posterUrl", rel.date AS "releaseDate",
                   w.family, w.language, w.id AS "wantId" {filter}
            ORDER BY rel.date DESC NULLS LAST, m.id, w.family, w.language NULLS FIRST, w.id OFFSET $7 LIMIT $8"#
     )))

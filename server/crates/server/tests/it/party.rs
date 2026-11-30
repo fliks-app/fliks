@@ -3930,7 +3930,12 @@ async fn an_uploaded_cover_is_deleted_on_reset_replacement_end_and_account_remov
     );
     let file = |p: &Value| {
         let url = p["cover"]["url"].as_str().unwrap();
-        let key = url.rsplit('/').next().unwrap().split('?').next().unwrap();
+        let key = url
+            .strip_prefix("/api/images/party/")
+            .unwrap()
+            .split('/')
+            .next()
+            .unwrap();
         dir.join(format!("{key}.jpg"))
     };
 
@@ -3971,7 +3976,8 @@ async fn an_uploaded_cover_is_deleted_on_reset_replacement_end_and_account_remov
     assert_eq!(s, 200);
     let url = p["cover"]["url"].as_str().unwrap();
     let key = url.strip_prefix("/api/images/party/").unwrap();
-    let key = key.split('?').next().unwrap();
+    let (key, signature) = key.split_once('/').unwrap();
+    assert_eq!(signature.split('?').next().unwrap().len(), 22, "{url}");
     assert_eq!(key.len(), 22, "{url}");
     assert!(!url.contains(&format!("party/{first}?")), "{url}");
     let stored = std::fs::read(file(&p)).unwrap();

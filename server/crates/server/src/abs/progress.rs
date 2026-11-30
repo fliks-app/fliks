@@ -2,6 +2,7 @@
 use super::{Abs, items, json, not_found};
 use crate::{
     http::AppError,
+    images::keys::Ring,
     libraries::Visibility,
     playback::{Watch, finish_context, record_watch, serialise},
     state::AppState,
@@ -16,7 +17,7 @@ use serde_json::{Value, json as j};
 use sqlx::PgPool;
 
 fn progress_json(
-    edition: i32,
+    id: &str,
     user: i32,
     duration: f64,
     position: f64,
@@ -24,7 +25,6 @@ fn progress_json(
     played: DateTime<Utc>,
     started: DateTime<Utc>,
 ) -> Value {
-    let id = edition.to_string();
     j!({
         "id": id, "userId": user.to_string(), "libraryItemId": id, "episodeId": null, "mediaItemId": id,
         "mediaItemType": "book", "duration": duration,
@@ -39,7 +39,7 @@ fn progress_json(
 pub fn of_item(it: &items::Item, user: i32) -> Option<Value> {
     let (played, started) = it.played.zip(it.started)?;
     Some(progress_json(
-        it.edition,
+        &it.id,
         user,
         it.duration,
         it.position.unwrap_or(0.0),
@@ -50,18 +50,23 @@ pub fn of_item(it: &items::Item, user: i32) -> Option<Value> {
 }
 
 /// Every progress of the caller on an item they read.
-pub async fn all(db: &PgPool, user: i32, vis: &Visibility) -> Result<Vec<Value>, sqlx::Error> {
+pub async fn all(
+    db: &PgPool,
+    ring: &Ring,
+    user: i32,
+    vis: &Visibility,
+) -> Result<Vec<Value>, sqlx::Error> {
     let q = items::Listing {
         progress: Some("started".into()),
         ..items::Listing::default()
     };
-    Ok(items::list(db, vis, user, &q)
+    Ok(items::list(db, ring, vis, user, &q)
         .await?
         .iter()
         .filter_map(|r| {
             let (played, started) = r.played.zip(r.started)?;
             Some(progress_json(
-                r.edition,
+                &r.id,
                 user,
                 r.duration,
                 r.position.unwrap_or(0.0),
@@ -119,7 +124,8 @@ pub async fn get_one(
     c: Abs,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
-    let found = items::find(&st.db, &c.vis, c.user(), &id).await?;
+    let ring = st.image_keys.ring().await;
+    let found = items::find(&st.db, &ring, &c.vis, c.user(), &id).await?;
     let Some(p) = found.as_ref().and_then(|i| of_item(i, c.user())) else {
         return Ok(not_found());
     };
@@ -141,7 +147,8 @@ pub async fn patch_one(
     Path(id): Path<String>,
     crate::http::validate::ValidJson(body): crate::http::validate::ValidJson<Patch>,
 ) -> Result<Response, AppError> {
-    let Some(it) = items::find(&st.db, &c.vis, c.user(), &id).await? else {
+    let ring = st.image_keys.ring().await;
+    let Some(it) = items::find(&st.db, &ring, &c.vis, c.user(), &id).await? else {
         return Ok(not_found());
     };
     let duration = body.duration.filter(|d| *d > 0.0).unwrap_or(it.duration);
@@ -176,7 +183,8 @@ pub async fn reset(
     c: Abs,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
-    let Some(it) = items::find(&st.db, &c.vis, c.user(), &id).await? else {
+    let ring = st.image_keys.ring().await;
+    let Some(it) = items::find(&st.db, &ring, &c.vis, c.user(), &id).await? else {
         return Ok(not_found());
     };
     sqlx::query(r#"DELETE FROM playback_states WHERE "userId" = $1 AND "itemId" = $2"#)
@@ -188,6 +196,7 @@ pub async fn reset(
 }
 
 pub async fn in_progress(State(st): State<AppState>, c: Abs) -> Result<Response, AppError> {
+    let ring = st.image_keys.ring().await;
     let q = items::Listing {
         progress: Some("in-progress".into()),
         sort: "progress".into(),
@@ -195,7 +204,7 @@ pub async fn in_progress(State(st): State<AppState>, c: Abs) -> Result<Response,
         limit: 25,
         ..items::Listing::default()
     };
-    let rows = items::list(&st.db, &c.vis, c.user(), &q).await?;
+    let rows = items::list(&st.db, &ring, &c.vis, c.user(), &q).await?;
     let list: Vec<Value> = rows
         .iter()
         .map(|r| {

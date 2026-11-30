@@ -39,9 +39,9 @@ pub async fn items_view(
     'monitored', media.monitored, 'preferredProvider', media."preferredProvider", 'folderName', media."folderName",
     'monitoring', CASE WHEN media.type = 'series' THEN series_monitoring(media.id, media."monitorNewSeasons") END,
     'monitorNewSeasons', CASE WHEN media.type = 'series' THEN media."monitorNewSeasons" END,
-    'posterUrl', media."posterUrl", 'fanartUrl', media."fanartUrl", 'logoUrl', media."logoUrl")
+    'posterUrl', image_url(media."posterUrl"), 'fanartUrl', image_url(media."fanartUrl"), 'logoUrl', image_url(media."logoUrl"))
   || jsonb_build_object(
-    'additionalFanartUrls', to_jsonb(media."additionalFanartUrls"),
+    'additionalFanartUrls', to_jsonb(image_urls(media."additionalFanartUrls")),
     'metadataRefreshedAt', iso_ms(media."metadataRefreshedAt"), 'rating', media.rating, 'genres', media.genres,
     'contentRating', media."contentRating", 'ageRating', media."ageRating",
     'tmdbCollectionId', coll.tmdb_id, 'tmdbCollectionName', coll.name,
@@ -173,14 +173,14 @@ pub async fn detail(
   COALESCE((SELECT jsonb_agg(
       jsonb_build_object('id', s.id, 'createdAt', iso_ms(s."createdAt"), 'updatedAt', iso_ms(s."updatedAt"),
         'seasonNumber', s."number", 'monitored', s.monitored, 'preferredProvider', s."preferredProvider",
-        'posterUrl', s."posterUrl", 'overview', s.overview, 'airDate', s."airDate", 'mediaId', s."mediaId",
+        'posterUrl', image_url(s."posterUrl"), 'overview', s.overview, 'airDate', s."airDate", 'mediaId', s."mediaId",
         'fieldSources', locked_sources(s."lockedFields"),
         'episodes', COALESCE((SELECT jsonb_agg(
             jsonb_build_object('id', e.id, 'createdAt', iso_ms(e."createdAt"), 'updatedAt', iso_ms(e."updatedAt"),
               'episodeNumber', e."number", 'endEpisodeNumber', e."endNumber", 'title', e.title,
               'overview', e.overview, 'airDate', e."airDate", 'runtime', e.runtime, 'monitored', e.monitored,
               'hasFile', EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id),
-              'stillUrl', e."stillUrl", 'markersScannedAt', iso_ms(e."markersScannedAt"), 'seasonId', e."groupId",
+              'stillUrl', image_url(e."stillUrl"), 'markersScannedAt', iso_ms(e."markersScannedAt"), 'seasonId', e."groupId",
               'fieldSources', locked_sources(e."lockedFields"))
             ORDER BY e."number", e.id)
           FROM items e WHERE e."groupId" = s.id), '[]'::jsonb))

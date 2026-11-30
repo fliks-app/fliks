@@ -22,7 +22,7 @@ pub async fn read(db: &PgPool, ids: &[i32], vis: &Visibility) -> Result<Vec<Entr
         .collect();
     let rows: Vec<Value> = sqlx::query_scalar(
         r#"SELECT jsonb_build_object('id', m.id, 'title', m.title, 'overview', m.overview, 'year', m.year,
-  'posterUrl', m."posterUrl", 'updated', iso_ms(m."updatedAt"),
+  'posterUrl', image_url(m."posterUrl"), 'updated', iso_ms(m."updatedAt"),
   'authors', COALESCE((SELECT jsonb_agg(p.name ORDER BY c.position, c.id) FROM media_credits c
       JOIN persons p ON p.id = c."personId"
       WHERE c."mediaId" = m.id AND c.role = 'author' AND c."editionId" IS NULL), '[]'::jsonb),

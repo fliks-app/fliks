@@ -68,7 +68,7 @@ FROM persons p LEFT JOIN person_ids x ON x."personId" = p.id WHERE p.id = $1"#,
 pub(super) async fn person_json(db: &PgPool, id: i32) -> Result<Value, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('id', p.id, 'createdAt', iso_ms(p."createdAt"), 'updatedAt', iso_ms(p."updatedAt"),
-    'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', p."avatarUrl", 'biography', p.biography,
+    'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', image_url(p."avatarUrl"), 'biography', p.biography,
     'birthday', p.birthday, 'deathday', p.deathday, 'placeOfBirth', p."placeOfBirth",
     'knownForDepartment', p."knownForDepartment", 'departments', p.departments,
     'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt"),
@@ -101,7 +101,7 @@ pub async fn search(
     let letter = letter.and_then(letter_filter);
     sqlx::query_scalar!(
         r#"SELECT jsonb_build_object('id', p.id, 'createdAt', iso_ms(p."createdAt"), 'updatedAt', iso_ms(p."updatedAt"),
-    'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', p."avatarUrl", 'biography', p.biography,
+    'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', image_url(p."avatarUrl"), 'biography', p.biography,
     'birthday', p.birthday, 'deathday', p.deathday, 'placeOfBirth', p."placeOfBirth",
     'knownForDepartment', p."knownForDepartment", 'departments', p.departments,
     'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt")) AS "json!: Value"
@@ -529,7 +529,7 @@ pub async fn people(
     paging: Option<(i64, i64)>,
 ) -> Result<Vec<Value>, sqlx::Error> {
     sqlx::query_scalar!(
-        r#"SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName", 'avatarUrl', p."avatarUrl",
+        r#"SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName", 'avatarUrl', image_url(p."avatarUrl"),
   'workCount', COUNT(DISTINCT m.id)::int) AS "json!: Value"
 FROM persons p JOIN media_credits mc ON mc."personId" = p.id JOIN media m ON m.id = mc."mediaId"
 WHERE m.type = 'book' AND m."libraryId" = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $8, $9) AND mc.role = $3
@@ -645,7 +645,7 @@ pub async fn music_people(
      AND m."libraryId" = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $8, $9)
      AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
      AND NOT EXISTS (SELECT 1 FROM item_credits t WHERE t."itemId" = i.id AND t.role = 'artist'))
-SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName", 'avatarUrl', p."avatarUrl",
+SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName", 'avatarUrl', image_url(p."avatarUrl"),
   'workCount', count(DISTINCT rel.mid)::int, 'albumCount', count(DISTINCT rel.mid)::int,
   'trackCount', count(DISTINCT rel.iid)::int)
 FROM rel JOIN persons p ON p.id = rel.pid

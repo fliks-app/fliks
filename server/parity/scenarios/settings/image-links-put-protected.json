@@ -1,0 +1,23 @@
+{
+  "name": "settings-image-links-put-protected",
+  "seed": "base",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "error": "Bad Request",
+          "message": "\"images.keyless_until\" is managed by its own endpoint: /settings/image-links",
+          "statusCode": 400
+        },
+        "status": 400
+      },
+      "method": "PUT",
+      "path": "/api/settings/images.keyless_until",
+      "body": {
+        "value": "2030-01-01T00:00:00Z"
+      }
+    }
+  ],
+  "strictMessage": true
+}
