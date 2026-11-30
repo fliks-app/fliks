@@ -104,6 +104,7 @@ function setup(over: { autoSelect?: (subs: SubtitleOption[]) => SubtitleOption |
     })),
   };
   const streamingApi = {
+    absoluteUrl: vi.fn((u: string) => `https://server.test${u}`),
     getPlaybackInfo: vi.fn(async (..._args: unknown[]) => ({
       playMethod: 'Transcode',
       playUrl: '',
@@ -615,7 +616,7 @@ describe('cast quick start', () => {
     await h.svc.quickStart({
       mediaFileId: MEDIA_FILE_ID, mediaId: MEDIA_ID, episodeId: 10, streamInfo: { audio: [] }, startTime: 0,
     });
-    expect(h.cast.loadMedia.mock.calls[0][0]).toMatchObject({ title: 'Show', subtitle: 'S1:E2 - Pilot', posterUrl: '/f.jpg' });
+    expect(h.cast.loadMedia.mock.calls[0][0]).toMatchObject({ title: 'Show', subtitle: 'S1:E2 - Pilot', posterUrl: 'https://server.test/f.jpg' });
   });
 
   it('reads an already loaded media without fetching it', async () => {
