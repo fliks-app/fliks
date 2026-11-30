@@ -1429,11 +1429,15 @@ async fn preview_of_an_edition_without_work_is_the_edition_itself(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = false)]
-async fn preview_of_an_edition_is_a_503_on_an_outage(pool: PgPool) {
+async fn preview_of_an_edition_is_a_503_when_its_provider_is_down(pool: PgPool) {
     let mut gb = gb_edition();
     gb.broken = true;
-    let (c, _) = ctx(pool.clone(), vec![anchor(), gb]).await;
+    let (c, _) = ctx(pool, vec![anchor(), gb]).await;
     assert_eq!(c.get("/api/metadata/googlebooks/book/gb1").await.0, 503);
+}
+
+#[sqlx::test(migrations = false)]
+async fn preview_of_an_edition_is_a_503_when_the_work_lookup_is_down(pool: PgPool) {
     let mut ol = anchor();
     ol.find_fails = Some(503);
     let (c, _) = ctx(pool, vec![ol, gb_edition()]).await;
