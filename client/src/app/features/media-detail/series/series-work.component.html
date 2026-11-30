@@ -90,6 +90,12 @@
     </app-detail-section>
   }
 
+  @if (collection(); as coll) {
+    <app-detail-section [heading]="'media_detail.part_of' | translate: { name: coll.name }" persistKey="collection">
+      <app-related-row [items]="coll.items" route="series" [activeId]="m.id" />
+    </app-detail-section>
+  }
+
   <app-media-cast [cast]="castMembers()" />
 
   @if (subtitlesOpener.built()) {

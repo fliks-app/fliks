@@ -2,13 +2,15 @@ import { Component, ElementRef, computed, effect, inject, signal, untracked, vie
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
 import { asBookMedia } from '../../../core/services/api/book-media';
+import type { SeriesRef } from '../../../core/services/api/books.models';
 import { MediaService, type Media } from '../../../core/services/api/media.service';
 import { PersonsApiService } from '../../../core/services/api/persons-api.service';
 import { MetadataEditApiService } from '../../../core/services/api/metadata-edit-api.service';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { MediaAdminService } from '../../../core/services/media-admin.service';
 import { MetadataEditorService, type EditorTarget } from '../../../core/services/metadata-editor.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { BookSeriesFormComponent } from '../../../features/media-detail/book/book-series-form.component';
+import { BookSeriesFormComponent, collectionKeys } from '../../../features/media-detail/book/book-series-form.component';
 import { ModalComponent } from '../modal';
 import { ModalFooterComponent } from '../modal-footer';
 import { ModalHeaderComponent } from '../modal-header';
@@ -43,6 +45,7 @@ export class MetadataEditorComponent {
   private readonly personsApi = inject(PersonsApiService);
   private readonly admin = inject(MediaAdminService);
   private readonly toast = inject(ToastService);
+  private readonly serverVersion = inject(ServerVersionService);
   private readonly translate = inject(TranslateService);
   private readonly dialog = viewChild<string, ElementRef<HTMLDialogElement>>('dialog', { read: ElementRef });
 
@@ -66,7 +69,19 @@ export class MetadataEditorComponent {
     return m ? [this.translate.instant(`metadata_editor.kind.${m.kind}`), m.detail].filter(Boolean).join(' · ') : '';
   });
   protected readonly book = computed(() => asBookMedia(this.model()?.media ?? null)?.book ?? null);
-  protected readonly seriesLocked = computed(() => !!this.model()?.media?.fieldSources?.['series']?.locked);
+  protected readonly collectionKind = computed(() => {
+    const type = this.model()?.media?.type;
+    if (!type) return null;
+    if (this.book()) return 'book';
+    return ['movie', 'series'].includes(type) && this.serverVersion.supports(SERVER_SINCE.collections) ? type : null;
+  });
+  protected readonly collectionTitle = computed(() => collectionKeys(this.collectionKind() ?? 'book').edit);
+  /** The title's own collection: a book's from its payload, a movie's or series' read from the collection route. */
+  protected readonly collection = signal<SeriesRef | null>(null);
+  protected readonly collectionLocked = computed(() => {
+    const sources = this.model()?.media?.fieldSources;
+    return !!(sources?.['collection'] ?? sources?.['series'])?.locked;
+  });
   protected readonly ids = computed(() => {
     const m = this.model()?.media;
     if (!m) return [];
@@ -122,7 +137,7 @@ export class MetadataEditorComponent {
     this.touched = true;
   }
 
-  protected async seriesSaved(): Promise<void> {
+  protected async collectionSaved(): Promise<void> {
     this.touched = true;
     if (this.target) await this.load(this.target);
   }
@@ -183,10 +198,18 @@ export class MetadataEditorComponent {
     const sections = model.sections.map((i) => new EditSection(i.spec, i.entity, i.sources));
     this.model.set(model);
     this.sections.set(sections);
+    void this.loadCollection(t);
     if (t.kind === 'media' && sections[0]?.spec.fields.some((f) => f.key === 'credits')) {
       const credits = await this.credits(t.media).catch(() => null);
       if (credits && this.model() === model) sections[0].seed('credits', credits);
     }
+  }
+
+  private async loadCollection(t: EditorTarget): Promise<void> {
+    this.collection.set(null);
+    if (t.kind !== 'media' || this.book() || !this.collectionKind()) return;
+    const c = await this.mediaApi.getCollection(t.media.id, { force: true }).catch(() => null);
+    if (c?.collectionId != null && this.model()?.media?.id === t.media.id) this.collection.set({ id: c.collectionId, name: c.name, position: null, positionLabel: null });
   }
 
   private async credits(m: Media): Promise<CreditEntry[]> {

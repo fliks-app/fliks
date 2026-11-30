@@ -90,6 +90,24 @@ describe('MetadataEditorComponent', () => {
     expect(service.saved()).toBe(1);
   });
 
+  it('offers the collection section on a movie, locked by fieldSources.collection', async () => {
+    const { service, http, el, settle } = setup();
+    service.open({ kind: 'media', media: movie });
+    await settle();
+    http.expectOne((r) => r.url === '/api/media/7').flush({ ...movie, fieldSources: { collection: { provider: null, locked: true } } });
+    await settle();
+    http.expectOne('/api/media/7/collection').flush({ id: null, collectionId: 40, name: 'Saga', items: [] });
+    await settle();
+    http.expectOne((r) => r.url === '/api/collections' && r.params.get('kind') === 'movie').flush([]);
+    http.expectOne('/api/media/7/cast').flush([]);
+    http.expectOne('/api/media/7/crew').flush([]);
+    await settle();
+    const section = el.querySelector('[data-testid="series-section"]')!;
+    expect(section.textContent).toContain('collection_edit.edit');
+    expect(section.querySelector('[data-testid="series-reset"]')).not.toBeNull();
+    expect(section.querySelector('[data-testid="series-remove"]')).not.toBeNull();
+  });
+
   it('restores every lock of a title with Tout rétablir', async () => {
     const { service, http, settle, click } = setup();
     service.open({ kind: 'media', media: movie });

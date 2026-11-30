@@ -233,7 +233,10 @@ export interface RelatedMedia {
 
 /** TMDB collection the viewed movie belongs to, minus the movie itself. */
 export interface MediaCollection {
-  id: number;
+  /** The TMDB value, or null for a collection of another provider. */
+  id: number | null;
+  /** The collection's own id, from `SERVER_SINCE.collections`. */
+  collectionId?: number;
   name: string;
   items: RelatedMedia[];
 }
@@ -316,6 +319,7 @@ export interface SearchParams {
   yearMax?: number;
   /** Minimum rating (compared against media.rating). */
   voteMin?: number;
+  /** Filters by the collection's own id; sent as `collection` from `SERVER_SINCE.collections`, `collectionId` (TMDB value) before. */
   collectionId?: number;
   /** ISO 3166-1 alpha-2. */
   countries?: string[];
@@ -333,6 +337,7 @@ export interface SearchParams {
   hdrFormats?: HdrFormat[];
   audioLanguages?: string[];
   subtitleLanguages?: string[];
+  collection?: number;
   sortBy?: string;
   sortOrder?: 'ASC' | 'DESC';
   page?: number;
@@ -444,7 +449,17 @@ export class MediaService {
     return firstValueFrom(this.http.get<MediaFacets>('/api/media/facets', { params: { libraryId } }));
   }
 
-  getCollections(libraryId?: number, opts: CacheRead = {}) {
+  /** From `SERVER_SINCE.collections` the collections of `kinds` by their own id; before, the TMDB ones. */
+  async getCollections(libraryId?: number, opts: CacheRead = {}, kinds: ('movie' | 'series')[] = []) {
+    if (kinds.length && this.serverVersion.supports(SERVER_SINCE.collections)) {
+      const lists = await Promise.all(
+        kinds.map((kind) =>
+          firstValueFrom(this.http.get<CollectionSummary[]>('/api/collections', { params: { ...(libraryId && { libraryId }), kind }, headers: cacheHeaders(opts) })),
+        ),
+      );
+      // Same rows as the TMDB list: a collection with one title in the library is not browsed.
+      return lists.flat().filter((c) => c.count >= 2).sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    }
     const reqOpts: { params?: { libraryId: string }; headers?: { [k: string]: string } } = {};
     if (libraryId) reqOpts.params = { libraryId: String(libraryId) };
     reqOpts.headers = cacheHeaders(opts);
@@ -453,10 +468,24 @@ export class MediaService {
     );
   }
 
+  /** Hand edit of a movie's or series' collection (books use `BooksApiService.putSeries`). */
+  putCollection(id: number, body: { id?: number; name?: string; position: string | null }) {
+    return firstValueFrom(this.http.put(`/api/media/${id}/collection`, body));
+  }
+
+  deleteCollection(id: number) {
+    return firstValueFrom(this.http.delete(`/api/media/${id}/collection`));
+  }
+
+  resetCollection(id: number) {
+    return firstValueFrom(this.http.post(`/api/media/${id}/collection/reset`, {}));
+  }
+
   async getAll(params: SearchParams = {}, opts: CacheRead = {}, signal?: AbortSignal): Promise<MediaPage> {
     if (params.view && !(await this.serverVersion.supportsWhenKnown('5.2.0'))) params = { ...params, view: undefined };
     if (Array.isArray(params.type) && params.type.length > 1 && !(await this.serverVersion.supportsWhenKnown('6.1.0'))) params = { ...params, type: undefined };
     if (params.withTotal === false && !(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.listWithoutTotal))) params = { ...params, withTotal: undefined };
+    if (params.collectionId !== undefined && (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.collections))) params = { ...params, collectionId: undefined, collection: params.collectionId };
     let httpParams = new HttpParams();
     for (const [key, value] of Object.entries(params)) {
       if (value === undefined || value === null || value === '') continue;

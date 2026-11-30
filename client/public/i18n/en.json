@@ -5956,6 +5956,13 @@
     "series_reset": "Use the providers' series",
     "series_remove": "Remove from series"
   },
+  "collection_edit": {
+    "edit": "Edit collection",
+    "name": "Collection",
+    "new": "New collection…",
+    "reset": "Use the providers' collection",
+    "remove": "Remove from collection"
+  },
   "wants": {
     "title": "Formats and languages",
     "family": "Format",

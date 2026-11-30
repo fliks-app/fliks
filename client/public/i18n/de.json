@@ -5956,6 +5956,13 @@
     "series_reset": "Reihe der Anbieter übernehmen",
     "series_remove": "Aus der Reihe entfernen"
   },
+  "collection_edit": {
+    "edit": "Sammlung bearbeiten",
+    "name": "Sammlung",
+    "new": "Neue Sammlung…",
+    "reset": "Sammlung der Anbieter verwenden",
+    "remove": "Aus der Sammlung entfernen"
+  },
   "wants": {
     "title": "Formate und Sprachen",
     "family": "Format",

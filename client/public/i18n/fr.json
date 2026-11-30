@@ -5956,6 +5956,13 @@
     "series_reset": "Reprendre la série des fournisseurs",
     "series_remove": "Retirer de la série"
   },
+  "collection_edit": {
+    "edit": "Modifier la collection",
+    "name": "Collection",
+    "new": "Nouvelle collection…",
+    "reset": "Utiliser la collection des fournisseurs",
+    "remove": "Retirer de la collection"
+  },
   "wants": {
     "title": "Formats et langues",
     "family": "Format",

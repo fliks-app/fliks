@@ -110,4 +110,27 @@ describe('BookSeriesFormComponent', () => {
     await fixture.whenStable();
     expect(done).toHaveBeenCalled();
   });
+
+  it('puts a movie in a collection through the collection routes', async () => {
+    TestBed.configureTestingModule({ providers: bookSpecProviders() });
+    const fixture = TestBed.createComponent(BookSeriesFormComponent);
+    fixture.componentRef.setInput('mediaId', 3);
+    fixture.componentRef.setInput('kind', 'movie');
+    fixture.componentRef.setInput('series', { id: 40, name: 'Saga', position: null, positionLabel: null });
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const list = http.expectOne((r) => r.url === '/api/collections');
+    expect(list.request.params.get('kind')).toBe('movie');
+    list.flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('collection_edit.new');
+    (el.querySelector('[data-testid="series-save"]') as HTMLButtonElement).click();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/media/3/collection');
+    expect(put.request.body).toEqual({ id: 40, position: null });
+    put.flush({ collection: null });
+    (el.querySelector('[data-testid="series-remove"]') as HTMLButtonElement).click();
+    http.expectOne((r) => r.method === 'DELETE' && r.url === '/api/media/3/collection').flush({ collection: null });
+  });
 });
