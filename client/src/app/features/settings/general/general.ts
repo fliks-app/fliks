@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   signal,
   inject,
   OnInit,
@@ -28,7 +29,7 @@ export class GeneralSettingsComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
 
-  protected readonly imageLinks = this.api.imageLinksSupported;
+  protected readonly imageLinks = computed(() => this.api.imageLinksSupported());
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
 
