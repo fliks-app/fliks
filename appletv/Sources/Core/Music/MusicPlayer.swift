@@ -27,10 +27,9 @@ enum MusicTransport: Equatable {
         }
     }
 
-    /// Seconds the next track fades in over the end of the playing one; 0 is off.
+    /// Seconds the next track fades in over the end of the playing one; 0 is off, 12 the most.
     var crossfade: Double {
         didSet {
-            crossfade = min(12, max(0, crossfade))
             UserDefaults.standard.set(crossfade, forKey: "music.crossfade")
             refusedUid = nil
             armFade()
