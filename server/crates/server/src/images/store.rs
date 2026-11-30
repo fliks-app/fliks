@@ -77,6 +77,14 @@ fn tmdb_full(t: &Target) -> &'static str {
     }
 }
 
+/// Shown in a 2:3 card with `object-cover`, so a landscape source is sized from the card height.
+fn in_card(t: &Target) -> bool {
+    matches!(
+        (t.kind, t.variant.unwrap_or(Variant::Poster)),
+        (Kind::Media | Kind::Request, Variant::Poster) | (Kind::Season, _)
+    )
+}
+
 fn is_png(t: &Target) -> bool {
     t.kind == Kind::Livetv || (t.kind == Kind::Media && t.variant == Some(Variant::Logo))
 }
@@ -200,7 +208,7 @@ fn encode(img: &DynamicImage, png: bool) -> Option<Vec<u8>> {
 }
 
 /// Every width from one decode, each scaled from the next larger; all `None` on an undecodable source.
-fn resized_all(bytes: &[u8], widths: &[u32], png: bool) -> Vec<Option<Vec<u8>>> {
+fn resized_all(bytes: &[u8], widths: &[u32], png: bool, card: bool) -> Vec<Option<Vec<u8>>> {
     let Some(img) = decode(bytes) else {
         return vec![None; widths.len()];
     };
@@ -210,7 +218,13 @@ fn resized_all(bytes: &[u8], widths: &[u32], png: bool) -> Vec<Option<Vec<u8>>> 
     let mut out = vec![None; widths.len()];
     let mut src: Option<DynamicImage> = None;
     for i in order {
-        let made = scaled(src.as_ref().unwrap_or(&img), dims, widths[i]);
+        let width = match dims {
+            (w, h) if card && w > h => {
+                (u64::from(widths[i]) * 3 * u64::from(w)).div_ceil(2 * u64::from(h)) as u32
+            }
+            _ => widths[i],
+        };
+        let made = scaled(src.as_ref().unwrap_or(&img), dims, width);
         out[i] = encode(made.as_ref().unwrap_or(&img), png);
         src = made.or(src);
     }
@@ -433,13 +447,13 @@ impl ImageStore {
             let _ = tokio::fs::remove_file(p).await;
         }
         write_atomic(&full, &bytes).await.ok()?;
-        let png = is_png(t);
+        let (png, card) = (is_png(t), in_card(t));
         let bytes = Arc::new(bytes);
         let _cpu = self.cpu.acquire().await.ok()?;
         let widths: Vec<u32> = targets.iter().map(|(px, _)| *px).collect();
         let b = bytes.clone();
         let n = widths.len();
-        let outs = tokio::task::spawn_blocking(move || resized_all(&b, &widths, png))
+        let outs = tokio::task::spawn_blocking(move || resized_all(&b, &widths, png, card))
             .await
             .unwrap_or_else(|_| vec![None; n]);
         for ((px, dest), out) in targets.into_iter().zip(outs) {
@@ -524,10 +538,11 @@ impl ImageStore {
         let png = format == ImageFormat::Png;
         let art = match remote::width(size).filter(|px| tmdb.is_none() && w > *px) {
             Some(px) => {
-                let out = tokio::task::spawn_blocking(move || resized_all(&bytes, &[px], png))
-                    .await
-                    .ok()?
-                    .pop()??;
+                let out =
+                    tokio::task::spawn_blocking(move || resized_all(&bytes, &[px], png, false))
+                        .await
+                        .ok()?
+                        .pop()??;
                 let mime = if png { "image/png" } else { "image/jpeg" };
                 Art {
                     bytes: out.into(),
@@ -1050,9 +1065,10 @@ mod tests {
             .unwrap();
         // a PNG source is stored unchanged under the .jpg name, its variants are JPEG with alpha on black
         assert_eq!(size_of(&dir.join("poster.jpg")).2, Some(ImageFormat::Png));
+        // landscape and shorter than the 278 px card: kept at its own size
         assert_eq!(
             size_of(&dir.join("poster-thumb.jpg")),
-            (185, 93, Some(ImageFormat::Jpeg))
+            (400, 200, Some(ImageFormat::Jpeg))
         );
         let flat = ImageReader::open(dir.join("poster-thumb.jpg"))
             .unwrap()
@@ -1199,7 +1215,7 @@ mod tests {
             .unwrap();
         assert!(decode(&png).is_none());
         assert!(
-            resized_all(&png, &[185, 500], false)
+            resized_all(&png, &[185, 500], false, false)
                 .iter()
                 .all(Option::is_none)
         );
@@ -1208,7 +1224,7 @@ mod tests {
 
     #[test]
     fn a_thumb_scaled_from_the_medium_keeps_the_source_aspect() {
-        let outs = resized_all(&jpeg(600, 605), &[185, 500], false);
+        let outs = resized_all(&jpeg(600, 605), &[185, 500], false, false);
         let dims = |b: &Option<Vec<u8>>| {
             ImageReader::new(Cursor::new(b.as_deref().unwrap()))
                 .with_guessed_format()
@@ -1217,6 +1233,21 @@ mod tests {
                 .unwrap()
         };
         assert_eq!((dims(&outs[0]), dims(&outs[1])), ((185, 187), (500, 504)));
+    }
+
+    #[test]
+    fn a_landscape_poster_fills_the_card_height() {
+        let dims = |b: &Option<Vec<u8>>| {
+            ImageReader::new(Cursor::new(b.as_deref().unwrap()))
+                .with_guessed_format()
+                .unwrap()
+                .into_dimensions()
+                .unwrap()
+        };
+        let card = resized_all(&jpeg(1920, 1080), &[185, 500], false, true);
+        assert_eq!((dims(&card[0]), dims(&card[1])), ((494, 278), (1334, 750)));
+        let fanart = resized_all(&jpeg(1920, 1080), &[300], false, false);
+        assert_eq!(dims(&fanart[0]), (300, 169));
     }
 
     #[test]
