@@ -293,7 +293,7 @@ async fn detect_segments(
 }
 
 /// Rule 16: intros (a failure aborts), outros (a failure is logged), then the scanned stamp.
-async fn detect_all(
+pub(super) async fn detect_all(
     st: &AppState,
     season: i32,
     progress: Progress<'_>,
