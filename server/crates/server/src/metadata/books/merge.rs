@@ -27,7 +27,7 @@ pub const WORK_FIELDS: [Field; 9] = [
     Field::PosterUrl,
     Field::Rating,
     Field::Authors,
-    Field::Series,
+    Field::Collection,
     Field::ReleaseDates,
 ];
 

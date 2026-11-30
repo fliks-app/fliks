@@ -1284,7 +1284,7 @@ async fn a_held_volume_with_a_locked_series_field_is_not_entered(pool: PgPool) {
             .await
             .unwrap();
         if locked {
-            sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'series', 'user', true)"#)
+            sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'collection', 'user', true)"#)
                 .bind(held)
                 .execute(&c.pool)
                 .await

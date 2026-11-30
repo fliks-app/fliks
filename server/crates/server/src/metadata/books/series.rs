@@ -1,5 +1,6 @@
 //! The series listing of a plugin, read with what the library holds (`docs/spec/book-metadata.md` rule 32).
-use super::{Held, all_isbns, held, isbns, link::position, people, text};
+use super::{Held, all_isbns, held, isbns, people, text};
+use crate::collections::write::position;
 use crate::media::external_ids::edition_id;
 use crate::{
     http::{
@@ -23,7 +24,7 @@ use fliks_domain::{
     books::provider::Volume,
     external_id::Namespace,
     media::{kind::MediaKind, wants::same_name},
-    metadata::limiter::Priority,
+    metadata::{field::collection_entries, limiter::Priority},
 };
 use serde_json::{Value, json};
 
@@ -177,35 +178,37 @@ pub async fn series_get(State(st): State<AppState>, a: Authed, ids: Ids, Query(q
     })))
 }
 
-/// The name of the entry of `ns` and `id` in a work record's `series`.
+/// The name of the entry of `ns` and `id` in a work record's `collection`.
 pub(crate) fn series_name(
     r: &serde_json::Map<String, Value>,
     ns: Namespace,
     id: &str,
 ) -> Option<String> {
-    r.get("series")?.as_array()?.iter().find_map(|e| {
+    collection_entries(r)?.iter().find_map(|e| {
         (e.get("namespace")?.as_str()? == ns.as_str() && e.get("id")?.as_str()? == id)
             .then(|| e.get("name")?.as_str().map(str::to_owned))
             .flatten()
     })
 }
 
-/// The first `series` entry of `record` whose namespace a plugin lists (`known`), as `(ns, id, name)`.
+/// The first `collection` entry of `record` whose namespace a plugin lists (`known`), as `(ns, id, name)`.
 fn listed_entry(
     st: &AppState,
     record: &Value,
     only: Option<&[String]>,
 ) -> Option<(Namespace, String, String)> {
     let known = st.namespaces();
-    record.get("series")?.as_array()?.iter().find_map(|e| {
-        let ns = known.parse(e.get("namespace")?.as_str()?)?;
-        st.metadata.plugin_of(ns)?;
-        if only.is_some_and(|o| !o.iter().any(|n| n == ns.as_str())) {
-            return None;
-        }
-        let id = known.normalize(ns, e.get("id")?.as_str()?)?;
-        Some((ns, id, e.get("name")?.as_str()?.trim().to_owned()))
-    })
+    collection_entries(record.as_object()?)?
+        .iter()
+        .find_map(|e| {
+            let ns = known.parse(e.get("namespace")?.as_str()?)?;
+            st.metadata.plugin_of(ns)?;
+            if only.is_some_and(|o| !o.iter().any(|n| n == ns.as_str())) {
+                return None;
+            }
+            let id = known.normalize(ns, e.get("id")?.as_str()?)?;
+            Some((ns, id, e.get("name")?.as_str()?.trim().to_owned()))
+        })
 }
 
 /// `GET /api/metadata/{provider}/book/{externalId}/series` (rule 36): the series a book belongs to, from its
@@ -507,12 +510,7 @@ pub(crate) async fn link_listing(st: &AppState, collection: i32) -> Result<bool,
         else {
             continue;
         };
-        for e in record
-            .get("series")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for e in collection_entries(&record).into_iter().flatten() {
             let entry = (|| {
                 let ns = known.parse(e.get("namespace")?.as_str()?)?;
                 let named = e.get("name")?.as_str()?;

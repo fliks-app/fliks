@@ -13,7 +13,7 @@ Keys absent for other kinds: a movie or series payload carries no `book` key, so
 | `GET /api/media/:id/editions/:editionId/chapters` | `BookChapter[]` | track A |
 | `GET /api/collections?libraryId=&kind=book&q=&page=&limit=` | `CollectionSummary` page | track A |
 | `GET /api/collections/:id` | `CollectionDetail` | track A |
-| `PUT/DELETE /api/media/:id/series`, `POST /api/media/:id/series/reset` | `{ series: SeriesRef \| null }` (`book-metadata.md` rule 26) | track D |
+| `PUT/DELETE /api/media/:id/series`, `POST /api/media/:id/series/reset` | `{ series: SeriesRef \| null }`, book-only aliases of `PUT/DELETE /api/media/:id/collection` and `.../collection/reset` (`{ collection }`, every kind; `book-metadata.md` rule 26) | track D |
 | `GET /api/persons?role=author\|narrator&libraryId=&q=&sortBy=name\|works&page=&limit=` | `PersonListItem` page | track A |
 | `GET /api/persons/:id/works?role=author\|narrator` | `PersonWorks` | track A |
 | `GET /api/persons/:id/bibliography` | `BookSearchResult[]` | track D |
@@ -86,12 +86,12 @@ export interface PersonWorks {
 
 Every route below needs `media.read` (`Authed`, 401 first, then 403) and answers 404 for a media or edition the caller cannot read: a work, and so each of its editions, is readable through `media."libraryId"` alone (`libraries.md` rules 30-36, `books.md` rule 22). A query key unknown to a route is a 400 `property <key> should not exist`, and an integer key that is not an integer is a 400 `<key> must be an integer number` (`media-query.md` rules 4-9).
 
-**A1. List filters** (`GET /api/media`). `format`, `language`, `authorId`, `narratorId`, `seriesId` and `inProgress` are accepted only with `type=book`: with another type or none, each one present is a 400 `<key> is only valid with type=book`. They AND with every other filter and with the library scope.
+**A1. List filters** (`GET /api/media`). `format`, `language`, `authorId`, `narratorId` and `inProgress` are accepted only with `type=book`: with another type or none, each one present is a 400 `<key> is only valid with type=book`. They AND with every other filter and with the library scope.
 - `format=text|audio` (400 `format must be one of the following values: text, audio`): the work has a visible edition of that family with a part.
 - `language=<code>`: the work has a visible edition whose `language` equals it, compared lowercased.
 - `authorId=<person id>`: the person has an `author` credit of the work with a NULL `editionId`.
 - `narratorId=<person id>`: the person has a `narrator` credit on a visible edition of the work (`books.md` rule 23).
-- `seriesId=<collection id>`: the work has an entry of that collection with a NULL `itemId`.
+- `seriesId=<collection id>`: an alias of `collection` (`media-query.md`), accepted with any `type`; the work has an entry of that collection with a NULL `itemId`.
 - `inProgress=true`: the work is not watched (`books.md` rule 15) and the caller has an unfinished playback state (`positionSeconds` or `progression` above 0) on the item of a visible edition. `inProgress=false` is accepted and filters nothing.
 
 **A2. List sorts.** `sortBy` also takes `author` (`media."sortCreator"`, works with no author last), `series` (the work's first series name, then its position, works with no series last) and `published` (the work-level `release` date, else `media.year` as 1 January, works with neither last). The direction follows `sortOrder`; ties break on `title ASC, id ASC`. These sorts are accepted for any type: a kind without the data sorts as if every key were NULL.

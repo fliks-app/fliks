@@ -53,6 +53,7 @@ async fn ctx(pool: PgPool, fakes: Vec<Fake>) -> (Ctx, AppState) {
         reader: session::token(&st, 2, "reader").await,
         app: crate::metadata::router()
             .merge(media::router())
+            .merge(crate::collections::router())
             .merge(crate::persons::router())
             .with_state(st.clone()),
         pool,
@@ -892,13 +893,130 @@ async fn a_series_is_set_changed_and_removed_by_hand(pool: PgPool) {
         .unwrap();
     assert_eq!(other, 0, "an emptied series is deleted");
     let locked: bool = sqlx::query_scalar(
-        r#"SELECT locked FROM media_field_sources WHERE "mediaId" = $1 AND field = 'series'"#,
+        r#"SELECT locked FROM media_field_sources WHERE "mediaId" = $1 AND field = 'collection'"#,
     )
     .bind(a)
     .fetch_one(&c.pool)
     .await
     .unwrap();
     assert!(locked);
+}
+
+async fn media_of(c: &Ctx, kind: &str) -> i32 {
+    sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId") VALUES ('T', $1, 1) RETURNING id"#,
+    )
+    .bind(kind)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_collection_is_edited_by_hand_for_a_movie_a_series_and_a_book(pool: PgPool) {
+    let (c, _) = ctx(pool, vec![]).await;
+    let (m1, m2) = (media_of(&c, "movie").await, media_of(&c, "movie").await);
+    let (show, book, comic) = (
+        media_of(&c, "series").await,
+        media_of(&c, "book").await,
+        media_of(&c, "comic").await,
+    );
+    let uri = |m: i32, tail: &str| format!("/api/media/{m}/{tail}");
+    let put = |m: i32, body: Value| {
+        let (c, uri) = (&c, uri(m, "collection"));
+        async move { c.call(&c.admin, "PUT", &uri, Some(body)).await }
+    };
+
+    let (s, v) = put(m1, json!({"name": "Saga", "position": "1"})).await;
+    assert_eq!((s, &v["collection"]["name"]), (200, &json!("Saga")), "{v}");
+    let id = v["collection"]["id"].clone();
+    let (s, v) = put(m2, json!({"id": id, "position": "2"})).await;
+    assert_eq!((s, &v["collection"]["position"]), (200, &json!(2.0)), "{v}");
+    let (s, v) = c.get(&uri(m1, "collection")).await;
+    assert_eq!(s, 200);
+    assert_eq!(
+        (
+            &v["name"],
+            &v["collectionId"],
+            &v["id"],
+            v["items"].as_array().map(Vec::len)
+        ),
+        (&json!("Saga"), &id, &Value::Null, Some(2)),
+        "a collection with no tmdb id reads id null and its own collectionId"
+    );
+    let (_, detail) = c.get(&format!("/api/media/{m1}")).await;
+    assert_eq!(detail["fieldSources"]["collection"]["locked"], true);
+    assert!(detail["fieldSources"].get("series").is_none());
+
+    let (s, v) = put(show, json!({"name": "Show Saga"})).await;
+    assert_eq!(
+        (s, &v["collection"]["name"]),
+        (200, &json!("Show Saga")),
+        "{v}"
+    );
+    let (s, v) = put(book, json!({"name": "Cycle"})).await;
+    assert_eq!((s, &v["collection"]["name"]), (200, &json!("Cycle")), "{v}");
+    let (_, detail) = c.get(&format!("/api/media/{book}")).await;
+    assert_eq!(
+        detail["fieldSources"]["series"], detail["fieldSources"]["collection"],
+        "a book keeps emitting fieldSources.series"
+    );
+    let (s, v) = c
+        .call(
+            &c.admin,
+            "PUT",
+            &uri(book, "series"),
+            Some(json!({"name": "Cycle"})),
+        )
+        .await;
+    assert_eq!((s, &v["series"]["name"]), (200, &json!("Cycle")), "{v}");
+
+    assert_eq!(
+        c.call(
+            &c.admin,
+            "PUT",
+            &uri(m1, "series"),
+            Some(json!({"name": "A"}))
+        )
+        .await
+        .0,
+        400,
+        "the alias stays book-only"
+    );
+    assert_eq!(put(comic, json!({"name": "A"})).await.0, 400);
+    let (s, v) = c
+        .call(&c.admin, "DELETE", &uri(m1, "collection"), None)
+        .await;
+    assert_eq!((s, &v["collection"]), (200, &Value::Null));
+    let left: Vec<i32> =
+        sqlx::query_scalar(r#"SELECT "mediaId" FROM collection_entries WHERE "collectionId" = $1"#)
+            .bind(id.as_i64().unwrap() as i32)
+            .fetch_all(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(left, [m2], "the collection keeps its other member");
+    assert_eq!(
+        c.call(
+            &c.reader,
+            "PUT",
+            &uri(m1, "collection"),
+            Some(json!({"name": "A"}))
+        )
+        .await
+        .0,
+        403
+    );
+    assert_eq!(
+        c.call(
+            &c.admin,
+            "PUT",
+            &uri(m1, "collection"),
+            Some(json!({"id": 9999}))
+        )
+        .await
+        .0,
+        404
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -1110,7 +1228,7 @@ async fn a_hand_edit_committed_before_the_attach_transaction_wins(pool: PgPool) 
             sqlx::query(
                 r#"WITH c AS (INSERT INTO collections (name) VALUES ('Mine') RETURNING id),
                         e AS (INSERT INTO collection_entries ("collectionId", "mediaId") SELECT id, $1 FROM c)
-                   INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'series', NULL, true)"#,
+                   INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'collection', NULL, true)"#,
             )
             .bind(book)
                 .execute(&db)

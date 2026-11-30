@@ -21,7 +21,7 @@ use crate::{
             ANCHOR, By, held,
             identify::{BookMatch, EditionWork, edition_work},
             isbns,
-            link::{attach, position, replace_credits, stored},
+            link::{attach, replace_credits, stored},
             people,
             series::held_volume,
             text, work_id,
@@ -466,7 +466,7 @@ async fn volume_in(
         }
         if !crate::media::field_sources::locked_fields(&mut *c, h.media)
             .await?
-            .contains(&Field::Series)
+            .contains(&Field::Collection)
         {
             enter_volume(&mut c, collection, h.media, &volume.position).await?;
         }
@@ -523,7 +523,7 @@ async fn enter_volume(
     media: i32,
     label: &str,
 ) -> sqlx::Result<()> {
-    let (number, label) = position(label);
+    let (number, label) = crate::collections::write::position(label);
     sqlx::query(
         r#"INSERT INTO collection_entries ("collectionId", "mediaId", position, "positionLabel")
            VALUES ($1, $2, $3::text::numeric, $4) ON CONFLICT ON CONSTRAINT "UQ_collection_entries" DO NOTHING"#,

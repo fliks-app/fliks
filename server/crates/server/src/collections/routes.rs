@@ -20,6 +20,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/collections", get(list))
         .route("/api/collections/{id}", get(detail))
+        .merge(super::edit::router())
 }
 
 #[utoipa::path(get, path = "/api/collections", responses((status = 200)))]

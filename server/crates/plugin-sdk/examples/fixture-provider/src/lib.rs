@@ -44,6 +44,12 @@ impl MetadataProvider for Fixture {
     fn fetch_work(_kind: String, id: ExternalId, lang: Lang) -> Result<String, ProviderError> {
         match id.value.as_str() {
             "1" => Ok(json!({ "title": "Sample", "language": lang.locale }).to_string()),
+            "2" => Ok(json!({
+                "title": "Sample",
+                "collection": [{ "name": "Sample Saga", "namespace": "org.example.anime:aid", "id": "7", "position": 2 }],
+                "tmdbCollectionId": 9, "tmdbCollectionName": "Foreign"
+            })
+            .to_string()),
             "not-json" => Ok("{".into()),
             "array" => Ok("[]".into()),
             "huge" => {

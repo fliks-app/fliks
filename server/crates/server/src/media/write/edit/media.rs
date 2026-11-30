@@ -304,7 +304,7 @@ async fn write(
                     "set.collection must be null: a collection is linked by identify".to_owned(),
                 ));
             }
-            crate::media::details::set_tmdb_collection(c, id, None).await?;
+            crate::collections::write::hand(c, id, None).await?;
         }
         Field::Credits => credits(c, id, b).await?,
         Field::Subtitle => {

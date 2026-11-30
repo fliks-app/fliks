@@ -1,8 +1,9 @@
 //! Provider refresh (rules 51-58): provider data from the metadata service, rows written here.
 use super::fields::{Fields, apply, merge_unmatched};
+use crate::collections::write;
 use crate::media::write::artwork::auto::{When, fill};
 use crate::media::{
-    details::{drop_details, set_release_dates, set_tmdb_collection},
+    details::{drop_details, set_release_dates},
     field_sources::merge_field_sources,
     items,
 };
@@ -352,9 +353,7 @@ async fn refresh_metadata_with(
         true,
     )
     .await?;
-    if free(Field::Collection) {
-        set_tmdb_collection(&mut tx, id, d.tmdb_collection()).await?;
-    }
+    write::provider_video(&mut tx, id, &d.collection()).await?;
     merge_field_sources(&mut tx, id, &found.provenance).await?;
     tx.commit().await?;
     let ids = Ids {

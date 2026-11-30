@@ -260,7 +260,8 @@ pub(crate) async fn full_detail(
         .remove(&id)
         .unwrap_or_default();
     media["providers"] = attribution::providers(&st.db, id).await?.into();
-    media["fieldSources"] = attribution::field_sources(&st.db, id).await?;
+    let book = media["type"] == MediaKind::Book.as_str();
+    media["fieldSources"] = attribution::field_sources(&st.db, id, book).await?;
     Ok(media)
 }
 

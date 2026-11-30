@@ -400,3 +400,48 @@ async fn a_media_holding_only_a_plugin_id_refreshes_from_that_provider() {
     h.finish().await;
     s.finish().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_plugin_brings_its_own_collection_for_a_series_and_never_a_tmdb_one() {
+    let Some(w) = wasm("fixture_provider") else {
+        return;
+    };
+    let Some(s) = Scratch::create("notmdbcoll").await else {
+        return;
+    };
+    let h = harness(&s, "notmdbcoll", |_| {}).await;
+    allow_unsigned(&h).await;
+    series_library(&h).await;
+    let r = h
+        .install(&pack(&template("fixture-provider"), "0.1.0", &w, None))
+        .await;
+    assert_eq!(r["status"], "active", "{r}");
+    held(&h, 202, &[(NS, "2")]).await;
+    let (st, r) = h
+        .call("POST", "/api/media/202/refresh", Some(&h.admin), None)
+        .await;
+    assert_eq!(st, 201, "{r}");
+    let mut got: Vec<(String, String, String, Option<String>)> = vec![];
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        got = sqlx::query_as(
+            r#"SELECT c.name, x.provider, x.value, e.position::text FROM collection_entries e
+               JOIN collections c ON c.id = e."collectionId"
+               JOIN collection_external_ids x ON x."collectionId" = c.id
+               WHERE e."mediaId" = 202"#,
+        )
+        .fetch_all(&h.st.db)
+        .await
+        .unwrap();
+        if !got.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(
+        got,
+        [("Sample Saga".to_owned(), NS.to_owned(), "7".to_owned(), Some("2".to_owned()))],
+        "the plugin's own collection joined, its tmdb keys dropped"
+    );
+    h.finish().await;
+    s.finish().await;
+}

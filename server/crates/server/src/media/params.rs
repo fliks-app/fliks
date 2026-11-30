@@ -231,25 +231,19 @@ pub struct Search {
     pub language: Option<String>,
     pub author_id: Option<i32>,
     pub narrator_id: Option<i32>,
-    pub series_id: Option<i32>,
+    /// `collection`, else its book-era alias `seriesId`.
+    pub collection: Option<i32>,
     pub in_progress: bool,
     /// `withTotal=false`: no `COUNT(*)`, `total` is null (rule 28).
     pub skip_total: bool,
 }
 
 /// Query keys that only mean something for a book (`books-api.md` A1).
-const BOOK_KEYS: [&str; 6] = [
-    "format",
-    "language",
-    "authorId",
-    "narratorId",
-    "seriesId",
-    "inProgress",
-];
+const BOOK_KEYS: [&str; 5] = ["format", "language", "authorId", "narratorId", "inProgress"];
 
 impl Search {
     pub fn parse(pairs: &Pairs) -> Result<Self, AppError> {
-        const KEYS: [&str; 45] = [
+        const KEYS: [&str; 46] = [
             "q",
             "type",
             "status",
@@ -281,6 +275,7 @@ impl Search {
             "authorId",
             "narratorId",
             "seriesId",
+            "collection",
             "inProgress",
             "withTotal",
             "countries",
@@ -364,7 +359,7 @@ impl Search {
             language: r.string("language"),
             author_id: r.int("authorId"),
             narrator_id: r.int("narratorId"),
-            series_id: r.int("seriesId"),
+            collection: r.int("collection").or(r.int("seriesId")),
             in_progress: r.flag("inProgress") == Some(true),
             skip_total: r.all("withTotal") == ["false"],
         };

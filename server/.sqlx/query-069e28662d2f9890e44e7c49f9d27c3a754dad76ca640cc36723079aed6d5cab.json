@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT coll.cid AS \"cid?\", coll.tmdb_id AS \"collection_id?\", coll.name AS \"collection_name?\",\n                  m.\"libraryId\" AS library_id\n           FROM media m LEFT JOIN LATERAL (SELECT c.id AS cid, x.value::int AS tmdb_id, NULLIF(c.name, '') AS name\n             FROM collection_entries e JOIN collections c ON c.id = e.\"collectionId\"\n             JOIN collection_external_ids x ON x.\"collectionId\" = c.id AND x.provider = 'tmdb'\n             WHERE e.\"mediaId\" = m.id AND e.\"itemId\" IS NULL ORDER BY c.id LIMIT 1) coll ON true WHERE m.id = $1",
+  "query": "SELECT coll.cid AS \"cid?\", coll.tmdb_id AS \"collection_id?\", coll.name AS \"collection_name?\",\n                  m.\"libraryId\" AS library_id\n           FROM media m LEFT JOIN LATERAL (SELECT c.id AS cid, NULLIF(c.name, '') AS name,\n               (SELECT x.value::int FROM collection_external_ids x\n                 WHERE x.\"collectionId\" = c.id AND x.provider = 'tmdb') AS tmdb_id\n             FROM collection_entries e JOIN collections c ON c.id = e.\"collectionId\"\n             WHERE e.\"mediaId\" = m.id AND e.\"itemId\" IS NULL ORDER BY c.id LIMIT 1) coll ON true\n           WHERE m.id = $1",
   "describe": {
     "columns": [
       {
@@ -50,5 +50,5 @@
       true
     ]
   },
-  "hash": "a3a29aba97dbf9623f02868100d21185ed77da44807058be88bd1cb8fef998b2"
+  "hash": "069e28662d2f9890e44e7c49f9d27c3a754dad76ca640cc36723079aed6d5cab"
 }

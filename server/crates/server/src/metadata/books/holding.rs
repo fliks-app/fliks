@@ -74,7 +74,7 @@ pub async fn held(
     let Some((collection, position)) = at else {
         return Ok(None);
     };
-    let (number, label) = super::link::position(position);
+    let (number, label) = crate::collections::write::position(position);
     let media: Option<i32> = sqlx::query_scalar(
         r#"SELECT e."mediaId" FROM collection_entries e JOIN media m ON m.id = e."mediaId"
            WHERE e."collectionId" = $1 AND e."itemId" IS NULL AND m.type = $2

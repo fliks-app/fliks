@@ -1,5 +1,5 @@
 //! The per-field merge of provider records (`metadata-orchestrator.md` rules 25-27).
-use super::field::{Field, blank};
+use super::field::{Field, TMDB_COLLECTION_KEYS, blank, normalize_collection};
 use crate::{
     external_id::{ExternalProvider, Namespace},
     media::{family::Family, kind::MediaKind},
@@ -52,7 +52,7 @@ impl FieldOrder {
             &[
                 (Field::Overview, &described),
                 (Field::PosterUrl, &described),
-                (Field::Series, series),
+                (Field::Collection, series),
                 (Field::Narrators, &[file, audible]),
             ],
         )
@@ -94,7 +94,7 @@ type Record = (Namespace, Map<String, Value>);
 /// A third-party provider or the files own no core id or collection (`provider-plugins.md` rule 26).
 fn unowned(p: Namespace, key: &str) -> bool {
     (p.core().is_none() || p == Namespace::FILE)
-        && (Field::Ids.keys().contains(&key) || Field::Collection.keys().contains(&key))
+        && (Field::Ids.keys().contains(&key) || TMDB_COLLECTION_KEYS.contains(&key))
 }
 
 /// Merges `records` key by key: the first provider of the field's order with a non-empty value wins,
@@ -104,6 +104,15 @@ pub fn merge(
     order: &FieldOrder,
     locked: &[Field],
 ) -> (Map<String, Value>, Provenance) {
+    let folded: Vec<Record> = records
+        .iter()
+        .map(|(p, r)| {
+            let mut r = r.clone();
+            normalize_collection(&mut r);
+            (*p, r)
+        })
+        .collect();
+    let records = &folded[..];
     let empty = |key: &str, v: &Value| Field::of_key(key).map_or(blank(v), |f| f.is_empty(v));
     let winner = |key: &str| -> Option<(Namespace, &Value)> {
         let ranks = order.providers_for(Field::of_key(key));
@@ -180,6 +189,38 @@ mod tests {
     }
 
     #[test]
+    fn a_third_party_record_keeps_its_own_collection_entries() {
+        let third = Namespace::parse("org.merge.t:aid").unwrap();
+        let r = rec(json!({"title": "A", "collection": [{"name": "S"}], "tmdbCollectionId": 9}));
+        let (m, p) = merge(
+            &[(third, r)],
+            &FieldOrder::new(MediaKind::Series, &[third]),
+            &[],
+        );
+        assert_eq!(m, rec(json!({"title": "A", "collection": [{"name": "S"}]})));
+        assert!(p.contains(&(Field::Collection, third)));
+    }
+
+    #[test]
+    fn the_series_alias_merges_as_the_collection_field() {
+        let order = FieldOrder::book(Family::Text, &[]);
+        let ol = Namespace::OPENLIBRARY;
+        let alias = rec(json!({"title": "A", "series": [{"name": "S"}]}));
+        let (m, p) = merge(&[(ol, alias.clone())], &order, &[]);
+        assert_eq!(m["collection"], json!([{"name": "S"}]));
+        assert!(!m.contains_key("series"));
+        assert!(p.contains(&(Field::Collection, ol)));
+        let both = rec(json!({"series": [{"name": "old"}], "collection": [{"name": "new"}]}));
+        assert_eq!(
+            merge(&[(ol, both)], &order, &[]).0["collection"],
+            json!([{"name": "new"}]),
+            "collection wins over its alias"
+        );
+        let (m, _) = merge(&[(ol, alias)], &order, &[Field::Collection]);
+        assert!(!m.contains_key("series") && !m.contains_key("collection"));
+    }
+
+    #[test]
     fn a_file_record_gives_no_core_id_or_collection() {
         let r = rec(json!({"title": "A", "tmdbId": 5, "imdbId": "tt1", "tmdbCollectionId": 9}));
         let (m, _) = merge(
@@ -216,11 +257,11 @@ mod tests {
             [googlebooks, openlibrary, bnf, audible, audnexus]
         );
         assert_eq!(
-            of(&o, Field::Series),
+            of(&o, Field::Collection),
             [openlibrary, bnf, googlebooks, audible, audnexus]
         );
         let audio = FieldOrder::book(Family::Audio, &[]);
-        assert_eq!(of(&audio, Field::Series)[0], audible);
+        assert_eq!(of(&audio, Field::Collection)[0], audible);
         assert_eq!(of(&audio, Field::Narrators)[..2], [file, audible]);
         assert_eq!(
             FieldOrder::new(MediaKind::Book, &[bnf]),
