@@ -99,6 +99,7 @@
                   <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                 }
               </div>
+              <ng-container *ngTemplateOutlet="pagedMore; context: { $implicit: 'discover', auto: true }" />
             } @else {
               <p class="text-base-content/60 text-center py-12">{{ 'search.no_results' | translate }}</p>
             }
@@ -117,6 +118,7 @@
                   />
                 }
               </div>
+              <ng-container *ngTemplateOutlet="pagedMore; context: { $implicit: 'media', auto: true }" />
             } @else {
               <p class="text-base-content/60 text-center py-12">{{ 'search.no_results' | translate }}</p>
             }
@@ -258,6 +260,7 @@
                   <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating ?? 0" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                 }
               </div>
+              <ng-container *ngTemplateOutlet="pagedMore; context: { $implicit: 'video' }" />
             } @else if (state.pending().has('movie') || state.pending().has('tv')) {
               <ng-container *ngTemplateOutlet="skeletonGrid" />
             }
@@ -498,6 +501,7 @@
         <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="(row.authors ?? []).join(', ')" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? 'book' : null" [link]="externalLink(row)" />
       }
     </div>
+    <ng-container *ngTemplateOutlet="pagedMore; context: { $implicit: 'media' }" />
   } @else if (state.pending().has('media')) {
     <ng-container *ngTemplateOutlet="skeletonGrid" />
   }
@@ -515,4 +519,13 @@
       <img [cachedSrc]="url | resolveUrl:'thumb'" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" (error)="$any($event.target).hidden = true" />
     }
   </span>
+</ng-template>
+
+<!-- One button for every paged list; the browse grids also load by themselves as it nears the viewport. -->
+<ng-template #pagedMore let-list let-auto="auto">
+  @if (state.canMore().has(list)) {
+    <div class="flex justify-center">
+      <button type="button" class="btn btn-ghost" data-testid="search-more" [disabled]="state.loadingMore().has(list)" [appInView]="!!auto && !state.loadingMore().has(list)" (inView)="loadMore(list)" (click)="loadMore(list)">{{ 'common.show_more' | translate }}</button>
+    </div>
+  }
 </ng-template>

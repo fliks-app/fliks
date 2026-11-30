@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SearchRunner, SOURCES } from './search-runner';
+import { MEDIA_PAGE_SIZE, SearchRunner, SOURCES } from './search-runner';
 import { SearchStateService } from '../../core/services/search-state.service';
 import type { SearchHit } from '../../core/services/api/metadata.service';
 
@@ -24,17 +24,24 @@ function setup(delay = 0) {
   const state = TestBed.inject(SearchStateService);
   const asked: Record<string, ReturnType<typeof deferred<any>>[]> = {};
   const queries: Record<string, [string, unknown]> = {};
+  const calls: Record<string, [string, unknown][]> = {};
   const ask = <T>(name: string, signal?: AbortSignal) => {
     const d = deferred<T>(signal);
     (asked[name] ??= []).push(d);
     return d.promise;
   };
   const getAll = vi.fn((p: unknown, o: unknown, s?: AbortSignal) => ask<{ data: unknown[] }>('media', s));
+  const searchAnswer = (k: string, q: string, o: unknown, s?: AbortSignal) => {
+    queries[k] = [q, o];
+    (calls[k] ??= []).push([q, o]);
+    return ask<unknown>(k, s).then((r) => (Array.isArray(r) ? { hits: r, provider: 'tmdb' } : r));
+  };
   const runner = new SearchRunner({
     state,
     media: { getAll } as never,
     metadata: {
-      search: (k: string, q: string, o: unknown, s?: AbortSignal) => ((queries[k] = [q, o]), ask(k, s)),
+      searchAnswer,
+      search: (k: string, q: string, o: unknown, s?: AbortSignal) => searchAnswer(k, q, o, s).then((a) => (a as { hits: unknown[] }).hits),
       searchArtists: (_q: string, _o: unknown, s?: AbortSignal) => ask('artist', s),
       searchRecordings: (_q: string, _o: unknown, s?: AbortSignal) => ask('recording', s),
     } as never,
@@ -44,7 +51,7 @@ function setup(delay = 0) {
     persons: { search: (_q: string, s?: AbortSignal) => ask('persons', s) } as never,
     providerDelayMs: delay,
   });
-  return { state, runner, asked, getAll, queries };
+  return { state, runner, asked, getAll, queries, calls };
 }
 
 describe('SearchRunner', () => {
@@ -189,5 +196,73 @@ describe('SearchRunner', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('paging', () => {
+    const opts = { external: true, people: false, mediaParams: {} };
+
+    it('asks page 2 of each open source with the pin and the query variant that answered', async () => {
+      const { runner, asked, state, calls } = setup();
+      runner.run('blade runner 2049', 'video', opts);
+      asked['movie']![0]!.resolve({ hits: [], provider: 'tmdb' });
+      await vi.waitFor(() => expect(calls['movie']).toHaveLength(2));
+      asked['movie']![1]!.resolve({ hits: [hit('1')], provider: 'tmdb' });
+      asked['series']![0]!.resolve({ hits: [hit('s1', { mediaType: 'series' })], provider: 'tvdb' });
+      await vi.waitFor(() => expect(state.canMore().has('video')).toBe(true));
+      await vi.waitFor(() => expect(state.pending().has('tv')).toBe(false));
+      void runner.moreVideo();
+      expect(calls['movie']![2]).toEqual(['blade runner 2049', { page: 2, provider: 'tmdb' }]);
+      expect(calls['series']![1]).toEqual(['blade runner', { year: 2049, page: 2, provider: 'tvdb' }]);
+    });
+
+    it('appends the fresh hits by rating and closes a source with none', async () => {
+      const { runner, asked, state } = setup();
+      runner.run('matrix', 'video', opts);
+      asked['movie']![0]!.resolve([hit('1')]);
+      asked['series']![0]!.resolve([hit('s1', { mediaType: 'series' })]);
+      await vi.waitFor(() => expect(state.pending().has('tv')).toBe(false));
+      const more = runner.moreVideo();
+      asked['movie']![1]!.resolve([hit('1'), hit('2', { rating: 3 }), hit('3', { rating: 9 })]);
+      asked['series']![1]!.resolve([hit('s1', { mediaType: 'series' })]);
+      await more;
+      expect(state.moreVideoHits().map((h) => h.externalId)).toEqual(['3', '2']);
+      expect(state.canMore().has('video')).toBe(true);
+      const last = runner.moreVideo();
+      asked['movie']![2]!.resolve([hit('2')]);
+      await last;
+      expect(state.canMore().has('video')).toBe(false);
+      expect(state.loadingMore().has('video')).toBe(false);
+    });
+
+    it('opens no source when the provider is unknown or the answer empty, and a new run clears the pages', async () => {
+      const { runner, asked, state } = setup();
+      runner.run('matrix', 'movie', opts);
+      asked['movie']![0]!.resolve({ hits: [hit('1')], provider: null });
+      await vi.waitFor(() => expect(state.pending().has('movie')).toBe(false));
+      expect(state.canMore().has('video')).toBe(false);
+      state.moreVideoHits.set([hit('x')]);
+      runner.run('matrix', 'movie', opts);
+      expect(state.moreVideoHits()).toEqual([]);
+    });
+
+    it('pins the filter year on the provider search when the query has none', () => {
+      const { runner, queries } = setup();
+      runner.run('matrix', 'movie', { ...opts, year: 1999 });
+      expect(queries['movie']).toEqual(['matrix', { year: 1999 }]);
+    });
+
+    it('pages the library with the same query and closes on a short page', async () => {
+      const { runner, asked, getAll, state } = setup();
+      const full = (from: number) => Array.from({ length: MEDIA_PAGE_SIZE }, (_, i) => ({ id: from + i }));
+      runner.run('matrix', 'movie', { external: false, people: false, mediaParams: { type: 'movie' } });
+      asked['media']![0]!.resolve({ data: full(0) });
+      await vi.waitFor(() => expect(state.canMore().has('media')).toBe(true));
+      const next = runner.moreMedia();
+      expect(getAll.mock.calls[1]![0]).toMatchObject({ type: 'movie', q: 'matrix', page: 2 });
+      asked['media']![1]!.resolve({ data: [...full(MEDIA_PAGE_SIZE - 1).slice(0, 3)] });
+      await next;
+      expect(state.localResults()).toHaveLength(MEDIA_PAGE_SIZE + 2);
+      expect(state.canMore().has('media')).toBe(false);
+    });
   });
 });

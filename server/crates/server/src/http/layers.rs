@@ -3,7 +3,7 @@ use axum::body::{Body, HttpBody, to_bytes};
 use axum::extract::{Request, State};
 use axum::http::header::{
     ACCEPT_RANGES, ACCESS_CONTROL_REQUEST_METHOD, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE,
-    CONTENT_TYPE, ETAG, HeaderValue, IF_NONE_MATCH,
+    CONTENT_TYPE, ETAG, HeaderName, HeaderValue, IF_NONE_MATCH,
 };
 use axum::http::{Method, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
@@ -192,7 +192,13 @@ pub fn apply(
             Method::DELETE,
         ])
         .allow_headers(AllowHeaders::mirror_request())
-        .expose_headers([CONTENT_RANGE, ACCEPT_RANGES, CONTENT_LENGTH, ETAG]);
+        .expose_headers([
+            CONTENT_RANGE,
+            ACCEPT_RANGES,
+            CONTENT_LENGTH,
+            ETAG,
+            HeaderName::from_static("x-fliks-provider"),
+        ]);
     // Media and downloads stay byte-for-byte: already compressed, or served with a length and ranges.
     let compress = DefaultPredicate::new()
         .and(NotForContentType::const_new("video/"))
