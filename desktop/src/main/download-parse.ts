@@ -61,6 +61,17 @@ export function parseManifest(text: string): Record<string, DesktopDownloadItem>
 /** Tries a transfer makes against a server at its download capacity (429) before it gives up. */
 export const CAPACITY_TRIES = 12;
 
+/** Tries against a relocating pinned session (503, 10 s apart) before giving up: about ten minutes. */
+export const RELOCATION_TRIES = 60;
+
+/** Restarts from zero a mirror makes on `download_restart` before it gives up. */
+export const RESTART_TRIES = 5;
+
+/** Tries a transfer makes on a retryable status (429 capacity, 503 relocation); 0 when the status is not one. */
+export function retryTries(status: number | undefined): number {
+  return status === 429 ? CAPACITY_TRIES : status === 503 ? RELOCATION_TRIES : 0;
+}
+
 /** `Retry-After` in milliseconds; 5 s when absent or not a number of seconds. */
 export function retryAfterMs(header: string | string[] | undefined): number {
   const s = Number(Array.isArray(header) ? header[0] : header);

@@ -5,7 +5,7 @@ import { DownloadNotificationService } from './download-notification.service';
 import { DownloadCacheService } from './download-cache.service';
 import { desktopDownloaderOrNull } from '../plugins/desktop-downloader.bridge';
 import { scopeHash } from '../utils/scope-hash';
-import { DOWNLOAD_CAPACITY_TRIES, DOWNLOAD_CAPACITY_WAIT_MS } from '../utils/retry-after';
+import { DOWNLOAD_CAPACITY_TRIES, DOWNLOAD_CAPACITY_WAIT_MS, DOWNLOAD_RESTART_TRIES, retryAfterMs } from '../utils/retry-after';
 
 const CACHE_NAME = 'offline-media';
 
@@ -146,8 +146,26 @@ export class OfflineStorageService {
     // A 429 (server at download capacity) is a retryable failure for Shaka: the default timeout stays, the delay is a flat wait.
     const retryParameters = { maxAttempts: DOWNLOAD_CAPACITY_TRIES, baseDelay: DOWNLOAD_CAPACITY_WAIT_MS, backoffFactor: 1, fuzzFactor: 0 };
     player.configure({ manifest: { retryParameters }, streaming: { retryParameters } });
-    player.getNetworkingEngine()?.registerRequestFilter(async (_type: any, request: any) => {
+    // A relocating pinned session answers 503 + Retry-After (waited out) or 409 download_restart (restart the store on the same URL).
+    let extraWaitMs = 0;
+    let restart = false;
+    const net = player.getNetworkingEngine();
+    net?.addEventListener('retry', (e: any) => {
+      const [, status, body, headers] = e.error?.data ?? [];
+      if (status === 409 && String(body ? new TextDecoder().decode(body) : '').includes('download_restart')) {
+        restart = true;
+        e.preventDefault();
+      } else if (status === 429 || status === 503) {
+        extraWaitMs = Math.max(0, retryAfterMs(headers?.['retry-after']) - DOWNLOAD_CAPACITY_WAIT_MS);
+      }
+    });
+    net?.registerRequestFilter(async (_type: any, request: any) => {
       await gate();
+      if (extraWaitMs) {
+        const wait = extraWaitMs;
+        extraWaitMs = 0;
+        await new Promise((r) => setTimeout(r, wait));
+      }
       if (token && request.uris?.[0]?.includes('/api/')) {
         request.headers['Authorization'] = `Bearer ${token}`;
       }
@@ -181,14 +199,21 @@ export class OfflineStorageService {
     } as any);
 
     try {
-      const op: any = storage.store(hlsUrl, { title: meta.title, episode: meta.episode ?? '' });
-      // storage.store() returns an AbortableOperation — await its .promise
-      const stored = await (op.promise ?? op);
-      const offlineUri: string | undefined = stored?.offlineUri;
-      if (offlineUri) {
-        this.setShakaOfflineUri(mediaFileId, offlineUri);
+      for (let restarts = 0; ; restarts++) {
+        restart = false;
+        try {
+          const op: any = storage.store(hlsUrl, { title: meta.title, episode: meta.episode ?? '' });
+          // storage.store() returns an AbortableOperation: await its .promise
+          const stored = await (op.promise ?? op);
+          const offlineUri: string | undefined = stored?.offlineUri;
+          if (offlineUri) {
+            this.setShakaOfflineUri(mediaFileId, offlineUri);
+          }
+          return offlineUri ?? null;
+        } catch (e) {
+          if (!restart || restarts >= DOWNLOAD_RESTART_TRIES) throw e;
+        }
       }
-      return offlineUri ?? null;
     } finally {
       await storage.destroy();
       await player.destroy();

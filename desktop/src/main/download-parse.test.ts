@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { httpUrl, parseDownloadRequest, parseManifest, resolveExt } from './download-parse.ts';
+import { CAPACITY_TRIES, RELOCATION_TRIES, httpUrl, parseDownloadRequest, parseManifest, resolveExt, retryTries } from './download-parse.ts';
 
 test('a request is rebuilt field by field, extras dropped', () => {
   const r = parseDownloadRequest({ id: 'f1', url: 'https://s.example/a.mkv?token=x', filename: 'A', evil: 1 });
@@ -30,4 +30,10 @@ test('a stray % in Content-Disposition falls back to Content-Type instead of thr
 test('the manifest must be an object', () => {
   assert.deepEqual(parseManifest('{"a":{"id":"a"}}'), { a: { id: 'a' } });
   for (const text of ['', '{', 'null', '[]', '3']) assert.throws(() => parseManifest(text), text);
+});
+
+test('retryTries covers 429 and 503 only', () => {
+  assert.equal(retryTries(429), CAPACITY_TRIES);
+  assert.equal(retryTries(503), RELOCATION_TRIES);
+  assert.equal(retryTries(409), 0);
 });
