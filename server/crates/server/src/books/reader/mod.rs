@@ -90,7 +90,7 @@ pub async fn resource(
     let PathParams((item, rest)) = p?;
     let (path, key) = epub_path(&st, &a, item).await?;
     // The server version is in the tag: a new sanitizer must not be answered 304.
-    let etag = format!("\"e-{}-{}\"", env!("CARGO_PKG_VERSION"), key.tag());
+    let etag = format!("\"e-{}-{}\"", crate::system::VERSION, key.tag());
     if headers
         .get(IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
