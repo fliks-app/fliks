@@ -16,16 +16,71 @@
   } @else if (libraries().length === 0) {
     <p class="text-center py-12 text-base-content/60">{{ 'settings.libraries.empty' | translate }}</p>
   } @else {
-    <div class="flex flex-col gap-3">
-      @for (lib of libraries(); track lib.id) {
-        <div class="card bg-base-100 border border-base-200">
-          <div class="card-body py-4 px-5 gap-3">
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-medium">{{ lib.name }}</span>
-                </div>
-                <div class="flex gap-1.5 mt-1">
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+      <label class="input input-bordered input-sm flex items-center gap-2 sm:w-72">
+        <svg [lucideIcon]="icons.Search" class="h-4 w-4 opacity-60"></svg>
+        <input
+          type="search"
+          class="grow"
+          [ngModel]="query()"
+          (ngModelChange)="query.set($event)"
+          [placeholder]="'settings.libraries.search_placeholder' | translate"
+          [attr.aria-label]="'settings.libraries.search_placeholder' | translate"
+        />
+      </label>
+      @for (v of volumes(); track $index) {
+        <div class="flex items-center gap-2 text-sm text-base-content/60">
+          <svg [lucideIcon]="icons.HardDrive" class="h-4 w-4"></svg>
+          {{ 'settings.libraries.folder_space' | translate: { free: formatBytes(v.free), total: formatBytes(v.total) } }}
+          <progress
+            class="progress w-24"
+            [class.progress-warning]="usedPercent(v) >= 90"
+            [value]="usedPercent(v)"
+            max="100"
+          ></progress>
+        </div>
+      }
+    </div>
+
+    <div class="rounded-box border border-base-200 bg-base-100">
+      <div class="hidden md:grid grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] gap-3 px-4 py-2 text-sm text-base-content/60">
+        <span></span>
+        <span>{{ 'settings.libraries.col_library' | translate }}</span>
+        <span class="text-right">{{ 'settings.libraries.col_items' | translate }}</span>
+        <span class="text-right">{{ 'settings.libraries.col_size' | translate }}</span>
+        <span>{{ 'settings.libraries.col_access' | translate }}</span>
+        <span></span>
+      </div>
+      <div cdkDropList (cdkDropListDropped)="drop($event)">
+        @for (lib of shown(); track lib.id; let i = $index; let last = $last) {
+          <div
+            cdkDrag
+            [cdkDragDisabled]="tv.isTv() || busy() || !!query()"
+            class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] items-center gap-3 px-4 py-3 border-t border-base-200 bg-base-100 text-sm"
+          >
+            @if (!tv.isTv() && !query()) {
+              <button
+                type="button"
+                cdkDragHandle
+                class="cursor-grab text-base-content/60 hover:text-base-content/70"
+                [attr.aria-label]="'settings.libraries.drag' | translate"
+              >
+                <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
+              </button>
+            } @else {
+              <span></span>
+            }
+
+            <div class="flex items-start gap-3 min-w-0">
+              <span
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-base-200"
+                [style.color]="libraryColor(lib)"
+              >
+                <app-lucide-icon [name]="libraryIcon(lib)" class="h-5 w-5" />
+              </span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <a [routerLink]="[lib.id]" class="font-medium link link-hover">{{ lib.name }}</a>
                   @for (kind of kinds; track kind) {
                     @if (lib.mediaTypes.includes(kind)) {
                       <span class="badge badge-outline badge-sm">{{ registry[kind].libraryLabelKey | translate }}</span>
@@ -33,28 +88,81 @@
                   }
                 </div>
                 @for (folder of lib.folders; track folder.id) {
-                  <p class="font-mono text-sm text-base-content/60 mt-1 truncate">
+                  <p class="font-mono text-sm text-base-content/60 mt-0.5 truncate">
                     {{ folder.path }}
-                    @if (folder.disk.accessible) {
-                      <span class="font-sans ml-2">{{ formatBytes(folder.disk.freeSpace) }} / {{ formatBytes(folder.disk.totalSpace) }}</span>
-                    } @else {
-                      <span class="badge badge-error badge-sm ml-2">{{ 'settings.libraries.inaccessible' | translate }}</span>
+                    @if (!folder.disk.accessible) {
+                      <span class="badge badge-error badge-sm ml-1 font-sans">{{ 'settings.libraries.inaccessible' | translate }}</span>
                     }
                   </p>
                 } @empty {
-                  <p class="text-sm text-base-content/60 italic mt-2">{{ 'settings.libraries.no_path' | translate }}</p>
+                  <p class="text-sm text-base-content/60 italic mt-0.5">{{ 'settings.libraries.no_path' | translate }}</p>
                 }
-              </div>
-              <div class="flex gap-1 shrink-0">
-                <a [routerLink]="[lib.id]" class="btn btn-ghost btn-sm">
-                  {{ 'settings.libraries.consult' | translate }}
-                </a>
+                <p class="md:hidden text-sm text-base-content/60 mt-1">
+                  {{ 'settings.libraries.media_count' | translate: { count: mediaCount(lib) } }}
+                  · {{ formatBytes(size(lib)) }}
+                </p>
               </div>
             </div>
+
+            <span class="hidden md:block text-right tabular-nums">{{ mediaCount(lib) }}</span>
+            <span class="hidden md:block text-right tabular-nums">{{ formatBytes(size(lib)) }}</span>
+            <span class="hidden md:block text-base-content/70">
+              @if (lib.userIds.length) {
+                {{ 'settings.libraries.access_count' | translatePlural: lib.userIds.length }}
+              } @else {
+                {{ 'settings.libraries.access_admins' | translate }}
+              }
+            </span>
+
+            <div class="flex items-center justify-end gap-1">
+              @if (tv.isTv()) {
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs btn-square"
+                  [disabled]="busy() || !!query() || i === 0"
+                  (click)="reorder(i, i - 1)"
+                  [attr.aria-label]="'settings.libraries.move_up' | translate"
+                >
+                  <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs btn-square"
+                  [disabled]="busy() || !!query() || last"
+                  (click)="reorder(i, i + 1)"
+                  [attr.aria-label]="'settings.libraries.move_down' | translate"
+                >
+                  <svg [lucideIcon]="icons.ArrowDown" class="h-4 w-4"></svg>
+                </button>
+              }
+              @if (lib.folders.length) {
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs btn-square"
+                  (click)="scan(lib)"
+                  [attr.aria-label]="'settings.libraries.scan_folder' | translate"
+                  [title]="'settings.libraries.scan_folder' | translate"
+                >
+                  <svg [lucideIcon]="icons.Search" class="h-4 w-4"></svg>
+                </button>
+              }
+              <a [routerLink]="[lib.id]" class="btn btn-ghost btn-xs">
+                {{ 'settings.libraries.consult' | translate }}
+              </a>
+            </div>
           </div>
-        </div>
-      }
+        } @empty {
+          <p class="px-4 py-6 border-t border-base-200 text-sm text-base-content/60">{{ 'settings.libraries.search_empty' | translate }}</p>
+        }
+      </div>
     </div>
+    @if (!tv.isTv()) {
+      <p class="text-sm text-base-content/60 flex items-center gap-1.5">
+        <svg [lucideIcon]="icons.GripVertical" class="h-3.5 w-3.5"></svg>
+        {{ 'settings.libraries.order_hint' | translate }}
+      </p>
+    }
   }
 </div>
 
+<app-orphan-scan-modal (linked)="reload()" />

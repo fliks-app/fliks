@@ -15,6 +15,7 @@
       },
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "#3b82f6",
           "defaultLanguageProfileId": null,
           "defaultQualityProfileId": null,
@@ -29,7 +30,8 @@
               "id": 1,
               "mediaCount": 17,
               "path": "/tmp/fliks-parity/media/movies",
-              "position": 0
+              "position": 0,
+              "size": 1254853
             }
           ],
           "icon": "film",
@@ -40,12 +42,11 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Movies",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/media/movies",
           "preferredProvider": null,
           "userIds": [

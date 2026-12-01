@@ -21,7 +21,8 @@
           "id": 3,
           "mediaCount": 0,
           "path": "/tmp/fliks-parity/libs/p1",
-          "position": 1
+          "position": 1,
+          "size": 0
         },
         "status": 201
       },
@@ -41,7 +42,8 @@
           "id": 4,
           "mediaCount": 0,
           "path": "/tmp/fliks-parity/libs/p2",
-          "position": 2
+          "position": 2,
+          "size": 0
         },
         "status": 201
       },
@@ -61,7 +63,8 @@
           "id": 4,
           "mediaCount": 0,
           "path": "/tmp/fliks-parity/libs/p2",
-          "position": 0
+          "position": 0,
+          "size": 0
         },
         "status": 200
       },
@@ -72,6 +75,7 @@
       "as": "admin",
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "#10b981",
           "defaultLanguageProfileId": null,
           "defaultQualityProfileId": null,
@@ -86,7 +90,8 @@
               "id": 4,
               "mediaCount": 0,
               "path": "/tmp/fliks-parity/libs/p2",
-              "position": 0
+              "position": 0,
+              "size": 0
             },
             {
               "disk": {
@@ -95,7 +100,8 @@
               "id": 2,
               "mediaCount": 3,
               "path": "/tmp/fliks-parity/media/series",
-              "position": 1
+              "position": 1,
+              "size": 878844
             },
             {
               "disk": {
@@ -104,7 +110,8 @@
               "id": 3,
               "mediaCount": 0,
               "path": "/tmp/fliks-parity/libs/p1",
-              "position": 2
+              "position": 2,
+              "size": 0
             }
           ],
           "icon": "tv",
@@ -115,12 +122,11 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Series",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/libs/p2",
           "preferredProvider": null,
           "userIds": [

@@ -72,6 +72,8 @@ pub struct FolderOut {
     pub position: i32,
     pub disk: Disk,
     pub media_count: i64,
+    /// Bytes of the media files in this folder.
+    pub size: i64,
 }
 
 #[derive(Serialize, Clone)]
@@ -128,7 +130,7 @@ pub async fn list(db: &PgPool, ids: &[i32]) -> sqlx::Result<Vec<Library>> {
         NULL::jsonb AS "metadata_profile: Json<Value>",
         df.path AS "path?", NULL::text AS label
         FROM libraries l LEFT JOIN library_default_folders df ON df."libraryId" = l.id
-        WHERE l.id = ANY($1) ORDER BY name COLLATE "C", l.id"#,
+        WHERE l.id = ANY($1) ORDER BY l.position NULLS LAST, name COLLATE "C", l.id"#,
         ids
     )
     .fetch_all(db)
@@ -163,7 +165,7 @@ pub async fn summaries(db: &PgPool, ids: &[i32]) -> sqlx::Result<Vec<Summary>> {
         r#"SELECT id, name, icon, color, "mediaTypes" AS "media_types: Json<Vec<String>>",
         "defaultQualityProfileId" AS default_quality_profile_id,
         "defaultLanguageProfileId" AS default_language_profile_id
-        FROM libraries WHERE id = ANY($1) ORDER BY name COLLATE "C", id"#,
+        FROM libraries WHERE id = ANY($1) ORDER BY position NULLS LAST, name COLLATE "C", id"#,
         ids
     )
     .fetch_all(db)
@@ -224,15 +226,15 @@ pub async fn folder_rows(
 /// Folders with their disk and media count (rule 48).
 pub async fn folders_out(db: &PgPool, rows: Vec<FolderRow>) -> sqlx::Result<Vec<FolderOut>> {
     let ids: Vec<i32> = rows.iter().map(|f| f.id).collect();
-    let counts: HashMap<i32, i64> = sqlx::query!(
-        r#"SELECT "folderId" AS folder_id, count(DISTINCT "mediaId") AS "n!" FROM media_files
-        WHERE "folderId" = ANY($1) GROUP BY "folderId""#,
+    let counts: HashMap<i32, (i64, i64)> = sqlx::query!(
+        r#"SELECT "folderId" AS folder_id, count(DISTINCT "mediaId") AS "n!", sum(size)::bigint AS "size!"
+        FROM media_files WHERE "folderId" = ANY($1) GROUP BY "folderId""#,
         &ids
     )
     .fetch_all(db)
     .await?
     .into_iter()
-    .map(|r| (r.folder_id, r.n))
+    .map(|r| (r.folder_id, (r.n, r.size)))
     .collect();
     let disks =
         futures_util::future::join_all(rows.iter().map(|f| super::path::disk(&f.path))).await;
@@ -240,7 +242,8 @@ pub async fn folders_out(db: &PgPool, rows: Vec<FolderRow>) -> sqlx::Result<Vec<
         .into_iter()
         .zip(disks)
         .map(|(f, disk)| FolderOut {
-            media_count: counts.get(&f.id).copied().unwrap_or(0),
+            media_count: counts.get(&f.id).map_or(0, |c| c.0),
+            size: counts.get(&f.id).map_or(0, |c| c.1),
             id: f.id,
             path: f.path,
             position: f.position,

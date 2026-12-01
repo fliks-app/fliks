@@ -78,6 +78,8 @@ struct UpdateDto {
     optimize_profile_id: Patch<i32>,
     optimize_new_files: Option<bool>,
     allow_rename: Option<bool>,
+    /// Zero-based index in the library list (rule 3).
+    position: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -299,6 +301,9 @@ pub async fn update(
         Some(v) => Some(metadata_profile(v.as_ref())?),
         None => None,
     };
+    if dto.position.is_some_and(|p| p < 0) {
+        return Err(bad("position must not be less than 0"));
+    }
     max_len("icon", dto.icon.clone().flatten().as_deref(), 48)?;
     max_len("color", dto.color.clone().flatten().as_deref(), 32)?;
     max_len(
@@ -353,6 +358,9 @@ pub async fn update(
     }
     if let Some(Some(p)) = &dto.path {
         path::assign(&mut tx, id, p).await?;
+    }
+    if let Some(at) = dto.position {
+        move_to(&mut tx, id, at).await?;
     }
     tx.commit().await?;
     st.hub.invalidate_scopes();
@@ -530,6 +538,29 @@ pub async fn access_put(
         tokio::spawn(async move { engine.revoke_owner(removed).await });
     }
     Ok(StatusCode::OK)
+}
+
+/// Rule 3: moves `id` to index `at` and numbers every library `0..n-1`.
+async fn move_to(c: &mut PgConnection, id: i32, at: i32) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('libraries_position'))")
+        .execute(&mut *c)
+        .await?;
+    let mut ids = sqlx::query_scalar!(
+        r#"SELECT id FROM libraries WHERE id <> $1 ORDER BY position NULLS LAST, name COLLATE "C", id"#,
+        id
+    )
+    .fetch_all(&mut *c)
+    .await?;
+    ids.insert((at as usize).min(ids.len()), id);
+    sqlx::query!(
+        r#"UPDATE libraries SET position = (n.pos - 1)::int
+        FROM unnest($1::int[]) WITH ORDINALITY AS n(id, pos)
+        WHERE libraries.id = n.id AND libraries.position IS DISTINCT FROM (n.pos - 1)::int"#,
+        &ids
+    )
+    .execute(c)
+    .await?;
+    Ok(())
 }
 
 /// Rule 22: only users who lost access are revoked; kept and added ones are not.
