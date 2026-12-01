@@ -11,7 +11,7 @@ async fn in_flight_merges_become_queued_tasks(pool: PgPool) {
            ALTER TABLE book_merges ADD CONSTRAINT "CK_book_merges_state"
              CHECK (state IN ('running', 'failed', 'retry', 'replace', 'done'));
            ALTER TABLE libraries ADD COLUMN "mergeM4bBackfill" int NOT NULL DEFAULT 0;
-           INSERT INTO libraries (id, name, type) VALUES (1, 'b', 'book');
+           INSERT INTO libraries (id, name) VALUES (1, 'b');
            INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/b');
            INSERT INTO media (id, title, type, "libraryId") VALUES (1, 'a', 'book', 1), (2, 'b', 'book', 1), (3, 'c', 'book', 1);
            INSERT INTO editions (id, "mediaId", family) VALUES (1, 1, 'audio'), (2, 2, 'audio'), (3, 3, 'audio');

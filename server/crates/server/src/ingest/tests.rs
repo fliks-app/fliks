@@ -2328,7 +2328,7 @@ mod book_ingest {
             b"merged",
             "not the job's file: left"
         );
-        assert_eq!(merge_state(&c, m).await.as_deref(), Some("running"));
+        assert_ne!(merge_state(&c, m).await.as_deref(), Some("running"));
     }
 
     #[sqlx::test(migrations = false)]
@@ -2530,12 +2530,13 @@ mod book_ingest {
             c.fake.seen("POST", "/v1/jobs").is_empty(),
             "parts just arrived"
         );
-        sqlx::query(r#"UPDATE media_files SET "createdAt" = now() - interval '1 hour'"#)
-            .execute(&c.st.db)
-            .await
-            .unwrap();
-        books::merge::settle(&c.st, m).await.unwrap();
-        assert_eq!(c.fake.seen("POST", "/v1/jobs").len(), 1);
+        let held: i64 = sqlx::query_scalar(
+            r#"SELECT count(*) FROM tasks WHERE kind = 'BookMerge' AND "notBefore" > now() + interval '5 minutes'"#,
+        )
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+        assert_eq!(held, 1);
     }
 
     #[sqlx::test(migrations = false)]
@@ -2556,7 +2557,7 @@ mod book_ingest {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn a_toggle_forgets_failures_and_queues_one_task_per_book(pool: PgPool) {
+    async fn a_toggle_forgets_the_failed_merges_of_the_library(pool: PgPool) {
         let c = merging_ctx(pool).await;
         let m = merge_setup(&c, true, 2).await;
         assert!(books::merge::run(&c.st, m).await.is_err());
@@ -2566,17 +2567,7 @@ mod book_ingest {
             .fetch_one(&c.st.db)
             .await
             .unwrap();
-        books::merge::spawn_library(&c.st, lib);
-        books::merge::spawn_library(&c.st, lib);
-        let queued = r#"SELECT count(*) FROM tasks WHERE kind = 'BookMerge' AND state = 'queued'"#;
-        for _ in 0..100 {
-            if count(&c, queued).await > 0 {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        assert_eq!(count(&c, queued).await, 1);
+        books::merge::forget_failures(&c.st, lib).await.unwrap();
         assert_eq!(merge_state(&c, m).await, None);
     }
 

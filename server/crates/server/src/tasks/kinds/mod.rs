@@ -9,11 +9,11 @@ use futures_util::future::BoxFuture;
 use serde_json::Value;
 use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
+mod books;
+mod email;
 mod import;
 mod importers;
 mod livetv;
-mod books;
-mod email;
 mod lyrics;
 mod media;
 mod subtitles;
