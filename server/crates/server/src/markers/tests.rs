@@ -234,11 +234,13 @@ async fn put_marker(c: &Ctx, ep: i32, kind: &str, start: f64, end: f64, manual: 
 
 async fn command_status(c: &Ctx, id: i64) -> String {
     for _ in 0..500 {
-        let s: String = sqlx::query_scalar("SELECT status FROM commands WHERE id = $1")
-            .bind(id as i32)
-            .fetch_one(&c.pool)
-            .await
-            .unwrap();
+        let s: String = sqlx::query_scalar(
+            "SELECT CASE state WHEN 'done' THEN 'completed' ELSE state END FROM tasks WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
         if s != "queued" && s != "running" {
             return s;
         }
@@ -662,7 +664,7 @@ async fn auto_detect_runs_only_when_the_setting_is_true_or_absent(pool: PgPool) 
     let n = |c: &Ctx| {
         let pool = c.pool.clone();
         async move {
-            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM commands")
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM tasks")
                 .fetch_one(&pool)
                 .await
                 .unwrap()
@@ -675,11 +677,11 @@ async fn auto_detect_runs_only_when_the_setting_is_true_or_absent(pool: PgPool) 
         .unwrap();
     detect::auto_detect_missing(&c.st, c.series).await.unwrap();
     assert_eq!(n(&c).await, 1);
-    let trigger: String = sqlx::query_scalar("SELECT trigger FROM commands")
+    let origin: String = sqlx::query_scalar(r#"SELECT "originKind" FROM tasks"#)
         .fetch_one(&c.pool)
         .await
         .unwrap();
-    assert_eq!(trigger, "auto");
+    assert_eq!(origin, "system");
 }
 
 #[sqlx::test(migrations = false)]

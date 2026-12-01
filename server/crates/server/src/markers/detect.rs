@@ -323,7 +323,7 @@ fn activity_id(season: i32) -> String {
     format!("{COMMAND}:{season}")
 }
 
-/// Rule 9: the queued `commands` row; the run itself continues in the background.
+/// Rule 9: the queued task row; the run itself continues in the background.
 pub async fn detect_season(
     st: &AppState,
     season: i32,

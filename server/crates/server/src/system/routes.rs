@@ -7,6 +7,7 @@ use crate::{
     },
     libraries,
     state::AppState,
+    tasks::{self, NewTask, Origin, TaskState},
 };
 use axum::{
     Json,
@@ -281,9 +282,32 @@ pub async fn stats(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Valu
 #[utoipa::path(post, path = "/api/system/backup", responses((status = 201)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn backup_create(State(st): State<AppState>, a: ApiAuthed) -> Result<Response, AppError> {
     manage_all(&a)?;
-    let made =
-        detached(async move { backup::create(&st.cfg, &st.db, &backup::dir()).await }).await?;
-    Ok((StatusCode::CREATED, Json(made)).into_response())
+    let new = NewTask::new("Backup")
+        .payload(json!({"prune": false}))
+        .origin(Origin::manual(a.user_id()));
+    let ended = detached(async move {
+        tasks::run_now_and_wait(&st, new)
+            .await
+            .map_err(|e| AppError::internal(e.to_string()))
+    })
+    .await?;
+    match (
+        ended.state,
+        ended.result.as_ref().and_then(|r| r.get("backup")),
+    ) {
+        (TaskState::Done, Some(made)) => {
+            Ok((StatusCode::CREATED, Json(made.clone())).into_response())
+        }
+        (TaskState::Cancelled, _) => Err(AppError::conflict("The backup was stopped")),
+        _ => Err(AppError::internal(
+            ended
+                .error
+                .as_ref()
+                .and_then(|e| e["key"].as_str())
+                .unwrap_or("The backup failed")
+                .to_owned(),
+        )),
+    }
 }
 
 #[utoipa::path(get, path = "/api/system/backups", responses((status = 200)))]
@@ -307,19 +331,12 @@ pub async fn backup_restore(
         )));
     }
     let path = backup::locate(&backup::dir(), &name).await?;
+    let confirm_stop = body.get("confirmStop").and_then(Value::as_bool) == Some(true);
     let supervised = st.system.supervisor().is_some();
     // The restart is decided in the task: a client that went away cannot leave plugins stopped.
     let outcome = detached(async move {
-        let o = restore::restore(
-            &st.cfg,
-            &st.db,
-            &st.jobs,
-            &st.plugins,
-            &path,
-            &name,
-            supervised,
-        )
-        .await?;
+        let o =
+            restore::restore(&st, &st.cfg, &st.db, &path, &name, supervised, confirm_stop).await?;
         st.queue.recover.notify_one();
         let reloaded = st.image_keys.reload().await;
         if o.restarting {

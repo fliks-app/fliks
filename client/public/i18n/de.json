@@ -2111,6 +2111,7 @@
       "conf_volatile": "Der Konfigurationsordner ist nicht dauerhaft: Geheimnisse gehen verloren, wenn der Container neu erstellt wird.",
       "data_volatile": "Der Datenordner ist nicht dauerhaft: Daten gehen verloren, wenn der Container neu erstellt wird.",
       "job_failed": "Die Aufgabe {{job}} ist beim letzten Lauf fehlgeschlagen.",
+      "tasks_paused": "Die Aktivität ist seit {{days}} Tagen pausiert.",
       "accounts_differ_by_case": "Die Konten {{names}} unterscheiden sich nur in der Groß-/Kleinschreibung. Beide melden sich weiterhin mit ihrem Passwort an; benennen Sie eines um.",
       "unknown": "Eine Prüfung meldet ein Problem."
     }
@@ -7185,5 +7186,83 @@
     "error_scope": "Eine Berechtigung des Schlüssels existiert nicht.",
     "error_library": "Eine Bibliothek des Schlüssels existiert nicht.",
     "error_unknown": "Dieser API-Schlüssel existiert nicht mehr."
+  },
+  "tasks": {
+    "kind": {
+      "AcquisitionSweep": "Fehlende Downloads suchen",
+      "Backup": "Sicherung erstellen",
+      "DetectMarkers": "Alle Intros und Outros neu berechnen",
+      "DetectMissingMarkers": "Fehlende Intros und Outros erkennen",
+      "FillMissingImages": "Fehlende Bilder ergänzen",
+      "FollowRefresh": "Neuerscheinungen verfolgen",
+      "GenerateMissingSprites": "Fehlende Sprites generieren",
+      "GenerateSprites": "Sprites generieren",
+      "ImportSeerrRequests": "Seerr-Anfragen importieren",
+      "ImportWatchHistory": "Wiedergabeverlauf importieren",
+      "IntroDetection": "Intro-Erkennung",
+      "LiveTvGuidePrune": "Bereinigung des Live-TV-Programmführers",
+      "LiveTvGuideRefresh": "Aktualisierung des Live-TV-Programmführers",
+      "LiveTvGuideSync": "Live-TV-Programmführer synchronisieren",
+      "LiveTvSourceRefresh": "Aktualisierung der Live-TV-Quellen",
+      "LiveTvSourceSync": "Live-TV-Quelle synchronisieren",
+      "MediaCleanup": "Bibliothek bereinigen",
+      "OrphanImport": "Erkannte Medien importieren",
+      "PodcastRefresh": "Podcasts aktualisieren",
+      "RatingsBackfill": "Fehlende Bewertungen ergänzen",
+      "RefreshMetadata": "Metadaten aktualisieren",
+      "RefreshMissingMetadata": "Fehlende Metadaten neu laden",
+      "RefreshPluginSources": "Plugin-Quellen aktualisieren",
+      "RescanAll": "Alle Dateien erneut scannen",
+      "RescanMissingFiles": "Fehlende Dateien erneut scannen",
+      "RescanStaleProbes": "Dateien nach einem Update neu analysieren",
+      "SubtitleSearch": "Fehlende Untertitel suchen",
+      "SubtitleUpgrade": "Untertitelqualität verbessern",
+      "UpdatePlugins": "Plugins aktualisieren"
+    },
+    "stop": {
+      "not_active": "Die Aufgabe ist bereits beendet.",
+      "external": "Diese Aufgabe kann von hier nicht gestoppt werden.",
+      "unavailable": "Diese Aufgabe kann nicht gestoppt werden."
+    },
+    "pause": {
+      "state": "Nur eine laufende oder wartende Aufgabe kann pausiert werden.",
+      "nothing_queued": "Unter dieser Aufgabe wartet nichts."
+    },
+    "resume": {
+      "not_paused": "Die Aufgabe ist nicht pausiert."
+    },
+    "interrupt": {
+      "not_running": "Die Aufgabe läuft nicht.",
+      "not_interruptible": "Diese Aufgabe kann nicht unterbrochen werden.",
+      "no_pause": "Zum Unterbrechen ist die globale Pause nötig.",
+      "exempt": "Diese Aufgabe läuft während der Pause weiter."
+    },
+    "error": {
+      "crash_loop": "Der Server wurde während der Ausführung zweimal neu gestartet.",
+      "root_stopped": "Mit der übergeordneten Aufgabe gestoppt.",
+      "dependency_stopped": "Eine Aufgabe, von der sie abhängt, wurde nicht beendet.",
+      "interrupted_by_restore": "Durch eine Wiederherstellung unterbrochen.",
+      "cannot_retry": "Diese Aufgabe kann nicht wiederholt werden.",
+      "cannot_prioritize": "Diese Aufgabe kann nicht vorgezogen werden.",
+      "not_pausable": "Diese Aufgabe kann nicht pausiert werden."
+    },
+    "wait": {
+      "parent_paused": "Wartet: die übergeordnete Aufgabe ist pausiert",
+      "paused": "Wartet: alle Aktivität ist pausiert",
+      "restore": "Wartet auf das Ende einer Wiederherstellung",
+      "retry_at": "Neuer Versuch um {{at}}",
+      "after": "Nach {{task}}",
+      "lane_full": "In der Warteschlange"
+    },
+    "exempt": {
+      "playback": "Wiedergabe",
+      "manual_unit": "Von Hand gestartete Aktionen",
+      "backup": "Sicherungen",
+      "download_import": "Importe abgeschlossener Downloads"
+    },
+    "summary": {
+      "stopped": "Gestoppt",
+      "partial": "{{done}} erledigt, {{failed}} fehlgeschlagen"
+    }
   }
 }

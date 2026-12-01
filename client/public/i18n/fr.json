@@ -2111,6 +2111,7 @@
       "conf_volatile": "Le dossier de configuration n'est pas persistant : les secrets sont perdus quand le conteneur est recréé.",
       "data_volatile": "Le dossier de données n'est pas persistant : les données sont perdues quand le conteneur est recréé.",
       "job_failed": "La tâche {{job}} a échoué lors de sa dernière exécution.",
+      "tasks_paused": "Activité en pause depuis {{days}} jours.",
       "accounts_differ_by_case": "Les comptes {{names}} ne diffèrent que par la casse. Les deux se connectent encore avec leur mot de passe ; renommez-en un.",
       "unknown": "Une vérification signale un problème."
     }
@@ -7185,5 +7186,83 @@
     "error_scope": "Une permission de la clé n'existe pas.",
     "error_library": "Une bibliothèque de la clé n'existe pas.",
     "error_unknown": "Cette clé d'API n'existe plus."
+  },
+  "tasks": {
+    "kind": {
+      "AcquisitionSweep": "Rechercher les téléchargements manquants",
+      "Backup": "Créer une sauvegarde",
+      "DetectMarkers": "Recalculer toutes les intros et outros",
+      "DetectMissingMarkers": "Détecter les intros et outros manquants",
+      "FillMissingImages": "Compléter les images manquantes",
+      "FollowRefresh": "Suivre les nouveautés",
+      "GenerateMissingSprites": "Générer les sprites manquants",
+      "GenerateSprites": "Générer les sprites",
+      "ImportSeerrRequests": "Import des demandes Seerr",
+      "ImportWatchHistory": "Import de l'historique de lecture",
+      "IntroDetection": "Détection des intros",
+      "LiveTvGuidePrune": "Nettoyage du guide TV en direct",
+      "LiveTvGuideRefresh": "Actualisation du guide TV en direct",
+      "LiveTvGuideSync": "Synchronisation d'un guide Live TV",
+      "LiveTvSourceRefresh": "Actualisation des sources TV en direct",
+      "LiveTvSourceSync": "Synchronisation d'une source Live TV",
+      "MediaCleanup": "Nettoyer la bibliothèque",
+      "OrphanImport": "Import des médias détectés",
+      "PodcastRefresh": "Actualiser les podcasts",
+      "RatingsBackfill": "Compléter les notes manquantes",
+      "RefreshMetadata": "Rafraîchir les métadonnées",
+      "RefreshMissingMetadata": "Recharger les métadonnées manquantes",
+      "RefreshPluginSources": "Rafraîchir les sources de plugins",
+      "RescanAll": "Rescanner tous les fichiers",
+      "RescanMissingFiles": "Rescanner les fichiers manquants",
+      "RescanStaleProbes": "Réanalyse des fichiers après mise à jour",
+      "SubtitleSearch": "Rechercher les sous-titres manquants",
+      "SubtitleUpgrade": "Améliorer la qualité des sous-titres",
+      "UpdatePlugins": "Mettre à jour les plugins"
+    },
+    "stop": {
+      "not_active": "La tâche est déjà terminée.",
+      "external": "Cette tâche ne peut pas être arrêtée d'ici.",
+      "unavailable": "Cette tâche ne peut pas être arrêtée."
+    },
+    "pause": {
+      "state": "Seule une tâche en cours ou en attente peut être mise en pause.",
+      "nothing_queued": "Rien n'attend sous cette tâche."
+    },
+    "resume": {
+      "not_paused": "La tâche n'est pas en pause."
+    },
+    "interrupt": {
+      "not_running": "La tâche n'est pas en cours.",
+      "not_interruptible": "Cette tâche ne peut pas être interrompue.",
+      "no_pause": "L'interruption demande la pause globale.",
+      "exempt": "Cette tâche continue sous la pause."
+    },
+    "error": {
+      "crash_loop": "Le serveur a redémarré deux fois pendant son exécution.",
+      "root_stopped": "Arrêtée avec la tâche dont elle dépend.",
+      "dependency_stopped": "Une tâche dont elle dépend ne s'est pas terminée.",
+      "interrupted_by_restore": "Interrompue par une restauration de sauvegarde.",
+      "cannot_retry": "Cette tâche ne peut pas être relancée.",
+      "cannot_prioritize": "Cette tâche ne peut pas passer devant.",
+      "not_pausable": "Cette tâche ne peut pas être mise en pause."
+    },
+    "wait": {
+      "parent_paused": "En attente : la tâche dont elle dépend est en pause",
+      "paused": "En attente : toute activité est en pause",
+      "restore": "En attente de la fin d'une restauration",
+      "retry_at": "Nouvel essai à {{at}}",
+      "after": "Après {{task}}",
+      "lane_full": "En file"
+    },
+    "exempt": {
+      "playback": "Lecture",
+      "manual_unit": "Actions lancées à la main",
+      "backup": "Sauvegardes",
+      "download_import": "Imports de téléchargements terminés"
+    },
+    "summary": {
+      "stopped": "Arrêtée",
+      "partial": "{{done}} réussies, {{failed}} en échec"
+    }
   }
 }

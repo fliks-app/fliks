@@ -10,6 +10,8 @@ use crate::{
     http::AppError,
     jobs,
     plugins::{Plugins, db as plugin_db, packages},
+    state::AppState,
+    tasks,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -18,7 +20,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     process::Stdio,
-    sync::Arc,
+    time::Duration,
 };
 use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -593,28 +595,93 @@ async fn apply(
     }
 }
 
-/// The sqlx migrations of this build, then the stale-state sweep: an older dump gets today's schema.
-async fn settle(db: &PgPool) -> Result<(), AppError> {
-    db::migrate(db).await.map_err(|e| internal(e.to_string()))?;
-    jobs::sweep(db).await?;
+/// The sqlx migrations of this build, then the task rows of the restored database (D11).
+async fn settle(st: &AppState, pool: &PgPool) -> Result<(), AppError> {
+    db::migrate(pool)
+        .await
+        .map_err(|e| internal(e.to_string()))?;
+    tasks::boot::after_restore(pool).await?;
+    st.tasks.cancel_timer();
     Ok(())
+}
+
+/// Closes the dispatcher's gate; it opens again when the restore ends, whatever the outcome.
+struct Closed(tasks::Gate);
+
+impl Closed {
+    fn new(gate: tasks::Gate) -> Self {
+        gate.close();
+        Self(gate)
+    }
+}
+
+impl Drop for Closed {
+    fn drop(&mut self) {
+        self.0.open();
+    }
+}
+
+/// How long a stopped task gets to end before the restore is refused.
+const STOP_WAIT: Duration = Duration::from_secs(30);
+
+/// D11: no external task runs; the running server and engine tasks are stopped with `confirm_stop`, else they refuse.
+async fn quiesce(st: &AppState, gate: &tasks::Gate, confirm_stop: bool) -> Result<(), AppError> {
+    use tasks::kinds::Executor;
+    let busy = || AppError::conflict("A command is running");
+    if tasks::any_active_external(&st.db).await? {
+        return Err(busy());
+    }
+    let owned: Vec<String> = tasks::kinds::all()
+        .iter()
+        .filter(|k| matches!(k.executor, Executor::Server | Executor::Engine))
+        .map(|k| k.name.to_owned())
+        .collect();
+    let running = tasks::store::running_of(&st.db, Some(&owned)).await?;
+    if running.is_empty() {
+        return Ok(());
+    }
+    if !confirm_stop {
+        return Err(busy());
+    }
+    for r in &running {
+        if let Err(e) = tasks::control::stop(st, r.id, None).await {
+            let why = e.reason().unwrap_or("stop failed");
+            return Err(AppError::conflict(format!(
+                "{} #{} cannot be stopped ({why})",
+                r.kind, r.id
+            )));
+        }
+    }
+    if gate.wait_idle(STOP_WAIT).await {
+        return Ok(());
+    }
+    let left = tasks::store::running_of(&st.db, Some(&owned)).await?;
+    let names: Vec<String> = left
+        .iter()
+        .map(|r| format!("{} #{}", r.kind, r.id))
+        .collect();
+    Err(AppError::conflict(format!(
+        "Still running after the stop: {}",
+        names.join(", ")
+    )))
 }
 
 /// Rules 22-25. `name` is already validated and located; `supervised` restarts the process on success.
 pub async fn restore(
+    st: &AppState,
     cfg: &Config,
     db: &PgPool,
-    running: &Arc<jobs::Running>,
-    plugins: &Arc<Plugins>,
     path: &Path,
     name: &str,
     supervised: bool,
+    confirm_stop: bool,
 ) -> Result<Outcome, AppError> {
+    let plugins = &st.plugins;
     let busy = || AppError::conflict("A command is running");
-    let _claim = running.claim(jobs::RESTORE).ok_or_else(busy)?;
-    if jobs::any_active(db).await? {
-        return Err(busy());
-    }
+    let _claim = st.jobs.claim(jobs::RESTORE).ok_or_else(busy)?;
+    let gate = st.tasks.gate();
+    let _closed = Closed::new(gate.clone());
+    quiesce(st, &gate, confirm_stop).await?;
     let prepared = prepare(cfg, db, path).await?;
     tracing::warn!("Restoring backup: {name}");
     plugins.stop_all().await;
@@ -622,7 +689,7 @@ pub async fn restore(
     let done = match done {
         Ok(failed) => {
             tracing::info!("Backup restored: {name}");
-            settle(db).await.map(|()| failed)
+            settle(st, db).await.map(|()| failed)
         }
         Err(e) => Err(e),
     };

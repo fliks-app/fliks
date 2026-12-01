@@ -69,6 +69,7 @@ pub mod subsonic;
 pub mod subtitles;
 pub mod sync;
 pub mod system;
+pub mod tasks;
 pub mod users;
 pub mod vetted;
 pub mod wanted;
@@ -214,7 +215,7 @@ async fn boot(
     system::backup::before_migration(&cfg, &pool, pending).await?;
     db::migrate(&pool).await?;
     images::keys::Keys::seed(&pool).await?;
-    jobs::sweep(&pool).await?;
+    tasks::boot::recover(&pool).await?;
     queue::boot(&pool).await?;
     email::sweep(&pool).await?;
     subtitles::sweep(&pool).await?;
@@ -282,6 +283,7 @@ async fn boot(
     );
     auth::spawn_jobs(db);
     jobs::spawn(&state);
+    tasks::spawn(&state);
     queue::spawn(&state);
     subtitles::scheduler::spawn_tick(&state);
     state.plugins.spawn(&state);

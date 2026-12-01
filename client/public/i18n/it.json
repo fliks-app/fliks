@@ -2111,6 +2111,7 @@
       "conf_volatile": "La cartella di configurazione non è persistente: i segreti si perdono quando il container viene ricreato.",
       "data_volatile": "La cartella dei dati non è persistente: i dati si perdono quando il container viene ricreato.",
       "job_failed": "L'attività {{job}} è fallita all'ultima esecuzione.",
+      "tasks_paused": "L'attività è in pausa da {{days}} giorni.",
       "accounts_differ_by_case": "Gli account {{names}} differiscono solo per maiuscole e minuscole. Entrambi accedono ancora con la propria password; rinominane uno.",
       "unknown": "Un controllo segnala un problema."
     }
@@ -7185,5 +7186,83 @@
     "error_scope": "Un permesso della chiave non esiste.",
     "error_library": "Una libreria della chiave non esiste.",
     "error_unknown": "Questa chiave API non esiste più."
+  },
+  "tasks": {
+    "kind": {
+      "AcquisitionSweep": "Cerca i download mancanti",
+      "Backup": "Crea un backup",
+      "DetectMarkers": "Ricalcola tutte le intro e le outro",
+      "DetectMissingMarkers": "Rileva le intro e le outro mancanti",
+      "FillMissingImages": "Completa le immagini mancanti",
+      "FollowRefresh": "Segui le novità",
+      "GenerateMissingSprites": "Genera gli sprite mancanti",
+      "GenerateSprites": "Genera gli sprite",
+      "ImportSeerrRequests": "Importa richieste Seerr",
+      "ImportWatchHistory": "Importa cronologia di riproduzione",
+      "IntroDetection": "Rilevamento delle intro",
+      "LiveTvGuidePrune": "Pulizia della guida TV in diretta",
+      "LiveTvGuideRefresh": "Aggiornamento della guida TV in diretta",
+      "LiveTvGuideSync": "Sincronizzazione guida Live TV",
+      "LiveTvSourceRefresh": "Aggiornamento delle fonti TV in diretta",
+      "LiveTvSourceSync": "Sincronizzazione sorgente Live TV",
+      "MediaCleanup": "Pulire la libreria",
+      "OrphanImport": "Importa i file multimediali rilevati",
+      "PodcastRefresh": "Aggiorna i podcast",
+      "RatingsBackfill": "Completa le valutazioni mancanti",
+      "RefreshMetadata": "Aggiorna i metadati",
+      "RefreshMissingMetadata": "Ricarica i metadati mancanti",
+      "RefreshPluginSources": "Aggiorna le sorgenti dei plugin",
+      "RescanAll": "Riscansiona tutti i file",
+      "RescanMissingFiles": "Riscansiona i file mancanti",
+      "RescanStaleProbes": "Rianalisi dei file dopo un aggiornamento",
+      "SubtitleSearch": "Cerca i sottotitoli mancanti",
+      "SubtitleUpgrade": "Migliora la qualità dei sottotitoli",
+      "UpdatePlugins": "Aggiorna i plugin"
+    },
+    "stop": {
+      "not_active": "L'attività è già terminata.",
+      "external": "Questa attività non può essere fermata da qui.",
+      "unavailable": "Questa attività non può essere fermata."
+    },
+    "pause": {
+      "state": "Solo un'attività in corso o in coda può essere messa in pausa.",
+      "nothing_queued": "Nulla è in attesa sotto questa attività."
+    },
+    "resume": {
+      "not_paused": "L'attività non è in pausa."
+    },
+    "interrupt": {
+      "not_running": "L'attività non è in corso.",
+      "not_interruptible": "Questa attività non può essere interrotta.",
+      "no_pause": "L'interruzione richiede la pausa globale.",
+      "exempt": "Questa attività continua durante la pausa."
+    },
+    "error": {
+      "crash_loop": "Il server si è riavviato due volte durante l'esecuzione.",
+      "root_stopped": "Fermata insieme all'attività a cui appartiene.",
+      "dependency_stopped": "Un'attività da cui dipende non è terminata.",
+      "interrupted_by_restore": "Interrotta da un ripristino del backup.",
+      "cannot_retry": "Questa attività non può essere ripetuta.",
+      "cannot_prioritize": "Questa attività non può essere anticipata.",
+      "not_pausable": "Questa attività non può essere messa in pausa."
+    },
+    "wait": {
+      "parent_paused": "In attesa: l'attività a cui appartiene è in pausa",
+      "paused": "In attesa: ogni attività è in pausa",
+      "restore": "In attesa della fine di un ripristino",
+      "retry_at": "Nuovo tentativo alle {{at}}",
+      "after": "Dopo {{task}}",
+      "lane_full": "In coda"
+    },
+    "exempt": {
+      "playback": "Riproduzione",
+      "manual_unit": "Azioni avviate a mano",
+      "backup": "Backup",
+      "download_import": "Importazioni di download completati"
+    },
+    "summary": {
+      "stopped": "Fermata",
+      "partial": "{{done}} riuscite, {{failed}} fallite"
+    }
   }
 }

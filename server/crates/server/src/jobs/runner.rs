@@ -2,6 +2,10 @@
 use super::{audit, bodies, cron, names};
 use crate::state::AppState;
 use crate::sync::MutexExt;
+use crate::tasks::{
+    self,
+    kinds::{self, Executor},
+};
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex},
@@ -72,8 +76,8 @@ pub fn spawn(st: &AppState) {
         tokio::spawn(async move {
             crate::ingest::post_import::recover(&st).await;
             crate::ingest::books::wake_drain(&st);
-            if let Err(e) = audit::prune(&db).await {
-                tracing::error!("PruneOldCommands: {e}");
+            if let Err(e) = tasks::maintenance_prune(&db).await {
+                tracing::error!("PruneOldTasks: {e}");
             }
             if let Err(e) = crate::email::prune(&db).await {
                 tracing::error!("book_sends prune: {e}");
@@ -90,7 +94,20 @@ pub fn spawn(st: &AppState) {
     });
 }
 
+/// A name the task dispatcher runs; every other job still runs under `Running`.
+pub(super) fn is_task_kind(name: &str) -> bool {
+    kinds::lookup(name).is_some_and(|k| k.executor == Executor::Server)
+}
+
 fn fire(st: AppState, name: &'static str) {
+    if is_task_kind(name) {
+        tokio::spawn(async move {
+            if let Err(e) = tasks::scheduled_tick(&st, name).await {
+                tracing::error!("Scheduled {name}: {e}");
+            }
+        });
+        return;
+    }
     let Some(claim) = st.jobs.claim(name) else {
         tracing::warn!("Scheduled {name} skipped: the previous run is still going");
         return;

@@ -305,11 +305,11 @@ const PLAYLIST: &str = "#EXTM3U max-conn=\"3\"\n\
 // ================================================================================================
 const ASYNC: [(&str, &str); 1] = [("prefer", "respond-async")];
 
-/// The status of the newest `commands` row of `name`, once it has left `queued` and `running`.
+/// The legacy status of the newest task of kind `name`, once it has left `queued` and `running`.
 async fn settled(pool: &PgPool, name: &str) -> String {
     for _ in 0..100 {
         let s: Option<String> = sqlx::query_scalar(
-            "SELECT status FROM commands WHERE name = $1 AND status NOT IN ('queued', 'running') ORDER BY id DESC LIMIT 1",
+            "SELECT CASE state WHEN 'done' THEN 'completed' ELSE state END FROM tasks WHERE kind = $1 AND state NOT IN ('queued', 'running') ORDER BY id DESC LIMIT 1",
         )
         .bind(name)
         .fetch_optional(pool)

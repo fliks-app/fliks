@@ -1,0 +1,33 @@
+{
+  "name": "tasks-stop-refused",
+  "seed": "tasks",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "error": "Conflict",
+          "message": "tasks.stop.external",
+          "statusCode": 409
+        },
+        "status": 409
+      },
+      "method": "POST",
+      "path": "/api/tasks/12/stop"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "error": "Conflict",
+          "message": "tasks.stop.not_active",
+          "statusCode": 409
+        },
+        "status": 409
+      },
+      "method": "POST",
+      "path": "/api/tasks/5/stop"
+    }
+  ],
+  "strictMessage": true
+}

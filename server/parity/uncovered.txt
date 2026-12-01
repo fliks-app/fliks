@@ -67,7 +67,6 @@ GET /api/stream/info/tonemap-algos
 GET /api/stream/{}/keyframes
 GET /api/subtitles/health
 GET /api/subtitles/providers/rate-limits
-GET /api/system/activity
 GET /api/system/backups/{}
 GET /api/time
 GET /api/tracks

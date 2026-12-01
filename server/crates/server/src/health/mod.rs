@@ -90,20 +90,21 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
         crate::paths::data_persistent(),
     ));
 
-    let failed: Vec<String> = sqlx::query_scalar(
-        r#"SELECT name FROM (
-             SELECT DISTINCT ON (name) name, status FROM commands
-             WHERE status IN ('completed', 'failed') ORDER BY name, "endedOn" DESC NULLS LAST, id DESC) last
-           WHERE status = 'failed' ORDER BY name"#,
-    )
-    .fetch_all(&st.db)
-    .await?;
-    out.extend(
-        failed
-            .iter()
-            .filter(|n| crate::jobs::is_core(n))
-            .map(|n| checks::job(n)),
-    );
+    let core: Vec<String> = crate::tasks::kinds::all()
+        .iter()
+        .filter(|k| crate::jobs::is_core(k.name))
+        .map(|k| k.name.to_owned())
+        .collect();
+    let last = crate::tasks::store::last_roots(&st.db, &core).await?;
+    let mut failed: Vec<&str> = last
+        .values()
+        .filter(|r| r.state == crate::tasks::TaskState::Failed)
+        .map(|r| r.kind.as_str())
+        .collect();
+    failed.sort_unstable();
+    out.extend(failed.into_iter().map(checks::job));
+    let pause = crate::tasks::pause::status(&st.db).await?;
+    out.extend(checks::tasks_paused(pause.days(chrono::Utc::now())));
     out.extend(checks::accounts_differ_by_case(
         &crate::users::names_differing_by_case(&st.db).await?,
     ));

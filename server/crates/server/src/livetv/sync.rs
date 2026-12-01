@@ -107,7 +107,7 @@ pub fn wants_async(headers: &HeaderMap) -> bool {
         })
 }
 
-/// Runs a claimed sync detached under a queued `commands` row; the claim is held until it ends.
+/// Runs a claimed sync detached under a queued task row; the claim is held until it ends.
 pub async fn detach<F, Fut>(
     st: &AppState,
     flight: Flight,

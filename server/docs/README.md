@@ -6,6 +6,8 @@ Per-domain specs live under [`spec/`](spec/), one file per domain. The parity sc
 
 Client kinds: [`spec/client-kinds.md`](spec/client-kinds.md) (`X-Fliks-Kinds`: the media kinds a client declares, the default, the filtered routes).
 
+Tasks: [`spec/tasks.md`](spec/tasks.md) (the one durable task table: kinds and executors, dispatcher, duplicates, stop, pause, priorities, retention, boot recovery, the restore gate, `/api/tasks`, the `/api/commands` and `/api/system/activity` projections).
+
 Compatibility window: [`spec/compatibility.md`](spec/compatibility.md) (`X-Fliks-Client`, the support window of released clients, when a route or field may be retired).
 
 Push notifications: [`spec/push.md`](spec/push.md) (the push pipeline, relay client and identity file, RFC 8291 encryption, Web Push, subscriptions, the catalogue, text, actions, the `attention` badge).

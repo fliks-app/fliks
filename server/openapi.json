@@ -7332,6 +7332,139 @@
         ]
       }
     },
+    "/api/tasks": {
+      "get": {
+        "tags": [],
+        "operationId": "list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/tasks/history": {
+      "delete": {
+        "tags": [],
+        "operationId": "clear_history",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/tasks/pause": {
+      "post": {
+        "tags": [],
+        "summary": "The body is optional: no body pauses until resumed.",
+        "operationId": "pause_all",
+        "responses": {
+          "200": {},
+          "400": {}
+        }
+      }
+    },
+    "/api/tasks/resume": {
+      "post": {
+        "tags": [],
+        "operationId": "resume_all",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/tasks/summary": {
+      "get": {
+        "tags": [],
+        "operationId": "summary",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/tasks/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "detail",
+        "responses": {
+          "200": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/tasks/{id}/children": {
+      "get": {
+        "tags": [],
+        "operationId": "children",
+        "responses": {
+          "200": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/tasks/{id}/interrupt": {
+      "post": {
+        "tags": [],
+        "operationId": "interrupt",
+        "responses": {
+          "204": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
+    "/api/tasks/{id}/pause": {
+      "post": {
+        "tags": [],
+        "operationId": "pause_task",
+        "responses": {
+          "204": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
+    "/api/tasks/{id}/prioritize": {
+      "post": {
+        "tags": [],
+        "operationId": "prioritize",
+        "responses": {
+          "204": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
+    "/api/tasks/{id}/resume": {
+      "post": {
+        "tags": [],
+        "operationId": "resume_task",
+        "responses": {
+          "204": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
+    "/api/tasks/{id}/retry": {
+      "post": {
+        "tags": [],
+        "operationId": "retry",
+        "responses": {
+          "204": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
+    "/api/tasks/{id}/stop": {
+      "post": {
+        "tags": [],
+        "operationId": "stop",
+        "responses": {
+          "204": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
     "/api/time": {
       "get": {
         "tags": [

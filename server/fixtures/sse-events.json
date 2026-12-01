@@ -13,6 +13,7 @@
   {"title":"t","type":"stalled.removed"},
   {"type":"queue.updated"},
   {"type":"activity.changed"},
+  {"type":"task.changed"},
   {"name":"n","type":"command.started"},
   {"name":"n","status":"failed","type":"command.completed"},
   {"mediaId":1,"title":"t","type":"rescan.started"},

@@ -840,11 +840,11 @@ async fn import_history_follows_the_resume_rules(pool: PgPool) {
     let libs: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM library_user_access a JOIN users u ON u.id = a."userId" WHERE u.username = 'newbie'"#).fetch_one(&pool).await.unwrap();
     assert_eq!(libs, 2);
     let status: String =
-        sqlx::query_scalar("SELECT status FROM commands WHERE name = 'ImportWatchHistory'")
+        sqlx::query_scalar("SELECT state FROM tasks WHERE kind = 'ImportWatchHistory'")
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(status, "completed");
+    assert_eq!(status, "done");
     // a re-run changes nothing the second time but still counts the same writes
     let again = run_import(&c, id).await;
     assert!(matches!(

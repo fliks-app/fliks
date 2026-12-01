@@ -1,0 +1,33 @@
+{
+  "name": "tasks-pause",
+  "seed": "tasks",
+  "steps": [
+    {
+      "as": "admin",
+      "body": {
+        "until": "2099-01-01T00:00:00.000Z"
+      },
+      "expect": {
+        "body": {
+          "active": true,
+          "until": "2099-01-01T00:00:00.000Z"
+        },
+        "status": 200
+      },
+      "method": "POST",
+      "path": "/api/tasks/pause"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "active": false,
+          "until": null
+        },
+        "status": 200
+      },
+      "method": "POST",
+      "path": "/api/tasks/resume"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ use crate::{
         validate::{ValidJson, int_query},
     },
     state::AppState,
+    tasks::{self, Entry, NewTask, Origin, Outcome},
 };
 use axum::{
     Json, Router,
@@ -170,10 +171,19 @@ pub async fn trigger(
     if classify(&name, &held)? == Kind::Plugin {
         return plugin_job(&st, &name).await;
     }
-    let claim = st
-        .jobs
-        .claim(&name)
-        .ok_or_else(|| AppError::conflict(format!("Command \"{name}\" is already running")))?;
+    let already = || AppError::conflict(format!("Command \"{name}\" is already running"));
+    if runner::is_task_kind(&name) {
+        let new = NewTask::new(name.as_str()).origin(Origin::manual(Some(a.user.id)));
+        let out = tasks::enqueue_as(&st, new, Entry::Route)
+            .await
+            .map_err(|e| AppError::internal(e.to_string()))?;
+        if out.outcome == Outcome::Refused {
+            return Err(already());
+        }
+        let queued = audit::command_of(&st.db, out.id).await?;
+        return Ok((StatusCode::CREATED, Json(queued)).into_response());
+    }
+    let claim = st.jobs.claim(&name).ok_or_else(already)?;
     let queued = audit::insert_queued(&st.db, &name).await?;
     tokio::spawn(runner::run_manual(st, queued.id, name, claim));
     Ok((StatusCode::CREATED, Json(queued)).into_response())
@@ -195,7 +205,7 @@ async fn held_jobs(st: &AppState) -> Vec<JobEntry> {
         .collect()
 }
 
-/// Rule 18: a plugin job has no `commands` row; it starts detached.
+/// Rule 18: a plugin job has no task row; it starts detached.
 async fn plugin_job(st: &AppState, name: &str) -> Result<Response, AppError> {
     use crate::plugins::jobs::{Trigger, trigger};
     match trigger(st, name) {

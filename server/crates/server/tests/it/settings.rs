@@ -639,7 +639,9 @@ async fn setup_checklist_items_and_dismissal(pool: PgPool) {
     sqlx::raw_sql(
         r#"INSERT INTO plugin_packages ("pluginId", version, archive, origin, signature, manifest)
              VALUES ('org.test.dl', '1.0.0', '\x00', 'manual', 'sig', '{"ui": {"releasePicker": {}}}');
-           INSERT INTO commands (name, status) VALUES ('ImportSeerrRequests', 'failed');"#,
+           INSERT INTO tasks (id, "rootId", position, kind, lane, state, "originKind")
+             SELECT i, i, i, 'ImportSeerrRequests', 'ImportSeerrRequests', 'failed', 'manual'
+             FROM (SELECT nextval('tasks_id_seq') AS i) n;"#,
     )
     .execute(&pool)
     .await
@@ -682,6 +684,11 @@ async fn data_import_marker_is_backfilled_from_completed_imports(pool: PgPool) {
     let start = migration.find("-- The setup checklist reads").unwrap();
     let backfill = &migration[start..]
         [..migration[start..].find("DO NOTHING;").unwrap() + "DO NOTHING;".len()];
+    // The replayed migration predates the drop of `commands`.
+    sqlx::query("CREATE TABLE commands (name text, status text)")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO commands (name, status) VALUES ('ImportSeerrRequests', 'failed')")
         .execute(&pool)
         .await

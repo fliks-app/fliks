@@ -393,6 +393,9 @@ impl Hub {
 
     /// To the settings readers, in order with the scoped frames of the same task.
     pub fn emit_admin(&self, ev: SseEvent) {
+        if matches!(ev, SseEvent::TaskChanged {}) {
+            self.activity().touch();
+        }
         self.emit_scoped(Scope::Settings, ev);
     }
 

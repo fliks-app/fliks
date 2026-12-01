@@ -3,10 +3,16 @@ use super::{
     event::{Num, Subject},
     hub::Shared,
 };
-use crate::sync::MutexExt;
+use crate::{
+    state::AppState,
+    sync::MutexExt,
+    tasks::{TaskRow, TaskState, progress::Counter},
+};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::{FromRow, Row as _};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Mutex, Weak},
     time::Duration,
 };
@@ -51,6 +57,138 @@ pub struct List {
     pub data: Vec<Row>,
     pub total: usize,
     pub dropped: u64,
+}
+
+pub fn paged(rows: Vec<Row>, dropped: u64, page: usize, limit: usize) -> List {
+    let total = rows.len();
+    let start = page.saturating_sub(1).saturating_mul(limit);
+    List {
+        data: rows.into_iter().skip(start).take(limit).collect(),
+        total,
+        dropped,
+    }
+}
+
+/// A task shown as an activity entry; `media` is what a scoped key is checked against.
+pub struct TaskEntry {
+    pub entry: Entry,
+    pub media: Option<i64>,
+}
+
+/// `kind` for a root, `IntroDetection:<seasonId>` for a marker child, `<kind>:<id>` for any other child (`tasks.md` rule 42).
+fn entry_id(row: &TaskRow) -> String {
+    if row.is_root() {
+        return row.kind.clone();
+    }
+    let season = (row.kind == "IntroDetection")
+        .then(|| match row.payload.get("seasonId") {
+            Some(Value::Number(n)) => Some(n.to_string()),
+            Some(Value::String(s)) => Some(s.clone()),
+            _ => None,
+        })
+        .flatten();
+    match season {
+        Some(s) => format!("IntroDetection:{s}"),
+        None => format!("{}:{}", row.kind, row.id),
+    }
+}
+
+/// The entries of the active tasks, each with the number of its finished children (a root's progress).
+pub fn task_entries(rows: &[(TaskRow, i64)], counters: &HashMap<i64, Counter>) -> Vec<TaskEntry> {
+    let ids: HashMap<i64, String> = rows.iter().map(|(r, _)| (r.id, entry_id(r))).collect();
+    rows.iter()
+        .map(|(r, finished)| {
+            let (current, total) = match (r.is_root(), counters.get(&r.id)) {
+                (false, Some(c)) => (Some(c.current as f64), c.total.map(|t| t as f64)),
+                (true, _) => {
+                    let counts = r.result.as_ref().and_then(|v| v.get("counts"));
+                    let n = |k: &str| counts.and_then(|c| c.get(k)).and_then(Value::as_i64);
+                    n("total").map_or((None, None), |t| {
+                        (
+                            Some((n("done").unwrap_or(0) + finished) as f64),
+                            Some(t as f64),
+                        )
+                    })
+                }
+                (false, None) => (None, None),
+            };
+            let subject: Option<Subject> = r
+                .subject
+                .clone()
+                .and_then(|s| serde_json::from_value(s).ok());
+            let media = r
+                .media_id
+                .map(i64::from)
+                .or_else(|| subject.as_ref().and_then(|s| s.media_id));
+            let status = if r.state == TaskState::Queued {
+                Status::Pending
+            } else {
+                Status::Running
+            };
+            TaskEntry {
+                entry: Entry {
+                    id: ids[&r.id].clone(),
+                    r#type: r.kind.clone(),
+                    subject,
+                    status,
+                    current: current.map(Num),
+                    total: total.map(Num),
+                    parent_id: r.parent_id.and_then(|p| ids.get(&p).cloned()),
+                },
+                media,
+            }
+        })
+        .collect()
+}
+
+/// The registry rows with the task entries (in id order) after them inside each status group;
+/// an id the registry already holds is not shown twice.
+pub fn merge(registry: Vec<Row>, tasks: Vec<Entry>) -> Vec<Row> {
+    let known: HashSet<String> = registry
+        .iter()
+        .flat_map(|r| std::iter::once(&r.entry.id).chain(r.children.iter().map(|c| &c.id)))
+        .cloned()
+        .collect();
+    let mut rows = registry;
+    let (kids, roots): (Vec<_>, Vec<_>) = tasks
+        .into_iter()
+        .filter(|e| !known.contains(&e.id))
+        .partition(|e| e.parent_id.is_some());
+    rows.extend(roots.into_iter().map(|entry| Row {
+        entry,
+        children: vec![],
+    }));
+    for kid in kids {
+        let parent = kid.parent_id.as_deref().unwrap_or_default();
+        match rows.iter_mut().find(|r| r.entry.id == parent) {
+            Some(row) => row.children.push(kid),
+            None => rows.push(Row {
+                entry: kid,
+                children: vec![],
+            }),
+        }
+    }
+    rows.sort_by_key(|r| r.entry.status == Status::Pending);
+    for r in &mut rows {
+        r.children.sort_by_key(|c| c.status == Status::Pending);
+    }
+    rows
+}
+
+/// The active tasks, each with the count of its finished children when it is a root.
+pub async fn load_tasks(st: &AppState) -> sqlx::Result<Vec<(TaskRow, i64)>> {
+    let rows = sqlx::query(
+        r#"SELECT t.*, CASE WHEN t."parentId" IS NULL THEN
+             (SELECT count(*) FROM tasks c WHERE c."parentId" = t.id AND c.state IN ('done', 'skipped'))
+             ELSE 0 END AS finished
+           FROM tasks t WHERE t.state IN ('queued', 'running', 'paused') ORDER BY t.id LIMIT $1"#,
+    )
+    .bind(MAX_ENTRIES as i64)
+    .fetch_all(&st.db)
+    .await?;
+    rows.iter()
+        .map(|r| Ok((TaskRow::from_row(r)?, r.try_get("finished")?)))
+        .collect()
 }
 
 #[derive(Default)]
@@ -166,6 +304,12 @@ impl Activity {
 
     /// `list` of the entries `keep` admits; a dropped parent takes its children along.
     pub fn list_where(&self, page: usize, limit: usize, keep: impl Fn(&Entry) -> bool) -> List {
+        let (rows, dropped) = self.rows_where(keep);
+        paged(rows, dropped, page, limit)
+    }
+
+    /// Every top-level row of the entries `keep` admits, in list order, and the capacity drops.
+    pub fn rows_where(&self, keep: impl Fn(&Entry) -> bool) -> (Vec<Row>, u64) {
         let st = self.state();
         let mut children: HashMap<&str, Vec<&(u64, Entry)>> = HashMap::new();
         let mut top = Vec::new();
@@ -179,11 +323,8 @@ impl Activity {
             v.sort_by_key(|(seq, e)| (e.status == Status::Pending, *seq));
         };
         order(&mut top);
-        let start = page.saturating_sub(1).saturating_mul(limit);
-        let data = top
+        let rows = top
             .iter()
-            .skip(start)
-            .take(limit)
             .map(|(_, e)| {
                 let mut kids = children.remove(e.id.as_str()).unwrap_or_default();
                 order(&mut kids);
@@ -193,11 +334,12 @@ impl Activity {
                 }
             })
             .collect();
-        List {
-            data,
-            total: top.len(),
-            dropped: st.dropped,
-        }
+        (rows, st.dropped)
+    }
+
+    /// Asks for an `activity.changed` ping, coalesced with the registry's own.
+    pub fn touch(&self) {
+        self.arm(&mut self.state());
     }
 
     /// The media ids the entries' subjects name.
@@ -427,6 +569,79 @@ mod tests {
                 "dropped": 0
             })
         );
+    }
+
+    fn task(id: i64, parent: Option<i64>, kind: &str, state: TaskState) -> TaskRow {
+        let at = chrono::Utc::now();
+        TaskRow {
+            id,
+            parent_id: parent,
+            root_id: parent.unwrap_or(id),
+            kind: kind.into(),
+            lane: kind.into(),
+            dedupe_key: None,
+            payload: json!({}),
+            media_id: None,
+            media_file_id: None,
+            subject: None,
+            label: None,
+            state,
+            phase: None,
+            priority: 0,
+            position: id,
+            not_before: at,
+            attempt: 0,
+            rerun_requested: false,
+            exempt: false,
+            recoveries: 0,
+            retried_by: None,
+            engine_job_id: None,
+            origin_kind: crate::tasks::OriginKind::System,
+            origin_user_id: None,
+            origin_ref: None,
+            stopped_by: None,
+            error: None,
+            result: None,
+            created_at: at,
+            started_at: None,
+            ended_at: None,
+            updated_at: at,
+        }
+    }
+
+    #[tokio::test]
+    async fn tasks_project_as_entries_and_the_registry_wins_a_shared_id() {
+        let mut root = task(1, None, "Backup", TaskState::Running);
+        root.result = Some(json!({"counts": {"total": 10, "done": 2}}));
+        let mut marker = task(2, Some(1), "IntroDetection", TaskState::Queued);
+        marker.payload = json!({"seasonId": 5});
+        let other = task(3, Some(1), "Other", TaskState::Running);
+        let counters = HashMap::from([(
+            3,
+            Counter {
+                current: 4,
+                total: Some(8),
+                step: None,
+            },
+        )]);
+        let entries: Vec<Entry> = task_entries(&[(root, 3), (marker, 0), (other, 0)], &counters)
+            .into_iter()
+            .map(|t| t.entry)
+            .collect();
+        let hub = Hub::new();
+        let a = hub.activity();
+        a.upsert_pending("Other:3", "Other", None, None);
+        let (rows, _) = a.rows_where(|_| true);
+        let l = json_of(&paged(merge(rows, entries), 0, 1, 25));
+        assert_eq!(l["total"], 2);
+        assert_eq!(
+            l["data"][0],
+            json!({
+                "id": "Backup", "type": "Backup", "status": "running", "current": 5, "total": 10,
+                "children": [{"id": "IntroDetection:5", "type": "IntroDetection", "status": "pending", "parentId": "Backup"}]
+            })
+        );
+        assert_eq!(l["data"][1]["id"], "Other:3");
     }
 
     #[tokio::test]
