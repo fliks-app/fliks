@@ -10,7 +10,7 @@ import {
   type DesktopDownloadStatus,
 } from '../shared/contract';
 import { fliksClientHeader } from './client-header';
-import { httpUrl, parseDownloadRequest, parseManifest, resolveExt, retryAfterMs, retryTries } from './download-parse';
+import { httpUrl, parseDownloadRequest, parseManifest, resolveExt, retryAfterMs, CAPACITY_TRIES } from './download-parse';
 import { mirrorHls } from './hls-mirror';
 import { handle, none, str } from './ipc-handle';
 import { appendLog, redactUrls } from './log-file';
@@ -189,7 +189,7 @@ async function startFile(req: DesktopDownloadRequest, task: FileTask, tries = 1)
       void start(req);
       return;
     }
-    if (tries < retryTries(res.statusCode)) {
+    if (tries < (res.statusCode === 429 ? CAPACITY_TRIES : 0)) {
       body.resume();
       setTimeout(() => {
         if (!task.stopped) void startFile(req, task, tries + 1);
@@ -390,7 +390,7 @@ async function saveFile(key: string, url: string, tries = 1): Promise<boolean> {
     const request = net.request({ url, method: 'GET', headers: fliksClientHeader() });
     request.on('response', (res) => {
       const body = res as unknown as Readable;
-      if (tries < retryTries(res.statusCode)) {
+      if (tries < (res.statusCode === 429 ? CAPACITY_TRIES : 0)) {
         body.resume();
         setTimeout(() => void saveFile(key, url, tries + 1).then(resolve), retryAfterMs(res.headers['retry-after']));
         return;
