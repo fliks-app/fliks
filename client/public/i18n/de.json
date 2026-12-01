@@ -4693,8 +4693,7 @@
       "created_hint": "Er wird nur einmal angezeigt.",
       "token_label": "Schlüssel für {{name}}",
       "dismiss": "Fertig",
-      "api_hint": "Senden Sie den Schlüssel im Header X-Api-Key jeder Anfrage oder als Bearer-Token. Beispiel:",
-      "curl_label": "API-Anfrage für {{name}}"
+      "api_hint": "Senden Sie den Schlüssel im Header X-Api-Key jeder Anfrage oder als Bearer-Token."
     }
   },
   "roles": {

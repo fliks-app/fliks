@@ -4693,8 +4693,7 @@
       "created_hint": "Solo se muestra una vez.",
       "token_label": "Clave de {{name}}",
       "dismiss": "Hecho",
-      "api_hint": "Envía la clave en la cabecera X-Api-Key de cada petición, o como token Bearer. Ejemplo:",
-      "curl_label": "Petición de API para {{name}}"
+      "api_hint": "Envía la clave en la cabecera X-Api-Key de cada petición, o como token Bearer."
     }
   },
   "roles": {

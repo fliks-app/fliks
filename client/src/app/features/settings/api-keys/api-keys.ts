@@ -13,7 +13,6 @@ import { ApiKey, ApiKeysApiService, IssuedApiKey } from '../../../core/services/
 import { LibrariesApiService, Library } from '../../../core/services/api/libraries-api.service';
 import { RolesApiService } from '../../../core/services/api/roles-api.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
-import { ServerConfigService } from '../../../core/services/server-config.service';
 import { ToastService } from '../../../core/services/toast.service';
 
 /** Expiry choices of an API key, in days; `keep` leaves an edited key as it is. */
@@ -49,7 +48,6 @@ export class ApiKeysSettingsComponent implements OnInit {
   private readonly rolesApi = inject(RolesApiService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
-  private readonly serverConfig = inject(ServerConfigService);
   private readonly translate = inject(TranslateService);
 
   readonly expiryChoices = EXPIRY_CHOICES;
@@ -165,12 +163,6 @@ export class ApiKeysSettingsComponent implements OnInit {
   libraryLabels(key: ApiKey): string {
     const names = this.libraryNames();
     return key.libraryIds.map((id) => names.get(id) ?? `#${id}`).join(', ');
-  }
-
-  /** A ready request against the version route, which any valid key may call. */
-  curlExample(token: string): string {
-    const url = new URL(this.serverConfig.resolveUrl('/api/system/version'), location.origin).href;
-    return `curl -H "X-Api-Key: ${token}" ${url}`;
   }
 
   async renew(key: ApiKey): Promise<void> {

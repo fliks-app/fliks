@@ -7,7 +7,6 @@ import { ApiKey, ApiKeysApiService } from '../../../core/services/api/api-keys-a
 import { LibrariesApiService } from '../../../core/services/api/libraries-api.service';
 import { RolesApiService } from '../../../core/services/api/roles-api.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
-import { ServerConfigService } from '../../../core/services/server-config.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { ApiKeysSettingsComponent } from './api-keys';
 
@@ -42,7 +41,6 @@ function setup(confirmed = true) {
       { provide: LibrariesApiService, useValue: { list: async () => [{ id: 10, name: 'Movies' }, { id: 11, name: 'Music' }] } },
       { provide: RolesApiService, useValue: { getPermissions: async () => ['media.read', 'plugin:acme:thing'] } },
       { provide: ConfirmationService, useValue: { confirm } },
-      { provide: ServerConfigService, useValue: { resolveUrl: (p: string) => p } },
       { provide: ToastService, useValue: { success: vi.fn() } },
     ],
   });
@@ -147,11 +145,10 @@ describe('ApiKeysSettingsComponent', () => {
     expect(cmp.editing()).toBeNull();
   });
 
-  it('flags an expired key and builds a curl line with the X-Api-Key header', () => {
+  it('flags an expired key', () => {
     const { cmp } = setup();
     expect(cmp.expired(key(1, { expiresAt: '2020-01-01T00:00:00.000Z' }))).toBe(true);
     expect(cmp.expired(key(1, { expiresAt: '2999-01-01T00:00:00.000Z' }))).toBe(false);
     expect(cmp.expired(key(1))).toBe(false);
-    expect(cmp.curlExample('fka_x')).toBe(`curl -H "X-Api-Key: fka_x" ${location.origin}/api/system/version`);
   });
 });

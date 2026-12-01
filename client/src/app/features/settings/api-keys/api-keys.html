@@ -28,19 +28,6 @@
           }
         </div>
         <p class="text-sm">{{ 'settings.api_keys.api_hint' | translate }}</p>
-        <div class="flex gap-2 items-center">
-          <input
-            class="input input-bordered input-sm flex-1 min-w-0 font-mono text-base-content"
-            readonly
-            [value]="curlExample(t.token)"
-            [attr.aria-label]="'settings.api_keys.curl_label' | translate: { name: t.name }"
-          />
-          @if (canCopy) {
-            <button type="button" class="btn btn-sm shrink-0" (click)="copy(curlExample(t.token))">
-              {{ 'common.copy' | translate }}
-            </button>
-          }
-        </div>
       </div>
       <button type="button" class="btn btn-sm shrink-0" (click)="issued.set(null)">
         {{ 'settings.api_keys.dismiss' | translate }}

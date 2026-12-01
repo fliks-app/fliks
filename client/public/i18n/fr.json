@@ -4693,8 +4693,7 @@
       "created_hint": "Elle n'est affichée qu'une seule fois.",
       "token_label": "Clé de {{name}}",
       "dismiss": "Terminé",
-      "api_hint": "Envoyez la clé dans l'en-tête X-Api-Key de chaque requête, ou comme jeton Bearer. Exemple :",
-      "curl_label": "Requête d'API pour {{name}}"
+      "api_hint": "Envoyez la clé dans l'en-tête X-Api-Key de chaque requête, ou comme jeton Bearer."
     }
   },
   "roles": {
