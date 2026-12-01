@@ -8,6 +8,12 @@ mod routes;
 mod supervisor;
 mod update;
 
+/// The product version: `FLIKS_VERSION` at build time (dev images), else the workspace version.
+pub const VERSION: &str = match option_env!("FLIKS_VERSION") {
+    Some(v) if !v.is_empty() => v,
+    _ => env!("CARGO_PKG_VERSION"),
+};
+
 use crate::state::AppState;
 use axum::{
     Json, Router,

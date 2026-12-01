@@ -35,7 +35,7 @@ struct Release {
 }
 
 fn current() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    super::VERSION
 }
 
 fn fallback() -> UpdateStatus {

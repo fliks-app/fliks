@@ -90,7 +90,7 @@ fn envelope(answer: Answer) -> Obj {
     o.insert("status".into(), if ok { "ok" } else { "failed" }.into());
     o.insert("version".into(), API_VERSION.into());
     o.insert("type".into(), "fliks".into());
-    o.insert("serverVersion".into(), env!("CARGO_PKG_VERSION").into());
+    o.insert("serverVersion".into(), crate::system::VERSION.into());
     o.insert("openSubsonic".into(), true.into());
     match answer {
         Ok(body) => o.extend(body),

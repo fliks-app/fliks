@@ -114,7 +114,7 @@ impl Options {
                 |d| PathBuf::from(d).join("fliks-plugins"),
             );
         Options {
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: crate::system::VERSION.into(),
             runtime_dir: runtime,
             disabled: std::env::var("FLIKS_PLUGINS_DISABLED").as_deref() == Ok("1"),
             pg: db::PgTarget {

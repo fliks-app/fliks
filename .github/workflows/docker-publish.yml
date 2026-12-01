@@ -1,6 +1,7 @@
 # Builds and publishes the Fliks Docker image to GHCR on:
 #   - every release tag `v*`           → semver tags (1.2.3, 1.2, 1, latest)
-#   - every push to main               → `main` tag for downstream tests
+#   - every push to main               → `main` tag for downstream tests, reporting
+#                                        `<next minor>.0-dev.<run>`
 #   - manual workflow_dispatch         → `manual-<sha>` tag, ad-hoc rebuilds
 #
 # Build topology:
@@ -117,6 +118,19 @@ jobs:
     runs-on: ${{ matrix.target.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # Not on a release commit: its tag re-tags this image, which must report the release.
+      - name: Stamp the next minor as a dev pre-release
+        id: version
+        if: github.ref_type != 'tag'
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' server/Cargo.toml)
+          if git show HEAD^:server/Cargo.toml | grep -qx "version = \"$v\""; then
+            IFS=. read -r major minor _ <<< "$v"
+            echo "version=$major.$((minor + 1)).0-dev.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Sanitize platform for cache key
         id: sanitize
@@ -149,6 +163,7 @@ jobs:
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
             ${{ github.event.inputs.engine_image && format('ENGINE_IMAGE={0}', github.event.inputs.engine_image) || '' }}
+            FLIKS_VERSION=${{ steps.version.outputs.version }}
           # In the registry, not `gha`: the layers (compiled Rust dependencies included) would
           # take half the repository's 10 GB Actions cache. Ad-hoc builds read it, never replace it.
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ steps.sanitize.outputs.tag }}

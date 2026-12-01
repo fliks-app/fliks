@@ -77,7 +77,7 @@ pub async fn health(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Hea
     };
     let (db_superuser, db_limited, db_gaps) = role_fields(role.as_ref());
     Ok(Json(Health {
-        version: env!("CARGO_PKG_VERSION"),
+        version: super::VERSION,
         uptime_seconds: st.system.started.elapsed().as_secs(),
         database: Database {
             ok,
@@ -209,7 +209,7 @@ fn interrupt() {
 #[utoipa::path(get, path = "/api/system/version", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn version(_: ApiAuthed) -> Json<Value> {
     // Clients open every feature gate on a `-dev` server: the dev stack runs a debug build.
-    let v = env!("CARGO_PKG_VERSION");
+    let v = super::VERSION;
     let version = if cfg!(debug_assertions) {
         format!("{v}-dev")
     } else {
