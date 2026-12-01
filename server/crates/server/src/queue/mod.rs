@@ -9,6 +9,7 @@ pub(crate) mod control;
 pub(crate) mod enqueue;
 mod estimate;
 pub(crate) mod legacy;
+pub(crate) mod node;
 pub mod ocr;
 pub mod priority;
 pub mod recover;
@@ -17,7 +18,7 @@ pub(crate) mod routes;
 pub mod settings;
 pub(crate) mod store;
 mod swap;
-mod tokens;
+pub(crate) mod tokens;
 mod trash;
 pub(crate) mod watch;
 mod words;
@@ -131,6 +132,19 @@ impl Shared {
         self.blocked
             .lock_clean()
             .retain(|k| !k.starts_with(&prefix));
+    }
+
+    /// Forgets the instances of a token: their next lease answers `unknown worker` and they say hello again.
+    pub fn drop_token(&self, id: i32) {
+        let prefix = Principal::Token(id).owner_key("");
+        self.workers
+            .lock_clean()
+            .retain(|k, _| !k.starts_with(&prefix));
+        self.seen
+            .lock_clean()
+            .retain(|k, _| !k.starts_with(&prefix));
+        self.stale.lock_clean().retain(|k| !k.starts_with(&prefix));
+        self.unblock_token(id);
     }
 
     pub fn block_karaoke(&self, key: &str) {

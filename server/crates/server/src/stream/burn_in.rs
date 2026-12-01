@@ -116,6 +116,7 @@ pub async fn resolve(
             filter,
             stream_index,
             path: image_path,
+            text: None,
         },
     })
 }
