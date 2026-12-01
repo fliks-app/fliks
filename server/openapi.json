@@ -7381,6 +7381,30 @@
         }
       }
     },
+    "/api/tasks/on-demand": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "list_on_demand",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/tasks/on-demand/{name}/run": {
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "run_on_demand",
+        "responses": {
+          "201": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
     "/api/tasks/pause": {
       "post": {
         "tags": [],
@@ -7398,6 +7422,43 @@
         "operationId": "resume_all",
         "responses": {
           "200": {}
+        }
+      }
+    },
+    "/api/tasks/schedules": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "list_schedules",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/tasks/schedules/{name}": {
+      "put": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "set_schedule",
+        "responses": {
+          "200": {},
+          "400": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/tasks/schedules/{name}/run": {
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "run_schedule",
+        "responses": {
+          "201": {},
+          "404": {},
+          "409": {}
         }
       }
     },
