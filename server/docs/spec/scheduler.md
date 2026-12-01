@@ -90,21 +90,19 @@ Scope: the `commands` projection over `tasks` (`tasks.md`; the `commands` table 
 32. Reserved names: a plugin-declared job may not take any core or trigger-only name; registration fails `job-name-conflict` (`job "<name>" collides with a core scheduler job`). It asks `jobs::names` (`plugins.md` rule 9), so every core name is reserved. The name lists of rules 10 and 15 are `jobs::names` (a unit test pins both lists).
 36. **FillMissingImages** (boot only, not listed, not triggerable, trigger `auto`): once the engine is up and unless the setting `images.autoSweep` is `true`, takes every movie and series with a file and an empty image slot (media poster or fanart, a season poster, an episode still) and gives each the automatic image of `media-write.md` rule 111 (its sidecar art first) at engine priority `low`, one media at a time. It sets `images.autoSweep` to `true` when it runs to its end, so it runs once; an engine that stops midway fails the row and leaves the flag unset for the next boot. Not under `FLIKS_DISABLE_CRON`. The same check then runs at each import and refresh.
 37. **RatingsBackfill** (boot only, not listed, not triggerable, trigger `auto`): unless the setting `ratings.backfilled` is `true`, waits up to a minute for a metadata provider, then for every movie and series with an external id, no `contentRating` and no locked `contentRating` reads the provider record at background priority, one media at a time (`metadata.md` rule 57), and stores the certification with its source. It sets `ratings.backfilled` to `true` when it runs to its end and at least one provider record carried a `certifications` key (a provider that does not deliver them yet leaves the flag unset), so it runs once; a provider outage fails the row and leaves the flag unset for the next boot, a title with no certification is skipped. Not under `FLIKS_DISABLE_CRON`.
-33. Events and activity of these jobs (`task.progress`, `command.started`, `command.completed`, `activity.changed`) go through the Rust hub and registry directly. Progress `current` counts items finished before the current one (`i`, not `i+1`).
+33. Events and activity of these jobs (`task.progress`, `command.started`, `command.completed`, `activity.changed`) go through the Rust hub directly. Progress `current` counts items finished before the current one (`i`, not `i+1`).
 
 ### H. Durability tiers
 
-34. (rewritten by UAX) Postgres row state is the queue; `tasks` is the durable queue of the background work in scope (`tasks.md`). Work that must survive a restart sits in one of three tiers: a cron job (rules 8, 10), the leased `queue/` (the one place that needs leases), or an in-memory accelerator. An accelerator never holds the only copy of work still to do: it names its durable marker and its reconcile, which runs at boot, on a cron tick and, for a bus consumer, on lag (`events-hub.md`). No generic persistent job framework.
-35. The accelerators and their markers:
+34. The durable queue is the `tasks` table (`tasks.md`): work that must survive a restart is a task, a cron job (rules 8, 10) or the leased `queue/` (the one place that needs leases). No generic persistent job framework, no in-memory copy of work still to do.
+35. What stays in memory is a cache with a durable source of truth, reconciled at boot or on a cron tick:
 
-    | Accelerator | Marker | Reconcile |
+    | Cache | Source of truth | Reconcile |
     |---|---|---|
-    | engine background jobs (`engine-glue.md` rule 32) | none: the engine's job state is cache | on adoption the host cancels the open jobs of a previous host; the markers above and the backfills requeue the work |
+    | engine background jobs (`engine-glue.md` rule 32) | `tasks."engineJobId"` | on adoption the host reattaches to the jobs its running tasks name and cancels the other open jobs of a previous host |
     | seek sprites | the engine's own sheet | the sprite backfill (`playback-info.md` rule 52) |
     | source scans | `media_file_scans` | the scan backfill (`playback-info.md` rule 50) |
     | party positions (`watch-party.md`) | `watch_parties.position` | written on the 10 s sweep and at shutdown |
-
-    `recover` looks back 7 days and takes at most 1000 files and 500 media per pass.
 
 ## SQL
 
@@ -113,7 +111,7 @@ Scope: the `commands` projection over `tasks` (`tasks.md`; the `commands` table 
 
 ## Events
 
-Emitted (`events-hub.md` rows 3, 15, 16, 14; scoped, rule 17a): `command.started {name}`, `command.completed {name, status:'completed'|'failed'}`, `task.progress {command, current, total, message, subject?}`, `activity.changed` (via the activity registry). Consumed: none.
+Emitted (`events-hub.md` rows 3, 15, 16, 14; scoped, rule 17a): `command.started {name}`, `command.completed {name, status:'completed'|'failed'}`, `task.progress {command, current, total, message, subject?}`, `activity.changed` (beside `task.changed`). Consumed: none.
 
 ## Settings keys
 

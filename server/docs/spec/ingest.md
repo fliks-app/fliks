@@ -191,7 +191,7 @@ Parameters `$n`:
 ## Events
 
 - SSE `task.progress` (broadcast): `PostImportEnrich` (rule 36), `OrphanScan` (rule 65), `OrphanImport` (rule 73). Payload `{command, current, total, message, subject?}`.
-- Activity registry rows (events-hub `activity.changed`): `PostImportEnrich:<fileId>` / `PostImportEnrichQueue`, `OrphanScan:<root>`, `OrphanImport:<uuid>[:<type>:<folderName>]`; the rescan/refresh/identify claims are in `media-write.md`.
+- Activity entries are the tasks' own (`tasks.md` rule 42); the rescan/refresh/identify claims are in `media-write.md`.
 - Domain `media.files.imported {mediaId, family, seasonNumber?, episodeNumber?, source: 'download'|'disk'}` (rules 25, 83); consumed by the settle timer (rule 37). Domain `media.imported` comes from the metadata import (media-write rules 18, 19, 21). Domain `library.scan.completed` and SSE `rescan.*` are emitted by the route (media-write rule 59).
 - Outbound: `mediaServers.dispatch('library.rescan' | 'download.complete')` (rules 48, 49, 92).
 

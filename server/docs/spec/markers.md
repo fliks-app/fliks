@@ -85,7 +85,7 @@ Only `detectSeries` is called by the web client today (`client/src/app/features/
 | `command.completed` | broadcast | `{name:'IntroDetection', status:'completed'\|'failed'}` | dispatcher (not for a bulk item) |
 | `markers.season.completed` | broadcast | `{mediaId, seasonId, seasonNumber, introsDetected: intros + outros}` | success only |
 
-Activity rows (events-hub activity registry): id `IntroDetection:<seasonId>`, type `IntroDetection`, subject = the season subject, `current/total` from the task's progress counter (a bulk item's row is the caller's pre-registered one). Consumed: none (the module subscribes to nothing; `media.files.imported` is consumed by the post-import service, scheduler spec). The SSE types exist in `server/crates/server/src/events/event.rs`.
+Activity entries (the task projection, `tasks.md` rule 42): id `IntroDetection:<seasonId>`, type `IntroDetection`, subject = the season subject, `current/total` from the task's progress counter. Consumed: none (the module subscribes to nothing; `media.files.imported` is consumed by the post-import service, scheduler spec). The SSE types exist in `server/crates/server/src/events/event.rs`.
 
 ## Settings keys
 
