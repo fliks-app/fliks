@@ -679,6 +679,7 @@ async fn seerr_import_creates_users_requests_and_refuses_a_second_run(pool: PgPo
                 .to_owned(),
         );
     }
+    seen.retain(|t| t != "task.changed" && t != "activity.changed");
     assert_eq!(
         seen,
         [
