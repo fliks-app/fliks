@@ -1,6 +1,9 @@
 //! Per-type cooldown and circuit breaker (`subtitle-providers.md` rules 5-14).
 use crate::sync::MutexExt;
-use reqwest::{Client, RequestBuilder, Response, header::HeaderMap};
+use reqwest::{
+    Client, RequestBuilder, Response,
+    header::{HeaderMap, LOCATION},
+};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -308,12 +311,28 @@ impl Limiter {
                 self.failure(t, &format!("http {status}"));
                 return Some(res);
             }
+            if let Some(to) = moved(&res) {
+                self.failure(t, &format!("redirect to {to}"));
+                return Some(res);
+            }
             self.success(t);
             self.track_quota(t, res.headers());
             return Some(res);
         }
         None
     }
+}
+
+/// A 3xx the shared client would not follow: the provider moved.
+fn moved(res: &Response) -> Option<String> {
+    if !res.status().is_redirection() {
+        return None;
+    }
+    let to = res
+        .url()
+        .join(res.headers().get(LOCATION)?.to_str().ok()?)
+        .ok()?;
+    (!crate::outbound::follows(res.url(), &to)).then(|| to.origin().ascii_serialization())
 }
 
 /// Frees the half-open probe slot whatever way the request ends, a dropped future included.
