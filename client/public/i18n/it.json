@@ -6144,7 +6144,8 @@
       "tab": {
         "active": "In corso e in attesa",
         "failures": "Errori",
-        "finished": "Terminati"
+        "finished": "Terminati",
+        "encodes": "Codifiche"
       },
       "library": "Libreria",
       "all_libraries": "Tutte le librerie",
@@ -6172,7 +6173,8 @@
         "saved": "Risparmiato",
         "actions": "Azioni",
         "before": "Prima",
-        "after": "Dopo"
+        "after": "Dopo",
+        "finished": "Terminato"
       },
       "job": {
         "paused": "In pausa",
@@ -6246,7 +6248,9 @@
           "low_savings": "Il video è stato copiato: la ricodifica risparmiava troppo poco spazio.",
           "too_slow": "Il video è stato copiato: la ricodifica avrebbe richiesto troppo tempo."
         }
-      }
+      },
+      "encodes_empty": "Nessuna codifica per ora.",
+      "more": "Mostra altro"
     },
     "action": {
       "menu": "Ottimizza…",

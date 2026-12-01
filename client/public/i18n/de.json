@@ -6144,7 +6144,8 @@
       "tab": {
         "active": "Laufend und wartend",
         "failures": "Fehler",
-        "finished": "Abgeschlossen"
+        "finished": "Abgeschlossen",
+        "encodes": "Encodes"
       },
       "library": "Bibliothek",
       "all_libraries": "Alle Bibliotheken",
@@ -6172,7 +6173,8 @@
         "saved": "Eingespart",
         "actions": "Aktionen",
         "before": "Vorher",
-        "after": "Nachher"
+        "after": "Nachher",
+        "finished": "Beendet"
       },
       "job": {
         "paused": "Pausiert",
@@ -6246,7 +6248,9 @@
           "low_savings": "Das Video wurde kopiert: die Neukodierung hätte zu wenig Platz gespart.",
           "too_slow": "Das Video wurde kopiert: die Neukodierung hätte zu lange gedauert."
         }
-      }
+      },
+      "encodes_empty": "Noch keine Encodes.",
+      "more": "Mehr anzeigen"
     },
     "action": {
       "menu": "Optimieren …",
