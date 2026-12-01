@@ -183,6 +183,13 @@ interface types {
     fallback-quality: option<string>,
     source-label: string,
   }
+  /// Where an import comes from; every field is optional and `extra` open, so the record never needs another release.
+  record ingest-origin {
+    ref: option<string>,
+    client: option<string>,
+    client-item-id: option<string>,
+    extra: list<tuple<string, string>>,
+  }
   record imported-file {
     media-file-id: u32,
     relative-path: string,
@@ -252,7 +259,7 @@ interface host {
   use types.{
     target, candidates-query, candidates-page, release-title, release-match,
     candidate-release, scored-release, resolve-query, resolved-media, ingest-request,
-    ingest-result, acquisition-event, acquisition-ask, audience, family, unit-ref, host-error,
+    ingest-origin, ingest-result, acquisition-event, acquisition-ask, audience, family, unit-ref, host-error,
     json, kind, external-id, recording-ref, wanted-track, source, queue-entry,
   };
 
@@ -293,6 +300,12 @@ interface host {
   /// `library-ingest` for a podcast: the file pairs to the episode `item-id` of the show, else by file name and title.
   /// Since fliks 7.4.0.
   library-ingest-episode: func(request: ingest-request, item-id: u32) -> result<ingest-result, host-error>;
+  /// `library-ingest` that names where the import comes from. Since fliks 7.5.0.
+  library-ingest-from: func(request: ingest-request, origin: ingest-origin) -> result<ingest-result, host-error>;
+  /// `library-ingest-episode` that names where the import comes from. Since fliks 7.5.0.
+  library-ingest-episode-from: func(
+    request: ingest-request, item-id: u32, origin: ingest-origin,
+  ) -> result<ingest-result, host-error>;
 
   events-publish: func(events: list<acquisition-event>) -> result<_, host-error>;
   notifications-dispatch-grab-started: func(payload: json) -> result<_, host-error>;
