@@ -4721,6 +4721,7 @@
     "admin": "Administrateur"
   },
   "errors": {
+    "subtitle_translation_gone": "Le sous-titre a été supprimé avant la fin de la traduction.",
     "stream_user_at_capacity": "Votre compte permet {{limit}} lectures en même temps. Arrêtez-en une pour lancer celle-ci.",
     "transcode_user_at_capacity": "Ce fichier doit être converti et votre compte en convertit déjà {{limit}}.",
     "download_quota_reached": "Limite de téléchargements atteinte : {{limit}} par période de {{periodDays}} jours. Remise à zéro le {{resetsAt}}.",
@@ -5732,6 +5733,17 @@
     "copy_failed": "Copie impossible.",
     "search_selection": "Rechercher dans le livre",
     "share_quote": "Partager la citation"
+  },
+  "email": {
+    "send": {
+      "connection": "Le serveur de messagerie est injoignable.",
+      "file_unreadable": "Le fichier du livre est illisible.",
+      "internal": "L'envoi a échoué sur le serveur.",
+      "not_configured": "L'envoi par e-mail n'est pas configuré.",
+      "rejected": "Le serveur de messagerie a refusé le message.",
+      "timeout": "Le serveur de messagerie a mis trop de temps à répondre.",
+      "too_big": "Le livre est trop volumineux pour un envoi par e-mail."
+    }
   },
   "email_devices": {
     "title": "Appareils e-mail",
@@ -7318,6 +7330,9 @@
       "restore": "En attente de la fin d'une restauration",
       "retry_at": "Nouvel essai à {{at}}",
       "after": "Après {{task}}",
+      "engine_unavailable": "Le moteur n'est pas disponible",
+      "engine_busy": "Le moteur est occupé par une lecture",
+      "engine_queue": "En attente dans la file du moteur",
       "lane_full": "En file"
     },
     "exempt": {

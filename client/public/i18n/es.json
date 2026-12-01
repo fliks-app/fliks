@@ -4721,6 +4721,7 @@
     "admin": "Administrador"
   },
   "errors": {
+    "subtitle_translation_gone": "El subtítulo se eliminó antes de terminar la traducción.",
     "stream_user_at_capacity": "Tu cuenta permite {{limit}} reproducciones a la vez. Detén una para iniciar esta.",
     "transcode_user_at_capacity": "Este archivo debe convertirse y tu cuenta ya convierte {{limit}}.",
     "download_quota_reached": "Límite de descargas alcanzado: {{limit}} cada {{periodDays}} días. Se restablece el {{resetsAt}}.",
@@ -5732,6 +5733,17 @@
     "copy_failed": "No se pudo copiar.",
     "search_selection": "Buscar en el libro",
     "share_quote": "Compartir la cita"
+  },
+  "email": {
+    "send": {
+      "connection": "No se pudo conectar con el servidor de correo.",
+      "file_unreadable": "No se pudo leer el archivo del libro.",
+      "internal": "El envío falló en el servidor.",
+      "not_configured": "El envío por correo no está configurado.",
+      "rejected": "El servidor de correo rechazó el mensaje.",
+      "timeout": "El servidor de correo tardó demasiado en responder.",
+      "too_big": "El libro es demasiado grande para enviarlo por correo."
+    }
   },
   "email_devices": {
     "title": "Dispositivos de correo",
@@ -7318,6 +7330,9 @@
       "restore": "En espera de que termine una restauración",
       "retry_at": "Nuevo intento a las {{at}}",
       "after": "Después de {{task}}",
+      "engine_unavailable": "El motor no está disponible",
+      "engine_busy": "El motor está ocupado con una reproducción",
+      "engine_queue": "Esperando en la cola del motor",
       "lane_full": "En cola"
     },
     "exempt": {

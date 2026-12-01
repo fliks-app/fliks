@@ -10,7 +10,6 @@ pub mod auth;
 pub mod auth_token;
 pub mod books;
 pub mod boot;
-pub mod busy;
 pub mod cleanup;
 pub mod collections;
 pub mod comics;

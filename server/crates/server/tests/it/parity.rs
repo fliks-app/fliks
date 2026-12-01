@@ -113,7 +113,7 @@ async fn probe(ctx: &Ctx, url: String, token: Option<&String>, field: &str) -> u
         .unwrap_or_else(|| panic!("{url}: no `{field}` in {v}"))
 }
 
-/// Waits until nothing runs (activity registry, stub requests in flight, queries on the scenario DB),
+/// Waits until nothing runs (stub requests in flight, queries on the scenario DB),
 /// stable over two polls, so detached work cannot hit the next reset; `until_busy` waits for the opposite.
 async fn await_idle(ctx: &Ctx, db: &str, until_busy: bool) {
     let stub = env("PARITY_STUB", "http://127.0.0.1:4964");
@@ -132,14 +132,7 @@ async fn await_idle(ctx: &Ctx, db: &str, until_busy: bool) {
             std::time::Instant::now() < deadline,
             "target still busy after 15s"
         );
-        let admin = ctx.tokens.get("admin");
-        let mut busy = probe(
-            ctx,
-            format!("{}/api/system/activity?source=registry", ctx.target),
-            admin,
-            "total",
-        )
-        .await;
+        let mut busy = 0;
         for u in &stubs {
             busy += probe(ctx, format!("{u}/__inflight"), None, "inflight").await;
         }

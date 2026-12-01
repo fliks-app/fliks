@@ -17,6 +17,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+pub mod activity;
 pub mod boot;
 pub mod control;
 mod dispatcher;

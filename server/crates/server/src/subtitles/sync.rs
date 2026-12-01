@@ -8,10 +8,7 @@ use crate::{
     events::{SseEvent, Subject},
     http::AppError,
     state::AppState,
-    tasks::{
-        self, Entry, NewTask, Origin, TaskCtx, TaskError, TaskRow, TaskState, control,
-        progress::Counter,
-    },
+    tasks::{self, Entry, NewTask, Origin, TaskCtx, TaskError, TaskRow, TaskState, control},
 };
 use fliks_domain::srt::decode_text;
 use fliks_engine_core::api::{
@@ -20,7 +17,6 @@ use fliks_engine_core::api::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::sync::Arc;
 
 /// Items `queue` lists: the live ones and the latest finished.
 const KEEP: i64 = 50;
@@ -163,17 +159,8 @@ pub async fn subject_of(
 }
 
 /// An engine job's percent as the task's progress counter.
-pub(super) fn engine_progress(ctx: &TaskCtx) -> Arc<dyn Fn(f64) + Send + Sync> {
-    let (st, task) = (ctx.st.clone(), ctx.row.id);
-    Arc::new(move |pct| {
-        let counter = Counter {
-            current: pct.round().max(0.0) as u64,
-            total: Some(100),
-            step: None,
-        };
-        st.tasks.progress().set(task, counter);
-        st.tasks.progress().ping(&st.hub);
-    })
+pub(super) fn engine_progress(ctx: &TaskCtx) -> crate::engine::Progress {
+    crate::tasks::progress::engine_progress(&ctx.st, ctx.row.id)
 }
 
 pub fn dedupe_key(id: i32) -> String {

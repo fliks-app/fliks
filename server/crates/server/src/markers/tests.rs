@@ -6,7 +6,7 @@ use crate::{
     app,
     config::Config,
     engine::testkit::{Fake, RUNTIME, hello_body, ok},
-    events::{Bus, SseEvent, Subject},
+    events::{Bus, SseEvent},
 };
 use axum::{body::Body, extract::Request};
 use serde_json::{Value, json};
@@ -293,9 +293,7 @@ async fn segments_follow_the_persistence_rules(pool: PgPool) {
             ok(json!({"results": []})),
         ],
     );
-    let (intros, outros) = detect::run_detection_inline(&c.st, c.season, None)
-        .await
-        .unwrap();
+    let (intros, outros) = detect::run_detection_inline(&c.st, c.season).await.unwrap();
     assert_eq!((intros, outros), (2, 0), "ignored segments are counted");
     let seen = c.fake.seen("POST", "/v1/intro-detect");
     let (first, second) = (&seen[0].body, &seen[1].body);
@@ -365,9 +363,7 @@ async fn a_failed_outro_pass_still_stamps_and_the_run_completes(pool: PgPool) {
             crate::engine::testkit::status(400),
         ],
     );
-    let (intros, outros) = detect::run_detection_inline(&c.st, c.season, None)
-        .await
-        .unwrap();
+    let (intros, outros) = detect::run_detection_inline(&c.st, c.season).await.unwrap();
     assert_eq!((intros, outros), (1, 0));
     let stamped: i64 = sqlx::query_scalar(
         r#"SELECT count(*) FROM items WHERE "groupId" = $1 AND "markersScannedAt" IS NOT NULL"#,
@@ -387,7 +383,7 @@ async fn a_season_whose_fingerprints_all_failed_is_not_stamped(pool: PgPool) {
         "/v1/jobs",
         vec![crate::engine::testkit::status(500); 24],
     );
-    let err = detect::run_detection_inline(&c.st, c.season, None)
+    let err = detect::run_detection_inline(&c.st, c.season)
         .await
         .unwrap_err();
     assert!(err.contains("fingerprint"), "{err}");
@@ -404,7 +400,7 @@ async fn a_season_whose_fingerprints_all_failed_is_not_stamped(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_season_with_one_episode_has_no_intro_pass(pool: PgPool) {
     let c = ctx(pool, true).await;
-    detect::run_detection_inline(&c.st, c.other_season, None)
+    detect::run_detection_inline(&c.st, c.other_season)
         .await
         .unwrap();
     let seen = c.fake.seen("POST", "/v1/intro-detect");
@@ -481,7 +477,6 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
         command_status(&c, body["id"].as_i64().unwrap()).await,
         "completed"
     );
-    assert_eq!(c.st.hub.activity().list(1, 50).total, 0);
 }
 
 #[sqlx::test(migrations = false)]
@@ -555,26 +550,8 @@ async fn a_running_season_is_refused(pool: PgPool) {
         body["message"],
         format!("Detection already running for season #{}", c.season)
     );
-    c.st.hub
-        .activity()
-        .upsert_pending("IntroDetection:1", "IntroDetection", None, None);
-    let subject = Subject::titled("t");
-    c.st.hub.activity().upsert_pending(
-        &format!("IntroDetection:{}", c.season),
-        "IntroDetection",
-        Some(subject.clone()),
-        None,
-    );
-    let out = detect::run_detection_inline(&c.st, c.season, Some(subject))
-        .await
-        .unwrap();
+    let out = detect::run_detection_inline(&c.st, c.season).await.unwrap();
     assert_eq!(out, (0, 0));
-    let rows = c.st.hub.activity().list(1, 50);
-    assert!(
-        rows.data
-            .iter()
-            .all(|r| r.entry.id != format!("IntroDetection:{}", c.season))
-    );
 }
 
 #[sqlx::test(migrations = false)]

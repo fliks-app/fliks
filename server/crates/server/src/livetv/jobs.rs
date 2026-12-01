@@ -7,6 +7,7 @@ use super::{
 };
 use crate::state::AppState;
 use chrono::{DateTime, Duration, Utc};
+use serde_json::json;
 
 /// A sync that finished a few minutes late must not wait a whole extra tick.
 const DUE_TOLERANCE: Duration = Duration::minutes(5);
@@ -32,7 +33,7 @@ pub async fn idle(st: &AppState, name: &str) -> bool {
     matches!(sqlx::query_scalar(probe).fetch_one(&st.db).await, Ok(false))
 }
 
-/// `LiveTvSourceRefresh`: every enabled, due source in turn; one failing never costs the ones after it.
+/// `LiveTvSourceRefresh`: a sync task for every enabled, due source.
 pub async fn refresh_sources(st: &AppState) -> Result<(), String> {
     let sources: Vec<Source> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SOURCE_COLS} FROM livetv_sources ORDER BY priority, name, id"
@@ -44,7 +45,7 @@ pub async fn refresh_sources(st: &AppState) -> Result<(), String> {
         if !s.enabled || !is_due(s.last_sync_at, s.refresh_interval_hours, Utc::now()) {
             continue;
         }
-        match sync::sync(st, s.id, false).await {
+        match sync::enqueue_task(st, "LiveTvSourceSync", json!({"sourceId": s.id}), false).await {
             Ok(_) => {}
             Err(SyncError::Running) => {
                 tracing::warn!("Source #{} sync skipped: already running", s.id)
@@ -56,7 +57,7 @@ pub async fn refresh_sources(st: &AppState) -> Result<(), String> {
     Ok(())
 }
 
-/// `LiveTvGuideRefresh`: the same sweep over the guide sources, by name.
+/// `LiveTvGuideRefresh`: the same sweep over the guide sources.
 pub async fn refresh_guides(st: &AppState) -> Result<(), String> {
     let sources: Vec<GuideSource> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {GUIDE_SOURCE_COLS} FROM livetv_guide_sources ORDER BY name, id"
@@ -68,7 +69,8 @@ pub async fn refresh_guides(st: &AppState) -> Result<(), String> {
         if !g.enabled || !is_due(g.last_sync_at, g.refresh_interval_hours, Utc::now()) {
             continue;
         }
-        match guide::sync(st, g.id).await {
+        match sync::enqueue_task(st, "LiveTvGuideSync", json!({"guideSourceId": g.id}), false).await
+        {
             Ok(_) | Err(SyncError::NotFound(_)) => {}
             Err(SyncError::Running) => {
                 tracing::warn!("Guide source #{} sync skipped: already running", g.id)

@@ -90,8 +90,6 @@ pub struct Shared {
     pub os_tokens: Mutex<HashMap<String, (String, i64)>>,
     pub pacing: translation::Pacing,
     pub gate: translate::Gate,
-    /// Files a search pass holds right now (a concurrent call returns `[]`).
-    pub searching: crate::busy::Claims<i32>,
     progress: Mutex<HashMap<i32, i32>>,
 }
 
@@ -109,7 +107,6 @@ impl Shared {
             os_tokens: Mutex::default(),
             pacing: translation::Pacing::default(),
             gate: translate::Gate::default(),
-            searching: crate::busy::Claims::default(),
             progress: Mutex::default(),
         }
     }

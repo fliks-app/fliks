@@ -1,7 +1,7 @@
 //! Detection orchestration and the intro / outro passes (`docs/spec/markers.md` rules 7-22, 24).
 use super::db::{self, EpisodeFile, ScanSeason, SeasonInfo};
 use crate::{
-    events::{Num, SseEvent, Subject},
+    events::{SseEvent, Subject},
     http::AppError,
     jobs::{self, Command},
     state::AppState,
@@ -322,10 +322,6 @@ fn subject(info: &SeasonInfo) -> Subject {
     }
 }
 
-fn activity_id(season: i32) -> String {
-    format!("{COMMAND}:{season}")
-}
-
 fn new_task(season: i32, info: &SeasonInfo, priority: i32, origin: Origin) -> NewTask {
     NewTask::new(COMMAND)
         .media(info.media_id, None)
@@ -423,15 +419,8 @@ pub async fn run_task(ctx: TaskCtx) -> Result<Option<serde_json::Value>, TaskErr
     ))
 }
 
-/// Rule 13: a bulk job's season, run as a task of its own and awaited. `subject` is the one the caller
-/// pre-registered the pending activity row under, which stays running until the season ends.
-pub async fn run_detection_inline(
-    st: &AppState,
-    season: i32,
-    subject: Option<Subject>,
-) -> Result<(i64, i64), String> {
-    let id = activity_id(season);
-    let activity = st.hub.activity();
+/// Rule 13: a bulk job's season, run as a task of its own and awaited.
+pub async fn run_detection_inline(st: &AppState, season: i32) -> Result<(i64, i64), String> {
     let info = db::season_info(&st.db, season)
         .await
         .map_err(|e| e.to_string())?
@@ -441,26 +430,11 @@ pub async fn run_detection_inline(
         .await
         .map_err(|e| e.to_string())?;
     if queued.joined {
-        if subject.is_some() {
-            activity.remove(&id);
-        }
         return Ok((0, 0));
     }
-    if let Some(s) = &subject {
-        activity.upsert_running(
-            &id,
-            COMMAND,
-            Some(s.clone()),
-            Some(Num(0.0)),
-            Some(Num(1.0)),
-            None,
-        );
-    }
-    let ended = tasks::wait_for(st, queued.id).await;
-    if subject.is_some() {
-        activity.remove(&id);
-    }
-    let ended = ended.map_err(|e| e.to_string())?;
+    let ended = tasks::wait_for(st, queued.id)
+        .await
+        .map_err(|e| e.to_string())?;
     match ended.state {
         TaskState::Done => {
             let n = |k: &str| ended.result.as_ref().and_then(|r| r[k].as_i64());

@@ -4721,6 +4721,7 @@
     "admin": "Administrator"
   },
   "errors": {
+    "subtitle_translation_gone": "The subtitle was removed before the translation could finish.",
     "stream_user_at_capacity": "Your account can play on {{limit}} devices at once. Stop one to start this one.",
     "transcode_user_at_capacity": "This file must be converted and your account already converts {{limit}}.",
     "download_quota_reached": "Download limit reached: {{limit}} per {{periodDays}} days. It resets on {{resetsAt}}.",
@@ -5732,6 +5733,17 @@
     "copy_failed": "Could not copy.",
     "search_selection": "Search in book",
     "share_quote": "Share the quote"
+  },
+  "email": {
+    "send": {
+      "connection": "The mail server could not be reached.",
+      "file_unreadable": "The book file could not be read.",
+      "internal": "The send failed on the server.",
+      "not_configured": "Sending by email is not configured.",
+      "rejected": "The mail server refused the message.",
+      "timeout": "The mail server took too long to answer.",
+      "too_big": "The book is too big to send by email."
+    }
   },
   "email_devices": {
     "title": "E-mail devices",
@@ -7318,6 +7330,9 @@
       "restore": "Waiting for a restore to finish",
       "retry_at": "Retry at {{at}}",
       "after": "After {{task}}",
+      "engine_unavailable": "The engine is not available",
+      "engine_busy": "The engine is busy with playback",
+      "engine_queue": "Waiting in the engine queue",
       "lane_full": "Queued"
     },
     "exempt": {
