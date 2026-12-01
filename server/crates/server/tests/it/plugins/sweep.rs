@@ -1,7 +1,7 @@
 //! Core-driven acquisition (`plugins.md` rule 68) through two fixture providers.
 use super::harness::*;
 use fliks_server::acquisition;
-use fliks_server::acquisition::sweep::{Outcome, Pick, Scope};
+use fliks_server::acquisition::sweep::{Ask, Outcome, Pick, Scope};
 use fliks_server::events::event::DownloadState;
 use fliks_server::events::{Bus, DomainEvent, SseEvent};
 use fliks_server::plugins::runtime::HostConfig;
@@ -151,6 +151,8 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
     ]);
     let pair = json!({"search": "/search/:id", "grab": "/grab/:id"});
     m["ui"]["releasePicker"] = json!({"movie": {"work": pair}});
+    // The grab route doubles as `remove`: its body lands in `grabbed.:id`.
+    m["acquisition"]["queueActions"] = json!({"remove": "/grab/:id"});
     let mut second: Value = serde_json::from_str(&m.to_string().replace(A, B)).unwrap();
     // The i18n namespace is the first plugin's.
     second["i18n"] = json!({});
@@ -260,6 +262,45 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
     );
     assert!(grabbed(&h, A, 1).await.is_none());
     queue_set(&h, "other", 1, &[]).await;
+
+    // A replace grabs despite the transfer, then removes the transfer's row through its provider.
+    forget(&h).await;
+    offer(&h, A, json!([release("a", 3)])).await;
+    queue_set(&h, A, 1, &["old"]).await;
+    let replace = Ask {
+        manual: true,
+        replace: true,
+        pick: None,
+    };
+    assert_eq!(
+        h.st.plugins.acquire_with(&t1, &replace).await,
+        Outcome::Grabbed(A.into())
+    );
+    assert_eq!(grabbed(&h, A, 1).await.unwrap()["sourceTitle"], "a");
+    let removed: String = sqlx::query_scalar("SELECT value FROM app_settings WHERE key = $1")
+        .bind(format!("plugin.{A}.grabbed.:id"))
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&removed).unwrap()["ref"],
+        "old"
+    );
+    queue_set(&h, A, 1, &[]).await;
+
+    // A picked release is grabbed as is, without a search.
+    forget(&h).await;
+    offer(&h, A, json!([])).await;
+    let pick = Ask {
+        manual: true,
+        replace: false,
+        pick: Some((A.into(), release("p", 1))),
+    };
+    assert_eq!(
+        h.st.plugins.acquire_with(&t1, &pick).await,
+        Outcome::Grabbed(A.into())
+    );
+    assert_eq!(grabbed(&h, A, 1).await.unwrap()["sourceTitle"], "p");
 
     // Two sweeps of one media grab it once: the claim spans the in-flight check and the grab.
     forget(&h).await;

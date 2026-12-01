@@ -372,7 +372,6 @@ struct Target {
 /// provider's route (409). The diagnosis and the manual import also see a closed row, so a refusal is a 409.
 async fn find(st: &AppState, a: &impl Caller, id: i32, name: &str) -> Result<Target, AppError> {
     a.require(Action::Manage, Subject::Queue)?;
-    let (states, key) = action(name);
     let vis = visibility(&st.db, a).await?;
     let closed_ok = matches!(name, "import-report" | "manual-import");
     let row: Option<(String, String, String, i32)> = sqlx::query_as(
@@ -387,8 +386,20 @@ async fn find(st: &AppState, a: &impl Caller, id: i32, name: &str) -> Result<Tar
     .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?;
-    let (plugin, r#ref, state, media) =
-        row.ok_or_else(|| AppError::not_found("Queue entry not found"))?;
+    target(
+        st,
+        name,
+        row.ok_or_else(|| AppError::not_found("Queue entry not found"))?,
+    )
+}
+
+/// The provider route of `name` for a row in one of the action's states.
+fn target(
+    st: &AppState,
+    name: &str,
+    (plugin, r#ref, state, media): (String, String, String, i32),
+) -> Result<Target, AppError> {
+    let (states, key) = action(name);
     if !states.contains(&state.as_str()) {
         return Err(AppError::conflict(format!("Cannot {name} a {state} entry")));
     }
@@ -403,6 +414,20 @@ async fn find(st: &AppState, a: &impl Caller, id: i32, name: &str) -> Result<Tar
         media,
         route,
     })
+}
+
+/// Removes the open row `id` on the core's behalf: a replacing grab superseded it.
+pub(crate) async fn supersede(st: &AppState, id: i32) -> Result<(), AppError> {
+    let row: Option<(String, String, String, i32)> = sqlx::query_as(
+        r#"SELECT "pluginId", "ref", state, "mediaId" FROM acquisition_queue
+           WHERE id = $1 AND "finishedAt" IS NULL AND "deletedAt" IS NULL"#,
+    )
+    .bind(id)
+    .fetch_optional(&st.db)
+    .await?;
+    let Some(row) = row else { return Ok(()) };
+    let t = target(st, "remove", row)?;
+    call(st, &t, json!({"ref": t.r#ref})).await.map(|_| ())
 }
 
 /// POSTs the provider's action route with `body`; its answer is the route's JSON.

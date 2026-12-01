@@ -375,7 +375,14 @@ describe('describeAcquisition: scopes', () => {
     const v = view({ ...ep, leaves: [leaf({ percent: 80, episodeNumber: 3 }), leaf({ percent: 10 })] });
     expect(v).toMatchObject({ viaPack: false, percent: 80 });
     expect(v.title.key).toBe('acquisition.downloading.title');
-    expect(ids(v)).toEqual(['details', 'cancel']);
+    expect(ids(v)).toEqual(['search', 'manual_search', 'details', 'cancel']);
+    expect(v.actions.filter((a) => a.replaces).map((a) => a.id)).toEqual(['search', 'manual_search']);
+  });
+
+  it('offers the replacing searches only to who may both grab and manage the queue', () => {
+    const own = { ...ep, leaves: [leaf({ episodeNumber: 3 })] };
+    expect(ids(view({ ...own, canManageQueue: false }))).toEqual(['details']);
+    expect(ids(view({ scope: 'season', seasonNumber: 2, seasonEpisodeCount: 8, leaves: [leaf()] }))).toEqual(['search', 'manual_search', 'details', 'cancel_pack']);
   });
 
   it('an episode reads its season unit when its own says nothing', () => {
@@ -407,7 +414,7 @@ describe('describeAcquisition: scopes', () => {
     expect(v.detail?.key).toBe('acquisition.season_pack.detail');
     expect(v.line?.key).toBe('acquisition.pack.line');
     expect(v.short?.key).toBe('acquisition.pack.short');
-    expect(ids(view({ scope: 'season', leaves: [leaf()] }))).toEqual(['details', 'cancel_pack']);
+    expect(ids(view({ scope: 'season', leaves: [leaf()] }))).toEqual(['search', 'manual_search', 'details', 'cancel_pack']);
     expect(view({ scope: 'season', leaves: [leaf({ episodeNumber: 3 })] }).state).toBe('never');
   });
 
@@ -469,10 +476,10 @@ describe('describeAcquisition: actions', () => {
     expect(ids(view({ ...none({ found: 34 }), scope: 'episode' }))).toEqual(['view_releases']);
   });
 
-  it('admin, in flight: no lead, details and cancel', () => {
+  it('admin, in flight: no lead, the replacing searches, details and cancel', () => {
     for (const state of ['active', 'queued'] as const) {
       const v = view({ leaves: [leaf({ state })] });
-      expect(ids(v)).toEqual(['details', 'cancel']);
+      expect(ids(v)).toEqual(['search', 'manual_search', 'details', 'cancel']);
       expect(v.actions.some((a) => a.lead)).toBe(false);
     }
   });

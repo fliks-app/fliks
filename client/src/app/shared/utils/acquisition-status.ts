@@ -52,6 +52,8 @@ export interface AcquisitionAction {
   /** Key of the `icons` registry. */
   icon: string;
   params?: Record<string, unknown>;
+  /** The grab it leads to supersedes the unit's transfer in flight. */
+  replaces?: boolean;
 }
 
 export interface AcquisitionText {
@@ -188,6 +190,15 @@ export const TONE_TEXT: Record<AcquisitionTone, string> = {
   success: 'text-success',
 };
 
+/** Bar colour of each tone, as literal classes so Tailwind finds them. */
+export const TONE_PROGRESS: Record<AcquisitionTone, string> = {
+  neutral: '',
+  info: 'progress-info',
+  warning: 'progress-warning',
+  error: 'progress-error',
+  success: 'progress-success',
+};
+
 /** The view of a unit with nothing to say; also what an older server's unit reads. */
 export const HIDDEN_ACQUISITION_VIEW: AcquisitionView = {
   state: 'available',
@@ -305,7 +316,7 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
   const unit = i.scope === 'episode' || i.scope === 'season' || i.scope === 'item' || i.editableProfile === false;
   const { canGrab: grab, canManageQueue: manage } = i;
   const keep = (list: AcquisitionAction[]) =>
-    list.filter((x) => (QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : x.id === 'monitor' ? i.canMonitor : x.id === 'edit_profile' ? i.canEditProfile : true));
+    list.filter((x) => (x.replaces ? grab && manage : QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : x.id === 'monitor' ? i.canMonitor : x.id === 'edit_profile' ? i.canEditProfile : true));
   const search = a('search', true, 'RefreshCw', i.scope === 'episode' ? 'acquisition.action.search_episode' : 'acquisition.action.search_again');
   if (state === 'requested' && i.canApprove) return [a('approve', true, 'Check')];
   if (!grab && !manage) {
@@ -325,12 +336,15 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
     case 'none_matched':
       return [a('view_releases', true, 'List', 'acquisition.action.view_releases', { count: ctx.found }), ...(unit ? [] : [a('edit_profile', false, 'SlidersHorizontal')])];
     case 'queued':
-    case 'downloading':
-      if (ctx.viaPack || i.scope === 'season') {
-        const pack = a('cancel_pack', false, 'CircleX', 'acquisition.action.cancel_pack', { count: i.seasonEpisodeCount ?? 0 });
-        return ctx.viaPack ? [a('view_season', false, 'Layers'), a('details', false, 'Info'), pack] : [a('details', false, 'Info'), pack];
-      }
-      return [a('details', false, 'Info'), a('cancel', false, 'CircleX')];
+    case 'downloading': {
+      const pack = a('cancel_pack', false, 'CircleX', 'acquisition.action.cancel_pack', { count: i.seasonEpisodeCount ?? 0 });
+      if (ctx.viaPack) return [a('view_season', false, 'Layers'), a('details', false, 'Info'), pack];
+      const replace = [
+        { ...a('search', false, 'RefreshCw', 'acquisition.action.search_replace'), replaces: true },
+        { ...a('manual_search', false, 'List'), replaces: true },
+      ];
+      return [...replace, a('details', false, 'Info'), i.scope === 'season' ? pack : a('cancel', false, 'CircleX')];
+    }
     case 'stalled':
       return [a('change_release', false, 'RefreshCw'), a('details', false, 'Info')];
     case 'failed':

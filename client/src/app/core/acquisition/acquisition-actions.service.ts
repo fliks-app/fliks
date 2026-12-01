@@ -1,8 +1,8 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import type { Transfer } from '../services/api/acquisition.model';
-import type { AcquisitionActionId } from '../../shared/utils/acquisition-status';
+import type { AcquisitionAction, AcquisitionActionId } from '../../shared/utils/acquisition-status';
 import { ReleaseGrabController } from '../../features/media-detail/release-grab-controller';
 import { AcquisitionApiService, type AcquisitionQueueRow } from '../services/api/acquisition-api.service';
 import { AuthService } from '../services/auth.service';
@@ -10,6 +10,7 @@ import { ConfirmationService } from '../services/confirmation.service';
 import { ToastService } from '../services/toast.service';
 import { WantsStore, aimedWants, type AcquisitionBase } from './acquisition';
 import { AcquisitionModalsService } from './acquisition-modals.service';
+import { PAGE_ACQUISITION_ACTIONS, acquisitionActionContext, type AcquisitionFacts } from './acquisition-view';
 
 /** What an action of the status acts on: the unit and, for a series, its season and episode numbers. */
 export interface AcquisitionActionContext {
@@ -40,9 +41,10 @@ export class AcquisitionActionsService {
   private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
 
-  async run(id: AcquisitionActionId, ctx: AcquisitionActionContext): Promise<void> {
+  /** `replace`: the grab supersedes the unit's transfer in flight, once the viewer confirms it. */
+  async run(id: AcquisitionActionId, ctx: AcquisitionActionContext, replace = false): Promise<void> {
     try {
-      await this.dispatch(id, ctx);
+      await this.dispatch(id, ctx, replace);
     } catch (e) {
       // The error interceptor already toasted a failed request.
       if (!(e instanceof HttpErrorResponse)) throw e;
@@ -74,14 +76,15 @@ export class AcquisitionActionsService {
     return true;
   }
 
-  private async dispatch(id: AcquisitionActionId, ctx: AcquisitionActionContext): Promise<void> {
+  private async dispatch(id: AcquisitionActionId, ctx: AcquisitionActionContext, replace: boolean): Promise<void> {
     const { base } = ctx;
     switch (id) {
       case 'search':
-        return this.grabs?.grabBest(base, this.aimed(base));
+        if (replace && !(await this.confirmReplace(ctx))) return;
+        return this.grabs?.grabBest(base, this.aimed(base), replace);
       case 'manual_search':
       case 'view_releases':
-        return this.grabs?.search(base, this.aimed(base));
+        return this.grabs?.search(base, this.aimed(base), replace);
       case 'history':
         return this.modals.openHistory(ctx);
       case 'details': {
@@ -141,6 +144,17 @@ export class AcquisitionActionsService {
     });
   }
 
+  private async confirmReplace(ctx: AcquisitionActionContext): Promise<boolean> {
+    const row = await this.rowFor(ctx, OPEN);
+    const t = (k: string, p?: object) => this.translate.instant(`acquisition.confirm.${k}`, p);
+    return this.confirmation.confirm({
+      title: t('replace_title'),
+      message: row ? t('replace_message', { release: row.sourceTitle }) : t('replace_message_unnamed'),
+      confirmLabel: t('replace_yes'),
+      variant: 'warning',
+    });
+  }
+
   private canManage(): boolean {
     if (this.auth.hasPermission('queue.manage')) return true;
     this.toast.warning(this.translate.instant('acquisition.toast.not_allowed'));
@@ -159,4 +173,29 @@ export class AcquisitionActionsService {
     const row = await this.rowOf(ctx.base.mediaId, ctx.transfer);
     return row && states.includes(row.state) ? row : null;
   }
+}
+
+/** The buttons of a host: one run at a time per unit and action; the page's own actions go to `page`. Call in an injection context. */
+export function acquisitionRunner(page?: (id: AcquisitionActionId) => void) {
+  const service = inject(AcquisitionActionsService);
+  const running = signal<ReadonlySet<string>>(new Set());
+  const key = (a: AcquisitionAction, f: AcquisitionFacts) => `${f.groupId ?? ''}:${f.itemId ?? ''}:${a.id}`;
+  return {
+    busy: (a: AcquisitionAction, f: AcquisitionFacts) => running().has(key(a, f)),
+    async run(a: AcquisitionAction, f: AcquisitionFacts): Promise<void> {
+      if (page && PAGE_ACQUISITION_ACTIONS.has(a.id)) return page(a.id);
+      const k = key(a, f);
+      if (running().has(k)) return;
+      running.update((s) => new Set(s).add(k));
+      try {
+        await service.run(a.id, acquisitionActionContext(f), a.replaces);
+      } finally {
+        running.update((s) => {
+          const next = new Set(s);
+          next.delete(k);
+          return next;
+        });
+      }
+    },
+  };
 }

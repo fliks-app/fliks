@@ -204,6 +204,15 @@ impl Sweeps {
     }
 }
 
+/// How a grab is asked: by a user (`manual`), superseding the unit's open transfers (`replace`), or on the
+/// release a user picked (`pick`: its provider and listing) instead of a search.
+#[derive(Debug, Default)]
+pub struct Ask {
+    pub manual: bool,
+    pub replace: bool,
+    pub pick: Option<(String, Value)>,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     /// Grabbed from this provider.
@@ -419,11 +428,22 @@ impl Plugins {
     /// Searches, ranks across providers and grabs the best release of one target; `manual` when a user asked.
     /// The outcome of a search is journaled on the target's unit.
     pub async fn acquire(&self, tg: &t::Target, manual: bool) -> Outcome {
+        self.acquire_with(
+            tg,
+            &Ask {
+                manual,
+                ..Ask::default()
+            },
+        )
+        .await
+    }
+
+    pub async fn acquire_with(&self, tg: &t::Target, ask: &Ask) -> Outcome {
         let mut tally = Tally::default();
         // Held until the search is journaled, so the unit never shows neither searching nor searched.
         let mut searching = None;
         let out = self
-            .search_and_grab(tg, manual, &mut tally, &mut searching)
+            .search_and_grab(tg, ask, &mut tally, &mut searching)
             .await;
         if tally.searched {
             self.remember(tg, &out, &tally).await;
@@ -487,56 +507,18 @@ impl Plugins {
         });
     }
 
-    async fn search_and_grab(
+    /// Asks every route's search for `tg`: the offers by provider, and whether one had no room.
+    async fn search(
         &self,
         tg: &t::Target,
-        manual: bool,
+        ask: &Ask,
+        routes: &[(String, String, Option<String>)],
         tally: &mut Tally,
         searching: &mut Option<events::SearchGuard>,
-    ) -> Outcome {
-        if tg
-            .want
-            .as_ref()
-            .is_none_or(|w| w.decision == t::WantDecision::Skip)
-        {
-            return Outcome::Skipped("no want");
-        }
-        // Only video units are whole numbers the host matches: any other kind asks for the whole media.
-        let unit = tg
-            .scope
-            .first()
-            .map(|u| &u.ref_)
-            .filter(|_| tg.kind == "series");
+    ) -> (Vec<Offer>, bool) {
         let Some(app) = self.app() else {
-            return Outcome::Skipped("not ready");
+            return (vec![], false);
         };
-        // The claim spans the in-flight check and the grab, so two sweeps never grab one media twice.
-        let _claim = self.sweeps.claims.lock(tg.media_id as i32).await;
-        match events::in_flight(app, "", tg.media_id as i32, unit).await {
-            Ok(v) if v.is_empty() => {}
-            Ok(_) => return Outcome::Skipped("in flight"),
-            Err(e) => {
-                tracing::warn!(
-                    "acquisition: in-flight check of \"{}\" failed: {}",
-                    tg.title,
-                    e.message
-                );
-                return Outcome::Error(e.message);
-            }
-        }
-        let lvl = level(tg);
-        let mut routes = vec![];
-        for id in self.eligible(&tg.kind) {
-            let r = self.registry.release_picker_of(&id);
-            let r = r.as_ref().map(|r| &r[tg.kind.as_str()][lvl]);
-            if let Some(s) = r.and_then(|r| r["search"].as_str()) {
-                let g = r.and_then(|r| r["grab"].as_str());
-                routes.push((id, path(s, tg), g.map(|g| path(g, tg))));
-            }
-        }
-        if routes.is_empty() {
-            return Outcome::Skipped("no provider");
-        }
         let numbers = tg
             .scope
             .first()
@@ -556,6 +538,9 @@ impl Plugins {
                 .to_owned(),
         )];
         query.extend(tg.language.clone().map(|l| ("language".to_owned(), l)));
+        if ask.replace {
+            query.push(("replace".to_owned(), "1".to_owned()));
+        }
         let searched = routes.iter().map(|(id, search, _)| async {
             let r = self
                 .sweep_call(id, "GET", search.clone(), query.clone(), Value::Null)
@@ -580,6 +565,76 @@ impl Plugins {
                 }
             }
         }
+        (offers, busy)
+    }
+
+    async fn search_and_grab(
+        &self,
+        tg: &t::Target,
+        ask: &Ask,
+        tally: &mut Tally,
+        searching: &mut Option<events::SearchGuard>,
+    ) -> Outcome {
+        if tg
+            .want
+            .as_ref()
+            .is_none_or(|w| w.decision == t::WantDecision::Skip)
+        {
+            return Outcome::Skipped("no want");
+        }
+        // Only video units are whole numbers the host matches: any other kind asks for the whole media.
+        let unit = tg
+            .scope
+            .first()
+            .map(|u| &u.ref_)
+            .filter(|_| tg.kind == "series");
+        let Some(app) = self.app() else {
+            return Outcome::Skipped("not ready");
+        };
+        // The claim spans the in-flight check and the grab, so two sweeps never grab one media twice.
+        let _claim = self.sweeps.claims.lock(tg.media_id as i32).await;
+        // A replace takes the unit's open transfers before its grab, so the new one is never among them.
+        let superseded = if ask.replace {
+            let (season, episode) = units::video(unit).unwrap_or_default();
+            match super::queue::superseded(&self.db, tg.media_id as i32, season, episode).await {
+                Ok(ids) => ids,
+                Err(e) => return Outcome::Error(e.to_string()),
+            }
+        } else {
+            match events::in_flight(app, "", tg.media_id as i32, unit).await {
+                Ok(v) if v.is_empty() => vec![],
+                Ok(_) => return Outcome::Skipped("in flight"),
+                Err(e) => {
+                    tracing::warn!(
+                        "acquisition: in-flight check of \"{}\" failed: {}",
+                        tg.title,
+                        e.message
+                    );
+                    return Outcome::Error(e.message);
+                }
+            }
+        };
+        let lvl = level(tg);
+        let mut routes = vec![];
+        for id in self.eligible(&tg.kind) {
+            let r = self.registry.release_picker_of(&id);
+            let r = r.as_ref().map(|r| &r[tg.kind.as_str()][lvl]);
+            if let Some(s) = r.and_then(|r| r["search"].as_str()) {
+                let g = r.and_then(|r| r["grab"].as_str());
+                routes.push((id, path(s, tg), g.map(|g| path(g, tg))));
+            }
+        }
+        if let Some((id, _)) = &ask.pick {
+            routes.retain(|r| &r.0 == id);
+        }
+        if routes.is_empty() {
+            return Outcome::Skipped("no provider");
+        }
+        let (offers, busy) = match &ask.pick {
+            Some((id, release)) => ((vec![(id.clone(), vec![release.clone()])]), false),
+            None => self.search(tg, ask, &routes, tally, searching).await,
+        };
+        let mut busy = busy;
         for (id, release) in merge(offers).into_iter().take(TRIES) {
             let Some(grab) = routes.iter().find(|r| r.0 == id).and_then(|r| r.2.clone()) else {
                 continue;
@@ -589,10 +644,12 @@ impl Plugins {
                 "sourceTitle": release["title"],
                 "sourceId": release["sourceId"],
                 "infoUrl": release["infoUrl"],
+                "force": release["force"] == true,
                 "family": fliks_domain::media::family::Family::from(tg.family).as_str(),
                 "language": tg.language,
-                "method": if manual { "manual" } else { "auto" },
+                "method": if ask.manual { "manual" } else { "auto" },
             });
+
             // A one-item target (track, issue) or a book want is held for the queue row the grab leads to.
             let held = match tg.scope.as_slice() {
                 [u] if tg.kind != "series" => Grab {
@@ -622,6 +679,14 @@ impl Plugins {
             match grabbed {
                 Ok(_) => {
                     tracing::info!("acquisition: \"{}\" grabbed at \"{id}\"", tg.title);
+                    for row in &superseded {
+                        if let Err(e) = crate::acquisition::queue_routes::supersede(app, *row).await
+                        {
+                            tracing::warn!(
+                                "acquisition: removing superseded row {row} failed: {e:?}"
+                            );
+                        }
+                    }
                     return Outcome::Grabbed(id);
                 }
                 Err(RouteError::TimedOut) => {

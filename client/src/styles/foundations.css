@@ -517,3 +517,7 @@ html.native-player-active app-background {
     --btn-bg: rgb(var(--glass) / 0.3);
   }
 }
+/* The box of a hero's acquisition: a title's status and a series' rows. */
+@utility acquisition-card {
+  @apply rounded-box border border-base-content/15 bg-base-100/50;
+}

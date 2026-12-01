@@ -22,7 +22,7 @@
       @if (v.actions.length) {
         <div appTvRow class="flex flex-wrap gap-2 mt-3">
           @for (a of v.actions; track a.id) {
-            <button type="button" class="btn btn-sm btn-ghost gap-1.5" [disabled]="busy().has(a.id)" (click)="run(a)">
+            <button type="button" class="btn btn-sm btn-ghost gap-1.5" [disabled]="runner.busy(a, facts())" (click)="runner.run(a, facts())">
               <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
               {{ label(a) }}
             </button>
@@ -31,28 +31,11 @@
       }
     </div>
   } @else {
-    <div class="mt-5 rounded-box border border-base-content/15 bg-base-100/50 p-4">
-      <div class="flex flex-wrap items-center gap-x-6 gap-y-5">
-        @if (stepper()) {
-          <app-acquisition-stepper class="w-full sm:w-80 shrink-0" [view]="v" [desktop]="desktop()" />
-        }
-        <div class="flex-1 min-w-48 text-sm" [class.text-center]="!desktop()">
-          <p class="font-semibold m-0" [class]="toneText[v.tone]">{{ title() }}</p>
-          @if (detail(); as d) {
-            <p class="text-base-content/70 m-0 mt-0.5">{{ d }}</p>
-          }
-        </div>
-      </div>
-      @if (v.actions.length) {
-        <div appTvRow class="flex flex-wrap gap-2 mt-3 pt-3 border-t border-base-content/10" [class.justify-center]="!desktop()">
-          @for (a of v.actions; track a.id) {
-            <button type="button" class="btn btn-sm gap-1.5" [class.btn-outline]="a.lead" [class.btn-ghost]="!a.lead" [disabled]="busy().has(a.id)" (click)="run(a)">
-              <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
-              {{ label(a) }}
-            </button>
-          }
-        </div>
+    <div class="mt-5 acquisition-card px-4">
+      @if (stepper()) {
+        <app-acquisition-stepper class="block w-full sm:w-96 pt-4 pb-1" [view]="v" [desktop]="desktop()" />
       }
+      <app-acquisition-row [class.border-t]="stepper()" class="border-base-content/10" [row]="row()" (act)="act.emit($event)" />
     </div>
   }
 }

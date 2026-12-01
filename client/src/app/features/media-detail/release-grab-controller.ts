@@ -38,10 +38,13 @@ export class ReleaseGrabController {
   readonly emptyMessage = signal(RELEASES_EMPTY);
   readonly grabBusy = signal<string | null>(null);
   readonly grabState = signal<Map<string, 'ok' | 'error'>>(new Map());
+  /** The open modal's grab supersedes the unit's transfer in flight. */
+  readonly replacing = signal(false);
   /** Bases with a grab-best in flight. A set, not a flag: the service outlives navigation, so a flag would follow the user to the next title. */
   readonly bestBusy = signal<ReadonlySet<string>>(new Set());
 
   readonly titleKey = computed(() => {
+    if (this.replacing()) return 'media_detail.releases_replace_title';
     const t = this.target();
     return t ? releasesTitleKey(t.kind, t.level) : WORK_RELEASES_TITLE_KEY;
   });
@@ -62,9 +65,10 @@ export class ReleaseGrabController {
   }
 
   /** Opens the modal on the first want; the selector switches between the rest. */
-  async search(base: AcquisitionBase, wants: readonly Want[]): Promise<void> {
+  async search(base: AcquisitionBase, wants: readonly Want[], replace = false): Promise<void> {
     if (!wants.length) return;
     this.wants.set(wants);
+    this.replacing.set(replace);
     this.modal()?.showModal();
     await this.run(targetFor(base, wants[0]));
   }
@@ -109,12 +113,12 @@ export class ReleaseGrabController {
   }
 
   /** Grabs the best release of every given want at once, picked by the core across every provider; a failure is toasted by the global interceptor. */
-  async grabBest(base: AcquisitionBase, wants: readonly Want[]): Promise<void> {
+  async grabBest(base: AcquisitionBase, wants: readonly Want[], replace = false): Promise<void> {
     const key = baseKey(base);
     if (this.bestBusy().has(key) || !wants.length || !this.api.providersFor(base).length) return;
     this.bestBusy.update((s) => new Set(s).add(key));
     try {
-      await Promise.allSettled(wants.map((w) => this.api.grabBest(targetFor(base, w))));
+      await Promise.allSettled(wants.map((w) => this.api.grabBest(targetFor(base, w), replace)));
     } finally {
       this.bestBusy.update((s) => {
         const next = new Set(s);
@@ -130,7 +134,8 @@ export class ReleaseGrabController {
     if (!target || !pluginId) return;
     this.grabBusy.set(key);
     try {
-      await this.api.grab(pluginId, target, releaseGrabBody(r));
+      if (this.replacing()) await this.api.grabBest(target, true, { pluginId, release: r });
+      else await this.api.grab(pluginId, target, releaseGrabBody(r));
       this.grabState.update((s) => new Map(s).set(key, 'ok'));
     } catch {
       this.grabState.update((s) => new Map(s).set(key, 'error'));

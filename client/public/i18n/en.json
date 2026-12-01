@@ -1607,7 +1607,8 @@
     "monitor_series_future": "New seasons only",
     "monitor_series_none": "None",
     "monitor_episode": "Monitor episode",
-    "unmonitor_episode": "Stop monitoring episode"
+    "unmonitor_episode": "Stop monitoring episode",
+    "releases_replace_title": "Replace the current download"
   },
   "metadata_editor": {
     "title": "Edit metadata",
@@ -6952,7 +6953,11 @@
       "cancel_pack_yes": "Cancel the pack",
       "change_release_title": "Change the release?",
       "change_release_message": "\"{{release}}\" will be blocklisted and another release searched.",
-      "change_release_yes": "Change the release"
+      "change_release_yes": "Change the release",
+      "replace_title": "Replace the current download?",
+      "replace_message": "“{{release}}” will be cancelled once another release is grabbed.",
+      "replace_message_unnamed": "The current download will be cancelled once another release is grabbed.",
+      "replace_yes": "Search and replace"
     },
     "toast": {
       "cancelled": "Download cancelled",
@@ -7164,7 +7169,8 @@
       "retry_import": "Retry the import",
       "manual_import": "Manual import",
       "blocklist": "Blocklist and search",
-      "approve": "Approve the request"
+      "approve": "Approve the request",
+      "search_replace": "Search for another release"
     },
     "step": {
       "search": "Search",
@@ -7178,8 +7184,7 @@
     },
     "summary": {
       "episode": "S{{season}} · E{{episode}}",
-      "more_one": "and {{count}} more",
-      "more_other": "and {{count}} more"
+      "episodes": "Episodes {{list}}"
     }
   },
   "api_keys": {
