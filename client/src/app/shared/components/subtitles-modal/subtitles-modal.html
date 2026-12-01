@@ -36,6 +36,17 @@
               {{ 'media_detail.subtitles_import' | translate }}
             </button>
           }
+          @if (canTranscribe()) {
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm shrink-0"
+              [disabled]="subtitleActionBusy()"
+              (click)="openTranscribe()"
+            >
+              <svg [lucideIcon]="icons.AudioLines" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
+              {{ 'media_detail.transcribe_action' | translate }}
+            </button>
+          }
           <button
             type="button"
             class="btn btn-primary btn-sm shrink-0"
@@ -256,58 +267,6 @@
           (pageChange)="goToPage($event - 1)"
         />
       }
-    }
-    @if (canTranscribe()) {
-      <div class="card bg-base-300">
-        <div class="card-body gap-3">
-          <h4 class="flex items-center gap-2 font-semibold">
-            <svg [lucideIcon]="icons.AudioLines" class="h-4 w-4 shrink-0" aria-hidden="true"></svg>
-            {{ 'media_detail.transcribe_title' | translate }}
-          </h4>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label class="fieldset">
-              <span class="fieldset-legend">{{ 'media_detail.transcribe_audio_track' | translate }}</span>
-              <select
-                appTvSelect
-                class="select w-full"
-                [ngModel]="transcribeAudioIndex()"
-                (ngModelChange)="transcribeAudio.set($event)"
-              >
-                @for (a of audioStreams(); track a.streamIndex) {
-                  <option [ngValue]="a.streamIndex">
-                    {{ a.language | localizeLanguage }}{{ a.title ? ' · ' + a.title : ' · ' + a.codec }}
-                  </option>
-                }
-              </select>
-            </label>
-            <label class="fieldset">
-              <span class="fieldset-legend">{{ 'media_detail.transcribe_language' | translate }}</span>
-              <select
-                appTvSelect
-                class="select w-full"
-                [ngModel]="transcribeLang()"
-                (ngModelChange)="transcribeLang.set($event)"
-              >
-                <option value="">{{ 'media_detail.transcribe_language_track' | translate }}</option>
-                @for (code of ocrLangCodes; track code) {
-                  <option [value]="code">{{ code | localizeLanguage }}</option>
-                }
-              </select>
-            </label>
-          </div>
-          <p class="text-sm text-base-content/60">{{ 'media_detail.transcribe_hint' | translate }}</p>
-          <div class="card-actions justify-end">
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              [disabled]="subtitleActionBusy() || transcribeAudioIndex() == null"
-              (click)="generateFromAudio()"
-            >
-              {{ 'media_detail.transcribe_action' | translate }}
-            </button>
-          </div>
-        </div>
-      </div>
     }
   </section>
 
@@ -581,6 +540,61 @@
             : 'media_detail.action_ocr_extract'
         ) | translate
       }}
+    </button>
+  </app-modal-footer>
+</dialog>
+
+<dialog #transcribeDialog appModal boxClass="max-w-sm" [attr.aria-label]="'media_detail.transcribe_title' | translate">
+  <app-modal-header>
+    <div class="min-w-0">
+      <h3 class="text-lg font-bold">{{ 'media_detail.transcribe_title' | translate }}</h3>
+      <p class="py-2 text-base text-base-content/70">{{ 'media_detail.transcribe_hint' | translate }}</p>
+    </div>
+  </app-modal-header>
+  <div class="mt-2 space-y-4">
+    <label class="fieldset">
+      <span class="fieldset-legend">{{ 'media_detail.transcribe_audio_track' | translate }}</span>
+      <select
+        appTvSelect
+        class="select select-bordered w-full"
+        [ngModel]="transcribeAudioIndex()"
+        (ngModelChange)="transcribeAudio.set($event)"
+      >
+        @for (a of audioStreams(); track a.streamIndex) {
+          <option [ngValue]="a.streamIndex">
+            {{ a.language | localizeLanguage }}{{ a.title ? ' · ' + a.title : ' · ' + a.codec }}
+          </option>
+        }
+      </select>
+    </label>
+    @if (transcribeTrackUntagged()) {
+      <label class="fieldset">
+        <span class="fieldset-legend">{{ 'media_detail.transcribe_language' | translate }}</span>
+        <select
+          appTvSelect
+          class="select select-bordered w-full"
+          [ngModel]="transcribeLang()"
+          (ngModelChange)="transcribeLang.set($event)"
+        >
+          <option value="">{{ 'media_detail.transcribe_language_detect' | translate }}</option>
+          @for (code of ocrLangCodes; track code) {
+            <option [value]="code">{{ code | localizeLanguage }}</option>
+          }
+        </select>
+      </label>
+    }
+  </div>
+  <app-modal-footer>
+    <button type="button" class="btn" (click)="closeTranscribe()">
+      {{ 'common.cancel' | translate }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary"
+      [disabled]="subtitleActionBusy() || transcribeAudioIndex() == null"
+      (click)="generateFromAudio()"
+    >
+      {{ 'media_detail.transcribe_action' | translate }}
     </button>
   </app-modal-footer>
 </dialog>

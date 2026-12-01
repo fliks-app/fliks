@@ -16,6 +16,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { LocalizeLanguagePipe } from '../../../core/pipes/localize-language.pipe';
 import { formatSubtitleLabel } from '../../../core/utils/player.utils';
+import { normalizeLangCode } from '../../../core/utils/language.utils';
 import {
   isImageBasedSubtitleCodec,
   isAssSubtitle,
@@ -351,6 +352,7 @@ export class SubtitlesModalComponent {
   private readonly adjustDialog = viewChild<string, ElementRef<HTMLDialogElement>>('adjustDialog', { read: ElementRef });
   private readonly fpsDialog = viewChild<string, ElementRef<HTMLDialogElement>>('fpsDialog', { read: ElementRef });
   private readonly ocrLangDialog = viewChild<string, ElementRef<HTMLDialogElement>>('ocrLangDialog', { read: ElementRef });
+  private readonly transcribeDialog = viewChild<string, ElementRef<HTMLDialogElement>>('transcribeDialog', { read: ElementRef });
 
   // OCR language picker (used when an image track is untagged — 'und').
   readonly ocrLangCodes: readonly string[] = [
@@ -485,18 +487,33 @@ export class SubtitlesModalComponent {
     const picked = this.transcribeAudio();
     return audio.some((a) => a.streamIndex === picked) ? picked : (audio[0]?.streamIndex ?? null);
   });
+  /** A tagged track names its language; only an untagged one offers a pick over the engine's detection. */
+  protected readonly transcribeTrackUntagged = computed(() => {
+    const track = this.audioStreams().find((a) => a.streamIndex === this.transcribeAudioIndex());
+    return normalizeLangCode(track?.language) === 'und';
+  });
+
+  protected openTranscribe() {
+    this.transcribeLang.set('');
+    this.transcribeDialog()?.nativeElement.showModal();
+  }
+
+  protected closeTranscribe() {
+    this.transcribeDialog()?.nativeElement.close();
+  }
 
   protected async generateFromAudio() {
     const fileId = this.selectedFileId();
     const audioIndex = this.transcribeAudioIndex();
     if (fileId == null || audioIndex == null) return;
+    this.closeTranscribe();
     await this.subActions.transcribe(
       this.mediaId(),
       fileId,
       audioIndex,
       this.subtitles,
       this.subtitleActionBusy,
-      this.transcribeLang() || undefined,
+      (this.transcribeTrackUntagged() && this.transcribeLang()) || undefined,
     );
     this.toast.info(this.translate.instant('media_detail.transcribe_started'));
   }

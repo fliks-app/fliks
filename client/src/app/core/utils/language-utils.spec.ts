@@ -7,6 +7,7 @@ const NAMES: Record<string, string> = {
   'language.fr': 'Français',
   'language.en': 'Anglais',
   'language.de': 'Allemand',
+  'language.und': 'Langue inconnue',
 };
 const translate = {
   instant: (key: string) => NAMES[key] ?? key,
@@ -56,7 +57,11 @@ describe('localizeLanguage', () => {
       fallbackLang: signal('en'),
     } as unknown as TranslateService;
     expect(localizeLanguage('qaa', bare)).toBe('qaa');
-    expect(localizeLanguage(undefined, bare)).toBe('und');
+  });
+
+  it('names an untagged track instead of printing und', () => {
+    expect(localizeLanguage(undefined, translate)).toBe('Langue inconnue');
+    expect(localizeLanguage('und', translate)).toBe('Langue inconnue');
   });
 
   it('prefers our own translation over the platform name', () => {

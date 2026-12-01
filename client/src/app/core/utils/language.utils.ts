@@ -72,16 +72,17 @@ export function guessSubtitleTags(name: string, known: readonly string[] = SUBTI
   return tags;
 }
 
-/** Resolves a language code to its translated name; falls back to the normalised code (e.g. ffprobe's `und`) rather than printing a raw key. */
+/** Resolves a language code to its translated name; falls back to the normalised code rather than printing a raw key. */
 export function localizeLanguage(
   code: string | undefined | null,
   translate: TranslateService,
 ): string {
   const norm = normalizeLangCode(code);
-  if (norm === 'und' || norm === 'xx') return norm;
   const key = `language.${norm}`;
   const t = translate.instant(key);
   if (typeof t === 'string' && t !== key) return t;
+  // The platform calls `und` "Root".
+  if (norm === 'und' || norm === 'xx') return norm;
   return nativeLanguageName(norm, uiLocale(translate)) ?? norm;
 }
 
@@ -176,7 +177,10 @@ export function sortByLanguageName<T extends { language?: string }>(
   translate: TranslateService,
 ): T[] {
   const name = (i: T) => localizeLanguage(i.language, translate);
-  const unnamed = (i: T) => (name(i) === normalizeLangCode(i.language) ? 1 : 0);
+  const unnamed = (i: T) => {
+    const norm = normalizeLangCode(i.language);
+    return norm === 'und' || name(i) === norm ? 1 : 0;
+  };
   return [...items].sort(
     (a, b) =>
       unnamed(a) - unnamed(b) ||
