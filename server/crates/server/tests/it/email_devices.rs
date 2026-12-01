@@ -544,6 +544,18 @@ async fn an_smtp_refusal_is_a_coded_failure_and_a_send_without_a_task_reads_inte
         (status.as_str(), error.as_deref()),
         ("failed", Some("rejected"))
     );
+    for _ in 0..200 {
+        let active: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM tasks WHERE state IN ('queued', 'running', 'paused')",
+        )
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+        if active == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
     sqlx::query(r#"UPDATE book_sends SET status = 'sending', error = NULL"#)
         .execute(&c.pool)
         .await
