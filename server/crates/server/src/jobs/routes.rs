@@ -180,7 +180,11 @@ pub async fn trigger(
             "Command \"{name}\" is already running"
         )));
     }
-    let queued = audit::command_of(&st.db, out.id).await?;
+    let mut queued = audit::command_of(&st.db, out.id).await?;
+    // The answer is the queued row even when the dispatcher already started it.
+    queued.status = "queued".into();
+    queued.started_on = None;
+    queued.ended_on = None;
     Ok((StatusCode::CREATED, Json(queued)).into_response())
 }
 
