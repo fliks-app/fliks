@@ -4658,7 +4658,7 @@
       "empty": "Noch kein API-Schlüssel.",
       "add": "API-Schlüssel erstellen",
       "name": "Name",
-      "name_placeholder": "Dashboard",
+      "name_placeholder": "Neuer API-Schlüssel",
       "scopes": "Berechtigungen",
       "scope_full": "Vollzugriff",
       "scope_full_hint": "Alles, was ein Administrator kann. Für einen vollständig vertrauenswürdigen Dienst.",
@@ -4693,8 +4693,7 @@
       "created_hint": "Er wird nur einmal angezeigt.",
       "token_label": "Schlüssel für {{name}}",
       "dismiss": "Fertig",
-      "api_hint": "Senden Sie den Schlüssel im Header X-Api-Key jeder Anfrage oder als Bearer-Token. Beispiel:",
-      "curl_label": "API-Anfrage für {{name}}"
+      "api_hint": "Senden Sie den Schlüssel im Header X-Api-Key jeder Anfrage oder als Bearer-Token."
     }
   },
   "roles": {

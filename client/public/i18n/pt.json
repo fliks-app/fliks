@@ -4658,7 +4658,7 @@
       "empty": "Ainda não há nenhuma chave de API.",
       "add": "Criar uma chave de API",
       "name": "Nome",
-      "name_placeholder": "Painel de controlo",
+      "name_placeholder": "Nova chave de API",
       "scopes": "Permissões",
       "scope_full": "Acesso total",
       "scope_full_hint": "Tudo o que um administrador pode fazer. Para um serviço de total confiança.",
@@ -4693,8 +4693,7 @@
       "created_hint": "Só é mostrada uma vez.",
       "token_label": "Chave de {{name}}",
       "dismiss": "Concluído",
-      "api_hint": "Envie a chave no cabeçalho X-Api-Key de cada pedido, ou como token Bearer. Exemplo:",
-      "curl_label": "Pedido de API para {{name}}"
+      "api_hint": "Envie a chave no cabeçalho X-Api-Key de cada pedido, ou como token Bearer."
     }
   },
   "roles": {

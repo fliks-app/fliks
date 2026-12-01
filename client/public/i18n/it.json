@@ -4658,7 +4658,7 @@
       "empty": "Nessuna chiave API per ora.",
       "add": "Crea una chiave API",
       "name": "Nome",
-      "name_placeholder": "Dashboard",
+      "name_placeholder": "Nuova chiave API",
       "scopes": "Permessi",
       "scope_full": "Accesso completo",
       "scope_full_hint": "Tutto ciò che può fare un amministratore. Per un servizio di totale fiducia.",
@@ -4693,8 +4693,7 @@
       "created_hint": "Viene mostrata una sola volta.",
       "token_label": "Chiave per {{name}}",
       "dismiss": "Fatto",
-      "api_hint": "Invia la chiave nell'intestazione X-Api-Key di ogni richiesta, o come token Bearer. Esempio:",
-      "curl_label": "Richiesta API per {{name}}"
+      "api_hint": "Invia la chiave nell'intestazione X-Api-Key di ogni richiesta, o come token Bearer."
     }
   },
   "roles": {

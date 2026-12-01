@@ -1,7 +1,12 @@
-<div class="max-w-4xl flex flex-col gap-6">
-  <div>
-    <h1 class="text-2xl font-bold">{{ 'settings.api_keys.title' | translate }}</h1>
-    <p class="text-sm text-base-content/60 mt-1">{{ 'settings.api_keys.subtitle' | translate }}</p>
+<div class="flex flex-col gap-6">
+  <div class="flex items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold">{{ 'settings.api_keys.title' | translate }}</h1>
+      <p class="text-sm text-base-content/60 mt-1">{{ 'settings.api_keys.subtitle' | translate }}</p>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm shrink-0" data-testid="api-key-add" (click)="creating.set(true)">
+      {{ 'settings.api_keys.add' | translate }}
+    </button>
   </div>
 
   @if (issued(); as t) {
@@ -11,7 +16,7 @@
         <p class="text-sm">{{ 'settings.api_keys.created_hint' | translate }}</p>
         <div class="flex gap-2 items-center">
           <input
-            class="input input-bordered input-sm flex-1 min-w-0 font-mono"
+            class="input input-bordered input-sm flex-1 min-w-0 font-mono text-base-content"
             readonly
             [value]="t.token"
             [attr.aria-label]="'settings.api_keys.token_label' | translate: { name: t.name }"
@@ -23,73 +28,16 @@
           }
         </div>
         <p class="text-sm">{{ 'settings.api_keys.api_hint' | translate }}</p>
-        <div class="flex gap-2 items-center">
-          <input
-            class="input input-bordered input-sm flex-1 min-w-0 font-mono"
-            readonly
-            [value]="curlExample(t.token)"
-            [attr.aria-label]="'settings.api_keys.curl_label' | translate: { name: t.name }"
-          />
-          @if (canCopy) {
-            <button type="button" class="btn btn-sm shrink-0" (click)="copy(curlExample(t.token))">
-              {{ 'common.copy' | translate }}
-            </button>
-          }
-        </div>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="issued.set(null)">
+      <button type="button" class="btn btn-sm shrink-0" (click)="issued.set(null)">
         {{ 'settings.api_keys.dismiss' | translate }}
       </button>
     </div>
   }
 
-  <div class="card bg-base-100 border border-base-200">
-    <div class="card-body gap-4">
-      <h2 class="card-title text-base">{{ 'settings.api_keys.add' | translate }}</h2>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <app-input-field
-          [value]="name()"
-          (valueChange)="name.set($event)"
-          [label]="'settings.api_keys.name' | translate"
-          [placeholder]="'settings.api_keys.name_placeholder' | translate"
-          size="sm"
-        />
-        <app-select-field
-          [value]="expiry()"
-          (valueChange)="expiry.set($event)"
-          [label]="'settings.api_keys.expiry' | translate"
-          size="sm"
-        >
-          @for (e of expiryChoices; track e) {
-            <option [value]="e">{{ 'settings.api_keys.expiry_' + e | translate }}</option>
-          }
-        </app-select-field>
-      </div>
-      <div>
-        <p class="label-text font-medium mb-2">{{ 'settings.api_keys.scopes' | translate }}</p>
-        <app-api-key-scopes [selected]="scopes()" (selectedChange)="scopes.set($event)" [pluginGrants]="pluginGrants()" />
-      </div>
-      <ng-container *ngTemplateOutlet="libraryPicker; context: { $implicit: libraryIds }" />
-      <div class="card-actions justify-end">
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          data-testid="api-key-create"
-          [disabled]="busy() || !name().trim() || !scopes().length"
-          (click)="create()"
-        >
-          @if (busy()) {
-            <span class="loading loading-spinner loading-xs"></span>
-          }
-          {{ 'settings.api_keys.create' | translate }}
-        </button>
-      </div>
-    </div>
-  </div>
-
   @if (keys().length) {
-    <div class="overflow-x-auto scroll-ring-safe">
-      <table class="table">
+    <div class="overflow-x-auto rounded-lg border border-base-200">
+      <table class="table table-zebra">
         <thead>
           <tr>
             <th>{{ 'settings.api_keys.col_name' | translate }}</th>
@@ -98,13 +46,15 @@
             <th>{{ 'settings.api_keys.col_last_used' | translate }}</th>
             <th>{{ 'settings.api_keys.col_expires' | translate }}</th>
             <th>{{ 'settings.api_keys.col_created' | translate }}</th>
-            <th></th>
+            <th class="text-end">{{ 'settings.users.actions' | translate }}</th>
           </tr>
         </thead>
         <tbody>
           @for (k of keys(); track k.id) {
             <tr data-testid="api-key-row">
-              <td class="truncate max-w-48">{{ k.name }}</td>
+              <td class="truncate max-w-48">
+                <button type="button" class="link link-hover font-medium" (click)="openEdit(k)">{{ k.name }}</button>
+              </td>
               <td class="text-sm text-base-content/60 max-w-64 truncate" [title]="scopeLabels(k)">{{ scopeLabels(k) }}</td>
               <td class="text-sm text-base-content/60 max-w-48 truncate" [title]="libraryLabels(k)">
                 {{ k.libraryIds.length ? libraryLabels(k) : ('settings.api_keys.no_libraries' | translate) }}
@@ -126,14 +76,14 @@
                 }
               </td>
               <td class="whitespace-nowrap text-base-content/60">{{ k.createdAt | date: 'mediumDate' }}</td>
-              <td class="text-right whitespace-nowrap">
-                <button type="button" class="btn btn-ghost btn-sm" (click)="openEdit(k)">
+              <td class="text-end whitespace-nowrap">
+                <button type="button" class="btn btn-ghost btn-xs" (click)="openEdit(k)">
                   {{ 'common.edit' | translate }}
                 </button>
-                <button type="button" class="btn btn-ghost btn-sm" (click)="renew(k)">
+                <button type="button" class="btn btn-ghost btn-xs" (click)="renew(k)">
                   {{ 'settings.api_keys.renew' | translate }}
                 </button>
-                <button type="button" class="btn btn-ghost btn-sm text-error" data-testid="api-key-revoke" (click)="revoke(k)">
+                <button type="button" class="btn btn-ghost btn-xs text-error" data-testid="api-key-revoke" (click)="revoke(k)">
                   {{ 'settings.api_keys.revoke' | translate }}
                 </button>
               </td>
@@ -168,7 +118,7 @@
   </div>
 </ng-template>
 
-<dialog appModal boxClass="max-w-md" [shown]="!!editing()" (close)="editing.set(null)">
+<dialog appModal boxClass="max-w-2xl" [shown]="!!editing()" (close)="editing.set(null)">
   <app-modal-header [title]="'settings.api_keys.edit_title' | translate" />
   <div class="flex flex-col gap-4">
     <app-input-field
@@ -205,6 +155,51 @@
       (click)="saveEdit()"
     >
       {{ 'common.save' | translate }}
+    </button>
+  </app-modal-footer>
+</dialog>
+
+<dialog appModal boxClass="max-w-2xl" data-testid="api-key-create-dialog" [shown]="creating()" (close)="creating.set(false)">
+  <app-modal-header [title]="'settings.api_keys.add' | translate" />
+  <div class="flex flex-col gap-4">
+    <app-input-field
+      [value]="name()"
+      (valueChange)="name.set($event)"
+      [label]="'settings.api_keys.name' | translate"
+      [placeholder]="'settings.api_keys.name_placeholder' | translate"
+      size="sm"
+    />
+    <app-select-field
+      [value]="expiry()"
+      (valueChange)="expiry.set($event)"
+      [label]="'settings.api_keys.expiry' | translate"
+      size="sm"
+    >
+      @for (e of expiryChoices; track e) {
+        <option [value]="e">{{ 'settings.api_keys.expiry_' + e | translate }}</option>
+      }
+    </app-select-field>
+    <div>
+      <p class="label-text font-medium mb-2">{{ 'settings.api_keys.scopes' | translate }}</p>
+      <app-api-key-scopes [selected]="scopes()" (selectedChange)="scopes.set($event)" [pluginGrants]="pluginGrants()" />
+    </div>
+    <ng-container *ngTemplateOutlet="libraryPicker; context: { $implicit: libraryIds }" />
+  </div>
+  <app-modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="creating.set(false)">
+      {{ 'common.cancel' | translate }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary"
+      data-testid="api-key-create"
+      [disabled]="busy() || !name().trim() || !scopes().length"
+      (click)="create()"
+    >
+      @if (busy()) {
+        <span class="loading loading-spinner loading-xs"></span>
+      }
+      {{ 'settings.api_keys.create' | translate }}
     </button>
   </app-modal-footer>
 </dialog>
