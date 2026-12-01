@@ -367,6 +367,16 @@ pub async fn set_phase(db: &PgPool, id: i64, phase: &str) -> sqlx::Result<()> {
         .map(drop)
 }
 
+/// The engine job an `engine` task waits for, so a restart reattaches to it.
+pub async fn set_engine_job(db: &PgPool, id: i64, job: Option<&str>) -> sqlx::Result<()> {
+    sqlx::query(r#"UPDATE tasks SET "engineJobId" = $2 WHERE id = $1"#)
+        .bind(id)
+        .bind(job)
+        .execute(db)
+        .await
+        .map(drop)
+}
+
 pub async fn reset_recoveries(db: &PgPool, id: i64) -> sqlx::Result<()> {
     sqlx::query("UPDATE tasks SET recoveries = 0 WHERE id = $1 AND recoveries <> 0")
         .bind(id)

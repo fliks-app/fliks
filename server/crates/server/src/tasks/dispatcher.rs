@@ -49,6 +49,7 @@ async fn pass(st: &AppState) -> Result<usize, TaskError> {
         return Ok(0);
     }
     settle(st).await?;
+    reattach(st).await?;
     let paused = pause::status(&st.db).await?.active;
     let mut usage = st.tasks.lane_usage();
     let mut started = 0;
@@ -69,6 +70,38 @@ async fn pass(st: &AppState) -> Result<usize, TaskError> {
         spawn_body(st.clone(), row, kind);
     }
     Ok(started)
+}
+
+/// D12: `engine` rows left `running` by a previous process reattach to their engine job (or resubmit it)
+/// once the engine is adopted.
+async fn reattach(st: &AppState) -> Result<(), TaskError> {
+    if !st.engine.enabled() {
+        return Ok(());
+    }
+    let names: Vec<&str> = kinds::all()
+        .iter()
+        .filter(|k| k.executor == kinds::Executor::Engine)
+        .map(|k| k.name)
+        .collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+    let rows: Vec<TaskRow> = sqlx::query_as(
+        r#"SELECT * FROM tasks WHERE state = 'running' AND kind = ANY($1)
+           AND phase IS DISTINCT FROM 'children'"#,
+    )
+    .bind(&names)
+    .fetch_all(&st.db)
+    .await?;
+    for row in rows {
+        if st.tasks.is_live(row.id) {
+            continue;
+        }
+        if let Some(kind) = kinds::lookup(&row.kind) {
+            spawn_body(st.clone(), row, kind);
+        }
+    }
+    Ok(())
 }
 
 /// Skips dependents of a failed predecessor and ends the roots whose children all ended.

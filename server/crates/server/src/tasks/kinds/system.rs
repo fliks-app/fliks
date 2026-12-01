@@ -54,7 +54,6 @@ const EXTERNAL: &[(&str, &str, &str)] = &[
         "library",
         "tasks.kind.DetectMissingMarkers",
     ),
-    ("IntroDetection", "library", "tasks.kind.IntroDetection"),
     (
         "ImportWatchHistory",
         "import",

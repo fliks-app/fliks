@@ -232,6 +232,20 @@ pub async fn scheduled_tick(st: &AppState, kind: &str) -> Result<Enqueued, TaskE
 pub async fn run_now_and_wait(st: &AppState, new: NewTask) -> Result<Arc<Ended>, TaskError> {
     let mut ended = st.tasks.subscribe();
     let id = enqueue(st, new).await?.id;
+    wait_ended(st, id, &mut ended).await
+}
+
+/// Awaits the end of a task a caller enqueued or joined; a caller that gives up leaves the task running.
+pub async fn wait_for(st: &AppState, id: i64) -> Result<Arc<Ended>, TaskError> {
+    let mut ended = st.tasks.subscribe();
+    wait_ended(st, id, &mut ended).await
+}
+
+async fn wait_ended(
+    st: &AppState,
+    id: i64,
+    ended: &mut broadcast::Receiver<Arc<Ended>>,
+) -> Result<Arc<Ended>, TaskError> {
     loop {
         tokio::select! {
             got = ended.recv() => match got {
