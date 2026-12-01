@@ -359,7 +359,7 @@ mod tests {
 
     #[test]
     fn external_kinds_offer_nothing() {
-        let kind = lookup("RescanAll");
+        let kind = lookup("OrphanImport");
         let r = row(TaskState::Running, None);
         let c = can(
             &r,
