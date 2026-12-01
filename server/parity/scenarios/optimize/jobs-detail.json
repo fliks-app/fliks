@@ -1,0 +1,109 @@
+{
+  "ignore": [
+    "$..createdAt",
+    "$..updatedAt"
+  ],
+  "name": "optimize-jobs-detail",
+  "seed": "optimize",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "copyReason": null,
+          "cpuFallback": true,
+          "cpuFallbackReason": "gpu busy",
+          "diff": {
+            "changes": [
+              "video: h264 to hevc"
+            ],
+            "warnings": []
+          },
+          "doneLevel": "transcode",
+          "encodedAt": "2026-11-01T10:05:00.000Z",
+          "finishedAt": "2026-11-01T10:06:00.000Z",
+          "output": {
+            "audio": [],
+            "formatBitRate": 1000,
+            "formatName": "matroska",
+            "subtitles": [],
+            "video": {
+              "codec": "hevc"
+            }
+          },
+          "sampledSavingsPct": 40,
+          "savingsPct": 42.5,
+          "source": {
+            "durationSeconds": 5400.5
+          },
+          "ssim": 0.98,
+          "startedAt": "2026-11-01T10:01:00.000Z"
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs/1"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "copyReason": null,
+          "cpuFallback": false,
+          "cpuFallbackReason": null,
+          "diff": null,
+          "doneLevel": null,
+          "encodedAt": null,
+          "finishedAt": "2026-11-02T10:02:00.000Z",
+          "output": null,
+          "sampledSavingsPct": null,
+          "savingsPct": null,
+          "source": {
+            "durationSeconds": 60
+          },
+          "ssim": null,
+          "startedAt": "2026-11-02T10:01:00.000Z"
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs/2"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "copyReason": null,
+          "cpuFallback": false,
+          "cpuFallbackReason": null,
+          "diff": null,
+          "doneLevel": null,
+          "encodedAt": null,
+          "finishedAt": null,
+          "output": null,
+          "sampledSavingsPct": null,
+          "savingsPct": null,
+          "source": null,
+          "ssim": null,
+          "startedAt": null
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs/4"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "error": "Not Found",
+          "message": "Job #99 not found",
+          "statusCode": 404
+        },
+        "status": 404
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs/99"
+    }
+  ]
+}

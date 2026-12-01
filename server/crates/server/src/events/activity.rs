@@ -374,6 +374,61 @@ mod tests {
         );
     }
 
+    /// Wire vector of `GET /api/system/activity`: every key an entry can carry, a nested child.
+    #[tokio::test]
+    async fn the_list_wire_shape_is_pinned() {
+        use fliks_domain::media::kind::MediaKind;
+        let hub = Hub::new();
+        let a = hub.activity();
+        let subject = Subject {
+            title: "Parity Series A".into(),
+            media_id: Some(18),
+            media_type: Some(MediaKind::Series),
+            season_number: Some(1),
+            episode_number: Some(2),
+            episode_title: Some("Episode 2".into()),
+            episode_id: Some(4),
+            quality: Some("WEBDL-1080p".into()),
+        };
+        a.upsert_running(
+            "Analyze:7",
+            "Analyze",
+            Some(subject),
+            Some(1.into()),
+            Some(3.into()),
+            None,
+        );
+        a.upsert_pending("Analyze:8", "Analyze", None, Some("Analyze:7".into()));
+        a.upsert_running("Rescan:1", "Rescan", None, Some(0.5.into()), None, None);
+        a.upsert_pending("Identify:2", "Identify", titled("Parity Movie 01"), None);
+        assert_eq!(
+            json_of(&a.list(1, 25)),
+            json!({
+                "data": [
+                    {
+                        "id": "Analyze:7", "type": "Analyze", "status": "running",
+                        "subject": {
+                            "title": "Parity Series A", "mediaId": 18, "mediaType": "series",
+                            "seasonNumber": 1, "episodeNumber": 2, "episodeTitle": "Episode 2",
+                            "episodeId": 4, "quality": "WEBDL-1080p"
+                        },
+                        "current": 1, "total": 3,
+                        "children": [
+                            {"id": "Analyze:8", "type": "Analyze", "status": "pending", "parentId": "Analyze:7"}
+                        ]
+                    },
+                    {"id": "Rescan:1", "type": "Rescan", "status": "running", "current": 0.5},
+                    {
+                        "id": "Identify:2", "type": "Identify", "status": "pending",
+                        "subject": {"title": "Parity Movie 01"}
+                    }
+                ],
+                "total": 3,
+                "dropped": 0
+            })
+        );
+    }
+
     #[tokio::test]
     async fn capacity_drops_new_ids_but_updates_existing_ones() {
         let hub = Hub::new();

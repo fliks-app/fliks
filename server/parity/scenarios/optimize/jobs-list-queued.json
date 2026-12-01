@@ -1,0 +1,76 @@
+{
+  "ignore": [
+    "$..createdAt",
+    "$..updatedAt"
+  ],
+  "name": "optimize-jobs-list-queued",
+  "seed": "optimize",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "attempt": 0,
+            "codec": "hevc",
+            "createdAt": "x",
+            "deviceId": null,
+            "durationSeconds": null,
+            "error": null,
+            "failures": 0,
+            "id": 4,
+            "inPath": null,
+            "inSize": null,
+            "kind": "optimize",
+            "level": "transcode",
+            "libraryId": 1,
+            "mediaFileId": 4,
+            "mediaId": 4,
+            "mediaType": "movie",
+            "outSize": null,
+            "paused": false,
+            "priority": 5,
+            "progress": 0,
+            "restorable": false,
+            "runsOn": null,
+            "state": "queued",
+            "title": "Parity Movie 04",
+            "updatedAt": "x",
+            "workerId": null
+          },
+          {
+            "attempt": 0,
+            "codec": null,
+            "createdAt": "x",
+            "deviceId": null,
+            "durationSeconds": null,
+            "error": null,
+            "failures": 0,
+            "id": 5,
+            "inPath": null,
+            "inSize": null,
+            "kind": "verify",
+            "level": null,
+            "libraryId": 1,
+            "mediaFileId": 5,
+            "mediaId": 5,
+            "mediaType": "movie",
+            "outSize": null,
+            "paused": true,
+            "priority": 0,
+            "progress": 0,
+            "restorable": false,
+            "runsOn": null,
+            "state": "queued",
+            "title": "Parity Movie 05",
+            "updatedAt": "x",
+            "workerId": null
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs?state=queued"
+    }
+  ]
+}

@@ -37,8 +37,6 @@ GET /api/metadata/{}/series/{}
 GET /api/metadata/trending/album
 GET /api/music/albums/tracks
 GET /api/oidc-providers
-GET /api/optimize/jobs
-GET /api/optimize/jobs/{}
 GET /api/optimize/profiles
 GET /api/optimize/profiles/{}
 GET /api/optimize/workers

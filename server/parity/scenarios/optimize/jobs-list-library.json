@@ -1,0 +1,120 @@
+{
+  "ignore": [
+    "$..createdAt",
+    "$..updatedAt"
+  ],
+  "name": "optimize-jobs-list-library",
+  "seed": "optimize",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "attempt": 1,
+            "codec": null,
+            "createdAt": "x",
+            "deviceId": null,
+            "durationSeconds": null,
+            "error": {
+              "class": "align",
+              "message": "no lyrics"
+            },
+            "failures": 1,
+            "id": 9,
+            "inPath": null,
+            "inSize": null,
+            "kind": "align",
+            "level": null,
+            "libraryId": 2,
+            "mediaFileId": 13,
+            "mediaId": 18,
+            "mediaType": "series",
+            "outSize": null,
+            "paused": false,
+            "priority": 0,
+            "progress": 0,
+            "restorable": false,
+            "runsOn": null,
+            "state": "failed",
+            "title": "Episode 1",
+            "updatedAt": "x",
+            "workerId": null
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs?libraryId=2"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "attempt": 1,
+            "codec": null,
+            "createdAt": "x",
+            "deviceId": null,
+            "durationSeconds": null,
+            "error": {
+              "class": "align",
+              "message": "no lyrics"
+            },
+            "failures": 1,
+            "id": 9,
+            "inPath": null,
+            "inSize": null,
+            "kind": "align",
+            "level": null,
+            "libraryId": 2,
+            "mediaFileId": 13,
+            "mediaId": 18,
+            "mediaType": "series",
+            "outSize": null,
+            "paused": false,
+            "priority": 0,
+            "progress": 0,
+            "restorable": false,
+            "runsOn": null,
+            "state": "failed",
+            "title": "Episode 1",
+            "updatedAt": "x",
+            "workerId": null
+          },
+          {
+            "attempt": 0,
+            "codec": null,
+            "createdAt": "x",
+            "deviceId": null,
+            "durationSeconds": null,
+            "error": null,
+            "failures": 0,
+            "id": 8,
+            "inPath": null,
+            "inSize": null,
+            "kind": "optimize",
+            "level": null,
+            "libraryId": 1,
+            "mediaFileId": 8,
+            "mediaId": 8,
+            "mediaType": "movie",
+            "outSize": null,
+            "paused": false,
+            "priority": 0,
+            "progress": 0,
+            "restorable": false,
+            "runsOn": null,
+            "state": "cancelled",
+            "title": "Parity Movie 08",
+            "updatedAt": "x",
+            "workerId": null
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs?limit=2"
+    }
+  ]
+}
