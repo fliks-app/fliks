@@ -7,6 +7,8 @@ import {
   type EngineRemoteConfig,
   type EngineRemoteStatus,
 } from '../../../core/services/api/engine-remote-api.service';
+import { SettingsApiService } from '../../../core/services/api/settings-api.service';
+import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { SECRET_MASK } from '../../../shared/components/schema-form/schema-form';
 import { ToastService } from '../../../core/services/toast.service';
 
@@ -17,6 +19,8 @@ import { ToastService } from '../../../core/services/toast.service';
 })
 export class EngineSettingsComponent implements OnInit {
   private readonly api = inject(EngineRemoteApiService);
+  private readonly settingsApi = inject(SettingsApiService);
+  private readonly streamingApi = inject(StreamingApiService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
@@ -35,6 +39,9 @@ export class EngineSettingsComponent implements OnInit {
   readonly processUrl = signal('');
   readonly mismatch = signal(false);
   readonly testResult = signal<string | null>(null);
+  /** The engine's one ffmpeg budget (playback, background jobs, optimizations); blank = `ffmpegSlotsAuto`. */
+  readonly ffmpegSlots = signal('');
+  readonly ffmpegSlotsAuto = signal(0);
 
   async ngOnInit() {
     try {
@@ -46,7 +53,14 @@ export class EngineSettingsComponent implements OnInit {
   }
 
   private async refresh() {
-    const cfg = await this.api.get();
+    const [cfg, effective] = await Promise.all([
+      this.api.get(),
+      this.streamingApi.getEffectiveSettings().catch(() => null),
+    ]);
+    if (effective) {
+      this.ffmpegSlots.set(effective.ffmpegSlots ? String(effective.ffmpegSlots) : '');
+      this.ffmpegSlotsAuto.set(effective.ffmpegSlotsAuto);
+    }
     this.url.set(cfg.url);
     this.applyToken(cfg);
     this.pathMappings.set(
@@ -101,6 +115,7 @@ export class EngineSettingsComponent implements OnInit {
         token: this.tokenValue(),
         pathMappings: this.pathMappings(),
       });
+      await this.settingsApi.setBulk({ streaming_ffmpeg_slots: this.ffmpegSlots() });
       this.status.set(cfg.status);
       this.processUrl.set(cfg.processUrl);
       this.mismatch.set(!!cfg.mismatch);

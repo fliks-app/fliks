@@ -99,17 +99,6 @@
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.qsv_preset_help' | translate }}</span></label>
     </div>
 
-    <!-- Background ffmpeg budget (scans, thumbnails, marker detection).
-         Blank falls back to the cgroup/CPU-derived value. -->
-    <div class="form-control">
-      <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.ffmpeg_slots' | translate }}</span></label>
-      <input
-        type="number" min="1" step="1" class="input input-bordered w-full"
-        [placeholder]="'settings.streaming.ffmpeg_slots_auto' | translate: { count: ffmpegSlotsAuto() }"
-        [ngModel]="ffmpegSlots()" (ngModelChange)="ffmpegSlots.set($event)" />
-      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.ffmpeg_slots_help' | translate }}</span></label>
-    </div>
-
     <!-- HDR → SDR tone-mapping algorithm. Hidden when the server reports
          only 'auto' as available: nothing meaningful to choose. -->
     @if (tonemapAlgosAvailable().length > 1) {

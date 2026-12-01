@@ -2657,7 +2657,7 @@
       "subtitles": "Subtitles",
       "schedulers": "Scheduled tasks",
       "streaming": "Streaming",
-      "engine": "Remote engine",
+      "engine": "Engine",
       "plugins": "Plugins",
       "subtitles_activity": "Subtitle activity",
       "cleanup": "Cleanup",
@@ -2674,7 +2674,7 @@
       "api_keys": "API keys"
     },
     "engine": {
-      "title": "Remote streaming engine",
+      "title": "Engine",
       "description": "The engine this server uses for playback and probes. Leave the fields empty to keep the process environment (local supervised engine).",
       "url": "Engine URL",
       "url_placeholder": "https://engine.example:8080",
@@ -2701,7 +2701,11 @@
       "saved": "Remote engine settings saved",
       "test_hello": "Engine {{engine}} (protocol {{protocol}})",
       "test_probe_ok": "Probe succeeded",
-      "test_probe_failed": "Probe failed: {{error}}"
+      "test_probe_failed": "Probe failed: {{error}}",
+      "resources_title": "Resources",
+      "ffmpeg_slots": "ffmpeg CPU budget",
+      "ffmpeg_slots_help": "ffmpeg processes run at once on this server: playback first, then scans, OCR, thumbnails and library optimizations. When empty, the CPU core count minus one sets it.",
+      "ffmpeg_slots_auto": "Automatic ({{count}})"
     },
     "streaming": {
       "load_error": "Unable to load the settings.",
@@ -2724,9 +2728,6 @@
       "auto_crop_help": "Players that crop by themselves receive the original stream, the others a re-encoded version. To remove the bars from the file for good, use an optimization profile.",
       "qsv_preset": "Encoding preset (Intel GPU and CPU)",
       "qsv_preset_help": "From veryfast to veryslow: speed against quality. No effect on VAAPI or NVENC.",
-      "ffmpeg_slots": "Concurrent background jobs",
-      "ffmpeg_slots_auto": "Automatic ({{count}})",
-      "ffmpeg_slots_help": "Parallel ffmpeg processes for scans, thumbnails and markers. When empty, the CPU core count sets it.",
       "tonemap_algo": "HDR → SDR tone-mapping algorithm",
       "tonemap_algo_help": "Which filter converts HDR to SDR. Auto suits most hosts; the other options exist for when the image comes out too dark.",
       "tonemap_algo_auto": "Automatic (GPU, OpenCL)",
@@ -4497,7 +4498,7 @@
         "gpu_reserve": "Hardware playbacks before pausing",
         "gpu_reserve_hint": "From this many hardware playbacks on a device, its background jobs pause. 0 never pauses.",
         "cpu_weight": "Weight of a software encode",
-        "cpu_weight_hint": "How many playback transcodes a software encode counts for in the CPU budget.",
+        "cpu_weight_hint": "How many playback transcodes a software encode counts for in the CPU budget (Settings → Engine → ffmpeg CPU budget).",
         "no_devices": "No worker has announced itself yet.",
         "devices_hint": "Leave a field empty to keep the value the device declares. 0 keeps a device out of encodes.",
         "server": "Server",

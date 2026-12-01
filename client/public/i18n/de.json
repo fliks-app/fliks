@@ -2658,7 +2658,7 @@
       "subtitles": "Untertitel",
       "schedulers": "Geplante Aufgaben",
       "streaming": "Streaming",
-      "engine": "Remote-Engine",
+      "engine": "Engine",
       "plugins": "Plugins",
       "subtitles_activity": "Untertitel-Aktivität",
       "cleanup": "Bereinigung",
@@ -2674,7 +2674,7 @@
       "api_keys": "API-Schlüssel"
     },
     "engine": {
-      "title": "Remote-Streaming-Engine",
+      "title": "Engine",
       "description": "Engine, die dieser Server für Wiedergabe und Sonden nutzt. Felder leer lassen, um die Prozessumgebung beizubehalten (lokale überwachte Engine).",
       "url": "Engine-URL",
       "url_placeholder": "https://engine.beispiel:8080",
@@ -2701,7 +2701,11 @@
       "saved": "Remote-Engine-Einstellungen gespeichert",
       "test_hello": "Engine {{engine}} (Protokoll {{protocol}})",
       "test_probe_ok": "Sonde erfolgreich",
-      "test_probe_failed": "Sonde fehlgeschlagen: {{error}}"
+      "test_probe_failed": "Sonde fehlgeschlagen: {{error}}",
+      "resources_title": "Ressourcen",
+      "ffmpeg_slots": "ffmpeg-CPU-Budget",
+      "ffmpeg_slots_help": "Gleichzeitige ffmpeg-Prozesse auf diesem Server: zuerst die Wiedergabe, dann Scans, OCR, Vorschaubilder und Optimierungen. Bleibt das Feld leer, bestimmt die Zahl der CPU-Kerne minus eins den Wert.",
+      "ffmpeg_slots_auto": "Automatisch ({{count}})"
     },
     "streaming": {
       "load_error": "Die Einstellungen konnten nicht geladen werden.",
@@ -2724,9 +2728,6 @@
       "auto_crop_help": "Player, die selbst zuschneiden, erhalten den Originalstream, die anderen eine neu kodierte Version. Um die Balken dauerhaft aus der Datei zu entfernen, verwenden Sie ein Optimierungsprofil.",
       "qsv_preset": "Encoding-Voreinstellung (Intel-GPU und CPU)",
       "qsv_preset_help": "Von veryfast bis veryslow: Tempo gegen Qualität. Ohne Wirkung auf VAAPI und NVENC.",
-      "ffmpeg_slots": "Gleichzeitige Hintergrundaufgaben",
-      "ffmpeg_slots_auto": "Automatisch ({{count}})",
-      "ffmpeg_slots_help": "Parallele ffmpeg-Prozesse für Scans, Vorschaubilder und Marker. Bleibt das Feld leer, bestimmt die Zahl der CPU-Kerne den Wert.",
       "tonemap_algo": "Tone-Mapping-Algorithmus HDR → SDR",
       "tonemap_algo_help": "Welcher Filter HDR in SDR umwandelt. Auto passt meistens; die anderen Optionen sind für ein zu dunkles Bild da.",
       "tonemap_algo_auto": "Automatisch (GPU, OpenCL)",
@@ -4497,7 +4498,7 @@
         "gpu_reserve": "Hardware-Wiedergaben vor der Pause",
         "gpu_reserve_hint": "Ab dieser Zahl von Hardware-Wiedergaben auf einem Gerät pausieren seine Hintergrundaufträge. 0: nie pausieren.",
         "cpu_weight": "Gewicht einer Software-Kodierung",
-        "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt.",
+        "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt (Einstellungen → Engine → ffmpeg-CPU-Budget).",
         "no_devices": "Noch kein Worker hat sich gemeldet.",
         "devices_hint": "Lassen Sie ein Feld leer, um den vom Gerät gemeldeten Wert zu behalten. 0 schließt ein Gerät von Kodierungen aus.",
         "server": "Server",

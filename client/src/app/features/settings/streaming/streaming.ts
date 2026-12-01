@@ -50,10 +50,6 @@ export class StreamingSettingsComponent implements OnInit {
    *  (the env var, or 20 GB / 4 h). */
   readonly cacheMaxGb = signal('');
   readonly cacheTtlHours = signal('');
-  /** Concurrent background ffmpeg jobs (scans, thumbnails, marker detection).
-   *  Blank = the cgroup/CPU-derived budget shown in {@link ffmpegSlotsAuto}. */
-  readonly ffmpegSlots = signal('');
-  readonly ffmpegSlotsAuto = signal(0);
   /** When off, detected black bars are kept instead of cropped — avoids a
    *  forced re-encode on low-power servers. Default on. */
   readonly autoCropEnabled = signal(true);
@@ -126,8 +122,6 @@ export class StreamingSettingsComponent implements OnInit {
         this.tonemapCurve.set(effective.tonemapCurve);
         this.cacheMaxGb.set(String(effective.cacheMaxGb));
         this.cacheTtlHours.set(String(effective.cacheTtlHours));
-        this.ffmpegSlots.set(effective.ffmpegSlots ? String(effective.ffmpegSlots) : '');
-        this.ffmpegSlotsAuto.set(effective.ffmpegSlotsAuto);
         this.throttleAvailable.set(effective.pauseCapability !== 'none');
       }
     } catch {
@@ -147,7 +141,6 @@ export class StreamingSettingsComponent implements OnInit {
         streaming_tonemap_curve: this.tonemapCurve(),
         streaming_cache_max_gb: this.cacheMaxGb(),
         streaming_cache_ttl_hours: this.cacheTtlHours(),
-        streaming_ffmpeg_slots: this.ffmpegSlots(),
         streaming_gpu_render_node: this.gpuRenderNode(),
         streaming_auto_quality_mode: this.autoQualityMode(),
         streaming_auto_crop_enabled: String(this.autoCropEnabled()),

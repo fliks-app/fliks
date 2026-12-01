@@ -109,6 +109,17 @@
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.probe_path_help' | translate }}</span></label>
     </div>
 
+    <div class="divider">{{ 'settings.engine.resources_title' | translate }}</div>
+
+    <div class="form-control">
+      <label class="label"><span class="label-text font-medium">{{ 'settings.engine.ffmpeg_slots' | translate }}</span></label>
+      <input
+        type="number" min="1" step="1" class="input input-bordered w-full"
+        [placeholder]="'settings.engine.ffmpeg_slots_auto' | translate: { count: ffmpegSlotsAuto() }"
+        [ngModel]="ffmpegSlots()" (ngModelChange)="ffmpegSlots.set($event)" />
+      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.ffmpeg_slots_help' | translate }}</span></label>
+    </div>
+
     <div class="form-control">
       <label class="label"><span class="label-text font-medium">{{ 'settings.engine.status' | translate }}</span></label>
       <p class="text-base-content/80">

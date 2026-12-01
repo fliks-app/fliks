@@ -2658,7 +2658,7 @@
       "subtitles": "Sous-titres",
       "schedulers": "Tâches planifiées",
       "streaming": "Streaming",
-      "engine": "Moteur distant",
+      "engine": "Moteur",
       "plugins": "Plugins",
       "subtitles_activity": "Activité des sous-titres",
       "cleanup": "Nettoyage",
@@ -2674,7 +2674,7 @@
       "api_keys": "Clés d'API"
     },
     "engine": {
-      "title": "Moteur de streaming distant",
+      "title": "Moteur",
       "description": "Moteur que ce serveur utilise pour la lecture et les sondes. Laissez les champs vides pour conserver l'environnement du processus (moteur local supervisé).",
       "url": "URL du moteur",
       "url_placeholder": "https://moteur.exemple:8080",
@@ -2701,7 +2701,11 @@
       "saved": "Paramètres du moteur distant enregistrés",
       "test_hello": "Moteur {{engine}} (protocole {{protocol}})",
       "test_probe_ok": "Sonde réussie",
-      "test_probe_failed": "Sonde échouée : {{error}}"
+      "test_probe_failed": "Sonde échouée : {{error}}",
+      "resources_title": "Ressources",
+      "ffmpeg_slots": "Budget CPU ffmpeg",
+      "ffmpeg_slots_help": "Processus ffmpeg en parallèle sur ce serveur : la lecture d'abord, puis les analyses, l'OCR, les vignettes et les optimisations. Si le champ est vide, le nombre de cœurs CPU moins un le fixe.",
+      "ffmpeg_slots_auto": "Automatique ({{count}})"
     },
     "streaming": {
       "load_error": "Impossible de charger les paramètres.",
@@ -2724,9 +2728,6 @@
       "auto_crop_help": "Les lecteurs qui recadrent eux-mêmes reçoivent le flux d'origine, les autres une version réencodée. Pour retirer les barres du fichier définitivement, utilisez un profil d'optimisation.",
       "qsv_preset": "Préréglage d'encodage (GPU Intel et CPU)",
       "qsv_preset_help": "De veryfast à veryslow : vitesse contre qualité. Sans effet sur VAAPI et NVENC.",
-      "ffmpeg_slots": "Tâches de fond simultanées",
-      "ffmpeg_slots_auto": "Automatique ({{count}})",
-      "ffmpeg_slots_help": "Processus ffmpeg en parallèle pour les analyses, vignettes et marqueurs. Si le champ est vide, le nombre de cœurs CPU le fixe.",
       "tonemap_algo": "Algorithme de tone-mapping HDR → SDR",
       "tonemap_algo_help": "Quel filtre convertit le HDR en SDR. Auto convient à la plupart des machines ; les autres options servent quand l'image sort trop sombre.",
       "tonemap_algo_auto": "Automatique (GPU, OpenCL)",
@@ -4497,7 +4498,7 @@
         "gpu_reserve": "Lectures matérielles avant la pause",
         "gpu_reserve_hint": "À partir de ce nombre de lectures matérielles sur un appareil, ses travaux de fond se mettent en pause. 0 : jamais de pause.",
         "cpu_weight": "Poids d'un encodage logiciel",
-        "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU.",
+        "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU (Paramètres → Moteur → Budget CPU ffmpeg).",
         "no_devices": "Aucun worker ne s'est encore annoncé.",
         "devices_hint": "Laissez un champ vide pour garder la valeur déclarée par l'appareil. 0 exclut un appareil des encodages.",
         "server": "Serveur",

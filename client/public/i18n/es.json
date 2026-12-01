@@ -2658,7 +2658,7 @@
       "subtitles": "Subtítulos",
       "schedulers": "Tareas programadas",
       "streaming": "Streaming",
-      "engine": "Motor remoto",
+      "engine": "Motor",
       "plugins": "Plugins",
       "subtitles_activity": "Actividad de subtítulos",
       "cleanup": "Limpieza",
@@ -2674,7 +2674,7 @@
       "api_keys": "Claves de API"
     },
     "engine": {
-      "title": "Motor de streaming remoto",
+      "title": "Motor",
       "description": "Motor que usa este servidor para reproducción y sondas. Deje los campos vacíos para mantener el entorno del proceso (motor local supervisado).",
       "url": "URL del motor",
       "url_placeholder": "https://motor.ejemplo:8080",
@@ -2701,7 +2701,11 @@
       "saved": "Ajustes del motor remoto guardados",
       "test_hello": "Motor {{engine}} (protocolo {{protocol}})",
       "test_probe_ok": "Sonda correcta",
-      "test_probe_failed": "Sonda fallida: {{error}}"
+      "test_probe_failed": "Sonda fallida: {{error}}",
+      "resources_title": "Recursos",
+      "ffmpeg_slots": "Presupuesto de CPU de ffmpeg",
+      "ffmpeg_slots_help": "Procesos ffmpeg en paralelo en este servidor: primero la reproducción, luego los análisis, el OCR, las miniaturas y las optimizaciones. Si el campo está vacío, lo fija el número de núcleos de CPU menos uno.",
+      "ffmpeg_slots_auto": "Automático ({{count}})"
     },
     "streaming": {
       "load_error": "No se pueden cargar los ajustes.",
@@ -2724,9 +2728,6 @@
       "auto_crop_help": "Los reproductores que recortan por sí mismos reciben el flujo original, los demás una versión recodificada. Para quitar las barras del archivo de forma definitiva, use un perfil de optimización.",
       "qsv_preset": "Ajuste de codificación (GPU Intel y CPU)",
       "qsv_preset_help": "De veryfast a veryslow: velocidad frente a calidad. Sin efecto en VAAPI ni NVENC.",
-      "ffmpeg_slots": "Tareas en segundo plano simultáneas",
-      "ffmpeg_slots_auto": "Automático ({{count}})",
-      "ffmpeg_slots_help": "Procesos ffmpeg en paralelo para análisis, miniaturas y marcadores. Si el campo está vacío, lo fija el número de núcleos de CPU.",
       "tonemap_algo": "Algoritmo de tone-mapping HDR → SDR",
       "tonemap_algo_help": "Qué filtro convierte HDR a SDR. Auto sirve para la mayoría; las otras opciones son para cuando la imagen sale demasiado oscura.",
       "tonemap_algo_auto": "Automático (GPU, OpenCL)",
@@ -4497,7 +4498,7 @@
         "gpu_reserve": "Reproducciones por hardware antes de pausar",
         "gpu_reserve_hint": "A partir de este número de reproducciones por hardware en un dispositivo, sus trabajos en segundo plano se pausan. 0: nunca pausa.",
         "cpu_weight": "Peso de una codificación por software",
-        "cpu_weight_hint": "Cuántas transcodificaciones de reproducción cuenta una codificación por software en el presupuesto de CPU.",
+        "cpu_weight_hint": "Cuántas transcodificaciones de reproducción cuenta una codificación por software en el presupuesto de CPU (Ajustes → Motor → Presupuesto de CPU de ffmpeg).",
         "no_devices": "Ningún worker se ha anunciado todavía.",
         "devices_hint": "Deje un campo vacío para conservar el valor que declara el dispositivo. 0 excluye un dispositivo de las codificaciones.",
         "server": "Servidor",
