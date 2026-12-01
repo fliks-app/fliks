@@ -7189,6 +7189,7 @@
   },
   "tasks": {
     "kind": {
+      "Analyze": "Analisar o conteúdo",
       "AcquisitionSweep": "Procurar as transferências em falta",
       "Backup": "Criar uma cópia de segurança",
       "DetectMarkers": "Recalcular todas as intros e outros",
@@ -7196,6 +7197,7 @@
       "FillMissingImages": "Completar as imagens em falta",
       "FollowRefresh": "Seguir novidades",
       "GenerateMissingSprites": "Gerar os sprites em falta",
+      "GenerateSprite": "Gerar o sprite",
       "GenerateSprites": "Gerar os sprites",
       "ImportSeerrRequests": "Importar pedidos do Seerr",
       "ImportWatchHistory": "Importar histórico de reprodução",
@@ -7212,9 +7214,17 @@
       "RefreshMetadata": "Atualizar os metadados",
       "RefreshMissingMetadata": "Recarregar os metadados em falta",
       "RefreshPluginSources": "Atualizar as fontes de plugins",
+      "Rescan": "Reanalisar o conteúdo",
+      "Reprobe": "Reanalisar o ficheiro",
       "RescanAll": "Reanalisar todos os ficheiros",
+      "Identify": "Identificar um media",
+      "RefreshMediaMetadata": "Atualizar os metadados de um media",
+      "RefreshEpisodeMetadata": "Atualizar os metadados de um episódio",
+      "MediaMove": "Mover um media",
       "RescanMissingFiles": "Reanalisar os ficheiros em falta",
       "RescanStaleProbes": "Reanálise dos ficheiros após uma atualização",
+      "SubtitleExtract": "Extrair as legendas",
+      "SourceScan": "Analisar a origem",
       "SubtitleSearch": "Procurar as legendas em falta",
       "SubtitleUpgrade": "Melhorar a qualidade das legendas",
       "UpdatePlugins": "Atualizar plugins"

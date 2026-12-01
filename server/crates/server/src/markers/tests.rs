@@ -96,6 +96,7 @@ async fn ctx(pool: PgPool, intro_detect: bool) -> Ctx {
     let cfg = Config::from_lookup(|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()));
     let st = AppState::new(pool.clone(), cfg, SECRET);
     st.engine.start(pool.clone(), 4849).await;
+    crate::tasks::spawn(&st);
     let app = app::router(st.clone(), None, "/nonexistent".into(), None);
     let admin: i32 = one(
         &pool,
@@ -444,7 +445,6 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
     assert_eq!(body["body"]["seasonNumber"], 1);
     assert!(body["startedOn"].is_null() && body["endedOn"].is_null());
     let mut names = vec![];
-    let mut progress = vec![];
     while names.last().map(String::as_str) != Some("markers.season.completed") {
         let b = tokio::time::timeout(Duration::from_secs(10), rx.recv())
             .await
@@ -452,13 +452,6 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
             .unwrap();
         if let Bus::Sse(ev) = &*b {
             match ev {
-                SseEvent::TaskProgress {
-                    message, subject, ..
-                } => {
-                    assert_eq!(subject.as_ref().unwrap().season_number, Some(1));
-                    progress.push(message.clone());
-                    continue;
-                }
                 SseEvent::MarkersSeasonCompleted {
                     intros_detected, ..
                 } => {
@@ -487,22 +480,6 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
     assert_eq!(
         command_status(&c, body["id"].as_i64().unwrap()).await,
         "completed"
-    );
-    // The hub coalesces progress frames queued together, so only the last one is certain to arrive.
-    let emitted: Vec<String> = (0..=3)
-        .map(|n| format!("Fingerprinting {n}/3"))
-        .chain(["Detection complete: 2 intro(s)".to_owned()])
-        .chain((0..=3).map(|n| format!("Outro fingerprinting {n}/3")))
-        .collect();
-    let mut rest = emitted.iter();
-    assert!(
-        progress.iter().all(|m| rest.any(|e| e == m)),
-        "{progress:?} in order within {emitted:?}"
-    );
-    assert_eq!(progress.last().unwrap(), "Outro fingerprinting 3/3");
-    assert!(
-        c.st.busy.marker_seasons.claim(c.season).is_some(),
-        "released"
     );
     assert_eq!(c.st.hub.activity().list(1, 50).total, 0);
 }
@@ -563,7 +540,8 @@ async fn an_engine_without_the_feature_fails_the_command_and_releases(pool: PgPo
 #[sqlx::test(migrations = false)]
 async fn a_running_season_is_refused(pool: PgPool) {
     let c = ctx(pool, true).await;
-    let _held = c.st.busy.marker_seasons.claim(c.season).unwrap();
+    let uri = format!("/api/markers/season/{}/detect", c.season);
+    assert_eq!(call(&c, "POST", &uri, &c.admin, None).await.0, 201);
     let (s, body) = call(
         &c,
         "POST",

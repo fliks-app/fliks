@@ -75,40 +75,42 @@ pub struct TaskEntry {
     pub media: Option<i64>,
 }
 
-/// `kind` for a root, `IntroDetection:<seasonId>` for a marker child, `<kind>:<id>` for any other child (`tasks.md` rule 42).
-fn entry_id(row: &TaskRow) -> String {
-    if row.is_root() {
-        return row.kind.clone();
+/// The legacy `(type, id)` of a task's entry: its kind's pattern, else `kind` for a root and `<kind>:<id>` for a child.
+fn entry_ident(row: &TaskRow) -> (String, String) {
+    if let Some(f) = crate::tasks::kinds::lookup(&row.kind).and_then(|k| k.activity) {
+        return f(row);
     }
-    let season = (row.kind == "IntroDetection")
-        .then(|| match row.payload.get("seasonId") {
-            Some(Value::Number(n)) => Some(n.to_string()),
-            Some(Value::String(s)) => Some(s.clone()),
-            _ => None,
-        })
-        .flatten();
-    match season {
-        Some(s) => format!("IntroDetection:{s}"),
-        None => format!("{}:{}", row.kind, row.id),
-    }
+    let id = if row.is_root() {
+        row.kind.clone()
+    } else {
+        format!("{}:{}", row.kind, row.id)
+    };
+    (row.kind.clone(), id)
 }
 
 /// The entries of the active tasks, each with the number of its finished children (a root's progress).
 pub fn task_entries(rows: &[(TaskRow, i64)], counters: &HashMap<i64, Counter>) -> Vec<TaskEntry> {
-    let ids: HashMap<i64, String> = rows.iter().map(|(r, _)| (r.id, entry_id(r))).collect();
+    let idents: HashMap<i64, (String, String)> =
+        rows.iter().map(|(r, _)| (r.id, entry_ident(r))).collect();
     rows.iter()
         .map(|(r, finished)| {
             let (current, total) = match (r.is_root(), counters.get(&r.id)) {
                 (false, Some(c)) => (Some(c.current as f64), c.total.map(|t| t as f64)),
-                (true, _) => {
+                (true, own) => {
                     let counts = r.result.as_ref().and_then(|v| v.get("counts"));
                     let n = |k: &str| counts.and_then(|c| c.get(k)).and_then(Value::as_i64);
-                    n("total").map_or((None, None), |t| {
-                        (
-                            Some((n("done").unwrap_or(0) + finished) as f64),
-                            Some(t as f64),
-                        )
-                    })
+                    // A root without children (a season's detection) reports its own counter.
+                    n("total").map_or(
+                        own.map_or((None, None), |c| {
+                            (Some(c.current as f64), c.total.map(|t| t as f64))
+                        }),
+                        |t| {
+                            (
+                                Some((n("done").unwrap_or(0) + finished) as f64),
+                                Some(t as f64),
+                            )
+                        },
+                    )
                 }
                 (false, None) => (None, None),
             };
@@ -127,13 +129,15 @@ pub fn task_entries(rows: &[(TaskRow, i64)], counters: &HashMap<i64, Counter>) -
             };
             TaskEntry {
                 entry: Entry {
-                    id: ids[&r.id].clone(),
-                    r#type: r.kind.clone(),
+                    id: idents[&r.id].1.clone(),
+                    r#type: idents[&r.id].0.clone(),
                     subject,
                     status,
                     current: current.map(Num),
                     total: total.map(Num),
-                    parent_id: r.parent_id.and_then(|p| ids.get(&p).cloned()),
+                    parent_id: r
+                        .parent_id
+                        .and_then(|p| idents.get(&p).map(|i| i.1.clone())),
                 },
                 media,
             }

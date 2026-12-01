@@ -9,13 +9,14 @@ use crate::{
     events::{DomainEvent, SseEvent},
     http::{
         AppError,
-        auth::{ApiAuthed, Authed},
+        auth::{ApiAuthed, Authed, Caller},
         validate::{PathParams, ValidJson},
     },
     images::paths::Target,
     ingest::{MediaRow, load_media, rescan::rescan_files},
     metadata::service,
     state::AppState,
+    tasks::{self, NewTask, Origin, Outcome as Enqueue, TaskCtx, TaskError, store::Entry},
 };
 use axum::{Json, extract::State, http::StatusCode};
 use fliks_domain::{
@@ -74,33 +75,104 @@ async fn finish_identify(
 
 fn settle(
     st: &AppState,
-    key: String,
     id: i32,
     old_title: String,
     r: Result<(i32, String), AppError>,
-) {
-    st.hub.activity().remove(&key);
+) -> Result<Option<Value>, TaskError> {
     match r {
-        Ok((id, title)) => st.hub.emit_scoped(
-            crate::events::Scope::Media(id),
-            SseEvent::MetadataRefreshed {
-                media_id: i64::from(id),
-                title,
-                manual: true,
-            },
-        ),
+        Ok((id, title)) => {
+            st.hub.emit_scoped(
+                crate::events::Scope::Media(id),
+                SseEvent::MetadataRefreshed {
+                    media_id: i64::from(id),
+                    title,
+                    manual: true,
+                },
+            );
+            Ok(None)
+        }
         Err(e) => {
             tracing::error!("metadata of media #{id} failed: {e:?}");
+            let error = e.text();
             st.hub.emit_scoped(
                 crate::events::Scope::Media(id),
                 SseEvent::MetadataFailed {
                     media_id: i64::from(id),
                     title: old_title,
-                    error: e.text(),
+                    error: error.clone(),
                 },
             );
+            Err(TaskError::Failed(error))
         }
     }
+}
+
+/// Enqueues a manual per-media task; a duplicate is the 409 of the gate it replaces.
+async fn enqueue_manual(
+    st: &AppState,
+    a: &impl Caller,
+    kind: &str,
+    media: &MediaRow,
+    payload: Value,
+) -> Result<(), AppError> {
+    let subject = crate::events::Subject::media(media.id, &media.title, Some(media.media_type));
+    let new = NewTask::new(kind)
+        .media(media.id, None)
+        .subject(json!(subject))
+        .payload(payload)
+        .origin(Origin::manual(a.user_id()));
+    let out = tasks::enqueue_as(st, new, Entry::Route)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    match out.outcome {
+        Enqueue::Refused => Err(already_running()),
+        _ => Ok(()),
+    }
+}
+
+fn payload_id(ctx: &TaskCtx, key: &str) -> Result<i32, TaskError> {
+    ctx.row.payload[key]
+        .as_i64()
+        .and_then(|v| i32::try_from(v).ok())
+        .ok_or_else(|| TaskError::Failed(format!("task {} has no {key}", ctx.row.id)))
+}
+
+async fn media_of(ctx: &TaskCtx, id: i32) -> Result<MediaRow, TaskError> {
+    load_media(&ctx.st.db, id)
+        .await?
+        .ok_or_else(|| TaskError::Failed(format!("media #{id} not found")))
+}
+
+/// Body of `Identify`: the route applied the identity, the provider read and the rescan run here.
+pub async fn identify_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let id = payload_id(&ctx, "mediaId")?;
+    let media = media_of(&ctx, id).await?;
+    let changed = ctx.row.payload["changed"].as_bool().unwrap_or(false);
+    let group = ctx.row.payload["group"].as_str().map(str::to_owned);
+    let r = finish_identify(&ctx.st, id, changed, group).await;
+    settle(&ctx.st, id, media.title, r)
+}
+
+/// Body of `RefreshMediaMetadata`.
+pub async fn refresh_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let id = payload_id(&ctx, "mediaId")?;
+    let media = media_of(&ctx, id).await?;
+    let title = media.title.clone();
+    let r = refresh_any(&ctx.st, &media, false, Priority::Interactive)
+        .await
+        .map(|_| (id, title));
+    settle(&ctx.st, id, media.title, r)
+}
+
+/// Body of `RefreshEpisodeMetadata`.
+pub async fn refresh_episode_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let id = payload_id(&ctx, "mediaId")?;
+    let episode = payload_id(&ctx, "episodeId")?;
+    let media = media_of(&ctx, id).await?;
+    let r = refresh_one_episode(&ctx.st, episode)
+        .await
+        .map(|()| (id, media.title.clone()));
+    settle(&ctx.st, id, media.title, r)
 }
 
 /// `GET /api/media/:id/music/candidates`: the releases the files of an album may be (`music.md` rule 33).
@@ -216,12 +288,10 @@ pub async fn identify(
             )));
         }
     }
-    let key = format!("Identify:{id}");
-    let subj = crate::events::Subject::media(id, &media.title, Some(media.media_type));
-    if !st
-        .hub
-        .activity()
-        .claim(&key, "Identify", Some(subj.clone()), None, None, None)
+    let gate_payload = json!({"mediaId": id});
+    if tasks::is_active(&st, "Identify", &gate_payload)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?
     {
         return Err(already_running());
     }
@@ -247,13 +317,7 @@ pub async fn identify(
         }
         entity_or_404(&st, &a, id).await
     };
-    let body = match applied.await {
-        Ok(b) => b,
-        Err(e) => {
-            st.hub.activity().remove(&key);
-            return Err(e);
-        }
-    };
+    let body = applied.await?;
     st.hub.emit_scoped(
         crate::events::Scope::Media(id),
         SseEvent::MetadataStarted {
@@ -261,14 +325,8 @@ pub async fn identify(
             title: media.title.clone(),
         },
     );
-    st.hub
-        .activity()
-        .upsert_running(&key, "Identify", Some(subj), None, None, None);
-    let st2 = st.clone();
-    tokio::spawn(async move {
-        let r = finish_identify(&st2, id, changed, group).await;
-        settle(&st2, key, id, media.title, r);
-    });
+    let payload = json!({"mediaId": id, "changed": changed, "group": group});
+    enqueue_manual(&st, &a, "Identify", &media, payload).await?;
     Ok((StatusCode::CREATED, Json(body)))
 }
 
@@ -404,23 +462,8 @@ pub async fn refresh(
             title: media.title.clone(),
         },
     );
-    let key = format!("RefreshMetadata:{id}");
-    let subj = crate::events::Subject::media(id, &media.title, Some(media.media_type));
-    if !st
-        .hub
-        .activity()
-        .claim(&key, "RefreshMetadata", Some(subj), None, None, None)
-    {
-        return Err(already_running());
-    }
-    let st2 = st.clone();
-    tokio::spawn(async move {
-        let title = media.title.clone();
-        let r = refresh_any(&st2, &media, false, Priority::Interactive)
-            .await
-            .map(|_| (id, title));
-        settle(&st2, key, id, media.title, r);
-    });
+    let payload = json!({"mediaId": id});
+    enqueue_manual(&st, &a, "RefreshMediaMetadata", &media, payload).await?;
     Ok((StatusCode::CREATED, Json(json!({"ok": true}))))
 }
 
@@ -451,22 +494,8 @@ pub async fn refresh_episode(
             title: media.title.clone(),
         },
     );
-    let key = format!("RefreshEpisodeMetadata:{episode}");
-    let subj = crate::events::Subject::media(id, &media.title, Some(media.media_type));
-    if !st
-        .hub
-        .activity()
-        .claim(&key, "RefreshEpisodeMetadata", Some(subj), None, None, None)
-    {
-        return Err(already_running());
-    }
-    let st2 = st.clone();
-    tokio::spawn(async move {
-        let r = refresh_one_episode(&st2, episode)
-            .await
-            .map(|()| (id, media.title.clone()));
-        settle(&st2, key, id, media.title, r);
-    });
+    let payload = json!({"mediaId": id, "episodeId": episode});
+    enqueue_manual(&st, &a, "RefreshEpisodeMetadata", &media, payload).await?;
     Ok((StatusCode::CREATED, Json(json!({"ok": true}))))
 }
 

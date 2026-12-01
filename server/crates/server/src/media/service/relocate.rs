@@ -1,7 +1,7 @@
 //! Moves a media's files between library folders (`media-write.md` rules 101-107).
 use super::already_running;
 use crate::{
-    events::{Num, SseEvent, Subject},
+    events::{SseEvent, Subject},
     http::{AppError, auth::Authed},
     ingest::{
         fsx, is_video, load_media,
@@ -9,6 +9,7 @@ use crate::{
     },
     libraries::accessible_library_ids,
     state::AppState,
+    tasks::{self, NewTask, Origin, Outcome, TaskCtx, TaskError, store::Entry},
 };
 use fliks_domain::subtitle_path::{relative_path_under_root, resolve_subtitle_absolute_path};
 use serde::{Deserialize, Serialize};
@@ -106,53 +107,73 @@ pub async fn start(st: &AppState, a: &Authed, id: i32, folder: i32) -> Result<()
     let media = load_media(&st.db, id)
         .await?
         .ok_or_else(|| crate::libraries::media_not_found(id))?;
-    let key = format!("MediaMove:{id}");
     let subj = Subject::media(id, &media.title, Some(media.media_type));
-    if !st
-        .hub
-        .activity()
-        .claim(&key, "MediaMove", Some(subj.clone()), None, None, None)
-    {
+    let new = NewTask::new("MediaMove")
+        .media(id, None)
+        .subject(serde_json::json!(subj))
+        .payload(serde_json::json!({"mediaId": id, "folderId": folder}))
+        .origin(Origin::manual(Some(a.user.id)));
+    let out = tasks::enqueue_as(st, new, Entry::Route)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    if out.outcome == Outcome::Refused {
         return Err(already_running());
     }
     tracing::info!(
         "Move requested for media #{id} \"{}\" to folder #{folder}",
         media.title
     );
-    let (st, user) = (st.clone(), a.user.id);
-    tokio::spawn(async move {
-        let guard = st.ingest.media.lock(id).await;
-        let r = run(&st, &key, subj, id, folder).await;
-        drop(guard);
-        st.hub.activity().remove(&key);
-        let (media_id, title) = (i64::from(id), media.title);
-        match r {
-            Ok((files, leftover)) => {
-                tracing::info!("Media #{id} moved to folder #{folder} ({files} file(s))");
-                st.hub.emit_to_user(
-                    user,
-                    SseEvent::MediaMoveCompleted {
-                        media_id,
-                        title,
-                        files,
-                        leftover,
-                    },
-                );
-            }
-            Err(error) => {
-                tracing::error!("Move of media #{id} to folder #{folder} failed: {error}");
-                st.hub.emit_to_user(
-                    user,
-                    SseEvent::MediaMoveFailed {
-                        media_id,
-                        title,
-                        error,
-                    },
-                );
-            }
-        }
-    });
     Ok(())
+}
+
+/// Body of `MediaMove`: the move under the media's lock, its outcome sent to the requesting user.
+pub async fn move_body(ctx: TaskCtx) -> Result<Option<serde_json::Value>, TaskError> {
+    let id = payload_i32(&ctx, "mediaId")?;
+    let folder = payload_i32(&ctx, "folderId")?;
+    let st = &ctx.st;
+    let title = load_media(&st.db, id)
+        .await?
+        .map(|m| m.title)
+        .unwrap_or_default();
+    let guard = st.ingest.media.lock(id).await;
+    let r = run(&ctx, id, folder).await;
+    drop(guard);
+    let media_id = i64::from(id);
+    let to_user = |e: SseEvent| {
+        if let Some(user) = ctx.row.origin_user_id {
+            st.hub.emit_to_user(user, e);
+        }
+    };
+    match r {
+        Ok((files, leftover)) => {
+            tracing::info!("Media #{id} moved to folder #{folder} ({files} file(s))");
+            to_user(SseEvent::MediaMoveCompleted {
+                media_id,
+                title,
+                files,
+                leftover,
+            });
+            Ok(Some(
+                serde_json::json!({"files": files, "leftover": leftover}),
+            ))
+        }
+        Err(error) => {
+            tracing::error!("Move of media #{id} to folder #{folder} failed: {error}");
+            to_user(SseEvent::MediaMoveFailed {
+                media_id,
+                title,
+                error: error.clone(),
+            });
+            Err(TaskError::Failed(error))
+        }
+    }
+}
+
+fn payload_i32(ctx: &TaskCtx, key: &str) -> Result<i32, TaskError> {
+    ctx.row.payload[key]
+        .as_i64()
+        .and_then(|v| i32::try_from(v).ok())
+        .ok_or_else(|| TaskError::Failed(format!("task {} has no {key}", ctx.row.id)))
 }
 
 async fn blocking<T: Send + 'static>(
@@ -187,13 +208,8 @@ async fn lock_move(
 }
 
 /// The caller holds the media's lock; returns the files moved and the sources left behind.
-async fn run(
-    st: &AppState,
-    key: &str,
-    subj: Subject,
-    id: i32,
-    folder: i32,
-) -> Result<(i64, i64), String> {
+async fn run(ctx: &TaskCtx, id: i32, folder: i32) -> Result<(i64, i64), String> {
+    let st = &ctx.st;
     let _moves = st.folder_moves.write().await;
     let db = |e: sqlx::Error| e.to_string();
     let _lock = lock_move(st, id)
@@ -233,16 +249,7 @@ async fn run(
     save_journal(&st.db, id, &journal).await.map_err(db)?;
     let total = items.len();
     let mut done = items.iter().filter(|i| i.present).count();
-    let progress = |n: usize| {
-        st.hub.activity().upsert_running(
-            key,
-            "MediaMove",
-            Some(subj.clone()),
-            Some(Num(n as f64)),
-            Some(Num(total as f64)),
-            None,
-        );
-    };
+    let progress = |n: usize| ctx.report(n as u64, Some(total as u64));
     let mut created: Vec<&Path> = Vec::new();
     let mut copies: Vec<&Item> = Vec::new();
     for it in items.iter().filter(|i| !i.present) {

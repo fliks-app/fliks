@@ -9,7 +9,8 @@ mod routes;
 mod runner;
 
 pub use audit::{
-    Command, Trigger, execute, fail, finish, insert_queued_with_body, mark_running, run_audited,
+    Command, Trigger, command_of, execute, fail, finish, insert_queued_with_body, mark_running,
+    run_audited,
 };
 pub use cron::{parse as parse_cron, server_tz, spawn as spawn_cron};
 pub use names::is_core;

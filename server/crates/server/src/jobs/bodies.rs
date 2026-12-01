@@ -5,13 +5,13 @@ use crate::{
     markers::{self, ScanSeason},
     media::write::artwork::auto::{When, fill},
     state::AppState,
-    stream::{self, sprite},
+    stream,
     system::backup,
+    tasks::band,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use fliks_domain::external_id::Namespace;
 use fliks_domain::{media::kind::MediaKind, metadata::limiter::Priority, refresh};
-use fliks_engine_core::api::JobPriority;
 use futures_util::future::join_all;
 use sqlx::{FromRow, PgPool};
 use std::{
@@ -388,19 +388,7 @@ async fn sprites(st: &AppState, job: &str, force: bool) -> Outcome {
         .await
         .map_err(|e| e.to_string())?;
     let hub = &st.hub;
-    let child = |id: i32| format!("GenerateSprite:{id}");
-    for id in &ids {
-        hub.activity().upsert_pending(
-            &child(*id),
-            "GenerateSprite",
-            subjects.get(id).cloned(),
-            Some(job.into()),
-        );
-    }
-    let _rows = ActivityRows::new(
-        hub,
-        std::iter::once(job.to_owned()).chain(ids.iter().map(|i| child(*i))),
-    );
+    let _rows = ActivityRows::new(hub, [job.to_owned()]);
     let total = ids.len();
     let subjects = &subjects;
     let mut generated = 0;
@@ -411,9 +399,7 @@ async fn sprites(st: &AppState, job: &str, force: bool) -> Outcome {
         running(hub, job, job, None, n * SPRITE_BATCH, total, None);
         let one = |id: Option<i32>| async move {
             let Some(id) = id else { return false };
-            let made = sprite_of(st, id, subjects.get(&id), force, job).await;
-            hub.activity().remove(&child(id));
-            made
+            sprite_of(st, id, force).await
         };
         let (a, b) = tokio::join!(one(batch.first().copied()), one(batch.get(1).copied()));
         generated += u32::from(a) + u32::from(b);
@@ -422,45 +408,20 @@ async fn sprites(st: &AppState, job: &str, force: bool) -> Outcome {
     Ok(())
 }
 
-/// `PostImportService.generateSprite`: a failure is a warning and counts as not generated.
-async fn sprite_of(
-    st: &AppState,
-    id: i32,
-    subject: Option<&Subject>,
-    force: bool,
-    job: &str,
-) -> bool {
-    let file = match stream::resolve_file(st, None, i64::from(id)).await {
-        Ok(f) => f,
+/// A failure is a warning and counts as not generated.
+async fn sprite_of(st: &AppState, id: i32, force: bool) -> bool {
+    let band = if force {
+        band::NORMAL
+    } else {
+        band::BACKGROUND
+    };
+    match stream::sprite_task(st, id, force, band, None).await {
+        Ok(made) => made.is_some(),
         Err(e) => {
             tracing::warn!("Sprite failed for file #{id}: {e:?}");
-            return false;
+            false
         }
-    };
-    let title = file.media_title.clone().unwrap_or_default();
-    let subject = subject
-        .cloned()
-        .unwrap_or_else(|| Subject::media(file.media_id, &title, file.media_type));
-    let priority = if force {
-        JobPriority::Normal
-    } else {
-        JobPriority::Low
-    };
-    sprite::generate(
-        st,
-        sprite::SpriteJob {
-            file_id: id,
-            path: &file.absolute,
-            info: file.info.as_ref(),
-            title: &title,
-            subject,
-            force,
-            priority,
-            parent_id: Some(job.into()),
-        },
-    )
-    .await
-    .is_some()
+    }
 }
 
 async fn markers(st: &AppState, job: &str, only_missing: bool) -> Outcome {

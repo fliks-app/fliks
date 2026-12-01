@@ -4,7 +4,10 @@ use crate::sync::MutexExt;
 use fliks_engine_core::api::{BgJobState, JobRequest, JobResult};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 use tokio::{sync::oneshot, task::JoinSet};
 
@@ -17,7 +20,10 @@ struct JobEnd {
     error: Option<String>,
 }
 
+static NEXT_WAITER: AtomicU64 = AtomicU64::new(0);
+
 struct Waiter {
+    token: u64,
     done: oneshot::Sender<Result<JobEnd, EngineError>>,
     progress: Option<Progress>,
 }
@@ -34,6 +40,41 @@ impl Waiters {
     /// Ids someone still waits for.
     pub(super) fn pending(&self) -> Vec<String> {
         self.lock().keys().cloned().collect()
+    }
+
+    /// Removes one waiter; true when it was the last of its job.
+    fn leave(&self, id: &str, token: u64) -> bool {
+        let mut jobs = self.lock();
+        let Some(list) = jobs.get_mut(id) else {
+            return false;
+        };
+        list.retain(|w| w.token != token);
+        let empty = list.is_empty();
+        if empty {
+            jobs.remove(id);
+        }
+        empty
+    }
+}
+
+/// A waiter that gives up (its future is dropped) leaves the job; the last one to leave cancels it (D6).
+struct Leaving {
+    engine: Engine,
+    id: String,
+    token: u64,
+    armed: bool,
+}
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        if self.armed && self.engine.inner.jobs.leave(&self.id, self.token) {
+            let (engine, id) = (self.engine.clone(), self.id.clone());
+            tokio::spawn(async move {
+                if let Err(e) = engine.cancel_job(&id).await {
+                    tracing::warn!("engine job {id} not cancelled: {e}");
+                }
+            });
+        }
     }
 }
 
@@ -71,21 +112,31 @@ impl Engine {
         on_progress: Option<Progress>,
     ) -> Result<JobResult, EngineError> {
         let (done, ended) = oneshot::channel();
+        let token = NEXT_WAITER.fetch_add(1, Ordering::Relaxed);
         self.inner
             .jobs
             .lock()
             .entry(id.clone())
             .or_default()
             .push(Waiter {
+                token,
                 done,
                 progress: on_progress,
             });
+        let mut leaving = Leaving {
+            engine: self.clone(),
+            id: id.clone(),
+            token,
+            armed: true,
+        };
         // It may have ended between the POST and the registration above.
         let engine = self.clone();
         tokio::spawn(async move { engine.check_job(&id).await });
         let end = ended
             .await
-            .map_err(|_| EngineError::Other("engine job waiter dropped".into()))??;
+            .map_err(|_| EngineError::Other("engine job waiter dropped".into()));
+        leaving.armed = false;
+        let end = end??;
         match (end.state, end.result) {
             (BgJobState::Done, Some(result)) => Ok(result),
             (state, _) => Err(EngineError::Job {
@@ -132,7 +183,8 @@ impl Engine {
             Ok(jobs) => jobs,
             Err(e) => return tracing::warn!("engine jobs not listed on adoption: {e}"),
         };
-        let owned = self.inner.jobs.pending();
+        let mut owned = self.inner.jobs.pending();
+        owned.extend(self.task_job_ids().await);
         for j in jobs {
             if j.state.ended()
                 || j.created_ms >= self.inner.boot_ms
@@ -146,6 +198,22 @@ impl Engine {
                 tracing::warn!("orphan engine job {} not cancelled: {e}", j.job_id);
             }
         }
+    }
+
+    /// The jobs the task table still tracks: a restarted host reattaches to them (D12).
+    async fn task_job_ids(&self) -> Vec<String> {
+        let Some(Some(db)) = self.inner.db.get() else {
+            return vec![];
+        };
+        sqlx::query_scalar(
+            r#"SELECT "engineJobId" FROM tasks WHERE "engineJobId" IS NOT NULL AND state = 'running'"#,
+        )
+        .fetch_all(db)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!("task engine jobs not listed on adoption: {e}");
+            vec![]
+        })
     }
 
     /// After an events (re)connect: a `BgJobDone` may have been missed while disconnected.

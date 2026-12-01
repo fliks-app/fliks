@@ -49,6 +49,7 @@ async fn pass(st: &AppState) -> Result<usize, TaskError> {
         return Ok(0);
     }
     settle(st).await?;
+    reattach(st).await?;
     let paused = pause::status(&st.db).await?.active;
     let mut usage = st.tasks.lane_usage();
     let mut started = 0;
@@ -71,6 +72,38 @@ async fn pass(st: &AppState) -> Result<usize, TaskError> {
     Ok(started)
 }
 
+/// D12: `engine` rows left `running` by a previous process reattach to their engine job (or resubmit it)
+/// once the engine is adopted.
+async fn reattach(st: &AppState) -> Result<(), TaskError> {
+    if !st.engine.enabled() {
+        return Ok(());
+    }
+    let names: Vec<&str> = kinds::all()
+        .iter()
+        .filter(|k| k.executor == kinds::Executor::Engine)
+        .map(|k| k.name)
+        .collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+    let rows: Vec<TaskRow> = sqlx::query_as(
+        r#"SELECT * FROM tasks WHERE state = 'running' AND kind = ANY($1)
+           AND phase IS DISTINCT FROM 'children'"#,
+    )
+    .bind(&names)
+    .fetch_all(&st.db)
+    .await?;
+    for row in rows {
+        if st.tasks.is_live(row.id) {
+            continue;
+        }
+        if let Some(kind) = kinds::lookup(&row.kind) {
+            spawn_body(st.clone(), row, kind);
+        }
+    }
+    Ok(())
+}
+
 /// Skips dependents of a failed predecessor and ends the roots whose children all ended.
 async fn settle(st: &AppState) -> Result<(), TaskError> {
     for parent in store::skip_unmet(&st.db).await?.into_iter().flatten() {
@@ -87,7 +120,7 @@ fn spawn_body(st: AppState, row: TaskRow, kind: &'static Kind) {
     let generation = st.tasks.register(row.id, &row.lane, cancel.clone());
     let running = st.tasks.gate().enter();
     st.tasks.progress().clear(row.id);
-    if kind.legacy_producer {
+    if kind.legacy_producer && !row.in_bulk() {
         st.hub.emit_admin(SseEvent::CommandStarted {
             name: row.kind.clone(),
         });
@@ -167,7 +200,7 @@ pub(super) async fn complete_chain(st: &AppState, id: i64) {
 async fn on_ended(st: &AppState, ended: Ended) {
     let row = &ended.row;
     st.tasks.progress().clear(row.id);
-    if kinds::lookup(&row.kind).is_some_and(|k| k.legacy_producer) {
+    if kinds::lookup(&row.kind).is_some_and(|k| k.legacy_producer) && !row.in_bulk() {
         let status = match ended.state {
             TaskState::Done | TaskState::Skipped => "completed",
             _ => "failed",

@@ -21,12 +21,14 @@ pub use file::{ResolvedFile, book_format, extname, resolve_file};
 pub(crate) use hardware::settings_changed;
 pub use info::{__path_item_playback_info, __path_playback_info};
 pub(crate) use item::audio_parts_of_file;
-pub(crate) use media_jobs::{scan_file, sprite_file};
+pub(crate) use media_jobs::{scan_file, sprite_file, sprite_task};
 pub use routes::{
     __path_delete_session, __path_edl, __path_effective_settings, __path_gpus, __path_hw_accel,
     __path_keyframes, __path_qualities, __path_tonemap_algos,
 };
-pub(crate) use scan::{keep_now as keep_scan, scan_now, spawn_scan, version_of};
+pub(crate) use scan::{
+    keep_now as keep_scan, reprobe_task, scan_done, scan_now, spawn_scan, version_of,
+};
 pub(crate) use system::served_rung;
 pub use system::{
     __path_command, __path_purge_all, __path_purge_file, __path_stats, __path_streams,

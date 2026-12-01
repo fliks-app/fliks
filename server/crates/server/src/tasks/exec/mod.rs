@@ -81,8 +81,9 @@ pub trait Executor {
 pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     match kinds::lookup(&ctx.row.kind).map(|k| k.executor) {
         Some(ExecutorKind::Server) => server::Server.run(ctx).await,
-        Some(ExecutorKind::Engine | ExecutorKind::Worker | ExecutorKind::External) | None => Err(
-            TaskError::Failed(format!("task kind {} has no executor", ctx.row.kind)),
-        ),
+        Some(ExecutorKind::Engine) => engine::Engine.run(ctx).await,
+        Some(ExecutorKind::Worker | ExecutorKind::External) | None => Err(TaskError::Failed(
+            format!("task kind {} has no executor", ctx.row.kind),
+        )),
     }
 }

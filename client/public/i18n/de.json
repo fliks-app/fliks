@@ -7189,6 +7189,7 @@
   },
   "tasks": {
     "kind": {
+      "Analyze": "Medium analysieren",
       "AcquisitionSweep": "Fehlende Downloads suchen",
       "Backup": "Sicherung erstellen",
       "DetectMarkers": "Alle Intros und Outros neu berechnen",
@@ -7196,6 +7197,7 @@
       "FillMissingImages": "Fehlende Bilder ergänzen",
       "FollowRefresh": "Neuerscheinungen verfolgen",
       "GenerateMissingSprites": "Fehlende Sprites generieren",
+      "GenerateSprite": "Sprite generieren",
       "GenerateSprites": "Sprites generieren",
       "ImportSeerrRequests": "Seerr-Anfragen importieren",
       "ImportWatchHistory": "Wiedergabeverlauf importieren",
@@ -7212,9 +7214,17 @@
       "RefreshMetadata": "Metadaten aktualisieren",
       "RefreshMissingMetadata": "Fehlende Metadaten neu laden",
       "RefreshPluginSources": "Plugin-Quellen aktualisieren",
+      "Rescan": "Medium erneut scannen",
+      "Reprobe": "Datei erneut analysieren",
       "RescanAll": "Alle Dateien erneut scannen",
+      "Identify": "Medium identifizieren",
+      "RefreshMediaMetadata": "Metadaten eines Mediums aktualisieren",
+      "RefreshEpisodeMetadata": "Metadaten einer Episode aktualisieren",
+      "MediaMove": "Medium verschieben",
       "RescanMissingFiles": "Fehlende Dateien erneut scannen",
       "RescanStaleProbes": "Dateien nach einem Update neu analysieren",
+      "SubtitleExtract": "Untertitel extrahieren",
+      "SourceScan": "Quelle analysieren",
       "SubtitleSearch": "Fehlende Untertitel suchen",
       "SubtitleUpgrade": "Untertitelqualität verbessern",
       "UpdatePlugins": "Plugins aktualisieren"

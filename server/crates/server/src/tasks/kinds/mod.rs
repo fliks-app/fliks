@@ -1,9 +1,15 @@
 //! The kinds registry (D5): one file per family lists its kinds; this file only joins the families.
-use super::{TaskError, exec::TaskCtx, model::band};
+use super::{
+    TaskError,
+    exec::TaskCtx,
+    model::{TaskRow, band},
+};
+use fliks_engine_core::api::{JobRequest, JobResult};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
+mod media;
 mod system;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +72,13 @@ pub enum Restart {
 }
 
 pub type Body = fn(TaskCtx) -> BoxFuture<'static, Result<Option<Value>, TaskError>>;
+/// The one engine job of an `engine` task.
+/// The legacy activity `(type, id)` of a task.
+pub type ActivityIdent = fn(&TaskRow) -> (String, String);
+pub type EngineRequest = fn(&TaskRow) -> Result<JobRequest, String>;
+/// What an `engine` task does with its job's result; the returned value becomes the task's `result`.
+pub type EngineDone =
+    fn(TaskCtx, JobResult) -> BoxFuture<'static, Result<Option<Value>, TaskError>>;
 
 /// A kind is declared once; every attribute is read, none duplicated at call sites.
 #[derive(Clone)]
@@ -73,6 +86,11 @@ pub struct Kind {
     pub name: &'static str,
     pub executor: Executor,
     pub body: Option<Body>,
+    /// `engine` kinds: the job to submit and what to do with its result.
+    pub request: Option<EngineRequest>,
+    pub done: Option<EngineDone>,
+    /// The legacy `(type, id)` of the task's `/api/system/activity` entry; the kind's name and id by default.
+    pub activity: Option<ActivityIdent>,
     /// The lane of a task from its kind name and payload.
     pub lane: fn(&str, &Value) -> String,
     pub limit: Limit,
@@ -122,6 +140,9 @@ impl Kind {
             name,
             executor: Executor::Server,
             body: None,
+            request: None,
+            done: None,
+            activity: None,
             lane: own_lane,
             limit: Limit::One,
             dedupe: no_dedupe,
@@ -150,6 +171,22 @@ impl Kind {
         }
     }
 
+    /// A kind that is exactly one engine job; the `engine` lane holds two, as the engine does.
+    pub fn engine(name: &'static str, category: &'static str, label_key: &'static str) -> Self {
+        Self {
+            executor: Executor::Engine,
+            lane: |_, _| "engine".to_owned(),
+            limit: Limit::N(2),
+            dup: Duplicates {
+                tick: Dup::Join,
+                route: Dup::Join,
+                running: Dup::Join,
+            },
+            legacy_producer: false,
+            ..Self::server(name, category, label_key)
+        }
+    }
+
     /// A kind whose writers have not moved: `can.*` all false, failed at boot.
     pub fn external(name: &'static str, category: &'static str, label_key: &'static str) -> Self {
         Self {
@@ -173,7 +210,7 @@ struct Registry {
 fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(|| {
-        let kinds: Vec<Kind> = system::kinds();
+        let kinds: Vec<Kind> = system::kinds().into_iter().chain(media::kinds()).collect();
         let by_name = kinds.iter().enumerate().map(|(i, k)| (k.name, i)).collect();
         Registry { kinds, by_name }
     })
@@ -194,7 +231,7 @@ pub fn dispatched() -> &'static [String] {
     NAMES.get_or_init(|| {
         all()
             .iter()
-            .filter(|k| k.executor == Executor::Server)
+            .filter(|k| matches!(k.executor, Executor::Server | Executor::Engine))
             .map(|k| k.name.to_owned())
             .collect()
     })

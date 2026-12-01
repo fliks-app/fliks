@@ -1,4 +1,4 @@
-//! The in-process "already running" sets of the Seerr import, the Emby watch-history import and marker detection.
+//! The in-process "already running" sets of the Seerr import, and the Emby watch-history import.
 use crate::sync::MutexExt;
 use std::{
     collections::HashSet,
@@ -40,5 +40,4 @@ impl<K: Eq + Hash> Drop for Claim<K> {
 pub struct Busy {
     pub seerr: Arc<Claims<()>>,
     pub watch_history: Arc<Claims<i32>>,
-    pub marker_seasons: Arc<Claims<i32>>,
 }

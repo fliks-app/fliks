@@ -740,14 +740,19 @@ async fn a_missing_scan_is_run_and_stored(pool: PgPool) {
         "pct": 100, "createdMs": 1, "result": scan,
     }))]);
     let f = resolve_file(&c.st, None, i64::from(c.file)).await.unwrap();
-    scan::schedule_if_needed(
+    crate::tasks::spawn(&c.st);
+    let origin = crate::tasks::Origin::new(crate::tasks::OriginKind::Playback);
+    let task = scan::schedule(
         &c.st,
         c.file,
         &f.absolute,
         f.info,
-        fliks_engine_core::api::JobPriority::High,
+        crate::tasks::band::URGENT,
+        origin,
     )
-    .await;
+    .await
+    .unwrap();
+    crate::tasks::wait_for(&c.st, task).await.unwrap();
     let n: i64 =
         sqlx::query_scalar(r#"SELECT count(*) FROM media_file_scans WHERE "mediaFileId" = $1"#)
             .bind(c.file)

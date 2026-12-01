@@ -7189,6 +7189,7 @@
   },
   "tasks": {
     "kind": {
+      "Analyze": "Analyser le média",
       "AcquisitionSweep": "Rechercher les téléchargements manquants",
       "Backup": "Créer une sauvegarde",
       "DetectMarkers": "Recalculer toutes les intros et outros",
@@ -7196,6 +7197,7 @@
       "FillMissingImages": "Compléter les images manquantes",
       "FollowRefresh": "Suivre les nouveautés",
       "GenerateMissingSprites": "Générer les sprites manquants",
+      "GenerateSprite": "Générer le sprite",
       "GenerateSprites": "Générer les sprites",
       "ImportSeerrRequests": "Import des demandes Seerr",
       "ImportWatchHistory": "Import de l'historique de lecture",
@@ -7212,9 +7214,17 @@
       "RefreshMetadata": "Rafraîchir les métadonnées",
       "RefreshMissingMetadata": "Recharger les métadonnées manquantes",
       "RefreshPluginSources": "Rafraîchir les sources de plugins",
+      "Rescan": "Rescanner le média",
+      "Reprobe": "Réanalyser le fichier",
       "RescanAll": "Rescanner tous les fichiers",
+      "Identify": "Identifier un média",
+      "RefreshMediaMetadata": "Actualiser les métadonnées d'un média",
+      "RefreshEpisodeMetadata": "Actualiser les métadonnées d'un épisode",
+      "MediaMove": "Déplacer un média",
       "RescanMissingFiles": "Rescanner les fichiers manquants",
       "RescanStaleProbes": "Réanalyse des fichiers après mise à jour",
+      "SubtitleExtract": "Extraire les sous-titres",
+      "SourceScan": "Analyser la source",
       "SubtitleSearch": "Rechercher les sous-titres manquants",
       "SubtitleUpgrade": "Améliorer la qualité des sous-titres",
       "UpdatePlugins": "Mettre à jour les plugins"

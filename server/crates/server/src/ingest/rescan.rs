@@ -4,10 +4,7 @@ use super::{
     library::{Ep, file_name},
     load_media, probe, probe_with,
 };
-use crate::{
-    events::{Num, Subject},
-    jobs::bodies::ActivityRows,
-};
+use crate::tasks::{NewTask, TaskCtx, TaskError, band};
 use crate::{
     http::AppError,
     media::items::{self, Link},
@@ -22,15 +19,14 @@ use fliks_domain::{
     naming::{EpisodeNumbers, match_special_by_title, parse_episode_numbers},
     release::parsing::quality::parse_release_quality,
 };
-use fliks_engine_core::api::{JobKind, JobPriority, JobRequest, MediaInfo, MediaRef};
-use serde::Deserialize;
+use fliks_engine_core::api::MediaInfo;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
 };
-use tokio::{sync::OwnedMutexGuard, task::JoinSet};
+use tokio::sync::OwnedMutexGuard;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Counts {
@@ -1305,7 +1301,7 @@ pub async fn link_in_place(
 }
 
 /// `AnalyzeMediaDto`: only the string `'true'` and the boolean `true` are true.
-#[derive(Debug, Default, Clone, Copy, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Analyze {
     #[serde(default, deserialize_with = "truthy")]
@@ -1321,59 +1317,15 @@ fn truthy<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
     Ok(v == serde_json::json!(true) || v == serde_json::json!("true"))
 }
 
-/// Activity id of the parent row grouping one analysis (rule 51).
-fn analyze_activity_id(media_id: i32) -> String {
-    format!("Analyze:{media_id}")
-}
-
-/// Releases the shared `Analyze` row however the analysis ends.
-struct ParentRow(crate::events::Hub, String);
-
-impl Drop for ParentRow {
-    fn drop(&mut self) {
-        self.0.activity().release(&self.1);
+impl Analyze {
+    pub fn any(self) -> bool {
+        self.sprites || self.crop || self.subtitle_cache
     }
 }
 
-/// `analyzeMedia` (rule 51); runs detached, errors logged by the caller. The `Analyze` parent row
-/// stays until every spawned job has ended, and until the last concurrent analysis of the media.
-pub async fn analyze(st: &AppState, media_id: i32, o: Analyze) -> Result<(), AppError> {
-    if !(o.sprites || o.crop || o.subtitle_cache) {
-        return Ok(());
-    }
-    let parent = analyze_activity_id(media_id);
-    let mut jobs = JoinSet::new();
-    let mut media = None;
-    let _row = ParentRow(st.hub.clone(), parent.clone());
-    let done = analyze_files(st, media_id, o, &parent, &mut jobs, &mut media).await;
-    let total = jobs.len();
-    let report = |ended: usize| {
-        st.hub.activity().upsert_running(
-            &parent,
-            "Analyze",
-            media.clone(),
-            Some(Num(ended as f64)),
-            Some(Num(total as f64)),
-            None,
-        );
-    };
-    if media.is_some() {
-        report(0);
-    }
-    while jobs.join_next().await.is_some() {
-        report(total - jobs.len());
-    }
-    done
-}
-
-async fn analyze_files(
-    st: &AppState,
-    media_id: i32,
-    o: Analyze,
-    parent: &str,
-    jobs: &mut JoinSet<()>,
-    media: &mut Option<Subject>,
-) -> Result<(), AppError> {
+/// The `Analyze` task's body (rule 51): crops inline, enqueues each file's jobs as children; returns how many.
+pub async fn analyze(ctx: &TaskCtx, media_id: i32, o: Analyze) -> Result<u64, TaskError> {
+    let st = &ctx.st;
     let ids = sqlx::query_scalar!(
         r#"SELECT id FROM media_files WHERE "mediaId" = $1 ORDER BY id"#,
         media_id
@@ -1381,13 +1333,7 @@ async fn analyze_files(
     .fetch_all(&st.db)
     .await?;
     let subjects = crate::events::subject::for_files(&st.db, &ids).await?;
-    if let Some(s) = subjects.values().next() {
-        let subject = Subject::media(media_id, &s.title, s.media_type);
-        st.hub
-            .activity()
-            .hold(parent, "Analyze", Some(subject.clone()));
-        *media = Some(subject);
-    }
+    let mut children = 0;
     for id in ids {
         let Some((abs, info)) = super::post_import::file_path(st, id).await? else {
             continue;
@@ -1407,60 +1353,34 @@ async fn analyze_files(
                 }
             }
         }
+        let child = |kind: &str, payload: serde_json::Value| {
+            let mut task = NewTask::new(kind)
+                .media(media_id, Some(id))
+                .payload(payload)
+                .priority(band::USER);
+            if let Some(s) = subjects.get(&id).and_then(|s| serde_json::to_value(s).ok()) {
+                task = task.subject(s);
+            }
+            task
+        };
+        let path = abs.to_string_lossy();
         if o.subtitle_cache
-            && let Some(info) = info.filter(|i| i.subtitles.iter().any(|s| !s.is_image_based))
+            && let Some(info) = info
+                .as_ref()
+                .filter(|i| i.subtitles.iter().any(|s| !s.is_image_based))
         {
-            let st = st.clone();
-            let child = format!("SubtitleExtract:{id}");
-            let subject = subjects.get(&id).cloned();
-            let parent = parent.to_owned();
-            st.hub.activity().upsert_pending(
-                &child,
-                "SubtitleExtract",
-                subject.clone(),
-                Some(parent.clone()),
-            );
-            let req = JobRequest {
-                kind: JobKind::SubtitleExtract { info },
-                media: MediaRef {
-                    media_file_id: id as u32,
-                    path: abs.to_string_lossy().into_owned(),
-                },
-                priority: Some(JobPriority::High),
-                force: true,
-            };
-            jobs.spawn(async move {
-                let _row = ActivityRows::new(&st.hub, [child.clone()]);
-                let progress = {
-                    let (hub, child, parent) = (st.hub.clone(), child.clone(), parent);
-                    Arc::new(move |pct: f64| {
-                        hub.activity().upsert_running(
-                            &child,
-                            "SubtitleExtract",
-                            subject.clone(),
-                            Some(Num(pct.round())),
-                            Some(Num(100.0)),
-                            Some(parent.clone()),
-                        );
-                    })
-                };
-                if let Err(e) = st.engine.run_job(&req, Some(progress)).await {
-                    tracing::warn!("Subtitle cache of file #{id} failed: {e}");
-                }
-            });
+            let payload = serde_json::json!({"fileId": id, "path": path, "info": info});
+            let queued = ctx.enqueue_child(child("SubtitleExtract", payload)).await?;
+            children += u64::from(!queued.joined);
         }
-        if o.sprites {
-            let st = st.clone();
-            let parent = Some(parent.to_owned());
-            jobs.spawn(async move {
-                let _row = ActivityRows::new(&st.hub, [format!("GenerateSprite:{id}")]);
-                if let Err(e) =
-                    crate::stream::sprite_file(&st, id, true, JobPriority::High, parent).await
-                {
-                    tracing::warn!("Sprite failed for file #{id}: {e:?}");
-                }
-            });
+        if o.sprites
+            && let Some(info) = &info
+        {
+            let payload =
+                serde_json::json!({"fileId": id, "path": path, "info": info, "force": true});
+            let queued = ctx.enqueue_child(child("GenerateSprite", payload)).await?;
+            children += u64::from(!queued.joined);
         }
     }
-    Ok(())
+    Ok(children)
 }

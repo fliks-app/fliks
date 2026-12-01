@@ -9,6 +9,18 @@ pub mod band {
     pub const URGENT: i32 = 3;
 }
 
+/// D10: `urgent` and `user` run High, `programme` and `normal` Normal, the rest Low.
+pub fn engine_priority(band: i32) -> fliks_engine_core::api::JobPriority {
+    use fliks_engine_core::api::JobPriority;
+    if band >= band::USER {
+        JobPriority::High
+    } else if band >= band::NORMAL {
+        JobPriority::Normal
+    } else {
+        JobPriority::Low
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskState {
     Queued,
@@ -294,7 +306,17 @@ pub struct TaskRow {
     pub updated_at: DateTime<Utc>,
 }
 
+/// The `originRef` key of a task a bulk legacy job runs for one item: it has no `commands` row of its own.
+pub const BULK_REF: &str = "bulk";
+
 impl TaskRow {
+    /// Run by a bulk job (`DetectMarkers`): neither projected in `/api/commands` nor announced by `command.*`.
+    pub fn in_bulk(&self) -> bool {
+        self.origin_ref
+            .as_ref()
+            .is_some_and(|r| r.get(BULK_REF).is_some())
+    }
+
     pub fn is_root(&self) -> bool {
         self.parent_id.is_none()
     }
