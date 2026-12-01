@@ -26,13 +26,14 @@ pub fn router() -> Router<AppState> {
         .route("/api/system/qoe/sessions", get(sessions))
         .route("/api/system/qoe/sessions/{sessionId}", get(session))
         .route("/api/system/qoe/summary", get(summary))
+        .route("/api/system/qoe/history", get(super::history::history))
         .route("/api/playback/sessions/{sessionId}/events", post(events))
 }
 
 type Q = Query<Vec<(String, String)>>;
 
 /// A parameter given once; a repeated one is an array in 4.x and reads as invalid.
-fn scalar<'a>(q: &'a [(String, String)], key: &str) -> Option<&'a str> {
+pub(super) fn scalar<'a>(q: &'a [(String, String)], key: &str) -> Option<&'a str> {
     let mut it = q.iter().filter(|(k, _)| k == key);
     match (it.next(), it.next()) {
         (Some((_, v)), None) => Some(v),
@@ -77,7 +78,7 @@ fn days(q: &[(String, String)]) -> i64 {
 
 /// `floor` leaves a day of slack so the `lastSeenAt` index bounds the scan without cutting a
 /// playback's early rows.
-fn since(days: i64, floor: bool) -> DateTime<Utc> {
+pub(super) fn since(days: i64, floor: bool) -> DateTime<Utc> {
     let ms = now_ms() - days as f64 * 86_400_000.0 - if floor { 86_400_000.0 } else { 0.0 };
     super::at(ms)
 }
