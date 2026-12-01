@@ -22,13 +22,13 @@ api() {
 etag() { api -D - "$1" | awk 'tolower($1)=="etag:" {print $2}' | tr -d '\r'; }
 
 # Only one edit can be open per app: reuse the one a failed run left behind. A committed edit
-# stays the open one, SUBMITTED, until Amazon's review ends, and nothing in it can change.
+# stays the open one, SUBMITTED or REVIEW, until Amazon's review ends, and nothing in it can change.
 active=$(curl -s -H "$auth" "$APP/edits" || true)
 edit=$(jq -r '.id // empty' <<<"$active" 2>/dev/null || true)
 status=$(jq -r '.status // empty' <<<"$active" 2>/dev/null || true)
 case $status in
   '' | IN_PROGRESS) ;;
-  SUBMITTED)
+  SUBMITTED | REVIEW)
     message="$AMAZON_TAG not sent to Amazon: the previous release is still in review"
     # A tag defers to the next one; an `amazon_tag` dispatch asked for this very upload, so it fails.
     [ "${AMAZON_DISPATCH:-}" = true ] && { echo "::error::$message"; exit 1; }
