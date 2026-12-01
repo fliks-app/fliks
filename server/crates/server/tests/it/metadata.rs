@@ -1739,7 +1739,7 @@ async fn identify_series(c: &Ctx, listed: &[i32]) {
     let res = c.app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status().as_u16(), 201);
     for _ in 0..200 {
-        if c.st.hub.activity().list(1, 100).total == 0 {
+        if crate::fakes::active_tasks(&c.st.db).await == 0 {
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
