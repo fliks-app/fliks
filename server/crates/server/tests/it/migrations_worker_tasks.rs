@@ -175,7 +175,7 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
     let encodes: Vec<(i64, String, String, Option<String>, bool, bool, bool, bool)> = rows(
         &pool,
         r#"SELECT "jobId", kind, outcome, "trashPath", "trashPurgedAt" IS NOT NULL, "restoreJournal" IS NOT NULL,
-             "restoredAt" IS NOT NULL, result ? 'trashPath' OR result ? 'restore' FROM optimize_encodes ORDER BY "jobId""#,
+             "restoredAt" IS NOT NULL, COALESCE(result ? 'trashPath' OR result ? 'restore', false) FROM optimize_encodes ORDER BY "jobId""#,
     )
     .await;
     assert_eq!(

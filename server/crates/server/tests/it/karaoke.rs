@@ -1345,7 +1345,7 @@ async fn a_file_changed_during_a_separation_leaves_its_stems_outdated_and_the_en
         written.push(job);
     }
     let marked: Vec<i64> = sqlx::query_scalar(
-        r#"SELECT "jobId" FROM karaoke_steps WHERE result ? 'chain' ORDER BY id"#,
+        r#"SELECT "jobId" FROM karaoke_steps WHERE result ? 'chain' ORDER BY "jobId""#,
     )
     .fetch_all(&st.db)
     .await
