@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { downloadToFile } from '../utils/native-download';
 
 interface SaveFilePlugin {
   /** Opens the system "save as" picker; `data` is base64. */
@@ -56,8 +57,7 @@ export async function deliverFiles(files: { url: string; name: string }[]): Prom
     const uris: string[] = [];
     for (const f of files) {
       const path = `${dir}/${f.name}`;
-      await Filesystem.downloadFile({ url: f.url, path, directory: Directory.Cache, recursive: true });
-      uris.push((await Filesystem.getUri({ path, directory: Directory.Cache })).uri);
+      uris.push(await downloadToFile(f.url, path, Directory.Cache));
     }
     await Share.share({ files: uris });
   } catch (e) {

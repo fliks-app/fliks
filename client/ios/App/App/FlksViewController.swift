@@ -42,6 +42,7 @@ class FlksViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(BackGesturePlugin())
         bridge?.registerPluginInstance(AirPlayPlugin())
         bridge?.registerPluginInstance(SaveFilePlugin())
+        bridge?.registerPluginInstance(FileDownloadPlugin())
         bridge?.registerPluginInstance(WebAuthPlugin())
         bridge?.registerPluginInstance(CalendarPlugin())
         bridge?.registerPluginInstance(RemoteNotificationPlugin())

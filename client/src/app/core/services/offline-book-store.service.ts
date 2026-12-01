@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { DownloadCacheService, type OfflineBook } from './download-cache.service';
 import { ServerConfigService } from './server-config.service';
 import { scopeHash } from '../utils/scope-hash';
+import { downloadToFile } from '../utils/native-download';
 import { DOWNLOAD_CAPACITY_TRIES, retryAfterMs } from '../utils/retry-after';
 
 const DB = 'fliks-offline-books';
@@ -150,15 +151,8 @@ export class OfflineBookStoreService {
     if (this.onDisk(book)) {
       const { Filesystem, Directory } = await import('@capacitor/filesystem');
       const path = this.path(key);
-      const listener = await Filesystem.addListener('progress', (e) => {
-        if (e.url === url && e.contentLength > 0) onProgress(e.bytes / e.contentLength);
-      });
-      try {
-        await Filesystem.downloadFile({ url, path, directory: Directory.Data, recursive: true, progress: true });
-        return (await Filesystem.stat({ path, directory: Directory.Data })).size;
-      } finally {
-        await listener.remove();
-      }
+      await downloadToFile(url, path, Directory.Data, (bytes, total) => onProgress(bytes / total));
+      return (await Filesystem.stat({ path, directory: Directory.Data })).size;
     }
     void this.persist();
     const res = await this.ok(url, signal);

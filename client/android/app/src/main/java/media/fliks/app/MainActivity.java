@@ -59,6 +59,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AudioPlayerPlugin.class);
         registerPlugin(RemoteNotificationPlugin.class);
         registerPlugin(SaveFilePlugin.class);
+        registerPlugin(FileDownloadPlugin.class);
         registerPlugin(CalendarPlugin.class);
         registerPlugin(WebAuthPlugin.class);
         registerPlugin(PushPlugin.class);
