@@ -155,11 +155,11 @@
           </header>
           @if (b.kinds.length) {
             <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'settings.plugins.search.kind' | translate">
-              <button type="button" class="btn btn-sm btn-ghost rounded-full" [class.btn-active]="!b.kind" [attr.aria-pressed]="!b.kind" (click)="setKind(null)">
+              <button type="button" class="btn btn-sm rounded-full" [class.btn-ghost]="!!b.kind" [class.btn-primary]="!b.kind" [class.btn-soft]="!b.kind" [attr.aria-pressed]="!b.kind" (click)="setKind(null)">
                 {{ 'settings.plugins.category.all' | translate }}
               </button>
               @for (k of b.kinds; track k) {
-                <button type="button" class="btn btn-sm btn-ghost rounded-full" [class.btn-active]="b.kind === k" [attr.aria-pressed]="b.kind === k" (click)="setKind(k)">
+                <button type="button" class="btn btn-sm rounded-full" [class.btn-ghost]="b.kind !== k" [class.btn-primary]="b.kind === k" [class.btn-soft]="b.kind === k" [attr.aria-pressed]="b.kind === k" (click)="setKind(k)">
                   {{ 'settings.metadata.kind.' + k | translate }}
                 </button>
               }
