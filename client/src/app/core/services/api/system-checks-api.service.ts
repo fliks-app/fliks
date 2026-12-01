@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
@@ -23,11 +23,18 @@ export interface SystemChecksReport {
 export class SystemChecksApiService {
   private readonly http = inject(HttpClient);
 
-  get() {
-    return firstValueFrom(this.http.get<SystemChecksReport>('/api/system/checks'));
+  /** The last report read, shared by the attention list and the dashboard's counters. */
+  readonly report = signal<SystemChecksReport | null>(null);
+
+  async get() {
+    const r = await firstValueFrom(this.http.get<SystemChecksReport>('/api/system/checks'));
+    this.report.set(r);
+    return r;
   }
 
-  run() {
-    return firstValueFrom(this.http.post<SystemChecksReport>('/api/system/checks/run', {}));
+  async run() {
+    const r = await firstValueFrom(this.http.post<SystemChecksReport>('/api/system/checks/run', {}));
+    this.report.set(r);
+    return r;
   }
 }
