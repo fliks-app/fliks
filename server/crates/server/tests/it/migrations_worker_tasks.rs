@@ -274,8 +274,9 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
 
     let facts: Vec<(i32, bool, bool, bool)> = rows(
         &pool,
-        r#"SELECT "mediaFileId", "lastVerifiedAt" = '2026-01-03 01:00+00', "corruptNotifiedAt" = '2026-03-01+00',
-             "reviewSharedAt" = '2026-01-08 02:00+00' FROM media_file_optimization ORDER BY 1"#,
+        r#"SELECT "mediaFileId", COALESCE("lastVerifiedAt" = '2026-01-03 01:00+00', false),
+             COALESCE("corruptNotifiedAt" = '2026-03-01+00', false),
+             COALESCE("reviewSharedAt" = '2026-01-08 02:00+00', false) FROM media_file_optimization ORDER BY 1"#,
     )
     .await;
     assert_eq!(
