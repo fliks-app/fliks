@@ -240,7 +240,8 @@ mod tests {
     ];
     /// Left to cascade: the attach on the holder and the cleanup job derive them again, a book
     /// has no other kind's details nor aliases of a music id, and a provider's queue row names a
-    /// transfer of the absorbed duplicate (the provider's own record of it dies with the media).
+    /// transfer of the absorbed duplicate (the provider's own record of it dies with the media);
+    /// a task's media link is a display reference that goes null.
     const DROPPED: &[&str] = &[
         "acquisition_events",
         "acquisition_queue",

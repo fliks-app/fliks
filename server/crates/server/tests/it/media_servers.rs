@@ -710,7 +710,7 @@ async fn wait_for(
         loop {
             if let Ok(b) = rx.recv().await
                 && let Bus::Sse(ev) = &*b
-                && !matches!(ev, SseEvent::ActivityChanged {})
+                && !matches!(ev, SseEvent::ActivityChanged {} | SseEvent::TaskChanged {})
             {
                 seen.push(ev.clone());
                 if until(ev) {

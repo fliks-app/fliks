@@ -465,7 +465,7 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
                     assert_eq!(*intros_detected, 3);
                 }
                 // Debounced 250 ms: it lands mid-run only when the run is slower than that.
-                SseEvent::ActivityChanged {} => continue,
+                SseEvent::ActivityChanged {} | SseEvent::TaskChanged {} => continue,
                 _ => {}
             }
             names.push(
