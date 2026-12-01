@@ -400,12 +400,78 @@ export interface PathMapping {
 
 export type WorkerPathAccess = 'none' | 'shared';
 
+export type WorkerRole = 'jobs' | 'playback' | 'both';
+
+export type NodeState =
+  | 'connecting'
+  | 'up'
+  | 'updating'
+  | 'down'
+  | 'unauthorized'
+  | 'incompatible'
+  | 'misconfigured';
+
+export interface NodeUpdate {
+  target: string;
+  state: 'downloading' | 'off' | 'failed' | 'unavailable';
+  reason?: string;
+}
+
+export interface NodeDevice {
+  id: string;
+  name?: string;
+  hwAccel: string;
+  encoders: string[];
+  playbackReads: number;
+  saturated: boolean;
+  usable: boolean;
+}
+
+/** The front engine's view of a playback node (`GET /v1/nodes` entry without its URL). */
+export interface NodeStatus {
+  id: string;
+  name: string;
+  state: NodeState;
+  error?: string;
+  engineVersion?: string;
+  instanceId?: string;
+  lastContactMs?: number;
+  update?: NodeUpdate;
+  /** The front's own counts: the only ones there are. */
+  sessions: number;
+  transcodes: number;
+  maxSessions?: number;
+  maxTranscodes?: number;
+  cacheUsedBytes?: number;
+  devices: NodeDevice[];
+  cpu?: { playbackRuns: number; ffmpegSlots: number; saturated: boolean };
+}
+
+/** Host-local settings the front pushes to the node; an absent key keeps the node's own default. */
+export interface NodeSettings {
+  ffmpegSlots?: number;
+  gpuRenderNode?: string;
+  openclDevice?: string;
+  ortThreads?: number;
+  cacheMaxBytes?: number;
+  cacheTtlMs?: number;
+  optimizePauseRestart?: boolean;
+  jobMinFreeBytes?: number;
+}
+
 export interface WorkerToken {
   id: number;
   name: string;
   enabled: boolean;
   pathAccess: WorkerPathAccess;
   pathMappings: PathMapping[];
+  role: WorkerRole;
+  playbackUrl: string | null;
+  maxSessions: number | null;
+  maxTranscodes: number | null;
+  nodeSettings: NodeSettings;
+  /** Null for a `jobs` token and while the front engine is down. */
+  node: NodeStatus | null;
   createdAt: string;
   lastSeenAt: string | null;
 }
@@ -420,6 +486,11 @@ export interface WorkerTokenPatch {
   enabled?: boolean;
   pathAccess?: WorkerPathAccess;
   pathMappings?: PathMapping[];
+  role?: WorkerRole;
+  playbackUrl?: string | null;
+  maxSessions?: number | null;
+  maxTranscodes?: number | null;
+  nodeSettings?: NodeSettings;
 }
 
 export type QueueOutcome =

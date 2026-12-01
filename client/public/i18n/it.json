@@ -2122,7 +2122,8 @@
     "restore_stop": {
       "title": "Attività in corso",
       "message": "Queste attività sono in corso e il ripristino le interromperà: {{tasks}}. Quelle in coda riprenderanno al termine e la pausa globale verrà tolta. Ripristinare comunque?"
-    }
+    },
+    "streams_node": "Nodo {{node}}{{device}}"
   },
   "qoe": {
     "title": "Qualità di riproduzione",
@@ -2776,7 +2777,17 @@
       "cache_purged_one": "Cache svuotata · {{count}} titolo, spazio liberato: {{size}}",
       "cache_purged_other": "Cache svuotata · {{count}} titoli, spazio liberato: {{size}}",
       "transcoding_title": "Transcodifica",
-      "auto_crop_profile_link": "Profili di ottimizzazione"
+      "auto_crop_profile_link": "Profili di ottimizzazione",
+      "nodes_policy": "Nodi di riproduzione",
+      "nodes_policy_help": "Dove girano le sessioni di riproduzione. I nodi si configurano in Worker di ottimizzazione; la riproduzione diretta e la TV in diretta non li usano mai.",
+      "nodes_policy_local": "Prima locale (predefinito)",
+      "nodes_policy_spill": "Spostare sui nodi",
+      "nodes_policy_prefer": "Preferire i nodi",
+      "nodes_policy_only": "Solo nodi",
+      "nodes_policy_local_help": "Il motore del server esegue la sessione; un nodo la prende solo se nessun dispositivo locale può codificarla in hardware.",
+      "nodes_policy_spill_help": "Il server tiene le sessioni finché regge; le nuove vanno su un nodo quando i suoi dispositivi e la CPU sono saturi.",
+      "nodes_policy_prefer_help": "Ogni sessione in streaming, remux incluso, va su un nodo. Il server la esegue solo se nessun nodo può.",
+      "nodes_policy_only_help": "Il server non esegue alcun ffmpeg di riproduzione. Senza nodi disponibili la riproduzione è rifiutata. Passare a questa politica ricarica i player in riproduzione."
     },
     "image_links": {
       "title": "Link delle immagini",
@@ -4555,7 +4566,57 @@
         "no_public_url": "L'URL pubblico non è impostato: i worker senza accesso alla libreria non ricevono lavori. Impostalo nelle impostazioni generali.",
         "help": "Come avviare un worker",
         "start_command": "Avvialo con:",
-        "confirm_revoke": "Revocare il token di {{name}}? I suoi lavori tornano in coda."
+        "confirm_revoke": "Revocare il token di {{name}}? I suoi lavori tornano in coda.",
+        "role": "Ruolo",
+        "role_label_jobs": "Attività",
+        "role_label_playback": "Nodo di riproduzione",
+        "role_label_both": "Attività e riproduzione",
+        "role_jobs": "Il worker prende attività di ottimizzazione e karaoke.",
+        "role_playback": "Il server esegue sessioni di riproduzione su questa macchina. Non prende attività.",
+        "role_both": "Sessioni di riproduzione e attività sulla stessa macchina.",
+        "playback_url": "URL del nodo",
+        "playback_url_hint": "L'indirizzo che il server contatta: https o un indirizzo di rete privata. Si imposta qui, mai dal nodo.",
+        "max_sessions": "Sessioni max",
+        "max_transcodes": "Transcodifiche max",
+        "no_cap": "Nessun limite",
+        "node_settings": "Impostazioni del nodo",
+        "node_settings_hint": "Valgono solo per questa macchina. Un campo vuoto mantiene il valore predefinito del nodo.",
+        "node_default": "Predefinito del nodo",
+        "setting_ffmpegSlots": "Slot ffmpeg",
+        "setting_gpuRenderNode": "Nodo di render GPU",
+        "setting_openclDevice": "Dispositivo OpenCL",
+        "setting_ortThreads": "Thread ONNX",
+        "setting_cacheMaxBytes": "Dimensione della cache (byte)",
+        "setting_cacheTtlMs": "Conservazione della cache (ms)",
+        "setting_optimizePauseRestart": "Riprendere le attività in pausa riavviandole",
+        "setting_jobMinFreeBytes": "Spazio libero min per le attività (byte)",
+        "node_command": "Avvia il nodo con (sostituisci il token e l'indirizzo di ascolto):",
+        "node_url_required": "Un nodo di riproduzione richiede il suo URL.",
+        "node_cap_invalid": "Un limite è un intero di almeno 1, oppure vuoto.",
+        "node_setting_invalid": "Le impostazioni numeriche del nodo devono essere interi.",
+        "node_state_connecting": "Connessione",
+        "node_state_up": "Online",
+        "node_state_updating": "Aggiornamento",
+        "node_state_down": "Offline",
+        "node_state_unauthorized": "Non autorizzato",
+        "node_state_incompatible": "Incompatibile",
+        "node_state_misconfigured": "Configurazione errata",
+        "node_sessions": "{{count}} / {{max}} sessioni",
+        "node_transcodes": "{{count}} / {{max}} transcodifiche",
+        "node_updating": "Aggiornamento a {{version}}. Non prende sessioni finché non corrisponde al server.",
+        "node_incompatible": "Questo nodo non può prendere sessioni",
+        "node_error": "Errore",
+        "node_reads": "{{count}} letture",
+        "node_saturated": "saturo",
+        "node_unusable": "inutilizzabile",
+        "node_cpu": "{{runs}} di {{slots}} slot",
+        "node_fix_container": "Il nodo gira in un container, che non può aggiornarsi da solo: scarica lo stesso tag dell'immagine del server e riavvialo.",
+        "node_fix_opted_out": "L'aggiornamento automatico è disattivato su questo nodo (FLIKS_NODE_SELF_UPDATE=false): aggiornalo a mano alla versione del server o riattivalo.",
+        "node_fix_not_writable": "Il nodo non può scrivere nella cartella del suo motore: dai accesso in scrittura all'account di servizio.",
+        "node_fix_failed": "L'aggiornamento a {{version}} è fallito su questo nodo: controlla il suo log e aggiornalo a mano.",
+        "node_fix_front_version_unpinned": "Il motore del server esegue una versione diversa da quella fissata da questo server: eseguilo sulla versione fissata e i nodi lo seguiranno.",
+        "node_fix_no_artefact": "Non esiste alcun download per la piattaforma o i pacchetti di questo nodo alla versione del server: aggiornalo a mano.",
+        "node_fix_version_mismatch": "Il nodo esegue una versione del motore diversa dal server e non può aggiornarsi da solo: aggiornalo a mano."
       }
     },
     "acquisition": {
@@ -4773,7 +4834,8 @@
     "translation_too_large": "Il server di traduzione ha rifiutato la richiesta perché troppo grande. Se si trova dietro un reverse proxy, aumenta il limite di dimensione della richiesta.",
     "plugin_timeout": "Il plugin ha tardato troppo a rispondere. La sua ricerca potrebbe essere ancora in corso: riprova tra un momento.",
     "plugin_unavailable": "Il plugin non ha risposto. Verifica che sia in esecuzione in Impostazioni › Plugin.",
-    "unknown": "Errore {{code}}"
+    "unknown": "Errore {{code}}",
+    "playback_node_unavailable": "Nessun nodo di riproduzione è disponibile al momento. Riprova tra un minuto."
   },
   "media_card": {
     "monitored": "Monitorato",

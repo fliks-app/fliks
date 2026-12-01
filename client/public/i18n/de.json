@@ -2122,7 +2122,8 @@
     "restore_stop": {
       "title": "Laufende Aufgaben",
       "message": "Diese Aufgaben laufen und werden durch die Wiederherstellung gestoppt: {{tasks}}. Wartende Aufgaben werden danach fortgesetzt, und die globale Pause wird aufgehoben. Trotzdem wiederherstellen?"
-    }
+    },
+    "streams_node": "Knoten {{node}}{{device}}"
   },
   "qoe": {
     "title": "Wiedergabequalität",
@@ -2776,7 +2777,17 @@
       "cache_purged_one": "Cache geleert · {{count}} Titel, {{size}} freigegeben",
       "cache_purged_other": "Cache geleert · {{count}} Titel, {{size}} freigegeben",
       "transcoding_title": "Transkodierung",
-      "auto_crop_profile_link": "Optimierungsprofile"
+      "auto_crop_profile_link": "Optimierungsprofile",
+      "nodes_policy": "Wiedergabeknoten",
+      "nodes_policy_help": "Wo Wiedergabesitzungen laufen. Knoten werden unter Optimierungs-Worker eingerichtet; Direct Play und Live-TV nutzen sie nie.",
+      "nodes_policy_local": "Zuerst lokal (Standard)",
+      "nodes_policy_spill": "Auf Knoten ausweichen",
+      "nodes_policy_prefer": "Knoten bevorzugen",
+      "nodes_policy_only": "Nur Knoten",
+      "nodes_policy_local_help": "Die Engine des Servers führt die Sitzung aus; ein Knoten übernimmt sie nur, wenn kein lokales Gerät sie in Hardware kodieren kann.",
+      "nodes_policy_spill_help": "Der Server behält Sitzungen, solange er mithält; neue Sitzungen gehen an einen Knoten, sobald seine Geräte und CPU ausgelastet sind.",
+      "nodes_policy_prefer_help": "Jede gestreamte Sitzung, auch Remux, geht an einen Knoten. Der Server führt sie nur aus, wenn kein Knoten kann.",
+      "nodes_policy_only_help": "Der Server führt kein Wiedergabe-ffmpeg aus. Ohne verfügbaren Knoten wird die Wiedergabe abgelehnt. Der Wechsel zu dieser Richtlinie lädt laufende Player neu."
     },
     "image_links": {
       "title": "Bildlinks",
@@ -4555,7 +4566,57 @@
         "no_public_url": "Die öffentliche URL ist nicht gesetzt: Worker ohne Bibliothekszugriff erhalten keine Aufträge. Lege sie in den allgemeinen Einstellungen fest.",
         "help": "Einen Worker starten",
         "start_command": "Starte ihn mit:",
-        "confirm_revoke": "Token von {{name}} widerrufen? Seine Jobs kehren in die Warteschlange zurück."
+        "confirm_revoke": "Token von {{name}} widerrufen? Seine Jobs kehren in die Warteschlange zurück.",
+        "role": "Rolle",
+        "role_label_jobs": "Aufträge",
+        "role_label_playback": "Wiedergabeknoten",
+        "role_label_both": "Aufträge und Wiedergabe",
+        "role_jobs": "Der Worker übernimmt Optimierungs- und Karaoke-Aufträge.",
+        "role_playback": "Der Server führt Wiedergabesitzungen auf diesem Rechner aus. Er übernimmt keine Aufträge.",
+        "role_both": "Wiedergabesitzungen und Aufträge auf demselben Rechner.",
+        "playback_url": "Knoten-URL",
+        "playback_url_hint": "Die Adresse, die der Server aufruft: https oder eine Adresse im privaten Netz. Wird hier gesetzt, nie vom Knoten.",
+        "max_sessions": "Max. Sitzungen",
+        "max_transcodes": "Max. Transkodierungen",
+        "no_cap": "Keine Grenze",
+        "node_settings": "Knoteneinstellungen",
+        "node_settings_hint": "Gelten nur für diesen Rechner. Ein leeres Feld behält den Standard des Knotens.",
+        "node_default": "Knotenstandard",
+        "setting_ffmpegSlots": "ffmpeg-Slots",
+        "setting_gpuRenderNode": "GPU-Render-Node",
+        "setting_openclDevice": "OpenCL-Gerät",
+        "setting_ortThreads": "ONNX-Threads",
+        "setting_cacheMaxBytes": "Cache-Größe (Bytes)",
+        "setting_cacheTtlMs": "Cache-Aufbewahrung (ms)",
+        "setting_optimizePauseRestart": "Pausierte Aufträge per Neustart fortsetzen",
+        "setting_jobMinFreeBytes": "Min. freier Platz für Aufträge (Bytes)",
+        "node_command": "Starte den Knoten mit (Token und Lauschadresse ersetzen):",
+        "node_url_required": "Ein Wiedergabeknoten braucht seine URL.",
+        "node_cap_invalid": "Eine Grenze ist eine ganze Zahl ab 1 oder leer.",
+        "node_setting_invalid": "Numerische Knoteneinstellungen müssen ganze Zahlen sein.",
+        "node_state_connecting": "Verbindet",
+        "node_state_up": "Online",
+        "node_state_updating": "Aktualisiert",
+        "node_state_down": "Offline",
+        "node_state_unauthorized": "Nicht autorisiert",
+        "node_state_incompatible": "Inkompatibel",
+        "node_state_misconfigured": "Falsch konfiguriert",
+        "node_sessions": "{{count}} / {{max}} Sitzungen",
+        "node_transcodes": "{{count}} / {{max}} Transkodierungen",
+        "node_updating": "Aktualisierung auf {{version}}. Er übernimmt keine Sitzung, bis er zum Server passt.",
+        "node_incompatible": "Dieser Knoten kann keine Sitzungen übernehmen",
+        "node_error": "Fehler",
+        "node_reads": "{{count}} Lesevorgänge",
+        "node_saturated": "ausgelastet",
+        "node_unusable": "unbrauchbar",
+        "node_cpu": "{{runs}} von {{slots}} Slots",
+        "node_fix_container": "Der Knoten läuft in einem Container, der sich nicht selbst aktualisieren kann: denselben Image-Tag wie der Server ziehen und neu starten.",
+        "node_fix_opted_out": "Die Selbstaktualisierung ist auf diesem Knoten ausgeschaltet (FLIKS_NODE_SELF_UPDATE=false): von Hand auf die Serverversion bringen oder wieder einschalten.",
+        "node_fix_not_writable": "Der Knoten kann nicht in den Ordner seiner Engine schreiben: dem Dienstkonto Schreibrechte geben.",
+        "node_fix_failed": "Die Aktualisierung auf {{version}} ist auf diesem Knoten fehlgeschlagen: Log prüfen und von Hand aktualisieren.",
+        "node_fix_front_version_unpinned": "Die Engine des Servers läuft auf einer anderen Version als der, die dieser Server festlegt: auf der festgelegten Version starten, die Knoten folgen.",
+        "node_fix_no_artefact": "Für Plattform oder Pakete dieses Knotens gibt es in der Serverversion keinen Download: von Hand aktualisieren.",
+        "node_fix_version_mismatch": "Der Knoten läuft mit einer anderen Engine-Version als der Server und kann sich nicht selbst aktualisieren: von Hand aktualisieren."
       }
     },
     "acquisition": {
@@ -4773,7 +4834,8 @@
     "translation_too_large": "Der Übersetzungsserver hat die Anfrage als zu groß abgelehnt. Falls er hinter einem Reverse-Proxy läuft, erhöhen Sie dessen Limit für die Anfragegröße.",
     "plugin_timeout": "Das Plugin hat zu lange gebraucht. Seine Suche läuft möglicherweise noch: versuche es in einem Moment erneut.",
     "plugin_unavailable": "Das Plugin hat nicht geantwortet. Prüfe unter Einstellungen › Plugins, ob es läuft.",
-    "unknown": "Fehler {{code}}"
+    "unknown": "Fehler {{code}}",
+    "playback_node_unavailable": "Im Moment ist kein Wiedergabeknoten verfügbar. Versuche es in einer Minute erneut."
   },
   "media_card": {
     "monitored": "Überwacht",
