@@ -1607,7 +1607,8 @@
     "monitor_series_future": "Nur neue Staffeln",
     "monitor_series_none": "Keine",
     "monitor_episode": "Folge überwachen",
-    "unmonitor_episode": "Folge nicht mehr überwachen"
+    "unmonitor_episode": "Folge nicht mehr überwachen",
+    "releases_replace_title": "Aktuellen Download ersetzen"
   },
   "metadata_editor": {
     "title": "Metadaten bearbeiten",
@@ -6952,7 +6953,11 @@
       "cancel_pack_yes": "Paket abbrechen",
       "change_release_title": "Release wechseln?",
       "change_release_message": "\"{{release}}\" kommt auf die Sperrliste und eine andere Release wird gesucht.",
-      "change_release_yes": "Release wechseln"
+      "change_release_yes": "Release wechseln",
+      "replace_title": "Aktuellen Download ersetzen?",
+      "replace_message": "„{{release}}“ wird abgebrochen, sobald ein anderes Release geladen wird.",
+      "replace_message_unnamed": "Der aktuelle Download wird abgebrochen, sobald ein anderes Release geladen wird.",
+      "replace_yes": "Suchen und ersetzen"
     },
     "toast": {
       "cancelled": "Download abgebrochen",
@@ -7164,7 +7169,8 @@
       "retry_import": "Import wiederholen",
       "manual_import": "Manueller Import",
       "blocklist": "Sperren und suchen",
-      "approve": "Anfrage genehmigen"
+      "approve": "Anfrage genehmigen",
+      "search_replace": "Nach einem anderen Release suchen"
     },
     "step": {
       "search": "Suche",
@@ -7178,8 +7184,7 @@
     },
     "summary": {
       "episode": "S{{season}} · F{{episode}}",
-      "more_one": "und {{count}} weitere",
-      "more_other": "und {{count}} weitere"
+      "episodes": "Episoden {{list}}"
     }
   },
   "api_keys": {

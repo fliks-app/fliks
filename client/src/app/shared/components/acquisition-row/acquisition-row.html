@@ -1,0 +1,41 @@
+@let r = row();
+<div class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+  <ng-template #who>
+    <svg [lucideIcon]="icon(r.view.icon)" class="size-5 shrink-0 mt-0.5" [class]="toneText[r.view.tone]" [class.animate-spin]="r.view.spin" aria-hidden="true"></svg>
+    <span class="min-w-0">
+      <span class="block font-semibold">{{ r.label }}</span>
+      @if (r.text) {
+        <span class="block text-sm text-base-content/70 break-words">{{ r.text }}</span>
+      }
+    </span>
+  </ng-template>
+  @if (selectable()) {
+    <button type="button" class="flex items-start gap-3 text-left min-w-0 basis-full sm:basis-72 cursor-pointer hover:underline" (click)="selected.emit()">
+      <ng-container [ngTemplateOutlet]="who" />
+    </button>
+  } @else {
+    <div class="flex items-start gap-3 min-w-0 basis-full sm:basis-72"><ng-container [ngTemplateOutlet]="who" /></div>
+  }
+  @if (r.bar !== null) {
+    <progress class="progress flex-1 min-w-32" [class]="toneProgress[r.view.tone]" [value]="r.bar" max="100"></progress>
+    <span class="w-16 text-right text-sm font-semibold tabular-nums" [class]="toneText[r.view.tone]">{{ r.value }}</span>
+  } @else {
+    <span class="flex-1"></span>
+  }
+  @if (r.actions.length) {
+    <div appTvRow class="flex gap-1 ms-auto">
+      @for (a of r.actions; track a.id) {
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost btn-square"
+          [attr.title]="label(a)"
+          [attr.aria-label]="label(a)"
+          [disabled]="runner.busy(a, r.target)"
+          (click)="runner.run(a, r.target)"
+        >
+          <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+        </button>
+      }
+    </div>
+  }
+</div>

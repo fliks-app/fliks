@@ -1,10 +1,9 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslateService } from '@ngx-translate/core';
-import { AcquisitionActionsService } from '../../../core/acquisition/acquisition-actions.service';
+import { acquisitionRunner } from '../../../core/acquisition/acquisition-actions.service';
 import {
   AcquisitionViewService,
-  acquisitionActionContext,
   acquisitionIcon,
   renderAcquisitionAction,
   renderAcquisitionText,
@@ -28,7 +27,6 @@ export class AcquisitionLineComponent {
   protected readonly icon = acquisitionIcon;
 
   private readonly translate = inject(TranslateService);
-  private readonly actionsService = inject(AcquisitionActionsService);
   private readonly views = inject(AcquisitionViewService);
 
   readonly facts = input.required<AcquisitionFacts>();
@@ -38,7 +36,7 @@ export class AcquisitionLineComponent {
   readonly actions = input(false);
 
   protected readonly view = computed(() => this.views.describe(this.facts()));
-  protected readonly busy = signal<ReadonlySet<AcquisitionActionId>>(new Set());
+  protected readonly runner = acquisitionRunner();
 
   /** Nothing for a unit that has its file or reads as available. */
   protected readonly line = computed(() => {
@@ -61,19 +59,5 @@ export class AcquisitionLineComponent {
   protected label(a: AcquisitionAction): string {
     this.translate.currentLang();
     return a.id === 'search' ? this.translate.instant('acquisition.action.search') : renderAcquisitionAction(this.translate, a);
-  }
-
-  protected async run(a: AcquisitionAction): Promise<void> {
-    if (this.busy().has(a.id)) return;
-    this.busy.update((s) => new Set(s).add(a.id));
-    try {
-      await this.actionsService.run(a.id, acquisitionActionContext(this.facts()));
-    } finally {
-      this.busy.update((s) => {
-        const next = new Set(s);
-        next.delete(a.id);
-        return next;
-      });
-    }
   }
 }

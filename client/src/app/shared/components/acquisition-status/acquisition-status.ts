@@ -1,11 +1,9 @@
-import { Component, computed, inject, input, output, resource, signal } from '@angular/core';
+import { Component, computed, inject, input, output, resource } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslateService } from '@ngx-translate/core';
-import { AcquisitionActionsService } from '../../../core/acquisition/acquisition-actions.service';
+import { AcquisitionActionsService, acquisitionRunner } from '../../../core/acquisition/acquisition-actions.service';
 import {
-  PAGE_ACQUISITION_ACTIONS,
   AcquisitionViewService,
-  acquisitionActionContext,
   acquisitionIcon,
   renderAcquisitionAction,
   renderAcquisitionText,
@@ -13,7 +11,9 @@ import {
 } from '../../../core/acquisition/acquisition-view';
 import { TvRowDirective } from '../../directives/tv-row.directive';
 import { TONE_TEXT, type AcquisitionAction, type AcquisitionActionId, type AcquisitionTone } from '../../utils/acquisition-status';
+import { AcquisitionFormatService } from '../../../core/acquisition/acquisition-format';
 import { AcquisitionStepperComponent } from '../acquisition-stepper/acquisition-stepper';
+import { AcquisitionRowComponent, unitRow, type AcquisitionRow } from '../acquisition-row/acquisition-row';
 
 const BANNER: Record<AcquisitionTone, string> = {
   neutral: 'bg-base-content/5 border-base-content/15',
@@ -27,7 +27,7 @@ const BANNER: Record<AcquisitionTone, string> = {
  *  `banner` is the boxed form above a season's episodes. Renders nothing once the file exists or while an upgrade only shows the chip. */
 @Component({
   selector: 'app-acquisition-status',
-  imports: [LucideDynamicIcon, TvRowDirective, AcquisitionStepperComponent],
+  imports: [LucideDynamicIcon, TvRowDirective, AcquisitionStepperComponent, AcquisitionRowComponent],
   templateUrl: './acquisition-status.html',
   host: { class: 'block' },
 })
@@ -39,6 +39,7 @@ export class AcquisitionStatusComponent {
   private readonly translate = inject(TranslateService);
   private readonly actions = inject(AcquisitionActionsService);
   private readonly views = inject(AcquisitionViewService);
+  private readonly format = inject(AcquisitionFormatService);
 
   readonly facts = input.required<AcquisitionFacts>();
   /** The hero's desktop tree: left aligned; the mobile one is centered. */
@@ -58,10 +59,12 @@ export class AcquisitionStatusComponent {
     params: () => this.queueId() ?? undefined,
     loader: async () => (await this.actions.rowOf(this.facts().mediaId, this.facts().unit?.transfer))?.sourceTitle ?? null,
   }).value;
-  protected readonly busy = signal<ReadonlySet<AcquisitionActionId>>(new Set());
+  protected readonly runner = acquisitionRunner((id) => this.act.emit({ id }));
 
   /** The banner shows the stepper to admins only; the hero shows it to everyone. */
   protected readonly stepper = computed(() => this.view().showStepper && (this.variant() === 'hero' || this.views.canGrab()));
+
+  protected readonly row = computed<AcquisitionRow>(() => unitRow('unit', this.title(), this.detail(), this.view(), this.facts(), this.format.format));
 
   protected title(): string {
     this.translate.currentLang();
@@ -79,21 +82,4 @@ export class AcquisitionStatusComponent {
     return renderAcquisitionAction(this.translate, a);
   }
 
-  protected async run(a: AcquisitionAction): Promise<void> {
-    if (PAGE_ACQUISITION_ACTIONS.has(a.id)) {
-      this.act.emit({ id: a.id });
-      return;
-    }
-    if (this.busy().has(a.id)) return;
-    this.busy.update((s) => new Set(s).add(a.id));
-    try {
-      await this.actions.run(a.id, acquisitionActionContext(this.facts()));
-    } finally {
-      this.busy.update((s) => {
-        const next = new Set(s);
-        next.delete(a.id);
-        return next;
-      });
-    }
-  }
 }

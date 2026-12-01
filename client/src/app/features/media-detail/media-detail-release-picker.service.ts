@@ -98,8 +98,9 @@ export class MediaDetailReleasePickerService {
   }
 
   /** The core's search across every provider and grab of the best release (`POST /api/media/:id/grab-best`): the
-   *  server answers 202 and reports the outcome as an SSE event, awaited here; anything but a grab is toasted and thrown. */
-  async grabBest(target: AcquisitionTarget): Promise<void> {
+   *  server answers 202 and reports the outcome as an SSE event, awaited here; anything but a grab is toasted and thrown.
+   *  `replace` supersedes the unit's transfer in flight; `pick` grabs that release instead of searching. */
+  async grabBest(target: AcquisitionTarget, replace = false, pick?: { pluginId: string; release: MovieRelease }): Promise<void> {
     const { groupId, itemId, family, language } = target;
     const payloadOf = (e: Record<string, unknown>) => (e['payload'] ?? {}) as Record<string, unknown>;
     const mine = (e: Record<string, unknown>): boolean => {
@@ -110,7 +111,17 @@ export class MediaDetailReleasePickerService {
     const outcome = firstValueFrom(
       this.sse.grabBestEvents.pipe(filter(mine), timeout(GRAB_BEST_WAIT_MS)),
     ).catch(() => null);
-    const body = { groupId, itemId, family, language: language ?? null };
+    const r = pick?.release;
+    const body = {
+      groupId,
+      itemId,
+      family,
+      language: language ?? null,
+      ...(replace ? { replace: true } : {}),
+      ...(pick && r
+        ? { pluginId: pick.pluginId, release: { downloadUrl: r.downloadUrl, title: r.title, sourceId: r.sourceId, infoUrl: r.infoUrl ?? null, force: !r.allowed } }
+        : {}),
+    };
     await firstValueFrom(this.http.post<unknown>(`/api/media/${target.mediaId}/grab-best`, body));
     const found = await outcome;
     const result = (found && (payloadOf(found)['outcome'] as string | undefined)) || 'timeout';
