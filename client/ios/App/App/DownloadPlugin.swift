@@ -143,7 +143,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         let id: String
         let url: URL
         let assetOptions: [String: Any]
-        /// Tries made so far; a 429 (server at its download capacity) requeues the request until `notBefore`.
+        /// Tries made so far; a 429 or 503 (server at capacity, or relocating the session to another node) or a 409 `download_restart` requeues the request until `notBefore`.
         var tries = 1
         var notBefore = Date.distantPast
     }
@@ -659,18 +659,28 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             // An aggregate task carries no response: probe the URL that failed.
             var probe = URLRequest(url: again.url)
             probe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-            URLSession.shared.dataTask(with: probe) { [weak self] _, response, _ in
+            URLSession.shared.dataTask(with: probe) { [weak self] data, response, _ in
                 DispatchQueue.main.async {
-                    guard let self = self, let http = response as? HTTPURLResponse, http.statusCode == 429 else {
+                    guard let self = self, let http = response as? HTTPURLResponse else {
                         self?.finishTask(id: id, error: error)
                         return
                     }
-                    self.requeueAfterCapacity(id: id, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+                    let restart = http.statusCode == 409 && Self.isDownloadRestart(data)
+                    guard http.statusCode == 429 || http.statusCode == 503 || restart else {
+                        self.finishTask(id: id, error: error)
+                        return
+                    }
+                    self.requeueAfterCapacity(id: id, retryAfter: restart ? "0.1" : http.value(forHTTPHeaderField: "Retry-After"))
                 }
             }.resume()
             return
         }
         finishTask(id: id, error: error)
+    }
+
+    private static func isDownloadRestart(_ body: Data?) -> Bool {
+        guard let body = body, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return false }
+        return json["code"] as? String == "download_restart"
     }
 
     private func requeueAfterCapacity(id: String, retryAfter: String?) {

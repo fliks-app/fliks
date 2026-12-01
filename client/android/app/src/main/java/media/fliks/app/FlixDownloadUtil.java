@@ -12,6 +12,7 @@ import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.NoOpCacheEvictor;
@@ -53,8 +54,8 @@ public class FlixDownloadUtil {
      *  setting. Held statically so it survives the manager being built later. */
     private static int maxParallelDownloads = 3;
 
-    /** Tries a transfer makes against a server at its download capacity (429), as on the other platforms. */
-    private static final int CAPACITY_RETRIES = 12;
+    /** Tries a transfer makes against a server at its download capacity (429) or relocating the session (503, 60 s wait then 10 s Retry-After). */
+    private static final int CAPACITY_RETRIES = 24;
     private static boolean wifiOnly = false;
 
     private static SimpleCache cache;
@@ -162,7 +163,7 @@ public class FlixDownloadUtil {
             );
             downloadManager.setMaxParallelDownloads(maxParallelDownloads);
             downloadManager.setRequirements(networkRequirements());
-            // A 429 (server at its download capacity) is an IOException the manager retries, 1 to 5 s apart.
+            // A 429 or 503 is an IOException the manager retries, 1 to 5 s apart.
             downloadManager.setMinRetryCount(CAPACITY_RETRIES);
             // Emit progress/completion events to WebView — registered once on
             // the singleton so events flow regardless of service lifecycle.
@@ -170,6 +171,10 @@ public class FlixDownloadUtil {
             downloadManager.addListener(new DownloadManager.Listener() {
                 @Override
                 public void onDownloadChanged(DownloadManager manager, Download download, Exception finalException) {
+                    if (isDownloadRestart(finalException)) {
+                        restartDownload(appContext, download.request);
+                        return;
+                    }
                     JSObject data = new JSObject();
                     data.put("id", download.request.id);
                     data.put("progress", Math.round(download.getPercentDownloaded()));
@@ -215,6 +220,20 @@ public class FlixDownloadUtil {
             });
         }
         return downloadManager;
+    }
+
+    /** The server re-placed the session and its init changed: the copy so far mixes two encoders. */
+    private static boolean isDownloadRestart(Exception e) {
+        if (!(e instanceof HttpDataSource.InvalidResponseCodeException)) return false;
+        HttpDataSource.InvalidResponseCodeException http = (HttpDataSource.InvalidResponseCodeException) e;
+        return http.responseCode == 409
+            && new String(http.responseBody, java.nio.charset.StandardCharsets.UTF_8).contains("download_restart");
+    }
+
+    /** Remove the cached data and queue the same request again (the manager restarts a removing download). */
+    private static void restartDownload(Context ctx, DownloadRequest request) {
+        DownloadService.sendRemoveDownload(ctx, FlixDownloadService.class, request.id, /* foreground= */ false);
+        DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
     }
 
     /** HTTP source whose `token` query param is swapped for a live file-bound stream token on every request. */
