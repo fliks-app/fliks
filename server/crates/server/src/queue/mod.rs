@@ -69,6 +69,8 @@ pub struct Shared {
     karaoke_blocked: Mutex<HashSet<String>>,
     /// Remote instances that could not open a file, leased nothing until their next hello or a token change.
     blocked: Mutex<HashSet<String>>,
+    /// Instances asked to say hello again for new settings; their blocks survive that hello.
+    stale: Mutex<HashSet<String>>,
     /// Files whose OCR just ended; their queueing runs in the queue's own task.
     ocr_ended: Mutex<Vec<i32>>,
     ocr_wake: Notify,
@@ -83,6 +85,9 @@ pub const LIVE: Duration = Duration::from_secs(180);
 impl Shared {
     /// The registered instance; the call counts as a sign of life.
     pub fn worker(&self, key: &str) -> Option<Worker> {
+        if self.stale.lock_clean().contains(key) {
+            return None;
+        }
         let w = self.workers.lock_clean().get(key).cloned()?;
         self.seen
             .lock_clean()
@@ -98,10 +103,18 @@ impl Shared {
     }
 
     pub fn register(&self, key: String, w: Worker) {
-        self.karaoke_blocked.lock_clean().remove(&key);
-        self.blocked.lock_clean().remove(&key);
+        if !self.stale.lock_clean().remove(&key) {
+            self.karaoke_blocked.lock_clean().remove(&key);
+            self.blocked.lock_clean().remove(&key);
+        }
         self.seen.lock_clean().insert(key.clone(), Instant::now());
         self.workers.lock_clean().insert(key, w);
+    }
+
+    /// Settings only travel in the hello answer: every instance's next lease asks for a new hello.
+    pub fn refresh_workers(&self) {
+        let keys: Vec<String> = self.workers.lock_clean().keys().cloned().collect();
+        self.stale.lock_clean().extend(keys);
     }
 
     pub fn block(&self, key: &str) {
