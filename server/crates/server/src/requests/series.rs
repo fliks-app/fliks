@@ -18,6 +18,7 @@ use crate::{
         fail, library_language,
     },
     state::AppState,
+    tasks::{self, NewTask, Origin, OriginKind, TaskCtx, TaskError},
 };
 use fliks_domain::{
     books::provider::Volume,
@@ -27,8 +28,6 @@ use fliks_domain::{
 };
 use serde_json::{Value, json};
 
-/// A child that failed its import this many times is declined.
-const MAX_ATTEMPTS: i16 = 3;
 const HELD_ELSEWHERE: &str = "errors.book_held_elsewhere";
 const IMPORT_FAILED: &str = "errors.volume_import_failed";
 const NOT_LISTED: &str = "errors.volume_not_listed";
@@ -558,14 +557,13 @@ async fn watch(st: &AppState, parent: &db::Req, collection: i32) -> Res<()> {
     Ok(())
 }
 
-/// The `approved` children of a parent that have no media yet and attempts left, oldest first.
+/// The `approved` children of a parent that have no media yet, oldest first.
 async fn open_children(st: &AppState, parent: i32) -> sqlx::Result<Vec<db::Req>> {
     let ids: Vec<i32> = sqlx::query_scalar(
         r#"SELECT id FROM requests WHERE "parentId" = $1 AND status = 'approved'
-           AND "mediaId" IS NULL AND attempts < $2 ORDER BY id"#,
+           AND "mediaId" IS NULL ORDER BY id"#,
     )
     .bind(parent)
-    .bind(MAX_ATTEMPTS)
     .fetch_all(&st.db)
     .await?;
     let mut out = vec![];
@@ -575,51 +573,92 @@ async fn open_children(st: &AppState, parent: i32) -> sqlx::Result<Vec<db::Req>>
     Ok(out)
 }
 
-/// Step 2: each open child becomes (or joins) a book of the collection.
+/// Step 2: each open child becomes a `VolumeImport` task, which makes (or joins) a book of the collection.
 async fn import_children(st: &AppState, parent: &db::Req, collection: i32, listed: &[Volume]) {
-    let Some(plugin) = st.metadata.plugin_of(parent.provider) else {
-        return;
+    let children = match open_children(st, parent.id).await {
+        Ok(c) => c,
+        Err(e) => return tracing::warn!("Request #{}: children not read: {e}", parent.id),
     };
-    // one import per parent at a time: a concurrent one would count the same failure twice
-    let Some(_turn) = st.series_imports.try_lock(parent.id) else {
-        return;
-    };
-    // children added during the pass are picked up by the next read, each id once
-    let mut seen = std::collections::HashSet::new();
-    loop {
-        let children = match open_children(st, parent.id).await {
-            Ok(c) => c
-                .into_iter()
-                .filter(|c| seen.insert(c.id))
-                .collect::<Vec<_>>(),
-            Err(e) => return tracing::warn!("Request #{}: children not read: {e}", parent.id),
-        };
-        if children.is_empty() {
-            return;
-        }
-        for child in children {
-            let Some(v) = listed.iter().find(|v| v.external_id == child.external_id) else {
-                if let Err(e) = decline_child(st, child.id, NOT_LISTED).await {
-                    tracing::warn!("Request #{}: unlisted volume not declined: {e:?}", child.id);
-                }
-                continue;
-            };
-            let wants = child.wants.as_ref().map(|w| w.0.clone());
-            if let Err(e) = import_child(st, &child, plugin, collection, v, wants.as_deref()).await
-            {
-                tracing::warn!(
-                    "Request #{}: volume {} not imported: {e:?}",
-                    child.id,
-                    v.external_id
-                );
-                // an outage ends the pass without counting: the next one retries every open child
-                if e.status().is_server_error() {
-                    return;
-                }
-                fail_child(st, child.id).await;
+    for child in children {
+        let Some(v) = listed.iter().find(|v| v.external_id == child.external_id) else {
+            if let Err(e) = decline_child(st, child.id, NOT_LISTED).await {
+                tracing::warn!("Request #{}: unlisted volume not declined: {e:?}", child.id);
             }
+            continue;
+        };
+        let origin = Origin::new(OriginKind::Download)
+            .with_ref(json!({"requestId": child.id, "parentId": parent.id}));
+        let new = NewTask::new("VolumeImport")
+            .origin(origin)
+            .subject(json!({"title": child.title}))
+            .payload(json!({
+                "requestId": child.id, "parentId": parent.id, "collection": collection,
+                "volume": {"externalId": v.external_id, "position": v.position},
+                "key": format!("volume:{}:{}", child.id, v.external_id),
+                "lane": format!("import-volume:{}", parent.id),
+            }));
+        if let Err(e) = tasks::enqueue(st, new).await {
+            tracing::warn!(
+                "Request #{}: volume {} not queued: {e}",
+                child.id,
+                v.external_id
+            );
         }
     }
+}
+
+/// The `VolumeImport` body: one volume. A failure retries after the kind's waits; the last one declines the child,
+/// unless the provider was down (the hourly reconcile queues it again).
+pub async fn volume_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let st = &ctx.st;
+    let p = &ctx.row.payload;
+    let id = |k: &str| {
+        p[k].as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .ok_or_else(|| TaskError::Failed(format!("volume import without {k}")))
+    };
+    let (child_id, parent_id, collection) = (id("requestId")?, id("parentId")?, id("collection")?);
+    let volume = Volume {
+        external_id: p["volume"]["externalId"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        position: p["volume"]["position"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+    };
+    let (Some(child), Some(parent)) = (
+        db::find(&st.db, child_id).await?,
+        db::find(&st.db, parent_id).await?,
+    ) else {
+        return Ok(None);
+    };
+    if child.status != "approved" || child.media_id.is_some() {
+        return Ok(None);
+    }
+    let plugin = st
+        .metadata
+        .plugin_of(parent.provider)
+        .ok_or_else(|| TaskError::Failed("errors.not_a_work".into()))?;
+    let wants = child.wants.as_ref().map(|w| w.0.clone());
+    let Err(e) = import_child(st, &child, plugin, collection, &volume, wants.as_deref()).await
+    else {
+        return Ok(None);
+    };
+    tracing::warn!(
+        "Request #{child_id}: volume {} not imported: {e:?}",
+        volume.external_id
+    );
+    let retries = tasks::kinds::lookup("VolumeImport").map_or(0, |k| k.retry_delays.len());
+    let last = usize::try_from(ctx.row.attempt).is_ok_and(|a| a >= retries);
+    if last
+        && !e.status().is_server_error()
+        && let Err(d) = decline_child(st, child_id, IMPORT_FAILED).await
+    {
+        tracing::warn!("Request #{child_id}: failed volume not declined: {d:?}");
+    }
+    Err(TaskError::Failed(e.text()))
 }
 
 async fn import_child(
@@ -668,29 +707,13 @@ async fn decline_child(st: &AppState, id: i32, reason: &str) -> Res<()> {
     Ok(())
 }
 
-/// Counts a failed attempt; the last one declines the child.
-async fn fail_child(st: &AppState, id: i32) {
-    let tries: sqlx::Result<i16> = sqlx::query_scalar(
-        "UPDATE requests SET attempts = attempts + 1 WHERE id = $1 RETURNING attempts",
-    )
-    .bind(id)
-    .fetch_one(&st.db)
-    .await;
-    if tries.is_ok_and(|t| t >= MAX_ATTEMPTS)
-        && let Err(e) = decline_child(st, id, IMPORT_FAILED).await
-    {
-        tracing::warn!("Request #{id}: failed volume not declined: {e:?}");
-    }
-}
-
 /// Rule 60: the parents with a child still to import, resumed by `reconcile`.
 pub async fn resume_all(st: &AppState) {
     let parents: Vec<i32> = match sqlx::query_scalar(
         r#"SELECT DISTINCT p.id FROM requests p JOIN requests c ON c."parentId" = p.id
            WHERE p.status IN ('approved', 'processing', 'available') AND c.status = 'approved'
-             AND c."mediaId" IS NULL AND c.attempts < $1 ORDER BY p.id"#,
+             AND c."mediaId" IS NULL ORDER BY p.id"#,
     )
-    .bind(MAX_ATTEMPTS)
     .fetch_all(&st.db)
     .await
     {

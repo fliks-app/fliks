@@ -50,6 +50,9 @@ fn check_stop(row: &TaskRow, kind: Option<&Kind>) -> Check {
     }
     match kind {
         Some(k) if k.is_external() => Err("tasks.stop.external"),
+        Some(_) if row.kind == "Import" && row.payload["source"] == "plugin" => {
+            Err("tasks.stop.download_import")
+        }
         Some(k) if k.stoppable => Ok(()),
         Some(_) => Err("tasks.stop.unavailable"),
         None => Err("tasks.stop.external"),

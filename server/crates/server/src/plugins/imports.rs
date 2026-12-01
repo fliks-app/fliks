@@ -178,13 +178,27 @@ macro_rules! call {
     };
 }
 
-/// Runs `work` as a task of its own: the caller's deadline only stops waiting, never the placement.
-async fn detached<T: Send + 'static>(
-    work: impl Future<Output = Result<T, HostError>> + Send + 'static,
-) -> Result<T, HostError> {
-    tokio::spawn(work)
-        .await
-        .map_err(|e| host_err("ERR", e.to_string()))?
+/// `library.ingest*`: the call as an `Import` task; the deadline only stops waiting, never the import.
+macro_rules! ingest {
+    ($self:ident, $method:literal, $r:expr, $item:expr, $origin:expr) => {{
+        let app = $self.app();
+        let id = $self.sh.id.clone();
+        let runtime = $self.sh.env.cfg.runtime_dir.clone();
+        let (r, item, origin) = ($r, $item, $origin);
+        call!($self, $method, ["ingest:write"], INGEST_CALL, async move {
+            let app = app?;
+            super::ingest::call(&app, &id, &runtime, r, item, origin).await
+        })
+    }};
+}
+
+fn no_origin() -> t::IngestOrigin {
+    t::IngestOrigin {
+        ref_: None,
+        client: None,
+        client_item_id: None,
+        extra: vec![],
+    }
 }
 
 const HOST_CALL: std::time::Duration = std::time::Duration::from_secs(8);
@@ -453,53 +467,35 @@ impl host::Host for Ctx {
         )
     }
     async fn library_ingest(&mut self, r: t::IngestRequest) -> Result<t::IngestResult, HostError> {
-        let app = self.app();
-        let id = self.sh.id.clone();
-        let runtime = self.sh.env.cfg.runtime_dir.clone();
-        call!(
-            self,
-            "library.ingest",
-            ["ingest:write"],
-            INGEST_CALL,
-            detached(async move {
-                let app = app?;
-                super::ingest::run(&app, &id, &runtime, r, None).await
-            })
-        )
+        ingest!(self, "library.ingest", r, None, no_origin())
     }
     async fn library_ingest_episode(
         &mut self,
         r: t::IngestRequest,
         item_id: u32,
     ) -> Result<t::IngestResult, HostError> {
-        let app = self.app();
-        let id = self.sh.id.clone();
-        let runtime = self.sh.env.cfg.runtime_dir.clone();
-        call!(
+        ingest!(
             self,
             "library.ingest-episode",
-            ["ingest:write"],
-            INGEST_CALL,
-            detached(async move {
-                let app = app?;
-                super::ingest::run(&app, &id, &runtime, r, Some(item_id)).await
-            })
+            r,
+            Some(item_id),
+            no_origin()
         )
     }
     async fn library_ingest_from(
         &mut self,
         r: t::IngestRequest,
-        _origin: t::IngestOrigin,
+        origin: t::IngestOrigin,
     ) -> Result<t::IngestResult, HostError> {
-        self.library_ingest(r).await
+        ingest!(self, "library.ingest", r, None, origin)
     }
     async fn library_ingest_episode_from(
         &mut self,
         r: t::IngestRequest,
         item_id: u32,
-        _origin: t::IngestOrigin,
+        origin: t::IngestOrigin,
     ) -> Result<t::IngestResult, HostError> {
-        self.library_ingest_episode(r, item_id).await
+        ingest!(self, "library.ingest-episode", r, Some(item_id), origin)
     }
     async fn events_publish(&mut self, events: Vec<t::AcquisitionEvent>) -> Result<(), HostError> {
         let app = self.app();
@@ -942,8 +938,6 @@ impl log::Host for Ctx {
 mod tests {
     use super::*;
     use fliks_domain::media::kind::MediaKind;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::Duration;
 
     #[sqlx::test(migrations = false)]
     async fn resolve_names_groups_and_items_with_their_units(db: PgPool) {
@@ -1028,24 +1022,5 @@ INSERT INTO library_folders ("libraryId", path) VALUES (1, '/m');
         let big = "x".repeat(64 * 1024 + 1);
         assert_eq!(code("a", Some(&big)).as_deref(), Some("ERR_VALIDATION"));
         assert_eq!(code("a", Some(&big[1..])), None);
-    }
-
-    #[tokio::test]
-    async fn a_deadline_stops_the_wait_not_the_work() {
-        let done = Arc::new(AtomicBool::new(false));
-        let flag = done.clone();
-        let work = detached(async move {
-            tokio::time::sleep(Duration::from_millis(80)).await;
-            flag.store(true, Ordering::SeqCst);
-            Ok(())
-        });
-        assert!(
-            tokio::time::timeout(Duration::from_millis(10), work)
-                .await
-                .is_err()
-        );
-        assert!(!done.load(Ordering::SeqCst));
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        assert!(done.load(Ordering::SeqCst));
     }
 }

@@ -75,7 +75,6 @@ const EXTERNAL: &[(&str, &str, &str)] = &[
         "tasks.kind.FillMissingImages",
     ),
     ("RatingsBackfill", "library", "tasks.kind.RatingsBackfill"),
-    ("OrphanImport", "import", "tasks.kind.OrphanImport"),
 ];
 
 fn name_key(_: &serde_json::Value) -> Option<String> {

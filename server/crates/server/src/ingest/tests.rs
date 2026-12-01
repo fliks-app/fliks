@@ -779,7 +779,7 @@ async fn rescan_adds_without_a_crop_and_the_queue_stores_it(pool: PgPool) {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     let row: (Value, bool) = sqlx::query_as(
-        r#"SELECT "streamInfo"->'video'->0, "enrichedAt" IS NOT NULL FROM media_files WHERE "mediaId" = $1"#,
+        r#"SELECT "streamInfo"->'video'->0, EXISTS (SELECT 1 FROM tasks WHERE kind = 'Enrich' AND "mediaFileId" = media_files.id) FROM media_files WHERE "mediaId" = $1"#,
     )
     .bind(a)
     .fetch_one(&c.st.db)
@@ -808,7 +808,8 @@ async fn a_file_the_engine_cannot_probe_is_kept_and_probed_by_the_next_rescan(po
     assert_eq!(rescan(&c, a).await.unwrap().added, 1);
     let row = || {
         sqlx::query_as::<_, (bool, bool, String, bool)>(
-            r#"SELECT "streamInfo" IS NULL, "probeVersion" IS NULL, quality, "enrichedAt" IS NULL
+            r#"SELECT "streamInfo" IS NULL, "probeVersion" IS NULL, quality,
+                      NOT EXISTS (SELECT 1 FROM tasks WHERE kind = 'Enrich' AND "mediaFileId" = media_files.id)
                FROM media_files"#,
         )
         .fetch_one(&c.st.db)

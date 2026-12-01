@@ -842,7 +842,7 @@ async fn register_on_disk(
 async fn queue_registered(st: &AppState, media_id: i32, ids: &[i32]) {
     if !ids.is_empty() {
         st.ingest.queue.enqueue_bulk(st, ids).await;
-        st.ingest.settle.schedule(st, media_id);
+        st.ingest.settle.schedule(st, media_id).await;
     }
 }
 

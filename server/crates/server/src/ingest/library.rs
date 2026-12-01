@@ -302,24 +302,7 @@ pub async fn ingest(
             ImportSource::Disk
         },
     });
-    st.ingest.settle.schedule(st, media.id);
-    for i in &out.imported {
-        st.ingest.queue.enqueue(st, i.file_id).await;
-    }
-    if !carried.is_empty() {
-        let st2 = st.clone();
-        tokio::spawn(async move {
-            for id in carried {
-                let o = crate::subtitles::sync::Options {
-                    automatic: true,
-                    ..Default::default()
-                };
-                if let Err(e) = crate::subtitles::sync::do_sync(&st2, id, &o).await {
-                    tracing::warn!("Auto-sync of carried subtitle #{id} failed: {e}");
-                }
-            }
-        });
-    }
+    super::post_import::follow_up(st, media.id, &new_ids, carried).await;
     Ok(out)
 }
 

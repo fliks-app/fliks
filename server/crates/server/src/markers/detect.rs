@@ -344,6 +344,17 @@ pub async fn detect_season(
     origin: Origin,
     entry: Entry,
 ) -> Result<Command, AppError> {
+    detect_season_under(st, season, origin, entry, None).await
+}
+
+/// `detect_season` as a child of `parent` (an import's settle).
+async fn detect_season_under(
+    st: &AppState,
+    season: i32,
+    origin: Origin,
+    entry: Entry,
+    parent: Option<i64>,
+) -> Result<Command, AppError> {
     let info = db::season_info(&st.db, season)
         .await?
         .ok_or_else(|| AppError::not_found(format!("Season #{season} not found")))?;
@@ -352,7 +363,11 @@ pub async fn detect_season(
     } else {
         band::PROGRAMME
     };
-    let queued = tasks::enqueue_as(st, new_task(season, &info, priority, origin), entry)
+    let mut new = new_task(season, &info, priority, origin);
+    if let Some(p) = parent {
+        new = new.parent(p);
+    }
+    let queued = tasks::enqueue_as(st, new, entry)
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
     if queued.joined {
@@ -484,7 +499,11 @@ pub async fn list_seasons_for_scan(
 }
 
 /// Rules 7 and 15 (post-import): only the string `true` enables it, absent is on.
-pub async fn auto_detect_missing(st: &AppState, media_id: i32) -> sqlx::Result<()> {
+pub async fn auto_detect_missing(
+    st: &AppState,
+    media_id: i32,
+    parent: Option<i64>,
+) -> sqlx::Result<()> {
     let on = crate::settings::text(&st.db, "markers_auto_detect_on_import")
         .await?
         .is_none_or(|v| v == "true");
@@ -492,7 +511,7 @@ pub async fn auto_detect_missing(st: &AppState, media_id: i32) -> sqlx::Result<(
         return Ok(());
     }
     for s in list_seasons_for_scan(st, true, Some(media_id)).await? {
-        if let Err(e) = detect_season(st, s.id, Origin::system(), Entry::Call).await {
+        if let Err(e) = detect_season_under(st, s.id, Origin::system(), Entry::Call, parent).await {
             tracing::debug!("auto detect skipped season #{}: {e:?}", s.id);
         }
     }

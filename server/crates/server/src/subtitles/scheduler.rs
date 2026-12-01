@@ -311,29 +311,40 @@ pub async fn search_missing_for_media(st: &AppState, media_id: i32, file_id: i32
     search_missing_for_file(st, &media, &f, &opts, false).await
 }
 
-/// After an import: embedded tracks first, then the same gap-filling (rule 42).
-pub async fn on_media_file_imported(
-    st: &AppState,
-    media_id: i32,
-    file_id: i32,
-    episode_id: Option<i32>,
-) {
+/// The `SubtitleSearchFile` task of an imported file: embedded tracks first, then the same gap-filling (rule 42).
+pub async fn search_file_task(
+    ctx: crate::tasks::TaskCtx,
+) -> Result<Option<serde_json::Value>, crate::tasks::TaskError> {
+    let st = &ctx.st;
+    let (Some(media_id), Some(file_id)) = (ctx.row.media_id, ctx.row.media_file_id) else {
+        return Err(crate::tasks::TaskError::Failed(
+            "search without a file".into(),
+        ));
+    };
+    let episode_id: Option<i32> = sqlx::query_scalar(
+        r#"SELECT "episodeId" FROM media_file_items WHERE "mediaFileId" = $1 LIMIT 1"#,
+    )
+    .bind(file_id)
+    .fetch_optional(&st.db)
+    .await?
+    .flatten();
     embedded::detect_and_store(st, media_id, file_id, episode_id).await;
     if setting(st, "subtitle_auto_search").await.as_deref() == Some("false") {
-        return;
+        return Ok(None);
     }
     let Ok(Some(media)) = files::load_media_of(&st.db, media_id, Some(file_id)).await else {
-        return;
+        return Ok(None);
     };
     let Ok(Some(file)) = files::file_by_id(&st.db, file_id).await else {
-        return;
+        return Ok(None);
     };
     if file.media_id != media_id {
-        return;
+        return Ok(None);
     }
     let opts = resolve_opts(st).await;
     let f = file_with_episode(st, file).await;
-    search_missing_for_file(st, &media, &f, &opts, true).await;
+    do_search_missing(st, &media, &f, &opts, true).await;
+    Ok(None)
 }
 
 /// The scheduled and triggered `SubtitleSearch` pass.

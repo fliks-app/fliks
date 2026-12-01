@@ -143,6 +143,19 @@ pub async fn schedule(
     band: i32,
     origin: Origin,
 ) -> Option<i64> {
+    schedule_under(st, id, path, info, band, origin, None).await
+}
+
+/// `schedule` as a child of `parent` (an enrichment).
+pub async fn schedule_under(
+    st: &AppState,
+    id: i32,
+    path: &Path,
+    info: Option<MediaInfo>,
+    band: i32,
+    origin: Origin,
+    parent: Option<i64>,
+) -> Option<i64> {
     let info = info.filter(|i| !i.video.is_empty())?;
     if lookup(st, id, path, None).await.scan.is_some() {
         return None;
@@ -159,6 +172,10 @@ pub async fn schedule(
         .await?
         .priority(band)
         .origin(origin);
+    let new = match parent {
+        Some(p) => new.parent(p),
+        None => new,
+    };
     match tasks::enqueue(st, new).await {
         Ok(queued) => Some(queued.id),
         Err(e) => {

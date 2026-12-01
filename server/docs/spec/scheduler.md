@@ -99,8 +99,6 @@ Scope: the `commands` projection over `tasks` (`tasks.md`; the `commands` table 
 
     | Accelerator | Marker | Reconcile |
     |---|---|---|
-    | post-import enrich queue (`ingest.md` rule 34) | `media_files."enrichedAt"` | `post_import::recover`: boot and the daily prune tick |
-    | post-import settle timers (`ingest.md` rule 37) | `media."settledAt"` against the newest file of the media | the same `recover` |
     | engine background jobs (`engine-glue.md` rule 32) | none: the engine's job state is cache | on adoption the host cancels the open jobs of a previous host; the markers above and the backfills requeue the work |
     | seek sprites | the engine's own sheet | the sprite backfill (`playback-info.md` rule 52) |
     | source scans | `media_file_scans` | the scan backfill (`playback-info.md` rule 50) |

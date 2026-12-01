@@ -20,6 +20,7 @@ use crate::{
     libraries::{accessible_library_ids, paths_visible},
     media::service::{self as mw, body::Body},
     state::AppState,
+    tasks::{self, NewTask, Origin, TaskCtx, TaskError, TaskState},
 };
 use axum::{
     Json, Router,
@@ -54,6 +55,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 pub fn router() -> Router<AppState> {
@@ -228,26 +230,19 @@ pub(crate) fn collect(dir: &Path, depth: usize, types: &[MediaKind], out: &mut V
 /// `Author/Series/Title/CD1/part`: the root, four folders, then the file.
 const BOOK_DEPTH: usize = 4;
 
-fn progress(st: &AppState, key: &str, root: &str, current: usize, total: usize) {
-    st.hub.emit_task(SseEvent::TaskProgress {
+fn progress(ctx: &TaskCtx, root: &str, current: usize, total: usize) {
+    ctx.st.hub.emit_task(SseEvent::TaskProgress {
         command: "OrphanScan".into(),
         current: Num(current as f64),
         total: Num(total as f64),
         message: root.to_owned(),
         subject: None,
     });
-    st.hub.activity().upsert_running(
-        key,
-        "OrphanScan",
-        Some(Subj::titled(root)),
-        Some(Num(current as f64)),
-        Some(Num(total as f64)),
-        None,
-    );
+    ctx.report(current as u64, Some(total as u64));
 }
 
 /// What one folder walk found.
-struct Scanned {
+pub struct Scanned {
     groups: Vec<Group>,
     scanned_files: usize,
     orphan_count: usize,
@@ -262,14 +257,14 @@ fn suggested(st: &AppState, provider: &str, kind: MediaKind) -> String {
 
 /// `scanOrphansUnder` (rules 62-66): reads only; `folder_id` tags the groups of a library folder.
 async fn scan_under(
-    st: &AppState,
+    ctx: &TaskCtx,
     root: &str,
     folder_id: Option<i32>,
     types: &[MediaKind],
     provider: &str,
     linked: &HashMap<PathBuf, String>,
 ) -> Scanned {
-    let key = format!("OrphanScan:{root}");
+    let st = &ctx.st;
     let r = PathBuf::from(root);
     let book = types.contains(&MediaKind::Book);
     let comic = types.contains(&MediaKind::Comic);
@@ -301,14 +296,14 @@ async fn scan_under(
         .filter(|p| !linked.contains_key(*p))
         .collect();
     let total = unlinked.len() + 1;
-    progress(st, &key, root, 0, total);
+    progress(ctx, root, 0, total);
     let root_p = Path::new(root);
     let mut groups: Vec<Group> = vec![];
     let mut group_at: HashMap<String, usize> = HashMap::new();
     let mut orphan_count = 0;
     for (i, abs) in unlinked.iter().enumerate() {
         if (i + 1) % 25 == 0 {
-            progress(st, &key, root, i + 1, total);
+            progress(ctx, root, i + 1, total);
         }
         let name = file_name(abs);
         let abs_s = abs.to_string_lossy().into_owned();
@@ -433,8 +428,7 @@ async fn scan_under(
     .await;
     orphan_count += shows.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(shows);
-    progress(st, &key, root, total, total);
-    st.hub.activity().remove(&key);
+    progress(ctx, root, total, total);
     Scanned {
         groups,
         scanned_files: all.len(),
@@ -746,11 +740,11 @@ async fn music_groups(
 fn scanned_json(
     root: &str,
     folders: Option<&[crate::libraries::Folder]>,
-    s: Vec<Scanned>,
+    s: &[Arc<Scanned>],
 ) -> Value {
     let scanned_files: usize = s.iter().map(|f| f.scanned_files).sum();
     let orphan_count: usize = s.iter().map(|f| f.orphan_count).sum();
-    let groups: Vec<Group> = s.into_iter().flat_map(|f| f.groups).collect();
+    let groups: Vec<&Group> = s.iter().flat_map(|f| &f.groups).collect();
     let mut v = json!({
         "libraryPath": root,
         "groups": groups,
@@ -807,22 +801,18 @@ pub async fn scan(
         return Err(AppError::not_found(format!("Library #{id} not found")));
     }
     let lib = require_path(&st, id).await?;
-    let linked = linked_owners(&st, id).await?;
     let mut scanned = vec![];
     for f in &lib.folders {
-        scanned.push(
-            scan_under(
-                &st,
-                &resolve(&f.path, "/"),
-                Some(f.id),
-                &lib.types,
-                lib.provider.as_deref().unwrap_or("tmdb"),
-                &linked,
-            )
-            .await,
-        );
+        let payload = json!({
+            "path": resolve(&f.path, "/"),
+            "folderId": f.id,
+            "libraryId": id,
+            "types": lib.types,
+            "provider": lib.provider.as_deref().unwrap_or("tmdb"),
+        });
+        scanned.push(run_scan(&st, a.user().map(|u| u.user.id), payload).await?);
     }
-    let mut v = scanned_json(&resolve(&lib.path, "/"), Some(&lib.folders), scanned);
+    let mut v = scanned_json(&resolve(&lib.path, "/"), Some(&lib.folders), &scanned);
     if !paths_visible(a.perms())
         && let Some(o) = v.as_object_mut()
     {
@@ -872,10 +862,11 @@ pub async fn preview(
         }
         Ok(_) => {}
     }
-    let scanned = scan_under(&st, &root, None, &types, &provider, &HashMap::new()).await;
+    let payload = json!({"path": root, "types": types, "provider": provider});
+    let scanned = run_scan(&st, Some(a.user.id), payload).await?;
     Ok((
         StatusCode::CREATED,
-        Json(scanned_json(&root, None, vec![scanned])),
+        Json(scanned_json(&root, None, &[scanned])),
     ))
 }
 
@@ -954,17 +945,232 @@ pub async fn relink_batch(
             ]));
         }
     };
-    let items = items
-        .into_iter()
+    let parsed = items
+        .iter()
         .enumerate()
-        .map(|(i, v)| parse_relink(v, &format!("items.{i}.")))
+        .map(|(i, v)| parse_relink(v.clone(), &format!("items.{i}.")))
         .collect::<Result<Vec<_>, _>>()?;
-    for d in &items {
+    for d in &parsed {
         check_transfer(&a, d)?;
     }
-    let n = items.len();
-    tokio::spawn(run_batch(st, a, items));
+    let n = parsed.len();
+    let library = parsed.first().map_or(0, |d| d.library_id);
+    let origin = Origin {
+        kind: tasks::OriginKind::Library,
+        user_id: Some(a.user.id),
+        reference: None,
+    };
+    let new = NewTask::new("LibraryImport")
+        .origin(origin)
+        .payload(json!({"libraryId": library, "userId": a.user.id, "items": items}));
+    tasks::enqueue(&st, new)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
     Ok((StatusCode::CREATED, Json(json!({ "queued": n }))))
+}
+
+/// Runs one folder walk as an `OrphanScan` task and awaits its result.
+async fn run_scan(
+    st: &AppState,
+    user: Option<i32>,
+    payload: Value,
+) -> Result<Arc<Scanned>, AppError> {
+    let root = payload["path"].as_str().unwrap_or_default().to_owned();
+    let new = NewTask::new("OrphanScan")
+        .origin(Origin::manual(user))
+        .subject(serde_json::to_value(Subj::titled(&root)).unwrap_or_default())
+        .payload(payload);
+    let ended = tasks::run_now_and_wait(st, new)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    if ended.state != TaskState::Done {
+        return Err(AppError::internal(format!(
+            "The scan of {root} did not finish"
+        )));
+    }
+    st.ingest
+        .scans
+        .get(ended.row.id)
+        .ok_or_else(|| AppError::internal(format!("The scan of {root} is gone")))
+}
+
+/// The `OrphanScan` body: one folder walk; the groups wait in `Shared::scans` for the route.
+pub async fn scan_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let p = &ctx.row.payload;
+    let root = p["path"].as_str().unwrap_or_default().to_owned();
+    let folder_id = p["folderId"].as_i64().and_then(|n| i32::try_from(n).ok());
+    let types: Vec<MediaKind> = p["types"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|t| t.as_str().and_then(MediaKind::parse))
+                .collect()
+        })
+        .unwrap_or_default();
+    let provider = p["provider"].as_str().unwrap_or("tmdb").to_owned();
+    let linked = match p["libraryId"].as_i64().and_then(|n| i32::try_from(n).ok()) {
+        Some(lib) => linked_owners(&ctx.st, lib).await?,
+        None => HashMap::new(),
+    };
+    let scanned = scan_under(&ctx, &root, folder_id, &types, &provider, &linked).await;
+    let counts = json!({"scanned": scanned.scanned_files, "orphans": scanned.orphan_count});
+    ctx.st.ingest.scans.put(ctx.row.id, scanned);
+    Ok(Some(counts))
+}
+
+/// What a `LibraryImport` has done so far, for the end event of its imports.
+#[derive(Default)]
+pub struct Batch {
+    total: usize,
+    done: usize,
+    created: i64,
+    linked: i64,
+    failed: i64,
+}
+
+/// The `LibraryImport` body: one `Import` child per title, in order; a resumed body skips the ones it queued.
+pub async fn batch_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let st = &ctx.st;
+    let items = ctx.row.payload["items"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let user = ctx.row.payload["userId"].clone();
+    let queued: Vec<i64> = sqlx::query_scalar(
+        r#"SELECT (payload->>'index')::bigint FROM tasks WHERE "parentId" = $1"#,
+    )
+    .bind(ctx.row.id)
+    .fetch_all(&st.db)
+    .await?;
+    let total = items.len();
+    ctx.report(0, Some(total as u64));
+    st.ingest.batches.lock_clean().insert(
+        ctx.row.id,
+        Batch {
+            total,
+            done: queued.len(),
+            ..Batch::default()
+        },
+    );
+    for (i, item) in items.iter().enumerate() {
+        if queued.contains(&(i as i64)) {
+            continue;
+        }
+        let folder = item["folderName"].as_str().unwrap_or_default();
+        let key = format!(
+            "import:{}:{}:{folder}",
+            item["libraryId"],
+            item["type"].as_str().unwrap_or_default()
+        );
+        let child = NewTask::new("Import")
+            .subject(serde_json::to_value(Subj::titled(folder)).unwrap_or_default())
+            .payload(json!({
+                "source": "library", "index": i, "item": item, "userId": user, "key": key,
+                "lane": format!("import-batch:{}", ctx.row.id), "total": total,
+            }));
+        ctx.enqueue_child(child).await?;
+    }
+    ctx.set_phase("children").await?;
+    Ok(Some(json!({"counts": {"total": total}})))
+}
+
+/// The `Import` body of one title of a library import (rule 73): sequential, a failure fails only its title.
+pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError> {
+    let st = &ctx.st;
+    let p = &ctx.row.payload;
+    let user = p["userId"]
+        .as_i64()
+        .and_then(|n| i32::try_from(n).ok())
+        .ok_or_else(|| TaskError::Failed("import without a user".into()))?;
+    let index = p["index"].as_u64().unwrap_or(0);
+    let total = p["total"].as_u64().unwrap_or(0);
+    let folder = p["item"]["folderName"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    st.hub.emit_task(SseEvent::TaskProgress {
+        command: "OrphanImport".into(),
+        current: Num(index as f64),
+        total: Num(total as f64),
+        message: folder.clone(),
+        subject: None,
+    });
+    let outcome = async {
+        let a = Authed::load(&st.db, user)
+            .await?
+            .ok_or_else(|| AppError::not_found("The user of this import is gone"))?;
+        let mut d = parse_relink(p["item"].clone(), "")?;
+        check_transfer(&a, &d)?;
+        auto_pick(st, &mut d).await?;
+        relink_orphans(st, &a, d).await
+    }
+    .await;
+    let (created, linked, failed, result) = match &outcome {
+        Ok(r) => {
+            let l = r["linked"].as_i64().unwrap_or(0);
+            let none = l == 0 && r["alreadyPresent"].as_i64().unwrap_or(0) == 0;
+            (i64::from(r["created"] == true), l, none, Some(r.clone()))
+        }
+        Err(_) => (0, 0, true, None),
+    };
+    if let Err(e) = &outcome {
+        tracing::warn!("Orphan batch item \"{folder}\" failed: {}", e.text());
+    }
+    batch_item_ended(st, ctx.row.parent_id, user, (created, linked, failed));
+    match (outcome, failed) {
+        (Ok(_), false) => Ok(result),
+        (Ok(_), true) => Err(TaskError::Failed("tasks.error.nothing_linked".into())),
+        (Err(e), _) => Err(TaskError::Failed(e.text())),
+    }
+}
+
+/// Counts an ended import; the last one of its batch announces the batch's end.
+fn batch_item_ended(
+    st: &AppState,
+    root: Option<i64>,
+    user: i32,
+    (created, linked, failed): (i64, i64, bool),
+) {
+    let Some(root) = root else { return };
+    let finished = {
+        let mut batches = st.ingest.batches.lock_clean();
+        let Some(b) = batches.get_mut(&root) else {
+            return;
+        };
+        b.done += 1;
+        b.created += created;
+        b.linked += linked;
+        b.failed += i64::from(failed);
+        if b.done >= b.total {
+            batches.remove(&root)
+        } else {
+            None
+        }
+    };
+    if let Some(b) = finished {
+        st.hub.emit_task(SseEvent::TaskProgress {
+            command: "OrphanImport".into(),
+            current: Num(b.total as f64),
+            total: Num(b.total as f64),
+            message: String::new(),
+            subject: None,
+        });
+        tracing::info!(
+            "Orphan batch import done: {} item(s), {} created, {} linked, {} failed",
+            b.total,
+            b.created,
+            b.linked,
+            b.failed
+        );
+        st.hub.emit_to_user(
+            user,
+            SseEvent::OrphanImportCompleted {
+                created: b.created,
+                linked: b.linked,
+                failed: b.failed,
+            },
+        );
+    }
 }
 
 /// Rule 73: an `auto` video or comic with no id takes the closest hit (`best_hit`); a book is identified
@@ -1012,91 +1218,6 @@ fn best_hit<'a>(hits: &'a [Value], title: &str, year: Option<i32>) -> Option<&'a
         .rev()
         .filter(|h| key(h).0 >= MIN_CONFIDENCE)
         .max_by_key(|h| key(h))
-}
-
-/// Rule 73: sequential, failures logged, every activity row removed at the end.
-async fn run_batch(st: AppState, a: Authed, items: Vec<RelinkDto>) {
-    let batch = format!("OrphanImport:{}", &fsx::tmp_name()[".fliks-tmp-".len()..]);
-    let total = items.len();
-    let act = st.hub.activity();
-    let keys: Vec<String> = items
-        .iter()
-        .map(|d| format!("{batch}:{}:{}", d.media_type, d.folder_name))
-        .collect();
-    for (k, d) in keys.iter().zip(&items) {
-        act.upsert_pending(
-            k,
-            "OrphanImport",
-            Some(Subj::titled(&d.folder_name)),
-            Some(batch.clone()),
-        );
-    }
-    let (mut created, mut linked, mut failed) = (0, 0, 0);
-    for (i, (k, d)) in keys.iter().zip(items).enumerate() {
-        st.hub.emit_task(SseEvent::TaskProgress {
-            command: "OrphanImport".into(),
-            current: Num(i as f64),
-            total: Num(total as f64),
-            message: d.folder_name.clone(),
-            subject: None,
-        });
-        act.upsert_running(
-            &batch,
-            "OrphanImport",
-            Some(Subj::titled(&d.folder_name)),
-            Some(Num((i + 1) as f64)),
-            Some(Num(total as f64)),
-            None,
-        );
-        act.upsert_running(
-            k,
-            "OrphanImport",
-            Some(Subj::titled(&d.folder_name)),
-            None,
-            None,
-            Some(batch.clone()),
-        );
-        let folder = d.folder_name.clone();
-        let mut d = d;
-        let done = match auto_pick(&st, &mut d).await {
-            Ok(()) => relink_orphans(&st, &a, d).await,
-            Err(e) => Err(e),
-        };
-        match done {
-            Ok(r) => {
-                created += usize::from(r["created"] == true);
-                let l = r["linked"].as_i64().unwrap_or(0);
-                linked += l;
-                if l == 0 && r["alreadyPresent"].as_i64().unwrap_or(0) == 0 {
-                    failed += 1;
-                }
-            }
-            Err(e) => {
-                failed += 1;
-                tracing::warn!("Orphan batch item \"{folder}\" failed: {}", e.text());
-            }
-        }
-        act.remove(k);
-    }
-    act.remove(&batch);
-    st.hub.emit_task(SseEvent::TaskProgress {
-        command: "OrphanImport".into(),
-        current: Num(total as f64),
-        total: Num(total as f64),
-        message: String::new(),
-        subject: None,
-    });
-    tracing::info!(
-        "Orphan batch import done: {total} item(s), {created} created, {linked} linked, {failed} failed"
-    );
-    st.hub.emit_to_user(
-        a.user.id,
-        SseEvent::OrphanImportCompleted {
-            created: created as i64,
-            linked,
-            failed,
-        },
-    );
 }
 
 fn validated_folder(name: &str, media_type: MediaKind) -> Result<String, AppError> {

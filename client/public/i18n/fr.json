@@ -7209,6 +7209,17 @@
       "LiveTvSourceSync": "Synchronisation d'une source Live TV",
       "MediaCleanup": "Nettoyer la bibliothèque",
       "OrphanImport": "Import des médias détectés",
+      "OrphanScan": "Analyse d'un dossier",
+      "LibraryImport": "Import de bibliothèque",
+      "Import": "Import",
+      "VolumeImport": "Import d'un tome",
+      "Enrich": "Analyse du fichier importé",
+      "Settle": "Finalisation de l'import",
+      "SubtitleSearchFile": "Recherche de sous-titres d'un fichier",
+      "SubtitleAutoSync": "Synchronisation d'un sous-titre repris",
+      "MediaImages": "Téléchargement des images",
+      "MediaCredits": "Enregistrement de la distribution",
+      "ArtworkFill": "Complément des visuels",
       "PodcastRefresh": "Actualiser les podcasts",
       "RatingsBackfill": "Compléter les notes manquantes",
       "RefreshMetadata": "Rafraîchir les métadonnées",
@@ -7232,6 +7243,7 @@
     "stop": {
       "not_active": "La tâche est déjà terminée.",
       "external": "Cette tâche ne peut pas être arrêtée d'ici.",
+      "download_import": "Les imports de téléchargements se gèrent sur la page Téléchargements.",
       "unavailable": "Cette tâche ne peut pas être arrêtée."
     },
     "pause": {

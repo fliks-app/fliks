@@ -1,52 +1,64 @@
-//! Post-import queue and settle timer (`ingest.md` rules 34-37): accelerators over the durable markers
-//! `media_files.enrichedAt` and `media.settledAt`, which `recover` replays.
+//! The import follow-ups as tasks (`ingest.md` rules 34-37): `Enrich` per file, `Settle` per media, and the
+//! detached work an import used to spawn. They are children of the task that is running when they are enqueued.
 use super::fsx;
-use crate::sync::MutexExt;
 use crate::{
     events::{Num, SseEvent, Subject},
+    metadata::service::Details,
     state::AppState,
+    sync::MutexExt,
+    tasks::{self, NewTask, Origin, OriginKind, TaskCtx, TaskError, band},
 };
-use fliks_domain::media::kind::MediaKind;
+use fliks_domain::{external_id::Namespace, media::kind::MediaKind};
 use fliks_engine_core::api::{JobPriority, MediaInfo, VideoStreamInfo};
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    sync::Mutex,
-    time::Duration,
-};
-use tokio::sync::Notify;
+use serde_json::{Value, json};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
-const QUEUE_PARENT: &str = "PostImportEnrichQueue";
 const KIND: &str = "PostImportEnrich";
 pub const SETTLE: Duration = Duration::from_secs(60);
+/// How long a value handed to a task waits for it.
+const HANDOFF_TTL: Duration = Duration::from_secs(600);
 
-#[derive(Default)]
-struct Q {
-    tasks: VecDeque<i32>,
-    /// Rescan and recovery backlog: runs only while `tasks` is empty.
-    bulk: VecDeque<i32>,
-    known: HashSet<i32>,
-    active: bool,
-    running: Option<i32>,
-    total: u64,
-    done: u64,
-}
+/// A value an enqueuer hands to the body of the task it enqueued, too big or too live for the payload.
+/// ponytail: in memory, lost on restart; the kinds using it fail on restart.
+pub struct Handoff<T>(Arc<std::sync::Mutex<HashMap<i64, Arc<T>>>>);
 
-impl Q {
-    /// The next file and whether it comes from the bulk lane.
-    fn pop(&mut self) -> Option<(i32, bool)> {
-        match self.tasks.pop_front() {
-            Some(id) => Some((id, false)),
-            None => self.bulk.pop_front().map(|id| (id, true)),
-        }
+impl<T> Default for Handoff<T> {
+    fn default() -> Self {
+        Self(Arc::default())
     }
 }
 
-/// FIFO, one task at a time, an id queued or running is not queued again.
+impl<T: Send + Sync + 'static> Handoff<T> {
+    pub fn put(&self, key: i64, value: T) {
+        self.0.lock_clean().insert(key, Arc::new(value));
+        let map = self.0.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(HANDOFF_TTL).await;
+            map.lock_clean().remove(&key);
+        });
+    }
+
+    pub fn get(&self, key: i64) -> Option<Arc<T>> {
+        self.0.lock_clean().get(&key).cloned()
+    }
+
+    pub fn take(&self, key: i64) -> Option<Arc<T>> {
+        self.0.lock_clean().remove(&key)
+    }
+}
+
+/// The task a follow-up hangs under, else a root of the library.
+fn under(new: NewTask) -> NewTask {
+    match tasks::current() {
+        Some(p) => new.parent(p),
+        None => new.origin(Origin::new(OriginKind::Library)),
+    }
+}
+
+/// Enriched files of the current backlog, for the legacy `task.progress` of `PostImportEnrich`.
 #[derive(Default)]
 pub struct Queue {
-    q: Mutex<Q>,
-    /// Pinged at each task end.
-    ended: Notify,
+    counts: std::sync::Mutex<(u64, u64)>,
 }
 
 fn progress(st: &AppState, done: u64, total: u64, subject: Option<Subject>) {
@@ -60,12 +72,8 @@ fn progress(st: &AppState, done: u64, total: u64, subject: Option<Subject>) {
 }
 
 impl Queue {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Q> {
-        self.q.lock_clean()
-    }
-
-    pub async fn enqueue(&self, st: &AppState, file_id: i32) {
-        self.push(st, file_id, false).await;
+    pub async fn enqueue(&self, st: &AppState, file_id: i32) -> Option<i64> {
+        self.push(st, file_id, false).await
     }
 
     pub async fn enqueue_bulk(&self, st: &AppState, ids: &[i32]) {
@@ -74,185 +82,70 @@ impl Queue {
         }
     }
 
-    async fn push(&self, st: &AppState, file_id: i32, bulk: bool) {
-        if self.lock().known.contains(&file_id) {
-            return;
-        }
+    async fn push(&self, st: &AppState, file_id: i32, bulk: bool) -> Option<i64> {
+        let media: Option<i32> =
+            sqlx::query_scalar(r#"SELECT "mediaId" FROM media_files WHERE id = $1"#)
+                .bind(file_id)
+                .fetch_optional(&st.db)
+                .await
+                .ok()
+                .flatten();
+        let media = media?;
         let subject = file_subject(st, file_id).await;
-        let act = st.hub.activity();
-        let (start, done, total) = {
-            let mut q = self.lock();
-            if !q.known.insert(file_id) {
-                return;
-            }
-            if bulk {
-                q.bulk.push_back(file_id);
-            } else {
-                q.tasks.push_back(file_id);
-            }
-            q.total += 1;
-            let start = !q.active;
-            q.active = true;
-            // Under the queue lock: a drain that pops this file next must find the row already pending.
-            act.upsert_pending(
-                &format!("{KIND}:{file_id}"),
-                KIND,
-                subject,
-                Some(QUEUE_PARENT.into()),
-            );
-            (start, q.done, q.total)
-        };
-        act.upsert_running(
-            QUEUE_PARENT,
-            KIND,
-            None,
-            Some(Num(done as f64)),
-            Some(Num(total as f64)),
-            None,
+        let mut new = under(
+            NewTask::new("Enrich")
+                .media(media, Some(file_id))
+                .payload(json!({"fileId": file_id, "mediaId": media, "bulk": bulk})),
         );
-        progress(st, done, total, None);
-        if start {
-            let st = st.clone();
-            tokio::spawn(async move { st.ingest.queue.drain(&st).await });
+        if let Some(s) = subject.as_ref().and_then(|s| serde_json::to_value(s).ok()) {
+            new = new.subject(s);
+        }
+        if bulk {
+            new = new.priority(band::BACKGROUND);
+            if tasks::current().is_none() {
+                new = new.origin(Origin::system());
+            }
+        }
+        match tasks::enqueue(st, new).await {
+            Ok(q) => {
+                if !q.joined {
+                    let (done, total) = {
+                        let mut c = self.counts.lock_clean();
+                        c.1 += 1;
+                        *c
+                    };
+                    progress(st, done, total, None);
+                }
+                Some(q.id)
+            }
+            Err(e) => {
+                tracing::warn!("Post-import enrich of file #{file_id} not queued: {e}");
+                None
+            }
         }
     }
 
+    /// No enrichment of this process's backlog is left.
     pub fn is_idle(&self) -> bool {
-        let q = self.lock();
-        !q.active && q.tasks.is_empty() && q.bulk.is_empty()
+        let c = self.counts.lock_clean();
+        c.0 >= c.1
     }
 
-    /// Returns once none of `ids` is queued or running.
-    async fn wait_for(&self, ids: &[i32]) {
-        loop {
-            let n = self.ended.notified();
-            if !ids.iter().any(|id| self.lock().known.contains(id)) {
-                return;
-            }
-            n.await;
-        }
+    fn started(&self) -> (u64, u64) {
+        *self.counts.lock_clean()
     }
 
-    async fn drain(&self, st: &AppState) {
-        let _unwind = ResetOnPanic { queue: self, st };
-        loop {
-            let next = {
-                let mut q = self.lock();
-                match q.pop() {
-                    Some((id, bulk)) => {
-                        q.running = Some(id);
-                        Some((id, bulk, q.done, q.total))
-                    }
-                    None => {
-                        st.hub.activity().remove(QUEUE_PARENT);
-                        *q = Q::default();
-                        None
-                    }
-                }
-            };
-            let Some((id, bulk, done, total)) = next else {
-                return;
-            };
-            let key = format!("{KIND}:{id}");
-            let subject = file_subject(st, id).await;
-            st.hub.activity().upsert_running(
-                &key,
-                KIND,
-                subject.clone(),
-                None,
-                None,
-                Some(QUEUE_PARENT.into()),
-            );
-            let book = subject
-                .as_ref()
-                .is_some_and(|s| s.media_type.is_some_and(super::registers));
-            progress(st, done, total, subject);
-            match enrich(st, id, bulk).await {
-                Ok(()) => mark_enriched(st, id).await,
-                Err(e) => tracing::warn!("Post-import enrich of file #{id} failed: {e}"),
+    fn finished(&self, st: &AppState) {
+        let (done, total) = {
+            let mut c = self.counts.lock_clean();
+            c.0 += 1;
+            let out = *c;
+            if c.0 >= c.1 {
+                *c = (0, 0);
             }
-            // Whatever the probe returned: the embedded tracks and the search still run.
-            if !book
-                && let Ok(Some((Some(media), episode))) =
-                    sqlx::query_as::<_, (Option<i32>, Option<i32>)>(
-                        r#"SELECT f."mediaId", fi."episodeId" FROM media_files f
-                       LEFT JOIN media_file_items fi ON fi."mediaFileId" = f.id WHERE f.id = $1"#,
-                    )
-                    .bind(id)
-                    .fetch_optional(&st.db)
-                    .await
-            {
-                crate::subtitles::scheduler::on_media_file_imported(st, media, id, episode).await;
-                if !bulk {
-                    use crate::media::write::artwork::auto::{When, fill};
-                    let st = st.clone();
-                    tokio::spawn(async move { fill(&st, media, When::Import).await });
-                }
-            }
-            st.hub.activity().remove(&key);
-            let (done, total) = {
-                let mut q = self.lock();
-                q.known.remove(&id);
-                q.running = None;
-                q.done += 1;
-                (q.done, q.total)
-            };
-            self.ended.notify_waiters();
-            if done < total {
-                st.hub.activity().upsert_running(
-                    QUEUE_PARENT,
-                    KIND,
-                    None,
-                    Some(Num(done as f64)),
-                    Some(Num(total as f64)),
-                    None,
-                );
-            }
-            progress(st, done, total, None);
-        }
-    }
-}
-
-/// A panic in the drain drops only the file it was running; the rest of the queue gets a new drain.
-struct ResetOnPanic<'a> {
-    queue: &'a Queue,
-    st: &'a AppState,
-}
-
-impl Queue {
-    fn recover(&self, st: &AppState) {
-        let (failed, more) = {
-            let mut q = self.lock();
-            let failed = q.running.take();
-            if let Some(id) = failed {
-                q.known.remove(&id);
-                q.done += 1;
-            }
-            let more = !q.tasks.is_empty() || !q.bulk.is_empty();
-            if !more {
-                *q = Q::default();
-            }
-            (failed, more)
+            out
         };
-        if let Some(id) = failed {
-            tracing::error!("Post-import enrich of file #{id} panicked");
-            st.hub.activity().remove(&format!("{KIND}:{id}"));
-        }
-        self.ended.notify_waiters();
-        if more {
-            let st = st.clone();
-            tokio::spawn(async move { st.ingest.queue.drain(&st).await });
-        } else {
-            st.hub.activity().remove(QUEUE_PARENT);
-        }
-    }
-}
-
-impl Drop for ResetOnPanic<'_> {
-    fn drop(&mut self) {
-        if std::thread::panicking() {
-            self.queue.recover(self.st);
-        }
+        progress(st, done, total, None);
     }
 }
 
@@ -290,9 +183,52 @@ pub async fn file_path(
     Ok(resolved.map(|p| (p, info)))
 }
 
+/// The `Enrich` body: the probe, then the follow-ups that run whatever it returned.
+pub async fn enrich_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let st = &ctx.st;
+    let id = ctx
+        .row
+        .media_file_id
+        .ok_or_else(|| TaskError::Failed("enrich without a file".into()))?;
+    let bulk = ctx.row.payload["bulk"].as_bool().unwrap_or(false);
+    let subject = file_subject(st, id).await;
+    let book = subject
+        .as_ref()
+        .is_some_and(|s| s.media_type.is_some_and(super::registers));
+    let (done, total) = st.ingest.queue.started();
+    progress(st, done, total, subject);
+    let out = enrich(st, id, bulk, ctx.row.id).await;
+    if !book && let Some(media) = ctx.row.media_id {
+        let mut search = NewTask::new("SubtitleSearchFile")
+            .media(media, Some(id))
+            .payload(json!({"fileId": id, "mediaId": media}))
+            .parent(ctx.row.id);
+        if let Some(subject) = ctx.row.subject.clone() {
+            search = search.subject(subject);
+        }
+        if let Err(e) = tasks::enqueue(st, search).await {
+            tracing::warn!("Subtitle search of file #{id} not queued: {e}");
+        }
+        if !bulk {
+            let fill = NewTask::new("ArtworkFill")
+                .media(media, None)
+                .payload(json!({"mediaId": media}))
+                .parent(ctx.row.id);
+            if let Err(e) = tasks::enqueue(st, fill).await {
+                tracing::warn!("Artwork of media #{media} not queued: {e}");
+            }
+        }
+    }
+    let retries = tasks::kinds::lookup("Enrich").map_or(0, |k| k.retry_delays.len());
+    if out.is_ok() || usize::try_from(ctx.row.attempt).is_ok_and(|a| a >= retries) {
+        st.ingest.queue.finished(st);
+    }
+    out.map(|()| None).map_err(TaskError::Failed)
+}
+
 /// `finalizeImportedFile` (rule 50): crop and the OpenSubtitles hash from one engine probe, then
 /// the source scan while the new bytes are still in the page cache (not for the bulk backlog).
-async fn enrich(st: &AppState, id: i32, bulk: bool) -> Result<(), String> {
+async fn enrich(st: &AppState, id: i32, bulk: bool, task: i64) -> Result<(), String> {
     let Some((path, info)) = file_path(st, id).await.map_err(|e| e.to_string())? else {
         return Err("no contained path".into());
     };
@@ -333,7 +269,16 @@ async fn enrich(st: &AppState, id: i32, bulk: bool) -> Result<(), String> {
     info.video[0].crop = p.and_then(|v| v.crop.clone());
     info.video[0].crop_stable = p.and_then(|v| v.crop_stable);
     if !bulk {
-        crate::stream::spawn_scan(st, id, path, Some(info));
+        crate::stream::schedule_under(
+            st,
+            id,
+            &path,
+            Some(info),
+            band::PROGRAMME,
+            Origin::new(OriginKind::Library),
+            Some(task),
+        )
+        .await;
     }
     Ok(())
 }
@@ -360,104 +305,195 @@ pub(super) async fn store_crop(
     Ok(())
 }
 
-async fn mark_enriched(st: &AppState, id: i32) {
-    if let Err(e) = sqlx::query!(
-        r#"UPDATE media_files SET "enrichedAt" = now() WHERE id = $1"#,
-        id
-    )
-    .execute(&st.db)
-    .await
-    {
-        tracing::warn!("Post-import: file #{id} not marked enriched: {e}");
-    }
-}
-
-/// Files imported within the last `RECOVER_DAYS` days past the sweep's reach are left alone.
-const RECOVER_DAYS: i32 = 7;
-
-/// The files to enrich and the media to settle again, oldest first.
-async fn pending(db: &sqlx::PgPool) -> Result<(Vec<i32>, Vec<i32>), sqlx::Error> {
-    let files = sqlx::query_scalar!(
-        r#"SELECT id FROM media_files
-           WHERE "enrichedAt" IS NULL AND "createdAt" > now() - make_interval(days => $1)
-           ORDER BY id"#,
-        RECOVER_DAYS
-    )
-    .fetch_all(db)
-    .await?;
-    let media = sqlx::query_scalar!(
-        r#"SELECT m.id FROM media m WHERE EXISTS (
-             SELECT 1 FROM media_files f WHERE f."mediaId" = m.id
-               AND f."createdAt" > now() - make_interval(days => $1)
-               AND f."createdAt" > COALESCE(m."settledAt", '-infinity'))
-           ORDER BY m.id"#,
-        RECOVER_DAYS
-    )
-    .fetch_all(db)
-    .await?;
-    Ok((files, media))
-}
-
-/// `recover` once the engine is adopted: a probe before that fails `NotRunning` and leaves the file unmarked.
-pub async fn recover_when_engine_ready(st: &AppState) {
-    let mut adopted = st.engine.adoptions();
-    if !st.engine.enabled() && adopted.changed().await.is_err() {
-        return;
-    }
-    recover(st).await;
-}
-
-/// Replays the work a restart lost: the files without `enrichedAt` and the media with a file newer
-/// than their `settledAt`, bounded by age. Runs at boot and on the daily prune tick.
-pub async fn recover(st: &AppState) {
-    let (files, media) = match pending(&st.db).await {
-        Ok(p) => p,
-        Err(e) => return tracing::warn!("Post-import recovery not read: {e}"),
-    };
-    if !files.is_empty() || !media.is_empty() {
-        tracing::info!(
-            "Post-import recovery: {} file(s) to enrich, {} media to settle",
-            files.len(),
-            media.len()
-        );
-    }
-    st.ingest.queue.enqueue_bulk(st, &files).await;
-    for id in media {
-        st.ingest.settle.schedule(st, id);
-    }
-}
-
-/// Per-media timers re-armed by each import of the media (rule 37).
+/// Per-media settle, re-armed by each import of the media (rule 37): a task whose `notBefore` moves later.
 #[derive(Default)]
-pub struct Settle {
-    timers: Mutex<HashMap<i32, tokio::task::AbortHandle>>,
-    /// One settle runs at a time across all media.
-    turn: tokio::sync::Mutex<()>,
-}
+pub struct Settle;
 
 impl Settle {
-    pub fn schedule(&self, st: &AppState, media_id: i32) {
-        let st2 = st.clone();
-        let h = tokio::spawn(async move {
-            tokio::time::sleep(SETTLE).await;
-            st2.ingest.settle.timers.lock_clean().remove(&media_id);
-            settled(&st2, media_id).await;
-        });
-        if let Some(old) = self.timers.lock_clean().insert(media_id, h.abort_handle()) {
-            old.abort();
+    /// Queues the media's settle after its enrichments; a settle already queued moves under the current task.
+    pub async fn schedule(&self, st: &AppState, media_id: i32) {
+        let media_type: Option<String> = sqlx::query_scalar("SELECT type FROM media WHERE id = $1")
+            .bind(media_id)
+            .fetch_optional(&st.db)
+            .await
+            .ok()
+            .flatten();
+        let enriching: Vec<i64> = sqlx::query_scalar(
+            r#"SELECT id FROM tasks WHERE kind = 'Enrich' AND "mediaId" = $1
+               AND state IN ('queued', 'running', 'paused')"#,
+        )
+        .bind(media_id)
+        .fetch_all(&st.db)
+        .await
+        .unwrap_or_default();
+        let at = chrono::Utc::now() + SETTLE;
+        let mut new = under(
+            NewTask::new("Settle")
+                .media(media_id, None)
+                .payload(json!({"mediaId": media_id, "mediaType": media_type}))
+                .not_before(at),
+        );
+        for e in enriching {
+            new = new.after(e);
+        }
+        let parent = tasks::current();
+        match tasks::enqueue(st, new).await {
+            Ok(q) if q.joined => {
+                if let Some(p) = parent
+                    && let Err(e) = reparent(st, q.id, p).await
+                {
+                    tracing::warn!("Settle of media #{media_id} not moved under task {p}: {e}");
+                }
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!("Settle of media #{media_id} not queued: {e}"),
         }
     }
 
     /// Whether a settle of the media is already waiting.
-    pub fn pending(&self, media_id: i32) -> bool {
-        self.timers.lock_clean().contains_key(&media_id)
+    pub async fn pending(&self, st: &AppState, media_id: i32) -> bool {
+        sqlx::query_scalar(
+            r#"SELECT EXISTS (SELECT 1 FROM tasks WHERE kind = 'Settle' AND "mediaId" = $1 AND state = 'queued')"#,
+        )
+        .bind(media_id)
+        .fetch_one(&st.db)
+        .await
+        .unwrap_or(false)
     }
+}
 
-    /// Drops the pending settle of a media whose caller settles it itself.
-    pub fn cancel(&self, media_id: i32) {
-        if let Some(t) = self.timers.lock_clean().remove(&media_id) {
-            t.abort();
+/// Moves a queued task, with its descendants, under `parent` (D3: a re-armed settle follows the later import).
+async fn reparent(st: &AppState, id: i64, parent: i64) -> sqlx::Result<()> {
+    let mut tx = st.db.begin().await?;
+    let root: i64 = sqlx::query_scalar(r#"SELECT "rootId" FROM tasks WHERE id = $1"#)
+        .bind(parent)
+        .fetch_one(&mut *tx)
+        .await?;
+    let moved = sqlx::query(
+        r#"UPDATE tasks SET "parentId" = $2 WHERE id = $1 AND state = 'queued'
+           AND "parentId" IS DISTINCT FROM $2 AND id <> $2"#,
+    )
+    .bind(id)
+    .bind(parent)
+    .execute(&mut *tx)
+    .await?;
+    if moved.rows_affected() > 0 {
+        sqlx::query(
+            r#"WITH RECURSIVE d AS (SELECT id FROM tasks WHERE id = $1
+                 UNION ALL SELECT t.id FROM tasks t JOIN d ON t."parentId" = d.id)
+               UPDATE tasks SET "rootId" = $2 WHERE id IN (SELECT id FROM d)"#,
+        )
+        .bind(id)
+        .bind(root)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
+}
+
+/// The `Settle` body: today's settle, its jobs enqueued as children.
+pub async fn settle_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let media_id = ctx
+        .row
+        .media_id
+        .ok_or_else(|| TaskError::Failed("settle without a media".into()))?;
+    let st = &ctx.st;
+    let began: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("SELECT now()").fetch_one(&st.db).await?;
+    if settle(st, media_id, ctx.row.id).await {
+        sqlx::query(r#"UPDATE media SET "settledAt" = $2 WHERE id = $1"#)
+            .bind(media_id)
+            .bind(began)
+            .execute(&st.db)
+            .await?;
+    }
+    Ok(None)
+}
+
+/// False when the settle asked to run again (a transient identification failure).
+async fn settle(st: &AppState, media_id: i32, task: i64) -> bool {
+    let book = sqlx::query_scalar!(r#"SELECT type FROM media WHERE id = $1"#, media_id)
+        .fetch_optional(&st.db)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|t| MediaKind::parse(&t));
+    match book {
+        Some(MediaKind::Book) => return super::books::settled(st, media_id).await,
+        Some(MediaKind::Album) => {
+            super::music::settled(st, media_id).await;
+            return true;
         }
+        Some(MediaKind::Podcast) => return true,
+        Some(MediaKind::Comic) => {
+            if let Err(e) = crate::media::service::fields::merge_unmatched(st, media_id).await {
+                tracing::warn!("Post-import[comic #{media_id}]: file merge failed: {e}");
+            }
+            return true;
+        }
+        _ => {
+            if let Err(e) = crate::media::service::fields::merge_unmatched(st, media_id).await {
+                tracing::warn!("Post-import[media #{media_id}]: file merge failed: {e}");
+            }
+        }
+    }
+    let ids = sqlx::query_scalar!(
+        r#"SELECT id FROM media_files WHERE "mediaId" = $1 ORDER BY id"#,
+        media_id
+    )
+    .fetch_all(&st.db)
+    .await
+    .unwrap_or_default();
+    // A job that starts now rewrites the file and the commit requeues its sprites.
+    let mut immediate = std::collections::HashSet::new();
+    for &id in &ids {
+        match crate::queue::queue_new(st, id).await {
+            Ok(q) if q.outcome == crate::queue::Outcome::Queued && starts_now(st, id).await => {
+                immediate.insert(id);
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(
+                "Post-import[media #{media_id}]: optimize queueing of file #{id} failed: {e}"
+            ),
+        }
+    }
+    for id in ids {
+        if !immediate.contains(&id) {
+            sprite_under(st, id, task).await;
+        }
+    }
+    if let Err(e) = crate::markers::auto_detect_missing(st, media_id, Some(task)).await {
+        tracing::warn!("Post-import[media #{media_id}]: marker detection failed: {e}");
+    }
+    true
+}
+
+/// The file's seek sprite as a child of `task`, when the import setting asks for sprites.
+async fn sprite_under(st: &AppState, id: i32, task: i64) {
+    if !super::setting_on(&st.db, "sprites_auto_generate_on_import")
+        .await
+        .unwrap_or(true)
+    {
+        return;
+    }
+    let origin = Origin::new(OriginKind::Library);
+    if let Err(e) =
+        crate::stream::enqueue_sprite(st, id, false, band::PROGRAMME, origin, Some(task)).await
+    {
+        tracing::warn!("sprite of file #{id} failed: {e:?}");
+    }
+}
+
+/// Asks the engine for the seek sprites of a file (it answers a cached sheet at once), when the import setting asks for them.
+pub(crate) async fn sprite_if_missing(st: &AppState, id: i32) {
+    if !super::setting_on(&st.db, "sprites_auto_generate_on_import")
+        .await
+        .unwrap_or(true)
+    {
+        return;
+    }
+    if let Err(e) = crate::stream::sprite_file(st, id, false, JobPriority::Low, None).await {
+        tracing::warn!("sprite of file #{id} failed: {e:?}");
     }
 }
 
@@ -490,103 +526,133 @@ pub(crate) async fn starts_now(st: &AppState, file_id: i32) -> bool {
     .unwrap_or(false)
 }
 
-async fn settled(st: &AppState, media_id: i32) {
-    // Optimize plans freeze the crop: wait for this media's own enrich, however long the backlog.
-    let files = sqlx::query_scalar!(
-        r#"SELECT id FROM media_files WHERE "mediaId" = $1"#,
-        media_id
+/// A season's id, its episode stills and its poster URL.
+pub type SeasonArt = (i32, Vec<(i32, String)>, Option<String>);
+
+/// The provider's images of a fresh import, handed to its `MediaImages` task.
+pub struct FreshArtwork {
+    pub details: Details,
+    pub seasons: Vec<SeasonArt>,
+}
+
+/// The provider's credits of a fresh import, handed to its `MediaCredits` task.
+pub struct Credits {
+    pub kind: MediaKind,
+    pub provider: Namespace,
+    pub details: Details,
+}
+
+/// Queues the image downloads of a media just imported from a provider.
+pub async fn queue_images(st: &AppState, media: i32, provider: Namespace, art: FreshArtwork) {
+    st.ingest.images.put(i64::from(media), art);
+    let new = under(
+        NewTask::new("MediaImages")
+            .media(media, None)
+            .payload(json!({"mediaId": media, "provider": provider.as_str()})),
     )
-    .fetch_all(&st.db)
-    .await
-    .unwrap_or_default();
-    st.ingest.queue.wait_for(&files).await;
-    let began = sqlx::query_scalar!(r#"SELECT now() AS "now!""#)
-        .fetch_one(&st.db)
-        .await;
-    if settle(st, media_id).await
-        && let Ok(began) = began
-        && let Err(e) = sqlx::query!(
-            r#"UPDATE media SET "settledAt" = $2 WHERE id = $1"#,
-            media_id,
-            began
-        )
-        .execute(&st.db)
-        .await
-    {
-        tracing::warn!("Post-import[media #{media_id}]: settle not recorded: {e}");
+    .origin(Origin::system());
+    if let Err(e) = tasks::enqueue(st, new).await {
+        tracing::warn!("Images of media #{media} not queued: {e}");
     }
 }
 
-/// False when the settle asked to run again (a transient identification failure).
-async fn settle(st: &AppState, media_id: i32) -> bool {
-    let book = sqlx::query_scalar!(r#"SELECT type FROM media WHERE id = $1"#, media_id)
-        .fetch_optional(&st.db)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|t| MediaKind::parse(&t));
-    match book {
-        Some(MediaKind::Book) => return super::books::settled(st, media_id).await,
-        Some(MediaKind::Album) => {
-            super::music::settled(st, media_id).await;
-            return true;
-        }
-        Some(MediaKind::Podcast) => return true,
-        Some(MediaKind::Comic) => {
-            if let Err(e) = crate::media::service::fields::merge_unmatched(st, media_id).await {
-                tracing::warn!("Post-import[comic #{media_id}]: file merge failed: {e}");
-            }
-            return true;
-        }
-        _ => {
-            if let Err(e) = crate::media::service::fields::merge_unmatched(st, media_id).await {
-                tracing::warn!("Post-import[media #{media_id}]: file merge failed: {e}");
-            }
-        }
-    }
-    // One batch at a time, so a season pack does not queue every media's jobs at once.
-    let _turn = st.ingest.settle.turn.lock().await;
-    let ids = sqlx::query_scalar!(
-        r#"SELECT id FROM media_files WHERE "mediaId" = $1 ORDER BY id"#,
-        media_id
+/// Queues the cast and crew persistence of a media just imported from a provider.
+pub async fn queue_credits(st: &AppState, media: i32, credits: Credits) {
+    let provider = credits.provider.as_str().to_owned();
+    st.ingest.credits.put(i64::from(media), credits);
+    let new = under(
+        NewTask::new("MediaCredits")
+            .media(media, None)
+            .payload(json!({"mediaId": media, "provider": provider})),
     )
-    .fetch_all(&st.db)
-    .await
-    .unwrap_or_default();
-    // A job that starts now rewrites the file and the commit requeues its sprites.
-    let mut immediate = HashSet::new();
-    for &id in &ids {
-        match crate::queue::queue_new(st, id).await {
-            Ok(q) if q.outcome == crate::queue::Outcome::Queued && starts_now(st, id).await => {
-                immediate.insert(id);
-            }
-            Ok(_) => {}
-            Err(e) => tracing::warn!(
-                "Post-import[media #{media_id}]: optimize queueing of file #{id} failed: {e}"
-            ),
-        }
+    .origin(Origin::system());
+    if let Err(e) = tasks::enqueue(st, new).await {
+        tracing::warn!("Credits of media #{media} not queued: {e}");
     }
-    for id in ids {
-        if !immediate.contains(&id) {
-            sprite_if_missing(st, id).await;
-        }
-    }
-    if let Err(e) = crate::markers::auto_detect_missing(st, media_id).await {
-        tracing::warn!("Post-import[media #{media_id}]: marker detection failed: {e}");
-    }
-    true
 }
 
-/// Asks the engine for the seek sprites of a file (it answers a cached sheet at once), when the import setting asks for them.
-pub(crate) async fn sprite_if_missing(st: &AppState, id: i32) {
-    if !super::setting_on(&st.db, "sprites_auto_generate_on_import")
-        .await
-        .unwrap_or(true)
-    {
-        return;
+fn media_of(ctx: &TaskCtx) -> Result<i32, TaskError> {
+    ctx.row
+        .media_id
+        .ok_or_else(|| TaskError::Failed(format!("task {} has no media", ctx.row.id)))
+}
+
+pub async fn images_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    use crate::media::service::refresh;
+    let id = media_of(&ctx)?;
+    let Some(art) = ctx.st.ingest.images.take(i64::from(id)) else {
+        return Err(TaskError::Failed(
+            "tasks.error.interrupted_by_restart".into(),
+        ));
+    };
+    refresh::download_media_images(&ctx.st, id, &art.details, &[]).await;
+    for (sid, stills, poster) in art.seasons.iter().cloned() {
+        refresh::download_season_images(&ctx.st, sid, stills, poster).await;
     }
-    if let Err(e) = crate::stream::sprite_file(st, id, false, JobPriority::Low, None).await {
-        tracing::warn!("sprite of file #{id} failed: {e:?}");
+    crate::media::write::artwork::auto::fill(
+        &ctx.st,
+        id,
+        crate::media::write::artwork::auto::When::Refresh,
+    )
+    .await;
+    Ok(None)
+}
+
+pub async fn credits_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let id = media_of(&ctx)?;
+    let Some(c) = ctx.st.ingest.credits.take(i64::from(id)) else {
+        return Err(TaskError::Failed(
+            "tasks.error.interrupted_by_restart".into(),
+        ));
+    };
+    crate::metadata::service::persist_credits(&ctx.st, id, c.kind, c.provider, &c.details, &[])
+        .await
+        .map_err(|e| TaskError::Failed(format!("cast/metadata persist failed: {e}")))?;
+    Ok(None)
+}
+
+pub async fn artwork_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    use crate::media::write::artwork::auto::{When, fill};
+    fill(&ctx.st, media_of(&ctx)?, When::Import).await;
+    Ok(None)
+}
+
+/// Auto-syncs a subtitle an import carried over to the new file.
+pub async fn auto_sync_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let id = ctx.row.payload["subtitleId"]
+        .as_i64()
+        .and_then(|n| i32::try_from(n).ok())
+        .ok_or_else(|| TaskError::Failed("sync without a subtitle".into()))?;
+    let o = crate::subtitles::sync::Options {
+        automatic: true,
+        ..Default::default()
+    };
+    crate::subtitles::sync::do_sync(&ctx.st, id, &o)
+        .await
+        .map(|()| None)
+        .map_err(TaskError::Failed)
+}
+
+/// What an import leaves to do: enrich each new file, settle the media, sync the carried subtitles.
+pub async fn follow_up(st: &AppState, media_id: i32, files: &[i32], carried: Vec<i32>) {
+    for &f in files {
+        st.ingest.queue.enqueue(st, f).await;
+    }
+    st.ingest.settle.schedule(st, media_id).await;
+    for id in carried {
+        let sync = under(NewTask::new("SubtitleAutoSync").payload(json!({"subtitleId": id})));
+        if let Err(e) = tasks::enqueue(st, sync).await {
+            tracing::warn!("Auto-sync of carried subtitle #{id} not queued: {e}");
+        }
+    }
+}
+
+/// The `Import` body: a plugin call or one title of a library import.
+pub async fn import_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    match ctx.row.payload["source"].as_str() {
+        Some("plugin") => crate::plugins::ingest::task(&ctx).await,
+        Some("library") => super::disk::import_item_task(&ctx).await,
+        _ => Err(TaskError::Failed("import without a source".into())),
     }
 }
 
@@ -594,111 +660,22 @@ pub(crate) async fn sprite_if_missing(st: &AppState, id: i32) {
 mod tests {
     use super::*;
 
-    #[sqlx::test(migrations = false)]
-    async fn recovery_finds_the_recent_files_and_media_a_restart_left_unfinished(db: sqlx::PgPool) {
-        crate::db::migrate(&db).await.unwrap();
-        sqlx::raw_sql(
-            r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
-               INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
-               INSERT INTO media (id, title, type, "libraryId", "folderName", "settledAt")
-                 VALUES (1, 'A', 'movie', 1, 'a', now()), (2, 'B', 'movie', 1, 'b', NULL),
-                        (3, 'C', 'movie', 1, 'c', NULL);
-               INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "createdAt", "enrichedAt") VALUES
-                 (1, 1, 1, 'a.mkv', 1, 'x', now() - interval '1 hour', now()),
-                 (2, 2, 1, 'b.mkv', 1, 'x', now() - interval '1 hour', NULL),
-                 (3, 3, 1, 'c.mkv', 1, 'x', now() - interval '30 days', NULL)"#,
-        )
-        .execute(&db)
-        .await
-        .unwrap();
-        assert_eq!(pending(&db).await.unwrap(), (vec![2], vec![2]));
-    }
-
-    #[sqlx::test(migrations = false)]
-    async fn boot_recovery_waits_for_the_engine(pool: sqlx::PgPool) {
-        crate::db::migrate(&pool).await.unwrap();
-        sqlx::raw_sql(
-            r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
-               INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
-               INSERT INTO media (id, title, type, "libraryId", "folderName", "settledAt")
-                 VALUES (1, 'A', 'movie', 1, 'a', NULL);
-               INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "createdAt", "enrichedAt")
-                 VALUES (1, 1, 1, 'a.mkv', 1, 'x', now() - interval '1 hour', now())"#,
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-        let st = crate::metadata::books::tests::state(&pool, vec![]);
-        let task = tokio::spawn({
-            let st = st.clone();
-            async move { recover_when_engine_ready(&st).await }
-        });
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        assert!(
-            st.ingest.settle.timers.lock_clean().is_empty(),
-            "no engine yet"
-        );
-        task.abort();
-    }
-
-    #[sqlx::test(migrations = false)]
-    async fn a_panic_drops_only_the_running_file_and_keeps_the_queue(pool: sqlx::PgPool) {
-        let st = crate::metadata::books::tests::state(&pool, vec![]);
-        {
-            let mut q = st.ingest.queue.lock();
-            q.known.extend([1, 2]);
-            q.tasks.push_back(2);
-            q.running = Some(1);
-            q.active = true;
-            q.total = 2;
-        }
-        st.ingest.queue.recover(&st);
-        let q = st.ingest.queue.lock();
-        assert_eq!(q.tasks, [2]);
-        assert_eq!(q.known, HashSet::from([2]));
-        assert_eq!((q.running, q.active, q.done), (None, true, 1));
-    }
-
     #[test]
-    fn an_import_overtakes_the_bulk_backlog() {
-        let mut q = Q::default();
-        q.bulk.extend([1, 2]);
-        q.tasks.push_back(3);
-        assert_eq!(q.pop(), Some((3, false)));
-        assert_eq!(q.pop(), Some((1, true)));
+    fn the_backlog_counts_until_every_file_ended() {
+        let q = Queue::default();
+        assert!(q.is_idle());
+        q.counts.lock_clean().1 = 2;
+        assert!(!q.is_idle());
+        q.counts.lock_clean().0 = 2;
+        assert!(q.is_idle());
     }
 
     #[tokio::test]
-    async fn a_wait_ends_when_its_files_leave_the_queue() {
-        let queue = std::sync::Arc::new(Queue::default());
-        queue.lock().known.extend([1, 2]);
-        let w = tokio::spawn({
-            let queue = queue.clone();
-            async move { queue.wait_for(&[2, 9]).await }
-        });
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        queue.lock().known.remove(&1);
-        queue.ended.notify_waiters();
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        assert!(!w.is_finished(), "file 2 is still queued");
-        queue.lock().known.remove(&2);
-        queue.ended.notify_waiters();
-        tokio::time::timeout(Duration::from_secs(1), w)
-            .await
-            .unwrap()
-            .unwrap();
-    }
-
-    #[sqlx::test(migrations = false)]
-    async fn a_panic_on_the_last_file_leaves_an_idle_queue(pool: sqlx::PgPool) {
-        let st = crate::metadata::books::tests::state(&pool, vec![]);
-        {
-            let mut q = st.ingest.queue.lock();
-            q.known.insert(1);
-            q.running = Some(1);
-            q.active = true;
-        }
-        st.ingest.queue.recover(&st);
-        assert!(st.ingest.queue.is_idle());
+    async fn a_handoff_is_read_then_taken() {
+        let h = Handoff::<u8>::default();
+        h.put(1, 7);
+        assert_eq!(h.get(1).as_deref(), Some(&7));
+        assert!(h.take(1).is_some());
+        assert!(h.get(1).is_none());
     }
 }

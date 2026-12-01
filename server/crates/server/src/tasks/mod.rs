@@ -76,6 +76,23 @@ impl From<String> for TaskError {
     }
 }
 
+tokio::task_local! {
+    static CURRENT: i64;
+}
+
+/// The id of the task whose body runs this future: what its follow-ups attach to.
+pub fn current() -> Option<i64> {
+    CURRENT.try_with(|id| *id).ok()
+}
+
+/// Runs `fut` as the body of task `id`, so the work it enqueues becomes that task's children.
+pub fn within<F: std::future::Future>(
+    id: i64,
+    fut: F,
+) -> impl std::future::Future<Output = F::Output> {
+    CURRENT.scope(id, fut)
+}
+
 struct Live {
     lane: String,
     cancel: CancellationToken,

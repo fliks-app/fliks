@@ -252,7 +252,7 @@ pub async fn register_with(
     for r in &out {
         st.ingest.queue.enqueue(st, r.file_id).await;
     }
-    st.ingest.settle.schedule(st, media);
+    st.ingest.settle.schedule(st, media).await;
     Ok(Registration {
         files: out,
         conflicts,
@@ -323,7 +323,7 @@ pub async fn refresh(
     }
     if !changed.is_empty() {
         lay_out(st, media, &changed, false).await?;
-        st.ingest.settle.schedule(st, media);
+        st.ingest.settle.schedule(st, media).await;
     }
     crate::lyrics::discover::after_layout(st, &found).await;
     Ok(changed.len() as i64)

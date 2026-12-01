@@ -16,7 +16,10 @@ use crate::{
     events::DomainEvent,
     http::{AppError, auth::Caller},
     images::paths::{Target as Art, Variant},
-    ingest::load_media,
+    ingest::{
+        load_media,
+        post_import::{Credits, FreshArtwork, queue_credits, queue_images},
+    },
     libraries::accessible_library_ids,
     metadata::service::{self, Found, Lookup},
     state::AppState,
@@ -215,19 +218,11 @@ pub async fn import_title(
         d.title,
         imp.library_id
     );
-    let (st2, details) = (st.clone(), found.details.clone());
-    tokio::spawn(async move {
-        refresh::download_media_images(&st2, id, &details, &[]).await;
-        for (sid, stills, poster) in stills {
-            refresh::download_season_images(&st2, sid, stills, poster).await;
-        }
-        crate::media::write::artwork::auto::fill(
-            &st2,
-            id,
-            crate::media::write::artwork::auto::When::Refresh,
-        )
-        .await;
-    });
+    let art = FreshArtwork {
+        details: found.details.clone(),
+        seasons: stills,
+    };
+    queue_images(st, id, found.provider.0, art).await;
     if let Some(m) = load_media(&st.db, id).await? {
         crate::requests::Lifecycle::of(st)
             .on_media_imported(m.lifecycle_ref(), imp.added_by)
@@ -240,14 +235,12 @@ pub async fn import_title(
         library_id: Some(i64::from(imp.library_id)),
         added_by_user_id: imp.added_by.map(i64::from),
     });
-    let (st2, details, provider) = (st.clone(), d.clone(), found.provider.0);
-    tokio::spawn(async move {
-        if let Err(e) =
-            service::persist_credits(&st2, id, imp.media_type, provider, &details, &[]).await
-        {
-            tracing::warn!("cast/metadata persist of media #{id} failed: {e}");
-        }
-    });
+    let credits = Credits {
+        kind: imp.media_type,
+        provider: found.provider.0,
+        details: d.clone(),
+    };
+    queue_credits(st, id, credits).await;
     Ok(id)
 }
 

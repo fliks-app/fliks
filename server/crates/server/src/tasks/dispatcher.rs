@@ -11,6 +11,9 @@ use crate::{events::SseEvent, state::AppState};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
+/// A rerun of a kind that re-arms waits this long, like the request that asked for it.
+const REARM_DELAY: Duration = Duration::from_secs(60);
+
 /// Wakes cover SQL-side changes only up to this long.
 const SWEEP: Duration = Duration::from_secs(60);
 /// Candidates read per lane in one pass; a busier lane is read again after its starts.
@@ -227,7 +230,10 @@ async fn rerun(st: &AppState, row: &TaskRow) {
         },
         None => None,
     };
-    let again: NewTask = row.again(row.origin(), parent);
+    let mut again: NewTask = row.again(row.origin(), parent);
+    if kinds::lookup(&row.kind).is_some_and(|k| k.rearms) {
+        again = again.not_before(chrono::Utc::now() + REARM_DELAY);
+    }
     if let Err(e) = store::insert(&st.db, again, Entry::Call).await {
         tracing::error!("task {}: cannot rerun: {e}", row.id);
     }

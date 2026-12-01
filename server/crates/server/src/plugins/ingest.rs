@@ -99,6 +99,107 @@ impl Drop for Scratch {
     }
 }
 
+/// A plugin's import call as an `Import` task, awaited within the call (D17); a retried call joins the running one.
+pub async fn call(
+    st: &AppState,
+    plugin: &str,
+    runtime_dir: &Path,
+    r: t::IngestRequest,
+    item_id: Option<u32>,
+    origin: t::IngestOrigin,
+) -> Result<t::IngestResult, HostError> {
+    use crate::tasks::{self, NewTask, Origin, OriginKind};
+    use serde_json::json;
+    let family = Family::from(r.family);
+    let key = match &origin.ref_ {
+        Some(rf) => format!("import:{plugin}:{rf}:{family}"),
+        None => {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            std::hash::Hash::hash(&r.paths, &mut h);
+            let lang = r.language.as_deref().unwrap_or_default();
+            let hash = std::hash::Hasher::finish(&h);
+            format!("import:{plugin}:{}:{family}:{lang}:{hash:x}", r.media_id)
+        }
+    };
+    let payload = json!({
+        "source": "plugin", "pluginId": plugin, "key": key,
+        "lane": format!("import:media:{}", r.media_id),
+        "runtimeDir": runtime_dir, "itemId": item_id,
+        "request": {
+            "mediaId": r.media_id, "family": family.to_string(), "language": r.language,
+            "paths": r.paths, "fallbackQuality": r.fallback_quality, "sourceLabel": r.source_label,
+            "transfer": match r.transfer {
+                t::TransferMode::Copy => "copy",
+                t::TransferMode::Move => "move",
+                t::TransferMode::Link => "link",
+            },
+        },
+    });
+    let reference = json!({
+        "pluginId": plugin, "ref": origin.ref_, "client": origin.client,
+        "clientItemId": origin.client_item_id,
+    });
+    let new = NewTask::new("Import")
+        .media(r.media_id as i32, None)
+        .subject(json!({"title": r.source_label, "mediaId": r.media_id}))
+        .origin(Origin::new(OriginKind::Download).with_ref(reference))
+        .payload(payload);
+    let ended = tasks::run_now_and_wait(st, new)
+        .await
+        .map_err(|e| host_err("ERR", e.to_string()))?;
+    match st.ingest.plugin_imports.get(ended.row.id) {
+        Some(out) => (*out).clone(),
+        None => Err(host_err(
+            "ERR",
+            "library.ingest: the import was interrupted by a restart",
+        )),
+    }
+}
+
+/// The `Import` body of a plugin call: `run` on the request the call stored.
+pub async fn task(
+    ctx: &crate::tasks::TaskCtx,
+) -> Result<Option<serde_json::Value>, crate::tasks::TaskError> {
+    use crate::tasks::TaskError;
+    let p = &ctx.row.payload;
+    let q = &p["request"];
+    let bad = || TaskError::Failed("import task without its request".into());
+    let request = t::IngestRequest {
+        media_id: q["mediaId"].as_u64().ok_or_else(bad)? as u32,
+        family: Family::parse(q["family"].as_str().ok_or_else(bad)?)
+            .ok_or_else(bad)?
+            .into(),
+        language: q["language"].as_str().map(str::to_owned),
+        paths: q["paths"]
+            .as_array()
+            .ok_or_else(bad)?
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        transfer: match q["transfer"].as_str() {
+            Some("move") => t::TransferMode::Move,
+            Some("link") => t::TransferMode::Link,
+            _ => t::TransferMode::Copy,
+        },
+        fallback_quality: q["fallbackQuality"].as_str().map(str::to_owned),
+        source_label: q["sourceLabel"].as_str().unwrap_or_default().to_owned(),
+    };
+    let plugin = p["pluginId"].as_str().ok_or_else(bad)?;
+    let runtime = Path::new(p["runtimeDir"].as_str().ok_or_else(bad)?);
+    let item = p["itemId"].as_u64().map(|n| n as u32);
+    let out = run(&ctx.st, plugin, runtime, request, item).await;
+    let result = match &out {
+        Ok(r) => Ok(Some(serde_json::json!({
+            "imported": r.imported.len(),
+            "alreadyPresent": r.already_present.len(),
+            "refused": r.refused.len(),
+        }))),
+        Err(e) => Err(TaskError::Failed(e.message.clone())),
+    };
+    ctx.st.ingest.plugin_imports.put(ctx.row.id, out);
+    result
+}
+
 pub async fn run(
     st: &AppState,
     id: &str,
