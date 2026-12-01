@@ -3931,6 +3931,7 @@
       "search": {
         "placeholder": "Search a plugin, an author, a feature…",
         "category": "Category",
+        "kind": "Media type",
         "no_results": "No plugin matches “{{query}}”.",
         "no_sources": "No source configured. Add one to browse the catalogue.",
         "no_catalog": "No source has been refreshed yet.",

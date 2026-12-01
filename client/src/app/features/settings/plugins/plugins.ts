@@ -14,10 +14,13 @@ import { keepRouteFresh } from '../../../core/services/keep-route-fresh';
 import { PluginInstallConsentComponent } from './plugin-install-consent/plugin-install-consent';
 import { PluginSourcesComponent } from './plugin-sources/plugin-sources';
 import { PluginSettingsComponent } from './plugin-settings/plugin-settings';
-import { CATEGORIES, PluginCategory, PluginEntry, PluginsState, categoryOf, pluginPosterName } from './plugins-state';
+import { CATEGORIES, PluginCategory, PluginEntry, PluginsState, categoryOf, mediaKindsOf, pluginPosterName } from './plugins-state';
 
 const SHOWS = ['installed', 'available'] as const;
 type Show = (typeof SHOWS)[number];
+/** Kinds the metadata filter lists first, in this order; any other follows. */
+const KIND_ORDER = ['movie', 'series', 'book', 'comic', 'album'];
+const kindRank = (k: string) => (KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) : KIND_ORDER.length);
 
 @Component({
   selector: 'app-plugins-settings',
@@ -70,6 +73,9 @@ export class PluginsSettingsComponent implements OnInit {
     return CATEGORIES.includes(category) ? category : null;
   });
 
+  /** Narrows the metadata block to the providers of one media kind. */
+  readonly kind = computed(() => this.queryParams().get('kind'));
+
   private readonly matching = computed(() => {
     const words = normalizeText(this.query()).split(' ').filter(Boolean);
     return this.state.entries().filter((e) => words.every((w) => normalizeText(this.searchText(e)).includes(w)));
@@ -84,12 +90,23 @@ export class PluginsSettingsComponent implements OnInit {
     available: this.catalogEntries().length,
   }));
 
-  /** One block per category, in a fixed order; the category filter keeps one. */
+  /** One block per category, in a fixed order; the category filter keeps one. A kind the block lacks filters nothing. */
   readonly blocks = computed(() => {
     const category = this.category();
     return CATEGORIES.filter((c) => !category || c === category)
-      .map((id) => ({ id, entries: this.catalogEntries().filter((e) => categoryOf(e) === id) }))
-      .filter((b) => b.entries.length);
+      .map((id) => {
+        const all = this.catalogEntries().filter((e) => categoryOf(e) === id);
+        const kinds = id === 'metadata' ? [...new Set(all.flatMap(mediaKindsOf))].sort((a, b) => kindRank(a) - kindRank(b)) : [];
+        const kind = kinds.length > 1 && kinds.includes(this.kind()!) ? this.kind() : null;
+        return {
+          id,
+          total: all.length,
+          kinds: kinds.length > 1 ? kinds : [],
+          kind,
+          entries: kind ? all.filter((e) => mediaKindsOf(e).includes(kind)) : all,
+        };
+      })
+      .filter((b) => b.total);
   });
 
   readonly emptyKey = computed(() => {
@@ -134,6 +151,10 @@ export class PluginsSettingsComponent implements OnInit {
 
   setCategory(id: PluginCategory | null): void {
     this.setParams({ category: id });
+  }
+
+  setKind(kind: string | null): void {
+    this.setParams({ kind });
   }
 
   onQuery(value: string): void {

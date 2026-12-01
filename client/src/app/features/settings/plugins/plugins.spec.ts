@@ -445,6 +445,31 @@ describe('PluginsSettingsComponent: search and filters', () => {
     expect(blockIds(page).map(([id]) => id)).toEqual(['metadata', 'other']);
   });
 
+  it('the metadata block filters by the media kind its providers serve; a kind it lacks filters nothing', async () => {
+    const versions = (caps: string[]) => [{ version: '1.0.0', pluginApi: 3, fliks: '*', capabilities: caps }];
+    const { fixture, page } = await createComponent(
+      [],
+      [
+        { ...offer('p.tmdb', []), category: 'metadata', installable: versions(['namespace:tmdb', 'provider:tmdb:movie', 'provider:tmdb:series']) },
+        { ...offer('p.books', []), category: 'metadata', installable: versions(['provider:ns:x:book']) },
+        { ...offer('p.dl', []), category: 'download', installable: versions(['provider:dl:book']) },
+      ],
+    );
+    const meta = () => page.blocks().find((b) => b.id === 'metadata')!;
+    expect(meta().kinds).toEqual(['movie', 'series', 'book']);
+    expect(page.blocks().find((b) => b.id === 'download')!.kinds).toEqual([]);
+
+    page.setKind('book');
+    await settle(fixture);
+    expect(meta().entries.map((e) => e.id)).toEqual(['p.books']);
+    expect(page.blocks().find((b) => b.id === 'download')!.entries.map((e) => e.id)).toEqual(['p.dl']);
+
+    page.setKind('album');
+    await settle(fixture);
+    expect(meta().kind).toBeNull();
+    expect(meta().entries.map((e) => e.id)).toEqual(['p.tmdb', 'p.books']);
+  });
+
   it('an empty category says so', async () => {
     const { fixture, page } = await createComponent(ROWS, [offer('p.new', ['1.0.0'])]);
     page.setShow('available');

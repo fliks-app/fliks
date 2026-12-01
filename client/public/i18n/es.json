@@ -3952,6 +3952,7 @@
       "search": {
         "placeholder": "Buscar un plugin, un autor, una función…",
         "category": "Categoría",
+        "kind": "Tipo de contenido",
         "no_results": "Ningún plugin coincide con «{{query}}».",
         "no_sources": "No hay ninguna fuente configurada. Añade una para explorar el catálogo.",
         "no_catalog": "Aún no se ha actualizado ninguna fuente.",

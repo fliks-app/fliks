@@ -151,8 +151,20 @@
               <h2 [id]="'plugins-cat-' + b.id" class="font-bold">{{ 'settings.plugins.category.' + b.id | translate }}</h2>
               <p class="text-sm text-base-content/60">{{ 'settings.plugins.category_hint.' + b.id | translate }}</p>
             </div>
-            <span class="ml-auto text-sm text-base-content/60 tabular-nums">{{ b.entries.length }}</span>
+            <span class="ml-auto text-sm text-base-content/60 tabular-nums">{{ b.kind ? b.entries.length + ' / ' + b.total : b.total }}</span>
           </header>
+          @if (b.kinds.length) {
+            <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'settings.plugins.search.kind' | translate">
+              <button type="button" class="btn btn-sm btn-ghost rounded-full" [class.btn-active]="!b.kind" [attr.aria-pressed]="!b.kind" (click)="setKind(null)">
+                {{ 'settings.plugins.category.all' | translate }}
+              </button>
+              @for (k of b.kinds; track k) {
+                <button type="button" class="btn btn-sm btn-ghost rounded-full" [class.btn-active]="b.kind === k" [attr.aria-pressed]="b.kind === k" (click)="setKind(k)">
+                  {{ 'settings.metadata.kind.' + k | translate }}
+                </button>
+              }
+            </div>
+          }
           <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
             @for (e of b.entries; track e.id) {
               <article class="relative flex flex-col gap-2 rounded-box border border-base-content/10 bg-base-100 p-3 hover:border-base-content/25 transition-colors">
