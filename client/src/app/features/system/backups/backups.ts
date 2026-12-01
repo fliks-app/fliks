@@ -9,6 +9,8 @@ import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { formatBytes } from '../../../core/utils/format-bytes';
 import { serverMessage } from '../../../core/utils/server-message';
 import { ServerBootService } from '../../../core/services/server-boot.service';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
+import type { TaskRow } from '../../../core/models/task';
 
 interface NotRestored { schema: string; message: string; code?: string; }
 interface RestoreResult { pluginsNotRestored: NotRestored[]; restarting: boolean; }
@@ -23,6 +25,7 @@ export class SystemBackupsComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly serverBoot = inject(ServerBootService);
+  private readonly serverVersion = inject(ServerVersionService);
 
   readonly backups = signal<{ filename: string; size: number; date: string }[]>([]);
   readonly loading = signal(false);
@@ -52,9 +55,19 @@ export class SystemBackupsComponent implements OnInit {
   }
 
   async restore(filename: string) {
-    if (!await this.confirmation.confirm({ title: this.translate.instant('common.confirm'), message: this.translate.instant('system.confirm_restore'), variant: 'warning' })) return;
+    let running: TaskRow[] = [];
+    if (this.serverVersion.supports(SERVER_SINCE.tasks)) {
+      try {
+        running = (await firstValueFrom(this.http.get<{ running: TaskRow[] }>('/api/system/restore/preflight'))).running;
+      } catch { return; }
+    }
+    const message = running.length
+      ? this.translate.instant('system.restore_stop.message', { tasks: running.map((r) => this.translate.instant(r.label.key, r.label.params)).join(', ') })
+      : this.translate.instant('system.confirm_restore');
+    if (!await this.confirmation.confirm({ title: this.translate.instant(running.length ? 'system.restore_stop.title' : 'common.confirm'), message, variant: 'warning' })) return;
     try {
-      const result = await firstValueFrom(this.http.post<RestoreResult>('/api/system/restore', { filename }));
+      const body = running.length ? { filename, confirmStop: true } : { filename };
+      const result = await firstValueFrom(this.http.post<RestoreResult>('/api/system/restore', body));
       const failed = result.pluginsNotRestored;
       if (failed.length) {
         const plugins = failed.map((p) => `${p.schema}: ${p.code ? this.translate.instant(`system.restore_${p.code}`) : p.message}`).join('; ');

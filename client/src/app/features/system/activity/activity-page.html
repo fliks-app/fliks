@@ -1,0 +1,156 @@
+<div class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0">
+      <h1 class="text-2xl font-bold">{{ 'activity_page.title' | translate }}</h1>
+      <p class="text-sm text-base-content/60 mt-1">{{ 'activity_page.subtitle' | translate }}</p>
+      @let s = summary();
+      @if (s && (s.playbacks > 0 || s.downloadsAwaitingImport > 0)) {
+        <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-sm">
+          @if (s.playbacks > 0) {
+            <a class="link link-hover" routerLink="/system/streams">
+              {{ 'activity_page.link_playbacks' | translate: { count: s.playbacks } }}
+            </a>
+          }
+          @if (s.downloadsAwaitingImport > 0) {
+            <a class="link link-hover" routerLink="/acquisition">
+              {{ 'activity_page.link_downloads' | translate: { count: s.downloadsAwaitingImport } }}
+            </a>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <app-dropdown-menu placement="bottom-end" [heading]="'activity_page.run_task' | translate">
+        <div trigger tabindex="0" role="button" class="btn btn-sm min-h-10 btn-primary">
+          {{ 'activity_page.run_task' | translate }}
+          <svg [lucideIcon]="icons.ChevronDown" class="h-4 w-4"></svg>
+        </div>
+        @for (job of onDemand(); track job.name) {
+          <div class="flex items-center gap-2 px-1">
+            @if (job.activeTaskId) {
+              <span class="dropdown-item grow">{{ job.label | taskText }}</span>
+              <button type="button" class="btn btn-ghost btn-sm min-h-10" (click)="seeTask(job.activeTaskId)">
+                {{ 'activity_page.see' | translate }}
+              </button>
+            } @else {
+              <button type="button" class="dropdown-item grow" [disabled]="running() !== null" (click)="runOnDemand(job)">
+                @if (running() === job.name) {
+                  <span class="loading loading-spinner loading-xs"></span>
+                }
+                <span class="block">{{ job.label | taskText }}</span>
+                <span class="block text-xs text-base-content/60">
+                  @if (job.lastRun) {
+                    {{ 'activity_page.last_run' | translate }}
+                    {{ job.lastRun.endedAt | localeDate: { dateStyle: 'short', timeStyle: 'short' } }}
+                  } @else {
+                    {{ 'activity_page.never_run' | translate }}
+                  }
+                </span>
+              </button>
+            }
+          </div>
+        }
+      </app-dropdown-menu>
+
+      @if (paused()) {
+        <button type="button" class="btn btn-sm min-h-10" [disabled]="pausing()" (click)="resumeAll()">
+          <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
+          {{ 'activity_page.resume_all' | translate }}
+        </button>
+      } @else {
+        <app-dropdown-menu placement="bottom-end" [heading]="'activity_page.pause_all' | translate">
+          <div trigger tabindex="0" role="button" class="btn btn-sm min-h-10" [class.btn-disabled]="pausing()">
+            <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
+            {{ 'activity_page.pause_all' | translate }}
+          </div>
+          <p class="px-3 py-2 text-xs text-base-content/60 whitespace-normal max-w-72">
+            {{ 'activity_page.pause_help' | translate }}
+          </p>
+          @for (choice of pauseChoices; track choice.key) {
+            <button type="button" class="dropdown-item" (click)="startPause(choice)">{{ choice.key | translate }}</button>
+          }
+        </app-dropdown-menu>
+      }
+    </div>
+  </div>
+
+  @if (pause(); as p) {
+    @if (p.active) {
+      <section class="rounded-box border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <svg [lucideIcon]="icons.Pause" class="h-4 w-4 shrink-0 text-warning"></svg>
+          <span class="font-medium">
+            @if (p.until) {
+              {{ 'activity_page.banner_until' | translate: { at: (p.until | localeDate: { dateStyle: 'short', timeStyle: 'short' }) } }}
+            } @else {
+              {{ 'activity_page.banner_manual' | translate }}
+            }
+          </span>
+          <button type="button" class="btn btn-sm min-h-10 ml-auto" [disabled]="pausing()" (click)="resumeAll()">
+            {{ 'activity_page.resume_all' | translate }}
+          </button>
+        </div>
+        <p class="mt-1 text-base-content/70">
+          {{ 'activity_page.banner_still_starts' | translate }}
+          @for (key of p.exempt; track key; let last = $last) {
+            {{ key | translate }}{{ last ? '.' : ',' }}
+          }
+        </p>
+        @if (p.finishing.length) {
+          <p class="mt-2 font-medium">{{ 'activity_page.banner_finishing' | translate: { count: p.finishing.length } }}</p>
+          <div class="divide-y divide-base-300">
+            @for (t of p.finishing; track t.id) {
+              <app-task-row [task]="t" [busy]="actions.busy().has(t.id)" (act)="actions.run($event)" />
+            }
+          </div>
+        }
+      </section>
+    }
+  }
+
+  <div role="tablist" class="tabs tabs-bordered">
+    @for (id of tabs; track id) {
+      <button type="button" role="tab" class="tab min-h-10 gap-2" [class.tab-active]="tab() === id" [attr.aria-selected]="tab() === id" (click)="selectTab(id)">
+        {{ 'activity_page.tab.' + id | translate }}
+        @if (id === 'history' && failuresSince() > 0) {
+          <span class="badge badge-error badge-sm">{{ failuresSince() }}</span>
+        }
+        @if (id === 'planned' && plannedFailing()) {
+          <span class="badge badge-error badge-xs" [attr.aria-label]="'activity_page.planned.failing' | translate"></span>
+        }
+      </button>
+    }
+  </div>
+
+  @switch (tab()) {
+    @case ('live') {
+      @if (loading()) {
+        <div class="flex justify-center py-16"><span class="loading loading-spinner loading-lg"></span></div>
+      } @else {
+        <app-activity-live
+          [rows]="rows()"
+          [total]="total()"
+          [counts]="counts()"
+          [category]="category()"
+          [flat]="flat()"
+          [page]="page()"
+          [paused]="paused()"
+          [highlightId]="highlightId()"
+          (categoryChange)="setCategory($event)"
+          (flatChange)="setFlat($event)"
+          (pageChange)="setPage($event)"
+          (openChildren)="openChildren($event)"
+        />
+      }
+    }
+    @case ('planned') {
+      <app-activity-planned [schedules]="schedules()" [paused]="paused()" (changed)="reload()" />
+    }
+    @case ('history') {
+      <app-activity-history [reloadKey]="historyTick()" [highlightId]="highlightId()" (loaded)="onHistoryLoaded()" />
+    }
+  }
+
+  <app-task-children-dialog />
+</div>

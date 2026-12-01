@@ -2116,6 +2116,12 @@
       "tasks_paused": "Die Aktivität ist seit {{days}} Tagen pausiert.",
       "accounts_differ_by_case": "Die Konten {{names}} unterscheiden sich nur in der Groß-/Kleinschreibung. Beide melden sich weiterhin mit ihrem Passwort an; benennen Sie eines um.",
       "unknown": "Eine Prüfung meldet ein Problem."
+    },
+    "tab_activity": "Aktivität",
+    "see_activity": "Aktivität ansehen",
+    "restore_stop": {
+      "title": "Laufende Aufgaben",
+      "message": "Diese Aufgaben laufen und werden durch die Wiederherstellung gestoppt: {{tasks}}. Wartende Aufgaben werden danach fortgesetzt, und die globale Pause wird aufgehoben. Trotzdem wiederherstellen?"
     }
   },
   "qoe": {
@@ -6628,7 +6634,7 @@
     "outdated": "Von einer älteren Version erstellt: {{steps}}"
   },
   "acquisition_queue": {
-    "page_title": "Aktivität",
+    "page_title": "Downloads",
     "tab_queue": "Warteschlange",
     "queue_subtitle": "Laufende Übertragungen aller Download-Anbieter.",
     "tab_history": "Verlauf",
@@ -7323,6 +7329,152 @@
         "waiting": "Wartet auf einen Übersetzungsplatz",
         "translating": "Übersetzung läuft"
       }
+    },
+    "category": {
+      "library": "Mediathek",
+      "import": "Import",
+      "subtitles": "Untertitel",
+      "livetv": "Live-TV",
+      "maintenance": "Wartung",
+      "acquisition": "Downloads",
+      "optimize": "Optimierung",
+      "other": "Sonstiges"
+    }
+  },
+  "activity_page": {
+    "title": "Aktivität",
+    "subtitle": "Was der Server gerade tut, getan hat und tun wird: Importe, Analysen, Optimierung, geplante Aufgaben.",
+    "link_playbacks": "Laufende Wiedergaben: {{count}}",
+    "link_downloads": "Downloads, die auf den Import warten: {{count}}",
+    "run_task": "Aufgabe starten",
+    "see": "Ansehen",
+    "last_run": "Letzte Ausführung",
+    "never_run": "Noch nie ausgeführt",
+    "resume_all": "Fortsetzen",
+    "pause_all": "Alles pausieren",
+    "pause_help": "Nur Durchläufe über eine Mediathek lassen sich einzeln pausieren. Laufende Aufgaben werden beendet.",
+    "banner_until": "Aktivität pausiert bis {{at}}",
+    "banner_manual": "Aktivität pausiert bis zur Fortsetzung",
+    "banner_still_starts": "Starten trotzdem:",
+    "banner_finishing": "{{count}} laufende werden beendet",
+    "tab": {
+      "live": "Aktuell",
+      "planned": "Geplant",
+      "history": "Verlauf"
+    },
+    "all_categories": "Alle",
+    "flat_list": "Flache Liste",
+    "empty": "Keine Aufgabe läuft oder wartet.",
+    "group": {
+      "running": "Läuft",
+      "paused": "Pausiert",
+      "queued": "Wartend"
+    },
+    "done_children": "{{count}} abgeschlossen",
+    "show_all_children": "Die anderen {{count}} anzeigen",
+    "children_total": "{{count}} Unteraufgaben",
+    "load_more": "Mehr anzeigen",
+    "state": {
+      "failed": "Fehlgeschlagen",
+      "paused": "Pausiert",
+      "cancelled": "Gestoppt",
+      "skipped": "Übersprungen",
+      "done": "Abgeschlossen",
+      "held": "Startet nach der Fortsetzung"
+    },
+    "done_with_failures": "Abgeschlossen · {{count}} Fehler",
+    "origin": {
+      "scheduled": "Geplant",
+      "manual": "Gestartet von {{name}}",
+      "download": "Nach dem Download",
+      "library": "Mediathek hinzugefügt",
+      "playback": "Wiedergabe · {{name}} auf {{device}}",
+      "boot": "Start",
+      "system": "Automatisch"
+    },
+    "created_at": "erstellt",
+    "since": "seit",
+    "stopped_by": "Gestoppt von {{name}}",
+    "retried_automatically": "automatisch fortgesetzt · ansehen",
+    "executor": {
+      "engine": "Engine",
+      "worker": "Optimierungs-Worker"
+    },
+    "failures": "{{count}} Fehler",
+    "action": {
+      "prioritize": "Vorziehen",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "interrupt": "Unterbrechen",
+      "retry": "Wiederholen",
+      "stop": "Stoppen"
+    },
+    "unit": {
+      "titles": "Titel",
+      "jobs": "Aufgaben",
+      "files": "Dateien",
+      "items": "Elemente",
+      "lines": "Zeilen"
+    },
+    "action_failed": "Die Aktion konnte nicht ausgeführt werden.",
+    "stop_title": "„{{name}}“ stoppen?",
+    "stop_note_default": "Bereits Erledigtes bleibt; Wartendes wird nicht verarbeitet.",
+    "pause_choice": {
+      "manual": "Bis zur Fortsetzung",
+      "hour": "1 Stunde lang",
+      "four_hours": "4 Stunden lang",
+      "tomorrow": "Bis morgen 08:00"
+    },
+    "planned": {
+      "empty": "Keine geplanten Aufgaben.",
+      "enabled_aria": "Geplante Aufgabe aktivieren",
+      "backup_off_warning": "Automatische Backups sind deaktiviert.",
+      "frequency": "Häufigkeit",
+      "next_run": "Nächste Ausführung",
+      "after_pause": "Nach der Pause",
+      "last_run": "Letzte Ausführung",
+      "never_run": "Noch nie ausgeführt",
+      "view": "Ansehen",
+      "run": "Starten",
+      "every_minute": "Jede Minute",
+      "every_hour": "Jede Stunde",
+      "every_hours": "Alle {{count}} Stunden",
+      "every_minutes": "Alle {{count}} Minuten",
+      "duration_s": "{{n}} s",
+      "duration_min": "{{n}} Min.",
+      "disable_title": "Deaktivieren: {{name}}",
+      "disable_backup_message": "Solange diese Aufgabe deaktiviert bleibt, wird kein automatisches Backup erstellt.",
+      "disable_sweep_message": "Solange diese Aufgabe deaktiviert bleibt, wird keine automatische Suche gestartet.",
+      "disable_confirm": "Deaktivieren"
+    },
+    "history": {
+      "search": "Suche",
+      "search_placeholder": "Aufgabenname oder Titel",
+      "category": "Kategorie",
+      "all_categories": "Alle Kategorien",
+      "state": "Status",
+      "all_states": "Alle Status",
+      "origin": "Herkunft",
+      "all_origins": "Alle Herkünfte",
+      "show_scheduled": "Erfolgreiche geplante Ausführungen anzeigen",
+      "clear": "Verlauf leeren",
+      "clear_title": "Verlauf leeren?",
+      "clear_message": "Beendete Aufgaben werden aus dem Verlauf entfernt. Laufende Aufgaben bleiben unberührt.",
+      "clear_confirm": "Leeren",
+      "empty": "Keine Aufgaben im Verlauf.",
+      "today": "Heute",
+      "yesterday": "Gestern",
+      "expand": "Details anzeigen",
+      "collapse": "Details ausblenden"
+    },
+    "origin_filter": {
+      "scheduled": "Geplant",
+      "manual": "Manuell",
+      "download": "Download",
+      "library": "Mediathek",
+      "playback": "Wiedergabe",
+      "boot": "Start",
+      "system": "System"
     }
   }
 }

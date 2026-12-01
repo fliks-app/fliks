@@ -1,0 +1,99 @@
+@if (!schedules().length) {
+  <p class="py-6 text-center text-sm text-base-content/60">{{ 'activity_page.planned.empty' | translate }}</p>
+} @else {
+  <ul class="divide-y divide-base-200">
+    @for (s of schedules(); track s.name) {
+      <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3" [attr.data-schedule]="s.name">
+        <div class="min-w-0 basis-56 grow">
+          <div class="flex items-center gap-3">
+            <app-enabled-switch
+              [enabled]="s.enabled"
+              [busy]="busy().has(s.name)"
+              ariaLabelKey="activity_page.planned.enabled_aria"
+              (toggle)="toggle(s)"
+            />
+            <span class="font-medium text-sm" [class.text-base-content/50]="!s.enabled">{{ s.label | taskText }}</span>
+          </div>
+          @if (backupOff(s)) {
+            <p role="alert" class="mt-1 text-xs text-warning">{{ 'activity_page.planned.backup_off_warning' | translate }}</p>
+          }
+        </div>
+
+        <div class="min-w-0 basis-44 grow text-xs">
+          <div class="text-base-content/60">{{ 'activity_page.planned.frequency' | translate }}</div>
+          @if (cron(s); as c) {
+            <code class="font-mono text-sm">{{ c }}</code>
+          } @else if (interval(s); as i) {
+            <span class="text-sm">{{ i.key | translate: { count: i.count } }}</span>
+          }
+        </div>
+
+        <div class="min-w-0 basis-44 grow text-xs">
+          <div class="text-base-content/60">{{ 'activity_page.planned.next_run' | translate }}</div>
+          @if (!s.enabled) {
+            <span class="text-sm text-base-content/50">-</span>
+          } @else if (paused() && !s.runsUnderPause) {
+            <span class="text-sm">{{ 'activity_page.planned.after_pause' | translate }}</span>
+          } @else if (s.nextRun) {
+            <span class="text-sm">
+              {{ s.nextRun | localeDate: (isToday(s.nextRun) ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }) }}
+            </span>
+          } @else {
+            <span class="text-sm text-base-content/50">-</span>
+          }
+        </div>
+
+        <div class="min-w-0 basis-56 grow text-xs">
+          <div class="text-base-content/60">{{ 'activity_page.planned.last_run' | translate }}</div>
+          @if (s.lastRun; as r) {
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              @switch (r.state) {
+                @case ('failed') {
+                  <span class="badge badge-error badge-sm">{{ 'activity_page.state.failed' | translate }}</span>
+                }
+                @case ('cancelled') {
+                  <span class="badge badge-ghost badge-sm">{{ 'activity_page.state.cancelled' | translate }}</span>
+                }
+                @case ('skipped') {
+                  <span class="badge badge-ghost badge-sm">{{ 'activity_page.state.skipped' | translate }}</span>
+                }
+                @case ('paused') {
+                  <span class="badge badge-warning badge-sm">{{ 'activity_page.state.paused' | translate }}</span>
+                }
+                @case ('done') {
+                  <span class="badge badge-success badge-sm">{{ 'activity_page.state.done' | translate }}</span>
+                }
+              }
+              @if (r.endedAt) {
+                <span class="text-sm">
+                  {{ r.endedAt | localeDate: (isToday(r.endedAt) ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }) }}
+                </span>
+              }
+              @if (r.durationMs !== undefined) {
+                @let d = duration(r.durationMs);
+                <span class="text-base-content/60">{{ d.key | translate: { n: d.n } }}</span>
+              }
+            </div>
+            @if (r.error) {
+              <div class="text-error">{{ r.error | taskText }}</div>
+            }
+          } @else {
+            <span class="text-sm text-base-content/50">{{ 'activity_page.planned.never_run' | translate }}</span>
+          }
+        </div>
+
+        <div class="flex items-center gap-1 ml-auto">
+          @if (s.activeTaskId; as id) {
+            <a class="btn btn-ghost btn-sm min-h-10" routerLink="/system/activity" [queryParams]="{ tab: 'live', task: id }">
+              {{ 'activity_page.planned.view' | translate }}
+            </a>
+          }
+          <button type="button" class="btn btn-outline btn-sm min-h-10" [disabled]="busy().has(s.name)" (click)="run(s)">
+            <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
+            {{ 'activity_page.planned.run' | translate }}
+          </button>
+        </div>
+      </li>
+    }
+  </ul>
+}

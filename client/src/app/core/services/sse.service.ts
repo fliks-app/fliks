@@ -39,7 +39,7 @@ export const SSE_STREAM_TYPES = [
   'media.move.completed', 'metadata.failed', 'metadata.refreshed', 'player.command', 'queue.updated',
   'remote.ack', 'remote.targets_changed', 'request.changed', 'rescan.completed', 'seerr.import.completed', 'seerr.import.failed',
   'social.content_recommended', 'social.follow_request', 'stalled.removed', 'stream.reload', 'subtitle.downloaded',
-  'subtitle.failed', 'subtitle.list_changed', 'subtitle.synced', 'watch-history.import.completed',
+  'subtitle.failed', 'subtitle.list_changed', 'subtitle.synced', 'task.changed', 'watch-history.import.completed',
   'watch-history.import.failed',
 ] as const;
 export type SseStreamType = (typeof SSE_STREAM_TYPES)[number];

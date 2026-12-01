@@ -5,6 +5,11 @@
   </div>
 
   <div role="tablist" class="tabs tabs-bordered">
+    @if (tasksSupported()) {
+      <a role="tab" class="tab" routerLink="./activity" routerLinkActive="tab-active">
+        {{ 'system.tab_activity' | translate }}
+      </a>
+    }
     <a role="tab" class="tab" routerLink="./" routerLinkActive="tab-active" [routerLinkActiveOptions]="{ exact: true }">
       {{ 'system.tab_status' | translate }}
     </a>

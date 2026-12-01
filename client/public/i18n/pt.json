@@ -2116,6 +2116,12 @@
       "tasks_paused": "A atividade está em pausa há {{days}} dias.",
       "accounts_differ_by_case": "As contas {{names}} diferem apenas em maiúsculas e minúsculas. Ambas continuam a iniciar sessão com a sua palavra-passe; mude o nome de uma.",
       "unknown": "Uma verificação assinala um problema."
+    },
+    "tab_activity": "Atividade",
+    "see_activity": "Ver a atividade",
+    "restore_stop": {
+      "title": "Tarefas em curso",
+      "message": "Estas tarefas estão em curso e a restauração vai pará-las: {{tasks}}. As tarefas em fila retomam no fim, e a pausa global será removida. Restaurar mesmo assim?"
     }
   },
   "qoe": {
@@ -6628,7 +6634,7 @@
     "outdated": "Feito por uma versão anterior: {{steps}}"
   },
   "acquisition_queue": {
-    "page_title": "Atividade",
+    "page_title": "Transferências",
     "tab_queue": "Fila",
     "queue_subtitle": "Transferências em curso, de todos os fornecedores de download.",
     "tab_history": "Histórico",
@@ -7323,6 +7329,152 @@
         "waiting": "A aguardar uma vaga de tradução",
         "translating": "A traduzir"
       }
+    },
+    "category": {
+      "library": "Biblioteca",
+      "import": "Importação",
+      "subtitles": "Legendas",
+      "livetv": "TV em direto",
+      "maintenance": "Manutenção",
+      "acquisition": "Transferências",
+      "optimize": "Otimização",
+      "other": "Outro"
+    }
+  },
+  "activity_page": {
+    "title": "Atividade",
+    "subtitle": "O que o servidor está a fazer, fez e fará: importações, análises, otimização, tarefas agendadas.",
+    "link_playbacks": "Reproduções em curso: {{count}}",
+    "link_downloads": "Transferências à espera de importação: {{count}}",
+    "run_task": "Iniciar uma tarefa",
+    "see": "Ver",
+    "last_run": "Última execução",
+    "never_run": "Nunca executada",
+    "resume_all": "Retomar",
+    "pause_all": "Pausar tudo",
+    "pause_help": "Apenas as passagens sobre uma biblioteca se pausam uma a uma. As tarefas em curso terminam.",
+    "banner_until": "Atividade em pausa até {{at}}",
+    "banner_manual": "Atividade em pausa até ser retomada",
+    "banner_still_starts": "Iniciam na mesma:",
+    "banner_finishing": "{{count}} em curso terminam",
+    "tab": {
+      "live": "Em curso",
+      "planned": "Agendadas",
+      "history": "Histórico"
+    },
+    "all_categories": "Todas",
+    "flat_list": "Lista simples",
+    "empty": "Nenhuma tarefa em curso ou em espera.",
+    "group": {
+      "running": "Em curso",
+      "paused": "Em pausa",
+      "queued": "Em espera"
+    },
+    "done_children": "{{count}} concluídas",
+    "show_all_children": "Ver as outras {{count}}",
+    "children_total": "{{count}} subtarefas",
+    "load_more": "Mostrar mais",
+    "state": {
+      "failed": "Falhou",
+      "paused": "Em pausa",
+      "cancelled": "Parada",
+      "skipped": "Ignorada",
+      "done": "Concluída",
+      "held": "Iniciará ao retomar"
+    },
+    "done_with_failures": "Concluída · {{count}} falhas",
+    "origin": {
+      "scheduled": "Agendada",
+      "manual": "Iniciada por {{name}}",
+      "download": "Após a transferência",
+      "library": "Biblioteca adicionada",
+      "playback": "Reprodução · {{name}} em {{device}}",
+      "boot": "Arranque",
+      "system": "Automática"
+    },
+    "created_at": "criada",
+    "since": "desde",
+    "stopped_by": "Parada por {{name}}",
+    "retried_automatically": "retomada automaticamente · ver",
+    "executor": {
+      "engine": "Motor",
+      "worker": "Posto de otimização"
+    },
+    "failures": "{{count}} falhas",
+    "action": {
+      "prioritize": "Passar para a frente",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "interrupt": "Interromper",
+      "retry": "Tentar de novo",
+      "stop": "Parar"
+    },
+    "unit": {
+      "titles": "títulos",
+      "jobs": "tarefas",
+      "files": "ficheiros",
+      "items": "elementos",
+      "lines": "linhas"
+    },
+    "action_failed": "Não foi possível executar a ação.",
+    "stop_title": "Parar «{{name}}»?",
+    "stop_note_default": "O que já foi feito fica; o que espera não será processado.",
+    "pause_choice": {
+      "manual": "Até ser retomada",
+      "hour": "Durante 1 hora",
+      "four_hours": "Durante 4 horas",
+      "tomorrow": "Até amanhã às 08:00"
+    },
+    "planned": {
+      "empty": "Nenhuma tarefa agendada.",
+      "enabled_aria": "Ativar a tarefa agendada",
+      "backup_off_warning": "Os backups automáticos estão desativados.",
+      "frequency": "Frequência",
+      "next_run": "Próxima execução",
+      "after_pause": "Após a pausa",
+      "last_run": "Última execução",
+      "never_run": "Nunca executada",
+      "view": "Ver",
+      "run": "Iniciar",
+      "every_minute": "A cada minuto",
+      "every_hour": "A cada hora",
+      "every_hours": "A cada {{count}} horas",
+      "every_minutes": "A cada {{count}} minutos",
+      "duration_s": "{{n}} s",
+      "duration_min": "{{n}} min",
+      "disable_title": "Desativar: {{name}}",
+      "disable_backup_message": "Nenhum backup automático será feito enquanto esta tarefa estiver desativada.",
+      "disable_sweep_message": "Nenhuma busca automática será feita enquanto esta tarefa estiver desativada.",
+      "disable_confirm": "Desativar"
+    },
+    "history": {
+      "search": "Pesquisa",
+      "search_placeholder": "Nome da tarefa ou título",
+      "category": "Categoria",
+      "all_categories": "Todas as categorias",
+      "state": "Estado",
+      "all_states": "Todos os estados",
+      "origin": "Origem",
+      "all_origins": "Todas as origens",
+      "show_scheduled": "Mostrar as execuções agendadas bem-sucedidas",
+      "clear": "Limpar o histórico",
+      "clear_title": "Limpar o histórico?",
+      "clear_message": "As tarefas concluídas serão removidas do histórico. As tarefas em curso não são afetadas.",
+      "clear_confirm": "Limpar",
+      "empty": "Nenhuma tarefa no histórico.",
+      "today": "Hoje",
+      "yesterday": "Ontem",
+      "expand": "Mostrar os detalhes",
+      "collapse": "Ocultar os detalhes"
+    },
+    "origin_filter": {
+      "scheduled": "Agendada",
+      "manual": "Manual",
+      "download": "Download",
+      "library": "Biblioteca",
+      "playback": "Reprodução",
+      "boot": "Arranque",
+      "system": "Sistema"
     }
   }
 }

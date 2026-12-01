@@ -17,6 +17,7 @@ import { NeedsAttentionComponent } from '../../../shared/components/needs-attent
 import { PaginationComponent } from '../../../shared/components/pagination/pagination';
 import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { ServerBootService } from '../../../core/services/server-boot.service';
 import { subjectEpisodeLine, subjectEpisodeLink, subjectMediaLink } from '../../../shared/utils/media-subject';
 
@@ -64,6 +65,7 @@ export class SystemStatusComponent implements OnInit, OnDestroy {
   readonly triggering = signal<string | null>(null);
   readonly clearing = signal(false);
   protected readonly serverBoot = inject(ServerBootService);
+  protected readonly tasksSupported = computed(() => inject(ServerVersionService).supports(SERVER_SINCE.tasks));
 
   readonly registeredJobs = signal<SchedulerJob[]>([]);
 
@@ -151,15 +153,15 @@ export class SystemStatusComponent implements OnInit, OnDestroy {
     this.sse
       .on('command.started', 'command.completed')
       .pipe(takeUntilDestroyed())
-      .subscribe(() => this.loadCommands(this.commandsPage()));
+      .subscribe(() => { if (!this.tasksSupported()) void this.loadCommands(this.commandsPage()); });
     this.sse
       .on('activity.changed')
       .pipe(takeUntilDestroyed())
-      .subscribe(() => this.scheduleActivityRefetch());
+      .subscribe(() => { if (!this.tasksSupported()) this.scheduleActivityRefetch(); });
     // A new connection id says the stream we were on is gone, and the registry
     // behind these rows lives in the process that may have just restarted.
     effect(() => {
-      if (!this.sse.connectionId()) return;
+      if (!this.sse.connectionId() || this.tasksSupported()) return;
       untracked(() => {
         void this.loadActivity();
         void this.loadCommands(this.commandsPage());
@@ -169,6 +171,7 @@ export class SystemStatusComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.loadHealth();
+    if (this.tasksSupported()) return;
     this.loadCommands();
     this.loadSchedulers();
     this.loadActivity();

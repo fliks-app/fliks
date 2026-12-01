@@ -1,0 +1,159 @@
+@let t = task();
+<div
+  class="flex flex-wrap items-center gap-x-4 gap-y-2 py-2"
+  [class.bg-primary/10]="highlighted()"
+  [attr.data-task-id]="t.id"
+  [class.pl-6]="!isRoot()"
+>
+  <div class="min-w-0 basis-56 grow">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-medium text-sm">{{ t.label | taskText }}</span>
+      @if (t.state === 'failed') {
+        <span class="badge badge-error badge-sm">{{ 'activity_page.state.failed' | translate }}</span>
+      } @else if (t.state === 'paused') {
+        <span class="badge badge-warning badge-sm">{{ 'activity_page.state.paused' | translate }}</span>
+      } @else if (t.state === 'cancelled') {
+        <span class="badge badge-ghost badge-sm">{{ 'activity_page.state.cancelled' | translate }}</span>
+      } @else if (t.state === 'skipped') {
+        <span class="badge badge-ghost badge-sm">{{ 'activity_page.state.skipped' | translate }}</span>
+      } @else if (t.state === 'done' && t.failedDescendants > 0) {
+        <span class="badge badge-warning badge-sm">
+          {{ 'activity_page.done_with_failures' | translate: { count: t.failedDescendants } }}
+        </span>
+      } @else if (t.state === 'done') {
+        <span class="badge badge-success badge-sm">{{ 'activity_page.state.done' | translate }}</span>
+      } @else if (t.held) {
+        <span class="badge badge-ghost badge-sm">{{ 'activity_page.state.held' | translate }}</span>
+      }
+    </div>
+    @if (isRoot() && t.origin) {
+      <div class="text-xs text-base-content/60">
+        {{ originKey() | translate: { name: t.origin.userName ?? '', device: t.origin.device ?? '' } }}
+        ·
+        {{ (since().created ? 'activity_page.created_at' : 'activity_page.since') | translate }}
+        {{ since().at | localeDate: (isToday(since().at) ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }) }}
+      </div>
+    }
+  </div>
+
+  <div class="min-w-0 basis-48 grow text-sm">
+    @if (t.subject && !sameTitle()) {
+      @if (mediaLink(t.subject); as link) {
+        <a class="link link-hover" [routerLink]="link">{{ t.subject.title }}</a>
+      } @else {
+        <span>{{ t.subject.title }}</span>
+      }
+    }
+    @if (t.subject && episodeLine(t.subject)) {
+      <div class="text-xs text-base-content/60">
+        @if (episodeLink(t.subject); as link) {
+          <a class="link link-hover" [routerLink]="link">{{ episodeLine(t.subject) }}</a>
+        } @else {
+          {{ episodeLine(t.subject) }}
+        }
+      </div>
+    }
+  </div>
+
+  <div class="min-w-0 basis-64 grow text-xs">
+    @if (percent() !== null && !ended()) {
+      <div class="flex items-center gap-2">
+        <progress class="progress progress-primary w-full" [value]="percent()" max="100" [attr.aria-label]="t.label | taskText"></progress>
+        <span class="tabular-nums w-9 text-right">{{ percent() }}%</span>
+      </div>
+    } @else if (t.state === 'running') {
+      <progress class="progress progress-primary w-full" [attr.aria-label]="t.label | taskText"></progress>
+    }
+    @if (t.progress && !ended()) {
+      <div class="text-base-content/60">
+        {{ t.progress.current }}@if (t.progress.total !== undefined) { / {{ t.progress.total }} }
+        @if (t.progress.unit) { {{ unitLabel(t.progress.unit) }} }
+      </div>
+    }
+    @if (t.step && !ended()) {
+      <div class="text-base-content/60">{{ t.step | taskText }}</div>
+    }
+    @if (t.waitReason) {
+      <div class="text-base-content/70">{{ t.waitReason | taskText }}</div>
+    }
+    @if (t.lastError && !ended()) {
+      <div class="text-warning">{{ t.lastError | taskText }}</div>
+    }
+    @if (t.error) {
+      <div class="text-error">{{ t.error | taskText }}</div>
+    }
+    @if (ended() && t.summary) {
+      <div class="text-base-content/60">{{ t.summary | taskText }}</div>
+    }
+    @if (t.stoppedBy) {
+      <div class="text-base-content/60">
+        {{ 'activity_page.stopped_by' | translate: { name: t.stoppedBy.userName ?? '' } }}
+      </div>
+    }
+    @if (t.retriedBy) {
+      <button type="button" class="link text-base-content/60" (click)="open.emit(t)">
+        {{ 'activity_page.retried_automatically' | translate }}
+      </button>
+    }
+    @if (t.executor) {
+      <div class="text-base-content/60">
+        {{ 'activity_page.executor.' + t.executor.kind | translate }}@if (t.executor.device) { · {{ t.executor.device }} }
+      </div>
+    }
+    @if (t.failedDescendants > 0 && !ended()) {
+      <button type="button" class="link link-error" (click)="showFailures.emit(t)">
+        {{ 'activity_page.failures' | translate: { count: t.failedDescendants } }}
+      </button>
+    }
+  </div>
+
+  <div class="flex items-center gap-1 ml-auto">
+    @if (t.can.prioritize) {
+      <button type="button" class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2" [attr.aria-disabled]="busy()"
+        [attr.aria-label]="'activity_page.action.prioritize' | translate" [attr.title]="'activity_page.action.prioritize' | translate"
+        (click)="busy() || emit('prioritize')">
+        <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
+      </button>
+    }
+    @if (t.can.pause) {
+      <button type="button" class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2" [attr.aria-disabled]="busy()"
+        [attr.aria-label]="'activity_page.action.pause' | translate" [attr.title]="'activity_page.action.pause' | translate"
+        (click)="busy() || emit('pause')">
+        <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
+      </button>
+    }
+    @if (t.can.resume) {
+      <button type="button" class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2" [attr.aria-disabled]="busy()"
+        [attr.aria-label]="'activity_page.action.resume' | translate" [attr.title]="'activity_page.action.resume' | translate"
+        (click)="busy() || emit('resume')">
+        <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
+      </button>
+    }
+    @if (t.can.interrupt) {
+      <button type="button" class="btn btn-ghost btn-sm min-h-10 px-2" [attr.aria-disabled]="busy()"
+        (click)="busy() || emit('interrupt')">
+        {{ 'activity_page.action.interrupt' | translate }}
+      </button>
+    }
+    @if (t.can.retry) {
+      <button type="button" class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2" [attr.aria-disabled]="busy()"
+        [attr.aria-label]="'activity_page.action.retry' | translate" [attr.title]="'activity_page.action.retry' | translate"
+        (click)="busy() || emit('retry')">
+        <svg [lucideIcon]="icons.RotateCw" class="h-4 w-4"></svg>
+      </button>
+    }
+    @if (t.can.stop) {
+      <button type="button" class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2 text-error" [attr.aria-disabled]="busy()"
+        [attr.aria-label]="'activity_page.action.stop' | translate" [attr.title]="'activity_page.action.stop' | translate"
+        (click)="busy() || emit('stop')">
+        <svg [lucideIcon]="icons.Square" class="h-4 w-4"></svg>
+      </button>
+    } @else if (t.can.stopReason) {
+      <button type="button" class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2 opacity-40" aria-disabled="true"
+        [attr.aria-label]="'activity_page.action.stop' | translate" [attr.title]="t.can.stopReason | taskText">
+        <svg [lucideIcon]="icons.Square" class="h-4 w-4"></svg>
+        <span class="sr-only">{{ t.can.stopReason | taskText }}</span>
+      </button>
+    }
+  </div>
+</div>

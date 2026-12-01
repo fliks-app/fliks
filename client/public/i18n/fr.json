@@ -2116,6 +2116,12 @@
       "tasks_paused": "Activité en pause depuis {{days}} jours.",
       "accounts_differ_by_case": "Les comptes {{names}} ne diffèrent que par la casse. Les deux se connectent encore avec leur mot de passe ; renommez-en un.",
       "unknown": "Une vérification signale un problème."
+    },
+    "tab_activity": "Activité",
+    "see_activity": "Voir l'activité",
+    "restore_stop": {
+      "title": "Tâches en cours",
+      "message": "Ces tâches sont en cours et seront arrêtées par la restauration : {{tasks}}. Les tâches en attente reprendront à la fin, et la pause globale sera levée. Restaurer quand même ?"
     }
   },
   "qoe": {
@@ -6628,7 +6634,7 @@
     "outdated": "Fait par une ancienne version : {{steps}}"
   },
   "acquisition_queue": {
-    "page_title": "Activité",
+    "page_title": "Téléchargements",
     "tab_queue": "File d’attente",
     "queue_subtitle": "Transferts en cours, tous fournisseurs de téléchargement confondus.",
     "tab_history": "Historique",
@@ -7323,6 +7329,152 @@
         "waiting": "En attente d'un créneau de traduction",
         "translating": "Traduction en cours"
       }
+    },
+    "category": {
+      "library": "Bibliothèque",
+      "import": "Import",
+      "subtitles": "Sous-titres",
+      "livetv": "TV en direct",
+      "maintenance": "Maintenance",
+      "acquisition": "Téléchargements",
+      "optimize": "Optimisation",
+      "other": "Autre"
+    }
+  },
+  "activity_page": {
+    "title": "Activité",
+    "subtitle": "Ce que le serveur fait, a fait et fera : imports, analyses, optimisation, tâches planifiées.",
+    "link_playbacks": "Lectures en cours : {{count}}",
+    "link_downloads": "Téléchargements en attente d'import : {{count}}",
+    "run_task": "Lancer une tâche",
+    "see": "Voir",
+    "last_run": "Dernière exécution",
+    "never_run": "Jamais lancée",
+    "resume_all": "Reprendre",
+    "pause_all": "Tout mettre en pause",
+    "pause_help": "Seules les passes sur une bibliothèque se mettent en pause une par une. Les tâches en cours se terminent.",
+    "banner_until": "Activité en pause jusqu'au {{at}}",
+    "banner_manual": "Activité en pause jusqu'à la reprise",
+    "banner_still_starts": "Démarrent quand même :",
+    "banner_finishing": "{{count}} en cours se terminent",
+    "tab": {
+      "live": "En cours",
+      "planned": "Planifiées",
+      "history": "Historique"
+    },
+    "all_categories": "Toutes",
+    "flat_list": "Liste à plat",
+    "empty": "Aucune tâche en cours ni en attente.",
+    "group": {
+      "running": "En cours",
+      "paused": "En pause",
+      "queued": "En attente"
+    },
+    "done_children": "{{count}} terminées",
+    "show_all_children": "Voir les {{count}} autres",
+    "children_total": "{{count}} sous-tâches",
+    "load_more": "Afficher la suite",
+    "state": {
+      "failed": "Échouée",
+      "paused": "En pause",
+      "cancelled": "Arrêtée",
+      "skipped": "Ignorée",
+      "done": "Terminée",
+      "held": "Démarrera à la reprise"
+    },
+    "done_with_failures": "Terminée · {{count}} échecs",
+    "origin": {
+      "scheduled": "Planifiée",
+      "manual": "Lancée par {{name}}",
+      "download": "Après téléchargement",
+      "library": "Ajout de bibliothèque",
+      "playback": "Lecture · {{name}} sur {{device}}",
+      "boot": "Démarrage",
+      "system": "Automatique"
+    },
+    "created_at": "créée",
+    "since": "depuis",
+    "stopped_by": "Arrêtée par {{name}}",
+    "retried_automatically": "reprise automatiquement · voir",
+    "executor": {
+      "engine": "Moteur",
+      "worker": "Poste d'optimisation"
+    },
+    "failures": "{{count}} échecs",
+    "action": {
+      "prioritize": "Passer en tête",
+      "pause": "Mettre en pause",
+      "resume": "Reprendre",
+      "interrupt": "Interrompre",
+      "retry": "Relancer",
+      "stop": "Arrêter"
+    },
+    "unit": {
+      "titles": "titres",
+      "jobs": "tâches",
+      "files": "fichiers",
+      "items": "éléments",
+      "lines": "répliques"
+    },
+    "action_failed": "L'action n'a pas pu être effectuée.",
+    "stop_title": "Arrêter « {{name}} » ?",
+    "stop_note_default": "Ce qui est déjà fait reste ; ce qui attend ne sera pas traité.",
+    "pause_choice": {
+      "manual": "Jusqu'à la reprise",
+      "hour": "Pendant 1 heure",
+      "four_hours": "Pendant 4 heures",
+      "tomorrow": "Jusqu'à demain 08:00"
+    },
+    "planned": {
+      "empty": "Aucune tâche planifiée.",
+      "enabled_aria": "Activer la tâche planifiée",
+      "backup_off_warning": "Les sauvegardes automatiques sont désactivées.",
+      "frequency": "Fréquence",
+      "next_run": "Prochaine exécution",
+      "after_pause": "Après la pause",
+      "last_run": "Dernière exécution",
+      "never_run": "Jamais exécutée",
+      "view": "Voir",
+      "run": "Lancer",
+      "every_minute": "Toutes les minutes",
+      "every_hour": "Toutes les heures",
+      "every_hours": "Toutes les {{count}} heures",
+      "every_minutes": "Toutes les {{count}} minutes",
+      "duration_s": "{{n}} s",
+      "duration_min": "{{n}} min",
+      "disable_title": "Désactiver : {{name}}",
+      "disable_backup_message": "Plus aucune sauvegarde automatique ne sera effectuée tant que cette tâche reste désactivée.",
+      "disable_sweep_message": "Plus aucune recherche automatique ne sera lancée tant que cette tâche reste désactivée.",
+      "disable_confirm": "Désactiver"
+    },
+    "history": {
+      "search": "Recherche",
+      "search_placeholder": "Nom de tâche ou titre",
+      "category": "Catégorie",
+      "all_categories": "Toutes les catégories",
+      "state": "État",
+      "all_states": "Tous les états",
+      "origin": "Origine",
+      "all_origins": "Toutes les origines",
+      "show_scheduled": "Afficher les exécutions planifiées réussies",
+      "clear": "Vider l'historique",
+      "clear_title": "Vider l'historique ?",
+      "clear_message": "Les tâches terminées seront supprimées de l'historique. Les tâches en cours ne sont pas touchées.",
+      "clear_confirm": "Vider",
+      "empty": "Aucune tâche dans l'historique.",
+      "today": "Aujourd'hui",
+      "yesterday": "Hier",
+      "expand": "Afficher le détail",
+      "collapse": "Masquer le détail"
+    },
+    "origin_filter": {
+      "scheduled": "Planifiée",
+      "manual": "Manuelle",
+      "download": "Téléchargement",
+      "library": "Bibliothèque",
+      "playback": "Lecture",
+      "boot": "Démarrage",
+      "system": "Système"
     }
   }
 }

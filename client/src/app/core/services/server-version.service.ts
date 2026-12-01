@@ -52,6 +52,8 @@ export const SERVER_SINCE = {
   optimizeEncodes: '7.6.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
+  // First release serving /api/tasks.
+  tasks: '7.6.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

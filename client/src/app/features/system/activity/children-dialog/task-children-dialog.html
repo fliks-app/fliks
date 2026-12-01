@@ -1,0 +1,26 @@
+<dialog #dialog class="modal" [attr.aria-labelledby]="'children-dialog-title'" (close)="parent.set(null)">
+  <div class="modal-box max-w-4xl w-full p-0 flex flex-col max-h-[85vh]">
+    <div class="flex items-start justify-between gap-3 p-4 border-b border-base-300">
+      <div class="min-w-0">
+        <h2 id="children-dialog-title" class="font-bold">{{ parent()?.label | taskText }}</h2>
+        <p class="text-sm text-base-content/60">{{ 'activity_page.children_total' | translate: { count: total() } }}</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2" [attr.aria-label]="'common.close' | translate" (click)="close()">
+        <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+      </button>
+    </div>
+    <div class="overflow-y-auto scroll-ring-safe px-4 py-1 divide-y divide-base-200">
+      @for (row of rows(); track row.id) {
+        <app-task-row [task]="row" [parent]="parent()" [busy]="actions.busy().has(row.id)" (act)="actions.run($event)" />
+      }
+      @if (loading()) {
+        <div class="flex justify-center py-4"><span class="loading loading-spinner"></span></div>
+      } @else if (rows().length < total()) {
+        <div class="py-3 text-center">
+          <button type="button" class="btn btn-sm min-h-10" (click)="more()">{{ 'activity_page.load_more' | translate }}</button>
+        </div>
+      }
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button type="submit" tabindex="-1" aria-hidden="true">{{ 'common.close' | translate }}</button></form>
+</dialog>
