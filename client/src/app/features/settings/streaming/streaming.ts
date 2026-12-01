@@ -64,6 +64,9 @@ export class StreamingSettingsComponent implements OnInit {
   /** 'directplay' tries Direct Play first, 'abr' always uses the HLS ladder; explicit quality picks are unaffected. */
   readonly autoQualityMode = signal<'directplay' | 'abr'>('directplay');
   readonly autoQualityModes = ['directplay', 'abr'] as const;
+  /** Where playback sessions run: the server's engine, or the playback nodes of the Workers page. */
+  readonly nodesPolicy = signal<'local' | 'spill' | 'prefer' | 'only'>('local');
+  readonly nodesPolicies = ['local', 'spill', 'prefer', 'only'] as const;
   /** A single entry (`['auto']`, e.g. macOS or no OpenCL/iGPU) hides the template row: nothing to choose. */
   readonly tonemapAlgosAvailable = signal<string[]>(['auto']);
   /** Blank = 10 (the engine default). */
@@ -92,6 +95,8 @@ export class StreamingSettingsComponent implements OnInit {
       this.autoQualityMode.set(
         all['streaming_auto_quality_mode'] === 'abr' ? 'abr' : 'directplay',
       );
+      const policy = all['streaming_nodes_policy'];
+      this.nodesPolicy.set(this.nodesPolicies.find((p) => p === policy) ?? 'local');
       this.maxSessionsPerUser.set(all['streaming_max_sessions_per_user'] ?? '');
       this.downloadsTotalRateKbps.set(all['downloads_total_rate_kbps'] ?? '');
       this.tonemapAlgosAvailable.set(algos.available ?? ['auto']);
@@ -125,6 +130,7 @@ export class StreamingSettingsComponent implements OnInit {
         streaming_cache_max_gb: this.cacheMaxGb(),
         streaming_cache_ttl_hours: this.cacheTtlHours(),
         streaming_auto_quality_mode: this.autoQualityMode(),
+        streaming_nodes_policy: this.nodesPolicy(),
         streaming_auto_crop_enabled: String(this.autoCropEnabled()),
         streaming_throttle_enabled: String(this.throttleEnabled()),
         streaming_throttle_threshold_seconds: this.throttleThresholdSeconds(),

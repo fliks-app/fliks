@@ -19,6 +19,7 @@ const LIMIT_CODE_KEYS: Record<string, string> = {
   above_caps: 'errors.above_caps',
   transcode_at_capacity: 'errors.transcode_at_capacity',
   downloads_at_capacity: 'errors.downloads_at_capacity',
+  playback_node_unavailable: 'errors.playback_node_unavailable',
 };
 
 function limitCodeMessage(body: ServerErrorKey | null | undefined, translate: TranslateService): string | null {

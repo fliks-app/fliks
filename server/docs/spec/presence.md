@@ -59,6 +59,8 @@ Readers
 26. The account session hub (`session.md`) reads presence, never writes it: a row is parked when its sid has no presence or no beat within the TTL, and when `stop(sid)` runs through `SessionEnded` or `DELETE /api/stream/sessions/:sid` (rule 23).
 27. A device is the `deviceKey` the open request carried (rule 53 of `playback-info.md`): the engine counts the owner's distinct devices among live non-pinned sessions against `maxStreams`, so a reload, a second tab or the music player's next-track preload on one device never trips the limit. `maxSessionsPerOwner` stays the engine's stale-session cap and counts sessions. The capacity refusal reads device labels and titles from presence, never from the engine.
 
+28. Placed sessions (`playback nodes`). A session the front runs on a node is an ordinary session to presence: the front owns the one registry, lists it in `GET /v1/sessions` (rule 15, each placed entry with `node` and the `job` stats of its node) and emits its `SessionOpened` and `SessionEnded`; presence never sees a node and nothing in rules 10 to 17 changes. `SessionSnapshot.node?: {id, name, device?}` is read by the admin streams row (`playback-info.md` rule 33); `restorePresence` ignores it. `SessionEnded.reason` gains `node_lost` (the machine running the session is gone or no longer allowed, or the policy moved to `only`): on it the server first emits `stream.reload` to the session's player (the emitter of `HwFallback`, `engine-glue.md` rule 53; the player reopens at its position and the new open is placed again), then stops the presence entry (rule 8, QoE flush). A client that misses the event learns it from the 410 of its next data-plane request or the `sessionLost` of its next beat. A pinned (download) session on a lost node is not ended: the front re-places it under the same sid (engine spec), so presence is untouched.
+
 ## SQL
 
 none (presence is in memory). Readers that join presence with the database (admin streams: `media_files` by id, `items` + `item_groups` by the session's `itemId`) are specified with the system controller.
@@ -75,7 +77,7 @@ none (presence is in memory). Readers that join presence with the database (admi
 | `remote.state`, `remote.stopped`, `remote.targets_changed` | host -> SSE | see `remote.md` | | emitters read presence (rules 19, 23) |
 | `player.command { type, sessionId, mediaFileId, userId, action: 'pause'\|'play'\|'stop'\|'message', message? }` | host -> SSE | one connection or one user | | rule 22; hub name by `events-hub.md` |
 
-`SessionEnded.reason` values in the engine spec: `stopped`, `expired`, `evicted`, `revoked`.
+`SessionEnded.reason` values in the engine spec: `stopped`, `expired`, `evicted`, `revoked`, `node_lost` (rule 28: `stream.reload` before the stop).
 
 ## Settings keys
 
