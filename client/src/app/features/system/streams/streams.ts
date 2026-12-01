@@ -1,5 +1,6 @@
 import { isMediaKind, kindOf } from '../../../core/media-kinds';
-import { Component, computed, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -33,14 +34,14 @@ import { ModalComponent } from '../../../shared/components/modal';
     QoeBadgeComponent, LucideDynamicIcon],
   templateUrl: './streams.html',
 })
-export class SystemStreamsComponent implements OnInit, OnDestroy {
+export class SystemStreamsComponent implements OnInit {
   protected readonly icons = icons;
 
   private readonly streamsApi = inject(StreamsApiService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly confirmation = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private intervalId: ReturnType<typeof setInterval> | null = null;
 
   readonly streams = signal<ActiveStream[]>([]);
   readonly playing = computed(() => this.streams().filter((s) => !s.download));
@@ -52,23 +53,10 @@ export class SystemStreamsComponent implements OnInit, OnDestroy {
   readonly messageBusy = signal(false);
 
   ngOnInit() {
-    this.refresh();
-    this.intervalId = setInterval(() => this.refresh(), 5_000);
-  }
-
-  ngOnDestroy() {
-    if (this.intervalId) clearInterval(this.intervalId);
-  }
-
-  async refresh() {
-    try {
-      const data = await this.streamsApi.list();
+    this.streamsApi.live$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((data) => {
       this.streams.set(data);
-    } catch {
-      // ignore
-    } finally {
       this.loading.set(false);
-    }
+    });
   }
 
   async togglePause(stream: ActiveStream) {
