@@ -1,6 +1,6 @@
 import { Injectable, WritableSignal, inject, untracked } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
-import { API_TIMEOUT_MS } from '../../core/interceptors/error.interceptor';
+import { API_TIMEOUT_MS, SKIP_ERROR_TOAST } from '../../core/interceptors/error.interceptor';
 import { SseService } from '../../core/services/sse.service';
 import type { MovieRelease } from './media-detail-release-picker.service';
 
@@ -20,8 +20,9 @@ export interface ReleaseSearchSinks {
   indexers: WritableSignal<IndexerRosterEntry[]>;
 }
 
-/** A search waits on its slowest indexer: bounded by the core's plugin route deadline, not the 15 s API default. */
-export const releaseSearchContext = (): HttpContext => new HttpContext().set(API_TIMEOUT_MS, 180_000);
+/** A search waits on its slowest indexer: bounded by the core's plugin route deadline, not the 15 s API default. The modal shows its failure, so no toast. */
+export const releaseSearchContext = (): HttpContext =>
+  new HttpContext().set(API_TIMEOUT_MS, 180_000).set(SKIP_ERROR_TOAST, true);
 
 /** One provider's share of a search; `fetch` is its HTTP search, answering with its releases. */
 export interface ProviderSearch {
