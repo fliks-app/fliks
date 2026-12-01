@@ -301,3 +301,21 @@ pub async fn preview(db: &PgPool, library_id: i32, ctx: &Context) -> sqlx::Resul
     analyze(db, library_id, None, ctx, |r| t.add(&r)).await?;
     Ok(t.finish())
 }
+
+/// The files among `ids` that the library's selection would optimize (a difference to apply),
+/// checked on those ids only.
+pub async fn accepted(
+    db: &PgPool,
+    library_id: i32,
+    ids: &[i32],
+    ctx: &Context,
+) -> sqlx::Result<Vec<i32>> {
+    let mut out = vec![];
+    analyze(db, library_id, Some(ids), ctx, |c| {
+        if matches!(c.outcome, Outcome::Diff(_)) {
+            out.push(c.media_file_id);
+        }
+    })
+    .await?;
+    Ok(out)
+}

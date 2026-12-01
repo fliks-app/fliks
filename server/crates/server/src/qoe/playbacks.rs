@@ -243,3 +243,50 @@ pub fn summary(rows: &[SummaryRow]) -> Value {
     let by_device: Vec<Value> = devices.into_iter().map(|(_, v)| v).collect();
     json!({"byVerdict": by_verdict, "byDevice": by_device})
 }
+
+const STRUGGLING_MIN_PLAYBACKS: usize = 5;
+const STRUGGLING_STALL_PCT: usize = 50;
+
+pub struct Struggling {
+    pub device: String,
+    pub stall_pct: i64,
+    pub verdict: String,
+}
+
+/// Devices where at least half of the playbacks stalled, with the verdict most of those got.
+pub fn struggling(rows: &[SummaryRow]) -> Vec<Struggling> {
+    let mut by_device: HashMap<&str, Vec<&SummaryRow>> = HashMap::new();
+    for r in rows {
+        if let Some(d) = r.device.as_deref() {
+            by_device.entry(d).or_default().push(r);
+        }
+    }
+    let mut out: Vec<Struggling> = by_device
+        .into_iter()
+        .filter_map(|(device, g)| {
+            let stalled: Vec<_> = g.iter().filter(|r| r.stalls.unwrap_or(0) > 0).collect();
+            if g.len() < STRUGGLING_MIN_PLAYBACKS
+                || stalled.len() * 100 < g.len() * STRUGGLING_STALL_PCT
+            {
+                return None;
+            }
+            let mut counts: HashMap<&str, usize> = HashMap::new();
+            for r in &stalled {
+                *counts
+                    .entry(r.verdict.as_deref().unwrap_or_default())
+                    .or_default() += 1;
+            }
+            let verdict = counts
+                .into_iter()
+                .max_by_key(|(v, n)| (*n, std::cmp::Reverse(*v)))?
+                .0;
+            Some(Struggling {
+                device: device.to_owned(),
+                stall_pct: (stalled.len() * 100 / g.len()) as i64,
+                verdict: verdict.to_owned(),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.device.cmp(&b.device));
+    out
+}

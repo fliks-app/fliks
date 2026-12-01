@@ -30,7 +30,7 @@ pub use routes::*;
 
 /// Process-wide state of these routes.
 pub struct Shared {
-    update: update::Cache,
+    pub(crate) update: update::Cache,
     started: Instant,
     restarting: AtomicBool,
     supervisor: Option<&'static str>,

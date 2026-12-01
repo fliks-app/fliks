@@ -7177,6 +7177,18 @@
         ]
       }
     },
+    "/api/system/qoe/history": {
+      "get": {
+        "tags": [
+          "qoe"
+        ],
+        "operationId": "history",
+        "responses": {
+          "200": {},
+          "400": {}
+        }
+      }
+    },
     "/api/system/qoe/sessions": {
       "get": {
         "tags": [
