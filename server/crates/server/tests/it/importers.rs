@@ -616,7 +616,7 @@ async fn wait_command(c: &Ctx, name: &str) -> String {
         .fetch_optional(&c.pool)
         .await
         .unwrap();
-        if let Some(s) = st.filter(|s| s != "running") {
+        if let Some(s) = st.filter(|s| s != "running" && s != "queued") {
             return s;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -754,7 +754,7 @@ async fn run_seerr(c: &Ctx) -> Value {
     let mut rx = c.st.hub.subscribe();
     let (s, _) = post(c, "/api/imports/seerr/import-requests", &c.admin, json!({})).await;
     assert_eq!(s, 201);
-    tokio::time::timeout(Duration::from_secs(30), async {
+    let done = tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             if let Ok(b) = rx.recv().await
                 && let fliks_server::events::Bus::Sse(e) = &*b
@@ -767,7 +767,9 @@ async fn run_seerr(c: &Ctx) -> Value {
         }
     })
     .await
-    .expect("seerr import completed")
+    .expect("seerr import completed");
+    assert_eq!(wait_command(c, "ImportSeerrRequests").await, "completed");
+    done
 }
 
 #[sqlx::test(migrations = false)]
