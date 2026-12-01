@@ -1,7 +1,7 @@
 //! Shared handler state (`State<AppState>`); no DI container, plain fields.
 use crate::{
     auth_token::Jwt, config::Config, engine::Engine, events::Hub, images::ImageStore,
-    jobs::Running, metadata::Metadata, playback::Debounce, presence::Presence, qoe::Qoe, stream,
+    metadata::Metadata, playback::Debounce, plugins::Claims, presence::Presence, qoe::Qoe, stream,
     system,
 };
 use sqlx::PgPool;
@@ -30,7 +30,7 @@ pub struct AppState {
     pub images: Arc<ImageStore>,
     pub image_keys: Arc<crate::images::keys::Keys>,
     pub system: Arc<system::Shared>,
-    pub jobs: Arc<Running>,
+    pub jobs: Arc<Claims>,
     pub tasks: crate::tasks::Tasks,
     pub queue: Arc<crate::queue::Shared>,
     pub subtitles: Arc<crate::subtitles::Shared>,
@@ -72,7 +72,7 @@ impl AppState {
     pub fn new(db: PgPool, cfg: Config, jwt_secret: &str) -> Self {
         let presence = Presence::default();
         let qoe = Qoe::new(db.clone());
-        let jobs: Arc<Running> = Arc::default();
+        let jobs: Arc<Claims> = Arc::default();
         let plugins = Arc::new(crate::plugins::Plugins::new(
             db.clone(),
             crate::plugins::Options::from_config(&cfg),

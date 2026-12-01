@@ -158,9 +158,18 @@ pub async fn refresh_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let id = payload_id(&ctx, "mediaId")?;
     let media = media_of(&ctx, id).await?;
     let title = media.title.clone();
-    let r = refresh_any(&ctx.st, &media, false, Priority::Interactive)
-        .await
-        .map(|_| (id, title));
+    let r = refresh_any(
+        &ctx.st,
+        &media,
+        false,
+        if ctx.row.payload["bulk"].as_bool() == Some(true) {
+            Priority::Background
+        } else {
+            Priority::Interactive
+        },
+    )
+    .await
+    .map(|_| (id, title));
     settle(&ctx.st, id, media.title, r)
 }
 

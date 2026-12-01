@@ -55,6 +55,7 @@ GET /api/playback/recently-played
 GET /api/playlists/{}/export.m3u
 GET /api/plugins/{}/data-usage
 GET /api/plugins/{}/export
+GET /api/plugins/{}/jobs
 GET /api/plugins/{}/logo
 GET /api/plugins/sources/{}/catalog/{}/logo
 GET /api/problems/{}/comments

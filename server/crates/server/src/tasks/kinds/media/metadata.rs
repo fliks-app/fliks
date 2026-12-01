@@ -60,6 +60,11 @@ pub fn kinds() -> Vec<Kind> {
         Kind {
             body: Some(|ctx| write::refresh_body(ctx).boxed()),
             dedupe: refresh_key,
+            lane: |_, p| match p["bulk"].as_bool() {
+                Some(true) => "refresh-bulk".to_owned(),
+                _ => format!("refresh:{}", p["mediaId"].as_i64().unwrap_or_default()),
+            },
+            limit: Limit::One,
             activity: Some(|r| {
                 (
                     "RefreshMetadata".into(),

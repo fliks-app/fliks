@@ -817,7 +817,7 @@ async fn jobs_no_overlap_and_commands() {
         (409, Some("Job \"FixtureJob\" is already running"))
     );
     assert!(
-        h.st.jobs.claim(fliks_server::jobs::RESTORE).is_none(),
+        h.st.jobs.claim(fliks_server::plugins::RESTORE).is_none(),
         "a restore is refused while a plugin job runs"
     );
     let (st, b) = h
@@ -1198,7 +1198,7 @@ async fn a_restore_refuses_registration_and_admin_routes() {
     let Some((s, h)) = setup("restoring", |_| {}).await else {
         return;
     };
-    let claim = h.st.jobs.claim(fliks_server::jobs::RESTORE).unwrap();
+    let claim = h.st.jobs.claim(fliks_server::plugins::RESTORE).unwrap();
     for (method, path) in [
         ("POST", "/api/plugins/fliks.fixture/restart"),
         ("POST", "/api/plugins/fliks.fixture/enable"),

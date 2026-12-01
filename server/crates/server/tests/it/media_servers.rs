@@ -187,6 +187,7 @@ async fn ctx(pool: PgPool) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
     roles::seed(&pool).await.unwrap();
     let st = AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET);
+    fliks_server::tasks::spawn(&st);
     let admin = user(&pool, &st, "admin", r#"["settings.access"]"#, true).await;
     let plain = user(&pool, &st, "plain", r#"["media.read"]"#, false).await;
     let app = app::router(st.clone(), None, std::env::temp_dir(), None);

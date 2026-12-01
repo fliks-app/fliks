@@ -4,9 +4,9 @@ use crate::events::event::{ImportErrors, ImportUnmapped, UnmappedUser};
 use crate::{
     events::SseEvent,
     http::{AppError, auth::Authed},
-    jobs::{Trigger, run_audited},
     outbound::{LIST_TIMEOUT, TEST_TIMEOUT, base_url, error_text},
     state::AppState,
+    tasks::{self, Entry, NewTask, Origin, Outcome as TaskOutcome},
     users::{Imported, imported_user},
 };
 use axum::{Json, http::StatusCode};
@@ -48,51 +48,51 @@ pub(super) async fn test(st: &AppState, a: Authed, body: Value) -> Res<Json<Valu
 /// `POST /api/imports/seerr/import-requests`: answers at once, the result travels by SSE.
 pub(super) async fn start(st: AppState, a: Authed) -> Res<(StatusCode, Json<Value>)> {
     a.require(Action::Manage, Subject::Settings)?;
-    let claim = st
-        .busy
-        .seerr
-        .claim(())
-        .ok_or_else(|| AppError::conflict("Import already running"))?;
+    let busy = || AppError::conflict("Import already running");
+    let payload = json!({});
+    if tasks::is_active(&st, "ImportSeerrRequests", &payload)
+        .await
+        .unwrap_or(false)
+    {
+        return Err(busy());
+    }
     st.hub.emit_admin(SseEvent::SeerrImportStarted {});
-    tokio::spawn(async move {
-        let job_state = st.clone();
-        let ran = run_audited(&st, "ImportSeerrRequests", Trigger::Manual, async move {
-            let result = import(&job_state.db).await;
-            // Released before the outcome event, so a client reacting to it can start the next run.
-            drop(claim);
-            match result {
-                Ok(s) => {
-                    crate::settings::checklist::mark_data_imported(&job_state.db).await;
-                    job_state.hub.emit_admin(SseEvent::SeerrImportCompleted {
-                        users: s.users.len() as i64,
-                        users_created: s.users_created,
-                        imported: s.imported,
-                        updated: s.updated,
-                        skipped: s.skipped,
-                        errors: s.errors.first,
-                        error_count: s.errors.total,
-                        unmapped: s.unmapped.first,
-                        unmapped_count: s.unmapped.total,
-                    });
-                    Ok(())
-                }
-                Err(error) => {
-                    tracing::error!(%error, "Seerr import failed");
-                    job_state.hub.emit_admin(SseEvent::SeerrImportFailed {
-                        error: error.clone(),
-                    });
-                    Err(error)
-                }
-            }
-        })
-        .await;
-        if !ran {
-            st.hub.emit_admin(SseEvent::SeerrImportFailed {
-                error: String::new(),
-            });
-        }
-    });
+    let new = NewTask::new("ImportSeerrRequests").origin(Origin::manual(Some(a.user.id)));
+    let out = tasks::enqueue_as(&st, new, Entry::Route)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    if out.outcome == TaskOutcome::Refused {
+        return Err(busy());
+    }
     Ok((StatusCode::CREATED, Json(json!({"ok": true}))))
+}
+
+/// The body of an `ImportSeerrRequests` task: the import, then the outcome event.
+pub(crate) async fn run_task(st: &AppState) -> Result<Option<Value>, String> {
+    match import(&st.db).await {
+        Ok(s) => {
+            crate::settings::checklist::mark_data_imported(&st.db).await;
+            st.hub.emit_admin(SseEvent::SeerrImportCompleted {
+                users: s.users.len() as i64,
+                users_created: s.users_created,
+                imported: s.imported,
+                updated: s.updated,
+                skipped: s.skipped,
+                errors: s.errors.first,
+                error_count: s.errors.total,
+                unmapped: s.unmapped.first,
+                unmapped_count: s.unmapped.total,
+            });
+            Ok(None)
+        }
+        Err(error) => {
+            tracing::error!(%error, "Seerr import failed");
+            st.hub.emit_admin(SseEvent::SeerrImportFailed {
+                error: error.clone(),
+            });
+            Err(error)
+        }
+    }
 }
 
 #[derive(Default)]

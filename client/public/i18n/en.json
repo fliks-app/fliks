@@ -1939,6 +1939,7 @@
       "failed": "Failed"
     },
     "command_interrupted": "Interrupted by a server restart",
+    "command_stopped": "Stopped by a user",
     "subtitle": "Manual commands and task history.",
     "tab_status": "Status",
     "tab_backups": "Backups",
@@ -3937,6 +3938,14 @@
         "no_catalog": "No source has been refreshed yet.",
         "no_category": "No plugin in this category.",
         "catalogue_error": "Unable to load the catalogue. Check the sources."
+      },
+      "jobs": {
+        "title": "Scheduled jobs",
+        "run": "Run now",
+        "started": "Job {{name}} started",
+        "next": "Next run {{when}}",
+        "active": "Running",
+        "no_next": "No next run"
       }
     },
     "cleanup": {
@@ -7209,6 +7218,8 @@
       "GenerateSprite": "Generate sprite",
       "GenerateSprites": "Generate sprites",
       "ImportSeerrRequests": "Seerr request import",
+      "ImportSonarrFollowUp": "Sonarr import follow-up",
+      "ImportLidarrFollowUp": "Lidarr import follow-up",
       "ImportWatchHistory": "Watch history import",
       "IntroDetection": "Intro detection",
       "LiveTvGuidePrune": "Live TV guide cleanup",

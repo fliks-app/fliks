@@ -27,13 +27,15 @@ pub mod model;
 pub mod pause;
 pub mod progress;
 mod routes;
+mod schedules;
 pub mod store;
-mod view;
+pub(crate) mod view;
 
 pub use exec::TaskCtx;
 pub use gate::Gate;
 pub use model::{NewTask, Origin, OriginKind, TaskRow, TaskState, band};
 pub use routes::{Doc, router};
+pub use schedules::enabled;
 pub use store::{Ended, Enqueued, Entry, Outcome};
 
 /// How a body or an enqueue fails.

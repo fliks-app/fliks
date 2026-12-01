@@ -1,10 +1,10 @@
 //! Radarr, Sonarr and Seerr importers and the NFO reader (`docs/spec/importers.md`).
-mod arr;
+pub(crate) mod arr;
 mod db;
 mod dto;
-mod lidarr;
+pub(crate) mod lidarr;
 pub mod nfo;
-mod seerr;
+pub(crate) mod seerr;
 mod subtitles;
 
 use crate::{

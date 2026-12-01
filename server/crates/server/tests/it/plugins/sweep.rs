@@ -116,7 +116,7 @@ async fn forget(h: &H) {
 
 /// Holds off the scheduled sweep, which the first hour mark after boot runs over every target:
 /// these tests count each search the provider sees.
-fn hold_scheduled_sweep(h: &H) -> fliks_server::jobs::Claim {
+fn hold_scheduled_sweep(h: &H) -> fliks_server::plugins::Claim {
     h.st.jobs
         .claim("AcquisitionSweep")
         .expect("no sweep running")
@@ -417,7 +417,7 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
 async fn series(
     tag: &str,
     tune: impl Fn(&mut HostConfig) + Send + Sync + 'static,
-) -> Option<(H, Scratch, Vec<i32>, fliks_server::jobs::Claim)> {
+) -> Option<(H, Scratch, Vec<i32>, fliks_server::plugins::Claim)> {
     let (mut m, w) = fixture()?;
     let s = Scratch::create(tag).await?;
     let h = harness(&s, tag, tune).await;

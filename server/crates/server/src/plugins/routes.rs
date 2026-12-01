@@ -50,6 +50,8 @@ use utoipa::OpenApi;
     logo,
     export,
     data_usage,
+    jobs_list,
+    job_run,
     import,
     proxy
 ))]
@@ -123,6 +125,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/plugins/{pluginId}/data-usage",
             with_proxy(get(data_usage)),
+        )
+        .route("/api/plugins/{pluginId}/jobs", with_proxy(get(jobs_list)))
+        .route(
+            "/api/plugins/{pluginId}/jobs/{name}/run",
+            with_proxy(post(job_run)),
         )
         .route("/api/plugins/{pluginId}/import", with_proxy(post(import)))
         .route("/api/plugins/{pluginId}/{*splat}", any(proxy))
@@ -445,6 +452,40 @@ pub async fn data_usage(State(st): State<AppState>, a: Authed, Path(id): Path<St
         .map(|(name, rows)| json!({"name": name, "rows": rows}))
         .collect();
     Ok(Json(json!({ "tables": tables })).into_response())
+}
+
+#[utoipa::path(get, path = "/api/plugins/{pluginId}/jobs", responses((status = 200)))]
+pub async fn jobs_list(State(st): State<AppState>, a: Authed, Path(id): Path<String>) -> Res {
+    need(&a, Action::Read)?;
+    Ok(Json(super::jobs::list(&st, &id)).into_response())
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/plugins/{pluginId}/jobs/{name}/run",
+    responses((status = 201), (status = 400), (status = 409))
+)]
+pub async fn job_run(
+    State(st): State<AppState>,
+    a: Authed,
+    Path((id, name)): Path<(String, String)>,
+) -> Res {
+    use super::jobs::{Trigger, trigger};
+    need(&a, Action::Manage)?;
+    let own = st.plugins.registry.job(&name).is_some_and(|(o, _)| o == id);
+    let bad = |m: String| app(AppError::bad_request(m));
+    match if own {
+        trigger(&st, &name)
+    } else {
+        Trigger::Unknown
+    } {
+        Trigger::Started => Ok((StatusCode::CREATED, Json(json!({"ok": true}))).into_response()),
+        Trigger::AlreadyRunning => Err(app(AppError::conflict(format!(
+            "Job \"{name}\" is already running"
+        )))),
+        Trigger::Unknown => Err(bad(format!("Job \"{name}\" is unknown job"))),
+        Trigger::NotTriggerable => Err(bad(format!("Job \"{name}\" is not triggerable"))),
+    }
 }
 
 /// `DELETE /api/plugins/{ui,metrics,sources}`: 4.x routed these to `:pluginId`.

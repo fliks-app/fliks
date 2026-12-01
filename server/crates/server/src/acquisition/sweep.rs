@@ -859,14 +859,15 @@ impl Plugins {
     }
 }
 
-/// A pass over every target under the `AcquisitionSweep` claim; false when one is already running.
+/// Queues a pass over every target as the `AcquisitionSweep` task; false when one is already active.
 pub async fn sweep_all(st: &AppState) -> bool {
-    let Some(_claim) = st.jobs.claim("AcquisitionSweep") else {
-        tracing::warn!("AcquisitionSweep skipped: it is already running");
-        return false;
-    };
-    st.plugins.sweep(st, None).await;
-    true
+    match crate::tasks::scheduled_tick(st, "AcquisitionSweep").await {
+        Ok(queued) => queued.outcome == crate::tasks::Outcome::Created,
+        Err(e) => {
+            tracing::error!("AcquisitionSweep: {e}");
+            false
+        }
+    }
 }
 
 /// The hourly tick: the sweep runs once its interval has passed since the last one.
@@ -886,7 +887,7 @@ pub fn spawn_tick(st: &AppState) {
                 if now - last.load(std::sync::atomic::Ordering::Relaxed) < due {
                     return;
                 }
-                if sweep_all(&st).await {
+                if crate::jobs::tick(&st, "AcquisitionSweep").await {
                     last.store(now, std::sync::atomic::Ordering::Relaxed);
                 }
             });
@@ -1265,13 +1266,10 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn a_full_pass_takes_the_claim_and_refuses_a_second(pool: sqlx::PgPool) {
+    async fn a_full_pass_is_queued_once_while_it_is_active(pool: sqlx::PgPool) {
         crate::db::migrate(&pool).await.unwrap();
         let st = crate::metadata::books::tests::state(&pool, vec![]);
-        let held = st.jobs.claim("AcquisitionSweep").unwrap();
-        assert!(!sweep_all(&st).await);
-        drop(held);
         assert!(sweep_all(&st).await);
-        assert!(st.jobs.claim("AcquisitionSweep").is_some());
+        assert!(!sweep_all(&st).await);
     }
 }

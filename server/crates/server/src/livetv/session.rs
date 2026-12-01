@@ -8,7 +8,6 @@ use super::{
 use crate::sync::MutexExt;
 use crate::{
     engine::EngineError,
-    events::{Num, Subject},
     http::{
         AppError,
         auth::{Authed, SessionAuthed, load_enabled},
@@ -453,7 +452,6 @@ pub async fn open(
             },
         );
     }
-    report_activity(st, &token_now);
     sync_transcodes(st);
     let sref = qoe_ref(st, &res.session_id);
     if let Some(r) = sref {

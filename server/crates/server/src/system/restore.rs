@@ -8,8 +8,7 @@ use crate::{
     config::Config,
     db,
     http::AppError,
-    jobs,
-    plugins::{Plugins, db as plugin_db, packages},
+    plugins::{Plugins, RESTORE, db as plugin_db, packages},
     state::AppState,
     tasks,
 };
@@ -624,19 +623,24 @@ impl Drop for Closed {
 /// How long a stopped task gets to end before the restore is refused.
 const STOP_WAIT: Duration = Duration::from_secs(30);
 
-/// D11: no external task runs; the running server and engine tasks are stopped with `confirm_stop`, else they refuse.
-async fn quiesce(st: &AppState, gate: &tasks::Gate, confirm_stop: bool) -> Result<(), AppError> {
+/// The running server and engine tasks a restore stops (worker leases are left alone).
+pub async fn running_owned(db: &PgPool) -> sqlx::Result<Vec<tasks::TaskRow>> {
     use tasks::kinds::Executor;
-    let busy = || AppError::conflict("A command is running");
-    if tasks::any_active_external(&st.db).await? {
-        return Err(busy());
-    }
     let owned: Vec<String> = tasks::kinds::all()
         .iter()
         .filter(|k| matches!(k.executor, Executor::Server | Executor::Engine))
         .map(|k| k.name.to_owned())
         .collect();
-    let running = tasks::store::running_of(&st.db, Some(&owned)).await?;
+    tasks::store::running_of(db, Some(&owned)).await
+}
+
+/// D11: no external task runs; the running server and engine tasks are stopped with `confirm_stop`, else they refuse.
+async fn quiesce(st: &AppState, gate: &tasks::Gate, confirm_stop: bool) -> Result<(), AppError> {
+    let busy = || AppError::conflict("A command is running");
+    if tasks::any_active_external(&st.db).await? {
+        return Err(busy());
+    }
+    let running = running_owned(&st.db).await?;
     if running.is_empty() {
         return Ok(());
     }
@@ -655,7 +659,7 @@ async fn quiesce(st: &AppState, gate: &tasks::Gate, confirm_stop: bool) -> Resul
     if gate.wait_idle(STOP_WAIT).await {
         return Ok(());
     }
-    let left = tasks::store::running_of(&st.db, Some(&owned)).await?;
+    let left = running_owned(&st.db).await?;
     let names: Vec<String> = left
         .iter()
         .map(|r| format!("{} #{}", r.kind, r.id))
@@ -678,7 +682,7 @@ pub async fn restore(
 ) -> Result<Outcome, AppError> {
     let plugins = &st.plugins;
     let busy = || AppError::conflict("A command is running");
-    let _claim = st.jobs.claim(jobs::RESTORE).ok_or_else(busy)?;
+    let _claim = st.jobs.claim(RESTORE).ok_or_else(busy)?;
     let gate = st.tasks.gate();
     let _closed = Closed::new(gate.clone());
     quiesce(st, &gate, confirm_stop).await?;

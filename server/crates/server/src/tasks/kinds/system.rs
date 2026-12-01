@@ -1,81 +1,21 @@
-//! The scheduler family: the names `commands` carried. Two run as server kinds, the rest stay external
-//! until the batch that moves their writers.
+//! The scheduler family: the names `commands` carried, run as server kinds.
 use super::{Dup, Duplicates, Exemption, Kind, Restart};
-use crate::tasks::{TaskError, model::band};
+use crate::tasks::model::band;
 use futures_util::FutureExt;
 
-/// `(name, category, label key)` of the kinds still written by legacy code.
-const EXTERNAL: &[(&str, &str, &str)] = &[
-    ("RefreshMetadata", "library", "system.cmd_refresh_metadata"),
-    ("UpdatePlugins", "maintenance", "system.cmd_update_plugins"),
-    ("SubtitleSearch", "subtitles", "system.cmd_subtitle_search"),
-    (
-        "SubtitleUpgrade",
-        "subtitles",
-        "system.cmd_subtitle_upgrade",
-    ),
-    (
-        "AcquisitionSweep",
-        "acquisition",
-        "system.cmd_acquisition_sweep",
-    ),
-    ("MediaCleanup", "maintenance", "system.cmd_media_cleanup"),
-    ("FollowRefresh", "maintenance", "system.cmd_follow_refresh"),
-    (
-        "PodcastRefresh",
-        "maintenance",
-        "system.cmd_podcast_refresh",
-    ),
-    ("LiveTvSourceRefresh", "livetv", "liveTv.jobs.sourceRefresh"),
-    ("LiveTvGuideRefresh", "livetv", "liveTv.jobs.guideRefresh"),
-    ("LiveTvGuidePrune", "livetv", "liveTv.jobs.guidePrune"),
-    ("LiveTvSourceSync", "livetv", "tasks.kind.LiveTvSourceSync"),
-    ("LiveTvGuideSync", "livetv", "tasks.kind.LiveTvGuideSync"),
-    ("RescanAll", "library", "tasks.kind.RescanAll"),
-    (
-        "RefreshMissingMetadata",
-        "library",
-        "tasks.kind.RefreshMissingMetadata",
-    ),
-    (
-        "RescanMissingFiles",
-        "library",
-        "tasks.kind.RescanMissingFiles",
-    ),
-    ("GenerateSprites", "library", "tasks.kind.GenerateSprites"),
-    (
-        "GenerateMissingSprites",
-        "library",
-        "tasks.kind.GenerateMissingSprites",
-    ),
-    ("DetectMarkers", "library", "tasks.kind.DetectMarkers"),
-    (
-        "DetectMissingMarkers",
-        "library",
-        "tasks.kind.DetectMissingMarkers",
-    ),
-    (
-        "ImportWatchHistory",
-        "import",
-        "tasks.kind.ImportWatchHistory",
-    ),
-    (
-        "ImportSeerrRequests",
-        "import",
-        "tasks.kind.ImportSeerrRequests",
-    ),
-    (
-        "RescanStaleProbes",
-        "library",
-        "tasks.kind.RescanStaleProbes",
-    ),
-    (
-        "FillMissingImages",
-        "library",
-        "tasks.kind.FillMissingImages",
-    ),
-    ("RatingsBackfill", "library", "tasks.kind.RatingsBackfill"),
-];
+/// `(name, category, label key)` of the kinds whose writers are still outside the family.
+const EXTERNAL: &[(&str, &str, &str)] = &[("OrphanImport", "import", "tasks.kind.OrphanImport")];
+
+/// A scheduled-job kind: its own lane, one at a time, one active task per name.
+macro_rules! job {
+    ($name:literal, $category:literal, $label:literal) => {
+        Kind {
+            body: Some(|ctx| crate::jobs::bodies::run_task(ctx).boxed()),
+            dedupe: |_| Some($name.to_owned()),
+            ..Kind::server($name, $category, $label)
+        }
+    };
+}
 
 fn name_key(_: &serde_json::Value) -> Option<String> {
     Some("backup".to_owned())
@@ -89,14 +29,6 @@ fn merge_backup(old: &serde_json::Value, new: &serde_json::Value) -> serde_json:
 
 pub fn kinds() -> Vec<Kind> {
     let backup = Kind {
-        body: Some(|ctx| {
-            async move {
-                crate::jobs::bodies::run_task(&ctx.st, &ctx.row.kind, &ctx.row.payload)
-                    .await
-                    .map_err(TaskError::Failed)
-            }
-            .boxed()
-        }),
         lane: |_, _| "backup".to_owned(),
         dedupe: name_key,
         merge: merge_backup,
@@ -108,18 +40,100 @@ pub fn kinds() -> Vec<Kind> {
             running: Dup::Join,
         },
         on_restart: Restart::Fail,
-        ..Kind::server("Backup", "maintenance", "system.cmd_backup")
+        ..job!("Backup", "maintenance", "system.cmd_backup")
     };
-    let refresh_sources = Kind {
-        body: backup.body,
-        dedupe: |_| Some("RefreshPluginSources".to_owned()),
-        ..Kind::server(
+    let bulk = |kind: Kind| Kind {
+        pausable: true,
+        ..kind
+    };
+    let boot = |kind: Kind| Kind {
+        priority: band::BACKGROUND,
+        ..kind
+    };
+    let mut out = vec![
+        backup,
+        job!(
             "RefreshPluginSources",
             "maintenance",
-            "system.cmd_refresh_plugin_sources",
-        )
-    };
-    let mut out = vec![backup, refresh_sources];
+            "system.cmd_refresh_plugin_sources"
+        ),
+        bulk(job!(
+            "RefreshMetadata",
+            "library",
+            "system.cmd_refresh_metadata"
+        )),
+        Kind {
+            on_restart: Restart::Fail,
+            ..job!("UpdatePlugins", "maintenance", "system.cmd_update_plugins")
+        },
+        bulk(job!(
+            "SubtitleSearch",
+            "subtitles",
+            "system.cmd_subtitle_search"
+        )),
+        bulk(job!(
+            "SubtitleUpgrade",
+            "subtitles",
+            "system.cmd_subtitle_upgrade"
+        )),
+        job!(
+            "AcquisitionSweep",
+            "acquisition",
+            "system.cmd_acquisition_sweep"
+        ),
+        job!("MediaCleanup", "maintenance", "system.cmd_media_cleanup"),
+        job!("FollowRefresh", "maintenance", "system.cmd_follow_refresh"),
+        job!(
+            "PodcastRefresh",
+            "maintenance",
+            "system.cmd_podcast_refresh"
+        ),
+        job!("LiveTvSourceRefresh", "livetv", "liveTv.jobs.sourceRefresh"),
+        job!("LiveTvGuideRefresh", "livetv", "liveTv.jobs.guideRefresh"),
+        job!("LiveTvGuidePrune", "livetv", "liveTv.jobs.guidePrune"),
+        bulk(job!("RescanAll", "library", "tasks.kind.RescanAll")),
+        bulk(job!(
+            "RefreshMissingMetadata",
+            "library",
+            "tasks.kind.RefreshMissingMetadata"
+        )),
+        bulk(job!(
+            "RescanMissingFiles",
+            "library",
+            "tasks.kind.RescanMissingFiles"
+        )),
+        bulk(job!(
+            "GenerateSprites",
+            "library",
+            "tasks.kind.GenerateSprites"
+        )),
+        bulk(job!(
+            "GenerateMissingSprites",
+            "library",
+            "tasks.kind.GenerateMissingSprites"
+        )),
+        bulk(job!("DetectMarkers", "library", "tasks.kind.DetectMarkers")),
+        bulk(job!(
+            "DetectMissingMarkers",
+            "library",
+            "tasks.kind.DetectMissingMarkers"
+        )),
+        boot(bulk(job!(
+            "RescanStaleProbes",
+            "library",
+            "tasks.kind.RescanStaleProbes"
+        ))),
+        boot(job!(
+            "FillMissingImages",
+            "library",
+            "tasks.kind.FillMissingImages"
+        )),
+        boot(job!(
+            "RatingsBackfill",
+            "library",
+            "tasks.kind.RatingsBackfill"
+        )),
+    ];
     out.extend(
         EXTERNAL
             .iter()

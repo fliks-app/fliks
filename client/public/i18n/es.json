@@ -1939,6 +1939,7 @@
       "failed": "Fallida"
     },
     "command_interrupted": "Interrumpida por un reinicio del servidor",
+    "command_stopped": "Detenida por un usuario",
     "subtitle": "Comandos manuales e historial de tareas.",
     "tab_status": "Estado",
     "tab_backups": "Copias de seguridad",
@@ -3958,6 +3959,14 @@
         "no_catalog": "Aún no se ha actualizado ninguna fuente.",
         "no_category": "Ningún plugin en esta categoría.",
         "catalogue_error": "No se pudo cargar el catálogo. Revisa las fuentes."
+      },
+      "jobs": {
+        "title": "Tareas programadas",
+        "run": "Ejecutar ahora",
+        "started": "Tarea {{name}} iniciada",
+        "next": "Próxima ejecución {{when}}",
+        "active": "En curso",
+        "no_next": "Sin próxima ejecución"
       }
     },
     "cleanup": {
@@ -7209,6 +7218,8 @@
       "GenerateSprite": "Generar el sprite",
       "GenerateSprites": "Generar los sprites",
       "ImportSeerrRequests": "Importar solicitudes de Seerr",
+      "ImportSonarrFollowUp": "Seguimiento de la importación de Sonarr",
+      "ImportLidarrFollowUp": "Seguimiento de la importación de Lidarr",
       "ImportWatchHistory": "Importar historial de reproducción",
       "IntroDetection": "Detección de intros",
       "LiveTvGuidePrune": "Limpieza de la guía de TV en directo",

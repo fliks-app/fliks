@@ -69,20 +69,22 @@ async fn the_search_pass_fills_gaps_and_a_bad_min_score_keeps_the_default(pool: 
     );
 }
 
+/// A queued pass nobody starts yet: it keeps its name active.
+async fn hold(c: &Ctx, name: &str) {
+    let later = chrono::Utc::now() + chrono::Duration::hours(1);
+    crate::tasks::enqueue(&c.st, crate::tasks::NewTask::new(name).not_before(later))
+        .await
+        .unwrap();
+}
+
 #[sqlx::test]
-async fn a_tick_skips_a_held_claim_and_leaves_its_last_run_alone(pool: PgPool) {
+async fn a_tick_skips_an_active_pass_and_leaves_its_last_run_alone(pool: PgPool) {
     let c = ctx(pool).await;
     let last = Mutex::new((0i64, 0i64));
-    let a = c.st.jobs.claim("SubtitleSearch").unwrap();
-    let b = c.st.jobs.claim("SubtitleUpgrade").unwrap();
-    crate::subtitles::scheduler::tick(&c.st, &last).await;
-    assert_eq!(*last.lock_clean(), (0, 0));
-    drop((a, b));
+    hold(&c, "SubtitleSearch").await;
     crate::subtitles::scheduler::tick(&c.st, &last).await;
     let (s, u) = *last.lock_clean();
-    assert!(s > 0 && u > 0);
-    // The claim is released at the end of the pass.
-    assert!(c.st.jobs.claim("SubtitleSearch").is_some());
+    assert!(s == 0 && u > 0);
 }
 
 #[sqlx::test]
@@ -92,7 +94,7 @@ async fn the_manual_command_runs_the_pass_and_is_refused_while_one_runs(pool: Pg
     one_hit(&c);
     only_english(&c).await;
     probe(&c, json!([]));
-    let held = c.st.jobs.claim("SubtitleSearch").unwrap();
+    hold(&c, "SubtitleSearch").await;
     let (s, v) = call(
         &c,
         "POST",
@@ -105,7 +107,10 @@ async fn the_manual_command_runs_the_pass_and_is_refused_while_one_runs(pool: Pg
         (s, v["message"].as_str()),
         (409, Some("Command \"SubtitleSearch\" is already running"))
     );
-    drop(held);
+    sqlx::query("DELETE FROM tasks WHERE kind = 'SubtitleSearch'")
+        .execute(&c.pool)
+        .await
+        .unwrap();
     let (s, _) = call(
         &c,
         "POST",

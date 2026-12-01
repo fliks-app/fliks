@@ -28,43 +28,17 @@ pub(super) fn qoe_ref(st: &AppState, sid: &str) -> Option<SessionRef> {
     })
 }
 
-/// `livetv:<token>` in the activity registry: gone with the last viewer of the token.
-pub(super) fn report_activity(st: &AppState, token: &str) {
-    let mine: Vec<Viewer> = {
-        let g = st.livetv.live.lock();
-        let mut v: Vec<Viewer> = g
-            .viewers
-            .values()
-            .filter(|v| v.capacity_token == token)
-            .cloned()
-            .collect();
-        v.sort_by(|a, b| a.started_at.total_cmp(&b.started_at));
-        v
-    };
-    let id = format!("livetv:{token}");
-    match mine.first() {
-        None => st.hub.activity().remove(&id),
-        Some(first) => st.hub.activity().upsert_running(
-            &id,
-            "livetv.viewing",
-            Some(Subject::titled(&first.channel_name)),
-            Some(Num(mine.len() as f64)),
-            None,
-            None,
-        ),
-    }
-}
-
 /// Drops the viewer; `settle` waits for the QoE tracker to be finalised (the leave route).
 pub(super) async fn drop_viewer(st: &AppState, sid: &str, settle: bool) {
     let gone = st.livetv.live.lock().viewers.remove(sid);
-    let Some(v) = gone else { return };
+    if gone.is_none() {
+        return;
+    }
     if settle {
         st.qoe.end_session(sid).await;
     } else {
         st.qoe.session_ended(sid);
     }
-    report_activity(st, &v.capacity_token);
 }
 
 /// `LiveReleased` and the internal release: the hold is gone, its provider connection lingers for the grace.
@@ -78,7 +52,6 @@ pub(super) async fn release(st: &AppState, token: &str, reason: &str) {
         h
     };
     sync_transcodes(st);
-    st.hub.activity().remove(&format!("livetv:{token}"));
     if reason != "failed" {
         return;
     }
@@ -216,28 +189,21 @@ pub async fn resync(st: &AppState) -> Result<(), EngineError> {
     let tokens: std::collections::HashSet<&str> =
         snaps.iter().map(|s| s.capacity_token.as_str()).collect();
     restore_holds(st, &snaps).await;
-    let (added, stale): (Vec<(String, String)>, Vec<String>) = {
+    let stale: Vec<String> = {
         let mut g = st.livetv.live.lock();
         let known: std::collections::HashSet<&str> =
             snaps.iter().map(|s| s.session_id.as_str()).collect();
-        let mut added = vec![];
         for s in &snaps {
             if !g.viewers.contains_key(&s.session_id) {
                 g.viewers.insert(s.session_id.clone(), viewer_of(s));
-                added.push((s.session_id.clone(), s.capacity_token.clone()));
             }
         }
-        let stale = g
-            .viewers
+        g.viewers
             .iter()
             .filter(|(sid, v)| !known.contains(sid.as_str()) && v.started_at < listed_at)
             .map(|(sid, _)| sid.clone())
-            .collect();
-        (added, stale)
+            .collect()
     };
-    for (_, token) in &added {
-        report_activity(st, token);
-    }
     for sid in stale {
         drop_viewer(st, &sid, false).await;
     }

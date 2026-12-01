@@ -29,6 +29,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         system::backup_create,
         system::backup_list,
         system::backup_restore,
+        system::restore_preflight,
         system::backup_download,
         system::backup_delete,
         system::log_list,

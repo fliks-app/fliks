@@ -524,7 +524,7 @@ async fn upgrade_batch(st: &AppState, rows: &[Row], opts: &Opts) -> Result<(), S
     Ok(())
 }
 
-/// The 6 h tick: each due pass holds its name's claim for its whole run.
+/// The 6 h tick: each due pass is queued as a task, ignored while the previous one is active.
 pub fn spawn_tick(st: &AppState) {
     let last = std::sync::Arc::new(Mutex::new((0i64, 0i64)));
     let st = st.clone();
@@ -542,24 +542,10 @@ pub(crate) async fn tick(st: &AppState, last: &Mutex<(i64, i64)>) {
     let upgrade_interval =
         settings::number(&st.db, "subtitle_upgrade_interval", 720.0).await * 60_000.0;
     let (ls, lu) = *last.lock_clean();
-    if (now - ls) as f64 >= search_interval {
-        if let Some(_claim) = st.jobs.claim("SubtitleSearch") {
-            last.lock_clean().0 = now;
-            if let Err(e) = search_missing(st).await {
-                tracing::error!("SubtitleSearch: {e}");
-            }
-        } else {
-            tracing::warn!("Scheduled SubtitleSearch skipped: it is already running");
-        }
+    if (now - ls) as f64 >= search_interval && crate::jobs::tick(st, "SubtitleSearch").await {
+        last.lock_clean().0 = now;
     }
-    if (now - lu) as f64 >= upgrade_interval {
-        if let Some(_claim) = st.jobs.claim("SubtitleUpgrade") {
-            last.lock_clean().1 = now;
-            if let Err(e) = upgrade(st).await {
-                tracing::error!("SubtitleUpgrade: {e}");
-            }
-        } else {
-            tracing::warn!("Scheduled SubtitleUpgrade skipped: it is already running");
-        }
+    if (now - lu) as f64 >= upgrade_interval && crate::jobs::tick(st, "SubtitleUpgrade").await {
+        last.lock_clean().1 = now;
     }
 }

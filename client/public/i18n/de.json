@@ -1939,6 +1939,7 @@
       "failed": "Fehlgeschlagen"
     },
     "command_interrupted": "Durch einen Serverneustart unterbrochen",
+    "command_stopped": "Von einem Benutzer gestoppt",
     "subtitle": "Manuelle Befehle und Aufgabenverlauf.",
     "tab_status": "Status",
     "tab_backups": "Backups",
@@ -3958,6 +3959,14 @@
         "no_catalog": "Noch keine Quelle wurde aktualisiert.",
         "no_category": "Kein Plugin in dieser Kategorie.",
         "catalogue_error": "Der Katalog konnte nicht geladen werden. Prüfe die Quellen."
+      },
+      "jobs": {
+        "title": "Geplante Aufgaben",
+        "run": "Jetzt ausführen",
+        "started": "Aufgabe {{name}} gestartet",
+        "next": "Nächster Lauf {{when}}",
+        "active": "Läuft",
+        "no_next": "Kein nächster Lauf"
       }
     },
     "cleanup": {
@@ -7209,6 +7218,8 @@
       "GenerateSprite": "Sprite generieren",
       "GenerateSprites": "Sprites generieren",
       "ImportSeerrRequests": "Seerr-Anfragen importieren",
+      "ImportSonarrFollowUp": "Sonarr-Import: Nachbearbeitung",
+      "ImportLidarrFollowUp": "Lidarr-Import: Nachbearbeitung",
       "ImportWatchHistory": "Wiedergabeverlauf importieren",
       "IntroDetection": "Intro-Erkennung",
       "LiveTvGuidePrune": "Bereinigung des Live-TV-Programmführers",

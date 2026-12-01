@@ -140,6 +140,7 @@ async fn ctx(pool: PgPool) -> Ctx {
         Config::from_lookup(|_| None),
         "0123456789abcdef0123456789abcdef",
     );
+    fliks_server::tasks::spawn(&st);
     let admin = token(&pool, &st, "admin", "[]", true).await;
     let readonly = token(&pool, &st, "ro", r#"["media.read"]"#, false).await;
     for (id, name, types, path) in [

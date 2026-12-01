@@ -10,6 +10,7 @@ use axum::{Router, routing::get, routing::post};
 use utoipa::OpenApi;
 
 pub use dispatch::{dispatch, dispatch_detached};
+pub(crate) use routes::run_watch_history;
 
 /// The routes of this domain, merged into the API document by `app::openapi`.
 #[derive(OpenApi)]

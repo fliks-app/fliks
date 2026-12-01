@@ -21,7 +21,7 @@ pub use file::{ResolvedFile, book_format, extname, resolve_file};
 pub(crate) use hardware::settings_changed;
 pub use info::{__path_item_playback_info, __path_playback_info};
 pub(crate) use item::audio_parts_of_file;
-pub(crate) use media_jobs::{enqueue_sprite, scan_file, sprite_file, sprite_task};
+pub(crate) use media_jobs::{enqueue_sprite, scan_file, sprite_file};
 pub use routes::{
     __path_delete_session, __path_edl, __path_effective_settings, __path_gpus, __path_hw_accel,
     __path_keyframes, __path_qualities, __path_tonemap_algos,

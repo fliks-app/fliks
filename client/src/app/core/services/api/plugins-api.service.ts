@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 export type PluginKind = 'data' | 'process';
 /** Mirrors backend `TrustOutcome` (`archive/trust-store.ts`). */
@@ -44,6 +45,16 @@ export interface ProcessPluginMetrics {
   restartCount: number;
   eventDropCount: number;
   residentSetSizeBytes: number | null;
+}
+
+/** One job a plugin declares, from `GET /plugins/{id}/jobs`. */
+export interface PluginJob {
+  name: string;
+  labelKey: string;
+  cron: string;
+  triggerable: boolean;
+  nextRun: string | null;
+  active: boolean;
 }
 
 /** Mirrors backend `PluginMetricsEntry` (`plugins.controller.ts`). `metrics` is null for a `data`
@@ -139,6 +150,7 @@ export interface PluginSourceCatalog {
 @Injectable({ providedIn: 'root' })
 export class PluginsApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
 
   list() {
     return firstValueFrom(this.http.get<PluginSummary[]>('/api/plugins'));
@@ -185,6 +197,16 @@ export class PluginsApiService {
     return firstValueFrom(
       this.http.get<{ tables: { name: string; rows: number }[] }>(`/api/plugins/${pluginId}/data-usage`),
     );
+  }
+
+  /** Empty before `SERVER_SINCE.pluginJobs`, which has no such route. */
+  async jobs(pluginId: string): Promise<PluginJob[]> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.pluginJobs))) return [];
+    return firstValueFrom(this.http.get<PluginJob[]>(`/api/plugins/${pluginId}/jobs`));
+  }
+
+  runJob(pluginId: string, name: string) {
+    return firstValueFrom(this.http.post<{ ok: true }>(`/api/plugins/${pluginId}/jobs/${encodeURIComponent(name)}/run`, {}));
   }
 
   disable(pluginId: string) {

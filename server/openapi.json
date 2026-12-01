@@ -5457,6 +5457,26 @@
         }
       }
     },
+    "/api/plugins/{pluginId}/jobs": {
+      "get": {
+        "tags": [],
+        "operationId": "jobs_list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/plugins/{pluginId}/jobs/{name}/run": {
+      "post": {
+        "tags": [],
+        "operationId": "job_run",
+        "responses": {
+          "201": {},
+          "400": {},
+          "409": {}
+        }
+      }
+    },
     "/api/plugins/{pluginId}/logo": {
       "get": {
         "tags": [],
@@ -7214,6 +7234,17 @@
         }
       }
     },
+    "/api/system/restore/preflight": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "restore_preflight",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/system/stats": {
       "get": {
         "tags": [
@@ -7350,6 +7381,30 @@
         }
       }
     },
+    "/api/tasks/on-demand": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "list_on_demand",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/tasks/on-demand/{name}/run": {
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "run_on_demand",
+        "responses": {
+          "201": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
     "/api/tasks/pause": {
       "post": {
         "tags": [],
@@ -7367,6 +7422,43 @@
         "operationId": "resume_all",
         "responses": {
           "200": {}
+        }
+      }
+    },
+    "/api/tasks/schedules": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "list_schedules",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/tasks/schedules/{name}": {
+      "put": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "set_schedule",
+        "responses": {
+          "200": {},
+          "400": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/tasks/schedules/{name}/run": {
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "run_schedule",
+        "responses": {
+          "201": {},
+          "404": {},
+          "409": {}
         }
       }
     },

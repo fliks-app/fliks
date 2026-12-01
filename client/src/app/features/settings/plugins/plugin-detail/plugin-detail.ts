@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -7,7 +8,8 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SERVER_SINCE, ServerVersionService } from '../../../../core/services/server-version.service';
-import { PluginInspectReport, PluginUpdatePolicy } from '../../../../core/services/api/plugins-api.service';
+import { PluginInspectReport, PluginJob, PluginUpdatePolicy, PluginsApiService } from '../../../../core/services/api/plugins-api.service';
+import { ToastService } from '../../../../core/services/toast.service';
 import { SettingsApiService } from '../../../../core/services/api/settings-api.service';
 import { DropdownToggleDirective } from '../../../../shared/directives/dropdown-toggle.directive';
 import { SelectedOptionDirective } from '../../../../shared/directives/selected-option.directive';
@@ -24,6 +26,7 @@ import { PluginsState, pluginPosterName } from '../plugins-state';
   selector: 'app-plugin-detail',
   imports: [
     RouterLink,
+    DatePipe,
     TranslatePipe,
     ErrorBadgeComponent,
     PluginMetricsPanelComponent,
@@ -40,6 +43,8 @@ export class PluginDetailComponent implements OnInit {
   protected readonly state = inject(PluginsState);
   private readonly versions = inject(ServerVersionService);
   private readonly settings = inject(SettingsApiService);
+  private readonly api = inject(PluginsApiService);
+  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   /** `plugins.allow_older_versions`: on, the page lists every version the catalog offers. */
@@ -63,6 +68,13 @@ export class PluginDetailComponent implements OnInit {
     const catalog = this.entry()?.catalog;
     if (!catalog || !this.allowOlderVersions() || !this.state.isAdmin()) return [];
     return [...catalog.plugin.installable].reverse().map((v) => v.version);
+  });
+  protected readonly jobs = signal<PluginJob[]>([]);
+  protected readonly jobBusy = signal<string | null>(null);
+  private readonly loadJobs = effect(() => {
+    const id = this.pluginId();
+    const on = !!this.entry()?.installed;
+    if (on && id) untracked(() => void this.refreshJobs(id));
   });
   protected readonly metrics = computed(() => this.state.metricsByPluginId().get(this.pluginId()) ?? null);
 
@@ -116,6 +128,27 @@ export class PluginDetailComponent implements OnInit {
     if (from && this.router.serializeUrl(from).split('?')[0] === '/admin/settings/plugins') {
       event.preventDefault();
       this.location.back();
+    }
+  }
+
+  private async refreshJobs(id: string): Promise<void> {
+    try {
+      this.jobs.set(await this.api.jobs(id));
+    } catch {
+      this.jobs.set([]);
+    }
+  }
+
+  async runJob(job: PluginJob): Promise<void> {
+    this.jobBusy.set(job.name);
+    try {
+      await this.api.runJob(this.pluginId(), job.name);
+      this.toast.success(this.translate.instant('settings.plugins.jobs.started', { name: job.name }));
+      await this.refreshJobs(this.pluginId());
+    } catch {
+      // handled by global interceptor
+    } finally {
+      this.jobBusy.set(null);
     }
   }
 
