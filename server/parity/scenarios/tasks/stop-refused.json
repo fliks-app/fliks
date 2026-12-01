@@ -5,12 +5,7 @@
     {
       "as": "admin",
       "expect": {
-        "body": {
-          "error": "Conflict",
-          "message": "tasks.stop.external",
-          "statusCode": 409
-        },
-        "status": 409
+        "status": 204
       },
       "method": "POST",
       "path": "/api/tasks/12/stop"

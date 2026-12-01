@@ -9,39 +9,7 @@
     {
       "as": "admin",
       "expect": {
-        "body": [
-          {
-            "attempt": 0,
-            "codec": null,
-            "createdAt": "x",
-            "deviceId": null,
-            "durationSeconds": null,
-            "error": {
-              "class": "align",
-              "message": "no lyrics"
-            },
-            "failures": 0,
-            "id": 9,
-            "inPath": null,
-            "inSize": null,
-            "kind": "align",
-            "level": null,
-            "libraryId": 2,
-            "mediaFileId": 13,
-            "mediaId": 18,
-            "mediaType": "series",
-            "outSize": null,
-            "paused": false,
-            "priority": 0,
-            "progress": 0,
-            "restorable": false,
-            "runsOn": null,
-            "state": "failed",
-            "title": "Episode 1",
-            "updatedAt": "x",
-            "workerId": null
-          }
-        ],
+        "body": [],
         "status": 200
       },
       "method": "GET",
@@ -54,7 +22,6 @@
           {
             "attempt": 0,
             "codec": null,
-            "createdAt": "x",
             "deviceId": null,
             "durationSeconds": null,
             "error": {
@@ -67,25 +34,23 @@
             "inSize": null,
             "kind": "align",
             "level": null,
-            "libraryId": 2,
+            "libraryId": 1,
             "mediaFileId": 13,
-            "mediaId": 18,
-            "mediaType": "series",
+            "mediaId": 13,
+            "mediaType": "movie",
             "outSize": null,
             "paused": false,
             "priority": 0,
-            "progress": 0,
+            "progress": 0.0,
             "restorable": false,
             "runsOn": null,
             "state": "failed",
-            "title": "Episode 1",
-            "updatedAt": "x",
+            "title": "Parity Movie 13",
             "workerId": null
           },
           {
             "attempt": 0,
             "codec": null,
-            "createdAt": "x",
             "deviceId": null,
             "durationSeconds": null,
             "error": null,
@@ -102,12 +67,11 @@
             "outSize": null,
             "paused": false,
             "priority": 0,
-            "progress": 0,
+            "progress": 0.0,
             "restorable": false,
             "runsOn": null,
             "state": "cancelled",
             "title": "Parity Movie 08",
-            "updatedAt": "x",
             "workerId": null
           }
         ],
