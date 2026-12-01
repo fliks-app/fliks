@@ -6,6 +6,28 @@ import { DownloadCacheService } from './download-cache.service';
 import { DownloadNotificationService } from './download-notification.service';
 import { scopeHash } from '../utils/scope-hash';
 
+const shakaMock = vi.hoisted(() => ({ listener: null as null | ((e: unknown) => void), store: vi.fn() }));
+vi.mock('shaka-player', () => ({
+  default: {
+    Player: class {
+      attach = async () => {};
+      destroy = async () => {};
+      configure = () => {};
+      getNetworkingEngine = () => ({
+        addEventListener: (_: string, l: (e: unknown) => void) => (shakaMock.listener = l),
+        registerRequestFilter: () => {},
+      });
+    },
+    offline: {
+      Storage: class {
+        configure = () => {};
+        destroy = async () => {};
+        store = shakaMock.store;
+      },
+    },
+  },
+}));
+
 const store = new Map<string, string>();
 const fakeCaches = {
   open: async () => ({
@@ -59,5 +81,34 @@ describe('OfflineStorageService sidecar scoping', () => {
     store.set('sub-1-2', 'WEBVTT');
     expect(await service('a::1').getSmallFileUrl('sub-1-2')).toBe('blob:x');
     expect(await service('a::1').getSmallFileUrl('sub-9-9')).toBeNull();
+  });
+});
+
+describe('OfflineStorageService.shakaStore relocation', () => {
+  const restartEvent = () => ({
+    preventDefault: vi.fn(),
+    error: { data: ['u', 409, new TextEncoder().encode('{"code":"download_restart"}'), {}] },
+  });
+
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+    shakaMock.store.mockReset();
+  });
+
+  it('restarts the store on the same URL after download_restart', async () => {
+    const ev = restartEvent();
+    shakaMock.store
+      .mockImplementationOnce(() => ({ promise: (shakaMock.listener!(ev), Promise.reject(new Error('409'))) }))
+      .mockImplementationOnce(() => ({ promise: Promise.resolve({ offlineUri: 'offline:1' }) }));
+    const uri = await service('a::1').shakaStore('http://x/m.m3u8', 1, { title: 't' }, () => undefined);
+    expect(uri).toBe('offline:1');
+    expect(ev.preventDefault).toHaveBeenCalled();
+    expect(shakaMock.store.mock.calls.map((c) => c[0])).toEqual(['http://x/m.m3u8', 'http://x/m.m3u8']);
+  });
+
+  it('does not restart on another failure', async () => {
+    shakaMock.store.mockImplementation(() => ({ promise: Promise.reject(new Error('boom')) }));
+    await expect(service('a::1').shakaStore('http://x/m.m3u8', 1, { title: 't' }, () => undefined)).rejects.toThrow('boom');
+    expect(shakaMock.store).toHaveBeenCalledTimes(1);
   });
 });
