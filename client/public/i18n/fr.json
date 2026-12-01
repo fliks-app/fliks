@@ -3925,10 +3925,17 @@
         "not_found": "Plugin introuvable."
       },
       "category": {
+        "all": "Tous",
         "metadata": "Fournisseurs de métadonnées",
         "download": "Fournisseurs de téléchargement",
         "notifications": "Notifications",
         "other": "Autres"
+      },
+      "category_hint": {
+        "metadata": "Titres, visuels, personnes et paroles depuis des bases externes.",
+        "download": "Trouver et ajouter de nouveaux médias à vos bibliothèques.",
+        "notifications": "Transmettre les événements de Fliks à d’autres services.",
+        "other": "Listes, suivis et tout le reste."
       },
       "update_policy": {
         "title": "Mises à jour",
@@ -3938,20 +3945,16 @@
         "available": "{{version}} disponible",
         "hint": "Une mise à jour qui demande de nouvelles permissions attend toujours votre accord."
       },
+      "tabs": {
+        "installed": "Installés",
+        "available": "Catalogue"
+      },
       "search": {
         "placeholder": "Rechercher un plugin, un auteur, une fonction…",
-        "show": "Afficher",
         "category": "Catégorie",
-        "show_all": "Tous",
-        "show_installed": "Installés",
-        "show_updates": "Mises à jour",
-        "show_available": "Disponibles",
-        "section_installed": "Installés",
-        "section_available": "Catalogue",
         "no_results": "Aucun plugin ne correspond à « {{query}} ».",
         "no_sources": "Aucune source configurée. Ajoutez-en une pour parcourir le catalogue.",
-        "no_catalog": "Tous les plugins proposés par les sources sont installés, ou aucune source n’a encore été actualisée.",
-        "no_updates": "Tous les plugins sont à jour.",
+        "no_catalog": "Aucune source n’a encore été actualisée.",
         "no_category": "Aucun plugin dans cette catégorie.",
         "catalogue_error": "Impossible de charger le catalogue. Vérifiez les sources."
       }

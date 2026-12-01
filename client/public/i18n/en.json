@@ -3904,10 +3904,17 @@
         "not_found": "Plugin not found."
       },
       "category": {
+        "all": "All",
         "metadata": "Metadata providers",
         "download": "Download providers",
         "notifications": "Notifications",
         "other": "Other"
+      },
+      "category_hint": {
+        "metadata": "Titles, artwork, people and lyrics from external databases.",
+        "download": "Find and add new media to your libraries.",
+        "notifications": "Forward Fliks events to other services.",
+        "other": "Lists, follows and everything else."
       },
       "update_policy": {
         "title": "Updates",
@@ -3917,20 +3924,16 @@
         "available": "{{version}} available",
         "hint": "An update that asks for new permissions always waits for your approval."
       },
+      "tabs": {
+        "installed": "Installed",
+        "available": "Catalogue"
+      },
       "search": {
         "placeholder": "Search a plugin, an author, a feature…",
-        "show": "Show",
         "category": "Category",
-        "show_all": "All",
-        "show_installed": "Installed",
-        "show_updates": "Updates",
-        "show_available": "Available",
-        "section_installed": "Installed",
-        "section_available": "Catalogue",
         "no_results": "No plugin matches “{{query}}”.",
         "no_sources": "No source configured. Add one to browse the catalogue.",
-        "no_catalog": "Every plugin the sources offer is installed, or no source has been refreshed yet.",
-        "no_updates": "Every plugin is up to date.",
+        "no_catalog": "No source has been refreshed yet.",
         "no_category": "No plugin in this category.",
         "catalogue_error": "Unable to load the catalogue. Check the sources."
       }

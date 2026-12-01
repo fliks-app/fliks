@@ -48,8 +48,19 @@
   } @else if (state.listError()) {
     <div role="alert" class="alert alert-error">{{ state.listError() }}</div>
   } @else {
-    <div class="flex flex-col gap-3">
-      <label class="input input-bordered flex items-center gap-2 w-full max-w-xl">
+    @if (shows().length > 1) {
+      <div role="tablist" class="tabs tabs-border -mb-2">
+        @for (s of shows(); track s) {
+          <button type="button" role="tab" class="tab gap-2" [class.tab-active]="show() === s" [attr.aria-selected]="show() === s" (click)="setShow(s)">
+            {{ 'settings.plugins.tabs.' + s | translate }}
+            <span class="badge badge-sm tabular-nums">{{ counts()[s] }}</span>
+          </button>
+        }
+      </div>
+    }
+
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+      <label class="input input-bordered flex items-center gap-2 w-full sm:max-w-sm">
         <svg [lucideIcon]="icons.Search" class="h-4 w-4 text-base-content/50"></svg>
         <!-- The `.input` wrapper is what shows focus; the field's own ring would draw a second one inside it. -->
         <input
@@ -64,44 +75,128 @@
           (input)="onQuery($any($event.target).value)"
         />
       </label>
-      <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'settings.plugins.search.show' | translate">
-        @for (s of shows(); track s) {
-          <button type="button" class="btn btn-sm" [class.btn-primary]="show() === s" [attr.aria-pressed]="show() === s" (click)="setShow(s)">
-            {{ 'settings.plugins.search.show_' + s | translate }}
-            <span class="tabular-nums opacity-70">{{ counts()[s] }}</span>
+      @if (show() === 'available') {
+        <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'settings.plugins.search.category' | translate">
+          <button type="button" class="btn btn-sm rounded-full" [class.btn-primary]="!category()" [attr.aria-pressed]="!category()" (click)="setCategory(null)">
+            {{ 'settings.plugins.category.all' | translate }}
           </button>
-        }
-      </div>
-      <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'settings.plugins.search.category' | translate">
-        @for (c of categoryIds; track c) {
-          <button type="button" class="btn btn-sm btn-ghost" [class.btn-active]="category() === c" [attr.aria-pressed]="category() === c" (click)="toggleCategory(c)">
-            {{ 'settings.plugins.category.' + c | translate }}
-          </button>
-        }
-      </div>
+          @for (c of categoryIds; track c) {
+            <button type="button" class="btn btn-sm rounded-full" [class.btn-primary]="category() === c" [attr.aria-pressed]="category() === c" (click)="setCategory(c)">
+              {{ 'settings.plugins.category.' + c | translate }}
+            </button>
+          }
+        </div>
+      }
     </div>
 
-    @for (section of sections(); track section.key) {
-      <section class="flex flex-col gap-3">
-        @if (section.key) {
-          <h2 class="text-lg font-bold">
-            {{ 'settings.plugins.search.section_' + section.key | translate }}
-            <span class="text-base-content/60 font-normal tabular-nums">{{ section.entries.length }}</span>
-          </h2>
-        }
-        <app-media-grid>
-          @for (e of section.entries; track e.id) {
-            <ng-container *ngTemplateOutlet="card; context: { $implicit: e }" />
+    @if (show() === 'installed') {
+      @if (installedEntries().length) {
+        <ul class="rounded-box border border-base-content/10 bg-base-200 divide-y divide-base-content/10">
+          @for (e of installedEntries(); track e.id) {
+            <li class="flex items-center gap-3 sm:gap-4 px-4 py-3">
+              <ng-container *ngTemplateOutlet="logo; context: { $implicit: e }" />
+              <a
+                class="flex-1 min-w-0 rounded-field"
+                [routerLink]="['/admin/settings/plugins', e.id]"
+                [appCardActions]="actionsById().get(e.id)!"
+                [actionsTitle]="e.name"
+                [class.opacity-60]="!e.installed!.enabled"
+              >
+                <span class="flex items-center gap-2 min-w-0">
+                  <span class="font-semibold truncate">{{ e.name }}</span>
+                  <span class="badge badge-sm badge-ghost shrink-0 hidden sm:inline-flex">{{ 'settings.plugins.category.' + categoryOf(e) | translate }}</span>
+                </span>
+                <span class="block text-sm text-base-content/60 truncate">{{ state.descriptionFor(e) }}</span>
+              </a>
+              <span class="text-xs text-base-content/60 tabular-nums hidden sm:block">{{ state.subtitleFor(e) }}</span>
+              @if (e.updateTo && state.isAdmin()) {
+                <button type="button" class="btn btn-sm btn-info btn-outline" [disabled]="!!state.busyId()" (click)="install(e)">
+                  <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
+                  {{ 'settings.plugins.catalogue.switch_to' | translate: { version: e.updateTo } }}
+                </button>
+              } @else if (state.badgeFor(e)) {
+                <span class="badge badge-sm badge-info">{{ state.badgeFor(e) }}</span>
+              }
+              @if (state.isAdmin()) {
+                <app-enabled-switch
+                  [enabled]="e.installed!.enabled"
+                  [busy]="state.busyId() === e.id"
+                  [disabled]="!!state.busyId()"
+                  (toggle)="state.toggleEnabled(e.installed!, !e.installed!.enabled)"
+                />
+              }
+              <a class="btn btn-ghost btn-sm btn-square" [routerLink]="['/admin/settings/plugins', e.id]" [attr.aria-label]="'settings.plugins.details' | translate">
+                <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4"></svg>
+              </a>
+            </li>
           }
-        </app-media-grid>
-      </section>
-    } @empty {
-      <div class="flex flex-col items-center gap-3 py-12 text-center text-base-content/60">
-        <p>{{ emptyKey() | translate: { query: query().trim() } }}</p>
-        @if (show() === 'available' && !query().trim() && state.isAdmin()) {
-          <button type="button" class="btn btn-sm" (click)="openSources()">{{ 'settings.plugins.sources.manage_button' | translate }}</button>
-        }
-      </div>
+        </ul>
+      } @else {
+        <ng-container *ngTemplateOutlet="empty" />
+      }
+    } @else {
+      @for (b of blocks(); track b.id) {
+        <section class="rounded-box border border-base-content/10 bg-base-200 p-4 sm:p-5 flex flex-col gap-4" [attr.aria-labelledby]="'plugins-cat-' + b.id">
+          <header class="flex items-center gap-3">
+            <span class="grid place-items-center h-10 w-10 rounded-xl bg-primary/15 text-primary shrink-0">
+              <svg [lucideIcon]="categoryIcons[b.id]" class="h-5 w-5"></svg>
+            </span>
+            <div class="min-w-0">
+              <h2 [id]="'plugins-cat-' + b.id" class="font-bold">{{ 'settings.plugins.category.' + b.id | translate }}</h2>
+              <p class="text-sm text-base-content/60">{{ 'settings.plugins.category_hint.' + b.id | translate }}</p>
+            </div>
+            <span class="ml-auto text-xs text-base-content/60 tabular-nums">{{ b.entries.length }}</span>
+          </header>
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
+            @for (e of b.entries; track e.id) {
+              <article class="relative flex flex-col gap-2 rounded-box border border-base-content/10 bg-base-100 p-3 hover:border-base-content/25 transition-colors">
+                <div class="flex items-center gap-3 min-w-0">
+                  <ng-container *ngTemplateOutlet="logo; context: { $implicit: e }" />
+                  <div class="min-w-0">
+                    <!-- The stretched link makes the whole card open the detail page; the action button sits above it. -->
+                    <a
+                      class="font-semibold truncate block after:absolute after:inset-0 after:rounded-box"
+                      [routerLink]="['/admin/settings/plugins', e.id]"
+                      [appCardActions]="actionsById().get(e.id)!"
+                      [actionsTitle]="e.name"
+                    >{{ e.name }}</a>
+                    <span class="block text-xs text-base-content/60 truncate">
+                      {{ author(e) }}@if (e.catalog!.latestVersion) { · {{ e.catalog!.latestVersion }} }
+                    </span>
+                  </div>
+                </div>
+                <p class="text-xs text-base-content/60 line-clamp-2">{{ state.descriptionFor(e) }}</p>
+                <div class="mt-auto flex justify-end">
+                  @if (e.updateTo) {
+                    <button type="button" class="btn btn-xs btn-info btn-outline relative z-10" [disabled]="!!state.busyId()" (click)="install(e)">
+                      <svg [lucideIcon]="icons.ArrowUp" class="h-3.5 w-3.5"></svg>
+                      {{ 'settings.plugins.catalogue.switch_to' | translate: { version: e.updateTo } }}
+                    </button>
+                  } @else if (e.installed) {
+                    <span class="text-xs text-success flex items-center gap-1">
+                      <svg [lucideIcon]="icons.Check" class="h-3.5 w-3.5"></svg>
+                      {{ 'settings.plugins.catalogue.installed' | translate }}
+                    </span>
+                  } @else if (e.catalog!.latestVersion) {
+                    <button type="button" class="btn btn-xs relative z-10" [disabled]="!!state.busyId()" (click)="install(e)">
+                      @if (state.busyId() === e.id) {
+                        <span class="loading loading-spinner loading-xs"></span>
+                      } @else {
+                        <svg [lucideIcon]="icons.Download" class="h-3.5 w-3.5"></svg>
+                      }
+                      {{ 'settings.plugins.catalogue.install' | translate }}
+                    </button>
+                  } @else {
+                    <span class="text-xs text-base-content/60">{{ 'settings.plugins.catalogue.no_installable' | translate }}</span>
+                  }
+                </div>
+              </article>
+            }
+          </div>
+        </section>
+      } @empty {
+        <ng-container *ngTemplateOutlet="empty" />
+      }
     }
   }
 
@@ -109,19 +204,22 @@
   <app-plugin-settings #settingsDialog />
 </div>
 
-<ng-template #card let-e>
-  <app-media-card
-    [square]="true"
-    [imageUrl]="e.logo"
-    [title]="e.name"
-    [subtitle]="state.subtitleFor(e)"
-    [topLeftBadge]="state.badgeFor(e)"
-    [dimmed]="e.installed ? !e.installed.enabled : false"
-    [posterName]="posterName(e.id)"
-    [actionsOnly]="true"
-    [extraActions]="actionsById().get(e.id) ?? []"
-    [link]="['/admin/settings/plugins', e.id]"
-  />
+<ng-template #logo let-e>
+  <span class="grid place-items-center h-10 w-10 rounded-lg bg-base-300 shrink-0 overflow-hidden" [style.view-transition-name]="posterName(e.id)">
+    <svg [lucideIcon]="icons.Package" class="h-5 w-5 text-base-content/40 col-start-1 row-start-1"></svg>
+    @if (e.logo) {
+      <img [src]="e.logo" (error)="hideBrokenLogo($event)" alt="" class="h-full w-full object-contain col-start-1 row-start-1 bg-base-300" />
+    }
+  </span>
+</ng-template>
+
+<ng-template #empty>
+  <div class="flex flex-col items-center gap-3 py-12 text-center text-base-content/60">
+    <p>{{ emptyKey() | translate: { query: query().trim() } }}</p>
+    @if (show() === 'available' && !query().trim() && state.isAdmin()) {
+      <button type="button" class="btn btn-sm" (click)="openSources()">{{ 'settings.plugins.sources.manage_button' | translate }}</button>
+    }
+  </div>
 </ng-template>
 
 <app-plugin-install-consent #consentSheet (installed)="state.onInstalled($event)" />

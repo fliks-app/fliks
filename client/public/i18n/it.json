@@ -3925,10 +3925,17 @@
         "not_found": "Plugin non trovato."
       },
       "category": {
+        "all": "Tutti",
         "metadata": "Fornitori di metadati",
         "download": "Fornitori di download",
         "notifications": "Notifiche",
         "other": "Altri"
+      },
+      "category_hint": {
+        "metadata": "Titoli, immagini, persone e testi da database esterni.",
+        "download": "Trova e aggiungi nuovi contenuti alle tue librerie.",
+        "notifications": "Inoltra gli eventi di Fliks ad altri servizi.",
+        "other": "Liste, elementi seguiti e tutto il resto."
       },
       "update_policy": {
         "title": "Aggiornamenti",
@@ -3938,20 +3945,16 @@
         "available": "{{version}} disponibile",
         "hint": "Un aggiornamento che richiede nuovi permessi attende sempre la tua approvazione."
       },
+      "tabs": {
+        "installed": "Installati",
+        "available": "Catalogo"
+      },
       "search": {
         "placeholder": "Cerca un plugin, un autore, una funzione…",
-        "show": "Mostra",
         "category": "Categoria",
-        "show_all": "Tutti",
-        "show_installed": "Installati",
-        "show_updates": "Aggiornamenti",
-        "show_available": "Disponibili",
-        "section_installed": "Installati",
-        "section_available": "Catalogo",
         "no_results": "Nessun plugin corrisponde a «{{query}}».",
         "no_sources": "Nessuna fonte configurata. Aggiungine una per sfogliare il catalogo.",
-        "no_catalog": "Tutti i plugin offerti dalle fonti sono installati, oppure nessuna fonte è ancora stata aggiornata.",
-        "no_updates": "Tutti i plugin sono aggiornati.",
+        "no_catalog": "Nessuna fonte è stata ancora aggiornata.",
         "no_category": "Nessun plugin in questa categoria.",
         "catalogue_error": "Impossibile caricare il catalogo. Controlla le fonti."
       }
