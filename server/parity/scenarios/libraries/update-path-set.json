@@ -15,6 +15,7 @@
       },
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "primary",
           "defaultLanguageProfileId": null,
           "defaultQualityProfileId": null,
@@ -29,12 +30,11 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Tmp",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": null,
           "preferredProvider": null,
           "userIds": []
@@ -51,6 +51,7 @@
       },
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "primary",
           "defaultLanguageProfileId": null,
           "defaultQualityProfileId": null,
@@ -65,7 +66,8 @@
               "id": 3,
               "mediaCount": 0,
               "path": "/tmp/fliks-parity/libs/set",
-              "position": 0
+              "position": 0,
+              "size": 0
             }
           ],
           "icon": "library",
@@ -77,12 +79,11 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Tmp",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/libs/set",
           "preferredProvider": null,
           "userIds": []

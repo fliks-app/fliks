@@ -29,7 +29,8 @@
               "id": 1,
               "mediaCount": 17,
               "path": "/tmp/fliks-parity/media/movies",
-              "position": 0
+              "position": 0,
+              "size": 1254853
             }
           ],
           "icon": "film",
@@ -341,7 +342,8 @@
               "id": 1,
               "mediaCount": 17,
               "path": "/tmp/fliks-parity/media/movies",
-              "position": 0
+              "position": 0,
+              "size": 1254853
             }
           ],
           "icon": "film",

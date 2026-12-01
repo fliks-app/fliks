@@ -16,6 +16,7 @@
       },
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "primary",
           "defaultLanguageProfileId": null,
           "defaultQualityProfileId": null,
@@ -30,7 +31,8 @@
               "id": 1,
               "mediaCount": 17,
               "path": "/tmp/fliks-parity/media/movies",
-              "position": 0
+              "position": 0,
+              "size": 1254853
             }
           ],
           "icon": "film",
@@ -41,12 +43,11 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Films",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/media/movies",
           "preferredProvider": null,
           "userIds": [
@@ -65,6 +66,7 @@
       "as": "admin",
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "primary",
           "defaultLanguageProfileId": null,
           "defaultQualityProfileId": null,
@@ -79,7 +81,8 @@
               "id": 1,
               "mediaCount": 17,
               "path": "/tmp/fliks-parity/media/movies",
-              "position": 0
+              "position": 0,
+              "size": 1254853
             }
           ],
           "icon": "film",
@@ -90,12 +93,11 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Films",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/media/movies",
           "preferredProvider": null,
           "userIds": [
