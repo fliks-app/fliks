@@ -10,6 +10,8 @@ final class ServerEventStream {
     private let session: URLSession
 
     var onEvent: ((Data) -> Void)?
+    /// A `stream.reload` event: the session's playlists changed under its player (hardware fallback, node loss).
+    var onStreamReload: ((String) -> Void)?
     var onConnectionChange: ((Bool) -> Void)?
 
     init() {
@@ -75,6 +77,7 @@ final class ServerEventStream {
                     opened = true
                     setConnected(true)
                 }
+                if let sid = StreamReload.sessionId(in: data) { onStreamReload?(sid) }
                 onEvent?(data)
             }
             return opened

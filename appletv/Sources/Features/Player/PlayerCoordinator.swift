@@ -167,6 +167,12 @@ import UIKit
     }
 
     /// `keepingSubtitle` carries the viewer's pick over a recovery reload of the same file.
+    /// The server re-placed the session (`stream.reload`): reopen it at the playhead.
+    func reloadStream(sessionId: String) {
+        let position = player?.currentTime().seconds ?? 0
+        playback.reloadStream(sessionId: sessionId, position: position.isFinite ? position : 0)
+    }
+
     private func reload(url: URL, position: Double, keepingSubtitle: Bool = false, forcePlay: Bool = false,
                         holdPaused: Bool = false) {
         guard let player else { return }
