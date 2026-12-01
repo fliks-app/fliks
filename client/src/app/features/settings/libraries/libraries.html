@@ -43,7 +43,7 @@
     </div>
 
     <div class="rounded-box border border-base-200 bg-base-100">
-      <div class="hidden md:grid grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] gap-3 px-4 py-2 text-xs text-base-content/60">
+      <div class="hidden md:grid grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] gap-3 px-4 py-2 text-sm text-base-content/60">
         <span></span>
         <span>{{ 'settings.libraries.col_library' | translate }}</span>
         <span class="text-right">{{ 'settings.libraries.col_items' | translate }}</span>
@@ -88,16 +88,16 @@
                   }
                 </div>
                 @for (folder of lib.folders; track folder.id) {
-                  <p class="font-mono text-xs text-base-content/60 mt-0.5 truncate">
+                  <p class="font-mono text-sm text-base-content/60 mt-0.5 truncate">
                     {{ folder.path }}
                     @if (!folder.disk.accessible) {
-                      <span class="badge badge-error badge-xs ml-1 font-sans">{{ 'settings.libraries.inaccessible' | translate }}</span>
+                      <span class="badge badge-error badge-sm ml-1 font-sans">{{ 'settings.libraries.inaccessible' | translate }}</span>
                     }
                   </p>
                 } @empty {
-                  <p class="text-xs text-base-content/60 italic mt-0.5">{{ 'settings.libraries.no_path' | translate }}</p>
+                  <p class="text-sm text-base-content/60 italic mt-0.5">{{ 'settings.libraries.no_path' | translate }}</p>
                 }
-                <p class="md:hidden text-xs text-base-content/60 mt-1">
+                <p class="md:hidden text-sm text-base-content/60 mt-1">
                   {{ 'settings.libraries.media_count' | translate: { count: mediaCount(lib) } }}
                   · {{ formatBytes(size(lib)) }}
                 </p>
@@ -157,7 +157,7 @@
       </div>
     </div>
     @if (!tv.isTv()) {
-      <p class="text-xs text-base-content/60 flex items-center gap-1.5">
+      <p class="text-sm text-base-content/60 flex items-center gap-1.5">
         <svg [lucideIcon]="icons.GripVertical" class="h-3.5 w-3.5"></svg>
         {{ 'settings.libraries.order_hint' | translate }}
       </p>
