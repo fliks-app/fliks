@@ -65,7 +65,8 @@ export class SystemStatusComponent implements OnInit, OnDestroy {
   readonly triggering = signal<string | null>(null);
   readonly clearing = signal(false);
   protected readonly serverBoot = inject(ServerBootService);
-  protected readonly tasksSupported = computed(() => inject(ServerVersionService).supports(SERVER_SINCE.tasks));
+  private readonly serverVersion = inject(ServerVersionService);
+  protected readonly tasksSupported = computed(() => this.serverVersion.supports(SERVER_SINCE.tasks));
 
   readonly registeredJobs = signal<SchedulerJob[]>([]);
 

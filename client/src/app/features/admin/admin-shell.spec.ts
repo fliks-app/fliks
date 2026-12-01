@@ -68,7 +68,6 @@ const BASELINE_SIDEBAR = [
     { label: 'settings.nav.optimize_workers', href: '/admin/settings/optimize-workers' },
   ] },
   { label: 'admin.section_advanced', links: [
-    { label: 'settings.nav.schedulers', href: '/admin/settings/schedulers' },
     { label: 'settings.nav.streaming', href: '/admin/settings/streaming' },
     { label: 'settings.nav.engine', href: '/admin/settings/engine' },
   ] },
