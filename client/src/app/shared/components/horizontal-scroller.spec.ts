@@ -96,12 +96,12 @@ describe('builtCount', () => {
 
 @Component({
   imports: [HorizontalScrollerComponent],
-  template: `<app-horizontal-scroller [items]="items" [anchorIndex]="anchor">
+  template: `<app-horizontal-scroller [items]="items()" [anchorIndex]="anchor">
     <ng-template let-n><span class="card">{{ n }}</span></ng-template>
   </app-horizontal-scroller>`,
 })
 class ItemsHost {
-  items = Array.from({ length: 30 }, (_, i) => i);
+  items = signal(Array.from({ length: 30 }, (_, i) => i));
   anchor: number | null = null;
 }
 
@@ -120,5 +120,20 @@ describe('HorizontalScrollerComponent items mode', () => {
 
   it('builds up to the anchor', () => {
     expect(render(15).at(-1)).toBe('18');
+  });
+
+  it('builds the cards under the kept offset when the list is swapped', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return [...(this.parentElement?.children ?? [])].indexOf(this) * 100;
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    vi.spyOn(Element.prototype, 'scrollLeft', 'get').mockReturnValue(2000);
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ItemsHost);
+    await fixture.whenStable();
+    fixture.componentInstance.items.set(Array.from({ length: 30 }, (_, i) => i + 100));
+    await fixture.whenStable();
+    const cards = [...fixture.nativeElement.querySelectorAll('.card')].map((e: Element) => e.textContent);
+    expect(cards.at(-1)).toBe('126');
   });
 });

@@ -1,5 +1,6 @@
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
   contentChild,
@@ -10,6 +11,7 @@ import {
   linkedSignal,
   signal,
   TemplateRef,
+  untracked,
   viewChild,
   ElementRef,
   AfterViewInit,
@@ -90,6 +92,14 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
   private readonly parked = new Map<string, number>();
 
   constructor() {
+    // A new list restarts at FIRST_PASS under the kept scroll offset, and no scroll or resize follows to build the visible cards.
+    afterRenderEffect({
+      read: () => {
+        this.items();
+        const el = this.scrollerEl()?.nativeElement;
+        if (el) untracked(() => this.grow(el));
+      },
+    });
     // Plain passive listeners: a template binding would run change detection on every scroll and mousemove.
     afterNextRender(() => {
       const scroller = this.scrollerEl()?.nativeElement;
