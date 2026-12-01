@@ -60,6 +60,7 @@ mod session;
 mod settings;
 mod smart_playlists;
 mod social;
+mod store_reads;
 mod subsonic;
 mod tasks_compat;
 mod topology;
