@@ -1,6 +1,17 @@
 import Foundation
 import os
 
+// MARK: - Events
+
+/// The `stream.reload` SSE event, `{"type":"stream.reload","sessionId":"…"}`.
+enum StreamReload {
+    static func sessionId(in data: Data) -> String? {
+        struct Body: Decodable { let type: String; let sessionId: String? }
+        guard let body = try? JSONDecoder().decode(Body.self, from: data), body.type == "stream.reload" else { return nil }
+        return body.sessionId
+    }
+}
+
 // MARK: - Paging
 
 /// Matches the backend's `{ data, total }` list envelope (MediaService.getAll
