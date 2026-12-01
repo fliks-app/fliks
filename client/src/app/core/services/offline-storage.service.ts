@@ -147,23 +147,25 @@ export class OfflineStorageService {
     const retryParameters = { maxAttempts: DOWNLOAD_CAPACITY_TRIES, baseDelay: DOWNLOAD_CAPACITY_WAIT_MS, backoffFactor: 1, fuzzFactor: 0 };
     player.configure({ manifest: { retryParameters }, streaming: { retryParameters } });
     // A relocating pinned session answers 503 + Retry-After (waited out) or 409 download_restart (restart the store on the same URL).
-    let extraWaitMs = 0;
+    const extraWaitMs = new Map<string, number>();
     let restart = false;
     const net = player.getNetworkingEngine();
     net?.addEventListener('retry', (e: any) => {
-      const [, status, body, headers] = e.error?.data ?? [];
-      if (status === 409 && String(body ? new TextDecoder().decode(body) : '').includes('download_restart')) {
+      const [uri, status, body, headers] = e.error?.data ?? [];
+      // Shaka hands the body as a string (bytes on some plugins).
+      const text = typeof body === 'string' ? body : body ? new TextDecoder().decode(body) : '';
+      if (status === 409 && text.includes('download_restart')) {
         restart = true;
         e.preventDefault();
       } else if (status === 429 || status === 503) {
-        extraWaitMs = Math.max(0, retryAfterMs(headers?.['retry-after']) - DOWNLOAD_CAPACITY_WAIT_MS);
+        extraWaitMs.set(uri, Math.max(0, retryAfterMs(headers?.['retry-after']) - DOWNLOAD_CAPACITY_WAIT_MS));
       }
     });
     net?.registerRequestFilter(async (_type: any, request: any) => {
       await gate();
-      if (extraWaitMs) {
-        const wait = extraWaitMs;
-        extraWaitMs = 0;
+      const wait = extraWaitMs.get(request.uris?.[0]);
+      if (wait) {
+        extraWaitMs.delete(request.uris[0]);
         await new Promise((r) => setTimeout(r, wait));
       }
       if (token && request.uris?.[0]?.includes('/api/')) {
