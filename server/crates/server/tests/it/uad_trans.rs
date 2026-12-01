@@ -11,8 +11,8 @@ async fn the_domain_migration_fails_running_translations(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::raw_sql(sqlx::AssertSqlSafe(include_str!(
-        "../../../../migrations/1789000001350_domain-tasks.sql"
+    sqlx::raw_sql(sqlx::AssertSqlSafe(crate::migration_section(
+        "domain-tasks",
     )))
     .execute(&pool)
     .await

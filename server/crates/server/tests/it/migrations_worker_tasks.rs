@@ -1,4 +1,4 @@
-//! `1789000001320_worker-tasks.sql` moves a `jobs` table of every state into tasks, worker rows and facts.
+//! The worker-tasks section of `1789000001310_unified-tasks.sql` moves a `jobs` table of every state into tasks, worker rows and facts.
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 
@@ -74,13 +74,10 @@ where
 #[allow(clippy::type_complexity)]
 async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
     let pool = empty(&admin).await;
-    MIGRATOR.run_to(1_789_000_001_310, &pool).await.unwrap();
+    MIGRATOR.run_to(1_789_000_001_300, &pool).await.unwrap();
+    run(&pool, crate::migration_section("unified-tasks")).await;
     run(&pool, SEED).await;
-    run(
-        &pool,
-        include_str!("../../../../migrations/1789000001320_worker-tasks.sql"),
-    )
-    .await;
+    run(&pool, crate::migration_section("worker-tasks")).await;
 
     let gone: bool = sqlx::query_scalar("SELECT to_regclass('jobs') IS NULL")
         .fetch_one(&pool)
