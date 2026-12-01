@@ -78,10 +78,11 @@ export function localizeLanguage(
   translate: TranslateService,
 ): string {
   const norm = normalizeLangCode(code);
-  if (norm === 'xx') return norm;
   const key = `language.${norm}`;
   const t = translate.instant(key);
   if (typeof t === 'string' && t !== key) return t;
+  // The platform calls `und` "Root".
+  if (norm === 'und' || norm === 'xx') return norm;
   return nativeLanguageName(norm, uiLocale(translate)) ?? norm;
 }
 
