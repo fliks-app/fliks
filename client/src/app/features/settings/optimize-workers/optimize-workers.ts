@@ -1,24 +1,91 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { OptimizeService } from '../../../core/services/api/optimize.service';
+import { SseService } from '../../../core/services/sse.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { ToastService } from '../../../core/services/toast.service';
 import type {
   IssuedWorkerToken,
+  NodeSettings,
+  NodeState,
+  NodeStatus,
   OptimizeWorker,
   PathMapping,
   WorkerPathAccess,
+  WorkerRole,
   WorkerToken,
 } from '../../../core/models/optimize';
 import { EnabledSwitchComponent } from '../../../shared/components/enabled-switch';
 import { InputFieldComponent } from '../../../shared/components/forms/input-field/input-field';
 import { SelectFieldComponent } from '../../../shared/components/forms/select-field/select-field';
 
-/** The editable part of a token: saved with its own button. */
+/** The editable part of a token: saved with its own button. Numbers are kept as typed. */
 interface Draft {
   access: WorkerPathAccess;
   mappings: PathMapping[];
+  role: WorkerRole;
+  playbackUrl: string;
+  maxSessions: string;
+  maxTranscodes: string;
+  settings: NodeSettingsDraft;
+}
+
+type NodeSettingsDraft = Record<keyof NodeSettings, string>;
+
+export const NODE_NUMBER_SETTINGS = [
+  'ffmpegSlots',
+  'ortThreads',
+  'cacheMaxBytes',
+  'cacheTtlMs',
+  'jobMinFreeBytes',
+] as const;
+export const NODE_TEXT_SETTINGS = ['gpuRenderNode', 'openclDevice'] as const;
+const NODE_REFRESH_MS = 10_000;
+/** Reasons of an `incompatible` node that have their own fix text. */
+const NODE_FIXES = [
+  'container',
+  'opted_out',
+  'not_writable',
+  'failed',
+  'front_version_unpinned',
+  'no_artefact',
+  'version_mismatch',
+];
+const emptySettings = (): NodeSettingsDraft => ({
+  ffmpegSlots: '',
+  gpuRenderNode: '',
+  openclDevice: '',
+  ortThreads: '',
+  cacheMaxBytes: '',
+  cacheTtlMs: '',
+  optimizePauseRestart: '',
+  jobMinFreeBytes: '',
+});
+
+function draftOf(t: WorkerToken): Draft {
+  const settings = emptySettings();
+  for (const [k, v] of Object.entries(t.nodeSettings ?? {})) {
+    if (k in settings && v != null) settings[k as keyof NodeSettings] = String(v);
+  }
+  return {
+    access: t.pathAccess,
+    mappings: t.pathMappings.map((m) => ({ ...m })),
+    role: t.role ?? 'jobs',
+    playbackUrl: t.playbackUrl ?? '',
+    maxSessions: t.maxSessions == null ? '' : String(t.maxSessions),
+    maxTranscodes: t.maxTranscodes == null ? '' : String(t.maxTranscodes),
+    settings,
+  };
+}
+
+/** Blank = null (no cap); anything else must be an integer >= 1. */
+function cap(v: string): number | null | undefined {
+  const x = v.trim();
+  if (!x) return null;
+  const n = Number(x);
+  return Number.isInteger(n) && n >= 1 ? n : undefined;
 }
 
 @Component({
@@ -32,6 +99,8 @@ export class OptimizeWorkersComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly sse = inject(SseService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly loading = signal(true);
   readonly tokens = signal<WorkerToken[]>([]);
@@ -43,14 +112,51 @@ export class OptimizeWorkersComponent implements OnInit {
   readonly issued = signal<IssuedWorkerToken | null>(null);
   readonly publicUrlSet = signal(true);
   readonly origin = window.location.origin;
+  readonly roles: WorkerRole[] = ['jobs', 'playback', 'both'];
+  readonly numberSettings = NODE_NUMBER_SETTINGS;
+  readonly textSettings = NODE_TEXT_SETTINGS;
   readonly helpUrl = 'https://github.com/fliks-app/fliks/blob/main/docs/optimize-workers.md';
+
+  constructor() {
+    this.sse.optimizeEvents.pipe(takeUntilDestroyed()).subscribe((e) => {
+      if (e.type !== 'optimize.node_state') return;
+      const id = Number(e['tokenId']);
+      this.tokens.update((l) =>
+        l.map((t) =>
+          t.id === id && t.node
+            ? {
+                ...t,
+                node: {
+                  ...t.node,
+                  state: e['state'] as NodeState,
+                  error: (e['error'] as string | undefined) ?? undefined,
+                },
+              }
+            : t,
+        ),
+      );
+      void this.refresh();
+    });
+  }
 
   async ngOnInit() {
     await this.load();
     this.loading.set(false);
+    const poll = setInterval(() => void this.refresh(), NODE_REFRESH_MS);
+    this.destroyRef.onDestroy(() => clearInterval(poll));
   }
 
   private async load(saved?: number) {
+    await this.refresh(saved);
+    try {
+      this.publicUrlSet.set(!!(await this.settings.getAll())['public_url']);
+    } catch {
+      // The global interceptor toasts the reason.
+    }
+  }
+
+  /** Tokens and workers again, live state included; an unsaved edit stays. */
+  private async refresh(saved?: number) {
     try {
       const [tokens, workers] = await Promise.all([this.api.workerTokens(), this.api.workers()]);
       this.tokens.set(tokens);
@@ -61,20 +167,17 @@ export class OptimizeWorkersComponent implements OnInit {
           tokens.map((t) => [
             t.id,
             // An unsaved edit survives the reload that another action triggers.
-            t.id !== saved && old[t.id] && this.differs(old[t.id], t)
-              ? old[t.id]
-              : { access: t.pathAccess, mappings: t.pathMappings.map((m) => ({ ...m })) },
+            t.id !== saved && old[t.id] && this.differs(old[t.id], t) ? old[t.id] : draftOf(t),
           ]),
         ),
       );
-      this.publicUrlSet.set(!!(await this.settings.getAll())['public_url']);
     } catch {
       // The global interceptor toasts the reason.
     }
   }
 
   draft(t: WorkerToken): Draft {
-    return this.drafts()[t.id] ?? { access: t.pathAccess, mappings: [] };
+    return this.drafts()[t.id] ?? draftOf(t);
   }
 
   private edit(t: WorkerToken, fn: (d: Draft) => Draft) {
@@ -83,6 +186,18 @@ export class OptimizeWorkersComponent implements OnInit {
 
   setAccess(t: WorkerToken, access: string) {
     this.edit(t, (d) => ({ ...d, access: access as WorkerPathAccess }));
+  }
+
+  setField(t: WorkerToken, key: 'playbackUrl' | 'maxSessions' | 'maxTranscodes', value: string) {
+    this.edit(t, (d) => ({ ...d, [key]: value }));
+  }
+
+  setRole(t: WorkerToken, role: string) {
+    this.edit(t, (d) => ({ ...d, role: role as WorkerRole }));
+  }
+
+  setSetting(t: WorkerToken, key: keyof NodeSettings, value: string) {
+    this.edit(t, (d) => ({ ...d, settings: { ...d.settings, [key]: value } }));
   }
 
   addMapping(t: WorkerToken) {
@@ -101,9 +216,7 @@ export class OptimizeWorkersComponent implements OnInit {
   }
 
   private differs(d: Draft, t: WorkerToken): boolean {
-    return (
-      d.access !== t.pathAccess || JSON.stringify(d.mappings) !== JSON.stringify(t.pathMappings)
-    );
+    return JSON.stringify(d) !== JSON.stringify(draftOf(t));
   }
 
   dirty(t: WorkerToken): boolean {
@@ -147,7 +260,52 @@ export class OptimizeWorkersComponent implements OnInit {
       this.toast.error(this.translate.instant('settings.optimize.workers.mapping_invalid'));
       return;
     }
-    await this.patch(t, { pathAccess: d.access, pathMappings: mappings }, true);
+    const body: Parameters<OptimizeService['patchWorkerToken']>[1] = {
+      pathAccess: d.access,
+      pathMappings: mappings,
+      role: d.role,
+    };
+    if (d.role === 'jobs') {
+      Object.assign(body, {
+        playbackUrl: null,
+        maxSessions: null,
+        maxTranscodes: null,
+        nodeSettings: {},
+      });
+    } else {
+      const url = d.playbackUrl.trim();
+      const maxSessions = cap(d.maxSessions);
+      const maxTranscodes = cap(d.maxTranscodes);
+      const settings = this.nodeSettingsOf(d.settings);
+      if (!url) return this.invalid('node_url_required');
+      if (maxSessions === undefined || maxTranscodes === undefined) {
+        return this.invalid('node_cap_invalid');
+      }
+      if (!settings) return this.invalid('node_setting_invalid');
+      Object.assign(body, { playbackUrl: url, maxSessions, maxTranscodes, nodeSettings: settings });
+    }
+    await this.patch(t, body, true);
+  }
+
+  private invalid(key: string) {
+    this.toast.error(this.translate.instant(`settings.optimize.workers.${key}`));
+  }
+
+  /** The typed settings as the API takes them, or null when a number does not parse. */
+  private nodeSettingsOf(d: NodeSettingsDraft): NodeSettings | null {
+    const out: Record<string, number | string | boolean> = {};
+    for (const k of NODE_NUMBER_SETTINGS) {
+      const v = d[k].trim();
+      if (!v) continue;
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 0) return null;
+      out[k] = n;
+    }
+    for (const k of NODE_TEXT_SETTINGS) {
+      if (d[k].trim()) out[k] = d[k].trim();
+    }
+    if (d.optimizePauseRestart) out['optimizePauseRestart'] = d.optimizePauseRestart === 'true';
+    return out as NodeSettings;
   }
 
   private async patch(
@@ -191,5 +349,44 @@ export class OptimizeWorkersComponent implements OnInit {
     return iso
       ? new Date(iso).toLocaleString(this.translate.currentLang() || undefined)
       : this.translate.instant('settings.optimize.workers.never');
+  }
+
+  isNode(t: WorkerToken): boolean {
+    return this.draft(t).role !== 'jobs';
+  }
+
+  /** The `FLIKS_NODE_LISTEN` value the node needs: the port of its URL. */
+  listenOf(t: WorkerToken): string {
+    try {
+      const port = new URL(this.draft(t).playbackUrl).port;
+      return port ? `0.0.0.0:${port}` : '<addr:port>';
+    } catch {
+      return '<addr:port>';
+    }
+  }
+
+  badgeOf(state: NodeState): string {
+    switch (state) {
+      case 'up':
+        return 'badge-success';
+      case 'connecting':
+      case 'updating':
+        return 'badge-warning';
+      default:
+        return 'badge-error';
+    }
+  }
+
+  /** Why an `incompatible` node cannot take sessions: the update state first, else the front's error. */
+  reasonOf(n: NodeStatus): string | null {
+    if (n.state !== 'incompatible') return null;
+    return n.update?.state === 'failed' ? 'failed' : (n.update?.reason ?? n.error ?? null);
+  }
+
+  /** i18n key of the fix for a node's reason, null when it has no specific one. */
+  fixKey(reason: string | null): string | null {
+    return reason && NODE_FIXES.includes(reason)
+      ? `settings.optimize.workers.node_fix_${reason}`
+      : null;
   }
 }

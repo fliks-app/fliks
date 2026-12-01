@@ -22,6 +22,20 @@
       </div>
     </div>
 
+    <div class="form-control">
+      <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.nodes_policy' | translate }}</span></label>
+      <select
+    appTvSelect class="select select-bordered w-full" [ngModel]="nodesPolicy()" (ngModelChange)="nodesPolicy.set($event)">
+        @for (p of nodesPolicies; track p) {
+          <option [value]="p">{{ 'settings.streaming.nodes_policy_' + p | translate }}</option>
+        }
+      </select>
+      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.nodes_policy_help' | translate }}</span></label>
+      <div class="mt-1 rounded-lg bg-base-200 p-3 text-sm text-base-content/70">
+        {{ ('settings.streaming.nodes_policy_' + nodesPolicy() + '_help') | translate }}
+      </div>
+    </div>
+
     <!-- Segment duration -->
     <div class="form-control">
       <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.segment_duration' | translate }}</span></label>
