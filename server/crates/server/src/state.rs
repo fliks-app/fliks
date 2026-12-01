@@ -51,6 +51,8 @@ pub struct AppState {
     pub kepub_cache: Option<Arc<std::path::Path>>,
     /// Signs the read grants of remote workers, so they outlive a restart.
     pub grant_key: Arc<[u8]>,
+    /// Signs the tokens the front presents to playback nodes (`queue::node`).
+    pub node_key: Arc<[u8]>,
     pub push: Arc<crate::push::Push>,
     /// Encrypts the secrets of `subsonic` device tokens (`device-tokens.md` rule 15).
     pub subsonic_key: Arc<[u8]>,
@@ -76,13 +78,16 @@ impl AppState {
             db.clone(),
             crate::plugins::Options::from_config(&cfg),
         ));
+        let node_key = crate::queue::node::key(jwt_secret);
+        let engine = Engine::new(&cfg.engine_url, &cfg.engine_token);
+        engine.set_node_key(node_key.clone());
         Self {
             jwt: Arc::new(Jwt::new(
                 jwt_secret,
                 cfg.jwt_ttl_secs,
                 cfg.stream_token_ttl_secs,
             )),
-            engine: Engine::new(&cfg.engine_url, &cfg.engine_token),
+            engine,
             hub: crate::events::scoped::hub(db.clone()),
             presence,
             account_sessions: Default::default(),
@@ -120,6 +125,7 @@ impl AppState {
             ))
             .to_vec()
             .into(),
+            node_key,
             subsonic_key: <sha2::Sha256 as sha2::Digest>::digest(format!(
                 "fliks-subsonic-secrets:{jwt_secret}"
             ))

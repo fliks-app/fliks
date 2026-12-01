@@ -120,6 +120,8 @@ struct Inner {
     timing: Timing,
     db: OnceLock<Option<PgPool>>,
     host_url: OnceLock<String>,
+    /// Signs node tokens; unset, the config carries no `nodes`.
+    node_key: OnceLock<Arc<[u8]>>,
     state: Mutex<State>,
     pushed: tokio::sync::Mutex<Pushed>,
     segment_seconds: std::sync::atomic::AtomicI32,
@@ -152,6 +154,7 @@ impl Engine {
                 timing,
                 db: OnceLock::new(),
                 host_url: OnceLock::new(),
+                node_key: OnceLock::new(),
                 state: Mutex::new(State {
                     epoch: 0,
                     client: None,
@@ -190,6 +193,10 @@ impl Engine {
         let epoch = self.state().epoch;
         self.init(epoch).await;
         tokio::spawn(events::follow(self.clone()));
+    }
+
+    pub fn set_node_key(&self, key: Arc<[u8]>) {
+        let _ = self.inner.node_key.set(key);
     }
 
     /// Random per process: the engine presents it to the resolver as its bearer.
