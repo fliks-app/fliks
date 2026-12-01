@@ -34,7 +34,6 @@ pub struct AppState {
     pub tasks: crate::tasks::Tasks,
     pub queue: Arc<crate::queue::Shared>,
     pub subtitles: Arc<crate::subtitles::Shared>,
-    pub lyrics: Arc<crate::lyrics::queue::Queue>,
     pub livetv: Arc<crate::livetv::Shared>,
     pub plugins: Arc<crate::plugins::Plugins>,
     pub karaoke: Arc<crate::karaoke::Shared>,
@@ -106,7 +105,6 @@ impl AppState {
             subtitles: Arc::new(
                 crate::subtitles::Shared::default().with_own_ports(cfg.own_ports()),
             ),
-            lyrics: Arc::default(),
             livetv: Arc::default(),
             plugins,
             karaoke: Arc::default(),

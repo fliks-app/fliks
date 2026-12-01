@@ -12,6 +12,7 @@ use crate::{
     },
     state::AppState,
     stream::{book_format, resolve_file},
+    tasks::{self, NewTask, Origin, TaskCtx, TaskError},
 };
 use axum::{Json, extract::State, http::StatusCode};
 use chrono::{DateTime, Utc};
@@ -19,18 +20,30 @@ use fliks_domain::acl::{Action, Subject};
 use lettre::{AsyncTransport, transport::smtp::client::AsyncSmtpConnection};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{path::PathBuf, time::Duration};
-use tokio::{io::AsyncReadExt, sync::Semaphore};
+use std::time::Duration;
+use tokio::io::AsyncReadExt;
 
 const PER_HOUR: i64 = 20;
 const IN_FLIGHT: i64 = 3;
 const RECENT: i64 = 20;
 const ERROR_MAX: usize = 300;
 const QUIT_WAIT: Duration = Duration::from_secs(5);
-/// A mail holds the file, its base64 body and the wire copy (3-4 times the file), so one at a time.
-static SLOTS: Semaphore = Semaphore::const_new(1);
 
-#[derive(Serialize)]
+/// The `book_sends` row with the live status of its task: the stored one is only ever terminal.
+const SELECT: &str = r#"SELECT b.id, b."deviceName" AS device_name, b."fileName" AS file_name, b.bytes,
+       CASE WHEN b.status IN ('sent', 'failed') THEN b.status
+            WHEN t.state = 'running' THEN 'sending'
+            WHEN t.state IS NOT NULL THEN 'queued'
+            ELSE 'failed' END AS status,
+       CASE WHEN b.status IN ('sent', 'failed') THEN b.error
+            WHEN t.state IS NULL THEN 'interrupted' END AS error,
+       b."createdAt" AS created_at, b."updatedAt" AS updated_at
+FROM book_sends b
+LEFT JOIN LATERAL (SELECT state FROM tasks
+                   WHERE "dedupeKey" = 'send:' || b.id AND state IN ('queued', 'running', 'paused')
+                   LIMIT 1) t ON true"#;
+
+#[derive(Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct BookSend {
     id: i32,
@@ -103,32 +116,31 @@ pub async fn send(
     if !device.formats.iter().any(|f| f == ext) {
         return Err(AppError::bad_request("send_to_device.error_format"));
     }
-    // A job that died without a trace stops counting as unfinished after the age bound.
-    let counts = sqlx::query!(
-        r#"SELECT count(*) FILTER (WHERE "createdAt" > now() - interval '1 hour') AS "hour!",
-                  count(*) FILTER (WHERE status IN ('queued', 'sending')
-                                   AND "updatedAt" > now() - interval '15 minutes') AS "flying!"
-           FROM book_sends WHERE "userId" = $1"#,
-        a.user.id
+    let (hour, flying): (i64, i64) = sqlx::query_as(
+        r#"SELECT count(*) FILTER (WHERE b."createdAt" > now() - interval '1 hour'),
+                  count(*) FILTER (WHERE b.status NOT IN ('sent', 'failed') AND EXISTS (
+                    SELECT 1 FROM tasks t WHERE t."dedupeKey" = 'send:' || b.id
+                      AND t.state IN ('queued', 'running', 'paused')))
+           FROM book_sends b WHERE b."userId" = $1"#,
     )
+    .bind(a.user.id)
     .fetch_one(&mut *tx)
     .await?;
-    if counts.hour >= PER_HOUR || counts.flying >= IN_FLIGHT {
+    if hour >= PER_HOUR || flying >= IN_FLIGHT {
         return Err(too_many());
     }
-    let row = sqlx::query_as!(
-        BookSend,
+    let row: BookSend = sqlx::query_as(
         r#"INSERT INTO book_sends ("userId", "deviceId", "deviceName", "fileId", "fileName", bytes)
            VALUES ($1, $2, $3, $4, $5, $6)
            RETURNING id, "deviceName" AS device_name, "fileName" AS file_name, bytes, status, error,
                      "createdAt" AS created_at, "updatedAt" AS updated_at"#,
-        a.user.id,
-        id,
-        device.name,
-        file.id,
-        name,
-        i64::try_from(file.size).unwrap_or(i64::MAX)
     )
+    .bind(a.user.id)
+    .bind(id)
+    .bind(&device.name)
+    .bind(file.id)
+    .bind(&name)
+    .bind(i64::try_from(file.size).unwrap_or(i64::MAX))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -139,53 +151,41 @@ pub async fn send(
         send = row.id,
         "book send queued"
     );
-    let job = Job {
-        id: row.id,
-        path: file.absolute,
-        name: row.file_name.clone(),
-        size: file.size,
-        mime: book_format(&file.ext).unwrap_or("application/octet-stream"),
-        to: device.address,
-    };
-    tokio::spawn(run(st, job));
+    let new = NewTask::new("BookSend")
+        .payload(json!({ "sendId": row.id }))
+        .origin(Origin::manual(Some(a.user.id)));
+    tasks::enqueue(&st, new)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
     Ok((StatusCode::ACCEPTED, Json(row)))
 }
 
-struct Job {
-    id: i32,
-    path: PathBuf,
-    name: String,
-    size: u64,
-    mime: &'static str,
-    to: String,
-}
-
-async fn run(st: AppState, job: Job) {
-    let Ok(_slot) = SLOTS.acquire().await else {
-        return;
-    };
-    let id = job.id;
-    let (status, error, conn) = match deliver(&st, job).await {
+/// The task body: delivers one send and records its terminal status on the `book_sends` row.
+pub async fn send_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let id = ctx.row.payload["sendId"]
+        .as_i64()
+        .and_then(|i| i32::try_from(i).ok())
+        .ok_or_else(|| TaskError::Failed("email.send.internal".into()))?;
+    let (status, error, conn) = match deliver(&ctx.st, id).await {
         Ok(conn) => ("sent", None, Some(conn)),
         Err(e) => {
             tracing::warn!(send = id, "book send failed: {}", e.detail);
             ("failed", Some(e.code), None)
         }
     };
-    if let Err(e) = sqlx::query!(
-        r#"UPDATE book_sends SET status = $2, error = $3 WHERE id = $1"#,
-        id,
-        status,
-        error
-    )
-    .execute(&st.db)
-    .await
-    {
-        tracing::error!(send = id, "book send: cannot record {status}: {e}");
-    }
+    sqlx::query(r#"UPDATE book_sends SET status = $2, error = $3 WHERE id = $1"#)
+        .bind(id)
+        .bind(status)
+        .bind(error)
+        .execute(&ctx.st.db)
+        .await?;
     // The mail is accepted: a QUIT that fails or stalls changes nothing.
     if let Some(mut conn) = conn {
         let _ = tokio::time::timeout(QUIT_WAIT, conn.abort()).await;
+    }
+    match error {
+        None => Ok(None),
+        Some(code) => Err(TaskError::Failed(format!("email.send.{code}"))),
     }
 }
 
@@ -203,42 +203,58 @@ fn fail(code: &'static str, detail: impl ToString) -> Failure {
 }
 
 /// The open session once the server accepted the message.
-async fn deliver(st: &AppState, job: Job) -> Result<AsyncSmtpConnection, Failure> {
-    sqlx::query!(
-        r#"UPDATE book_sends SET status = 'sending' WHERE id = $1"#,
-        job.id
+async fn deliver(st: &AppState, send: i32) -> Result<AsyncSmtpConnection, Failure> {
+    let (device, file, name): (Option<i32>, Option<i32>, String) =
+        sqlx::query_as(r#"SELECT "deviceId", "fileId", "fileName" FROM book_sends WHERE id = $1"#)
+            .bind(send)
+            .fetch_one(&st.db)
+            .await
+            .map_err(|e| fail("internal", e))?;
+    let to: String = match device {
+        Some(d) => sqlx::query_scalar("SELECT address FROM email_devices WHERE id = $1")
+            .bind(d)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(|e| fail("internal", e))?,
+        None => None,
+    }
+    .ok_or_else(|| fail("internal", "device deleted"))?;
+    let file = resolve_file(
+        st,
+        None,
+        i64::from(file.ok_or_else(|| fail("file_unreadable", "file deleted"))?),
     )
-    .execute(&st.db)
     .await
-    .map_err(|e| fail("internal", e))?;
+    .map_err(|e| fail("file_unreadable", e))?;
+    let (path, size) = (file.absolute, file.size);
+    let mime = book_format(&file.ext).unwrap_or("application/octet-stream");
     let smtp = config::load(&st.db)
         .await
         .map_err(|e| fail("internal", e))?
         .ok_or_else(|| fail("not_configured", "smtp no longer configured"))?;
     let mut data = Vec::new();
     let read = async {
-        tokio::fs::File::open(&job.path)
+        tokio::fs::File::open(&path)
             .await?
             .take(smtp.max_bytes + 1)
             .read_to_end(&mut data)
             .await
     };
-    tokio::time::timeout(Smtp::budget(job.size as usize), read)
+    tokio::time::timeout(Smtp::budget(size as usize), read)
         .await
         .map_err(|_| fail("file_unreadable", "file read timed out"))?
         .map_err(|e| fail("file_unreadable", e))?;
     if data.len() as u64 > smtp.max_bytes {
         return Err(fail("too_big", "file grew past the limit"));
     }
-    let to = message::parse_address(&job.to).ok_or_else(|| fail("internal", "stored address"))?;
+    let to = message::parse_address(&to).ok_or_else(|| fail("internal", "stored address"))?;
     let from = smtp.from.clone();
     // Encoding the attachment is CPU work, so it stays off the async workers.
-    let (envelope, raw) = tokio::task::spawn_blocking(move || {
-        message::book_raw(&from, to, &job.name, job.mime, data)
-    })
-    .await
-    .map_err(|e| fail("internal", e))?
-    .map_err(|e| fail("internal", e))?;
+    let (envelope, raw) =
+        tokio::task::spawn_blocking(move || message::book_raw(&from, to, &name, mime, data))
+            .await
+            .map_err(|e| fail("internal", e))?
+            .map_err(|e| fail("internal", e))?;
     let session = async {
         let mut conn = smtp.connect().await?;
         conn.send(&envelope, &raw)
@@ -257,17 +273,6 @@ async fn deliver(st: &AppState, job: Job) -> Result<AsyncSmtpConnection, Failure
     }
 }
 
-/// Rows a restart left unfinished: the mail may or may not have gone out.
-pub async fn sweep(db: &sqlx::PgPool) -> sqlx::Result<()> {
-    sqlx::query!(
-        r#"UPDATE book_sends SET status = 'failed', error = 'interrupted'
-           WHERE status IN ('queued', 'sending')"#
-    )
-    .execute(db)
-    .await
-    .map(drop)
-}
-
 /// The daily prune: a send log older than 30 days is of no use, and `book_sends` grows by up to 20
 /// rows per user per hour.
 pub async fn prune(db: &sqlx::PgPool) -> sqlx::Result<u64> {
@@ -282,14 +287,11 @@ pub async fn recent(
     State(st): State<AppState>,
     SessionAuthed(a): SessionAuthed,
 ) -> Result<Json<Vec<BookSend>>, AppError> {
-    let rows = sqlx::query_as!(
-        BookSend,
-        r#"SELECT id, "deviceName" AS device_name, "fileName" AS file_name, bytes, status, error,
-                  "createdAt" AS created_at, "updatedAt" AS updated_at
-           FROM book_sends WHERE "userId" = $1 ORDER BY id DESC LIMIT $2"#,
-        a.user.id,
-        RECENT
-    )
+    let rows: Vec<BookSend> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"{SELECT} WHERE b."userId" = $1 ORDER BY b.id DESC LIMIT $2"#
+    )))
+    .bind(a.user.id)
+    .bind(RECENT)
     .fetch_all(&st.db)
     .await?;
     Ok(Json(rows))

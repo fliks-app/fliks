@@ -4,8 +4,14 @@ use super::{
     files::{self, FileRow, MediaCtx},
     model::{self, New, Row},
     service::clean_options,
+    sync::{engine_progress, subject_of},
 };
-use crate::{events::SseEvent, http::AppError, state::AppState};
+use crate::{
+    events::SseEvent,
+    http::AppError,
+    state::AppState,
+    tasks::{self, NewTask, Origin, TaskCtx, TaskError, band},
+};
 use fliks_domain::{
     language::normalize_language_code,
     subtitle_clean::clean_subtitle,
@@ -13,14 +19,26 @@ use fliks_domain::{
     subtitle_path::sidecar_lang_suffix,
 };
 use fliks_engine_core::api::{JobKind, JobPriority, JobRequest, JobResult, MediaInfo, MediaRef};
+use serde_json::{Value, json};
 
-/// Starts an OCR run: the PROCESSING placeholder is returned (and listed), the run goes on detached.
+/// Starts an automatic OCR run (see `start_for`).
 pub async fn start(
     st: &AppState,
     subtitle_id: i32,
     language: Option<&str>,
     automatic: bool,
-) -> Result<serde_json::Value, AppError> {
+) -> Result<Value, AppError> {
+    start_for(st, subtitle_id, language, automatic, None).await
+}
+
+/// Starts an OCR run: the PROCESSING placeholder is returned (and listed), the `SubtitleOcr` task does the work.
+pub async fn start_for(
+    st: &AppState,
+    subtitle_id: i32,
+    language: Option<&str>,
+    automatic: bool,
+    user: Option<i32>,
+) -> Result<Value, AppError> {
     let source = model::by_id(&st.db, subtitle_id)
         .await?
         .ok_or_else(|| AppError::not_found(format!("Subtitle #{subtitle_id} not found")))?;
@@ -65,10 +83,30 @@ pub async fn start(
     };
     let inserted = insert_placeholder(st, "ocr", &new, stream).await?;
     events::list_changed(st, media_id).await;
-    let (st2, placeholder) = (st.clone(), inserted.id);
-    let mut src = source;
-    src.language = language;
-    tokio::spawn(async move { run(&st2, placeholder, &src, automatic).await });
+    let payload = json!({
+        "placeholder": inserted.id,
+        "subtitleId": subtitle_id,
+        "fileId": file_id,
+        "stream": stream,
+        "language": language,
+        "automatic": automatic,
+    });
+    let subject = subject_of(st, media_id, Some(file_id), source.episode_id).await;
+    let (priority, origin) = if automatic {
+        (band::PROGRAMME, Origin::scheduled())
+    } else {
+        (band::USER, Origin::manual(user))
+    };
+    let task = NewTask::new("SubtitleOcr")
+        .payload(payload)
+        .media(media_id, Some(file_id))
+        .subject(subject)
+        .priority(priority)
+        .origin(origin);
+    if let Err(e) = tasks::enqueue(st, task).await {
+        settle_failed(st, inserted.id, media_id, &e.to_string()).await;
+        return Err(AppError::internal(e.to_string()));
+    }
     Ok(new.saved_json(&inserted))
 }
 
@@ -103,28 +141,121 @@ pub(super) async fn insert_placeholder(
     Ok(inserted)
 }
 
-async fn run(st: &AppState, placeholder: i32, source: &Row, automatic: bool) {
-    let media = files::load_media_of(&st.db, source.media_id, source.media_file_id)
+/// The `SubtitleOcr` body: adopts the placeholder (a requeued run finds it failed or still processing).
+pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let st = &ctx.st;
+    let id_of = |k: &str| {
+        ctx.row.payload[k]
+            .as_i64()
+            .and_then(|i| i32::try_from(i).ok())
+            .ok_or_else(|| TaskError::Failed(format!("payload has no {k}")))
+    };
+    let (placeholder, source_id) = (id_of("placeholder")?, id_of("subtitleId")?);
+    let language = ctx.row.payload["language"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let automatic = ctx.row.payload["automatic"].as_bool().unwrap_or(false);
+    let (media_id, file_id) = (ctx.row.media_id.unwrap_or_default(), ctx.row.media_file_id);
+    let guard = Placeholder::new(st, placeholder, media_id);
+    adopt(st, placeholder).await?;
+    let media = files::load_media_of(&st.db, media_id, file_id)
         .await
         .ok()
         .flatten();
-    let result = try_run(st, placeholder, source, media.as_ref(), automatic).await;
+    let result = match model::by_id(&st.db, source_id).await? {
+        Some(mut source) => {
+            source.language.clone_from(&language);
+            try_run(&ctx, placeholder, &source, media.as_ref(), automatic).await
+        }
+        None => Err("the source subtitle is gone".into()),
+    };
     let title = media.map(|m| m.title).unwrap_or_default();
     finish(
         st,
         &Finish {
             placeholder,
-            media_id: source.media_id,
-            language: &source.language,
+            media_id,
+            language: &language,
             provider: "ocr",
             automatic,
             title,
         },
-        result,
+        result.clone(),
     )
     .await;
-    if let Some(file) = source.media_file_id {
+    guard.settled();
+    if let Some(file) = file_id {
         st.queue.note_ocr_ended(file);
+    }
+    result.map(|()| None).map_err(TaskError::Failed)
+}
+
+/// Revives the placeholder of a requeued run; the row is gone when the user deleted it.
+pub(super) async fn adopt(st: &AppState, placeholder: i32) -> Result<(), TaskError> {
+    sqlx::query(
+        r#"UPDATE subtitle_files SET status = 'processing', "errorMessage" = NULL
+           WHERE id = $1 AND status = 'failed'"#,
+    )
+    .bind(placeholder)
+    .execute(&st.db)
+    .await?;
+    let alive = sqlx::query_scalar::<_, i32>("SELECT id FROM subtitle_files WHERE id = $1")
+        .bind(placeholder)
+        .fetch_optional(&st.db)
+        .await?;
+    alive
+        .map(|_| ())
+        .ok_or_else(|| TaskError::Failed("the subtitle was removed".into()))
+}
+
+/// Fails the placeholder when its run ends without `finish` (stop, panic): a body must not leave a PROCESSING row.
+pub(super) struct Placeholder {
+    st: AppState,
+    id: i32,
+    media_id: i32,
+    armed: bool,
+}
+
+impl Placeholder {
+    pub(super) fn new(st: &AppState, id: i32, media_id: i32) -> Self {
+        Self {
+            st: st.clone(),
+            id,
+            media_id,
+            armed: true,
+        }
+    }
+
+    pub(super) fn settled(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for Placeholder {
+    fn drop(&mut self) {
+        if self.armed {
+            let (st, id, media_id) = (self.st.clone(), self.id, self.media_id);
+            tokio::spawn(async move {
+                settle_failed(&st, id, media_id, "activity.subtitle_error_interrupted").await;
+            });
+        }
+    }
+}
+
+/// Marks a still-processing placeholder failed.
+async fn settle_failed(st: &AppState, id: i32, media_id: i32, message: &str) {
+    let marked = sqlx::query(
+        r#"UPDATE subtitle_files SET status = 'failed', "errorMessage" = $2
+           WHERE id = $1 AND status = 'processing'"#,
+    )
+    .bind(id)
+    .bind(message)
+    .execute(&st.db)
+    .await;
+    match marked {
+        Ok(_) => events::list_changed(st, media_id).await,
+        Err(e) => tracing::warn!("Failure of subtitle #{id} not stored: {e}"),
     }
 }
 
@@ -192,12 +323,13 @@ pub(super) async fn finish(st: &AppState, f: &Finish<'_>, result: Result<(), Str
 }
 
 async fn try_run(
-    st: &AppState,
+    ctx: &TaskCtx,
     placeholder: i32,
     source: &Row,
     media: Option<&MediaCtx>,
     automatic: bool,
 ) -> Result<(), String> {
+    let st = &ctx.st;
     let sql = |e: sqlx::Error| e.to_string();
     let media = media.ok_or("media root folder not set")?;
     let dirs = media
@@ -245,7 +377,7 @@ async fn try_run(
     };
     let srt = match st
         .engine
-        .run_job(&req, None)
+        .run_job(&req, Some(engine_progress(ctx)))
         .await
         .map_err(|e| e.to_string())?
     {

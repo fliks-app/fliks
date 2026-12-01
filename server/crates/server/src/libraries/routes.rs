@@ -351,14 +351,6 @@ pub async fn update(
     if orphan_new_files {
         return Err(bad("optimizeNewFiles needs an optimizeProfileId"));
     }
-    if dto.merge_m4b == Some(true) && !was_merging {
-        sqlx::query!(
-            r#"UPDATE libraries SET "mergeM4bBackfill" = "mergeM4bBackfill" + 1 WHERE id = $1"#,
-            id
-        )
-        .execute(&mut *tx)
-        .await?;
-    }
     if let Some(Some(p)) = &dto.path {
         path::assign(&mut tx, id, p).await?;
     }

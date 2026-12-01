@@ -6,7 +6,7 @@ use super::{
 use crate::{
     http::{
         AppError,
-        auth::Authed,
+        auth::{Authed, Caller},
         validate::{PathParams, ValidJson, from_value},
     },
     libraries::{assert_media_accessible, visibility},
@@ -455,7 +455,7 @@ pub async fn ocr(
     let b: OcrBody = from_value(body.0)?;
     Ok((
         StatusCode::CREATED,
-        Json(super::ocr::start(&st, sub, b.language.as_deref(), false).await?),
+        Json(super::ocr::start_for(&st, sub, b.language.as_deref(), false, Some(a.user.id)).await?),
     ))
 }
 
@@ -485,7 +485,16 @@ pub async fn transcribe(
     gate_file(&st, &a, file).await?;
     Ok((
         StatusCode::CREATED,
-        Json(super::transcribe::start(&st, file, b.audio_index, b.language.as_deref()).await?),
+        Json(
+            super::transcribe::start(
+                &st,
+                file,
+                b.audio_index,
+                b.language.as_deref(),
+                Some(a.user.id),
+            )
+            .await?,
+        ),
     ))
 }
 
@@ -530,6 +539,7 @@ pub async fn sync(
             golden_section_search: b.golden_section_search,
             automatic: false,
         },
+        Some(a.user.id),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(item)))
@@ -540,14 +550,14 @@ pub async fn cancel_sync(State(st): State<AppState>, a: Authed, ids: Two) -> Res
     policy(&a, Action::Create)?;
     let PathParams((id, sub)) = ids?;
     gate_subtitle(&st, &a, id, sub).await?;
-    super::sync::cancel(&st, sub).await;
+    super::sync::cancel(&st, sub, Some(a.user.id)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(get, path = "/api/media/sync-queue", responses((status = 200)))]
 pub async fn sync_queue(State(st): State<AppState>, a: Authed) -> Res<Json<Vec<Value>>> {
     policy(&a, Action::Read)?;
-    let all = st.subtitles.sync.snapshot();
+    let all = super::sync::queue(&st).await?;
     let vis = visibility(&st.db, &a).await?;
     let every = a.user.is_admin || a.perms.can(Action::Manage, &Subject::All);
     if every {
@@ -599,6 +609,7 @@ pub async fn translate(
                 b.target_language.as_deref(),
                 b.provider_id,
                 b.remove_hi_tags,
+                a.user_id(),
             )
             .await?,
         ),

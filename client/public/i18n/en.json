@@ -7262,7 +7262,15 @@
       "SubtitleExtract": "Extract subtitles",
       "SubtitleSearch": "Search for missing subtitles",
       "SubtitleUpgrade": "Upgrade subtitle quality",
-      "UpdatePlugins": "Update plugins"
+      "UpdatePlugins": "Update plugins",
+      "BookMerge": "Merge audiobook into m4b",
+      "BookDrain": "Identify books",
+      "BookSend": "Send book to device",
+      "LyricsFetch": "Fetch lyrics",
+      "SubtitleSync": "Subtitle sync",
+      "SubtitleOcr": "Subtitle OCR",
+      "SubtitleTranscribe": "Subtitle transcription",
+      "SubtitleTranslate": "Translate subtitle"
     },
     "stop": {
       "not_active": "The task already ended.",
@@ -7309,6 +7317,12 @@
     "summary": {
       "stopped": "Stopped",
       "partial": "{{done}} done, {{failed}} failed"
+    },
+    "step": {
+      "SubtitleTranslate": {
+        "waiting": "Waiting for a translation slot",
+        "translating": "Translating"
+      }
     }
   }
 }

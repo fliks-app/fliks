@@ -2236,7 +2236,7 @@ mod book_ingest {
         assert!(!c.dir.join("books/Orfaline/Orfaline.m4b").exists());
         assert!(c.dir.join("books/Orfaline/elsewhere.mp3").exists());
         assert_eq!(parts(&c, m).await.len(), 2);
-        assert_eq!(merge_state(&c, m).await.as_deref(), Some("retry"));
+        assert_eq!(merge_state(&c, m).await.as_deref(), Some("running"));
     }
 
     #[sqlx::test(migrations = false)]
@@ -2287,11 +2287,17 @@ mod book_ingest {
         .execute(&c.st.db)
         .await
         .unwrap();
-        sqlx::query(r#"UPDATE book_merges SET "jobId" = 'j1' WHERE "mediaId" = $1"#)
-            .bind(m)
-            .execute(&c.st.db)
+    }
+
+    /// A run of the task whose previous attempt left the engine job `j1`.
+    async fn resume(c: &Ctx, m: i32) -> Result<(), String> {
+        let task = books::merge::Attempt {
+            task: 0,
+            job: Some("j1".into()),
+        };
+        books::merge::attempt(&c.st, m, Some(task))
             .await
-            .unwrap();
+            .map_err(|e| e.0)
     }
 
     fn job_answer(c: &Ctx, state: &str, bytes: f64, error: &str) -> Value {
@@ -2316,13 +2322,13 @@ mod book_ingest {
             vec![ok(job_answer(&c, "done", 99.0, ""))],
         );
         let out = c.dir.join("books/Orfaline/Orfaline.m4b");
-        assert!(books::merge::run(&c.st, m).await.is_err());
+        assert!(resume(&c, m).await.is_err());
         assert_eq!(
             fs::read(&out).unwrap(),
             b"merged",
             "not the job's file: left"
         );
-        assert_ne!(merge_state(&c, m).await.as_deref(), Some("running"));
+        assert_eq!(merge_state(&c, m).await.as_deref(), Some("running"));
     }
 
     #[sqlx::test(migrations = false)]
@@ -2330,7 +2336,7 @@ mod book_ingest {
         let c = merging_ctx(pool).await;
         let m = merge_setup(&c, true, 1).await;
         running_row(&c, m).await;
-        books::merge::run(&c.st, m).await.unwrap();
+        resume(&c, m).await.unwrap();
         assert_eq!(parts(&c, m).await.len(), 3);
         assert!(c.fake.seen("POST", "/v1/jobs").is_empty(), "no new job");
         assert_eq!(merge_state(&c, m).await.as_deref(), Some("done"));
@@ -2349,13 +2355,9 @@ mod book_ingest {
         };
         script("output exists");
         assert!(books::merge::run(&c.st, m).await.is_err());
-        sqlx::query(r#"UPDATE book_merges SET "nextAttemptAt" = now()"#)
-            .execute(&c.st.db)
-            .await
-            .unwrap();
         script("ffmpeg exited with Some(1): bad");
         assert!(books::merge::run(&c.st, m).await.is_err());
-        assert_eq!(merge_state(&c, m).await.as_deref(), Some("retry"));
+        assert_eq!(merge_state(&c, m).await.as_deref(), Some("running"));
     }
 
     #[sqlx::test(migrations = false)]
@@ -2389,11 +2391,7 @@ mod book_ingest {
             ))],
         );
         assert!(books::merge::run(&c.st, m).await.is_err());
-        assert_eq!(merge_state(&c, m).await.as_deref(), Some("retry"));
-        sqlx::query(r#"UPDATE book_merges SET "nextAttemptAt" = now()"#)
-            .execute(&c.st.db)
-            .await
-            .unwrap();
+        assert_eq!(merge_state(&c, m).await.as_deref(), Some("running"));
         assert!(books::merge::run(&c.st, m).await.is_err());
         assert_eq!(merge_state(&c, m).await.as_deref(), Some("failed"));
     }
@@ -2414,7 +2412,7 @@ mod book_ingest {
         assert!(books::merge::run(&c.st, m).await.is_err());
         assert_eq!(
             merge_state(&c, m).await.as_deref(),
-            Some("retry"),
+            Some("running"),
             "not sticky"
         );
         fs::rename(&out, c.dir.join("mine.bin")).unwrap();
@@ -2431,14 +2429,22 @@ mod book_ingest {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn two_concurrent_runs_of_one_media_merge_once(pool: PgPool) {
+    async fn two_requests_for_one_media_share_one_task(pool: PgPool) {
         let c = merging_ctx(pool).await;
         let m = merge_setup(&c, true, 1).await;
-        let (a, b) = tokio::join!(books::merge::run(&c.st, m), books::merge::run(&c.st, m));
-        a.unwrap();
-        b.unwrap();
-        assert_eq!(c.fake.seen("POST", "/v1/jobs").len(), 1);
-        assert_eq!(parts(&c, m).await.len(), 3);
+        for _ in 0..2 {
+            books::merge::enqueue(&c.st, m, crate::tasks::Origin::system(), None)
+                .await
+                .unwrap();
+        }
+        let n: i64 = sqlx::query_scalar(
+            r#"SELECT count(*) FROM tasks WHERE kind = 'BookMerge' AND "dedupeKey" = $1"#,
+        )
+        .bind(format!("merge:{m}"))
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+        assert_eq!(n, 1);
     }
 
     /// Runs the merge in the background, paused at the engine's job poll; `during` acts while it waits.
@@ -2466,7 +2472,7 @@ mod book_ingest {
         assert!(!merge_during(&c, m, moved).await);
         assert!(!c.dir.join("books/Orfaline/Orfaline.m4b").exists());
         assert_eq!(parts(&c, m).await.len(), 2);
-        assert_eq!(merge_state(&c, m).await.as_deref(), Some("retry"));
+        assert_eq!(merge_state(&c, m).await.as_deref(), Some("running"));
     }
 
     #[sqlx::test(migrations = false)]
@@ -2533,57 +2539,24 @@ mod book_ingest {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn settles_while_parts_arrive_share_one_waiter(pool: PgPool) {
+    async fn settles_while_parts_arrive_share_one_task_that_waits(pool: PgPool) {
         let c = merging_ctx(pool).await;
         let m = merge_setup(&c, true, 1).await;
         books::merge::settle(&c.st, m).await.unwrap();
         books::merge::settle(&c.st, m).await.unwrap();
-        assert_eq!(c.st.ingest.merge_waiting.lock_clean().len(), 1);
+        let waiting: i64 = sqlx::query_scalar(
+            r#"SELECT count(*) FROM tasks WHERE kind = 'BookMerge' AND state = 'queued'
+               AND "notBefore" > now()"#,
+        )
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+        assert_eq!(waiting, 1);
         assert!(c.fake.seen("POST", "/v1/jobs").is_empty());
     }
 
     #[sqlx::test(migrations = false)]
-    async fn a_restart_settles_a_book_whose_merge_never_started(pool: PgPool) {
-        let c = merging_ctx(pool).await;
-        let m = merge_setup(&c, true, 1).await;
-        sqlx::query(r#"UPDATE media_files SET "createdAt" = now() - interval '1 hour'"#)
-            .execute(&c.st.db)
-            .await
-            .unwrap();
-        books::merge::resume_backfills(&c.st).await;
-        assert!(eventually(|| c.fake.seen("POST", "/v1/jobs").len() == 1).await);
-        for _ in 0..100 {
-            if parts(&c, m).await.len() == 3 {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        assert_eq!(parts(&c, m).await.len(), 3);
-    }
-
-    #[sqlx::test(migrations = false)]
-    async fn a_flagged_backfill_resumes_after_a_restart(pool: PgPool) {
-        let c = merging_ctx(pool).await;
-        let m = merge_setup(&c, true, 1).await;
-        sqlx::query(r#"UPDATE libraries SET "mergeM4bBackfill" = 1"#)
-            .execute(&c.st.db)
-            .await
-            .unwrap();
-        books::merge::resume_backfills(&c.st).await;
-        let flagged = r#"SELECT count(*) FROM libraries WHERE "mergeM4bBackfill" > 0"#;
-        for _ in 0..100 {
-            if count(&c, flagged).await == 0 {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        assert_eq!(c.fake.seen("POST", "/v1/jobs").len(), 1);
-        assert_eq!(parts(&c, m).await.len(), 3);
-        assert_eq!(count(&c, flagged).await, 0);
-    }
-
-    #[sqlx::test(migrations = false)]
-    async fn a_repeated_toggle_starts_one_backfill_and_failures_are_forgotten(pool: PgPool) {
+    async fn a_toggle_forgets_failures_and_queues_one_task_per_book(pool: PgPool) {
         let c = merging_ctx(pool).await;
         let m = merge_setup(&c, true, 2).await;
         assert!(books::merge::run(&c.st, m).await.is_err());
@@ -2593,14 +2566,18 @@ mod book_ingest {
             .fetch_one(&c.st.db)
             .await
             .unwrap();
-        books::merge::forget_failures(&c.st, lib).await.unwrap();
-        assert_eq!(merge_state(&c, m).await, None);
         books::merge::spawn_library(&c.st, lib);
         books::merge::spawn_library(&c.st, lib);
-        assert_eq!(c.st.ingest.backfills.lock_clean().len(), 1);
-        while !c.st.ingest.backfills.lock_clean().is_empty() {
-            tokio::task::yield_now().await;
+        let queued = r#"SELECT count(*) FROM tasks WHERE kind = 'BookMerge' AND state = 'queued'"#;
+        for _ in 0..100 {
+            if count(&c, queued).await > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert_eq!(count(&c, queued).await, 1);
+        assert_eq!(merge_state(&c, m).await, None);
     }
 
     #[sqlx::test(migrations = false)]
@@ -5743,9 +5720,20 @@ mod music_ingest {
             .await
             .unwrap();
         let asked = |f: &MusicFake| f.calls().iter().filter(|c| c.starts_with("lyrics")).count();
+        crate::tasks::spawn(&c.st);
+        let fetches = ["LyricsFetch".to_owned()];
         let sweep = async || {
             crate::lyrics::providers::enqueue_missing(&c.st, None).await;
-            assert!(eventually(|| c.st.lyrics.idle()).await);
+            for _ in 0..100 {
+                if !crate::tasks::store::any_active_of(&c.st.db, &fetches)
+                    .await
+                    .unwrap()
+                {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            panic!("the lyrics fetches never ended");
         };
         sweep().await;
         assert_eq!(asked(&fake), 1);

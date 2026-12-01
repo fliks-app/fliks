@@ -1088,18 +1088,26 @@ async fn a_wake_during_a_pass_queues_one_more_and_an_outage_ends_the_pass(db: Pg
     f.broken = true;
     let st = state(&db, vec![anchor(), f]);
     let (media, _) = volume(&st, &db).await;
+    crate::tasks::spawn(&st);
     crate::ingest::books::wake_drain(&st);
     crate::ingest::books::wake_drain(&st);
-    for _ in 0..50 {
-        if !st.ingest.drain.lock_clean().running {
+    for _ in 0..100 {
+        let retried: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM tasks WHERE kind = 'BookDrain' AND state = 'queued' AND attempt > 0",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        if retried == 1 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    assert!(
-        !st.ingest.drain.lock_clean().running,
-        "the outage ended the pass"
-    );
+    let drains: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE kind = 'BookDrain'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(drains, 1, "the outage left one task waiting for its retry");
     assert_eq!(stamped(&db, media).await, (false, true));
 }
 
@@ -1111,12 +1119,13 @@ async fn a_forbidden_find_by_neither_ends_the_pass_nor_stalls_a_file_import(db: 
     gb.find_fails = Some(403);
     let st = state(&db, vec![anchor(), gb, f]);
     let (media, _) = volume(&st, &db).await;
+    crate::tasks::spawn(&st);
     crate::ingest::books::wake_drain(&st);
-    for _ in 0..50 {
-        if !st.ingest.drain.lock_clean().running {
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if stamped(&db, media).await.0 {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     assert_eq!(stamped(&db, media).await, (true, true));
     let strong = BookHints {

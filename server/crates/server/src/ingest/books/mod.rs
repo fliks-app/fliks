@@ -17,7 +17,7 @@ use crate::{
         books::{identify, link},
     },
     state::AppState,
-    sync::MutexExt,
+    tasks::{self, NewTask, Origin, TaskCtx, TaskError},
 };
 use fliks_domain::{
     language::normalize_language_code,
@@ -1029,42 +1029,27 @@ pub(crate) async fn record_of(
     }
 }
 
-/// The wait before a drain pass that met an outage runs again.
-const DRAIN_RETRY: std::time::Duration = std::time::Duration::from_secs(300);
-
 /// Asks for a pass over the media no merge stamped yet; a request during a pass queues one
 /// more, so volumes created meanwhile do not wait for the next tick.
 pub fn wake_drain(st: &AppState) {
-    {
-        let mut d = st.ingest.drain.lock_clean();
-        if d.running {
-            d.pending = true;
-            return;
-        }
-        d.running = true;
-    }
     let st = st.clone();
     tokio::spawn(async move {
-        loop {
-            let outage = drain_pass(&st).await;
-            let mut d = st.ingest.drain.lock_clean();
-            if outage || !d.pending {
-                *d = Default::default();
-                drop(d);
-                if outage {
-                    tokio::spawn(async move {
-                        tokio::time::sleep(DRAIN_RETRY).await;
-                        wake_drain(&st);
-                    });
-                }
-                return;
-            }
-            d.pending = false;
+        let new = NewTask::new("BookDrain").origin(Origin::boot());
+        if let Err(e) = tasks::enqueue(&st, new).await {
+            tracing::warn!("Drain: {e}");
         }
     });
 }
 
-/// One pass over the media no merge stamped yet, at background priority; answers whether an outage ended it.
+/// The `BookDrain` body: one pass at background priority; an outage fails it for the retry delays.
+pub async fn drain_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    if drain_pass(&ctx.st).await {
+        return Err(TaskError::Failed("metadata provider outage".into()));
+    }
+    Ok(None)
+}
+
+/// One pass over the media no merge stamped yet; answers whether an outage ended it.
 async fn drain_pass(st: &AppState) -> bool {
     let rows: Vec<(i32, String, bool)> = sqlx::query_as(
         r#"SELECT m.id, m.type, EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id)
