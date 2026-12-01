@@ -1,5 +1,7 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
+import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   EngineRemoteApiService,
@@ -14,7 +16,7 @@ import { ToastService } from '../../../core/services/toast.service';
 
 @Component({
   selector: 'app-engine-settings',
-  imports: [FormsModule, TranslatePipe],
+  imports: [FormsModule, TranslatePipe, TvSelectDirective, ToggleFieldComponent],
   templateUrl: './engine.html',
 })
 export class EngineSettingsComponent implements OnInit {
@@ -42,6 +44,14 @@ export class EngineSettingsComponent implements OnInit {
   /** The engine's one ffmpeg budget (playback, background jobs, optimizations); blank = `ffmpegSlotsAuto`. */
   readonly ffmpegSlots = signal('');
   readonly ffmpegSlotsAuto = signal(0);
+  /** Selected GPU render node, or 'auto' to let the backend pick. */
+  readonly gpuRenderNode = signal('auto');
+  /** The device-picker row shows only with more than one GPU. */
+  readonly gpus = signal<{ renderNode: string; label: string; kind: string; accel: string }[]>([]);
+  /** Blank = the engine default. */
+  readonly openclDevice = signal('');
+  readonly ortThreads = signal('');
+  readonly optimizePauseRestart = signal(false);
 
   async ngOnInit() {
     try {
@@ -53,10 +63,18 @@ export class EngineSettingsComponent implements OnInit {
   }
 
   private async refresh() {
-    const [cfg, effective] = await Promise.all([
+    const [cfg, effective, all, gpusResp] = await Promise.all([
       this.api.get(),
       this.streamingApi.getEffectiveSettings().catch(() => null),
+      this.settingsApi.getAll(true),
+      this.streamingApi.getGpus().catch(() => ({ gpus: [], defaultNode: '' })),
     ]);
+    this.gpus.set(gpusResp.gpus ?? []);
+    this.openclDevice.set(all['streaming_opencl_device'] ?? '');
+    this.ortThreads.set(all['streaming_ort_threads'] ?? '');
+    this.optimizePauseRestart.set(all['streaming_optimize_pause_restart'] === 'true');
+    // Resolved value: a raw "auto" would hide an env var driving the engine, and saving would overwrite it.
+    this.gpuRenderNode.set(effective?.gpuRenderNode ?? all['streaming_gpu_render_node'] ?? 'auto');
     if (effective) {
       this.ffmpegSlots.set(effective.ffmpegSlots ? String(effective.ffmpegSlots) : '');
       this.ffmpegSlotsAuto.set(effective.ffmpegSlotsAuto);
@@ -115,7 +133,13 @@ export class EngineSettingsComponent implements OnInit {
         token: this.tokenValue(),
         pathMappings: this.pathMappings(),
       });
-      await this.settingsApi.setBulk({ streaming_ffmpeg_slots: this.ffmpegSlots() });
+      await this.settingsApi.setBulk({
+        streaming_ffmpeg_slots: this.ffmpegSlots(),
+        streaming_gpu_render_node: this.gpuRenderNode(),
+        streaming_opencl_device: this.openclDevice(),
+        streaming_ort_threads: this.ortThreads(),
+        streaming_optimize_pause_restart: String(this.optimizePauseRestart()),
+      });
       this.status.set(cfg.status);
       this.processUrl.set(cfg.processUrl);
       this.mismatch.set(!!cfg.mismatch);

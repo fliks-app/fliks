@@ -53,8 +53,6 @@ export class StreamingSettingsComponent implements OnInit {
   /** When off, detected black bars are kept instead of cropped — avoids a
    *  forced re-encode on low-power servers. Default on. */
   readonly autoCropEnabled = signal(true);
-  /** When off, a session that could copy the video is transcoded instead -
-   *  no DirectStream (remux) offered at all. Default on. */
   /** Pauses a streaming run once it gets too far ahead of the viewer, and
    *  resumes it as the viewer catches up. Default on. */
   readonly throttleEnabled = signal(true);
@@ -68,14 +66,7 @@ export class StreamingSettingsComponent implements OnInit {
   readonly autoQualityModes = ['directplay', 'abr'] as const;
   /** A single entry (`['auto']`, e.g. macOS or no OpenCL/iGPU) hides the template row: nothing to choose. */
   readonly tonemapAlgosAvailable = signal<string[]>(['auto']);
-  /** Selected GPU render node, or 'auto' to let the backend pick. */
-  readonly gpuRenderNode = signal('auto');
-  /** The device-picker row shows only with more than one GPU. */
-  readonly gpus = signal<{ renderNode: string; label: string; kind: string; accel: string }[]>([]);
-  /** Blank = engine default for the three advanced fields and 10 for the session cap. */
-  readonly openclDevice = signal('');
-  readonly ortThreads = signal('');
-  readonly optimizePauseRestart = signal(false);
+  /** Blank = 10 (the engine default). */
   readonly maxSessionsPerUser = signal('');
   readonly downloadsTotalRateKbps = signal('');
 
@@ -87,10 +78,9 @@ export class StreamingSettingsComponent implements OnInit {
     this.loading.set(true);
     this.loadFailed.set(false);
     try {
-      const [all, algos, gpusResp, effective] = await Promise.all([
+      const [all, algos, effective] = await Promise.all([
         this.api.getAll(true),
         this.streamingApi.getTonemapAlgos().catch(() => ({ available: ['auto'] })),
-        this.streamingApi.getGpus().catch(() => ({ gpus: [], defaultNode: '' })),
         this.streamingApi.getEffectiveSettings().catch(() => null),
       ]);
       this.refreshCacheStats();
@@ -102,21 +92,14 @@ export class StreamingSettingsComponent implements OnInit {
       this.autoQualityMode.set(
         all['streaming_auto_quality_mode'] === 'abr' ? 'abr' : 'directplay',
       );
-      this.openclDevice.set(all['streaming_opencl_device'] ?? '');
-      this.ortThreads.set(all['streaming_ort_threads'] ?? '');
-      this.optimizePauseRestart.set(all['streaming_optimize_pause_restart'] === 'true');
       this.maxSessionsPerUser.set(all['streaming_max_sessions_per_user'] ?? '');
       this.downloadsTotalRateKbps.set(all['downloads_total_rate_kbps'] ?? '');
       this.tonemapAlgosAvailable.set(algos.available ?? ['auto']);
-      this.gpus.set(gpusResp.gpus ?? []);
       // Pre-fill from resolved values: raw keys would show "auto" while an env var drives the session, and saving would overwrite it.
       const algo = effective?.tonemapAlgo ?? all['streaming_tonemap_algo'] ?? 'auto';
       // A value this host can't run (e.g. opencl after a driver change) collapses to 'auto' so the select shows an option it has.
       this.tonemapAlgo.set(
         this.tonemapAlgosAvailable().includes(algo) ? algo : 'auto',
-      );
-      this.gpuRenderNode.set(
-        effective?.gpuRenderNode ?? all['streaming_gpu_render_node'] ?? 'auto',
       );
       if (effective) {
         this.tonemapCurve.set(effective.tonemapCurve);
@@ -141,14 +124,10 @@ export class StreamingSettingsComponent implements OnInit {
         streaming_tonemap_curve: this.tonemapCurve(),
         streaming_cache_max_gb: this.cacheMaxGb(),
         streaming_cache_ttl_hours: this.cacheTtlHours(),
-        streaming_gpu_render_node: this.gpuRenderNode(),
         streaming_auto_quality_mode: this.autoQualityMode(),
         streaming_auto_crop_enabled: String(this.autoCropEnabled()),
         streaming_throttle_enabled: String(this.throttleEnabled()),
         streaming_throttle_threshold_seconds: this.throttleThresholdSeconds(),
-        streaming_opencl_device: this.openclDevice(),
-        streaming_ort_threads: this.ortThreads(),
-        streaming_optimize_pause_restart: String(this.optimizePauseRestart()),
         streaming_max_sessions_per_user: this.maxSessionsPerUser(),
         downloads_total_rate_kbps: this.downloadsTotalRateKbps(),
       });

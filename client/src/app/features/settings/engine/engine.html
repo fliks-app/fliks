@@ -120,6 +120,44 @@
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.ffmpeg_slots_help' | translate }}</span></label>
     </div>
 
+    <!-- GPU device pinning. Hidden on single-GPU hosts: nothing to choose. -->
+    @if (gpus().length > 1) {
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium">{{ 'settings.engine.gpu_device' | translate }}</span></label>
+        <select
+    appTvSelect class="select select-bordered w-full" [ngModel]="gpuRenderNode()" (ngModelChange)="gpuRenderNode.set($event)">
+          <option value="auto">{{ 'settings.engine.gpu_device_auto' | translate }}</option>
+          @for (g of gpus(); track g.renderNode) {
+            <option [value]="g.renderNode">{{ g.label }}</option>
+          }
+        </select>
+        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.gpu_device_help' | translate }}</span></label>
+      </div>
+    }
+
+    <div class="form-control">
+      <label class="label"><span class="label-text font-medium">{{ 'settings.engine.opencl_device' | translate }}</span></label>
+      <input
+        type="text" class="input input-bordered w-full" placeholder="0.0"
+        [ngModel]="openclDevice()" (ngModelChange)="openclDevice.set($event)" />
+      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.opencl_device_help' | translate }}</span></label>
+    </div>
+
+    <div class="form-control">
+      <label class="label"><span class="label-text font-medium">{{ 'settings.engine.ort_threads' | translate }}</span></label>
+      <input
+        type="number" min="1" step="1" class="input input-bordered w-full"
+        [placeholder]="'settings.engine.ort_threads_auto' | translate"
+        [ngModel]="ortThreads()" (ngModelChange)="ortThreads.set($event)" />
+      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.ort_threads_help' | translate }}</span></label>
+    </div>
+
+    <app-toggle-field
+      [(value)]="optimizePauseRestart"
+      [label]="'settings.engine.optimize_pause_restart' | translate"
+      [hint]="'settings.engine.optimize_pause_restart_help' | translate"
+    />
+
     <div class="form-control">
       <label class="label"><span class="label-text font-medium">{{ 'settings.engine.status' | translate }}</span></label>
       <p class="text-base-content/80">
