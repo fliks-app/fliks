@@ -2,7 +2,7 @@ import { createWriteStream, promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { ClientRequest } from 'node:http';
-import { CAPACITY_TRIES, retryAfterMs } from './download-parse.ts';
+import { RESTART_TRIES, retryAfterMs, retryTries } from './download-parse.ts';
 
 // Mirror a transcoded HLS stream to disk so mpv can play it back offline, the
 // desktop equivalent of iOS's .movpkg / Android's ExoPlayer cache. Fetches the
@@ -23,20 +23,44 @@ const netRequest: RequestFn = (url) => {
   return net.request({ url, headers: { 'X-Fliks-Client': `desktop/${app.getVersion()}` } }) as unknown as ReturnType<RequestFn>;
 };
 
-/** A 429 carries the wait its caller retries after. */
+/** A 429 or 503 carries the wait and the tries its caller retries with. */
 function httpError(status: number, retryAfter: string | string[] | undefined): Error {
   const e = new Error(`HTTP ${status}`);
-  return status === 429 ? Object.assign(e, { retryAfterMs: retryAfterMs(retryAfter) }) : e;
+  return retryTries(status) ? Object.assign(e, { retryAfterMs: retryAfterMs(retryAfter), tries: retryTries(status) }) : e;
 }
 
-/** Retries `run` while the server answers 429, up to CAPACITY_TRIES, unless the download was stopped. */
+/** A 409 `download_restart`: the pinned session's init changed, the mirrored files no longer match. */
+class RestartError extends Error {}
+
+/** The error for a failed response; a 409 body is read to tell `download_restart` from any other conflict. */
+function failure(res: { statusCode?: number; headers: Record<string, string | string[] | undefined> }, body: Readable): Promise<Error> {
+  const status = res.statusCode ?? 0;
+  if (status !== 409) {
+    body.resume();
+    return Promise.resolve(httpError(status, res.headers['retry-after']));
+  }
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    body.on('data', (c: Buffer) => chunks.push(c));
+    body.on('error', () => resolve(httpError(status, undefined)));
+    body.on('end', () =>
+      resolve(
+        Buffer.concat(chunks).toString('utf8').includes('download_restart')
+          ? new RestartError('download_restart')
+          : httpError(status, undefined),
+      ),
+    );
+  });
+}
+
+/** Retries `run` while the server answers 429 or 503, up to that status's tries, unless the download was stopped. */
 async function atCapacity<T>(run: () => Promise<T>, stopped: () => boolean): Promise<T> {
   for (let tries = 1; ; tries++) {
     try {
       return await run();
     } catch (e) {
-      const wait = (e as { retryAfterMs?: number }).retryAfterMs;
-      if (wait === undefined || tries >= CAPACITY_TRIES || stopped()) throw e;
+      const { retryAfterMs: wait, tries: max = 0 } = e as { retryAfterMs?: number; tries?: number };
+      if (wait === undefined || tries >= max || stopped()) throw e;
       await new Promise((r) => setTimeout(r, wait));
       if (stopped()) throw e;
     }
@@ -54,8 +78,7 @@ function fetchText(
     req.on('response', (res) => {
       const body = readableOf(res);
       if ((res.statusCode ?? 0) >= 400) {
-        body.resume();
-        reject(httpError(res.statusCode ?? 0, res.headers['retry-after']));
+        void failure(res, body).then(reject);
         return;
       }
       const chunks: Buffer[] = [];
@@ -83,8 +106,7 @@ function fetchToFile(
     req.on('response', (res) => {
       const body = readableOf(res);
       if ((res.statusCode ?? 0) >= 400) {
-        body.resume();
-        reject(httpError(res.statusCode ?? 0, res.headers['retry-after']));
+        void failure(res, body).then(reject);
         return;
       }
       const out = createWriteStream(tmp);
@@ -138,7 +160,19 @@ interface MirrorOpts {
   request?: RequestFn;
 }
 
+/** Mirrors the stream; on `download_restart` deletes what was mirrored and starts over on the same URL. */
 export async function mirrorHls(opts: MirrorOpts): Promise<string> {
+  for (let restarts = 0; ; restarts++) {
+    try {
+      return await mirrorOnce(opts);
+    } catch (e) {
+      if (!(e instanceof RestartError) || restarts >= RESTART_TRIES || opts.cancelled()) throw e;
+      await fsp.rm(opts.destDir, { recursive: true, force: true });
+    }
+  }
+}
+
+async function mirrorOnce(opts: MirrorOpts): Promise<string> {
   const { masterUrl, quality, destDir, onProgress, cancelled, onRequest } = opts;
   const request = opts.request ?? netRequest;
   const origin = new URL(masterUrl).origin;
