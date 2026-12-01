@@ -250,3 +250,41 @@ fn devices_are_repeated_values_and_a_lone_empty_one_is_no_filter() {
         1
     );
 }
+
+fn srow(device: &str, stalls: i64, verdict: &str) -> store::SummaryRow {
+    store::SummaryRow {
+        device: Some(device.into()),
+        system_name: None,
+        engine: None,
+        hw: None,
+        verdict: Some(verdict.into()),
+        stalls: Some(stalls),
+        dropped: None,
+        decoded: None,
+    }
+}
+
+#[test]
+fn a_device_struggles_from_five_playbacks_with_half_of_them_stalling() {
+    let mut rows: Vec<_> = (0..3).map(|_| srow("TV", 2, "device")).collect();
+    rows.push(srow("TV", 1, "network"));
+    rows.extend((0..2).map(|_| srow("TV", 0, "ok")));
+    rows.extend((0..4).map(|_| srow("Phone", 3, "network")));
+    rows.extend(
+        (0..5)
+            .map(|_| srow("Laptop", 1, "ok"))
+            .chain((0..5).map(|_| srow("Laptop", 0, "ok"))),
+    );
+    rows.extend((0..5).map(|_| srow("Tablet", 0, "ok")));
+    let got: Vec<_> = playbacks::struggling(&rows)
+        .into_iter()
+        .map(|s| (s.device, s.stall_pct, s.verdict))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("Laptop".to_owned(), 50, "ok".to_owned()),
+            ("TV".to_owned(), 66, "device".to_owned())
+        ]
+    );
+}

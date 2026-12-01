@@ -108,6 +108,25 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
     }
     let pause = crate::tasks::pause::status(&st.db).await?;
     out.extend(checks::tasks_paused(pause.days(chrono::Utc::now())));
+    if let Some(u) = st.system.update.cached().filter(|u| u.update_available)
+        && let Some(latest) = &u.latest_version
+    {
+        out.push(checks::update_available(&u.current_version, latest));
+    }
+    if pause.days(chrono::Utc::now()) < 1 && crate::tasks::schedules::enabled(st, "Backup").await {
+        let ended: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+            r#"SELECT max("endedAt") FROM tasks WHERE kind = 'Backup' AND "parentId" IS NULL AND state = 'done'"#,
+        )
+        .fetch_one(&st.db)
+        .await?;
+        out.extend(ended.and_then(|at| checks::backup_stale((chrono::Utc::now() - at).num_days())));
+    }
+    out.extend(
+        crate::qoe::struggling_devices(&st.db)
+            .await?
+            .iter()
+            .map(|s| checks::device_struggling(&s.device, s.stall_pct, &s.verdict)),
+    );
     out.extend(checks::accounts_differ_by_case(
         &crate::users::names_differing_by_case(&st.db).await?,
     ));

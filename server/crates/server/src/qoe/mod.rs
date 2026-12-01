@@ -1,11 +1,14 @@
 //! Playback QoE (`docs/spec/qoe.md`): in-memory trackers, the 30 s flush, the daily purge and the
 //! admin reads.
+mod history;
 mod playbacks;
 mod routes;
 mod store;
 #[cfg(test)]
 mod tests;
 
+pub use history::{__path_history, history};
+pub use playbacks::Struggling;
 pub use routes::{
     __path_events, __path_session, __path_sessions, __path_summary, events, router, session,
     sessions, summary,
@@ -42,6 +45,23 @@ const ENABLED_KEY: &str = "qoe_enabled";
 const RETENTION_KEY: &str = "qoe_retention_days";
 
 pub use crate::presence::now_ms;
+
+/// `qoe_retention_days` (30 when unset or not a positive number).
+pub async fn retention_days(db: &sqlx::PgPool) -> f64 {
+    crate::settings::text(db, RETENTION_KEY)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .unwrap_or(DEFAULT_RETENTION_DAYS)
+}
+
+/// Devices whose playbacks over the last 7 days stall often (the `playback_device_struggling` check).
+pub async fn struggling_devices(db: &sqlx::PgPool) -> sqlx::Result<Vec<Struggling>> {
+    let rows = store::summary_rows(db, routes::since(7, true), routes::since(7, false)).await?;
+    Ok(playbacks::struggling(&rows))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -671,13 +691,7 @@ impl Qoe {
 
     /// Rows older than `qoe_retention_days` (30 when unset or not a positive number) go.
     pub async fn purge_old(&self) {
-        let days = crate::settings::text(&self.0.db, RETENTION_KEY)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|v| v.trim().parse::<f64>().ok())
-            .filter(|d| d.is_finite() && *d > 0.0)
-            .unwrap_or(DEFAULT_RETENTION_DAYS);
+        let days = retention_days(&self.0.db).await;
         match store::purge(&self.0.db, at(now_ms() - days * DAY_MS)).await {
             Ok(0) => {}
             Ok(n) => tracing::info!("purged {n} qoe session(s)"),

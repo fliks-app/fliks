@@ -583,6 +583,16 @@ async fn a_key_reads_the_status_of_its_libraries_only(pool: PgPool) {
         (s, &mine["movies"], &mine["pendingRequests"], labels(&mine)),
         (200, &json!(1), &json!(2), vec!["L1".to_owned()])
     );
+    let fs_labels = |b: &Value| -> Vec<String> {
+        b["filesystems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["label"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(fs_labels(&all), ["L1", "L2"]);
+    assert_eq!(fs_labels(&mine), ["L1"]);
 
     for (kind, media, subject) in [
         (

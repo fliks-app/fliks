@@ -46,21 +46,26 @@ fn slot(level: &str) -> usize {
 
 /// A line whose context is not a `tracing` target (`plugin:<id>`, `plugins.md` rule 45).
 pub fn push(level: &'static str, context: &str, message: String) {
-    let mut r = ring();
-    r.seq += 1;
-    let seq = r.seq;
-    let i = slot(level);
-    let q = &mut r.levels[i];
-    if q.len() == BUDGET[i] {
-        q.pop_front();
+    ring().add(level, context, message);
+}
+
+impl Ring {
+    fn add(&mut self, level: &'static str, context: &str, message: String) {
+        self.seq += 1;
+        let seq = self.seq;
+        let i = slot(level);
+        let q = &mut self.levels[i];
+        if q.len() == BUDGET[i] {
+            q.pop_front();
+        }
+        q.push_back(Entry {
+            timestamp: fliks_domain::js::iso(Utc::now()),
+            level,
+            context: context.to_owned(),
+            message,
+            seq,
+        });
     }
-    q.push_back(Entry {
-        timestamp: fliks_domain::js::iso(Utc::now()),
-        level,
-        context: context.to_owned(),
-        message,
-        seq,
-    });
 }
 
 /// Rule 27: filters, then newest first, then the cut (`limit <= 0` means no cut).
@@ -83,6 +88,54 @@ pub fn query(level: &str, q: &str, limit: Option<i64>) -> Vec<Entry> {
         out.truncate(usize::try_from(n).unwrap_or(usize::MAX));
     }
     out
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LastDay {
+    pub errors24h: usize,
+    pub warnings24h: usize,
+    /// The ring is full and its oldest entry is within 24 hours: the count is a lower bound.
+    pub errors_capped: bool,
+    pub warnings_capped: bool,
+    /// Where the counts start: the oldest kept entry once a full ring drops older ones, else the
+    /// server start; absent when neither bounds the day.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+}
+
+/// Errors and warnings of the last 24 hours in the ring.
+pub fn last_day(now: chrono::DateTime<Utc>, uptime: std::time::Duration) -> LastDay {
+    last_day_of(&ring(), now, uptime)
+}
+
+fn last_day_of(r: &Ring, now: chrono::DateTime<Utc>, uptime: std::time::Duration) -> LastDay {
+    let day = chrono::Duration::hours(24);
+    let cutoff = fliks_domain::js::iso(now - day);
+    let recent = |i: usize| r.levels[i].iter().filter(|e| e.timestamp >= cutoff).count();
+    // A full ring has dropped older entries: its oldest one bounds what the count covers.
+    let capped = |i: usize| {
+        r.levels[i].len() == BUDGET[i] && r.levels[i].front().is_some_and(|e| e.timestamp >= cutoff)
+    };
+    let dropped_since = (0..2)
+        .filter(|i| r.levels[*i].len() == BUDGET[*i])
+        .filter_map(|i| r.levels[i].front())
+        .map(|e| e.timestamp.clone())
+        .filter(|t| *t >= cutoff)
+        .max();
+    let since = dropped_since.or_else(|| {
+        chrono::Duration::from_std(uptime)
+            .ok()
+            .filter(|u| *u < day)
+            .map(|u| fliks_domain::js::iso(now - u))
+    });
+    LastDay {
+        errors24h: recent(0),
+        warnings24h: recent(1),
+        errors_capped: capped(0),
+        warnings_capped: capped(1),
+        since,
+    }
 }
 
 /// Routes every panic, in a handler or a spawned task, through `tracing` so the ring and stderr hold it.
@@ -205,15 +258,53 @@ mod tests {
 
     #[test]
     fn a_flood_of_one_level_keeps_the_others() {
-        push("error", "flood", "kept-error".into());
-        push("warn", "flood", "kept-warn".into());
+        let mut r = Ring::default();
+        r.add("error", "flood", "kept-error".into());
+        r.add("warn", "flood", "kept-warn".into());
         for i in 0..BUDGET[2] + 5 {
-            push("log", "flood", format!("cap-{i}"));
+            r.add("log", "flood", format!("cap-{i}"));
         }
-        assert_eq!(query("log", "flood", None).len(), BUDGET[2]);
-        assert!(query("", "cap-0", None).is_empty());
-        assert_eq!(query("", &format!("cap-{}", BUDGET[2] + 4), None).len(), 1);
-        assert_eq!(query("error", "kept-error", None).len(), 1);
-        assert_eq!(query("warn", "kept-warn", None).len(), 1);
+        let [error, warn, log, _] = &r.levels;
+        assert_eq!((error.len(), warn.len(), log.len()), (1, 1, BUDGET[2]));
+        assert_eq!(log.front().unwrap().message, "cap-5");
+    }
+
+    fn entry(at: chrono::DateTime<Utc>) -> Entry {
+        Entry {
+            timestamp: fliks_domain::js::iso(at),
+            level: "error",
+            context: String::new(),
+            message: String::new(),
+            seq: 0,
+        }
+    }
+
+    #[test]
+    fn the_day_window_is_bounded_by_a_full_ring_or_the_start() {
+        use std::time::Duration;
+        let now = Utc::now();
+        let hour = chrono::Duration::hours(1);
+        let mut r = Ring::default();
+        r.levels[0].extend([
+            entry(now - hour * 30),
+            entry(now - hour * 2),
+            entry(now - hour),
+        ]);
+        r.levels[1].push_back(entry(now - hour));
+        let old = Duration::from_secs(3 * 86_400);
+        let day = last_day_of(&r, now, old);
+        assert_eq!((day.errors24h, day.warnings24h, day.since), (2, 1, None));
+        assert!(!day.errors_capped && !day.warnings_capped);
+
+        let young = last_day_of(&r, now, Duration::from_secs(7200));
+        assert_eq!(young.since, Some(fliks_domain::js::iso(now - hour * 2)));
+
+        r.levels[1] = (0..BUDGET[1])
+            .map(|i| entry(now - hour * 5 + chrono::Duration::seconds(i as i64)))
+            .collect();
+        let full = last_day_of(&r, now, old);
+        assert_eq!(full.since, Some(r.levels[1][0].timestamp.clone()));
+        assert_eq!(full.warnings24h, BUDGET[1]);
+        assert!(full.warnings_capped && !full.errors_capped);
     }
 }
