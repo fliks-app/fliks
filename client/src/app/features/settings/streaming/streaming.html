@@ -99,17 +99,6 @@
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.qsv_preset_help' | translate }}</span></label>
     </div>
 
-    <!-- Background ffmpeg budget (scans, thumbnails, marker detection).
-         Blank falls back to the cgroup/CPU-derived value. -->
-    <div class="form-control">
-      <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.ffmpeg_slots' | translate }}</span></label>
-      <input
-        type="number" min="1" step="1" class="input input-bordered w-full"
-        [placeholder]="'settings.streaming.ffmpeg_slots_auto' | translate: { count: ffmpegSlotsAuto() }"
-        [ngModel]="ffmpegSlots()" (ngModelChange)="ffmpegSlots.set($event)" />
-      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.ffmpeg_slots_help' | translate }}</span></label>
-    </div>
-
     <!-- HDR → SDR tone-mapping algorithm. Hidden when the server reports
          only 'auto' as available: nothing meaningful to choose. -->
     @if (tonemapAlgosAvailable().length > 1) {
@@ -137,46 +126,6 @@
       </select>
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.tonemap_curve_help' | translate }}</span></label>
     </div>
-
-    <!-- GPU device pinning. Hidden on single-GPU hosts: nothing to choose. -->
-    @if (gpus().length > 1) {
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.gpu_device' | translate }}</span></label>
-        <select
-    appTvSelect class="select select-bordered w-full" [ngModel]="gpuRenderNode()" (ngModelChange)="gpuRenderNode.set($event)">
-          <option value="auto">{{ 'settings.streaming.gpu_device_auto' | translate }}</option>
-          @for (g of gpus(); track g.renderNode) {
-            <option [value]="g.renderNode">{{ g.label }}</option>
-          }
-        </select>
-        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.gpu_device_help' | translate }}</span></label>
-      </div>
-    }
-
-    <div class="divider">{{ 'settings.streaming.advanced_title' | translate }}</div>
-
-    <div class="form-control">
-      <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.opencl_device' | translate }}</span></label>
-      <input
-        type="text" class="input input-bordered w-full" placeholder="0.0"
-        [ngModel]="openclDevice()" (ngModelChange)="openclDevice.set($event)" />
-      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.opencl_device_help' | translate }}</span></label>
-    </div>
-
-    <div class="form-control">
-      <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.ort_threads' | translate }}</span></label>
-      <input
-        type="number" min="1" step="1" class="input input-bordered w-full"
-        [placeholder]="'settings.streaming.ort_threads_auto' | translate"
-        [ngModel]="ortThreads()" (ngModelChange)="ortThreads.set($event)" />
-      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.ort_threads_help' | translate }}</span></label>
-    </div>
-
-    <app-toggle-field
-      [(value)]="optimizePauseRestart"
-      [label]="'settings.streaming.optimize_pause_restart' | translate"
-      [hint]="'settings.streaming.optimize_pause_restart_help' | translate"
-    />
 
     <!-- Transcode cache footprint + manual purge -->
     <div class="divider">{{ 'settings.streaming.cache_title' | translate }}</div>
