@@ -593,6 +593,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc.merge(crate::plugins::links::Doc::openapi());
     doc.merge(crate::acquisition::queue_routes::Doc::openapi());
     doc.merge(crate::acquisition::journal::Doc::openapi());
+    doc.merge(crate::tasks::Doc::openapi());
     use utoipa::openapi::security::{ApiKey, ApiKeyValue, Http, HttpAuthScheme, SecurityScheme};
     let components = doc.components.get_or_insert_with(Default::default);
     components.add_security_scheme(
@@ -680,6 +681,7 @@ fn api() -> Router<AppState> {
         .merge(system::api())
         .merge(crate::health::api())
         .merge(jobs::router())
+        .merge(crate::tasks::router())
         .merge(crate::queue::router())
         .merge(requests::router())
         .merge(crate::problems::router())

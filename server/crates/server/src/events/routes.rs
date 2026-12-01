@@ -1,4 +1,9 @@
-use super::{Identity, activity::List, sse, ticket::TTL as TICKET_TTL};
+use super::{
+    Identity,
+    activity::{List, load_tasks, merge, paged, task_entries},
+    sse,
+    ticket::TTL as TICKET_TTL,
+};
 use crate::{
     http::{
         AppError,
@@ -6,6 +11,7 @@ use crate::{
         validate::ValidJson,
     },
     state::AppState,
+    tasks::TaskRow,
 };
 use axum::{
     Json, Router,
@@ -160,28 +166,52 @@ pub async fn activity(
 ) -> Result<Json<List>, AppError> {
     a.require(Action::Read, Resource::Settings)?;
     let (page, limit) = (positive(&q, "page", 1), positive(&q, "limit", 25));
-    let Some(scope) = crate::libraries::key_scope(&st.db, &a).await? else {
-        return Ok(Json(st.hub.activity().list(page, limit)));
+    let scope = crate::libraries::key_scope(&st.db, &a).await?;
+    // `source=registry` is the parity runner's idle probe: seeded tasks never settle.
+    let rows = if param(&q, "source").as_deref() == Some("registry") {
+        vec![]
+    } else {
+        load_tasks(&st).await?
     };
-    let ids = st.hub.activity().media_ids();
-    let shown: HashSet<i64> = sqlx::query_scalar(
-        r#"SELECT id::bigint FROM media
-           WHERE id = ANY($1::bigint[]) AND media_visible("libraryId", type, "ageRating", $2, $3, $4)"#,
-    )
-    .bind(&ids)
-    .bind(&scope.libs)
-    .bind(scope.max_age)
-    .bind(scope.unrated)
-    .fetch_all(&st.db)
-    .await?
-    .into_iter()
-    .collect();
-    // A subject with no media id cannot be checked against the key's libraries.
-    Ok(Json(st.hub.activity().list_where(page, limit, |e| {
-        e.subject
-            .as_ref()
-            .is_none_or(|s| s.media_id.is_some_and(|m| shown.contains(&m)))
-    })))
+    let mut tasks = task_entries(&rows, &st.tasks.progress().get_many(&ids_of(&rows)));
+    let mut ids = st.hub.activity().media_ids();
+    ids.extend(tasks.iter().filter_map(|t| t.media));
+    let shown: Option<HashSet<i64>> = match &scope {
+        None => None,
+        Some(scope) => Some(
+            sqlx::query_scalar(
+                r#"SELECT id::bigint FROM media
+                   WHERE id = ANY($1::bigint[]) AND media_visible("libraryId", type, "ageRating", $2, $3, $4)"#,
+            )
+            .bind(&ids)
+            .bind(&scope.libs)
+            .bind(scope.max_age)
+            .bind(scope.unrated)
+            .fetch_all(&st.db)
+            .await?
+            .into_iter()
+            .collect(),
+        ),
+    };
+    // A subject with no media id cannot be checked against the key's libraries; nor can a task with no media.
+    let registry = match &shown {
+        None => st.hub.activity().rows_where(|_| true),
+        Some(shown) => st.hub.activity().rows_where(|e| {
+            e.subject
+                .as_ref()
+                .is_none_or(|s| s.media_id.is_some_and(|m| shown.contains(&m)))
+        }),
+    };
+    if let Some(shown) = &shown {
+        tasks.retain(|t| t.media.is_some_and(|m| shown.contains(&m)));
+    }
+    let entries = tasks.into_iter().map(|t| t.entry).collect();
+    let (registry, dropped) = registry;
+    Ok(Json(paged(merge(registry, entries), dropped, page, limit)))
+}
+
+fn ids_of(rows: &[(TaskRow, i64)]) -> Vec<i64> {
+    rows.iter().map(|(r, _)| r.id).collect()
 }
 
 #[cfg(test)]

@@ -82,6 +82,8 @@ Scope: the hub, its two routes, the event catalogue and the domain bus. The remo
 
 ### `GET /api/system/activity` and the registry
 
+Since UAC the route answers the registry plus the active tasks (`tasks.md` rule 42): a task is an entry of the same shape, an id the registry already holds is listed once (the registry entry wins), and rules 40 to 45 describe the merged list. UAX deletes the registry and leaves tasks only. `task.changed` is the new ping; `activity.changed` stays beside it for released clients.
+
 40. Query: `page` default 1, `limit` default 25; each is parsed with JS `parseInt(x, 10)` semantics and accepted only when finite and `> 0`, else the default (so `page=0`, `page=-3`, `page=abc`, `limit=0` fall back; `limit=1e3` parses as 1; no upper bound on `limit`).
 41. Response `{ data, total, dropped }`: `total` = number of top-level rows (a parent and its children count as one), `dropped` = lifetime count of registrations rejected at capacity.
 42. Entry shape (JSON order as listed): `id: string`, `type: string`, `subject?: MediaProgressSubject`, `status: 'running'|'pending'`, `current?: number`, `total?: number`, `parentId?: string`; absent fields are omitted from JSON. A top-level row additionally has `children?: ActivityEntry[]` (omitted when empty), children never nest further (a row whose parent is itself a child is in neither list nor `total`). `subject` = `{title: string, mediaId?, mediaType?: string, seasonNumber?, episodeNumber?, episodeTitle?, episodeId?, quality?}`; `quality` is the `media_files.quality` of the file a per-file row works on (`HDTV-1080p`), omitted when empty, so two versions of one episode read differently.
@@ -178,6 +180,7 @@ Audience legend: B = broadcast to every connection; U(x) = connections of user x
 | 50 | `party.signal` | C (one member: the target) | `{partyId, from: {userId, deviceId}, kind: 'offer'|'answer'|'ice'|'bye', data: object}` (`watch-party.md`, Voice) |
 | 51 | `party.programme` | C (members) | `{partyId, rev, item: PartyItem|null}` (`watch-party.md`) |
 | 52 | `party.proposals` | Us(owner + guests), one payload each | `{partyId, proposals: {id, item: PartyItem, proposedBy, upvoterIds, downvoterIds}[]}` (`watch-party.md`, Proposals) |
+| 53a | `task.changed` | settings readers and `Manage Library` holders (`Settings` scope plus the library permission), debounced 250 ms, also when a global pause ends | `{}` (`tasks.md`; clients refetch `/api/tasks`) |
 | 53 | `pairing.cancelled` | U(hinted user, none without `userId`) | `{userId: number, pairingId: string}` |
 | 40c | `request.changed` | Us(the requester, the request's watchers, every user who can manage requests) | `{requestId: number, status: string, kind: 'add'|'delete'}` (`requests.md` rule 54): a request was created or changed status; a hint to refetch, the status read after the write |
 
@@ -237,7 +240,7 @@ none (the hub reads no setting; `engine_*`/`streaming_*` keys are in `engine-glu
 
 No fixture set. The Rust unit tests in `server/crates/server/src/events/` (hub, activity registry) cover the remote target registry, the activity registry, the audience filter, the wire format (rule 7 byte-exact incl. the `id:` counter and the leading blank line) and the 30 s ping with a paused clock.
 
-Parity scenarios: `server/parity/scenarios/events/` (16 files: keepalive unknown connection and unauthenticated, SSE handshake and auth variants, `remote.targets_changed` and `pairing.requested` delivery, superseded-connection close, activity list, pagination and 403).
+Parity scenarios (`tasks/activity` covers the tasks half of the list): `server/parity/scenarios/events/` (16 files: keepalive unknown connection and unauthenticated, SSE handshake and auth variants, `remote.targets_changed` and `pairing.requested` delivery, superseded-connection close, activity list, pagination and 403).
 
 ## Open questions
 

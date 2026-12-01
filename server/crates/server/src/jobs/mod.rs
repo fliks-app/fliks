@@ -1,4 +1,4 @@
-//! The scheduler (`docs/spec/scheduler.md`): `commands` rows, cron runner, core jobs, /api/commands*.
+//! The scheduler (`docs/spec/scheduler.md`): `/api/commands` over `tasks`, cron runner, core jobs, /api/commands*.
 //! Other domains audit their work through `run_audited`.
 mod audit;
 pub(crate) mod bodies;
@@ -9,8 +9,7 @@ mod routes;
 mod runner;
 
 pub use audit::{
-    Command, Trigger, any_active, execute, fail, finish, insert_queued_with_body, mark_running,
-    run_audited, sweep,
+    Command, Trigger, execute, fail, finish, insert_queued_with_body, mark_running, run_audited,
 };
 pub use cron::{parse as parse_cron, server_tz, spawn as spawn_cron};
 pub use names::is_core;

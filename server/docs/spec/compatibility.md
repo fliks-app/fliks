@@ -18,4 +18,6 @@ What a released client may rely on, and when the server may retire a route or a 
 - The unbound mint of `POST /api/auth/cast-info` and `POST /api/auth/stream-token` (no `mediaFileId`): goes with the tvOS release that binds its token, in the next major.
 - Session tokens in `?token=` on the engine data plane: the same release.
 - `failed` of `lastSearch`: always `[]`, the 7.3 apps read it.
+- The `commands` projection over `tasks` (`GET /api/commands`, `POST /api/commands`, `DELETE /api/commands/history`, the `command.started` and `command.completed` events): the web client of every release reads it; its single file is `server/crates/server/src/jobs/audit.rs` (`tasks.md` rule 41).
+- The activity projection of tasks in `GET /api/system/activity` (entries, ids and types of each kind's legacy producer, `activity.changed`): its single file is `server/crates/server/src/events/activity.rs` (`tasks.md` rule 42).
 - `fieldSources.series` (a copy of `fieldSources.collection` on a book), the `/api/media/:id/series` routes (aliases of `/collection`, answering `{ series }`), the `series` record key (an alias of `collection`) and the `seriesId` filter of `GET /api/media` (an alias of `collection`): released book clients read them.

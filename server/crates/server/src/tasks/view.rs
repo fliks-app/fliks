@@ -1,0 +1,318 @@
+//! The wire `TaskRow` (`docs/spec/tasks.md`): built from rows and the facts that live outside them.
+use super::{
+    control::{self, Can},
+    kinds::{self, Executor, Kind},
+    model::{TaskRow, TaskState},
+    pause::PauseStatus,
+    progress::Counter,
+    store::{self, ChildStats},
+};
+use crate::state::AppState;
+use chrono::Utc;
+use fliks_domain::js::iso;
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+
+/// Children nested in a live root and in a detail.
+pub const NESTED: i64 = 5;
+
+pub fn category(kind: &str) -> &'static str {
+    kinds::lookup(kind).map_or("other", |k| k.category)
+}
+
+fn label(kind: &str) -> Value {
+    json!({ "key": format!("tasks.kind.{kind}") })
+}
+
+/// What a batch of rows reads besides themselves.
+struct Facts {
+    pause: PauseStatus,
+    names: HashMap<i32, String>,
+    stats: HashMap<i64, ChildStats>,
+    progress: HashMap<i64, Counter>,
+    roots: HashMap<i64, TaskState>,
+    after: HashMap<i64, String>,
+    lanes: HashMap<String, i64>,
+    ahead: HashMap<i64, bool>,
+    below: HashMap<i64, bool>,
+    restoring: bool,
+}
+
+async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
+    let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+    let roots: Vec<i64> = rows.iter().map(|r| r.root_id).collect();
+    let users: Vec<i32> = rows
+        .iter()
+        .flat_map(|r| [r.origin_user_id, r.stopped_by])
+        .flatten()
+        .collect();
+    let queued: Vec<&&TaskRow> = rows
+        .iter()
+        .filter(|r| r.state == TaskState::Queued)
+        .collect();
+    let queued_ids: Vec<i64> = queued.iter().map(|r| r.id).collect();
+    let lanes: Vec<String> = queued.iter().map(|r| r.lane.clone()).collect();
+    let mut ahead = HashMap::new();
+    for r in &queued {
+        ahead.insert(r.id, store::queued_ahead(&st.db, r).await?);
+    }
+    let mut below = HashMap::new();
+    for r in rows {
+        let pausable = kinds::lookup(&r.kind).is_some_and(|k| k.pausable);
+        if r.is_root() && pausable && matches!(r.state, TaskState::Queued | TaskState::Running) {
+            below.insert(r.id, store::has_queued_descendants(&st.db, r.id).await?);
+        }
+    }
+    Ok(Facts {
+        pause: super::pause::status(&st.db).await?,
+        names: store::user_names(&st.db, &users).await?,
+        stats: store::child_stats(&st.db, &ids).await?,
+        progress: st.tasks.progress().get_many(&ids),
+        roots: store::states_of(&st.db, &roots).await?,
+        after: store::pending_deps(&st.db, &queued_ids).await?,
+        lanes: store::lane_running(&st.db, &lanes).await?,
+        ahead,
+        below,
+        restoring: st.tasks.gate().is_closed(),
+    })
+}
+
+fn key_of(key: &str) -> Value {
+    json!({ "key": key })
+}
+
+/// The first wait reason that applies, in the closed order of the spec.
+fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<String>)> {
+    if row.state != TaskState::Queued || kind.executor != Executor::Server {
+        return None;
+    }
+    let root_paused =
+        row.root_id != row.id && f.roots.get(&row.root_id) == Some(&TaskState::Paused);
+    if root_paused && !row.exempt {
+        return Some((key_of("tasks.wait.parent_paused"), None));
+    }
+    if f.pause.active && !row.exempt {
+        return Some((key_of("tasks.wait.paused"), None));
+    }
+    if f.restoring {
+        return Some((key_of("tasks.wait.restore"), None));
+    }
+    if row.attempt > 0 && row.not_before > Utc::now() {
+        let at = iso(row.not_before);
+        return Some((
+            json!({ "key": "tasks.wait.retry_at", "params": { "at": at } }),
+            Some(at),
+        ));
+    }
+    if let Some(task) = f.after.get(&row.id) {
+        return Some((
+            json!({ "key": "tasks.wait.after", "params": { "task": task } }),
+            None,
+        ));
+    }
+    let used = f.lanes.get(&row.lane).copied().unwrap_or(0);
+    (used >= i64::from(kind.limit.cap())).then(|| (key_of("tasks.wait.lane_full"), None))
+}
+
+fn held(row: &TaskRow, f: &Facts) -> bool {
+    if row.state != TaskState::Queued {
+        return false;
+    }
+    let root_paused =
+        row.root_id != row.id && f.roots.get(&row.root_id) == Some(&TaskState::Paused);
+    (root_paused || f.pause.active) && !row.exempt
+}
+
+fn progress(row: &TaskRow, kind: Option<&Kind>, f: &Facts) -> Option<Value> {
+    let unit = kind.and_then(|k| k.unit);
+    let counts = row.result.as_ref().and_then(|r| r.pointer("/counts"));
+    let bulk_total = counts.and_then(|c| c["total"].as_i64());
+    let (current, total) = match (row.is_root(), bulk_total) {
+        (true, Some(total)) => {
+            let stats = f.stats.get(&row.id).copied().unwrap_or_default();
+            let done = counts.and_then(|c| c["done"].as_i64()).unwrap_or(0);
+            (done + (stats.total - stats.active), Some(total))
+        }
+        _ => {
+            let c = f.progress.get(&row.id)?;
+            (
+                i64::try_from(c.current).ok()?,
+                c.total.and_then(|t| i64::try_from(t).ok()),
+            )
+        }
+    };
+    let mut p = Map::from_iter([("current".to_owned(), json!(current))]);
+    if let Some(t) = total {
+        p.insert("total".into(), json!(t));
+    }
+    if let Some(u) = unit {
+        p.insert("unit".into(), json!(u));
+    }
+    Some(Value::Object(p))
+}
+
+fn origin(row: &TaskRow, f: &Facts) -> Value {
+    let mut o = Map::from_iter([("kind".to_owned(), json!(row.origin_kind.as_str()))]);
+    if let Some(u) = row.origin_user_id {
+        o.insert("userId".into(), json!(u));
+        if let Some(n) = f.names.get(&u) {
+            o.insert("userName".into(), json!(n));
+        }
+    }
+    if let Some(Value::Object(r)) = &row.origin_ref {
+        let mut rest = r.clone();
+        if let Some(d) = rest.remove("device") {
+            o.insert("device".into(), d);
+        }
+        rest.remove("retryOf");
+        if !rest.is_empty() {
+            o.insert("ref".into(), Value::Object(rest));
+        }
+    }
+    Value::Object(o)
+}
+
+fn can_json(c: &Can) -> Value {
+    let mut m = Map::from_iter([
+        ("stop".to_owned(), json!(c.stop)),
+        ("pause".to_owned(), json!(c.pause)),
+        ("resume".to_owned(), json!(c.resume)),
+        ("prioritize".to_owned(), json!(c.prioritize)),
+        ("retry".to_owned(), json!(c.retry)),
+        ("interrupt".to_owned(), json!(c.interrupt)),
+    ]);
+    if let Some(r) = c.stop_reason {
+        m.insert("stopReason".into(), key_of(r));
+    }
+    Value::Object(m)
+}
+
+fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
+    let kind = kinds::lookup(&row.kind);
+    let stats = f.stats.get(&row.id).copied().unwrap_or_default();
+    let active = row.state.is_active();
+    let mut m = Map::new();
+    m.insert("id".into(), json!(row.id));
+    m.insert("kind".into(), json!(row.kind));
+    m.insert("category".into(), json!(category(&row.kind)));
+    m.insert("label".into(), label(&row.kind));
+    if let Some(s) = &row.subject {
+        m.insert("subject".into(), s.clone());
+    }
+    m.insert("state".into(), json!(row.state.as_str()));
+    m.insert("held".into(), json!(held(row, f)));
+    if let Some(p) = &row.phase {
+        m.insert("phase".into(), json!(p));
+    }
+    if active && let Some(p) = progress(row, kind, f) {
+        m.insert("progress".into(), p);
+    }
+    if active && let Some(step) = f.progress.get(&row.id).and_then(|c| c.step.as_deref()) {
+        m.insert("step".into(), key_of(step));
+    }
+    if let Some(k) = kind
+        && let Some((reason, at)) = wait_reason(row, k, f)
+    {
+        m.insert("waitReason".into(), reason);
+        if let Some(at) = at {
+            m.insert("retryAt".into(), json!(at));
+        }
+    }
+    match (&row.error, active) {
+        (Some(e), true) if row.attempt > 0 => {
+            m.insert("lastError".into(), e.clone());
+        }
+        (Some(e), false) => {
+            m.insert("error".into(), e.clone());
+        }
+        _ => {}
+    }
+    if row.is_root() {
+        m.insert("origin".into(), origin(row, f));
+    }
+    if let Some(p) = row.parent_id {
+        m.insert("parentId".into(), json!(p));
+    }
+    if let Some(at) = row.started_at {
+        m.insert("startedAt".into(), json!(iso(at)));
+    }
+    if let Some(at) = row.ended_at {
+        m.insert("endedAt".into(), json!(iso(at)));
+    }
+    if !active && let Some(s) = row.result.as_ref().and_then(|r| r.get("summary")) {
+        m.insert("summary".into(), s.clone());
+    }
+    if let Some(u) = row.stopped_by {
+        let mut s = Map::from_iter([("userId".to_owned(), json!(u))]);
+        if let Some(n) = f.names.get(&u) {
+            s.insert("userName".into(), json!(n));
+        }
+        m.insert("stoppedBy".into(), Value::Object(s));
+    }
+    if let Some(r) = row.retried_by {
+        m.insert("retriedBy".into(), json!(r));
+    }
+    if let Some(r) = row.origin_ref.as_ref().and_then(|r| r.get("retryOf")) {
+        m.insert("retryOf".into(), r.clone());
+    }
+    m.insert("priority".into(), json!(row.priority));
+    m.insert("rootId".into(), json!(row.root_id));
+    m.insert("exempt".into(), json!(row.exempt));
+    m.insert("attempt".into(), json!(row.attempt));
+    m.insert("failedDescendants".into(), json!(stats.failed));
+    m.insert("activeDescendants".into(), json!(stats.active));
+    m.insert("childCount".into(), json!(stats.total));
+    m.insert("createdAt".into(), json!(iso(row.created_at)));
+    let ahead = f.ahead.get(&row.id).copied().unwrap_or(false);
+    let below = f.below.get(&row.id).copied().unwrap_or(false);
+    let can = control::can(row, kind, &f.pause, ahead, below);
+    m.insert("can".into(), can_json(&can));
+    m
+}
+
+/// The rows as wire objects; `nest` adds each row's first children (never deeper).
+pub async fn rows(st: &AppState, rows: &[TaskRow], nest: bool) -> sqlx::Result<Vec<Value>> {
+    let mut nested: HashMap<i64, Vec<TaskRow>> = HashMap::new();
+    if nest {
+        for r in rows {
+            let (children, _) = store::children(&st.db, r.id, NESTED, 0).await?;
+            if !children.is_empty() {
+                nested.insert(r.id, children);
+            }
+        }
+    }
+    let all: Vec<&TaskRow> = rows.iter().chain(nested.values().flatten()).collect();
+    let f = facts(st, &all).await?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let mut m = render(r, &f);
+            if let Some(children) = nested.get(&r.id) {
+                let list = children.iter().map(|c| Value::Object(render(c, &f)));
+                m.insert("children".into(), Value::Array(list.collect()));
+            }
+            Value::Object(m)
+        })
+        .collect())
+}
+
+/// The envelope's `paused`: the banner reads what still starts and what is finishing.
+pub async fn paused(st: &AppState) -> sqlx::Result<Value> {
+    let status = super::pause::status(&st.db).await?;
+    let (exempt, finishing) = if status.active {
+        let running = store::running_of(&st.db, None).await?;
+        (
+            super::pause::exempt_label_keys(),
+            rows(st, &running, false).await?,
+        )
+    } else {
+        (vec![], vec![])
+    };
+    Ok(json!({
+        "active": status.active,
+        "since": status.since.map(iso),
+        "until": status.until.map(iso),
+        "exempt": exempt,
+        "finishing": finishing,
+    }))
+}

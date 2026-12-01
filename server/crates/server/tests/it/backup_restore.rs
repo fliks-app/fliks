@@ -572,10 +572,15 @@ async fn run(c: &Ctx, c_old: &Ctx, pool: &PgPool, old_pool: &PgPool, role: &str,
     assert!(!kept);
 
     // 409 while a command runs; idle restore leaves no running row, and sweeps the dump's own
-    sqlx::query("INSERT INTO commands (name, status) VALUES ('X', 'running')")
+    let external = |kind: &'static str| {
+        sqlx::query(
+            r#"INSERT INTO tasks (id, "rootId", position, kind, lane, state, "originKind")
+               SELECT i, i, i, $1, $1, 'running', 'manual' FROM (SELECT nextval('tasks_id_seq') AS i) n"#,
+        )
+        .bind(kind)
         .execute(pool)
-        .await
-        .unwrap();
+    };
+    external("RescanAll").await.unwrap();
     let (s, _, b) = call(
         c,
         "POST",
@@ -588,18 +593,15 @@ async fn run(c: &Ctx, c_old: &Ctx, pool: &PgPool, old_pool: &PgPool, role: &str,
         (s, json_of(&b)["message"].clone()),
         (409, json!("A command is running"))
     );
-    sqlx::query("UPDATE commands SET status = 'completed'")
+    sqlx::query("UPDATE tasks SET state = 'done'")
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO commands (name, status) VALUES ('Y', 'running')")
-        .execute(pool)
-        .await
-        .unwrap();
+    external("RescanMissingFiles").await.unwrap();
     let (s, _, b) = call(c, "POST", "/api/system/backup", &c.admin, Value::Null).await;
     assert_eq!(s, 201);
     let with_running = json_of(&b)["filename"].as_str().unwrap().to_owned();
-    sqlx::query("DELETE FROM commands")
+    sqlx::query("DELETE FROM tasks")
         .execute(pool)
         .await
         .unwrap();
@@ -615,15 +617,17 @@ async fn run(c: &Ctx, c_old: &Ctx, pool: &PgPool, old_pool: &PgPool, role: &str,
         .0,
         201
     );
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, status FROM commands")
-        .fetch_all(pool)
-        .await
-        .unwrap();
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind, state FROM tasks WHERE kind IN ('RescanAll', 'RescanMissingFiles') ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
     assert_eq!(
         rows,
         [
-            ("X".to_owned(), "completed".to_owned()),
-            ("Y".to_owned(), "failed".to_owned())
+            ("RescanAll".to_owned(), "done".to_owned()),
+            ("RescanMissingFiles".to_owned(), "failed".to_owned())
         ]
     );
 

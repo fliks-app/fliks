@@ -1,0 +1,1047 @@
+{
+  "name": "tasks-list-history",
+  "seed": "tasks",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "counts": {
+            "import": 2,
+            "library": 3,
+            "livetv": 1,
+            "maintenance": 3
+          },
+          "data": [
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-11-26T04:00:00.000Z",
+              "endedAt": "2026-11-26T04:00:01.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 25,
+              "kind": "RescanStaleProbes",
+              "label": {
+                "key": "tasks.kind.RescanStaleProbes"
+              },
+              "origin": {
+                "kind": "boot"
+              },
+              "priority": 0,
+              "rootId": 25,
+              "startedAt": "2026-11-26T04:00:00.000Z",
+              "state": "done"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "livetv",
+              "childCount": 0,
+              "createdAt": "2026-11-25T03:00:00.000Z",
+              "endedAt": "2026-11-25T03:00:03.000Z",
+              "error": {
+                "key": "tasks.error.network"
+              },
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 23,
+              "kind": "LiveTvSourceSync",
+              "label": {
+                "key": "tasks.kind.LiveTvSourceSync"
+              },
+              "origin": {
+                "kind": "system"
+              },
+              "priority": 0,
+              "rootId": 23,
+              "startedAt": "2026-11-25T03:00:00.000Z",
+              "state": "failed"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-11-24T12:00:00.000Z",
+              "endedAt": "2026-11-24T12:00:20.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 22,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "origin": {
+                "device": "Living room TV",
+                "kind": "playback",
+                "userId": 2,
+                "userName": "user"
+              },
+              "priority": 0,
+              "rootId": 22,
+              "startedAt": "2026-11-24T12:00:00.000Z",
+              "state": "done",
+              "subject": {
+                "mediaId": 19,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series B"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "import",
+              "childCount": 0,
+              "createdAt": "2026-11-24T11:00:00.000Z",
+              "endedAt": "2026-11-24T11:05:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 21,
+              "kind": "OrphanImport",
+              "label": {
+                "key": "tasks.kind.OrphanImport"
+              },
+              "origin": {
+                "kind": "download",
+                "ref": {
+                  "pluginId": "download",
+                  "ref": "abc"
+                }
+              },
+              "priority": 0,
+              "rootId": 21,
+              "startedAt": "2026-11-24T11:00:00.000Z",
+              "state": "done"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "import",
+              "childCount": 0,
+              "createdAt": "2026-11-24T10:00:00.000Z",
+              "endedAt": "2026-11-24T10:05:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 20,
+              "kind": "OrphanImport",
+              "label": {
+                "key": "tasks.kind.OrphanImport"
+              },
+              "origin": {
+                "kind": "library"
+              },
+              "priority": 0,
+              "rootId": 20,
+              "startedAt": "2026-11-24T10:00:00.000Z",
+              "state": "done"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-11-23T09:00:00.000Z",
+              "endedAt": "2026-11-23T09:00:10.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 5,
+              "kind": "Backup",
+              "label": {
+                "key": "tasks.kind.Backup"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 1,
+                "userName": "admin"
+              },
+              "priority": 0,
+              "rootId": 5,
+              "startedAt": "2026-11-23T09:00:01.000Z",
+              "state": "cancelled",
+              "stoppedBy": {
+                "userId": 1,
+                "userName": "admin"
+              },
+              "summary": {
+                "key": "tasks.summary.stopped"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 1,
+              "createdAt": "2026-11-22T15:00:00.000Z",
+              "endedAt": "2026-11-22T15:00:30.000Z",
+              "exempt": false,
+              "failedDescendants": 1,
+              "held": false,
+              "id": 26,
+              "kind": "DetectMarkers",
+              "label": {
+                "key": "tasks.kind.DetectMarkers"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 1,
+                "userName": "admin"
+              },
+              "priority": 0,
+              "rootId": 26,
+              "startedAt": "2026-11-22T15:00:00.000Z",
+              "state": "done",
+              "summary": {
+                "key": "tasks.summary.partial",
+                "params": {
+                  "done": 3,
+                  "failed": 1
+                }
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": true,
+                "stop": false
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-11-21T02:00:00.000Z",
+              "endedAt": "2026-11-21T02:00:09.000Z",
+              "error": {
+                "key": "tasks.error.io"
+              },
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 2,
+              "kind": "Backup",
+              "label": {
+                "key": "tasks.kind.Backup"
+              },
+              "origin": {
+                "kind": "scheduled"
+              },
+              "priority": 0,
+              "rootId": 2,
+              "startedAt": "2026-11-21T02:00:00.000Z",
+              "state": "failed"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-11-20T10:00:00.000Z",
+              "endedAt": "2026-11-20T10:00:05.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 1,
+              "kind": "Backup",
+              "label": {
+                "key": "tasks.kind.Backup"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 1,
+                "userName": "admin"
+              },
+              "priority": 0,
+              "rootId": 1,
+              "startedAt": "2026-11-20T10:00:00.000Z",
+              "state": "done"
+            }
+          ],
+          "paused": {
+            "active": false,
+            "exempt": [],
+            "finishing": [],
+            "since": null,
+            "until": null
+          },
+          "total": 9
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks?view=history"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "counts": {
+            "import": 2,
+            "library": 3,
+            "livetv": 1,
+            "maintenance": 4
+          },
+          "data": [
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-11-26T04:00:00.000Z",
+              "endedAt": "2026-11-26T04:00:01.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 25,
+              "kind": "RescanStaleProbes",
+              "label": {
+                "key": "tasks.kind.RescanStaleProbes"
+              },
+              "origin": {
+                "kind": "boot"
+              },
+              "priority": 0,
+              "rootId": 25,
+              "startedAt": "2026-11-26T04:00:00.000Z",
+              "state": "done"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "livetv",
+              "childCount": 0,
+              "createdAt": "2026-11-25T03:00:00.000Z",
+              "endedAt": "2026-11-25T03:00:03.000Z",
+              "error": {
+                "key": "tasks.error.network"
+              },
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 23,
+              "kind": "LiveTvSourceSync",
+              "label": {
+                "key": "tasks.kind.LiveTvSourceSync"
+              },
+              "origin": {
+                "kind": "system"
+              },
+              "priority": 0,
+              "rootId": 23,
+              "startedAt": "2026-11-25T03:00:00.000Z",
+              "state": "failed"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-11-24T12:00:00.000Z",
+              "endedAt": "2026-11-24T12:00:20.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 22,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "origin": {
+                "device": "Living room TV",
+                "kind": "playback",
+                "userId": 2,
+                "userName": "user"
+              },
+              "priority": 0,
+              "rootId": 22,
+              "startedAt": "2026-11-24T12:00:00.000Z",
+              "state": "done",
+              "subject": {
+                "mediaId": 19,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series B"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "import",
+              "childCount": 0,
+              "createdAt": "2026-11-24T11:00:00.000Z",
+              "endedAt": "2026-11-24T11:05:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 21,
+              "kind": "OrphanImport",
+              "label": {
+                "key": "tasks.kind.OrphanImport"
+              },
+              "origin": {
+                "kind": "download",
+                "ref": {
+                  "pluginId": "download",
+                  "ref": "abc"
+                }
+              },
+              "priority": 0,
+              "rootId": 21,
+              "startedAt": "2026-11-24T11:00:00.000Z",
+              "state": "done"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "import",
+              "childCount": 0,
+              "createdAt": "2026-11-24T10:00:00.000Z",
+              "endedAt": "2026-11-24T10:05:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 20,
+              "kind": "OrphanImport",
+              "label": {
+                "key": "tasks.kind.OrphanImport"
+              },
+              "origin": {
+                "kind": "library"
+              },
+              "priority": 0,
+              "rootId": 20,
+              "startedAt": "2026-11-24T10:00:00.000Z",
+              "state": "done"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-11-23T09:00:00.000Z",
+              "endedAt": "2026-11-23T09:00:10.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 5,
+              "kind": "Backup",
+              "label": {
+                "key": "tasks.kind.Backup"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 1,
+                "userName": "admin"
+              },
+              "priority": 0,
+              "rootId": 5,
+              "startedAt": "2026-11-23T09:00:01.000Z",
+              "state": "cancelled",
+              "stoppedBy": {
+                "userId": 1,
+                "userName": "admin"
+              },
+              "summary": {
+                "key": "tasks.summary.stopped"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 1,
+              "createdAt": "2026-11-22T15:00:00.000Z",
+              "endedAt": "2026-11-22T15:00:30.000Z",
+              "exempt": false,
+              "failedDescendants": 1,
+              "held": false,
+              "id": 26,
+              "kind": "DetectMarkers",
+              "label": {
+                "key": "tasks.kind.DetectMarkers"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 1,
+                "userName": "admin"
+              },
+              "priority": 0,
+              "rootId": 26,
+              "startedAt": "2026-11-22T15:00:00.000Z",
+              "state": "done",
+              "summary": {
+                "key": "tasks.summary.partial",
+                "params": {
+                  "done": 3,
+                  "failed": 1
+                }
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-11-22T03:00:00.000Z",
+              "endedAt": "2026-11-22T03:00:02.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 3,
+              "kind": "RefreshPluginSources",
+              "label": {
+                "key": "tasks.kind.RefreshPluginSources"
+              },
+              "origin": {
+                "kind": "scheduled"
+              },
+              "priority": 0,
+              "rootId": 3,
+              "startedAt": "2026-11-22T03:00:00.000Z",
+              "state": "done"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": true,
+                "stop": false
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-11-21T02:00:00.000Z",
+              "endedAt": "2026-11-21T02:00:09.000Z",
+              "error": {
+                "key": "tasks.error.io"
+              },
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 2,
+              "kind": "Backup",
+              "label": {
+                "key": "tasks.kind.Backup"
+              },
+              "origin": {
+                "kind": "scheduled"
+              },
+              "priority": 0,
+              "rootId": 2,
+              "startedAt": "2026-11-21T02:00:00.000Z",
+              "state": "failed"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-11-20T10:00:00.000Z",
+              "endedAt": "2026-11-20T10:00:05.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 1,
+              "kind": "Backup",
+              "label": {
+                "key": "tasks.kind.Backup"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 1,
+                "userName": "admin"
+              },
+              "priority": 0,
+              "rootId": 1,
+              "startedAt": "2026-11-20T10:00:00.000Z",
+              "state": "done"
+            }
+          ],
+          "paused": {
+            "active": false,
+            "exempt": [],
+            "finishing": [],
+            "since": null,
+            "until": null
+          },
+          "total": 10
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks?view=history&scheduled=true"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "counts": {
+            "import": 2,
+            "library": 3,
+            "livetv": 1,
+            "maintenance": 3
+          },
+          "data": [
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "import",
+              "childCount": 0,
+              "createdAt": "2026-11-24T11:00:00.000Z",
+              "endedAt": "2026-11-24T11:05:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 21,
+              "kind": "OrphanImport",
+              "label": {
+                "key": "tasks.kind.OrphanImport"
+              },
+              "origin": {
+                "kind": "download",
+                "ref": {
+                  "pluginId": "download",
+                  "ref": "abc"
+                }
+              },
+              "priority": 0,
+              "rootId": 21,
+              "startedAt": "2026-11-24T11:00:00.000Z",
+              "state": "done"
+            }
+          ],
+          "paused": {
+            "active": false,
+            "exempt": [],
+            "finishing": [],
+            "since": null,
+            "until": null
+          },
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks?view=history&origin=download"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "counts": {
+            "import": 2,
+            "library": 3,
+            "livetv": 1,
+            "maintenance": 3
+          },
+          "data": [
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-11-24T12:00:00.000Z",
+              "endedAt": "2026-11-24T12:00:20.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 22,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "origin": {
+                "device": "Living room TV",
+                "kind": "playback",
+                "userId": 2,
+                "userName": "user"
+              },
+              "priority": 0,
+              "rootId": 22,
+              "startedAt": "2026-11-24T12:00:00.000Z",
+              "state": "done",
+              "subject": {
+                "mediaId": 19,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series B"
+              }
+            }
+          ],
+          "paused": {
+            "active": false,
+            "exempt": [],
+            "finishing": [],
+            "since": null,
+            "until": null
+          },
+          "total": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks?view=history&q=series"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "counts": {
+            "import": 2,
+            "library": 3,
+            "livetv": 1,
+            "maintenance": 3
+          },
+          "data": [
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "livetv",
+              "childCount": 0,
+              "createdAt": "2026-11-25T03:00:00.000Z",
+              "endedAt": "2026-11-25T03:00:03.000Z",
+              "error": {
+                "key": "tasks.error.network"
+              },
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 23,
+              "kind": "LiveTvSourceSync",
+              "label": {
+                "key": "tasks.kind.LiveTvSourceSync"
+              },
+              "origin": {
+                "kind": "system"
+              },
+              "priority": 0,
+              "rootId": 23,
+              "startedAt": "2026-11-25T03:00:00.000Z",
+              "state": "failed"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": true,
+                "stop": false
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-11-21T02:00:00.000Z",
+              "endedAt": "2026-11-21T02:00:09.000Z",
+              "error": {
+                "key": "tasks.error.io"
+              },
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 2,
+              "kind": "Backup",
+              "label": {
+                "key": "tasks.kind.Backup"
+              },
+              "origin": {
+                "kind": "scheduled"
+              },
+              "priority": 0,
+              "rootId": 2,
+              "startedAt": "2026-11-21T02:00:00.000Z",
+              "state": "failed"
+            }
+          ],
+          "paused": {
+            "active": false,
+            "exempt": [],
+            "finishing": [],
+            "since": null,
+            "until": null
+          },
+          "total": 2
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks?view=history&state=failed"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "counts": {
+            "import": 2,
+            "library": 3,
+            "livetv": 1,
+            "maintenance": 3
+          },
+          "data": [
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-11-24T12:00:00.000Z",
+              "endedAt": "2026-11-24T12:00:20.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 22,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "origin": {
+                "device": "Living room TV",
+                "kind": "playback",
+                "userId": 2,
+                "userName": "user"
+              },
+              "priority": 0,
+              "rootId": 22,
+              "startedAt": "2026-11-24T12:00:00.000Z",
+              "state": "done",
+              "subject": {
+                "mediaId": 19,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series B"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": false
+              },
+              "category": "import",
+              "childCount": 0,
+              "createdAt": "2026-11-24T11:00:00.000Z",
+              "endedAt": "2026-11-24T11:05:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 21,
+              "kind": "OrphanImport",
+              "label": {
+                "key": "tasks.kind.OrphanImport"
+              },
+              "origin": {
+                "kind": "download",
+                "ref": {
+                  "pluginId": "download",
+                  "ref": "abc"
+                }
+              },
+              "priority": 0,
+              "rootId": 21,
+              "startedAt": "2026-11-24T11:00:00.000Z",
+              "state": "done"
+            }
+          ],
+          "paused": {
+            "active": false,
+            "exempt": [],
+            "finishing": [],
+            "since": null,
+            "until": null
+          },
+          "total": 9
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks?view=history&limit=2&page=2"
+    }
+  ]
+}

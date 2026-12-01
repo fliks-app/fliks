@@ -91,17 +91,9 @@ async fn plugin_rows(s: &Scratch, table: &str) -> i64 {
 
 async fn restored(h: &H, s: &Scratch, name: &str) -> restore::Outcome {
     let cfg = config_for(&s.url, &s.name);
-    let out = restore::restore(
-        &cfg,
-        &s.pool,
-        &h.st.jobs,
-        &h.st.plugins,
-        &path(name),
-        name,
-        false,
-    )
-    .await
-    .unwrap_or_else(|e| panic!("{e}"));
+    let out = restore::restore(&h.st, &cfg, &s.pool, &path(name), name, false, false)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
     if out.plugins_not_restored.is_empty() {
         until(
             "plugin registered again",
@@ -262,17 +254,9 @@ async fn plugin_schemas_restore_under_their_own_logins() {
     .await;
     let before = h.st.plugins.rt("fliks.fixture").expect("running");
     let plain = legacy_sql(&s, "refused.sql");
-    let err = restore::restore(
-        &cfg,
-        &s.pool,
-        &h.st.jobs,
-        &h.st.plugins,
-        &plain,
-        "refused.sql",
-        false,
-    )
-    .await
-    .unwrap_err();
+    let err = restore::restore(&h.st, &cfg, &s.pool, &plain, "refused.sql", false, false)
+        .await
+        .unwrap_err();
     assert_eq!(err.status(), 409, "{err}");
     let after = h.st.plugins.rt("fliks.fixture").expect("still running");
     assert!(std::sync::Arc::ptr_eq(&before, &after));
@@ -342,17 +326,9 @@ async fn a_schema_the_backup_left_out_is_reported_and_its_plugin_disabled() {
     assert!(dump.status.success());
     std::fs::create_dir_all(backup::dir()).unwrap();
     std::fs::write(path(name), &dump.stdout).unwrap();
-    let out = restore::restore(
-        &cfg,
-        &s.pool,
-        &h.st.jobs,
-        &h.st.plugins,
-        &path(name),
-        name,
-        false,
-    )
-    .await
-    .unwrap();
+    let out = restore::restore(&h.st, &cfg, &s.pool, &path(name), name, false, false)
+        .await
+        .unwrap();
     assert_eq!(out.plugins_not_restored.len(), 1, "{out:?}");
     assert_eq!(out.plugins_not_restored[0].schema, SCHEMA);
     let enabled: bool = sqlx::query_scalar(
@@ -537,17 +513,9 @@ async fn a_plugin_pass_that_fails_is_reported_and_leaves_core_restored() {
 
     // A plain dump holding plugin data is refused before anything runs.
     let plain = legacy_sql(&s, "legacy.sql");
-    let err = restore::restore(
-        &cfg,
-        &s.pool,
-        &h.st.jobs,
-        &h.st.plugins,
-        &plain,
-        "legacy.sql",
-        false,
-    )
-    .await
-    .unwrap_err();
+    let err = restore::restore(&h.st, &cfg, &s.pool, &plain, "legacy.sql", false, false)
+        .await
+        .unwrap_err();
     assert_eq!(err.status(), 409);
     assert!(err.text().starts_with("BACKUP_HAS_PLUGIN_DATA"), "{err}");
     h.finish().await;
@@ -573,12 +541,12 @@ async fn an_orphaned_schema_round_trips() {
         .unwrap();
     let made = backup::create(&cfg, &s.pool, &backup::dir()).await.unwrap();
     let out = restore::restore(
+        &h.st,
         &cfg,
         &s.pool,
-        &h.st.jobs,
-        &h.st.plugins,
         &path(&made.filename),
         &made.filename,
+        false,
         false,
     )
     .await

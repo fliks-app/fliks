@@ -136,6 +136,19 @@ pub fn job(name: &str) -> Check {
     )
 }
 
+/// The global pause (`tasks.md` rule 30) has lasted a day or more.
+pub fn tasks_paused(days: i64) -> Option<Check> {
+    (days >= 1).then(|| {
+        check(
+            "tasks:paused".into(),
+            Level::Warn,
+            "tasks_paused",
+            json!({ "days": days }),
+            SYSTEM,
+        )
+    })
+}
+
 /// Accounts that differ only by case still sign in (the password picks one); an admin renames one.
 pub fn accounts_differ_by_case(names: &[String]) -> Option<Check> {
     (!names.is_empty()).then(|| {
@@ -166,6 +179,7 @@ pub fn text(code: &str, p: &Value) -> String {
         "conf_volatile" => "The configuration directory is not persistent".into(),
         "data_volatile" => "The data directory is not persistent".into(),
         "job_failed" => format!("Scheduled job {} failed", s("job")),
+        "tasks_paused" => format!("Activity has been paused for {} days", p["days"]),
         "accounts_differ_by_case" => format!("Accounts differ only by case: {}", s("names")),
         other => other.to_owned(),
     }
@@ -214,6 +228,12 @@ mod tests {
             (c.level, c.params["names"].as_str()),
             (Level::Warn, Some("Alice, alice"))
         );
+    }
+
+    #[test]
+    fn a_pause_is_flagged_from_one_day() {
+        assert!(tasks_paused(0).is_none());
+        assert_eq!(tasks_paused(3).unwrap().params["days"], 3);
     }
 
     #[test]

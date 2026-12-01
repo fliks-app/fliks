@@ -1,4 +1,5 @@
-//! The `commands` table and the audit wrapper (`scheduler.md` rules 1-7, 20, 21, 26).
+//! The `/api/commands` projection of `tasks` and the audit wrapper (`scheduler.md` rules 1-7, 20, 21;
+//! `tasks.md` rule 41).
 use crate::{events::SseEvent, http::json::iso_ms, state::AppState};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -15,11 +16,12 @@ pub enum Trigger {
 }
 
 impl Trigger {
-    fn as_str(self) -> &'static str {
+    /// The `originKind` a legacy trigger is stored as.
+    fn origin(self) -> &'static str {
         match self {
             Self::Manual => "manual",
             Self::Scheduled => "scheduled",
-            Self::Auto => "auto",
+            Self::Auto => "system",
         }
     }
 }
@@ -47,14 +49,52 @@ pub struct Command {
     pub body: Option<Value>,
 }
 
-pub async fn insert_running(db: &PgPool, name: &str, trigger: Trigger) -> sqlx::Result<i32> {
-    sqlx::query_scalar(
-        r#"INSERT INTO commands (name, status, trigger, "startedOn") VALUES ($1, 'running', $2, now()) RETURNING id"#,
+/// The legacy status of a task state (`tasks.md` rule 41).
+const STATUS: &str = "CASE state WHEN 'queued' THEN 'queued' WHEN 'running' THEN 'running' \
+    WHEN 'paused' THEN 'running' WHEN 'done' THEN 'completed' WHEN 'skipped' THEN 'completed' ELSE 'failed' END";
+
+/// The `Command` columns of a `tasks` row; a cancelled row reads as interrupted.
+fn projection(from: &str) -> String {
+    format!(
+        r#"SELECT id::int4 AS id, "createdAt", "updatedAt", kind AS name, {STATUS} AS status,
+             "startedAt" AS "startedOn", "endedAt" AS "endedOn",
+             CASE "originKind" WHEN 'manual' THEN 'manual' WHEN 'scheduled' THEN 'scheduled' ELSE 'auto' END AS trigger,
+             NULLIF(payload || CASE WHEN state = 'cancelled' THEN '{{"error": "system.command_interrupted"}}'::jsonb
+               WHEN error IS NOT NULL THEN jsonb_build_object('error', error->>'key') ELSE '{{}}'::jsonb END,
+               '{{}}'::jsonb) AS body
+           FROM {from}"#
     )
-    .bind(name)
-    .bind(trigger.as_str())
-    .fetch_one(db)
-    .await
+}
+
+/// An external-kind root: `lane` is the name, `rootId` and `position` its own id (`tasks.md` rule 10).
+async fn insert(
+    db: &PgPool,
+    name: &str,
+    state: &str,
+    trigger: Trigger,
+    body: Option<Value>,
+) -> sqlx::Result<Command> {
+    let sql = format!(
+        r#"WITH n AS (SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id),
+             ins AS (
+               INSERT INTO tasks (id, "rootId", position, kind, lane, state, "originKind", payload, "startedAt")
+               SELECT id, id, id, $1::text, $1::text, $2::text, $3::text, COALESCE($4::jsonb, '{{}}'::jsonb),
+                      CASE WHEN $2::text = 'running' THEN now() END
+               FROM n RETURNING *)
+           {}"#,
+        projection("ins")
+    );
+    sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(name)
+        .bind(state)
+        .bind(trigger.origin())
+        .bind(body)
+        .fetch_one(db)
+        .await
+}
+
+pub async fn insert_running(db: &PgPool, name: &str, trigger: Trigger) -> sqlx::Result<i32> {
+    Ok(insert(db, name, "running", trigger, None).await?.id)
 }
 
 pub async fn insert_queued(db: &PgPool, name: &str) -> sqlx::Result<Command> {
@@ -68,103 +108,75 @@ pub async fn insert_queued_with_body(
     trigger: Trigger,
     body: Option<Value>,
 ) -> sqlx::Result<Command> {
-    sqlx::query_as(
-        r#"INSERT INTO commands (name, status, trigger, body) VALUES ($1, 'queued', $2, $3)
-           RETURNING id, "createdAt", "updatedAt", name, status, "startedOn", "endedOn", trigger, body"#,
-    )
-    .bind(name)
-    .bind(trigger.as_str())
-    .bind(body)
+    insert(db, name, "queued", trigger, body).await
+}
+
+/// The projected row of a task (a server kind enqueued by `POST /api/commands`).
+pub async fn command_of(db: &PgPool, id: i64) -> sqlx::Result<Command> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{} WHERE id = $1",
+        projection("tasks")
+    )))
+    .bind(id)
     .fetch_one(db)
     .await
 }
 
 pub async fn mark_running(db: &PgPool, id: i32) -> sqlx::Result<()> {
-    sqlx::query(r#"UPDATE commands SET status = 'running', "startedOn" = now() WHERE id = $1"#)
-        .bind(id)
+    sqlx::query(r#"UPDATE tasks SET state = 'running', "startedAt" = now() WHERE id = $1"#)
+        .bind(i64::from(id))
         .execute(db)
         .await
         .map(drop)
 }
 
-/// A completed row; a `body` replaces the row's.
+/// A completed row; a `body` replaces the row's payload.
 pub async fn finish(db: &PgPool, id: i32, body: Option<Value>) -> sqlx::Result<()> {
     sqlx::query(
-        r#"UPDATE commands SET status = 'completed', "endedOn" = now(), body = COALESCE($2, body) WHERE id = $1"#,
+        r#"UPDATE tasks SET state = 'done', "endedAt" = now(), payload = COALESCE($2::jsonb - 'error', payload)
+           WHERE id = $1"#,
     )
-    .bind(id)
+    .bind(i64::from(id))
     .bind(body)
     .execute(db)
-        .await
-        .map(drop)
+    .await
+    .map(drop)
 }
 
-/// A failed row keeps its body (the subject) and gains the reason in `body.error`.
+/// A failed row keeps its payload (the subject) and gains the reason in `error.key`.
 pub async fn fail(db: &PgPool, id: i32, error: &str) -> sqlx::Result<()> {
     sqlx::query(
-        r#"UPDATE commands SET status = 'failed', "endedOn" = now(),
-             body = COALESCE(body, '{}'::jsonb) || jsonb_build_object('error', $2::text) WHERE id = $1"#,
+        r#"UPDATE tasks SET state = 'failed', "endedAt" = now(), error = jsonb_build_object('key', $2::text)
+           WHERE id = $1"#,
     )
-    .bind(id)
+    .bind(i64::from(id))
     .bind(error)
     .execute(db)
     .await
     .map(drop)
 }
 
-/// Rule 7 and the restore sweep: every unfinished row becomes failed, its reason a client key.
-pub async fn sweep(db: &PgPool) -> sqlx::Result<u64> {
-    let n = sqlx::query(
-        r#"UPDATE commands SET status = 'failed', "endedOn" = now(),
-             body = COALESCE(body, '{}'::jsonb) || '{"error": "system.command_interrupted"}'::jsonb
-           WHERE status IN ('running', 'queued')"#,
-    )
-    .execute(db)
-    .await?
-    .rows_affected();
-    if n > 0 {
-        tracing::warn!("Marked {n} stale command(s) as failed on startup");
-    }
-    Ok(n)
-}
-
-pub async fn any_active(db: &PgPool) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM commands WHERE status IN ('running', 'queued'))",
-    )
-    .fetch_one(db)
-    .await
-}
-
-/// Rule 26: `720 hours`, not calendar days, like 4.x (`Date.now() - 30 * 24 h`).
-pub async fn prune(db: &PgPool) -> sqlx::Result<u64> {
-    let n = sqlx::query(r#"DELETE FROM commands WHERE "createdAt" < now() - interval '720 hours'"#)
-        .execute(db)
-        .await?
-        .rows_affected();
-    tracing::info!("PruneOldCommands: deleted {n} command(s) older than 30 days");
-    Ok(n)
-}
-
 pub async fn clear_history(db: &PgPool) -> sqlx::Result<u64> {
-    let n = sqlx::query("DELETE FROM commands WHERE status NOT IN ('running', 'queued')")
-        .execute(db)
-        .await?
-        .rows_affected();
-    tracing::info!("Command history cleared — {n} row(s) deleted");
+    let names = crate::tasks::kinds::legacy_names();
+    let n = crate::tasks::store::clear_history(db, Some(&names)).await?;
+    tracing::info!("Command history cleared: {n} row(s) deleted");
     Ok(n)
 }
 
 pub async fn page(db: &PgPool, offset: i64, limit: i64) -> sqlx::Result<(Vec<Command>, i64)> {
-    let rows = sqlx::query_as(
-        r#"SELECT id, "createdAt", "updatedAt", name, status, "startedOn", "endedOn", trigger, body
-           FROM commands ORDER BY "createdAt" DESC, id DESC OFFSET $1 LIMIT $2"#,
-    )
-    .bind(offset)
-    .bind(limit)
-    .fetch_all(db)
-    .await?;
-    let total = sqlx::query_scalar("SELECT count(*) FROM commands")
+    let names = crate::tasks::kinds::legacy_names();
+    let sql = format!(
+        r#"{} WHERE kind = ANY($1) ORDER BY "createdAt" DESC, id DESC OFFSET $2 LIMIT $3"#,
+        projection("tasks")
+    );
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(&names)
+        .bind(offset)
+        .bind(limit)
+        .fetch_all(db)
+        .await?;
+    let total = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE kind = ANY($1)")
+        .bind(&names)
         .fetch_one(db)
         .await?;
     Ok((rows, total))
@@ -175,13 +187,14 @@ pub async fn last_runs(
     db: &PgPool,
     names: &[String],
 ) -> sqlx::Result<HashMap<String, (Option<DateTime<Utc>>, String)>> {
-    let rows: Vec<(String, Option<DateTime<Utc>>, String)> = sqlx::query_as(
-        r#"SELECT DISTINCT ON (name) name, "startedOn", status FROM commands
-           WHERE name = ANY($1) ORDER BY name, "createdAt" DESC, id DESC"#,
-    )
-    .bind(names)
-    .fetch_all(db)
-    .await?;
+    let rows: Vec<(String, Option<DateTime<Utc>>, String)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            r#"SELECT DISTINCT ON (kind) kind, "startedAt", {STATUS} FROM tasks
+           WHERE kind = ANY($1) ORDER BY kind, "createdAt" DESC, id DESC"#
+        )))
+        .bind(names)
+        .fetch_all(db)
+        .await?;
     Ok(rows.into_iter().map(|(n, s, st)| (n, (s, st))).collect())
 }
 
@@ -212,6 +225,7 @@ pub async fn execute<T: JobBody, E: Display>(
 ) {
     st.hub
         .emit_admin(SseEvent::CommandStarted { name: name.into() });
+    st.tasks.changed(&st.hub);
     let (status, recorded) = match work.await {
         Ok(out) => ("completed", finish(&st.db, id, out.into_body()).await),
         Err(e) => {
@@ -222,13 +236,14 @@ pub async fn execute<T: JobBody, E: Display>(
     if let Err(e) = recorded {
         tracing::error!("Command {name}: cannot record {status}: {e}");
     }
+    st.tasks.changed(&st.hub);
     st.hub.emit_admin(SseEvent::CommandCompleted {
         name: name.into(),
         status: status.into(),
     });
 }
 
-/// Every in-process audited job runs here, so its `commands` row and events follow one lifecycle.
+/// Every in-process audited job runs here, so its task row and events follow one lifecycle.
 /// Without a row the work does not run and the answer is `false`.
 pub async fn run_audited<T: JobBody, E: Display>(
     st: &AppState,

@@ -1,0 +1,92 @@
+{
+  "name": "tasks-activity",
+  "seed": "tasks",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "children": [
+                {
+                  "id": "IntroDetection:3",
+                  "parentId": "DetectMarkers",
+                  "status": "running",
+                  "subject": {
+                    "mediaId": 19,
+                    "mediaType": "series",
+                    "seasonNumber": 1,
+                    "title": "Parity Series B"
+                  },
+                  "type": "IntroDetection"
+                },
+                {
+                  "id": "IntroDetection:2",
+                  "parentId": "DetectMarkers",
+                  "status": "pending",
+                  "subject": {
+                    "mediaId": 18,
+                    "mediaType": "series",
+                    "seasonNumber": 2,
+                    "title": "Parity Series A"
+                  },
+                  "type": "IntroDetection"
+                }
+              ],
+              "current": 1,
+              "id": "DetectMarkers",
+              "status": "running",
+              "total": 3,
+              "type": "DetectMarkers"
+            },
+            {
+              "id": "RescanAll",
+              "status": "running",
+              "type": "RescanAll"
+            },
+            {
+              "id": "Backup",
+              "status": "pending",
+              "type": "Backup"
+            },
+            {
+              "id": "RefreshPluginSources",
+              "status": "pending",
+              "type": "RefreshPluginSources"
+            }
+          ],
+          "dropped": 0,
+          "total": 4
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/system/activity"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "id": "Backup",
+              "status": "pending",
+              "type": "Backup"
+            },
+            {
+              "id": "RefreshPluginSources",
+              "status": "pending",
+              "type": "RefreshPluginSources"
+            }
+          ],
+          "dropped": 0,
+          "total": 4
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/system/activity?limit=2&page=2"
+    }
+  ]
+}

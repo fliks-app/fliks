@@ -31,6 +31,7 @@ pub struct AppState {
     pub image_keys: Arc<crate::images::keys::Keys>,
     pub system: Arc<system::Shared>,
     pub jobs: Arc<Running>,
+    pub tasks: crate::tasks::Tasks,
     pub queue: Arc<crate::queue::Shared>,
     pub subtitles: Arc<crate::subtitles::Shared>,
     pub lyrics: Arc<crate::lyrics::queue::Queue>,
@@ -101,6 +102,7 @@ impl AppState {
             xem: Arc::default(),
             system: Arc::default(),
             jobs,
+            tasks: Default::default(),
             queue: Arc::default(),
             subtitles: Arc::new(
                 crate::subtitles::Shared::default().with_own_ports(cfg.own_ports()),

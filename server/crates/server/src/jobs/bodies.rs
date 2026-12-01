@@ -30,9 +30,23 @@ pub async fn run(st: &AppState, name: &str) -> Result<Option<serde_json::Value>,
     run_unit(st, name).await.map(|()| None)
 }
 
+/// `run` for a task: a `Backup` whose payload says `prune: false` keeps the older dumps and returns the dump it made.
+pub async fn run_task(
+    st: &AppState,
+    name: &str,
+    payload: &serde_json::Value,
+) -> Result<Option<serde_json::Value>, String> {
+    if name == "Backup" {
+        let prune = payload["prune"].as_bool() != Some(false);
+        let made = backup_job(st, prune).await?;
+        return Ok(Some(serde_json::json!({ "backup": made })));
+    }
+    run(st, name).await
+}
+
 async fn run_unit(st: &AppState, name: &str) -> Outcome {
     match name {
-        "Backup" => backup_job(st).await,
+        "Backup" => backup_job(st, true).await.map(|_| ()),
         "RefreshMetadata" => refresh_metadata(st).await,
         "RefreshMissingMetadata" => refresh_missing(st).await,
         "RescanAll" => rescan(st, name, sqlx::query_as(ALL_MEDIA)).await,
@@ -67,14 +81,18 @@ async fn run_unit(st: &AppState, name: &str) -> Outcome {
     }
 }
 
-async fn backup_job(st: &AppState) -> Outcome {
+async fn backup_job(st: &AppState, prune: bool) -> Result<backup::Made, String> {
     let dir = backup::dir();
     let made = backup::create(&st.cfg, &st.db, &dir)
         .await
         .map_err(|e| e.to_string())?;
-    let pruned = backup::prune(&dir, backup::KEEP, &[".sql", ".dump"])
-        .await
-        .map_err(|e| e.to_string())?;
+    let pruned = if prune {
+        backup::prune(&dir, backup::KEEP, &[".sql", ".dump"])
+            .await
+            .map_err(|e| e.to_string())?
+    } else {
+        0
+    };
     let mut line = format!("Backup: wrote {} ({} bytes)", made.filename, made.size);
     if !made.plugins_skipped.is_empty() {
         line.push_str(&format!(
@@ -90,7 +108,7 @@ async fn backup_job(st: &AppState) -> Outcome {
     } else {
         tracing::warn!("{line}");
     }
-    Ok(())
+    Ok(made)
 }
 
 fn provider_available(st: &AppState, job: &str) -> bool {

@@ -2111,6 +2111,7 @@
       "conf_volatile": "A pasta de configuração não é persistente: os segredos perdem-se quando o contentor é recriado.",
       "data_volatile": "A pasta de dados não é persistente: os dados perdem-se quando o contentor é recriado.",
       "job_failed": "A tarefa {{job}} falhou na última execução.",
+      "tasks_paused": "A atividade está em pausa há {{days}} dias.",
       "accounts_differ_by_case": "As contas {{names}} diferem apenas em maiúsculas e minúsculas. Ambas continuam a iniciar sessão com a sua palavra-passe; mude o nome de uma.",
       "unknown": "Uma verificação assinala um problema."
     }
@@ -7185,5 +7186,83 @@
     "error_scope": "Uma permissão da chave não existe.",
     "error_library": "Uma biblioteca da chave não existe.",
     "error_unknown": "Essa chave de API já não existe."
+  },
+  "tasks": {
+    "kind": {
+      "AcquisitionSweep": "Procurar as transferências em falta",
+      "Backup": "Criar uma cópia de segurança",
+      "DetectMarkers": "Recalcular todas as intros e outros",
+      "DetectMissingMarkers": "Detetar as intros e outros em falta",
+      "FillMissingImages": "Completar as imagens em falta",
+      "FollowRefresh": "Seguir novidades",
+      "GenerateMissingSprites": "Gerar os sprites em falta",
+      "GenerateSprites": "Gerar os sprites",
+      "ImportSeerrRequests": "Importar pedidos do Seerr",
+      "ImportWatchHistory": "Importar histórico de reprodução",
+      "IntroDetection": "Deteção das intros",
+      "LiveTvGuidePrune": "Limpeza do guia de TV em direto",
+      "LiveTvGuideRefresh": "Atualização do guia de TV em direto",
+      "LiveTvGuideSync": "Sincronização de guia de Live TV",
+      "LiveTvSourceRefresh": "Atualização das fontes de TV em direto",
+      "LiveTvSourceSync": "Sincronização de fonte de Live TV",
+      "MediaCleanup": "Limpar a biblioteca",
+      "OrphanImport": "Importar medias detetadas",
+      "PodcastRefresh": "Atualizar podcasts",
+      "RatingsBackfill": "Completar as classificações em falta",
+      "RefreshMetadata": "Atualizar os metadados",
+      "RefreshMissingMetadata": "Recarregar os metadados em falta",
+      "RefreshPluginSources": "Atualizar as fontes de plugins",
+      "RescanAll": "Reanalisar todos os ficheiros",
+      "RescanMissingFiles": "Reanalisar os ficheiros em falta",
+      "RescanStaleProbes": "Reanálise dos ficheiros após uma atualização",
+      "SubtitleSearch": "Procurar as legendas em falta",
+      "SubtitleUpgrade": "Melhorar a qualidade das legendas",
+      "UpdatePlugins": "Atualizar plugins"
+    },
+    "stop": {
+      "not_active": "A tarefa já terminou.",
+      "external": "Esta tarefa não pode ser parada a partir daqui.",
+      "unavailable": "Esta tarefa não pode ser parada."
+    },
+    "pause": {
+      "state": "Só uma tarefa em curso ou em fila pode ser pausada.",
+      "nothing_queued": "Nada está à espera sob esta tarefa."
+    },
+    "resume": {
+      "not_paused": "A tarefa não está em pausa."
+    },
+    "interrupt": {
+      "not_running": "A tarefa não está em curso.",
+      "not_interruptible": "Esta tarefa não pode ser interrompida.",
+      "no_pause": "Interromper exige a pausa global.",
+      "exempt": "Esta tarefa continua em curso durante a pausa."
+    },
+    "error": {
+      "crash_loop": "O servidor reiniciou duas vezes durante a execução.",
+      "root_stopped": "Parada com a tarefa a que pertence.",
+      "dependency_stopped": "Uma tarefa de que depende não terminou.",
+      "interrupted_by_restore": "Interrompida por uma restauração de cópia de segurança.",
+      "cannot_retry": "Esta tarefa não pode ser repetida.",
+      "cannot_prioritize": "Esta tarefa não pode ser adiantada.",
+      "not_pausable": "Esta tarefa não pode ser pausada."
+    },
+    "wait": {
+      "parent_paused": "À espera: a tarefa a que pertence está em pausa",
+      "paused": "À espera: toda a atividade está em pausa",
+      "restore": "À espera do fim de uma restauração",
+      "retry_at": "Nova tentativa às {{at}}",
+      "after": "Depois de {{task}}",
+      "lane_full": "Em fila"
+    },
+    "exempt": {
+      "playback": "Reprodução",
+      "manual_unit": "Ações iniciadas à mão",
+      "backup": "Cópias de segurança",
+      "download_import": "Importações de transferências concluídas"
+    },
+    "summary": {
+      "stopped": "Parada",
+      "partial": "{{done}} concluídas, {{failed}} falhadas"
+    }
   }
 }

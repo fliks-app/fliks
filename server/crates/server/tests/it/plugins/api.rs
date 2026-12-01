@@ -635,12 +635,12 @@ async fn sources_catalog_denylist_and_auto_update() {
     .await;
     assert!(ran);
     let (status, out): (String, Value) = sqlx::query_as(
-        "SELECT status, body FROM commands WHERE name = 'UpdatePlugins' ORDER BY id DESC LIMIT 1",
+        "SELECT state, payload FROM tasks WHERE kind = 'UpdatePlugins' ORDER BY id DESC LIMIT 1",
     )
     .fetch_one(&s.pool)
     .await
     .unwrap();
-    assert_eq!(status, "completed");
+    assert_eq!(status, "done");
     assert_eq!(out["updated"][0]["pluginId"], "fliks.fixture", "{out}");
     assert_eq!(out["updated"][0]["to"], "0.1.0", "{out}");
     let pkg = packages::find(&s.pool, "fliks.fixture")

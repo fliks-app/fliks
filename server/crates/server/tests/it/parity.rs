@@ -135,7 +135,7 @@ async fn await_idle(ctx: &Ctx, db: &str, until_busy: bool) {
         let admin = ctx.tokens.get("admin");
         let mut busy = probe(
             ctx,
-            format!("{}/api/system/activity", ctx.target),
+            format!("{}/api/system/activity?source=registry", ctx.target),
             admin,
             "total",
         )

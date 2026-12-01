@@ -2111,6 +2111,7 @@
       "conf_volatile": "The config folder is not persistent: secrets are lost when the container is recreated.",
       "data_volatile": "The data folder is not persistent: data is lost when the container is recreated.",
       "job_failed": "The task {{job}} failed on its last run.",
+      "tasks_paused": "Activity has been paused for {{days}} days.",
       "accounts_differ_by_case": "Accounts {{names}} differ only by case. Both still sign in with their own password; rename one.",
       "unknown": "A check reports a problem."
     }
@@ -7185,5 +7186,83 @@
     "error_scope": "A permission of the key does not exist.",
     "error_library": "A library of the key does not exist.",
     "error_unknown": "That API key no longer exists."
+  },
+  "tasks": {
+    "kind": {
+      "AcquisitionSweep": "Search for missing downloads",
+      "Backup": "Create a backup",
+      "DetectMarkers": "Recompute all intros and outros",
+      "DetectMissingMarkers": "Detect missing intros and outros",
+      "FillMissingImages": "Fill missing images",
+      "FollowRefresh": "Follow new releases",
+      "GenerateMissingSprites": "Generate missing sprites",
+      "GenerateSprites": "Generate sprites",
+      "ImportSeerrRequests": "Seerr request import",
+      "ImportWatchHistory": "Watch history import",
+      "IntroDetection": "Intro detection",
+      "LiveTvGuidePrune": "Live TV guide cleanup",
+      "LiveTvGuideRefresh": "Live TV guide refresh",
+      "LiveTvGuideSync": "Live TV guide sync",
+      "LiveTvSourceRefresh": "Live TV source refresh",
+      "LiveTvSourceSync": "Live TV source sync",
+      "MediaCleanup": "Clean up the library",
+      "OrphanImport": "Import detected media",
+      "PodcastRefresh": "Refresh podcasts",
+      "RatingsBackfill": "Fill missing ratings",
+      "RefreshMetadata": "Refresh metadata",
+      "RefreshMissingMetadata": "Reload missing metadata",
+      "RefreshPluginSources": "Refresh plugin sources",
+      "RescanAll": "Rescan all files",
+      "RescanMissingFiles": "Rescan missing files",
+      "RescanStaleProbes": "Re-analyze files after an update",
+      "SubtitleSearch": "Search for missing subtitles",
+      "SubtitleUpgrade": "Upgrade subtitle quality",
+      "UpdatePlugins": "Update plugins"
+    },
+    "stop": {
+      "not_active": "The task already ended.",
+      "external": "This task cannot be stopped from here.",
+      "unavailable": "This task cannot be stopped."
+    },
+    "pause": {
+      "state": "Only a running or queued task can be paused.",
+      "nothing_queued": "Nothing is waiting under this task."
+    },
+    "resume": {
+      "not_paused": "The task is not paused."
+    },
+    "interrupt": {
+      "not_running": "The task is not running.",
+      "not_interruptible": "This task cannot be interrupted.",
+      "no_pause": "Interrupting needs the global pause.",
+      "exempt": "This task keeps running under the pause."
+    },
+    "error": {
+      "crash_loop": "The server restarted twice while it ran.",
+      "root_stopped": "Stopped with the task it belongs to.",
+      "dependency_stopped": "A task it depends on did not finish.",
+      "interrupted_by_restore": "Interrupted by a backup restore.",
+      "cannot_retry": "This task cannot be retried.",
+      "cannot_prioritize": "This task cannot be moved ahead.",
+      "not_pausable": "This task cannot be paused."
+    },
+    "wait": {
+      "parent_paused": "Waiting: the task it belongs to is paused",
+      "paused": "Waiting: all activity is paused",
+      "restore": "Waiting for a restore to finish",
+      "retry_at": "Retry at {{at}}",
+      "after": "After {{task}}",
+      "lane_full": "Queued"
+    },
+    "exempt": {
+      "playback": "Playback",
+      "manual_unit": "Actions started by hand",
+      "backup": "Backups",
+      "download_import": "Imports of finished downloads"
+    },
+    "summary": {
+      "stopped": "Stopped",
+      "partial": "{{done}} done, {{failed}} failed"
+    }
   }
 }

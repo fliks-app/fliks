@@ -16,6 +16,7 @@ const KNOWN_CODES = new Set([
   'data_volatile',
   'job_failed',
   'accounts_differ_by_case',
+  'tasks_paused',
 ]);
 
 @Component({

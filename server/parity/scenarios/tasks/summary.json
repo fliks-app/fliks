@@ -1,0 +1,60 @@
+{
+  "name": "tasks-summary",
+  "seed": "tasks",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "downloadsAwaitingImport": 0,
+          "failuresSince": 3,
+          "paused": {
+            "active": false,
+            "since": null,
+            "until": null
+          },
+          "playbacks": 0
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks/summary"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "downloadsAwaitingImport": 0,
+          "failuresSince": 1,
+          "paused": {
+            "active": false,
+            "since": null,
+            "until": null
+          },
+          "playbacks": 0
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks/summary?since=2026-11-25T00:00:00Z"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "downloadsAwaitingImport": 0,
+          "failuresSince": 0,
+          "paused": {
+            "active": false,
+            "since": null,
+            "until": null
+          },
+          "playbacks": 0
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks/summary?since=2027-01-01T00:00:00Z"
+    }
+  ]
+}
