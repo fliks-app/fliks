@@ -297,15 +297,20 @@ async function githubFallbackCheck(
       html_url?: string;
       body?: string;
       published_at?: string;
+      assets?: { name: string; browser_download_url: string }[];
     };
     const latest = release.tag_name ?? release.name ?? null;
     if (isNewer(latest, app.getVersion())) {
+      const notesUrl = release.assets?.find((a) => a.name === 'desktop-release-notes.md')?.browser_download_url;
+      const notes = notesUrl
+        ? await fetch(notesUrl, { signal: controller.signal }).then((r) => (r.ok ? r.text() : null)).catch(() => null)
+        : null;
       broadcast({
         state: 'available',
         info: {
           version: (latest ?? '').replace(/^v/i, ''),
           releaseName: release.name ?? null,
-          releaseNotes: release.body ?? null,
+          releaseNotes: notes ?? release.body ?? null,
           releaseDate: release.published_at ?? null,
           releaseUrl: release.html_url ?? RELEASES_URL,
         },

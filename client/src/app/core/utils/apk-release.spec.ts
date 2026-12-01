@@ -22,6 +22,13 @@ describe('pickApkRelease', () => {
     expect(pickApkRelease([rel('v7.5.0'), rel('v7.4.0')], '7.4.0')?.apkUrl).toBe('https://x/Fliks-7.5.0.apk');
   });
 
+  it('points at the Android notes when the release carries them', () => {
+    const r = rel('v7.5.0');
+    expect(pickApkRelease([r], '7.4.0')?.notesUrl).toBeNull();
+    r.assets.push({ name: 'android-release-notes.md', browser_download_url: 'https://x/notes.md' });
+    expect(pickApkRelease([r], '7.4.0')?.notesUrl).toBe('https://x/notes.md');
+  });
+
   it('is null when already up to date', () => {
     expect(pickApkRelease([rel('v7.4.0')], '7.4.0')).toBeNull();
   });

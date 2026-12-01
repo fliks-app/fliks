@@ -275,9 +275,11 @@ export class AppUpdateService {
         this.state.set('not-available');
         return;
       }
+      const notesUrl = this.apk.notesUrl;
+      const notes = notesUrl ? await this.android?.fetchText({ url: notesUrl }).then((r) => r.text).catch(() => null) : null;
       this.info.set({
         version: this.apk.version,
-        releaseNotes: this.apk.notes,
+        releaseNotes: notes ?? this.apk.notes,
         releaseUrl: this.apk.url,
         releaseDate: this.apk.date,
       });

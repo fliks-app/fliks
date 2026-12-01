@@ -13,7 +13,10 @@ export interface GithubRelease {
 export interface ApkRelease {
   version: string;
   apkUrl: string;
+  /** The full release body, shown when the release carries no Android notes. */
   notes: string | null;
+  /** `android-release-notes.md`: the notes of the changes to the Android app only. */
+  notesUrl: string | null;
   url: string;
   date: string | null;
 }
@@ -26,7 +29,8 @@ export function pickApkRelease(releases: GithubRelease[], current: string): ApkR
     if (!apk) continue;
     const version = r.tag_name.replace(/^v/, '');
     if (compareVersions(version, current) <= 0) return null;
-    return { version, apkUrl: apk.browser_download_url, notes: r.body, url: r.html_url, date: r.published_at };
+    const notesUrl = r.assets.find((a) => a.name === 'android-release-notes.md')?.browser_download_url ?? null;
+    return { version, apkUrl: apk.browser_download_url, notes: r.body, notesUrl, url: r.html_url, date: r.published_at };
   }
   return null;
 }
