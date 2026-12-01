@@ -2,7 +2,7 @@
 
 Auth, CASL and error-body rules are in `auth.md` (cited as "auth rule N"); jobs and the `commands` projection are in `scheduler.md`, the tasks model in `tasks.md`.
 
-Scope: the 13 routes of the system controller: health, restart, version, update, stats, backup create/list/restore/download/delete, logs, checks, run checks. Specified elsewhere and not repeated: `/api/system/liveness`, `/api/system/events` and `/api/system/activity` (`events-hub.md`), `/api/system/streams*` and `/api/system/transcode-cache*` (`playback-info.md`), `/api/system/qoe/*` (`qoe.md`). The routers own disjoint paths, so no 405 can arise.
+Scope: the 13 routes of the system controller: health, restart, version, update, stats, backup create/list/restore/download/delete, logs, checks, run checks. Specified elsewhere and not repeated: `/api/system/liveness`, `/api/system/events` and `/api/system/activity` (`events-hub.md`), `/api/system/streams*` (rows carry `node: {id, name, device}|null`, `playback-info.md` rule 33) and `/api/system/transcode-cache*` (`playback-info.md`), `/api/system/qoe/*` (`qoe.md`). The routers own disjoint paths, so no 405 can arise.
 
 ## Routes
 
@@ -101,7 +101,7 @@ Client use: status page, restart, backups page, download link (an `<a href targe
 ### I. Metrics
 
 49. `GET /api/system/metrics` accepts a session of an unlimited user (`isAdmin` or `manage:all`) or an API key holding `manage:all` (`api-keys.md` rule 9); any other caller gets 403.
-50. The body is the Prometheus text format, built per scrape: `fliks_playback_sessions`, `fliks_db_pool_connections{state}`, `fliks_media_items{kind}`, `fliks_acquisition_queue{state}` (open rows), `fliks_engine_jobs{kind,state}` (absent engine: no rows), `fliks_plugin_host_calls_total{plugin}` and `fliks_plugin_host_call_failures_total{plugin}`.
+50. The body is the Prometheus text format, built per scrape: `fliks_playback_sessions`, `fliks_db_pool_connections{state}`, `fliks_media_items{kind}`, `fliks_acquisition_queue{state}` (open rows), `fliks_engine_jobs{kind,state}` (absent engine: no rows), `fliks_plugin_host_calls_total{plugin}` and `fliks_plugin_host_call_failures_total{plugin}`. Playback nodes (`library-optimize-workers.md`), read from the front's `GET /v1/nodes` on each scrape (no rows without a node or an engine): `fliks_playback_node_up{node}` (1 only in state `up`, 0 for `updating`, `incompatible`, `down` and the rest), `fliks_playback_node_sessions{node}` and `fliks_playback_node_transcodes{node}` (the front's counts), `fliks_playback_node_reads{node,device}` (playback reads) and `fliks_playback_node_saturated{node,device}` (0/1); `node` is the token id `t<id>`.
 51. `fliks_http_requests_total{class}` and the `fliks_http_request_duration_seconds` histogram (buckets 5 ms to 10 s) come from the outermost application layer, so a panic response and a rejected body count too, that counts on process-wide atomics; they reset at restart and the duration is the time to the response head. A request adds to the count before its bucket (release/acquire against the scrape's bucket reads), so `+Inf` is never below a finite bucket.
 
 ### G. Pre-migration backup
