@@ -111,7 +111,7 @@ pub struct CreateDto {
 }
 
 /// `Some(None)` is an explicit `null`, `None` an absent key.
-fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
 ) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)

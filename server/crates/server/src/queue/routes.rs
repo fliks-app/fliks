@@ -1,5 +1,5 @@
 //! `/engine/workers/hello` and `/engine/jobs/*` (`PROTOCOL.md`, "Worker protocol").
-use super::{Principal, Worker, WorkerAuth, settings, store, tokens};
+use super::{Principal, Worker, WorkerAuth, node, settings, store, tokens};
 use crate::{
     http::{
         AppError,
@@ -99,24 +99,36 @@ pub async fn hello(
         .collect();
     let abandon = store::hello(&st.db, &key, &held).await.map_err(db)?;
     super::remote::sweep(&st).await;
+    let mut role = "jobs".to_owned();
     if let Principal::Token(id) = who {
         tokens::touch(&st.db, id).await.map_err(db)?;
+        role = tokens::role(&st.db, id)
+            .await
+            .map_err(db)?
+            .ok_or_else(|| AppError::bare(StatusCode::UNAUTHORIZED))?;
     }
-    let kick =
-        matches!(who, Principal::Token(_)) && body.features.iter().any(|f| f == "karaoke-separate");
-    st.queue.register(
-        key,
-        Worker {
-            principal: who,
-            engine_version: body.engine_version,
-            devices: body.devices,
-            features: body.features,
-        },
-    );
-    st.queue.wake.notify_waiters();
-    if kick {
-        st.karaoke.kick.notify_one();
+    // A `playback` node only keeps alive: it is never a job worker, so it is not registered.
+    if node::leases(&role) {
+        let kick = matches!(who, Principal::Token(_))
+            && body.features.iter().any(|f| f == "karaoke-separate");
+        st.queue.register(
+            key,
+            Worker {
+                principal: who,
+                engine_version: body.engine_version,
+                devices: body.devices,
+                features: body.features,
+            },
+        );
+        st.queue.wake.notify_waiters();
+        if kick {
+            st.karaoke.kick.notify_one();
+        }
     }
+    let node_token = match who {
+        Principal::Token(id) if node::plays(&role) => Some(node::token(&st.node_key, id)),
+        _ => None,
+    };
     let conf = settings::load(&st.db).await.map_err(db)?;
     Ok(Json(WorkerHelloResponse {
         settings: WorkerSettings {
@@ -132,6 +144,10 @@ pub async fn hello(
             .into_iter()
             .filter_map(|i| u32::try_from(i).ok())
             .collect(),
+        node_token,
+        jobs: (!node::leases(&role)).then_some(false),
+        update: None,
+        update_unavailable: None,
     }))
 }
 
@@ -305,6 +321,10 @@ async fn reach_of(st: &AppState, who: Principal) -> Result<Reach, AppError> {
         .await
         .map_err(db)?
         .ok_or_else(|| AppError::bare(StatusCode::UNAUTHORIZED))?;
+    // A node whose role changed to `playback` mid-poll is sent back to say hello.
+    if !a.leases {
+        return Err(AppError::not_found("unknown worker: send hello first"));
+    }
     if a.shared {
         return Ok(Reach::Path(a.mappings));
     }

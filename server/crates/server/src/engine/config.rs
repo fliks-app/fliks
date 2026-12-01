@@ -1,7 +1,10 @@
 //! Config owner (`engine-glue.md` section C): the one process that `PUT /v1/config`s the engine.
 use super::{Engine, EngineError};
 use fliks_engine_core::{
-    api::{EngineConfig, LifetimeConfig, LiveTvConfig, QsvPreset, StreamingConfig},
+    api::{
+        EngineConfig, LifetimeConfig, LiveTvConfig, NodePolicy, NodesConfig, QsvPreset,
+        StreamingConfig,
+    },
     jsnum,
 };
 use reqwest::Method;
@@ -19,7 +22,8 @@ pub const LIVETV_KEYS: [&str; 5] = [
 ];
 
 const DOWNLOADS_TOTAL_KEY: &str = "downloads_total_rate_kbps";
-const STREAMING_KEYS: [&str; 17] = [
+const NODES_POLICY_KEY: &str = "streaming_nodes_policy";
+const STREAMING_KEYS: [&str; 18] = [
     "streaming_segment_duration",
     "streaming_qsv_preset",
     "streaming_tonemap_algo",
@@ -36,6 +40,7 @@ const STREAMING_KEYS: [&str; 17] = [
     "streaming_ort_threads",
     "streaming_optimize_pause_restart",
     "streaming_max_sessions_per_user",
+    NODES_POLICY_KEY,
     DOWNLOADS_TOTAL_KEY,
 ];
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -181,6 +186,30 @@ fn downloads_total_rate_bps(raw: &HashMap<String, String>) -> Option<u64> {
     u64::try_from(kbps).ok().filter(|k| *k > 0).map(|k| k * 125)
 }
 
+/// `streaming_nodes_policy`: `local` unless the row holds another policy.
+fn nodes_policy(raw: &HashMap<String, String>) -> NodePolicy {
+    raw.get(NODES_POLICY_KEY)
+        .and_then(|v| parse(v))
+        .unwrap_or_default()
+}
+
+/// `EngineConfig.nodes` (`engine-glue.md` rule 57): absent with no member under `local`.
+async fn nodes(
+    db: &sqlx::PgPool,
+    key: &[u8],
+    policy: NodePolicy,
+) -> sqlx::Result<Option<NodesConfig>> {
+    let members = crate::queue::tokens::members(db, key).await?;
+    if members.is_empty() && policy == NodePolicy::Local {
+        return Ok(None);
+    }
+    Ok(Some(NodesConfig {
+        policy,
+        source_url: crate::settings::public_url(db).await?,
+        members,
+    }))
+}
+
 const IMPORTED: &str = "streaming.env_limits_imported";
 /// Read as env before the settings page owned the cap; the engine's defaults stand for the job timings.
 const IGNORED_ENV: [&str; 2] = ["STREAM_JOB_GRACE_MS", "STREAM_JOB_FALLBACK_TIMEOUT_MS"];
@@ -256,6 +285,9 @@ pub fn validate_streaming_setting(key: &str, value: Option<&str>) -> Result<(), 
             Some(n) if n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) => Ok(()),
             _ => Err(format!("{key} must be a positive integer number")),
         },
+        NODES_POLICY_KEY if parse::<NodePolicy>(v).is_none() => Err(format!(
+            "{key} must be one of the following values: local, spill, prefer, only"
+        )),
         "streaming_opencl_device" if !is_opencl_device(v.trim()) => Err(format!(
             "{key} must be a platform and device index such as 0.0"
         )),
@@ -278,10 +310,16 @@ impl Engine {
         if keys.iter().any(|k| {
             k.starts_with("streaming_")
                 || k == DOWNLOADS_TOTAL_KEY
+                || k == "public_url"
                 || LIVETV_KEYS.contains(&k.as_str())
         }) {
             self.push_logged().await;
         }
+    }
+
+    /// A worker token that is a node changed (created, patched, revoked): its member of `nodes` re-pushes.
+    pub async fn nodes_changed(&self) {
+        self.push_logged().await;
     }
 
     /// The live TV segment length of the last config the engine was given (2 before the first).
@@ -300,9 +338,11 @@ impl Engine {
         };
         let mut lifetime = lifetime(|k| std::env::var(k).ok());
         let mut downloads_total = None;
+        let mut policy = NodePolicy::default();
         let streaming = match self.db() {
             Some(db) => {
                 let raw = crate::settings::texts(db, &STREAMING_KEYS).await?;
+                policy = nodes_policy(&raw);
                 lifetime.max_sessions_per_owner = max_sessions_per_owner(&raw);
                 downloads_total = downloads_total_rate_bps(&raw);
                 streaming(&raw)
@@ -323,12 +363,17 @@ impl Engine {
             .segment_seconds
             .store(livetv.segment_seconds, std::sync::atomic::Ordering::Relaxed);
         let path_mappings = self.state().path_mappings.clone();
+        let nodes = match (self.db(), self.inner.node_key.get()) {
+            (Some(db), Some(node_key)) => nodes(db, node_key, policy).await?,
+            _ => None,
+        };
         let key = serde_json::to_string(&(
             &streaming,
             &lifetime,
             &livetv,
             &path_mappings,
             downloads_total,
+            &nodes,
         ))
         .expect("config key");
         if key == pushed.last_pushed {
@@ -346,6 +391,7 @@ impl Engine {
             path_mappings,
             worker: true,
             log_events: true,
+            nodes,
         };
         let backoff = self.timing().conflict_backoff;
         for attempt in 1..=CONFLICT_ATTEMPTS {

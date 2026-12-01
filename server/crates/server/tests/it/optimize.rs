@@ -364,3 +364,129 @@ async fn saving_settings_never_flips_the_pause(pool: PgPool) {
     let (_, jobs) = call(&c, "GET", "/api/optimize/jobs", Value::Null).await;
     assert!(jobs.as_array().unwrap().is_empty());
 }
+
+async fn as_worker(c: &Ctx, secret: &str, uri: &str, body: Value) -> (u16, Value) {
+    let req = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("authorization", format!("Bearer {secret}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = c.app.clone().oneshot(req).await.unwrap();
+    let status = res.status().as_u16();
+    let b = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&b).unwrap_or_default())
+}
+
+fn hello_body() -> Value {
+    json!({"instanceId": "i1", "engineVersion": "1.39.0", "devices": [
+        {"id": "cpu", "encoders": ["libx265"], "decoders": [], "maxJobs": 1, "pause": "suspend"}]})
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_playback_token_is_a_node_and_never_takes_a_lease(pool: PgPool) {
+    let c = ctx(&pool).await;
+    let (s, t) = call(
+        &c,
+        "POST",
+        "/api/optimize/workers/tokens",
+        json!({"name": "gpu"}),
+    )
+    .await;
+    assert_eq!(s, 201);
+    let (id, secret) = (t["id"].as_i64().unwrap(), t["token"].as_str().unwrap());
+    assert_eq!(
+        (
+            t["role"].clone(),
+            t["playbackUrl"].clone(),
+            t["nodeSettings"].clone()
+        ),
+        (json!("jobs"), Value::Null, json!({}))
+    );
+    let uri = format!("/api/optimize/workers/tokens/{id}");
+    for (patch, code) in [
+        (json!({"role": "playback"}), Some("playback_url_required")),
+        (
+            json!({"role": "both", "playbackUrl": "http://node.example.com"}),
+            Some("playback_url_needs_https"),
+        ),
+        (json!({"role": "other"}), None),
+        (json!({"maxSessions": 0}), None),
+        (json!({"maxTranscodes": -1}), None),
+        (json!({"nodeSettings": {"nope": 1}}), None),
+        (json!({"nodeSettings": {"ffmpegSlots": "4"}}), None),
+    ] {
+        let (s, b) = call(&c, "PATCH", &uri, patch.clone()).await;
+        assert_eq!(s, 400, "{patch}");
+        if let Some(code) = code {
+            assert_eq!(b["code"], code, "{patch}");
+        }
+    }
+    let (s, _) = call(
+        &c,
+        "PATCH",
+        "/api/optimize/workers/tokens/9999",
+        json!({"role": "jobs"}),
+    )
+    .await;
+    assert_eq!(s, 404);
+
+    // A jobs token hears neither a node token nor a refusal to lease.
+    let (s, h) = as_worker(&c, secret, "/engine/workers/hello", hello_body()).await;
+    assert_eq!((s, h.get("nodeToken"), h.get("jobs")), (200, None, None));
+
+    let node = json!({"role": "playback", "playbackUrl": "http://10.0.0.5:4850", "maxSessions": 3,
+        "maxTranscodes": null, "nodeSettings": {"ffmpegSlots": 4}});
+    assert_eq!(call(&c, "PATCH", &uri, node).await.0, 204);
+    let (_, list) = call(&c, "GET", "/api/optimize/workers/tokens", Value::Null).await;
+    let row = &list[0];
+    assert_eq!(
+        (
+            row["role"].clone(),
+            row["playbackUrl"].clone(),
+            row["maxSessions"].clone()
+        ),
+        (json!("playback"), json!("http://10.0.0.5:4850"), json!(3))
+    );
+    assert_eq!(row["nodeSettings"], json!({"ffmpegSlots": 4}));
+
+    let (s, h) = as_worker(&c, secret, "/engine/workers/hello", hello_body()).await;
+    assert_eq!((s, h["jobs"].clone()), (200, json!(false)));
+    let node_token = h["nodeToken"].as_str().unwrap().to_owned();
+    assert!(node_token.starts_with("fkn_"));
+    let lease = json!({"workerId": "i1", "deviceId": "cpu"});
+    let (s, b) = as_worker(&c, secret, "/engine/jobs/lease", lease.clone()).await;
+    assert_eq!(
+        (s, b["message"].clone()),
+        (404, json!("unknown worker: send hello first"))
+    );
+
+    // `both` leases and plays, with the same token; a role change sends the instance back to hello.
+    assert_eq!(
+        call(&c, "PATCH", &uri, json!({"role": "both"})).await.0,
+        204
+    );
+    let (_, h) = as_worker(&c, secret, "/engine/workers/hello", hello_body()).await;
+    assert_eq!(
+        (h["nodeToken"].clone(), h.get("jobs")),
+        (json!(node_token), None)
+    );
+    assert_eq!(
+        call(&c, "PATCH", &uri, json!({"role": "jobs"})).await.0,
+        204
+    );
+    let (s, b) = as_worker(&c, secret, "/engine/jobs/lease", lease).await;
+    assert_eq!(
+        (s, b["message"].clone()),
+        (404, json!("unknown worker: send hello first"))
+    );
+    let (_, h) = as_worker(&c, secret, "/engine/workers/hello", hello_body()).await;
+    assert!(h.get("nodeToken").is_none());
+
+    assert_eq!(call(&c, "DELETE", &uri, Value::Null).await.0, 204);
+    let (s, _) = as_worker(&c, secret, "/engine/workers/hello", hello_body()).await;
+    assert_eq!(s, 401);
+}

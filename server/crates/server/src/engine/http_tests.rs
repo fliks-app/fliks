@@ -478,6 +478,84 @@ mod remote {
         c.st.engine.settings_changed(&["unrelated".into()]).await;
         assert_eq!(c.fake.seen("PUT", "/v1/config").len(), 2);
     }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_push_carries_the_playback_nodes_and_their_policy(pool: PgPool) {
+        let c = ctx(pool, true).await;
+        let set = |k: &'static str, v: &'static str| {
+            let pool = c.pool.clone();
+            async move {
+                sqlx::query(r#"INSERT INTO app_settings ("key", "value") VALUES ($1, $2) ON CONFLICT ("key") DO UPDATE SET "value" = $2"#)
+                    .bind(k)
+                    .bind(v)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        };
+        let node = |name: &'static str, role: &'static str, url: Option<&'static str>| {
+            let pool = c.pool.clone();
+            async move {
+                sqlx::query_scalar::<_, i32>(
+                    r#"INSERT INTO worker_tokens (name, "tokenHash", role, "playbackUrl", "maxSessions", "pathAccess")
+                       VALUES ($1, $1, $2, $3, 2, 'shared') RETURNING id"#,
+                )
+                .bind(name)
+                .bind(role)
+                .bind(url)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        assert!(c.fake.seen("PUT", "/v1/config")[0].body["nodes"].is_null());
+        node("plain", "jobs", None).await;
+        c.st.engine.nodes_changed().await;
+        assert_eq!(
+            c.fake.seen("PUT", "/v1/config").len(),
+            1,
+            "a jobs token is no member"
+        );
+        let id = node("gpu", "both", Some("https://gpu.example.com")).await;
+        c.st.engine.nodes_changed().await;
+        let sent = c.fake.seen("PUT", "/v1/config");
+        assert_eq!(
+            sent[1].body["nodes"],
+            json!({"policy": "local", "members": [{
+                "id": format!("t{id}"), "name": "gpu", "url": "https://gpu.example.com",
+                "token": crate::queue::node::token(&c.st.node_key, id), "pathAccess": "shared",
+                "pathMappings": [], "maxSessions": 2, "settings": {}
+            }]})
+        );
+        set("streaming_nodes_policy", "only").await;
+        set("public_url", "https://fliks.example.com/").await;
+        c.st.engine
+            .settings_changed(&["streaming_nodes_policy".into()])
+            .await;
+        let sent = c.fake.seen("PUT", "/v1/config");
+        assert_eq!(sent[2].body["nodes"]["policy"], "only");
+        assert_eq!(
+            sent[2].body["nodes"]["sourceUrl"],
+            "https://fliks.example.com"
+        );
+        sqlx::query(r#"UPDATE worker_tokens SET "revokedAt" = now() WHERE id = $1"#)
+            .bind(id)
+            .execute(&c.pool)
+            .await
+            .unwrap();
+        c.st.engine.nodes_changed().await;
+        let sent = c.fake.seen("PUT", "/v1/config");
+        assert_eq!(
+            sent[3].body["nodes"]["members"],
+            json!([]),
+            "only with no member still pushes"
+        );
+        set("streaming_nodes_policy", "bogus").await;
+        c.st.engine
+            .settings_changed(&["streaming_nodes_policy".into()])
+            .await;
+        assert!(c.fake.seen("PUT", "/v1/config")[4].body["nodes"].is_null());
+    }
 }
 
 mod resolve {
