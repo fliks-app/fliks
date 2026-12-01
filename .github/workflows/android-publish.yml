@@ -75,6 +75,9 @@ jobs:
           # old workflow, so we run main's workflow against the tag's source).
           # Otherwise build the triggering ref.
           ref: ${{ github.event.inputs.apk_tag || github.ref }}
+          # The full history (without blobs) lets the release notes diff against the previous tag.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -153,6 +156,9 @@ jobs:
           dest="Fliks-${tag#v}.apk"
           cp android/app/build/outputs/apk/proprietary/sideload/app-proprietary-sideload.apk "$GITHUB_WORKSPACE/$dest"
           cp android/app/build/outputs/apk/proprietary/sideload/output-metadata.json "$GITHUB_WORKSPACE/android-version.json"
+          # The in-app update notes, read by the sideload APK's updater: no desktop, Apple, webOS or Tizen scopes.
+          (cd "$GITHUB_WORKSPACE" && bash .github/scripts/client-release-notes.sh android-release-notes.md \
+            'desktop|windows|macos|linux|ios|webos|tizen|appletv|tvos' client/src client/android)
           echo "path=$dest" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
@@ -170,7 +176,7 @@ jobs:
         # contents: write — attaching a file never needed it.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ steps.apk.outputs.tag }}" "${{ steps.apk.outputs.path }}" android-version.json --clobber
+        run: gh release upload "${{ steps.apk.outputs.tag }}" "${{ steps.apk.outputs.path }}" android-version.json android-release-notes.md --clobber
         working-directory: ${{ github.workspace }}
 
   # Separate job so a Play Store failure (rejected release notes, a transient API

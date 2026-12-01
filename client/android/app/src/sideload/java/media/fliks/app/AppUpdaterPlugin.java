@@ -18,6 +18,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -51,6 +52,28 @@ public class AppUpdaterPlugin extends Plugin {
                 call.resolve();
             } catch (Exception e) {
                 call.reject("Could not download the update: " + e.getMessage(), e);
+            }
+        }).start();
+    }
+
+    @PluginMethod()
+    public void fetchText(PluginCall call) {
+        String url = call.getString("url", "");
+        new Thread(() -> {
+            File file = new File(getContext().getCacheDir(), "fliks-update-notes.md");
+            try {
+                if (!url.startsWith("https://")) throw new IOException("Not an https URL");
+                HttpDownload.toFile(url, file, null);
+                try (InputStream in = new FileInputStream(file)) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buf = new byte[16 * 1024];
+                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                    call.resolve(new JSObject().put("text", out.toString("UTF-8")));
+                }
+            } catch (Exception e) {
+                call.reject("Could not read " + url + ": " + e.getMessage(), e);
+            } finally {
+                file.delete();
             }
         }).start();
     }

@@ -5,6 +5,8 @@ interface AppUpdaterPlugin {
   getCapability(): Promise<{ selfUpdate: boolean }>;
   /** Downloads the APK to the app cache, emitting `progress` (`total` is -1 when the server sends no length). */
   download(o: { url: string }): Promise<void>;
+  /** Reads a small text file over https; a release asset cannot be fetched from the WebView (no CORS). */
+  fetchText(o: { url: string }): Promise<{ text: string }>;
   addListener(event: 'progress', cb: (p: { bytes: number; total: number }) => void): Promise<PluginListenerHandle>;
   /** Installs the downloaded APK through the system installer, which asks for the unknown-sources permission itself.
    *  Resolves once it is done (`cancelled` when dismissed); a failed install rejects with the installer's message. */
