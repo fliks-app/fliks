@@ -566,7 +566,11 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             // A newer playback owns the guard now.
             guard gen == generation else { return }
             recoveringGuard = false
-            if recoverAttempts >= maxRecoverAttempts {
+            if case APIError.nodeUnavailable = error {
+                recovering = false
+                failed = true
+                onLimitRefused?("playback_node_unavailable")
+            } else if recoverAttempts >= maxRecoverAttempts {
                 giveUp(position: position)
             } else {
                 let backoffSeconds = 2 * recoverAttempts // 2s, 4s
@@ -578,6 +582,12 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
                 )
             }
         }
+    }
+
+    /// The server moved or lost the session under its player (`stream.reload`): reopen at `position`.
+    func reloadStream(sessionId sid: String, position: Double) {
+        guard sid == sessionId else { return }
+        Task { await recover(position: position, reason: "stream_reload") }
     }
 
     /// Terminal: one error for the admin; no later watchdog or item failure reopens a recovery.

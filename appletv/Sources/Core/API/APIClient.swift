@@ -12,6 +12,8 @@ enum APIError: Error, CustomStringConvertible {
     case badStatus(Int, message: String? = nil)
     /// The account's playback limits refuse the open (409 `stream_user_at_capacity` / `transcode_user_at_capacity`).
     case capacity(PlaybackCapacity)
+    /// The server has no playback node to run the session (503 `playback_node_unavailable`), retrying at once cannot help.
+    case nodeUnavailable
     case transport(String)
     case decoding(String)
 
@@ -20,6 +22,7 @@ enum APIError: Error, CustomStringConvertible {
         case .badURL: return "Invalid URL"
         case .badStatus(let code, _): return "HTTP \(code)"
         case .capacity(let c): return "capacity \(c.kind) \(c.limit)"
+        case .nodeUnavailable: return "playback node unavailable"
         case .transport(let msg): return msg
         case .decoding(let msg): return "decode: \(msg)"
         }
@@ -247,6 +250,7 @@ final class APIClient {
             let message = (rawMessage as? String) ?? (rawMessage as? [String])?.joined(separator: "; ")
             Log.api.error("\(method, privacy: .public) \(Self.loggable(path), privacy: .public) answered \(http.statusCode, privacy: .public)")
             if http.statusCode == 409, let capacity = PlaybackCapacity(body: data) { throw APIError.capacity(capacity) }
+            if http.statusCode == 503, PlaybackCapacity.isNodeUnavailable(data) { throw APIError.nodeUnavailable }
             throw APIError.badStatus(http.statusCode, message: message)
         }
         return (data, http)

@@ -24,7 +24,11 @@ final class NotificationToastService {
     @ObservationIgnored private var seenOrder: [String] = []
     private static let seenLimit = 100
 
+    /// The player of the session a `stream.reload` names reopens it; set while a player is up.
+    @ObservationIgnored var onStreamReload: ((String) -> Void)?
+
     init() {
+        stream.onStreamReload = { [weak self] sid in self?.onStreamReload?(sid) }
         stream.onEvent = { [weak self] data in
             guard let event = Self.decode(data) else { return }
             self?.show(event)

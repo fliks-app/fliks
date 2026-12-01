@@ -91,6 +91,7 @@ struct PlayerView: View {
             }
         }
         .task { await run() }
+        .onAppear { NotificationToastService.shared.onStreamReload = { coordinator.reloadStream(sessionId: $0) } }
         .onChange(of: coordinator.showSkipIntro || coordinator.showSkipCommercial) { _, showing in
             // The cue held the focus: give it back to the player's own controls.
             guard !showing else { return }
@@ -105,6 +106,7 @@ struct PlayerView: View {
         .onDisappear {
             if let partyController { partyController.detach() } else if partyBound { Task { await party.leave() } }
             party.onClosed = nil
+            NotificationToastService.shared.onStreamReload = nil
             coordinator.teardown()
         }
     }
@@ -125,6 +127,9 @@ struct PlayerView: View {
             }
         } catch APIError.capacity(let refused) {
             capacity = refused
+            if inParty { await party.leave() }
+        } catch APIError.nodeUnavailable {
+            loadErrorText = tr("errors.playback_node_unavailable")
             if inParty { await party.leave() }
         } catch {
             loadErrorText = tr("player.load_error")
