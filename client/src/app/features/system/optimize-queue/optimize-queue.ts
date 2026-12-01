@@ -17,10 +17,12 @@ import { TranslatePluralPipe, translatePlural } from '../../../core/pipes/transl
 import { LibrariesApiService, Library } from '../../../core/services/api/libraries-api.service';
 import { OptimizeService } from '../../../core/services/api/optimize.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
+import { ServerVersionService, SERVER_SINCE } from '../../../core/services/server-version.service';
 import { SseService } from '../../../core/services/sse.service';
 import { ToastService } from '../../../core/services/toast.service';
 import {
   LEVELS,
+  type EncodeRow,
   type JobState,
   type OptimizeJob,
   type OptimizeWorker,
@@ -37,14 +39,16 @@ import { formatEta } from '../../../shared/utils/download-format';
 import { ModalComponent } from '../../../shared/components/modal';
 import { OptimizeJobInfoComponent } from './job-info/job-info';
 
-export type QueueTab = 'active' | 'failures' | 'finished';
+export type QueueTab = 'active' | 'failures' | 'finished' | 'encodes';
 
 /** Job states each tab lists; the API filters one state per call. */
 const TAB_STATES: Record<QueueTab, JobState[]> = {
   active: ['leased', 'staged', 'committing', 'queued'],
   failures: ['failed', 'skipped'],
   finished: ['done'],
+  encodes: [],
 };
+const ENCODES_PAGE = 50;
 const RUNNING: JobState[] = ['leased', 'staged', 'committing'];
 const RELOAD_DEBOUNCE_MS = 400;
 /** Worker liveness only changes by silence: nothing else tells the page. */
@@ -85,7 +89,10 @@ export class OptimizeQueueComponent implements OnInit {
   private readonly confirmation = inject(ConfirmationService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly tabs: QueueTab[] = ['active', 'failures', 'finished'];
+  /** An older server has no encodes routes: its finished and failures tabs read the jobs. */
+  readonly tabs: QueueTab[] = inject(ServerVersionService).supports(SERVER_SINCE.optimizeEncodes)
+    ? ['active', 'encodes']
+    : ['active', 'failures', 'finished'];
   readonly levels = LEVELS;
   readonly formatBytes = formatBytes;
   readonly jobDevice = jobDevice;
@@ -103,7 +110,9 @@ export class OptimizeQueueComponent implements OnInit {
   readonly loading = signal(true);
   readonly busy = signal(false);
   /** The job whose details are open. */
-  readonly info = signal<OptimizeJob | null>(null);
+  readonly info = signal<OptimizeJob | EncodeRow | null>(null);
+  readonly encodes = signal<EncodeRow[]>([]);
+  readonly encodesTotal = signal(0);
   /** Waiting jobs ticked for a batch action, in the order they were ticked. */
   readonly selected = signal<number[]>([]);
 
@@ -163,6 +172,7 @@ export class OptimizeQueueComponent implements OnInit {
       untracked(() => {
         this.selected.set([]);
         this.jobs.set([]);
+        this.encodes.set([]);
         this.loading.set(true);
         void this.loadJobs();
       });
@@ -225,6 +235,13 @@ export class OptimizeQueueComponent implements OnInit {
     const seq = ++this.seq;
     const libraryId = this.libraryId();
     try {
+      if (this.tab() === 'encodes') {
+        const r = await this.api.encodes(1, Math.max(ENCODES_PAGE, this.encodes().length));
+        if (seq !== this.seq) return;
+        this.encodes.set(r.data);
+        this.encodesTotal.set(r.total);
+        return;
+      }
       const lists = await Promise.all(
         TAB_STATES[this.tab()].map((state) => this.api.jobs({ state, libraryId, limit: 200 })),
       );
@@ -236,6 +253,34 @@ export class OptimizeQueueComponent implements OnInit {
     } finally {
       if (seq === this.seq) this.loading.set(false);
     }
+  }
+
+  async moreEncodes() {
+    const seq = this.seq;
+    this.busy.set(true);
+    try {
+      const page = Math.floor(this.encodes().length / ENCODES_PAGE) + 1;
+      const r = await this.api.encodes(page, ENCODES_PAGE);
+      if (seq === this.seq) {
+        this.encodes.update((l) => [...l, ...r.data]);
+        this.encodesTotal.set(r.total);
+      }
+    } catch {
+      // The global interceptor toasts the reason.
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async restoreEncode(e: EncodeRow) {
+    const ok = await this.confirmation.confirm({
+      title: this.translate.instant('common.confirm'),
+      message: this.translate.instant('optimize.queue.confirm_restore', { title: e.title ?? '' }),
+      confirmLabel: this.translate.instant('optimize.queue.restore'),
+      cancelLabel: this.translate.instant('common.cancel'),
+      variant: 'danger',
+    });
+    if (ok) await this.act(() => this.api.restoreEncode(e.id), 'optimize.queue.restored');
   }
 
   setLibrary(v: string) {
@@ -327,7 +372,7 @@ export class OptimizeQueueComponent implements OnInit {
     if (ok) await this.act(() => this.api.restore(j.id), 'optimize.queue.restored');
   }
 
-  mediaLink(j: OptimizeJob): string[] | null {
+  mediaLink(j: Pick<OptimizeJob, 'mediaId' | 'mediaType'>): string[] | null {
     return j.mediaId != null && j.mediaType ? mediaDetailLink(j.mediaType, j.mediaId) : null;
   }
 

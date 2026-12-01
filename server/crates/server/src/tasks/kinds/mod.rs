@@ -14,6 +14,7 @@ mod importers;
 mod livetv;
 mod media;
 mod system;
+mod worker;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Executor {
@@ -219,6 +220,7 @@ fn registry() -> &'static Registry {
             .chain(import::kinds())
             .chain(livetv::kinds())
             .chain(importers::kinds())
+            .chain(worker::kinds())
             .collect();
         let by_name = kinds.iter().enumerate().map(|(i, k)| (k.name, i)).collect();
         Registry { kinds, by_name }

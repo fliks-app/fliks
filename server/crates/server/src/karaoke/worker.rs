@@ -1,5 +1,5 @@
 //! The server's own karaoke worker (`docs/spec/karaoke.md` rule 13): it leases the karaoke steps of
-//! the `jobs` queue under the workers' lease and fence, and runs them on the main engine.
+//! the worker queue under the workers' lease and fence, and runs them on the main engine.
 use super::jobs::{self, Step};
 use super::run::{self, Failure, Lease};
 use crate::{
@@ -7,6 +7,7 @@ use crate::{
     settings,
     state::AppState,
     sync::MutexExt,
+    tasks::exec::worker::{self, FROM},
 };
 use fliks_engine_core::api::JobPriority;
 use std::{
@@ -121,13 +122,15 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
     hb.abort();
     let ran = ran.unwrap_or_else(|e| Err(Failure::from(format!("the run stopped: {e}")).into()));
     // A request that joined the chain meanwhile raised the row: its next steps follow.
-    let priority: i32 = sqlx::query_scalar("SELECT priority FROM jobs WHERE id = $1")
-        .bind(t.id)
-        .fetch_optional(&st.db)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(t.priority);
+    let priority: i32 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT t.priority FROM {FROM} WHERE w."jobId" = $1"#
+    )))
+    .bind(t.id)
+    .fetch_optional(&st.db)
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or(t.priority);
     match ran {
         Ok(r) if r.committed => {
             if step == Step::Separate
@@ -155,14 +158,14 @@ async fn stop_unattended(st: &AppState) {
         return;
     }
     let dropped: Vec<serde_json::Value> = sqlx::query_scalar(
-        r#"DELETE FROM jobs WHERE kind = 'separate' AND state = 'queued' AND priority < $1
+        r#"DELETE FROM tasks WHERE kind = 'separate' AND state = 'queued' AND priority < $1
            RETURNING payload"#,
     )
     .bind(jobs::ATTENDED)
     .fetch_all(&st.db)
     .await
     .unwrap_or_default();
-    queue::watch::changed();
+    worker::woke(st);
     for item in dropped.iter().filter_map(|p| p["karaoke"]["item"].as_i64()) {
         jobs::announce(st, item as i32, "none", None, None).await;
     }

@@ -6,6 +6,7 @@ use crate::{
         validate::{PathParams, ValidJson},
     },
     state::AppState,
+    tasks::exec::worker::FROM,
 };
 use axum::{
     Json, Router,
@@ -69,6 +70,15 @@ pub(super) fn codecs_of(encoders: &[String]) -> Vec<String> {
 
 fn db(e: sqlx::Error) -> AppError {
     e.into()
+}
+
+async fn kind_of(pool: &sqlx::PgPool, id: i64) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT t.kind FROM {FROM} WHERE w."jobId" = $1"#
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
 fn conflict() -> AppError {
@@ -303,7 +313,7 @@ async fn reach_of(st: &AppState, who: Principal) -> Result<Reach, AppError> {
     Ok(Reach::Http(base.unwrap_or_default()))
 }
 
-/// What the engine reported about the work, kept in `jobs.result`.
+/// What the engine reported about the work, kept in the task's `result`.
 fn result_meta(req: &JobResultRequest) -> serde_json::Map<String, Value> {
     let mut meta = serde_json::Map::new();
     for (k, v) in [
@@ -364,11 +374,7 @@ pub async fn result(
     st.queue.touch(&key);
     let attempt = req.attempt as i32;
     let out_size = req.out_size as i64;
-    let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM jobs WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&st.db)
-        .await
-        .map_err(db)?;
+    let kind: Option<String> = kind_of(&st.db, id).await.map_err(db)?;
     if kind.as_deref() == Some("separate") {
         return crate::karaoke::remote::result(&st, &key, id, req).await;
     }
@@ -458,11 +464,7 @@ async fn output_error(
     sha: &Option<String>,
     size: i64,
 ) -> Result<Option<fliks_engine_core::api::JobError>, AppError> {
-    let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM jobs WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&st.db)
-        .await
-        .map_err(db)?;
+    let kind: Option<String> = kind_of(&st.db, id).await.map_err(db)?;
     if kind.as_deref() != Some("optimize") {
         return Ok(None);
     }

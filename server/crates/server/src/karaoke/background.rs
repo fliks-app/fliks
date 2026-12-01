@@ -128,7 +128,7 @@ async fn pass(st: &AppState) -> Result<usize, sqlx::Error> {
     drop_stale_separations(st, &super::remote::profile_of(&current)).await?;
     let budget = super::budget_bytes(st).await;
     let mut active: i64 = sqlx::query_scalar(
-        r#"SELECT count(*) FROM jobs WHERE kind = ANY($1) AND state IN ('queued', 'leased') AND priority < $2"#,
+        r#"SELECT count(*) FROM tasks WHERE kind = ANY($1) AND state IN ('queued', 'running') AND priority < $2"#,
     )
     .bind(&jobs::KINDS[..])
     .bind(jobs::ATTENDED)
@@ -158,15 +158,16 @@ async fn pass(st: &AppState) -> Result<usize, sqlx::Error> {
 /// Deletes the pass's queued `separate` jobs of another profile than `profile`; how many.
 pub async fn drop_stale_separations(st: &AppState, profile: &str) -> sqlx::Result<u64> {
     let dropped: Vec<(Option<i32>, serde_json::Value)> = sqlx::query_as(
-        r#"DELETE FROM jobs WHERE kind = 'separate' AND state = 'queued' AND "profileHash" <> $1
-             AND priority < $2 RETURNING "mediaFileId", payload"#,
+        r#"DELETE FROM tasks t USING worker_jobs w WHERE w."taskId" = t.id AND t.kind = 'separate'
+             AND t.state = 'queued' AND w."profileHash" <> $1 AND t.priority < $2
+           RETURNING t."mediaFileId", t.payload"#,
     )
     .bind(profile)
     .bind(jobs::ATTENDED)
     .fetch_all(&st.db)
     .await?;
     if !dropped.is_empty() {
-        crate::queue::watch::changed();
+        crate::tasks::exec::worker::woke(st);
     }
     for (file, payload) in &dropped {
         if let Some(f) = *file

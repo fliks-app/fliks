@@ -8,6 +8,7 @@ pub mod commit;
 pub(crate) mod control;
 pub(crate) mod enqueue;
 mod estimate;
+pub(crate) mod legacy;
 pub mod ocr;
 pub mod priority;
 pub mod recover;

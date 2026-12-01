@@ -1,12 +1,17 @@
-//! Karaoke steps on the `jobs` queue (`docs/spec/karaoke.md` rule 13): one row per step, each step's
-//! end queues the next one with work. The server's worker and the optimization workers lease them.
+//! Karaoke steps as worker tasks (`docs/spec/karaoke.md` rule 13): one task per step, each step's
+//! end queues the next one with work; a finished step is a `karaoke_steps` row. The server's worker and
+//! the optimization workers lease them.
 use super::run::{self, Failure, Opts};
 use super::stale::Aligned;
 use super::{remote, store};
 use crate::{
     events::SseEvent,
-    queue::{enqueue::snapshot, store as queue_store, watch},
+    queue::{enqueue::snapshot, store as queue_store},
     state::AppState,
+    tasks::{
+        TaskError,
+        exec::worker::{self, FROM, LEGACY_STATE, NewWorkerJob},
+    },
 };
 use fliks_engine_core::api::JobError;
 use serde::{Deserialize, Serialize};
@@ -17,6 +22,16 @@ pub const KINDS: [&str; 3] = ["separate", "align", "melody"];
 pub use crate::queue::priority::{ATTENDED, BACKGROUND, PROGRAMME, USER};
 /// Most queued or running preparations one user holds (rule 13).
 const MAX_PER_USER: i64 = 2;
+/// The condition of a row of [`FROM`] that is an active karaoke step.
+const ACTIVE: &str =
+    "t.kind IN ('separate', 'align', 'melody') AND t.state IN ('queued', 'running')";
+/// Rows of [`FROM`] and `karaoke_steps` as one list of steps: id (the wire id), kind, wire state, file, payload,
+/// error, result, finishedAt.
+const STEPS: &str = r#"(SELECT w."jobId" AS id, t.kind, CASE WHEN t.state = 'running' THEN t.phase ELSE t.state END AS state,
+      t."mediaFileId" AS file, t.payload, t.error, t.result, NULL::timestamptz AS "finishedAt"
+    FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+    WHERE t.kind IN ('separate', 'align', 'melody') AND t.state IN ('queued', 'running')
+  UNION ALL SELECT "jobId", kind, outcome, "mediaFileId", payload, error, result, "finishedAt" FROM karaoke_steps) s"#;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Step {
@@ -107,7 +122,7 @@ pub async fn enqueue(
         Ok(None) => return Start::Idle,
         Err(e) => return refused(e.to_string()),
     };
-    match raise(&st.db, file, priority).await {
+    match raise(st, file, priority).await {
         Ok(true) => return Start::Idle,
         Ok(false) => {}
         Err(e) => return refused(e.to_string()),
@@ -145,32 +160,30 @@ pub async fn enqueue(
     }
 }
 
-/// Whether the file has an active karaoke job, raising it to `priority`; a leased one passes the
-/// priority to the next steps of its chain.
-async fn raise(db: &sqlx::PgPool, file: i32, priority: i32) -> sqlx::Result<bool> {
-    let mut tx = db.begin().await?;
+/// Whether the file has an active karaoke job, raising it to `priority` (ahead of the lane's queued tasks, as a
+/// prioritize); a leased one passes the priority to the next steps of its chain.
+async fn raise(st: &AppState, file: i32, priority: i32) -> sqlx::Result<bool> {
+    let mut tx = st.db.begin().await?;
     lock_file(&mut tx, file).await?;
-    let active: bool = sqlx::query_scalar(
-        r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = ANY($2)
-             AND state IN ('queued', 'leased'))"#,
-    )
+    let active: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT EXISTS (SELECT 1 FROM {FROM} WHERE t."mediaFileId" = $1 AND {ACTIVE})"#
+    )))
     .bind(file)
-    .bind(&KINDS[..])
     .fetch_one(&mut *tx)
     .await?;
-    let n = sqlx::query(
-        r#"UPDATE jobs SET priority = $2, "updatedAt" = now() WHERE "mediaFileId" = $1
-             AND kind = ANY($3) AND state IN ('queued', 'leased') AND priority < $2"#,
-    )
+    let n = sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"UPDATE tasks t SET priority = $2,
+             position = (SELECT COALESCE(min(position), 0) FROM tasks WHERE lane = 'karaoke' AND state = 'queued') - 1
+           FROM worker_jobs w WHERE w."taskId" = t.id AND t."mediaFileId" = $1 AND {ACTIVE} AND t.priority < $2"#
+    )))
     .bind(file)
     .bind(priority)
-    .bind(&KINDS[..])
     .execute(&mut *tx)
     .await?
     .rows_affected();
     tx.commit().await?;
     if n > 0 {
-        watch::changed();
+        worker::woke(st);
     }
     Ok(active)
 }
@@ -187,7 +200,7 @@ enum Inserted {
     Dropped,
 }
 
-/// `jobs.result` of a step whose chain has not gone on yet: [`resume`] finds it after a crash.
+/// `result` of a step whose chain has not gone on yet: [`resume`] finds it after a crash.
 const CHAIN: &str = "chain";
 
 /// `result` marked [`CHAIN`], written with the step's end in the same transaction.
@@ -196,25 +209,40 @@ pub fn chained(mut result: Value) -> Value {
     result
 }
 
-/// The chain of row `id` went on or ended; false when another caller had cleared its mark already.
+/// The chain of step `id` (its wire id) went on or ended; false when another caller had cleared its mark already.
 pub async fn settle(db: &sqlx::PgPool, id: i64) -> bool {
-    sqlx::query("UPDATE jobs SET result = result - $2 WHERE id = $1 AND result ? $2")
-        .bind(id)
-        .bind(CHAIN)
-        .execute(db)
-        .await
-        .inspect_err(|e| tracing::warn!("karaoke job {id} chain mark not cleared: {e}"))
-        .is_ok_and(|r| r.rows_affected() > 0)
+    let done = sqlx::query(
+        r#"UPDATE karaoke_steps SET result = result - $2 WHERE "jobId" = $1 AND result ? $2"#,
+    )
+    .bind(id)
+    .bind(CHAIN)
+    .execute(db)
+    .await;
+    let active = sqlx::query(
+        r#"UPDATE tasks SET result = result - $2 WHERE result ? $2
+             AND id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#,
+    )
+    .bind(id)
+    .bind(CHAIN)
+    .execute(db)
+    .await;
+    [done, active]
+        .into_iter()
+        .map(|r| {
+            r.inspect_err(|e| tracing::warn!("karaoke job {id} chain mark not cleared: {e}"))
+                .map_or(0, |r| r.rows_affected())
+        })
+        .sum::<u64>()
+        > 0
 }
 
 /// At start: the chains a crash stopped between a step's end and the next step go on; false when
 /// some are left for a later try.
 pub async fn resume(st: &AppState) -> bool {
     let rows: Vec<(i64, String, Option<i32>, Value, i32)> = match sqlx::query_as(
-        r#"SELECT id, kind, "mediaFileId", payload, priority FROM jobs WHERE kind = ANY($1)
-             AND state IN ('done', 'failed', 'skipped') AND result ? $2 ORDER BY id"#,
+        r#"SELECT "jobId", kind, "mediaFileId", payload, priority FROM karaoke_steps
+             WHERE result ? $1 ORDER BY id"#,
     )
-    .bind(&KINDS[..])
     .bind(CHAIN)
     .fetch_all(&st.db)
     .await
@@ -274,6 +302,7 @@ async fn insert(
         payload["modelVersion"] = json!(sep.version);
         payload["providers"] = json!(super::verified_providers(st).await);
         profile = remote::profile_of(&sep);
+        payload["profile"] = json!(profile);
     }
     let snap = snapshot(t.path.clone())
         .await
@@ -282,8 +311,7 @@ async fn insert(
     lock_file(&mut tx, file).await.map_err(e)?;
     if let Some(prev) = after {
         let held = sqlx::query(
-            r#"UPDATE jobs SET result = result - $2 WHERE id = $1
-                 AND state IN ('done', 'failed', 'skipped') AND result ? $2"#,
+            r#"UPDATE karaoke_steps SET result = result - $2 WHERE "jobId" = $1 AND result ? $2"#,
         )
         .bind(prev)
         .bind(CHAIN)
@@ -301,11 +329,9 @@ async fn insert(
             .execute(&mut *tx)
             .await
             .map_err(e)?;
-        let held: i64 = sqlx::query_scalar(
-            r#"SELECT count(*) FROM jobs WHERE kind = ANY($1) AND state IN ('queued', 'leased')
-                 AND payload #>> '{karaoke,user}' = $2::text"#,
-        )
-        .bind(&KINDS[..])
+        let held: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            r#"SELECT count(*) FROM {FROM} WHERE {ACTIVE} AND t.payload #>> '{{karaoke,user}}' = $1::text"#
+        )))
         .bind(u)
         .fetch_one(&mut *tx)
         .await
@@ -314,46 +340,38 @@ async fn insert(
             return Ok(Inserted::Busy);
         }
     }
-    sqlx::query(
-        r#"DELETE FROM jobs WHERE "mediaFileId" = $1 AND kind = $2
-             AND state IN ('done', 'failed', 'skipped', 'cancelled')"#,
-    )
-    .bind(file)
-    .bind(step.kind())
-    .execute(&mut *tx)
-    .await
-    .map_err(e)?;
-    let id: Option<i64> = sqlx::query_scalar(
-        r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, "inPath", "inSize",
-             "inMtimeMs", "inDev", "inIno")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-           ON CONFLICT ("mediaFileId") WHERE "mediaFileId" IS NOT NULL
-             AND state IN ('queued', 'leased', 'staged', 'committing') DO NOTHING
-           RETURNING id"#,
-    )
-    .bind(step.kind())
-    .bind(file)
-    .bind(payload)
-    .bind(profile)
-    .bind(priority)
-    .bind(&snap.path)
-    .bind(snap.size)
-    .bind(snap.mtime_ms)
-    .bind(snap.dev)
-    .bind(snap.ino)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(e)?;
-    if id.is_none() {
-        let karaoke: bool = sqlx::query_scalar(
-            r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = ANY($2)
-                 AND state IN ('queued', 'leased'))"#,
-        )
+    sqlx::query(r#"DELETE FROM karaoke_steps WHERE "mediaFileId" = $1 AND kind = $2"#)
         .bind(file)
-        .bind(&KINDS[..])
-        .fetch_one(&mut *tx)
+        .bind(step.kind())
+        .execute(&mut *tx)
         .await
         .map_err(e)?;
+    let mut job = NewWorkerJob::new(step.kind(), payload, profile);
+    job.media_file_id = Some(file);
+    job.priority = priority;
+    job.in_path = Some(snap.path.clone());
+    job.in_size = Some(snap.size);
+    job.in_mtime_ms = Some(snap.mtime_ms);
+    job.in_dev = snap.dev;
+    job.in_ino = snap.ino;
+    let queued = match worker::enqueue_in(&mut tx, &job).await {
+        Ok(q) => q,
+        Err(TaskError::Db(d))
+            if d.as_database_error()
+                .and_then(|x| x.code())
+                .is_some_and(|c| c == "23505") =>
+        {
+            return Ok(Inserted::Other);
+        }
+        Err(err) => return Err(err.to_string()),
+    };
+    if queued.joined {
+        let karaoke: bool = sqlx::query_scalar("SELECT kind = ANY($2) FROM tasks WHERE id = $1")
+            .bind(queued.task_id)
+            .bind(&KINDS[..])
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(e)?;
         return Ok(if karaoke {
             Inserted::Taken
         } else {
@@ -361,7 +379,7 @@ async fn insert(
         });
     }
     tx.commit().await.map_err(e)?;
-    watch::changed();
+    worker::woke(st);
     st.queue.wake.notify_waiters();
     announce(st, meta.item, "queued", None, None).await;
     Ok(Inserted::Yes)
@@ -423,26 +441,28 @@ pub async fn failed(
     if let Err(e) = queue_store::fail_with(&st.db, id, key, attempt, &err, Some(result)).await {
         return tracing::warn!("karaoke job {id} failure not recorded: {e}");
     }
+    worker::drain(st).await;
     st.queue.wake.notify_waiters();
-    let state: Option<String> = sqlx::query_scalar("SELECT state FROM jobs WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&st.db)
-        .await
-        .ok()
-        .flatten();
-    match state.as_deref() {
-        Some("queued") => {
-            settle(&st.db, id).await;
-            announce(st, meta.item, "queued", None, None).await;
-        }
+    let ended: Option<String> =
+        sqlx::query_scalar(r#"SELECT outcome FROM karaoke_steps WHERE "jobId" = $1"#)
+            .bind(id)
+            .fetch_optional(&st.db)
+            .await
+            .ok()
+            .flatten();
+    match ended.as_deref() {
         Some("failed" | "skipped") => {
             advance(st, file, meta, priority, (step, id)).await;
         }
-        _ => {}
+        Some(_) => {}
+        None => {
+            settle(&st.db, id).await;
+            announce(st, meta.item, "queued", None, None).await;
+        }
     }
 }
 
-/// Rule 13: a `DELETE` of the track removes its rows, a leased one included: its worker's next
+/// Rule 13: a `DELETE` of the track removes its steps, a leased one included: its worker's next
 /// heartbeat stops the work and its fenced commit writes nothing.
 pub async fn cancel(db: &sqlx::PgPool, files: &[i32]) -> sqlx::Result<()> {
     let mut files = files.to_vec();
@@ -451,25 +471,24 @@ pub async fn cancel(db: &sqlx::PgPool, files: &[i32]) -> sqlx::Result<()> {
     for f in &files {
         lock_file(&mut tx, *f).await?;
     }
-    // A commit under way holds its row: waiting for it lets the delete see its `done`.
+    // A commit under way holds its row: the delete waits for it and sees its `done`.
     sqlx::query(
-        r#"SELECT id FROM jobs WHERE "mediaFileId" = ANY($1) AND kind = ANY($2) FOR UPDATE"#,
+        r#"DELETE FROM tasks WHERE "mediaFileId" = ANY($1) AND kind IN ('separate', 'align', 'melody')
+             AND state IN ('queued', 'running')"#,
     )
     .bind(&files)
-    .bind(&KINDS[..])
-    .fetch_all(&mut *tx)
+    .execute(&mut *tx)
     .await?;
-    sqlx::query(r#"DELETE FROM jobs WHERE "mediaFileId" = ANY($1) AND kind = ANY($2)"#)
+    sqlx::query(r#"DELETE FROM karaoke_steps WHERE "mediaFileId" = ANY($1)"#)
         .bind(&files)
-        .bind(&KINDS[..])
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    watch::changed();
+    crate::queue::watch::changed();
     Ok(())
 }
 
-/// Rule 42: deletes the queued rows of `item` the registry queued, unless a user raised them.
+/// Rule 42: deletes the queued tasks of `item` the registry queued, unless a user raised them.
 pub async fn drop_upcoming(st: &AppState, item: i32) -> sqlx::Result<()> {
     let Some(file) = store::track_file(&st.db, item).await? else {
         return Ok(());
@@ -477,10 +496,9 @@ pub async fn drop_upcoming(st: &AppState, item: i32) -> sqlx::Result<()> {
     let mut tx = st.db.begin().await?;
     lock_file(&mut tx, file).await?;
     let dropped = sqlx::query(
-        r#"DELETE FROM jobs WHERE kind = ANY($1) AND state = 'queued' AND priority < $2
-             AND "mediaFileId" = $3 AND payload #>> '{karaoke,upcoming}' = 'true'"#,
+        r#"DELETE FROM tasks WHERE kind IN ('separate', 'align', 'melody') AND state = 'queued' AND priority < $1
+             AND "mediaFileId" = $2 AND payload #>> '{karaoke,upcoming}' = 'true'"#,
     )
-    .bind(&KINDS[..])
     .bind(USER)
     .bind(file)
     .execute(&mut *tx)
@@ -488,19 +506,19 @@ pub async fn drop_upcoming(st: &AppState, item: i32) -> sqlx::Result<()> {
     .rows_affected();
     tx.commit().await?;
     if dropped > 0 {
-        watch::changed();
+        worker::woke(st);
         announce_end(st, item, file).await;
     }
     Ok(())
 }
 
-/// An admin cancelled row `id` (`/api/optimize/jobs/.../cancel`): a karaoke step's viewers hear its chain ended.
+/// An admin cancelled step `id` (`/api/optimize/jobs/.../cancel`): its viewers hear the chain ended.
 pub async fn on_cancel(st: &AppState, id: i64) {
     let row: Option<(Option<i32>, Value)> = sqlx::query_as(
-        r#"SELECT "mediaFileId", payload FROM jobs WHERE id = $1 AND kind = ANY($2)"#,
+        r#"SELECT t."mediaFileId", t.payload FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+           WHERE w."jobId" = $1 AND t.kind IN ('separate', 'align', 'melody')"#,
     )
     .bind(id)
-    .bind(&KINDS[..])
     .fetch_optional(&st.db)
     .await
     .ok()
@@ -541,12 +559,10 @@ impl Active {
 }
 
 pub async fn active(db: &sqlx::PgPool, file: i32) -> sqlx::Result<Option<Active>> {
-    let row: Option<(String, String, f32)> = sqlx::query_as(
-        r#"SELECT kind, state, progress FROM jobs WHERE "mediaFileId" = $1 AND kind = ANY($2)
-             AND state IN ('queued', 'leased') LIMIT 1"#,
-    )
+    let row: Option<(String, String, f32)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"SELECT t.kind, {LEGACY_STATE}, w.progress FROM {FROM} WHERE t."mediaFileId" = $1 AND {ACTIVE} LIMIT 1"#
+    )))
     .bind(file)
-    .bind(&KINDS[..])
     .fetch_optional(db)
     .await?;
     Ok(row.map(|(k, s, p)| Active::of(k, &s, p)))
@@ -555,12 +571,11 @@ pub async fn active(db: &sqlx::PgPool, file: i32) -> sqlx::Result<Option<Active>
 /// The active jobs of the [`store::track_file`] of each of `items`.
 pub async fn active_items(db: &sqlx::PgPool, items: &[i32]) -> sqlx::Result<HashMap<i32, Active>> {
     let rows: Vec<(i32, String, String, f32)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"SELECT t.id, j.kind, j.state, j.progress FROM unnest($1::int[]) t(id)
-           JOIN jobs j ON j."mediaFileId" = ({}) AND j.kind = ANY($2) AND j.state IN ('queued', 'leased')"#,
-        store::track_file_sql("t.id")
+        r#"SELECT u.id, t.kind, {LEGACY_STATE}, w.progress FROM unnest($1::int[]) u(id)
+           JOIN tasks t ON t."mediaFileId" = ({}) AND {ACTIVE} JOIN worker_jobs w ON w."taskId" = t.id"#,
+        store::track_file_sql("u.id")
     )))
     .bind(items)
-    .bind(&KINDS[..])
     .fetch_all(db)
     .await?;
     Ok(rows
@@ -595,11 +610,10 @@ pub struct Failures {
 
 pub async fn failures(db: &sqlx::PgPool, file: i32) -> sqlx::Result<Failures> {
     let rows: Vec<(String, Option<Value>, Option<Value>)> = sqlx::query_as(
-        r#"SELECT kind, error, result FROM jobs WHERE "mediaFileId" = $1 AND kind = ANY($2)
-             AND state = 'failed' ORDER BY id DESC"#,
+        r#"SELECT kind, error, result FROM karaoke_steps WHERE "mediaFileId" = $1
+             AND outcome = 'failed' ORDER BY id DESC"#,
     )
     .bind(file)
-    .bind(&KINDS[..])
     .fetch_all(db)
     .await?;
     let mut out = Failures::default();
@@ -618,8 +632,8 @@ pub async fn failures(db: &sqlx::PgPool, file: i32) -> sqlx::Result<Failures> {
 /// The `Align` that last rejected the lyrics of `file` (rule 18).
 pub async fn rejected(db: &sqlx::PgPool, file: i32) -> sqlx::Result<Option<Aligned>> {
     let r: Option<sqlx::types::Json<Aligned>> = sqlx::query_scalar(
-        r#"SELECT result -> 'rejected' FROM jobs WHERE "mediaFileId" = $1 AND kind = 'align'
-             AND state = 'failed' AND jsonb_typeof(result -> 'rejected') = 'object' ORDER BY id DESC LIMIT 1"#,
+        r#"SELECT result -> 'rejected' FROM karaoke_steps WHERE "mediaFileId" = $1 AND kind = 'align'
+             AND outcome = 'failed' AND jsonb_typeof(result -> 'rejected') = 'object' ORDER BY id DESC LIMIT 1"#,
     )
     .bind(file)
     .fetch_optional(db)
@@ -630,8 +644,8 @@ pub async fn rejected(db: &sqlx::PgPool, file: i32) -> sqlx::Result<Option<Align
 /// The rejections of every track whose lyrics an aligner rejected, by item.
 pub async fn rejections(db: &sqlx::PgPool) -> sqlx::Result<HashMap<i32, Aligned>> {
     let rows: Vec<(i32, sqlx::types::Json<Aligned>)> = sqlx::query_as(
-        r#"SELECT (payload #>> '{karaoke,item}')::int, result -> 'rejected' FROM jobs
-           WHERE kind = 'align' AND state = 'failed' AND jsonb_typeof(result -> 'rejected') = 'object'
+        r#"SELECT (payload #>> '{karaoke,item}')::int, result -> 'rejected' FROM karaoke_steps
+           WHERE kind = 'align' AND outcome = 'failed' AND jsonb_typeof(result -> 'rejected') = 'object'
              AND payload #> '{karaoke,item}' IS NOT NULL ORDER BY id"#,
     )
     .fetch_all(db)
@@ -641,13 +655,11 @@ pub async fn rejections(db: &sqlx::PgPool) -> sqlx::Result<HashMap<i32, Aligned>
 
 /// The latest batch of rule 41: whether jobs of it are active, its tracks and how many are finished.
 pub async fn realign_progress(db: &sqlx::PgPool) -> sqlx::Result<(bool, i64, i64)> {
-    let (total, active): (i64, i64) = sqlx::query_as(
-        r#"WITH b AS (SELECT max((payload #>> '{karaoke,realign}')::bigint) AS b FROM jobs WHERE kind = ANY($1))
-           SELECT count(DISTINCT "mediaFileId"),
-                  count(DISTINCT "mediaFileId") FILTER (WHERE state IN ('queued', 'leased'))
-           FROM jobs, b WHERE kind = ANY($1) AND (payload #>> '{karaoke,realign}')::bigint = b.b"#,
-    )
-    .bind(&KINDS[..])
+    let (total, active): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"WITH b AS (SELECT max((payload #>> '{{karaoke,realign}}')::bigint) AS b FROM {STEPS})
+           SELECT count(DISTINCT file), count(DISTINCT file) FILTER (WHERE state IN ('queued', 'leased'))
+           FROM {STEPS}, b WHERE (payload #>> '{{karaoke,realign}}')::bigint = b.b"#
+    )))
     .fetch_one(db)
     .await?;
     Ok((active > 0, total, total - active))
@@ -665,12 +677,11 @@ pub(crate) async fn realign_results(
         Option<Value>,
         Option<chrono::DateTime<chrono::Utc>>,
     );
-    let rows: Vec<R> = sqlx::query_as(
-        r#"SELECT (payload #>> '{karaoke,item}')::int, state, error, result, "finishedAt" FROM jobs
-           WHERE kind = ANY($1) AND payload #> '{karaoke,realign}' IS NOT NULL
-             AND (payload #>> '{karaoke,item}')::int = ANY($2) ORDER BY id"#,
-    )
-    .bind(&KINDS[..])
+    let rows: Vec<R> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"SELECT (payload #>> '{{karaoke,item}}')::int, state, error, result, "finishedAt" FROM {STEPS}
+           WHERE payload #> '{{karaoke,realign}}' IS NOT NULL
+             AND (payload #>> '{{karaoke,item}}')::int = ANY($1) ORDER BY id"#
+    )))
     .bind(items)
     .fetch_all(db)
     .await?;
@@ -740,11 +751,11 @@ pub(super) async fn announce_end(st: &AppState, item: i32, file: i32) {
 
 /// A heartbeat of a leased karaoke step, from a worker or the server's own: the viewers see its progress.
 pub async fn on_beat(st: &AppState, id: i64, progress: f64) {
-    let row: Option<(String, Option<i32>, Value)> = sqlx::query_as(
-        r#"SELECT kind, "mediaFileId", payload FROM jobs WHERE id = $1 AND kind = ANY($2) AND state = 'leased'"#,
-    )
+    let row: Option<(String, Option<i32>, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"SELECT t.kind, t."mediaFileId", t.payload FROM {FROM} WHERE w."jobId" = $1 AND {ACTIVE}
+             AND t.phase = 'leased'"#
+    )))
     .bind(id)
-    .bind(&KINDS[..])
     .fetch_optional(&st.db)
     .await
     .ok()

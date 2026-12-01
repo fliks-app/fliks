@@ -6142,6 +6142,7 @@
         "blocked": "Fichiers inaccessibles"
       },
       "tab": {
+        "encodes": "Encodages",
         "active": "En cours et en attente",
         "failures": "Échecs",
         "finished": "Terminés"
@@ -6172,6 +6173,7 @@
         "saved": "Gagné",
         "actions": "Actions",
         "before": "Avant",
+        "finished": "Terminé",
         "after": "Après"
       },
       "job": {
@@ -6185,6 +6187,8 @@
         "done": "Terminé",
         "cancelled": "Annulé"
       },
+      "encodes_empty": "Aucun encodage pour l'instant.",
+      "more": "Voir plus",
       "failures_empty": "Aucun échec.",
       "finished_empty": "Aucune optimisation terminée pour l'instant.",
       "restore": "Restaurer",

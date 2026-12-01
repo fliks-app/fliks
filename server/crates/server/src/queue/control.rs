@@ -20,7 +20,6 @@ use axum::{
 use fliks_domain::acl::{Action, Subject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::Row;
 use std::collections::BTreeMap;
 
 pub fn router() -> Router<AppState> {
@@ -82,8 +81,11 @@ pub(super) async fn readable_jobs(
         return Ok(jobs.to_vec());
     };
     sqlx::query_scalar(
-        r#"SELECT j.id FROM jobs j JOIN media_files f ON f.id = j."mediaFileId"
-           JOIN media m ON m.id = f."mediaId"
+        r#"SELECT j.id FROM (
+             SELECT w."jobId" AS id, t."mediaFileId" FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+             UNION ALL SELECT "jobId", "mediaFileId" FROM optimize_encodes
+             UNION ALL SELECT "jobId", "mediaFileId" FROM karaoke_steps) j
+           JOIN media_files f ON f.id = j."mediaFileId" JOIN media m ON m.id = f."mediaId"
            WHERE j.id = ANY($1) AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)"#,
     )
     .bind(jobs)
@@ -125,13 +127,7 @@ pub struct Status {
 pub async fn status(State(st): State<AppState>, a: Authed) -> Result<Json<Status>, AppError> {
     manage(&a)?;
     let conf = settings::load(&st.db).await.map_err(db)?;
-    let counts = sqlx::query("SELECT state, count(*) AS n FROM jobs GROUP BY state")
-        .fetch_all(&st.db)
-        .await
-        .map_err(db)?
-        .iter()
-        .map(|r| (r.get("state"), r.get("n")))
-        .collect();
+    let counts = super::legacy::counts(&st.db).await?;
     Ok(Json(Status {
         paused: conf.paused,
         open: conf.open_now(),
@@ -175,7 +171,7 @@ fn checked(ids: &[i64]) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Moves queued jobs to the front, in the order given.
+/// Moves queued jobs to the front of their lane, in the order given.
 #[utoipa::path(post, path = "/api/optimize/jobs/priority", responses((status = 200)))]
 pub async fn prioritize(
     State(st): State<AppState>,
@@ -192,17 +188,21 @@ pub async fn prioritize(
         .filter(|i| ids.contains(i))
         .collect();
     let moved = sqlx::query(
-        r#"WITH top AS (SELECT COALESCE(max(priority), 0) AS p FROM jobs WHERE state = 'queued'),
-                u AS (SELECT id, n FROM unnest($1::bigint[]) WITH ORDINALITY AS t(id, n))
-           UPDATE jobs SET priority = top.p + 1 + (cardinality($1::bigint[]) - u.n)::int, "updatedAt" = now()
-           FROM top, u WHERE jobs.id = u.id AND jobs.state = 'queued' RETURNING jobs.id"#,
+        r#"WITH u AS (SELECT id, n FROM unnest($1::bigint[]) WITH ORDINALITY AS t(id, n)),
+                low AS (SELECT lane, min(position) AS p FROM tasks WHERE state = 'queued' GROUP BY lane)
+           UPDATE tasks t SET priority = GREATEST(t.priority, $2),
+                  position = low.p - cardinality($1::bigint[]) - 1 + u.n
+           FROM u JOIN worker_jobs w ON w."jobId" = u.id, low
+           WHERE t.id = w."taskId" AND t.state = 'queued' AND low.lane = t.lane RETURNING t.id"#,
     )
     .bind(&ids)
+    .bind(crate::tasks::model::band::USER)
     .fetch_all(&st.db)
     .await
     .map_err(db)?
     .len();
     st.queue.wake.notify_waiters();
+    st.tasks.changed(&st.hub);
     super::emit_managers(&st, SseEvent::OptimizeQueueChanged {}).await;
     Ok(Json(json!({ "moved": moved })))
 }
@@ -262,7 +262,7 @@ pub async fn queue_library(
     if has.is_none() {
         return Err(AppError::bad_request("the library has no optimize profile"));
     }
-    let files = enqueue::queue_library(&st, id, body.priority)
+    let files = enqueue::queue_library(&st, id, body.priority, Some(a.user.id))
         .await
         .map_err(db)?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "files": files }))))

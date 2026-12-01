@@ -246,8 +246,9 @@ async fn library_assignment_and_preview(pool: PgPool) {
 
     // A re-encode already done with the same codec, threshold and quality settles the video.
     sqlx::query(
-        r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", state, "inPath", "outSize")
-           VALUES ('optimize', $1, '{"plan": {"codec": "hevc", "quality": "small", "minSavingsPct": 20}}', 'h', 'done', '/p', 1000)"#,
+        r#"INSERT INTO optimize_encodes ("jobId", kind, outcome, "mediaFileId", payload, "profileHash", "inPath", "outSize")
+           VALUES (nextval('"worker_jobs_jobId_seq"'), 'optimize', 'done', $1,
+                   '{"plan": {"codec": "hevc", "quality": "small", "minSavingsPct": 20}}', 'h', '/p', 1000)"#,
     )
     .bind(file_id)
     .execute(&pool)
@@ -256,7 +257,9 @@ async fn library_assignment_and_preview(pool: PgPool) {
     let preview = format!("/api/libraries/{lib_id}/optimize/preview");
     let (_, pv) = call(&c, "GET", &preview, Value::Null).await;
     assert_eq!(pv["perLevel"]["reencode"], 1);
-    sqlx::query(r#"UPDATE jobs SET payload = jsonb_set(payload, '{plan,quality}', '"balanced"')"#)
+    sqlx::query(
+        r#"UPDATE optimize_encodes SET payload = jsonb_set(payload, '{plan,quality}', '"balanced"')"#,
+    )
         .execute(&pool)
         .await
         .unwrap();
@@ -273,8 +276,10 @@ async fn job_routes_follow_library_access(pool: PgPool) {
         r#"INSERT INTO library_folders ("libraryId", path) VALUES (1, '/tmp/a'), (2, '/tmp/b')"#,
         r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality)
            SELECT m.id, f.id, 'x.mkv', 1, '{}'::jsonb FROM media m JOIN library_folders f ON f."libraryId" = m."libraryId""#,
-        r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", state, "inPath")
-           SELECT 'optimize', id, '{}'::jsonb, 'h', 'queued', '/tmp/p' FROM media_files"#,
+        r#"WITH m AS (SELECT id AS fid, nextval(pg_get_serial_sequence('tasks', 'id')) AS tid FROM media_files),
+                t AS (INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", payload, "mediaFileId", state, position, "originKind")
+                      SELECT tid, tid, 'optimize', 'optimize', 'file:' || fid, '{}'::jsonb, fid, 'queued', tid, 'system' FROM m)
+           INSERT INTO worker_jobs ("taskId", "profileHash", "inPath") SELECT tid, 'h', '/tmp/p' FROM m"#,
         r#"INSERT INTO roles (name, permissions) VALUES ('s', '["settings.access"]')"#,
         r#"INSERT INTO users (username, "roleId") VALUES ('u', (SELECT id FROM roles))"#,
     ] {
@@ -315,7 +320,9 @@ async fn job_routes_follow_library_access(pool: PgPool) {
     )
     .await;
     assert_eq!(s, 404);
-    let job: i64 = sqlx::query_scalar(r#"SELECT j.id FROM jobs j WHERE j."mediaFileId" = $1"#)
+    let job: i64 = sqlx::query_scalar(
+        r#"SELECT w."jobId" FROM worker_jobs w JOIN tasks t ON t.id = w."taskId" WHERE t."mediaFileId" = $1"#,
+    )
         .bind(other)
         .fetch_one(&pool)
         .await
@@ -346,9 +353,7 @@ async fn job_routes_follow_library_access(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn saving_settings_never_flips_the_pause_and_shared_markers_stay_out_of_the_list(
-    pool: PgPool,
-) {
+async fn saving_settings_never_flips_the_pause(pool: PgPool) {
     let c = ctx(&pool).await;
     let (_, mut conf) = call(&c, "GET", "/api/optimize/settings", Value::Null).await;
     call(&c, "POST", "/api/optimize/queue/pause", json!({})).await;
@@ -356,13 +361,6 @@ async fn saving_settings_never_flips_the_pause_and_shared_markers_stay_out_of_th
     let (s, saved) = call(&c, "PUT", "/api/optimize/settings", conf).await;
     assert_eq!(s, 200);
     assert_eq!(saved["paused"], true);
-    sqlx::query(
-        r#"INSERT INTO jobs (kind, payload, "profileHash", state, error, "finishedAt")
-           VALUES ('optimize', '{}'::jsonb, 'shared', 'skipped', '{"class": "shared"}'::jsonb, now())"#,
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
     let (_, jobs) = call(&c, "GET", "/api/optimize/jobs", Value::Null).await;
     assert!(jobs.as_array().unwrap().is_empty());
 }

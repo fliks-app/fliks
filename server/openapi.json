@@ -4016,6 +4016,44 @@
         }
       }
     },
+    "/api/optimize/encodes": {
+      "get": {
+        "tags": [
+          "crate::queue::api"
+        ],
+        "summary": "The finished encodes, newest first.",
+        "operationId": "list_encodes",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/optimize/encodes/{id}": {
+      "get": {
+        "tags": [
+          "crate::queue::api"
+        ],
+        "operationId": "encode_detail",
+        "responses": {
+          "200": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/optimize/encodes/{id}/restore": {
+      "post": {
+        "tags": [
+          "crate::queue::api"
+        ],
+        "summary": "Brings the original back; the optimized file takes its place in the trash or `.orig`.",
+        "operationId": "restore_encode",
+        "responses": {
+          "200": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
     "/api/optimize/jobs": {
       "get": {
         "tags": [

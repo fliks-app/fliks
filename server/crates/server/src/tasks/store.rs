@@ -137,7 +137,7 @@ fn summary_of(state: TaskState, stopped: bool, counts: &HashMap<String, i64>) ->
     }
 }
 
-fn is_unique_violation(e: &sqlx::Error) -> bool {
+pub(super) fn is_unique_violation(e: &sqlx::Error) -> bool {
     e.as_database_error()
         .and_then(|d| d.code())
         .is_some_and(|c| c == "23505")
@@ -152,55 +152,15 @@ async fn get_in(tx: &mut Tx<'_>, id: i64) -> sqlx::Result<Option<TaskRow>> {
 
 /// Inserts a task, or joins the active one with the same key.
 pub async fn insert(db: &PgPool, new: NewTask, entry: Entry) -> Result<Enqueued, TaskError> {
-    let kind = kinds::lookup(&new.kind)
-        .ok_or_else(|| TaskError::Failed(format!("unknown task kind {}", new.kind)))?;
-    let key = (kind.dedupe)(&new.payload);
     for _ in 0..3 {
         let mut tx = db.begin().await?;
-        let parent = match new.parent {
-            Some(id) => Some(
-                get_in(&mut tx, id)
-                    .await?
-                    .ok_or_else(|| TaskError::Failed(format!("parent task {id} is gone")))?,
-            ),
-            None => None,
-        };
-        let origin = parent
-            .as_ref()
-            .map_or_else(|| new.origin.clone(), TaskRow::origin);
-        let inherits = parent.as_ref().map(|p| {
-            let inherited = kinds::lookup(&p.kind).is_none_or(|k| k.exempt_inherited);
-            (p.exempt, inherited)
-        });
-        let exempt = new.exempt || pause::exempt_for(kind, &origin, inherits);
-        if let Some(k) = &key
-            && let Some(existing) = active_by_key(&mut tx, k).await?
-        {
-            let out = join(&mut tx, kind, &existing, &new, exempt, entry).await?;
-            tx.commit().await?;
-            return Ok(out);
-        }
-        match insert_row(
-            &mut tx,
-            kind,
-            &new,
-            key.as_deref(),
-            parent.as_ref(),
-            &origin,
-            exempt,
-        )
-        .await
-        {
-            Ok(id) => {
+        match insert_in(&mut tx, &new, entry).await {
+            Ok(out) => {
                 tx.commit().await?;
-                return Ok(Enqueued {
-                    id,
-                    joined: false,
-                    outcome: Outcome::Created,
-                });
+                return Ok(out);
             }
-            Err(e) if is_unique_violation(&e) => continue,
-            Err(e) => return Err(e.into()),
+            Err(TaskError::Db(e)) if is_unique_violation(&e) => continue,
+            Err(e) => return Err(e),
         }
     }
     Err(TaskError::Failed("dedupe key contended".into()))
@@ -214,6 +174,53 @@ pub async fn key_active(db: &PgPool, key: &str) -> sqlx::Result<bool> {
     .bind(key)
     .fetch_one(db)
     .await
+}
+
+/// [`insert`] inside the caller's transaction: one attempt, a unique violation aborts the transaction.
+pub async fn insert_in(
+    tx: &mut Tx<'_>,
+    new: &NewTask,
+    entry: Entry,
+) -> Result<Enqueued, TaskError> {
+    let kind = kinds::lookup(&new.kind)
+        .ok_or_else(|| TaskError::Failed(format!("unknown task kind {}", new.kind)))?;
+    let key = (kind.dedupe)(&new.payload);
+    let parent = match new.parent {
+        Some(id) => Some(
+            get_in(tx, id)
+                .await?
+                .ok_or_else(|| TaskError::Failed(format!("parent task {id} is gone")))?,
+        ),
+        None => None,
+    };
+    let origin = parent
+        .as_ref()
+        .map_or_else(|| new.origin.clone(), TaskRow::origin);
+    let inherits = parent.as_ref().map(|p| {
+        let inherited = kinds::lookup(&p.kind).is_none_or(|k| k.exempt_inherited);
+        (p.exempt, inherited)
+    });
+    let exempt = new.exempt || pause::exempt_for(kind, &origin, inherits);
+    if let Some(k) = &key
+        && let Some(existing) = active_by_key(tx, k).await?
+    {
+        return Ok(join(tx, kind, &existing, new, exempt, entry).await?);
+    }
+    let id = insert_row(
+        tx,
+        kind,
+        new,
+        key.as_deref(),
+        parent.as_ref(),
+        &origin,
+        exempt,
+    )
+    .await?;
+    Ok(Enqueued {
+        id,
+        joined: false,
+        outcome: Outcome::Created,
+    })
 }
 
 async fn active_by_key(tx: &mut Tx<'_>, key: &str) -> sqlx::Result<Option<TaskRow>> {

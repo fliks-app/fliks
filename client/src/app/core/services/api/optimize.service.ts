@@ -3,6 +3,7 @@ import { HttpClient, HttpContext } from '@angular/common/http';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { firstValueFrom } from 'rxjs';
 import type {
+  EncodeRow,
   FileOutcome,
   JobState,
   OptimizeJob,
@@ -129,6 +130,22 @@ export class OptimizeService {
 
   job(id: number) {
     return firstValueFrom(this.http.get<OptimizeJobDetail>(`/api/optimize/jobs/${id}`));
+  }
+
+  encodes(page: number, limit: number) {
+    return firstValueFrom(
+      this.http.get<{ data: EncodeRow[]; total: number }>('/api/optimize/encodes', {
+        params: { page, limit },
+      }),
+    );
+  }
+
+  encode(id: number) {
+    return firstValueFrom(this.http.get<OptimizeJobDetail>(`/api/optimize/encodes/${id}`));
+  }
+
+  restoreEncode(id: number) {
+    return firstValueFrom(this.http.post<void>(`/api/optimize/encodes/${id}/restore`, {}));
   }
 
   restore(id: number) {

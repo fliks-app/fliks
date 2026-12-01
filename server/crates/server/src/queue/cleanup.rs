@@ -1,5 +1,7 @@
 //! `staged` cleanup: a staging file is deleted by its exact name, never by a pattern (plan, "Cleanup and space").
 use super::store::is_staged_of;
+use crate::tasks::exec::worker::{self, Finish};
+use serde_json::json;
 use sqlx::{PgPool, Row};
 use std::path::PathBuf;
 
@@ -52,7 +54,8 @@ async fn uploads(pool: &PgPool) -> sqlx::Result<()> {
             continue;
         };
         let held: bool = sqlx::query_scalar(
-            r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1 AND attempt = $2 AND state = 'leased')"#,
+            r#"SELECT EXISTS (SELECT 1 FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+                 WHERE w."jobId" = $1 AND t.attempt = $2 AND t.state = 'running' AND t.phase = 'leased')"#,
         )
         .bind(id)
         .bind(attempt)
@@ -67,29 +70,40 @@ async fn uploads(pool: &PgPool) -> sqlx::Result<()> {
 
 async fn run(pool: &PgPool) -> sqlx::Result<()> {
     uploads(pool).await?;
-    let stale = sqlx::query(
-        r#"UPDATE jobs SET state = 'failed', "finishedAt" = now(), "updatedAt" = now(),
-             error = '{"class":"stale","message":"staged output never committed"}'::jsonb
-           WHERE state = 'staged' AND "updatedAt" < now() - make_interval(days => $1)"#,
+    let stale = sqlx::query_scalar::<_, i64>(
+        r#"SELECT w."jobId" FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+           WHERE t.state = 'running' AND t.phase = 'staged' AND t."updatedAt" < now() - make_interval(days => $1)"#,
     )
     .bind(STAGED_MAX_DAYS as i32)
-    .execute(pool)
+    .fetch_all(pool)
     .await?;
-    if stale.rows_affected() > 0 {
-        super::watch::changed();
+    for id in stale {
+        let mut tx = pool.begin().await?;
+        let error = json!({"class": "stale", "message": "staged output never committed"});
+        let ended = worker::end_in(&mut tx, id, &Finish::failed(error, None, false)).await?;
+        tx.commit().await?;
+        worker::defer(ended);
     }
     let rows = sqlx::query(
-        r#"SELECT id, "stagedPath" FROM jobs
-           WHERE "stagedPath" IS NOT NULL AND state IN ('queued', 'done', 'failed', 'skipped', 'cancelled')"#,
+        r#"SELECT w."jobId" AS id, w."stagedPath" AS path, false AS ended
+           FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+           WHERE w."stagedPath" IS NOT NULL AND t.state IN ('queued', 'done', 'failed', 'skipped', 'cancelled')
+           UNION ALL
+           SELECT "jobId", "stagedPath", true FROM optimize_encodes WHERE "stagedPath" IS NOT NULL"#,
     )
     .fetch_all(pool)
     .await?;
     for r in rows {
-        let (id, path): (i64, String) = (r.get("id"), r.get("stagedPath"));
+        let (id, path, ended): (i64, String, bool) = (r.get("id"), r.get("path"), r.get("ended"));
         if remove_staged(id, path.clone()).await {
-            sqlx::query(
-                r#"UPDATE jobs SET "stagedPath" = NULL WHERE id = $1 AND "stagedPath" = $2"#,
-            )
+            let table = if ended {
+                "optimize_encodes"
+            } else {
+                "worker_jobs"
+            };
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                r#"UPDATE {table} SET "stagedPath" = NULL WHERE "jobId" = $1 AND "stagedPath" = $2"#
+            )))
             .bind(id)
             .bind(path)
             .execute(pool)

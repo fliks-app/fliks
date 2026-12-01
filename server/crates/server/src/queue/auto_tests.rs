@@ -85,12 +85,28 @@ async fn world(pool: PgPool, min_age_days: u32, new_files: bool) -> W {
 
 async fn not_before_days(w: &W) -> f64 {
     sqlx::query_scalar(
-        r#"SELECT (EXTRACT(EPOCH FROM "notBefore" - now()) / 86400)::float8 FROM jobs WHERE "mediaFileId" = $1"#,
+        r#"SELECT (EXTRACT(EPOCH FROM "notBefore" - now()) / 86400)::float8 FROM tasks WHERE "mediaFileId" = $1 AND kind = 'optimize'"#,
     )
     .bind(w.file)
     .fetch_one(&w.st.db)
     .await
     .unwrap()
+}
+
+/// Runs the body of the active `OptimizeBatch` root, as the dispatcher would.
+async fn run_batch(w: &W) {
+    let row = sqlx::query_as::<_, crate::tasks::model::TaskRow>(
+        "SELECT * FROM tasks WHERE kind = 'OptimizeBatch' AND state = 'queued'",
+    )
+    .fetch_one(&w.st.db)
+    .await
+    .unwrap();
+    let ctx = crate::tasks::exec::TaskCtx {
+        st: w.st.clone(),
+        row,
+        cancel: tokio_util::sync::CancellationToken::new(),
+    };
+    enqueue::batch(ctx).await.unwrap();
 }
 
 #[sqlx::test(migrations = false)]
@@ -114,7 +130,8 @@ async fn a_new_file_without_minimum_age_starts_at_once(pool: PgPool) {
     );
     assert!(crate::ingest::post_import::starts_now(&w.st, w.file).await);
     let changes: Option<i32> = sqlx::query_scalar(
-        r#"SELECT jsonb_array_length(diff -> 'changes') FROM jobs WHERE "mediaFileId" = $1"#,
+        r#"SELECT jsonb_array_length(w.diff -> 'changes') FROM worker_jobs w JOIN tasks t ON t.id = w."taskId"
+           WHERE t."mediaFileId" = $1"#,
     )
     .bind(w.file)
     .fetch_one(&w.st.db)
@@ -174,10 +191,12 @@ async fn a_hard_linked_file_is_reviewed_until_it_is_free(pool: PgPool) {
     );
     assert_eq!(auto::review_new(&w.st, 0).await.unwrap().0, 0);
     assert_eq!(auto::review_new(&w.st, 0).await.unwrap().0, 0);
-    let markers: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM jobs WHERE state = 'skipped'"#)
-        .fetch_one(&w.st.db)
-        .await
-        .unwrap();
+    let markers: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM media_file_optimization WHERE "reviewSharedAt" IS NOT NULL"#,
+    )
+    .fetch_one(&w.st.db)
+    .await
+    .unwrap();
     assert_eq!(markers, 1);
     fs::remove_file(link).unwrap();
     assert_eq!(auto::review_new(&w.st, 0).await.unwrap().0, 1);
@@ -190,17 +209,25 @@ async fn verification_is_queued_on_demand_and_scheduled_by_interval(pool: PgPool
     assert_eq!(auto::schedule_verify(&w.st).await.unwrap(), 0);
     let q = auto::queue_verify(&w.st, &[w.file], 0).await.unwrap();
     assert_eq!(q[0].outcome, Outcome::Queued);
-    let kind: String = sqlx::query_scalar(r#"SELECT kind FROM jobs WHERE "mediaFileId" = $1"#)
+    let kind: String = sqlx::query_scalar(r#"SELECT kind FROM tasks WHERE "mediaFileId" = $1"#)
         .bind(w.file)
         .fetch_one(&w.st.db)
         .await
         .unwrap();
     assert_eq!(kind, "verify");
     // Verified a day ago: due again after 1 day, not after 7, and nothing while a job is active.
-    sqlx::query(r#"UPDATE jobs SET state = 'done', "finishedAt" = now() - interval '2 days'"#)
+    sqlx::query("DELETE FROM tasks WHERE kind = 'verify'")
         .execute(&w.st.db)
         .await
         .unwrap();
+    sqlx::query(
+        r#"INSERT INTO media_file_optimization ("mediaFileId", "lastVerifiedAt")
+           VALUES ($1, now() - interval '2 days')"#,
+    )
+    .bind(w.file)
+    .execute(&w.st.db)
+    .await
+    .unwrap();
     let conf = |days| settings::Settings {
         verify_interval_days: days,
         ..settings::Settings::default()
@@ -209,6 +236,7 @@ async fn verification_is_queued_on_demand_and_scheduled_by_interval(pool: PgPool
     assert_eq!(auto::schedule_verify(&w.st).await.unwrap(), 0);
     settings::save(&w.st.db, &conf(1)).await.unwrap();
     assert_eq!(auto::schedule_verify(&w.st).await.unwrap(), 1);
+    run_batch(&w).await;
     assert_eq!(auto::schedule_verify(&w.st).await.unwrap(), 0);
 }
 
@@ -216,7 +244,7 @@ async fn verification_is_queued_on_demand_and_scheduled_by_interval(pool: PgPool
 async fn a_verification_does_not_hide_a_new_file_from_the_review(pool: PgPool) {
     let w = world(pool, 0, true).await;
     auto::queue_verify(&w.st, &[w.file], 0).await.unwrap();
-    sqlx::query(r#"UPDATE jobs SET state = 'done', "finishedAt" = now()"#)
+    sqlx::query("DELETE FROM tasks WHERE kind = 'verify'")
         .execute(&w.st.db)
         .await
         .unwrap();

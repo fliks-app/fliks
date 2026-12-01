@@ -1,5 +1,5 @@
 //! Remote workers: the resumable upload, its hash check and the grant that ends with its lease.
-use super::{remote, routes::worker_router, tokens};
+use super::{remote, routes::worker_router, store::testing, tokens};
 use crate::sync::MutexExt;
 use crate::{config::Config, state::AppState};
 use axum::{
@@ -21,16 +21,16 @@ async fn world(pool: &PgPool) -> (AppState, String, i64, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("fliks-remote-{}", crate::config::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
     let staged = dir.join(".fliks-opt-1-1.tmp");
-    let job: i64 = sqlx::query_scalar(
-        r#"INSERT INTO jobs (kind, payload, "profileHash", state, attempt, "workerId", "leaseUntil", "stagedPath")
-           VALUES ('optimize', $1, 'h', 'leased', 1, $2, now() + interval '1 minute', $3) RETURNING id"#,
+    let payload =
+        json!({"info": {"video": [], "audio": [], "subtitles": []}, "plan": {"level": "remux"}});
+    let job = testing::insert(pool, "optimize", None, payload, 0, None).await;
+    testing::lease(
+        pool,
+        job,
+        &format!("t{}:w", row.id),
+        Some(staged.to_string_lossy().as_ref()),
     )
-    .bind(json!({"info": {"video": [], "audio": [], "subtitles": []}, "plan": {"level": "remux"}}))
-    .bind(format!("t{}:w", row.id))
-    .bind(staged.to_string_lossy().as_ref())
-    .fetch_one(pool)
-    .await
-    .unwrap();
+    .await;
     (st, token, job, staged)
 }
 
@@ -133,13 +133,7 @@ async fn a_grant_ends_with_its_lease(pool: PgPool) {
     );
     // The file row does not exist here: refused too, but the credential is recognised.
     assert!(remote::grant_answer(&st, &req(7)).await.unwrap().is_some());
-    sqlx::query(
-        r#"UPDATE jobs SET state = 'queued', "workerId" = NULL, "leaseUntil" = NULL WHERE id = $1"#,
-    )
-    .bind(job)
-    .execute(&pool)
-    .await
-    .unwrap();
+    testing::requeue(&pool, job).await;
     remote::sweep(&st).await;
     assert!(
         !remote::grant_answer(&st, &req(7))
@@ -189,14 +183,14 @@ async fn an_upload_cuts_leftovers_renews_the_lease_and_has_a_ceiling(pool: PgPoo
     );
     // Bytes a failed write left past the counted length are overwritten, not kept.
     std::fs::write(&staged, b"abcdXX").unwrap();
-    sqlx::query(r#"UPDATE jobs SET "leaseUntil" = now() + interval '1 second'"#)
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() + interval '1 second'"#)
         .execute(&pool)
         .await
         .unwrap();
     assert_eq!(put(&st, &token, job, 4, "ef", true).await.0, StatusCode::OK);
     assert_eq!(std::fs::read(&staged).unwrap(), b"abcdef");
     let left: f64 = sqlx::query_scalar(
-        r#"SELECT extract(epoch FROM "leaseUntil" - now())::float8 FROM jobs WHERE id = $1"#,
+        r#"SELECT extract(epoch FROM "leaseUntil" - now())::float8 FROM worker_jobs WHERE "jobId" = $1"#,
     )
     .bind(job)
     .fetch_one(&pool)
@@ -272,7 +266,14 @@ async fn a_rename_keeps_the_leases_of_a_token(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn stems_of_one_attempt_are_independent_uploads(pool: PgPool) {
     let (st, token, job, staged) = world(&pool).await;
-    sqlx::query("UPDATE jobs SET kind = 'separate', \"stagedPath\" = NULL WHERE id = $1")
+    sqlx::query(
+        r#"UPDATE tasks SET kind = 'separate' WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#,
+    )
+    .bind(job)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"UPDATE worker_jobs SET "stagedPath" = NULL WHERE "jobId" = $1"#)
         .bind(job)
         .execute(&pool)
         .await
@@ -311,7 +312,7 @@ async fn a_named_chunk_on_an_optimize_job_is_fenced(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_revoked_token_ends_a_long_poll_in_flight(pool: PgPool) {
     let (st, token, _, staged) = world(&pool).await;
-    sqlx::query("DELETE FROM jobs")
+    sqlx::query("DELETE FROM tasks")
         .execute(&pool)
         .await
         .unwrap();

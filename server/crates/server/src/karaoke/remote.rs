@@ -5,7 +5,7 @@ use super::{run, store, verified_providers};
 use crate::{
     events::SseEvent,
     http::AppError,
-    queue::{self, Principal, Worker, store as jobs, watch},
+    queue::{self, Principal, Worker, store as jobs},
     settings,
     state::AppState,
 };
@@ -101,8 +101,9 @@ pub async fn result_for(
     let attempt = req.attempt as i32;
     let conflict = || AppError::bare(axum::http::StatusCode::CONFLICT);
     let (file, payload, priority): (Option<i32>, Value, i32) = sqlx::query_as(
-        r#"SELECT "mediaFileId", payload, priority FROM jobs
-           WHERE id = $1 AND "workerId" = $2 AND attempt = $3 AND state = 'leased'"#,
+        r#"SELECT t."mediaFileId", t.payload, t.priority FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+           WHERE w."jobId" = $1 AND w."workerId" = $2 AND t.attempt = $3 AND t.state = 'running'
+             AND t.phase = 'leased'"#,
     )
     .bind(id)
     .bind(key)
@@ -152,7 +153,7 @@ async fn is_current(st: &AppState, id: i64, current: Option<&Stamp>) -> bool {
         return true;
     };
     let hash: Option<String> =
-        sqlx::query_scalar(r#"SELECT "profileHash" FROM jobs WHERE id = $1"#)
+        sqlx::query_scalar(r#"SELECT "profileHash" FROM worker_jobs WHERE "jobId" = $1"#)
             .bind(id)
             .fetch_optional(&st.db)
             .await
@@ -164,7 +165,8 @@ async fn is_current(st: &AppState, id: i64, current: Option<&Stamp>) -> bool {
 /// Deletes the leased job (fenced) and its uploads; whether the fence held.
 async fn drop_job(st: &AppState, key: &str, id: i64, attempt: i32) -> sqlx::Result<bool> {
     let n = sqlx::query(
-        r#"DELETE FROM jobs WHERE id = $1 AND "workerId" = $2 AND attempt = $3 AND state = 'leased'"#,
+        r#"DELETE FROM tasks t USING worker_jobs w WHERE w."taskId" = t.id AND w."jobId" = $1
+             AND w."workerId" = $2 AND t.attempt = $3 AND t.state = 'running' AND t.phase = 'leased'"#,
     )
     .bind(id)
     .bind(key)
@@ -176,12 +178,13 @@ async fn drop_job(st: &AppState, key: &str, id: i64, attempt: i32) -> sqlx::Resu
         let _ = tokio::fs::remove_file(upload_path(id, attempt, name)).await;
     }
     crate::queue::remote::sweep(st).await;
-    watch::changed();
+    crate::tasks::exec::worker::woke(st);
     Ok(n > 0)
 }
 
 /// A job that landed `failed` stays: `unprepared` leaves its track out for this model.
 async fn after_failure(st: &AppState) {
+    crate::tasks::exec::worker::drain(st).await;
     crate::queue::remote::sweep(st).await;
     st.queue.wake.notify_waiters();
 }
@@ -267,7 +270,7 @@ async fn commit(
         };
     }
     let rows: Vec<store::New<'_>> = moved.iter().map(|(to, n)| n.as_new(to)).collect();
-    let committed = store::commit_stems(&st.db, (id, key, attempt), &rows).await;
+    let committed = store::commit_stems(st, (id, key, attempt), &rows).await;
     for name in STEM_NAMES {
         let _ = tokio::fs::remove_file(upload_path(id, attempt, name)).await;
     }

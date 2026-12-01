@@ -11,7 +11,7 @@
       "expect": {
         "body": [
           {
-            "attempt": 1,
+            "attempt": 0,
             "codec": null,
             "createdAt": "x",
             "deviceId": null,
@@ -20,7 +20,7 @@
               "class": "align",
               "message": "no lyrics"
             },
-            "failures": 1,
+            "failures": 0,
             "id": 9,
             "inPath": null,
             "inSize": null,
@@ -52,7 +52,7 @@
       "expect": {
         "body": [
           {
-            "attempt": 1,
+            "attempt": 0,
             "codec": null,
             "createdAt": "x",
             "deviceId": null,
@@ -61,7 +61,7 @@
               "class": "align",
               "message": "no lyrics"
             },
-            "failures": 1,
+            "failures": 0,
             "id": 9,
             "inPath": null,
             "inSize": null,

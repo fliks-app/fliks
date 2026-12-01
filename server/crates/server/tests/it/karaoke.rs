@@ -820,27 +820,64 @@ async fn a_failed_copy_keeps_the_imported_stem_the_header_still_names(pool: PgPo
 
 use fliks_engine_core::api::{JobResultRequest, SeparateOutput, StemUpload};
 use fliks_server::karaoke::remote::{profile_of, result, result_for, upload_path};
+use fliks_server::tasks::exec::worker::{NewWorkerJob, enqueue_in};
 
 /// A random job id: parallel tests share the uploads folder.
 async fn separate_lease(st: &AppState) -> i64 {
+    let mut new = NewWorkerJob::new("separate", json!({}), "h");
+    new.media_file_id = Some(1);
+    new.priority = -1;
+    let mut tx = st.db.begin().await.unwrap();
+    let queued = enqueue_in(&mut tx, &new).await.unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query("UPDATE tasks SET state = 'running', phase = 'leased', attempt = 1 WHERE id = $1")
+        .bind(queued.task_id)
+        .execute(&st.db)
+        .await
+        .unwrap();
     sqlx::query_scalar(
-        r#"INSERT INTO jobs (id, kind, "mediaFileId", payload, "profileHash", priority, state, attempt,
-             "workerId", "leaseUntil")
-           VALUES (1000 + (random() * 1e9)::bigint, 'separate', 1, '{}', 'h', -1, 'leased', 1, 'k',
-             now() + interval '1 minute')
-           RETURNING id"#,
+        r#"UPDATE worker_jobs SET "jobId" = 1000 + (random() * 1e9)::bigint, "workerId" = 'k',
+             "leaseUntil" = now() + interval '1 minute' WHERE "taskId" = $1 RETURNING "jobId""#,
     )
+    .bind(queued.task_id)
     .fetch_one(&st.db)
     .await
     .unwrap()
 }
 
+/// The wire state of an active job, else the outcome of its `karaoke_steps` row.
 async fn job_state(st: &AppState, job: i64) -> String {
-    sqlx::query_scalar("SELECT state FROM jobs WHERE id = $1")
-        .bind(job)
-        .fetch_one(&st.db)
-        .await
-        .unwrap()
+    sqlx::query_scalar(
+        r#"SELECT state FROM (
+             SELECT w."jobId" AS id, CASE WHEN t.state = 'running' THEN t.phase ELSE t.state END AS state
+               FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+             UNION ALL SELECT "jobId", outcome FROM karaoke_steps) j WHERE id = $1"#,
+    )
+    .bind(job)
+    .fetch_one(&st.db)
+    .await
+    .unwrap()
+}
+
+/// Replaces the active job by a finished step of the same file.
+async fn end_as(st: &AppState, job: i64, outcome: &str, payload: Value) {
+    sqlx::query(
+        r#"DELETE FROM tasks WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#,
+    )
+    .bind(job)
+    .execute(&st.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload)
+           VALUES ($1, 'separate', $2, 1, $3)"#,
+    )
+    .bind(job)
+    .bind(outcome)
+    .bind(payload)
+    .execute(&st.db)
+    .await
+    .unwrap();
 }
 
 fn sha_of(b: &[u8]) -> String {
@@ -905,11 +942,14 @@ async fn a_worker_result_stores_its_stems_without_the_guide_and_ends_the_job(poo
     let job = separate_lease(&st).await;
     let _ = result(&st, "k", job, uploaded(job, None)).await.unwrap();
     let rows = store::rows(&st.db, 1).await.unwrap();
-    let error: Option<Value> = sqlx::query_scalar("SELECT error FROM jobs WHERE id = $1")
-        .bind(job)
-        .fetch_one(&st.db)
-        .await
-        .unwrap();
+    let error: Option<Value> = sqlx::query_scalar(
+        r#"SELECT error FROM (SELECT w."jobId" AS id, t.error FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+             UNION ALL SELECT "jobId", error FROM karaoke_steps) j WHERE id = $1"#,
+    )
+    .bind(job)
+    .fetch_one(&st.db)
+    .await
+    .unwrap();
     assert_eq!(rows.len(), 2, "{error:?}");
     assert!(!upload_path(job, 1, "guide").exists());
     assert!(
@@ -937,7 +977,10 @@ async fn a_mismatched_stem_hash_stores_nothing_and_requeues_as_network(pool: PgP
         .unwrap();
     assert!(store::rows(&st.db, 1).await.unwrap().is_empty());
     let (state, failures, class): (String, i32, String) =
-        sqlx::query_as("SELECT state, failures, error->>'class' FROM jobs WHERE id = $1")
+        sqlx::query_as(
+            r#"SELECT CASE WHEN t.state = 'running' THEN t.phase ELSE t.state END, w.failures, t.error->>'class'
+               FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id WHERE w."jobId" = $1"#,
+        )
             .bind(job)
             .fetch_one(&st.db)
             .await
@@ -984,11 +1027,7 @@ async fn a_track_with_a_queued_or_leased_separation_is_not_unprepared(pool: PgPo
             .unwrap()
             .is_empty()
     );
-    sqlx::query("UPDATE jobs SET state = 'failed' WHERE id = $1")
-        .bind(job)
-        .execute(&st.db)
-        .await
-        .unwrap();
+    end_as(&st, job, "failed", json!({})).await;
     assert_eq!(
         store::unprepared(&st.db, &[], 10, &m(), false)
             .await
@@ -1031,7 +1070,7 @@ async fn a_model_failure_on_a_stale_job_deletes_it_without_blocking_the_worker(p
     let _ = result_for(&st, "k", job, model_failure(job), Some(&current))
         .await
         .unwrap();
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE id = $1")
+    let left: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM worker_jobs WHERE "jobId" = $1"#)
         .bind(job)
         .fetch_one(&st.db)
         .await
@@ -1039,7 +1078,7 @@ async fn a_model_failure_on_a_stale_job_deletes_it_without_blocking_the_worker(p
     assert_eq!((left, st.queue.karaoke_blocked("k")), (0, false));
     // A job of the current version fails as usual and blocks the worker.
     let job = separate_lease(&st).await;
-    sqlx::query(r#"UPDATE jobs SET "profileHash" = $2 WHERE id = $1"#)
+    sqlx::query(r#"UPDATE worker_jobs SET "profileHash" = $2 WHERE "jobId" = $1"#)
         .bind(job)
         .bind(profile_of(&want("m", "2")))
         .execute(&st.db)
@@ -1055,15 +1094,16 @@ async fn a_model_failure_on_a_stale_job_deletes_it_without_blocking_the_worker(p
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_cancelled_separation_sticks_and_a_stale_queued_one_is_dropped(pool: PgPool) {
+async fn a_failed_separation_sticks_and_a_stale_queued_one_is_dropped(pool: PgPool) {
     let (_app, st, _t) = ctx(&pool).await;
     let job = separate_lease(&st).await;
-    sqlx::query(r#"UPDATE jobs SET state = 'cancelled', "profileHash" = $2 WHERE id = $1"#)
-        .bind(job)
-        .bind(profile_of(&want("m", "2")))
-        .execute(&st.db)
-        .await
-        .unwrap();
+    end_as(
+        &st,
+        job,
+        "failed",
+        json!({"profile": profile_of(&want("m", "2"))}),
+    )
+    .await;
     assert!(
         store::unprepared(&st.db, &[], 10, &want("m", "2"), false)
             .await
@@ -1076,11 +1116,12 @@ async fn a_cancelled_separation_sticks_and_a_stale_queued_one_is_dropped(pool: P
             .unwrap(),
         [1]
     );
-    sqlx::query("UPDATE jobs SET state = 'queued' WHERE id = $1")
-        .bind(job)
-        .execute(&st.db)
-        .await
-        .unwrap();
+    let mut queued = NewWorkerJob::new("separate", json!({}), profile_of(&want("m", "2")));
+    queued.media_file_id = Some(1);
+    queued.priority = -1;
+    let mut tx = st.db.begin().await.unwrap();
+    enqueue_in(&mut tx, &queued).await.unwrap();
+    tx.commit().await.unwrap();
     let n = fliks_server::karaoke::drop_stale_separations(&st, &profile_of(&want("m", "3")))
         .await
         .unwrap();
@@ -1144,12 +1185,13 @@ async fn a_failed_step_is_kept_reported_and_left_out_of_the_pass_until_a_delete(
     .unwrap();
     let failed = |kind: &str, result: Value| {
         sqlx::query(
-            r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", state, error, result)
-               VALUES ($1, 1, '{"karaoke": {"item": 1, "align": true, "melody": true, "force": false,
-                 "separate": true}}', $2, 'failed', '{"class": "engine", "message": "x"}', $3)"#,
+            r#"INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, error, result)
+               VALUES (nextval('"worker_jobs_jobId_seq"'), $1, 'failed', 1, $2,
+                 '{"class": "engine", "message": "x"}', $3)"#,
         )
         .bind(kind.to_owned())
-        .bind(profile_of(&m()))
+        .bind(json!({"karaoke": {"item": 1, "align": true, "melody": true, "force": false,
+            "separate": true}, "profile": profile_of(&m())}))
         .bind(result)
         .execute(&st.db)
     };
@@ -1199,7 +1241,7 @@ async fn a_failed_step_is_kept_reported_and_left_out_of_the_pass_until_a_delete(
             .0,
         204
     );
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs")
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM karaoke_steps")
         .fetch_one(&st.db)
         .await
         .unwrap();
@@ -1216,7 +1258,7 @@ async fn a_delete_removes_a_leased_step_and_its_commit_writes_nothing(pool: PgPo
             .0,
         204
     );
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE id = $1")
+    let left: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM worker_jobs WHERE "jobId" = $1"#)
         .bind(job)
         .fetch_one(&st.db)
         .await
@@ -1238,7 +1280,7 @@ async fn a_delete_removes_a_leased_step_and_its_commit_writes_nothing(pool: PgPo
         audio: Some("a"),
     };
     assert!(
-        !store::commit_stems(&st.db, (job, "k", 1), &[row])
+        !store::commit_stems(&st, (job, "k", 1), &[row])
             .await
             .unwrap()
     );
@@ -1262,7 +1304,7 @@ async fn a_file_changed_during_a_separation_leaves_its_stems_outdated_and_the_en
             .unwrap()
             .as_millis() as i64;
         sqlx::query(
-            r#"UPDATE jobs SET "inPath" = $2, "inSize" = $3, "inMtimeMs" = $4 WHERE id = $1"#,
+            r#"UPDATE worker_jobs SET "inPath" = $2, "inSize" = $3, "inMtimeMs" = $4 WHERE "jobId" = $1"#,
         )
         .bind(job)
         .bind(source.to_str().unwrap())
@@ -1292,7 +1334,7 @@ async fn a_file_changed_during_a_separation_leaves_its_stems_outdated_and_the_en
             audio: Some(&audio),
         };
         assert!(
-            store::commit_stems(&st.db, (job, "k", 1), &[row])
+            store::commit_stems(&st, (job, "k", 1), &[row])
                 .await
                 .unwrap()
         );
@@ -1302,23 +1344,24 @@ async fn a_file_changed_during_a_separation_leaves_its_stems_outdated_and_the_en
         assert_eq!(r.current(Some(&m())), !rescanned);
         written.push(job);
     }
-    let marked: Vec<i64> =
-        sqlx::query_scalar("SELECT id FROM jobs WHERE result ? 'chain' ORDER BY id")
-            .fetch_all(&st.db)
-            .await
-            .unwrap();
+    let marked: Vec<i64> = sqlx::query_scalar(
+        r#"SELECT "jobId" FROM karaoke_steps WHERE result ? 'chain' ORDER BY id"#,
+    )
+    .fetch_all(&st.db)
+    .await
+    .unwrap();
     let mut sorted = written.clone();
     sorted.sort_unstable();
     assert_eq!(marked, sorted);
     // A row whose file is no track has no chain to carry on: its mark goes.
-    sqlx::query(r#"UPDATE jobs SET "mediaFileId" = 2 WHERE id = $1"#)
+    sqlx::query(r#"UPDATE karaoke_steps SET "mediaFileId" = 2 WHERE "jobId" = $1"#)
         .bind(written[0])
         .execute(&st.db)
         .await
         .unwrap();
     fliks_server::karaoke::jobs::settle(&st.db, written[1]).await;
     assert!(fliks_server::karaoke::jobs::resume(&st).await);
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE result ? 'chain'")
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM karaoke_steps WHERE result ? 'chain'")
         .fetch_one(&st.db)
         .await
         .unwrap();
@@ -1412,16 +1455,12 @@ async fn upcoming_ctx(pool: &PgPool, rows: &[(i32, &str, i32)]) -> (Router, AppS
     .await
     .unwrap();
     for (file, payload, priority) in rows {
-        sqlx::query(
-            r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, state)
-                 VALUES ('separate', $1, $2::jsonb, 'h', $3, 'queued')"#,
-        )
-        .bind(file)
-        .bind(payload)
-        .bind(priority)
-        .execute(&st.db)
-        .await
-        .unwrap();
+        let mut new = NewWorkerJob::new("separate", payload.parse().unwrap(), "h");
+        new.media_file_id = Some(*file);
+        new.priority = *priority;
+        let mut tx = st.db.begin().await.unwrap();
+        enqueue_in(&mut tx, &new).await.unwrap();
+        tx.commit().await.unwrap();
     }
     (app, st, t)
 }
@@ -1430,7 +1469,9 @@ const MARKED: &str = r#"{"karaoke":{"item":0,"upcoming":true}}"#;
 
 /// The karaoke rows as (file, priority).
 async fn rows(st: &AppState) -> Vec<(i32, i32)> {
-    sqlx::query_as(r#"SELECT "mediaFileId", priority FROM jobs ORDER BY 1"#)
+    sqlx::query_as(
+        r#"SELECT "mediaFileId", priority FROM tasks WHERE kind IN ('separate', 'align', 'melody') ORDER BY 1"#,
+    )
         .fetch_all(&st.db)
         .await
         .unwrap()

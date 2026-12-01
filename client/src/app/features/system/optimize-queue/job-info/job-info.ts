@@ -8,6 +8,7 @@ import {
   savedBytes,
   trackOrdinal,
   warningLine,
+  type EncodeRow,
   type OptimizeJob,
   type OptimizeJobDetail,
 } from '../../../../core/models/optimize';
@@ -39,7 +40,11 @@ export class OptimizeJobInfoComponent {
   private readonly api = inject(OptimizeService);
   private readonly translate = inject(TranslateService);
 
-  readonly job = input.required<OptimizeJob>();
+  readonly job = input.required<OptimizeJob | EncodeRow>();
+  readonly state = computed(() => {
+    const j = this.job();
+    return 'outcome' in j ? j.outcome : j.state;
+  });
   readonly detail = signal<OptimizeJobDetail | null>(null);
   readonly failed = signal(false);
 
@@ -88,7 +93,8 @@ export class OptimizeJobInfoComponent {
       onCleanup(() => (live = false));
       this.detail.set(null);
       this.failed.set(false);
-      this.api.job(id).then(
+      const j = this.job();
+      (('outcome' in j ? this.api.encode(id) : this.api.job(id))).then(
         (d) => live && this.detail.set(d),
         () => live && this.failed.set(true),
       );

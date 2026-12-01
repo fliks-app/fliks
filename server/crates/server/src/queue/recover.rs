@@ -1,9 +1,9 @@
 //! Finishing the commits a crash, a restart or a backup restore left `committing`, and restoring originals.
 use super::{
-    commit::{self, COLS, End, Job},
+    commit::{self, COLS, ENCODED_COLS, End, Job},
     swap::{self, Restore, Swapped},
 };
-use crate::{ingest::fsx, state::AppState};
+use crate::{ingest::fsx, state::AppState, tasks::exec::worker::FROM};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 /// Boot and a backup restore pass 0, the periodic sweep leaves a commit that is running alone.
 pub async fn recover(st: &AppState, min_age_s: f64) {
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        r#"SELECT {COLS} FROM jobs WHERE state = 'committing'
-           AND "updatedAt" < now() - make_interval(secs => $1) ORDER BY id"#
+        r#"SELECT {COLS} FROM {FROM} WHERE t.state = 'running' AND t.phase = 'committing'
+           AND t."updatedAt" < now() - make_interval(secs => $1) ORDER BY w."jobId""#
     )))
     .bind(min_age_s)
     .fetch_all(&st.db)
@@ -27,8 +27,8 @@ pub async fn recover(st: &AppState, min_age_s: f64) {
         commit::settle(st, job.id, &end).await;
     }
     let restores = sqlx::query(sqlx::AssertSqlSafe(format!(
-        r#"SELECT {COLS} FROM jobs WHERE state = 'done' AND result ? 'restore'
-           AND NOT (result ? 'restoredAt') AND "updatedAt" < now() - make_interval(secs => $1)"#
+        r#"SELECT {ENCODED_COLS} FROM optimize_encodes WHERE outcome = 'done' AND "restoreJournal" IS NOT NULL
+           AND "restoredAt" IS NULL AND "updatedAt" < now() - make_interval(secs => $1)"#
     )))
     .bind(min_age_s)
     .fetch_all(&st.db)
@@ -113,7 +113,7 @@ async fn recover_one(st: &AppState, job: &Job) -> End {
 /// ever holds the real original). Only while the file is still the one the job produced.
 pub async fn restore(st: &AppState, id: i64) -> Result<(), String> {
     let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        r#"SELECT {COLS} FROM jobs WHERE id = $1 AND state = 'done'"#
+        r#"SELECT {ENCODED_COLS} FROM optimize_encodes WHERE "jobId" = $1 AND outcome = 'done'"#
     )))
     .bind(id)
     .fetch_optional(&st.db)
@@ -125,10 +125,7 @@ pub async fn restore(st: &AppState, id: i64) -> Result<(), String> {
     let (Some(file_id), Some(back)) = (job.file_id, journal.backup.clone()) else {
         return Err("the original was not kept".into());
     };
-    if ["trashPurgedAt", "restoredAt", "restore"]
-        .iter()
-        .any(|k| job.result.get(k).is_some())
-    {
+    if job.purged || job.restored || job.restore.is_some() {
         return Err("the original is gone or already restored".into());
     }
     let f = commit::file_row(st, file_id)
@@ -142,9 +139,9 @@ pub async fn restore(st: &AppState, id: i64) -> Result<(), String> {
     let _moves = st.folder_moves.read().await;
     let slot = swap::optimized_slot(Path::new(&f.folder), id);
     let ocr: Vec<(PathBuf, PathBuf)> = job
-        .result
-        .get("ocrTrash")
-        .and_then(|v| serde_json::from_value::<Vec<(PathBuf, PathBuf)>>(v.clone()).ok())
+        .ocr_trash
+        .clone()
+        .and_then(|v| serde_json::from_value::<Vec<(PathBuf, PathBuf)>>(v).ok())
         .unwrap_or_default();
     let r = Restore {
         target: journal.target.clone(),
@@ -173,9 +170,8 @@ pub async fn restore(st: &AppState, id: i64) -> Result<(), String> {
     }
     // The purge holds this row while it unlinks the original: losing the race means it is gone.
     let marked = sqlx::query(
-        r#"UPDATE jobs SET result = result || jsonb_build_object('restore', $2::jsonb),
-             "updatedAt" = now() WHERE id = $1 AND state = 'done'
-             AND NOT (result ? 'trashPurgedAt') AND NOT (result ? 'restore')"#,
+        r#"UPDATE optimize_encodes SET "restoreJournal" = $2::jsonb
+           WHERE "jobId" = $1 AND outcome = 'done' AND "trashPurgedAt" IS NULL AND "restoreJournal" IS NULL"#,
     )
     .bind(id)
     .bind(json!(r))
@@ -186,7 +182,7 @@ pub async fn restore(st: &AppState, id: i64) -> Result<(), String> {
         return Err("the original is gone or already restored".into());
     }
     let mut job = job;
-    job.result["restore"] = json!(r);
+    job.restore = Some(json!(r));
     finish_restore(st, &job).await
 }
 
@@ -204,9 +200,8 @@ async fn finish_restore_locked(st: &AppState, job: &Job) -> Result<(), String> {
 
 /// The disk and database halves of a journaled restore, safe to run again.
 async fn finish_restore(st: &AppState, job: &Job) -> Result<(), String> {
-    let r: Restore =
-        serde_json::from_value(job.result.get("restore").cloned().unwrap_or(Value::Null))
-            .map_err(|e| e.to_string())?;
+    let journal = job.restore.clone().ok_or("the restore journal is gone")?;
+    let r: Restore = serde_json::from_value(journal).map_err(|e| e.to_string())?;
     let file_id = job.file_id.ok_or("the file is gone")?;
     let rc = r.clone();
     let moved = tokio::task::spawn_blocking(move || swap::perform_restore(&rc))
@@ -221,8 +216,7 @@ async fn finish_restore(st: &AppState, job: &Job) -> Result<(), String> {
     reinsert_ocr_rows(st, job, file_id, &r).await?;
     commit::sync_rows(st, file_id, &r.source, &r.companions, None).await?;
     sqlx::query(
-        r#"UPDATE jobs SET result = result || jsonb_build_object('restoredAt', now(), 'trashPath', $2::text),
-             "updatedAt" = now() WHERE id = $1"#,
+        r#"UPDATE optimize_encodes SET "restoredAt" = now(), "trashPath" = $2::text WHERE "jobId" = $1"#,
     )
     .bind(job.id)
     .bind(r.slot.to_string_lossy())
@@ -234,12 +228,11 @@ async fn finish_restore(st: &AppState, job: &Job) -> Result<(), String> {
 
 /// A restore that moved nothing and cannot start ends here; the original keeps its recorded place.
 async fn abandon_restore(st: &AppState, id: i64) {
-    let res = sqlx::query(
-        r#"UPDATE jobs SET result = result - 'restore', "updatedAt" = now() WHERE id = $1"#,
-    )
-    .bind(id)
-    .execute(&st.db)
-    .await;
+    let res =
+        sqlx::query(r#"UPDATE optimize_encodes SET "restoreJournal" = NULL WHERE "jobId" = $1"#)
+            .bind(id)
+            .execute(&st.db)
+            .await;
     if let Err(e) = res {
         tracing::warn!(job = id, "abandoned restore not recorded: {e}");
     }

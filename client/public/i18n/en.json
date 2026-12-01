@@ -6142,6 +6142,7 @@
         "blocked": "Cannot open files"
       },
       "tab": {
+        "encodes": "Encodes",
         "active": "Running and waiting",
         "failures": "Failures",
         "finished": "Finished"
@@ -6172,6 +6173,7 @@
         "saved": "Saved",
         "actions": "Actions",
         "before": "Before",
+        "finished": "Finished",
         "after": "After"
       },
       "job": {
@@ -6185,6 +6187,8 @@
         "done": "Done",
         "cancelled": "Cancelled"
       },
+      "encodes_empty": "No encode yet.",
+      "more": "Show more",
       "failures_empty": "No failure.",
       "finished_empty": "No optimization finished yet.",
       "restore": "Restore",
