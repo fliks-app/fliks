@@ -1,0 +1,187 @@
+{
+  "ignore": [
+    "$..nextRun"
+  ],
+  "name": "tasks-schedules",
+  "seed": "tasks",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "activeTaskId": 10,
+            "cadence": {
+              "cron": "0 02 * * *"
+            },
+            "category": "maintenance",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_backup"
+            },
+            "lastRun": {
+              "durationMs": 9000,
+              "endedAt": "2026-11-23T09:00:10.000Z",
+              "state": "cancelled"
+            },
+            "name": "Backup",
+            "runsUnderPause": true
+          },
+          {
+            "cadence": {
+              "cron": "0 04 * * *"
+            },
+            "category": "library",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_refresh_metadata"
+            },
+            "name": "RefreshMetadata",
+            "runsUnderPause": false
+          },
+          {
+            "activeTaskId": 11,
+            "cadence": {
+              "cron": "0 3 * * *"
+            },
+            "category": "maintenance",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_refresh_plugin_sources"
+            },
+            "lastRun": {
+              "durationMs": 2000,
+              "endedAt": "2026-11-22T03:00:02.000Z",
+              "state": "done"
+            },
+            "name": "RefreshPluginSources",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "cron": "30 3 * * *"
+            },
+            "category": "maintenance",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_update_plugins"
+            },
+            "name": "UpdatePlugins",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "intervalMinutes": 360.0
+            },
+            "category": "subtitles",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_subtitle_search"
+            },
+            "name": "SubtitleSearch",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "intervalMinutes": 720.0
+            },
+            "category": "subtitles",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_subtitle_upgrade"
+            },
+            "name": "SubtitleUpgrade",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "intervalMinutes": 360.0
+            },
+            "category": "acquisition",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_acquisition_sweep"
+            },
+            "name": "AcquisitionSweep",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "cron": "0 05 * * *"
+            },
+            "category": "maintenance",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_media_cleanup"
+            },
+            "name": "MediaCleanup",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "cron": "0 06 * * *"
+            },
+            "category": "maintenance",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_follow_refresh"
+            },
+            "name": "FollowRefresh",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "cron": "0 0-23/2 * * *"
+            },
+            "category": "maintenance",
+            "enabled": true,
+            "label": {
+              "key": "system.cmd_podcast_refresh"
+            },
+            "name": "PodcastRefresh",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "cron": "0 0-23/1 * * *"
+            },
+            "category": "livetv",
+            "enabled": true,
+            "label": {
+              "key": "liveTv.jobs.sourceRefresh"
+            },
+            "name": "LiveTvSourceRefresh",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "cron": "0 0-23/1 * * *"
+            },
+            "category": "livetv",
+            "enabled": true,
+            "label": {
+              "key": "liveTv.jobs.guideRefresh"
+            },
+            "name": "LiveTvGuideRefresh",
+            "runsUnderPause": false
+          },
+          {
+            "cadence": {
+              "cron": "0 01 * * *"
+            },
+            "category": "livetv",
+            "enabled": true,
+            "label": {
+              "key": "liveTv.jobs.guidePrune"
+            },
+            "name": "LiveTvGuidePrune",
+            "runsUnderPause": false
+          }
+        ],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/tasks/schedules"
+    }
+  ]
+}

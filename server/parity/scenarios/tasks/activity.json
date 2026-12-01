@@ -34,7 +34,7 @@
                   "type": "IntroDetection"
                 }
               ],
-              "current": 1,
+              "current": 0,
               "id": "DetectMarkers",
               "status": "running",
               "total": 3,

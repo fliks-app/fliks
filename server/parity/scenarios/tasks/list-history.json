@@ -52,7 +52,7 @@
                 "pause": false,
                 "prioritize": false,
                 "resume": false,
-                "retry": false,
+                "retry": true,
                 "stop": false
               },
               "category": "livetv",
@@ -396,7 +396,7 @@
                 "pause": false,
                 "prioritize": false,
                 "resume": false,
-                "retry": false,
+                "retry": true,
                 "stop": false
               },
               "category": "livetv",
@@ -867,7 +867,7 @@
                 "pause": false,
                 "prioritize": false,
                 "resume": false,
-                "retry": false,
+                "retry": true,
                 "stop": false
               },
               "category": "livetv",

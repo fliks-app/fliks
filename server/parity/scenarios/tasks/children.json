@@ -15,7 +15,7 @@
                 "pause": false,
                 "prioritize": false,
                 "resume": false,
-                "retry": false,
+                "retry": true,
                 "stop": false
               },
               "category": "library",
@@ -52,12 +52,9 @@
                 "interrupt": false,
                 "pause": false,
                 "prioritize": false,
-                "resume": false,
+                "resume": true,
                 "retry": false,
-                "stop": false,
-                "stopReason": {
-                  "key": "tasks.stop.external"
-                }
+                "stop": true
               },
               "category": "library",
               "childCount": 0,
@@ -91,10 +88,7 @@
                 "prioritize": false,
                 "resume": false,
                 "retry": false,
-                "stop": false,
-                "stopReason": {
-                  "key": "tasks.stop.external"
-                }
+                "stop": true
               },
               "category": "library",
               "childCount": 0,
@@ -140,10 +134,7 @@
                 "prioritize": false,
                 "resume": false,
                 "retry": false,
-                "stop": false,
-                "stopReason": {
-                  "key": "tasks.stop.external"
-                }
+                "stop": true
               },
               "category": "library",
               "childCount": 0,
@@ -188,7 +179,7 @@
                 "pause": false,
                 "prioritize": false,
                 "resume": false,
-                "retry": false,
+                "retry": true,
                 "stop": false
               },
               "category": "library",
