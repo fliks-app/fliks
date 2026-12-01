@@ -525,6 +525,7 @@ pub async fn patch_profiles(
 
 /// `POST /api/media/:id/grab-best` (`plugins.md` rule 68): the sweep's search and grab for one target, run in
 /// the background (a search can outlast a proxy's timeout); the outcome comes as `acquisition.grab-best`.
+/// `replace` supersedes the unit's open transfers once the grab succeeds; `pluginId` with `release` grabs that.
 #[utoipa::path(post, path = "/api/media/{id}/grab-best", responses((status = 202)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn grab_best(
     State(st): State<AppState>,
@@ -566,6 +567,16 @@ pub async fn grab_best(
     if targets.is_empty() {
         return Err(AppError::not_found("nothing to acquire for this target"));
     }
+    // A release picked in the modal (its provider and listing) is grabbed as is, without a search.
+    let pick = match (v["pluginId"].as_str(), v.get("release")) {
+        (Some(p), Some(r)) if r.is_object() => Some((p.to_owned(), r.clone())),
+        _ => None,
+    };
+    let ask = crate::acquisition::sweep::Ask {
+        manual: true,
+        replace: v["replace"] == true,
+        pick,
+    };
     let user = a.user_id();
     // The request's own scope, echoed so the client matches the outcome to its call.
     let scope = json!({"mediaId": id, "family": v["family"], "groupId": num("groupId"), "itemId": num("itemId")});
@@ -573,7 +584,7 @@ pub async fn grab_best(
         // One outcome for the call: a grab wins, then the most actionable failure.
         let mut best = (0, "skipped", String::new());
         for target in &targets {
-            let (rank, outcome, detail) = match st.plugins.acquire(target, true).await {
+            let (rank, outcome, detail) = match st.plugins.acquire_with(target, &ask).await {
                 Outcome::Grabbed(p) => (6, "grabbed", p),
                 Outcome::Error(m) => (5, "error", m),
                 Outcome::Busy | Outcome::Cooling(_) => (4, "busy", String::new()),
