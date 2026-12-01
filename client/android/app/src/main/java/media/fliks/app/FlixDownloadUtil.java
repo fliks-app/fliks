@@ -54,8 +54,15 @@ public class FlixDownloadUtil {
      *  setting. Held statically so it survives the manager being built later. */
     private static int maxParallelDownloads = 3;
 
-    /** Tries a transfer makes against a server at its download capacity (429) or relocating the session (503, 60 s wait then 10 s Retry-After). */
-    private static final int CAPACITY_RETRIES = 24;
+    /** Tries the manager makes on any IOException (a 429 at capacity, a 503 relocation), 1 to 5 s apart. */
+    private static final int CAPACITY_RETRIES = 12;
+    /** Queued again by the listener after the Retry-After once the manager gave up on a 503, as on desktop (10 s apart). */
+    private static final int RELOCATION_REQUEUES = 60;
+    /** Restarts from zero on `download_restart`, as on web and desktop. */
+    private static final int MAX_RESTARTS = 5;
+    private static final String RETRY_PREFS = "fliks_download_retries";
+    /** Ids being removed to restart: their removal is not the user's. */
+    private static final java.util.Set<String> restarting = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static boolean wifiOnly = false;
 
     private static SimpleCache cache;
@@ -163,7 +170,6 @@ public class FlixDownloadUtil {
             );
             downloadManager.setMaxParallelDownloads(maxParallelDownloads);
             downloadManager.setRequirements(networkRequirements());
-            // A 429 or 503 is an IOException the manager retries, 1 to 5 s apart.
             downloadManager.setMinRetryCount(CAPACITY_RETRIES);
             // Emit progress/completion events to WebView — registered once on
             // the singleton so events flow regardless of service lifecycle.
@@ -171,9 +177,9 @@ public class FlixDownloadUtil {
             downloadManager.addListener(new DownloadManager.Listener() {
                 @Override
                 public void onDownloadChanged(DownloadManager manager, Download download, Exception finalException) {
-                    if (isDownloadRestart(finalException)) {
-                        restartDownload(appContext, download.request);
-                        return;
+                    if (requeueAfterRelocation(appContext, download, finalException)) return;
+                    if (download.state != Download.STATE_REMOVING && download.state != Download.STATE_RESTARTING) {
+                        restarting.remove(download.request.id);
                     }
                     JSObject data = new JSObject();
                     data.put("id", download.request.id);
@@ -181,6 +187,8 @@ public class FlixDownloadUtil {
                     String state = stateName(download, manager.getNotMetRequirements());
                     data.put("state", state);
                     if (download.state == Download.STATE_COMPLETED) {
+                        appContext.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit()
+                            .remove("restart." + download.request.id).remove("requeue." + download.request.id).apply();
                         DownloadNotificationPlugin.emitEvent("downloadComplete", data);
                     } else if (download.state == Download.STATE_FAILED) {
                         DownloadNotificationPlugin.emitEvent("downloadFailed", data);
@@ -210,6 +218,7 @@ public class FlixDownloadUtil {
 
                 @Override
                 public void onDownloadRemoved(DownloadManager manager, Download download) {
+                    if (restarting.contains(download.request.id)) return;
                     JSObject data = new JSObject();
                     data.put("id", download.request.id);
                     data.put("state", "removed");
@@ -222,18 +231,49 @@ public class FlixDownloadUtil {
         return downloadManager;
     }
 
-    /** The server re-placed the session and its init changed: the copy so far mixes two encoders. */
-    private static boolean isDownloadRestart(Exception e) {
-        if (!(e instanceof HttpDataSource.InvalidResponseCodeException)) return false;
-        HttpDataSource.InvalidResponseCodeException http = (HttpDataSource.InvalidResponseCodeException) e;
+    private static boolean isDownloadRestart(HttpDataSource.InvalidResponseCodeException http) {
         return http.responseCode == 409
             && new String(http.responseBody, java.nio.charset.StandardCharsets.UTF_8).contains("download_restart");
     }
 
-    /** Remove the cached data and queue the same request again (the manager restarts a removing download). */
-    private static void restartDownload(Context ctx, DownloadRequest request) {
-        DownloadService.sendRemoveDownload(ctx, FlixDownloadService.class, request.id, /* foreground= */ false);
-        DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
+    /** A 409 download_restart (the init changed, the copy mixes two encoders) or a 503 the manager gave up on: queue the request again. */
+    private static boolean requeueAfterRelocation(Context ctx, Download download, Exception e) {
+        if (download.state != Download.STATE_FAILED || !(e instanceof HttpDataSource.InvalidResponseCodeException)) return false;
+        HttpDataSource.InvalidResponseCodeException http = (HttpDataSource.InvalidResponseCodeException) e;
+        boolean restart = isDownloadRestart(http);
+        if (!restart && http.responseCode != 503) return false;
+        DownloadRequest request = download.request;
+        android.content.SharedPreferences prefs = ctx.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE);
+        String key = (restart ? "restart." : "requeue.") + request.id;
+        int count = prefs.getInt(key, 0);
+        if (count >= (restart ? MAX_RESTARTS : RELOCATION_REQUEUES)) {
+            prefs.edit().remove(key).apply();
+            return false;
+        }
+        prefs.edit().putInt(key, count + 1).apply();
+        if (restart) {
+            restarting.add(request.id);
+            DownloadService.sendRemoveDownload(ctx, FlixDownloadService.class, request.id, /* foreground= */ false);
+            DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
+        } else {
+            long waitMs = retryAfterMs(http.headerFields);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false), waitMs);
+        }
+        return true;
+    }
+
+    /** The `Retry-After` seconds of a response, 10 s when absent or not a number. */
+    private static long retryAfterMs(java.util.Map<String, List<String>> headers) {
+        for (java.util.Map.Entry<String, List<String>> h : headers.entrySet()) {
+            if (h.getKey() == null || !"retry-after".equalsIgnoreCase(h.getKey()) || h.getValue().isEmpty()) continue;
+            try {
+                long s = Long.parseLong(h.getValue().get(0).trim());
+                if (s > 0) return s * 1000;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return 10_000;
     }
 
     /** HTTP source whose `token` query param is swapped for a live file-bound stream token on every request. */
