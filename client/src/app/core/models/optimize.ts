@@ -344,7 +344,7 @@ export type EncodeOutcome = 'done' | 'skipped' | 'failed';
 /** `GET /api/optimize/encodes` row: a finished job row, its `state` named `outcome`. */
 export type EncodeRow = Omit<OptimizeJob, 'state'> & { outcome: EncodeOutcome; finishedAt: string };
 
-/** `GET /api/optimize/jobs/{id}` and `/api/optimize/encodes/{id}`: what the job does to its file. */
+/** What a job or an encode does to its file (job and encode detail routes). */
 export interface OptimizeJobDetail {
   /** Null on a job queued before the diff was kept. */
   diff: { changes: Change[]; warnings: Warning[] } | null;
