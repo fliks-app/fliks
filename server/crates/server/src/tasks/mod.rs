@@ -222,6 +222,14 @@ pub async fn enqueue_as(st: &AppState, new: NewTask, entry: Entry) -> Result<Enq
     Ok(out)
 }
 
+/// Whether a task of this kind and payload is active (a route's gate before work that must not start twice).
+pub async fn is_active(st: &AppState, kind: &str, payload: &Value) -> Result<bool, TaskError> {
+    match kinds::lookup(kind).and_then(|k| (k.dedupe)(payload)) {
+        Some(k) => Ok(store::key_active(&st.db, &k).await?),
+        None => Ok(false),
+    }
+}
+
 /// A schedule's tick: one root, ignored while the kind is active.
 pub async fn scheduled_tick(st: &AppState, kind: &str) -> Result<Enqueued, TaskError> {
     let new = NewTask::new(kind).origin(Origin::scheduled());

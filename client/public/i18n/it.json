@@ -7189,6 +7189,7 @@
   },
   "tasks": {
     "kind": {
+      "Analyze": "Analizza il media",
       "AcquisitionSweep": "Cerca i download mancanti",
       "Backup": "Crea un backup",
       "DetectMarkers": "Ricalcola tutte le intro e le outro",
@@ -7196,6 +7197,7 @@
       "FillMissingImages": "Completa le immagini mancanti",
       "FollowRefresh": "Segui le novità",
       "GenerateMissingSprites": "Genera gli sprite mancanti",
+      "GenerateSprite": "Genera lo sprite",
       "GenerateSprites": "Genera gli sprite",
       "ImportSeerrRequests": "Importa richieste Seerr",
       "ImportWatchHistory": "Importa cronologia di riproduzione",
@@ -7212,9 +7214,17 @@
       "RefreshMetadata": "Aggiorna i metadati",
       "RefreshMissingMetadata": "Ricarica i metadati mancanti",
       "RefreshPluginSources": "Aggiorna le sorgenti dei plugin",
+      "Rescan": "Riscansiona il media",
+      "Reprobe": "Rianalizza il file",
       "RescanAll": "Riscansiona tutti i file",
+      "Identify": "Identifica un media",
+      "RefreshMediaMetadata": "Aggiorna i metadati di un media",
+      "RefreshEpisodeMetadata": "Aggiorna i metadati di un episodio",
+      "MediaMove": "Sposta un media",
       "RescanMissingFiles": "Riscansiona i file mancanti",
       "RescanStaleProbes": "Rianalisi dei file dopo un aggiornamento",
+      "SubtitleExtract": "Estrai i sottotitoli",
+      "SourceScan": "Analizza la sorgente",
       "SubtitleSearch": "Cerca i sottotitoli mancanti",
       "SubtitleUpgrade": "Migliora la qualità dei sottotitoli",
       "UpdatePlugins": "Aggiorna i plugin"

@@ -53,6 +53,9 @@ pub struct Command {
 const STATUS: &str = "CASE state WHEN 'queued' THEN 'queued' WHEN 'running' THEN 'running' \
     WHEN 'paused' THEN 'running' WHEN 'done' THEN 'completed' WHEN 'skipped' THEN 'completed' ELSE 'failed' END";
 
+/// Rows a bulk job's items are not listed (`TaskRow::in_bulk`).
+const LISTED: &str = r#"NOT COALESCE("originRef" ? 'bulk', false)"#;
+
 /// The `Command` columns of a `tasks` row; a cancelled row reads as interrupted.
 fn projection(from: &str) -> String {
     format!(
@@ -166,7 +169,7 @@ pub async fn clear_history(db: &PgPool) -> sqlx::Result<u64> {
 pub async fn page(db: &PgPool, offset: i64, limit: i64) -> sqlx::Result<(Vec<Command>, i64)> {
     let names = crate::tasks::kinds::legacy_names();
     let sql = format!(
-        r#"{} WHERE kind = ANY($1) ORDER BY "createdAt" DESC, id DESC OFFSET $2 LIMIT $3"#,
+        r#"{} WHERE kind = ANY($1) AND {LISTED} ORDER BY "createdAt" DESC, id DESC OFFSET $2 LIMIT $3"#,
         projection("tasks")
     );
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -175,10 +178,12 @@ pub async fn page(db: &PgPool, offset: i64, limit: i64) -> sqlx::Result<(Vec<Com
         .bind(limit)
         .fetch_all(db)
         .await?;
-    let total = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE kind = ANY($1)")
-        .bind(&names)
-        .fetch_one(db)
-        .await?;
+    let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM tasks WHERE kind = ANY($1) AND {LISTED}"
+    )))
+    .bind(&names)
+    .fetch_one(db)
+    .await?;
     Ok((rows, total))
 }
 

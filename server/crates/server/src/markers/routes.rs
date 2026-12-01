@@ -5,9 +5,10 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson, from_value, int_param},
     },
-    jobs::{Command, Trigger},
+    jobs::Command,
     libraries::visibility,
     state::AppState,
+    tasks::{Entry, Origin},
 };
 use axum::{Json, extract::State, http::StatusCode};
 use fliks_domain::acl::{Action, Subject};
@@ -151,7 +152,8 @@ pub(crate) async fn detect_season(
 ) -> Res<(StatusCode, Json<Command>)> {
     manage(&a)?;
     let id = id_of(raw)?;
-    let cmd = detect::detect_season(&st, id, Trigger::Manual).await?;
+    let origin = Origin::manual(Some(a.user.id));
+    let cmd = detect::detect_season(&st, id, origin, Entry::Route).await?;
     Ok((StatusCode::CREATED, Json(cmd)))
 }
 
@@ -166,7 +168,7 @@ pub(crate) async fn detect_all(
     if !db::media_exists(&st.db, id).await? {
         return Err(AppError::not_found(format!("Media #{id} not found")));
     }
-    let cmds = detect::detect_series(&st, id, Trigger::Manual).await?;
+    let cmds = detect::detect_series(&st, id, Origin::manual(Some(a.user.id))).await?;
     Ok((StatusCode::CREATED, Json(cmds)))
 }
 

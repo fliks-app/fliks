@@ -17,6 +17,7 @@ use crate::{
     presence::{Facts, LiveSession, Tags, kind_of, now_ms, parse_source_fps, to_tags},
     qoe::SessionRef,
     state::AppState,
+    tasks::{Origin, OriginKind, band},
 };
 use axum::{
     Json,
@@ -28,7 +29,7 @@ use fliks_domain::{edl::shift_ranges, track_markers};
 use fliks_engine_core::{
     api::{
         Chapter, ClientInfo, DecideMedia, DecideRequest, DecideSelection, DeviceProfile, ItemPart,
-        JobPriority, OpenSessionRequest, OpenSessionResponse,
+        OpenSessionRequest, OpenSessionResponse,
     },
     jsnum,
 };
@@ -718,7 +719,8 @@ fn rescan_hint(
             file.id,
         );
         tokio::spawn(async move {
-            scan::schedule_if_needed(&st, id, &path, info, JobPriority::High).await;
+            let origin = Origin::new(OriginKind::Playback);
+            scan::schedule(&st, id, &path, info, band::URGENT, origin).await;
         });
     }
 }

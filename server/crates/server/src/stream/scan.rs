@@ -1,16 +1,16 @@
 //! Source scans, the scan backfill and the stale-probe rescan (spec rules 48-51).
-use super::{BACKFILL_EVERY, file::resolve_file};
-use crate::state::AppState;
-use crate::sync::MutexExt;
-use fliks_engine_core::api::{JobPriority, JobRequest, JobResult, MediaInfo, MediaRef, SourceScan};
-use serde_json::Value;
+use super::{BACKFILL_EVERY, file::resolve_file, media_jobs::file_task};
+use crate::{
+    state::AppState,
+    tasks::{self, Origin, OriginKind, TaskCtx, TaskError, band},
+};
+use fliks_engine_core::api::{
+    JobKind, JobPriority, JobRequest, JobResult, MediaInfo, MediaRef, SourceScan,
+};
+use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
     path::{Path, PathBuf},
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, AtomicI32, Ordering},
-    },
+    sync::atomic::{AtomicI32, Ordering},
     time::{Duration, UNIX_EPOCH},
 };
 
@@ -18,17 +18,8 @@ pub(super) const BOOT_DELAY: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Default)]
 pub struct Scans {
-    scanning: Mutex<HashSet<i32>>,
-    reprobing: Mutex<HashSet<i32>>,
-    /// Files whose re-probe came back rejected or failed this run: no retry on every play.
-    rejected: Mutex<HashSet<i32>>,
-    running: AtomicBool,
     /// Highest id the backfill attempted: a scan that fails leaves no row and must not come back.
     cursor: AtomicI32,
-}
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock_clean()
 }
 
 /// What the stored scan is checked against: the bytes' size and mtime.
@@ -133,71 +124,73 @@ async fn store_clock_break(
     Ok(())
 }
 
-/// `schedule_if_needed` at `normal` priority, detached: new bytes (an import, a changed file).
+/// `schedule` as an import follow-up, detached: new bytes (an import, a changed file).
 pub fn spawn_scan(st: &AppState, id: i32, path: std::path::PathBuf, info: Option<MediaInfo>) {
     let st = st.clone();
     tokio::spawn(async move {
-        schedule_if_needed(&st, id, &path, info, JobPriority::Normal).await;
+        let origin = Origin::new(OriginKind::Library);
+        schedule(&st, id, &path, info, band::PROGRAMME, origin).await;
     });
 }
 
-/// Scans the file unless its current version was; never fails. A scan already running for the file
-/// is not waited for (ponytail: callers only need it started).
-pub async fn schedule_if_needed(
+/// Enqueues the scan of the file unless its current version was scanned; never fails. A scan task
+/// already active for the file is joined. Returns the task id.
+pub async fn schedule(
     st: &AppState,
     id: i32,
     path: &Path,
     info: Option<MediaInfo>,
-    priority: JobPriority,
-) {
-    let Some(info) = info.filter(|i| !i.video.is_empty()) else {
-        return;
-    };
-    if !lock(&st.stream.scans.scanning).insert(id) {
-        return;
+    band: i32,
+    origin: Origin,
+) -> Option<i64> {
+    let info = info.filter(|i| !i.video.is_empty())?;
+    if lookup(st, id, path, None).await.scan.is_some() {
+        return None;
     }
-    scan(st, id, path, info, priority).await;
-    lock(&st.stream.scans.scanning).remove(&id);
+    let version = match Stat::of(path).await {
+        Ok(s) => s.version(),
+        Err(e) => {
+            tracing::warn!("Source scan failed for \"{}\": {e}", label(path));
+            return None;
+        }
+    };
+    let payload = json!({"fileId": id, "path": path, "info": info, "version": version});
+    let new = file_task(st, "SourceScan", id, payload)
+        .await?
+        .priority(band)
+        .origin(origin);
+    match tasks::enqueue(st, new).await {
+        Ok(queued) => Some(queued.id),
+        Err(e) => {
+            tracing::warn!("Source scan not queued for \"{}\": {e}", label(path));
+            None
+        }
+    }
 }
 
-async fn scan(st: &AppState, id: i32, path: &Path, info: MediaInfo, priority: JobPriority) {
-    let label = label(path);
-    let run = async {
-        if lookup(st, id, path, None).await.scan.is_some() {
-            return Ok(());
-        }
-        let before = Stat::of(path).await.map_err(|e| e.to_string())?;
-        let t0 = std::time::Instant::now();
-        let prior = info.timestamp_break_seconds.flatten();
-        let req = JobRequest {
-            kind: fliks_engine_core::api::JobKind::Scan { info },
-            media: MediaRef {
-                media_file_id: id as u32,
-                path: path.to_string_lossy().into_owned(),
-            },
-            priority: Some(priority),
-            force: false,
-        };
-        let JobResult::Scan { scan } = st
-            .engine
-            .run_job(&req, None)
-            .await
-            .map_err(|e| e.to_string())?
-        else {
-            return Err("engine answered another job kind".to_owned());
-        };
-        if store(st, id, path, &before.version(), &scan, prior).await? {
-            tracing::info!(
-                "\"{label}\" scanned in {} ms: {} keyframes",
-                t0.elapsed().as_millis(),
-                scan.keyframes.len()
-            );
-        }
-        Ok::<(), String>(())
-    };
-    if let Err(e) = run.await {
-        tracing::warn!("Source scan failed for \"{label}\": {e}");
+/// Stores the scan a `SourceScan` task's engine job returned, for the bytes the task was queued for.
+pub(crate) async fn scan_done(
+    st: &AppState,
+    payload: &Value,
+    scan: &SourceScan,
+) -> Result<(), String> {
+    let id = payload["fileId"]
+        .as_i64()
+        .and_then(|i| i32::try_from(i).ok())
+        .ok_or("payload has no fileId")?;
+    let path = PathBuf::from(payload["path"].as_str().ok_or("payload has no path")?);
+    let version = payload["version"]
+        .as_str()
+        .ok_or("payload has no version")?;
+    let prior = payload["info"]["timestampBreakSeconds"].as_f64();
+    if store(st, id, &path, version, scan, prior).await? {
+        tracing::info!(
+            "\"{}\" scanned: {} keyframes",
+            label(&path),
+            scan.keyframes.len()
+        );
     }
+    Ok(())
 }
 
 /// Scans bytes with no row yet as a High-priority job, waiting at most `wait` (then cancelled);
@@ -210,7 +203,7 @@ pub async fn scan_now(
 ) -> Option<(SourceScan, String)> {
     let before = Stat::of(path).await.ok()?.version();
     let req = JobRequest {
-        kind: fliks_engine_core::api::JobKind::Scan { info: info.clone() },
+        kind: JobKind::Scan { info: info.clone() },
         media: MediaRef {
             media_file_id: 0,
             path: path.to_string_lossy().into_owned(),
@@ -309,15 +302,10 @@ pub(super) fn spawn_backfill(st: AppState) {
 }
 
 pub(super) async fn backfill_tick(st: &AppState) {
-    let s = &st.stream;
-    if s.booted.elapsed() < BOOT_DELAY || st.presence.size() > 0 {
-        return;
-    }
-    if s.scans.running.swap(true, Ordering::AcqRel) {
+    if st.stream.booted.elapsed() < BOOT_DELAY || st.presence.size() > 0 {
         return;
     }
     backfill_one(st).await;
-    s.scans.running.store(false, Ordering::Release);
 }
 
 async fn backfill_one(st: &AppState) {
@@ -338,20 +326,49 @@ async fn backfill_one(st: &AppState) {
     };
     cursor.store(id, Ordering::Release);
     match resolve_file(st, None, i64::from(id)).await {
-        Ok(f) => schedule_if_needed(st, id, &f.absolute, f.info, JobPriority::Low).await,
+        Ok(f) => {
+            schedule(
+                st,
+                id,
+                &f.absolute,
+                f.info,
+                band::BACKGROUND,
+                Origin::system(),
+            )
+            .await;
+        }
         Err(e) => tracing::warn!("Scan backfill: file #{id} unresolvable, skipping: {e:?}"),
     }
 }
 
-/// Re-probes a row the engine reports stale, in the background; never blocks the caller.
+/// Queues a re-probe of a row the engine reports stale; never blocks the caller. A file whose
+/// last re-probe failed or was rejected is left alone: no retry on every play.
 pub fn spawn_stale_reprobe(st: AppState, id: i32, path: std::path::PathBuf) {
-    if lock(&st.stream.scans.rejected).contains(&id) || !lock(&st.stream.scans.reprobing).insert(id)
-    {
-        return;
-    }
     tokio::spawn(async move {
-        reprobe(&st, id, &path).await;
-        lock(&st.stream.scans.reprobing).remove(&id);
+        let last: Option<String> = sqlx::query_scalar(
+            r#"SELECT state FROM tasks WHERE kind = 'Reprobe' AND "mediaFileId" = $1
+               ORDER BY id DESC LIMIT 1"#,
+        )
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!("Re-probe history of file #{id}: {e}");
+            None
+        });
+        if last.as_deref() == Some("failed") {
+            return;
+        }
+        let payload = json!({"fileId": id, "path": path});
+        let Some(new) = file_task(&st, "Reprobe", id, payload).await else {
+            return;
+        };
+        let new = new
+            .priority(band::URGENT)
+            .origin(Origin::new(OriginKind::Playback));
+        if let Err(e) = tasks::enqueue(&st, new).await {
+            tracing::warn!("Re-probe of file #{id} not queued: {e}");
+        }
     });
 }
 
@@ -362,7 +379,27 @@ async fn stored_info(st: &AppState, id: i32) -> sqlx::Result<Option<MediaInfo>> 
     Ok(row.flatten().and_then(|v| serde_json::from_value(v).ok()))
 }
 
-async fn reprobe(st: &AppState, id: i32, path: &Path) {
+/// The `Reprobe` body: a rejected or failed probe ends the task `failed`, which is what stops the retries.
+pub(crate) async fn reprobe_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let p = &ctx.row.payload;
+    let missing = |what: &str| TaskError::Failed(format!("payload has no {what}"));
+    let id = p["fileId"]
+        .as_i64()
+        .and_then(|i| i32::try_from(i).ok())
+        .ok_or_else(|| missing("fileId"))?;
+    let path = PathBuf::from(p["path"].as_str().ok_or_else(|| missing("path"))?);
+    reprobe(&ctx.st, id, &path)
+        .await
+        .map(|()| None)
+        .map_err(TaskError::Failed)
+}
+
+/// A scan of the stored info follows every outcome, so a file never stays unscanned for a failed probe.
+async fn scan_after(st: &AppState, id: i32, path: &Path, info: Option<MediaInfo>) {
+    schedule(st, id, path, info, band::BACKGROUND, Origin::system()).await;
+}
+
+async fn reprobe(st: &AppState, id: i32, path: &Path) -> Result<(), String> {
     let run = async {
         let before = Stat::of(path).await.map_err(|e| e.to_string())?;
         let probed = st
@@ -389,14 +426,10 @@ async fn reprobe(st: &AppState, id: i32, path: &Path) {
             || fresh.format_name.as_deref().is_none_or(str::is_empty)
             || (!stored.video.is_empty() && fresh.video.is_empty());
         if broken {
-            tracing::warn!(
-                "Re-probe of \"{}\" (file #{id}) looks broken: {}; keeping the stored streamInfo",
-                path.display(),
+            return Err(format!(
+                "re-probe looks broken: {}; keeping the stored streamInfo",
                 fresh.error.as_deref().unwrap_or("no video stream detected")
-            );
-            lock(&st.stream.scans.rejected).insert(id);
-            schedule_if_needed(st, id, path, Some(stored), JobPriority::Low).await;
-            return Ok(());
+            ));
         }
         let mut fresh = fresh;
         if let (Some(o), Some(v)) = (stored.video.first(), fresh.video.first_mut()) {
@@ -419,14 +452,18 @@ async fn reprobe(st: &AppState, id: i32, path: &Path) {
             "Re-probed stale streamInfo for file #{id} \"{}\"",
             path.display()
         );
-        schedule_if_needed(st, id, path, Some(fresh), JobPriority::Low).await;
+        scan_after(st, id, path, Some(fresh)).await;
         Ok::<(), String>(())
     };
     if let Err(e) = run.await {
-        tracing::warn!("Background re-probe failed for file #{id}: {e}");
-        lock(&st.stream.scans.rejected).insert(id);
+        tracing::warn!(
+            "Background re-probe failed for file #{id} \"{}\": {e}",
+            path.display()
+        );
         if let Ok(Some(stored)) = stored_info(st, id).await {
-            schedule_if_needed(st, id, path, Some(stored), JobPriority::Low).await;
+            scan_after(st, id, path, Some(stored)).await;
         }
+        return Err(e);
     }
+    Ok(())
 }

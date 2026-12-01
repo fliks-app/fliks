@@ -1,50 +1,128 @@
-//! The sprite and source-scan jobs of one media file, run for the post-import queue and the rescans.
-use super::{file::resolve_file, scan, sprite};
-use crate::{events::Subject, http::AppError, state::AppState};
+//! The sprite and source-scan tasks of one media file, run for the post-import queue and the rescans.
+use super::{file::resolve_file, scan};
+use crate::{
+    http::AppError,
+    state::AppState,
+    tasks::{self, NewTask, Origin, OriginKind, TaskState, band},
+};
 use fliks_engine_core::api::{JobPriority, SpriteMeta};
+use serde_json::{Value, json};
 
-/// The file's seek-bar sprite, detached so a caller giving up leaves no activity row behind.
+/// A task of `kind` for the file, carrying its media and subject; `None` when the file is gone.
+pub(super) async fn file_task(
+    st: &AppState,
+    kind: &str,
+    id: i32,
+    payload: Value,
+) -> Option<NewTask> {
+    let subject = crate::events::subject::for_file(&st.db, id)
+        .await
+        .ok()
+        .flatten()?;
+    let media = i32::try_from(subject.media_id?).ok()?;
+    Some(
+        NewTask::new(kind)
+            .media(media, Some(id))
+            .subject(serde_json::to_value(&subject).ok()?)
+            .payload(payload),
+    )
+}
+
+/// The band of a caller that still passes an engine priority: an import follow-up passes `Low`.
+pub(super) fn band_of(priority: JobPriority) -> i32 {
+    match priority {
+        JobPriority::High => band::USER,
+        JobPriority::Normal => band::NORMAL,
+        JobPriority::Low => band::PROGRAMME,
+    }
+}
+
+fn origin_of(band: i32) -> Origin {
+    match band {
+        band::USER => Origin::manual(None),
+        band::PROGRAMME => Origin::new(OriginKind::Library),
+        _ => Origin::system(),
+    }
+}
+
+/// Enqueues the file's sprite task, joining the one already active; `None` when the file has no probed duration.
+pub(crate) async fn enqueue_sprite(
+    st: &AppState,
+    id: i32,
+    force: bool,
+    band: i32,
+    origin: Origin,
+    parent: Option<i64>,
+) -> Result<Option<i64>, AppError> {
+    let file = resolve_file(st, None, i64::from(id)).await?;
+    let Some(info) = file
+        .info
+        .filter(|i| i.duration_seconds.is_some_and(|d| d != 0.0))
+    else {
+        return Ok(None);
+    };
+    let payload = json!({"fileId": file.id, "path": file.absolute, "info": info, "force": force});
+    let Some(new) = file_task(st, "GenerateSprite", file.id, payload).await else {
+        return Ok(None);
+    };
+    let new = new.priority(band).origin(origin);
+    let new = match parent {
+        Some(p) => new.parent(p),
+        None => new,
+    };
+    let queued = tasks::enqueue(st, new)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    Ok(Some(queued.id))
+}
+
+/// Enqueues the sprite task and awaits it; a joined task is awaited too. `None` when it fails.
+pub(crate) async fn sprite_task(
+    st: &AppState,
+    id: i32,
+    force: bool,
+    band: i32,
+    parent: Option<i64>,
+) -> Result<Option<SpriteMeta>, AppError> {
+    let Some(task) = enqueue_sprite(st, id, force, band, origin_of(band), parent).await? else {
+        return Ok(None);
+    };
+    let ended = tasks::wait_for(st, task)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    if ended.state != TaskState::Done {
+        tracing::warn!("Sprite failed for file #{id}: {:?}", ended.error);
+        return Ok(None);
+    }
+    Ok(ended
+        .result
+        .clone()
+        .and_then(|r| serde_json::from_value(r).ok()))
+}
+
+/// The file's seek-bar sprite; `priority` is the caller's engine priority (see `band_of`).
 pub async fn sprite_file(
     st: &AppState,
     id: i32,
     force: bool,
     priority: JobPriority,
-    parent_id: Option<String>,
+    parent: Option<i64>,
 ) -> Result<Option<SpriteMeta>, AppError> {
-    let file = resolve_file(st, None, i64::from(id)).await?;
-    let title = file.media_title.clone().unwrap_or_default();
-    let subject = crate::events::subject::for_file(&st.db, file.id)
-        .await?
-        .unwrap_or_else(|| Subject::titled(&title));
-    let st = st.clone();
-    Ok(tokio::spawn(async move {
-        sprite::generate(
-            &st,
-            sprite::SpriteJob {
-                file_id: file.id,
-                path: &file.absolute,
-                info: file.info.as_ref(),
-                title: &title,
-                subject,
-                force,
-                priority,
-                parent_id,
-            },
-        )
-        .await
-    })
-    .await
-    .ok()
-    .flatten())
+    sprite_task(st, id, force, band_of(priority), parent).await
 }
 
-/// Scans the file's source unless its current version was; detached so it is not left marked scanning.
+/// Enqueues the file's source scan unless its current version was scanned.
 pub async fn scan_file(st: &AppState, id: i32, priority: JobPriority) -> Result<(), AppError> {
     let file = resolve_file(st, None, i64::from(id)).await?;
-    let st = st.clone();
-    let _ = tokio::spawn(async move {
-        scan::schedule_if_needed(&st, file.id, &file.absolute, file.info, priority).await;
-    })
+    let band = band_of(priority);
+    scan::schedule(
+        st,
+        file.id,
+        &file.absolute,
+        file.info,
+        band,
+        origin_of(band),
+    )
     .await;
     Ok(())
 }

@@ -1,82 +1,10 @@
-//! Seek-bar sprite jobs (spec rule 52): the engine's `Sprite` job tracked as activity.
+//! Seek-bar sprite backfill and cache cleanup (spec rule 52); the sprite itself is a `GenerateSprite` task.
 use crate::{
-    events::{Num, Subject},
     state::AppState,
+    tasks::{Origin, band},
 };
-use fliks_engine_core::api::{
-    JobKind, JobPriority, JobRequest, JobResult, MediaInfo, MediaRef, SpriteMeta,
-};
-use std::{path::Path, sync::Arc};
 
-/// What a sprite is made from: the file and where it sits on disk.
-pub struct SpriteJob<'a> {
-    pub file_id: i32,
-    pub path: &'a Path,
-    pub info: Option<&'a MediaInfo>,
-    pub title: &'a str,
-    pub subject: Subject,
-    pub force: bool,
-    pub priority: JobPriority,
-    pub parent_id: Option<String>,
-}
-
-/// `None` when the file has no probed duration or no path yet, or when the job fails.
-pub async fn generate(st: &AppState, job: SpriteJob<'_>) -> Option<SpriteMeta> {
-    let info = job
-        .info
-        .filter(|i| i.duration_seconds.is_some_and(|d| d != 0.0))?;
-    let key = format!("GenerateSprite:{}", job.file_id);
-    let activity = st.hub.activity();
-    activity.upsert_pending(
-        &key,
-        "GenerateSprite",
-        Some(job.subject.clone()),
-        job.parent_id.clone(),
-    );
-    let progress = {
-        let (hub, key, subject, parent) = (
-            st.hub.clone(),
-            key.clone(),
-            job.subject.clone(),
-            job.parent_id.clone(),
-        );
-        Arc::new(move |pct: f64| {
-            hub.activity().upsert_running(
-                &key,
-                "GenerateSprite",
-                Some(subject.clone()),
-                Some(Num(pct.round())),
-                Some(Num(100.0)),
-                parent.clone(),
-            );
-        })
-    };
-    let req = JobRequest {
-        kind: JobKind::Sprite { info: info.clone() },
-        media: MediaRef {
-            media_file_id: job.file_id as u32,
-            path: job.path.to_string_lossy().into_owned(),
-        },
-        priority: Some(job.priority),
-        force: job.force,
-    };
-    let done = st.engine.run_job(&req, Some(progress)).await;
-    activity.remove(&key);
-    match done {
-        Ok(JobResult::Sprite { sprite }) => Some(sprite),
-        Ok(_) => None,
-        Err(e) => {
-            tracing::warn!(
-                "Sprite failed for file #{} \"{}\": {e}",
-                job.file_id,
-                job.title
-            );
-            None
-        }
-    }
-}
-
-/// One file per minute past the cursor, asked for its sprite: the engine answers a cached sheet at once.
+/// One file per minute past the cursor, enqueued for its sprite: the engine answers a cached sheet at once.
 /// Only while nobody watches and the import setting allows generation.
 pub(super) fn spawn_backfill(st: AppState) {
     tokio::spawn(async move {
@@ -103,7 +31,15 @@ pub(super) fn spawn_backfill(st: AppState) {
             match next {
                 Ok(Some(id)) => {
                     cursor = id;
-                    if let Err(e) = super::sprite_file(&st, id, false, JobPriority::Low, None).await
+                    if let Err(e) = super::media_jobs::enqueue_sprite(
+                        &st,
+                        id,
+                        false,
+                        band::BACKGROUND,
+                        Origin::system(),
+                        None,
+                    )
+                    .await
                     {
                         tracing::warn!("Sprite backfill: file #{id} skipped: {e:?}");
                     }

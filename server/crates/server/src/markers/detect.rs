@@ -1,11 +1,14 @@
 //! Detection orchestration and the intro / outro passes (`docs/spec/markers.md` rules 7-22, 24).
 use super::db::{self, EpisodeFile, ScanSeason, SeasonInfo};
 use crate::{
-    busy::Claim,
     events::{Num, SseEvent, Subject},
     http::AppError,
-    jobs::{Command, Trigger, fail, finish, insert_queued_with_body, mark_running},
+    jobs::{self, Command},
     state::AppState,
+    tasks::{
+        self, Entry, NewTask, Origin, OriginKind, TaskCtx, TaskError, TaskState, band,
+        model::{BULK_REF, engine_priority},
+    },
 };
 use fliks_domain::media::{
     kind::MediaKind,
@@ -323,115 +326,81 @@ fn activity_id(season: i32) -> String {
     format!("{COMMAND}:{season}")
 }
 
-/// Rule 9: the queued task row; the run itself continues in the background.
+fn new_task(season: i32, info: &SeasonInfo, priority: i32, origin: Origin) -> NewTask {
+    NewTask::new(COMMAND)
+        .media(info.media_id, None)
+        .subject(serde_json::to_value(subject(info)).unwrap_or_default())
+        .payload(serde_json::json!({
+            "seasonId": season, "mediaId": info.media_id, "seasonNumber": info.season_number
+        }))
+        .priority(priority)
+        .origin(origin)
+}
+
+/// Rule 9: the queued task, run by the dispatcher; a season already queued or running is refused.
 pub async fn detect_season(
     st: &AppState,
     season: i32,
-    trigger: Trigger,
+    origin: Origin,
+    entry: Entry,
 ) -> Result<Command, AppError> {
-    let claim = st.busy.marker_seasons.claim(season).ok_or_else(|| {
-        AppError::bad_request(format!("Detection already running for season #{season}"))
-    })?;
     let info = db::season_info(&st.db, season)
         .await?
         .ok_or_else(|| AppError::not_found(format!("Season #{season} not found")))?;
-    let body = serde_json::json!({
-        "seasonId": season, "mediaId": info.media_id, "seasonNumber": info.season_number
-    });
-    let cmd = insert_queued_with_body(&st.db, COMMAND, trigger, Some(body)).await?;
-    let priority = if trigger == Trigger::Manual {
-        JobPriority::High
+    let priority = if origin.kind == OriginKind::Manual {
+        band::USER
     } else {
-        JobPriority::Low
+        band::PROGRAMME
     };
-    tokio::spawn(run_detection(
-        st.clone(),
-        cmd.id,
-        season,
-        info,
-        priority,
-        claim,
-    ));
-    Ok(cmd)
+    let queued = tasks::enqueue_as(st, new_task(season, &info, priority, origin), entry)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    if queued.joined {
+        return Err(AppError::bad_request(format!(
+            "Detection already running for season #{season}"
+        )));
+    }
+    Ok(jobs::command_of(&st.db, queued.id).await?)
 }
 
-async fn run_detection(
-    st: AppState,
-    cmd: i32,
-    season: i32,
-    info: SeasonInfo,
-    priority: JobPriority,
-    claim: Claim<i32>,
-) {
-    let id = activity_id(season);
-    let run = async {
-        mark_running(&st.db, cmd).await.map_err(|e| e.to_string())?;
-        st.hub.emit_admin(SseEvent::CommandStarted {
-            name: COMMAND.into(),
-        });
-        let subject = subject(&info);
-        let activity = st.hub.activity();
-        activity.upsert_running(&id, COMMAND, Some(subject.clone()), None, None, None);
-        let progress = |current: i64, total: i64, message: &str| {
-            st.hub.emit_task(SseEvent::TaskProgress {
-                command: COMMAND.into(),
-                current: Num(current as f64),
-                total: Num(total as f64),
-                message: message.into(),
-                subject: Some(subject.clone()),
-            });
-            activity.upsert_running(
-                &id,
-                COMMAND,
-                Some(subject.clone()),
-                Some(Num(current as f64)),
-                Some(Num(total as f64)),
-                None,
-            );
-        };
-        detect_all(&st, season, Some(&progress), priority).await
-    }
-    .await;
-    // Released before the command ends: a client retrying on its completion must not hit "running".
-    st.hub.activity().remove(&id);
-    drop(claim);
-    let run = match run {
-        Ok(n) => finish(&st.db, cmd, None)
-            .await
-            .map(|()| n)
-            .map_err(|e| e.to_string()),
-        Err(e) => Err(e),
+/// The task body: both passes of a season, progress on the task, its intro and outro counts as the result.
+pub async fn run_task(ctx: TaskCtx) -> Result<Option<serde_json::Value>, TaskError> {
+    let st = &ctx.st;
+    let season = ctx.row.payload["seasonId"]
+        .as_i64()
+        .and_then(|n| i32::try_from(n).ok())
+        .ok_or_else(|| TaskError::Failed("task without a season".into()))?;
+    let info = db::season_info(&st.db, season)
+        .await?
+        .ok_or_else(|| TaskError::Failed(format!("Season #{season} not found")))?;
+    let progress = |current: i64, total: i64, _: &str| {
+        ctx.report(current.max(0) as u64, Some(total.max(0) as u64));
     };
-    match run {
-        Ok((intros, outros)) => {
-            st.hub.emit_admin(SseEvent::CommandCompleted {
-                name: COMMAND.into(),
-                status: "completed".into(),
-            });
-            st.hub.emit_scoped(
-                crate::events::Scope::Media(info.media_id),
-                SseEvent::MarkersSeasonCompleted {
-                    media_id: i64::from(info.media_id),
-                    season_id: i64::from(season),
-                    season_number: i64::from(info.season_number),
-                    intros_detected: intros + outros,
-                },
-            );
-        }
-        Err(e) => {
+    let priority = engine_priority(ctx.row.priority);
+    let (intros, outros) = detect_all(st, season, Some(&progress), priority)
+        .await
+        .map_err(|e| {
             tracing::error!("IntroDetection failed for season #{season}: {e}");
-            match fail(&st.db, cmd, &e).await {
-                Ok(()) => st.hub.emit_admin(SseEvent::CommandCompleted {
-                    name: COMMAND.into(),
-                    status: "failed".into(),
-                }),
-                Err(e) => tracing::error!("IntroDetection #{cmd} crashed: {e}"),
-            }
-        }
+            TaskError::Failed(e)
+        })?;
+    if !ctx.row.in_bulk() {
+        st.hub.emit_scoped(
+            crate::events::Scope::Media(info.media_id),
+            SseEvent::MarkersSeasonCompleted {
+                media_id: i64::from(info.media_id),
+                season_id: i64::from(season),
+                season_number: i64::from(info.season_number),
+                intros_detected: intros + outros,
+            },
+        );
     }
+    Ok(Some(
+        serde_json::json!({ "introsDetected": intros, "outrosDetected": outros }),
+    ))
 }
 
-/// Rule 13: bulk jobs; `subject` is the one the caller pre-registered the pending activity row under.
+/// Rule 13: a bulk job's season, run as a task of its own and awaited. `subject` is the one the caller
+/// pre-registered the pending activity row under, which stays running until the season ends.
 pub async fn run_detection_inline(
     st: &AppState,
     season: i32,
@@ -439,12 +408,20 @@ pub async fn run_detection_inline(
 ) -> Result<(i64, i64), String> {
     let id = activity_id(season);
     let activity = st.hub.activity();
-    let Some(_claim) = st.busy.marker_seasons.claim(season) else {
+    let info = db::season_info(&st.db, season)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("Season #{season} not found"))?;
+    let origin = Origin::system().with_ref(serde_json::json!({ BULK_REF: true }));
+    let queued = tasks::enqueue(st, new_task(season, &info, band::NORMAL, origin))
+        .await
+        .map_err(|e| e.to_string())?;
+    if queued.joined {
         if subject.is_some() {
             activity.remove(&id);
         }
         return Ok((0, 0));
-    };
+    }
     if let Some(s) = &subject {
         activity.upsert_running(
             &id,
@@ -455,37 +432,41 @@ pub async fn run_detection_inline(
             None,
         );
     }
-    let progress = |current: i64, total: i64, _: &str| {
-        if let Some(s) = &subject {
-            activity.upsert_running(
-                &id,
-                COMMAND,
-                Some(s.clone()),
-                Some(Num(current as f64)),
-                Some(Num(total as f64)),
-                None,
-            );
-        }
-    };
-    let out = detect_all(st, season, Some(&progress), JobPriority::Normal).await;
+    let ended = tasks::wait_for(st, queued.id).await;
     if subject.is_some() {
         activity.remove(&id);
     }
-    out
+    let ended = ended.map_err(|e| e.to_string())?;
+    match ended.state {
+        TaskState::Done => {
+            let n = |k: &str| ended.result.as_ref().and_then(|r| r[k].as_i64());
+            Ok((
+                n("introsDetected").unwrap_or(0),
+                n("outrosDetected").unwrap_or(0),
+            ))
+        }
+        TaskState::Skipped => Ok((0, 0)),
+        _ => Err(ended
+            .error
+            .as_ref()
+            .and_then(|e| e["key"].as_str())
+            .unwrap_or("cancelled")
+            .to_owned()),
+    }
 }
 
-/// Rule 11: one command per season with `seasonNumber > 0`; a refused season is skipped.
+/// Rule 11: one task per season with `seasonNumber > 0`; a refused season is skipped.
 pub async fn detect_series(
     st: &AppState,
     media: i32,
-    trigger: Trigger,
+    origin: Origin,
 ) -> Result<Vec<Command>, AppError> {
     let mut out = vec![];
     for (id, number) in db::season_numbers(&st.db, media).await? {
         if number <= 0 {
             continue;
         }
-        match detect_season(st, id, trigger).await {
+        match detect_season(st, id, origin.clone(), Entry::Route).await {
             Ok(cmd) => out.push(cmd),
             Err(e) => tracing::warn!("enqueue intro detection skipped for season #{id}: {e:?}"),
         }
@@ -511,7 +492,7 @@ pub async fn auto_detect_missing(st: &AppState, media_id: i32) -> sqlx::Result<(
         return Ok(());
     }
     for s in list_seasons_for_scan(st, true, Some(media_id)).await? {
-        if let Err(e) = detect_season(st, s.id, Trigger::Auto).await {
+        if let Err(e) = detect_season(st, s.id, Origin::system(), Entry::Call).await {
             tracing::debug!("auto detect skipped season #{}: {e:?}", s.id);
         }
     }

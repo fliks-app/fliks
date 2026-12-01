@@ -90,14 +90,17 @@ pub fn final_state(error: Option<&Value>, stopped: bool) -> TaskState {
     }
 }
 
-/// History keeps what a person, a schedule, a download or a library started; internal and system work only when it failed.
+/// History keeps what a person, a schedule, a download or a library started, and every row `/api/commands` shows;
+/// internal and system work only when it failed.
 pub fn keeps_history(
     kind: Option<&Kind>,
     origin: OriginKind,
     state: TaskState,
     failed_children: i64,
+    in_bulk: bool,
 ) -> bool {
-    let quiet = kind.is_some_and(|k| k.internal) || origin == OriginKind::System;
+    let legacy = kind.is_some_and(|k| k.legacy_producer) && !in_bulk;
+    let quiet = !legacy && (kind.is_some_and(|k| k.internal) || origin == OriginKind::System);
     !quiet || state == TaskState::Failed || failed_children > 0
 }
 
@@ -200,6 +203,16 @@ pub async fn insert(db: &PgPool, new: NewTask, entry: Entry) -> Result<Enqueued,
         }
     }
     Err(TaskError::Failed("dedupe key contended".into()))
+}
+
+/// Whether an active task holds the dedupe key.
+pub async fn key_active(db: &PgPool, key: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM tasks WHERE "dedupeKey" = $1 AND state IN ('queued', 'running', 'paused'))"#,
+    )
+    .bind(key)
+    .fetch_one(db)
+    .await
 }
 
 async fn active_by_key(tx: &mut Tx<'_>, key: &str) -> sqlx::Result<Option<TaskRow>> {
@@ -531,7 +544,13 @@ pub async fn try_complete(db: &PgPool, id: i64) -> Result<Option<Ended>, TaskErr
     if row.is_root() {
         retain(&mut tx, id).await?;
         let failed = counts.get("failed").copied().unwrap_or(0);
-        if !keeps_history(kinds::lookup(&row.kind), row.origin_kind, state, failed) {
+        if !keeps_history(
+            kinds::lookup(&row.kind),
+            row.origin_kind,
+            state,
+            failed,
+            row.in_bulk(),
+        ) {
             sqlx::query("DELETE FROM tasks WHERE id = $1")
                 .bind(id)
                 .execute(&mut *tx)
@@ -1017,8 +1036,12 @@ mod tests {
             internal: true,
             ..Kind::server("X", "c", "l")
         };
-        let plain = Kind::server("Y", "c", "l");
-        let keep = |k: Option<&Kind>, o, s, f| keeps_history(k, o, s, f);
+        let plain = Kind {
+            legacy_producer: false,
+            ..Kind::server("Y", "c", "l")
+        };
+        let legacy = Kind::server("Z", "c", "l");
+        let keep = |k: Option<&Kind>, o, s, f| keeps_history(k, o, s, f, false);
         assert!(keep(Some(&plain), OriginKind::Manual, TaskState::Done, 0));
         assert!(keep(
             Some(&plain),
@@ -1027,6 +1050,14 @@ mod tests {
             0
         ));
         assert!(!keep(Some(&plain), OriginKind::System, TaskState::Done, 0));
+        assert!(keep(Some(&legacy), OriginKind::System, TaskState::Done, 0));
+        assert!(!keeps_history(
+            Some(&legacy),
+            OriginKind::System,
+            TaskState::Done,
+            0,
+            true
+        ));
         assert!(keep(Some(&plain), OriginKind::System, TaskState::Failed, 0));
         assert!(keep(Some(&plain), OriginKind::System, TaskState::Done, 2));
         assert!(!keep(

@@ -120,7 +120,7 @@ fn spawn_body(st: AppState, row: TaskRow, kind: &'static Kind) {
     let generation = st.tasks.register(row.id, &row.lane, cancel.clone());
     let running = st.tasks.gate().enter();
     st.tasks.progress().clear(row.id);
-    if kind.legacy_producer {
+    if kind.legacy_producer && !row.in_bulk() {
         st.hub.emit_admin(SseEvent::CommandStarted {
             name: row.kind.clone(),
         });
@@ -200,7 +200,7 @@ pub(super) async fn complete_chain(st: &AppState, id: i64) {
 async fn on_ended(st: &AppState, ended: Ended) {
     let row = &ended.row;
     st.tasks.progress().clear(row.id);
-    if kinds::lookup(&row.kind).is_some_and(|k| k.legacy_producer) {
+    if kinds::lookup(&row.kind).is_some_and(|k| k.legacy_producer) && !row.in_bulk() {
         let status = match ended.state {
             TaskState::Done | TaskState::Skipped => "completed",
             _ => "failed",

@@ -96,15 +96,21 @@ pub fn task_entries(rows: &[(TaskRow, i64)], counters: &HashMap<i64, Counter>) -
         .map(|(r, finished)| {
             let (current, total) = match (r.is_root(), counters.get(&r.id)) {
                 (false, Some(c)) => (Some(c.current as f64), c.total.map(|t| t as f64)),
-                (true, _) => {
+                (true, own) => {
                     let counts = r.result.as_ref().and_then(|v| v.get("counts"));
                     let n = |k: &str| counts.and_then(|c| c.get(k)).and_then(Value::as_i64);
-                    n("total").map_or((None, None), |t| {
-                        (
-                            Some((n("done").unwrap_or(0) + finished) as f64),
-                            Some(t as f64),
-                        )
-                    })
+                    // A root without children (a season's detection) reports its own counter.
+                    n("total").map_or(
+                        own.map_or((None, None), |c| {
+                            (Some(c.current as f64), c.total.map(|t| t as f64))
+                        }),
+                        |t| {
+                            (
+                                Some((n("done").unwrap_or(0) + finished) as f64),
+                                Some(t as f64),
+                            )
+                        },
+                    )
                 }
                 (false, None) => (None, None),
             };
