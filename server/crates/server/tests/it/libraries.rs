@@ -1497,3 +1497,67 @@ async fn icon_and_color_fall_back_to_the_column_defaults(pool: PgPool) {
         (Some("library"), Some("primary"))
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_library_move_orders_the_lists_and_new_ones_come_last(pool: PgPool) {
+    let c = ctx(pool).await;
+    for n in ["A", "B", "C"] {
+        call(&c, "POST", "/api/libraries", &c.admin, json!({"name": n})).await;
+    }
+    let names = |v: Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (s, _) = call(
+        &c,
+        "PATCH",
+        "/api/libraries/3",
+        &c.admin,
+        json!({"position": 0}),
+    )
+    .await;
+    assert_eq!(s, 200);
+    call(&c, "POST", "/api/libraries", &c.admin, json!({"name": "0"})).await;
+    let (_, list) = call(&c, "GET", "/api/libraries", &c.admin, json!(null)).await;
+    assert_eq!(names(list), ["C", "A", "B", "0"]);
+    let (_, mine) = call(&c, "GET", "/api/libraries/mine", &c.admin, json!(null)).await;
+    assert_eq!(names(mine), ["C", "A", "B", "0"]);
+    call(
+        &c,
+        "PATCH",
+        "/api/libraries/1",
+        &c.admin,
+        json!({"position": 99}),
+    )
+    .await;
+    let (_, list) = call(&c, "GET", "/api/libraries", &c.admin, json!(null)).await;
+    assert_eq!(names(list), ["C", "B", "0", "A"]);
+    let (s, _) = call(
+        &c,
+        "PATCH",
+        "/api/libraries/1",
+        &c.admin,
+        json!({"position": -1}),
+    )
+    .await;
+    assert_eq!(s, 400);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_folder_reports_the_bytes_of_its_files(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    let (f1, f2) = folder_pair(&c).await;
+    media_with_files(&pool, "m1", &[f1, f2]).await;
+    media_with_files(&pool, "m2", &[f1]).await;
+    let (_, lib) = call(&c, "GET", "/api/libraries/1", &c.admin, json!(null)).await;
+    let sizes: Vec<_> = lib["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["size"].clone())
+        .collect();
+    assert_eq!(sizes, [json!(2), json!(1)]);
+}

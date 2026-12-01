@@ -3420,7 +3420,20 @@
       "media_type_book": "Bücher und Hörbücher",
       "media_type_comic": "Comics",
       "media_type_album": "Alben",
-      "media_type_podcast": "Podcasts"
+      "media_type_podcast": "Podcasts",
+      "search_placeholder": "Bibliothek oder Pfad suchen",
+      "search_empty": "Keine Bibliothek gefunden.",
+      "col_library": "Bibliothek",
+      "col_items": "Medien",
+      "col_size": "Größe",
+      "col_access": "Zugriff",
+      "access_count_one": "{{count}} Benutzer",
+      "access_count_other": "{{count}} Benutzer",
+      "access_admins": "Nur Administratoren",
+      "drag": "Verschieben",
+      "move_up": "Nach oben",
+      "move_down": "Nach unten",
+      "order_hint": "Ziehe die Zeilen, um die Reihenfolge der Bibliotheken in der Seitenleiste zu ändern."
     },
     "users": {
       "title": "Benutzer",

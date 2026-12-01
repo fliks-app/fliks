@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE libraries SET position = (n.pos - 1)::int\n        FROM unnest($1::int[]) WITH ORDINALITY AS n(id, pos)\n        WHERE libraries.id = n.id AND libraries.position IS DISTINCT FROM (n.pos - 1)::int",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "39f83bc64129c2f1311a2a864c5ff4b7d6a249ab3bda250c1b42b7ac75373f86"
+}

@@ -3420,7 +3420,20 @@
       "media_type_book": "Livros e audiolivros",
       "media_type_comic": "Quadrinhos",
       "media_type_album": "Álbuns",
-      "media_type_podcast": "Podcasts"
+      "media_type_podcast": "Podcasts",
+      "search_placeholder": "Pesquisar uma biblioteca ou um caminho",
+      "search_empty": "Nenhuma biblioteca corresponde.",
+      "col_library": "Biblioteca",
+      "col_items": "Mídias",
+      "col_size": "Tamanho",
+      "col_access": "Acesso",
+      "access_count_one": "{{count}} usuário",
+      "access_count_other": "{{count}} usuários",
+      "access_admins": "Apenas administradores",
+      "drag": "Mover",
+      "move_up": "Mover para cima",
+      "move_down": "Mover para baixo",
+      "order_hint": "Arraste as linhas para mudar a ordem das bibliotecas na barra lateral."
     },
     "users": {
       "title": "Utilizadores",

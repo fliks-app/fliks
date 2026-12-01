@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, icon, color, \"mediaTypes\" AS \"media_types: Json<Vec<String>>\",\n        \"defaultQualityProfileId\" AS default_quality_profile_id,\n        \"defaultLanguageProfileId\" AS default_language_profile_id\n        FROM libraries WHERE id = ANY($1) ORDER BY name COLLATE \"C\", id",
+  "query": "SELECT id, name, icon, color, \"mediaTypes\" AS \"media_types: Json<Vec<String>>\",\n        \"defaultQualityProfileId\" AS default_quality_profile_id,\n        \"defaultLanguageProfileId\" AS default_language_profile_id\n        FROM libraries WHERE id = ANY($1) ORDER BY position NULLS LAST, name COLLATE \"C\", id",
   "describe": {
     "columns": [
       {
@@ -96,5 +96,5 @@
       true
     ]
   },
-  "hash": "f8804c83ce829f7fac0f574fce777ce64aa976c40a01bcdaa2e48ebb9166e888"
+  "hash": "343161ad6b69a0af1e0a5fbffc1e7c3e0c5a9400c3c95b45a0dcceea6f7c0ec4"
 }

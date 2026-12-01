@@ -19,6 +19,7 @@ const folder = (id: number, path: string, mediaCount = 0): LibraryFolder => ({
   position: id - 1,
   disk: { freeSpace: 1, totalSpace: 2, accessible: true },
   mediaCount,
+  size: 0,
 });
 
 function setup(removeError?: unknown) {

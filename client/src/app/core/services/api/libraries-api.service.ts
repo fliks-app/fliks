@@ -37,6 +37,8 @@ export interface LibraryFolder {
   position: number;
   disk: LibraryDiskMetrics;
   mediaCount: number;
+  /** Bytes of the media files in this folder. */
+  size: number;
 }
 
 export interface RemoveFolderResult {
@@ -119,7 +121,10 @@ export interface CreateLibraryBody {
   userIds?: number[];
 }
 
-export type UpdateLibraryBody = Partial<Omit<CreateLibraryBody, 'userIds'>>;
+export type UpdateLibraryBody = Partial<Omit<CreateLibraryBody, 'userIds'>> & {
+  /** Zero-based index in the library list. */
+  position?: number;
+};
 
 @Injectable({ providedIn: 'root' })
 export class LibrariesApiService {

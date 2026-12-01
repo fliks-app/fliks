@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT m.id FROM media m JOIN editions e ON e.\"mediaId\" = m.id\n                   WHERE m.type = 'book' AND e.family = 'audio'\n                     AND m.\"libraryId\" = $1 ORDER BY m.id",
+  "query": "SELECT id FROM libraries WHERE id <> $1 ORDER BY position NULLS LAST, name COLLATE \"C\", id",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "media",
+            "table": "libraries",
             "name": "id"
           }
         }
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "6b81540b21d19fce3ed64af02d22e8b8706d76dc8e80263eb2b7065fa703ba75"
+  "hash": "e89cbee8c004ecaf7495b9cc31d325d19bbd29b4bb1e08fa63ea74b0e44a8453"
 }
