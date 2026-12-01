@@ -18,6 +18,7 @@ struct Ctx {
 async fn ctx(pool: PgPool) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
     let st = AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET);
+    fliks_server::tasks::spawn(&st);
     sqlx::raw_sql(
         r#"
         INSERT INTO roles (id, name, permissions, "isDefault") VALUES (1, 'R', '["media.read"]', false);

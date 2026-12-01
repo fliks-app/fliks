@@ -273,6 +273,7 @@ pub async fn harness_with(
         .await
         .unwrap();
     st.plugins.spawn(&st);
+    fliks_server::tasks::spawn(&st);
     let mut tokens = vec![];
     for (name, admin) in [("admin", true), ("user", false)] {
         let id: i32 = sqlx::query_scalar(

@@ -46,6 +46,7 @@ async fn ctx_with(pool: PgPool, tvdb_on: bool) -> Ctx {
         fliks_server::config::random_hex(6)
     ));
     st.images = Arc::new(img.store(data.clone()));
+    fliks_server::tasks::spawn(&st);
     sqlx::query(r#"INSERT INTO roles (name, permissions) VALUES ('reader', '["media.read"]')"#)
         .execute(&pool)
         .await

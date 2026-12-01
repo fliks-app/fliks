@@ -59,3 +59,42 @@ async fn a_file_subject_carries_its_version_quality(pool: PgPool) {
     assert_eq!(got, QUALITIES.map(Some));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[sqlx::test(migrations = false)]
+async fn an_analysis_enqueues_each_file_as_a_child_of_its_root(pool: PgPool) {
+    use fliks_server::{
+        config::Config,
+        state::AppState,
+        tasks::{self, NewTask, Origin},
+    };
+    let dir = std::env::temp_dir().join(format!("fliks-analyze-tasks-{}", std::process::id()));
+    let (media, files) = media_with_two_versions(&pool, &dir).await;
+    let st = AppState::new(
+        pool.clone(),
+        Config::from_lookup(|_| None),
+        "0123456789abcdef0123456789abcdef",
+    );
+    tasks::spawn(&st);
+    let new = NewTask::new("Analyze")
+        .media(media, None)
+        .payload(json!({"mediaId": media, "options": {"subtitleCache": true}}))
+        .origin(Origin::manual(None));
+    let root = tasks::enqueue(&st, new).await.unwrap().id;
+    tasks::wait_for(&st, root).await.unwrap();
+    let children: Vec<(String, Option<i64>, Option<i32>)> = sqlx::query_as(
+        r#"SELECT kind, "parentId", "mediaFileId" FROM tasks WHERE kind = 'SubtitleExtract' ORDER BY "mediaFileId""#,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let got: Vec<_> = children
+        .iter()
+        .map(|(k, p, f)| (k.as_str(), *p, *f))
+        .collect();
+    let want: Vec<_> = files
+        .iter()
+        .map(|f| ("SubtitleExtract", Some(root), Some(*f)))
+        .collect();
+    assert_eq!(got, want);
+    std::fs::remove_dir_all(dir).unwrap();
+}

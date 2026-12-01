@@ -237,6 +237,7 @@ async fn ctx_hello(
         st.metadata.add_plugin(p);
     }
     st.engine.start_with(Some(pool.clone()), 4849).await;
+    crate::tasks::spawn(&st);
     let app = app::router(st.clone(), None, "/nonexistent".into(), None);
     sqlx::query(r#"INSERT INTO roles (id, name, permissions) VALUES (50, 'Editor', '["media.read","media.create","media.edit","media.delete"]')"#)
         .execute(&pool)

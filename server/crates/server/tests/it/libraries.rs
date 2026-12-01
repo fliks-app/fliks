@@ -24,6 +24,7 @@ async fn ctx_with(pool: PgPool, setup: impl FnOnce(&mut AppState)) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
     let mut st = AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET);
     setup(&mut st);
+    fliks_server::tasks::spawn(&st);
     sqlx::query(r#"INSERT INTO roles (name, permissions) VALUES ('lib', '["settings.access","media.read"]')"#)
         .execute(&pool)
         .await

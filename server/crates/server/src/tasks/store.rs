@@ -99,8 +99,9 @@ pub fn keeps_history(
     failed_children: i64,
     in_bulk: bool,
 ) -> bool {
-    let legacy = kind.is_some_and(|k| k.legacy_producer) && !in_bulk;
-    let quiet = !legacy && (kind.is_some_and(|k| k.internal) || origin == OriginKind::System);
+    let internal = kind.is_some_and(|k| k.internal);
+    let legacy = kind.is_some_and(|k| k.legacy_producer) && !internal && !in_bulk;
+    let quiet = !legacy && (internal || origin == OriginKind::System);
     !quiet || state == TaskState::Failed || failed_children > 0
 }
 

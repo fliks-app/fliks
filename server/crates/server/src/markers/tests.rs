@@ -445,7 +445,7 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
     assert_eq!(body["body"]["seasonNumber"], 1);
     assert!(body["startedOn"].is_null() && body["endedOn"].is_null());
     let mut names = vec![];
-    while names.last().map(String::as_str) != Some("markers.season.completed") {
+    while names.last().map(String::as_str) != Some("command.completed") {
         let b = tokio::time::timeout(Duration::from_secs(10), rx.recv())
             .await
             .expect("the season completes")
@@ -473,8 +473,8 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
         names,
         [
             "command.started",
-            "command.completed",
-            "markers.season.completed"
+            "markers.season.completed",
+            "command.completed"
         ]
     );
     assert_eq!(
