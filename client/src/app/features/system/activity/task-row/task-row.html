@@ -27,7 +27,7 @@
       }
     </div>
     @if (isRoot() && t.origin) {
-      <div class="text-xs text-base-content/60">
+      <div class="text-sm text-base-content/60">
         {{ originKey() | translate: { name: t.origin.userName ?? '', device: t.origin.device ?? '' } }}
         ·
         {{ (since().created ? 'activity_page.created_at' : 'activity_page.since') | translate }}
@@ -45,7 +45,7 @@
       }
     }
     @if (t.subject && episodeLine(t.subject)) {
-      <div class="text-xs text-base-content/60">
+      <div class="text-sm text-base-content/60">
         @if (episodeLink(t.subject); as link) {
           <a class="link link-hover" [routerLink]="link">{{ episodeLine(t.subject) }}</a>
         } @else {
@@ -55,7 +55,7 @@
     }
   </div>
 
-  <div class="min-w-0 basis-64 grow text-xs">
+  <div class="min-w-0 basis-64 grow text-sm">
     @if (percent() !== null && !ended()) {
       <div class="flex items-center gap-2">
         <progress class="progress progress-primary w-full" [value]="percent()" max="100" [attr.aria-label]="t.label | taskText"></progress>

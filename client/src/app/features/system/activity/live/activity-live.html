@@ -43,7 +43,7 @@
                       <app-task-row [task]="child" [parent]="row" [busy]="actions.busy().has(child.id)" [highlighted]="highlightId() === child.id"
                         (act)="actions.run($event)" (showFailures)="openChildren.emit($event)" />
                     }
-                    <div class="flex flex-wrap items-center gap-3 py-2 pl-6 text-xs text-base-content/60">
+                    <div class="flex flex-wrap items-center gap-3 py-2 pl-6 text-sm text-base-content/60">
                       @if (done(row) > 0) {
                         <span>{{ 'activity_page.done_children' | translate: { count: done(row) } }}</span>
                       }

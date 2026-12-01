@@ -39,7 +39,7 @@
                   <span class="loading loading-spinner loading-xs"></span>
                 }
                 <span class="block">{{ job.label | taskText }}</span>
-                <span class="block text-xs text-base-content/60">
+                <span class="block text-sm text-base-content/60">
                   @if (job.lastRun) {
                     {{ 'activity_page.last_run' | translate }}
                     {{ job.lastRun.endedAt | localeDate: { dateStyle: 'short', timeStyle: 'short' } }}
@@ -64,7 +64,7 @@
             <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
             {{ 'activity_page.pause_all' | translate }}
           </div>
-          <p class="px-3 py-2 text-xs text-base-content/60 whitespace-normal max-w-72">
+          <p class="px-3 py-2 text-sm text-base-content/60 whitespace-normal max-w-72">
             {{ 'activity_page.pause_help' | translate }}
           </p>
           @for (choice of pauseChoices; track choice.key) {

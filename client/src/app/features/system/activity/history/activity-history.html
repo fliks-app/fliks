@@ -1,6 +1,6 @@
 <div class="flex flex-wrap items-end gap-3 mb-3">
   <label class="form-control grow basis-56">
-    <span class="label-text text-xs mb-1">{{ 'activity_page.history.search' | translate }}</span>
+    <span class="label-text text-sm mb-1">{{ 'activity_page.history.search' | translate }}</span>
     <input
       type="search"
       class="input input-bordered input-sm min-h-10 w-full"
@@ -10,7 +10,7 @@
     />
   </label>
   <label class="form-control basis-40">
-    <span class="label-text text-xs mb-1">{{ 'activity_page.history.category' | translate }}</span>
+    <span class="label-text text-sm mb-1">{{ 'activity_page.history.category' | translate }}</span>
     <select class="select select-bordered select-sm min-h-10" (change)="setFilter('category', $any($event.target).value)">
       <option value="" [selected]="!category()">{{ 'activity_page.history.all_categories' | translate }}</option>
       @for (c of categories(); track c) {
@@ -19,7 +19,7 @@
     </select>
   </label>
   <label class="form-control basis-40">
-    <span class="label-text text-xs mb-1">{{ 'activity_page.history.state' | translate }}</span>
+    <span class="label-text text-sm mb-1">{{ 'activity_page.history.state' | translate }}</span>
     <select class="select select-bordered select-sm min-h-10" (change)="setFilter('state', $any($event.target).value)">
       <option value="" [selected]="!state()">{{ 'activity_page.history.all_states' | translate }}</option>
       @for (s of states; track s) {
@@ -28,7 +28,7 @@
     </select>
   </label>
   <label class="form-control basis-40">
-    <span class="label-text text-xs mb-1">{{ 'activity_page.history.origin' | translate }}</span>
+    <span class="label-text text-sm mb-1">{{ 'activity_page.history.origin' | translate }}</span>
     <select class="select select-bordered select-sm min-h-10" (change)="setFilter('origin', $any($event.target).value)">
       <option value="" [selected]="!origin()">{{ 'activity_page.history.all_origins' | translate }}</option>
       @for (o of origins; track o) {
@@ -56,7 +56,7 @@
 } @else {
   <div class="scroll-ring-safe">
     @for (g of groups(); track g.day) {
-      <h3 class="mt-3 mb-1 text-xs font-semibold uppercase tracking-wide text-base-content/60">
+      <h3 class="mt-3 mb-1 text-sm font-semibold uppercase tracking-wide text-base-content/60">
         @switch (g.kind) {
           @case ('today') {
             {{ 'activity_page.history.today' | translate }}

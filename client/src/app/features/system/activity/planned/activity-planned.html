@@ -12,14 +12,14 @@
               ariaLabelKey="activity_page.planned.enabled_aria"
               (toggle)="toggle(s)"
             />
-            <span class="font-medium text-sm" [class.text-base-content/50]="!s.enabled">{{ s.label | taskText }}</span>
+            <span class="font-medium text-sm" [class.text-base-content/60]="!s.enabled">{{ s.label | taskText }}</span>
           </div>
           @if (backupOff(s)) {
-            <p role="alert" class="mt-1 text-xs text-warning">{{ 'activity_page.planned.backup_off_warning' | translate }}</p>
+            <p role="alert" class="mt-1 text-sm text-warning">{{ 'activity_page.planned.backup_off_warning' | translate }}</p>
           }
         </div>
 
-        <div class="min-w-0 basis-44 grow text-xs">
+        <div class="min-w-0 basis-44 grow text-sm">
           <div class="text-base-content/60">{{ 'activity_page.planned.frequency' | translate }}</div>
           @if (cron(s); as c) {
             <code class="font-mono text-sm">{{ c }}</code>
@@ -28,10 +28,10 @@
           }
         </div>
 
-        <div class="min-w-0 basis-44 grow text-xs">
+        <div class="min-w-0 basis-44 grow text-sm">
           <div class="text-base-content/60">{{ 'activity_page.planned.next_run' | translate }}</div>
           @if (!s.enabled) {
-            <span class="text-sm text-base-content/50">-</span>
+            <span class="text-sm text-base-content/60">-</span>
           } @else if (paused() && !s.runsUnderPause) {
             <span class="text-sm">{{ 'activity_page.planned.after_pause' | translate }}</span>
           } @else if (s.nextRun) {
@@ -39,11 +39,11 @@
               {{ s.nextRun | localeDate: (isToday(s.nextRun) ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }) }}
             </span>
           } @else {
-            <span class="text-sm text-base-content/50">-</span>
+            <span class="text-sm text-base-content/60">-</span>
           }
         </div>
 
-        <div class="min-w-0 basis-56 grow text-xs">
+        <div class="min-w-0 basis-56 grow text-sm">
           <div class="text-base-content/60">{{ 'activity_page.planned.last_run' | translate }}</div>
           @if (s.lastRun; as r) {
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -78,7 +78,7 @@
               <div class="text-error">{{ r.error | taskText }}</div>
             }
           } @else {
-            <span class="text-sm text-base-content/50">{{ 'activity_page.planned.never_run' | translate }}</span>
+            <span class="text-sm text-base-content/60">{{ 'activity_page.planned.never_run' | translate }}</span>
           }
         </div>
 
