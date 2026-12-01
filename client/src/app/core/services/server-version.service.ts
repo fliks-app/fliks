@@ -55,6 +55,8 @@ export const SERVER_SINCE = {
   // First release serving /api/tasks.
   tasks: '7.5.0',
   libraryWatch: '7.5.0',
+  // First release serving the admin dashboard routes (QoE history, filesystems, health latency and logs).
+  dashboard: '7.5.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

@@ -13,6 +13,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import { SseService, type MediaProgressSubject } from '../../../core/services/sse.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
+import { SystemApiService, type HealthReport } from '../../../core/services/api/system-api.service';
 import { NeedsAttentionComponent } from '../../../shared/components/needs-attention/needs-attention';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination';
 import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
@@ -22,8 +23,6 @@ import { ServerBootService } from '../../../core/services/server-boot.service';
 import { subjectEpisodeLine, subjectEpisodeLink, subjectMediaLink } from '../../../shared/utils/media-subject';
 
 export interface CommandEntry { id: number; name: string; status: string; trigger: string; startedOn: string; endedOn?: string; body?: Record<string, unknown>; }
-interface ServiceStatus { ok: boolean; message?: string; }
-interface HealthReport { version: string; uptimeSeconds: number; database: ServiceStatus; installedPlugins: number; runningPlugins: number; restartSupervisor: string | null; confPersistent?: boolean; dataPersistent?: boolean; dbSuperuser?: boolean; dbLimited?: boolean; dbGaps?: string[]; lanAddresses?: string[]; }
 /** Trimmed to what the manual-trigger button list needs. */
 interface SchedulerJob { name: string; triggerable: boolean; labelKey: string; }
 /** One row of the Activity table: running or queued work, from `ActivityRegistryService`. */
@@ -52,6 +51,7 @@ export class SystemStatusComponent implements OnInit, OnDestroy {
   protected readonly icons = icons;
 
   private readonly http = inject(HttpClient);
+  private readonly systemApi = inject(SystemApiService);
   private readonly translate = inject(TranslateService);
   private readonly confirmation = inject(ConfirmationService);
   readonly sse = inject(SseService);
@@ -195,7 +195,7 @@ export class SystemStatusComponent implements OnInit, OnDestroy {
   async loadHealth() {
     this.healthLoading.set(true);
     try {
-      this.health.set(await firstValueFrom(this.http.get<HealthReport>('/api/system/health')));
+      this.health.set(await this.systemApi.health());
     } finally { this.healthLoading.set(false); }
   }
 
