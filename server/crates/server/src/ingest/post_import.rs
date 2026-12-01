@@ -531,7 +531,7 @@ pub async fn scan_sources(st: &AppState, media_id: i32) {
 /// Whether the file's queued job may start at once (its profile has no minimum age).
 pub(crate) async fn starts_now(st: &AppState, file_id: i32) -> bool {
     sqlx::query_scalar::<_, bool>(
-        r#"SELECT "notBefore" <= now() FROM jobs WHERE "mediaFileId" = $1 AND state = 'queued' AND kind = 'optimize'"#,
+        r#"SELECT "notBefore" <= now() FROM tasks WHERE "mediaFileId" = $1 AND state = 'queued' AND kind = 'optimize'"#,
     )
     .bind(file_id)
     .fetch_optional(&st.db)

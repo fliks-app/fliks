@@ -24,9 +24,9 @@ pub async fn purge(pool: &PgPool) {
 }
 
 /// Not purged yet, and no restore in flight.
-const PENDING: &str = r#"state = 'done' AND NOT (result ? 'trashPurgedAt')
-    AND (result ? 'trashPath' OR (result ? 'ocrTrash' AND NOT (result ? 'ocrPurgedAt')))
-    AND (NOT (result ? 'restore') OR result ? 'restoredAt')"#;
+const PENDING: &str = r#"outcome = 'done' AND "trashPurgedAt" IS NULL
+    AND ("trashPath" IS NOT NULL OR ("ocrTrash" IS NOT NULL AND "ocrPurgedAt" IS NULL))
+    AND ("restoreJournal" IS NULL OR "restoredAt" IS NOT NULL)"#;
 
 fn held_of(r: &sqlx::postgres::PgRow) -> Held {
     Held {
@@ -50,9 +50,9 @@ fn held_of(r: &sqlx::postgres::PgRow) -> Held {
 async fn run(pool: &PgPool) -> sqlx::Result<()> {
     let s = settings::load(pool).await?;
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        r#"SELECT id, result ->> 'trashPath' AS path, result -> 'ocrTrash' AS ocr,
+        r#"SELECT "jobId" AS id, "trashPath" AS path, "ocrTrash" AS ocr,
              "finishedAt" < now() - make_interval(days => $1) AS expired
-           FROM jobs WHERE {PENDING} ORDER BY "finishedAt", id"#
+           FROM optimize_encodes WHERE {PENDING} ORDER BY "finishedAt", id"#
     )))
     .bind(s.trash_retention_days as i32)
     .fetch_all(pool)
@@ -78,8 +78,8 @@ async fn run(pool: &PgPool) -> sqlx::Result<()> {
         // The row lock orders the unlink against a restore, which writes `restore` under the same row.
         let mut tx = pool.begin().await?;
         let locked = sqlx::query(sqlx::AssertSqlSafe(format!(
-            r#"SELECT id, result ->> 'trashPath' AS path, result -> 'ocrTrash' AS ocr
-               FROM jobs WHERE id = $1 AND {PENDING} FOR UPDATE"#
+            r#"SELECT "jobId" AS id, "trashPath" AS path, "ocrTrash" AS ocr
+               FROM optimize_encodes WHERE "jobId" = $1 AND {PENDING} FOR UPDATE"#
         )))
         .bind(h.id)
         .fetch_optional(&mut *tx)
@@ -96,17 +96,15 @@ async fn run(pool: &PgPool) -> sqlx::Result<()> {
             remove(p).await;
         }
         // Only a removed original ends the restore; OCR SRTs alone leave a kept original restorable.
-        let key = if h.path.is_some() {
+        let column = if h.path.is_some() {
             "trashPurgedAt"
         } else {
             "ocrPurgedAt"
         };
-        sqlx::query(
-            r#"UPDATE jobs SET result = result || jsonb_build_object($2::text, now()),
-                 "updatedAt" = now() WHERE id = $1"#,
-        )
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            r#"UPDATE optimize_encodes SET "{column}" = now() WHERE "jobId" = $1"#
+        )))
         .bind(h.id)
-        .bind(key)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;

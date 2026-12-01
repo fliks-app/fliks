@@ -190,11 +190,11 @@ pub async fn put_in(db: &mut sqlx::PgConnection, n: &New<'_>) -> sqlx::Result<Op
 /// Records the stems a leased `separate` made and ends the job `done`, in one transaction held by its
 /// fence; false (nothing written) when the lease was lost or cancelled meanwhile.
 pub async fn commit_stems(
-    db: &PgPool,
+    st: &AppState,
     (id, key, attempt): (i64, &str, i32),
     rows: &[New<'_>],
 ) -> sqlx::Result<bool> {
-    let mut tx = db.begin().await?;
+    let mut tx = st.db.begin().await?;
     if !jobs::lock_leased(&mut tx, id, key, attempt).await? {
         return Ok(false);
     }
@@ -215,14 +215,16 @@ pub async fn commit_stems(
         .execute(&mut *tx)
         .await?;
     }
-    jobs::done_in(
+    let ended = jobs::done_in(
         &mut tx,
         id,
         Some(super::jobs::chained(serde_json::json!({}))),
     )
     .await?;
     tx.commit().await?;
-    crate::queue::watch::changed();
+    if let Some(e) = ended {
+        crate::tasks::exec::worker::announce(st, e).await;
+    }
     for o in old {
         let _ = tokio::fs::remove_file(o).await;
     }
@@ -240,11 +242,12 @@ async fn changed_since_queued(
         .bind(file)
         .execute(&mut *tx)
         .await?;
-    let (path, size, mtime): (Option<String>, Option<i64>, Option<i64>) =
-        sqlx::query_as(r#"SELECT "inPath", "inSize", "inMtimeMs" FROM jobs WHERE id = $1"#)
-            .bind(id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let (path, size, mtime): (Option<String>, Option<i64>, Option<i64>) = sqlx::query_as(
+        r#"SELECT "inPath", "inSize", "inMtimeMs" FROM worker_jobs WHERE "jobId" = $1"#,
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
     let Some(path) = path else {
         return Ok(false);
     };
@@ -476,18 +479,18 @@ pub async fn unprepared(
              FROM items i JOIN track_details td ON td."itemId" = i.id
              JOIN LATERAL ({}) f(file) ON true
              WHERE i.id <> ALL($1)
-               AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = f.file
-                               AND j.kind IN ('separate', 'align', 'melody') AND j.state IN ('queued', 'leased'))) t
+               AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k."mediaFileId" = f.file
+                               AND k.kind IN ('separate', 'align', 'melody') AND k.state IN ('queued', 'running'))) t
            WHERE (held < {kinds}
-                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = t.file AND j.kind = 'separate'
-                                  AND j.state IN ('cancelled', 'failed') AND j."profileHash" = $3))
+                  AND NOT EXISTS (SELECT 1 FROM karaoke_steps j WHERE j."mediaFileId" = t.file AND j.kind = 'separate'
+                                  AND j.outcome = 'failed' AND j.payload ->> 'profile' = $3))
               OR (held >= {kinds} AND $6
                   AND EXISTS (SELECT 1 FROM lyrics l WHERE l."itemId" = t.id AND l.kind = 'main'
                               AND l.source <> 'generated')
                   AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l."itemId" = t.id AND l.kind = 'main'
                                   AND l.sync = 'word')
-                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = t.file AND j.kind = 'align'
-                                  AND j.state IN ('cancelled', 'failed')))
+                  AND NOT EXISTS (SELECT 1 FROM karaoke_steps j WHERE j."mediaFileId" = t.file AND j.kind = 'align'
+                                  AND j.outcome = 'failed'))
            ORDER BY held >= {kinds}, stale, id DESC LIMIT $2"#,
         track_file_sql("i.id"),
         kinds = KINDS.len()
@@ -564,7 +567,8 @@ pub async fn sweep(st: &AppState) -> std::io::Result<()> {
         };
         // A leased `separate` writes the folder (the engine, or a worker's commit).
         let separating: bool = sqlx::query_scalar(
-            r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND kind = 'separate' AND state = 'leased')"#,
+            r#"SELECT EXISTS (SELECT 1 FROM tasks WHERE "mediaFileId" = $1 AND kind = 'separate'
+                 AND state = 'running' AND phase = 'leased')"#,
         )
         .bind(file)
         .fetch_one(&st.db)

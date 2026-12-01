@@ -29,7 +29,7 @@
             "mediaType": "movie",
             "outSize": null,
             "paused": false,
-            "priority": 5,
+            "priority": 2,
             "progress": 0,
             "restorable": false,
             "runsOn": null,

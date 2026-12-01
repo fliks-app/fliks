@@ -1,0 +1,209 @@
+{
+  "ignore": [
+    "$..createdAt",
+    "$..updatedAt"
+  ],
+  "name": "optimize-encodes-list",
+  "seed": "optimize",
+  "steps": [
+    {
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/optimize/encodes",
+      "expect": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "attempt": 0,
+              "codec": "hevc",
+              "createdAt": "x",
+              "deviceId": null,
+              "durationSeconds": null,
+              "error": {
+                "class": "unchanged",
+                "message": "already optimal"
+              },
+              "failures": 0,
+              "id": 3,
+              "inPath": null,
+              "inSize": null,
+              "kind": "optimize",
+              "level": "transcode",
+              "libraryId": 1,
+              "mediaFileId": 6,
+              "mediaId": 6,
+              "mediaType": "movie",
+              "outSize": null,
+              "paused": false,
+              "priority": 0,
+              "progress": 0,
+              "restorable": false,
+              "runsOn": null,
+              "title": "Parity Movie 06",
+              "updatedAt": "x",
+              "workerId": null,
+              "outcome": "skipped",
+              "finishedAt": "2026-11-05T10:00:01.000Z"
+            },
+            {
+              "attempt": 3,
+              "codec": "copy",
+              "createdAt": "x",
+              "deviceId": "cpu",
+              "durationSeconds": 60,
+              "error": {
+                "class": "encode",
+                "message": "encoder exited 1"
+              },
+              "failures": 3,
+              "id": 2,
+              "inPath": null,
+              "inSize": null,
+              "kind": "optimize",
+              "level": "remux",
+              "libraryId": 1,
+              "mediaFileId": 2,
+              "mediaId": 2,
+              "mediaType": "movie",
+              "outSize": null,
+              "paused": false,
+              "priority": 0,
+              "progress": 0,
+              "restorable": false,
+              "runsOn": null,
+              "title": "Parity Movie 02",
+              "updatedAt": "x",
+              "workerId": null,
+              "outcome": "failed",
+              "finishedAt": "2026-11-02T10:02:00.000Z"
+            },
+            {
+              "attempt": 1,
+              "codec": "hevc",
+              "createdAt": "x",
+              "deviceId": "gpu0",
+              "durationSeconds": 5400.5,
+              "error": null,
+              "failures": 0,
+              "id": 1,
+              "inPath": "/tmp/fliks-parity/Parity Movie 01 (2020).mkv",
+              "inSize": 73237,
+              "kind": "optimize",
+              "level": "transcode",
+              "libraryId": 1,
+              "mediaFileId": 1,
+              "mediaId": 1,
+              "mediaType": "movie",
+              "outSize": 41000,
+              "paused": false,
+              "priority": 0,
+              "progress": 1,
+              "restorable": true,
+              "runsOn": null,
+              "title": "Parity Movie 01",
+              "updatedAt": "x",
+              "workerId": null,
+              "outcome": "done",
+              "finishedAt": "2026-11-01T10:06:00.000Z"
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/optimize/encodes?page=2&limit=2",
+      "expect": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "attempt": 1,
+              "codec": "hevc",
+              "createdAt": "x",
+              "deviceId": "gpu0",
+              "durationSeconds": 5400.5,
+              "error": null,
+              "failures": 0,
+              "id": 1,
+              "inPath": "/tmp/fliks-parity/Parity Movie 01 (2020).mkv",
+              "inSize": 73237,
+              "kind": "optimize",
+              "level": "transcode",
+              "libraryId": 1,
+              "mediaFileId": 1,
+              "mediaId": 1,
+              "mediaType": "movie",
+              "outSize": 41000,
+              "paused": false,
+              "priority": 0,
+              "progress": 1,
+              "restorable": true,
+              "runsOn": null,
+              "title": "Parity Movie 01",
+              "updatedAt": "x",
+              "workerId": null,
+              "outcome": "done",
+              "finishedAt": "2026-11-01T10:06:00.000Z"
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/optimize/encodes/99",
+      "expect": {
+        "status": 404,
+        "body": {
+          "error": "Not Found",
+          "message": "Encode #99 not found",
+          "statusCode": 404
+        }
+      }
+    },
+    {
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/optimize/encodes/1",
+      "expect": {
+        "body": {
+          "copyReason": null,
+          "cpuFallback": true,
+          "cpuFallbackReason": "gpu busy",
+          "diff": {
+            "changes": [
+              "video: h264 to hevc"
+            ],
+            "warnings": []
+          },
+          "doneLevel": "transcode",
+          "encodedAt": "2026-11-01T10:05:00.000Z",
+          "finishedAt": "2026-11-01T10:06:00.000Z",
+          "output": {
+            "audio": [],
+            "formatBitRate": 1000,
+            "formatName": "matroska",
+            "subtitles": [],
+            "video": {
+              "codec": "hevc"
+            }
+          },
+          "sampledSavingsPct": 40,
+          "savingsPct": 42.5,
+          "source": {
+            "durationSeconds": 5400.5
+          },
+          "ssim": 0.98,
+          "startedAt": "2026-11-01T10:01:00.000Z"
+        },
+        "status": 200
+      }
+    }
+  ]
+}

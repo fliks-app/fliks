@@ -49,6 +49,7 @@ export const SERVER_SINCE = {
   libraryFacets: '7.4.0',
   imageLinks: '7.4.0',
   pluginJobs: '7.6.0',
+  optimizeEncodes: '7.6.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
 } as const;

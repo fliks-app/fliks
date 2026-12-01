@@ -11,7 +11,7 @@
       "expect": {
         "body": [
           {
-            "attempt": 1,
+            "attempt": 0,
             "codec": null,
             "createdAt": "x",
             "deviceId": null,
@@ -20,7 +20,7 @@
               "class": "align",
               "message": "no lyrics"
             },
-            "failures": 1,
+            "failures": 0,
             "id": 9,
             "inPath": null,
             "inSize": null,
@@ -147,7 +147,7 @@
             "mediaType": "movie",
             "outSize": null,
             "paused": false,
-            "priority": 5,
+            "priority": 2,
             "progress": 0,
             "restorable": false,
             "runsOn": null,
@@ -175,7 +175,7 @@
             "mediaType": "movie",
             "outSize": null,
             "paused": false,
-            "priority": 10,
+            "priority": 3,
             "progress": 0.5,
             "restorable": false,
             "runsOn": "cpu",
@@ -207,13 +207,13 @@
             "outSize": null,
             "paused": false,
             "priority": 0,
-            "progress": 0.25,
+            "progress": 0,
             "restorable": false,
             "runsOn": null,
             "state": "failed",
             "title": "Parity Movie 02",
             "updatedAt": "x",
-            "workerId": "worker-a"
+            "workerId": null
           },
           {
             "attempt": 1,
@@ -241,7 +241,7 @@
             "state": "done",
             "title": "Parity Movie 01",
             "updatedAt": "x",
-            "workerId": "worker-a"
+            "workerId": null
           }
         ],
         "status": 200

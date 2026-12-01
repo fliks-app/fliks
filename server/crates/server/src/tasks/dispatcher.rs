@@ -200,7 +200,7 @@ pub(super) async fn complete_chain(st: &AppState, id: i64) {
     }
 }
 
-async fn on_ended(st: &AppState, ended: Ended) {
+pub(super) async fn on_ended(st: &AppState, ended: Ended) {
     let row = &ended.row;
     st.tasks.progress().clear(row.id);
     if kinds::lookup(&row.kind).is_some_and(|k| k.legacy_producer) && !row.in_bulk() {

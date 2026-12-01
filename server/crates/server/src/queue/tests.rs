@@ -7,15 +7,8 @@ use sqlx::PgPool;
 
 async fn job(pool: &PgPool, codec: Option<&str>, in_path: &str) -> i64 {
     let plan = json!({ "level": "reencode", "codec": codec });
-    sqlx::query_scalar(
-        r#"INSERT INTO jobs (kind, payload, "profileHash", "inPath", "inSize")
-           VALUES ('optimize', $1, 'h', $2, 1) RETURNING id"#,
-    )
-    .bind(json!({ "info": { "video": [], "audio": [], "subtitles": [] }, "plan": plan }))
-    .bind(in_path)
-    .fetch_one(pool)
-    .await
-    .unwrap()
+    let payload = json!({ "info": { "video": [], "audio": [], "subtitles": [] }, "plan": plan });
+    testing::insert(pool, "optimize", None, payload, 0, Some(in_path)).await
 }
 
 fn want<'a>(key: &'a str, codecs: &'a [String]) -> Want<'a> {
@@ -41,13 +34,7 @@ fn err(class: JobErrorClass) -> JobError {
     }
 }
 
-async fn state(pool: &PgPool, id: i64) -> String {
-    sqlx::query_scalar("SELECT state FROM jobs WHERE id = $1")
-        .bind(id)
-        .fetch_one(pool)
-        .await
-        .unwrap()
-}
+use super::store::testing::{self, state};
 
 #[sqlx::test(migrations = false)]
 async fn a_stale_worker_is_fenced_out_after_its_lease_expired(pool: PgPool) {
@@ -59,7 +46,7 @@ async fn a_stale_worker_is_fenced_out_after_its_lease_expired(pool: PgPool) {
         .unwrap()
         .unwrap();
     assert_eq!(first.attempt, 1);
-    sqlx::query(r#"UPDATE jobs SET "leaseUntil" = now() - interval '1 second'"#)
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
         .execute(&pool)
         .await
         .unwrap();
@@ -94,7 +81,7 @@ async fn a_restart_mid_job_keeps_the_lease(pool: PgPool) {
     crate::db::migrate(&pool).await.unwrap();
     let id = job(&pool, None, "/m/a.mkv").await;
     store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
-    sqlx::query(r#"UPDATE jobs SET "leaseUntil" = now() - interval '1 minute'"#)
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 minute'"#)
         .execute(&pool)
         .await
         .unwrap();
@@ -174,11 +161,7 @@ async fn a_hardware_planned_encode_stays_off_the_cpu_while_a_gpu_exists(pool: Pg
         ..want("w1", &[])
     };
     assert!(store::take(&pool, &gpu).await.unwrap().is_some());
-    sqlx::query(r#"UPDATE jobs SET state = 'queued', "leaseUntil" = NULL, "workerId" = NULL, "deviceId" = NULL WHERE id = $1"#)
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    testing::requeue(&pool, id).await;
     // Nobody has hardware: the cpu takes it, and a software plan goes to software devices only.
     let fallback = vec!["hevc".to_string()];
     assert!(
@@ -210,7 +193,7 @@ async fn a_plan_with_sidecars_falls_back_against_path_readers_only(pool: PgPool)
     let hevc = vec!["hevc".to_string()];
     let plain = job(&pool, Some("hevc"), "/m/a.mkv").await;
     let sidecar = job(&pool, Some("hevc"), "/m/b.mkv").await;
-    sqlx::query(r#"UPDATE jobs SET payload = jsonb_set(payload, '{plan,extraSubtitles}', '["/m/b.srt"]') WHERE id = $1"#)
+    sqlx::query(r#"UPDATE tasks SET payload = jsonb_set(payload, '{plan,extraSubtitles}', '["/m/b.srt"]') WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#)
         .bind(sidecar)
         .execute(&pool)
         .await
@@ -239,7 +222,8 @@ async fn a_handed_back_job_is_queued_again_at_once_without_counting(pool: PgPool
         .await
         .unwrap();
     let (state, failures, worker): (String, i32, Option<String>) = sqlx::query_as(
-        r#"SELECT state, failures, "workerId" FROM jobs WHERE id = $1 AND "notBefore" <= now()"#,
+        r#"SELECT t.state, w.failures, w."workerId" FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+           WHERE w."jobId" = $1 AND t."notBefore" <= now()"#,
     )
     .bind(id)
     .fetch_one(&pool)
@@ -299,7 +283,7 @@ async fn engine_failures_retry_then_fail_and_busy_does_not_count(pool: PgPool) {
     crate::db::migrate(&pool).await.unwrap();
     let id = job(&pool, None, "/m/a.mkv").await;
     for attempt in 1..=3 {
-        sqlx::query(r#"UPDATE jobs SET "notBefore" = now()"#)
+        sqlx::query(r#"UPDATE tasks SET "notBefore" = now()"#)
             .execute(&pool)
             .await
             .unwrap();
@@ -314,11 +298,12 @@ async fn engine_failures_retry_then_fail_and_busy_does_not_count(pool: PgPool) {
     store::fail(&pool, busy, "w1", 1, &err(JobErrorClass::Busy))
         .await
         .unwrap();
-    let failures: i32 = sqlx::query_scalar("SELECT failures FROM jobs WHERE id = $1")
-        .bind(busy)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let failures: i32 =
+        sqlx::query_scalar(r#"SELECT failures FROM worker_jobs WHERE "jobId" = $1"#)
+            .bind(busy)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!((state(&pool, busy).await.as_str(), failures), ("queued", 0));
 }
 
@@ -370,7 +355,7 @@ async fn moving_or_deleting_a_media_file_cancels_its_pending_job(pool: PgPool) {
         )
         .fetch_one(&pool).await.unwrap();
         let id = job(&pool, None, "/m/a.mkv").await;
-        sqlx::query(r#"UPDATE jobs SET "mediaFileId" = $2 WHERE id = $1"#)
+        sqlx::query(r#"UPDATE tasks SET "mediaFileId" = $2 WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#)
             .bind(id)
             .bind(file)
             .execute(&pool)
@@ -389,14 +374,9 @@ async fn a_worker_without_the_library_is_not_leased_what_needs_server_paths(pool
         json!({ "level": "metadata", "codec": null }),
         json!({ "level": "remux", "codec": null, "extraSubtitles": [{ "path": "/m/a.srt" }] }),
     ] {
-        sqlx::query(
-            r#"INSERT INTO jobs (kind, payload, "profileHash", "inPath", "inSize")
-               VALUES ('optimize', $1, 'h', '/m/a.mkv', 1)"#,
-        )
-        .bind(json!({ "info": { "video": [], "audio": [], "subtitles": [] }, "plan": plan }))
-        .execute(&pool)
-        .await
-        .unwrap();
+        let payload =
+            json!({ "info": { "video": [], "audio": [], "subtitles": [] }, "plan": plan });
+        testing::insert(&pool, "optimize", None, payload, 0, Some("/m/a.mkv")).await;
     }
     assert!(
         store::take(&pool, &want("t1:w", &hevc))
@@ -467,14 +447,8 @@ async fn a_lease_wakes_the_job_watcher(pool: PgPool) {
 }
 
 async fn separate_job(pool: &PgPool) -> i64 {
-    sqlx::query_scalar(
-        r#"INSERT INTO jobs (kind, payload, "profileHash", priority, "inPath", "inSize")
-           VALUES ('separate', '{"info":{"video":[],"audio":[],"subtitles":[]}}', 'h', -1, '/m/a.flac', 1)
-           RETURNING id"#,
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap()
+    let payload = json!({"info": {"video": [], "audio": [], "subtitles": []}});
+    testing::insert(pool, "separate", None, payload, -1, Some("/m/a.flac")).await
 }
 
 #[sqlx::test(migrations = false)]
@@ -509,13 +483,13 @@ async fn a_model_failure_requeues_without_counting(pool: PgPool) {
     store::fail(&pool, id, "w1", 1, &err(JobErrorClass::Model))
         .await
         .unwrap();
-    let (state, failures): (String, i32) =
-        sqlx::query_as("SELECT state, failures FROM jobs WHERE id = $1")
+    let failures: i32 =
+        sqlx::query_scalar(r#"SELECT failures FROM worker_jobs WHERE "jobId" = $1"#)
             .bind(id)
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!((state.as_str(), failures), ("queued", 0));
+    assert_eq!((state(&pool, id).await.as_str(), failures), ("queued", 0));
 }
 
 #[test]
@@ -556,7 +530,7 @@ async fn a_state_change_without_a_wake_up_is_announced_by_the_fallback(pool: PgP
     super::watch::spawn_with_fallback(&st, std::time::Duration::from_millis(100));
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     let id = job(&pool, Some("hevc"), "/m/a.mkv").await;
-    sqlx::query("UPDATE jobs SET state = 'cancelled' WHERE id = $1")
+    sqlx::query(r#"UPDATE tasks SET state = 'cancelled', "endedAt" = now() WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#)
         .bind(id)
         .execute(&pool)
         .await
@@ -577,17 +551,14 @@ async fn a_state_change_without_a_wake_up_is_announced_by_the_fallback(pool: PgP
 
 /// A karaoke step on a fresh media file of its own (one active job per file).
 async fn karaoke_job(pool: &PgPool, kind: &str, priority: i32) -> i64 {
-    sqlx::query_scalar(
-        r#"WITH f AS (INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality)
-                      VALUES (1, 1, md5(random()::text), 1, 'FLAC') RETURNING id)
-           INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority)
-           SELECT $1, f.id, '{}', 'h', $2 FROM f RETURNING id"#,
+    let file: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality)
+           VALUES (1, 1, md5(random()::text), 1, 'FLAC') RETURNING id"#,
     )
-    .bind(kind)
-    .bind(priority)
     .fetch_one(pool)
     .await
-    .unwrap()
+    .unwrap();
+    testing::insert(pool, kind, Some(file), json!({}), priority, None).await
 }
 
 #[sqlx::test(migrations = false)]
@@ -624,11 +595,7 @@ async fn the_server_karaoke_worker_keeps_a_slot_for_requests_and_workers_never_l
         store::take(&pool, &w).await.unwrap().map(|t| t.id),
         Some(separate)
     );
-    sqlx::query(r#"UPDATE jobs SET state = 'queued', "workerId" = NULL WHERE id = $1"#)
-        .bind(separate)
-        .execute(&pool)
-        .await
-        .unwrap();
+    testing::requeue(&pool, separate).await;
     // Unattended steps wait while the queue is closed; an unattended separate only where allowed.
     assert_eq!(take(want(false, false)).await, None);
     assert_eq!(take(want(false, true)).await, Some(align));

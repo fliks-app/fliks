@@ -412,6 +412,12 @@ pub(super) async fn execute(st: &AppState, lease: &Lease, step: Step) -> Result<
     }
 }
 
+async fn announce(st: &AppState, ended: Option<crate::tasks::Ended>) {
+    if let Some(e) = ended {
+        crate::tasks::exec::worker::announce(st, e).await;
+    }
+}
+
 /// Ends the lease `done` with nothing written: the step had no work left; `chain` when its chain goes on.
 async fn finish_empty(st: &AppState, lease: &Lease, chain: bool) -> Result<Ran, StepError> {
     let (id, key, attempt) = lease.fence();
@@ -419,9 +425,9 @@ async fn finish_empty(st: &AppState, lease: &Lease, chain: bool) -> Result<Ran, 
     let committed = queue_store::lock_leased(&mut tx, id, key, attempt).await?;
     if committed {
         let result = chain.then(|| jobs::chained(serde_json::json!({})));
-        queue_store::done_in(&mut tx, id, result).await?;
+        let ended = queue_store::done_in(&mut tx, id, result).await?;
         tx.commit().await?;
-        crate::queue::watch::changed();
+        announce(st, ended).await;
     }
     Ok(Ran {
         committed,
@@ -534,7 +540,7 @@ async fn separate(
             audio: Some(&audio),
         });
     }
-    let committed = store::commit_stems(&st.db, lease.fence(), &rows).await?;
+    let committed = store::commit_stems(st, lease.fence(), &rows).await?;
     if committed {
         evict(st).await;
     } else {
@@ -795,9 +801,10 @@ async fn align(
     }
     if !lstore::lock_for_align(&mut tx, src.id, &src.doc.0, (item, &src.lang)).await? {
         tracing::info!("karaoke align of item #{item} dropped: the lyrics changed meanwhile");
-        queue_store::done_in(&mut tx, id, Some(jobs::chained(serde_json::json!({})))).await?;
+        let ended =
+            queue_store::done_in(&mut tx, id, Some(jobs::chained(serde_json::json!({})))).await?;
         tx.commit().await?;
-        crate::queue::watch::changed();
+        announce(st, ended).await;
         return Ok(Ran {
             committed: true,
             provider: None,
@@ -843,9 +850,9 @@ async fn align(
     .await?;
     lstore::stamp_alignment(&mut tx, row, &stamp).await?;
     let result = jobs::chained(serde_json::json!({ "matched": a.matched }));
-    queue_store::done_in(&mut tx, id, Some(result)).await?;
+    let ended = queue_store::done_in(&mut tx, id, Some(result)).await?;
     tx.commit().await?;
-    crate::queue::watch::changed();
+    announce(st, ended).await;
     Ok(Ran {
         committed: true,
         provider: None,
@@ -985,9 +992,10 @@ async fn melody(
     if !write_pitch(&mut tx, target.id, &target.doc.0, &notes, &by).await? {
         tracing::info!("karaoke melody of item #{item} dropped: the lyrics changed meanwhile");
     }
-    queue_store::done_in(&mut tx, id, Some(jobs::chained(serde_json::json!({})))).await?;
+    let ended =
+        queue_store::done_in(&mut tx, id, Some(jobs::chained(serde_json::json!({})))).await?;
     tx.commit().await?;
-    crate::queue::watch::changed();
+    announce(st, ended).await;
     Ok(Ran {
         committed: true,
         provider: None,

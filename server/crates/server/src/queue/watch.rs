@@ -1,12 +1,17 @@
 //! Job state changes, for the tracking page (SSE) and the optimizer notifications.
-use crate::{events::SseEvent, notifications, state::AppState};
+use crate::{
+    events::SseEvent,
+    notifications,
+    state::AppState,
+    tasks::exec::worker::{FROM, LEGACY_STATE},
+};
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 use sqlx::Row;
 use std::{collections::HashMap, time::Duration};
 use tokio::sync::Notify;
 
-// Rust writers wake the watcher; the fallback covers the `jobs` writes of DB triggers.
+// Rust writers wake the watcher; the fallback covers the task writes of DB triggers.
 const FALLBACK: Duration = Duration::from_secs(60);
 
 pub(super) static CHANGED: Notify = Notify::const_new();
@@ -37,6 +42,7 @@ pub(super) fn spawn_with_fallback(st: &AppState, fallback: Duration) {
             tokio::pin!(next);
             // Armed before the sweep, so a change committed during it wakes the next one.
             next.as_mut().enable();
+            crate::tasks::exec::worker::drain(&st).await;
             match sweep(&st, since, &mut seen).await {
                 Ok(Some(latest)) => since = latest,
                 Ok(None) => {}
@@ -52,12 +58,20 @@ async fn sweep(
     since: DateTime<Utc>,
     seen: &mut HashMap<i64, String>,
 ) -> sqlx::Result<Option<DateTime<Utc>>> {
-    let rows = sqlx::query(
-        r#"SELECT j.id, j.kind, j.state, j.error, j."mediaFileId" AS file, j."inSize", j."outSize", j."updatedAt",
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"SELECT j.id, j.kind, j.state, j.error, j.file, j."inSize", j."outSize", j."updatedAt",
                   COALESCE(m.title, regexp_replace(COALESCE(j."inPath", ''), '^.*/', '')) AS title
-           FROM jobs j LEFT JOIN media_files f ON f.id = j."mediaFileId" LEFT JOIN media m ON m.id = f."mediaId"
-           WHERE j."updatedAt" >= $1 ORDER BY j."updatedAt""#,
-    )
+           FROM (SELECT w."jobId" AS id, t.kind, {LEGACY_STATE} AS state, t.error, t."mediaFileId" AS file,
+                        w."inSize", w."outSize", w."inPath", t."updatedAt" FROM {FROM}
+                 UNION ALL
+                 SELECT "jobId", kind, outcome, error, "mediaFileId", "inSize", "outSize", "inPath", "updatedAt"
+                 FROM optimize_encodes
+                 UNION ALL
+                 SELECT "jobId", kind, outcome, error, "mediaFileId", NULL, NULL, NULL, "updatedAt"
+                 FROM karaoke_steps) j
+           LEFT JOIN media_files f ON f.id = j.file LEFT JOIN media m ON m.id = f."mediaId"
+           WHERE j."updatedAt" >= $1 ORDER BY j."updatedAt""#
+    )))
     // Overlaps the last sweep: a transaction that began before it may commit after it.
     .bind(since - chrono::Duration::seconds(5))
     .fetch_all(&st.db)
@@ -106,7 +120,7 @@ async fn sweep(
             }
             "failed" if matches!(class, "corrupt" | "damaged") => {
                 let file: Option<i32> = r.get("file");
-                if !first_corrupt(st, id, file).await? {
+                if !first_corrupt(st, file).await? {
                     continue;
                 }
                 if let Some(file) = file {
@@ -128,19 +142,22 @@ async fn sweep(
     Ok(latest)
 }
 
-/// Marks the job and tells whether no job of the file reported its corruption before.
-async fn first_corrupt(st: &AppState, job: i64, file: Option<i32>) -> sqlx::Result<bool> {
+/// Marks the file and tells whether no job of it reported its corruption before.
+async fn first_corrupt(st: &AppState, file: Option<i32>) -> sqlx::Result<bool> {
+    let Some(file) = file else { return Ok(true) };
     let already: bool = sqlx::query_scalar(
-        r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND result ? 'corruptNotifiedAt')"#,
+        r#"SELECT EXISTS (SELECT 1 FROM media_file_optimization
+                          WHERE "mediaFileId" = $1 AND "corruptNotifiedAt" IS NOT NULL)"#,
     )
     .bind(file)
     .fetch_one(&st.db)
     .await?;
     sqlx::query(
-        r#"UPDATE jobs SET result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('corruptNotifiedAt', now())
-           WHERE id = $1 AND NOT (COALESCE(result, '{}'::jsonb) ? 'corruptNotifiedAt')"#,
+        r#"INSERT INTO media_file_optimization ("mediaFileId", "corruptNotifiedAt") VALUES ($1, now())
+           ON CONFLICT ("mediaFileId") DO UPDATE SET
+             "corruptNotifiedAt" = COALESCE(media_file_optimization."corruptNotifiedAt", now())"#,
     )
-    .bind(job)
+    .bind(file)
     .execute(&st.db)
     .await?;
     Ok(!already)

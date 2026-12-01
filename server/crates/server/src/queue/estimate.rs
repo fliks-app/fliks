@@ -26,9 +26,14 @@ pub async fn speeds(st: &AppState) -> sqlx::Result<Speeds> {
                           payload #>> '{plan,level}' AS level,
                           (payload #>> '{info,durationSeconds}')::float8 AS dur,
                           EXTRACT(EPOCH FROM "encodedAt" - "startedAt")::float8 AS wall, "encodedAt"
-                   FROM jobs WHERE kind = 'optimize' AND "encodedAt" IS NOT NULL AND "startedAt" IS NOT NULL
-                     AND "deviceId" IS NOT NULL AND payload #>> '{info,durationSeconds}' IS NOT NULL
-                     AND state IN ('staged', 'committing', 'done')) d) t
+                   FROM (SELECT t.payload, t.result, w."deviceId", w."encodedAt", t."startedAt"
+                         FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+                         WHERE t.kind = 'optimize' AND t.state = 'running' AND t.phase IN ('staged', 'committing')
+                         UNION ALL
+                         SELECT payload, result, "deviceId", "encodedAt", "startedAt" FROM optimize_encodes
+                         WHERE kind = 'optimize' AND outcome = 'done') j
+                   WHERE "encodedAt" IS NOT NULL AND "startedAt" IS NOT NULL
+                     AND "deviceId" IS NOT NULL AND payload #>> '{info,durationSeconds}' IS NOT NULL) d) t
            WHERE rn <= $1 AND wall > 0 GROUP BY "deviceId", level"#,
     )
     .bind(LAST_JOBS)
@@ -110,9 +115,11 @@ pub struct Estimate {
 /// What is queued or running, and when it should end.
 pub async fn remaining(st: &AppState) -> sqlx::Result<Estimate> {
     let rows = sqlx::query(
-        r#"SELECT payload #>> '{plan,level}' AS level, count(*) AS n,
-             COALESCE(sum(COALESCE((payload #>> '{info,durationSeconds}')::float8, 0) * (1 - progress)), 0)::float8 AS play
-           FROM jobs WHERE kind = 'optimize' AND state IN ('queued', 'leased') GROUP BY 1"#,
+        r#"SELECT t.payload #>> '{plan,level}' AS level, count(*) AS n,
+             COALESCE(sum(COALESCE((t.payload #>> '{info,durationSeconds}')::float8, 0) * (1 - w.progress)), 0)::float8 AS play
+           FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+           WHERE t.kind = 'optimize' AND (t.state = 'queued' OR (t.state = 'running' AND t.phase = 'leased'))
+           GROUP BY 1"#,
     )
     .fetch_all(&st.db)
     .await?;

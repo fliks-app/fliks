@@ -5,10 +5,19 @@ use crate::{
     ingest::fsx,
     optimize::{diff, select},
     state::AppState,
+    tasks::{
+        TaskError,
+        exec::{
+            TaskCtx,
+            worker::{self, NewWorkerJob},
+        },
+        model::{NewTask, Origin},
+        store::{self, Entry},
+    },
 };
 use fliks_engine_core::api::{MediaInfo, OptimizePayload, OptimizePlan};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::Row;
 use std::time::UNIX_EPOCH;
 
@@ -196,6 +205,37 @@ fn stat(abs: &std::path::Path) -> Option<Snapshot> {
     })
 }
 
+/// Where a job hangs: a batch root as parent, or the origin of a root job.
+pub(super) struct Src {
+    pub parent: Option<i64>,
+    pub origin: Origin,
+}
+
+impl Src {
+    pub fn of(origin: Origin) -> Self {
+        Self {
+            parent: None,
+            origin,
+        }
+    }
+
+    pub fn child(root: i64) -> Self {
+        Self::of(Origin::system()).under(root)
+    }
+
+    fn under(mut self, root: i64) -> Self {
+        self.parent = Some(root);
+        self
+    }
+}
+
+fn db_err(e: TaskError) -> sqlx::Error {
+    match e {
+        TaskError::Db(e) => e,
+        e => sqlx::Error::Protocol(e.to_string()),
+    }
+}
+
 /// Queues one job per file, a file at a time so one failure does not hide the rest.
 pub async fn queue_files(
     st: &AppState,
@@ -203,11 +243,12 @@ pub async fn queue_files(
     force: bool,
     priority: i32,
 ) -> sqlx::Result<Vec<Queued>> {
+    let src = Src::of(Origin::manual(None));
     let mut out = Vec::with_capacity(ids.len());
     for &id in ids {
-        let q = queue_one(st, id, force, priority, false, None).await?;
+        let q = queue_one(st, id, force, priority, false, None, &src).await?;
         if q.outcome == Outcome::OcrPending {
-            record_marker(st, id, "ocr_pending").await?;
+            mark_review(st, id).await?;
         }
         out.push(q);
     }
@@ -218,18 +259,23 @@ pub async fn queue_files(
 
 /// A new file of a library that optimizes them: queued now, to start once it is `min_age_days` old.
 pub async fn queue_new(st: &AppState, id: i32) -> sqlx::Result<Queued> {
-    queue_new_cached(st, id, &mut Cache::new()).await
+    let src = Src::of(Origin::system());
+    queue_new_cached(st, id, &mut Cache::new(), super::priority::NORMAL, &src).await
 }
 
 /// Each library's `Context`, loaded once for a pass over many files.
 pub type Cache = std::collections::HashMap<i32, Option<select::Context>>;
 
-pub async fn queue_new_cached(st: &AppState, id: i32, cache: &mut Cache) -> sqlx::Result<Queued> {
-    let q = queue_one(st, id, false, super::priority::NORMAL, true, Some(cache)).await?;
-    match q.outcome {
-        Outcome::Shared => record_marker(st, id, "shared").await?,
-        Outcome::OcrPending => record_marker(st, id, "ocr_pending").await?,
-        _ => {}
+pub(super) async fn queue_new_cached(
+    st: &AppState,
+    id: i32,
+    cache: &mut Cache,
+    priority: i32,
+    src: &Src,
+) -> sqlx::Result<Queued> {
+    let q = queue_one(st, id, false, priority, true, Some(cache), src).await?;
+    if matches!(q.outcome, Outcome::Shared | Outcome::OcrPending) {
+        mark_review(st, id).await?;
     }
     if q.outcome == Outcome::Queued {
         st.queue.wake.notify_waiters();
@@ -238,17 +284,15 @@ pub async fn queue_new_cached(st: &AppState, id: i32, cache: &mut Cache) -> sqlx
     Ok(q)
 }
 
-/// A `skipped` marker of a class, once per file: `shared` files are looked at again by the review
-/// pass, `ocr_pending` ones are queued when their OCR ends.
-async fn record_marker(st: &AppState, id: i32, class: &str) -> sqlx::Result<()> {
+/// Once per file: `shared` files are looked at again by the review pass, `ocr_pending` ones are queued
+/// when their OCR ends.
+async fn mark_review(st: &AppState, id: i32) -> sqlx::Result<()> {
     let r = sqlx::query(
-        r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", state, error, "finishedAt")
-           SELECT 'optimize', $1, '{}'::jsonb, $2, 'skipped', jsonb_build_object('class', $2::text), now()
-           WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE "mediaFileId" = $1 AND state = 'skipped'
-                               AND error->>'class' = $2)"#,
+        r#"INSERT INTO media_file_optimization ("mediaFileId", "reviewSharedAt") VALUES ($1, now())
+           ON CONFLICT ("mediaFileId") DO UPDATE SET "reviewSharedAt" = now()
+           WHERE media_file_optimization."reviewSharedAt" IS NULL"#,
     )
     .bind(id)
-    .bind(class)
     .execute(&st.db)
     .await?;
     if r.rows_affected() > 0 {
@@ -259,14 +303,14 @@ async fn record_marker(st: &AppState, id: i32, class: &str) -> sqlx::Result<()> 
 
 /// The OCR of a file's tracks ended (done or failed): a file that waited for it is queued now.
 pub async fn after_ocr(st: &AppState, file: i32) {
-    let waited = sqlx::query_scalar::<_, i64>(
-        r#"DELETE FROM jobs WHERE "mediaFileId" = $1 AND state = 'skipped' AND error->>'class' = 'ocr_pending'
-           RETURNING id"#,
+    let waited = sqlx::query(
+        r#"UPDATE media_file_optimization SET "reviewSharedAt" = NULL
+           WHERE "mediaFileId" = $1 AND "reviewSharedAt" IS NOT NULL"#,
     )
     .bind(file)
-    .fetch_all(&st.db)
+    .execute(&st.db)
     .await;
-    if waited.is_ok_and(|w| !w.is_empty())
+    if waited.is_ok_and(|w| w.rows_affected() > 0)
         && let Err(e) = queue_files(st, &[file], false, 0).await
     {
         tracing::warn!(file, "queueing after the OCR failed: {e}");
@@ -280,6 +324,7 @@ async fn queue_one(
     priority: i32,
     new_file: bool,
     cache: Option<&mut Cache>,
+    src: &Src,
 ) -> sqlx::Result<Queued> {
     let library: Option<i32> = sqlx::query_scalar(
         r#"SELECT m."libraryId" FROM media_files f JOIN media m ON m.id = f."mediaId"
@@ -326,39 +371,152 @@ async fn queue_one(
     let Some(diff::Outcome::Diff(d)) = found else {
         return Ok(done(id, Outcome::NothingToDo));
     };
-    insert(st, &ctx, &l, &d, priority, min_age).await
+    insert(st, &ctx, &l, &d, priority, min_age, src).await
 }
 
-/// Every file of a library with a difference, from one pass: the count, and the queueing that
-/// follows in the background (the OCR of image tracks can take long).
-pub async fn queue_library(st: &AppState, library: i32, priority: i32) -> sqlx::Result<usize> {
+/// Every file of a library with a difference: the count now, the queueing in an `OptimizeBatch` root
+/// (the OCR of image tracks can take long).
+pub async fn queue_library(
+    st: &AppState,
+    library: i32,
+    priority: i32,
+    user: Option<i32>,
+) -> sqlx::Result<usize> {
     let Some(ctx) = context(st, library).await? else {
         return Ok(0);
     };
-    let mut found: Vec<(i32, diff::Diff)> = vec![];
+    let mut n = 0;
     select::analyze(&st.db, library, None, &ctx, |c| {
-        if let diff::Outcome::Diff(d) = c.outcome {
-            found.push((c.media_file_id, d));
-        }
+        n += usize::from(matches!(c.outcome, diff::Outcome::Diff(_)));
     })
     .await?;
-    let n = found.len();
-    let st = st.clone();
-    tokio::spawn(async move {
-        for (id, d) in found {
-            let queued = match load(&st, id, ctx.profile.eligible.skip_hardlinked).await {
-                Ok(Ok(l)) => insert(&st, &ctx, &l, &d, priority, 0).await,
-                Ok(Err(o)) => Ok(done(id, o)),
-                Err(e) => Err(e),
-            };
-            if let Err(e) = queued {
-                tracing::warn!(file = id, "library queueing: {e}");
+    if n > 0 {
+        let batch = json!({"mode": "library", "libraryId": library, "priority": priority});
+        start_batch(st, batch, priority, Origin::manual(user))
+            .await
+            .map_err(db_err)?;
+    }
+    Ok(n)
+}
+
+/// An `OptimizeBatch` root; a batch with the same key still active takes the payload.
+pub(super) async fn start_batch(
+    st: &AppState,
+    payload: Value,
+    priority: i32,
+    origin: Origin,
+) -> Result<(), TaskError> {
+    let new = NewTask::new("OptimizeBatch")
+        .payload(payload)
+        .priority(priority.clamp(-10, 3))
+        .origin(origin);
+    store::insert(&st.db, new, Entry::Call).await?;
+    st.tasks.wake();
+    st.tasks.changed(&st.hub);
+    Ok(())
+}
+
+const CHUNK: usize = 50;
+
+enum Todo {
+    Optimize(i32, diff::Diff),
+    New(i32),
+    Verify(i32),
+}
+
+impl Todo {
+    fn file(&self) -> i32 {
+        match self {
+            Self::Optimize(id, _) | Self::New(id) | Self::Verify(id) => *id,
+        }
+    }
+}
+
+/// The body of an `OptimizeBatch`: one worker job per file under the root, in chunks. A resumed body
+/// skips the files that already have a child.
+pub async fn batch(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let (st, root) = (&ctx.st, ctx.row.id);
+    let p = &ctx.row.payload;
+    let mode = p["mode"].as_str().unwrap_or_default();
+    let priority = p["priority"].as_i64().unwrap_or(0) as i32;
+    let mut library_ctx = None;
+    let mut todo = vec![];
+    match mode {
+        "library" => {
+            let library = p["libraryId"].as_i64().unwrap_or(0) as i32;
+            if let Some(c) = context(st, library).await? {
+                select::analyze(&st.db, library, None, &c, |f| {
+                    if let diff::Outcome::Diff(d) = f.outcome {
+                        todo.push(Todo::Optimize(f.media_file_id, d));
+                    }
+                })
+                .await?;
+                library_ctx = Some(c);
             }
         }
-        st.queue.wake.notify_waiters();
-        super::emit_managers(&st, SseEvent::OptimizeQueueChanged {}).await;
-    });
-    Ok(n)
+        "review" => {
+            todo = super::auto::review_ids(st, 0, i64::MAX)
+                .await?
+                .into_iter()
+                .map(Todo::New)
+                .collect();
+        }
+        "verify" => {
+            todo = serde_json::from_value::<Vec<i32>>(p["files"].clone())
+                .unwrap_or_default()
+                .into_iter()
+                .map(Todo::Verify)
+                .collect();
+        }
+        _ => {}
+    }
+    let had: Vec<i32> = sqlx::query_scalar(
+        r#"SELECT "mediaFileId" FROM tasks WHERE "parentId" = $1 AND "mediaFileId" IS NOT NULL"#,
+    )
+    .bind(root)
+    .fetch_all(&st.db)
+    .await?;
+    todo.retain(|t| !had.contains(&t.file()));
+    let total = (had.len() + todo.len()) as u64;
+    sqlx::query(
+        r#"UPDATE tasks SET result = COALESCE(result, '{}'::jsonb)
+             || jsonb_build_object('counts', jsonb_build_object('total', $2::bigint)) WHERE id = $1"#,
+    )
+    .bind(root)
+    .bind(total as i64)
+    .execute(&st.db)
+    .await?;
+    let src = Src::child(root);
+    let mut cache = Cache::new();
+    let mut seen = had.len() as u64;
+    for (n, chunk) in todo.chunks(CHUNK).enumerate() {
+        if n > 0 && mode == "review" {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        }
+        ctx.reset_recoveries().await?;
+        for t in chunk {
+            let queued = match (t, &library_ctx) {
+                (Todo::Optimize(id, d), Some(c)) => {
+                    match load(st, *id, c.profile.eligible.skip_hardlinked).await {
+                        Ok(Ok(l)) => insert(st, c, &l, d, priority, 0, &src).await,
+                        Ok(Err(o)) => Ok(done(*id, o)),
+                        Err(e) => Err(e),
+                    }
+                }
+                (Todo::New(id), _) => queue_new_cached(st, *id, &mut cache, priority, &src).await,
+                (Todo::Verify(id), _) => super::auto::verify_one(st, *id, priority, &src).await,
+                (Todo::Optimize(id, _), None) => Ok(done(*id, Outcome::NothingToDo)),
+            };
+            if let Err(e) = queued {
+                tracing::warn!(file = t.file(), "batch queueing: {e}");
+            }
+        }
+        seen += chunk.len() as u64;
+        ctx.report(seen, Some(total));
+    }
+    st.queue.wake.notify_waiters();
+    super::emit_managers(st, SseEvent::OptimizeQueueChanged {}).await;
+    Ok(None)
 }
 
 async fn insert(
@@ -368,6 +526,7 @@ async fn insert(
     d: &diff::Diff,
     priority: i32,
     min_age_days: u32,
+    src: &Src,
 ) -> sqlx::Result<Queued> {
     let (plan, hash) = match planned(st, ctx, l, d).await {
         Ok(p) => p,
@@ -390,108 +549,108 @@ async fn insert(
         &hash,
         priority,
         min_age_days,
+        src,
     )
     .await
 }
 
-/// The one write of a job: a no-op while another job of the file is active. `notBefore` is the file's
+/// The one write of a job: it joins the file's active job when there is one. `notBefore` is the file's
 /// creation plus `min_age_days`.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn insert_job(
     st: &AppState,
     kind: &str,
     l: &Loaded,
-    payload: serde_json::Value,
-    diff: Option<serde_json::Value>,
+    payload: Value,
+    diff: Option<Value>,
     hash: &str,
     priority: i32,
     min_age_days: u32,
+    src: &Src,
 ) -> sqlx::Result<Queued> {
     let (id, snap) = (l.id, &l.snap);
-    let job = sqlx::query_scalar::<_, i64>(
-        r#"INSERT INTO jobs (kind, "mediaFileId", payload, "profileHash", priority, "inPath", "inSize",
-             "inMtimeMs", "inDev", "inIno", "notBefore", diff)
-           VALUES ($10, $1, $2, $3, $4, $5, $6, $7, $8, $9,
-             CASE WHEN $11 > 0 THEN (SELECT "createdAt" FROM media_files WHERE id = $1) + make_interval(days => $11)
-                  ELSE now() END, $12)
-           ON CONFLICT ("mediaFileId") WHERE "mediaFileId" IS NOT NULL
-             AND state IN ('queued', 'leased', 'staged', 'committing') DO NOTHING
-           RETURNING id"#,
-    )
-    .bind(id)
-    .bind(payload)
-    .bind(hash)
-    .bind(priority)
-    .bind(&snap.path)
-    .bind(snap.size)
-    .bind(snap.mtime_ms)
-    .bind(snap.dev)
-    .bind(snap.ino)
-    .bind(kind)
-    .bind(min_age_days as i32)
-    .bind(diff)
-    .fetch_optional(&st.db)
-    .await?;
-    if job.is_some() {
-        super::watch::changed();
-    }
-    Ok(match job {
-        Some(j) => Queued {
+    let not_before = if min_age_days > 0 {
+        sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+            r#"SELECT ("createdAt" + make_interval(days => $2))::timestamptz FROM media_files WHERE id = $1"#,
+        )
+        .bind(id)
+        .bind(min_age_days as i32)
+        .fetch_optional(&st.db)
+        .await?
+    } else {
+        None
+    };
+    let mut job = NewWorkerJob::new(kind, payload, hash);
+    job.media_file_id = Some(id);
+    job.priority = priority;
+    job.parent = src.parent;
+    job.origin = src.origin.clone();
+    job.in_path = Some(snap.path.clone());
+    job.in_size = Some(snap.size);
+    job.in_mtime_ms = Some(snap.mtime_ms);
+    job.in_dev = snap.dev;
+    job.in_ino = snap.ino;
+    job.diff = diff;
+    job.not_before = not_before;
+    let out = worker::enqueue(st, job).await.map_err(db_err)?;
+    Ok(if out.joined {
+        done(id, Outcome::Active)
+    } else {
+        Queued {
             media_file_id: id,
             outcome: Outcome::Queued,
-            job_id: Some(j),
-        },
-        None => done(id, Outcome::Active),
+            job_id: Some(out.job_id),
+        }
     })
 }
 
-/// "Retry": a `failed` or `skipped` job goes back to the queue with a fresh source snapshot, or `None` when it
+/// "Retry": a `failed` or `skipped` encode goes back to the queue with a fresh source snapshot, or `None` when it
 /// is not retryable (or another job of the file is active).
 pub async fn retry(st: &AppState, id: i64) -> sqlx::Result<Option<()>> {
     let row = sqlx::query(
-        r#"SELECT "inPath", "inSize", "inMtimeMs" FROM jobs WHERE id = $1 AND state IN ('failed', 'skipped')
-             AND COALESCE(error->>'class', '') NOT IN ('shared', 'ocr_pending')"#,
+        r#"SELECT kind, "mediaFileId", payload, "profileHash", priority, diff, "inPath", "inSize", "inMtimeMs"
+           FROM optimize_encodes WHERE "jobId" = $1 AND outcome IN ('failed', 'skipped')
+             AND "mediaFileId" IS NOT NULL AND COALESCE(error->>'class', '') NOT IN ('shared', 'ocr_pending')"#,
     )
     .bind(id)
     .fetch_optional(&st.db)
     .await?;
     let Some(row) = row else { return Ok(None) };
-    let snap = match row.get::<Option<String>, _>("inPath") {
+    let in_path: Option<String> = row.get("inPath");
+    let snap = match &in_path {
         Some(p) => snapshot(p.into()).await,
         None => None,
     };
     // The plan addresses streams by index: a replaced file needs a new job, not this one.
-    let unchanged = snap.as_ref().is_some_and(|s| {
+    let Some(snap) = snap.filter(|s| {
         row.get::<Option<i64>, _>("inSize") == Some(s.size)
             && row.get::<Option<i64>, _>("inMtimeMs") == Some(s.mtime_ms)
-    });
-    if !unchanged {
+    }) else {
+        return Ok(None);
+    };
+    let mut job = NewWorkerJob::new(
+        row.get::<String, _>("kind"),
+        row.get("payload"),
+        row.get::<String, _>("profileHash"),
+    );
+    job.media_file_id = row.get("mediaFileId");
+    job.priority = row.get("priority");
+    job.origin = Origin::manual(None);
+    job.in_path = in_path;
+    job.in_size = Some(snap.size);
+    job.in_mtime_ms = Some(snap.mtime_ms);
+    job.in_dev = snap.dev;
+    job.in_ino = snap.ino;
+    job.diff = row.get("diff");
+    if worker::enqueue(st, job).await.map_err(db_err)?.joined {
         return Ok(None);
     }
-    let res = sqlx::query(
-        r#"UPDATE jobs SET state = 'queued', failures = 0, error = NULL, "notBefore" = now(),
-             "workerId" = NULL, "deviceId" = NULL, "leaseUntil" = NULL, progress = 0, "finishedAt" = NULL,
-             "inSize" = COALESCE($2, "inSize"), "inMtimeMs" = COALESCE($3, "inMtimeMs"),
-             "inDev" = COALESCE($4, "inDev"), "inIno" = COALESCE($5, "inIno"), "updatedAt" = now()
-           WHERE id = $1 AND state IN ('failed', 'skipped')"#,
-    )
-    .bind(id)
-    .bind(snap.as_ref().map(|s| s.size))
-    .bind(snap.as_ref().map(|s| s.mtime_ms))
-    .bind(snap.as_ref().and_then(|s| s.dev))
-    .bind(snap.as_ref().and_then(|s| s.ino))
-    .execute(&st.db)
-    .await;
-    match res {
-        Ok(r) if r.rows_affected() > 0 => {
-            st.queue.wake.notify_waiters();
-            super::watch::changed();
-            Ok(Some(()))
-        }
-        Ok(_) => Ok(None),
-        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
-        Err(e) => Err(e),
-    }
+    sqlx::query(r#"DELETE FROM optimize_encodes WHERE "jobId" = $1"#)
+        .bind(id)
+        .execute(&st.db)
+        .await?;
+    st.queue.wake.notify_waiters();
+    Ok(Some(()))
 }
 
 #[cfg(all(test, unix))]

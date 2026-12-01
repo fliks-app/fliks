@@ -8,7 +8,7 @@ use fliks_domain::subtitle_flags::LanguageItem;
 use fliks_engine_core::api::MediaInfo;
 use futures_util::TryStreamExt;
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 use std::collections::{BTreeMap, HashSet};
 
 /// Everything a library's comparison needs besides the files, loaded once.
@@ -72,27 +72,27 @@ pub async fn analyze(
     ctx: &Context,
     mut visit: impl FnMut(Candidate),
 ) -> sqlx::Result<()> {
-    let mut rows = sqlx::query!(
-        r#"SELECT mf.id, mf."relativePath" AS relative_path, mf.size, mf."streamInfo" AS "stream_info!", mf."probeVersion" AS probe_version,
-                  (EXTRACT(EPOCH FROM now() - mf."createdAt") / 86400)::float8 AS "age_days!",
+    let mut rows = sqlx::query(
+        r#"SELECT mf.id, mf."relativePath" AS relative_path, mf.size, mf."streamInfo" AS stream_info, mf."probeVersion" AS probe_version,
+                  (EXTRACT(EPOCH FROM now() - mf."createdAt") / 86400)::float8 AS age_days,
                   COALESCE(movie."originalLanguage", series."originalLanguage") AS original,
-                  lp."audioLanguages" AS "audio_languages?", lp."subtitleLanguages" AS "subtitle_languages?",
+                  lp."audioLanguages" AS audio_languages, lp."subtitleLanguages" AS subtitle_languages,
                   EXISTS (SELECT 1 FROM playback_qoe_sessions q
                           WHERE q."mediaFileId" = mf.id AND q."startedAt" > now() - interval '30 days'
-                            AND q."transcodeReasons" <> '[]'::jsonb) AS "transcoded!",
+                            AND q."transcodeReasons" <> '[]'::jsonb) AS transcoded,
                   COALESCE((SELECT array_agg(DISTINCT o."sourceStreamIndex") FROM subtitle_files o
                             WHERE o."mediaFileId" = mf.id AND o."providerType" = 'ocr' AND o.status = 'failed'
                               AND o."sourceStreamIndex" IS NOT NULL
                               AND NOT EXISTS (SELECT 1 FROM subtitle_files n WHERE n."mediaFileId" = mf.id
                                 AND n."providerType" = 'ocr' AND n."sourceStreamIndex" = o."sourceStreamIndex"
-                                AND n.id > o.id)), '{}') AS "ocr_failed!",
-                  EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = mf.id AND j.kind = 'optimize'
-                            AND j.state IN ('done', 'skipped')
+                                AND n.id > o.id)), '{}') AS ocr_failed,
+                  EXISTS (SELECT 1 FROM optimize_encodes j WHERE j."mediaFileId" = mf.id AND j.kind = 'optimize'
+                            AND j.outcome IN ('done', 'skipped')
                             AND (j."outSize" = mf.size OR j."inSize" = mf.size)
                             AND j.payload #>> '{plan,codec}' IS NOT DISTINCT FROM $4::text
                             AND j.payload #>> '{plan,quality}' IS NOT DISTINCT FROM $6::text
                             AND COALESCE((j.payload #>> '{plan,minSavingsPct}')::float8, -1)
-                                IN ($5::float8, GREATEST($5::float8, $7::float8))) AS "video_settled!"
+                                IN ($5::float8, GREATEST($5::float8, $7::float8))) AS video_settled
            FROM media_files mf
            JOIN media m ON m.id = mf."mediaId"
            JOIN libraries l ON l.id = m."libraryId"
@@ -105,25 +105,28 @@ pub async fn analyze(
              AND ($2::int[] IS NOT NULL OR (mf."probeVersion" >= $3
                AND mf."streamInfo"->>'error' IS NULL
                AND jsonb_array_length(COALESCE(mf."streamInfo"->'video', '[]'::jsonb)) > 0))
-             AND ($2::int[] IS NOT NULL OR NOT EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = mf.id AND j.state IN ('queued', 'leased', 'staged', 'committing')))
-             AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j."mediaFileId" = mf.id AND j.state = 'failed'
+             AND ($2::int[] IS NOT NULL OR NOT EXISTS (SELECT 1 FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+                                                      WHERE t."mediaFileId" = mf.id AND t.state IN ('queued', 'running')))
+             AND NOT EXISTS (SELECT 1 FROM optimize_encodes j WHERE j."mediaFileId" = mf.id AND j.outcome = 'failed'
                                AND j.error->>'class' IN ('corrupt', 'damaged', 'unsupported')
                                AND j."inSize" = mf.size AND j."inMtimeMs" IS NOT DISTINCT FROM mf."mtimeMs")
            ORDER BY mf.id"#,
-        library_id,
-        only,
-        PROBE_VERSION,
-        ctx.target.map(|t| t.as_str().to_owned()),
-        f64::from(ctx.profile.guards.min_savings_pct),
+    )
+    .bind(library_id)
+    .bind(only)
+    .bind(PROBE_VERSION)
+    .bind(ctx.target.map(|t| t.as_str().to_owned()))
+    .bind(f64::from(ctx.profile.guards.min_savings_pct))
+    .bind(
         serde_json::to_value(ctx.profile.video.quality)
             .ok()
             .and_then(|q| q.as_str().map(str::to_owned)),
-        f64::from(diff::RECOMPRESS_MIN_SAVINGS_PCT)
     )
+    .bind(f64::from(diff::RECOMPRESS_MIN_SAVINGS_PCT))
     .fetch(db);
     let env = ctx.env();
     while let Some(r) = rows.try_next().await? {
-        let info: MediaInfo = match serde_json::from_value(r.stream_info) {
+        let info: MediaInfo = match serde_json::from_value(r.get("stream_info")) {
             Ok(i) => i,
             Err(_) => continue,
         };
@@ -135,24 +138,29 @@ pub async fn analyze(
                 .collect()
         };
         let languages = Languages {
-            original: r.original,
-            profile_audio: items(r.audio_languages),
-            profile_subtitles: items(r.subtitle_languages),
+            original: r.get("original"),
+            profile_audio: items(r.get("audio_languages")),
+            profile_subtitles: items(r.get("subtitle_languages")),
         };
-        let ocr_failed: Vec<u32> = r.ocr_failed.into_iter().map(|i| i as u32).collect();
+        let ocr_failed: Vec<u32> = r
+            .get::<Vec<i32>, _>("ocr_failed")
+            .into_iter()
+            .map(|i| i as u32)
+            .collect();
+        let relative_path: String = r.get("relative_path");
         let file = File {
-            relative_path: &r.relative_path,
+            relative_path: &relative_path,
             info: &info,
-            probe_version: r.probe_version,
-            age_days: r.age_days as i64,
+            probe_version: r.get("probe_version"),
+            age_days: r.get::<f64, _>("age_days") as i64,
             languages: &languages,
-            transcoded_recently: r.transcoded,
+            transcoded_recently: r.get("transcoded"),
             ocr_failed: &ocr_failed,
-            video_settled: r.video_settled,
+            video_settled: r.get("video_settled"),
         };
         visit(Candidate {
-            media_file_id: r.id,
-            size: r.size,
+            media_file_id: r.get("id"),
+            size: r.get("size"),
             duration_seconds: info.duration_seconds.unwrap_or(0.0),
             outcome: diff::compute(&env, &file),
         });

@@ -142,8 +142,9 @@ pub async fn grant_answer(
         return Ok(Some(deny));
     }
     let remaining: Option<f64> = sqlx::query_scalar(
-        r#"SELECT extract(epoch FROM "leaseUntil" - now())::float8 FROM jobs
-           WHERE id = $1 AND attempt = $2 AND state = 'leased'"#,
+        r#"SELECT extract(epoch FROM w."leaseUntil" - now())::float8 FROM tasks t
+           JOIN worker_jobs w ON w."taskId" = t.id
+           WHERE w."jobId" = $1 AND t.attempt = $2 AND t.state = 'running' AND t.phase = 'leased'"#,
     )
     .bind(g.job)
     .bind(g.attempt)
@@ -191,7 +192,8 @@ pub async fn sweep(st: &AppState) {
 /// `None` on a database error: nothing is dropped on a doubt.
 async fn leased(st: &AppState, job: i64, attempt: i32) -> Option<bool> {
     sqlx::query_scalar(
-        r#"SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1 AND attempt = $2 AND state = 'leased')"#,
+        r#"SELECT EXISTS (SELECT 1 FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+             WHERE w."jobId" = $1 AND t.attempt = $2 AND t.state = 'running' AND t.phase = 'leased')"#,
     )
     .bind(job)
     .bind(attempt)
@@ -267,9 +269,10 @@ pub async fn put_output(
     st.queue.touch(&key);
     // The fence also renews the lease: a chunk may take longer than the lease on a slow uplink.
     let (staged, in_size): (Option<String>, Option<i64>) = sqlx::query_as(
-        r#"UPDATE jobs SET "leaseUntil" = now() + make_interval(secs => $4), "updatedAt" = now()
-           WHERE id = $1 AND "workerId" = $2 AND attempt = $3 AND state = 'leased' AND kind = $5
-           RETURNING "stagedPath", "inSize""#,
+        r#"UPDATE worker_jobs w SET "leaseUntil" = now() + make_interval(secs => $4)
+           FROM tasks t WHERE t.id = w."taskId" AND w."jobId" = $1 AND w."workerId" = $2 AND t.attempt = $3
+             AND t.state = 'running' AND t.phase = 'leased' AND t.kind = $5
+           RETURNING w."stagedPath", w."inSize""#,
     )
     .bind(id)
     .bind(&key)

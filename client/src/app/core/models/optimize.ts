@@ -335,11 +335,16 @@ export interface OptimizeJob {
 }
 
 /** The device a job runs on now. */
-export function jobDevice(j: OptimizeJob): string | null {
+export function jobDevice(j: Pick<OptimizeJob, 'runsOn' | 'deviceId'>): string | null {
   return j.runsOn ?? j.deviceId;
 }
 
-/** `GET /api/optimize/jobs/{id}`: what the job does to its file. */
+export type EncodeOutcome = 'done' | 'skipped' | 'failed';
+
+/** `GET /api/optimize/encodes` row: a finished job row, its `state` named `outcome`. */
+export type EncodeRow = Omit<OptimizeJob, 'state'> & { outcome: EncodeOutcome; finishedAt: string };
+
+/** What a job or an encode does to its file (job and encode detail routes). */
 export interface OptimizeJobDetail {
   /** Null on a job queued before the diff was kept. */
   diff: { changes: Change[]; warnings: Warning[] } | null;

@@ -137,6 +137,7 @@
         </button>
       }
     </div>
+    @if (tab() !== 'encodes') {
     <select
       appTvSelect
       class="select select-bordered select-sm"
@@ -149,6 +150,7 @@
         <option [value]="l.id">{{ l.name }}</option>
       }
     </select>
+    }
   </div>
 
   @if (loading()) {
@@ -333,6 +335,75 @@
         </div>
       }
     </div>
+  } @else if (tab() === 'encodes') {
+    @if (encodes().length === 0) {
+      <p class="text-base-content/60">{{ 'optimize.queue.encodes_empty' | translate }}</p>
+    } @else {
+      <div class="overflow-x-auto scroll-ring-safe">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>{{ 'optimize.queue.col.title' | translate }}</th>
+              <th>{{ 'optimize.queue.col.state' | translate }}</th>
+              <th>{{ 'optimize.queue.col.before' | translate }}</th>
+              <th>{{ 'optimize.queue.col.after' | translate }}</th>
+              <th>{{ 'optimize.queue.col.saved' | translate }}</th>
+              <th>{{ 'optimize.queue.col.finished' | translate }}</th>
+              <th><span class="sr-only">{{ 'optimize.queue.col.actions' | translate }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (e of encodes(); track e.id) {
+              <tr>
+                <td class="max-w-xs truncate">
+                  <a class="link link-hover" [routerLink]="mediaLink(e)">{{ e.title ?? e.inPath }}</a>
+                </td>
+                <td>
+                  <div class="flex items-center gap-1">
+                    <span class="badge badge-sm" [class.badge-error]="e.outcome === 'failed'">{{
+                      'optimize.queue.job.' + e.outcome | translate
+                    }}</span>
+                    @if (e.outcome === 'failed' && e.error?.class; as c) {
+                      <span class="text-sm">{{ errorClass(c) ? (errorClass(c)! | translate) : c }}</span>
+                    }
+                  </div>
+                </td>
+                <td class="tabular-nums">{{ e.inSize != null ? formatBytes(e.inSize) : '-' }}</td>
+                <td class="tabular-nums">{{ e.outSize != null ? formatBytes(e.outSize) : '-' }}</td>
+                <td class="tabular-nums">
+                  @if (savedBytes(e); as saved) {
+                    {{ formatBytes(saved) }}
+                  } @else {
+                    -
+                  }
+                </td>
+                <td class="whitespace-nowrap">{{ e.finishedAt | date: 'medium' }}</td>
+                <td class="text-right whitespace-nowrap">
+                  <button type="button" class="btn btn-ghost btn-xs" (click)="info.set(e)">
+                    {{ 'optimize.queue.details' | translate }}
+                  </button>
+                  @if (e.restorable) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      [disabled]="busy()"
+                      (click)="restoreEncode(e)"
+                    >
+                      {{ 'optimize.queue.restore' | translate }}
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (encodes().length < encodesTotal()) {
+        <button type="button" class="btn btn-ghost btn-sm self-center" [disabled]="busy()" (click)="moreEncodes()">
+          {{ 'optimize.queue.more' | translate }}
+        </button>
+      }
+    }
   } @else if (tab() === 'failures') {
     @if (jobs().length === 0) {
       <p class="text-base-content/60">{{ 'optimize.queue.failures_empty' | translate }}</p>

@@ -4054,7 +4054,7 @@
         "tags": [
           "crate::queue::control"
         ],
-        "summary": "Moves queued jobs to the front, in the order given.",
+        "summary": "Moves queued jobs to the front of their lane, in the order given.",
         "operationId": "prioritize",
         "responses": {
           "200": {}

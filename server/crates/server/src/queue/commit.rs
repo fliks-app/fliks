@@ -14,7 +14,9 @@ use crate::{
         transfer,
     },
     state::AppState,
+    tasks::exec::worker::{self, FROM, Finish, LEGACY_STATE},
 };
+use chrono::{DateTime, Utc};
 use fliks_engine_core::api::{JobPriority, MediaInfo, OptimizeContainer, OptimizePlan};
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -41,6 +43,11 @@ pub struct Job {
     pub out_size: Option<i64>,
     pub result: Value,
     pub payload: Value,
+    /// The restore journal, the purge and the OCR SRTs in the trash: facts of an ended encode, absent while active.
+    pub restore: Option<Value>,
+    pub restored: bool,
+    pub purged: bool,
+    pub ocr_trash: Option<Value>,
 }
 
 impl Job {
@@ -57,6 +64,10 @@ impl Job {
             out_size: r.get("outSize"),
             result: r.get::<Option<Value>, _>("result").unwrap_or(Value::Null),
             payload: r.get("payload"),
+            restore: r.get("restoreJournal"),
+            restored: r.get::<Option<DateTime<Utc>>, _>("restoredAt").is_some(),
+            purged: r.get::<Option<DateTime<Utc>>, _>("trashPurgedAt").is_some(),
+            ocr_trash: r.get("ocrTrash"),
         }
     }
 
@@ -65,8 +76,26 @@ impl Job {
     }
 }
 
-pub const COLS: &str = r#"id, "mediaFileId", "inPath", "inSize", "inMtimeMs", "inDev", "inIno",
-    "stagedPath", "outSize", result, payload"#;
+/// The columns [`Job::from_row`] reads from an active job (`worker::FROM`).
+pub const COLS: &str = r#"w."jobId" AS id, t."mediaFileId", w."inPath", w."inSize", w."inMtimeMs", w."inDev",
+    w."inIno", w."stagedPath", w."outSize", t.result, t.payload, NULL::jsonb AS "restoreJournal",
+    NULL::timestamptz AS "restoredAt", NULL::timestamptz AS "trashPurgedAt", NULL::jsonb AS "ocrTrash""#;
+
+/// The same from an ended encode (`optimize_encodes`).
+pub const ENCODED_COLS: &str = r#""jobId" AS id, "mediaFileId", "inPath", "inSize", "inMtimeMs", "inDev", "inIno",
+    "stagedPath", "outSize", result, payload, "restoreJournal", "restoredAt", "trashPurgedAt", "ocrTrash""#;
+
+/// The payload of a job, active or ended.
+async fn payload_of(st: &AppState, job: i64) -> sqlx::Result<Option<Value>> {
+    sqlx::query_scalar(
+        r#"SELECT payload FROM (SELECT t.payload, w."jobId" FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+                                UNION ALL SELECT payload, "jobId" FROM optimize_encodes) p
+           WHERE "jobId" = $1 LIMIT 1"#,
+    )
+    .bind(job)
+    .fetch_optional(&st.db)
+    .await
+}
 
 /// How an attempt ended.
 #[derive(Debug, PartialEq, Eq)]
@@ -120,8 +149,8 @@ const PER_TICK: usize = 4;
 pub async fn run(st: &AppState) {
     for _ in 0..PER_TICK {
         let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-            r#"SELECT {COLS} FROM jobs WHERE state = 'staged' AND "notBefore" <= now()
-               ORDER BY id LIMIT 1"#
+            r#"SELECT {COLS} FROM {FROM} WHERE t.state = 'running' AND t.phase = 'staged'
+               AND t."notBefore" <= now() ORDER BY w."jobId" LIMIT 1"#
         )))
         .fetch_optional(&st.db)
         .await;
@@ -139,12 +168,13 @@ pub async fn run(st: &AppState) {
 }
 
 pub async fn settle(st: &AppState, id: i64, end: &End) {
-    let (state, class, msg) = match end {
+    let (fin, msg) = match end {
         End::Done | End::Pending => return,
         End::Busy(m) => {
             let r = sqlx::query(
-                r#"UPDATE jobs SET state = 'staged', "notBefore" = now() + make_interval(secs => $2),
-                     "updatedAt" = now() WHERE id = $1 AND state IN ('staged', 'committing')"#,
+                r#"UPDATE tasks SET phase = 'staged', "notBefore" = now() + make_interval(secs => $2)
+                   WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)
+                     AND state = 'running' AND phase IN ('staged', 'committing')"#,
             )
             .bind(id)
             .bind(BUSY_DELAY_S)
@@ -159,24 +189,39 @@ pub async fn settle(st: &AppState, id: i64, end: &End) {
             }
             return;
         }
-        End::Skip(m) => ("skipped", "stale", m),
-        End::Fail(m) => ("failed", "verify", m),
+        End::Skip(m) => (
+            Finish::skipped(json!({"class": "stale", "message": m}), None),
+            m,
+        ),
+        End::Fail(m) => (
+            Finish::failed(json!({"class": "verify", "message": m}), None, false),
+            m,
+        ),
     };
-    let r = sqlx::query(
-        r#"UPDATE jobs SET state = $2, error = $3, "finishedAt" = now(), "updatedAt" = now()
-           WHERE id = $1 AND state IN ('staged', 'committing')"#,
-    )
+    if let Err(e) = end_staged(st, id, &fin).await {
+        tracing::warn!(job = id, "commit end not stored ({msg}): {e}");
+    }
+}
+
+/// Ends a job that is still `staged` or `committing`.
+async fn end_staged(st: &AppState, id: i64, fin: &Finish) -> sqlx::Result<()> {
+    let mut tx = st.db.begin().await?;
+    let state: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT {LEGACY_STATE} FROM {FROM} WHERE w."jobId" = $1 FOR UPDATE OF t"#
+    )))
     .bind(id)
-    .bind(state)
-    .bind(json!({"class": class, "message": msg}))
-    .execute(&st.db)
-    .await;
-    if r.as_ref().is_ok_and(|r| r.rows_affected() > 0) {
-        super::watch::changed();
+    .fetch_optional(&mut *tx)
+    .await?;
+    let ended = if matches!(state.as_deref(), Some("staged" | "committing")) {
+        worker::end_in(&mut tx, id, fin).await?
+    } else {
+        None
+    };
+    tx.commit().await?;
+    if let Some(e) = ended {
+        worker::announce(st, e).await;
     }
-    if let Err(e) = r {
-        tracing::warn!(job = id, "commit end not stored: {e}");
-    }
+    Ok(())
 }
 
 /// Whether someone is playing or downloading the file: an engine session, a recent `download`
@@ -331,9 +376,10 @@ pub async fn commit(st: &AppState, j: &Job) -> End {
         Err(end) => return end,
     };
     let wrote = sqlx::query(
-        r#"UPDATE jobs SET state = 'committing', "updatedAt" = now(),
+        r#"UPDATE tasks SET phase = 'committing',
              result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('journal', $2::jsonb)
-           WHERE id = $1 AND state = 'staged'"#,
+           WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)
+             AND state = 'running' AND phase = 'staged'"#,
     )
     .bind(j.id)
     .bind(json!(journal))
@@ -376,6 +422,10 @@ fn clone_job(j: &Job) -> Job {
         in_ino: j.in_ino,
         staged: j.staged.clone(),
         out_size: j.out_size,
+        restore: None,
+        restored: false,
+        purged: false,
+        ocr_trash: None,
     }
 }
 
@@ -465,15 +515,12 @@ pub async fn mark_done(st: &AppState, id: i64, j: &Journal) -> sqlx::Result<()> 
     if let (OriginalPolicy::Trash, Some(b)) = (j.policy, &j.backup) {
         extra["trashPath"] = json!(b);
     }
-    sqlx::query(
-        r#"UPDATE jobs SET state = 'done', "stagedPath" = NULL, error = NULL, "finishedAt" = now(),
-             "updatedAt" = now(), result = COALESCE(result, '{}'::jsonb) || $2 WHERE id = $1"#,
-    )
-    .bind(id)
-    .bind(extra)
-    .execute(&st.db)
-    .await?;
-    super::watch::changed();
+    let mut tx = st.db.begin().await?;
+    let ended = worker::end_in(&mut tx, id, &Finish::done(Some(extra))).await?;
+    tx.commit().await?;
+    if let Some(e) = ended {
+        worker::announce(st, e).await;
+    }
     Ok(())
 }
 
@@ -601,15 +648,11 @@ async fn subtitle_rows(
     .and_then(|v| serde_json::from_value(v).ok());
     // The probe the plan was made from: a retry after the rescan has already stored the new one.
     let old: Option<MediaInfo> = match ocr_job {
-        Some(job) => sqlx::query_scalar::<_, Option<Value>>(
-            "SELECT payload -> 'info' FROM jobs WHERE id = $1",
-        )
-        .bind(job)
-        .fetch_optional(&st.db)
-        .await
-        .map_err(sql)?
-        .flatten()
-        .and_then(|v| serde_json::from_value(v).ok()),
+        Some(job) => payload_of(st, job)
+            .await
+            .map_err(sql)?
+            .and_then(|p| p.get("info").cloned())
+            .and_then(|v| serde_json::from_value(v).ok()),
         None => None,
     };
     if let Some(new) = &info {
@@ -680,10 +723,10 @@ async fn subtitle_rows(
         // purge and the restore skip.
         let mut tx = st.db.begin().await.map_err(sql)?;
         sqlx::query(
-            r#"UPDATE jobs SET result = jsonb_set(COALESCE(result, '{}'::jsonb), '{ocrRows}',
+            r#"UPDATE tasks SET result = jsonb_set(COALESCE(result, '{}'::jsonb), '{ocrRows}',
                  COALESCE(result -> 'ocrRows', '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
                    'trashed', $3::text, 'row', (SELECT to_jsonb(s) FROM subtitle_files s WHERE s.id = $4))))
-               WHERE id = $1 AND NOT (COALESCE(result -> 'ocrRows', '[]'::jsonb)
+               WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1) AND NOT (COALESCE(result -> 'ocrRows', '[]'::jsonb)
                  @> jsonb_build_array(jsonb_build_object('trashed', $3::text)))"#,
         )
         .bind(job)
@@ -694,9 +737,9 @@ async fn subtitle_rows(
         .await
         .map_err(sql)?;
         sqlx::query(
-            r#"UPDATE jobs SET result = jsonb_set(COALESCE(result, '{}'::jsonb), '{ocrTrash}',
+            r#"UPDATE tasks SET result = jsonb_set(COALESCE(result, '{}'::jsonb), '{ocrTrash}',
                  COALESCE(result -> 'ocrTrash', '[]'::jsonb) || jsonb_build_array(jsonb_build_array($2::text, $3::text)))
-               WHERE id = $1 AND NOT (COALESCE(result -> 'ocrTrash', '[]'::jsonb)
+               WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1) AND NOT (COALESCE(result -> 'ocrTrash', '[]'::jsonb)
                  @> jsonb_build_array(jsonb_build_array($2::text, $3::text)))"#,
         )
         .bind(job)
@@ -722,12 +765,7 @@ async fn subtitle_rows(
 
 /// Paths of the SRTs the plan added as extra inputs.
 async fn extra_paths(st: &AppState, job: i64) -> Vec<String> {
-    let v: Option<Value> = sqlx::query_scalar("SELECT payload FROM jobs WHERE id = $1")
-        .bind(job)
-        .fetch_optional(&st.db)
-        .await
-        .ok()
-        .flatten();
+    let v: Option<Value> = payload_of(st, job).await.ok().flatten();
     v.and_then(|v| plan_of(&v))
         .into_iter()
         .flat_map(|p| p.extra_subtitles)
