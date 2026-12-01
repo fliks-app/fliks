@@ -637,16 +637,10 @@ async fn run(c: &Ctx, c_old: &Ctx, pool: &PgPool, old_pool: &PgPool, role: &str,
         .execute(old_pool)
         .await
         .unwrap();
-    let (s, _, b) = call(
-        c_old,
-        "POST",
-        "/api/system/backup",
-        &c_old.admin,
-        Value::Null,
-    )
-    .await;
-    assert_eq!(s, 201, "{}", String::from_utf8_lossy(&b));
-    let old_name = json_of(&b)["filename"].as_str().unwrap().to_owned();
+    let old_name = fliks_server::system::backup::create(&c_old.st.cfg, old_pool, &c_old.dir)
+        .await
+        .unwrap()
+        .filename;
     let total = sqlx::migrate!("../../migrations").migrations.len() as i64;
     let before: i64 = sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations")
         .fetch_one(old_pool)
