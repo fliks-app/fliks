@@ -24,6 +24,7 @@ async fn ctx_with(pool: PgPool, setup: impl FnOnce(&mut AppState)) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
     let mut st = AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET);
     setup(&mut st);
+    fliks_server::tasks::spawn(&st);
     sqlx::query(r#"INSERT INTO roles (name, permissions) VALUES ('lib', '["settings.access","media.read"]')"#)
         .execute(&pool)
         .await
@@ -891,7 +892,7 @@ async fn folder_of_file(pool: &PgPool, media: i32) -> i32 {
 async fn settled(c: &Ctx) {
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        if c.st.hub.activity().list(1, 10).total == 0 {
+        if crate::fakes::active_tasks(&c.st.db).await == 0 {
             return;
         }
     }
@@ -1440,7 +1441,8 @@ async fn an_auto_orphan_whose_only_hit_is_another_title_is_not_imported(pool: Pg
     assert_eq!(s, 201);
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        if !fake.seen("search/series").is_empty() && c.st.hub.activity().list(1, 10).total == 0 {
+        if !fake.seen("search/series").is_empty() && crate::fakes::active_tasks(&c.st.db).await == 0
+        {
             break;
         }
     }

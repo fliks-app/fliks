@@ -355,3 +355,11 @@ pub fn skip(what: &str) {
     }
     eprintln!("\n\x1b[1;33mWARNING: {what}: test SKIPPED\x1b[0m\n");
 }
+
+/// Tasks still queued, running or paused: tests wait for zero after a route enqueued work.
+pub async fn active_tasks(pool: &sqlx::PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM tasks WHERE state IN ('queued', 'running', 'paused')")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}

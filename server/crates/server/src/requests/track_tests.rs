@@ -29,6 +29,7 @@ async fn ctx(pool: PgPool) -> Ctx {
         Config::from_lookup(|_| None),
         "0123456789abcdef0123456789abcdef",
     );
+    crate::tasks::spawn(&st);
     let fake = MusicFake::default();
     fake.works.lock_clean().insert(
         GROUP.into(),

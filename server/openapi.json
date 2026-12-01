@@ -2840,7 +2840,7 @@
         "tags": [
           "media"
         ],
-        "summary": "No claim, no event: two analyses of one media both run (rule 60).",
+        "summary": "Two analyses of one media join (rule 60).",
         "operationId": "analyze",
         "responses": {
           "201": {}

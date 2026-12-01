@@ -174,6 +174,7 @@ async fn ctx_with(pool: PgPool, provider: Option<Arc<Fake>>, registered: bool) -
         Config::from_lookup(|_| None),
         "0123456789abcdef0123456789abcdef",
     );
+    crate::tasks::spawn(&st);
     let fake = provider.unwrap_or_else(fake);
     if registered {
         st.metadata.add_plugin(Arc::new(fake.clone()));

@@ -46,6 +46,7 @@ async fn ctx_with(pool: PgPool, tvdb_on: bool) -> Ctx {
         fliks_server::config::random_hex(6)
     ));
     st.images = Arc::new(img.store(data.clone()));
+    fliks_server::tasks::spawn(&st);
     sqlx::query(r#"INSERT INTO roles (name, permissions) VALUES ('reader', '["media.read"]')"#)
         .execute(&pool)
         .await
@@ -1738,7 +1739,7 @@ async fn identify_series(c: &Ctx, listed: &[i32]) {
     let res = c.app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status().as_u16(), 201);
     for _ in 0..200 {
-        if c.st.hub.activity().list(1, 100).total == 0 {
+        if crate::fakes::active_tasks(&c.st.db).await == 0 {
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;

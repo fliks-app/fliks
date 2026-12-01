@@ -18,6 +18,7 @@ struct Ctx {
 async fn ctx(pool: PgPool) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
     let st = AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET);
+    fliks_server::tasks::spawn(&st);
     sqlx::raw_sql(
         r#"
         INSERT INTO roles (id, name, permissions, "isDefault") VALUES (1, 'R', '["media.read"]', false);
@@ -568,13 +569,13 @@ async fn identify_then_read(pool: PgPool, held_id: bool) -> Kept {
         .await;
     assert_eq!(status, 201);
     for _ in 0..100 {
-        if c.st.hub.activity().list(1, 100).total == 0 {
+        if crate::fakes::active_tasks(&c.st.db).await == 0 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     assert_eq!(
-        c.st.hub.activity().list(1, 100).total,
+        crate::fakes::active_tasks(&c.st.db).await,
         0,
         "the identify task settled"
     );
