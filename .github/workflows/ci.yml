@@ -670,6 +670,10 @@ jobs:
         run: ./gradlew --no-daemon assembleDebug
         working-directory: client/android
 
+      - name: Compile the sideload build type
+        run: ./gradlew --no-daemon compileProprietarySideloadJavaWithJavac
+        working-directory: client/android
+
       - name: Android unit tests
         run: ./gradlew --no-daemon testProprietaryDebugUnitTest
         working-directory: client/android

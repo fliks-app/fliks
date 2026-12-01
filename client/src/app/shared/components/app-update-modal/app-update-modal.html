@@ -62,7 +62,13 @@
         <p class="text-sm opacity-70 text-center">{{ 'update.restart_notice' | translate }}</p>
       </div>
     } @else if (update.errorMessage(); as err) {
-      <p class="text-sm text-error mb-3">{{ 'update.error' | translate }}: {{ err }}</p>
+      <div role="alert" class="alert alert-error text-sm items-start">
+        <svg [lucideIcon]="icons.CircleAlert" class="size-5 shrink-0 mt-0.5"></svg>
+        <div class="min-w-0">
+          <p class="font-semibold m-0">{{ 'update.error' | translate }}</p>
+          <p class="m-0 mt-0.5 opacity-90 break-words">{{ err }}</p>
+        </div>
+      </div>
     }
   }
 

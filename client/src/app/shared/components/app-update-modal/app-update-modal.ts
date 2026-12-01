@@ -40,11 +40,9 @@ export class AppUpdateModalComponent {
   /** True once downloaded — the app is about to relaunch to apply it. */
   readonly installing = computed(() => this.update.state() === 'downloaded');
 
-  /** Desktop builds that can self-install show "Install"; everything else
+  /** Builds that can self-install show "Install"; everything else
    *  (server mode, .deb, dev) shows an external "open release" link. */
-  readonly canInstallInApp = computed(
-    () => this.update.mode() === 'desktop' && this.update.canInstall(),
-  );
+  readonly canInstallInApp = this.update.installsInApp;
 
   open(): void {
     this.dialog()?.nativeElement.showModal();

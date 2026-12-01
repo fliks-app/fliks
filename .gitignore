@@ -102,6 +102,7 @@ docker-compose.prod.yml
 
 release/
 !server/crates/domain/src/release/
+!client/android/app/src/release/
 
 # macOS native app — vendored binaries and build artifacts
 macos/Vendored/
