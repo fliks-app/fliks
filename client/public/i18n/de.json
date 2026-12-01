@@ -7276,7 +7276,13 @@
       "SubtitleSync": "Untertitel synchronisieren",
       "SubtitleOcr": "Untertitel-OCR",
       "SubtitleTranscribe": "Untertitel-Transkription",
-      "SubtitleTranslate": "Untertitel übersetzen"
+      "SubtitleTranslate": "Untertitel übersetzen",
+      "OptimizeBatch": "Mediathek-Optimierung",
+      "optimize": "Dateioptimierung",
+      "verify": "Dateiprüfung",
+      "separate": "Karaoke-Trennung",
+      "align": "Karaoke-Textsynchronisierung",
+      "melody": "Karaoke-Melodie"
     },
     "stop": {
       "not_active": "Die Aufgabe ist bereits beendet.",

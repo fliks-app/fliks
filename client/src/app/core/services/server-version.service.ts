@@ -48,12 +48,12 @@ export const SERVER_SINCE = {
   absApi: '7.4.0',
   libraryFacets: '7.4.0',
   imageLinks: '7.4.0',
-  pluginJobs: '7.6.0',
-  optimizeEncodes: '7.6.0',
+  pluginJobs: '7.5.0',
+  optimizeEncodes: '7.5.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
   // First release serving /api/tasks.
-  tasks: '7.6.0',
+  tasks: '7.5.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

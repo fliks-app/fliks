@@ -7276,7 +7276,13 @@
       "SubtitleSync": "Subtitle sync",
       "SubtitleOcr": "Subtitle OCR",
       "SubtitleTranscribe": "Subtitle transcription",
-      "SubtitleTranslate": "Translate subtitle"
+      "SubtitleTranslate": "Translate subtitle",
+      "OptimizeBatch": "Library optimization",
+      "optimize": "File optimization",
+      "verify": "File verification",
+      "separate": "Karaoke separation",
+      "align": "Karaoke lyrics sync",
+      "melody": "Karaoke melody"
     },
     "stop": {
       "not_active": "The task already ended.",

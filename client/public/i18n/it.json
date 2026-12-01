@@ -7276,7 +7276,13 @@
       "SubtitleSync": "Sincronizzazione dei sottotitoli",
       "SubtitleOcr": "OCR dei sottotitoli",
       "SubtitleTranscribe": "Trascrizione dei sottotitoli",
-      "SubtitleTranslate": "Traduzione di un sottotitolo"
+      "SubtitleTranslate": "Traduzione di un sottotitolo",
+      "OptimizeBatch": "Ottimizzazione della libreria",
+      "optimize": "Ottimizzazione del file",
+      "verify": "Verifica del file",
+      "separate": "Separazione karaoke",
+      "align": "Sincronizzazione dei testi karaoke",
+      "melody": "Melodia karaoke"
     },
     "stop": {
       "not_active": "L'attività è già terminata.",

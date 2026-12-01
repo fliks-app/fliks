@@ -7276,7 +7276,13 @@
       "SubtitleSync": "Sincronizar legendas",
       "SubtitleOcr": "OCR de legendas",
       "SubtitleTranscribe": "Transcrição de legendas",
-      "SubtitleTranslate": "Traduzir legenda"
+      "SubtitleTranslate": "Traduzir legenda",
+      "OptimizeBatch": "Otimização da biblioteca",
+      "optimize": "Otimização do ficheiro",
+      "verify": "Verificação do ficheiro",
+      "separate": "Separação de karaoke",
+      "align": "Sincronização de letras de karaoke",
+      "melody": "Melodia de karaoke"
     },
     "stop": {
       "not_active": "A tarefa já terminou.",
