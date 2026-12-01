@@ -32,3 +32,5 @@ Module `server/crates/server/src/queue/` (`commit.rs`, `swap.rs`, `recover.rs`, 
 21. Settings `verifyIntervalDays` (0 = no scheduled verification, default) and `verifyBatch` (default 20): each hourly pass queues, at priority -10, the video files whose last finished `verify` is older than the interval (never verified first), without an active job or a remembered `corrupt`/`damaged` failure of the same bytes.
 
 A `separate` job (karaoke, `karaoke.md` rule 16) never reaches `staged` or `committing`: its stems are committed inside the worker's `result` and its row is deleted, so it leaves no entry in the optimize history.
+
+Parity (`server/parity/scenarios/optimize/`, seed `optimize`: one `jobs` row per state, a hidden `shared` skip, a verify, a karaoke step on an episode file): `GET /api/optimize/jobs` (default order, `state=queued` priority order, `libraryId`, `limit`), `GET /api/optimize/jobs/{id}` (done with its report, failed, queued, 404), 403 for a user without `Manage Library`. They pin today's wire for the unified-activity migrations.

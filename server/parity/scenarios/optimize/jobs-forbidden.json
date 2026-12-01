@@ -1,0 +1,36 @@
+{
+  "ignore": [
+    "$..createdAt",
+    "$..updatedAt"
+  ],
+  "name": "optimize-jobs-forbidden",
+  "seed": "optimize",
+  "steps": [
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "error": "Forbidden",
+          "message": "Forbidden resource",
+          "statusCode": 403
+        },
+        "status": 403
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "error": "Forbidden",
+          "message": "Forbidden resource",
+          "statusCode": 403
+        },
+        "status": 403
+      },
+      "method": "GET",
+      "path": "/api/optimize/jobs/1"
+    }
+  ]
+}
