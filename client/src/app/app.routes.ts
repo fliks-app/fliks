@@ -576,6 +576,11 @@ export const routes: Routes = [
         path: 'system',
         loadComponent: () => import('./features/system/system').then((m) => m.SystemComponent),
         children: [
+          {
+            path: 'activity',
+            canActivate: [() => inject(ServerVersionService).supports(SERVER_SINCE.tasks) || inject(Router).createUrlTree(['/admin/system'])],
+            loadComponent: () => import('./features/system/activity/activity-page').then((m) => m.ActivityPageComponent),
+          },
           { path: '', loadComponent: () => import('./features/system/status/status').then((m) => m.SystemStatusComponent) },
           { path: 'backups', loadComponent: () => import('./features/system/backups/backups').then((m) => m.SystemBackupsComponent) },
           { path: 'logs', loadComponent: () => import('./features/system/logs/logs').then((m) => m.SystemLogsComponent) },
@@ -641,7 +646,11 @@ export const routes: Routes = [
               { path: 'stats', loadComponent: () => import('./features/settings/subtitles/subtitles-stats').then((m) => m.SubtitlesStatsComponent) },
             ],
           },
-          { path: 'schedulers', loadComponent: () => import('./features/settings/schedulers/schedulers').then((m) => m.SchedulersComponent) },
+          {
+            path: 'schedulers',
+            canActivate: [() => !inject(ServerVersionService).supports(SERVER_SINCE.tasks) || inject(Router).createUrlTree(['/admin/system/activity'], { queryParams: { tab: 'planned' } })],
+            loadComponent: () => import('./features/settings/schedulers/schedulers').then((m) => m.SchedulersComponent),
+          },
           { path: 'auto-approval', loadComponent: () => import('./features/settings/auto-approval/auto-approval').then((m) => m.AutoApprovalSettingsComponent) },
           { path: 'email', loadComponent: () => import('./features/settings/email/email').then((m) => m.EmailSettingsComponent) },
           { path: 'metadata', loadComponent: () => import('./features/settings/metadata/metadata').then((m) => m.MetadataSettingsComponent) },

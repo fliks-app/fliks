@@ -71,6 +71,9 @@
   }
 }
 
+@if (tasksSupported()) {
+  <a class="link mt-4 inline-block" routerLink="/admin/system/activity">{{ 'system.see_activity' | translate }}</a>
+} @else {
 <!-- Activity: running + queued tasks, live over SSE -->
 @if (activity().length > 0) {
   <div class="mt-4">
@@ -284,3 +287,4 @@
     }
   }
 </div>
+}

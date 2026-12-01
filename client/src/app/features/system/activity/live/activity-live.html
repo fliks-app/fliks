@@ -1,0 +1,68 @@
+<div class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-center gap-2 scroll-ring-safe overflow-x-auto">
+    <button type="button" class="btn btn-sm min-h-10" [class.btn-primary]="category() === ''" [attr.aria-pressed]="category() === ''" (click)="categoryChange.emit('')">
+      {{ 'activity_page.all_categories' | translate }}
+    </button>
+    @for (c of categories(); track c) {
+      <button type="button" class="btn btn-sm min-h-10" [class.btn-primary]="category() === c" [attr.aria-pressed]="category() === c" (click)="categoryChange.emit(c)">
+        {{ 'tasks.category.' + c | translate }}
+        <span class="badge badge-sm">{{ counts()[c] }}</span>
+      </button>
+    }
+    <label class="label cursor-pointer gap-2 ml-auto min-h-10">
+      <span class="text-sm">{{ 'activity_page.flat_list' | translate }}</span>
+      <input type="checkbox" class="toggle toggle-sm" [checked]="flat()" (change)="flatChange.emit(!flat())" />
+    </label>
+  </div>
+
+  @if (rows().length === 0) {
+    <div class="rounded-box border border-base-300 p-8 text-center text-base-content/60">
+      {{ 'activity_page.empty' | translate }}
+    </div>
+  } @else {
+    <div
+      class="flex flex-col gap-4"
+      (pointerenter)="rest(true)" (pointerleave)="rest(false)" (focusin)="rest(true)" (focusout)="rest(false)"
+    >
+      @for (group of groups(); track group.state) {
+        <section class="flex flex-col gap-2">
+          <h2 class="text-sm font-semibold text-base-content/70">{{ 'activity_page.group.' + group.state | translate }}</h2>
+          @for (row of group.rows; track row.id) {
+            @if (flat()) {
+              <div class="rounded-box border border-base-300 px-3">
+                <app-task-row [task]="row" [busy]="actions.busy().has(row.id)" [highlighted]="highlightId() === row.id"
+                  (act)="actions.run($event)" (showFailures)="openChildren.emit($event)" />
+              </div>
+            } @else {
+              <article class="rounded-box border border-base-300 px-3" [class.border-primary]="highlightId() === row.id">
+                <app-task-row [task]="row" [busy]="actions.busy().has(row.id)" [highlighted]="highlightId() === row.id"
+                  (act)="actions.run($event)" (showFailures)="openChildren.emit($event)" />
+                @if (row.children?.length || done(row) > 0) {
+                  <div class="border-t border-base-300 divide-y divide-base-200 pb-1">
+                    @for (child of row.children; track child.id) {
+                      <app-task-row [task]="child" [parent]="row" [busy]="actions.busy().has(child.id)" [highlighted]="highlightId() === child.id"
+                        (act)="actions.run($event)" (showFailures)="openChildren.emit($event)" />
+                    }
+                    <div class="flex flex-wrap items-center gap-3 py-2 pl-6 text-sm text-base-content/60">
+                      @if (done(row) > 0) {
+                        <span>{{ 'activity_page.done_children' | translate: { count: done(row) } }}</span>
+                      }
+                      @if (hidden(row) > 0) {
+                        <button type="button" class="btn btn-ghost btn-xs min-h-10" (click)="openChildren.emit(row)">
+                          {{ 'activity_page.show_all_children' | translate: { count: hidden(row) } }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              </article>
+            }
+          }
+        </section>
+      }
+    </div>
+    @if (totalPages() > 1) {
+      <app-pagination [current]="page()" [total]="totalPages()" (pageChange)="pageChange.emit($event)" />
+    }
+  }
+</div>

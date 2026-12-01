@@ -2116,6 +2116,12 @@
       "tasks_paused": "Activity has been paused for {{days}} days.",
       "accounts_differ_by_case": "Accounts {{names}} differ only by case. Both still sign in with their own password; rename one.",
       "unknown": "A check reports a problem."
+    },
+    "tab_activity": "Activity",
+    "see_activity": "View activity",
+    "restore_stop": {
+      "title": "Tasks in progress",
+      "message": "These tasks are running and will be stopped by the restore: {{tasks}}. Queued tasks will resume once it is done, and the global pause will be cleared. Restore anyway?"
     }
   },
   "qoe": {
@@ -6628,7 +6634,7 @@
     "outdated": "Made by an older version: {{steps}}"
   },
   "acquisition_queue": {
-    "page_title": "Activity",
+    "page_title": "Downloads",
     "tab_queue": "Queue",
     "queue_subtitle": "Transfers in progress, across every download provider.",
     "tab_history": "History",
@@ -7270,7 +7276,13 @@
       "SubtitleSync": "Subtitle sync",
       "SubtitleOcr": "Subtitle OCR",
       "SubtitleTranscribe": "Subtitle transcription",
-      "SubtitleTranslate": "Translate subtitle"
+      "SubtitleTranslate": "Translate subtitle",
+      "OptimizeBatch": "Library optimization",
+      "optimize": "File optimization",
+      "verify": "File verification",
+      "separate": "Karaoke separation",
+      "align": "Karaoke lyrics sync",
+      "melody": "Karaoke melody"
     },
     "stop": {
       "not_active": "The task already ended.",
@@ -7323,6 +7335,152 @@
         "waiting": "Waiting for a translation slot",
         "translating": "Translating"
       }
+    },
+    "category": {
+      "library": "Library",
+      "import": "Import",
+      "subtitles": "Subtitles",
+      "livetv": "Live TV",
+      "maintenance": "Maintenance",
+      "acquisition": "Downloads",
+      "optimize": "Optimization",
+      "other": "Other"
+    }
+  },
+  "activity_page": {
+    "title": "Activity",
+    "subtitle": "What the server is doing, has done and will do: imports, analysis, optimization, scheduled tasks.",
+    "link_playbacks": "Playbacks in progress: {{count}}",
+    "link_downloads": "Downloads waiting for their import: {{count}}",
+    "run_task": "Run a task",
+    "see": "View",
+    "last_run": "Last run",
+    "never_run": "Never run",
+    "resume_all": "Resume",
+    "pause_all": "Pause everything",
+    "pause_help": "Only passes over a library pause one by one. Running tasks finish.",
+    "banner_until": "Activity paused until {{at}}",
+    "banner_manual": "Activity paused until resumed",
+    "banner_still_starts": "Still start:",
+    "banner_finishing": "{{count}} running and finishing",
+    "tab": {
+      "live": "In progress",
+      "planned": "Scheduled",
+      "history": "History"
+    },
+    "all_categories": "All",
+    "flat_list": "Flat list",
+    "empty": "No task running or waiting.",
+    "group": {
+      "running": "Running",
+      "paused": "Paused",
+      "queued": "Waiting"
+    },
+    "done_children": "{{count}} done",
+    "show_all_children": "Show the other {{count}}",
+    "children_total": "{{count}} subtasks",
+    "load_more": "Show more",
+    "state": {
+      "failed": "Failed",
+      "paused": "Paused",
+      "cancelled": "Stopped",
+      "skipped": "Skipped",
+      "done": "Done",
+      "held": "Starts when resumed"
+    },
+    "done_with_failures": "Done · {{count}} failures",
+    "origin": {
+      "scheduled": "Scheduled",
+      "manual": "Started by {{name}}",
+      "download": "After download",
+      "library": "Library addition",
+      "playback": "Playback · {{name}} on {{device}}",
+      "boot": "Startup",
+      "system": "Automatic"
+    },
+    "created_at": "created",
+    "since": "since",
+    "stopped_by": "Stopped by {{name}}",
+    "retried_automatically": "resumed automatically · view",
+    "executor": {
+      "engine": "Engine",
+      "worker": "Optimization worker"
+    },
+    "failures": "{{count}} failures",
+    "action": {
+      "prioritize": "Move to the front",
+      "pause": "Pause",
+      "resume": "Resume",
+      "interrupt": "Interrupt",
+      "retry": "Retry",
+      "stop": "Stop"
+    },
+    "unit": {
+      "titles": "titles",
+      "jobs": "tasks",
+      "files": "files",
+      "items": "items",
+      "lines": "lines"
+    },
+    "action_failed": "The action could not be done.",
+    "stop_title": "Stop \"{{name}}\"?",
+    "stop_note_default": "What is already done stays; what is waiting will not be processed.",
+    "pause_choice": {
+      "manual": "Until resumed",
+      "hour": "For 1 hour",
+      "four_hours": "For 4 hours",
+      "tomorrow": "Until tomorrow 08:00"
+    },
+    "planned": {
+      "empty": "No scheduled tasks.",
+      "enabled_aria": "Enable the scheduled task",
+      "backup_off_warning": "Automatic backups are turned off.",
+      "frequency": "Frequency",
+      "next_run": "Next run",
+      "after_pause": "After the pause",
+      "last_run": "Last run",
+      "never_run": "Never run",
+      "view": "View",
+      "run": "Run",
+      "every_minute": "Every minute",
+      "every_hour": "Every hour",
+      "every_hours": "Every {{count}} hours",
+      "every_minutes": "Every {{count}} minutes",
+      "duration_s": "{{n}} s",
+      "duration_min": "{{n}} min",
+      "disable_title": "Turn off: {{name}}",
+      "disable_backup_message": "No automatic backup will run while this task stays off.",
+      "disable_sweep_message": "No automatic search will run while this task stays off.",
+      "disable_confirm": "Turn off"
+    },
+    "history": {
+      "search": "Search",
+      "search_placeholder": "Task name or title",
+      "category": "Category",
+      "all_categories": "All categories",
+      "state": "State",
+      "all_states": "All states",
+      "origin": "Origin",
+      "all_origins": "All origins",
+      "show_scheduled": "Show successful scheduled runs",
+      "clear": "Clear history",
+      "clear_title": "Clear the history?",
+      "clear_message": "Finished tasks will be removed from the history. Running tasks are not affected.",
+      "clear_confirm": "Clear",
+      "empty": "No tasks in the history.",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "expand": "Show details",
+      "collapse": "Hide details"
+    },
+    "origin_filter": {
+      "scheduled": "Scheduled",
+      "manual": "Manual",
+      "download": "Download",
+      "library": "Library",
+      "playback": "Playback",
+      "boot": "Startup",
+      "system": "System"
     }
   }
 }

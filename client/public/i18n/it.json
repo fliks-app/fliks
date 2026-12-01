@@ -2116,6 +2116,12 @@
       "tasks_paused": "L'attività è in pausa da {{days}} giorni.",
       "accounts_differ_by_case": "Gli account {{names}} differiscono solo per maiuscole e minuscole. Entrambi accedono ancora con la propria password; rinominane uno.",
       "unknown": "Un controllo segnala un problema."
+    },
+    "tab_activity": "Attività",
+    "see_activity": "Vedi l'attività",
+    "restore_stop": {
+      "title": "Attività in corso",
+      "message": "Queste attività sono in corso e il ripristino le interromperà: {{tasks}}. Quelle in coda riprenderanno al termine e la pausa globale verrà tolta. Ripristinare comunque?"
     }
   },
   "qoe": {
@@ -6628,7 +6634,7 @@
     "outdated": "Creato da una versione precedente: {{steps}}"
   },
   "acquisition_queue": {
-    "page_title": "Attività",
+    "page_title": "Download",
     "tab_queue": "Coda",
     "queue_subtitle": "Trasferimenti in corso, di tutti i fornitori di download.",
     "tab_history": "Cronologia",
@@ -7270,7 +7276,13 @@
       "SubtitleSync": "Sincronizzazione dei sottotitoli",
       "SubtitleOcr": "OCR dei sottotitoli",
       "SubtitleTranscribe": "Trascrizione dei sottotitoli",
-      "SubtitleTranslate": "Traduzione di un sottotitolo"
+      "SubtitleTranslate": "Traduzione di un sottotitolo",
+      "OptimizeBatch": "Ottimizzazione della libreria",
+      "optimize": "Ottimizzazione del file",
+      "verify": "Verifica del file",
+      "separate": "Separazione karaoke",
+      "align": "Sincronizzazione dei testi karaoke",
+      "melody": "Melodia karaoke"
     },
     "stop": {
       "not_active": "L'attività è già terminata.",
@@ -7323,6 +7335,152 @@
         "waiting": "In attesa di uno slot di traduzione",
         "translating": "Traduzione in corso"
       }
+    },
+    "category": {
+      "library": "Libreria",
+      "import": "Importazione",
+      "subtitles": "Sottotitoli",
+      "livetv": "TV in diretta",
+      "maintenance": "Manutenzione",
+      "acquisition": "Download",
+      "optimize": "Ottimizzazione",
+      "other": "Altro"
+    }
+  },
+  "activity_page": {
+    "title": "Attività",
+    "subtitle": "Ciò che il server sta facendo, ha fatto e farà: importazioni, analisi, ottimizzazione, attività pianificate.",
+    "link_playbacks": "Riproduzioni in corso: {{count}}",
+    "link_downloads": "Download in attesa di importazione: {{count}}",
+    "run_task": "Avvia un'attività",
+    "see": "Vedi",
+    "last_run": "Ultima esecuzione",
+    "never_run": "Mai eseguita",
+    "resume_all": "Riprendi",
+    "pause_all": "Metti tutto in pausa",
+    "pause_help": "Solo i passaggi su una libreria si mettono in pausa uno a uno. Le attività in corso terminano.",
+    "banner_until": "Attività in pausa fino al {{at}}",
+    "banner_manual": "Attività in pausa fino alla ripresa",
+    "banner_still_starts": "Partono comunque:",
+    "banner_finishing": "{{count}} in corso terminano",
+    "tab": {
+      "live": "In corso",
+      "planned": "Pianificate",
+      "history": "Cronologia"
+    },
+    "all_categories": "Tutte",
+    "flat_list": "Elenco semplice",
+    "empty": "Nessuna attività in corso o in attesa.",
+    "group": {
+      "running": "In corso",
+      "paused": "In pausa",
+      "queued": "In attesa"
+    },
+    "done_children": "{{count}} completate",
+    "show_all_children": "Mostra le altre {{count}}",
+    "children_total": "{{count}} sottoattività",
+    "load_more": "Mostra altro",
+    "state": {
+      "failed": "Non riuscita",
+      "paused": "In pausa",
+      "cancelled": "Interrotta",
+      "skipped": "Ignorata",
+      "done": "Completata",
+      "held": "Partirà alla ripresa"
+    },
+    "done_with_failures": "Completata · {{count}} errori",
+    "origin": {
+      "scheduled": "Pianificata",
+      "manual": "Avviata da {{name}}",
+      "download": "Dopo il download",
+      "library": "Libreria aggiunta",
+      "playback": "Riproduzione · {{name}} su {{device}}",
+      "boot": "Avvio",
+      "system": "Automatica"
+    },
+    "created_at": "creata",
+    "since": "da",
+    "stopped_by": "Interrotta da {{name}}",
+    "retried_automatically": "ripresa automaticamente · vedi",
+    "executor": {
+      "engine": "Motore",
+      "worker": "Worker di ottimizzazione"
+    },
+    "failures": "{{count}} errori",
+    "action": {
+      "prioritize": "Porta in testa",
+      "pause": "Metti in pausa",
+      "resume": "Riprendi",
+      "interrupt": "Interrompi",
+      "retry": "Riprova",
+      "stop": "Interrompi"
+    },
+    "unit": {
+      "titles": "titoli",
+      "jobs": "attività",
+      "files": "file",
+      "items": "elementi",
+      "lines": "righe"
+    },
+    "action_failed": "Impossibile eseguire l'azione.",
+    "stop_title": "Interrompere «{{name}}»?",
+    "stop_note_default": "Ciò che è già fatto resta; ciò che attende non sarà elaborato.",
+    "pause_choice": {
+      "manual": "Fino alla ripresa",
+      "hour": "Per 1 ora",
+      "four_hours": "Per 4 ore",
+      "tomorrow": "Fino a domani alle 08:00"
+    },
+    "planned": {
+      "empty": "Nessuna attività pianificata.",
+      "enabled_aria": "Attiva l'attività pianificata",
+      "backup_off_warning": "I backup automatici sono disattivati.",
+      "frequency": "Frequenza",
+      "next_run": "Prossima esecuzione",
+      "after_pause": "Dopo la pausa",
+      "last_run": "Ultima esecuzione",
+      "never_run": "Mai eseguita",
+      "view": "Vedi",
+      "run": "Avvia",
+      "every_minute": "Ogni minuto",
+      "every_hour": "Ogni ora",
+      "every_hours": "Ogni {{count}} ore",
+      "every_minutes": "Ogni {{count}} minuti",
+      "duration_s": "{{n}} s",
+      "duration_min": "{{n}} min",
+      "disable_title": "Disattiva: {{name}}",
+      "disable_backup_message": "Nessun backup automatico verrà eseguito finché questa attività resta disattivata.",
+      "disable_sweep_message": "Nessuna ricerca automatica verrà avviata finché questa attività resta disattivata.",
+      "disable_confirm": "Disattiva"
+    },
+    "history": {
+      "search": "Ricerca",
+      "search_placeholder": "Nome dell'attività o titolo",
+      "category": "Categoria",
+      "all_categories": "Tutte le categorie",
+      "state": "Stato",
+      "all_states": "Tutti gli stati",
+      "origin": "Origine",
+      "all_origins": "Tutte le origini",
+      "show_scheduled": "Mostra le esecuzioni pianificate riuscite",
+      "clear": "Svuota la cronologia",
+      "clear_title": "Svuotare la cronologia?",
+      "clear_message": "Le attività concluse verranno rimosse dalla cronologia. Quelle in corso non vengono toccate.",
+      "clear_confirm": "Svuota",
+      "empty": "Nessuna attività nella cronologia.",
+      "today": "Oggi",
+      "yesterday": "Ieri",
+      "expand": "Mostra i dettagli",
+      "collapse": "Nascondi i dettagli"
+    },
+    "origin_filter": {
+      "scheduled": "Pianificata",
+      "manual": "Manuale",
+      "download": "Download",
+      "library": "Libreria",
+      "playback": "Riproduzione",
+      "boot": "Avvio",
+      "system": "Sistema"
     }
   }
 }

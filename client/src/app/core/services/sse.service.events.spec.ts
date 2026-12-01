@@ -106,7 +106,7 @@ describe('SseService against the server fixture', () => {
     'party.updated', 'remote.command', 'remote.state', 'remote.stopped', 'rescan.failed', 'rescan.started',
     'seerr.import.started', 'session.changed', 'session.superseded', 'social.follow_accepted', 'social.followed',
     'sse.connected', 'subtitle.sync_cancelled', 'subtitle.sync_failed', 'subtitle.translation_progress',
-    'task.changed', 'task.progress', 'watch-history.import.started',
+    'task.progress', 'watch-history.import.started',
   ]);
 
   it('lists as subscribable only types the server sends', () => {

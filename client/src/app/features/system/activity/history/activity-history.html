@@ -1,0 +1,122 @@
+<div class="flex flex-wrap items-end gap-3 mb-3">
+  <label class="form-control grow basis-56">
+    <span class="label-text text-sm mb-1">{{ 'activity_page.history.search' | translate }}</span>
+    <input
+      type="search"
+      class="input input-bordered input-sm min-h-10 w-full"
+      [value]="q()"
+      [placeholder]="'activity_page.history.search_placeholder' | translate"
+      (input)="onSearch($any($event.target).value)"
+    />
+  </label>
+  <label class="form-control basis-40">
+    <span class="label-text text-sm mb-1">{{ 'activity_page.history.category' | translate }}</span>
+    <select class="select select-bordered select-sm min-h-10" (change)="setFilter('category', $any($event.target).value)">
+      <option value="" [selected]="!category()">{{ 'activity_page.history.all_categories' | translate }}</option>
+      @for (c of categories(); track c) {
+        <option [value]="c" [selected]="c === category()">{{ `tasks.category.${c}` | translate }}</option>
+      }
+    </select>
+  </label>
+  <label class="form-control basis-40">
+    <span class="label-text text-sm mb-1">{{ 'activity_page.history.state' | translate }}</span>
+    <select class="select select-bordered select-sm min-h-10" (change)="setFilter('state', $any($event.target).value)">
+      <option value="" [selected]="!state()">{{ 'activity_page.history.all_states' | translate }}</option>
+      @for (s of states; track s) {
+        <option [value]="s" [selected]="s === state()">{{ `activity_page.state.${s}` | translate }}</option>
+      }
+    </select>
+  </label>
+  <label class="form-control basis-40">
+    <span class="label-text text-sm mb-1">{{ 'activity_page.history.origin' | translate }}</span>
+    <select class="select select-bordered select-sm min-h-10" (change)="setFilter('origin', $any($event.target).value)">
+      <option value="" [selected]="!origin()">{{ 'activity_page.history.all_origins' | translate }}</option>
+      @for (o of origins; track o) {
+        <option [value]="o" [selected]="o === origin()">{{ `activity_page.origin_filter.${o}` | translate }}</option>
+      }
+    </select>
+  </label>
+</div>
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+  <label class="flex items-center gap-2 min-h-10 cursor-pointer text-sm">
+    <input type="checkbox" class="checkbox checkbox-sm" [checked]="scheduled()" (change)="setScheduled($any($event.target).checked)" />
+    {{ 'activity_page.history.show_scheduled' | translate }}
+  </label>
+  <button type="button" class="btn btn-ghost btn-sm min-h-10 text-error" [disabled]="!total()" (click)="clear()">
+    <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+    {{ 'activity_page.history.clear' | translate }}
+  </button>
+</div>
+
+@if (loading()) {
+  <div class="flex justify-center py-6"><span class="loading loading-spinner loading-md"></span></div>
+} @else if (!rows().length) {
+  <p class="py-6 text-center text-sm text-base-content/60">{{ 'activity_page.history.empty' | translate }}</p>
+} @else {
+  <div class="scroll-ring-safe">
+    @for (g of groups(); track g.day) {
+      <h3 class="mt-3 mb-1 text-sm font-semibold uppercase tracking-wide text-base-content/60">
+        @switch (g.kind) {
+          @case ('today') {
+            {{ 'activity_page.history.today' | translate }}
+          }
+          @case ('yesterday') {
+            {{ 'activity_page.history.yesterday' | translate }}
+          }
+          @default {
+            {{ g.at | localeDate: { dateStyle: 'full' } }}
+          }
+        }
+      </h3>
+      <ul class="divide-y divide-base-200">
+        @for (row of g.rows; track row.id) {
+          <li>
+            <div class="flex items-center gap-1">
+              @if (row.childCount > 0) {
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2"
+                  [attr.aria-expanded]="expanded().has(row.id)"
+                  [attr.aria-label]="(expanded().has(row.id) ? 'activity_page.history.collapse' : 'activity_page.history.expand') | translate"
+                  (click)="toggleChildren(row)"
+                >
+                  <svg [lucideIcon]="expanded().has(row.id) ? icons.ChevronDown : icons.ChevronRight" class="h-4 w-4"></svg>
+                </button>
+              } @else {
+                <span class="min-w-10"></span>
+              }
+              <div class="grow min-w-0">
+                <app-task-row
+                  [task]="row"
+                  [busy]="actions.busy().has(row.id)"
+                  [highlighted]="highlightId() === row.id"
+                  (act)="actions.run($event)"
+                />
+              </div>
+            </div>
+            @if (expanded().has(row.id)) {
+              <div class="pl-10 border-l border-base-200 ml-5">
+                @for (child of children().get(row.id) ?? []; track child.id) {
+                  <app-task-row
+                    [task]="child"
+                    [parent]="row"
+                    [busy]="actions.busy().has(child.id)"
+                    (act)="actions.run($event)"
+                  />
+                } @empty {
+                  @if (!children().has(row.id)) {
+                    <div class="flex py-2"><span class="loading loading-spinner loading-sm"></span></div>
+                  }
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+  @if (totalPages() > 1) {
+    <app-pagination class="mt-3" [current]="page()" [total]="totalPages()" (pageChange)="goTo($event)" />
+  }
+}
