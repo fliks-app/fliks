@@ -85,9 +85,9 @@ describe('OfflineStorageService sidecar scoping', () => {
 });
 
 describe('OfflineStorageService.shakaStore relocation', () => {
-  const restartEvent = () => ({
+  const restartEvent = (body: string | Uint8Array = '{"code":"download_restart"}') => ({
     preventDefault: vi.fn(),
-    error: { data: ['u', 409, new TextEncoder().encode('{"code":"download_restart"}'), {}] },
+    error: { data: ['u', 409, body, {}] },
   });
 
   beforeEach(() => {
@@ -104,6 +104,15 @@ describe('OfflineStorageService.shakaStore relocation', () => {
     expect(uri).toBe('offline:1');
     expect(ev.preventDefault).toHaveBeenCalled();
     expect(shakaMock.store.mock.calls.map((c) => c[0])).toEqual(['http://x/m.m3u8', 'http://x/m.m3u8']);
+  });
+
+  it('detects download_restart in a bytes body too', async () => {
+    const ev = restartEvent(new TextEncoder().encode('{"code":"download_restart"}'));
+    shakaMock.store
+      .mockImplementationOnce(() => ({ promise: (shakaMock.listener!(ev), Promise.reject(new Error('409'))) }))
+      .mockImplementationOnce(() => ({ promise: Promise.resolve({ offlineUri: 'offline:1' }) }));
+    await service('a::1').shakaStore('http://x/m.m3u8', 1, { title: 't' }, () => undefined);
+    expect(ev.preventDefault).toHaveBeenCalled();
   });
 
   it('does not restart on another failure', async () => {
