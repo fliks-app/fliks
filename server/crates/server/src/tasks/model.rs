@@ -310,11 +310,13 @@ pub struct TaskRow {
 pub const BULK_REF: &str = "bulk";
 
 impl TaskRow {
-    /// Run by a bulk job (`DetectMarkers`): neither projected in `/api/commands` nor announced by `command.*`.
+    /// An item of a bulk job (a child, or marked): neither projected in `/api/commands` nor announced by `command.*`.
     pub fn in_bulk(&self) -> bool {
-        self.origin_ref
-            .as_ref()
-            .is_some_and(|r| r.get(BULK_REF).is_some())
+        self.parent_id.is_some()
+            || self
+                .origin_ref
+                .as_ref()
+                .is_some_and(|r| r.get(BULK_REF).is_some())
     }
 
     pub fn is_root(&self) -> bool {

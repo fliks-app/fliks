@@ -5,6 +5,7 @@ use crate::{
     ingest::fsx,
     outbound::{ITEM_TIMEOUT, LIST_TIMEOUT, TEST_TIMEOUT, base_url, error_text},
     state::AppState,
+    tasks::{self, NewTask, Origin},
 };
 use axum::{Json, http::StatusCode};
 use fliks_domain::{
@@ -341,20 +342,12 @@ pub(super) async fn import(
         }
     }
     if !new_series.is_empty() {
-        let st = st.clone();
-        tokio::spawn(async move {
-            for id in new_series {
-                let Ok(Some(media)) = crate::ingest::load_media(&st.db, id).await else {
-                    continue;
-                };
-                if let Err(e) =
-                    crate::media::service::refresh_any(&st, &media, false, Priority::Background)
-                        .await
-                {
-                    tracing::warn!(media_id = id, error = %e, "metadata refresh after Sonarr import");
-                }
-            }
-        });
+        let new = NewTask::new("ImportSonarrFollowUp")
+            .payload(json!({ "mediaIds": new_series }))
+            .origin(Origin::manual(Some(a.user.id)));
+        tasks::enqueue(st, new)
+            .await
+            .map_err(|e| AppError::internal(e.to_string()))?;
     }
     let mut result = json!({
         "imported": imported,
@@ -720,6 +713,23 @@ async fn sonarr_series_subtitles(
         }
     }
     Ok(count)
+}
+
+/// The body of an `ImportSonarrFollowUp` task: the metadata refresh of the series the import created.
+pub(crate) async fn run_follow_up(st: &AppState, payload: &Value) -> Result<Option<Value>, String> {
+    let ids: Vec<i32> =
+        serde_json::from_value(payload["mediaIds"].clone()).map_err(|e| e.to_string())?;
+    for id in ids {
+        let Ok(Some(media)) = crate::ingest::load_media(&st.db, id).await else {
+            continue;
+        };
+        if let Err(e) =
+            crate::media::service::refresh_any(st, &media, false, Priority::Background).await
+        {
+            tracing::warn!(media_id = id, error = %e, "metadata refresh after Sonarr import");
+        }
+    }
+    Ok(None)
 }
 
 #[cfg(test)]

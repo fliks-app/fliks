@@ -1,7 +1,7 @@
 //! `/api/tasks*` (`docs/spec/tasks.md`, Routes).
 use super::{
     control::{self, ControlError},
-    kinds, pause,
+    kinds, pause, schedules,
     store::{self, Filter, View},
     view,
 };
@@ -14,7 +14,7 @@ use axum::{
     body::Bytes,
     extract::{Path, Query, State},
     http::StatusCode,
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use chrono::{DateTime, Utc};
 use fliks_domain::{
@@ -38,7 +38,12 @@ use std::collections::HashMap;
     interrupt,
     pause_all,
     resume_all,
-    clear_history
+    clear_history,
+    schedules::list_schedules,
+    schedules::list_on_demand,
+    schedules::run_schedule,
+    schedules::run_on_demand,
+    schedules::set_schedule
 ))]
 pub struct Doc;
 
@@ -49,6 +54,17 @@ pub fn router() -> Router<AppState> {
         .route("/api/tasks/pause", post(pause_all))
         .route("/api/tasks/resume", post(resume_all))
         .route("/api/tasks/history", delete(clear_history))
+        .route("/api/tasks/schedules", get(schedules::list_schedules))
+        .route("/api/tasks/schedules/{name}", put(schedules::set_schedule))
+        .route(
+            "/api/tasks/schedules/{name}/run",
+            post(schedules::run_schedule),
+        )
+        .route("/api/tasks/on-demand", get(schedules::list_on_demand))
+        .route(
+            "/api/tasks/on-demand/{name}/run",
+            post(schedules::run_on_demand),
+        )
         .route("/api/tasks/{id}", get(detail))
         .route("/api/tasks/{id}/children", get(children))
         .route("/api/tasks/{id}/stop", post(stop))

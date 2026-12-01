@@ -3,7 +3,6 @@ use super::harness::*;
 use super::net::{Reply, StubNet, pki, stub};
 use base64::Engine;
 use ed25519_dalek::{Signer, SigningKey};
-use fliks_server::jobs::{Trigger, run_audited};
 use fliks_server::plugins::fetch::Fetcher;
 use fliks_server::plugins::{archive, packages};
 use fliks_server::sync::MutexExt;
@@ -626,16 +625,16 @@ async fn sources_catalog_denylist_and_auto_update() {
         .await
         .unwrap();
     // Through the job, so the outcome lands in the task history.
-    let ran = run_audited(
+    fliks_server::tasks::spawn(&h.st);
+    let ended = fliks_server::tasks::run_now_and_wait(
         &h.st,
-        "UpdatePlugins",
-        Trigger::Manual,
-        fliks_server::plugins::sources::update_plugins(&h.st),
+        fliks_server::tasks::NewTask::new("UpdatePlugins"),
     )
-    .await;
-    assert!(ran);
+    .await
+    .unwrap();
+    assert_eq!(ended.state, fliks_server::tasks::TaskState::Done);
     let (status, out): (String, Value) = sqlx::query_as(
-        "SELECT state, payload FROM tasks WHERE kind = 'UpdatePlugins' ORDER BY id DESC LIMIT 1",
+        "SELECT state, result FROM tasks WHERE kind = 'UpdatePlugins' ORDER BY id DESC LIMIT 1",
     )
     .fetch_one(&s.pool)
     .await

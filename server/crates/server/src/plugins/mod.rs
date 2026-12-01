@@ -3,6 +3,7 @@
 pub mod backup;
 pub mod bundled;
 pub mod catalog;
+pub mod claims;
 pub mod compile;
 pub mod counts;
 pub mod db;
@@ -53,6 +54,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 use tokio::sync::Notify;
 
+pub use claims::{Claim, Claims, RESTORE};
 pub use runtime::{HealthReport, HostError, HttpRequest, HttpResponse, Principal};
 
 impl From<Family> for runtime::fliks::plugin::types::Family {

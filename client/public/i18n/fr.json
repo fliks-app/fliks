@@ -1939,6 +1939,7 @@
       "failed": "Échouée"
     },
     "command_interrupted": "Interrompue par un redémarrage du serveur",
+    "command_stopped": "Arrêtée par un utilisateur",
     "subtitle": "Commandes manuelles et historique des tâches.",
     "tab_status": "Statut",
     "tab_backups": "Sauvegardes",
@@ -3954,6 +3955,14 @@
         "no_updates": "Tous les plugins sont à jour.",
         "no_category": "Aucun plugin dans cette catégorie.",
         "catalogue_error": "Impossible de charger le catalogue. Vérifiez les sources."
+      },
+      "jobs": {
+        "title": "Tâches planifiées",
+        "run": "Lancer",
+        "started": "Tâche {{name}} lancée",
+        "next": "Prochaine exécution {{when}}",
+        "active": "En cours",
+        "no_next": "Pas de prochaine exécution"
       }
     },
     "cleanup": {
@@ -7205,6 +7214,8 @@
       "GenerateSprite": "Générer le sprite",
       "GenerateSprites": "Générer les sprites",
       "ImportSeerrRequests": "Import des demandes Seerr",
+      "ImportSonarrFollowUp": "Suite de l'import Sonarr",
+      "ImportLidarrFollowUp": "Suite de l'import Lidarr",
       "ImportWatchHistory": "Import de l'historique de lecture",
       "IntroDetection": "Détection des intros",
       "LiveTvGuidePrune": "Nettoyage du guide TV en direct",

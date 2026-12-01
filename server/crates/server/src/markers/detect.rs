@@ -337,6 +337,15 @@ fn new_task(season: i32, info: &SeasonInfo, priority: i32, origin: Origin) -> Ne
         .origin(origin)
 }
 
+/// A season's detection as a child of a bulk root; a season that is gone is skipped.
+pub async fn enqueue_season(ctx: &TaskCtx, season: i32) -> Result<(), TaskError> {
+    let Some(info) = db::season_info(&ctx.st.db, season).await? else {
+        return Ok(());
+    };
+    let new = new_task(season, &info, band::NORMAL, ctx.row.origin());
+    ctx.enqueue_child(new).await.map(drop)
+}
+
 /// Rule 9: the queued task, run by the dispatcher; a season already queued or running is refused.
 pub async fn detect_season(
     st: &AppState,

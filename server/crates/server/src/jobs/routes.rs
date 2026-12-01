@@ -1,5 +1,5 @@
 //! `/api/commands*` (`scheduler.md` rules 10-21).
-use super::{audit, cron, names, runner};
+use super::{audit, cron, names};
 use crate::{
     http::{
         AppError,
@@ -171,21 +171,16 @@ pub async fn trigger(
     if classify(&name, &held)? == Kind::Plugin {
         return plugin_job(&st, &name).await;
     }
-    let already = || AppError::conflict(format!("Command \"{name}\" is already running"));
-    if runner::is_task_kind(&name) {
-        let new = NewTask::new(name.as_str()).origin(Origin::manual(Some(a.user.id)));
-        let out = tasks::enqueue_as(&st, new, Entry::Route)
-            .await
-            .map_err(|e| AppError::internal(e.to_string()))?;
-        if out.outcome == Outcome::Refused {
-            return Err(already());
-        }
-        let queued = audit::command_of(&st.db, out.id).await?;
-        return Ok((StatusCode::CREATED, Json(queued)).into_response());
+    let new = NewTask::new(name.as_str()).origin(Origin::manual(Some(a.user.id)));
+    let out = tasks::enqueue_as(&st, new, Entry::Route)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    if out.outcome == Outcome::Refused {
+        return Err(AppError::conflict(format!(
+            "Command \"{name}\" is already running"
+        )));
     }
-    let claim = st.jobs.claim(&name).ok_or_else(already)?;
-    let queued = audit::insert_queued(&st.db, &name).await?;
-    tokio::spawn(runner::run_manual(st, queued.id, name, claim));
+    let queued = audit::command_of(&st.db, out.id).await?;
     Ok((StatusCode::CREATED, Json(queued)).into_response())
 }
 

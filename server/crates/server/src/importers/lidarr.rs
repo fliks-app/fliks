@@ -6,6 +6,7 @@ use crate::{
     media::service::{Creation, album_import::create_album, resolve_target_in},
     outbound::{LIST_TIMEOUT, base_url},
     state::AppState,
+    tasks::{self, NewTask, Origin, TaskRow},
 };
 use axum::{Json, http::StatusCode};
 use fliks_domain::{
@@ -179,62 +180,18 @@ pub(super) async fn import(
         })
         .collect();
     let queued = wanted.len();
-    let target =
-        resolve_target_in(st, &[library.id], MediaKind::Album, Some(library.id), None).await?;
-    let (st2, user) = (st.clone(), a.user.id);
-    // MusicBrainz answers one request a second: a library's worth of albums is read in the background.
-    tokio::spawn(async move {
-        for (id, local, monitored) in wanted {
-            match crate::metadata::music::aliases::albums_named(&st2.db, &id).await {
-                Ok(held) if held.is_empty() => {}
-                Ok(_) => continue,
-                Err(e) => {
-                    tracing::warn!("Lidarr import: {e}");
-                    continue;
-                }
-            }
-            let specs = wants_of(local);
-            let made = create_album(
-                &st2,
-                &Creation {
-                    kind: MediaKind::Album,
-                    id: (Namespace::MUSICBRAINZ, &id),
-                    target: &target,
-                    profiles: (None, None),
-                    user: Some(user),
-                    links: vec![],
-                    seasons: None,
-                    follow_new_seasons: None,
-                    wants: Some(&specs),
-                    prio: Priority::Background,
-                },
-                monitored,
-            )
-            .await;
-            if let Err(e) = made {
-                tracing::warn!("Lidarr import: album {id}: {}", e.text());
-            }
-        }
-        for (mbid, local) in followed {
-            let specs = serde_json::to_value(wants_of(local)).unwrap_or_default();
-            if let Err(e) = sqlx::query(
-                r#"INSERT INTO person_follows ("userId", "personId", role, "libraryId", wants)
-                   SELECT $1, x."personId", 'artist', $2, $3 FROM person_external_ids x
-                    WHERE x.provider = 'musicbrainz' AND x.value = $4
-                   ON CONFLICT DO NOTHING"#,
-            )
-            .bind(user)
-            .bind(target.id)
-            .bind(specs)
-            .bind(&mbid)
-            .execute(&st2.db)
-            .await
-            {
-                tracing::warn!("Lidarr import: artist {mbid} not followed: {e}");
-            }
-        }
-        tracing::info!("Lidarr API import done");
+    resolve_target_in(st, &[library.id], MediaKind::Album, Some(library.id), None).await?;
+    let payload = json!({
+        "libraryId": library.id,
+        "albums": wanted,
+        "artists": followed,
     });
+    let new = NewTask::new("ImportLidarrFollowUp")
+        .payload(payload)
+        .origin(Origin::manual(Some(a.user.id)));
+    tasks::enqueue(st, new)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
     Ok((
         StatusCode::CREATED,
         Json(json!({
@@ -245,4 +202,73 @@ pub(super) async fn import(
             "subtitlesImported": 0,
         })),
     ))
+}
+
+/// The body of an `ImportLidarrFollowUp` task: MusicBrainz answers one request a second, so the albums
+/// of a library are created after the import answered.
+pub(crate) async fn run_follow_up(st: &AppState, row: &TaskRow) -> Result<Option<Value>, String> {
+    let p = &row.payload;
+    let library = p["libraryId"]
+        .as_i64()
+        .and_then(|i| i32::try_from(i).ok())
+        .ok_or("payload has no libraryId")?;
+    let user = row.origin_user_id;
+    let wanted: Vec<(String, Option<i32>, bool)> =
+        serde_json::from_value(p["albums"].clone()).map_err(|e| e.to_string())?;
+    let followed: Vec<(String, Option<i32>)> =
+        serde_json::from_value(p["artists"].clone()).map_err(|e| e.to_string())?;
+    let target = resolve_target_in(st, &[library], MediaKind::Album, Some(library), None)
+        .await
+        .map_err(|e| e.text())?;
+    for (id, local, monitored) in wanted {
+        match crate::metadata::music::aliases::albums_named(&st.db, &id).await {
+            Ok(held) if held.is_empty() => {}
+            Ok(_) => continue,
+            Err(e) => {
+                tracing::warn!("Lidarr import: {e}");
+                continue;
+            }
+        }
+        let specs = wants_of(local);
+        let made = create_album(
+            st,
+            &Creation {
+                kind: MediaKind::Album,
+                id: (Namespace::MUSICBRAINZ, &id),
+                target: &target,
+                profiles: (None, None),
+                user,
+                links: vec![],
+                seasons: None,
+                follow_new_seasons: None,
+                wants: Some(&specs),
+                prio: Priority::Background,
+            },
+            monitored,
+        )
+        .await;
+        if let Err(e) = made {
+            tracing::warn!("Lidarr import: album {id}: {}", e.text());
+        }
+    }
+    for (mbid, local) in followed {
+        let specs = serde_json::to_value(wants_of(local)).unwrap_or_default();
+        if let Err(e) = sqlx::query(
+            r#"INSERT INTO person_follows ("userId", "personId", role, "libraryId", wants)
+               SELECT $1, x."personId", 'artist', $2, $3 FROM person_external_ids x
+                WHERE x.provider = 'musicbrainz' AND x.value = $4
+               ON CONFLICT DO NOTHING"#,
+        )
+        .bind(user)
+        .bind(target.id)
+        .bind(specs)
+        .bind(&mbid)
+        .execute(&st.db)
+        .await
+        {
+            tracing::warn!("Lidarr import: artist {mbid} not followed: {e}");
+        }
+    }
+    tracing::info!("Lidarr API import done");
+    Ok(None)
 }

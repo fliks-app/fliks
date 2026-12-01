@@ -46,6 +46,16 @@ export interface ProcessPluginMetrics {
   residentSetSizeBytes: number | null;
 }
 
+/** One job a plugin declares, from `GET /plugins/{id}/jobs`. */
+export interface PluginJob {
+  name: string;
+  labelKey: string;
+  cron: string;
+  triggerable: boolean;
+  nextRun: string | null;
+  active: boolean;
+}
+
 /** Mirrors backend `PluginMetricsEntry` (`plugins.controller.ts`). `metrics` is null for a `data`
  *  plugin, or a `process` plugin that isn't running. */
 export interface PluginMetricsEntry {
@@ -185,6 +195,14 @@ export class PluginsApiService {
     return firstValueFrom(
       this.http.get<{ tables: { name: string; rows: number }[] }>(`/api/plugins/${pluginId}/data-usage`),
     );
+  }
+
+  jobs(pluginId: string) {
+    return firstValueFrom(this.http.get<PluginJob[]>(`/api/plugins/${pluginId}/jobs`));
+  }
+
+  runJob(pluginId: string, name: string) {
+    return firstValueFrom(this.http.post<{ ok: true }>(`/api/plugins/${pluginId}/jobs/${encodeURIComponent(name)}/run`, {}));
   }
 
   disable(pluginId: string) {

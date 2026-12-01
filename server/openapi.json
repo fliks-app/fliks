@@ -5457,6 +5457,26 @@
         }
       }
     },
+    "/api/plugins/{pluginId}/jobs": {
+      "get": {
+        "tags": [],
+        "operationId": "jobs_list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/plugins/{pluginId}/jobs/{name}/run": {
+      "post": {
+        "tags": [],
+        "operationId": "job_run",
+        "responses": {
+          "201": {},
+          "400": {},
+          "409": {}
+        }
+      }
+    },
     "/api/plugins/{pluginId}/logo": {
       "get": {
         "tags": [],
@@ -7211,6 +7231,17 @@
         "operationId": "backup_restore",
         "responses": {
           "201": {}
+        }
+      }
+    },
+    "/api/system/restore/preflight": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "restore_preflight",
+        "responses": {
+          "200": {}
         }
       }
     },

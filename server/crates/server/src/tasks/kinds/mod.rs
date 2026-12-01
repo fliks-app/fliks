@@ -10,6 +10,8 @@ use serde_json::Value;
 use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
 mod import;
+mod importers;
+mod livetv;
 mod media;
 mod system;
 
@@ -215,6 +217,8 @@ fn registry() -> &'static Registry {
             .into_iter()
             .chain(media::kinds())
             .chain(import::kinds())
+            .chain(livetv::kinds())
+            .chain(importers::kinds())
             .collect();
         let by_name = kinds.iter().enumerate().map(|(i, k)| (k.name, i)).collect();
         Registry { kinds, by_name }
@@ -275,13 +279,14 @@ mod tests {
         let names: std::collections::HashSet<_> = all().iter().map(|k| k.name).collect();
         assert_eq!(names.len(), all().len());
         assert!(lookup("Backup").is_some_and(|k| k.executor == Executor::Server));
-        assert!(lookup("RescanAll").is_some_and(|k| k.is_external() && !k.stoppable));
+        assert!(lookup("OrphanImport").is_some_and(|k| k.is_external()));
+        assert!(lookup("RescanAll").is_some_and(|k| !k.is_external() && k.pausable));
         assert!(lookup("Nope").is_none());
     }
 
     #[test]
     fn only_server_kinds_are_dispatched() {
         assert!(dispatched().contains(&"Backup".to_owned()));
-        assert!(!dispatched().contains(&"RescanAll".to_owned()));
+        assert!(!dispatched().contains(&"OrphanImport".to_owned()));
     }
 }

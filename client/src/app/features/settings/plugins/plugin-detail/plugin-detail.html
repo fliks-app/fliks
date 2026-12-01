@@ -161,6 +161,41 @@
         </dl>
       </section>
 
+      @if (jobs().length) {
+        <section>
+          <h2 class="text-lg font-bold mb-3">{{ 'settings.plugins.jobs.title' | translate }}</h2>
+          <ul class="flex flex-col gap-2">
+            @for (job of jobs(); track job.name) {
+              <li class="flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-sm truncate">{{ job.labelKey | translate }}</p>
+                  <p class="text-sm text-base-content/60">
+                    @if (job.nextRun) {
+                      {{ 'settings.plugins.jobs.next' | translate: { when: (job.nextRun | date: 'short') } }}
+                    } @else {
+                      {{ 'settings.plugins.jobs.no_next' | translate }}
+                    }
+                  </p>
+                </div>
+                @if (job.active) {
+                  <span class="badge badge-info badge-sm">{{ 'settings.plugins.jobs.active' | translate }}</span>
+                }
+                @if (state.isAdmin() && job.triggerable) {
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [disabled]="job.active || jobBusy() === job.name"
+                    (click)="runJob(job)"
+                  >
+                    {{ 'settings.plugins.jobs.run' | translate }}
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       @if (e.installed?.kind === 'process' && metrics(); as m) {
         <section>
           <h2 class="text-lg font-bold mb-3">{{ 'settings.plugins.metrics.toggle' | translate }}</h2>

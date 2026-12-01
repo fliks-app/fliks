@@ -316,6 +316,17 @@ pub async fn backup_list(a: Authed) -> Result<Json<Vec<backup::Entry>>, AppError
     Ok(Json(backup::list(&backup::dir()).await))
 }
 
+#[utoipa::path(get, path = "/api/system/restore/preflight", responses((status = 200)))]
+pub async fn restore_preflight(
+    State(st): State<AppState>,
+    a: Authed,
+) -> Result<Json<Value>, AppError> {
+    manage_all(&a)?;
+    let running = restore::running_owned(&st.db).await?;
+    let rows = tasks::view::rows(&st, &running, false).await?;
+    Ok(Json(json!({ "running": rows })))
+}
+
 #[utoipa::path(post, path = "/api/system/restore", responses((status = 201)))]
 pub async fn backup_restore(
     State(st): State<AppState>,

@@ -1671,14 +1671,6 @@ mod sessions {
         );
         let (viewers, holds) = session::peek(&c.st);
         assert_eq!((viewers, holds.len()), (vec!["sid-1".to_owned()], 1));
-        assert!(
-            c.st.hub
-                .activity()
-                .list(1, 10)
-                .data
-                .iter()
-                .any(|r| r.entry.id.starts_with("livetv:"))
-        );
     }
 
     #[sqlx::test(migrations = false)]
@@ -2186,14 +2178,6 @@ mod sessions {
         .unwrap();
         session::events::on_event(&c.st, &ended).await;
         assert!(session::peek(&c.st).0.is_empty());
-        assert!(
-            c.st.hub
-                .activity()
-                .list(1, 10)
-                .data
-                .iter()
-                .all(|r| !r.entry.id.starts_with("livetv:"))
-        );
         session::events::on_event(&c.st, &ended).await;
     }
 

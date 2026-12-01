@@ -9,9 +9,9 @@ use crate::{
         auth::Authed,
         validate::{PathParams, ValidJson, from_value, int_param},
     },
-    jobs::{Trigger, run_audited},
     outbound::same_url,
     state::AppState,
+    tasks::{self, Entry, NewTask, Origin, Outcome},
 };
 use axum::{
     Json,
@@ -334,60 +334,63 @@ pub async fn import_watch_history(
             "Watch-history import is only supported for Emby servers",
         ));
     }
-    let claim = st
-        .busy
-        .watch_history
-        .claim(server.id)
-        .ok_or_else(|| AppError::conflict("Import already running"))?;
-    let (server_id, server_name) = (i64::from(server.id), server.name.clone());
+    let payload = json!({"serverId": server.id});
+    let busy = || AppError::conflict("Import already running");
+    if tasks::is_active(&st, "ImportWatchHistory", &payload)
+        .await
+        .unwrap_or(false)
+    {
+        return Err(busy());
+    }
     st.hub.emit_admin(SseEvent::WatchHistoryImportStarted {
-        server_id,
-        server_name: server_name.clone(),
+        server_id: i64::from(server.id),
+        server_name: server.name.clone(),
     });
-    tokio::spawn(async move {
-        let _claim = claim;
-        let (job_state, job_name) = (st.clone(), server_name.clone());
-        let ran = run_audited(&st, "ImportWatchHistory", Trigger::Manual, async move {
-            match import::import_server(&job_state.db, &server).await {
-                Ok(s) => {
-                    crate::settings::checklist::mark_data_imported(&job_state.db).await;
-                    job_state
-                        .hub
-                        .emit_admin(SseEvent::WatchHistoryImportCompleted {
-                            server_id,
-                            server_name: job_name,
-                            users: s.users,
-                            users_created: s.users_created,
-                            imported: s.imported,
-                            skipped: s.skipped,
-                            errors: s.errors.first,
-                            error_count: s.errors.total,
-                            unmapped: s.unmapped.first,
-                            unmapped_count: s.unmapped.total,
-                        });
-                    Ok(())
-                }
-                Err(error) => {
-                    tracing::error!("Watch-history import failed: {error}");
-                    job_state
-                        .hub
-                        .emit_admin(SseEvent::WatchHistoryImportFailed {
-                            server_id,
-                            server_name: job_name,
-                            error: error.clone(),
-                        });
-                    Err(error)
-                }
-            }
-        })
-        .await;
-        if !ran {
+    let new = NewTask::new("ImportWatchHistory")
+        .payload(payload)
+        .origin(Origin::manual(Some(a.user.id)));
+    let out = tasks::enqueue_as(&st, new, Entry::Route)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    if out.outcome == Outcome::Refused {
+        return Err(busy());
+    }
+    Ok((StatusCode::CREATED, Json(json!({"ok": true}))))
+}
+
+/// The body of an `ImportWatchHistory` task: the import, then the outcome event.
+pub async fn run_watch_history(st: &AppState, payload: &Value) -> Result<Option<Value>, String> {
+    let id = payload["serverId"]
+        .as_i64()
+        .and_then(|i| i32::try_from(i).ok())
+        .ok_or("payload has no serverId")?;
+    let server = one(st, id).await.map_err(|e| format!("{e:?}"))?;
+    let (server_id, server_name) = (i64::from(server.id), server.name.clone());
+    match import::import_server(&st.db, &server).await {
+        Ok(s) => {
+            crate::settings::checklist::mark_data_imported(&st.db).await;
+            st.hub.emit_admin(SseEvent::WatchHistoryImportCompleted {
+                server_id,
+                server_name,
+                users: s.users,
+                users_created: s.users_created,
+                imported: s.imported,
+                skipped: s.skipped,
+                errors: s.errors.first,
+                error_count: s.errors.total,
+                unmapped: s.unmapped.first,
+                unmapped_count: s.unmapped.total,
+            });
+            Ok(None)
+        }
+        Err(error) => {
+            tracing::error!("Watch-history import failed: {error}");
             st.hub.emit_admin(SseEvent::WatchHistoryImportFailed {
                 server_id,
                 server_name,
-                error: String::new(),
+                error: error.clone(),
             });
+            Err(error)
         }
-    });
-    Ok((StatusCode::CREATED, Json(json!({"ok": true}))))
+    }
 }

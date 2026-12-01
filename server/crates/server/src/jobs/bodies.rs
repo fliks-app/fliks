@@ -1,66 +1,58 @@
-//! The job bodies of `scheduler.md` rules 22-31: loops, progress events, activity rows and logs.
+//! The job bodies of the scheduler family: a bulk body enqueues one child task per item, in chunks.
 use crate::{
-    events::{Hub, Num, SseEvent, Subject},
-    ingest::rescan::{PROBE_VERSION, rescan_files},
-    markers::{self, ScanSeason},
-    media::write::artwork::auto::{When, fill},
+    events::Subject,
+    ingest::rescan::PROBE_VERSION,
+    markers,
     state::AppState,
     stream,
     system::backup,
-    tasks::band,
+    tasks::{NewTask, TaskCtx, TaskError, band},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use fliks_domain::external_id::Namespace;
-use fliks_domain::{media::kind::MediaKind, metadata::limiter::Priority, refresh};
-use futures_util::future::join_all;
+use fliks_domain::{media::kind::MediaKind, refresh};
+use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
-use std::{
-    collections::HashMap,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::collections::HashSet;
 
 type Outcome = Result<(), String>;
+type Done = Result<Option<Value>, TaskError>;
 
-/// Runs the named job to its end; an `Err` is logged by the audit wrapper and ends the row `failed`,
-/// an `Ok(Some(_))` becomes the row's `body`.
-pub async fn run(st: &AppState, name: &str) -> Result<Option<serde_json::Value>, String> {
-    if name == "UpdatePlugins" {
-        return crate::plugins::sources::update_plugins(st).await;
-    }
-    run_unit(st, name).await.map(|()| None)
-}
+/// Children enqueued per chunk; the body checks for a stop between two.
+const CHUNK: usize = 500;
 
-/// `run` for a task: a `Backup` whose payload says `prune: false` keeps the older dumps and returns the dump it made.
-pub async fn run_task(
-    st: &AppState,
-    name: &str,
-    payload: &serde_json::Value,
-) -> Result<Option<serde_json::Value>, String> {
-    if name == "Backup" {
-        let prune = payload["prune"].as_bool() != Some(false);
-        let made = backup_job(st, prune).await?;
-        return Ok(Some(serde_json::json!({ "backup": made })));
+/// Runs the task's job to its end; an `Ok(Some(_))` becomes the task's `result`.
+pub async fn run_task(ctx: TaskCtx) -> Done {
+    let st = &ctx.st;
+    let failed = TaskError::Failed;
+    match ctx.row.kind.as_str() {
+        "Backup" => {
+            let prune = ctx.row.payload["prune"].as_bool() != Some(false);
+            let made = backup_job(st, prune).await.map_err(failed)?;
+            Ok(Some(json!({ "backup": made })))
+        }
+        "UpdatePlugins" => crate::plugins::sources::update_plugins(st)
+            .await
+            .map_err(failed),
+        "RefreshMetadata" => refresh_metadata(&ctx).await,
+        "RefreshMissingMetadata" => refresh_missing(&ctx).await,
+        "RescanAll" => rescan(&ctx, sqlx::query_as(ALL_MEDIA)).await,
+        "RescanMissingFiles" => {
+            let select = sqlx::query_as(MISSING_FILES).bind(MediaKind::seasonal_names());
+            rescan(&ctx, select).await
+        }
+        super::names::STALE_PROBES => rescan(&ctx, stale_probes()).await,
+        "GenerateSprites" => sprites(&ctx, true).await,
+        "GenerateMissingSprites" => sprites(&ctx, false).await,
+        "DetectMarkers" => detect_markers(&ctx, false).await,
+        "DetectMissingMarkers" => detect_markers(&ctx, true).await,
+        name => run_unit(st, name).await.map(|()| None).map_err(failed),
     }
-    run(st, name).await
 }
 
 async fn run_unit(st: &AppState, name: &str) -> Outcome {
     match name {
-        "Backup" => backup_job(st, true).await.map(|_| ()),
-        "RefreshMetadata" => refresh_metadata(st).await,
-        "RefreshMissingMetadata" => refresh_missing(st).await,
-        "RescanAll" => rescan(st, name, sqlx::query_as(ALL_MEDIA)).await,
-        "RescanMissingFiles" => {
-            let select = sqlx::query_as(MISSING_FILES).bind(MediaKind::seasonal_names());
-            rescan(st, name, select).await
-        }
-        super::names::STALE_PROBES => rescan(st, name, stale_probes()).await,
         super::names::FILL_IMAGES => crate::media::write::artwork::auto::sweep(st).await,
         super::names::RATINGS_BACKFILL => crate::metadata::ratings::backfill(st).await,
-        "GenerateSprites" => sprites(st, name, true).await,
-        "GenerateMissingSprites" => sprites(st, name, false).await,
-        "DetectMarkers" => markers(st, name, false).await,
-        "DetectMissingMarkers" => markers(st, name, true).await,
         "SubtitleSearch" => crate::subtitles::scheduler::search_missing(st).await,
         "SubtitleUpgrade" => crate::subtitles::scheduler::upgrade(st).await,
         "AcquisitionSweep" => {
@@ -79,6 +71,38 @@ async fn run_unit(st: &AppState, name: &str) -> Outcome {
         }
         _ => Err(format!("unknown job {name}")),
     }
+}
+
+/// The keys (`key_sql` over the row) of the children of `kind` an earlier run of the body enqueued.
+async fn enqueued(ctx: &TaskCtx, kind: &str, key_sql: &str) -> Result<HashSet<i64>, TaskError> {
+    let sql =
+        format!(r#"SELECT ({key_sql})::bigint FROM tasks WHERE "parentId" = $1 AND kind = $2"#);
+    let keys: Vec<Option<i64>> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(ctx.row.id)
+        .bind(kind)
+        .fetch_all(&ctx.st.db)
+        .await?;
+    Ok(keys.into_iter().flatten().collect())
+}
+
+/// At each chunk boundary: stop when asked, and record that the body still moves.
+async fn between_chunks(ctx: &TaskCtx, i: usize, total: usize) -> Result<(), TaskError> {
+    if !i.is_multiple_of(CHUNK) {
+        return Ok(());
+    }
+    if ctx.cancel.is_cancelled() {
+        return Err(TaskError::Cancelled);
+    }
+    ctx.reset_recoveries().await?;
+    ctx.report(i as u64, Some(total as u64));
+    Ok(())
+}
+
+/// The body is over: the root now waits for its children.
+async fn fanned_out(ctx: &TaskCtx, total: usize) -> Done {
+    ctx.set_phase("children").await?;
+    tracing::info!("{}: {total} item(s)", ctx.row.kind);
+    Ok(Some(json!({ "counts": { "total": total } })))
 }
 
 async fn backup_job(st: &AppState, prune: bool) -> Result<backup::Made, String> {
@@ -160,8 +184,9 @@ async fn identified_media(db: &PgPool) -> sqlx::Result<(Vec<MediaRow>, usize)> {
     Ok((all.into_iter().filter(|m| m.identified).collect(), total))
 }
 
-async fn refresh_metadata(st: &AppState) -> Outcome {
+async fn refresh_metadata(ctx: &TaskCtx) -> Done {
     const JOB: &str = "RefreshMetadata";
+    let st = &ctx.st;
     if let Err(e) = crate::metadata::prune_snapshots(&st.db).await {
         tracing::warn!("{JOB}: snapshot cleanup failed: {e}");
     }
@@ -169,12 +194,10 @@ async fn refresh_metadata(st: &AppState) -> Outcome {
         tracing::warn!("{JOB}: scene mappings failed: {e}");
     }
     if !provider_available(st, JOB) {
-        return Ok(());
+        return fanned_out(ctx, 0).await;
     }
-    let (identified, total) = identified_media(&st.db).await.map_err(|e| e.to_string())?;
-    let unidentified = total - identified.len();
+    let (identified, _) = identified_media(&st.db).await?;
     let (now, tz) = (Utc::now(), super::cron::server_tz());
-    let known = identified.len();
     let due: Vec<_> = identified
         .iter()
         .filter(|m| {
@@ -191,28 +214,17 @@ async fn refresh_metadata(st: &AppState) -> Outcome {
             )
         })
         .collect();
-    let skipped = known - due.len();
-    tracing::info!(
-        "{JOB}: starting refresh for {}/{total} media ({skipped} settled title(s) skipped, {unidentified} unidentified title(s) skipped)",
-        due.len()
-    );
-    let updated = refresh_loop(st, JOB, &due, true).await?;
-    tracing::info!(
-        "{JOB}: updated {updated}/{} titles ({skipped} skipped)",
-        due.len()
-    );
-    Ok(())
+    refresh_children(ctx, &due).await
 }
 
-async fn refresh_missing(st: &AppState) -> Outcome {
-    const JOB: &str = "RefreshMissingMetadata";
-    if !provider_available(st, JOB) {
-        return Ok(());
+async fn refresh_missing(ctx: &TaskCtx) -> Done {
+    let st = &ctx.st;
+    if !provider_available(st, "RefreshMissingMetadata") {
+        return fanned_out(ctx, 0).await;
     }
     let before =
         refresh::stale_before(Utc::now(), refresh::STALE_MONTHS, &super::cron::server_tz());
-    let (identified, total) = identified_media(&st.db).await.map_err(|e| e.to_string())?;
-    let unidentified = total - identified.len();
+    let (identified, _) = identified_media(&st.db).await?;
     let candidates: Vec<_> = identified
         .iter()
         .filter(|m| {
@@ -225,72 +237,32 @@ async fn refresh_missing(st: &AppState) -> Outcome {
             )
         })
         .collect();
-    let updated = refresh_loop(st, JOB, &candidates, false).await?;
-    tracing::info!(
-        "{JOB}: refreshed {updated}/{} titles (from {total} total, {unidentified} unidentified title(s) skipped)",
-        candidates.len()
-    );
-    Ok(())
+    refresh_children(ctx, &candidates).await
 }
 
-/// Rules 23, 25: `chatty` adds RefreshMetadata's per-title log line.
-async fn refresh_loop(
-    st: &AppState,
-    job: &str,
-    rows: &[&MediaRow],
-    chatty: bool,
-) -> Result<u32, String> {
-    let _row = ActivityRows::new(&st.hub, [job.to_owned()]);
-    // One sequential loop per provider: a slow one only delays its own titles.
-    let mut by_provider: HashMap<Namespace, Vec<&MediaRow>> = HashMap::new();
-    for m in rows {
-        if let Some(p) = st.metadata.resolve(None, m.kind) {
-            by_provider.entry(p).or_default().push(m);
-        }
+/// One `RefreshMediaMetadata` per media whose kind has a provider.
+async fn refresh_children(ctx: &TaskCtx, rows: &[&MediaRow]) -> Done {
+    let st = &ctx.st;
+    let rows: Vec<_> = rows
+        .iter()
+        .filter(|m| st.metadata.resolve(None, m.kind).is_some())
+        .collect();
+    let total = rows.len();
+    let known = enqueued(ctx, "RefreshMediaMetadata", r#""mediaId""#).await?;
+    for (i, m) in rows
+        .iter()
+        .filter(|m| !known.contains(&i64::from(m.id)))
+        .enumerate()
+    {
+        between_chunks(ctx, i, total).await?;
+        let new = NewTask::new("RefreshMediaMetadata")
+            .media(m.id, None)
+            .subject(serde_json::to_value(m.subject()).unwrap_or_default())
+            .payload(json!({ "mediaId": m.id, "bulk": true }))
+            .priority(band::BACKGROUND);
+        ctx.enqueue_child(new).await?;
     }
-    let total: usize = by_provider.values().map(Vec::len).sum();
-    if total < rows.len() {
-        tracing::info!(
-            "{job}: {} title(s) skipped, no metadata provider for their kind",
-            rows.len() - total
-        );
-    }
-    let seen = &AtomicUsize::new(0);
-    let counts = join_all(by_provider.values().map(|group| async move {
-        let mut updated = 0;
-        for m in group {
-            let i = seen.fetch_add(1, Ordering::Relaxed);
-            let subject = m.subject();
-            progress(
-                &st.hub,
-                job,
-                i,
-                total,
-                m.title.clone(),
-                Some(subject.clone()),
-            );
-            running(&st.hub, job, job, Some(subject), i, total, None);
-            if chatty {
-                tracing::info!("{job}: refreshing \"{}\" ({}/{total})", m.title, i + 1);
-            }
-            let refreshed = match crate::ingest::load_media(&st.db, m.id).await {
-                Ok(Some(full)) => {
-                    crate::media::service::refresh_any(st, &full, false, Priority::Background).await
-                }
-                Ok(None) => continue,
-                Err(e) => Err(e.into()),
-            };
-            match refreshed {
-                Ok(_) => updated += 1,
-                Err(e) => tracing::warn!("{job}: failed for \"{}\": {e}", m.title),
-            }
-        }
-        updated
-    }))
-    .await;
-    let updated: u32 = counts.into_iter().sum();
-    done(&st.hub, job, total);
-    Ok(updated)
+    fanned_out(ctx, total).await
 }
 
 const ALL_MEDIA: &str = r#"SELECT id, title, "type" FROM media ORDER BY id"#;
@@ -317,232 +289,71 @@ pub fn stale_probes() -> MediaQuery<'static> {
     .bind(PROBE_VERSION)
 }
 
-async fn rescan(st: &AppState, job: &str, select: MediaQuery<'_>) -> Outcome {
-    let media = select
-        .fetch_all(&st.db)
-        .await
-        .and_then(|rows| {
-            rows.into_iter()
-                .map(|(id, title, kind)| Ok((id, title, crate::db::kind(&kind)?)))
-                .collect::<sqlx::Result<Vec<_>>>()
-        })
-        .map_err(|e| e.to_string())?;
+async fn rescan(ctx: &TaskCtx, select: MediaQuery<'_>) -> Done {
+    let media = select.fetch_all(&ctx.st.db).await.and_then(|rows| {
+        rows.into_iter()
+            .map(|(id, title, kind)| Ok((id, title, crate::db::kind(&kind)?)))
+            .collect::<sqlx::Result<Vec<_>>>()
+    })?;
     let total = media.len();
-    tracing::info!("{job}: started — {total} media to scan");
-    let child = |id: i32| format!("{job}:{id}");
-    let hub = &st.hub;
-    for (id, title, kind) in &media {
-        hub.activity().upsert_pending(
-            &child(*id),
-            job,
-            Some(Subject::media(*id, title, Some(*kind))),
-            Some(job.into()),
-        );
-    }
-    let _rows = ActivityRows::new(
-        hub,
-        std::iter::once(job.to_owned()).chain(media.iter().map(|m| child(m.0))),
-    );
-    let (mut changes, mut skipped) = (0, 0);
-    for (i, (id, title, kind)) in media.iter().enumerate() {
+    let known = enqueued(ctx, "Rescan", r#""mediaId""#).await?;
+    for (i, (id, title, kind)) in media
+        .iter()
+        .filter(|m| !known.contains(&i64::from(m.0)))
+        .enumerate()
+    {
+        between_chunks(ctx, i, total).await?;
         let subject = Subject::media(*id, title, Some(*kind));
-        progress(hub, job, i, total, title.clone(), Some(subject.clone()));
-        running(hub, job, job, None, i, total, None);
-        hub.activity()
-            .upsert_running(&child(*id), job, Some(subject), None, None, None);
-        let guard = st.ingest.media.lock(*id).await;
-        let scanned = rescan_files(st, &guard, *id, false).await;
-        drop(guard);
-        if scanned.is_ok() {
-            fill(st, *id, When::Rescan).await;
-        }
-        match scanned {
-            Ok(r) => changes += r.added + r.removed + r.updated,
-            Err(e) => {
-                skipped += 1;
-                tracing::warn!("{job}: skipped \"{title}\": {e}");
-            }
-        }
-        hub.activity().remove(&child(*id));
+        let new = NewTask::new("Rescan")
+            .media(*id, None)
+            .subject(serde_json::to_value(subject).unwrap_or_default())
+            .payload(json!({ "mediaId": id, "force": false, "bulk": true }))
+            .priority(band::NORMAL);
+        ctx.enqueue_child(new).await?;
     }
-    done(hub, job, total);
-    tracing::info!(
-        "{job}: scanned {}/{total} media, {changes} change(s), {skipped} skipped",
-        total - skipped
-    );
-    if skipped > 0 {
-        tracing::warn!("{job}: {skipped} media failed (see WARN lines above per title)");
-    }
-    Ok(())
+    fanned_out(ctx, total).await
 }
 
-/// Files go two at a time (rule 28).
-const SPRITE_BATCH: usize = 2;
-
-async fn sprites(st: &AppState, job: &str, force: bool) -> Outcome {
+async fn sprites(ctx: &TaskCtx, force: bool) -> Done {
+    let st = &ctx.st;
     let ids: Vec<i32> = sqlx::query_scalar("SELECT id FROM media_files ORDER BY id")
         .fetch_all(&st.db)
-        .await
-        .map_err(|e| e.to_string())?;
-    let subjects = crate::events::subject::for_files(&st.db, &ids)
-        .await
-        .map_err(|e| e.to_string())?;
-    let hub = &st.hub;
-    let _rows = ActivityRows::new(hub, [job.to_owned()]);
+        .await?;
     let total = ids.len();
-    let subjects = &subjects;
-    let mut generated = 0;
-    for (n, batch) in ids.chunks(SPRITE_BATCH).enumerate() {
-        let first = subjects.get(&batch[0]);
-        let message = first.map_or_else(|| job.to_owned(), Subject::format);
-        progress(hub, job, n * SPRITE_BATCH, total, message, first.cloned());
-        running(hub, job, job, None, n * SPRITE_BATCH, total, None);
-        let one = |id: Option<i32>| async move {
-            let Some(id) = id else { return false };
-            sprite_of(st, id, force).await
-        };
-        let (a, b) = tokio::join!(one(batch.first().copied()), one(batch.get(1).copied()));
-        generated += u32::from(a) + u32::from(b);
-    }
-    tracing::info!("{job}: generated {generated}/{total} sprites");
-    Ok(())
-}
-
-/// A failure is a warning and counts as not generated.
-async fn sprite_of(st: &AppState, id: i32, force: bool) -> bool {
+    let known = enqueued(ctx, "GenerateSprite", r#""mediaFileId""#).await?;
     let band = if force {
         band::NORMAL
     } else {
         band::BACKGROUND
     };
-    match stream::sprite_task(st, id, force, band, None).await {
-        Ok(made) => made.is_some(),
-        Err(e) => {
-            tracing::warn!("Sprite failed for file #{id}: {e:?}");
-            false
+    for (i, id) in ids
+        .iter()
+        .filter(|id| !known.contains(&i64::from(**id)))
+        .enumerate()
+    {
+        between_chunks(ctx, i, total).await?;
+        let queued =
+            stream::enqueue_sprite(st, *id, force, band, ctx.row.origin(), Some(ctx.row.id)).await;
+        if let Err(e) = queued {
+            tracing::warn!("Sprite not queued for file #{id}: {e:?}");
         }
     }
+    fanned_out(ctx, total).await
 }
 
-async fn markers(st: &AppState, job: &str, only_missing: bool) -> Outcome {
-    let seasons = markers::list_seasons_for_scan(st, only_missing, None)
-        .await
-        .map_err(|e| e.to_string())?;
+async fn detect_markers(ctx: &TaskCtx, only_missing: bool) -> Done {
+    let seasons = markers::list_seasons_for_scan(&ctx.st, only_missing, None).await?;
     let total = seasons.len();
-    tracing::info!("{job}: started — {total} season(s) to scan");
-    let child = |s: &ScanSeason| format!("IntroDetection:{}", s.id);
-    let subject = |s: &ScanSeason| Subject {
-        season_number: Some(i64::from(s.season_number)),
-        ..Subject::media(s.media_id, &s.media_title, Some(s.kind))
-    };
-    for s in &seasons {
-        st.hub.activity().upsert_pending(
-            &child(s),
-            "IntroDetection",
-            Some(subject(s)),
-            Some(job.into()),
-        );
+    let known = enqueued(ctx, "IntroDetection", "payload->>'seasonId'").await?;
+    for (i, s) in seasons
+        .iter()
+        .filter(|s| !known.contains(&i64::from(s.id)))
+        .enumerate()
+    {
+        between_chunks(ctx, i, total).await?;
+        markers::enqueue_season(ctx, s.id).await?;
     }
-    let _rows = ActivityRows::new(
-        &st.hub,
-        std::iter::once(job.to_owned()).chain(seasons.iter().map(child)),
-    );
-    let (mut detected, mut skipped) = (0, 0);
-    for (i, s) in seasons.iter().enumerate() {
-        let subject = subject(s);
-        progress(
-            &st.hub,
-            job,
-            i,
-            total,
-            subject.format(),
-            Some(subject.clone()),
-        );
-        running(&st.hub, job, job, None, i, total, None);
-        match markers::run_detection_inline(st, s.id, Some(subject)).await {
-            Ok((intros, outros)) => detected += intros + outros,
-            Err(e) => {
-                skipped += 1;
-                tracing::warn!(
-                    "{job}: skipped \"{}\" S{}: {e}",
-                    s.media_title,
-                    s.season_number
-                );
-            }
-        }
-    }
-    done(&st.hub, job, total);
-    tracing::info!(
-        "{job}: done — {detected} marker(s) saved across {}/{total} season(s)",
-        total - skipped
-    );
-    Ok(())
-}
-
-fn progress(
-    hub: &Hub,
-    command: &str,
-    current: usize,
-    total: usize,
-    message: String,
-    subject: Option<Subject>,
-) {
-    hub.emit_task(SseEvent::TaskProgress {
-        command: command.into(),
-        current: Num(current as f64),
-        total: Num(total as f64),
-        message,
-        subject,
-    });
-}
-
-/// The closing 100 % frame, only when there was work.
-fn done(hub: &Hub, command: &str, total: usize) {
-    if total > 0 {
-        progress(hub, command, total, total, command.into(), None);
-    }
-}
-
-fn running(
-    hub: &Hub,
-    id: &str,
-    ty: &str,
-    subject: Option<Subject>,
-    i: usize,
-    total: usize,
-    parent: Option<String>,
-) {
-    hub.activity().upsert_running(
-        id,
-        ty,
-        subject,
-        Some(Num(i as f64)),
-        Some(Num(total as f64)),
-        parent,
-    );
-}
-
-/// Removes its rows when the job ends, however it ends (the `finally` of the TS loops).
-pub(crate) struct ActivityRows {
-    hub: Hub,
-    ids: Vec<String>,
-}
-
-impl ActivityRows {
-    pub(crate) fn new(hub: &Hub, ids: impl IntoIterator<Item = String>) -> Self {
-        Self {
-            hub: hub.clone(),
-            ids: ids.into_iter().collect(),
-        }
-    }
-}
-
-impl Drop for ActivityRows {
-    fn drop(&mut self) {
-        self.ids
-            .iter()
-            .for_each(|id| self.hub.activity().remove(id));
-    }
+    fanned_out(ctx, total).await
 }
 
 #[cfg(test)]

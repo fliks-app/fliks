@@ -7,9 +7,10 @@ use super::{
 };
 use crate::{
     events::Hub,
-    jobs::{Command, Trigger, execute, insert_queued_with_body, mark_running},
+    jobs::{Command, command_of},
     notifications,
     state::AppState,
+    tasks::{self, NewTask, Origin, Outcome},
 };
 use axum::{
     Json,
@@ -107,37 +108,38 @@ pub fn wants_async(headers: &HeaderMap) -> bool {
         })
 }
 
-/// Runs a claimed sync detached under a queued task row; the claim is held until it ends.
-pub async fn detach<F, Fut>(
-    st: &AppState,
-    flight: Flight,
-    name: &'static str,
-    body: Value,
-    work: F,
-) -> sqlx::Result<Command>
-where
-    F: FnOnce(AppState) -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = Result<(), String>> + Send,
-{
-    let cmd = insert_queued_with_body(&st.db, name, Trigger::Manual, Some(body)).await?;
-    let (st, id) = (st.clone(), cmd.id);
-    tokio::spawn(async move {
-        if let Err(e) = mark_running(&st.db, id).await {
-            tracing::error!("Command {name}: cannot record running: {e}");
-        }
-        execute(&st, id, name, "failed", work(st.clone())).await;
-        drop(flight);
-    });
-    Ok(cmd)
-}
-
-/// A sync that ended `ok:false` is a failed command, like a thrown one.
-pub fn outcome(r: Result<(bool, Option<String>), SyncError>) -> Result<(), String> {
-    match r {
-        Ok((true, _)) => Ok(()),
-        Ok((false, error)) => Err(error.unwrap_or_default()),
+/// A sync that ended `ok:false` is a failed task, like a thrown one.
+pub async fn task_body(st: &AppState, id: i32, manual: bool) -> Result<Option<Value>, String> {
+    match run(st, id, manual, true).await {
+        Ok(r) if r.ok => Ok(serde_json::to_value(r).ok()),
+        Ok(r) => Err(r.error.unwrap_or_default()),
         Err(e) => Err(format!("{e:?}")),
     }
+}
+
+/// Enqueues the task of a sync and returns its command row; a second request for the source is `Running`.
+pub async fn enqueue(
+    st: &AppState,
+    kind: &str,
+    payload: Value,
+    manual: bool,
+) -> Result<Command, SyncError> {
+    let origin = if manual {
+        Origin::manual(None)
+    } else {
+        Origin::scheduled()
+    };
+    let new = NewTask::new(kind).payload(payload).origin(origin);
+    let out = tasks::enqueue_as(st, new, tasks::Entry::Route)
+        .await
+        .map_err(|e| match e {
+            tasks::TaskError::Db(e) => e,
+            e => sqlx::Error::Protocol(e.to_string()),
+        })?;
+    if out.outcome == Outcome::Refused {
+        return Err(SyncError::Running);
+    }
+    Ok(command_of(&st.db, out.id).await?)
 }
 
 /// The 202 of a `Prefer: respond-async` sync.
@@ -169,31 +171,23 @@ pub async fn setting_int(db: &PgPool, key: &str, default: i64) -> sqlx::Result<i
 
 /// `manual`: an admin asked for it, so a lineup that shrank by half is taken as the new lineup.
 pub async fn sync(st: &AppState, id: i32, manual: bool) -> Result<SyncResult, SyncError> {
-    let Some(_flight) = Flight::claim(st, "LiveTvSourceSync", id) else {
+    let payload = json!({"sourceId": id});
+    let queued = matches!(
+        tasks::is_active(st, "LiveTvSourceSync", &payload).await,
+        Ok(true)
+    );
+    let Some(_flight) = Flight::claim(st, "LiveTvSourceSync", id).filter(|_| !queued) else {
         return Err(SyncError::Running);
     };
-    run(st, id, manual).await
+    run(st, id, manual, false).await
 }
 
 /// The async twin of `sync`: the queued row of a sync that runs on.
 pub async fn start(st: &AppState, id: i32, manual: bool) -> Result<Command, SyncError> {
-    let Some(flight) = Flight::claim(st, "LiveTvSourceSync", id) else {
-        return Err(SyncError::Running);
-    };
     find_source(&st.db, id)
         .await?
         .ok_or(SyncError::NotFound(id))?;
-    let work = move |st: AppState| async move {
-        outcome(run(&st, id, manual).await.map(|r| (r.ok, r.error)))
-    };
-    Ok(detach(
-        st,
-        flight,
-        "LiveTvSourceSync",
-        json!({"sourceId": id}),
-        work,
-    )
-    .await?)
+    enqueue(st, "LiveTvSourceSync", json!({"sourceId": id}), manual).await
 }
 
 async fn mark(db: &PgPool, id: i32, ok: bool, error: Option<&str>) -> sqlx::Result<()> {
@@ -246,7 +240,12 @@ fn classify(source: &Source, entries: Vec<Entry>) -> Classified {
     }
 }
 
-async fn run(st: &AppState, id: i32, manual: bool) -> Result<SyncResult, SyncError> {
+async fn run(
+    st: &AppState,
+    id: i32,
+    manual: bool,
+    await_logos: bool,
+) -> Result<SyncResult, SyncError> {
     let db = &st.db;
     let source = find_source(db, id).await?.ok_or(SyncError::NotFound(id))?;
     let conn = lineup::Conn {
@@ -348,8 +347,12 @@ async fn run(st: &AppState, id: i32, manual: bool) -> Result<SyncResult, SyncErr
     );
     adult_guard(st, &source, groups.iter().map(|g| g.name.clone()).collect()).await;
     maybe_expire_vanished(st).await;
-    let st = st.clone();
-    tokio::spawn(async move { super::logos::cache_source(&st, id).await });
+    if await_logos {
+        super::logos::cache_source(st, id).await;
+    } else {
+        let st = st.clone();
+        tokio::spawn(async move { super::logos::cache_source(&st, id).await });
+    }
     Ok(SyncResult {
         ok: true,
         added: counts.0,

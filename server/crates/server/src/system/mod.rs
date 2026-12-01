@@ -84,6 +84,7 @@ pub fn api() -> Router<AppState> {
         .route("/api/system/backup", post(backup_create))
         .route("/api/system/backups", get(backup_list))
         .route("/api/system/restore", post(backup_restore))
+        .route("/api/system/restore/preflight", get(restore_preflight))
         .route(
             "/api/system/backups/{name}",
             get(backup_download).delete(backup_delete),

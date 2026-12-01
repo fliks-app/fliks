@@ -16,7 +16,7 @@ fn claim_name(id: &str, job: &str) -> String {
     format!("plugin:{id}:{job}")
 }
 
-/// One run of a declared job on its own instance, under its `jobs::Running` claim.
+/// One run of a declared job on its own instance, under its claim.
 pub async fn run(st: &AppState, id: &str, name: &str, tick: bool) {
     let Some(claim) = st.jobs.claim(&claim_name(id, name)) else {
         let why = if st.jobs.is_restoring() {
@@ -30,7 +30,7 @@ pub async fn run(st: &AppState, id: &str, name: &str, tick: bool) {
     run_claimed(st, id, name, claim, tick).await;
 }
 
-async fn run_claimed(st: &AppState, id: &str, name: &str, claim: crate::jobs::Claim, _tick: bool) {
+async fn run_claimed(st: &AppState, id: &str, name: &str, claim: super::Claim, _tick: bool) {
     let Some(rt) = st.plugins.rt(id).filter(|r| r.state() == State::Ready) else {
         tracing::warn!("skipping job \"{name}\" for plugin \"{id}\" — process is not ready");
         return;
@@ -49,7 +49,33 @@ async fn run_claimed(st: &AppState, id: &str, name: &str, claim: crate::jobs::Cl
     drop(claim);
 }
 
-/// `POST /api/commands` of a declared plugin job: started detached, or why not.
+/// The jobs `id` declares, with the next cron fire and whether a run is in flight.
+pub fn list(st: &AppState, id: &str) -> Vec<serde_json::Value> {
+    let (tz, now) = (crate::jobs::server_tz(), chrono::Utc::now());
+    let active = st.jobs.running_under(&format!("plugin:{id}:"));
+    st.plugins
+        .registry
+        .jobs()
+        .into_iter()
+        .filter(|(owner, _)| owner == id)
+        .map(|(_, j)| {
+            let next = crate::jobs::parse_cron(&j.cron)
+                .ok()
+                .and_then(|c| c.find_next_occurrence(&now.with_timezone(&tz), false).ok())
+                .map(|d| d.with_timezone(&chrono::Utc));
+            serde_json::json!({
+                "name": j.name,
+                "labelKey": j.label_key,
+                "cron": j.cron,
+                "triggerable": j.triggerable,
+                "nextRun": next.map(fliks_domain::js::iso),
+                "active": active.contains(&j.name),
+            })
+        })
+        .collect()
+}
+
+/// `POST /api/plugins/{id}/jobs/{name}/run` and `POST /api/commands`: started detached, or why not.
 pub fn trigger(st: &AppState, name: &str) -> Trigger {
     let Some((id, job)) = st.plugins.registry.job(name) else {
         return Trigger::Unknown;

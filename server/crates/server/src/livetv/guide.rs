@@ -7,7 +7,7 @@ use super::{
     lineup,
     model::{GUIDE_SOURCE_COLS, GuideSource, SOURCE_COLS, Source},
     net::{self, Identity, Opts, Validators},
-    sync::{Flight, SyncError, accepted, detach, find_source, outcome, setting_int, wants_async},
+    sync::{Flight, SyncError, accepted, enqueue, find_source, setting_int, wants_async},
 };
 use crate::{
     http::{
@@ -17,6 +17,7 @@ use crate::{
     },
     jobs::Command,
     state::AppState,
+    tasks,
 };
 use axum::{
     Json,
@@ -396,7 +397,12 @@ pub struct GuideSyncResult {
 }
 
 pub async fn sync(st: &AppState, id: i32) -> Result<GuideSyncResult, SyncError> {
-    let Some(_flight) = Flight::claim(st, "LiveTvGuideSync", id) else {
+    let payload = json!({"guideSourceId": id});
+    let queued = matches!(
+        tasks::is_active(st, "LiveTvGuideSync", &payload).await,
+        Ok(true)
+    );
+    let Some(_flight) = Flight::claim(st, "LiveTvGuideSync", id).filter(|_| !queued) else {
         return Err(SyncError::Running);
     };
     run_claimed(st, id).await
@@ -404,21 +410,17 @@ pub async fn sync(st: &AppState, id: i32) -> Result<GuideSyncResult, SyncError> 
 
 /// The async twin of `sync`: the queued row of a sync that runs on.
 pub async fn start(st: &AppState, id: i32) -> Result<Command, SyncError> {
-    let Some(flight) = Flight::claim(st, "LiveTvGuideSync", id) else {
-        return Err(SyncError::Running);
-    };
     find(&st.db, id).await?.ok_or(SyncError::NotFound(id))?;
-    let work = move |st: AppState| async move {
-        outcome(run_claimed(&st, id).await.map(|r| (r.ok, r.error)))
-    };
-    Ok(detach(
-        st,
-        flight,
-        "LiveTvGuideSync",
-        json!({"guideSourceId": id}),
-        work,
-    )
-    .await?)
+    enqueue(st, "LiveTvGuideSync", json!({"guideSourceId": id}), true).await
+}
+
+/// The task body: a sync that ended `ok:false` is a failed task.
+pub async fn task_body(st: &AppState, id: i32) -> Result<Option<Value>, String> {
+    match run_claimed(st, id).await {
+        Ok(r) if r.ok => Ok(serde_json::to_value(r).ok()),
+        Ok(r) => Err(r.error.unwrap_or_default()),
+        Err(e) => Err(format!("{e:?}")),
+    }
 }
 
 async fn run_claimed(st: &AppState, id: i32) -> Result<GuideSyncResult, SyncError> {
