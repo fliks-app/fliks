@@ -58,10 +58,6 @@ pub async fn effective_settings(
     _a: StreamAuthed,
 ) -> Result<Json<Value>, AppError> {
     let ss = crate::engine::load_streaming(&st.db).await?;
-    let auto = std::thread::available_parallelism()
-        .map_or(1, usize::from)
-        .saturating_sub(1)
-        .max(1);
     Ok(Json(json!({
         "tonemapAlgo": ss.tonemap_algo,
         "gpuRenderNode": ss.gpu_render_node,
@@ -69,7 +65,7 @@ pub async fn effective_settings(
         "cacheMaxGb": one_decimal(ss.cache_max_bytes.unwrap_or_default() / 1024f64.powi(3)),
         "cacheTtlHours": one_decimal(ss.cache_ttl_ms.unwrap_or_default() / 3_600_000.0),
         "ffmpegSlots": ss.ffmpeg_slots,
-        "ffmpegSlotsAuto": auto,
+        "ffmpegSlotsAuto": st.stream.hardware.ffmpeg_slots_auto(),
         "pauseCapability": st.stream.hardware.pause_capability(),
     })))
 }

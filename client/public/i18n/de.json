@@ -2713,6 +2713,7 @@
       "ffmpeg_slots": "ffmpeg-CPU-Budget",
       "ffmpeg_slots_help": "CPU-Anteile für die ffmpeg-Läufe der Engine: Eine Software-Wiedergabe belegt einen und startet immer, jeder Hintergrundauftrag (Scan, Vorschaubild, OCR ...) belegt einen und wartet, eine CPU-Optimierung belegt ihr Software-Kodiergewicht, Hardware-Läufe belegen keinen. Bei leerem Feld: die CPU-Kerne minus eins.",
       "ffmpeg_slots_auto": "Automatisch ({{count}})",
+      "ffmpeg_slots_auto_unknown": "Automatisch",
       "gpu_device": "GPU-Gerät",
       "gpu_device_auto": "Automatisch (Standard)",
       "gpu_device_help": "Auto: Die Wiedergabe verteilt sich auf alle GPUs. Eine gewählte GPU ist die einzige, die die Engine nutzt, auch für Optimierungen und Vorschaubilder.",

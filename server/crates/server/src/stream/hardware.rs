@@ -1,7 +1,7 @@
 //! `HostHardwareService` (spec rule 47): the engine's detected capabilities and the admin GPU pin.
 use crate::sync::MutexExt;
 use crate::{engine, state::AppState};
-use fliks_engine_core::api::{Capabilities, Gpu, StreamingConfig};
+use fliks_engine_core::api::{Capabilities, CapabilitiesResponse, Gpu, StreamingConfig};
 use std::sync::Mutex;
 
 const DEFAULT_NODE: &str = "/dev/dri/renderD128";
@@ -9,6 +9,8 @@ const DEFAULT_NODE: &str = "/dev/dri/renderD128";
 #[derive(Default)]
 struct Inner {
     caps: Option<Capabilities>,
+    /// The engine's own `ffmpegSlotsAuto`; `None` before detection or from an older engine.
+    slots_auto: Option<u32>,
     node: Option<String>,
 }
 
@@ -43,6 +45,10 @@ impl Hardware {
             .map_or_else(|| "none".into(), |c| c.pause_capability.clone())
     }
 
+    pub fn ffmpeg_slots_auto(&self) -> Option<u32> {
+        self.lock().slots_auto
+    }
+
     /// Detected GPUs and what `auto` resolves to (the admin pin, else the first render node).
     pub fn gpus(&self) -> (Vec<Gpu>, String) {
         let g = self.lock();
@@ -57,8 +63,10 @@ impl Hardware {
         )
     }
 
-    fn store(&self, caps: Capabilities) {
-        self.lock().caps = Some(caps);
+    fn store(&self, c: CapabilitiesResponse) {
+        let mut g = self.lock();
+        g.caps = Some(c.capabilities);
+        g.slots_auto = c.ffmpeg_slots_auto;
     }
 
     /// Remembers the pin; true when it replaced a different one.
@@ -84,7 +92,7 @@ async fn refresh(st: &AppState, node: &str) {
     match st.engine.capabilities_for(node).await {
         Ok(c) => {
             tracing::info!("Hardware acceleration: {}", c.capabilities.hw_accel);
-            st.stream.hardware.store(c.capabilities);
+            st.stream.hardware.store(c);
         }
         Err(e) => tracing::warn!("engine capabilities unavailable: {e}"),
     }
