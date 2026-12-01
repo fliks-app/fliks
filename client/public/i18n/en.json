@@ -4658,7 +4658,7 @@
       "empty": "No API key yet.",
       "add": "Create an API key",
       "name": "Name",
-      "name_placeholder": "Dashboard",
+      "name_placeholder": "New API key",
       "scopes": "Permissions",
       "scope_full": "Full access",
       "scope_full_hint": "Everything an administrator can do. Meant for a service that is fully trusted.",

@@ -4658,7 +4658,7 @@
       "empty": "Nessuna chiave API per ora.",
       "add": "Crea una chiave API",
       "name": "Nome",
-      "name_placeholder": "Dashboard",
+      "name_placeholder": "Nuova chiave API",
       "scopes": "Permessi",
       "scope_full": "Accesso completo",
       "scope_full_hint": "Tutto ciò che può fare un amministratore. Per un servizio di totale fiducia.",

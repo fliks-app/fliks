@@ -4658,7 +4658,7 @@
       "empty": "Noch kein API-Schlüssel.",
       "add": "API-Schlüssel erstellen",
       "name": "Name",
-      "name_placeholder": "Dashboard",
+      "name_placeholder": "Neuer API-Schlüssel",
       "scopes": "Berechtigungen",
       "scope_full": "Vollzugriff",
       "scope_full_hint": "Alles, was ein Administrator kann. Für einen vollständig vertrauenswürdigen Dienst.",

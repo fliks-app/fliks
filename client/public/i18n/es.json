@@ -4658,7 +4658,7 @@
       "empty": "Aún no hay ninguna clave de API.",
       "add": "Crear una clave de API",
       "name": "Nombre",
-      "name_placeholder": "Panel de control",
+      "name_placeholder": "Nueva clave de API",
       "scopes": "Permisos",
       "scope_full": "Acceso completo",
       "scope_full_hint": "Todo lo que puede hacer un administrador. Para un servicio de plena confianza.",
