@@ -19,7 +19,10 @@ use axum::{
 use fliks_domain::acl::{Action, Subject};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
@@ -29,8 +32,10 @@ fn manage_all(a: &impl Caller) -> Result<(), AppError> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Database {
     ok: bool,
+    latency_ms: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<String>,
 }
@@ -41,6 +46,7 @@ pub struct Health {
     version: &'static str,
     uptime_seconds: u64,
     database: Database,
+    logs: logs::LastDay,
     installed_plugins: i64,
     running_plugins: i64,
     restart_supervisor: Option<&'static str>,
@@ -56,7 +62,9 @@ pub struct Health {
 #[utoipa::path(get, path = "/api/system/health", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn health(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Health>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
+    let timed = Instant::now();
     let probe = sqlx::query("SELECT 1").execute(&st.db).await;
+    let latency_ms = (timed.elapsed().as_secs_f64() * 10_000.0).round() / 10.0;
     let ok = probe.is_ok();
     let db = &st.db;
     let count = |sql: &'static str| async move {
@@ -81,8 +89,10 @@ pub async fn health(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Hea
         uptime_seconds: st.system.started.elapsed().as_secs(),
         database: Database {
             ok,
+            latency_ms,
             message: probe.err().map(|e| e.to_string()),
         },
+        logs: logs::last_day(chrono::Utc::now(), st.system.started.elapsed()),
         installed_plugins: count("SELECT count(*) FROM plugin_packages").await,
         running_plugins: count("SELECT count(*) FROM plugin_packages WHERE enabled = true").await,
         restart_supervisor: st.system.supervisor(),
@@ -236,6 +246,63 @@ pub struct DiskSpace {
     total_space: i64,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filesystem {
+    fs: String,
+    label: String,
+    free_space: i64,
+    total_space: i64,
+    added_bytes30d: i64,
+}
+
+/// Folders grouped by the filesystem they sit on, with what was added to them in 30 days.
+async fn filesystems(st: &AppState, scope: Option<&[i32]>) -> Result<Vec<Filesystem>, AppError> {
+    let folders: Vec<(i32, String, String)> = sqlx::query_as(
+        r#"SELECT lf.id, l.name, lf.path FROM libraries l
+           JOIN library_folders lf ON lf."libraryId" = l.id WHERE $1::int[] IS NULL OR l.id = ANY($1)
+           ORDER BY l.name ASC, l.id ASC, lf.position, lf.id"#,
+    )
+    .bind(scope)
+    .fetch_all(&st.db)
+    .await?;
+    let added: HashMap<i32, i64> = sqlx::query_as::<_, (i32, i64)>(
+        r#"SELECT "folderId", COALESCE(SUM(size), 0)::bigint FROM media_files
+           WHERE "createdAt" > now() - interval '30 days' AND "folderId" = ANY($1) GROUP BY "folderId""#,
+    )
+    .bind(folders.iter().map(|f| f.0).collect::<Vec<_>>())
+    .fetch_all(&st.db)
+    .await?
+    .into_iter()
+    .collect();
+    let mut out: Vec<Filesystem> = vec![];
+    let mut index: HashMap<u64, usize> = HashMap::new();
+    for (id, name, path) in folders {
+        let d = libraries::disk(&path).await;
+        let fs = libraries::path::probe(&path).await.and_then(|p| p.fs);
+        let bytes = added.get(&id).copied().unwrap_or(0);
+        if let Some(&i) = fs.and_then(|f| index.get(&f)) {
+            let e = &mut out[i];
+            e.added_bytes30d += bytes;
+            if !e.label.split(", ").any(|l| l == name) {
+                e.label = format!("{}, {name}", e.label);
+            }
+            continue;
+        }
+        if let Some(f) = fs {
+            index.insert(f, out.len());
+        }
+        out.push(Filesystem {
+            fs: fs.map_or_else(|| format!("folder:{id}"), |f| f.to_string()),
+            label: name,
+            free_space: d.free_space,
+            total_space: d.total_space,
+            added_bytes30d: bytes,
+        });
+    }
+    Ok(out)
+}
+
 #[utoipa::path(get, path = "/api/system/stats", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn stats(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
@@ -276,6 +343,7 @@ pub async fn stats(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Valu
     }
     counts.insert("pendingRequests".into(), pending.into());
     counts.insert("diskSpace".into(), json!(disk_space));
+    counts.insert("filesystems".into(), json!(filesystems(&st, only).await?));
     Ok(Json(Value::Object(counts)))
 }
 

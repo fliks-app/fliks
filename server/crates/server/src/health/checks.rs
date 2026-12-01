@@ -3,6 +3,7 @@ use crate::plugins::runtime::State;
 use serde_json::{Value, json};
 
 const GIB: i64 = 1 << 30;
+const BACKUP_STALE_DAYS: i64 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
@@ -162,6 +163,41 @@ pub fn accounts_differ_by_case(names: &[String]) -> Option<Check> {
     })
 }
 
+/// A newer release than the running one, read from the update check's cache.
+pub fn update_available(current: &str, latest: &str) -> Check {
+    check(
+        "update:available".into(),
+        Level::Warn,
+        "update_available",
+        json!({ "current": current, "latest": latest }),
+        SYSTEM,
+    )
+}
+
+/// The last successful backup is older than `BACKUP_STALE_DAYS`.
+pub fn backup_stale(days: i64) -> Option<Check> {
+    (days >= BACKUP_STALE_DAYS).then(|| {
+        check(
+            "backup:stale".into(),
+            Level::Warn,
+            "backup_stale",
+            json!({ "days": days }),
+            "/admin/system/backups",
+        )
+    })
+}
+
+/// A device whose playbacks over the window stall too often, with the verdict most of them got.
+pub fn device_struggling(device: &str, stall_pct: i64, verdict: &str) -> Check {
+    check(
+        format!("device:{device}"),
+        Level::Warn,
+        "playback_device_struggling",
+        json!({ "device": device, "stallPct": stall_pct, "verdict": verdict }),
+        "/admin/playback-quality",
+    )
+}
+
 /// The sentence a notification channel carries, in English like every notification text.
 pub fn text(code: &str, p: &Value) -> String {
     let s = |k: &str| p[k].as_str().unwrap_or_default().to_owned();
@@ -181,6 +217,18 @@ pub fn text(code: &str, p: &Value) -> String {
         "job_failed" => format!("Scheduled job {} failed", s("job")),
         "tasks_paused" => format!("Activity has been paused for {} days", p["days"]),
         "accounts_differ_by_case" => format!("Accounts differ only by case: {}", s("names")),
+        "update_available" => format!(
+            "Fliks {} is available (running {})",
+            s("latest"),
+            s("current")
+        ),
+        "backup_stale" => format!("The last backup is {} days old", p["days"]),
+        "playback_device_struggling" => format!(
+            "Playbacks on {} stall often ({}%, mostly {})",
+            s("device"),
+            p["stallPct"],
+            s("verdict")
+        ),
         other => other.to_owned(),
     }
 }
@@ -228,6 +276,14 @@ mod tests {
             (c.level, c.params["names"].as_str()),
             (Level::Warn, Some("Alice, alice"))
         );
+    }
+
+    #[test]
+    fn the_new_checks_are_warnings() {
+        assert_eq!(update_available("1.0.0", "1.1.0").level, Level::Warn);
+        assert!(backup_stale(6).is_none());
+        assert_eq!(backup_stale(7).unwrap().level, Level::Warn);
+        assert_eq!(device_struggling("TV", 60, "device").level, Level::Warn);
     }
 
     #[test]

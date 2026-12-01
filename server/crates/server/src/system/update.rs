@@ -97,6 +97,14 @@ fn repo() -> &'static str {
 }
 
 impl Cache {
+    /// The cached success, never a fetch; none when the check is opted out.
+    pub fn cached(&self) -> Option<UpdateStatus> {
+        if disabled() {
+            return None;
+        }
+        self.0.lock_clean().as_ref().map(|(_, s)| s.clone())
+    }
+
     pub async fn check(&self) -> UpdateStatus {
         if disabled() {
             return fallback();
@@ -186,5 +194,13 @@ mod tests {
         assert!(newer("v5.1.0", "5.1.0-beta.1"));
         assert!(!newer("5.1.0-beta.2", "5.1.0-beta.1"));
         assert!(!newer("5.1.0+build.2", "5.1.0"));
+    }
+
+    #[test]
+    fn the_cached_read_never_fills_the_cache() {
+        let c = Cache::default();
+        assert!(c.cached().is_none());
+        *c.0.lock_clean() = Some((Instant::now(), fallback()));
+        assert!(c.cached().is_some());
     }
 }
