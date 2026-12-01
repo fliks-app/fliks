@@ -44,7 +44,7 @@ describe('NeedsAttentionComponent', () => {
         { key: 'plugin:a', state: 'error', code: 'plugin_failed', params: { plugin: 'a' }, link: '/admin/settings/plugins/a', since: SINCE },
         { key: 'conf', state: 'warn', code: 'conf_volatile', params: {}, link: null, since: SINCE },
         { key: 'x', state: 'warn', code: 'from_the_future', params: {}, link: null, since: SINCE },
-        { key: 'u', state: 'warn', code: 'update_available', params: { version: '7.6.0' }, link: null, since: SINCE },
+        { key: 'u', state: 'warn', code: 'update_available', params: { current: '7.5.0', latest: '7.6.0' }, link: null, since: SINCE },
       ],
     });
     await settle(fixture);

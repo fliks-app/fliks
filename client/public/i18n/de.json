@@ -2194,7 +2194,7 @@
       "tasks_paused": "Die Aktivität ist seit {{days}} Tagen pausiert.",
       "accounts_differ_by_case": "Die Konten {{names}} unterscheiden sich nur in der Groß-/Kleinschreibung. Beide melden sich weiterhin mit ihrem Passwort an; benennen Sie eines um.",
       "unknown": "Eine Prüfung meldet ein Problem.",
-      "update_available": "Fliks {{version}} ist verfügbar.",
+      "update_available": "Fliks {{latest}} ist verfügbar (aktuell {{current}}).",
       "backup_stale": "Das letzte erfolgreiche Backup ist {{days}} Tage alt.",
       "playback_device_struggling": "{{device}} setzt häufig aus ({{verdict}})."
     },

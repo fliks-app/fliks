@@ -177,9 +177,10 @@ export class DashboardComponent implements OnInit {
     const s = this.health()?.uptimeSeconds;
     return s == null ? null : { days: Math.floor(s / 86_400), hours: Math.floor((s % 86_400) / 3_600) };
   });
-  /** `since` with an uptime past 24 h means the log ring was full: the count is a floor. */
-  readonly logsCapped = computed(() => !!this.health()?.logs?.since && (this.health()?.uptimeSeconds ?? 0) >= DAY_MS / 1000);
-  readonly logsSinceStart = computed(() => !!this.health()?.logs?.since && !this.logsCapped());
+  readonly logsSinceStart = computed(() => {
+    const l = this.health()?.logs;
+    return !!l?.since && !l.errorsCapped && !l.warningsCapped;
+  });
 
   ngOnInit() {
     this.streamsApi.live$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((s) => {

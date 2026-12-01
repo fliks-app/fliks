@@ -25,12 +25,28 @@ export interface StatsReport {
   filesystems?: FilesystemEntry[];
 }
 
+export interface ServiceStatus {
+  ok: boolean;
+  message?: string;
+  /** Time of the database probe; absent from an older server. */
+  latencyMs?: number;
+}
+
 export interface HealthReport {
   version: string;
   uptimeSeconds: number;
-  database: { ok: boolean; message?: string; latencyMs?: number };
-  /** Errors and warnings logged in the last 24 h; absent from an older server. */
-  logs?: { errors24h: number; warnings24h: number; since?: string };
+  database: ServiceStatus;
+  installedPlugins: number;
+  runningPlugins: number;
+  restartSupervisor: string | null;
+  confPersistent?: boolean;
+  dataPersistent?: boolean;
+  dbSuperuser?: boolean;
+  dbLimited?: boolean;
+  dbGaps?: string[];
+  lanAddresses?: string[];
+  /** Errors and warnings logged in the last 24 h, each flag meaning the count is a floor; absent from an older server. */
+  logs?: { errors24h: number; warnings24h: number; errorsCapped?: boolean; warningsCapped?: boolean; since?: string };
 }
 
 @Injectable({ providedIn: 'root' })

@@ -55,7 +55,7 @@ function setup(opts: { dash: boolean; history?: QoeHistory }) {
             diskSpace: [{ path: '/mnt/a', label: null, freeSpace: 200, totalSpace: 1000 }],
             filesystems: [{ fs: 'a', label: 'Series', freeSpace: 200, totalSpace: 1000, addedBytes30d: 100 }],
           }),
-          health: async () => ({ version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 }, logs: { errors24h: 500, warnings24h: 4, since: '2026-11-30T00:00:00Z' } }),
+          health: async () => ({ version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 }, logs: { errors24h: 500, errorsCapped: true, warnings24h: 4, since: '2026-11-30T00:00:00Z' } }),
         },
       },
       {

@@ -415,9 +415,9 @@
         @if (dash() && h.logs; as l) {
           <a routerLink="/admin/system/logs" class="bg-base-100 px-4 py-3 flex flex-col gap-0.5 hover:bg-base-200 transition-colors">
             <span class="flex items-center gap-2 text-sm text-base-content/60"><span class="status" [class.status-error]="l.errors24h > 0" [class.status-success]="l.errors24h === 0"></span>{{ 'dashboard.srv_logs' | translate }}</span>
-            <span class="font-semibold tabular-nums">{{ l.errors24h }}@if (logsCapped()) {+}</span>
+            <span class="font-semibold tabular-nums">{{ l.errors24h }}@if (l.errorsCapped) {+}</span>
             <span class="text-sm text-base-content/60">
-              {{ 'dashboard.srv_logs_warnings' | translate: { count: l.warnings24h } }}@if (logsSinceStart()) { · {{ 'dashboard.srv_logs_since_start' | translate }} }
+              {{ 'dashboard.srv_logs_warnings' | translate: { count: l.warnings24h } }}@if (l.warningsCapped) {+}@if (logsSinceStart()) { · {{ 'dashboard.srv_logs_since_start' | translate }} }
             </span>
           </a>
         }

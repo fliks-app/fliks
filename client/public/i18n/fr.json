@@ -2194,7 +2194,7 @@
       "tasks_paused": "Activité en pause depuis {{days}} jours.",
       "accounts_differ_by_case": "Les comptes {{names}} ne diffèrent que par la casse. Les deux se connectent encore avec leur mot de passe ; renommez-en un.",
       "unknown": "Une vérification signale un problème.",
-      "update_available": "Fliks {{version}} est disponible.",
+      "update_available": "Fliks {{latest}} est disponible (actuelle : {{current}}).",
       "backup_stale": "La dernière sauvegarde réussie date de {{days}} jours.",
       "playback_device_struggling": "{{device}} coupe souvent ({{verdict}})."
     },
