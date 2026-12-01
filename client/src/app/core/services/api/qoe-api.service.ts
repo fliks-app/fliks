@@ -184,6 +184,20 @@ export interface QoeSummary {
   byDevice: QoeDeviceSummary[];
 }
 
+export type QoeHistoryRange = '24h' | '7d' | '30d';
+
+/** `GET /api/system/qoe/history`: playbacks (not sessions) bucketed in the admin's time zone. */
+export interface QoeHistory {
+  /** False while QoE collection is off. */
+  collecting: boolean;
+  buckets: { start: string; directPlay: number; remux: number; transcode: number; watchedMs: number }[];
+  /** Why playbacks transcoded; `group` is a `dashboard.reason.<group>` key suffix, unknown ones read as `other`. */
+  reasons: { group: string; count: number }[];
+  /** Absent when optimize is off. */
+  optimizable?: { files: number; sharePct: number };
+  users: { userId: number; name: string; watchedMs: number; lastTitle?: string }[];
+}
+
 export interface QoeSessionFilter {
   days: number;
   verdict?: QoeVerdict | '';
@@ -223,6 +237,11 @@ export class QoeApiService {
     return firstValueFrom(
       this.http.get<QoeSummary>('/api/system/qoe/summary', { params: { days } }),
     );
+  }
+
+  history(range: QoeHistoryRange): Promise<QoeHistory> {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return firstValueFrom(this.http.get<QoeHistory>('/api/system/qoe/history', { params: { range, tz } }));
   }
 
   async sessions(filter: QoeSessionFilter): Promise<QoeSessionPage> {

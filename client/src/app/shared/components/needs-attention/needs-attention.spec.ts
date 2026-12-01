@@ -44,14 +44,16 @@ describe('NeedsAttentionComponent', () => {
         { key: 'plugin:a', state: 'error', code: 'plugin_failed', params: { plugin: 'a' }, link: '/admin/settings/plugins/a', since: SINCE },
         { key: 'conf', state: 'warn', code: 'conf_volatile', params: {}, link: null, since: SINCE },
         { key: 'x', state: 'warn', code: 'from_the_future', params: {}, link: null, since: SINCE },
+        { key: 'u', state: 'warn', code: 'update_available', params: { version: '7.6.0' }, link: null, since: SINCE },
       ],
     });
     await settle(fixture);
-    expect(el.querySelectorAll('li')).toHaveLength(3);
+    expect(el.querySelectorAll('li')).toHaveLength(4);
     expect(el.querySelectorAll('a[href="/admin/settings/plugins/a"]')).toHaveLength(1);
     expect(el.querySelectorAll('li a')).toHaveLength(1);
-    expect(el.querySelectorAll('li .text-error')).toHaveLength(1);
-    expect(el.querySelectorAll('li .text-warning')).toHaveLength(2);
+    expect(el.textContent).toContain('system.checks.update_available');
+    expect(el.querySelectorAll('li .status-error')).toHaveLength(1);
+    expect(el.querySelectorAll('li .status-warning')).toHaveLength(3);
   });
 
   it('says all good when nothing is listed', async () => {
