@@ -253,6 +253,7 @@ mod tests {
         "movie_details",
         "podcast_details",
         "series_details",
+        "tasks",
     ];
 
     #[sqlx::test(migrations = false)]

@@ -182,6 +182,7 @@ async fn ctx(s: &Scratch, url: &str) -> Ctx {
         .unwrap();
         toks.push(session::token(&st, id, name).await);
     }
+    fliks_server::tasks::spawn(&st);
     Ctx {
         app: app::router(st.clone(), None, "/nonexistent".into(), None),
         st,
