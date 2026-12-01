@@ -1,10 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { LucideDynamicIcon } from '@lucide/angular';
-import { icons } from '../../icons';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
-import { SystemChecksApiService, SystemChecksReport } from '../../../core/services/api/system-checks-api.service';
+import { SystemChecksApiService } from '../../../core/services/api/system-checks-api.service';
 
 const KNOWN_CODES = new Set([
   'plugin_failed',
@@ -17,24 +15,24 @@ const KNOWN_CODES = new Set([
   'job_failed',
   'accounts_differ_by_case',
   'tasks_paused',
+  'update_available',
+  'backup_stale',
+  'playback_device_struggling',
 ]);
 
 @Component({
   selector: 'app-needs-attention',
-  imports: [RouterLink, TranslatePipe, LocaleDatePipe, LucideDynamicIcon],
+  imports: [RouterLink, TranslatePipe, LocaleDatePipe],
   templateUrl: './needs-attention.html',
 })
 export class NeedsAttentionComponent implements OnInit {
-  protected readonly icons = icons;
-
   private readonly api = inject(SystemChecksApiService);
-
-  readonly report = signal<SystemChecksReport | null>(null);
+  readonly report = this.api.report;
   readonly running = signal(false);
 
   async ngOnInit() {
     try {
-      this.report.set(await this.api.get());
+      await this.api.get();
     } catch {
       // handled by global interceptor
     }
@@ -43,7 +41,7 @@ export class NeedsAttentionComponent implements OnInit {
   async run() {
     this.running.set(true);
     try {
-      this.report.set(await this.api.run());
+      await this.api.run();
     } catch {
       // handled by global interceptor
     } finally {
