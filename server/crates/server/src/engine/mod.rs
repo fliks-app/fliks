@@ -13,6 +13,7 @@ pub(crate) mod testkit;
 
 pub use calls::{ConnectionTest, EngineError, SessionFilter};
 pub(crate) use client::enc;
+pub(crate) use config::is_opencl_device;
 pub use config::{
     LIVETV_KEYS, import_env, lifetime, livetv as livetv_config, load_streaming,
     validate_streaming_setting,

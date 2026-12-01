@@ -19,7 +19,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use fliks_domain::acl::{Action, Subject};
 use fliks_engine_core::{
-    api::{AudioPlan, BitrateHint, JobStats, LiveMode, MediaInfo, SessionKind},
+    api::{AudioPlan, BitrateHint, JobStats, LiveMode, MediaInfo, SessionKind, SessionNode},
     ladder::bucket_resolution_height,
 };
 use serde::{Deserialize, Serialize};
@@ -73,6 +73,8 @@ pub struct ActiveStream {
     qoe: Option<Value>,
     engine_status: crate::engine::Status,
     job: Option<JobStats>,
+    /// The playback node the session runs on; its `job` and hardware are the node's.
+    node: Option<SessionNode>,
 }
 
 fn at(ms: f64) -> DateTime<Utc> {
@@ -285,6 +287,7 @@ fn row_of(
         engine_status: st.engine.status(),
         download: s.engine.as_ref().is_some_and(|e| e.pinned),
         job: s.engine.as_ref().and_then(|e| e.job.clone()),
+        node: s.engine.as_ref().and_then(|e| e.node.clone()),
         quality,
     }
 }
@@ -371,6 +374,7 @@ async fn live_tv_rows(st: &AppState, host_hw: &str) -> Vec<ActiveStream> {
                 container_reasons: vec![],
                 engine_status: st.engine.status(),
                 job: None,
+                node: None,
             }
         })
         .collect()
@@ -461,7 +465,7 @@ pub async fn streams(
 }
 
 /// To the connection playing `live`, else every tab of its owner: clients filter on the sid.
-pub(super) fn emit_to_player(st: &AppState, live: &LiveSession, event: SseEvent) {
+pub(crate) fn emit_to_player(st: &AppState, live: &LiveSession, event: SseEvent) {
     let Some(user) = live.user_id else { return };
     match live
         .sse_connection_id

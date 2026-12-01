@@ -101,6 +101,67 @@ fn http(out: &mut String) {
     );
 }
 
+/// The front's playback nodes, read from `GET /v1/nodes` at each scrape: no rows without an engine or a node.
+async fn nodes(st: &AppState, out: &mut String) {
+    let list = st.engine.nodes().await.unwrap_or_default();
+    let mut gauge = |name: &str, help: &str, rows: Vec<(String, u64)>| {
+        head(out, name, "gauge", help);
+        for (labels, v) in rows {
+            let _ = writeln!(out, "{name}{{{labels}}} {v}");
+        }
+    };
+    let node = |n: &fliks_engine_core::api::NodeStatus| format!("node=\"{}\"", escape(&n.id));
+    let device = |n: &fliks_engine_core::api::NodeStatus, d: &str| {
+        format!("{},device=\"{}\"", node(n), escape(d))
+    };
+    gauge(
+        "fliks_playback_node_up",
+        "1 while the node is up, 0 in any other state.",
+        list.iter()
+            .map(|n| {
+                (
+                    node(n),
+                    u64::from(n.state == fliks_engine_core::api::NodeState::Up),
+                )
+            })
+            .collect(),
+    );
+    gauge(
+        "fliks_playback_node_sessions",
+        "Playback sessions the front placed on the node.",
+        list.iter().map(|n| (node(n), n.sessions.into())).collect(),
+    );
+    gauge(
+        "fliks_playback_node_transcodes",
+        "Transcoding sessions the front placed on the node.",
+        list.iter()
+            .map(|n| (node(n), n.transcodes.into()))
+            .collect(),
+    );
+    gauge(
+        "fliks_playback_node_reads",
+        "Playback reads per node device.",
+        list.iter()
+            .flat_map(|n| {
+                n.devices
+                    .iter()
+                    .map(|d| (device(n, &d.id), d.playback_reads.into()))
+            })
+            .collect(),
+    );
+    gauge(
+        "fliks_playback_node_saturated",
+        "1 when a node device cannot take more playback.",
+        list.iter()
+            .flat_map(|n| {
+                n.devices
+                    .iter()
+                    .map(|d| (device(n, &d.id), u64::from(d.saturated)))
+            })
+            .collect(),
+    );
+}
+
 async fn gauges(st: &AppState, out: &mut String) -> Result<(), AppError> {
     head(
         out,
@@ -166,6 +227,8 @@ async fn gauges(st: &AppState, out: &mut String) -> Result<(), AppError> {
             escape(&kind)
         );
     }
+
+    nodes(st, out).await;
 
     let ids: Vec<String> = sqlx::query_scalar(
         r#"SELECT "pluginId" FROM plugin_packages WHERE enabled ORDER BY "pluginId""#,

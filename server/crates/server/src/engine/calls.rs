@@ -7,8 +7,9 @@ use fliks_engine_core::api::{
     CacheDeleteResult, CacheSummary, CapabilitiesResponse, EstimateSizesRequest, HeartbeatRequest,
     HeartbeatResponse, IntroDetectRequest, IntroDetectResponse, JobAccepted, JobKind, JobPriority,
     JobRequest, JobSnapshot, LiveSnapshot, MediaFamily, MediaInfo, MediaRef, ModelInfo,
-    ModelsResponse, OpenLiveRequest, OpenLiveResponse, OpenSessionRequest, OpenSessionResponse,
-    ProbeRequest, ProbeResult, QualityEstimate, SessionAction, SessionCommand, SessionSnapshot,
+    ModelsResponse, NodeStatus, OpenLiveRequest, OpenLiveResponse, OpenSessionRequest,
+    OpenSessionResponse, ProbeRequest, ProbeResult, QualityEstimate, SessionAction, SessionCommand,
+    SessionSnapshot,
 };
 use reqwest::Method;
 use serde::Serialize;
@@ -18,6 +19,8 @@ use std::{fmt, time::Instant};
 const DEFAULT_RENDER_NODE: &str = "/dev/dri/renderD128";
 /// Largest cover picture read from the engine (`book-ingest.md` rule 14).
 const COVER_MAX_BYTES: usize = 16 << 20;
+/// A scrape or a tokens list does not wait longer for the front's nodes.
+const NODES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 /// The engine bounds each probe tool run (up to 120 s, `docs/spec/probe.md`); the request outlasts them.
 const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
@@ -284,8 +287,19 @@ impl Engine {
         body: &OpenSessionRequest,
     ) -> Result<OpenSessionResponse, EngineError> {
         let client = self.need()?;
-        self.open_retrying(&client, "POST /v1/sessions", "/v1/sessions", body, false)
+        self.open_retrying(&client, "POST /v1/sessions", "/v1/sessions", body, true)
             .await
+    }
+
+    /// `GET /v1/nodes` of the front, read per request: `None` without a runtime or when it does not answer
+    /// in time (`engine-glue.md` rule 58).
+    pub async fn nodes(&self) -> Option<Vec<NodeStatus>> {
+        let client = self.need().ok()?;
+        client
+            .get_within("/v1/nodes", NODES_TIMEOUT)
+            .await
+            .ok()?
+            .data()
     }
 
     /// `POST /v1/live`; a `live_*` error body surfaces as `Http` with its `code`.

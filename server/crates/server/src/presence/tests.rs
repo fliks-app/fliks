@@ -193,7 +193,7 @@ async fn a_restarted_server_rebuilds_presence_from_the_first_resync() {
     )))
     .unwrap();
     drop(tx);
-    run(rx, p.clone(), |_| {}, || {}).await;
+    run(rx, p.clone(), |_| {}, |_| {}, || {}).await;
     let live = p.list();
     assert_eq!(live.len(), 1);
     assert_eq!(
@@ -214,6 +214,7 @@ async fn a_lagged_feed_asks_the_engine_to_resync() {
     run(
         rx,
         Presence::default(),
+        |_| {},
         |_| {},
         || {
             lags.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -347,4 +348,30 @@ fn directplay_and_remux_rows_report_original_and_no_hardware() {
         .hw_accel("vaapi"),
         "none"
     );
+}
+
+#[tokio::test]
+async fn a_node_lost_end_tells_the_player_before_presence_forgets_the_session() {
+    let (tx, rx) = broadcast::channel(8);
+    let p = Presence::default();
+    p.restore(&snap("a", Some("3"), 1.0, 1.0));
+    for (sid, reason) in [("a", "node_lost"), ("b", "stopped")] {
+        let ended = json!({"type": "SessionEnded", "sessionId": sid, "reason": reason});
+        tx.send(Feed::Event(Arc::new(
+            serde_json::from_value(ended).unwrap(),
+        )))
+        .unwrap();
+    }
+    drop(tx);
+    let told = std::sync::Mutex::new(vec![]);
+    run(
+        rx,
+        p.clone(),
+        |live| told.lock().unwrap().push(live.session_id.clone()),
+        |_| {},
+        || {},
+    )
+    .await;
+    assert_eq!(told.into_inner().unwrap(), ["a"]);
+    assert!(p.list().is_empty());
 }

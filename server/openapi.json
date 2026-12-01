@@ -4284,7 +4284,7 @@
         "tags": [
           "crate::queue::api"
         ],
-        "summary": "Renames, enables or disables a token, sets its path access and mappings; a disabled token loses its leases.",
+        "summary": "Renames, enables or disables a token, sets its path access, mappings and node fields; a disabled token loses its leases.",
         "operationId": "patch_token",
         "responses": {
           "204": {},
