@@ -2122,7 +2122,8 @@
     "restore_stop": {
       "title": "Tasks in progress",
       "message": "These tasks are running and will be stopped by the restore: {{tasks}}. Queued tasks will resume once it is done, and the global pause will be cleared. Restore anyway?"
-    }
+    },
+    "streams_node": "Node {{node}}{{device}}"
   },
   "qoe": {
     "title": "Playback quality",
@@ -2776,7 +2777,17 @@
       "cache_purged_one": "Cache cleared · {{count}} title, {{size}} freed",
       "cache_purged_other": "Cache cleared · {{count}} titles, {{size}} freed",
       "transcoding_title": "Transcoding",
-      "auto_crop_profile_link": "Optimization profiles"
+      "auto_crop_profile_link": "Optimization profiles",
+      "nodes_policy": "Playback nodes",
+      "nodes_policy_help": "Where playback sessions run. Nodes are set up in Optimization workers; Direct Play and live TV never use them.",
+      "nodes_policy_local": "Local first (default)",
+      "nodes_policy_spill": "Spill over to nodes",
+      "nodes_policy_prefer": "Prefer nodes",
+      "nodes_policy_only": "Nodes only",
+      "nodes_policy_local_help": "The server's own engine runs a session; a node takes it only when no local device can encode it in hardware.",
+      "nodes_policy_spill_help": "The server keeps sessions while it keeps up; new sessions go to a node once its devices and CPU are saturated.",
+      "nodes_policy_prefer_help": "Every streamed session, remux included, goes to a node. The server runs it only when no node can.",
+      "nodes_policy_only_help": "The server runs no playback ffmpeg. With no node available, playback is refused. Switching to this policy reloads the players that are playing."
     },
     "image_links": {
       "title": "Image links",
@@ -4555,7 +4566,57 @@
         "no_public_url": "The public URL is not set: workers without library access are leased nothing. Set it in General settings.",
         "help": "How to run a worker",
         "start_command": "Start it with:",
-        "confirm_revoke": "Revoke the token of {{name}}? Its jobs return to the queue."
+        "confirm_revoke": "Revoke the token of {{name}}? Its jobs return to the queue.",
+        "role": "Role",
+        "role_label_jobs": "Jobs",
+        "role_label_playback": "Playback node",
+        "role_label_both": "Jobs and playback",
+        "role_jobs": "The worker leases optimization and karaoke jobs.",
+        "role_playback": "The server runs playback sessions on this machine. It takes no jobs.",
+        "role_both": "Playback sessions and jobs on the same machine.",
+        "playback_url": "Node URL",
+        "playback_url_hint": "The address the server dials, https or a private network address. Set here, never by the node.",
+        "max_sessions": "Max sessions",
+        "max_transcodes": "Max transcodes",
+        "no_cap": "No cap",
+        "node_settings": "Node settings",
+        "node_settings_hint": "Applied to this machine only. A blank field keeps the node's own default.",
+        "node_default": "Node default",
+        "setting_ffmpegSlots": "ffmpeg slots",
+        "setting_gpuRenderNode": "GPU render node",
+        "setting_openclDevice": "OpenCL device",
+        "setting_ortThreads": "ONNX threads",
+        "setting_cacheMaxBytes": "Cache size (bytes)",
+        "setting_cacheTtlMs": "Cache retention (ms)",
+        "setting_optimizePauseRestart": "Resume paused jobs by restarting",
+        "setting_jobMinFreeBytes": "Min free space for jobs (bytes)",
+        "node_command": "Start the node with (replace the token and the listen address):",
+        "node_url_required": "A playback node needs its URL.",
+        "node_cap_invalid": "A cap is a whole number of 1 or more, or blank.",
+        "node_setting_invalid": "Node settings that are numbers must be whole numbers.",
+        "node_state_connecting": "Connecting",
+        "node_state_up": "Up",
+        "node_state_updating": "Updating",
+        "node_state_down": "Down",
+        "node_state_unauthorized": "Unauthorized",
+        "node_state_incompatible": "Incompatible",
+        "node_state_misconfigured": "Misconfigured",
+        "node_sessions": "{{count}} / {{max}} sessions",
+        "node_transcodes": "{{count}} / {{max}} transcodes",
+        "node_updating": "Updating to {{version}}. It takes no session until it matches the server.",
+        "node_incompatible": "This node cannot take sessions",
+        "node_error": "Error",
+        "node_reads": "{{count}} reads",
+        "node_saturated": "saturated",
+        "node_unusable": "unusable",
+        "node_cpu": "{{runs}} of {{slots}} slots",
+        "node_fix_container": "The node runs in a container, which cannot update itself: pull the same image tag as the server and restart it.",
+        "node_fix_opted_out": "Self-update is turned off on this node (FLIKS_NODE_SELF_UPDATE=false): update it by hand to the server version, or turn it back on.",
+        "node_fix_not_writable": "The node cannot write to its engine's folder: give the service account write access to it.",
+        "node_fix_failed": "The update to {{version}} failed on this node: see its log and update it by hand.",
+        "node_fix_front_version_unpinned": "The server's engine runs a release other than the one this server pins: run it on the pinned release, and the nodes will follow.",
+        "node_fix_no_artefact": "No download exists for this node's platform or packs at the server version: update it by hand.",
+        "node_fix_version_mismatch": "The node runs another engine version than the server and cannot update itself: update it by hand."
       }
     },
     "acquisition": {
@@ -4773,7 +4834,8 @@
     "translation_too_large": "The translation server rejected the request as too large. If it sits behind a reverse proxy, raise its request body size limit.",
     "plugin_timeout": "The plugin took too long to answer. Its search may still be running: try again in a moment.",
     "plugin_unavailable": "The plugin did not answer. Check that it is running in Settings › Plugins.",
-    "unknown": "Error {{code}}"
+    "unknown": "Error {{code}}",
+    "playback_node_unavailable": "No playback node is available right now. Try again in a minute."
   },
   "media_card": {
     "monitored": "Monitored",

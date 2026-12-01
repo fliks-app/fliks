@@ -2122,7 +2122,8 @@
     "restore_stop": {
       "title": "Tâches en cours",
       "message": "Ces tâches sont en cours et seront arrêtées par la restauration : {{tasks}}. Les tâches en attente reprendront à la fin, et la pause globale sera levée. Restaurer quand même ?"
-    }
+    },
+    "streams_node": "Nœud {{node}}{{device}}"
   },
   "qoe": {
     "title": "Qualité de lecture",
@@ -2776,7 +2777,17 @@
       "cache_purged_one": "Cache vidé · {{count}} titre, espace libéré : {{size}}",
       "cache_purged_other": "Cache vidé · {{count}} titres, espace libéré : {{size}}",
       "transcoding_title": "Transcodage",
-      "auto_crop_profile_link": "Profils d'optimisation"
+      "auto_crop_profile_link": "Profils d'optimisation",
+      "nodes_policy": "Nœuds de lecture",
+      "nodes_policy_help": "Où tournent les sessions de lecture. Les nœuds se configurent dans Workers d'optimisation ; la lecture directe et la TV en direct ne les utilisent jamais.",
+      "nodes_policy_local": "Local d'abord (défaut)",
+      "nodes_policy_spill": "Déborder sur les nœuds",
+      "nodes_policy_prefer": "Préférer les nœuds",
+      "nodes_policy_only": "Nœuds uniquement",
+      "nodes_policy_local_help": "Le moteur du serveur lance la session ; un nœud ne la prend que si aucun périphérique local ne peut l'encoder en matériel.",
+      "nodes_policy_spill_help": "Le serveur garde les sessions tant qu'il suit ; les nouvelles sessions vont sur un nœud dès que ses périphériques et son CPU sont saturés.",
+      "nodes_policy_prefer_help": "Toute session en streaming, remux compris, va sur un nœud. Le serveur ne la lance que si aucun nœud ne le peut.",
+      "nodes_policy_only_help": "Le serveur ne lance aucun ffmpeg de lecture. Sans nœud disponible, la lecture est refusée. Passer à cette politique recharge les lecteurs en cours."
     },
     "image_links": {
       "title": "Liens d'images",
@@ -4555,7 +4566,57 @@
         "no_public_url": "L'URL publique n'est pas définie : les workers sans accès à la bibliothèque ne reçoivent aucun travail. Définissez-la dans les réglages généraux.",
         "help": "Lancer un worker",
         "start_command": "Lancez-le avec :",
-        "confirm_revoke": "Révoquer le jeton de {{name}} ? Ses travaux retournent dans la file."
+        "confirm_revoke": "Révoquer le jeton de {{name}} ? Ses travaux retournent dans la file.",
+        "role": "Rôle",
+        "role_label_jobs": "Tâches",
+        "role_label_playback": "Nœud de lecture",
+        "role_label_both": "Tâches et lecture",
+        "role_jobs": "Le worker prend des tâches d'optimisation et de karaoké.",
+        "role_playback": "Le serveur lance des sessions de lecture sur cette machine. Elle ne prend aucune tâche.",
+        "role_both": "Sessions de lecture et tâches sur la même machine.",
+        "playback_url": "URL du nœud",
+        "playback_url_hint": "L'adresse que le serveur contacte, en https ou une adresse de réseau privé. Définie ici, jamais par le nœud.",
+        "max_sessions": "Sessions max",
+        "max_transcodes": "Transcodages max",
+        "no_cap": "Sans limite",
+        "node_settings": "Réglages du nœud",
+        "node_settings_hint": "Appliqués à cette machine seulement. Un champ vide garde la valeur par défaut du nœud.",
+        "node_default": "Défaut du nœud",
+        "setting_ffmpegSlots": "Slots ffmpeg",
+        "setting_gpuRenderNode": "Nœud de rendu GPU",
+        "setting_openclDevice": "Périphérique OpenCL",
+        "setting_ortThreads": "Threads ONNX",
+        "setting_cacheMaxBytes": "Taille du cache (octets)",
+        "setting_cacheTtlMs": "Rétention du cache (ms)",
+        "setting_optimizePauseRestart": "Reprendre les tâches en pause par redémarrage",
+        "setting_jobMinFreeBytes": "Espace libre min pour les tâches (octets)",
+        "node_command": "Lancez le nœud avec (remplacez le jeton et l'adresse d'écoute) :",
+        "node_url_required": "Un nœud de lecture a besoin de son URL.",
+        "node_cap_invalid": "Une limite est un entier d'au moins 1, ou vide.",
+        "node_setting_invalid": "Les réglages numériques du nœud doivent être des entiers.",
+        "node_state_connecting": "Connexion",
+        "node_state_up": "En ligne",
+        "node_state_updating": "Mise à jour",
+        "node_state_down": "Hors ligne",
+        "node_state_unauthorized": "Non autorisé",
+        "node_state_incompatible": "Incompatible",
+        "node_state_misconfigured": "Mal configuré",
+        "node_sessions": "{{count}} / {{max}} sessions",
+        "node_transcodes": "{{count}} / {{max}} transcodages",
+        "node_updating": "Mise à jour vers {{version}}. Il ne prend aucune session tant qu'il n'a pas la version du serveur.",
+        "node_incompatible": "Ce nœud ne peut pas prendre de sessions",
+        "node_error": "Erreur",
+        "node_reads": "{{count}} lectures",
+        "node_saturated": "saturé",
+        "node_unusable": "inutilisable",
+        "node_cpu": "{{runs}} sur {{slots}} slots",
+        "node_fix_container": "Le nœud tourne dans un conteneur, qui ne peut pas se mettre à jour : récupérez le même tag d'image que le serveur et redémarrez-le.",
+        "node_fix_opted_out": "La mise à jour automatique est désactivée sur ce nœud (FLIKS_NODE_SELF_UPDATE=false) : mettez-le à jour à la main vers la version du serveur, ou réactivez-la.",
+        "node_fix_not_writable": "Le nœud ne peut pas écrire dans le dossier de son moteur : donnez au compte de service un accès en écriture.",
+        "node_fix_failed": "La mise à jour vers {{version}} a échoué sur ce nœud : consultez son journal et mettez-le à jour à la main.",
+        "node_fix_front_version_unpinned": "Le moteur du serveur tourne sur une version différente de celle que ce serveur épingle : lancez-le sur la version épinglée, les nœuds suivront.",
+        "node_fix_no_artefact": "Aucun téléchargement n'existe pour la plateforme ou les packs de ce nœud à la version du serveur : mettez-le à jour à la main.",
+        "node_fix_version_mismatch": "Le nœud tourne sur une autre version du moteur que le serveur et ne peut pas se mettre à jour : mettez-le à jour à la main."
       }
     },
     "acquisition": {
@@ -4773,7 +4834,8 @@
     "translation_too_large": "Le serveur de traduction a rejeté la requête car trop volumineuse. S'il est derrière un reverse proxy, augmentez sa limite de taille de requête.",
     "plugin_timeout": "Le plugin a mis trop de temps à répondre. Sa recherche est peut-être encore en cours : réessaie dans un instant.",
     "plugin_unavailable": "Le plugin n'a pas répondu. Vérifie qu'il est démarré dans Réglages › Plugins.",
-    "unknown": "Erreur {{code}}"
+    "unknown": "Erreur {{code}}",
+    "playback_node_unavailable": "Aucun nœud de lecture n'est disponible pour le moment. Réessayez dans une minute."
   },
   "media_card": {
     "monitored": "Surveillé",

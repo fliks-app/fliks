@@ -17,6 +17,8 @@ export interface ActiveStream {
   mode: 'transcode' | 'remux' | 'directplay';
   quality: string;
   hwAccel: string;
+  /** The playback node running the session; null on the server's own engine. */
+  node: { id: string; name: string; device?: string | null } | null;
   /** Raw User-Agent captured server-side; fed to the device-label formatter. */
   device: string | null;
   /** Real host OS name+version ("macOS 26") sent by the client; overrides the
