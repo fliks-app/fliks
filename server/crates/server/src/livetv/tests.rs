@@ -156,6 +156,7 @@ async fn ctx_with(pool: PgPool, pre: impl FnOnce(&Fake), consumer: bool) -> Ctx 
     ];
     let cfg = Config::from_lookup(|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()));
     let st = AppState::new(pool.clone(), cfg, SECRET);
+    crate::tasks::spawn(&st);
     if consumer {
         session::spawn(&st);
     }
