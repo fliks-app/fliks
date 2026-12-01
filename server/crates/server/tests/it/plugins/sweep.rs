@@ -267,7 +267,11 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
     forget(&h).await;
     offer(&h, A, json!([release("a", 3)])).await;
     queue_set(&h, A, 1, &["old"]).await;
-    let replace = Ask { manual: true, replace: true, pick: None };
+    let replace = Ask {
+        manual: true,
+        replace: true,
+        pick: None,
+    };
     assert_eq!(
         h.st.plugins.acquire_with(&t1, &replace).await,
         Outcome::Grabbed(A.into())
@@ -278,13 +282,20 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
         .fetch_one(&h.st.db)
         .await
         .unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&removed).unwrap()["ref"], "old");
+    assert_eq!(
+        serde_json::from_str::<Value>(&removed).unwrap()["ref"],
+        "old"
+    );
     queue_set(&h, A, 1, &[]).await;
 
     // A picked release is grabbed as is, without a search.
     forget(&h).await;
     offer(&h, A, json!([])).await;
-    let pick = Ask { manual: true, replace: false, pick: Some((A.into(), release("p", 1))) };
+    let pick = Ask {
+        manual: true,
+        replace: false,
+        pick: Some((A.into(), release("p", 1))),
+    };
     assert_eq!(
         h.st.plugins.acquire_with(&t1, &pick).await,
         Outcome::Grabbed(A.into())
