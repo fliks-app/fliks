@@ -378,7 +378,7 @@ async fn as_worker(c: &Ctx, secret: &str, uri: &str, body: Value) -> (u16, Value
     let b = axum::body::to_bytes(res.into_body(), usize::MAX)
         .await
         .unwrap();
-    (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    (status, serde_json::from_slice(&b).unwrap_or_default())
 }
 
 fn hello_body() -> Value {
