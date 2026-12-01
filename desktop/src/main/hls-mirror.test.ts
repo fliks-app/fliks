@@ -87,3 +87,38 @@ test('localPath refuses Windows traversal names', () => {
     assert.throws(() => localPath(dir, name, path.win32), /unsafe local name/, name);
   }
 });
+
+test('mirrorHls waits out a 503 and starts over after download_restart', async () => {
+  const hits = new Map<string, number>();
+  const server = createServer((req, res) => {
+    const url = req.url ?? '';
+    const n = (hits.get(url) ?? 0) + 1;
+    hits.set(url, n);
+    if (url.startsWith('/master.m3u8')) {
+      if (n === 1) {
+        res.writeHead(503, { 'Retry-After': '1' }).end();
+        return;
+      }
+      res.end('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n/v/index.m3u8\n');
+    } else if (url.startsWith('/v/index.m3u8')) {
+      res.end('#EXTM3U\n#EXTINF:1,\ns0.m4s\n#EXTINF:1,\ns1.m4s\n');
+    } else if (url.startsWith('/v/s1.m4s') && n === 1) {
+      res.writeHead(409, { 'Content-Type': 'application/json' }).end('{"code":"download_restart"}');
+    } else res.end('data');
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const port = (server.address() as { port: number }).port;
+  const destDir = mkdtempSync(path.join(tmpdir(), 'hls-'));
+  await mirrorHls({
+    masterUrl: `http://127.0.0.1:${port}/master.m3u8`,
+    quality: undefined,
+    destDir,
+    request: (u) => httpRequest(u),
+    cancelled: () => false,
+    onProgress: () => {},
+  });
+  server.close();
+  assert.equal(hits.get('/master.m3u8'), 3);
+  assert.equal(hits.get('/v/s0.m4s'), 2);
+  assert.deepEqual(readdirSync(path.join(destDir, 'video')).sort(), ['index.m3u8', 'seg-00001.m4s', 'seg-00002.m4s']);
+});
