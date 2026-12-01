@@ -49,7 +49,7 @@ impl Default for Bases {
             subdl_api: "https://api.subdl.com/api/v1/subtitles".into(),
             subdl_dl: "https://dl.subdl.com".into(),
             subsynchro: "https://www.subsynchro.com".into(),
-            supersubtitles: "https://www.feliratok.eu".into(),
+            supersubtitles: "https://feliratok.eu".into(),
             yify: "https://yifysubtitles.ch".into(),
             gestdown: "https://api.gestdown.info".into(),
             gemini: "https://generativelanguage.googleapis.com/v1beta".into(),
