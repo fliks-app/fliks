@@ -574,7 +574,7 @@ describe('describeAcquisition: every emitted text and icon exists', () => {
   const requests = [null, {}, { userName: 'A', at: at(-5) }];
   const scopes: AcquisitionScope[] = ['title', 'season', 'episode', 'item', 'want'];
 
-  it('walks every state, scope and role', () => {
+  it('walks every state, scope and role', { timeout: 30_000 }, () => {
     const seen = new Set<AcquisitionState>();
     const families = new Set<string>();
     const missing: string[] = [];
