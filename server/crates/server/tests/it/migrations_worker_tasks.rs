@@ -2,6 +2,15 @@
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 
+/// Test databases are copies of a migrated template1: start from an empty one.
+async fn empty(admin: &PgPool) -> PgPool {
+    let name = format!("empty_{}", fliks_server::config::random_hex(6));
+    run(admin, &format!("CREATE DATABASE {name} TEMPLATE template0")).await;
+    PgPool::connect_with(admin.connect_options().as_ref().clone().database(&name))
+        .await
+        .unwrap()
+}
+
 static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 
 const SEED: &str = r#"
@@ -63,7 +72,8 @@ where
 
 #[sqlx::test(migrations = false)]
 #[allow(clippy::type_complexity)]
-async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(pool: PgPool) {
+async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
+    let pool = empty(&admin).await;
     MIGRATOR.run_to(1_789_000_001_310, &pool).await.unwrap();
     run(&pool, SEED).await;
     run(
