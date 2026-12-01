@@ -1,8 +1,7 @@
 //! The engine executor: one engine job per task, reattached after a restart (D5, D12).
 use super::{Executor, TaskCtx};
-use crate::tasks::{TaskError, kinds, progress::Counter, store};
+use crate::tasks::{TaskError, kinds, progress, store};
 use serde_json::Value;
-use std::sync::Arc;
 
 pub struct Engine;
 
@@ -29,18 +28,7 @@ impl Executor for Engine {
                 id
             }
         };
-        let progress = {
-            let (st, task) = (ctx.st.clone(), ctx.row.id);
-            Arc::new(move |pct: f64| {
-                let counter = Counter {
-                    current: pct.round().max(0.0) as u64,
-                    total: Some(100),
-                    step: None,
-                };
-                st.tasks.progress().set(task, counter);
-                st.tasks.progress().ping(&st.hub);
-            })
-        };
+        let progress = progress::engine_progress(&ctx.st, ctx.row.id);
         let result = tokio::select! {
             r = engine.wait_job(id, &req, Some(progress)) => {
                 r.map_err(|e| TaskError::Failed(e.to_string()))?

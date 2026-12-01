@@ -1,8 +1,11 @@
 //! Progress lives in memory (D19) and is merged into API rows; one coalesced `task.changed` ping per 250 ms.
 use crate::{
+    engine::{JobProgress, Progress},
     events::{Hub, SseEvent},
+    state::AppState,
     sync::MutexExt,
 };
+use fliks_engine_core::api::{BgJobState, JobDevice};
 use std::{
     collections::HashMap,
     sync::{
@@ -20,6 +23,32 @@ pub struct Counter {
     pub total: Option<u64>,
     /// A translation key naming what the task is doing now.
     pub step: Option<String>,
+    /// The engine's own state of the job, for an engine task.
+    pub engine_state: Option<BgJobState>,
+    /// The device of the engine run now.
+    pub device: Option<JobDevice>,
+}
+
+impl Counter {
+    /// The percent of an engine job, with the state and device it reports.
+    pub fn engine(p: JobProgress) -> Self {
+        Self {
+            current: p.pct.round().max(0.0) as u64,
+            total: Some(100),
+            step: None,
+            engine_state: Some(p.state),
+            device: p.device,
+        }
+    }
+}
+
+/// The callback that carries an engine job's progress onto a task's counter.
+pub fn engine_progress(st: &AppState, task: i64) -> Progress {
+    let st = st.clone();
+    Arc::new(move |p| {
+        st.tasks.progress().set(task, Counter::engine(p));
+        st.tasks.progress().ping(&st.hub);
+    })
 }
 
 #[derive(Default)]
@@ -75,7 +104,7 @@ mod tests {
             Counter {
                 current: 3,
                 total: Some(9),
-                step: None,
+                ..Default::default()
             },
         );
         assert_eq!(hub.get(7).unwrap().current, 3);

@@ -1,6 +1,6 @@
 //! Events consumer (`engine-glue.md` section H): follows `GET /v1/events`, resyncs from
 //! `GET /v1/sessions` after every (re)connect and feeds the subscribers.
-use super::{Engine, SessionFilter};
+use super::{Engine, SessionFilter, jobs::JobProgress};
 use fliks_engine_core::api::{EngineEvent, SessionSnapshot};
 use serde_json::Value;
 use std::sync::Arc;
@@ -143,7 +143,19 @@ impl Engine {
             return;
         };
         match &event {
-            EngineEvent::BgJobProgress { job_id, pct } => self.job_progress(job_id, *pct),
+            EngineEvent::BgJobProgress {
+                job_id,
+                pct,
+                state,
+                device,
+            } => self.job_progress(
+                job_id,
+                JobProgress {
+                    pct: *pct,
+                    state: *state,
+                    device: *device,
+                },
+            ),
             EngineEvent::BgJobDone {
                 job_id,
                 state,

@@ -1041,13 +1041,22 @@ mod jobs {
             async move {
                 e.run_job(
                     &fingerprint_request(),
-                    Some(Arc::new(move |p| sink.lock_clean().push(p))),
+                    Some(Arc::new(move |p: JobProgress| {
+                        sink.lock_clean().push(p.pct)
+                    })),
                 )
                 .await
             }
         });
         eventually("registered", || waiting(&e)).await;
-        e.job_progress("j1", 50.0);
+        e.job_progress(
+            "j1",
+            JobProgress {
+                pct: 50.0,
+                state: BgJobState::Running,
+                device: None,
+            },
+        );
         let result: JobResult = serde_json::from_value(fingerprint_result()).unwrap();
         e.job_ended("j1", BgJobState::Done, Some(result.clone()), None);
         assert_eq!(run.await.unwrap().unwrap(), result);
