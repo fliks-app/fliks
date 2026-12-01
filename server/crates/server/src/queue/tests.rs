@@ -412,6 +412,26 @@ async fn a_worker_without_the_library_is_not_leased_what_needs_server_paths(pool
 }
 
 #[test]
+fn new_settings_ask_every_instance_for_a_hello_that_keeps_its_blocks() {
+    let q = super::Shared::default();
+    let w = super::Worker {
+        principal: super::Principal::Token(1),
+        engine_version: "1".into(),
+        devices: vec![],
+        features: vec![],
+    };
+    q.register("t1:a".into(), w.clone());
+    q.block("t1:a");
+    q.refresh_workers();
+    assert!(
+        q.worker("t1:a").is_none(),
+        "the next lease asks for a hello"
+    );
+    q.register("t1:a".into(), w);
+    assert!(q.worker("t1:a").is_some() && q.blocked("t1:a"));
+}
+
+#[test]
 fn workers_lists_only_live_instances() {
     let q = super::Shared::default();
     let w = || super::Worker {

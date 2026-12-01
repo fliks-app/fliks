@@ -350,6 +350,7 @@ pub async fn put_settings(
     body.paused = settings::load(&st.db).await.map_err(db)?.paused;
     settings::save(&st.db, &body).await.map_err(db)?;
     crate::settings::notify_changed(&st, &[settings::KEY.to_owned()], None).await;
+    st.queue.refresh_workers();
     st.queue.wake.notify_waiters();
     Ok(Json(body))
 }
