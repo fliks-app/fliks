@@ -91,7 +91,7 @@ async fn plugin_rows(s: &Scratch, table: &str) -> i64 {
 
 async fn restored(h: &H, s: &Scratch, name: &str) -> restore::Outcome {
     let cfg = config_for(&s.url, &s.name);
-    let out = restore::restore(&h.st, &cfg, &s.pool, &path(name), name, false, false)
+    let out = restore::restore(&h.st, &cfg, &s.pool, &path(name), name, false, true)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     if out.plugins_not_restored.is_empty() {
@@ -326,7 +326,7 @@ async fn a_schema_the_backup_left_out_is_reported_and_its_plugin_disabled() {
     assert!(dump.status.success());
     std::fs::create_dir_all(backup::dir()).unwrap();
     std::fs::write(path(name), &dump.stdout).unwrap();
-    let out = restore::restore(&h.st, &cfg, &s.pool, &path(name), name, false, false)
+    let out = restore::restore(&h.st, &cfg, &s.pool, &path(name), name, false, true)
         .await
         .unwrap();
     assert_eq!(out.plugins_not_restored.len(), 1, "{out:?}");

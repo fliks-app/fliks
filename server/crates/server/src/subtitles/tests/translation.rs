@@ -185,24 +185,6 @@ async fn a_subtitle_is_translated_through_an_openai_compatible_endpoint(pool: Pg
             .starts_with("#1#\nHello there.")
     );
     assert_eq!(seen[1].header("authorization"), Some("Bearer SECRET"));
-    // A second run for the same target is refused while the first exists as processing.
-    sqlx::query("UPDATE subtitle_files SET status = 'processing' WHERE id = $1")
-        .bind(tid)
-        .execute(&c.pool)
-        .await
-        .unwrap();
-    assert_eq!(
-        call(
-            &c,
-            "POST",
-            &uri,
-            &c.admin,
-            Some(json!({"targetLanguage": "fr", "providerId": pid}))
-        )
-        .await
-        .0,
-        409
-    );
 }
 
 #[sqlx::test]

@@ -823,6 +823,10 @@ async fn one_ocr_run_per_source_track_even_when_requested_twice_at_once(pool: Pg
     );
     let (s, ph) = call(&c, "POST", &uri, &c.admin, Some(json!({}))).await;
     assert_eq!(s, 201);
+    until("the job was submitted", || async {
+        c.fake.seen("POST", "/v1/jobs").len() == 2
+    })
+    .await;
     sqlx::query("DELETE FROM subtitle_files WHERE id = $1")
         .bind(ph["id"].as_i64().unwrap() as i32)
         .execute(&c.pool)
