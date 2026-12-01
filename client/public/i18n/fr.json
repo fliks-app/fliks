@@ -1486,7 +1486,7 @@
     "transcribe_title": "Générer depuis l'audio",
     "transcribe_audio_track": "Piste audio",
     "transcribe_language": "Langue parlée",
-    "transcribe_language_track": "Langue de la piste",
+    "transcribe_language_detect": "Détecter automatiquement",
     "transcribe_hint": "Le calcul se fait sur ce serveur. Comptez quelques minutes par heure de vidéo.",
     "transcribe_action": "Générer",
     "transcribe_started": "Transcription lancée : le sous-titre apparaîtra une fois prêt.",
@@ -4910,7 +4910,7 @@
     "gl": "Galicien",
     "id": "Indonésien",
     "ms": "Malais",
-    "und": "Indéterminée"
+    "und": "Langue inconnue"
   },
   "legend": {
     "movie_files": "Fichiers :",

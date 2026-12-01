@@ -1486,7 +1486,7 @@
     "transcribe_title": "Gerar a partir do áudio",
     "transcribe_audio_track": "Faixa de áudio",
     "transcribe_language": "Idioma falado",
-    "transcribe_language_track": "Idioma da faixa",
+    "transcribe_language_detect": "Detectar automaticamente",
     "transcribe_hint": "O cálculo é feito neste servidor. Conte alguns minutos por hora de vídeo.",
     "transcribe_action": "Gerar",
     "transcribe_started": "Transcrição iniciada: a legenda aparecerá quando estiver pronta.",
@@ -4910,7 +4910,7 @@
     "gl": "Galego",
     "id": "Indonésio",
     "ms": "Malaio",
-    "und": "Indeterminado"
+    "und": "Idioma desconhecido"
   },
   "legend": {
     "movie_files": "Ficheiros:",
