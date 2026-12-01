@@ -10,7 +10,7 @@ use crate::{
         rescan::PROBE_VERSION,
     },
     state::AppState,
-    sync::MutexExt,
+    tasks::{self, NewTask, Origin, TaskCtx, TaskError, store},
 };
 use fliks_domain::books::filename::parse_path;
 use fliks_engine_core::{
@@ -21,6 +21,7 @@ use fliks_engine_core::{
     jobs::merge::{MAX_PARTS, validate},
 };
 use regex::Regex;
+use serde_json::json;
 use std::{
     path::{Path, PathBuf},
     sync::LazyLock,
@@ -365,23 +366,20 @@ async fn record(
     folder: i32,
     out: &str,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
+    sqlx::query(
         r#"INSERT INTO book_merges ("mediaId", "editionId", fingerprint, state, "folderId", output)
            VALUES ($1, $2, $3, 'running', $4, $5)
            ON CONFLICT ("editionId") DO UPDATE SET state = 'running', "folderId" = EXCLUDED."folderId",
-             output = EXCLUDED.output, error = NULL, "nextAttemptAt" = NULL, "jobId" = NULL,
-             merge = NULL,
-             attempts = CASE WHEN book_merges.fingerprint = EXCLUDED.fingerprint
-                             THEN book_merges.attempts ELSE 0 END,
+             output = EXCLUDED.output, error = NULL, merge = NULL,
              "jobFailures" = CASE WHEN book_merges.fingerprint = EXCLUDED.fingerprint
                                   THEN book_merges."jobFailures" ELSE 0 END,
              fingerprint = EXCLUDED.fingerprint"#,
-        media,
-        edition,
-        fp,
-        folder,
-        out
     )
+    .bind(media)
+    .bind(edition)
+    .bind(fp)
+    .bind(folder)
+    .bind(out)
     .execute(&st.db)
     .await
     .map(drop)
@@ -411,69 +409,65 @@ async fn failed(st: &AppState, edition: i32, why: &str) {
 /// The merge is over: its record stays as `done` (so a deleted m4b is not merged again for the
 /// same parts), but for a replace waiting for the listeners.
 async fn forget(st: &AppState, edition: i32) {
-    log_err("mark done", sqlx::query!(
-        r#"UPDATE book_merges SET state = 'done', error = NULL, "jobId" = NULL, "nextAttemptAt" = NULL
-           WHERE "editionId" = $1 AND state <> 'replace'"#,
-        edition
-    )
-    .execute(&st.db)
-    .await);
+    log_err(
+        "mark done",
+        sqlx::query(
+            r#"UPDATE book_merges SET state = 'done', error = NULL
+               WHERE "editionId" = $1 AND state <> 'replace'"#,
+        )
+        .bind(edition)
+        .execute(&st.db)
+        .await,
+    );
 }
 
-/// Failed attempts after which only the next settle or backfill tries again.
-const AUTO_RETRIES: i32 = 5;
-
-/// Seconds before attempt `n + 1`: a minute doubling, capped at an hour.
-fn backoff(n: i32) -> i64 {
-    (60_i64 << (n - 1).clamp(0, 6)).min(3600)
-}
-
-/// A failure the parts do not explain (disk, engine, timeout): retried after a growing delay. A
-/// job that failed in ffmpeg twice on the same parts is the parts' fault: it turns sticky.
-async fn retry(st: &AppState, (media, edition): (i32, i32), why: &str, job_failed: bool) {
-    let row = sqlx::query!(
-        r#"UPDATE book_merges SET state = 'retry', error = $2, attempts = attempts + 1,
-             "jobFailures" = "jobFailures" + $3::int
-           WHERE "editionId" = $1 RETURNING attempts, "jobFailures" AS job_failures"#,
-        edition,
-        why,
-        i32::from(job_failed)
+/// Records a failure the parts do not explain (disk, engine, timeout) for the task's retry delays; a
+/// job that failed in ffmpeg twice on the same parts is the parts' fault and turns sticky (returned).
+async fn retry(st: &AppState, edition: i32, why: &str, job_failed: bool) -> bool {
+    let failures: Option<i32> = sqlx::query_scalar(
+        r#"UPDATE book_merges SET error = $2, "jobFailures" = "jobFailures" + $3
+           WHERE "editionId" = $1 RETURNING "jobFailures""#,
     )
+    .bind(edition)
+    .bind(why)
+    .bind(i32::from(job_failed))
     .fetch_optional(&st.db)
     .await
     .ok()
     .flatten();
-    let Some(row) = row else { return };
-    if row.job_failures >= 2 {
-        return failed(st, edition, why).await;
+    let sticky = failures.is_some_and(|f| f >= 2);
+    if sticky {
+        failed(st, edition, why).await;
     }
-    let n = row.attempts;
-    let secs = backoff(n);
-    log_err(
-        "schedule retry",
-        sqlx::query!(
-            r#"UPDATE book_merges SET "nextAttemptAt" = now() + make_interval(secs => $2::float8)
-           WHERE "editionId" = $1"#,
-            edition,
-            secs as f64
-        )
-        .execute(&st.db)
-        .await,
-    );
-    if n <= AUTO_RETRIES {
-        later(st, media, secs as u64 + 1);
-    }
+    sticky
 }
 
-/// Runs the merge of `media` again after `secs`.
+/// Enqueues the merge of `media` after `secs`, once the running task is over.
 fn later(st: &AppState, media: i32, secs: u64) {
     let st = st.clone();
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
-        if let Err(e) = run(&st, media).await {
+        if let Err(e) = enqueue(&st, media, Origin::system(), None).await {
             tracing::warn!("m4b merge of book #{media}: {e}");
         }
     });
+}
+
+/// Queues the merge of `media`; a queued one is joined and its quiet period moves to the later end.
+pub async fn enqueue(
+    st: &AppState,
+    media: i32,
+    origin: Origin,
+    not_before: Option<chrono::DateTime<chrono::Utc>>,
+) -> Result<(), TaskError> {
+    let mut task = NewTask::new("BookMerge")
+        .payload(json!({ "mediaId": media }))
+        .media(media, None)
+        .origin(origin);
+    if let Some(at) = not_before {
+        task = task.not_before(at);
+    }
+    tasks::enqueue(st, task).await.map(drop)
 }
 
 /// The row of a media's last merge attempt.
@@ -482,23 +476,20 @@ struct Row {
     state: String,
     folder_id: i32,
     output: String,
-    job_id: Option<String>,
 }
 
 async fn row(st: &AppState, edition: i32) -> sqlx::Result<Option<Row>> {
-    Ok(sqlx::query!(
-        r#"SELECT fingerprint, state, "folderId" AS folder_id, output, "jobId" AS job_id
-           FROM book_merges WHERE "editionId" = $1"#,
-        edition
+    Ok(sqlx::query_as::<_, (String, String, i32, String)>(
+        r#"SELECT fingerprint, state, "folderId", output FROM book_merges WHERE "editionId" = $1"#,
     )
+    .bind(edition)
     .fetch_optional(&st.db)
     .await?
-    .map(|r| Row {
-        fingerprint: r.fingerprint,
-        state: r.state,
-        folder_id: r.folder_id,
-        output: r.output,
-        job_id: r.job_id,
+    .map(|(fingerprint, state, folder_id, output)| Row {
+        fingerprint,
+        state,
+        folder_id,
+        output,
     }))
 }
 
@@ -606,14 +597,13 @@ async fn output_path(
     Ok((out, root))
 }
 
-/// Fingerprints a recorded failure, a finished merge or a retry not yet due keeps from being tried again, and the
+/// Fingerprints a recorded failure or a finished merge keeps from being tried again, and the
 /// audio editions whose library asks for the merge.
 async fn skipped(st: &AppState, media: i32) -> sqlx::Result<(Vec<String>, Vec<i32>)> {
-    let skip = sqlx::query_scalar!(
-        r#"SELECT fingerprint FROM book_merges WHERE "mediaId" = $1
-             AND (state IN ('failed', 'done') OR (state = 'retry' AND "nextAttemptAt" > now()))"#,
-        media
+    let skip = sqlx::query_scalar(
+        r#"SELECT fingerprint FROM book_merges WHERE "mediaId" = $1 AND state IN ('failed', 'done')"#,
     )
+    .bind(media)
     .fetch_all(&st.db)
     .await?;
     let on = sqlx::query_scalar!(
@@ -627,24 +617,40 @@ async fn skipped(st: &AppState, media: i32) -> sqlx::Result<(Vec<String>, Vec<i3
     Ok((skip, on))
 }
 
+/// The task a merge runs for and the engine job its previous attempt left.
+pub struct Attempt {
+    pub task: i64,
+    pub job: Option<String>,
+}
+
+pub async fn run(st: &AppState, media: i32) -> Result<(), String> {
+    attempt(st, media, None).await.map_err(|e| e.0)
+}
+
 /// Merges the media's multi-file audio version into a new m4b version when the library of its
 /// edition asks for it. The parts stay unless the replace option removes them, and the server
 /// deletes only an output the engine reported for this run: the file is registered once verified.
-/// A failure the parts explain is not retried until they change; any other is retried with a
-/// growing delay. Records are per edition.
-pub async fn run(st: &AppState, media: i32) -> Result<(), String> {
+/// The error says whether the parts explain the failure (`true`: no retry until they change).
+/// Records are per edition.
+pub async fn attempt(
+    st: &AppState,
+    media: i32,
+    task: Option<Attempt>,
+) -> Result<(), (String, bool)> {
+    let transient = |e: String| (e, false);
     if !st.engine.job_applies("Merge", MediaFamily::Audio).await {
         return Ok(());
     }
-    // A second run waits, then finds the m4b or the failure record and stops.
-    let _one = st.ingest.merging.lock(media).await;
-    let _slot = st.ingest.merge_slot.lock().await;
-    let (skip, on) = skipped(st, media).await.map_err(|e| e.to_string())?;
+    let (skip, on) = skipped(st, media)
+        .await
+        .map_err(|e| transient(e.to_string()))?;
     if on.is_empty() {
         return Ok(());
     }
     resume_replace(st, media).await;
-    let mut rows = load(st, media).await.map_err(|e| e.to_string())?;
+    let mut rows = load(st, media)
+        .await
+        .map_err(|e| transient(e.to_string()))?;
     let all = rows.clone();
     rows.retain(|r| on.contains(&r.edition));
     let Some(parts) = pick(&rows, &skip) else {
@@ -652,12 +658,14 @@ pub async fn run(st: &AppState, media: i32) -> Result<(), String> {
     };
     let edition = parts[0].edition;
     let id = (media, edition);
-    let prior = row(st, edition).await.map_err(|e| e.to_string())?;
+    let prior = row(st, edition)
+        .await
+        .map_err(|e| transient(e.to_string()))?;
     let fp = fingerprint(&parts);
     let title = sqlx::query_scalar!(r#"SELECT title FROM media WHERE id = $1"#, media)
         .fetch_one(&st.db)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| transient(e.to_string()))?;
     // Only a second audio edition needs a name of its own.
     let named = all
         .iter()
@@ -666,12 +674,13 @@ pub async fn run(st: &AppState, media: i32) -> Result<(), String> {
         .flatten();
     let anchored = super::anchored(&st.db, media)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| transient(e.to_string()))?;
     let mut out_rel = output_rel(&parts[0].rel, &title, named, anchored)
-        .ok_or("no folder to write the m4b in")?;
+        .ok_or_else(|| transient("no folder to write the m4b in".into()))?;
+    let left = task.as_ref().and_then(|t| t.job.as_deref());
     if let Some((p, job)) = prior
         .as_ref()
-        .and_then(|p| p.job_id.as_deref().map(|j| (p, j)))
+        .zip(left)
         .filter(|(p, _)| p.state != "failed")
     {
         match recover(st, media, &parts, &fp, p, job).await {
@@ -684,27 +693,30 @@ pub async fn run(st: &AppState, media: i32) -> Result<(), String> {
             Ok(Resume::Submit) => {}
             Err(e) => {
                 tracing::warn!("m4b merge of book #{media}: {e}");
-                retry(st, id, &e, false).await;
-                return Err(e);
+                let sticky = retry(st, edition, &e, false).await;
+                return Err((e, sticky));
             }
         }
     }
-    let (out, _root) = output_path(st, parts[0].folder_id, &out_rel).await?;
+    let (out, _root) = output_path(st, parts[0].folder_id, &out_rel)
+        .await
+        .map_err(transient)?;
     record(st, id, &fp, parts[0].folder_id, &out_rel)
         .await
-        .map_err(|e| e.to_string())?;
-    match execute(st, media, &parts, &out_rel, &out).await {
+        .map_err(|e| transient(e.to_string()))?;
+    let task = task.map(|t| t.task);
+    match execute(st, media, &parts, (&out_rel, &out), task).await {
         Ok(()) => {
             forget(st, edition).await;
             Ok(())
         }
         Err((e, Fail::Parts)) => {
             failed(st, edition, &e).await;
-            Err(e)
+            Err((e, true))
         }
         Err((e, fail)) => {
-            retry(st, id, &e, fail == Fail::Job).await;
-            Err(e)
+            let sticky = retry(st, edition, &e, fail == Fail::Job).await;
+            Err((e, sticky))
         }
     }
 }
@@ -801,191 +813,90 @@ async fn try_replace(
 const QUIET_SECS: i64 = 600;
 
 /// Seconds left of the quiet period, when the media received an audio file within it.
-async fn quiet_left(st: &AppState, media: i32) -> Result<Option<u64>, String> {
-    let remaining = sqlx::query_scalar!(
-        r#"SELECT ($2::int8 - EXTRACT(EPOCH FROM now() - max(f."createdAt"))::int8) AS remaining
+async fn quiet_left(st: &AppState, media: i32) -> sqlx::Result<Option<u64>> {
+    let remaining: Option<i64> = sqlx::query_scalar(
+        r#"SELECT ($2::int8 - EXTRACT(EPOCH FROM now() - max(f."createdAt"))::int8)
            FROM media_files f WHERE f."mediaId" = $1"#,
-        media,
-        QUIET_SECS
     )
+    .bind(media)
+    .bind(QUIET_SECS)
     .fetch_one(&st.db)
-    .await
-    .map_err(|e| e.to_string())?;
+    .await?;
     Ok(remaining.filter(|l| *l > 0).map(|l| l as u64 + 1))
 }
 
 /// The merge a settle asks for: a book still receiving parts waits until none came for
-/// `QUIET_SECS`.
+/// `QUIET_SECS`, which a later settle moves.
 pub async fn settle(st: &AppState, media: i32) -> Result<(), String> {
-    let Some(mut left) = quiet_left(st, media).await? else {
-        return run(st, media).await;
-    };
-    if !st.ingest.merge_waiting.lock_clean().insert(media) {
+    let (_, on) = skipped(st, media).await.map_err(|e| e.to_string())?;
+    if on.is_empty() {
         return Ok(());
     }
-    let st = st.clone();
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(std::time::Duration::from_secs(left)).await;
-            match quiet_left(&st, media).await {
-                Ok(Some(l)) => left = l,
-                Ok(None) => break,
-                Err(e) => {
-                    st.ingest.merge_waiting.lock_clean().remove(&media);
-                    return tracing::warn!("m4b merge of book #{media}: {e}");
-                }
-            }
-        }
-        st.ingest.merge_waiting.lock_clean().remove(&media);
-        if let Err(e) = run(&st, media).await {
-            tracing::warn!("m4b merge of book #{media}: {e}");
-        }
-    });
-    Ok(())
+    let at = quiet_left(st, media)
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|left| chrono::Utc::now() + chrono::Duration::seconds(left as i64));
+    enqueue(st, media, Origin::system(), at)
+        .await
+        .map_err(|e| e.to_string())
 }
 
-/// Merges `media` one after the other in the background; a failure is logged.
-pub fn spawn(st: &AppState, media: Vec<i32>) {
-    let st = st.clone();
-    tokio::spawn(async move {
-        for m in media {
-            if let Err(e) = run(&st, m).await {
-                tracing::warn!("m4b merge of book #{m}: {e}");
-            }
-        }
-    });
+/// The body of a `BookMerge` task: a book that received parts meanwhile waits out its quiet
+/// period again; a failure the parts explain ends the task without a retry.
+pub async fn body(ctx: TaskCtx) -> Result<Option<serde_json::Value>, TaskError> {
+    let st = &ctx.st;
+    let media = ctx
+        .row
+        .media_id
+        .ok_or_else(|| TaskError::Failed("merge task has no media".into()))?;
+    if let Some(left) = quiet_left(st, media).await? {
+        later(st, media, left);
+        return Ok(None);
+    }
+    let task = Attempt {
+        task: ctx.row.id,
+        job: ctx.row.engine_job_id.clone(),
+    };
+    match attempt(st, media, Some(task)).await {
+        Ok(()) => Ok(None),
+        Err((why, true)) => Ok(Some(json!({ "failed": why }))),
+        Err((why, false)) => Err(TaskError::Failed(why)),
+    }
 }
 
-/// Turning the option on again forgets the library's failed and waiting merges.
+/// Turning the option on again forgets the library's failed merges.
 pub async fn forget_failures(st: &AppState, library: i32) -> sqlx::Result<()> {
-    sqlx::query!(
+    sqlx::query(
         r#"DELETE FROM book_merges b USING editions e JOIN media m ON m.id = e."mediaId"
-           WHERE b."editionId" = e.id AND b.state IN ('failed', 'retry')
-             AND m."libraryId" = $1"#,
-        library
+           WHERE b."editionId" = e.id AND b.state = 'failed' AND m."libraryId" = $1"#,
     )
+    .bind(library)
     .execute(&st.db)
     .await
     .map(drop)
 }
 
-/// Held while a library's backfill runs, so a repeated toggle starts none more; its drop is for
-/// a panic, the normal end removes the entry under the lock that decides there is no new round.
-struct Backfill(AppState, i32);
-
-impl Drop for Backfill {
-    fn drop(&mut self) {
-        if std::thread::panicking() {
-            self.0.ingest.backfills.lock_clean().remove(&self.1);
-        }
-    }
-}
-
-/// Queues the merge of every book of a library whose option was just turned on, one backfill
-/// per library at a time. A call during a backfill makes it go round again once it ends, so the
-/// failures it forgets are retried. The library is flagged until it ends: a restart resumes it.
+/// Queues the merge of every book of a library whose option was just turned on.
 pub fn spawn_library(st: &AppState, library: i32) {
-    {
-        let mut running = st.ingest.backfills.lock_clean();
-        if let Some(again) = running.get_mut(&library) {
-            *again = true;
-            return;
-        }
-        running.insert(library, false);
-    }
-    let guard = Backfill(st.clone(), library);
     let st = st.clone();
     tokio::spawn(async move {
-        let _guard = guard;
-        loop {
-            let round = sqlx::query_scalar!(
-                r#"SELECT "mergeM4bBackfill" FROM libraries WHERE id = $1"#,
-                library
-            )
-            .fetch_optional(&st.db)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or(0);
-            let _ = forget_failures(&st, library).await;
-            let ids = sqlx::query_scalar!(
-                r#"SELECT DISTINCT m.id FROM media m JOIN editions e ON e."mediaId" = m.id
-                   WHERE m.type = 'book' AND e.family = 'audio'
-                     AND m."libraryId" = $1 ORDER BY m.id"#,
-                library
-            )
-            .fetch_all(&st.db)
-            .await
-            .unwrap_or_default();
-            for m in ids {
-                if let Err(e) = run(&st, m).await {
-                    tracing::warn!("m4b merge of book #{m}: {e}");
-                }
-            }
-            let finished = {
-                let mut running = st.ingest.backfills.lock_clean();
-                match running.get_mut(&library) {
-                    Some(again) if *again => {
-                        *again = false;
-                        false
-                    }
-                    _ => {
-                        running.remove(&library);
-                        true
-                    }
-                }
-            };
-            if finished {
-                log_err(
-                    "end backfill",
-                    sqlx::query!(
-                        r#"UPDATE libraries SET "mergeM4bBackfill" = 0
-                       WHERE id = $1 AND "mergeM4bBackfill" = $2"#,
-                        library,
-                        round
-                    )
-                    .execute(&st.db)
-                    .await,
-                );
-                break;
-            }
+        if let Err(e) = forget_failures(&st, library).await {
+            tracing::warn!("m4b merge backfill of library #{library}: {e}");
         }
-    });
-}
-
-/// Resumes what a restart cut: the backfills, and the books of a merging library that have
-/// several files in a version and no merge record (a settle that was waiting out its quiet period).
-pub async fn resume_backfills(st: &AppState) {
-    let waiting = sqlx::query_scalar!(
-        r#"SELECT DISTINCT m.id AS "id!" FROM media m
-             JOIN editions e ON e."mediaId" = m.id AND e.family = 'audio'
-             JOIN libraries l ON l.id = m."libraryId" AND l."mergeM4b"
-           WHERE m.type = 'book' AND l."mergeM4bBackfill" = 0
-             AND NOT EXISTS (SELECT 1 FROM book_merges b WHERE b."editionId" = e.id)
-             AND NOT EXISTS (SELECT 1 FROM item_parts p JOIN items i ON i.id = p."itemId"
-                               JOIN media_files f ON f.id = p."mediaFileId"
-                             WHERE i."editionId" = e.id AND f.quality = 'm4b')
-             AND EXISTS (SELECT 1 FROM item_parts p JOIN items i ON i.id = p."itemId"
-                         WHERE i."editionId" = e.id GROUP BY p.version HAVING count(*) > 1)"#
-    )
-    .fetch_all(&st.db)
-    .await
-    .unwrap_or_default();
-    let st2 = st.clone();
-    tokio::spawn(async move {
-        for m in waiting {
-            if let Err(e) = settle(&st2, m).await {
+        let ids: Vec<i32> = sqlx::query_scalar(
+            r#"SELECT DISTINCT m.id FROM media m JOIN editions e ON e."mediaId" = m.id
+               WHERE m.type = 'book' AND e.family = 'audio' AND m."libraryId" = $1 ORDER BY m.id"#,
+        )
+        .bind(library)
+        .fetch_all(&st.db)
+        .await
+        .unwrap_or_default();
+        for m in ids {
+            if let Err(e) = enqueue(&st, m, Origin::system(), None).await {
                 tracing::warn!("m4b merge of book #{m}: {e}");
             }
         }
     });
-    let ids = sqlx::query_scalar!(r#"SELECT id FROM libraries WHERE "mergeM4bBackfill" > 0"#)
-        .fetch_all(&st.db)
-        .await
-        .unwrap_or_default();
-    for id in ids {
-        spawn_library(st, id);
-    }
 }
 
 /// What went wrong, as far as a retry is concerned.
@@ -1029,8 +940,8 @@ async fn execute(
     st: &AppState,
     media: i32,
     parts: &[Part],
-    out_rel: &str,
-    out: &Path,
+    (out_rel, out): (&str, &Path),
+    task: Option<i64>,
 ) -> Result<(), Failure> {
     let sticky = |e: String| (e, Fail::Parts);
     let (abs, merge_parts) = part_paths(st, parts).await?;
@@ -1074,18 +985,14 @@ async fn execute(
         };
         (e.to_string(), fail)
     };
-    // The engine answers an identical open job with its id; the id is kept for a run a restart cuts.
+    // The engine answers an identical open job with its id; the task keeps it for a run a restart cuts.
     let job = st.engine.submit_job(&req).await.map_err(engine)?;
-    log_err(
-        "record job",
-        sqlx::query!(
-            r#"UPDATE book_merges SET "jobId" = $2 WHERE "editionId" = $1"#,
-            parts[0].edition,
-            job
-        )
-        .execute(&st.db)
-        .await,
-    );
+    if let Some(task) = task {
+        log_err(
+            "record job",
+            store::set_engine_job(&st.db, task, Some(&job)).await,
+        );
+    }
     let result = st.engine.wait_job(job, &req, None).await.map_err(engine)?;
     let JobResult::Merge { merge } = result else {
         return Err(sticky("engine answered another result".into()));
@@ -1184,12 +1091,11 @@ impl From<&str> for Skip {
 async fn hold(st: &AppState, edition: i32, merge: &MergeMeta) {
     log_err(
         "hold replace",
-        sqlx::query!(
-            r#"UPDATE book_merges SET state = 'replace', "jobId" = NULL, merge = $2
-           WHERE "editionId" = $1"#,
-            edition,
-            serde_json::to_value(merge).ok()
+        sqlx::query(
+            r#"UPDATE book_merges SET state = 'replace', merge = $2 WHERE "editionId" = $1"#,
         )
+        .bind(edition)
+        .bind(serde_json::to_value(merge).ok())
         .execute(&st.db)
         .await,
     );
@@ -1469,12 +1375,6 @@ mod tests {
         let mut r = rows(2);
         r[1].info.as_mut().unwrap().duration_seconds = Some(0.0);
         assert!(pick(&r, &[]).is_none());
-    }
-
-    #[test]
-    fn the_retry_delay_doubles_to_an_hour() {
-        assert_eq!([1, 2, 3].map(backoff), [60, 120, 240]);
-        assert_eq!(backoff(40), 3600);
     }
 
     #[test]

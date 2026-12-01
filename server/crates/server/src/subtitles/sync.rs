@@ -1,28 +1,32 @@
-//! The subtitle sync queue and its engine job (`subtitles.md` rules 45-49, `subtitle-files.md` rules 22-23).
+//! Subtitle sync: the `SubtitleSync` task body and its engine job (`subtitles.md` rules 45-49, `subtitle-files.md` rules 22-23).
 use super::{
     events,
     files::{self, Dirs, FileRow, MediaCtx},
     model::{self, Row},
 };
-use crate::sync::MutexExt;
 use crate::{
     events::{SseEvent, Subject},
     http::AppError,
     state::AppState,
+    tasks::{
+        self, Entry, NewTask, Origin, TaskCtx, TaskError, TaskRow, TaskState, control,
+        progress::Counter,
+    },
 };
-use fliks_domain::js::now_ms;
 use fliks_domain::srt::decode_text;
 use fliks_engine_core::api::{
     JobKind, JobPriority, JobRequest, JobResult, MediaInfo, MediaRef, SubtitleFormat, SubtitleText,
     SyncReference,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::sync::Mutex;
+use std::sync::Arc;
 
-const MAX_CONCURRENT: usize = 2;
-const KEEP: usize = 50;
+/// Items `queue` lists: the live ones and the latest finished.
+const KEEP: i64 = 50;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Options {
     pub reference: Option<String>,
     pub max_offset_seconds: Option<f64>,
@@ -31,107 +35,82 @@ pub struct Options {
     pub automatic: bool,
 }
 
-#[derive(Clone)]
-struct Item {
-    subtitle_id: i32,
-    status: &'static str,
-    error: Option<String>,
-    queued_at: i64,
-    started_at: Option<i64>,
-    completed_at: Option<i64>,
-    subject: Subject,
-    options: Options,
-    job_id: Option<String>,
-    cancelled: bool,
-}
-
-impl Item {
-    fn json(&self) -> Value {
-        let mut v = json!({
-            "subtitleId": self.subtitle_id,
-            "status": self.status,
-            "queuedAt": self.queued_at,
-            "subject": self.subject,
-        });
-        for (k, x) in [
-            ("error", self.error.as_ref().map(|e| json!(e))),
-            ("startedAt", self.started_at.map(|t| json!(t))),
-            ("completedAt", self.completed_at.map(|t| json!(t))),
-        ] {
-            if let Some(x) = x {
-                v[k] = x;
-            }
-        }
-        v
-    }
-}
-
-#[derive(Default)]
-pub struct Queue(Mutex<(Vec<Item>, usize)>);
-
-impl Queue {
-    fn lock(&self) -> std::sync::MutexGuard<'_, (Vec<Item>, usize)> {
-        self.0.lock_clean()
-    }
-
-    pub fn snapshot(&self) -> Vec<Value> {
-        self.lock().0.iter().map(Item::json).collect()
-    }
-
-    /// Records the engine job of a running item; true when a cancel was already asked.
-    fn attach(&self, id: i32, job_id: &str) -> bool {
-        let mut q = self.lock();
-        let Some(i) =
-            q.0.iter_mut()
-                .find(|i| i.subtitle_id == id && i.status == "running")
-        else {
-            return false;
-        };
-        i.job_id = Some(job_id.to_owned());
-        i.cancelled
-    }
-
-    fn is_cancelled(&self, id: i32) -> bool {
-        self.lock()
-            .0
-            .iter()
-            .any(|i| i.subtitle_id == id && i.status == "running" && i.cancelled)
-    }
-}
-
-/// Cancels a queued item (dropped) or a running one (its engine job is cancelled and its slot
-/// settles without touching the subtitle); `locked` stays as `enqueue` left it, like a failure.
-pub async fn cancel(st: &AppState, id: i32) {
-    let (subject, job_id) = {
-        let mut q = st.subtitles.sync.lock();
-        let Some(pos) =
-            q.0.iter()
-                .position(|i| i.subtitle_id == id && matches!(i.status, "queued" | "running"))
-        else {
-            return;
-        };
-        if q.0[pos].status == "queued" {
-            let item = q.0.remove(pos);
-            st.hub.activity().remove(&activity_id(id));
-            (item.subject, None)
-        } else {
-            // A running item settles through its `Slot`; one without a job yet is cancelled by `attach`.
-            q.0[pos].cancelled = true;
-            (q.0[pos].subject.clone(), q.0[pos].job_id.clone())
-        }
+/// A queue item as `/api/media/sync-queue` shows it; cancelled and skipped tasks are not items.
+fn item(t: &TaskRow) -> Option<Value> {
+    let status = match t.state {
+        TaskState::Queued | TaskState::Paused => "queued",
+        TaskState::Running => "running",
+        TaskState::Done => "completed",
+        TaskState::Failed => "failed",
+        TaskState::Cancelled | TaskState::Skipped => return None,
     };
-    if let Some(job) = job_id
-        && let Err(e) = st.engine.cancel_job(&job).await
-    {
-        tracing::warn!("Cancelling the sync job of subtitle #{id} failed: {e}");
+    let mut v = json!({
+        "subtitleId": t.payload["subtitleId"],
+        "status": status,
+        "queuedAt": t.created_at.timestamp_millis(),
+        "subject": t.subject.clone().unwrap_or_else(|| json!({"title": ""})),
+    });
+    let ended = (!t.state.is_active()).then_some(t.ended_at).flatten();
+    for (k, x) in [
+        (
+            "error",
+            t.error
+                .as_ref()
+                .and_then(|e| e["key"].as_str())
+                .map(|e| json!(e)),
+        ),
+        (
+            "startedAt",
+            t.started_at.map(|a| json!(a.timestamp_millis())),
+        ),
+        ("completedAt", ended.map(|a| json!(a.timestamp_millis()))),
+    ] {
+        if let Some(x) = x {
+            v[k] = x;
+        }
     }
-    if let Some(media_id) = subject.media_id {
+    Some(v)
+}
+
+/// The sync items, oldest first.
+pub async fn queue(st: &AppState) -> sqlx::Result<Vec<Value>> {
+    let mut rows: Vec<TaskRow> = sqlx::query_as(
+        r#"SELECT * FROM tasks WHERE kind = 'SubtitleSync'
+           AND state IN ('queued', 'running', 'paused', 'done', 'failed')
+           ORDER BY id DESC LIMIT $1"#,
+    )
+    .bind(KEEP)
+    .fetch_all(&st.db)
+    .await?;
+    rows.reverse();
+    Ok(rows.iter().filter_map(item).collect())
+}
+
+/// Stops the live task of a subtitle: a queued one is dropped, a running one loses its engine job
+/// and settles without touching the subtitle; `locked` stays as `enqueue` left it, like a failure.
+pub async fn cancel(st: &AppState, id: i32, user: Option<i32>) {
+    let live: Option<TaskRow> = sqlx::query_as(
+        r#"SELECT * FROM tasks WHERE "dedupeKey" = $1 AND state IN ('queued', 'running', 'paused')"#,
+    )
+    .bind(dedupe_key(id))
+    .fetch_optional(&st.db)
+    .await
+    .unwrap_or_else(|e| {
+        tracing::warn!("Sync task of subtitle #{id} not read: {e}");
+        None
+    });
+    let Some(task) = live else { return };
+    if let Err(e) = control::stop(st, task.id, user).await {
+        tracing::warn!("Stopping the sync task of subtitle #{id} failed: {e:?}");
+        return;
+    }
+    if let Some(media_id) = task.media_id {
         events::emit(
             st,
-            i32::try_from(media_id).unwrap_or_default(),
+            media_id,
             SseEvent::SubtitleSyncCancelled {
                 subtitle_id: id.into(),
-                media_id: Some(media_id),
+                media_id: Some(media_id.into()),
             },
         )
         .await;
@@ -161,12 +140,53 @@ pub async fn episode_of(st: &AppState, id: i32) -> Option<(i32, i32, i32, Option
     .flatten()
 }
 
-fn activity_id(id: i32) -> String {
-    format!("SubtitleSync:{id}")
+/// The activity subject snapshot of a task on one media file.
+pub async fn subject_of(
+    st: &AppState,
+    media_id: i32,
+    file_id: Option<i32>,
+    episode_id: Option<i32>,
+) -> Value {
+    let media = files::load_media_of(&st.db, media_id, file_id)
+        .await
+        .ok()
+        .flatten();
+    let ep = match episode_id {
+        Some(e) => episode_of(st, e).await,
+        None => None,
+    };
+    let subject = match &media {
+        Some(m) => progress_subject(m, ep),
+        None => Subject::default(),
+    };
+    serde_json::to_value(subject).unwrap_or_default()
 }
 
-/// `enqueueSyncSubtitle`: locks the row, queues the item (or answers the live one) and starts the pump.
-pub async fn enqueue(st: &AppState, id: i32, options: Options) -> Result<Value, AppError> {
+/// An engine job's percent as the task's progress counter.
+pub(super) fn engine_progress(ctx: &TaskCtx) -> Arc<dyn Fn(f64) + Send + Sync> {
+    let (st, task) = (ctx.st.clone(), ctx.row.id);
+    Arc::new(move |pct| {
+        let counter = Counter {
+            current: pct.round().max(0.0) as u64,
+            total: Some(100),
+            step: None,
+        };
+        st.tasks.progress().set(task, counter);
+        st.tasks.progress().ping(&st.hub);
+    })
+}
+
+pub fn dedupe_key(id: i32) -> String {
+    format!("sync:{id}")
+}
+
+/// `enqueueSyncSubtitle`: locks the row and queues the task (or answers the live one).
+pub async fn enqueue(
+    st: &AppState,
+    id: i32,
+    options: Options,
+    user: Option<i32>,
+) -> Result<Value, AppError> {
     let row = model::by_id(&st.db, id)
         .await?
         .ok_or_else(|| AppError::not_found(format!("SubtitleFile #{id} not found")))?;
@@ -177,136 +197,35 @@ pub async fn enqueue(st: &AppState, id: i32, options: Options) -> Result<Value, 
         .bind(id)
         .execute(&st.db)
         .await?;
-    let media = files::load_media_of(&st.db, row.media_id, row.media_file_id).await?;
-    let ep = match row.episode_id {
-        Some(e) => episode_of(st, e).await,
-        None => None,
-    };
-    let subject = match &media {
-        Some(m) => progress_subject(m, ep),
-        None => Subject::default(),
-    };
-    let item = Item {
-        subtitle_id: id,
-        status: "queued",
-        error: None,
-        queued_at: now_ms(),
-        started_at: None,
-        completed_at: None,
-        subject: subject.clone(),
-        options,
-        job_id: None,
-        cancelled: false,
-    };
-    let out = item.json();
-    {
-        // The duplicate check and the push share one lock: two requests cannot both queue.
-        let mut q = st.subtitles.sync.lock();
-        if let Some(live) =
-            q.0.iter()
-                .find(|i| i.subtitle_id == id && matches!(i.status, "queued" | "running"))
-        {
-            return Ok(live.json());
-        }
-        q.0.push(item);
-        while q.0.len() > KEEP && matches!(q.0[0].status, "completed" | "failed") {
-            q.0.remove(0);
-        }
-    }
-    st.hub
-        .activity()
-        .upsert_pending(&activity_id(id), "SubtitleSync", Some(subject), None);
-    let started = pump(st);
-    Ok(started
-        .into_iter()
-        .find(|(sid, _)| *sid == id)
-        .map_or(out, |(_, v)| v))
+    let subject = subject_of(st, row.media_id, row.media_file_id, row.episode_id).await;
+    let new = NewTask::new("SubtitleSync")
+        .payload(json!({"subtitleId": id, "options": options}))
+        .media(row.media_id, row.media_file_id)
+        .subject(subject)
+        .origin(Origin::manual(user));
+    let queued = tasks::enqueue_as(st, new, Entry::Route)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    let task = tasks::store::get(&st.db, queued.id)
+        .await?
+        .and_then(|t| item(&t))
+        .ok_or_else(|| AppError::internal("sync task not found"))?;
+    Ok(task)
 }
 
-/// Starts queued items while a slot is free; each item runs with its own options.
-/// Returns each started item as it looked at the start (what an enqueue answers).
-pub fn pump(st: &AppState) -> Vec<(i32, Value)> {
-    let mut started = vec![];
-    loop {
-        let next = {
-            let mut q = st.subtitles.sync.lock();
-            if q.1 >= MAX_CONCURRENT {
-                return started;
-            }
-            let Some(i) = q.0.iter().position(|i| i.status == "queued") else {
-                return started;
-            };
-            q.1 += 1;
-            q.0[i].status = "running";
-            q.0[i].started_at = Some(now_ms());
-            started.push((q.0[i].subtitle_id, q.0[i].json()));
-            (
-                q.0[i].subtitle_id,
-                q.0[i].subject.clone(),
-                q.0[i].options.clone(),
-            )
-        };
-        let (id, subject, options) = next;
-        st.hub.activity().upsert_running(
-            &activity_id(id),
-            "SubtitleSync",
-            Some(subject),
-            None,
-            None,
-            None,
-        );
-        let st = st.clone();
-        tokio::spawn(async move {
-            let mut slot = Slot {
-                st: st.clone(),
-                id,
-                result: None,
-            };
-            let res = do_sync(&st, id, &options).await;
-            if let Err(e) = &res {
-                tracing::warn!("Sync failed for subtitle #{id}: {e}");
-            }
-            slot.result = Some(res);
-        });
+/// The `SubtitleSync` body: one engine job, its progress and its cancellation owned by the task.
+pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let id = ctx.row.payload["subtitleId"]
+        .as_i64()
+        .and_then(|i| i32::try_from(i).ok())
+        .ok_or_else(|| TaskError::Failed("payload has no subtitleId".into()))?;
+    let options: Options = serde_json::from_value(ctx.row.payload["options"].clone())
+        .map_err(|e| TaskError::Failed(e.to_string()))?;
+    let res = run(&ctx.st, id, &options, Some(&ctx)).await;
+    if let Err(e) = &res {
+        tracing::warn!("Sync failed for subtitle #{id}: {e}");
     }
-}
-
-/// A running slot: whatever way the task ends, a panic included, the item settles, the slot and the
-/// activity row are freed and the queue moves on.
-struct Slot {
-    st: AppState,
-    id: i32,
-    result: Option<Result<(), String>>,
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        {
-            let mut q = self.st.subtitles.sync.lock();
-            let res = self
-                .result
-                .take()
-                .unwrap_or_else(|| Err("Sync task panicked".into()));
-            if let Some(item) =
-                q.0.iter_mut()
-                    .find(|i| i.subtitle_id == self.id && i.status == "running")
-            {
-                match res {
-                    _ if item.cancelled => {}
-                    Ok(()) => item.status = "completed",
-                    Err(e) => {
-                        item.status = "failed";
-                        item.error = Some(e);
-                    }
-                }
-                item.completed_at = Some(now_ms());
-            }
-            q.0.retain(|i| !(i.subtitle_id == self.id && i.cancelled));
-            q.1 = q.1.saturating_sub(1);
-        }
-        self.st.hub.activity().remove(&activity_id(self.id));
-        pump(&self.st);
-    }
+    res.map(|()| None).map_err(TaskError::Failed)
 }
 
 fn format_of(stored: &str) -> Result<SubtitleFormat, String> {
@@ -403,8 +322,14 @@ async fn load(st: &AppState, id: i32) -> Result<(Row, FileRow, MediaCtx), String
     Ok((row, file, media))
 }
 
-/// `doSync`: one engine job over the sidecar's text, written back in place on success.
+/// `doSync`, inline: for the callers that await the sync themselves (auto-sync of a download).
 pub async fn do_sync(st: &AppState, id: i32, o: &Options) -> Result<(), String> {
+    run(st, id, o, None).await
+}
+
+/// One engine job over the sidecar's text, written back in place on success; a task's stop drops
+/// the wait, which cancels the job.
+async fn run(st: &AppState, id: i32, o: &Options, ctx: Option<&TaskCtx>) -> Result<(), String> {
     let (row, file, media) = load(st, id).await?;
     let info: MediaInfo = file
         .stream_info
@@ -444,18 +369,7 @@ pub async fn do_sync(st: &AppState, id: i32, o: &Options) -> Result<(), String> 
         }),
         force: false,
     };
-    let job_id = st
-        .engine
-        .submit_job(&req)
-        .await
-        .map_err(|e| e.to_string())?;
-    if st.subtitles.sync.attach(id, &job_id) {
-        let _ = st.engine.cancel_job(&job_id).await;
-    }
-    let job = st.engine.wait_job(job_id, &req, None).await;
-    if st.subtitles.sync.is_cancelled(id) {
-        return Err("Sync cancelled".into());
-    }
+    let job = st.engine.run_job(&req, ctx.map(engine_progress)).await;
     let outcome = match job {
         Ok(JobResult::SubtitleSync { subtitle }) => dirs
             .rewrite(&stored, subtitle.text.as_bytes())

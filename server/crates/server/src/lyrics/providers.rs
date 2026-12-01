@@ -4,6 +4,7 @@ use crate::{
     metadata::{LyricsHit, LyricsQuery, MetadataProvider},
     settings,
     state::AppState,
+    tasks::{self, NewTask},
 };
 use fliks_domain::{
     lyrics::{self, Format, Parsed, Sync},
@@ -335,5 +336,10 @@ pub async fn enqueue_missing(st: &AppState, media: Option<i32>) {
         tracing::warn!("lyrics sweep found no tracks: {e}");
         vec![]
     });
-    super::queue::enqueue(st, items);
+    for track in items {
+        let new = NewTask::new("LyricsFetch").payload(serde_json::json!({ "trackId": track }));
+        if let Err(e) = tasks::enqueue(st, new).await {
+            tracing::warn!("lyrics of track #{track} not queued: {e}");
+        }
+    }
 }

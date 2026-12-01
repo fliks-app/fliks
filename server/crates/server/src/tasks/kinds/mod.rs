@@ -9,10 +9,14 @@ use futures_util::future::BoxFuture;
 use serde_json::Value;
 use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
+mod books;
+mod email;
 mod import;
 mod importers;
 mod livetv;
+mod lyrics;
 mod media;
+mod subtitles;
 mod system;
 mod worker;
 
@@ -214,14 +218,19 @@ struct Registry {
 fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(|| {
-        let kinds: Vec<Kind> = system::kinds()
-            .into_iter()
-            .chain(media::kinds())
-            .chain(import::kinds())
-            .chain(livetv::kinds())
-            .chain(importers::kinds())
-            .chain(worker::kinds())
-            .collect();
+        let kinds: Vec<Kind> = [
+            system::kinds(),
+            media::kinds(),
+            import::kinds(),
+            livetv::kinds(),
+            importers::kinds(),
+            worker::kinds(),
+            books::kinds(),
+            email::kinds(),
+            lyrics::kinds(),
+            subtitles::kinds(),
+        ]
+        .concat();
         let by_name = kinds.iter().enumerate().map(|(i, k)| (k.name, i)).collect();
         Registry { kinds, by_name }
     })

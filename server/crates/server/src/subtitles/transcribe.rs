@@ -3,14 +3,21 @@ use super::{
     events,
     files::{self, FileRow, MediaCtx},
     model::New,
-    ocr::{self, Attach, Finish},
+    ocr::{self, Attach, Finish, Placeholder},
+    sync::{engine_progress, subject_of},
 };
-use crate::{engine::Feed, http::AppError, state::AppState};
+use crate::{
+    engine::Feed,
+    http::AppError,
+    state::AppState,
+    tasks::{self, NewTask, Origin, TaskCtx, TaskError, band},
+};
 use fliks_domain::language::normalize_language_code;
 use fliks_engine_core::api::{
     EngineEvent, JobKind, JobPriority, JobRequest, JobResult, MediaInfo, MediaRef, ModelEngine,
     ModelState,
 };
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast::error::RecvError;
 
@@ -19,13 +26,14 @@ const MODEL_POLL: Duration = Duration::from_secs(30);
 const ROW_CHECK: Duration = Duration::from_secs(5);
 
 /// Starts a transcription of one audio stream: the PROCESSING placeholder is returned (and
-/// listed), the run goes on detached.
+/// listed), the `SubtitleTranscribe` task does the work.
 pub async fn start(
     st: &AppState,
     file_id: i32,
     audio_index: i32,
     language: Option<&str>,
-) -> Result<serde_json::Value, AppError> {
+    user: Option<i32>,
+) -> Result<Value, AppError> {
     let file = files::file_by_id(&st.db, file_id)
         .await?
         .ok_or_else(|| AppError::not_found(format!("File #{file_id} not found")))?;
@@ -72,16 +80,33 @@ pub async fn start(
     };
     let inserted = ocr::insert_placeholder(st, "whisper", &new, audio_index).await?;
     events::list_changed(st, file.media_id).await;
-    let run = Run {
-        placeholder: inserted.id,
-        media_id: file.media_id,
-        file_id,
-        audio_index,
-        language,
-        requested,
-    };
-    let st2 = st.clone();
-    tokio::spawn(async move { run_job(&st2, &run).await });
+    let payload = json!({
+        "placeholder": inserted.id,
+        "fileId": file_id,
+        "audioIndex": audio_index,
+        "language": language,
+        "requested": requested,
+    });
+    let subject = subject_of(st, file.media_id, Some(file_id), file.episode_id).await;
+    let task = NewTask::new("SubtitleTranscribe")
+        .payload(payload)
+        .media(file.media_id, Some(file_id))
+        .subject(subject)
+        .priority(band::USER)
+        .origin(Origin::manual(user));
+    if let Err(e) = tasks::enqueue(st, task).await {
+        if let Err(db) = sqlx::query(
+            r#"UPDATE subtitle_files SET status = 'failed', "errorMessage" = $2 WHERE id = $1"#,
+        )
+        .bind(inserted.id)
+        .bind(e.to_string())
+        .execute(&st.db)
+        .await
+        {
+            tracing::warn!("transcription row #{} not failed: {db}", inserted.id);
+        }
+        return Err(AppError::internal(e.to_string()));
+    }
     Ok(new.saved_json(&inserted))
 }
 
@@ -95,12 +120,35 @@ struct Run {
     requested: bool,
 }
 
-async fn run_job(st: &AppState, r: &Run) {
+impl Run {
+    fn of(ctx: &TaskCtx) -> Result<Self, TaskError> {
+        let p = &ctx.row.payload;
+        let id = |k: &str| {
+            p[k].as_i64()
+                .and_then(|i| i32::try_from(i).ok())
+                .ok_or_else(|| TaskError::Failed(format!("payload has no {k}")))
+        };
+        Ok(Self {
+            placeholder: id("placeholder")?,
+            media_id: ctx.row.media_id.unwrap_or_default(),
+            file_id: id("fileId")?,
+            audio_index: id("audioIndex")?,
+            language: p["language"].as_str().unwrap_or_default().to_owned(),
+            requested: p["requested"].as_bool().unwrap_or(false),
+        })
+    }
+}
+
+/// The `SubtitleTranscribe` body: adopts the placeholder (a requeued run finds it failed or still processing).
+pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let (st, r) = (&ctx.st, Run::of(&ctx)?);
+    let guard = Placeholder::new(st, r.placeholder, r.media_id);
+    ocr::adopt(st, r.placeholder).await?;
     let media = files::load_media_of(&st.db, r.media_id, Some(r.file_id))
         .await
         .ok()
         .flatten();
-    let result = try_run(st, r, media.as_ref()).await;
+    let result = try_run(&ctx, &r, media.as_ref()).await;
     let language = match &result {
         Ok(l) => l.clone(),
         Err(_) => r.language.clone(),
@@ -115,13 +163,16 @@ async fn run_job(st: &AppState, r: &Run) {
             automatic: false,
             title: media.map(|m| m.title).unwrap_or_default(),
         },
-        result.map(|_| ()),
+        result.clone().map(|_| ()),
     )
     .await;
+    guard.settled();
+    result.map(|_| None).map_err(TaskError::Failed)
 }
 
 /// Returns the language of the written subtitle.
-async fn try_run(st: &AppState, r: &Run, media: Option<&MediaCtx>) -> Result<String, String> {
+async fn try_run(ctx: &TaskCtx, r: &Run, media: Option<&MediaCtx>) -> Result<String, String> {
+    let st = &ctx.st;
     let media = media.ok_or("media root folder not set")?;
     let dirs = media
         .dirs("no root")
@@ -153,7 +204,7 @@ async fn try_run(st: &AppState, r: &Run, media: Option<&MediaCtx>) -> Result<Str
         priority: Some(JobPriority::High),
         force: false,
     };
-    let (srt, spoken) = match run_engine_job(st, r.placeholder, &req).await? {
+    let (srt, spoken) = match run_engine_job(ctx, r.placeholder, &req).await? {
         JobResult::Transcribe { srt, language, .. } => (srt, language),
         _ => return Err("engine job answered another kind".into()),
     };
@@ -181,12 +232,15 @@ async fn try_run(st: &AppState, r: &Run, media: Option<&MediaCtx>) -> Result<Str
 
 /// Runs the job, cancelling it when the placeholder row is deleted meanwhile.
 async fn run_engine_job(
-    st: &AppState,
+    ctx: &TaskCtx,
     placeholder: i32,
     req: &JobRequest,
 ) -> Result<JobResult, String> {
+    let st = &ctx.st;
     let id = st.engine.submit_job(req).await.map_err(|e| e.to_string())?;
-    let wait = st.engine.wait_job(id.clone(), req, None);
+    let wait = st
+        .engine
+        .wait_job(id.clone(), req, Some(engine_progress(ctx)));
     tokio::pin!(wait);
     let mut tick = tokio::time::interval(ROW_CHECK);
     loop {

@@ -62,6 +62,7 @@ pub async fn ctx(pool: PgPool) -> Ctx {
         ..Bases::default()
     }));
     st.engine.start(pool.clone(), 4849).await;
+    crate::tasks::spawn(&st);
     let app = app::router(st.clone(), None, "/nonexistent".into(), None);
     let root = PathBuf::from(format!(
         "/tmp/fliks-parity/s6/t{}-{}",

@@ -88,10 +88,8 @@ pub struct Shared {
     /// The server's own listeners, which a translation endpoint is never allowed to reach.
     pub own_ports: std::sync::Arc<[u16]>,
     pub os_tokens: Mutex<HashMap<String, (String, i64)>>,
-    pub sync: sync::Queue,
     pub pacing: translation::Pacing,
     pub gate: translate::Gate,
-    pub starting: crate::busy::Claims<String>,
     /// Files a search pass holds right now (a concurrent call returns `[]`).
     pub searching: crate::busy::Claims<i32>,
     progress: Mutex<HashMap<i32, i32>>,
@@ -109,10 +107,8 @@ impl Shared {
                 .expect("plain client"),
             own_ports: std::sync::Arc::default(),
             os_tokens: Mutex::default(),
-            sync: sync::Queue::default(),
             pacing: translation::Pacing::default(),
             gate: translate::Gate::default(),
-            starting: crate::busy::Claims::default(),
             searching: crate::busy::Claims::default(),
             progress: Mutex::default(),
         }
@@ -324,19 +320,4 @@ pub fn router() -> Router<AppState> {
             "/api/media/{id}/subtitles/{subtitleId}/translate",
             post(routes_media::translate),
         )
-}
-
-/// OCR and transcription runs and translations in flight at a restart are failed (files rule 27).
-pub async fn sweep(db: &sqlx::PgPool) -> sqlx::Result<u64> {
-    let n = sqlx::query(
-        r#"UPDATE subtitle_files SET status = 'failed', "errorMessage" = 'activity.subtitle_error_interrupted'
-           WHERE "providerType" IN ('ocr', 'whisper', 'translated') AND status = 'processing'"#,
-    )
-    .execute(db)
-    .await?
-    .rows_affected();
-    if n > 0 {
-        tracing::warn!("Marked {n} interrupted subtitle run(s) as failed on startup");
-    }
-    Ok(n)
 }

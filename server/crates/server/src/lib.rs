@@ -217,8 +217,6 @@ async fn boot(
     images::keys::Keys::seed(&pool).await?;
     tasks::boot::recover(&pool).await?;
     queue::boot(&pool).await?;
-    email::sweep(&pool).await?;
-    subtitles::sweep(&pool).await?;
     roles::seed(&pool).await?;
     profiles::seed_quality_definitions(&pool).await?;
     profiles::warn_invalid_regexes(&pool).await?;
@@ -260,7 +258,6 @@ async fn boot(
     push::init(&state);
     account_session::spawn(&state).await;
     media::service::recover(&state).await;
-    ingest::books::merge::resume_backfills(&state).await;
     tokio::spawn(jobs::rescan_stale_probes(state.clone()));
     tokio::spawn(jobs::fill_missing_images(state.clone()));
     tokio::spawn(jobs::ratings_backfill(state.clone()));

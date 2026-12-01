@@ -42,6 +42,7 @@ struct Ctx {
 async fn ctx(pool: PgPool, tag: &str) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
     let st = AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET);
+    fliks_server::tasks::spawn(&st);
     let dir = Dir(std::env::temp_dir().join(format!("fliks-email-{}-{tag}", std::process::id())));
     let (one, two) = (dir.0.join("one"), dir.0.join("two"));
     std::fs::create_dir_all(&one).unwrap();
@@ -227,6 +228,24 @@ impl Ctx {
             Some(json!({"fileId": file})),
         )
         .await
+    }
+
+    /// `n` unfinished sends of `user`, each held by a paused task so none runs.
+    async fn hold(&self, user: i32, n: i32) {
+        sqlx::query(
+            r#"WITH s AS (
+                 INSERT INTO book_sends ("userId", "deviceName", "fileName", bytes)
+                 SELECT $1, 'Kindle', 'x.epub', 1 FROM generate_series(1, $2) RETURNING id),
+               n AS (SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id, s.id AS sid FROM s)
+               INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", state, position, "originKind", payload)
+               SELECT id, id, 'BookSend', 'email', 'send:' || sid, 'paused', id, 'manual',
+                      jsonb_build_object('sendId', sid) FROM n"#,
+        )
+        .bind(user)
+        .bind(n)
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     async fn settled(&self, id: i64) -> (String, Option<String>) {
@@ -472,13 +491,7 @@ async fn a_user_is_limited_per_hour_and_in_flight(pool: PgPool) {
     let (port, _) = smtp("250 queued").await;
     c.configure(port).await;
     let dev = c.device(&c.a, "Kindle").await;
-    sqlx::query(
-        r#"INSERT INTO book_sends ("userId", "deviceName", "fileName", bytes, status)
-           SELECT 2, 'Kindle', 'x.epub', 1, 'queued' FROM generate_series(1, 3)"#,
-    )
-    .execute(&c.pool)
-    .await
-    .unwrap();
+    c.hold(2, 3).await;
     let (s, b) = c.send(&c.a, dev, 1).await;
     assert_eq!(
         (s, b["message"].as_str()),
@@ -518,7 +531,9 @@ async fn a_server_that_stalls_on_quit_still_counts_as_sent(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn an_smtp_refusal_is_a_coded_failure_and_a_restart_closes_open_sends(pool: PgPool) {
+async fn an_smtp_refusal_is_a_coded_failure_and_a_send_without_a_task_reads_interrupted(
+    pool: PgPool,
+) {
     let c = ctx(pool, "fail").await;
     let (port, _) = smtp("550 no such user").await;
     c.configure(port).await;
@@ -529,16 +544,41 @@ async fn an_smtp_refusal_is_a_coded_failure_and_a_restart_closes_open_sends(pool
         (status.as_str(), error.as_deref()),
         ("failed", Some("rejected"))
     );
+    for _ in 0..200 {
+        let active: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM tasks WHERE state IN ('queued', 'running', 'paused')",
+        )
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+        if active == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
     sqlx::query(r#"UPDATE book_sends SET status = 'sending', error = NULL"#)
         .execute(&c.pool)
         .await
         .unwrap();
-    email::sweep(&c.pool).await.unwrap();
-    let row: (String, Option<String>) = sqlx::query_as("SELECT status, error FROM book_sends")
-        .fetch_one(&c.pool)
+    let (s, list) = c.call("GET", "/api/book-sends", &c.a, None).await;
+    assert_eq!(
+        (s, list[0]["status"].as_str(), list[0]["error"].as_str()),
+        (200, Some("failed"), Some("interrupted"))
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_list_reads_the_status_of_the_task(pool: PgPool) {
+    let c = ctx(pool, "live").await;
+    c.hold(2, 1).await;
+    let (_, list) = c.call("GET", "/api/book-sends", &c.a, None).await;
+    assert_eq!(list[0]["status"], "queued");
+    sqlx::query("UPDATE tasks SET state = 'running'")
+        .execute(&c.pool)
         .await
         .unwrap();
-    assert_eq!(row, ("failed".into(), Some("interrupted".into())));
+    let (_, list) = c.call("GET", "/api/book-sends", &c.a, None).await;
+    assert_eq!(list[0]["status"], "sending");
 }
 
 #[sqlx::test(migrations = false)]
@@ -706,14 +746,14 @@ async fn concurrent_requests_cannot_pass_a_cap(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_stuck_send_stops_counting_as_unfinished_after_15_minutes(pool: PgPool) {
+async fn a_send_without_a_task_does_not_count_as_unfinished(pool: PgPool) {
     let c = ctx(pool, "stuck").await;
     let (port, _) = smtp("250 queued").await;
     c.configure(port).await;
     let dev = c.device(&c.a, "Kindle").await;
     sqlx::query(
-        r#"INSERT INTO book_sends ("userId", "deviceName", "fileName", bytes, status, "updatedAt")
-           SELECT 2, 'Kindle', 'x.epub', 1, 'sending', now() - interval '1 hour' FROM generate_series(1, 3)"#,
+        r#"INSERT INTO book_sends ("userId", "deviceName", "fileName", bytes, status)
+           SELECT 2, 'Kindle', 'x.epub', 1, 'sending' FROM generate_series(1, 3)"#,
     )
     .execute(&c.pool)
     .await

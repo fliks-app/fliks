@@ -128,13 +128,6 @@ pub struct Shared {
     pub media: KeyedLocks<i32>,
     pub unmatched: KeyedLocks<String>,
     pub covers: KeyedLocks<i32>,
-    pub merging: KeyedLocks<i32>,
-    /// One m4b merge at a time, whatever triggered it.
-    pub merge_slot: AsyncMutex<()>,
-    /// Libraries whose merge backfill is running, and whether another round was asked for.
-    pub backfills: Mutex<HashMap<i32, bool>>,
-    /// Books waiting out the quiet period before their merge.
-    pub merge_waiting: Mutex<std::collections::HashSet<i32>>,
     pub unmatched_holders: Mutex<HashMap<i32, usize>>,
     pub queue: post_import::Queue,
     pub settle: post_import::Settle,
@@ -150,14 +143,6 @@ pub struct Shared {
             crate::plugins::runtime::HostError,
         >,
     >,
-    /// The file-less book drain: running, and whether another pass was asked for.
-    pub drain: Mutex<Drain>,
-}
-
-#[derive(Default)]
-pub struct Drain {
-    pub running: bool,
-    pub pending: bool,
 }
 
 /// A media with its library, as every write path loads it.

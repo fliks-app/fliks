@@ -7,7 +7,13 @@ use super::{
     translation as engines, translation_providers as providers,
 };
 use crate::sync::MutexExt;
-use crate::{events::SseEvent, http::AppError, settings, state::AppState};
+use crate::{
+    events::{SseEvent, Subject},
+    http::AppError,
+    settings,
+    state::AppState,
+    tasks::{self, Entry, NewTask, Origin, Outcome, TaskCtx, TaskError, band},
+};
 use fliks_domain::{
     language::normalize_language_code,
     srt::{Cue, decode_text, parse_srt, serialize_srt},
@@ -19,7 +25,7 @@ use fliks_domain::{
 use fliks_engine_core::api::{
     JobKind, JobPriority, JobRequest, JobResult, MediaInfo, MediaRef, SrtSource,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Mutex;
 use tokio::sync::Notify;
 
@@ -79,6 +85,7 @@ pub async fn start(
     target_language: Option<&str>,
     provider_id: Option<i32>,
     remove_hi_tags: bool,
+    user: Option<i32>,
 ) -> Result<Value, AppError> {
     if !settings::try_flag(&st.db, "subtitle_translation_enabled", false).await? {
         return Err(AppError::bad_request("errors.translation_disabled"));
@@ -119,35 +126,29 @@ pub async fn start(
     let remove_hi =
         remove_hi_tags || settings::try_flag(&st.db, "subtitle_remove_hi_tags", false).await?;
     let hi = source.hearing_impaired && !remove_hi;
-    let key = format!(
-        "{}:{}:{target}:{}:{hi}",
-        source.media_file_id.unwrap_or(0),
-        source.episode_id.map(|e| e.to_string()).unwrap_or_default(),
-        source.forced
-    );
-    let Some(_starting) = st.subtitles.starting.claim(key) else {
-        return Err(AppError::conflict("errors.already_running"));
-    };
-    let running: Option<i32> = sqlx::query_scalar(
-        r#"SELECT id FROM subtitle_files WHERE "mediaFileId" IS NOT DISTINCT FROM $1 AND "itemId" IS NOT DISTINCT FROM $2
-           AND language = $3 AND forced = $4 AND "hearingImpaired" = $5 AND "providerType" = 'translated' AND status = 'processing' LIMIT 1"#,
-    )
-    .bind(source.media_file_id)
-    .bind(source.episode_id)
-    .bind(&target)
-    .bind(source.forced)
-    .bind(hi)
-    .fetch_optional(&st.db)
-    .await?;
-    if running.is_some() {
-        return Err(AppError::conflict("errors.already_running"));
-    }
-    let media_id = source.media_id;
     let Some(file_id) = source.media_file_id else {
         return Err(AppError::not_found(format!(
             "Subtitle #{subtitle_id} not found"
         )));
     };
+    let media_id = source.media_id;
+    let mut payload = json!({
+        "subtitleId": subtitle_id,
+        "providerId": provider.id,
+        "removeHi": remove_hi,
+        "target": target,
+        "streamKey": format!(
+            "{file_id}:{}:{}:{hi}",
+            source.episode_id.map(|e| e.to_string()).unwrap_or_default(),
+            source.forced
+        ),
+    });
+    if tasks::is_active(st, KIND, &payload)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?
+    {
+        return Err(AppError::conflict("errors.already_running"));
+    }
     let model_name = engines::resolve_model(&provider.engine, &provider.settings);
     let new = New {
         media_id,
@@ -167,58 +168,125 @@ pub async fn start(
         ..New::default()
     };
     let inserted = model::insert(&st.db, &new).await?;
+    payload["placeholderId"] = json!(inserted.id);
+    let subject = files::load_media_of(&st.db, media_id, Some(file_id))
+        .await?
+        .map(|m| json!(Subject::media(m.id, &m.title, Some(m.kind))));
+    let mut task = NewTask::new(KIND)
+        .media(media_id, Some(file_id))
+        .payload(payload)
+        .priority(band::USER)
+        .origin(Origin::manual(user));
+    if let Some(subject) = subject {
+        task = task.subject(subject);
+    }
+    let queued = tasks::enqueue_as(st, task, Entry::Route)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    if queued.outcome == Outcome::Refused {
+        sqlx::query("DELETE FROM subtitle_files WHERE id = $1")
+            .bind(inserted.id)
+            .execute(&st.db)
+            .await?;
+        return Err(AppError::conflict("errors.already_running"));
+    }
     tracing::info!(
         "Translate start: sub #{subtitle_id} [{} -> {target}] via {} ({})",
         source.language,
         provider.name,
         provider.engine
     );
-    let max = settings::text(&st.db, "subtitle_translation_max_concurrency")
-        .await?
-        .and_then(|v| v.trim().parse::<f64>().ok())
-        .filter(|n| n.is_finite() && *n >= 1.0)
-        .map_or(1, |n| n.floor() as usize);
-    let (st2, id) = (st.clone(), inserted.id);
-    let json = new.saved_json(&inserted);
-    tokio::spawn(async move { run(&st2, id, &source, &target, &provider, max, remove_hi).await });
-    Ok(json)
+    Ok(new.saved_json(&inserted))
 }
 
-async fn run(
-    st: &AppState,
-    placeholder: i32,
-    source: &Row,
-    target: &str,
-    provider: &providers::Row,
-    max: usize,
-    remove_hi: bool,
-) {
-    let media_id = source.media_id;
-    let media = files::load_media_of(&st.db, media_id, source.media_file_id)
+pub const KIND: &str = "SubtitleTranslate";
+
+/// Dedupe key: one translation per stream and target language.
+pub fn dedupe_key(p: &Value) -> Option<String> {
+    Some(format!(
+        "translate:{}:{}",
+        p["streamKey"].as_str()?,
+        p["target"].as_str()?
+    ))
+}
+
+/// Fails the placeholder when the body is dropped before it settled the row (a stop).
+struct Settle<'a> {
+    st: &'a AppState,
+    id: i32,
+    armed: bool,
+}
+
+impl Drop for Settle<'_> {
+    fn drop(&mut self) {
+        self.st.subtitles.set_translation_progress(self.id, None);
+        if !self.armed {
+            return;
+        }
+        let (db, id) = (self.st.db.clone(), self.id);
+        tokio::spawn(async move {
+            if let Err(e) = sqlx::query(
+                r#"UPDATE subtitle_files SET status = 'failed', "errorMessage" = 'activity.subtitle_error_interrupted'
+                   WHERE id = $1 AND status = 'processing'"#,
+            )
+            .bind(id)
+            .execute(&db)
+            .await
+            {
+                tracing::warn!("translation row #{id} not failed: {e}");
+            }
+        });
+    }
+}
+
+/// The body of `SubtitleTranslate`: the placeholder row of the route becomes the translated file.
+pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    let st = &ctx.st;
+    let p = &ctx.row.payload;
+    let id = |k: &str| {
+        p[k].as_i64()
+            .and_then(|v| i32::try_from(v).ok())
+            .ok_or_else(|| TaskError::Failed(format!("payload has no {k}")))
+    };
+    let (placeholder, subtitle, provider_id) =
+        (id("placeholderId")?, id("subtitleId")?, id("providerId")?);
+    let target = p["target"].as_str().unwrap_or_default().to_owned();
+    let remove_hi = p["removeHi"].as_bool().unwrap_or(false);
+    let mut settle = Settle {
+        st,
+        id: placeholder,
+        armed: true,
+    };
+    let source = model::by_id(&st.db, subtitle).await?;
+    let provider = providers::find(st, provider_id).await;
+    let (Some(source), Ok(provider)) = (source, provider) else {
+        return Err(TaskError::Failed("errors.subtitle_translation_gone".into()));
+    };
+    let media = files::load_media_of(&st.db, source.media_id, source.media_file_id)
         .await
         .ok()
         .flatten();
     let outcome = try_run(
-        st,
+        &ctx,
         placeholder,
-        source,
-        target,
-        provider,
-        max,
+        &source,
+        &target,
+        &provider,
         media.as_ref(),
         remove_hi,
     )
     .await;
-    st.subtitles.set_translation_progress(placeholder, None);
+    let media_id = source.media_id;
     match outcome {
         Ok(title) => {
+            settle.armed = false;
             events::emit(
                 st,
                 media_id,
                 SseEvent::SubtitleDownloaded {
                     media_id: media_id.into(),
                     title,
-                    language: target.to_owned(),
+                    language: target,
                     provider: provider.name.clone(),
                     subtitle_id: Some(placeholder.into()),
                     reason: Some("translation".into()),
@@ -226,8 +294,10 @@ async fn run(
                 },
             )
             .await;
+            Ok(None)
         }
         Err(e) => {
+            settle.armed = false;
             tracing::warn!("Translate end (failed) - sub #{placeholder} [{target}]: {e}");
             let (reason, scope) = match &e {
                 TranslationError::RateLimit { scope, .. } => {
@@ -241,7 +311,7 @@ async fn run(
                 SseEvent::SubtitleFailed {
                     media_id: media_id.into(),
                     title: media.map(|m| m.title).unwrap_or_default(),
-                    language: target.to_owned(),
+                    language: target.clone(),
                     error: format!("Error: {e}"),
                     reason: Some(reason.into()),
                     scope,
@@ -249,31 +319,29 @@ async fn run(
                 },
             )
             .await;
-            if let Err(e) = sqlx::query(
+            let message = translation_error_message(&e);
+            sqlx::query(
                 r#"UPDATE subtitle_files SET status = 'failed', "errorMessage" = $2 WHERE id = $1"#,
             )
             .bind(placeholder)
-            .bind(translation_error_message(&e))
+            .bind(&message)
             .execute(&st.db)
-            .await
-            {
-                tracing::warn!("translation failure of subtitle #{placeholder} not stored: {e}");
-            }
+            .await?;
+            Err(TaskError::Failed(message))
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn try_run(
-    st: &AppState,
+    ctx: &TaskCtx,
     placeholder: i32,
     source: &Row,
     target: &str,
     provider: &providers::Row,
-    max: usize,
     media: Option<&MediaCtx>,
     remove_hi: bool,
 ) -> Result<String, TranslationError> {
+    let st = &ctx.st;
     let other = |e: &dyn std::fmt::Display| TranslationError::Other(e.to_string());
     let media = media.ok_or_else(|| other(&"media root folder not set"))?;
     let dirs = media
@@ -321,6 +389,7 @@ async fn try_run(
         } else {
             0
         };
+        ctx.report(done as u64, Some(total as u64));
         st.subtitles
             .set_translation_progress(placeholder, Some(pct));
         st.hub.emit_to_users(
@@ -334,7 +403,15 @@ async fn try_run(
     };
     let texts: Vec<String> = cues.iter().map(|c| c.text.clone()).collect();
     on(0, texts.len());
+    ctx.step("tasks.step.SubtitleTranslate.waiting");
+    let max = settings::text(&st.db, "subtitle_translation_max_concurrency")
+        .await
+        .map_err(|e| other(&e))?
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|n| n.is_finite() && *n >= 1.0)
+        .map_or(1, |n| n.floor() as usize);
     let permit = st.subtitles.gate.acquire(max).await;
+    ctx.step("tasks.step.SubtitleTranslate.translating");
     let mut progress = |d, t| on(d, t);
     let translated = engines::translate(
         &st.subtitles,
@@ -467,4 +544,20 @@ async fn load_source_srt(
 fn empty_info() -> MediaInfo {
     serde_json::from_value(serde_json::json!({"video": [], "audio": [], "subtitles": []}))
         .expect("empty probe info")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_translation_per_stream_and_language() {
+        let p = json!({"streamKey": "3::false:false", "target": "fr"});
+        assert_eq!(
+            dedupe_key(&p).as_deref(),
+            Some("translate:3::false:false:fr")
+        );
+        let kind = crate::tasks::kinds::lookup(KIND).expect("kind");
+        assert_eq!((kind.lane)(KIND, &p), "subtitle-translate");
+    }
 }

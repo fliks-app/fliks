@@ -7262,7 +7262,15 @@
       "SourceScan": "Analizar el origen",
       "SubtitleSearch": "Buscar los subtítulos faltantes",
       "SubtitleUpgrade": "Mejorar la calidad de los subtítulos",
-      "UpdatePlugins": "Actualizar plugins"
+      "UpdatePlugins": "Actualizar plugins",
+      "BookMerge": "Unir el audiolibro en m4b",
+      "BookDrain": "Identificar libros",
+      "BookSend": "Enviar libro al dispositivo",
+      "LyricsFetch": "Buscar letras",
+      "SubtitleSync": "Sincronizar subtítulos",
+      "SubtitleOcr": "OCR de subtítulos",
+      "SubtitleTranscribe": "Transcripción de subtítulos",
+      "SubtitleTranslate": "Traducir subtítulo"
     },
     "stop": {
       "not_active": "La tarea ya terminó.",
@@ -7309,6 +7317,12 @@
     "summary": {
       "stopped": "Detenida",
       "partial": "{{done}} hechas, {{failed}} fallidas"
+    },
+    "step": {
+      "SubtitleTranslate": {
+        "waiting": "Esperando un turno de traducción",
+        "translating": "Traduciendo"
+      }
     }
   }
 }

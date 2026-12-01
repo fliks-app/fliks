@@ -63,6 +63,10 @@ mod social;
 mod subsonic;
 mod topology;
 mod tvos_contract;
+mod uad_books;
+mod uad_mail;
+mod uad_subs;
+mod uad_trans;
 mod users;
 
 /// The server binary read at run time: a nextest archive runs it where `env!` baked another path.

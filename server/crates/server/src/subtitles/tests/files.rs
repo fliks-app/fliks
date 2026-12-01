@@ -2,7 +2,7 @@
 use super::{routes::*, *};
 use crate::{
     engine::testkit::ok,
-    subtitles::{files as sfiles, sidecars},
+    subtitles::{files as sfiles, sidecars, sync as sfiles_sync},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -301,16 +301,16 @@ async fn a_sync_job_runs_end_to_end_and_a_failure_is_recorded(pool: PgPool) {
         Some(json!({"maxOffsetSeconds": 30})),
     )
     .await;
-    assert_eq!(
-        (s, item["status"].clone(), item["subtitleId"].clone()),
-        (201, json!("running"), json!(id)),
+    assert_eq!((s, item["subtitleId"].clone()), (201, json!(id)), "{item}");
+    assert!(
+        item["status"] == "queued" || item["status"] == "running",
         "{item}"
     );
     assert_eq!(item["subject"]["title"], "Movie");
     until("sync completed", || async {
-        c.st.subtitles
-            .sync
-            .snapshot()
+        sfiles_sync::queue(&c.st)
+            .await
+            .unwrap()
             .iter()
             .any(|i| i["status"] == "completed")
     })
@@ -361,9 +361,9 @@ async fn a_sync_job_runs_end_to_end_and_a_failure_is_recorded(pool: PgPool) {
     let (s, _) = call(&c, "POST", &uri, &c.admin, Some(json!({}))).await;
     assert_eq!(s, 201);
     until("sync failed", || async {
-        c.st.subtitles
-            .sync
-            .snapshot()
+        sfiles_sync::queue(&c.st)
+            .await
+            .unwrap()
             .iter()
             .any(|i| i["status"] == "failed")
     })
@@ -375,7 +375,7 @@ async fn a_sync_job_runs_end_to_end_and_a_failure_is_recorded(pool: PgPool) {
             .await
             .unwrap();
     assert!(failed && msg.unwrap().contains("no speech"));
-    let q = c.st.subtitles.sync.snapshot();
+    let q = sfiles_sync::queue(&c.st).await.unwrap();
     assert!(q.iter().any(|i| {
         i["error"]
             .as_str()
@@ -393,7 +393,7 @@ async fn a_sync_job_runs_end_to_end_and_a_failure_is_recorded(pool: PgPool) {
     )
     .await;
     until("reference refused", || async {
-        c.st.subtitles.sync.snapshot().iter().any(|i| {
+        sfiles_sync::queue(&c.st).await.unwrap().iter().any(|i| {
             i["error"]
                 .as_str()
                 .is_some_and(|e| e.starts_with("Invalid reference subtitle path"))
@@ -613,22 +613,6 @@ async fn an_ocr_job_runs_end_to_end_and_a_failed_run_stays_failed(pool: PgPool) 
             .await
             .unwrap();
     assert!(msg.starts_with("Error: engine job failed: "), "{msg}");
-    // A restart fails what was still running.
-    sqlx::query(
-        r#"UPDATE subtitle_files SET status = 'processing', "errorMessage" = NULL WHERE id = $1"#,
-    )
-    .bind(pid)
-    .execute(&c.pool)
-    .await
-    .unwrap();
-    crate::subtitles::sweep(&c.pool).await.unwrap();
-    let msg: String =
-        sqlx::query_scalar(r#"SELECT "errorMessage" FROM subtitle_files WHERE id = $1"#)
-            .bind(pid)
-            .fetch_one(&c.pool)
-            .await
-            .unwrap();
-    assert_eq!(msg, "activity.subtitle_error_interrupted");
 }
 
 #[sqlx::test]
@@ -839,6 +823,10 @@ async fn one_ocr_run_per_source_track_even_when_requested_twice_at_once(pool: Pg
     );
     let (s, ph) = call(&c, "POST", &uri, &c.admin, Some(json!({}))).await;
     assert_eq!(s, 201);
+    until("the job was submitted", || async {
+        c.fake.seen("POST", "/v1/jobs").len() == 2
+    })
+    .await;
     sqlx::query("DELETE FROM subtitle_files WHERE id = $1")
         .bind(ph["id"].as_i64().unwrap() as i32)
         .execute(&c.pool)
@@ -950,18 +938,18 @@ async fn the_sync_queue_dedupes_live_items_and_runs_each_with_its_own_options(po
     };
     let first = enqueue(ids[0], json!({"maxOffsetSeconds": 30})).await;
     let again = enqueue(ids[0], json!({"maxOffsetSeconds": 99})).await;
-    assert_eq!((first["status"].clone(), again), (json!("running"), first));
     assert_eq!(
-        enqueue(ids[1], json!({"maxOffsetSeconds": 30})).await["status"],
-        "running"
+        (again["subtitleId"].clone(), again["queuedAt"].clone()),
+        (first["subtitleId"].clone(), first["queuedAt"].clone())
     );
+    enqueue(ids[1], json!({"maxOffsetSeconds": 30})).await;
     // The third waits for a slot and keeps its own options, whoever frees the slot.
     let third = enqueue(ids[2], json!({"maxOffsetSeconds": 10})).await;
     assert_eq!(third["status"], "queued");
     until("all synced", || async {
-        c.st.subtitles
-            .sync
-            .snapshot()
+        sfiles_sync::queue(&c.st)
+            .await
+            .unwrap()
             .iter()
             .filter(|i| i["status"] == "completed")
             .count()
@@ -969,7 +957,7 @@ async fn the_sync_queue_dedupes_live_items_and_runs_each_with_its_own_options(po
     })
     .await;
     // The queue item shape (parity `subtitles-provider-sync-queue-shape`).
-    let first = c.st.subtitles.sync.snapshot().remove(0);
+    let first = sfiles_sync::queue(&c.st).await.unwrap().remove(0);
     let mut keys: Vec<&String> = first.as_object().unwrap().keys().collect();
     keys.sort();
     assert_eq!(
@@ -1029,25 +1017,34 @@ async fn cancelling_a_sync_drops_a_queued_item_and_settles_a_running_one(pool: P
         call(&c, "POST", &uri(*id), &c.admin, Some(json!({}))).await;
     }
     let status = |id: i32| {
-        c.st.subtitles
-            .sync
-            .snapshot()
-            .into_iter()
-            .find(|i| i["subtitleId"] == id)
-            .map(|i| i["status"].clone())
+        let c = &c;
+        async move {
+            sfiles_sync::queue(&c.st)
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|i| i["subtitleId"] == id)
+                .map(|i| i["status"].clone())
+        }
     };
-    assert_eq!(status(ids[2]), Some(json!("queued")));
+    until("two jobs waited on", || async {
+        ["j1", "j2"]
+            .iter()
+            .all(|j| !c.fake.seen("GET", &format!("/v1/jobs/{j}")).is_empty())
+    })
+    .await;
+    assert_eq!(status(ids[2]).await, Some(json!("queued")));
     // The queued item is dropped; the running one asks the engine to cancel its job.
     assert_eq!(
         call(&c, "DELETE", &uri(ids[2]), &c.admin, None).await.0,
         204
     );
-    assert_eq!(status(ids[2]), None);
+    assert_eq!(status(ids[2]).await, None);
     assert_eq!(
         call(&c, "DELETE", &uri(ids[0]), &c.admin, None).await.0,
         204
     );
-    until("slot settled", || async { status(ids[0]).is_none() }).await;
+    until("slot settled", || async { status(ids[0]).await.is_none() }).await;
     // The two running items race for their job ids: whichever holds the cancelled one is deleted.
     let deletes = ["j1", "j2"].map(|j| c.fake.seen("DELETE", &format!("/v1/jobs/{j}")).len());
     assert_eq!(deletes.iter().sum::<usize>(), 1);
