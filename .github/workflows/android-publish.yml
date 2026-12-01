@@ -5,9 +5,10 @@
 #
 # On tag builds it also assembles a signed APK and attaches it to the
 # GitHub release (release-please created it for the tag) as
-# `Fliks-<version>.apk`, for direct sideloading outside the Play Store,
-# next to `android-version.json` (AGP's output metadata), which F-Droid's
-# update check reads from the latest release.
+# `Fliks-<version>.apk`, for direct sideloading outside the Play Store (the
+# `sideload` build type, the only one with the in-app updater), next to
+# `android-version.json` (AGP's output metadata), which F-Droid's update
+# check reads from the latest release.
 #
 # To backfill the APK on an already-published release, run the workflow
 # via `workflow_dispatch` with the `apk_tag` input (e.g. `v1.8.0`): it
@@ -42,7 +43,7 @@ on:
         options: [internal, alpha, beta, production]
         default: internal
       apk_tag:
-        description: 'Existing release tag to (re)build a signed APK for and attach to its GitHub release, e.g. v1.8.0. APK-only — skips the Play Store upload. Tags up to v7.0.1 predate the build flavors and cannot be rebuilt. Leave empty for a normal Play Store run.'
+        description: 'Existing release tag to (re)build a signed APK for and attach to its GitHub release, e.g. v1.8.0. APK-only — skips the Play Store upload. Tags up to v7.4.0 predate the sideload build type and cannot be rebuilt. Leave empty for a normal Play Store run.'
         type: string
         default: ''
       amazon_tag:
@@ -131,7 +132,7 @@ jobs:
         run: |
           tasks=()
           [ -z "$APK_TAG" ] && tasks+=(bundleProprietaryRelease)
-          if [[ "$GITHUB_REF" == refs/tags/v* || -n "$APK_TAG" ]]; then tasks+=(assembleProprietaryRelease); fi
+          if [[ "$GITHUB_REF" == refs/tags/v* || -n "$APK_TAG" ]]; then tasks+=(assembleProprietarySideload); fi
           cd android
           ./gradlew "${tasks[@]}"
 
@@ -150,8 +151,8 @@ jobs:
           tag="${{ github.event.inputs.apk_tag }}"
           [ -z "$tag" ] && tag="$GITHUB_REF_NAME"
           dest="Fliks-${tag#v}.apk"
-          cp android/app/build/outputs/apk/proprietary/release/app-proprietary-release.apk "$GITHUB_WORKSPACE/$dest"
-          cp android/app/build/outputs/apk/proprietary/release/output-metadata.json "$GITHUB_WORKSPACE/android-version.json"
+          cp android/app/build/outputs/apk/proprietary/sideload/app-proprietary-sideload.apk "$GITHUB_WORKSPACE/$dest"
+          cp android/app/build/outputs/apk/proprietary/sideload/output-metadata.json "$GITHUB_WORKSPACE/android-version.json"
           echo "path=$dest" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 

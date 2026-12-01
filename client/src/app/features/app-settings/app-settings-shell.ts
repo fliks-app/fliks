@@ -5,6 +5,7 @@ import { icons } from '../../shared/icons';
 import { TvService } from '../../core/services/tv.service';
 import { DeviceService } from '../../core/services/device.service';
 import { PushService } from '../../core/services/push.service';
+import { AppUpdateService } from '../../core/services/app-update.service';
 import { environment } from '../../../environments/environment';
 
 const item = (id: string, icon: SettingsNavItem['icon']): SettingsNavItem => ({
@@ -25,6 +26,7 @@ export class AppSettingsShellComponent {
   private readonly tv = inject(TvService);
   private readonly device = inject(DeviceService);
   private readonly push = inject(PushService);
+  private readonly update = inject(AppUpdateService);
   readonly version = environment.version;
 
   protected readonly sections = computed(() => {
@@ -42,7 +44,7 @@ export class AppSettingsShellComponent {
         item('remote', icons.MonitorSmartphone),
         ...(this.push.serverSupported() ? [item('notifications', icons.Bell)] : []),
         ...(isTv ? [] : [item('storage', icons.HardDrive)]),
-        ...(this.device.isDesktopNative() ? [item('update', icons.Download)] : []),
+        ...(this.device.isDesktopNative() || this.update.mode() === 'android' ? [item('update', icons.Download)] : []),
       ],
     }];
   });

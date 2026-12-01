@@ -77,7 +77,16 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+        // The APK attached to the GitHub release: the only build that updates itself.
+        sideload {
+            initWith release
+            matchingFallbacks = ['release']
+        }
     }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType('sideload').withFlavor(['variant', 'libre'])) { it.enable = false }
 }
 
 repositories {

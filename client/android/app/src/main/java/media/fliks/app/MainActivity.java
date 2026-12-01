@@ -64,6 +64,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WebAuthPlugin.class);
         registerPlugin(PushPlugin.class);
         registerPlugins(Flavor.PLUGINS);
+        registerPlugins(SelfUpdate.PLUGINS);
         super.onCreate(savedInstanceState);
         // A dead renderer must not take the process, and the native audio player with it.
         getBridge().addWebViewListener(new WebViewListener() {

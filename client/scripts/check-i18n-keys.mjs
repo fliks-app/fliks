@@ -54,7 +54,10 @@ for (const m of text.matchAll(/['"`]([a-zA-Z][a-zA-Z0-9_.]*[._])(?:['"`]|\$\{|\{
 const prefixList = [...prefixes];
 
 // `x + '.suffix'` with no literal before it hides the key from this sweep: spell the full key.
-const concatenated = [...text.matchAll(/(?<![\w'"`.)\]]|\+\s*)[a-zA-Z_][\w.]*(?:\([^()]*\))?\s*\+\s*['"](\.[a-zA-Z][\w.]*)['"]/g)];
+// Only a suffix that ends a locale key can hide one.
+const concatenated = [...text.matchAll(/(?<![\w'"`.)\]]|\+\s*)[a-zA-Z_][\w.]*(?:\([^()]*\))?\s*\+\s*['"](\.[a-zA-Z][\w.]*)['"]/g)].filter((m) =>
+  [...locales.en.keys()].some((k) => k.endsWith(m[1])),
+);
 for (const m of concatenated) console.error(`concatenated key: ${m[0]}`);
 if (concatenated.length) failed = true;
 

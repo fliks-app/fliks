@@ -7,14 +7,20 @@ import { AuthService } from './auth.service';
 import { ServerVersionService } from './server-version.service';
 import { compareVersions } from '../utils/semver';
 import { whenIdle } from '../utils/when-idle';
+import { environment } from '../../../environments/environment';
+import { appUpdaterOrNull } from '../plugins/app-updater.plugin';
+import { pickApkRelease, type ApkRelease, type GithubRelease } from '../utils/apk-release';
 import {
   desktopUpdaterOrNull,
   type DesktopUpdateStatus,
 } from '../plugins/desktop-updater.bridge';
 
-/** `desktop` = the Electron app updates itself; `server` = the connected
- *  server is behind the latest release (admin-only, informational); `none`. */
-export type UpdateMode = 'desktop' | 'server' | 'none';
+/** `desktop` = the Electron app updates itself; `android` = the sideload APK
+ *  updates itself from the GitHub release; `server` = the connected server is
+ *  behind the latest release (admin-only, informational); `none`. */
+export type UpdateMode = 'desktop' | 'android' | 'server' | 'none';
+
+const RELEASES_REPO = 'fliks-app/fliks';
 
 export type UpdateState =
   | 'idle'
@@ -71,9 +77,13 @@ export class AppUpdateService {
   private readonly serverVersionService = inject(ServerVersionService);
 
   private readonly desktop = desktopUpdaterOrNull();
+  private readonly android = appUpdaterOrNull();
+  private readonly androidSelfUpdate = signal(false);
+  private apk: ApkRelease | null = null;
 
   readonly mode = computed<UpdateMode>(() => {
     if (this.device.isDesktopNative() && this.desktop) return this.storeManaged() ? 'none' : 'desktop';
+    if (this.androidSelfUpdate()) return 'android';
     // Native apps (iOS/Android/TV) update through their store — no in-app
     // update path, so the topbar update check doesn't apply there.
     if (Capacitor.isNativePlatform()) return 'none';
@@ -95,6 +105,10 @@ export class AppUpdateService {
 
   /** Version of the connected server. */
   readonly serverVersion = this.serverVersionService.version;
+  /** The update installs from inside the app; otherwise it opens the release page. */
+  readonly installsInApp = computed(
+    () => this.mode() === 'android' || (this.mode() === 'desktop' && this.canInstall()),
+  );
   /** The desktop update would run a client newer than its server. */
   readonly aheadOfServer = computed(() => {
     const next = this.info()?.version;
@@ -121,9 +135,17 @@ export class AppUpdateService {
 
   constructor() {
     if (this.desktop) this.wireDesktop();
+    void this.android
+      ?.getCapability()
+      .then((cap) => this.androidSelfUpdate.set(cap.selfUpdate))
+      .catch(() => undefined);
 
     // Server-mode check fires once the user is known to be an admin.
     effect(() => {
+      if (this.mode() === 'android' && !this.serverChecked) {
+        this.serverChecked = true;
+        whenIdle(() => void this.checkAndroid());
+      }
       if (this.mode() === 'server' && !this.serverChecked) {
         this.serverChecked = true;
         whenIdle(() => void this.checkServer());
@@ -148,14 +170,21 @@ export class AppUpdateService {
     if (this.mode() === 'desktop') {
       if (this.auth.user()) void this.serverVersionService.refresh();
       await this.desktop?.check();
+    } else if (this.mode() === 'android') {
+      this.serverChecked = true;
+      await this.checkAndroid();
     } else if (this.mode() === 'server') {
       this.serverChecked = true;
       await this.checkServer();
     }
   }
 
-  /** Desktop+installable → download & relaunch; otherwise open the release. */
+  /** Desktop+installable → download & relaunch; Android → download & hand to the installer; otherwise open the release. */
   async install(): Promise<void> {
+    if (this.mode() === 'android') {
+      await this.installAndroid();
+      return;
+    }
     if (this.mode() === 'desktop' && this.desktop) {
       if (this.canInstall()) {
         await this.desktop.install();
@@ -228,6 +257,63 @@ export class AppUpdateService {
     } catch {
       // A failed check is silent — no button, no toast.
       this.state.set('error');
+    }
+  }
+
+  private async checkAndroid(): Promise<void> {
+    if (this.androidBusy()) return;
+    this.state.set('checking');
+    this.currentVersion.set(environment.version);
+    this.releasesUrl.set(`https://github.com/${RELEASES_REPO}/releases`);
+    try {
+      const res = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=10`, {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+      this.apk = pickApkRelease((await res.json()) as GithubRelease[], environment.version);
+      if (!this.apk) {
+        this.state.set('not-available');
+        return;
+      }
+      this.info.set({
+        version: this.apk.version,
+        releaseNotes: this.apk.notes,
+        releaseUrl: this.apk.url,
+        releaseDate: this.apk.date,
+      });
+      this.errorMessage.set(null);
+      this.state.set('available');
+    } catch (e) {
+      this.errorMessage.set(e instanceof Error ? e.message : String(e));
+      this.state.set('error');
+    }
+  }
+
+  /** A download is under way: a re-check or a second install would race its file. */
+  private androidBusy(): boolean {
+    return this.state() === 'downloading' || this.state() === 'downloaded';
+  }
+
+  private async installAndroid(): Promise<void> {
+    const apk = this.apk;
+    if (!apk || !this.android || this.androidBusy()) return;
+    this.errorMessage.set(null);
+    this.progress.set(0);
+    this.state.set('downloading');
+    const listener = await this.android.addListener('progress', ({ bytes, total }) =>
+      this.progress.set(total > 0 ? Math.round((100 * bytes) / total) : null),
+    );
+    try {
+      await this.android.download({ url: apk.apkUrl });
+      this.state.set('downloaded');
+      await this.android.install();
+      this.state.set('available');
+    } catch (e) {
+      // Back to `available`, not `error`: the update stays offered and can be retried.
+      this.errorMessage.set(e instanceof Error ? e.message : String(e));
+      this.state.set('available');
+    } finally {
+      await listener.remove();
     }
   }
 }

@@ -31,11 +31,9 @@ export class UpdateSettingsPageComponent implements OnInit {
   readonly installing = computed(() => this.update.state() === 'downloaded');
   readonly hasError = computed(() => this.update.state() === 'error');
 
-  /** Desktop builds that can self-install show "Install"; everything else
+  /** Builds that can self-install show "Install"; everything else
    *  (server mode, .deb, dev) shows an external "open release" link. */
-  readonly canInstallInApp = computed(
-    () => this.update.mode() === 'desktop' && this.update.canInstall(),
-  );
+  readonly canInstallInApp = this.update.installsInApp;
 
   ngOnInit(): void {
     // Re-check when the page opens so the state reflects now, not the last
