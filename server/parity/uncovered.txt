@@ -69,7 +69,6 @@ GET /api/stream/{}/keyframes
 GET /api/subtitles/health
 GET /api/subtitles/providers/rate-limits
 GET /api/system/backups/{}
-GET /api/system/restore/preflight
 GET /api/time
 GET /api/tracks
 GET /api/works/{}/recordings
