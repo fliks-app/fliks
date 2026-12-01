@@ -450,6 +450,10 @@ async fn run(
         max_bitrate_bps: None,
         rate_bps: None,
         max_concurrent: None,
+        sid: None,
+        fork_job: None,
+        input_url: None,
+        input_token: None,
     };
     limits::apply(&mut request, &policy, identity.as_ref(), q.download);
     let fps = file

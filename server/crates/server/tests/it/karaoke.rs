@@ -163,6 +163,7 @@ async fn pcm_engine() -> String {
                         },
                     }),
                     error: None,
+                    device: None,
                 };
                 ok(serde_json::to_value(snap).unwrap())
             }

@@ -143,7 +143,7 @@ impl Engine {
             return;
         };
         match &event {
-            EngineEvent::BgJobProgress { job_id, pct } => self.job_progress(job_id, *pct),
+            EngineEvent::BgJobProgress { job_id, pct, .. } => self.job_progress(job_id, *pct),
             EngineEvent::BgJobDone {
                 job_id,
                 state,

@@ -256,11 +256,45 @@ async fn a_rename_keeps_the_leases_of_a_token(pool: PgPool) {
     crate::db::migrate(&pool).await.unwrap();
     let (row, _) = tokens::create(&pool, "w").await.unwrap();
     let patch = |v: serde_json::Value| serde_json::from_value::<tokens::Patch>(v).unwrap();
-    let ended = |v| async { tokens::update(&pool, row.id, &patch(v)).await.unwrap() };
-    assert_eq!(ended(json!({"name": "renamed"})).await, Some(false));
-    assert_eq!(ended(json!({"pathAccess": "shared"})).await, Some(true));
-    assert_eq!(ended(json!({"pathAccess": "shared"})).await, Some(false));
-    assert_eq!(ended(json!({"enabled": false})).await, Some(true));
+    let changed = |v| async {
+        tokens::update(&pool, row.id, &patch(v))
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let ended = |v| async { changed(v).await.ended };
+    assert!(!ended(json!({"name": "renamed"})).await);
+    assert!(ended(json!({"pathAccess": "shared"})).await);
+    assert!(!ended(json!({"pathAccess": "shared"})).await);
+    assert!(ended(json!({"enabled": false})).await);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_node_patch_drops_the_instances_only_when_the_node_changes(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let (row, _) = tokens::create(&pool, "w").await.unwrap();
+    let patch = |v: serde_json::Value| serde_json::from_value::<tokens::Patch>(v).unwrap();
+    let node = |v| async {
+        tokens::update(&pool, row.id, &patch(v))
+            .await
+            .unwrap()
+            .unwrap()
+            .node
+    };
+    assert!(!node(json!({"name": "renamed", "maxSessions": 2})).await);
+    let url = "https://n.example.com";
+    assert!(node(json!({"role": "both", "playbackUrl": url})).await);
+    assert!(!node(json!({"role": "both", "playbackUrl": url})).await);
+    assert!(node(json!({"playbackUrl": "https://m.example.com"})).await);
+    assert!(node(json!({"enabled": false})).await);
+    let t = tokens::list(&pool).await.unwrap().remove(0);
+    assert_eq!(
+        (t.role.as_str(), t.max_sessions, t.max_transcodes),
+        ("both", Some(2), None)
+    );
+    // `null` clears a cap, an absent key keeps it.
+    node(json!({"maxSessions": null})).await;
+    assert_eq!(tokens::list(&pool).await.unwrap()[0].max_sessions, None);
 }
 
 #[sqlx::test(migrations = false)]

@@ -1,5 +1,5 @@
 //! `/api/optimize/*`: queueing, job list and controls, worker tokens and the global settings.
-use super::{enqueue, legacy, settings, store, tokens};
+use super::{enqueue, legacy, node, settings, store, tokens};
 use crate::{
     http::{
         AppError,
@@ -380,18 +380,21 @@ pub async fn revoke_token(
         return Err(AppError::not_found("Not Found"));
     }
     store::release_token(&st.db, id).await.map_err(db)?;
+    st.queue.drop_token(id);
+    st.engine.nodes_changed().await;
     super::remote::sweep(&st).await;
     st.queue.wake.notify_waiters();
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Renames, enables or disables a token, sets its path access and mappings; a disabled token loses its leases.
+/// Renames, enables or disables a token, sets its path access and mappings and its node fields (role,
+/// playback URL, caps, settings); a disabled token loses its leases.
 #[utoipa::path(patch, path = "/api/optimize/workers/tokens/{id}", responses((status = 204), (status = 404)))]
 pub async fn patch_token(
     State(st): State<AppState>,
     authed: Authed,
     PathParams(id): PathParams<i32>,
-    ValidJson(dto): ValidJson<tokens::Patch>,
+    ValidJson(mut dto): ValidJson<tokens::Patch>,
 ) -> Result<StatusCode, AppError> {
     manage_settings(&authed)?;
     if dto
@@ -414,14 +417,30 @@ pub async fn patch_token(
     }) {
         return Err(AppError::bad_request("a mapping needs both paths"));
     }
-    let Some(ended) = tokens::update(&st.db, id, &dto).await.map_err(db)? else {
+    let Some((role, url)) = tokens::node_fields(&st.db, id).await.map_err(db)? else {
+        return Err(AppError::not_found("Not Found"));
+    };
+    dto.playback_url = dto.playback_url.map(|u| u.map(|u| u.trim().to_owned()));
+    let url = dto.playback_url.clone().unwrap_or(url);
+    node::check_role(dto.role.as_deref().unwrap_or(&role), url.as_deref())?;
+    node::check_cap("maxSessions", dto.max_sessions.flatten())?;
+    node::check_cap("maxTranscodes", dto.max_transcodes.flatten())?;
+    if let Some(s) = &dto.node_settings {
+        node::check_settings(s)?;
+    }
+    let Some(changed) = tokens::update(&st.db, id, &dto).await.map_err(db)? else {
         return Err(AppError::not_found("Not Found"));
     };
     // A changed access or mapping, or a disabled token, ends the leases taken under the old terms.
-    if ended {
+    if changed.ended {
         store::release_token(&st.db, id).await.map_err(db)?;
         st.queue.unblock_token(id);
     }
+    // A new role, URL or state: the node says hello again to pick up its token or its refusal.
+    if changed.node {
+        st.queue.drop_token(id);
+    }
+    st.engine.nodes_changed().await;
     super::remote::sweep(&st).await;
     st.queue.wake.notify_waiters();
     Ok(StatusCode::NO_CONTENT)
