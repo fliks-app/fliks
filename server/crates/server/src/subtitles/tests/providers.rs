@@ -424,6 +424,10 @@ async fn yify_reads_the_saved_pages_and_follows_the_download_link() {
         p.search(&query).await.unwrap().is_empty(),
         "a redirect is no result"
     );
+    assert!(
+        sh.limiter.all().is_empty(),
+        "a same-origin redirect is no failure"
+    );
     let t = p.test().await;
     assert_eq!((t.ok, t.detail.as_deref()), (false, Some("HTTP 302 Found")));
 }
@@ -532,6 +536,35 @@ async fn the_breaker_opens_after_three_failures_and_lets_one_probe_through() {
     assert!(p.search(&q("x")).await.unwrap().is_empty());
     assert_eq!(stub.all().len(), before + 1, "the probe reached the stub");
     assert!(sh.limiter.all().is_empty(), "a success closes the circuit");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_provider_that_moved_to_another_host_opens_the_breaker() {
+    let other = Stub::start().await;
+    let stub = Stub::start().await;
+    stub.on(
+        "GET",
+        "/index.php",
+        vec![with(
+            reply(301, ""),
+            "location",
+            &format!("{}/index.php", other.url),
+        )],
+    );
+    let sh = shared(&stub);
+    let p = Provider::new("supersubtitles", &json!({}), &sh).unwrap();
+    for _ in 0..3 {
+        assert!(p.search(&q("x")).await.unwrap().is_empty());
+    }
+    let info = &sh.limiter.all()[0];
+    assert_eq!(
+        (info.circuit, info.consecutive_failures),
+        (Circuit::Open, 3)
+    );
+    let before = stub.all().len();
+    assert!(p.search(&q("x")).await.unwrap().is_empty());
+    assert_eq!(stub.all().len(), before, "an open circuit sends nothing");
+    assert!(other.all().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
