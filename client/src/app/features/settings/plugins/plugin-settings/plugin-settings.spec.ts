@@ -6,6 +6,7 @@ import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { PluginSettingsComponent } from './plugin-settings';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ServerVersionService } from '../../../../core/services/server-version.service';
 import { ToastService } from '../../../../core/services/toast.service';
 
 /** Lets the promise chain inside the component advance between two flushes. */
@@ -29,6 +30,7 @@ describe('PluginSettingsComponent — disabling the compatibility check', () => 
         }),
         { provide: ToastService, useValue: { success: () => undefined } },
         { provide: AuthService, useValue: { user: signal({ isAdmin }) } },
+        { provide: ServerVersionService, useValue: { supportsWhenKnown: async () => true } },
       ],
     });
     const http = TestBed.inject(HttpTestingController);
