@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 export type PluginKind = 'data' | 'process';
 /** Mirrors backend `TrustOutcome` (`archive/trust-store.ts`). */
@@ -149,6 +150,7 @@ export interface PluginSourceCatalog {
 @Injectable({ providedIn: 'root' })
 export class PluginsApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
 
   list() {
     return firstValueFrom(this.http.get<PluginSummary[]>('/api/plugins'));
@@ -197,7 +199,9 @@ export class PluginsApiService {
     );
   }
 
-  jobs(pluginId: string) {
+  /** Empty before `SERVER_SINCE.pluginJobs`, which has no such route. */
+  async jobs(pluginId: string): Promise<PluginJob[]> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.pluginJobs))) return [];
     return firstValueFrom(this.http.get<PluginJob[]>(`/api/plugins/${pluginId}/jobs`));
   }
 

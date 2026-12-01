@@ -71,7 +71,6 @@ async function createComponent(allowOlder: boolean, rows: PluginSummary[] = [ROW
   http.expectOne('/api/plugins/sources/1/catalog').flush({ cachedCatalog: { plugins: [offer] }, lastRefreshedAt: null, lastRefreshError: null });
   await settle(fixture);
   http.match('/api/system/version').forEach((r) => r.flush({ version: '7.1.1' }));
-  http.match((r) => r.url.endsWith('/jobs')).forEach((r) => r.flush([]));
   await settle(fixture);
   return { fixture, http };
 }

@@ -73,7 +73,7 @@ export class PluginDetailComponent implements OnInit {
   protected readonly jobBusy = signal<string | null>(null);
   private readonly loadJobs = effect(() => {
     const id = this.pluginId();
-    const on = this.versions.supports(SERVER_SINCE.pluginJobs) && !!this.entry()?.installed;
+    const on = !!this.entry()?.installed;
     if (on && id) untracked(() => void this.refreshJobs(id));
   });
   protected readonly metrics = computed(() => this.state.metricsByPluginId().get(this.pluginId()) ?? null);
