@@ -36,6 +36,9 @@ pub async fn child_stats(db: &PgPool, ids: &[i64]) -> sqlx::Result<HashMap<i64, 
         .collect())
 }
 
+const CHILD_SET: &str = r#"FROM tasks WHERE "parentId" = $1 AND state <> 'done'
+    AND NOT (state = 'skipped' AND COALESCE(error ->> 'key', '') NOT LIKE 'tasks.skipped.%')"#;
+
 /// Children in the D18 order: failed, running, paused, queued, stable by creation; the done are counted, not listed.
 pub async fn children(
     db: &PgPool,
@@ -43,19 +46,26 @@ pub async fn children(
     limit: i64,
     offset: i64,
 ) -> sqlx::Result<(Vec<TaskRow>, i64)> {
-    let rows = sqlx::query(
-        r#"SELECT *, count(*) OVER () AS total FROM tasks
-           WHERE "parentId" = $1 AND state <> 'done'
-             AND NOT (state = 'skipped' AND COALESCE(error ->> 'key', '') NOT LIKE 'tasks.skipped.%')
+    let sql = format!(
+        r#"SELECT *, count(*) OVER () AS total {CHILD_SET}
            ORDER BY CASE state WHEN 'failed' THEN 0 WHEN 'running' THEN 1 WHEN 'paused' THEN 2
                                WHEN 'queued' THEN 3 ELSE 4 END, "createdAt", id
            LIMIT $2 OFFSET $3"#,
-    )
-    .bind(parent)
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(db)
-    .await?;
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(parent)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(db)
+        .await?;
+    if rows.is_empty() && (offset > 0 || limit == 0) {
+        let sql = format!("SELECT count(*) {CHILD_SET}");
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(parent)
+            .fetch_one(db)
+            .await?;
+        return Ok((Vec::new(), total));
+    }
     page(rows)
 }
 
@@ -157,10 +167,9 @@ pub async fn list(
             .replace('_', "\\_");
         format!("%{escaped}%")
     });
+    let predicate = format!("{} AND {}", view_set(view, "$8"), filters(view));
     let sql = format!(
-        "SELECT t.*, count(*) OVER () AS total FROM tasks t WHERE {} AND {} ORDER BY {} LIMIT $9 OFFSET $10",
-        view_set(view, "$8"),
-        filters(view),
+        "SELECT t.*, count(*) OVER () AS total FROM tasks t WHERE {predicate} ORDER BY {} LIMIT $9 OFFSET $10",
         order(view)
     );
     let known: Vec<String> = kinds::all().iter().map(|k| k.name.to_owned()).collect();
@@ -169,14 +178,29 @@ pub async fn list(
         .bind(f.other)
         .bind(&f.state)
         .bind(&f.origin)
-        .bind(like)
+        .bind(&like)
         .bind(f.media_id)
-        .bind(known)
+        .bind(&known)
         .bind(f.scheduled_successes)
         .bind(limit)
         .bind(offset)
         .fetch_all(db)
         .await?;
+    if rows.is_empty() && (offset > 0 || limit == 0) {
+        let sql = format!("SELECT count(*) FROM tasks t WHERE {predicate}");
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(&f.kinds)
+            .bind(f.other)
+            .bind(&f.state)
+            .bind(&f.origin)
+            .bind(&like)
+            .bind(f.media_id)
+            .bind(&known)
+            .bind(f.scheduled_successes)
+            .fetch_one(db)
+            .await?;
+        return Ok((Vec::new(), total));
+    }
     page(rows)
 }
 

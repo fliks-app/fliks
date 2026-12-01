@@ -51,3 +51,63 @@ async fn children_keep_their_order_and_exclude_done_and_skipped(db: PgPool) {
     assert_eq!(total, 2);
     assert_eq!(rows[0].id, queued);
 }
+
+#[sqlx::test(migrations = false)]
+async fn empty_task_pages_keep_the_filtered_total(db: PgPool) {
+    let active = task(&db, None, "queued", "literal %_ root").await;
+    task(&db, Some(active), "failed", "literal %_ child").await;
+    task(&db, None, "done", "literal %_ history").await;
+    task(&db, None, "queued", "literal other root").await;
+    let filter = Filter {
+        kinds: Some(vec!["Backup".into()]),
+        origin: Some("manual".into()),
+        q: Some("%_".into()),
+        ..Filter::default()
+    };
+    for (view, total) in [(View::Live, 1), (View::Flat, 2), (View::History, 1)] {
+        for (limit, offset) in [(10, 100), (0, 0)] {
+            let (rows, actual) = store::list(&db, view, &filter, limit, offset)
+                .await
+                .unwrap();
+            assert!(rows.is_empty());
+            assert_eq!(actual, total);
+        }
+        let absent = Filter {
+            state: Some("paused".into()),
+            ..filter.clone()
+        };
+        for offset in [0, 100] {
+            let (rows, total) = store::list(&db, view, &absent, 10, offset).await.unwrap();
+            assert!(rows.is_empty());
+            assert_eq!(total, 0);
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn empty_child_pages_keep_the_parent_and_state_filtered_total(db: PgPool) {
+    let parent = task(&db, None, "running", "root").await;
+    task(&db, Some(parent), "queued", "visible").await;
+    task(&db, Some(parent), "done", "hidden").await;
+    task(&db, Some(parent), "skipped", "hidden").await;
+    let kept = task(&db, Some(parent), "skipped", "kept").await;
+    sqlx::query(r#"UPDATE tasks SET error = '{"key": "tasks.skipped.nothing"}' WHERE id = $1"#)
+        .bind(kept)
+        .execute(&db)
+        .await
+        .unwrap();
+    let other = task(&db, None, "running", "other root").await;
+    task(&db, Some(other), "failed", "other child").await;
+    let (rows, total) = store::children(&db, parent, 10, 0).await.unwrap();
+    assert_eq!((rows.len(), total), (2, 2));
+    for (limit, offset) in [(10, 100), (0, 0)] {
+        let (rows, total) = store::children(&db, parent, limit, offset).await.unwrap();
+        assert!(rows.is_empty());
+        assert_eq!(total, 2);
+    }
+    for offset in [0, 100] {
+        let (rows, total) = store::children(&db, -1, 10, offset).await.unwrap();
+        assert!(rows.is_empty());
+        assert_eq!(total, 0);
+    }
+}
