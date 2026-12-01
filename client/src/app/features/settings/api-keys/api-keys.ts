@@ -58,6 +58,7 @@ export class ApiKeysSettingsComponent implements OnInit {
   readonly pluginGrants = signal<string[]>([]);
   readonly issued = signal<IssuedApiKey | null>(null);
   readonly busy = signal(false);
+  readonly creating = signal(false);
 
   readonly name = signal('');
   readonly scopes = signal<string[]>([]);
@@ -105,6 +106,7 @@ export class ApiKeysSettingsComponent implements OnInit {
           expiresAt: expiryIso(this.expiry()),
         }),
       );
+      this.creating.set(false);
       this.name.set('');
       this.scopes.set([]);
       this.libraryIds.set([]);

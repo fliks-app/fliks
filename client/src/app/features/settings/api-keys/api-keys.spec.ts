@@ -88,7 +88,9 @@ describe('ApiKeysSettingsComponent', () => {
     const { cmp, fixture } = setup();
     await vi.waitFor(() => expect(cmp.libraries().length).toBe(2));
     fixture.detectChanges();
-    const box = fixture.nativeElement.querySelector('[data-testid="api-key-library-11"]') as HTMLInputElement;
+    const box = fixture.nativeElement.querySelector(
+      '[data-testid="api-key-create-dialog"] [data-testid="api-key-library-11"]',
+    ) as HTMLInputElement;
     box.click();
     expect(cmp.libraryIds()).toEqual([11]);
     box.click();

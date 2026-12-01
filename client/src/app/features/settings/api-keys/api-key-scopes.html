@@ -1,5 +1,5 @@
 <div class="flex flex-col gap-3">
-  <label class="label cursor-pointer justify-start gap-2 rounded-lg border border-error/40 p-2">
+  <label class="label cursor-pointer justify-start gap-2 whitespace-normal rounded-lg border border-error/40 p-2">
     <input type="checkbox" class="checkbox checkbox-error checkbox-sm" [checked]="full()" (change)="toggleFull()" />
     <span class="flex flex-col">
       <span class="label-text font-medium text-error">{{ 'settings.api_keys.scope_full' | translate }}</span>
@@ -10,7 +10,7 @@
     <fieldset class="flex flex-col gap-1" [disabled]="full()">
       <legend class="text-sm font-medium mb-1">{{ g.labelKey | translate }}</legend>
       @for (p of g.permissions; track p) {
-        <label class="label cursor-pointer justify-start gap-2 py-1">
+        <label class="label cursor-pointer justify-start gap-2 whitespace-normal py-1">
           <input
             type="checkbox"
             class="checkbox checkbox-xs"
