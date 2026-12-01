@@ -486,6 +486,21 @@ impl host::Host for Ctx {
             })
         )
     }
+    async fn library_ingest_from(
+        &mut self,
+        r: t::IngestRequest,
+        _origin: t::IngestOrigin,
+    ) -> Result<t::IngestResult, HostError> {
+        self.library_ingest(r).await
+    }
+    async fn library_ingest_episode_from(
+        &mut self,
+        r: t::IngestRequest,
+        item_id: u32,
+        _origin: t::IngestOrigin,
+    ) -> Result<t::IngestResult, HostError> {
+        self.library_ingest_episode(r, item_id).await
+    }
     async fn events_publish(&mut self, events: Vec<t::AcquisitionEvent>) -> Result<(), HostError> {
         let app = self.app();
         let id = self.sh.id.clone();
