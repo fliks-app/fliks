@@ -922,7 +922,7 @@ export class StreamingApiService {
         cacheMaxGb: number;
         cacheTtlHours: number;
         ffmpegSlots: number | null;
-        ffmpegSlotsAuto: number;
+        ffmpegSlotsAuto: number | null;
         /** Whether this host's ffmpeg build can pause a run mid-stream. */
         pauseCapability: 'stdin' | 'signal' | 'none';
       }>('/api/stream/info/effective-settings'),

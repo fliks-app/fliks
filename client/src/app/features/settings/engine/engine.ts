@@ -43,7 +43,7 @@ export class EngineSettingsComponent implements OnInit {
   readonly testResult = signal<string | null>(null);
   /** The engine's one ffmpeg budget (playback, background jobs, optimizations); blank = `ffmpegSlotsAuto`. */
   readonly ffmpegSlots = signal('');
-  readonly ffmpegSlotsAuto = signal(0);
+  readonly ffmpegSlotsAuto = signal<number | null>(null);
   /** Selected GPU render node, or 'auto' to let the backend pick. */
   readonly gpuRenderNode = signal('auto');
   /** The device-picker row shows only with more than one GPU. */

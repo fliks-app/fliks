@@ -2713,6 +2713,7 @@
       "ffmpeg_slots": "ffmpeg CPU budget",
       "ffmpeg_slots_help": "CPU shares for the engine's ffmpeg runs: a software playback takes one and always starts, each background job (scan, thumbnail, OCR...) takes one and waits, a CPU optimization takes its software encode weight, hardware runs take none. When empty: the CPU cores minus one.",
       "ffmpeg_slots_auto": "Automatic ({{count}})",
+      "ffmpeg_slots_auto_unknown": "Automatic",
       "gpu_device": "GPU device",
       "gpu_device_auto": "Automatic (default)",
       "gpu_device_help": "Auto: playback spreads over every GPU. A chosen GPU is the only one the engine uses, for optimizations and thumbnails too.",

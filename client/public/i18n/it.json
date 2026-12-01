@@ -2713,6 +2713,7 @@
       "ffmpeg_slots": "Budget CPU di ffmpeg",
       "ffmpeg_slots_help": "Quote di CPU delle esecuzioni ffmpeg del motore: una riproduzione software ne occupa una e parte sempre, ogni lavoro in background (scansione, miniatura, OCR...) ne occupa una e attende, un'ottimizzazione CPU occupa il suo peso di codifica software, le esecuzioni hardware non ne occupano. Se vuoto: i core CPU meno uno.",
       "ffmpeg_slots_auto": "Automatico ({{count}})",
+      "ffmpeg_slots_auto_unknown": "Automatico",
       "gpu_device": "Dispositivo GPU",
       "gpu_device_auto": "Automatico (predefinito)",
       "gpu_device_help": "Auto: la riproduzione si distribuisce su tutte le GPU. Una GPU scelta è l'unica che il motore usa, anche per ottimizzazioni e miniature.",

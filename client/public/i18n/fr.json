@@ -2713,6 +2713,7 @@
       "ffmpeg_slots": "Budget CPU ffmpeg",
       "ffmpeg_slots_help": "Parts de CPU des exécutions ffmpeg du moteur : une lecture logicielle en prend une et démarre toujours, chaque travail de fond (analyse, vignette, OCR…) en prend une et attend, une optimisation CPU prend son poids d'encodage logiciel, les exécutions matérielles n'en prennent pas. Vide : les cœurs CPU moins un.",
       "ffmpeg_slots_auto": "Automatique ({{count}})",
+      "ffmpeg_slots_auto_unknown": "Automatique",
       "gpu_device": "Périphérique GPU",
       "gpu_device_auto": "Automatique (défaut)",
       "gpu_device_help": "Auto : la lecture se répartit sur tous les GPU. Un GPU choisi est le seul que le moteur utilise, optimisations et vignettes comprises.",
