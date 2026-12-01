@@ -73,7 +73,7 @@
        only inset the rows need, and 16px on each side is width they lose. -->
   <div class="-mx-5 sm:mx-0">
     @if (error()) {
-      <div role="alert" class="alert alert-error text-sm">{{ error() }}</div>
+      <div role="alert" class="alert alert-error mx-5 text-sm sm:mx-0">{{ error() }}</div>
     } @else if (showSpinnerPanel()) {
       <div
         class="flex min-h-64 flex-col items-center justify-center gap-3 pt-16 pb-10 text-center"

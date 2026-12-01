@@ -1,6 +1,7 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ReleaseSearchStreamService, type IndexerRosterEntry } from './release-search-stream.service';
+import { ReleaseSearchStreamService, releaseSearchContext, type IndexerRosterEntry } from './release-search-stream.service';
+import { SKIP_ERROR_TOAST } from '../../core/interceptors/error.interceptor';
 import { SseService } from '../../core/services/sse.service';
 import { sseStub } from '../../testing/sse.stub';
 import type { MovieRelease } from './media-detail-release-picker.service';
@@ -243,5 +244,11 @@ describe('ReleaseSearchStreamService', () => {
 
     const failing = (pluginId: string) => ({ pluginId, name: pluginId, fetch: () => Promise.reject(new Error('down')) });
     await expect(service.run([failing('x'), failing('y')], { releases, indexers })).rejects.toThrow('down');
+  });
+});
+
+describe('releaseSearchContext', () => {
+  it('leaves the failure to the modal: no toast', () => {
+    expect(releaseSearchContext().get(SKIP_ERROR_TOAST)).toBe(true);
   });
 });
