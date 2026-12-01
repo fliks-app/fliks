@@ -144,15 +144,22 @@ pub async fn call(
         .subject(json!({"title": r.source_label, "mediaId": r.media_id}))
         .origin(Origin::new(OriginKind::Download).with_ref(reference))
         .payload(payload);
-    let ended = tasks::run_now_and_wait(st, new)
+    // The call ends with the import itself; its follow-up children keep running.
+    let id = tasks::enqueue(st, new)
         .await
-        .map_err(|e| host_err("ERR", e.to_string()))?;
-    match st.ingest.plugin_imports.get(ended.row.id) {
-        Some(out) => (*out).clone(),
-        None => Err(host_err(
-            "ERR",
-            "library.ingest: the import was interrupted by a restart",
-        )),
+        .map_err(|e| host_err("ERR", e.to_string()))?
+        .id;
+    let outcome = st.ingest.plugin_imports.wait(id);
+    let ended = tasks::wait_for(st, id);
+    tokio::select! {
+        out = outcome => (*out).clone(),
+        _ = ended => match st.ingest.plugin_imports.get(id) {
+            Some(out) => (*out).clone(),
+            None => Err(host_err(
+                "ERR",
+                "library.ingest: the import was interrupted by a restart",
+            )),
+        },
     }
 }
 

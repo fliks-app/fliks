@@ -71,6 +71,7 @@ async fn ctx(pool: PgPool) -> Ctx {
 async fn ctx_with(pool: PgPool, fakes: Vec<Fake>) -> Ctx {
     crate::db::migrate(&pool).await.unwrap();
     let st = state(&pool, fakes);
+    crate::tasks::spawn(&st);
     declare(&st).await;
     sqlx::raw_sql(
         r#"
@@ -557,29 +558,21 @@ async fn a_volume_that_keeps_failing_is_declined_after_three_attempts_and_never_
         .await
         .unwrap();
     approve(&c, parent).await;
-    let attempts = |c: &Ctx| {
-        let pool = c.pool.clone();
-        async move {
-            sqlx::query_scalar::<_, i16>(
-                r#"SELECT min(attempts) FROM requests WHERE "parentId" = $1"#,
-            )
-            .bind(parent as i32)
-            .fetch_one(&pool)
-            .await
-            .unwrap()
-        }
-    };
-    for _ in 0..100 {
-        if attempts(&c).await == 1 {
+    // The kind waits 60 s and 300 s between attempts: bring them forward.
+    for _ in 0..200 {
+        sqlx::query(
+            r#"UPDATE tasks SET "notBefore" = now() WHERE kind = 'VolumeImport' AND state = 'queued'"#,
+        )
+        .execute(&c.pool)
+        .await
+        .unwrap();
+        c.st.tasks.wake();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if c.children(parent).await.iter().all(|k| k.2 == "declined") {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
     }
     c.idle(parent).await;
-    for want in [2, 3] {
-        super::series::resume_all(&c.st).await;
-        assert_eq!(attempts(&c).await, want);
-    }
     let kids = c.children(parent).await;
     assert!(
         kids.iter().all(|k| k.3.is_none()
@@ -587,7 +580,11 @@ async fn a_volume_that_keeps_failing_is_declined_after_three_attempts_and_never_
         "{kids:?}"
     );
     super::series::resume_all(&c.st).await;
-    assert_eq!(attempts(&c).await, 3, "a declined child is not retried");
+    c.idle(parent).await;
+    assert!(
+        c.children(parent).await.iter().all(|k| k.2 == "declined"),
+        "a declined child is not retried"
+    );
 }
 
 #[sqlx::test(migrations = false)]

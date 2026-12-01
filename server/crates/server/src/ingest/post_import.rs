@@ -20,17 +20,21 @@ const HANDOFF_TTL: Duration = Duration::from_secs(600);
 
 /// A value an enqueuer hands to the body of the task it enqueued, too big or too live for the payload.
 /// ponytail: in memory, lost on restart; the kinds using it fail on restart.
-pub struct Handoff<T>(Arc<std::sync::Mutex<HashMap<i64, Arc<T>>>>);
+pub struct Handoff<T>(
+    Arc<std::sync::Mutex<HashMap<i64, Arc<T>>>>,
+    Arc<tokio::sync::Notify>,
+);
 
 impl<T> Default for Handoff<T> {
     fn default() -> Self {
-        Self(Arc::default())
+        Self(Arc::default(), Arc::default())
     }
 }
 
 impl<T: Send + Sync + 'static> Handoff<T> {
     pub fn put(&self, key: i64, value: T) {
         self.0.lock_clean().insert(key, Arc::new(value));
+        self.1.notify_waiters();
         let map = self.0.clone();
         tokio::spawn(async move {
             tokio::time::sleep(HANDOFF_TTL).await;
@@ -40,6 +44,17 @@ impl<T: Send + Sync + 'static> Handoff<T> {
 
     pub fn get(&self, key: i64) -> Option<Arc<T>> {
         self.0.lock_clean().get(&key).cloned()
+    }
+
+    /// The value once it is put: the body of its task may end long after (its children run on).
+    pub async fn wait(&self, key: i64) -> Arc<T> {
+        loop {
+            let arrived = self.1.notified();
+            if let Some(v) = self.get(key) {
+                return v;
+            }
+            arrived.await;
+        }
     }
 
     pub fn take(&self, key: i64) -> Option<Arc<T>> {
