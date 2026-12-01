@@ -95,6 +95,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         qoe::sessions,
         qoe::session,
         qoe::summary,
+        qoe::history,
         qoe::events,
         users::list,
         users::create,

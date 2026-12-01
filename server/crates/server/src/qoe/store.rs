@@ -386,3 +386,15 @@ pub async fn summary_rows(
     .fetch_all(db)
     .await
 }
+
+/// Every non-live row seen since `floor`, for the history aggregation.
+pub async fn history_rows(db: &PgPool, floor: DateTime<Utc>) -> sqlx::Result<Vec<QoeRow>> {
+    sqlx::query_as!(
+        QoeRow,
+        r#"SELECT * FROM playback_qoe_sessions
+           WHERE "lastSeenAt" >= $1 AND "playMethod" IS DISTINCT FROM 'live'"#,
+        floor
+    )
+    .fetch_all(db)
+    .await
+}

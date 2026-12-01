@@ -22,7 +22,7 @@ use sqlx::Row;
 use std::time::UNIX_EPOCH;
 
 /// The library's profile as a comparison context; none only when it has no profile.
-async fn context(st: &AppState, library: i32) -> sqlx::Result<Option<select::Context>> {
+pub(crate) async fn context(st: &AppState, library: i32) -> sqlx::Result<Option<select::Context>> {
     let row = sqlx::query(
         r#"SELECT l."allowRename" AS allow_rename, p.document FROM libraries l
            JOIN optimize_profiles p ON p.id = l."optimizeProfileId" WHERE l.id = $1"#,

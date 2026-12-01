@@ -303,3 +303,176 @@ async fn a_disabled_backup_schedule_is_a_warning(pool: PgPool) {
     health::run(&c.st).await.unwrap();
     assert!(backup(&call(&c, "GET", "/api/system/checks").await.1));
 }
+
+async fn check_levels(c: &Ctx) -> Vec<(String, String)> {
+    let (_, b) = call(c, "GET", "/api/system/checks").await;
+    b["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| {
+            (
+                k["key"].as_str().unwrap().to_owned(),
+                k["state"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+async fn backup_done(pool: &PgPool, days: i32) {
+    sqlx::query(
+        r#"WITH n AS (SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id)
+           INSERT INTO tasks (id, "rootId", kind, lane, state, position, "originKind", "notBefore", "endedAt")
+           SELECT id, id, 'Backup', 'backup', 'done', id, 'system', now(), now() - make_interval(days => $1) FROM n"#,
+    )
+    .bind(days)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_stale_backup_is_a_warning_that_clears_and_is_skipped_when_off_or_paused(pool: PgPool) {
+    let tmp = std::env::temp_dir();
+    let c = ctx(pool.clone(), tmp.to_str().unwrap()).await;
+    let stale = |l: &[(String, String)]| l.iter().any(|k| k.0 == "backup:stale" && k.1 == "warn");
+    health::run(&c.st).await.unwrap();
+    assert!(!stale(&check_levels(&c).await), "no backup yet");
+
+    backup_done(&pool, 8).await;
+    health::run(&c.st).await.unwrap();
+    assert!(stale(&check_levels(&c).await));
+
+    sqlx::query(
+        r#"UPDATE task_control SET "pausedSince" = now() - interval '2 days' WHERE id = 1"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    health::run(&c.st).await.unwrap();
+    assert!(!stale(&check_levels(&c).await), "skipped while paused");
+    sqlx::query(r#"UPDATE task_control SET "pausedSince" = NULL WHERE id = 1"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    sqlx::query(
+        r#"INSERT INTO app_settings ("key", "value") VALUES ('scheduler.Backup.enabled', 'false')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    health::run(&c.st).await.unwrap();
+    assert!(
+        !stale(&check_levels(&c).await),
+        "skipped when the schedule is off"
+    );
+    sqlx::query(r#"DELETE FROM app_settings WHERE "key" = 'scheduler.Backup.enabled'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    health::run(&c.st).await.unwrap();
+    assert!(stale(&check_levels(&c).await));
+    backup_done(&pool, 1).await;
+    health::run(&c.st).await.unwrap();
+    assert!(!stale(&check_levels(&c).await), "a fresh backup clears it");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_device_that_stalls_in_most_playbacks_is_a_warning_that_clears(pool: PgPool) {
+    let tmp = std::env::temp_dir();
+    let c = ctx(pool.clone(), tmp.to_str().unwrap()).await;
+    for i in 0..5 {
+        sqlx::query(
+            r#"INSERT INTO playback_qoe_sessions ("sessionId", "playbackId", "userId", "deviceLabel", "startedAt", "lastSeenAt", "stallCount", "playbackVerdict")
+               VALUES ($1, $1, 1, 'Living room TV', now(), now(), 2, 'device')"#,
+        )
+        .bind(format!("s{i}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    health::run(&c.st).await.unwrap();
+    let (_, b) = call(&c, "GET", "/api/system/checks").await;
+    let k = b["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["code"] == "playback_device_struggling")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (
+            k["state"].as_str(),
+            k["params"]["stallPct"].as_i64(),
+            k["params"]["verdict"].as_str()
+        ),
+        (Some("warn"), Some(100), Some("device"))
+    );
+    sqlx::query("UPDATE playback_qoe_sessions SET \"stallCount\" = 0")
+        .execute(&pool)
+        .await
+        .unwrap();
+    health::run(&c.st).await.unwrap();
+    assert!(
+        check_levels(&c)
+            .await
+            .iter()
+            .all(|k| !k.0.starts_with("device:"))
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_health_route_times_the_database_and_counts_the_log_ring(pool: PgPool) {
+    let tmp = std::env::temp_dir();
+    let c = ctx(pool, tmp.to_str().unwrap()).await;
+    let (s, b) = call(&c, "GET", "/api/system/health").await;
+    assert_eq!(s, 200);
+    assert!(
+        b["database"]["latencyMs"]
+            .as_f64()
+            .is_some_and(|l| l >= 0.0)
+    );
+    assert!(b["logs"]["errors24h"].is_u64() && b["logs"]["warnings24h"].is_u64());
+    assert!(b["logs"]["errorsCapped"].is_boolean() && b["logs"]["warningsCapped"].is_boolean());
+    assert!(
+        b["logs"]["since"].is_string(),
+        "a fresh process is under a day old"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn folders_on_one_filesystem_are_one_entry_with_the_bytes_added(pool: PgPool) {
+    let tmp = std::env::temp_dir();
+    let sub = tmp.join(format!("fliks-fs-{}", std::process::id()));
+    std::fs::create_dir_all(&sub).unwrap();
+    let c = ctx(pool.clone(), tmp.to_str().unwrap()).await;
+    sqlx::raw_sql("INSERT INTO libraries (id, name) VALUES (2, 'L2')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO library_folders (id, "libraryId", path) VALUES (2, 2, $1)"#)
+        .bind(sub.to_str().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO library_folders (id, "libraryId", path) VALUES (3, 2, '/nonexistent/fs');
+           INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES (11, 'Beta', 'movie', 2, 'b');
+           INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "createdAt")
+             VALUES (10, 1, 'a.mkv', 100, 'q', now()), (11, 2, 'b.mkv', 50, 'q', now()), (11, 3, 'c.mkv', 7, 'q', now()),
+                    (10, 1, 'old.mkv', 999, 'q', now() - interval '40 days');"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, b) = call(&c, "GET", "/api/system/stats").await;
+    assert_eq!(s, 200);
+    let fs = b["filesystems"].as_array().unwrap();
+    assert_eq!(fs.len(), 2, "{fs:?}");
+    assert_eq!(fs[0]["label"], "L1, L2");
+    assert_eq!(fs[0]["addedBytes30d"], 150);
+    assert_eq!(fs[1]["addedBytes30d"], 7);
+    assert!(fs[0]["totalSpace"].as_i64().unwrap() > 0);
+}
