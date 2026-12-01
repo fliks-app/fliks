@@ -638,7 +638,9 @@ async fn auto_detect_runs_only_when_the_setting_is_true_or_absent(pool: PgPool) 
     .execute(&c.pool)
     .await
     .unwrap();
-    detect::auto_detect_missing(&c.st, c.series).await.unwrap();
+    detect::auto_detect_missing(&c.st, c.series, None)
+        .await
+        .unwrap();
     let n = |c: &Ctx| {
         let pool = c.pool.clone();
         async move {
@@ -653,7 +655,9 @@ async fn auto_detect_runs_only_when_the_setting_is_true_or_absent(pool: PgPool) 
         .execute(&c.pool)
         .await
         .unwrap();
-    detect::auto_detect_missing(&c.st, c.series).await.unwrap();
+    detect::auto_detect_missing(&c.st, c.series, None)
+        .await
+        .unwrap();
     assert_eq!(n(&c).await, 1);
     let origin: String = sqlx::query_scalar(r#"SELECT "originKind" FROM tasks"#)
         .fetch_one(&c.pool)

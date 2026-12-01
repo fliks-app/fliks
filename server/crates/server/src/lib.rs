@@ -261,10 +261,6 @@ async fn boot(
     account_session::spawn(&state).await;
     media::service::recover(&state).await;
     ingest::books::merge::resume_backfills(&state).await;
-    tokio::spawn({
-        let st = state.clone();
-        async move { ingest::post_import::recover_when_engine_ready(&st).await }
-    });
     tokio::spawn(jobs::rescan_stale_probes(state.clone()));
     tokio::spawn(jobs::fill_missing_images(state.clone()));
     tokio::spawn(jobs::ratings_backfill(state.clone()));

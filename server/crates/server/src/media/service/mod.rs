@@ -9,7 +9,7 @@ mod import;
 mod monitored;
 pub mod orphans;
 pub(crate) mod podcast_import;
-mod refresh;
+pub(crate) mod refresh;
 mod relocate;
 mod remove;
 

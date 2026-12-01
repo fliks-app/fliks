@@ -313,7 +313,7 @@ async fn link_release(
         && other != media
     {
         if aliases::absorb_into(st, media, other).await? {
-            st.ingest.settle.schedule(st, other);
+            st.ingest.settle.schedule(st, other).await;
             return Ok(Outcome::Merged(other));
         }
         tracing::warn!("album #{media}: an album of another library holds the release {release}");

@@ -172,15 +172,23 @@ impl Ctx {
         panic!("the volumes of #{parent} were not imported");
     }
 
-    /// Waits for the background pass to release the parent's lock, so the next pass cannot skip.
+    /// Waits for the parent's volume imports to leave the task queue.
     async fn idle(&self, parent: i64) {
         for _ in 0..500 {
-            if !self.st.series_imports.held(&(parent as i32)) {
+            let active: bool = sqlx::query_scalar(
+                r#"SELECT EXISTS (SELECT 1 FROM tasks WHERE kind = 'VolumeImport'
+                   AND payload->>'parentId' = $1 AND state IN ('queued', 'running', 'paused'))"#,
+            )
+            .bind(parent.to_string())
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+            if !active {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("the import pass of #{parent} never released its lock");
+        panic!("the volume imports of #{parent} never ended");
     }
 
     async fn children(

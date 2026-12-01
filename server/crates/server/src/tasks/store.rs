@@ -634,7 +634,8 @@ pub async fn pick(db: &PgPool, global_pause: bool, per_lane: i64) -> sqlx::Resul
              WHERE t.state = 'queued' AND t.kind = ANY($1) AND t."notBefore" <= now()
                AND (NOT $2 OR t.exempt)
                AND NOT EXISTS (SELECT 1 FROM task_deps d JOIN tasks p ON p.id = d."dependsOn"
-                               WHERE d."taskId" = t.id AND p.state IN ('queued', 'running', 'paused'))
+                               WHERE d."taskId" = t.id AND (p.state = 'running'
+                                 OR (p.state IN ('queued', 'paused') AND (p.attempt = 0 OR d.edge = 'requires'))))
                AND (t.exempt OR NOT EXISTS (SELECT 1 FROM tasks r WHERE r.id = t."rootId" AND r.state = 'paused'))
            ) q WHERE rn <= $3 ORDER BY priority DESC, position, id"#,
     )

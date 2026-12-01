@@ -7214,6 +7214,17 @@
       "LiveTvSourceSync": "Live TV source sync",
       "MediaCleanup": "Clean up the library",
       "OrphanImport": "Import detected media",
+      "OrphanScan": "Scan a folder",
+      "LibraryImport": "Library import",
+      "Import": "Import",
+      "VolumeImport": "Import a volume",
+      "Enrich": "Analyze imported file",
+      "Settle": "Finish importing media",
+      "SubtitleSearchFile": "Search subtitles for a file",
+      "SubtitleAutoSync": "Sync a carried subtitle",
+      "MediaImages": "Download images",
+      "MediaCredits": "Save cast and crew",
+      "ArtworkFill": "Fill artwork",
       "PodcastRefresh": "Refresh podcasts",
       "RatingsBackfill": "Fill missing ratings",
       "RefreshMetadata": "Refresh metadata",
@@ -7237,6 +7248,7 @@
     "stop": {
       "not_active": "The task already ended.",
       "external": "This task cannot be stopped from here.",
+      "download_import": "Imports of downloads are managed on the Downloads page.",
       "unavailable": "This task cannot be stopped."
     },
     "pause": {

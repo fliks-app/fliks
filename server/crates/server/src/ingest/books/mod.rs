@@ -448,7 +448,7 @@ pub async fn register_to(
     for r in &out {
         st.ingest.queue.enqueue(st, r.file_id).await;
     }
-    st.ingest.settle.schedule(st, media);
+    st.ingest.settle.schedule(st, media).await;
     Ok(Registration {
         files: out,
         conflicts,
@@ -1086,8 +1086,8 @@ async fn drain_pass(st: &AppState) -> bool {
                 tracing::warn!("Drain[media #{id}]: file merge failed: {e}");
             }
         } else if has_file {
-            if !st.ingest.settle.pending(id) {
-                st.ingest.settle.schedule(st, id);
+            if !st.ingest.settle.pending(st, id).await {
+                st.ingest.settle.schedule(st, id).await;
             }
         } else {
             match merge_editions(st, id, false, Priority::Background).await {
@@ -1134,7 +1134,7 @@ pub async fn settled(st: &AppState, media: i32) -> bool {
         Err(e) => {
             tracing::warn!("Post-import[book #{media}]: {}", e.cause);
             if e.retry {
-                st.ingest.settle.schedule(st, e.media);
+                st.ingest.settle.schedule(st, e.media).await;
                 complete = false;
             }
             e.media

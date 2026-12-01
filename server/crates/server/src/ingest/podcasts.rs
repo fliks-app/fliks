@@ -106,7 +106,7 @@ pub async fn register(
     for r in &out {
         st.ingest.queue.enqueue(st, r.file_id).await;
     }
-    st.ingest.settle.schedule(st, media);
+    st.ingest.settle.schedule(st, media).await;
     Ok(Registration {
         files: out,
         conflicts,

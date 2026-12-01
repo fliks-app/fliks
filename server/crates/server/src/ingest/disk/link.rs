@@ -241,7 +241,7 @@ async fn relink_in_place(
         });
     }
     if !l.file_ids.is_empty() {
-        st.ingest.settle.schedule(st, media.id);
+        st.ingest.settle.schedule(st, media.id).await;
     }
     if !l.added.is_empty() {
         crate::media_servers::dispatch_detached(st, "library.rescan");

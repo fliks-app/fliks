@@ -14,7 +14,7 @@ impl Executor for Server {
             )));
         };
         let cancel = ctx.cancel.clone();
-        let mut handle = tokio::spawn(body(ctx));
+        let mut handle = tokio::spawn(crate::tasks::within(ctx.row.id, body(ctx)));
         tokio::select! {
             joined = &mut handle => match joined {
                 Ok(out) => out,
