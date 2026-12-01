@@ -670,7 +670,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                         self.finishTask(id: id, error: error)
                         return
                     }
-                    self.requeueAfterCapacity(id: id, retryAfter: restart ? "0.1" : http.value(forHTTPHeaderField: "Retry-After"))
+                    let named = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
+                    self.requeueAfterCapacity(id: id, delay: restart ? 0.1 : (named > 0 ? named : 5))
                 }
             }.resume()
             return
@@ -683,10 +684,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         return json["code"] as? String == "download_restart"
     }
 
-    private func requeueAfterCapacity(id: String, retryAfter: String?) {
+    private func requeueAfterCapacity(id: String, delay wait: TimeInterval) {
         guard var again = requests[id] else { return }
-        let named = Double(retryAfter ?? "") ?? 0
-        let wait = named > 0 ? named : 5
         if let partial = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: partial) }
         relativePathById.removeValue(forKey: id)
         persistAssetState()
