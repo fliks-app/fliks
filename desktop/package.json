@@ -30,8 +30,8 @@
     "velopack": "1.2.161"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "electron": "^45.4.1",
+    "@types/node": "^26.6.11",
+    "electron": "^45.5.0",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.28.2",
     "node-addon-api": "^8.9.2",
