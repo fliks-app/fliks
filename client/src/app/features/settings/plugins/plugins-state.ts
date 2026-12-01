@@ -34,11 +34,22 @@ export interface PluginEntry {
 export const CATEGORIES = ['metadata', 'download', 'notifications', 'other'] as const;
 export type PluginCategory = (typeof CATEGORIES)[number];
 
+/** What the plugin may do: the installed grant, else the newest offered version's. */
+function capabilitiesOf(entry: PluginEntry): readonly string[] {
+  return entry.installed?.capabilities ?? entry.catalog?.plugin.installable.at(-1)?.capabilities ?? [];
+}
+
+/** The media kinds its providers serve, from `provider:<namespace>:<kind>`. */
+export function mediaKindsOf(entry: PluginEntry): string[] {
+  const kinds = capabilitiesOf(entry).filter((c) => c.startsWith('provider:')).map((c) => c.slice(c.lastIndexOf(':') + 1));
+  return [...new Set(kinds)];
+}
+
 /** The catalog's category, else what the plugin may do tells it. */
 export function categoryOf(entry: PluginEntry): PluginCategory {
   const declared = entry.catalog?.plugin.category;
   if (CATEGORIES.includes(declared as PluginCategory)) return declared as PluginCategory;
-  const caps = entry.installed?.capabilities ?? [];
+  const caps = capabilitiesOf(entry);
   if (caps.includes('scope:ingest:write')) return 'download';
   if (caps.some((c) => c.startsWith('provider:'))) return 'metadata';
   return 'other';

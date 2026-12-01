@@ -120,11 +120,11 @@ async function createComponent(rows: PluginSummary[] = [ROW], offers: CatalogPlu
 }
 
 function action(page: PluginsSettingsComponent, id: string, key: string) {
-  return page.actionsById().get(id)?.find((a) => a.labelKey === key || a.label === key);
+  return page.actionsById().get(id)?.().find((a) => a.labelKey === key || a.label === key);
 }
 
 function cardText(fixture: ComponentFixture<unknown>): string {
-  return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-media-card'))
+  return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li, article'))
     .map((c) => c.textContent)
     .join('|');
 }
@@ -243,7 +243,7 @@ describe('PluginsSettingsComponent: cards', () => {
     const { fixture, http, page, state } = await createComponent([ROW], [offer('fliks.acme', ['1.0.0', '1.1.0'])]);
 
     expect(state.installed()[0].updateTo).toBe('1.1.0');
-    expect(cardText(fixture)).toContain('settings.plugins.update_badge');
+    expect(cardText(fixture)).toContain('settings.plugins.catalogue.switch_to');
 
     action(page, 'fliks.acme', 'settings.plugins.catalogue.switch_to')!.run();
     await settle(fixture);
@@ -256,6 +256,7 @@ describe('PluginsSettingsComponent: cards', () => {
   it('the newest version installed shows no update', async () => {
     const { fixture, page, state } = await createComponent([ROW], [offer('fliks.acme', ['1.0.0'])]);
     expect(state.installed()[0].updateTo).toBeNull();
+    expect(cardText(fixture)).not.toContain('settings.plugins.catalogue.switch_to');
     expect(cardText(fixture)).not.toContain('settings.plugins.update_badge');
   });
 
@@ -305,19 +306,26 @@ describe('PluginsSettingsComponent: cards', () => {
     expect(state.descriptionFor(state.installed()[0])).toBe('Data');
   });
 
-  it('a catalog plugin not installed lists under the catalogue, with an install action', async () => {
-    const { page } = await createComponent([ROW], [offer('fliks.other', ['0.1.0'])]);
-    expect(page.sections().map((s) => [s.key, s.entries.map((e) => e.id)])).toEqual([
-      ['installed', ['fliks.acme']],
-      ['available', ['fliks.other']],
-    ]);
+  it('a catalog plugin not installed lists in its category block, and its install button inspects the newest version', async () => {
+    const { fixture, http, page } = await createComponent([ROW], [offer('fliks.other', ['0.1.0'])]);
+    expect(page.installedEntries().map((e) => e.id)).toEqual(['fliks.acme']);
+    expect(page.blocks().map((b) => [b.id, b.entries.map((e) => e.id)])).toEqual([['other', ['fliks.other']]]);
     expect(action(page, 'fliks.other', 'settings.plugins.catalogue.install')).toBeDefined();
+
+    page.setShow('available');
+    await settle(fixture);
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('article button')!.click();
+    await settle(fixture);
+    const req = http.expectOne({ url: '/api/plugins/sources/1/inspect', method: 'POST' });
+    expect(req.request.body).toEqual({ pluginId: 'fliks.other', version: '0.1.0' });
+    req.flush({ installable: false, refusalCode: 'x' });
+    await settle(fixture);
   });
 
   it('VERDICT: a plugin pinned to never offers no update, on the card or in the count', async () => {
-    const { page } = await createComponent([{ ...ROW, updatePolicy: 'never' }], [offer('fliks.acme', ['1.0.0', '1.1.0'])]);
+    const { fixture, page } = await createComponent([{ ...ROW, updatePolicy: 'never' }], [offer('fliks.acme', ['1.0.0', '1.1.0'])]);
     expect(action(page, 'fliks.acme', 'settings.plugins.catalogue.switch_to')).toBeUndefined();
-    expect(page.counts().updates).toBe(0);
+    expect(cardText(fixture)).not.toContain('settings.plugins.catalogue.switch_to');
   });
 
   it('two sources offering one plugin: the newest installable wins', async () => {
@@ -398,60 +406,93 @@ describe('PluginsSettingsComponent: search and filters', () => {
     { ...ROW, pluginId: 'p.notify', name: 'Notify', description: 'Sends a chat message' },
   ];
 
-  const ids = (page: PluginsSettingsComponent) => page.sections().flatMap((s) => s.entries.map((e) => e.id));
+  const installedIds = (page: PluginsSettingsComponent) => page.installedEntries().map((e) => e.id);
+  const blockIds = (page: PluginsSettingsComponent) => page.blocks().map((b) => [b.id, b.entries.map((e) => e.id)]);
 
-  it('VERDICT: a search spans installed and catalogue, ignoring accents and case, in one flat list', async () => {
+  it('VERDICT: a search narrows both tabs, ignoring accents and case', async () => {
     const { page } = await createComponent(ROWS, [{ ...offer('p.chat', ['1.0.0']), description: 'Chat bridge' }]);
 
     page.query.set('CHAT');
-    expect(page.sections().map((s) => s.key)).toEqual([null]);
-    expect(ids(page)).toEqual(['p.notify', 'p.chat']);
+    expect(installedIds(page)).toEqual(['p.notify']);
+    expect(blockIds(page)).toEqual([['other', ['p.chat']]]);
+    expect(page.counts()).toEqual({ installed: 1, available: 1 });
 
     page.query.set('metadonnees ana');
-    expect(ids(page)).toEqual(['p.meta']);
+    expect(installedIds(page)).toEqual(['p.meta']);
   });
 
-  it('counts each filter on the current search, and an update filter keeps only what has one', async () => {
+  it('the catalogue lists every offered plugin, installed ones included, one block per category', async () => {
     const { fixture, page } = await createComponent(ROWS, [offer('p.meta', ['1.0.0', '2.0.0']), offer('p.new', ['1.0.0'])]);
-    expect(page.counts()).toEqual({ all: 3, installed: 2, updates: 1, available: 1 });
+    expect(page.counts()).toEqual({ installed: 2, available: 2 });
+    expect(blockIds(page)).toEqual([
+      ['metadata', ['p.meta']],
+      ['other', ['p.new']],
+    ]);
 
-    page.setShow('updates');
+    page.setShow('available');
     await settle(fixture);
-    expect(page.show()).toBe('updates');
-    expect(ids(page)).toEqual(['p.meta']);
+    expect(page.show()).toBe('available');
+    expect(fixture.nativeElement.querySelectorAll('section[aria-labelledby]').length).toBe(2);
   });
 
-  it('a category filter narrows the list and the counts', async () => {
-    const { fixture, page } = await createComponent(ROWS);
-    page.toggleCategory('metadata');
+  it('a category filter keeps its block only', async () => {
+    const { fixture, page } = await createComponent(ROWS, [offer('p.meta', ['1.0.0']), offer('p.new', ['1.0.0'])]);
+    page.setCategory('metadata');
     await settle(fixture);
-    expect(ids(page)).toEqual(['p.meta']);
-    expect(page.counts().installed).toBe(1);
-    page.toggleCategory('metadata');
+    expect(blockIds(page)).toEqual([['metadata', ['p.meta']]]);
+    page.setCategory(null);
     await settle(fixture);
-    expect(ids(page)).toEqual(['p.meta', 'p.notify']);
+    expect(blockIds(page).map(([id]) => id)).toEqual(['metadata', 'other']);
   });
 
-  it('an empty update filter says everything is up to date', async () => {
-    const { fixture, page } = await createComponent(ROWS);
-    page.setShow('updates');
+  it('the metadata block filters by the media kind its providers serve; a kind it lacks filters nothing', async () => {
+    const versions = (caps: string[]) => [{ version: '1.0.0', pluginApi: 3, fliks: '*', capabilities: caps }];
+    const { fixture, page } = await createComponent(
+      [],
+      [
+        { ...offer('p.tmdb', []), category: 'metadata', installable: versions(['namespace:tmdb', 'provider:tmdb:movie', 'provider:tmdb:series']) },
+        { ...offer('p.books', []), category: 'metadata', installable: versions(['provider:ns:x:book']) },
+        { ...offer('p.dl', []), category: 'download', installable: versions(['provider:dl:book']) },
+      ],
+    );
+    const meta = () => page.blocks().find((b) => b.id === 'metadata')!;
+    expect(meta().kinds).toEqual(['movie', 'series', 'book']);
+    expect(page.blocks().find((b) => b.id === 'download')!.kinds).toEqual([]);
+
+    page.setKind('book');
     await settle(fixture);
-    expect(fixture.nativeElement.textContent).toContain('settings.plugins.search.no_updates');
+    expect(meta().entries.map((e) => e.id)).toEqual(['p.books']);
+    expect(page.blocks().find((b) => b.id === 'download')!.entries.map((e) => e.id)).toEqual(['p.dl']);
+
+    page.setKind('album');
+    await settle(fixture);
+    expect(meta().kind).toBeNull();
+    expect(meta().entries.map((e) => e.id)).toEqual(['p.tmdb', 'p.books']);
   });
 
-  it('VERDICT: a Manage Settings role sees only installed plugins, without the catalogue filter', async () => {
+  it('an empty category says so', async () => {
+    const { fixture, page } = await createComponent(ROWS, [offer('p.new', ['1.0.0'])]);
+    page.setShow('available');
+    await settle(fixture);
+    page.setCategory('notifications');
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).toContain('settings.plugins.search.no_category');
+  });
+
+  it('VERDICT: a Manage Settings role sees only installed plugins, without the catalogue tab', async () => {
     const { fixture, page } = await createComponent(ROWS, [offer('p.new', ['1.0.0'])], false);
     page.setShow('available');
     await settle(fixture);
-    expect(page.show()).toBe('all');
-    expect(ids(page)).toEqual(['p.meta', 'p.notify']);
+    expect(page.show()).toBe('installed');
+    expect(installedIds(page)).toEqual(['p.meta', 'p.notify']);
+    expect(fixture.nativeElement.querySelector('[role="tablist"]')).toBeNull();
   });
 
   it('a search with no match says so', async () => {
     const { fixture, page } = await createComponent(ROWS);
     page.query.set('zzz');
     fixture.detectChanges();
-    expect(page.sections()).toEqual([]);
+    expect(page.installedEntries()).toEqual([]);
     expect(fixture.nativeElement.textContent).toContain('settings.plugins.search.no_results');
   });
 });

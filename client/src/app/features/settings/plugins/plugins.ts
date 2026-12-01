@@ -1,32 +1,36 @@
 import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
-import { MediaCardComponent } from '../../../shared/components/media-card/media-card';
-import { MediaGridComponent } from '../../../shared/components/media-grid/media-grid';
+import { EnabledSwitchComponent } from '../../../shared/components/enabled-switch';
+import { CardActionsDirective } from '../../../shared/directives/card-actions.directive';
 import { normalizeText } from '../../../core/utils/normalize-text';
 import { PluginInspectReport, PluginsApiService } from '../../../core/services/api/plugins-api.service';
 import { keepRouteFresh } from '../../../core/services/keep-route-fresh';
 import { PluginInstallConsentComponent } from './plugin-install-consent/plugin-install-consent';
 import { PluginSourcesComponent } from './plugin-sources/plugin-sources';
 import { PluginSettingsComponent } from './plugin-settings/plugin-settings';
-import { CATEGORIES, PluginCategory, PluginEntry, PluginsState, categoryOf, pluginPosterName } from './plugins-state';
+import { CATEGORIES, PluginCategory, PluginEntry, PluginsState, categoryOf, mediaKindsOf, pluginPosterName } from './plugins-state';
 
-const SHOWS = ['all', 'installed', 'updates', 'available'] as const;
+const SHOWS = ['installed', 'available'] as const;
 type Show = (typeof SHOWS)[number];
+/** Kinds the metadata filter lists first, in this order; any other follows. */
+const KIND_ORDER = ['movie', 'series', 'book', 'comic', 'album'];
+const kindRank = (k: string) => (KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) : KIND_ORDER.length);
 
 @Component({
   selector: 'app-plugins-settings',
   imports: [
     NgTemplateOutlet,
+    RouterLink,
     TranslatePipe,
     DropdownMenuComponent,
-    MediaCardComponent,
-    MediaGridComponent,
+    EnabledSwitchComponent,
+    CardActionsDirective,
     PluginInstallConsentComponent,
     PluginSettingsComponent,
     PluginSourcesComponent, LucideDynamicIcon,
@@ -53,69 +57,104 @@ export class PluginsSettingsComponent implements OnInit {
   private readonly routeFresh = keepRouteFresh({ refresh: () => void this.state.reload() });
 
   protected readonly categoryIds = CATEGORIES;
+  protected readonly categoryOf = categoryOf;
   // Filters live in the URL: other pages link to `?show=available`, and coming back from a detail page restores them.
   private readonly queryParams = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   /** Not read back from the URL while typing, which would reset the caret. */
   readonly query = signal(this.route.snapshot.queryParamMap.get('q') ?? '');
   /** The catalogue is for admins, the only ones who can install from it. */
-  protected readonly shows = computed<readonly Show[]>(() => (this.state.isAdmin() ? SHOWS : ['all', 'updates']));
+  protected readonly shows = computed<readonly Show[]>(() => (this.state.isAdmin() ? SHOWS : ['installed']));
   readonly show = computed<Show>(() => {
     const show = this.queryParams().get('show') as Show;
-    return this.shows().includes(show) ? show : 'all';
+    return this.shows().includes(show) ? show : 'installed';
   });
   readonly category = computed(() => {
     const category = this.queryParams().get('category') as PluginCategory;
     return CATEGORIES.includes(category) ? category : null;
   });
 
+  /** Narrows the metadata block to the providers of one media kind. */
+  readonly kind = computed(() => this.queryParams().get('kind'));
+
   private readonly matching = computed(() => {
     const words = normalizeText(this.query()).split(' ').filter(Boolean);
+    return this.state.entries().filter((e) => words.every((w) => normalizeText(this.searchText(e)).includes(w)));
+  });
+
+  readonly installedEntries = computed(() => this.matching().filter((e) => e.installed));
+  /** What the catalogs offer, installed or not. */
+  private readonly catalogEntries = computed(() => this.matching().filter((e) => e.catalog));
+
+  readonly counts = computed<Record<Show, number>>(() => ({
+    installed: this.installedEntries().length,
+    available: this.catalogEntries().length,
+  }));
+
+  /** One block per category, in a fixed order; the category filter keeps one. A kind the block lacks filters nothing. */
+  readonly blocks = computed(() => {
     const category = this.category();
-    return (this.state.isAdmin() ? this.state.entries() : this.state.installed()).filter((e) => {
-      if (category && categoryOf(e) !== category) return false;
-      const haystack = normalizeText(this.searchText(e));
-      return words.every((w) => haystack.includes(w));
-    });
-  });
-
-  readonly counts = computed(() => {
-    const entries = this.matching();
-    return Object.fromEntries(SHOWS.map((s) => [s, entries.filter((e) => this.inShow(s, e)).length])) as Record<Show, number>;
-  });
-
-  /** Browsing splits installed from the catalogue; a search or a filter lists one flat result. */
-  readonly sections = computed(() => {
-    const entries = this.matching().filter((e) => this.inShow(this.show(), e));
-    if (this.show() !== 'all' || this.query().trim() || this.category()) return entries.length ? [{ key: null, entries }] : [];
-    return [
-      { key: 'installed', entries: entries.filter((e) => e.installed) },
-      { key: 'available', entries: entries.filter((e) => !e.installed) },
-    ].filter((s) => s.entries.length);
+    return CATEGORIES.filter((c) => !category || c === category)
+      .map((id) => {
+        const all = this.catalogEntries().filter((e) => categoryOf(e) === id);
+        const kinds = id === 'metadata' ? [...new Set(all.flatMap(mediaKindsOf))].sort((a, b) => kindRank(a) - kindRank(b)) : [];
+        const kind = kinds.length > 1 && kinds.includes(this.kind()!) ? this.kind() : null;
+        return {
+          id,
+          total: all.length,
+          kinds: kinds.length > 1 ? kinds : [],
+          kind,
+          entries: kind ? all.filter((e) => mediaKindsOf(e).includes(kind)) : all,
+        };
+      })
+      .filter((b) => b.total);
   });
 
   readonly emptyKey = computed(() => {
     if (this.query().trim()) return 'settings.plugins.search.no_results';
-    if (this.show() === 'available') {
-      const status = this.state.catalogueStatus();
-      return status === 'error' ? 'settings.plugins.search.catalogue_error' : status === 'no-sources' ? 'settings.plugins.search.no_sources' : 'settings.plugins.search.no_catalog';
-    }
-    if (this.show() === 'updates') return 'settings.plugins.search.no_updates';
+    if (this.show() === 'installed') return 'settings.plugins.empty';
     if (this.category()) return 'settings.plugins.search.no_category';
-    return 'settings.plugins.empty';
+    const status = this.state.catalogueStatus();
+    return status === 'error' ? 'settings.plugins.search.catalogue_error' : status === 'no-sources' ? 'settings.plugins.search.no_sources' : 'settings.plugins.search.no_catalog';
   });
 
-  /** Built once per entry list, so a card's menu input only changes with its plugin. */
-  readonly actionsById = computed(() => {
-    const open = (report: PluginInspectReport) => this.consentSheet()?.open(report);
-    return new Map(this.state.entries().map((e) => [e.id, this.state.actionsFor(e, open)]));
-  });
+  private readonly openConsent = (report: PluginInspectReport) => this.consentSheet()?.open(report);
 
-  setShow(show: Show): void {
-    this.setParams({ show: show === 'all' ? null : show });
+  /** Built once per entry list, so a card only rebuilds its long-press menu with its plugin. */
+  readonly actionsById = computed(
+    () => new Map(this.state.entries().map((e) => [e.id, () => this.state.actionsFor(e, this.openConsent)])),
+  );
+
+  protected readonly categoryIcons: Record<PluginCategory, (typeof icons)[keyof typeof icons]> = {
+    metadata: icons.Database,
+    download: icons.Download,
+    notifications: icons.Bell,
+    other: icons.Package,
+  };
+
+  /** The update when there is one, else the newest version. */
+  install(e: PluginEntry): void {
+    const version = e.updateTo ?? e.catalog?.latestVersion;
+    if (e.catalog && version) void this.state.installVersion(e.catalog, version, this.openConsent);
   }
 
-  toggleCategory(id: PluginCategory): void {
-    this.setParams({ category: this.category() === id ? null : id });
+  author(e: PluginEntry): string {
+    return e.installed?.author || e.catalog?.plugin.author || '';
+  }
+
+  hideBrokenLogo(event: Event): void {
+    (event.target as HTMLImageElement).style.display = 'none';
+  }
+
+  setShow(show: Show): void {
+    this.setParams({ show: show === 'installed' ? null : show });
+  }
+
+  setCategory(id: PluginCategory | null): void {
+    this.setParams({ category: id });
+  }
+
+  setKind(kind: string | null): void {
+    this.setParams({ kind });
   }
 
   onQuery(value: string): void {
@@ -127,24 +166,12 @@ export class PluginsSettingsComponent implements OnInit {
     void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  private inShow(show: Show, e: PluginEntry): boolean {
-    switch (show) {
-      case 'installed':
-        return !!e.installed;
-      case 'updates':
-        return !!this.state.badgeFor(e);
-      case 'available':
-        return !e.installed;
-      default:
-        return true;
-    }
-  }
 
   private searchText(e: PluginEntry): string {
     return [
       e.name,
       e.id,
-      e.installed?.author || e.catalog?.plugin.author || '',
+      this.author(e),
       this.state.descriptionFor(e),
       this.translate.instant(`settings.plugins.category.${categoryOf(e)}`),
     ].join(' ');

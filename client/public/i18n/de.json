@@ -3925,10 +3925,17 @@
         "not_found": "Plugin nicht gefunden."
       },
       "category": {
+        "all": "Alle",
         "metadata": "Metadatenanbieter",
         "download": "Download-Anbieter",
         "notifications": "Benachrichtigungen",
         "other": "Sonstige"
+      },
+      "category_hint": {
+        "metadata": "Titel, Bilder, Personen und Songtexte aus externen Datenbanken.",
+        "download": "Neue Medien finden und zu deinen Bibliotheken hinzufügen.",
+        "notifications": "Fliks-Ereignisse an andere Dienste weiterleiten.",
+        "other": "Listen, Abonnements und alles andere."
       },
       "update_policy": {
         "title": "Updates",
@@ -3938,20 +3945,17 @@
         "available": "{{version}} verfügbar",
         "hint": "Ein Update, das neue Berechtigungen verlangt, wartet immer auf deine Zustimmung."
       },
+      "tabs": {
+        "installed": "Installiert",
+        "available": "Katalog"
+      },
       "search": {
         "placeholder": "Plugin, Autor oder Funktion suchen…",
-        "show": "Anzeigen",
         "category": "Kategorie",
-        "show_all": "Alle",
-        "show_installed": "Installiert",
-        "show_updates": "Updates",
-        "show_available": "Verfügbar",
-        "section_installed": "Installiert",
-        "section_available": "Katalog",
+        "kind": "Medientyp",
         "no_results": "Kein Plugin passt zu „{{query}}“.",
         "no_sources": "Keine Quelle konfiguriert. Füge eine hinzu, um den Katalog zu durchsuchen.",
-        "no_catalog": "Alle Plugins der Quellen sind installiert, oder noch keine Quelle wurde aktualisiert.",
-        "no_updates": "Alle Plugins sind aktuell.",
+        "no_catalog": "Noch keine Quelle wurde aktualisiert.",
         "no_category": "Kein Plugin in dieser Kategorie.",
         "catalogue_error": "Der Katalog konnte nicht geladen werden. Prüfe die Quellen."
       }
