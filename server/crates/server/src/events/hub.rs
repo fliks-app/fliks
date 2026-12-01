@@ -2,7 +2,6 @@
 //! targets and attribution. Every method locks briefly and never awaits; the household hook runs unlocked.
 use super::{
     Bus, DomainEvent, SseEvent,
-    activity::Activity,
     event::{RawEvent, RemoteAction},
 };
 use crate::sync::MutexExt;
@@ -191,7 +190,6 @@ pub struct Shared {
     fan_out: Mutex<Option<FanOut>>,
     to_users: Mutex<Option<UsersHook>>,
     down: watch::Sender<bool>,
-    pub(super) activity: Activity,
 }
 
 #[derive(Clone)]
@@ -265,7 +263,7 @@ impl Default for Hub {
 
 impl Hub {
     pub fn new() -> Self {
-        Self(Arc::new_cyclic(|w| Shared {
+        Self(Arc::new(Shared {
             inner: Mutex::default(),
             scoped: Mutex::new(None),
             invalidate_scopes: Mutex::new(None),
@@ -274,12 +272,7 @@ impl Hub {
             fan_out: Mutex::new(None),
             to_users: Mutex::new(None),
             down: watch::channel(false).0,
-            activity: Activity::new(w.clone()),
         }))
-    }
-
-    pub fn activity(&self) -> &Activity {
-        &self.0.activity
     }
 
     /// Every event of every kind, whatever its audience: the tests' feed, never a production subscriber's.
@@ -394,7 +387,7 @@ impl Hub {
     /// To the settings readers, in order with the scoped frames of the same task.
     pub fn emit_admin(&self, ev: SseEvent) {
         if matches!(ev, SseEvent::TaskChanged {}) {
-            self.activity().touch();
+            self.emit_scoped(Scope::Settings, SseEvent::ActivityChanged {});
         }
         self.emit_scoped(Scope::Settings, ev);
     }

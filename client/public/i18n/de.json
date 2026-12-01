@@ -4721,6 +4721,7 @@
     "admin": "Administrator"
   },
   "errors": {
+    "subtitle_translation_gone": "Der Untertitel wurde entfernt, bevor die Übersetzung fertig war.",
     "stream_user_at_capacity": "Ihr Konto erlaubt {{limit}} gleichzeitige Wiedergaben. Beenden Sie eine, um diese zu starten.",
     "transcode_user_at_capacity": "Diese Datei muss umgewandelt werden, und Ihr Konto wandelt bereits {{limit}} um.",
     "download_quota_reached": "Download-Limit erreicht: {{limit}} pro {{periodDays}} Tage. Zurücksetzung am {{resetsAt}}.",
@@ -5732,6 +5733,17 @@
     "copy_failed": "Kopieren nicht möglich.",
     "search_selection": "Im Buch suchen",
     "share_quote": "Zitat teilen"
+  },
+  "email": {
+    "send": {
+      "connection": "Der Mailserver ist nicht erreichbar.",
+      "file_unreadable": "Die Buchdatei konnte nicht gelesen werden.",
+      "internal": "Der Versand ist auf dem Server fehlgeschlagen.",
+      "not_configured": "Der Versand per E-Mail ist nicht eingerichtet.",
+      "rejected": "Der Mailserver hat die Nachricht abgelehnt.",
+      "timeout": "Der Mailserver hat zu lange nicht geantwortet.",
+      "too_big": "Das Buch ist zu groß für den Versand per E-Mail."
+    }
   },
   "email_devices": {
     "title": "E-Mail-Geräte",
@@ -7318,6 +7330,9 @@
       "restore": "Wartet auf das Ende einer Wiederherstellung",
       "retry_at": "Neuer Versuch um {{at}}",
       "after": "Nach {{task}}",
+      "engine_unavailable": "Die Engine ist nicht verfügbar",
+      "engine_busy": "Die Engine ist mit der Wiedergabe beschäftigt",
+      "engine_queue": "Wartet in der Engine-Warteschlange",
       "lane_full": "In der Warteschlange"
     },
     "exempt": {

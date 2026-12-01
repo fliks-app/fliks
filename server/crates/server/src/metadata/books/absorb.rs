@@ -115,6 +115,22 @@ pub async fn absorb(c: &mut PgConnection, from: i32, into: i32) -> sqlx::Result<
     )
     .fetch_one(&mut *c)
     .await?;
+    // A queued merge follows its media; when the holder already has one, the absorbed media's is dropped.
+    sqlx::query(
+        r#"WITH gone AS (DELETE FROM tasks WHERE kind = 'BookMerge' AND "mediaId" = $1
+                AND state IN ('queued', 'paused')
+                AND EXISTS (SELECT 1 FROM tasks o WHERE o.kind = 'BookMerge' AND o."mediaId" = $2
+                              AND o.state IN ('queued', 'running', 'paused')))
+           UPDATE tasks SET "mediaId" = $2, payload = jsonb_set(payload, '{mediaId}', to_jsonb($2::int)),
+                  "dedupeKey" = 'merge:' || $2
+            WHERE kind = 'BookMerge' AND "mediaId" = $1 AND state IN ('queued', 'paused')
+              AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.kind = 'BookMerge' AND o."mediaId" = $2
+                                AND o.state IN ('queued', 'running', 'paused'))"#,
+    )
+    .bind(from)
+    .bind(into)
+    .execute(&mut *c)
+    .await?;
     sqlx::query!(
         r#"UPDATE media_external_ids x SET "mediaId" = $2 WHERE "mediaId" = $1
              AND NOT EXISTS (SELECT 1 FROM media_external_ids y

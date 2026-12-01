@@ -6,7 +6,6 @@ use super::{
     net::Validators,
 };
 use crate::{
-    events::Hub,
     jobs::{Command, command_of},
     notifications,
     state::AppState,
@@ -23,14 +22,14 @@ use fliks_domain::livetv::sync::{
     AccountState, ChannelRow, Classified, Entry, GroupPattern, PatternField, Plan, StreamRow,
     account_state, classify_entries, plan_upsert,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Transaction};
 
 /// A refresh returning less than this share of the known lineup is a truncated response.
 const SHRINK_RATIO: f64 = 0.5;
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncResult {
     pub ok: bool,
@@ -69,31 +68,6 @@ impl From<sqlx::Error> for SyncError {
     }
 }
 
-/// Registers the activity `<kind>:<id>` for the life of the guard: the single-flight gate of rule 33.
-pub struct Flight {
-    hub: Hub,
-    id: String,
-}
-
-impl Flight {
-    pub fn claim(st: &AppState, kind: &str, id: i32) -> Option<Self> {
-        let name = format!("{kind}:{id}");
-        st.hub
-            .activity()
-            .claim(&name, kind, None, None, None, None)
-            .then(|| Self {
-                hub: st.hub.clone(),
-                id: name,
-            })
-    }
-}
-
-impl Drop for Flight {
-    fn drop(&mut self) {
-        self.hub.activity().remove(&self.id);
-    }
-}
-
 /// `Prefer: respond-async` among the request's preferences.
 pub fn wants_async(headers: &HeaderMap) -> bool {
     headers
@@ -110,20 +84,20 @@ pub fn wants_async(headers: &HeaderMap) -> bool {
 
 /// A sync that ended `ok:false` is a failed task, like a thrown one.
 pub async fn task_body(st: &AppState, id: i32, manual: bool) -> Result<Option<Value>, String> {
-    match run(st, id, manual, true).await {
+    match run(st, id, manual).await {
         Ok(r) if r.ok => Ok(serde_json::to_value(r).ok()),
         Ok(r) => Err(r.error.unwrap_or_default()),
         Err(e) => Err(format!("{e:?}")),
     }
 }
 
-/// Enqueues the task of a sync and returns its command row; a second request for the source is `Running`.
-pub async fn enqueue(
+/// Enqueues the task of a sync; a second request for the same source is `Running`.
+pub async fn enqueue_task(
     st: &AppState,
     kind: &str,
     payload: Value,
     manual: bool,
-) -> Result<Command, SyncError> {
+) -> Result<i64, SyncError> {
     let origin = if manual {
         Origin::manual(None)
     } else {
@@ -139,7 +113,18 @@ pub async fn enqueue(
     if out.outcome == Outcome::Refused {
         return Err(SyncError::Running);
     }
-    Ok(command_of(&st.db, out.id).await?)
+    Ok(out.id)
+}
+
+/// `enqueue_task` and the command row of the queued task.
+pub async fn enqueue(
+    st: &AppState,
+    kind: &str,
+    payload: Value,
+    manual: bool,
+) -> Result<Command, SyncError> {
+    let id = enqueue_task(st, kind, payload, manual).await?;
+    Ok(command_of(&st.db, id).await?)
 }
 
 /// The 202 of a `Prefer: respond-async` sync.
@@ -170,16 +155,33 @@ pub async fn setting_int(db: &PgPool, key: &str, default: i64) -> sqlx::Result<i
 }
 
 /// `manual`: an admin asked for it, so a lineup that shrank by half is taken as the new lineup.
+/// Runs as a task and waits for its end; a sync already queued or running for the source is `Running`.
 pub async fn sync(st: &AppState, id: i32, manual: bool) -> Result<SyncResult, SyncError> {
-    let payload = json!({"sourceId": id});
-    let queued = matches!(
-        tasks::is_active(st, "LiveTvSourceSync", &payload).await,
-        Ok(true)
-    );
-    let Some(_flight) = Flight::claim(st, "LiveTvSourceSync", id).filter(|_| !queued) else {
-        return Err(SyncError::Running);
-    };
-    run(st, id, manual, false).await
+    let source = find_source(&st.db, id)
+        .await?
+        .ok_or(SyncError::NotFound(id))?;
+    let task = enqueue_task(st, "LiveTvSourceSync", json!({"sourceId": id}), manual).await?;
+    let ended = tasks::wait_for(st, task)
+        .await
+        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+    Ok(ended_result(&ended, source.channel_count))
+}
+
+/// The result a finished sync task carries, or the failure it ended with.
+fn ended_result(ended: &tasks::Ended, channel_count: i32) -> SyncResult {
+    match (ended.state, &ended.result) {
+        (tasks::TaskState::Done, Some(r)) => serde_json::from_value(r.clone())
+            .unwrap_or_else(|_| SyncResult::failed(channel_count, String::new())),
+        _ => SyncResult::failed(
+            channel_count,
+            ended
+                .error
+                .as_ref()
+                .and_then(|e| e["key"].as_str())
+                .unwrap_or_default()
+                .to_owned(),
+        ),
+    }
 }
 
 /// The async twin of `sync`: the queued row of a sync that runs on.
@@ -240,12 +242,7 @@ fn classify(source: &Source, entries: Vec<Entry>) -> Classified {
     }
 }
 
-async fn run(
-    st: &AppState,
-    id: i32,
-    manual: bool,
-    await_logos: bool,
-) -> Result<SyncResult, SyncError> {
+async fn run(st: &AppState, id: i32, manual: bool) -> Result<SyncResult, SyncError> {
     let db = &st.db;
     let source = find_source(db, id).await?.ok_or(SyncError::NotFound(id))?;
     let conn = lineup::Conn {
@@ -347,12 +344,7 @@ async fn run(
     );
     adult_guard(st, &source, groups.iter().map(|g| g.name.clone()).collect()).await;
     maybe_expire_vanished(st).await;
-    if await_logos {
-        super::logos::cache_source(st, id).await;
-    } else {
-        let st = st.clone();
-        tokio::spawn(async move { super::logos::cache_source(&st, id).await });
-    }
+    super::logos::cache_source(st, id).await;
     Ok(SyncResult {
         ok: true,
         added: counts.0,

@@ -13,12 +13,10 @@ async fn unfinished_book_sends_end_as_interrupted(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../migrations/1789000001350_domain-tasks.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::raw_sql(crate::migration_section("domain-tasks"))
+        .execute(&pool)
+        .await
+        .unwrap();
     let got: Vec<(i32, String, Option<String>)> =
         sqlx::query_as("SELECT id, status, error FROM book_sends ORDER BY id")
             .fetch_all(&pool)

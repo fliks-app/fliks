@@ -7,7 +7,7 @@ use super::{
     lineup,
     model::{GUIDE_SOURCE_COLS, GuideSource, SOURCE_COLS, Source},
     net::{self, Identity, Opts, Validators},
-    sync::{Flight, SyncError, accepted, enqueue, find_source, setting_int, wants_async},
+    sync::{SyncError, accepted, enqueue, enqueue_task, find_source, setting_int, wants_async},
 };
 use crate::{
     http::{
@@ -30,7 +30,7 @@ use fliks_domain::livetv::{
     guide::{self as matching, Candidate, Matchable},
     xmltv::Options as XmltvOptions,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::collections::{HashMap, HashSet};
@@ -386,7 +386,7 @@ pub async fn remove(
 
 // ---- sync ---------------------------------------------------------------------------------
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GuideSyncResult {
     pub ok: bool,
@@ -396,16 +396,35 @@ pub struct GuideSyncResult {
     pub error: Option<String>,
 }
 
+/// Runs as a task and waits for its end; a sync already queued or running for the source is `Running`.
 pub async fn sync(st: &AppState, id: i32) -> Result<GuideSyncResult, SyncError> {
-    let payload = json!({"guideSourceId": id});
-    let queued = matches!(
-        tasks::is_active(st, "LiveTvGuideSync", &payload).await,
-        Ok(true)
-    );
-    let Some(_flight) = Flight::claim(st, "LiveTvGuideSync", id).filter(|_| !queued) else {
-        return Err(SyncError::Running);
-    };
-    run_claimed(st, id).await
+    find(&st.db, id).await?.ok_or(SyncError::NotFound(id))?;
+    let task = enqueue_task(st, "LiveTvGuideSync", json!({"guideSourceId": id}), true).await?;
+    let ended = tasks::wait_for(st, task)
+        .await
+        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+    Ok(match (ended.state, &ended.result) {
+        (tasks::TaskState::Done, Some(r)) => {
+            serde_json::from_value(r.clone()).unwrap_or_else(|_| failed(String::new()))
+        }
+        _ => failed(
+            ended
+                .error
+                .as_ref()
+                .and_then(|e| e["key"].as_str())
+                .unwrap_or_default()
+                .to_owned(),
+        ),
+    })
+}
+
+fn failed(error: String) -> GuideSyncResult {
+    GuideSyncResult {
+        ok: false,
+        program_count: 0,
+        channels_touched: 0,
+        error: Some(error),
+    }
 }
 
 /// The async twin of `sync`: the queued row of a sync that runs on.
@@ -434,12 +453,7 @@ async fn run_claimed(st: &AppState, id: i32) -> Result<GuideSyncResult, SyncErro
                 .execute(&st.db)
                 .await?;
             tracing::warn!("Guide sync #{id} failed: {message}");
-            Ok(GuideSyncResult {
-                ok: false,
-                program_count: 0,
-                channels_touched: 0,
-                error: Some(message),
-            })
+            Ok(failed(message))
         }
     }
 }

@@ -108,40 +108,15 @@ fn tag(ep: &Option<(i32, i32, i32, Option<String>)>) -> String {
         .map_or(String::new(), |(_, s, e, _)| format!(" S{s:02}E{e:02}"))
 }
 
-/// Gap-filling for one file (rule 36); a concurrent call on the same file returns `[]`.
-async fn search_missing_for_file(
-    st: &AppState,
-    media: &MediaCtx,
-    f: &FileEp,
-    opts: &Opts,
-    skip_detect: bool,
-) -> Vec<String> {
-    let Some(_claim) = st.subtitles.searching.claim(f.file.id) else {
-        return vec![];
-    };
-    let id = format!("SubtitleSearch:{}", f.file.id);
-    let subject = progress_subject(media, f.episode.clone());
-    st.hub
-        .activity()
-        .upsert_running(&id, "SubtitleSearch", Some(subject), None, None, None);
-    let out = do_search_missing(st, media, f, opts, skip_detect).await;
-    st.hub.activity().remove(&id);
-    out
-}
-
 async fn do_search_missing(
     st: &AppState,
     media: &MediaCtx,
     f: &FileEp,
     opts: &Opts,
-    skip_detect: bool,
 ) -> Vec<String> {
     let langs = language_items(st, media).await;
     if langs.is_empty() {
         return vec![];
-    }
-    if !skip_detect {
-        embedded::detect_and_store(st, media.id, f.file.id, f.file.episode_id).await;
     }
     let existing = model::of_file(&st.db, f.file.id).await.unwrap_or_default();
     let (season, episode) = f.episode.as_ref().map_or((None, None), |(_, s, e, _)| {
@@ -295,7 +270,7 @@ async fn try_ocr_first(st: &AppState, existing: &[Row], item: &LanguageItem) -> 
     }
 }
 
-/// The manual "search missing" of one file; ignores `subtitle_auto_search`.
+/// The manual "search missing" of one file, run as a task and awaited; ignores `subtitle_auto_search`.
 pub async fn search_missing_for_media(st: &AppState, media_id: i32, file_id: i32) -> Vec<String> {
     let Ok(Some(media)) = files::load_media_of(&st.db, media_id, Some(file_id)).await else {
         return vec![];
@@ -306,12 +281,34 @@ pub async fn search_missing_for_media(st: &AppState, media_id: i32, file_id: i32
     if file.media_id != media_id {
         return vec![];
     }
-    let opts = resolve_opts(st).await;
     let f = file_with_episode(st, file).await;
-    search_missing_for_file(st, &media, &f, &opts, false).await
+    let new = search_task(&media, &f, true).origin(crate::tasks::Origin::manual(None));
+    let Ok(queued) = crate::tasks::enqueue(st, new).await else {
+        return vec![];
+    };
+    let Ok(ended) = crate::tasks::wait_for(st, queued.id).await else {
+        return vec![];
+    };
+    ended
+        .result
+        .as_ref()
+        .and_then(|r| serde_json::from_value(r["downloaded"].clone()).ok())
+        .unwrap_or_default()
 }
 
-/// The `SubtitleSearchFile` task of an imported file: embedded tracks first, then the same gap-filling (rule 42).
+/// The `SubtitleSearchFile` task of one file; `manual` ignores `subtitle_auto_search`.
+fn search_task(media: &MediaCtx, f: &FileEp, manual: bool) -> crate::tasks::NewTask {
+    let subject = serde_json::to_value(progress_subject(media, f.episode.clone())).ok();
+    let new = crate::tasks::NewTask::new("SubtitleSearchFile")
+        .media(media.id, Some(f.file.id))
+        .payload(serde_json::json!({"fileId": f.file.id, "mediaId": media.id, "manual": manual}));
+    match subject {
+        Some(s) => new.subject(s),
+        None => new,
+    }
+}
+
+/// The `SubtitleSearchFile` task body: embedded tracks first, then the gap-filling of rules 36 and 42.
 pub async fn search_file_task(
     ctx: crate::tasks::TaskCtx,
 ) -> Result<Option<serde_json::Value>, crate::tasks::TaskError> {
@@ -329,7 +326,8 @@ pub async fn search_file_task(
     .await?
     .flatten();
     embedded::detect_and_store(st, media_id, file_id, episode_id).await;
-    if setting(st, "subtitle_auto_search").await.as_deref() == Some("false") {
+    let manual = ctx.row.payload["manual"].as_bool().unwrap_or(false);
+    if !manual && setting(st, "subtitle_auto_search").await.as_deref() == Some("false") {
         return Ok(None);
     }
     let Ok(Some(media)) = files::load_media_of(&st.db, media_id, Some(file_id)).await else {
@@ -343,8 +341,8 @@ pub async fn search_file_task(
     }
     let opts = resolve_opts(st).await;
     let f = file_with_episode(st, file).await;
-    do_search_missing(st, &media, &f, &opts, true).await;
-    Ok(None)
+    let downloaded = do_search_missing(st, &media, &f, &opts).await;
+    Ok(Some(serde_json::json!({ "downloaded": downloaded })))
 }
 
 /// The scheduled and triggered `SubtitleSearch` pass.
@@ -352,7 +350,6 @@ pub async fn search_missing(st: &AppState) -> Result<(), String> {
     if setting(st, "subtitle_auto_search").await.as_deref() == Some("false") {
         return Ok(());
     }
-    let opts = resolve_opts(st).await;
     let mut last = 0;
     loop {
         let batch = files::media_batch(&st.db, last, 50)
@@ -368,7 +365,14 @@ pub async fn search_missing(st: &AppState) -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
             for file in mfiles {
                 let f = file_with_episode(st, file).await;
-                search_missing_for_file(st, media, &f, &opts, false).await;
+                let new = search_task(media, &f, false).origin(crate::tasks::Origin::scheduled());
+                let new = match crate::tasks::current() {
+                    Some(parent) => new.parent(parent),
+                    None => new,
+                };
+                crate::tasks::enqueue(st, new)
+                    .await
+                    .map_err(|e| e.to_string())?;
             }
         }
     }

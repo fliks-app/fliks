@@ -18,7 +18,7 @@ pub use config::{
     validate_streaming_setting,
 };
 pub use events::Feed;
-pub use jobs::Progress;
+pub use jobs::{JobProgress, Progress};
 pub use remote::router;
 
 use crate::sync::MutexExt;

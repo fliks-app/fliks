@@ -4721,6 +4721,7 @@
     "admin": "Amministratore"
   },
   "errors": {
+    "subtitle_translation_gone": "Il sottotitolo è stato rimosso prima della fine della traduzione.",
     "stream_user_at_capacity": "Il tuo account consente {{limit}} riproduzioni contemporanee. Interrompine una per avviare questa.",
     "transcode_user_at_capacity": "Questo file deve essere convertito e il tuo account ne sta già convertendo {{limit}}.",
     "download_quota_reached": "Limite di download raggiunto: {{limit}} ogni {{periodDays}} giorni. Si azzera il {{resetsAt}}.",
@@ -5732,6 +5733,17 @@
     "copy_failed": "Copia non riuscita.",
     "search_selection": "Cerca nel libro",
     "share_quote": "Condividi la citazione"
+  },
+  "email": {
+    "send": {
+      "connection": "Impossibile raggiungere il server di posta.",
+      "file_unreadable": "Impossibile leggere il file del libro.",
+      "internal": "L'invio è fallito sul server.",
+      "not_configured": "L'invio per e-mail non è configurato.",
+      "rejected": "Il server di posta ha rifiutato il messaggio.",
+      "timeout": "Il server di posta ha impiegato troppo a rispondere.",
+      "too_big": "Il libro è troppo grande per l'invio per e-mail."
+    }
   },
   "email_devices": {
     "title": "Dispositivi e-mail",
@@ -7318,6 +7330,9 @@
       "restore": "In attesa della fine di un ripristino",
       "retry_at": "Nuovo tentativo alle {{at}}",
       "after": "Dopo {{task}}",
+      "engine_unavailable": "Il motore non è disponibile",
+      "engine_busy": "Il motore è occupato con una riproduzione",
+      "engine_queue": "In attesa nella coda del motore",
       "lane_full": "In coda"
     },
     "exempt": {

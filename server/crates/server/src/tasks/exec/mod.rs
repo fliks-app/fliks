@@ -24,16 +24,16 @@ pub struct TaskCtx {
 
 impl TaskCtx {
     pub fn report(&self, current: u64, total: Option<u64>) {
-        let step = self
+        let kept = self
             .st
             .tasks
             .progress()
             .get(self.row.id)
-            .and_then(|c| c.step);
+            .unwrap_or_default();
         self.set_counter(Counter {
             current,
             total,
-            step,
+            ..kept
         });
     }
 

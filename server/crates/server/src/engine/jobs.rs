@@ -1,7 +1,7 @@
 //! Background-job waiters (`engine-glue.md` section E): `run_job` resolves on `BgJobDone`.
 use super::{Engine, EngineError};
 use crate::sync::MutexExt;
-use fliks_engine_core::api::{BgJobState, JobRequest, JobResult};
+use fliks_engine_core::api::{BgJobState, JobDevice, JobRequest, JobResult};
 use std::{
     collections::HashMap,
     sync::{
@@ -11,8 +11,16 @@ use std::{
 };
 use tokio::{sync::oneshot, task::JoinSet};
 
-/// Called with a running job's percent (0 to 100), at most about once a second.
-pub type Progress = Arc<dyn Fn(f64) + Send + Sync>;
+/// What the engine reports of a job: its percent (0 to 100), its state and the device of its run.
+#[derive(Debug, Clone, Copy)]
+pub struct JobProgress {
+    pub pct: f64,
+    pub state: BgJobState,
+    pub device: Option<JobDevice>,
+}
+
+/// Called at most about once a second, and at once when the state or the device changes.
+pub type Progress = Arc<dyn Fn(JobProgress) + Send + Sync>;
 
 struct JobEnd {
     state: BgJobState,
@@ -146,7 +154,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn job_progress(&self, id: &str, pct: f64) {
+    pub(super) fn job_progress(&self, id: &str, p: JobProgress) {
         let callbacks: Vec<Progress> = self
             .inner
             .jobs
@@ -156,7 +164,7 @@ impl Engine {
             .flatten()
             .filter_map(|w| w.progress.clone())
             .collect();
-        callbacks.iter().for_each(|f| f(pct));
+        callbacks.iter().for_each(|f| f(p));
     }
 
     pub(super) fn job_ended(

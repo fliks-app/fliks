@@ -22,12 +22,10 @@ async fn in_flight_merges_become_queued_tasks(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../../migrations/1789000001350_domain-tasks.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::raw_sql(crate::migration_section("domain-tasks"))
+        .execute(&pool)
+        .await
+        .unwrap();
     let tasks: Vec<(String, String, Option<String>)> = sqlx::query_as(
         r#"SELECT "dedupeKey", state, "engineJobId" FROM tasks WHERE kind = 'BookMerge' ORDER BY 1"#,
     )

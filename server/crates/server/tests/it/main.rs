@@ -69,6 +69,15 @@ mod uad_subs;
 mod uad_trans;
 mod users;
 
+/// One `-- section: <name>` of the consolidated tasks migration, for the data-migration tests.
+pub(crate) fn migration_section(name: &str) -> &'static str {
+    const SQL: &str = include_str!("../../../../migrations/1789000001310_unified-tasks.sql");
+    let marker = format!("-- section: {name}\n");
+    let from = SQL.find(&marker).expect("section exists") + marker.len();
+    let rest = &SQL[from..];
+    &rest[..rest.find("\n-- section: ").unwrap_or(rest.len())]
+}
+
 /// The server binary read at run time: a nextest archive runs it where `env!` baked another path.
 fn server_bin() -> std::path::PathBuf {
     std::env::var_os("CARGO_BIN_EXE_fliks-server")

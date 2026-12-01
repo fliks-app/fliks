@@ -97,8 +97,8 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
     let engine = Arc::new(Mutex::new((false, None)));
     let progress: crate::engine::Progress = {
         let (pct, beat) = (pct.clone(), beat.clone());
-        Arc::new(move |p: f64| {
-            pct.store(p.to_bits(), Ordering::Relaxed);
+        Arc::new(move |p: crate::engine::JobProgress| {
+            pct.store(p.pct.to_bits(), Ordering::Relaxed);
             beat.notify_one();
         })
     };

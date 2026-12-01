@@ -10,6 +10,7 @@ use super::{
 use crate::state::AppState;
 use chrono::Utc;
 use fliks_domain::js::iso;
+use fliks_engine_core::api::BgJobState;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
@@ -36,6 +37,7 @@ struct Facts {
     ahead: HashMap<i64, bool>,
     below: HashMap<i64, bool>,
     restoring: bool,
+    engine_down: bool,
 }
 
 async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
@@ -74,6 +76,7 @@ async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
         ahead,
         below,
         restoring: st.tasks.gate().is_closed(),
+        engine_down: st.engine.status() != crate::engine::Status::Up,
     })
 }
 
@@ -83,7 +86,14 @@ fn key_of(key: &str) -> Value {
 
 /// The first wait reason that applies, in the closed order of the spec.
 fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<String>)> {
-    if row.state != TaskState::Queued || kind.executor != Executor::Server {
+    if row.state == TaskState::Running {
+        return match f.progress.get(&row.id)?.engine_state? {
+            BgJobState::Queued => Some((key_of("tasks.wait.engine_queue"), None)),
+            BgJobState::Paused => Some((key_of("tasks.wait.engine_busy"), None)),
+            _ => None,
+        };
+    }
+    if row.state != TaskState::Queued || kind.executor == Executor::Worker {
         return None;
     }
     let root_paused =
@@ -96,6 +106,9 @@ fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<S
     }
     if f.restoring {
         return Some((key_of("tasks.wait.restore"), None));
+    }
+    if kind.executor == Executor::Engine && f.engine_down {
+        return Some((key_of("tasks.wait.engine_unavailable"), None));
     }
     if row.attempt > 0 && row.not_before > Utc::now() {
         let at = iso(row.not_before);
@@ -112,6 +125,24 @@ fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<S
     }
     let used = f.lanes.get(&row.lane).copied().unwrap_or(0);
     (used >= i64::from(kind.limit.cap())).then(|| (key_of("tasks.wait.lane_full"), None))
+}
+
+/// The engine run of a task, with its device once the engine reports one.
+fn executor(row: &TaskRow, kind: Option<&Kind>, f: &Facts) -> Option<Value> {
+    let c = f.progress.get(&row.id);
+    let engine = c.is_some_and(|c| c.engine_state.is_some())
+        || kind.is_some_and(|k| k.executor == Executor::Engine && row.state == TaskState::Running);
+    if !engine {
+        return None;
+    }
+    let mut e = Map::from_iter([
+        ("kind".to_owned(), json!("engine")),
+        ("name".to_owned(), json!("engine")),
+    ]);
+    if let Some(d) = c.and_then(|c| c.device) {
+        e.insert("device".into(), json!(d));
+    }
+    Some(Value::Object(e))
 }
 
 fn held(row: &TaskRow, f: &Facts) -> bool {
@@ -217,6 +248,9 @@ fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
         if let Some(at) = at {
             m.insert("retryAt".into(), json!(at));
         }
+    }
+    if active && let Some(e) = executor(row, kind, f) {
+        m.insert("executor".into(), e);
     }
     match (&row.error, active) {
         (Some(e), true) if row.attempt > 0 => {

@@ -1,5 +1,4 @@
-//! SSE hub, event catalogue and activity registry (`docs/spec/events-hub.md`).
-pub mod activity;
+//! SSE hub and event catalogue (`docs/spec/events-hub.md`).
 pub mod event;
 mod hub;
 mod listen;

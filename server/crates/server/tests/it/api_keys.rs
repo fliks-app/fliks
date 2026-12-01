@@ -584,17 +584,23 @@ async fn a_key_reads_the_status_of_its_libraries_only(pool: PgPool) {
         (200, &json!(1), &json!(2), vec!["L1".to_owned()])
     );
 
-    let subject = |media_id: Option<i64>| events::Subject {
-        title: "t".into(),
-        media_id,
-        ..Default::default()
-    };
-    let activity = c.st.hub.activity();
-    activity.upsert_pending("in", "x", Some(subject(Some(10))), None);
-    activity.upsert_pending("out", "x", Some(subject(Some(11))), None);
-    activity.upsert_pending("bare", "x", None, None);
-    activity.upsert_pending("titled", "x", Some(subject(None)), None);
-    activity.upsert_pending("child", "x", Some(subject(Some(10))), Some("out".into()));
+    for (kind, subject) in [
+        ("in", Some(json!({"title": "t", "mediaId": 10}))),
+        ("out", Some(json!({"title": "t", "mediaId": 11}))),
+        ("bare", None),
+        ("titled", Some(json!({"title": "t"}))),
+    ] {
+        sqlx::query(
+            r#"WITH n AS (SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id)
+               INSERT INTO tasks (id, "rootId", kind, lane, subject, state, position, "originKind", "notBefore")
+               SELECT id, id, $1, $1, $2, 'queued', id, 'system', now() + interval '1 hour' FROM n"#,
+        )
+        .bind(kind)
+        .bind(subject)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    }
     let ids = |b: &Value| -> Vec<String> {
         b["data"]
             .as_array()
@@ -608,6 +614,6 @@ async fn a_key_reads_the_status_of_its_libraries_only(pool: PgPool) {
     let (s, mine) = c.send("GET", "/api/system/activity", &bearer, None).await;
     assert_eq!(
         (s, ids(&mine), &mine["total"]),
-        (200, vec!["in".to_owned(), "bare".to_owned()], &json!(2))
+        (200, vec!["in".to_owned()], &json!(1))
     );
 }

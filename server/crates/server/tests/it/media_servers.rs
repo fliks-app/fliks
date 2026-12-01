@@ -1026,7 +1026,14 @@ async fn import_guards_and_failures(pool: PgPool) {
     );
     assert!(matches!(&ev[3], SseEvent::CommandCompleted { status, .. } if status == "failed"));
     // A running import refuses a second one until it ends
-    let claim = c.st.busy.watch_history.claim(id as i32).unwrap();
+    let held = fliks_server::tasks::enqueue(
+        &c.st,
+        fliks_server::tasks::NewTask::new("ImportWatchHistory")
+            .payload(json!({"serverId": id}))
+            .not_before(chrono::Utc::now() + chrono::Duration::hours(1)),
+    )
+    .await
+    .unwrap();
     let (s, b) = call(
         &c,
         "POST",
@@ -1039,7 +1046,9 @@ async fn import_guards_and_failures(pool: PgPool) {
         (s, b["message"].as_str()),
         (409, Some("Import already running"))
     );
-    drop(claim);
+    fliks_server::tasks::control::stop(&c.st, held.id, None)
+        .await
+        .unwrap();
     assert_eq!(
         StatusCode::CREATED.as_u16(),
         call(
