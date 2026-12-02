@@ -52,6 +52,7 @@ fn item(t: &TaskRow) -> Option<Value> {
             "error",
             t.error
                 .as_ref()
+                .filter(|_| t.state == TaskState::Failed)
                 .and_then(|e| e["key"].as_str())
                 .map(|e| json!(e)),
         ),
