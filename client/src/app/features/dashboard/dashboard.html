@@ -326,7 +326,7 @@
   }
 
   <!-- Quality per device -->
-  <section class="card bg-panel border border-panel-edge" aria-labelledby="qoe-title">
+  <section class="card bg-panel border border-panel-edge overflow-hidden" aria-labelledby="qoe-title">
     <div class="card-body p-5 gap-3">
       <div class="flex items-center gap-3">
         <h2 id="qoe-title" class="text-base font-semibold">{{ 'dashboard.devices_title' | translate }}</h2>
@@ -335,14 +335,14 @@
       @if (devices().length === 0) {
         <p class="text-sm text-base-content/60">{{ 'dashboard.devices_empty' | translate }}</p>
       } @else {
-        <div class="overflow-x-auto scroll-ring-safe">
-          <table class="table table-sm">
+        <div class="overflow-x-auto -mx-5 -mb-5">
+          <table class="table [&_:is(th,td):first-child]:pl-5 [&_:is(th,td):last-child]:pr-5">
             <thead>
               <tr>
                 <th scope="col">{{ 'dashboard.col_device' | translate }}</th>
-                <th scope="col" class="text-right">{{ 'dashboard.col_sessions' | translate }}</th>
-                <th scope="col" class="text-right">{{ 'dashboard.col_stalls' | translate }}</th>
-                <th scope="col">{{ 'dashboard.col_verdict' | translate }}</th>
+                <th scope="col" class="w-32 text-right">{{ 'dashboard.col_sessions' | translate }}</th>
+                <th scope="col" class="w-32 text-right">{{ 'dashboard.col_stalls' | translate }}</th>
+                <th scope="col" class="w-36 pl-8">{{ 'dashboard.col_verdict' | translate }}</th>
               </tr>
             </thead>
             <tbody>
@@ -350,11 +350,11 @@
                 <tr>
                   <td>
                     <span class="block font-medium">{{ d.label }}</span>
-                    @if (d.engine) { <span class="block text-sm text-base-content/60">{{ d.engine }}</span> }
+                    @if (d.engine) { <span class="block text-xs text-base-content/60">{{ d.engine }}</span> }
                   </td>
                   <td class="text-right tabular-nums">{{ d.sessions }}</td>
                   <td class="text-right tabular-nums" [class.text-warning]="d.stallSessions > 0">{{ d.stallSessions }}</td>
-                  <td><span class="flex items-center gap-2 whitespace-nowrap"><span class="status" [ngClass]="verdictClass[d.topVerdict]"></span>{{ 'qoe.verdict.' + d.topVerdict | translate }}</span></td>
+                  <td class="pl-8"><span class="flex items-center gap-2 whitespace-nowrap"><span class="status" [ngClass]="verdictClass[d.topVerdict]"></span>{{ 'qoe.verdict.' + d.topVerdict | translate }}</span></td>
                 </tr>
               }
             </tbody>
