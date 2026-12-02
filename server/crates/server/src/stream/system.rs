@@ -67,7 +67,7 @@ pub struct ActiveStream {
     client_tonemap: bool,
     /// An offline-download session (pinned), not a playback.
     download: bool,
-    /// The client is outside the home: its address is public (`system.md` rule I2).
+    /// The client is outside the home: its address is public (`system.md` rule 58).
     remote: bool,
     video_reasons: Vec<String>,
     audio_reasons: Vec<String>,

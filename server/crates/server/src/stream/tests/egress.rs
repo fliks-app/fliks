@@ -14,9 +14,19 @@ async fn trust_loopback(c: &Ctx) {
 }
 
 async fn open_from(c: &Ctx, peer: &str, forwarded: &str) {
+    open_at(
+        c,
+        &format!("/api/stream/{}/playback-info", c.file),
+        peer,
+        forwarded,
+    )
+    .await;
+}
+
+async fn open_at(c: &Ctx, uri: &str, peer: &str, forwarded: &str) {
     let mut req = Request::builder()
         .method("POST")
-        .uri(format!("/api/stream/{}/playback-info", c.file))
+        .uri(uri)
         .header("authorization", format!("Bearer {}", c.token))
         .header("content-type", "application/json")
         .header("x-forwarded-for", forwarded)
@@ -79,6 +89,56 @@ async fn a_public_client_behind_a_trusted_proxy_opens_a_remote_session(pool: PgP
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_item_route_marks_a_public_client_remote(pool: PgPool) {
+    let c = ctx(pool, true).await;
+    trust_loopback(&c).await;
+    let b = audiobook(&c).await;
+    let uri = format!("/api/items/{}/playback-info", b.audio);
+    open_at(&c, &uri, "127.0.0.1", "8.8.8.8").await;
+    open_at(&c, &uri, "127.0.0.1", "10.0.0.7").await;
+    let marks: Vec<Value> = c
+        .fake
+        .seen("POST", "/v1/sessions")
+        .iter()
+        .map(|r| r.body["tags"]["remote"].clone())
+        .collect();
+    assert_eq!(marks, [json!("1"), Value::Null]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_hours_of_the_egress_route_are_clamped_to_a_day(pool: PgPool) {
+    let c = ctx(pool, true).await;
+    let reading = |total| egress::Reading {
+        instance_id: "i1".into(),
+        total,
+        remote: vec![],
+    };
+    {
+        let mut ring = c.st.system.egress.lock_clean();
+        let now = presence::now_ms();
+        ring.record(now - 90_000_000.0, reading(1.0));
+        ring.record(now - 88_000_000.0, reading(2.0));
+        ring.record(now - 1_000.0, reading(3.0));
+        ring.record(now, reading(4.0));
+    }
+    let count = |q: &'static str| {
+        let c = &c;
+        async move {
+            let (_, b) = call(c, "GET", &format!("/api/system/egress{q}"), &c.token, None).await;
+            b["points"].as_array().unwrap().len()
+        }
+    };
+    assert_eq!(
+        count("?hours=99").await,
+        2,
+        "a day at most: the 25 h old point is out"
+    );
+    assert_eq!(count("").await, 2);
+    assert_eq!(count("?hours=0").await, 2, "at least an hour");
+    assert_eq!(count("?hours=abc").await, 2);
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_streams_rows_read_remote_from_the_engine_tags(pool: PgPool) {
     let c = ctx(pool, true).await;
     let sid = golden().0["sessionId"].as_str().unwrap().to_owned();
@@ -136,6 +196,21 @@ async fn the_engine_route_reads_load_versions_and_nodes(pool: PgPool) {
                "load": {"playbackRuns": 2, "ffmpegSlots": 4, "saturated": false},
                "nodes": {"up": 1, "total": 2}})
     );
+    call(&c, "GET", "/api/system/engine", &c.token, None).await;
+    assert_eq!(
+        (
+            c.fake.seen("GET", "/v1/node").len(),
+            c.fake.seen("GET", "/v1/nodes").len()
+        ),
+        (1, 1),
+        "a polled route reads each engine route once per 5 s"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_engine_route_omits_nodes_when_there_is_none(pool: PgPool) {
+    let c = ctx(pool, true).await;
+    c.fake.script("GET", "/v1/node", vec![ok(node(1000.0))]);
     c.fake.script("GET", "/v1/nodes", vec![ok(json!([]))]);
     let (_, body) = call(&c, "GET", "/api/system/engine", &c.token, None).await;
     assert!(body.get("nodes").is_none(), "no node, no key");
@@ -214,14 +289,25 @@ async fn the_sampler_reads_the_remote_sessions_of_both_snapshots(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn an_engine_without_the_counter_is_unknown_not_a_reset(pool: PgPool) {
+async fn an_engine_without_the_counter_is_unknown_and_a_zero_counter_is_a_baseline(pool: PgPool) {
     let c = ctx(pool, true).await;
-    c.fake.script("GET", "/v1/node", vec![ok(node(0.0))]);
+    let mut old = node(0.0);
+    old.as_object_mut().unwrap().remove("egressBytes");
+    c.fake.script("GET", "/v1/node", vec![ok(old)]);
     c.fake.script("GET", "/v1/sessions", vec![ok(json!([]))]);
     c.fake.script("GET", "/v1/live", vec![ok(json!([]))]);
     assert_eq!(egress::read(&c.st).await, None);
     egress::sample(&c.st).await;
     assert!(c.st.system.egress.lock_clean().points_since(0.0).is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_zero_counter_is_a_real_reading(pool: PgPool) {
+    let c = ctx(pool, true).await;
+    c.fake.script("GET", "/v1/node", vec![ok(node(0.0))]);
+    c.fake.script("GET", "/v1/sessions", vec![ok(json!([]))]);
+    c.fake.script("GET", "/v1/live", vec![ok(json!([]))]);
+    assert_eq!(egress::read(&c.st).await.map(|r| r.total), Some(0.0));
 }
 
 #[sqlx::test(migrations = false)]

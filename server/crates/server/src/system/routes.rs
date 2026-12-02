@@ -140,7 +140,7 @@ pub async fn engine(
     a: ApiAuthed,
 ) -> Result<Json<EngineLoad>, AppError> {
     a.require(Action::Read, Subject::Settings)?;
-    let (node, nodes) = tokio::join!(st.engine.load(), st.engine.nodes());
+    let (node, nodes) = tokio::join!(st.engine.load(), st.engine.nodes_cached());
     let nodes = nodes.filter(|n| !n.is_empty()).map(|n| NodeCounts {
         up: n
             .iter()

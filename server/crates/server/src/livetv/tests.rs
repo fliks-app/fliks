@@ -1605,6 +1605,24 @@ mod sessions {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_public_viewer_tags_the_open_remote(pool: PgPool) {
+        let mut w = world(pool).await;
+        w.who.remote = true;
+        w.c.fake.script(
+            "POST",
+            "/v1/live",
+            vec![ok(open_answer("sid-1", SELF, "remux"))],
+        );
+        open(&w, w.a, "A")
+            .await
+            .unwrap_or_else(|e| panic!("{:?}", err_body(e)));
+        assert_eq!(
+            w.c.fake.seen("POST", "/v1/live")[0].body["tags"]["remote"],
+            "1"
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn an_open_sends_the_sorted_upstreams_with_the_sources_headers_and_registers_the_viewer(
         pool: PgPool,
     ) {
@@ -1642,6 +1660,7 @@ mod sessions {
         assert_eq!(sent["ownerId"], w.who.id.to_string());
         assert_eq!(sent["atCapacity"], false);
         assert_eq!(sent["tags"]["sourceId"], w.src1.to_string());
+        assert!(sent["tags"].get("remote").is_none(), "a viewer at home");
         assert_eq!(
             (
                 &sent["tags"]["channelName"],

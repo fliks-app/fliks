@@ -1,4 +1,4 @@
-//! Media egress for the dashboard (`docs/spec/system.md` section I): a one-minute sampler over the engine's
+//! Media egress for the dashboard (`docs/spec/system.md` section J): a one-minute sampler over the engine's
 //! byte counters, its 24 h in-memory ring and `GET /api/system/egress`.
 use crate::{
     engine::SessionFilter,
@@ -44,11 +44,12 @@ pub struct Reading {
     pub remote: Vec<(String, f64)>,
 }
 
-/// Turns cumulative engine counters into per-minute points (`system.md` rules I1-I3).
+/// Turns cumulative engine counters into per-minute points (`system.md` rules 54-55).
 pub struct Sampler {
     instance: Option<String>,
     total: f64,
-    sids: HashMap<String, f64>,
+    /// Per remote session: its last cumulative bytes and when it was last listed (epoch ms).
+    sids: HashMap<String, (f64, f64)>,
     /// Epoch ms the ring started collecting.
     since: f64,
     points: VecDeque<Point>,
@@ -66,6 +67,9 @@ impl Default for Sampler {
     }
 }
 
+/// A session the engine stops listing (a tombstone, a relocation) keeps its baseline this long.
+const BASELINE_TTL_MS: f64 = 600_000.0;
+
 /// Bytes since the last read; a counter that went backwards restarted, so its value is the delta.
 fn delta(last: f64, now: f64) -> f64 {
     if now >= last { now - last } else { now }
@@ -73,6 +77,7 @@ fn delta(last: f64, now: f64) -> f64 {
 
 impl Sampler {
     /// The first reading of a host run only sets the baselines; a new engine instance starts from zero.
+    /// A point never holds more outside bytes than total bytes.
     pub fn record(&mut self, at: f64, r: Reading) {
         let renewed = self.instance.as_deref().is_some_and(|i| i != r.instance_id);
         if renewed {
@@ -80,23 +85,27 @@ impl Sampler {
             self.sids.clear();
         }
         if self.instance.is_some() {
-            let wan = r
+            let total = delta(self.total, r.total);
+            let wan: f64 = r
                 .remote
                 .iter()
-                .map(|(sid, b)| delta(self.sids.get(sid).copied().unwrap_or(0.0), *b))
+                .map(|(sid, b)| delta(self.sids.get(sid).map_or(0.0, |s| s.0), *b))
                 .sum();
             if self.points.len() == CAPACITY {
                 self.points.pop_front();
             }
             self.points.push_back(Point {
                 t: at,
-                total_bytes: delta(self.total, r.total),
-                wan_bytes: wan,
+                total_bytes: total,
+                wan_bytes: wan.min(total),
             });
         }
         self.instance = Some(r.instance_id);
         self.total = r.total;
-        self.sids = r.remote.into_iter().collect();
+        self.sids
+            .retain(|_, (_, seen)| at - *seen < BASELINE_TTL_MS);
+        self.sids
+            .extend(r.remote.into_iter().map(|(sid, b)| (sid, (b, at))));
     }
 
     /// The points since `from`, oldest first.
@@ -109,10 +118,11 @@ impl Sampler {
     }
 }
 
-/// The engine's counters now: `None` when the front does not answer or its counter is absent or zero
-/// (an engine that predates it), which is unknown, not a reset.
+/// The engine's counters now: `None` when the front does not answer or its counter is absent (an engine
+/// that predates it), which is unknown, not a reset.
 pub(crate) async fn read(st: &AppState) -> Option<Reading> {
-    let node = st.engine.load().await.filter(|n| n.egress_bytes > 0.0)?;
+    let node = st.engine.load().await?;
+    let total = node.egress_bytes?;
     let all = SessionFilter::default();
     let (sessions, live) = tokio::join!(st.engine.list_sessions(&all), st.engine.list_live(None));
     let mut remote: Vec<(String, f64)> = sessions
@@ -129,7 +139,7 @@ pub(crate) async fn read(st: &AppState) -> Option<Reading> {
     );
     Some(Reading {
         instance_id: node.instance_id,
-        total: node.egress_bytes,
+        total,
         remote,
     })
 }
@@ -269,6 +279,52 @@ mod tests {
             points(&s),
             [(5000.0, 900.0)],
             "a counter that restarted at zero is all new, even when it is above the old one"
+        );
+    }
+
+    #[test]
+    fn a_session_missing_from_one_reading_keeps_its_baseline() {
+        let mut s = Sampler::default();
+        s.record(0.0, reading("a", 10_000.0, &[("r", 3000.0)]));
+        s.record(60_000.0, reading("a", 10_500.0, &[]));
+        s.record(120_000.0, reading("a", 11_000.0, &[("r", 3200.0)]));
+        assert_eq!(
+            points(&s),
+            [(500.0, 0.0), (500.0, 200.0)],
+            "only the bytes sent since its last reading, not its whole counter"
+        );
+    }
+
+    #[test]
+    fn a_baseline_unseen_for_ten_minutes_is_dropped() {
+        let mut s = Sampler::default();
+        s.record(0.0, reading("a", 1000.0, &[("r", 900.0)]));
+        s.record(600_000.0, reading("a", 1500.0, &[]));
+        s.record(660_000.0, reading("a", 2000.0, &[("r", 950.0)]));
+        assert_eq!(
+            points(&s)[1],
+            (500.0, 500.0),
+            "a new session, clamped to the total"
+        );
+    }
+
+    #[test]
+    fn outside_bytes_never_exceed_the_total() {
+        let mut s = Sampler::default();
+        s.record(0.0, reading("a", 100.0, &[]));
+        s.record(60_000.0, reading("a", 150.0, &[("r", 400.0)]));
+        assert_eq!(points(&s), [(50.0, 50.0)]);
+    }
+
+    #[test]
+    fn a_skipped_sample_leaves_one_point_for_the_whole_gap() {
+        let mut s = Sampler::default();
+        s.record(0.0, reading("a", 1000.0, &[("r", 100.0)]));
+        s.record(180_000.0, reading("a", 1900.0, &[("r", 700.0)]));
+        assert_eq!(s.points.len(), 1);
+        assert_eq!(
+            s.points.back().map(|p| (p.t, p.total_bytes, p.wan_bytes)),
+            Some((180_000.0, 900.0, 600.0))
         );
     }
 
