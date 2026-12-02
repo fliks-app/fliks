@@ -585,8 +585,16 @@ async fn a_key_reads_the_status_of_its_libraries_only(pool: PgPool) {
     );
 
     for (kind, media, subject) in [
-        ("Identify", Some(10), Some(json!({"title": "t", "mediaId": 10}))),
-        ("Identify", Some(11), Some(json!({"title": "t", "mediaId": 11}))),
+        (
+            "Identify",
+            Some(10),
+            Some(json!({"title": "t", "mediaId": 10})),
+        ),
+        (
+            "Identify",
+            Some(11),
+            Some(json!({"title": "t", "mediaId": 11})),
+        ),
         ("Rescan", None, None),
         ("MediaMove", None, Some(json!({"title": "t"}))),
     ] {
