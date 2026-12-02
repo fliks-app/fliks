@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { debounceTime, merge, timer } from 'rxjs';
+import { debounceTime, filter, fromEvent, merge, timer } from 'rxjs';
 import { CountsApiService, type SidebarCounts } from '../../core/services/api/counts-api.service';
 import { LibrariesApiService } from '../../core/services/api/libraries-api.service';
 import { MediaService } from '../../core/services/api/media.service';
@@ -27,10 +27,10 @@ import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-v
 import { SseService } from '../../core/services/sse.service';
 import { NeedsAttentionComponent } from '../../shared/components/needs-attention/needs-attention';
 import { QOE_VERDICT_BAR_CLASS } from '../system/qoe-health';
-import { daysToFull, egressBars, mbps, reasonKey, streamReasonGroups, usedPercent } from './dashboard-math';
+import { daysToFull, egressBars, mbps, pointSeconds, reasonKey, streamReasonGroups, usedPercent } from './dashboard-math';
 
 const DAY_MS = 86_400_000;
-const EGRESS_REFRESH_MS = 60_000;
+const LOAD_REFRESH_MS = 30_000;
 
 interface ContentItem {
   key: string;
@@ -104,6 +104,8 @@ export class DashboardComponent implements OnInit {
   readonly hwAccel = signal<string | null>(null);
   readonly engine = signal<EngineReport | null>(null);
   readonly egress = signal<EgressReport | null>(null);
+  readonly egressFailed = signal(false);
+  private readonly now = signal(Date.now());
 
   readonly playing = computed(() => this.streams().filter((s) => !s.download));
   readonly modeCount = computed(() => {
@@ -183,13 +185,14 @@ export class DashboardComponent implements OnInit {
     (this.week()?.byDevice ?? []).slice(0, 5).map((d) => ({ ...d, label: this.deviceLabel(d.device, d.systemName) })),
   );
 
-  /** The last interval's rate; the meter fills against the box upload when the admin set it. */
+  /** The last point's rate, hidden once it is older than two intervals; the meter fills against the box upload when set. */
   readonly outbound = computed(() => {
     const e = this.egress();
     const p = e?.points.at(-1);
-    if (!e || !p) return null;
-    const wan = mbps(p.wanBytes, e.intervalSeconds);
-    return { wan, total: mbps(p.totalBytes, e.intervalSeconds), upload: e.uploadMbps ?? null, meter: e.uploadMbps ? Math.min(100, (wan / e.uploadMbps) * 100) : null };
+    if (!e || !p || this.now() - p.t > 2 * e.intervalSeconds * 1000) return null;
+    const seconds = pointSeconds(e).at(-1)!;
+    const wan = mbps(p.wanBytes, seconds);
+    return { wan, total: mbps(p.totalBytes, seconds), upload: e.uploadMbps ?? null, meter: e.uploadMbps ? Math.min(100, (wan / e.uploadMbps) * 100) : null };
   });
   readonly egressChart = computed(() => {
     const e = this.egress();
@@ -214,9 +217,11 @@ export class DashboardComponent implements OnInit {
       if (!s) return;
       this.streams.set(s);
       this.liveAt.set(new Date());
-      void this.loadEngine();
     });
-    timer(EGRESS_REFRESH_MS, EGRESS_REFRESH_MS).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadEgress());
+    merge(timer(LOAD_REFRESH_MS, LOAD_REFRESH_MS), fromEvent(document, 'visibilitychange')).pipe(
+      filter(() => !document.hidden),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => void Promise.all([this.loadEngine(), this.loadEgress()]));
     this.sse.on('task.changed').pipe(debounceTime(1_000), takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadTasks());
     this.sse.optimizeEvents.pipe(debounceTime(1_000), takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadQueue());
     void this.load();
@@ -276,7 +281,14 @@ export class DashboardComponent implements OnInit {
   }
 
   private async loadEgress() {
-    if (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboardLoad)) await this.safe(this.system.egress(24), (v) => this.egress.set(v));
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboardLoad))) return;
+    this.now.set(Date.now());
+    try {
+      this.egress.set(await this.system.egress(24));
+      this.egressFailed.set(false);
+    } catch {
+      this.egressFailed.set(true);
+    }
   }
 
   private async loadTasks() {

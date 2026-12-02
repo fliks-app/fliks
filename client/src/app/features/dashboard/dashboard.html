@@ -64,7 +64,7 @@
           <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_transcoder' | translate }}</p>
           @if (transcoder(); as t) {
             <p class="text-3xl font-bold tabular-nums" [class.text-warning]="t.saturated">{{ t.playbackRuns }} / {{ t.ffmpegSlots }}</p>
-            <progress class="progress w-full h-1.5" [class.progress-warning]="t.saturated" [class.progress-info]="!t.saturated" [value]="t.meter" max="100" [attr.aria-label]="'dashboard.kpi_transcoder' | translate"></progress>
+            <progress class="progress w-full h-1.5" [class.progress-warning]="t.saturated" [class.progress-info]="!t.saturated" [value]="t.meter" max="100" [attr.aria-label]="'dashboard.kpi_transcoder_aria' | translate: { used: t.playbackRuns, total: t.ffmpegSlots }"></progress>
             <p class="text-sm text-base-content/60">
               {{ (t.saturated ? 'dashboard.kpi_transcoder_full' : 'dashboard.kpi_transcoder_sub') | translate: { hw: hwAccel() || ('dashboard.hw_none' | translate) } }}
               @if (engine()?.nodes; as n) { · {{ 'dashboard.kpi_transcoder_nodes' | translate: { up: n.up, total: n.total } }} }
@@ -81,14 +81,14 @@
           @if (outbound(); as o) {
             <p class="text-3xl font-bold tabular-nums">{{ fmt(o.wan) }} <span class="text-sm font-normal text-base-content/60">Mbps</span></p>
             @if (o.meter !== null) {
-              <progress class="progress progress-info w-full h-1.5" [value]="o.meter" max="100" [attr.aria-label]="'dashboard.kpi_outbound' | translate"></progress>
+              <progress class="progress progress-info w-full h-1.5" [value]="o.meter" max="100" [attr.aria-label]="'dashboard.kpi_outbound_aria' | translate: { mbps: fmt(o.wan), upload: fmt(o.upload!) }"></progress>
             }
             <p class="text-sm text-base-content/60">
               {{ 'dashboard.kpi_outbound_sub' | translate: { total: fmt(o.total) } }}@if (o.upload !== null) { · {{ 'dashboard.kpi_outbound_upload' | translate: { mbps: fmt(o.upload) } }} }
             </p>
           } @else {
             <p class="text-3xl font-bold">-</p>
-            <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_outbound_none' | translate }}</p>
+            <p class="text-sm text-base-content/60">{{ (egress()?.points?.length ? 'dashboard.kpi_outbound_stale' : 'dashboard.kpi_outbound_none') | translate }}</p>
           }
         </div>
       </div>
@@ -310,6 +310,12 @@
               }
             </div>
           </div>
+          <div class="flex justify-between pl-8 text-sm text-base-content/60 -mt-2">
+            <span>{{ c.bars[0].t | localeDate:{ hour: '2-digit', minute: '2-digit' } }}</span>
+            <span>{{ c.bars[c.bars.length - 1].t | localeDate:{ hour: '2-digit', minute: '2-digit' } }}</span>
+          </div>
+        } @else if (egressFailed() && !egress()) {
+          <p class="text-sm text-error">{{ 'dashboard.egress_error' | translate }}</p>
         } @else if (egress(); as e) {
           <p class="text-sm text-base-content/60">{{ 'dashboard.egress_empty' | translate: { time: (e.since | localeDate:{ timeStyle: 'short' }) } }}</p>
         } @else {

@@ -39,15 +39,15 @@ const STREAM = {
 
 const ENGINE: EngineReport = { state: 'up', version: '0.9.1', ffmpegVersion: '8.1.3', load: { playbackRuns: 2, ffmpegSlots: 4, saturated: false }, nodes: { up: 1, total: 2 } };
 const MBPS = 125_000;
-const EGRESS: EgressReport = {
+const egressAt = (end: number): EgressReport => ({
   intervalSeconds: 60,
-  since: 1_700_000_000_000,
+  since: end - 120_000,
   uploadMbps: 50,
   points: [
-    { t: 1_700_000_060_000, totalBytes: 60 * 20 * MBPS, wanBytes: 60 * 2 * MBPS },
-    { t: 1_700_000_120_000, totalBytes: 60 * 40 * MBPS, wanBytes: 60 * 10 * MBPS },
+    { t: end - 60_000, totalBytes: 60 * 20 * MBPS, wanBytes: 60 * 2 * MBPS },
+    { t: end, totalBytes: 60 * 40 * MBPS, wanBytes: 60 * 10 * MBPS },
   ],
-};
+});
 
 interface Opts {
   dash: boolean;
@@ -55,6 +55,7 @@ interface Opts {
   load?: boolean;
   engine?: EngineReport;
   egress?: EgressReport;
+  egressFn?: () => Promise<EgressReport>;
   history?: QoeHistory;
   historyFn?: (range: string) => Promise<QoeHistory>;
   health?: Record<string, unknown>;
@@ -87,7 +88,7 @@ function setup(opts: Opts) {
           })),
           health: async () => opts.health ?? HEALTH,
           engine: async () => opts.engine ?? ENGINE,
-          egress: async () => opts.egress ?? EGRESS,
+          egress: opts.egressFn ?? (async () => opts.egress ?? egressAt(Date.now())),
         },
       },
       {
@@ -289,7 +290,7 @@ describe('DashboardComponent', () => {
   });
 
   it('says it is collecting right after a restart', async () => {
-    const { fixture, el } = setup({ dash: true, load: true, egress: { ...EGRESS, points: [] } });
+    const { fixture, el } = setup({ dash: true, load: true, egress: { ...egressAt(Date.now()), points: [] } });
     await settle(fixture);
     expect(el.textContent).toContain('dashboard.egress_empty');
     expect(el.textContent).toContain('dashboard.kpi_outbound_none');
@@ -313,5 +314,36 @@ describe('DashboardComponent', () => {
     expect(cmp.devices()).toHaveLength(1);
     expect(cmp.devices()[0].label).not.toContain('Mozilla');
     expect(el.querySelector('#qoe-title')!.closest('section')!.querySelectorAll('tbody tr')).toHaveLength(1);
+  });
+
+  it('hides the outbound rate once the last point is older than two intervals', async () => {
+    const { fixture, el, cmp } = setup({ dash: true, load: true, egress: egressAt(Date.now() - 600_000) });
+    await settle(fixture);
+    expect(cmp.outbound()).toBeNull();
+    expect(el.textContent).toContain('dashboard.kpi_outbound_stale');
+  });
+
+  it('shows an error, not a skeleton, when the egress route fails', async () => {
+    const { fixture, el } = setup({ dash: true, load: true, egressFn: async () => { throw new Error('x'); } });
+    await settle(fixture);
+    expect(el.textContent).toContain('dashboard.egress_error');
+    expect(el.querySelector('#egress-title')!.closest('section')!.querySelector('.animate-pulse')).toBeNull();
+  });
+
+  it('polls the engine and egress on a timer, not on each streams tick', async () => {
+    vi.useFakeTimers();
+    let engineCalls = 0;
+    const { fixture, live } = setup({ dash: true, load: true });
+    const sys = TestBed.inject(SystemApiService);
+    const engine = sys.engine;
+    sys.engine = async () => (engineCalls++, engine());
+    await vi.advanceTimersByTimeAsync(10);
+    const base = engineCalls;
+    live.next([STREAM]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(engineCalls).toBe(base);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await fixture.whenStable();
+    expect(engineCalls).toBe(base + 1);
   });
 });
