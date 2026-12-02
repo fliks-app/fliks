@@ -1543,6 +1543,7 @@
     "grab_best_busy": "Os fornecedores estão ocupados, tente novamente daqui a pouco",
     "grab_best_error": "A verificação falhou, tente novamente daqui a pouco",
     "grab_best_timeout": "Um fornecedor não respondeu a tempo; a release pode já estar a ser transferida",
+    "grab_best_partial": "A nova release foi obtida, mas a transferência anterior foi mantida: verifica os downloads",
     "search_releases": "Pesquisar manualmente",
     "custom_search_placeholder": "Pesquisa personalizada (opcional, substitui o título)",
     "subtitles_section": "Legendas",
@@ -7161,6 +7162,16 @@
     "requested_by_count_other": "{{count}} pessoas pediram isto"
   },
   "acquisition": {
+    "partial": {
+      "title": "Substituição incompleta",
+      "detail": "A transferência anterior foi mantida. Verifica os downloads antes de tentar novamente.",
+      "line": "Substituição incompleta: transferência anterior mantida.",
+      "short": "Transferência anterior mantida",
+      "title_viewer": "Substituição incompleta",
+      "detail_viewer": "A transferência anterior foi mantida. Verifica os downloads antes de tentar novamente.",
+      "line_viewer": "Substituição incompleta: transferência anterior mantida.",
+      "short_viewer": "Transferência anterior mantida"
+    },
     "history": {
       "title": "Histórico de aquisição",
       "empty": "Sem eventos.",

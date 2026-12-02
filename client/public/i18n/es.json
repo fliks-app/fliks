@@ -1543,6 +1543,7 @@
     "grab_best_busy": "Los proveedores están ocupados, inténtalo de nuevo en un momento",
     "grab_best_error": "La comprobación falló, inténtalo de nuevo en un momento",
     "grab_best_timeout": "Un proveedor no respondió a tiempo; puede que la release ya se esté descargando",
+    "grab_best_partial": "Se obtuvo la nueva release, pero se conservó la transferencia anterior: revisa las descargas",
     "search_releases": "Buscar manualmente",
     "custom_search_placeholder": "Búsqueda personalizada (opcional, sustituye el título)",
     "subtitles_section": "Subtítulos",
@@ -7161,6 +7162,16 @@
     "requested_by_count_other": "{{count}} personas lo han solicitado"
   },
   "acquisition": {
+    "partial": {
+      "title": "Reemplazo incompleto",
+      "detail": "Se conservó la transferencia anterior. Revisa las descargas antes de reintentar.",
+      "line": "Reemplazo incompleto: transferencia anterior conservada.",
+      "short": "Transferencia anterior conservada",
+      "title_viewer": "Reemplazo incompleto",
+      "detail_viewer": "Se conservó la transferencia anterior. Revisa las descargas antes de reintentar.",
+      "line_viewer": "Reemplazo incompleto: transferencia anterior conservada.",
+      "short_viewer": "Transferencia anterior conservada"
+    },
     "history": {
       "title": "Historial de adquisición",
       "empty": "Sin eventos.",

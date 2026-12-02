@@ -1,4 +1,4 @@
-export type LastSearchOutcome = 'grabbed' | 'none' | 'busy' | 'timed_out';
+export type LastSearchOutcome = 'grabbed' | 'none' | 'busy' | 'timed_out' | 'partial';
 
 /** What the latest automatic search of one unit found; `null` on the wire means never searched. */
 export interface LastSearch {

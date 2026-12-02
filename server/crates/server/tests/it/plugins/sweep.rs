@@ -263,39 +263,158 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
     assert!(grabbed(&h, A, 1).await.is_none());
     queue_set(&h, "other", 1, &[]).await;
 
-    // A replace grabs despite the transfer, then removes the transfer's row through its provider.
-    forget(&h).await;
-    offer(&h, A, json!([release("a", 3)])).await;
-    queue_set(&h, A, 1, &["old"]).await;
-    let replace = Ask {
-        manual: true,
-        replace: true,
-        pick: None,
-    };
-    assert_eq!(
-        h.st.plugins.acquire_with(&t1, &replace).await,
-        Outcome::Grabbed(A.into())
-    );
-    assert_eq!(grabbed(&h, A, 1).await.unwrap()["sourceTitle"], "a");
-    let removed: String = sqlx::query_scalar("SELECT value FROM app_settings WHERE key = $1")
-        .bind(format!("plugin.{A}.grabbed.:id"))
-        .fetch_one(&h.st.db)
+    // The HTTP command checks both permissions before any asynchronous dispatch.
+    let role: i32 = sqlx::query_scalar(
+        "INSERT INTO roles (name, permissions) VALUES ('replace-matrix', '[]') RETURNING id",
+    )
+    .fetch_one(&h.st.db)
+    .await
+    .unwrap();
+    sqlx::query(r#"UPDATE users SET "roleId" = $1 WHERE username = 'user'"#)
+        .bind(role)
+        .execute(&h.st.db)
         .await
         .unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(&removed).unwrap()["ref"],
-        "old"
-    );
-    queue_set(&h, A, 1, &[]).await;
+    sqlx::query(r#"INSERT INTO library_user_access ("userId", "libraryId") SELECT id, 1 FROM users WHERE username = 'user'"#).execute(&h.st.db).await.unwrap();
+    for permissions in [json!([]), json!(["media.grab"]), json!(["queue.manage"])] {
+        sqlx::query("UPDATE roles SET permissions = $1 WHERE id = $2")
+            .bind(permissions)
+            .bind(role)
+            .execute(&h.st.db)
+            .await
+            .unwrap();
+        let (status, response) = h
+            .call(
+                "POST",
+                "/api/media/1/grab-best",
+                Some(&h.user),
+                Some(json!({"replace": true, "family": "video"})),
+            )
+            .await;
+        assert_eq!(status, 403, "{response}");
+    }
+
+    sqlx::query("UPDATE roles SET permissions = $1 WHERE id = $2")
+        .bind(json!(["media.grab", "queue.manage"]))
+        .bind(role)
+        .execute(&h.st.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"DELETE FROM library_user_access WHERE "userId" = (SELECT id FROM users WHERE username = 'user')"#).execute(&h.st.db).await.unwrap();
+    let (status, response) = h
+        .call(
+            "POST",
+            "/api/media/1/grab-best",
+            Some(&h.user),
+            Some(json!({"replace": true, "family": "video"})),
+        )
+        .await;
+    assert_eq!(status, 404, "{response}");
+    sqlx::query(r#"INSERT INTO library_user_access ("userId", "libraryId") SELECT id, 1 FROM users WHERE username = 'user'"#).execute(&h.st.db).await.unwrap();
+
+    // Legacy and exact-selector replacements never retire a transfer on an ambiguous success.
+    for selector in [0, 1, 2, 3, 4, 5] {
+        forget(&h).await;
+        offer(&h, A, json!([release("a", 3)])).await;
+        queue_set(&h, A, 1, &["old", "sibling"]).await;
+        let old: i32 = sqlx::query_scalar(r#"SELECT id FROM acquisition_queue WHERE "mediaId" = 1 AND "ref" = 'old' AND "finishedAt" IS NULL"#)
+            .fetch_one(&h.st.db).await.unwrap();
+        let mut body = json!({"replace": true, "family": "video"});
+        if selector != 0 {
+            body["oldQueueId"] = json!(old);
+        }
+        if selector == 2 {
+            sqlx::query("UPDATE acquisition_queue SET state = 'importing' WHERE id = $1")
+                .bind(old)
+                .execute(&h.st.db)
+                .await
+                .unwrap();
+        }
+        if selector == 3 {
+            sqlx::query(r#"UPDATE acquisition_queue SET "itemIds" = ARRAY[999] WHERE id = $1"#)
+                .bind(old)
+                .execute(&h.st.db)
+                .await
+                .unwrap();
+        }
+        if selector == 4 {
+            sqlx::query("UPDATE acquisition_queue SET season = 1 WHERE id = $1")
+                .bind(old)
+                .execute(&h.st.db)
+                .await
+                .unwrap();
+        }
+        if selector == 5 {
+            sqlx::query(r#"UPDATE acquisition_queue SET "mediaId" = 2 WHERE id = $1"#)
+                .bind(old)
+                .execute(&h.st.db)
+                .await
+                .unwrap();
+        }
+        let mut rx = h.st.hub.subscribe();
+        let (status, response) = h
+            .call("POST", "/api/media/1/grab-best", Some(&h.user), Some(body))
+            .await;
+        assert_eq!(status, 202, "{response}");
+        let event = tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                if let Bus::Sse(SseEvent::AcquisitionGrabBest { payload }) =
+                    &*rx.recv().await.unwrap()
+                {
+                    break serde_json::to_value(payload).unwrap();
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(event["outcome"], "partial", "{event}");
+        let detail: Value = serde_json::from_str(event["detail"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            detail["retainedQueueId"],
+            if selector == 1 {
+                json!(old)
+            } else {
+                Value::Null
+            }
+        );
+        assert_eq!(
+            detail["reason"],
+            if selector == 1 {
+                "unverified_creation"
+            } else {
+                "no_exact_old_transfer"
+            }
+        );
+        assert_eq!(attempt(&h, 1).await.0, "partial");
+        assert!(grabbed(&h, A, 1).await.is_some());
+        assert!(grabbed(&h, A, 0).await.is_none());
+        let removed: Option<String> =
+            sqlx::query_scalar("SELECT value FROM app_settings WHERE key = $1")
+                .bind(format!("plugin.{A}.grabbed.:id"))
+                .fetch_optional(&h.st.db)
+                .await
+                .unwrap();
+        assert!(removed.is_none(), "no removal dispatched");
+        let count: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM acquisition_queue WHERE "finishedAt" IS NULL AND "ref" IN ('old', 'sibling')"#)
+            .fetch_one(&h.st.db).await.unwrap();
+        assert_eq!(count, 2);
+        queue_set(&h, A, 1, &[]).await;
+        queue_set(&h, A, 2, &[]).await;
+    }
+
+    let mut untrusted = Ask::default();
+    untrusted.replace = true;
+    assert!(matches!(
+        h.st.plugins.acquire_with(&t1, &untrusted).await,
+        Outcome::Error(_)
+    ));
 
     // A picked release is grabbed as is, without a search.
     forget(&h).await;
     offer(&h, A, json!([])).await;
-    let pick = Ask {
-        manual: true,
-        replace: false,
-        pick: Some((A.into(), release("p", 1))),
-    };
+    let mut pick = Ask::default();
+    pick.manual = true;
+    pick.pick = Some((A.into(), release("p", 1)));
     assert_eq!(
         h.st.plugins.acquire_with(&t1, &pick).await,
         Outcome::Grabbed(A.into())

@@ -1543,6 +1543,7 @@
     "grab_best_busy": "Die Anbieter sind ausgelastet, bitte gleich noch einmal versuchen",
     "grab_best_error": "Die Prüfung ist fehlgeschlagen, bitte gleich noch einmal versuchen",
     "grab_best_timeout": "Ein Anbieter hat nicht rechtzeitig geantwortet; der Release lädt möglicherweise schon",
+    "grab_best_partial": "Der neue Release wurde geholt, die vorherige Übertragung aber beibehalten: prüfe die Downloads",
     "search_releases": "Manuell suchen",
     "custom_search_placeholder": "Benutzerdefinierte Suche (optional, ersetzt den Titel)",
     "subtitles_section": "Untertitel",
@@ -7161,6 +7162,16 @@
     "requested_by_count_other": "{{count}} Personen haben das angefragt"
   },
   "acquisition": {
+    "partial": {
+      "title": "Ersetzung unvollständig",
+      "detail": "Die vorherige Übertragung wurde beibehalten. Prüfe die Downloads vor einem neuen Versuch.",
+      "line": "Ersetzung unvollständig: vorherige Übertragung beibehalten.",
+      "short": "Vorherige Übertragung beibehalten",
+      "title_viewer": "Ersetzung unvollständig",
+      "detail_viewer": "Die vorherige Übertragung wurde beibehalten. Prüfe die Downloads vor einem neuen Versuch.",
+      "line_viewer": "Ersetzung unvollständig: vorherige Übertragung beibehalten.",
+      "short_viewer": "Vorherige Übertragung beibehalten"
+    },
     "history": {
       "title": "Beschaffungsverlauf",
       "empty": "Keine Ereignisse.",

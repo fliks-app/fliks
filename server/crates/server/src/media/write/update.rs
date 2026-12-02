@@ -534,6 +534,10 @@ pub async fn grab_best(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     use crate::acquisition::sweep::Outcome;
     let id = gate(&st, &a, Action::Grab, id).await?;
+    let replace = v["replace"] == true;
+    if replace {
+        a.require(Action::Manage, Subject::Queue)?;
+    }
     let num = |k: &str| v[k].as_u64().and_then(|n| u32::try_from(n).ok());
     let family = match v["family"].as_str() {
         None => None,
@@ -571,11 +575,24 @@ pub async fn grab_best(
         (Some(p), Some(r)) if r.is_object() => Some((p.to_owned(), r.clone())),
         _ => None,
     };
-    let ask = crate::acquisition::sweep::Ask {
-        manual: true,
-        replace: v["replace"] == true,
-        pick,
-    };
+    let mut ask = crate::acquisition::sweep::Ask::default();
+    ask.manual = true;
+    ask.replace = replace;
+    ask.pick = pick;
+    if replace {
+        let old = match v.get("oldQueueId") {
+            None | Some(Value::Null) => None,
+            Some(n) => Some(
+                n.as_i64()
+                    .and_then(|n| i32::try_from(n).ok())
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| {
+                        AppError::bad_request("oldQueueId must be a positive queue row ID")
+                    })?,
+            ),
+        };
+        ask.authorize_replacement(&st, &a, id as u32, old).await?;
+    }
     let user = a.user_id();
     // The request's own scope, echoed so the client matches the outcome to its call.
     let scope = json!({"mediaId": id, "family": v["family"], "groupId": num("groupId"), "itemId": num("itemId")});
@@ -585,6 +602,16 @@ pub async fn grab_best(
         for target in &targets {
             let (rank, outcome, detail) = match st.plugins.acquire_with(target, &ask).await {
                 Outcome::Grabbed(p) => (6, "grabbed", p),
+                Outcome::Partial {
+                    provider,
+                    retained,
+                    reason,
+                } => (
+                    7,
+                    "partial",
+                    json!({"provider": provider, "retainedQueueId": retained, "reason": reason})
+                        .to_string(),
+                ),
                 Outcome::Error(m) => (5, "error", m),
                 Outcome::Busy | Outcome::Cooling(_) => (4, "busy", String::new()),
                 Outcome::TimedOut(p) => (3, "timeout", p),

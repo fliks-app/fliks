@@ -20,7 +20,8 @@ export type AcquisitionState =
   | 'stalled'
   | 'failed'
   | 'import_failed'
-  | 'importing';
+  | 'importing'
+  | 'partial';
 
 export type StepState = 'idle' | 'active' | 'warn' | 'fail' | 'done' | 'todo';
 export type AcquisitionTone = 'neutral' | 'info' | 'warning' | 'error' | 'success';
@@ -178,6 +179,7 @@ const LAYOUT: Record<AcquisitionState, { step: AcquisitionView['step']; stepStat
   stalled: { step: 1, stepState: 'warn', tone: 'warning', icon: 'Pause' },
   failed: { step: 1, stepState: 'fail', tone: 'error', icon: 'CircleX' },
   import_failed: { step: 2, stepState: 'fail', tone: 'error', icon: 'FileX' },
+  partial: { step: 1, stepState: 'warn', tone: 'warning', icon: 'TriangleAlert' },
   importing: { step: 2, stepState: 'active', tone: 'info', icon: 'Package' },
 };
 
@@ -266,6 +268,7 @@ function latestEvent(i: AcquisitionInput): Latest | null {
       continue;
     }
     const s = e.search!;
+    if (s.outcome === 'partial') return { state: 'partial', at: e.at, search: s, transfer: null, lastSearch, viaPack: e.viaPack };
     if (s.outcome === 'grabbed') continue;
     const state: AcquisitionState = s.found > 0 && s.outcome === 'none' ? 'none_matched' : 'found_none';
     return { state, at: e.at, search: s, transfer: null, lastSearch, viaPack: e.viaPack };
@@ -345,6 +348,8 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
       ];
       return [...replace, a('details', false, 'Info'), i.scope === 'season' ? pack : a('cancel', false, 'CircleX')];
     }
+    case 'partial':
+      return [a('details', true, 'Info'), a('history', false, 'History')];
     case 'stalled':
       return [a('change_release', false, 'RefreshCw'), a('details', false, 'Info')];
     case 'failed':
@@ -364,6 +369,8 @@ export function describeAcquisition(i: AcquisitionInput, fmt: AcquisitionFormat)
   const { own, pack } = inScope(i);
   const leaves = own.length ? own : pack;
   const flight = leafState(leaves);
+  const latest = latestEvent(i);
+  if (latest?.state === 'partial') return build('partial', i, fmt, now, { flight, viaPack: latest.viaPack, latest });
 
   if (i.hasFile) {
     // An upgrade in flight keeps the chip; a search or a stale transfer says nothing about a unit that has its file.
@@ -375,7 +382,6 @@ export function describeAcquisition(i: AcquisitionInput, fmt: AcquisitionFormat)
   if (flight) return build(flight.state, i, fmt, now, { flight, viaPack, latest: null });
   if (i.awaitingMetadata) return build('awaiting_metadata', i, fmt, now, { flight: null, viaPack: false, latest: null });
 
-  const latest = latestEvent(i);
   if (latest && (latest.state === 'failed' || latest.state === 'import_failed')) {
     return build(latest.state, i, fmt, now, { flight: null, viaPack: latest.viaPack, latest });
   }

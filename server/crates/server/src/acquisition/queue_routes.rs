@@ -416,18 +416,27 @@ fn target(
     })
 }
 
-/// Removes the open row `id` on the core's behalf: a replacing grab superseded it.
-pub(crate) async fn supersede(st: &AppState, id: i32) -> Result<(), AppError> {
-    let row: Option<(String, String, String, i32)> = sqlx::query_as(
-        r#"SELECT "pluginId", "ref", state, "mediaId" FROM acquisition_queue
-           WHERE id = $1 AND "finishedAt" IS NULL AND "deletedAt" IS NULL"#,
-    )
-    .bind(id)
-    .fetch_optional(&st.db)
-    .await?;
-    let Some(row) = row else { return Ok(()) };
-    let t = target(st, "remove", row)?;
-    call(st, &t, json!({"ref": t.r#ref})).await.map(|_| ())
+/// Revalidate the captured identity, exact unit, current state and remove capability.
+pub(crate) async fn replacement_ready(
+    st: &AppState,
+    tg: &crate::plugins::runtime::fliks::plugin::types::Target,
+    old: &super::queue::ReplacementRow,
+) -> Result<(), AppError> {
+    let current = super::queue::replacement_row(&st.db, tg, Some(old.id)).await?;
+    if current.as_ref() != Some(old) {
+        return Err(AppError::conflict("Old transfer changed while acquiring"));
+    }
+    target(
+        st,
+        "remove",
+        (
+            old.plugin.clone(),
+            old.r#ref.clone(),
+            old.state.clone(),
+            tg.media_id as i32,
+        ),
+    )?;
+    Ok(())
 }
 
 /// POSTs the provider's action route with `body`; its answer is the route's JSON.

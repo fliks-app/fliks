@@ -1543,6 +1543,7 @@
     "grab_best_busy": "The providers are busy, try again in a moment",
     "grab_best_error": "The check failed, try again in a moment",
     "grab_best_timeout": "A provider did not answer in time; the release may already be downloading",
+    "grab_best_partial": "The new release was grabbed, but the previous transfer was kept: review the downloads",
     "search_releases": "Search manually",
     "custom_search_placeholder": "Custom search (optional, replaces the title)",
     "subtitles_section": "Subtitles",
@@ -7161,6 +7162,16 @@
     "requested_by_count_other": "{{count}} people requested this"
   },
   "acquisition": {
+    "partial": {
+      "title": "Replacement incomplete",
+      "detail": "The previous transfer was kept. Review the downloads before trying again.",
+      "line": "Replacement incomplete: previous transfer kept.",
+      "short": "Previous transfer kept",
+      "title_viewer": "Replacement incomplete",
+      "detail_viewer": "The previous transfer was kept. Review the downloads before trying again.",
+      "line_viewer": "Replacement incomplete: previous transfer kept.",
+      "short_viewer": "Previous transfer kept"
+    },
     "history": {
       "title": "Acquisition history",
       "empty": "No events.",

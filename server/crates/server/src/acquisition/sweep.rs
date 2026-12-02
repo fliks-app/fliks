@@ -211,12 +211,55 @@ pub struct Ask {
     pub manual: bool,
     pub replace: bool,
     pub pick: Option<(String, Value)>,
+    replacement_media: Option<u32>,
+    old_queue_id: Option<i32>,
+    authority: Option<crate::http::auth::ApiAuthed>,
+}
+
+impl Ask {
+    pub async fn authorize_replacement(
+        &mut self,
+        st: &AppState,
+        caller: &crate::http::auth::ApiAuthed,
+        media: u32,
+        old_queue_id: Option<i32>,
+    ) -> Result<(), crate::http::AppError> {
+        self.authority = Some(caller.clone());
+        self.check_scope(&st.db, media).await?;
+        self.replacement_media = Some(media);
+        self.old_queue_id = old_queue_id;
+        Ok(())
+    }
+
+    /// Rechecked at dispatch and after the grab: the caller may lose a grant or the library meanwhile.
+    async fn check_scope(
+        &self,
+        db: &sqlx::PgPool,
+        media: u32,
+    ) -> Result<(), crate::http::AppError> {
+        use crate::http::auth::Caller;
+        use fliks_domain::acl::{Action, Subject};
+        let caller = self
+            .authority
+            .as_ref()
+            .ok_or_else(|| crate::http::AppError::forbidden("replacement requires a caller"))?;
+        caller.require(Action::Grab, Subject::Media)?;
+        caller.require(Action::Manage, Subject::Queue)?;
+        let vis = crate::libraries::visibility(db, caller).await?;
+        crate::libraries::assert_media_visible(db, media as i32, &vis, caller.kinds()).await
+    }
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     /// Grabbed from this provider.
     Grabbed(String),
+    /// The new grab succeeded, but the old transfer was retained for safe manual follow-up.
+    Partial {
+        provider: String,
+        retained: Option<i32>,
+        reason: String,
+    },
     /// Searched, nothing worth grabbing (or every grab failed).
     NoRelease,
     /// A provider had no room: nothing was grabbed and a retry is due.
@@ -297,7 +340,7 @@ fn next_search(
 ) -> Option<DateTime<Utc>> {
     let by_interval = now + chrono::Duration::minutes(interval_minutes);
     match out {
-        Outcome::Grabbed(_) => None,
+        Outcome::Grabbed(_) | Outcome::Partial { .. } => None,
         Outcome::Busy => Some(now + chrono::Duration::from_std(RETRY_DELAY).unwrap_or_default()),
         Outcome::Cooling(at) => Some((*at).min(now + MAX_COOLDOWN)),
         _ => Some(cooling.unwrap_or(by_interval)),
@@ -439,13 +482,21 @@ impl Plugins {
     }
 
     pub async fn acquire_with(&self, tg: &t::Target, ask: &Ask) -> Outcome {
+        if ask.replace && ask.replacement_media != Some(tg.media_id) {
+            return Outcome::Error("replacement requires authorization for this media".into());
+        }
+        if ask.replace
+            && let Err(e) = ask.check_scope(&self.db, tg.media_id).await
+        {
+            return Outcome::Error(format!("replacement authorization changed: {e}"));
+        }
         let mut tally = Tally::default();
         // Held until the search is journaled, so the unit never shows neither searching nor searched.
         let mut searching = None;
         let out = self
             .search_and_grab(tg, ask, &mut tally, &mut searching)
             .await;
-        if tally.searched {
+        if tally.searched || matches!(out, Outcome::Partial { .. }) {
             self.remember(tg, &out, &tally).await;
         }
         out
@@ -454,6 +505,7 @@ impl Plugins {
     async fn remember(&self, tg: &t::Target, out: &Outcome, tally: &Tally) {
         let outcome = match out {
             Outcome::Grabbed(_) => "grabbed",
+            Outcome::Partial { .. } => "partial",
             Outcome::NoRelease => "none",
             Outcome::Busy | Outcome::Cooling(_) => "busy",
             Outcome::TimedOut(_) => "timed_out",
@@ -469,6 +521,16 @@ impl Plugins {
         let unit = tg.scope.first().map_or((None, None), |u| {
             (u.group_id.map(|n| n as i32), u.item_id.map(|n| n as i32))
         });
+        let mut data = journal::search_data(outcome, tally, next_at);
+        if let Outcome::Partial {
+            provider,
+            retained,
+            reason,
+        } = out
+        {
+            data["replacement"] =
+                json!({"provider": provider, "retainedQueueId": retained, "reason": reason});
+        }
         let e = Event {
             media: tg.media_id as i32,
             unit,
@@ -476,7 +538,7 @@ impl Plugins {
             language: tg.language.as_deref().unwrap_or_default(),
             kind: Kind::Search,
             queue: None,
-            data: journal::search_data(outcome, tally, next_at),
+            data,
         };
         journal::record_search(&self.db, e).await;
         if let Outcome::Cooling(at) = out {
@@ -594,15 +656,14 @@ impl Plugins {
         // The claim spans the in-flight check and the grab, so two sweeps never grab one media twice.
         let _claim = self.sweeps.claims.lock(tg.media_id as i32).await;
         // A replace takes the unit's open transfers before its grab, so the new one is never among them.
-        let superseded = if ask.replace {
-            let (season, episode) = units::video(unit).unwrap_or_default();
-            match super::queue::superseded(&self.db, tg.media_id as i32, season, episode).await {
-                Ok(ids) => ids,
+        let old = if ask.replace {
+            match super::queue::replacement_row(&self.db, tg, ask.old_queue_id).await {
+                Ok(row) => row,
                 Err(e) => return Outcome::Error(e.to_string()),
             }
         } else {
             match events::in_flight(app, "", tg.media_id as i32, unit).await {
-                Ok(v) if v.is_empty() => vec![],
+                Ok(v) if v.is_empty() => None,
                 Ok(_) => return Outcome::Skipped("in flight"),
                 Err(e) => {
                     tracing::warn!(
@@ -679,13 +740,37 @@ impl Plugins {
             match grabbed {
                 Ok(_) => {
                     tracing::info!("acquisition: \"{}\" grabbed at \"{id}\"", tg.title);
-                    for row in &superseded {
-                        if let Err(e) = crate::acquisition::queue_routes::supersede(app, *row).await
-                        {
-                            tracing::warn!(
-                                "acquisition: removing superseded row {row} failed: {e:?}"
-                            );
-                        }
+                    if ask.replace {
+                        let reason = if ask.check_scope(&self.db, tg.media_id).await.is_err() {
+                            "authorization_changed"
+                        } else {
+                            match &old {
+                                Some(row) => {
+                                    match crate::acquisition::queue_routes::replacement_ready(
+                                        app, tg, row,
+                                    )
+                                    .await
+                                    {
+                                        Ok(()) => "unverified_creation",
+                                        Err(e) => {
+                                            tracing::warn!(
+                                                "acquisition: kept transfer {}: {e}",
+                                                row.id
+                                            );
+                                            "old_transfer_changed"
+                                        }
+                                    }
+                                }
+                                None => "no_exact_old_transfer",
+                            }
+                        };
+                        // A grab's success does not say the provider made a distinct transfer (a
+                        // queue id is no torrent hash), so removing the old one could drop the new.
+                        return Outcome::Partial {
+                            provider: id,
+                            retained: old.as_ref().map(|row| row.id),
+                            reason: reason.into(),
+                        };
                     }
                     return Outcome::Grabbed(id);
                 }

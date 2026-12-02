@@ -694,32 +694,65 @@ pub async fn in_flight(
     .await
 }
 
-/// The open transfers covering `(season, episode)` of the media that a replacing grab supersedes; an importing
-/// one keeps its files.
-pub async fn superseded(
+/// A captured old transfer. Provider refs and queue IDs have distinct meanings.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub(crate) struct ReplacementRow {
+    pub id: i32,
+    #[sqlx(rename = "pluginId")]
+    pub plugin: String,
+    pub r#ref: String,
+    pub state: String,
+}
+
+/// Destructive selection must name one row and match every unit dimension exactly.
+pub(crate) async fn replacement_row(
     db: &PgPool,
-    media: i32,
-    season: Option<u32>,
-    episode: Option<u32>,
-) -> Result<Vec<i32>, sqlx::Error> {
-    sqlx::query_scalar(
-        r#"SELECT id FROM acquisition_queue
-           WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND "deletedAt" IS NULL AND state = ANY($2)
-             AND ($3::int IS NULL OR (season IS NULL OR season = $3)
-                  AND ($4::int IS NULL OR episode IS NULL OR episode = $4))
-           ORDER BY id"#,
+    tg: &t::Target,
+    id: Option<i32>,
+) -> Result<Option<ReplacementRow>, sqlx::Error> {
+    let Some(id) = id else { return Ok(None) };
+    let (season, episode) = if tg.kind == "series" {
+        match tg.scope.as_slice() {
+            [] => (None, None),
+            [u] => match units::video(Some(&u.ref_)) {
+                Ok(v) => v,
+                Err(_) => return Ok(None),
+            },
+            _ => return Ok(None),
+        }
+    } else {
+        (None, None)
+    };
+    let items = if tg.kind == "series" {
+        None
+    } else {
+        match tg.scope.as_slice() {
+            [] => None,
+            [u] => match u.item_id {
+                Some(i) => Some(vec![i as i32]),
+                None => return Ok(None),
+            },
+            _ => return Ok(None),
+        }
+    };
+    let family = Family::from(tg.family);
+    sqlx::query_as(
+        r#"SELECT id, "pluginId", "ref", state FROM acquisition_queue
+           WHERE id = $1 AND "mediaId" = $2 AND "finishedAt" IS NULL AND "deletedAt" IS NULL
+             AND state IN ('queued', 'active', 'stalled', 'paused')
+             AND season IS NOT DISTINCT FROM $3 AND episode IS NOT DISTINCT FROM $4
+             AND NULLIF("itemIds", '{}') IS NOT DISTINCT FROM $5::int[]
+             AND ($6::bool = false OR (family = $7 AND COALESCE(language, '') = $8))"#,
     )
-    .bind(media)
-    .bind(
-        IN_FLIGHT
-            .iter()
-            .filter(|s| **s != "importing")
-            .map(|s| s.to_string())
-            .collect::<Vec<_>>(),
-    )
+    .bind(id)
+    .bind(tg.media_id as i32)
     .bind(season.map(|n| n as i32))
     .bind(episode.map(|n| n as i32))
-    .fetch_all(db)
+    .bind(items)
+    .bind(tg.kind == "book")
+    .bind(family.as_str())
+    .bind(tg.language.as_deref().unwrap_or_default())
+    .fetch_optional(db)
     .await
 }
 

@@ -50,6 +50,15 @@ collect(en as Record<string, unknown>, '');
 const textExists = (t: AcquisitionText) => (t.count === null ? flat.has(t.key) : flat.has(`${t.key}_one`) && flat.has(`${t.key}_other`));
 
 describe('describeAcquisition: state', () => {
+  it('shows a partial replacement warning while retaining active transfer progress', () => {
+    const v = view({ leaves: [leaf()], unit: unit({ lastSearch: search({ outcome: 'partial', at: at(0) }) }) });
+    expect(v).toMatchObject({ state: 'partial', tone: 'warning', percent: 45 });
+    expect(needsAttention(v)).toBe(true);
+    expect(ids(v)).toEqual(['details', 'history']);
+    expect(textExists(v.title)).toBe(true);
+    expect(textExists(v.detail!)).toBe(true);
+  });
+
   it('is available with a file and nothing in flight, whatever the history says', () => {
     expect(view({ hasFile: true }).state).toBe('available');
     expect(view({ hasFile: true, unit: unit({ lastSearch: search(), transfer: transfer('failed') }) }).state).toBe('available');
