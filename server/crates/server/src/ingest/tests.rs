@@ -6368,6 +6368,42 @@ mod music_ingest {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_second_import_by_group_id_links_the_files_to_the_album_the_first_left_empty(
+        pool: PgPool,
+    ) {
+        let c = ctx_music(pool, Some(provider())).await;
+        let l = album_lib(&c).await;
+        c.fake
+            .script("POST", "/v1/probe", vec![track("One", 1, 1, json!({}))]);
+        let outside = c.dir.join("elsewhere/01.flac");
+        let inside = c.dir.join("music/Ana/Alpha/01.flac");
+        touch(&outside, b"x");
+        touch(&inside, b"x");
+        let relink = |file: &std::path::Path| {
+            json!({"libraryId": l, "type": "album", "folderName": "Ana/Alpha",
+                   "provider": "musicbrainz", "externalId": GROUP, "files": [{"filePath": file}]})
+        };
+        let url = "/api/imports/library/orphans/relink";
+        let (s, first) = call(&c, "POST", url, &c.admin, relink(&outside)).await;
+        assert_eq!(
+            (s, first["created"].clone(), first["linked"].clone()),
+            (201, json!(true), json!(0)),
+            "{first}"
+        );
+        let (s, again) = call(&c, "POST", url, &c.admin, relink(&inside)).await;
+        assert_eq!(
+            (
+                s,
+                again["mediaId"].clone(),
+                again["created"].clone(),
+                again["linked"].clone()
+            ),
+            (201, first["mediaId"].clone(), json!(false), json!(1)),
+            "{again}"
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn the_scan_lists_albums_by_folder_and_the_relink_creates_an_unmatched_one_from_the_tags(
         pool: PgPool,
     ) {
