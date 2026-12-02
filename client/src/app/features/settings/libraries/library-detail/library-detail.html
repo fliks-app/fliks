@@ -51,6 +51,16 @@
           {{ 'settings.optimize.library.tab' | translate }}
         </a>
       }
+      @if (watch()) {
+        <a
+          role="tab"
+          class="tab"
+          [routerLink]="['/admin/settings/libraries', state.libraryId(), 'watch']"
+          routerLinkActive="tab-active"
+        >
+          {{ 'settings.watch.tab' | translate }}
+        </a>
+      }
       <a
         role="tab"
         class="tab"

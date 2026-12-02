@@ -4729,6 +4729,56 @@
       "token_label": "Chave de {{name}}",
       "dismiss": "Concluído",
       "api_hint": "Envie a chave no cabeçalho X-Api-Key de cada pedido, ou como token Bearer."
+    },
+    "watch": {
+      "tab": "Vigilância",
+      "title": "Vigilância de pastas",
+      "desc": "Importa sem intervenção os ficheiros de vídeo que chegam às pastas desta biblioteca, depois de cada ficheiro estar completo. As mudanças de nome e movimentos mantêm as suas entradas; os ficheiros apagados do disco são retirados após uma ausência confirmada.",
+      "mode": "Modo",
+      "mode_off": "Desativada",
+      "mode_auto": "Automático",
+      "mode_notifications": "Notificações do sistema de ficheiros",
+      "mode_polling": "Análise periódica",
+      "mode_hint_off": "Nada é vigiado: use a análise de órfãos para importar à mão.",
+      "mode_hint_auto": "Notificações em discos locais, análise periódica em partilhas de rede e outras montagens.",
+      "mode_hint_notifications": "Reage de imediato, mas só funciona em discos locais.",
+      "mode_hint_polling": "Percorre as pastas no intervalo indicado abaixo; funciona em qualquer lado.",
+      "network_warning": "As notificações não são emitidas em partilhas de rede (NFS, SMB) nem na maioria das montagens FUSE. Forçá-las aí pode fazer perder ficheiros: prefira Automático.",
+      "poll": "Intervalo de análise (segundos)",
+      "poll_hint": "Mínimo 60. Contado desde o fim da análise anterior.",
+      "settle": "Tempo de estabilização (segundos)",
+      "settle_hint": "Um ficheiro é importado quando o tamanho e a data se mantêm inalterados durante este tempo. Entre 10 e 3600.",
+      "invalid": "O intervalo deve ser de pelo menos 60 segundos e o tempo de estabilização estar entre 10 e 3600.",
+      "status": "Pastas vigiadas",
+      "detector_notifications": "Notificações",
+      "detector_polling": "Análise periódica",
+      "detector_unavailable": "Indisponível",
+      "detector_attention": "Requer confirmação",
+      "pending_one": "{{count}} alteração pendente",
+      "pending_other": "{{count}} alterações pendentes",
+      "last_walk": "última análise {{ms}} ms",
+      "attention_hint": "Muitos ficheiros desapareceram de uma vez. Nada é retirado até confirmar; verifique primeiro se a partilha está montada.",
+      "confirm_removals": "Confirmar as remoções",
+      "confirmed": "Remoções confirmadas",
+      "confirm_on_title": "Ativar a vigilância de pastas",
+      "confirm_on": "Os ficheiros adicionados às pastas a partir de agora são importados automaticamente.",
+      "confirm_on_orphans_one": "{{count}} ficheiro já presente nas pastas ainda não está na biblioteca. Será importado agora. Continuar?",
+      "confirm_on_orphans_other": "{{count}} ficheiros já presentes nas pastas ainda não estão na biblioteca. Serão importados agora. Continuar?",
+      "reason_unreadable": "A pasta não pode ser lida.",
+      "reason_empty": "A pasta está vazia ou faltam ficheiros em relação à biblioteca.",
+      "reason_timeout": "O armazenamento não respondeu a tempo.",
+      "reason_dangling_links": "Algumas ligações apontam para armazenamento inacessível.",
+      "reason_starting": "Primeira análise em curso.",
+      "already_confirmed": "Remoções já confirmadas.",
+      "refresh": "Atualizar",
+      "status_error": "Não foi possível carregar o estado.",
+      "status_loading": "A carregar…",
+      "reason_no_actor": "A vigilância não tem utilizador para importar: desative-a e volte a ativá-la.",
+      "removals_of": "Remoções de {{path}}",
+      "attention_title": "Remoções a aguardar confirmação",
+      "reason_mass_removal": "Muitos títulos desapareceram de uma vez: a aguardar confirmação.",
+      "reason_unsupported_filesystem": "Este sistema de ficheiros não pode ser vigiado de forma fiável: a pasta é analisada periodicamente.",
+      "reason_watch_failed": "As notificações falharam: a pasta é analisada periodicamente."
     }
   },
   "roles": {
@@ -7308,7 +7358,8 @@
       "verify": "Verificação do ficheiro",
       "separate": "Separação de karaoke",
       "align": "Sincronização de letras de karaoke",
-      "melody": "Melodia de karaoke"
+      "melody": "Melodia de karaoke",
+      "WatchSync": "Importação de uma pasta vigiada"
     },
     "stop": {
       "not_active": "A tarefa já terminou.",
@@ -7374,6 +7425,9 @@
       "acquisition": "Transferências",
       "optimize": "Otimização",
       "other": "Outro"
+    },
+    "skipped": {
+      "incomplete": "O ficheiro ainda não está completo"
     }
   },
   "activity_page": {
@@ -7425,7 +7479,8 @@
       "library": "Biblioteca adicionada",
       "playback": "Reprodução · {{name}} em {{device}}",
       "boot": "Arranque",
-      "system": "Automática"
+      "system": "Automática",
+      "watch": "Pasta vigiada · {{folder}}"
     },
     "created_at": "criada",
     "since": "desde",
@@ -7509,7 +7564,8 @@
       "library": "Biblioteca",
       "playback": "Reprodução",
       "boot": "Arranque",
-      "system": "Sistema"
+      "system": "Sistema",
+      "watch": "Pasta vigiada"
     }
   }
 }

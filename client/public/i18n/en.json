@@ -4729,6 +4729,56 @@
       "token_label": "Key for {{name}}",
       "dismiss": "Done",
       "api_hint": "Send the key in the X-Api-Key header of each request, or as a Bearer token."
+    },
+    "watch": {
+      "tab": "Watch",
+      "title": "Folder watching",
+      "desc": "Import video files that land in this library's folders without any action, once each file is complete. Renames and moves keep their entries; files removed from disk are dropped after a confirmed absence.",
+      "mode": "Mode",
+      "mode_off": "Off",
+      "mode_auto": "Automatic",
+      "mode_notifications": "Filesystem notifications",
+      "mode_polling": "Periodic scan",
+      "mode_hint_off": "Nothing is watched: use the orphan scan to import files by hand.",
+      "mode_hint_auto": "Notifications on local disks, periodic scan on network shares and other mounts.",
+      "mode_hint_notifications": "Reacts at once, but only works on local disks.",
+      "mode_hint_polling": "Walks the folders at the interval below; works everywhere.",
+      "network_warning": "Notifications are not delivered on network shares (NFS, SMB) nor on most FUSE mounts. Forcing them there can miss files: prefer Automatic.",
+      "poll": "Scan interval (seconds)",
+      "poll_hint": "At least 60. Counted from the end of the previous scan.",
+      "settle": "Settle delay (seconds)",
+      "settle_hint": "A file is imported once its size and date stay unchanged this long. Between 10 and 3600.",
+      "invalid": "The interval must be at least 60 seconds and the settle delay between 10 and 3600.",
+      "status": "Watched folders",
+      "detector_notifications": "Notifications",
+      "detector_polling": "Periodic scan",
+      "detector_unavailable": "Unavailable",
+      "detector_attention": "Needs confirmation",
+      "pending_one": "{{count}} change pending",
+      "pending_other": "{{count}} changes pending",
+      "last_walk": "last scan {{ms}} ms",
+      "attention_hint": "Many files vanished at once. Nothing is removed until you confirm; check that the share is mounted first.",
+      "confirm_removals": "Confirm the removals",
+      "confirmed": "Removals confirmed",
+      "confirm_on_title": "Switch on folder watching",
+      "confirm_on": "Files added to the folders from now on are imported automatically.",
+      "confirm_on_orphans_one": "{{count}} file already in the folders is not in the library yet. It will be imported now. Continue?",
+      "confirm_on_orphans_other": "{{count}} files already in the folders are not in the library yet. They will be imported now. Continue?",
+      "reason_unreadable": "The folder cannot be read.",
+      "reason_empty": "The folder is empty or missing files compared to the library.",
+      "reason_timeout": "The storage did not answer in time.",
+      "reason_dangling_links": "Some links point to storage that is unreachable.",
+      "reason_starting": "First scan in progress.",
+      "already_confirmed": "Removals already confirmed.",
+      "refresh": "Refresh",
+      "status_error": "Could not load the status.",
+      "status_loading": "Loading…",
+      "reason_no_actor": "The watch has no user to import as: switch it off and on again.",
+      "removals_of": "Removals of {{path}}",
+      "attention_title": "Removals waiting for confirmation",
+      "reason_mass_removal": "A large number of titles disappeared at once: waiting for confirmation.",
+      "reason_unsupported_filesystem": "This filesystem cannot be watched reliably: the folder is scanned periodically.",
+      "reason_watch_failed": "Notifications failed: the folder is scanned periodically."
     }
   },
   "roles": {
@@ -7308,7 +7358,8 @@
       "verify": "File verification",
       "separate": "Karaoke separation",
       "align": "Karaoke lyrics sync",
-      "melody": "Karaoke melody"
+      "melody": "Karaoke melody",
+      "WatchSync": "Watched folder import"
     },
     "stop": {
       "not_active": "The task already ended.",
@@ -7374,6 +7425,9 @@
       "acquisition": "Downloads",
       "optimize": "Optimization",
       "other": "Other"
+    },
+    "skipped": {
+      "incomplete": "The file is not complete yet"
     }
   },
   "activity_page": {
@@ -7425,7 +7479,8 @@
       "library": "Library addition",
       "playback": "Playback · {{name}} on {{device}}",
       "boot": "Startup",
-      "system": "Automatic"
+      "system": "Automatic",
+      "watch": "Watched folder · {{folder}}"
     },
     "created_at": "created",
     "since": "since",
@@ -7509,7 +7564,8 @@
       "library": "Library",
       "playback": "Playback",
       "boot": "Startup",
-      "system": "System"
+      "system": "System",
+      "watch": "Watched folder"
     }
   }
 }

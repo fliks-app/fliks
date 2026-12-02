@@ -1,0 +1,106 @@
+@if (state.library(); as lib) {
+  <div class="card bg-base-100 border border-base-200">
+    <div class="card-body gap-5">
+      <h2 class="card-title text-lg">{{ 'settings.watch.title' | translate }}</h2>
+      <p class="text-sm text-base-content/60 max-w-2xl">{{ 'settings.watch.desc' | translate }}</p>
+
+      <div class="max-w-md">
+        <app-select-field [label]="'settings.watch.mode' | translate" [disabled]="busy()"
+          [value]="mode()" (valueChange)="setMode($event)">
+          @for (m of modes; track m) {
+            <option [value]="m" [selected]="m === mode()">{{ 'settings.watch.mode_' + m | translate }}</option>
+          }
+        </app-select-field>
+        <p class="text-sm text-base-content/60 mt-1">{{ 'settings.watch.mode_hint_' + mode() | translate }}</p>
+      </div>
+
+      @if (mode() === 'notifications') {
+        <div role="alert" class="alert alert-warning text-sm">{{ 'settings.watch.network_warning' | translate }}</div>
+      }
+
+      @if (mode() !== 'off') {
+        <div class="grid gap-4 sm:grid-cols-2 max-w-2xl">
+          <app-input-field type="number" [label]="'settings.watch.poll' | translate" [hint]="'settings.watch.poll_hint' | translate"
+            [disabled]="busy()" [value]="poll()" (valueChange)="poll.set($event)" />
+          <app-input-field type="number" [label]="'settings.watch.settle' | translate" [hint]="'settings.watch.settle_hint' | translate"
+            [disabled]="busy()" [value]="settle()" (valueChange)="settle.set($event)" />
+        </div>
+        @if (!valid()) {
+          <p class="text-sm text-error" role="alert">{{ 'settings.watch.invalid' | translate }}</p>
+        }
+      }
+
+      @if (lib.watchMode !== 'off') {
+        <div class="divider my-0"></div>
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-semibold">{{ 'settings.watch.status' | translate }}</h3>
+          <div class="px-1 -mx-1 py-1">
+            <button type="button" class="btn btn-ghost btn-sm" (click)="loadStatus()" [disabled]="statusLoading()">
+              {{ 'settings.watch.refresh' | translate }}
+            </button>
+          </div>
+        </div>
+      }
+      @if (statusLoading() && !status()) {
+        <span class="loading loading-spinner loading-sm" [attr.aria-label]="'settings.watch.status_loading' | translate"></span>
+      } @else if (statusError()) {
+        <div role="alert" class="alert alert-error text-sm">{{ 'settings.watch.status_error' | translate }}</div>
+      } @else if (status(); as st) {
+        <ul class="flex flex-col gap-2">
+          @for (f of st.folders; track f.folderId) {
+            <li class="rounded-lg border border-base-200 p-3 flex flex-col gap-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-sm break-all">{{ f.path }}</span>
+                <span class="badge badge-sm" [class.badge-warning]="f.detector === 'attention' || f.detector === 'unavailable'">
+                  {{ 'settings.watch.detector_' + f.detector | translate }}
+                </span>
+              </div>
+              @if (f.reason) {
+                <p class="text-sm text-base-content/60">{{ reasonText(f.reason) }}</p>
+              }
+              @if (f.detail) {
+                <p class="text-sm text-base-content/60 break-all">{{ f.detail }}</p>
+              }
+              <p class="text-sm text-base-content/60">
+                {{ 'settings.watch.pending' | translatePlural: f.pending }}
+                @if (f.lastWalkMs !== null) {
+                  · {{ 'settings.watch.last_walk' | translate: { ms: f.lastWalkMs } }}
+                }
+              </p>
+            </li>
+          }
+        </ul>
+
+        @if (attention().length > 0) {
+          <div role="alert" class="alert alert-warning flex-col items-start gap-2">
+            <p class="font-semibold">{{ 'settings.watch.attention_title' | translate }}</p>
+            <p class="text-sm">{{ 'settings.watch.attention_hint' | translate }}</p>
+            @for (f of attention(); track f.folderId) {
+              <div class="w-full">
+                <p class="text-sm font-mono break-all">{{ 'settings.watch.removals_of' | translate: { path: f.path } }}</p>
+                <ul class="text-sm max-h-48 overflow-y-auto w-full list-disc pl-5 scroll-ring-safe">
+                  @for (r of f.attention!.removals; track r.mediaId) {
+                    <li class="break-all">{{ r.title }}</li>
+                  }
+                </ul>
+              </div>
+            }
+            <div class="px-1 -mx-1 py-1">
+              <button type="button" class="btn btn-warning btn-sm" (click)="confirmRemovals()" [disabled]="busy()">
+                {{ 'settings.watch.confirm_removals' | translate }}
+              </button>
+            </div>
+          </div>
+        }
+      }
+
+      <div class="card-actions justify-end">
+        <button type="button" class="btn btn-primary" (click)="apply()"
+          [disabled]="busy() || !dirty() || !valid()">
+          @if (busy()) { <span class="loading loading-spinner loading-sm"></span> }
+          {{ 'common.apply' | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

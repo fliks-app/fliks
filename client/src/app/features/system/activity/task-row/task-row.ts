@@ -51,6 +51,7 @@ export class TaskRowComponent {
     return !!s && !!p && s.title === p.title && s.mediaId === p.mediaId;
   });
 
+  protected readonly originFolder = computed(() => String(this.task().origin?.ref?.['path'] ?? ''));
   protected readonly originKey = computed(() => `activity_page.origin.${this.task().origin?.kind ?? 'system'}`);
 
   protected readonly ended = computed(() => ['done', 'failed', 'cancelled', 'skipped'].includes(this.task().state));
