@@ -1011,7 +1011,29 @@
     },
     "disk_unavailable": "Dossier inaccessible",
     "plays_bucket": "{{date}} : {{count}} lectures",
-    "plays_error": "Impossible de charger les lectures."
+    "plays_error": "Impossible de charger les lectures.",
+    "kpi_transcoder": "Transcodeur",
+    "kpi_transcoder_sub": "Matériel : {{hw}}",
+    "kpi_transcoder_full": "Tous les emplacements sont utilisés",
+    "kpi_transcoder_nodes": "{{up}} nœuds sur {{total}} actifs",
+    "engine_off": "Moteur vidéo non configuré",
+    "engine_up": "Moteur vidéo muet",
+    "engine_down": "Moteur vidéo injoignable",
+    "kpi_outbound": "Vers l'extérieur",
+    "kpi_outbound_sub": "{{total}} Mbps au total",
+    "kpi_outbound_upload": "upload de la box {{mbps}} Mbps",
+    "kpi_outbound_none": "Aucun trafic mesuré pour l'instant",
+    "outside_home": "Hors du domicile",
+    "egress_title": "Trafic média · 24 h",
+    "egress_note": "Débit moyen par tranche. « Le reste » regroupe le réseau local et tout ce qui n'est pas identifié comme extérieur.",
+    "egress_wan": "Hors du domicile",
+    "egress_rest": "Le reste",
+    "egress_upload": "Upload de la box · {{mbps}} Mbps",
+    "egress_chart": "Trafic média sur 24 heures",
+    "egress_bucket": "{{date}} : {{wan}} Mbps hors du domicile, {{rest}} Mbps le reste",
+    "egress_empty": "Mesure depuis {{time}} : le graphique se remplit au fil du trafic.",
+    "srv_engine": "Moteur vidéo",
+    "srv_ffmpeg": "ffmpeg {{version}}"
   },
   "setup": {
     "subtitle": "L'adresse de votre serveur",
@@ -2807,7 +2829,9 @@
       "ort_threads_auto": "Automatique",
       "ort_threads_help": "Threads d'une exécution de modèle karaoké (séparation des voix, alignement). Vide : la moitié des cœurs CPU, entre 2 et 8.",
       "optimize_pause_restart": "Relancer les optimisations au lieu de les mettre en pause",
-      "optimize_pause_restart_help": "Une optimisation en arrière-plan qui cède la place à la lecture est arrêtée puis remise en file au lieu d'être mise en pause. Convient à un GPU à court de mémoire. Moteur du serveur uniquement."
+      "optimize_pause_restart_help": "Une optimisation en arrière-plan qui cède la place à la lecture est arrêtée puis remise en file au lieu d'être mise en pause. Convient à un GPU à court de mémoire. Moteur du serveur uniquement.",
+      "wan_upload": "Débit montant de la connexion (Mbps)",
+      "wan_upload_help": "Débit montant de votre connexion. Tracé comme une ligne sur le graphique de trafic média du tableau de bord ; laissez vide si inconnu."
     },
     "streaming": {
       "load_error": "Impossible de charger les paramètres.",
