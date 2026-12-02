@@ -387,11 +387,29 @@ pub async fn summary_rows(
     .await
 }
 
+/// The columns of a session row the history aggregation reads.
+#[derive(Clone, Debug)]
+#[allow(non_snake_case)]
+pub struct HistoryRow {
+    pub sessionId: String,
+    pub playbackId: Option<String>,
+    pub userId: Option<i32>,
+    pub mediaFileId: Option<i32>,
+    pub mediaTitle: Option<String>,
+    pub startedAt: DateTime<Utc>,
+    pub lastSeenAt: DateTime<Utc>,
+    pub playMethod: Option<String>,
+    pub transcodeReasons: Value,
+    pub watchedMs: i32,
+}
+
 /// Every non-live row seen since `floor`, for the history aggregation.
-pub async fn history_rows(db: &PgPool, floor: DateTime<Utc>) -> sqlx::Result<Vec<QoeRow>> {
+pub async fn history_rows(db: &PgPool, floor: DateTime<Utc>) -> sqlx::Result<Vec<HistoryRow>> {
     sqlx::query_as!(
-        QoeRow,
-        r#"SELECT * FROM playback_qoe_sessions
+        HistoryRow,
+        r#"SELECT "sessionId", "playbackId", "userId", "mediaFileId", "mediaTitle", "startedAt",
+                  "lastSeenAt", "playMethod", "transcodeReasons", "watchedMs"
+           FROM playback_qoe_sessions
            WHERE "lastSeenAt" >= $1 AND "playMethod" IS DISTINCT FROM 'live'"#,
         floor
     )

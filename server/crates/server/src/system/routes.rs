@@ -256,51 +256,17 @@ pub struct Filesystem {
     added_bytes30d: i64,
 }
 
-/// Folders grouped by the filesystem they sit on, with what was added to them in 30 days.
-async fn filesystems(st: &AppState, scope: Option<&[i32]>) -> Result<Vec<Filesystem>, AppError> {
-    let folders: Vec<(i32, String, String)> = sqlx::query_as(
-        r#"SELECT lf.id, l.name, lf.path FROM libraries l
-           JOIN library_folders lf ON lf."libraryId" = l.id WHERE $1::int[] IS NULL OR l.id = ANY($1)
-           ORDER BY l.name ASC, l.id ASC, lf.position, lf.id"#,
-    )
-    .bind(scope)
-    .fetch_all(&st.db)
-    .await?;
-    let added: HashMap<i32, i64> = sqlx::query_as::<_, (i32, i64)>(
+/// Bytes added per folder over the last 30 days.
+async fn added_30d(st: &AppState, folders: &[i32]) -> Result<HashMap<i32, i64>, AppError> {
+    Ok(sqlx::query_as::<_, (i32, i64)>(
         r#"SELECT "folderId", COALESCE(SUM(size), 0)::bigint FROM media_files
            WHERE "createdAt" > now() - interval '30 days' AND "folderId" = ANY($1) GROUP BY "folderId""#,
     )
-    .bind(folders.iter().map(|f| f.0).collect::<Vec<_>>())
+    .bind(folders)
     .fetch_all(&st.db)
     .await?
     .into_iter()
-    .collect();
-    let mut out: Vec<Filesystem> = vec![];
-    let mut index: HashMap<u64, usize> = HashMap::new();
-    for (id, name, path) in folders {
-        let d = libraries::disk(&path).await;
-        let fs = libraries::path::probe(&path).await.and_then(|p| p.fs);
-        let bytes = added.get(&id).copied().unwrap_or(0);
-        if let Some(&i) = fs.and_then(|f| index.get(&f)) {
-            let e = &mut out[i];
-            e.added_bytes30d += bytes;
-            if !e.label.split(", ").any(|l| l == name) {
-                e.label = format!("{}, {name}", e.label);
-            }
-            continue;
-        }
-        if let Some(f) = fs {
-            index.insert(f, out.len());
-        }
-        out.push(Filesystem {
-            fs: fs.map_or_else(|| format!("folder:{id}"), |f| f.to_string()),
-            label: name,
-            free_space: d.free_space,
-            total_space: d.total_space,
-            added_bytes30d: bytes,
-        });
-    }
-    Ok(out)
+    .collect())
 }
 
 #[utoipa::path(get, path = "/api/system/stats", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
@@ -316,18 +282,41 @@ pub async fn stats(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Valu
     .bind(only)
     .fetch_one(&st.db)
     .await?;
-    let libs: Vec<(String, String)> = sqlx::query_as(
-        r#"SELECT l.name, lf.path FROM libraries l
+    let libs: Vec<(i32, String, String)> = sqlx::query_as(
+        r#"SELECT lf.id, l.name, lf.path FROM libraries l
            JOIN library_folders lf ON lf."libraryId" = l.id WHERE $1::int[] IS NULL OR l.id = ANY($1)
            ORDER BY l.name ASC, l.id ASC, lf.position, lf.id"#,
     )
     .bind(only)
     .fetch_all(&st.db)
     .await?;
+    let added = added_30d(&st, &libs.iter().map(|f| f.0).collect::<Vec<_>>()).await?;
     let mut disk_space = vec![];
+    let mut filesystems: Vec<Filesystem> = vec![];
+    let mut index: HashMap<u64, usize> = HashMap::new();
     let mut previous: Option<String> = None;
-    for (name, path) in libs {
+    for (id, name, path) in libs {
         let d = libraries::disk(&path).await;
+        let fs = libraries::path::probe(&path).await.and_then(|p| p.fs);
+        let bytes = added.get(&id).copied().unwrap_or(0);
+        if let Some(&i) = fs.and_then(|f| index.get(&f)) {
+            let e = &mut filesystems[i];
+            e.added_bytes30d += bytes;
+            if !e.label.split(", ").any(|l| l == name) {
+                e.label = format!("{}, {name}", e.label);
+            }
+        } else {
+            if let Some(f) = fs {
+                index.insert(f, filesystems.len());
+            }
+            filesystems.push(Filesystem {
+                fs: fs.map_or_else(|| format!("folder:{id}"), |f| f.to_string()),
+                label: name.clone(),
+                free_space: d.free_space,
+                total_space: d.total_space,
+                added_bytes30d: bytes,
+            });
+        }
         let label = if previous.as_deref() == Some(name.as_str()) {
             format!("{name} ({})", libraries::folders::name_of(&path))
         } else {
@@ -343,7 +332,7 @@ pub async fn stats(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Valu
     }
     counts.insert("pendingRequests".into(), pending.into());
     counts.insert("diskSpace".into(), json!(disk_space));
-    counts.insert("filesystems".into(), json!(filesystems(&st, only).await?));
+    counts.insert("filesystems".into(), json!(filesystems));
     Ok(Json(Value::Object(counts)))
 }
 

@@ -1,6 +1,6 @@
 //! `GET /api/system/qoe/history` (`qoe.md`): playbacks per hour or day, why they transcode, what
 //! optimizing could avoid, and who watches most.
-use super::{playbacks::key, routes, store::QoeRow};
+use super::{playbacks::key_of, routes, store::HistoryRow};
 use crate::{
     http::{AppError, auth::Authed},
     state::AppState,
@@ -114,10 +114,12 @@ fn rank_of(method: &str) -> Option<u8> {
 }
 
 /// One entry per playback (`playbacks::key`): its most demanding session decides.
-fn playbacks_of(rows: Vec<QoeRow>) -> Vec<Playback> {
+fn playbacks_of(rows: Vec<HistoryRow>) -> Vec<Playback> {
     let mut by: HashMap<String, Playback> = HashMap::new();
     for r in rows {
-        let p = by.entry(key(&r)).or_default();
+        let p = by
+            .entry(key_of(r.userId, r.playbackId.as_deref(), &r.sessionId))
+            .or_default();
         p.user = p.user.or(r.userId);
         p.started = p
             .started
@@ -159,7 +161,7 @@ pub struct Report {
 }
 
 /// Playbacks that started at or after `starts[0]`, counted into the bucket of their start.
-fn report(rows: Vec<QoeRow>, starts: &[DateTime<Utc>]) -> Report {
+fn report(rows: Vec<HistoryRow>, starts: &[DateTime<Utc>]) -> Report {
     let mut counts = vec![[0i64; 3]; starts.len()];
     let mut watched = vec![0i64; starts.len()];
     let mut reasons: BTreeMap<&str, i64> = BTreeMap::new();
@@ -253,6 +255,22 @@ async fn optimizable(st: &AppState, ids: &BTreeSet<i32>) -> sqlx::Result<Option<
     Ok(Some(accepted))
 }
 
+/// Percent of the transcodes optimizing would fix, one decimal.
+fn share_pct(fixable: usize, transcoded: usize) -> f64 {
+    if transcoded == 0 {
+        return 0.0;
+    }
+    (fixable as f64 / transcoded as f64 * 1000.0).round() / 10.0
+}
+
+/// Transcoded playbacks whose files are all among the ones optimizing would accept.
+fn fixable(avoidable: &[BTreeSet<i32>], accepted: &BTreeSet<i32>) -> usize {
+    avoidable
+        .iter()
+        .filter(|f| !f.is_empty() && f.is_subset(accepted))
+        .count()
+}
+
 #[utoipa::path(get, path = "/api/system/qoe/history", responses((status = 200), (status = 400)))]
 pub async fn history(
     State(st): State<AppState>,
@@ -297,16 +315,7 @@ pub async fn history(
     });
     let wanted: BTreeSet<i32> = r.avoidable.iter().flatten().copied().collect();
     if let Some(accepted) = optimizable(&st, &wanted).await? {
-        let fixable = r
-            .avoidable
-            .iter()
-            .filter(|f| !f.is_empty() && f.is_subset(&accepted))
-            .count();
-        let share = if r.transcoded == 0 {
-            0.0
-        } else {
-            (fixable as f64 / r.transcoded as f64 * 1000.0).round() / 10.0
-        };
+        let share = share_pct(fixable(&r.avoidable, &accepted), r.transcoded);
         out["optimizable"] = json!({"files": accepted.len(), "sharePct": share});
     }
     Ok(Json(out))
