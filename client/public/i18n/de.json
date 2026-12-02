@@ -4729,6 +4729,56 @@
       "token_label": "Schlüssel für {{name}}",
       "dismiss": "Fertig",
       "api_hint": "Senden Sie den Schlüssel im Header X-Api-Key jeder Anfrage oder als Bearer-Token."
+    },
+    "watch": {
+      "tab": "Überwachung",
+      "title": "Ordnerüberwachung",
+      "desc": "Importiert Videodateien, die in die Ordner dieser Mediathek gelangen, ohne Zutun, sobald jede Datei vollständig ist. Umbenennungen und Verschiebungen behalten ihre Einträge; von der Platte gelöschte Dateien werden nach bestätigter Abwesenheit entfernt.",
+      "mode": "Modus",
+      "mode_off": "Aus",
+      "mode_auto": "Automatisch",
+      "mode_notifications": "Dateisystem-Benachrichtigungen",
+      "mode_polling": "Periodischer Scan",
+      "mode_hint_off": "Nichts wird überwacht: Nutzen Sie den Scan verwaister Dateien für manuelle Importe.",
+      "mode_hint_auto": "Benachrichtigungen auf lokalen Platten, periodischer Scan auf Netzwerkfreigaben und anderen Mounts.",
+      "mode_hint_notifications": "Reagiert sofort, funktioniert aber nur auf lokalen Platten.",
+      "mode_hint_polling": "Durchsucht die Ordner im unten gesetzten Intervall; funktioniert überall.",
+      "network_warning": "Auf Netzwerkfreigaben (NFS, SMB) und den meisten FUSE-Mounts werden keine Benachrichtigungen zugestellt. Sie dort zu erzwingen kann Dateien übersehen: Automatisch ist vorzuziehen.",
+      "poll": "Scan-Intervall (Sekunden)",
+      "poll_hint": "Mindestens 60. Gezählt ab dem Ende des vorherigen Scans.",
+      "settle": "Wartezeit bis zur Stabilität (Sekunden)",
+      "settle_hint": "Eine Datei wird importiert, wenn Größe und Datum so lange unverändert bleiben. Zwischen 10 und 3600.",
+      "invalid": "Das Intervall muss mindestens 60 Sekunden betragen und die Wartezeit zwischen 10 und 3600 liegen.",
+      "status": "Überwachte Ordner",
+      "detector_notifications": "Benachrichtigungen",
+      "detector_polling": "Periodischer Scan",
+      "detector_unavailable": "Nicht verfügbar",
+      "detector_attention": "Bestätigung nötig",
+      "pending_one": "{{count}} Änderung ausstehend",
+      "pending_other": "{{count}} Änderungen ausstehend",
+      "last_walk": "letzter Scan {{ms}} ms",
+      "attention_hint": "Viele Dateien sind auf einmal verschwunden. Ohne Ihre Bestätigung wird nichts entfernt; prüfen Sie zuerst, ob die Freigabe eingebunden ist.",
+      "confirm_removals": "Entfernungen bestätigen",
+      "confirmed": "Entfernungen bestätigt",
+      "confirm_on_title": "Ordnerüberwachung einschalten",
+      "confirm_on": "Dateien, die ab jetzt in die Ordner kommen, werden automatisch importiert.",
+      "confirm_on_orphans_one": "{{count}} Datei in den Ordnern ist noch nicht in der Mediathek. Sie wird jetzt importiert. Fortfahren?",
+      "confirm_on_orphans_other": "{{count}} Dateien in den Ordnern sind noch nicht in der Mediathek. Sie werden jetzt importiert. Fortfahren?",
+      "reason_unreadable": "Der Ordner ist nicht lesbar.",
+      "reason_empty": "Der Ordner ist leer oder es fehlen Dateien im Vergleich zur Mediathek.",
+      "reason_timeout": "Der Speicher hat nicht rechtzeitig geantwortet.",
+      "reason_dangling_links": "Einige Links zeigen auf unerreichbaren Speicher.",
+      "reason_starting": "Erster Scan läuft.",
+      "already_confirmed": "Entfernungen bereits bestätigt.",
+      "refresh": "Aktualisieren",
+      "status_error": "Der Status konnte nicht geladen werden.",
+      "status_loading": "Lädt…",
+      "reason_no_actor": "Die Überwachung hat keinen Benutzer für den Import: Aus- und wieder einschalten.",
+      "removals_of": "Entfernungen in {{path}}",
+      "attention_title": "Entfernungen warten auf Bestätigung",
+      "reason_mass_removal": "Sehr viele Titel sind auf einmal verschwunden: wartet auf Bestätigung.",
+      "reason_unsupported_filesystem": "Dieses Dateisystem lässt sich nicht zuverlässig überwachen: Der Ordner wird periodisch gescannt.",
+      "reason_watch_failed": "Die Benachrichtigungen sind fehlgeschlagen: Der Ordner wird periodisch gescannt."
     }
   },
   "roles": {
@@ -7308,7 +7358,8 @@
       "verify": "Dateiprüfung",
       "separate": "Karaoke-Trennung",
       "align": "Karaoke-Textsynchronisierung",
-      "melody": "Karaoke-Melodie"
+      "melody": "Karaoke-Melodie",
+      "WatchSync": "Import eines überwachten Ordners"
     },
     "stop": {
       "not_active": "Die Aufgabe ist bereits beendet.",
@@ -7374,6 +7425,9 @@
       "acquisition": "Downloads",
       "optimize": "Optimierung",
       "other": "Sonstiges"
+    },
+    "skipped": {
+      "incomplete": "Die Datei ist noch nicht vollständig"
     }
   },
   "activity_page": {
@@ -7425,7 +7479,8 @@
       "library": "Mediathek hinzugefügt",
       "playback": "Wiedergabe · {{name}} auf {{device}}",
       "boot": "Start",
-      "system": "Automatisch"
+      "system": "Automatisch",
+      "watch": "Überwachter Ordner · {{folder}}"
     },
     "created_at": "erstellt",
     "since": "seit",
@@ -7509,7 +7564,8 @@
       "library": "Mediathek",
       "playback": "Wiedergabe",
       "boot": "Start",
-      "system": "System"
+      "system": "System",
+      "watch": "Überwachter Ordner"
     }
   }
 }

@@ -28,7 +28,7 @@
     </div>
     @if (isRoot() && t.origin) {
       <div class="text-sm text-base-content/60">
-        {{ originKey() | translate: { name: t.origin.userName ?? '', device: t.origin.device ?? '' } }}
+        {{ originKey() | translate: { name: t.origin.userName ?? '', device: t.origin.device ?? '', folder: originFolder() } }}
         ·
         {{ (since().created ? 'activity_page.created_at' : 'activity_page.since') | translate }}
         {{ since().at | localeDate: (isToday(since().at) ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }) }}

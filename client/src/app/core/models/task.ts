@@ -1,7 +1,7 @@
 import type { MediaProgressSubject } from '../services/sse.service';
 
 export type TaskState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled' | 'skipped';
-export type TaskOrigin = 'scheduled' | 'manual' | 'download' | 'library' | 'playback' | 'boot' | 'system';
+export type TaskOrigin = 'scheduled' | 'manual' | 'download' | 'library' | 'playback' | 'boot' | 'system' | 'watch';
 
 /** A translation key with its parameters, as the server sends labels, steps, reasons and errors. */
 export interface TaskText {
