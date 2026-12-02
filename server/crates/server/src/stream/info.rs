@@ -132,11 +132,21 @@ fn unavailable(msg: &str) -> AppError {
     AppError::with_message(StatusCode::SERVICE_UNAVAILABLE, msg.to_owned())
 }
 
-/// Step 14: `EngineError` 400 is the client's; everything else is the engine being unavailable.
+/// Step 14: `EngineError` 400 is the client's, a 503 `no_playback_node` has its own code; everything else is
+/// the engine being unavailable.
 fn open_error(e: EngineError) -> AppError {
     match e {
         EngineError::Http { status: 400, .. } => AppError::bad_request(e.to_string()),
         EngineError::NotRunning => unavailable(&e.to_string()),
+        EngineError::Http {
+            status: 503,
+            code: Some(code),
+            ..
+        } if code == "no_playback_node" => AppError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "playback_node_unavailable",
+            json!({}),
+        ),
         e => {
             tracing::warn!("engine session not opened: {e}");
             unavailable("The streaming engine is unavailable")

@@ -89,6 +89,7 @@ services:
       FLIKS_CONF_DIR: /src/data/conf
     volumes:
       - ./server:/src/server
+      - ./engine.lock:/src/engine.lock:ro
       - ${FLIKS_ENGINE_SRC:-../fliks-engine}:/engine:ro
       - ./.dev/downloads:/downloads
       - ./.dev/medias:/medias

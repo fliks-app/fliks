@@ -15,6 +15,7 @@ mod routes;
 mod scan;
 pub mod sprite;
 mod system;
+pub(crate) use system::emit_to_player;
 
 pub(crate) use edl::find as edl_sidecar;
 pub use file::{ResolvedFile, book_format, extname, resolve_file};

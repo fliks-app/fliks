@@ -115,6 +115,12 @@ impl Client {
             .await
     }
 
+    /// `get` with its own deadline, for a read that must not hold its caller.
+    pub async fn get_within(&self, path: &str, timeout: Duration) -> reqwest::Result<Reply> {
+        self.finish(self.request(Method::GET, path).timeout(timeout))
+            .await
+    }
+
     /// A binary answer (an image): the status and the body, `None` when it is longer than `max`.
     pub async fn get_bytes(
         &self,
