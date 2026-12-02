@@ -4533,16 +4533,11 @@
         "min_free": "Soglia di spazio libero (GB)",
         "min_free_hint": "Sotto questo spazio libero vengono eliminati per primi gli originali più vecchi.",
         "devices": "Dispositivi",
-        "gpu_reserve": "Riproduzioni hardware prima della pausa",
-        "gpu_reserve_hint": "Da questo numero di riproduzioni hardware su un dispositivo, le sue ottimizzazioni GPU si mettono in pausa. 0: mai.",
+        "gpu_reserve": "Metti in pausa le ottimizzazioni GPU durante la riproduzione",
+        "gpu_reserve_hint": "Numero di riproduzioni che usano una GPU oltre il quale le sue ottimizzazioni vanno in pausa. 0: mai.",
         "cpu_weight": "Peso di una codifica software",
         "cpu_weight_hint": "A quante transcodifiche di riproduzione equivale una codifica software nel budget CPU (Avanzate → Motore → Budget CPU di ffmpeg).",
-        "no_devices": "Nessun worker si è ancora annunciato.",
-        "devices_hint": "Vuoto mantiene il valore dichiarato dal dispositivo (CPU: metà del budget ffmpeg del motore, GPU: 1); un valore può solo abbassarlo. 0 esclude il dispositivo dalle codifiche; esegue comunque i lavori che non codificano.",
-        "server": "Motore del server",
-        "all_workers": "Tutti i worker",
-        "max_jobs": "Lavori simultanei",
-        "device_reserve": "Riproduzioni hardware prima della pausa (questo dispositivo, tutti i worker)",
+        "devices_hint": "Valori predefiniti di tutti i dispositivi. Ogni dispositivo può avere impostazioni proprie in",
         "saved": "Impostazioni salvate",
         "verify": "Verifica",
         "verify_days": "Verifica ogni (giorni)",
@@ -4629,7 +4624,15 @@
         "node_fix_failed": "L'aggiornamento a {{version}} è fallito su questo nodo: controlla il suo log e aggiornalo a mano.",
         "node_fix_front_version_unpinned": "Il motore del server esegue una versione diversa da quella fissata da questo server: eseguilo sulla versione fissata e i nodi lo seguiranno.",
         "node_fix_no_artefact": "Non esiste alcun download per la piattaforma o i pacchetti di questo nodo alla versione del server: aggiornalo a mano.",
-        "node_fix_version_mismatch": "Il nodo esegue una versione del motore diversa dal server e non può aggiornarsi da solo: aggiornalo a mano."
+        "node_fix_version_mismatch": "Il nodo esegue una versione del motore diversa dal server e non può aggiornarsi da solo: aggiornalo a mano.",
+        "device": {
+          "cpu": "Processore",
+          "max_jobs": "Ottimizzazioni contemporanee",
+          "reserve": "Pausa da (riproduzioni)",
+          "default": "{{value}} predefinito",
+          "hint": "Vuoto: il valore predefinito. 0 ottimizzazioni esclude il dispositivo dalle codifiche; esegue ancora remux e verifiche. La pausa conta le riproduzioni che usano questa GPU; 0: mai.",
+          "invalid": "I valori devono essere numeri interi, 0 o più."
+        }
       }
     },
     "acquisition": {

@@ -11,10 +11,11 @@ A remote worker is the engine binary started with `--worker-url` (or `FLIKS_WORK
 
 ## Lease routing
 
-1. Device caps: `deviceMaxJobs` keys are `<scope>/<device>`, `scope` = `local` (the main engine) or `t<tokenId>`, or a bare `<device>` for every worker; the scoped key wins. A cap only lowers the device's declared `maxJobs`. A cap of 0 keeps the device out of every job with a `plan.codec` (encodes); it still takes the other jobs (verify, metadata, remux, `separate`) with its declared slots.
+1. Device caps: `deviceMaxJobs` keys are `<scope>/<device>`, `scope` = `local` (the main engine) or `t<tokenId>`, or a bare `<device>` for every worker; the scoped key wins. A cap replaces the device's declared `maxJobs`, which applies when no key is set; it may raise it. A cap of 0 keeps the device out of every job with a `plan.codec` (encodes); it still takes the other jobs (verify, metadata, remux, `separate`) with its declared slots.
 2. Hardware first: a job whose plan has a codec and is not `software` goes to a device whose hardware encoders hold the codec. A device leases it in software only when no eligible device encodes that codec in hardware. Eligible: live (`LIVE`), cap not 0, and its worker can be served (`pathAccess: shared`, or `none` with `public_url` set). For a plan with extra subtitles, which only path-reading workers take ("Reaching the library"), only the devices of path-reading workers count.
 3. A remote worker that fails a job with class `io` or `access` hands it back: the job is queued again at once, no failure counted, and that instance gets no lease until its next hello or a change of its token's access or mappings. `GET /api/optimize/workers` answers `blocked: true` for it. The local engine's `io` and `access` failures stay final.
 4. `GET /api/optimize/workers` rows carry `scope` (the key prefix of rule 1) and `maxJobs`: per device id, the cap a lease applies (rule 1, 0 included).
+5. `deviceGpuPlaybackBeforePause` is keyed like `deviceMaxJobs` (rule 1, the scoped key wins) and falls back to `gpuPlaybackBeforePause`. A worker's `hello` answer carries, per device it declared, the resolved reserve in `deviceGpuPlaybackBeforePause` and the job limit in `deviceMaxJobs` (the cap, or the declared `maxJobs` when the cap is 0 or absent).
 
 ## Karaoke separation
 

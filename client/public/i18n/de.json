@@ -4533,16 +4533,11 @@
         "min_free": "Schwelle für freien Speicher (GB)",
         "min_free_hint": "Unterhalb dieses freien Speichers werden die ältesten Originale zuerst bereinigt.",
         "devices": "Geräte",
-        "gpu_reserve": "Hardware-Wiedergaben vor der Pause",
-        "gpu_reserve_hint": "Ab dieser Zahl von Hardware-Wiedergaben auf einem Gerät pausieren seine GPU-Optimierungen. 0: nie.",
+        "gpu_reserve": "GPU-Optimierungen während der Wiedergabe pausieren",
+        "gpu_reserve_hint": "Anzahl der Wiedergaben auf einer GPU, ab der ihre Optimierungen pausieren. 0: nie.",
         "cpu_weight": "Gewicht einer Software-Kodierung",
         "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt (Erweitert → Engine → ffmpeg-CPU-Budget).",
-        "no_devices": "Noch kein Worker hat sich gemeldet.",
-        "devices_hint": "Leer behält den vom Gerät gemeldeten Wert (CPU: die Hälfte des ffmpeg-Budgets der Engine, GPU: 1); ein Wert kann ihn nur senken. 0 schließt das Gerät von Kodierungen aus; es führt weiterhin Aufträge ohne Kodierung aus.",
-        "server": "Server-Engine",
-        "all_workers": "Alle Worker",
-        "max_jobs": "Gleichzeitige Aufträge",
-        "device_reserve": "Hardware-Wiedergaben vor der Pause (dieses Gerät, alle Worker)",
+        "devices_hint": "Standardwerte für alle Geräte. Jedes Gerät kann eigene Einstellungen haben unter",
         "saved": "Einstellungen gespeichert",
         "verify": "Überprüfung",
         "verify_days": "Prüfen alle (Tage)",
@@ -4629,7 +4624,15 @@
         "node_fix_failed": "Die Aktualisierung auf {{version}} ist auf diesem Knoten fehlgeschlagen: Log prüfen und von Hand aktualisieren.",
         "node_fix_front_version_unpinned": "Die Engine des Servers läuft auf einer anderen Version als der, die dieser Server festlegt: auf der festgelegten Version starten, die Knoten folgen.",
         "node_fix_no_artefact": "Für Plattform oder Pakete dieses Knotens gibt es in der Serverversion keinen Download: von Hand aktualisieren.",
-        "node_fix_version_mismatch": "Der Knoten läuft mit einer anderen Engine-Version als der Server und kann sich nicht selbst aktualisieren: von Hand aktualisieren."
+        "node_fix_version_mismatch": "Der Knoten läuft mit einer anderen Engine-Version als der Server und kann sich nicht selbst aktualisieren: von Hand aktualisieren.",
+        "device": {
+          "cpu": "Prozessor",
+          "max_jobs": "Gleichzeitige Optimierungen",
+          "reserve": "Pause ab (Wiedergaben)",
+          "default": "Standard: {{value}}",
+          "hint": "Leer: der Standardwert. 0 Optimierungen schließt das Gerät von Kodierungen aus; es remuxt und prüft weiterhin. Die Pause zählt die Wiedergaben auf dieser GPU; 0: nie.",
+          "invalid": "Werte müssen ganze Zahlen ab 0 sein."
+        }
       }
     },
     "acquisition": {
