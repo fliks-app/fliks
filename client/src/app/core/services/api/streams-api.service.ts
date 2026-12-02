@@ -56,8 +56,8 @@ export interface ActiveStream {
   containerReasons: string[];
   /** Served outside the home; absent from a server older than `dashboardLoad`. */
   remote?: boolean;
-  /** Not read yet: the client still derives the groups from the reasons. */
-  reasonGroups?: string[];
+  /** Ids of the reason groups behind the decision, deduplicated; absent from a server older than `dashboardLoad`. */
+  reasonGroups: string[];
   /** Playback-quality diagnosis; null until the client has reported. */
   qoe: StreamQoe | null;
 }
