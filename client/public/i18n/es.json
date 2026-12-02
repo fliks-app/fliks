@@ -967,7 +967,7 @@
     "storage_title": "Bibliotecas y almacenamiento",
     "disk_detail": "{{used}} de {{total}} · {{free}} libres",
     "disk_forecast": "Lleno en unos {{days}} días al ritmo actual",
-    "disk_no_growth": "Sin crecimiento en los últimos 30 días",
+    "disk_no_growth": "No se llena en los próximos diez años al ritmo actual",
     "forecast_note": "Ritmo bruto en 30 días: no se descuentan las eliminaciones ni el ahorro de la optimización.",
     "jobs_title": "Tareas en segundo plano",
     "jobs_link": "Actividad",
@@ -1009,7 +1009,9 @@
       "container": "Contenedor",
       "other": "Otro"
     },
-    "disk_unavailable": "Carpeta inaccesible"
+    "disk_unavailable": "Carpeta inaccesible",
+    "plays_bucket": "{{date}}: {{count}} reproducciones",
+    "plays_error": "No se pudieron cargar las reproducciones."
   },
   "setup": {
     "subtitle": "La dirección de su servidor",
@@ -2196,7 +2198,9 @@
       "unknown": "Una comprobación indica un problema.",
       "update_available": "Fliks {{latest}} está disponible (actual: {{current}}).",
       "backup_stale": "La última copia de seguridad correcta tiene {{days}} días.",
-      "playback_device_struggling": "{{device}} se corta a menudo ({{verdict}})."
+      "playback_device_struggling": "{{device}} se corta en el {{stallPct}} % de las reproducciones (sobre todo: {{verdict}}).",
+      "state_error": "Error",
+      "state_warn": "Advertencia"
     },
     "tab_activity": "Actividad",
     "see_activity": "Ver la actividad",

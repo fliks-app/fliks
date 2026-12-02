@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
 import { LibrariesApiService } from '../../core/services/api/libraries-api.service';
 import { MediaService } from '../../core/services/api/media.service';
@@ -37,32 +37,44 @@ const STREAM = {
   device: null, systemName: null, posterUrl: null, download: false, qoe: { verdict: 'network' },
 } as unknown as ActiveStream;
 
-function setup(opts: { dash: boolean; history?: QoeHistory }) {
-  const live = new Subject<ActiveStream[]>();
+interface Opts {
+  dash: boolean;
+  history?: QoeHistory;
+  historyFn?: (range: string) => Promise<QoeHistory>;
+  health?: Record<string, unknown>;
+  stats?: () => Promise<unknown>;
+  tasksList?: () => Promise<unknown>;
+}
+
+const HEALTH = { version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 }, logs: { errors24h: 500, errorsCapped: true, warnings24h: 4, since: '2026-11-30T00:00:00Z' } };
+
+function setup(opts: Opts) {
+  const live = new Subject<ActiveStream[] | null>();
+  const sse = sseStub({ optimizeEvents: new Subject() });
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
-      { provide: ServerVersionService, useValue: { supports: (v: string) => opts.dash || v !== '7.5.0' } },
-      { provide: SseService, useValue: sseStub({ optimizeEvents: new Subject() }) },
+      { provide: ServerVersionService, useValue: { supports: (v: string) => opts.dash || v !== '7.5.0', supportsWhenKnown: async (v: string) => opts.dash || v !== '7.5.0' } },
+      { provide: SseService, useValue: sse },
       { provide: StreamsApiService, useValue: { live$: live } },
       {
         provide: SystemApiService,
         useValue: {
-          stats: async () => ({
+          stats: opts.stats ?? (async () => ({
             pendingRequests: 3,
             diskSpace: [{ path: '/mnt/a', label: null, freeSpace: 200, totalSpace: 1000 }],
             filesystems: [{ fs: 'a', label: 'Series', freeSpace: 200, totalSpace: 1000, addedBytes30d: 100 }],
-          }),
-          health: async () => ({ version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 }, logs: { errors24h: 500, errorsCapped: true, warnings24h: 4, since: '2026-11-30T00:00:00Z' } }),
+          })),
+          health: async () => opts.health ?? HEALTH,
         },
       },
       {
         provide: QoeApiService,
         useValue: {
           summary: async () => ({ byVerdict: { ok: 9, network: 1, device: 0, server: 0, error: 0 }, byDevice: [] }),
-          history: async () => opts.history ?? HISTORY,
+          history: opts.historyFn ?? (async () => opts.history ?? HISTORY),
         },
       },
       { provide: CountsApiService, useValue: { get: async () => ({ mediaByLibrary: { 1: 12 }, pendingRequests: 3, openProblems: 1 }) } },
@@ -70,14 +82,14 @@ function setup(opts: { dash: boolean; history?: QoeHistory }) {
       { provide: SubtitlesApiService, useValue: { getStats: async () => ({ total: 5, byStatus: { failed: 2 }, byProvider: {}, recent: [] }) } },
       { provide: MediaService, useValue: { getLeavingSoon: async () => [{}, {}] } },
       { provide: StreamingApiService, useValue: { getHwAccelInfo: async () => ({ hwAccel: 'qsv' }) } },
-      { provide: TasksApiService, useValue: { list: async () => ({ data: [] }), summary: async () => ({ playbacks: 0, downloadsAwaitingImport: 0, failuresSince: 0, paused: { active: false } }) } },
+      { provide: TasksApiService, useValue: { list: opts.tasksList ?? (async () => ({ data: [] })), summary: async () => ({ playbacks: 0, downloadsAwaitingImport: 0, failuresSince: 0, paused: { active: false } }) } },
       { provide: OptimizeService, useValue: { queueStatus: async () => ({ paused: false, open: true, counts: { queued: 2 }, estimate: {} }) } },
       { provide: SystemChecksApiService, useValue: { report: signal({ checkedAt: null, checks: [] }), get: async () => ({ checkedAt: null, checks: [] }), run: async () => ({}) } },
     ],
   });
   const fixture = TestBed.createComponent(DashboardComponent);
   fixture.detectChanges();
-  return { fixture, live, el: fixture.nativeElement as HTMLElement };
+  return { fixture, live, sse, el: fixture.nativeElement as HTMLElement, cmp: fixture.componentInstance };
 }
 
 async function settle(fixture: ReturnType<typeof setup>['fixture']) {
@@ -87,6 +99,8 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']) {
 }
 
 describe('DashboardComponent', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('renders every block from its data', async () => {
     const { fixture, live, el } = setup({ dash: true });
     live.next([STREAM]);
@@ -95,6 +109,7 @@ describe('DashboardComponent', () => {
     expect(el.querySelector('article')?.textContent).toContain('Severance');
     expect(el.querySelector('article')?.textContent).toContain('dashboard.reason.subtitles');
     expect(text).toContain('90 %');
+    expect(el.querySelector('#why-title')!.closest('section')!.textContent).toContain('75 %');
     expect(text).toContain('dashboard.kpi_storage_full');
     expect(el.querySelectorAll('a[href="/libraries/Films%20&%20Co"]')).toHaveLength(1);
     expect(text).toContain('dashboard.content_requests');
@@ -122,5 +137,101 @@ describe('DashboardComponent', () => {
     expect(el.textContent).not.toContain('dashboard.disk_forecast');
     expect(el.querySelector('#srv-title')).toBeTruthy();
     expect(el.textContent).not.toContain('dashboard.srv_logs');
+  });
+
+  it('forecasts the days to full and caps a distant horizon', async () => {
+    const { fixture, cmp } = setup({ dash: true });
+    await settle(fixture);
+    expect(cmp.storage()[0]).toMatchObject({ pct: 80, days: 60, forecast: true });
+    TestBed.resetTestingModule();
+    const far = setup({ dash: true, stats: async () => ({ pendingRequests: 0, diskSpace: [], filesystems: [{ fs: 'a', label: 'A', freeSpace: 1e12, totalSpace: 2e12, addedBytes30d: 1000 }] }) });
+    await settle(far.fixture);
+    expect(far.cmp.storage()[0].days).toBeNull();
+  });
+
+  it('falls back to the disk list without a forecast on an older server', async () => {
+    const { fixture, cmp } = setup({ dash: false });
+    await settle(fixture);
+    expect(cmp.storage()[0]).toMatchObject({ label: '/mnt/a', days: null, forecast: false });
+  });
+
+  it('shows an unavailable disk as unavailable, not as 0 %', async () => {
+    const { fixture, el, cmp } = setup({ dash: true, stats: async () => ({ pendingRequests: 0, diskSpace: [], filesystems: [{ fs: 'a', label: 'A', freeSpace: 0, totalSpace: 0, addedBytes30d: 0 }] }) });
+    await settle(fixture);
+    expect(cmp.fullest()).toBeNull();
+    expect(el.textContent).toContain('dashboard.disk_unavailable');
+    expect(el.querySelector('#st-title')!.closest('section')!.textContent).not.toContain('%');
+  });
+
+  it('divides the reasons by the transcodes, not by the sum of the groups', async () => {
+    const history = { ...HISTORY, reasons: [{ group: 'subtitles', count: 6 }, { group: 'audio', count: 6 }, { group: 'weird', count: 2 }] };
+    const { fixture, cmp } = setup({ dash: true, history });
+    await settle(fixture);
+    expect(cmp.reasons().map((r) => [r.key, r.pct])).toEqual([['subtitles', 75], ['audio', 75], ['other', 25]]);
+  });
+
+  it('loads the history of the chosen range', async () => {
+    const ranges: string[] = [];
+    const { fixture, el } = setup({ dash: true, historyFn: async (r) => (ranges.push(r), HISTORY) });
+    await settle(fixture);
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('#plays-title ~ .join button')];
+    buttons[2].click();
+    await settle(fixture);
+    expect(ranges).toEqual(['7d', '30d']);
+    expect(el.querySelector('#plays-title ~ .join .btn-active')?.textContent).toContain('dashboard.range_30d');
+  });
+
+  it('flags the logs as since start only when no ring is capped', async () => {
+    const capped = setup({ dash: true });
+    await settle(capped.fixture);
+    expect(capped.cmp.logsSinceStart()).toBe(false);
+    TestBed.resetTestingModule();
+    const open = setup({ dash: true, health: { ...HEALTH, logs: { ...HEALTH.logs, errorsCapped: false, warningsCapped: false } } });
+    await settle(open.fixture);
+    expect(open.cmp.logsSinceStart()).toBe(true);
+  });
+
+  it('reloads the tasks after a task event, debounced', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const { fixture, sse } = setup({ dash: true, tasksList: async () => (calls++, { data: [] }) });
+    await vi.advanceTimersByTimeAsync(10);
+    await fixture.whenStable();
+    expect(calls).toBe(1);
+    sse.deliver({ type: 'task.changed' } as never);
+    sse.deliver({ type: 'task.changed' } as never);
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(calls).toBe(2);
+  });
+
+  it('shows an error instead of the skeleton when the history fails, and keeps the rest', async () => {
+    const { fixture, el, live } = setup({ dash: true, historyFn: async () => { throw new Error('x'); } });
+    live.next([STREAM]);
+    await settle(fixture);
+    expect(el.textContent).toContain('dashboard.plays_error');
+    expect(el.querySelector('.animate-pulse')).toBeNull();
+    expect(el.querySelector('article')?.textContent).toContain('Severance');
+  });
+
+  it('keeps the last streams when a poll fails', async () => {
+    const { fixture, live, cmp } = setup({ dash: true });
+    live.next([STREAM]);
+    live.next(null);
+    await settle(fixture);
+    expect(cmp.playing()).toHaveLength(1);
+  });
+
+  it('survives a failing stats route', async () => {
+    const { fixture, el, cmp } = setup({ dash: true, stats: async () => { throw new Error('x'); } });
+    await settle(fixture);
+    expect(cmp.storage()).toEqual([]);
+    expect(el.querySelector('#srv-title')).toBeTruthy();
+    expect(cmp.loading()).toBe(false);
+  });
+
+  it('describes each bucket of the chart in text', async () => {
+    const { fixture, el } = setup({ dash: true });
+    await settle(fixture);
+    expect(el.querySelectorAll('[role="img"][aria-label]').length).toBeGreaterThanOrEqual(2);
   });
 });

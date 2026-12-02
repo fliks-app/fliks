@@ -26,9 +26,9 @@
         <ul class="flex flex-col divide-y divide-base-200">
           @for (c of r.checks; track c.key) {
             <li class="flex gap-3 py-3">
-              <span class="status mt-2 shrink-0" [class.status-error]="c.state === 'error'" [class.status-warning]="c.state !== 'error'"></span>
+              <span class="status mt-2 shrink-0" [class.status-error]="c.state === 'error'" [class.status-warning]="c.state !== 'error'"><span class="sr-only">{{ 'system.checks.state_' + c.state | translate }}</span></span>
               <div class="min-w-0 flex-1 flex flex-col gap-0.5">
-                <p class="text-sm font-medium">{{ textKey(c.code) | translate: c.params }}</p>
+                <p class="text-sm font-medium">{{ textKey(c.code) | translate: params(c) }}</p>
                 <p class="text-sm text-base-content/60">{{ 'system.checks.since' | translate: { date: (c.since | localeDate:{ dateStyle: 'medium', timeStyle: 'short' }) } }}</p>
                 @if (c.link) {
                   <a [routerLink]="c.link" class="link link-primary text-sm">{{ 'system.checks.open' | translate }} →</a>

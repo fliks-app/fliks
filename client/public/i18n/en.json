@@ -967,7 +967,7 @@
     "storage_title": "Libraries and storage",
     "disk_detail": "{{used}} of {{total}} · {{free}} free",
     "disk_forecast": "Full in about {{days}} days at the current intake",
-    "disk_no_growth": "No growth in the last 30 days",
+    "disk_no_growth": "Not filling up within the next ten years at the current intake",
     "forecast_note": "Gross intake over 30 days: deletions and optimize savings are not subtracted.",
     "jobs_title": "Background tasks",
     "jobs_link": "Activity",
@@ -1009,7 +1009,9 @@
       "container": "Container",
       "other": "Other"
     },
-    "disk_unavailable": "Folder inaccessible"
+    "disk_unavailable": "Folder inaccessible",
+    "plays_bucket": "{{date}}: {{count}} playbacks",
+    "plays_error": "Playbacks could not be loaded."
   },
   "setup": {
     "subtitle": "The address of your server",
@@ -2196,7 +2198,9 @@
       "unknown": "A check reports a problem.",
       "update_available": "Fliks {{latest}} is available (current {{current}}).",
       "backup_stale": "The last successful backup is {{days}} days old.",
-      "playback_device_struggling": "{{device}} stalls often ({{verdict}})."
+      "playback_device_struggling": "{{device}} stalls in {{stallPct}} % of playbacks (mostly: {{verdict}}).",
+      "state_error": "Error",
+      "state_warn": "Warning"
     },
     "tab_activity": "Activity",
     "see_activity": "View activity",

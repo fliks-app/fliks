@@ -68,11 +68,10 @@ export class StreamsApiService {
     );
   }
 
-  /** One shared 5 s poll for every subscriber: it stops with the last one and while the tab is hidden. */
+  /** One shared 5 s poll for every subscriber: it stops with the last one and while the tab is hidden. `null` is a failed poll. */
   readonly live$ = merge(timer(0, 5_000), fromEvent(document, 'visibilitychange')).pipe(
     filter(() => !document.hidden),
-    exhaustMap(() => this.list().then((s) => s, () => null)),
-    filter((s): s is ActiveStream[] => s !== null),
+    exhaustMap(() => this.list().then((s): ActiveStream[] | null => s, () => null)),
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 

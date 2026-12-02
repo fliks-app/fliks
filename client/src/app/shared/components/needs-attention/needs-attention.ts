@@ -1,8 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
-import { SystemChecksApiService } from '../../../core/services/api/system-checks-api.service';
+import { SystemChecksApiService, type SystemCheck } from '../../../core/services/api/system-checks-api.service';
+import { parseDeviceLabel } from '../../../core/utils/format-device-label';
 
 const KNOWN_CODES = new Set([
   'plugin_failed',
@@ -27,6 +28,7 @@ const KNOWN_CODES = new Set([
 })
 export class NeedsAttentionComponent implements OnInit {
   private readonly api = inject(SystemChecksApiService);
+  private readonly translate = inject(TranslateService);
   readonly report = this.api.report;
   readonly running = signal(false);
 
@@ -47,6 +49,18 @@ export class NeedsAttentionComponent implements OnInit {
     } finally {
       this.running.set(false);
     }
+  }
+
+  /** The struggling-device check carries a raw device and verdict; both are shown translated. */
+  params(c: SystemCheck): SystemCheck['params'] {
+    if (c.code !== 'playback_device_struggling') return c.params;
+    const raw = String(c.params['device']);
+    const label = parseDeviceLabel(raw);
+    return {
+      ...c.params,
+      device: label ? this.translate.instant(label.key, label.params) : raw,
+      verdict: this.translate.instant(`qoe.verdict.${c.params['verdict']}`),
+    };
   }
 
   textKey(code: string): string {
