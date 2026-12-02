@@ -596,6 +596,169 @@ async fn a_replace_removes_only_the_row_it_names() {
     s.finish().await;
 }
 
+/// A book with an ebook and an audiobook want, and an album of three wanted tracks and one unwanted, behind
+/// one provider of both kinds that removes queue rows.
+async fn book_and_album(tag: &str) -> Option<(H, Scratch, fliks_server::plugins::Claim)> {
+    let (mut m, w) = fixture()?;
+    let s = Scratch::create(tag).await?;
+    let h = harness(&s, tag, |_| {}).await;
+    let tick = hold_scheduled_sweep(&h);
+    allow_unsigned(&h).await;
+    m["routes"].as_array_mut().unwrap().extend([
+        json!({"method": "GET", "path": "/search/:id", "policy": "read:Settings"}),
+        json!({"method": "POST", "path": "/grab/:id", "policy": "read:Settings"}),
+        json!({"method": "GET", "path": "/search/:id/items/:itemId", "policy": "read:Settings"}),
+        json!({"method": "POST", "path": "/grab/:id/items/:itemId", "policy": "read:Settings"}),
+        json!({"method": "POST", "path": "/qaction/remove", "policy": "read:Settings"}),
+    ]);
+    let work = json!({"search": "/search/:id", "grab": "/grab/:id"});
+    let item = json!({"search": "/search/:id/items/:itemId", "grab": "/grab/:id/items/:itemId"});
+    m["ui"]["releasePicker"] = json!({"book": {"work": work}, "album": {"item": item}});
+    m["acquisition"]["queueActions"] = json!({"remove": "/qaction/remove"});
+    let r = h.install(&pack(&m, "0.1.0", &w, None)).await;
+    assert_eq!(r["status"], "active", "{r}");
+    call(&h, A, "sources", &[("ids", "s"), ("kinds", "book,album")]).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'Books', '["book"]'), (2, 'Music', '["album"]');
+           INSERT INTO library_folders ("libraryId", path) VALUES (1, '/nonexistent/b'), (2, '/nonexistent/a');
+           INSERT INTO media (id, title, type, "libraryId", "folderName", year, monitored, status)
+             VALUES (5, 'Some Book', 'book', 1, 'book', 2008, true, 'released'),
+                    (6, 'Some Album', 'album', 2, 'album', 2009, true, 'released');
+           INSERT INTO wants ("mediaId", family) VALUES (5, 'text'), (5, 'audio'), (6, 'audio');
+           INSERT INTO editions (id, "mediaId", family) VALUES (60, 6, 'audio');
+           INSERT INTO items (id, "mediaId", "editionId", title, monitored)
+             VALUES (61, 6, 60, 'One', true), (62, 6, 60, 'Two', true), (63, 6, 60, 'Three', true),
+                    (64, 6, 60, 'Four', false);
+           INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "trackNumber")
+             SELECT id, 6, 1, id - 60, id - 60 FROM items WHERE "mediaId" = 6;"#,
+    )
+    .execute(&s.pool)
+    .await
+    .unwrap();
+    offer(&h, A, json!([release("a", 3)])).await;
+    h.set(&format!("plugin.{A}.ref"), "new").await;
+    Some((h, s, tick))
+}
+
+async fn row_id(h: &H, r#ref: &str) -> i32 {
+    sqlx::query_scalar(r#"SELECT id FROM acquisition_queue WHERE "ref" = $1"#)
+        .bind(r#ref)
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap()
+}
+
+/// A replace acts for the want of its row only (`plugins.md` rule 68): a book's other want grabs as a plain one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replace_acts_for_the_want_of_its_row_only() {
+    let Some((h, s, _tick)) = book_and_album("sweep_replace_want").await else {
+        return;
+    };
+    let sql = async |q: &'static str| {
+        sqlx::raw_sql(q).execute(&h.st.db).await.unwrap();
+    };
+    queue_set(&h, A, 5, &["ebook", "audiobook"]).await;
+    sql(r#"UPDATE acquisition_queue SET language = '', family = CASE "ref" WHEN 'ebook' THEN 'text' ELSE 'audio' END"#).await;
+    let want = async |f| {
+        acquisition::context(&h.st, 5, Some(f), None, None, None)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    use fliks_domain::media::family::Family as F;
+    let (text, audio) = (want(F::Text).await, want(F::Audio).await);
+    let ask = Ask {
+        manual: true,
+        replace: Some(row_id(&h, "ebook").await),
+        pick: None,
+    };
+
+    // The audiobook grab replaces nothing: the transfers in flight hold it off, the ebook row stays.
+    assert_eq!(
+        h.st.plugins.acquire_with(&audio, &ask).await,
+        Outcome::Skipped("in flight")
+    );
+    assert!(grabbed(&h, A, 5).await.is_none());
+    assert!(setting(&h, "qaction.remove").await.is_none());
+    // The ebook's own grab replaces its row.
+    assert_eq!(
+        h.st.plugins.acquire_with(&text, &ask).await,
+        Outcome::Grabbed(A.into())
+    );
+    assert_eq!(grabbed(&h, A, 5).await.unwrap()["family"], "text");
+    assert_eq!(
+        setting(&h, "qaction.remove").await,
+        Some(json!({"ref": "ebook"}))
+    );
+
+    // A row that names no want stands for every target of the call.
+    queue_set(&h, A, 5, &["ebook", "audiobook"]).await;
+    sql(r#"UPDATE acquisition_queue SET family = NULL, language = NULL WHERE "ref" = 'ebook'"#)
+        .await;
+    forget(&h).await;
+    sql("DELETE FROM app_settings WHERE key LIKE 'plugin.%.qaction.remove'").await;
+    assert_eq!(
+        h.st.plugins.acquire_with(&audio, &ask).await,
+        Outcome::Grabbed(A.into())
+    );
+    assert_eq!(grabbed(&h, A, 5).await.unwrap()["family"], "audio");
+    assert_eq!(
+        setting(&h, "qaction.remove").await,
+        Some(json!({"ref": "ebook"}))
+    );
+    h.finish().await;
+    s.finish().await;
+}
+
+/// A replace over every track of an album acts for its row's track only: the others grab as plain ones.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replace_over_an_album_acts_for_the_track_of_its_row() {
+    let Some((h, s, _tick)) = book_and_album("sweep_replace_album").await else {
+        return;
+    };
+    queue_set(&h, A, 6, &["one", "two"]).await;
+    sqlx::raw_sql(r#"UPDATE acquisition_queue SET "itemIds" = ARRAY[CASE "ref" WHEN 'one' THEN 61 ELSE 62 END]"#)
+        .execute(&h.st.db)
+        .await
+        .unwrap();
+    let two = row_id(&h, "two").await;
+    let mut rx = h.st.hub.subscribe();
+    let body = json!({"family": "audio", "replaceQueueId": two});
+    let r = h
+        .call("POST", "/api/media/6/grab-best", Some(&h.admin), Some(body))
+        .await;
+    assert_eq!(r.0, 202, "{:?}", r.1);
+    let outcome = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if let Bus::Sse(SseEvent::AcquisitionGrabBest { payload }) = &*rx.recv().await.unwrap()
+            {
+                break payload.outcome.clone();
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(outcome, "grabbed");
+    // Only the named row's track is grabbed, and only that row is removed, once.
+    let tracks = [
+        setting(&h, "grabbed.6.61").await.is_some(),
+        setting(&h, "grabbed.6.62").await.is_some(),
+        setting(&h, "grabbed.6.63").await.is_some(),
+    ];
+    assert_eq!(tracks, [false, true, false]);
+    assert_eq!(
+        setting(&h, "qaction.remove").await,
+        Some(json!({"ref": "two"}))
+    );
+    let replaced = h.st.plugins.sweeps.replaced().clone();
+    assert_eq!(
+        replaced,
+        std::collections::HashSet::from([(A.to_owned(), two)])
+    );
+    h.finish().await;
+    s.finish().await;
+}
+
 /// A provider cooling answers 503: the target is asked again at the instant, and only that target.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cooling_unit_ask_is_asked_again_for_its_own_target() {

@@ -519,7 +519,7 @@ impl Plugins {
     async fn search(
         &self,
         tg: &t::Target,
-        ask: &Ask,
+        replace: bool,
         routes: &[(String, String, Option<String>)],
         tally: &mut Tally,
         searching: &mut Option<events::SearchGuard>,
@@ -546,7 +546,7 @@ impl Plugins {
                 .to_owned(),
         )];
         query.extend(tg.language.clone().map(|l| ("language".to_owned(), l)));
-        if ask.replace.is_some() {
+        if replace {
             query.push(("replace".to_owned(), "1".to_owned()));
         }
         let searched = routes.iter().map(|(id, search, _)| async {
@@ -601,8 +601,15 @@ impl Plugins {
         };
         // The claim spans the in-flight check and the grab, so two sweeps never grab one media twice.
         let _claim = self.sweeps.claims.lock(tg.media_id as i32).await;
-        // A replace grabs despite the transfer it names.
-        if ask.replace.is_none() {
+        // A replace grabs despite the transfer it names, for that transfer's want only.
+        let replace = match ask.replace {
+            Some(row) => match super::queue_routes::replaces(app, row, tg).await {
+                Ok(own) => own.then_some(row),
+                Err(e) => return Outcome::Error(e.to_string()),
+            },
+            None => None,
+        };
+        if replace.is_none() {
             match events::in_flight(app, "", tg.media_id as i32, unit).await {
                 Ok(v) if v.is_empty() => {}
                 Ok(_) => return Outcome::Skipped("in flight"),
@@ -634,7 +641,10 @@ impl Plugins {
         }
         let (offers, busy) = match &ask.pick {
             Some((id, release)) => ((vec![(id.clone(), vec![release.clone()])]), false),
-            None => self.search(tg, ask, &routes, tally, searching).await,
+            None => {
+                self.search(tg, replace.is_some(), &routes, tally, searching)
+                    .await
+            }
         };
         let mut busy = busy;
         for (id, release) in merge(offers).into_iter().take(TRIES) {
@@ -651,7 +661,7 @@ impl Plugins {
                 "language": tg.language,
                 "method": if ask.manual { "manual" } else { "auto" },
             });
-            if ask.replace.is_some() {
+            if replace.is_some() {
                 body["replace"] = json!(true);
             }
 
@@ -684,7 +694,7 @@ impl Plugins {
             match grabbed {
                 Ok(answer) => {
                     tracing::info!("acquisition: \"{}\" grabbed at \"{id}\"", tg.title);
-                    let Some(row) = ask.replace else {
+                    let Some(row) = replace else {
                         return Outcome::Grabbed(id);
                     };
                     let new = answer["ref"].as_str().filter(|r| !r.is_empty());

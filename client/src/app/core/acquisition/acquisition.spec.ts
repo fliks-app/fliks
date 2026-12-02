@@ -1,5 +1,6 @@
 import { aimedWants, acquirable, acquisitionWhen, targetFor } from './acquisition';
 import type { Want } from '../services/api/wants-api.service';
+import { acquisitionActionContext, type AcquisitionFacts } from './acquisition-view';
 
 const want = (o: Partial<Want>): Want =>
   ({ id: 1, family: 'text', language: null, qualityProfileId: 1, folderId: null, satisfied: false, ...o }) as Want;
@@ -17,6 +18,27 @@ describe('acquisition context', () => {
     const bare = want({ id: 3, family: 'audio', language: 'fr', qualityProfileId: null });
     expect(aimedWants({ level: 'work', wants: [text, audio, bare] })).toEqual([audio]);
     expect(aimedWants({ level: 'work', wants: [text, bare] })).toEqual([text]);
+  });
+
+  it('aims a replace at its transfer\'s own want only', () => {
+    const text = want({ id: 1 });
+    const audio = want({ id: 2, family: 'audio' });
+    const audioFr = want({ id: 3, family: 'audio', language: 'fr' });
+    expect(aimedWants({ level: 'work', wants: [text, audio, audioFr] }, { family: 'audio', language: null })).toEqual([audio]);
+    expect(aimedWants({ level: 'work', wants: [text, audio, audioFr] }, { family: 'audio', language: 'fr' })).toEqual([audioFr]);
+    expect(aimedWants({ level: 'work', wants: [text, want({ id: 2, family: 'audio', satisfied: true })] }, { family: 'audio', language: null })).toEqual([
+      want({ id: 2, family: 'audio', satisfied: true }),
+    ]);
+  });
+
+  it('names the book want a unit stands for, none for any other unit', () => {
+    const facts = (unit: object) => ({ scope: 'want', mediaId: 4, mediaType: 'book', unit }) as unknown as AcquisitionFacts;
+    const transfer = { kind: 'active', at: '2026-01-01T00:00:00Z', queueId: 9 };
+    expect(acquisitionActionContext(facts({ lastSearch: null, transfer, family: 'audio', language: 'fr', hasFile: false })).want).toEqual({
+      family: 'audio',
+      language: 'fr',
+    });
+    expect(acquisitionActionContext(facts({ lastSearch: null, transfer })).want).toBeFalsy();
   });
 
   it('never filters a group or an item on its work satisfaction', () => {

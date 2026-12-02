@@ -35,9 +35,10 @@ export function acquirable(wants: readonly Want[]): boolean {
 }
 
 /** The wants an acquisition aims at: the unsatisfied ones of a work when there are any, else every profiled want.
- *  A group or an item is not tracked by its work's want, so it never filters on satisfaction. */
-export function aimedWants(ctx: Pick<AcquisitionContext, 'level' | 'wants'>): Want[] {
-  const profiled = ctx.wants.filter((w) => w.qualityProfileId != null);
+ *  A group or an item is not tracked by its work's want, so it never filters on satisfaction; `own` keeps that want only. */
+export function aimedWants(ctx: Pick<AcquisitionContext, 'level' | 'wants'>, own?: { family: string; language: string | null }): Want[] {
+  const mine = (w: Want) => !own || (w.family === own.family && w.language === own.language);
+  const profiled = ctx.wants.filter((w) => w.qualityProfileId != null && mine(w));
   const open = profiled.filter((w) => !w.satisfied);
   return ctx.level === 'work' && open.length ? open : profiled;
 }
