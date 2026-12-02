@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 export interface DiskSpaceEntry {
   path: string;
@@ -76,6 +77,7 @@ export interface EgressReport {
 @Injectable({ providedIn: 'root' })
 export class SystemApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
 
   stats() {
     return firstValueFrom(this.http.get<StatsReport>('/api/system/stats'));
@@ -85,11 +87,15 @@ export class SystemApiService {
     return firstValueFrom(this.http.get<HealthReport>('/api/system/health'));
   }
 
-  engine() {
+  /** `null` before `SERVER_SINCE.dashboard`, which has no such route. */
+  async engine(): Promise<EngineReport | null> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard))) return null;
     return firstValueFrom(this.http.get<EngineReport>('/api/system/engine'));
   }
 
-  egress(hours = 24) {
+  /** `null` before `SERVER_SINCE.dashboard`, which has no such route. */
+  async egress(hours = 24): Promise<EgressReport | null> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard))) return null;
     return firstValueFrom(this.http.get<EgressReport>('/api/system/egress', { params: { hours } }));
   }
 }
