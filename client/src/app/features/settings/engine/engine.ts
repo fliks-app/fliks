@@ -48,7 +48,7 @@ export class EngineSettingsComponent implements OnInit {
   readonly ffmpegSlotsAuto = signal<number | null>(null);
   /** The box's upload, drawn on the dashboard's egress chart; blank = unknown. */
   readonly wanUploadMbps = signal('');
-  readonly wanUploadOn = computed(() => this.serverVersion.supports(SERVER_SINCE.dashboardLoad));
+  readonly wanUploadOn = computed(() => this.serverVersion.supports(SERVER_SINCE.dashboard));
   /** Selected GPU render node, or 'auto' to let the backend pick. */
   readonly gpuRenderNode = signal('auto');
   /** The device-picker row shows only with more than one GPU. */
