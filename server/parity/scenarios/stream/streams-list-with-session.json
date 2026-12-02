@@ -138,6 +138,7 @@
             "mediaTitle": "Parity Movie 01",
             "mediaType": "movie",
             "mode": "directplay",
+            "node": null,
             "outputBitrate": null,
             "outputContainer": null,
             "positionSeconds": 1200,
