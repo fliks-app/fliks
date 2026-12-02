@@ -1018,16 +1018,6 @@ pub async fn scan_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     Ok(Some(counts))
 }
 
-/// What a `LibraryImport` has done so far, for the end event of its imports.
-#[derive(Default)]
-pub struct Batch {
-    total: usize,
-    done: usize,
-    created: i64,
-    linked: i64,
-    failed: i64,
-}
-
 /// One key per orphan group (rule 64): a series by its folder, any other title by its first file.
 fn import_key(item: &Value) -> String {
     let (lib, kind) = (
@@ -1043,7 +1033,7 @@ fn import_key(item: &Value) -> String {
     }
 }
 
-/// The `LibraryImport` body: one `Import` child per title, in order; a resumed body skips the ones it queued.
+/// The `LibraryImport` body: one `LibraryTitle` child per title, in order; a resumed body skips the ones it queued.
 pub async fn batch_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
     let items = ctx.row.payload["items"]
@@ -1059,24 +1049,19 @@ pub async fn batch_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     .await?;
     let total = items.len();
     ctx.report(0, Some(total as u64));
-    st.ingest.batches.lock_clean().insert(
-        ctx.row.id,
-        Batch {
-            total,
-            done: queued.len(),
-            ..Batch::default()
-        },
-    );
     for (i, item) in items.iter().enumerate() {
+        if ctx.cancel.is_cancelled() {
+            return Err(TaskError::Cancelled);
+        }
         if queued.contains(&(i as i64)) {
             continue;
         }
         let folder = item["folderName"].as_str().unwrap_or_default();
         let key = import_key(item);
-        let child = NewTask::new("Import")
+        let child = NewTask::new("LibraryTitle")
             .subject(serde_json::to_value(Subj::titled(folder)).unwrap_or_default())
             .payload(json!({
-                "source": "library", "index": i, "item": item, "userId": user, "key": key,
+                "index": i, "item": item, "userId": user, "key": key,
                 "lane": format!("import-batch:{}", ctx.row.id), "total": total,
             }));
         ctx.enqueue_child(child).await?;
@@ -1085,8 +1070,9 @@ pub async fn batch_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     Ok(Some(json!({"counts": {"total": total}})))
 }
 
-/// The `Import` body of one title of a library import (rule 73): sequential, a failure fails only its title.
-pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError> {
+/// The `LibraryTitle` body, one title of a library import (rule 73): a failure fails only its title, and a
+/// restart runs it again (the relink recognises its own copy).
+pub async fn import_item_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
     let p = &ctx.row.payload;
     let user = p["userId"]
@@ -1106,7 +1092,7 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         message: folder.clone(),
         subject: None,
     });
-    let outcome = async {
+    let outcome = super::post_import::stoppable(ctx.cancel.clone(), async {
         let a = Authed::load(&st.db, user)
             .await?
             .ok_or_else(|| AppError::not_found("The user of this import is gone"))?;
@@ -1114,74 +1100,82 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         check_transfer(&a, &d)?;
         auto_pick(st, &mut d).await?;
         relink_orphans(st, &a, d).await
-    }
+    })
     .await;
-    let (created, linked, failed, result) = match &outcome {
-        Ok(r) => {
-            let l = r["linked"].as_i64().unwrap_or(0);
-            let none = l == 0 && r["alreadyPresent"].as_i64().unwrap_or(0) == 0;
-            (i64::from(r["created"] == true), l, none, Some(r.clone()))
-        }
-        Err(_) => (0, 0, true, None),
-    };
-    if let Err(e) = &outcome {
-        tracing::warn!("Orphan batch item \"{folder}\" failed: {}", e.text());
+    if ctx.cancel.is_cancelled() {
+        return Err(TaskError::Cancelled);
     }
-    batch_item_ended(st, ctx.row.parent_id, user, (created, linked, failed));
-    match (outcome, failed) {
-        (Ok(_), false) => Ok(result),
-        (Ok(_), true) => Err(TaskError::Failed("tasks.error.nothing_linked".into())),
-        (Err(e), _) => Err(TaskError::Failed(e.text())),
+    match outcome {
+        Ok(r) => {
+            let linked = r["linked"].as_i64().unwrap_or(0);
+            if linked == 0 && r["alreadyPresent"].as_i64().unwrap_or(0) == 0 {
+                Err(TaskError::Failed("tasks.error.nothing_linked".into()))
+            } else {
+                Ok(Some(r))
+            }
+        }
+        Err(e) => {
+            tracing::warn!("Orphan batch item \"{folder}\" failed: {}", e.text());
+            Err(TaskError::Failed(e.text()))
+        }
     }
 }
 
-/// Counts an ended import; the last one of its batch announces the batch's end.
-fn batch_item_ended(
-    st: &AppState,
-    root: Option<i64>,
-    user: i32,
-    (created, linked, failed): (i64, i64, bool),
-) {
-    let Some(root) = root else { return };
-    let finished = {
-        let mut batches = st.ingest.batches.lock_clean();
-        let Some(b) = batches.get_mut(&root) else {
+/// Titles created, files linked and titles failed, read from the rows of a `LibraryImport`'s titles.
+pub async fn batch_counts(db: &sqlx::PgPool, root: i64) -> sqlx::Result<(i64, i64, i64)> {
+    sqlx::query_as(
+        r#"SELECT count(*) FILTER (WHERE result->>'created' = 'true'),
+                  COALESCE(sum((result->>'linked')::bigint), 0)::bigint,
+                  count(*) FILTER (WHERE state = 'failed')
+           FROM tasks WHERE "parentId" = $1 AND kind = 'LibraryTitle'"#,
+    )
+    .bind(root)
+    .fetch_one(db)
+    .await
+}
+
+/// A `LibraryImport` ended: its titles' rows give the counts, announced once to the user who started it
+/// (also after a stop, where the titles it never reached are not counted).
+pub fn batch_ended(
+    st: AppState,
+    ended: tasks::Ended,
+) -> futures_util::future::BoxFuture<'static, ()> {
+    Box::pin(async move {
+        let row = &ended.row;
+        let Some(user) = row.payload["userId"]
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+        else {
             return;
         };
-        b.done += 1;
-        b.created += created;
-        b.linked += linked;
-        b.failed += i64::from(failed);
-        if b.done >= b.total {
-            batches.remove(&root)
-        } else {
-            None
-        }
-    };
-    if let Some(b) = finished {
+        let total = row.payload["items"].as_array().map_or(0, Vec::len);
+        let counts = batch_counts(&st.db, row.id).await;
+        let (created, linked, failed) = match counts {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::warn!("Orphan batch counts of task {} unreadable: {e}", row.id);
+                return;
+            }
+        };
         st.hub.emit_task(SseEvent::TaskProgress {
             command: "OrphanImport".into(),
-            current: Num(b.total as f64),
-            total: Num(b.total as f64),
+            current: Num(total as f64),
+            total: Num(total as f64),
             message: String::new(),
             subject: None,
         });
         tracing::info!(
-            "Orphan batch import done: {} item(s), {} created, {} linked, {} failed",
-            b.total,
-            b.created,
-            b.linked,
-            b.failed
+            "Orphan batch import done: {total} item(s), {created} created, {linked} linked, {failed} failed"
         );
         st.hub.emit_to_user(
             user,
             SseEvent::OrphanImportCompleted {
-                created: b.created,
-                linked: b.linked,
-                failed: b.failed,
+                created,
+                linked,
+                failed,
             },
         );
-    }
+    })
 }
 
 /// Rule 73: an `auto` video or comic with no id takes the closest hit (`best_hit`); a book is identified

@@ -3,7 +3,9 @@ use super::{
     TaskError,
     exec::TaskCtx,
     model::{TaskRow, band},
+    store::Ended,
 };
+use crate::state::AppState;
 use fliks_engine_core::api::{JobRequest, JobResult};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
@@ -86,6 +88,9 @@ pub type EngineRequest = fn(&TaskRow) -> Result<JobRequest, String>;
 pub type EngineDone =
     fn(TaskCtx, JobResult) -> BoxFuture<'static, Result<Option<Value>, TaskError>>;
 
+/// What a kind does once a row of it really ended (state final, children ended), before the end is announced.
+pub type EndHook = fn(AppState, Ended) -> BoxFuture<'static, ()>;
+
 /// A kind is declared once; every attribute is read, none duplicated at call sites.
 #[derive(Clone)]
 pub struct Kind {
@@ -127,6 +132,8 @@ pub struct Kind {
     pub legacy_producer: bool,
     /// Deleted when it ends unless it failed.
     pub internal: bool,
+    /// Runs when a row of the kind ends; the domain events of an import fire here.
+    pub on_end: Option<EndHook>,
 }
 
 pub fn own_lane(kind: &str, _: &Value) -> String {
@@ -177,6 +184,7 @@ impl Kind {
             legacy_names: &[],
             legacy_producer: true,
             internal: false,
+            on_end: None,
         }
     }
 

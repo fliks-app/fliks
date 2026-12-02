@@ -7268,6 +7268,7 @@
       "OrphanImport": "Importar medios detectados",
       "OrphanScan": "Analizar una carpeta",
       "LibraryImport": "Importación de biblioteca",
+      "LibraryTitle": "Importación de un título",
       "Import": "Importación",
       "VolumeImport": "Importar un volumen",
       "Enrich": "Analizar el archivo importado",
@@ -7338,7 +7339,6 @@
       "cannot_retry": "Esta tarea no se puede reintentar.",
       "cannot_prioritize": "Esta tarea no se puede adelantar.",
       "not_pausable": "Esta tarea no se puede pausar.",
-      "interrupted_by_restart": "Interrumpida por un reinicio del servidor.",
       "nothing_linked": "No se pudo vincular ningún archivo."
     },
     "wait": {

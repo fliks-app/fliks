@@ -7268,6 +7268,7 @@
       "OrphanImport": "Erkannte Medien importieren",
       "OrphanScan": "Ordner durchsuchen",
       "LibraryImport": "Bibliotheksimport",
+      "LibraryTitle": "Titelimport",
       "Import": "Import",
       "VolumeImport": "Band importieren",
       "Enrich": "Importierte Datei analysieren",
@@ -7338,7 +7339,6 @@
       "cannot_retry": "Diese Aufgabe kann nicht wiederholt werden.",
       "cannot_prioritize": "Diese Aufgabe kann nicht vorgezogen werden.",
       "not_pausable": "Diese Aufgabe kann nicht pausiert werden.",
-      "interrupted_by_restart": "Durch einen Serverneustart unterbrochen.",
       "nothing_linked": "Keine Datei konnte verknüpft werden."
     },
     "wait": {

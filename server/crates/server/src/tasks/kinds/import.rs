@@ -76,10 +76,11 @@ pub fn kinds() -> Vec<Kind> {
         legacy_producer: false,
         unit: Some("titles"),
         main_phase: Some("import"),
+        on_end: Some(disk::batch_ended),
         ..Kind::server("LibraryImport", "import", "tasks.kind.LibraryImport")
     };
     let import = Kind {
-        body: Some(|ctx| async move { post_import::import_task(ctx).await }.boxed()),
+        body: Some(|ctx| async move { crate::plugins::ingest::task(ctx).await }.boxed()),
         lane: import_lane,
         dedupe: key_of,
         limit: Limit::One,
@@ -91,6 +92,15 @@ pub fn kinds() -> Vec<Kind> {
         on_restart: Restart::Fail,
         legacy_producer: false,
         ..Kind::server("Import", "import", "tasks.kind.Import")
+    };
+    let title = Kind {
+        body: Some(|ctx| async move { disk::import_item_task(ctx).await }.boxed()),
+        lane: import_lane,
+        dedupe: key_of,
+        priority: band::PROGRAMME,
+        dup: JOIN,
+        legacy_producer: false,
+        ..Kind::server("LibraryTitle", "import", "tasks.kind.LibraryTitle")
     };
     let volume = Kind {
         body: Some(|ctx| async move { crate::requests::series::volume_task(ctx).await }.boxed()),
@@ -111,6 +121,7 @@ pub fn kinds() -> Vec<Kind> {
         priority: band::PROGRAMME,
         dup: JOIN,
         merge: keep_old,
+        on_end: Some(post_import::enrich_ended),
         retry_delays: &[60, 600, 3600, 21_600, 86_400],
         legacy_producer: false,
         ..Kind::server("Enrich", "import", "tasks.kind.Enrich")
@@ -171,7 +182,6 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("images:{}", p["mediaId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
-        on_restart: Restart::Fail,
         legacy_producer: false,
         ..Kind::server("MediaImages", "import", "tasks.kind.MediaImages")
     };
@@ -181,7 +191,6 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("credits:{}", p["mediaId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
-        on_restart: Restart::Fail,
         legacy_producer: false,
         ..Kind::server("MediaCredits", "import", "tasks.kind.MediaCredits")
     };
@@ -195,7 +204,8 @@ pub fn kinds() -> Vec<Kind> {
         ..Kind::server("ArtworkFill", "import", "tasks.kind.ArtworkFill")
     };
     vec![
-        scan, library, import, volume, enrich, settle, search, sync, images, credits, artwork,
+        scan, library, import, title, volume, enrich, settle, search, sync, images, credits,
+        artwork,
     ]
 }
 

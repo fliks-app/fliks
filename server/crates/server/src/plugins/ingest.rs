@@ -99,7 +99,22 @@ impl Drop for Scratch {
     }
 }
 
-/// A plugin's import call as an `Import` task, awaited within the call (D17); a retried call joins the running one.
+/// The key of a call without a reference: stable across restarts, since a replayed call must find its row.
+pub(crate) fn paths_hash(paths: &[String]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    for p in paths {
+        h.update(p.as_bytes());
+        h.update([0]);
+    }
+    h.finalize()[..8]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// A plugin's import call as an `Import` task, answered from its stored result at the end of its body (D17);
+/// a retried call joins the active one, and a call joining late reads the same result.
 pub async fn call(
     st: &AppState,
     plugin: &str,
@@ -114,11 +129,9 @@ pub async fn call(
     let key = match &origin.ref_ {
         Some(rf) => format!("import:{plugin}:{rf}:{family}"),
         None => {
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            std::hash::Hash::hash(&r.paths, &mut h);
             let lang = r.language.as_deref().unwrap_or_default();
-            let hash = std::hash::Hasher::finish(&h);
-            format!("import:{plugin}:{}:{family}:{lang}:{hash:x}", r.media_id)
+            let hash = paths_hash(&r.paths);
+            format!("import:{plugin}:{}:{family}:{lang}:{hash}", r.media_id)
         }
     };
     let payload = json!({
@@ -144,30 +157,153 @@ pub async fn call(
         .subject(json!({"title": r.source_label, "mediaId": r.media_id}))
         .origin(Origin::new(OriginKind::Download).with_ref(reference))
         .payload(payload);
-    // The call ends with the import itself; its follow-up children keep running.
-    let id = tasks::enqueue(st, new)
+    let queued = tasks::enqueue(st, new)
         .await
-        .map_err(|e| host_err("ERR", e.to_string()))?
-        .id;
-    let outcome = st.ingest.plugin_imports.wait(id);
-    let ended = tasks::wait_for(st, id);
-    tokio::select! {
-        out = outcome => (*out).clone(),
-        _ = ended => match st.ingest.plugin_imports.get(id) {
-            Some(out) => (*out).clone(),
-            None => Err(host_err(
-                "ERR",
-                "library.ingest: the import was interrupted by a restart",
-            )),
-        },
+        .map_err(|e| host_err("ERR", e.to_string()))?;
+    if !queued.joined {
+        link_replayed(st, &key, queued.id)
+            .await
+            .map_err(|e| host_err("ERR", e.to_string()))?;
+    }
+    let row = body_over(st, queued.id).await?;
+    outcome_of(row.result.as_ref())
+}
+
+/// D13: an import a restart failed, now replayed by the plugin under the same key, points at its replay.
+pub(crate) async fn link_replayed(st: &AppState, key: &str, replay: i64) -> sqlx::Result<()> {
+    sqlx::query(
+        r#"UPDATE tasks SET "retriedBy" = $2
+           WHERE "dedupeKey" = $1 AND kind = 'Import' AND state = 'failed' AND "retriedBy" IS NULL
+             AND error->>'key' = 'system.command_interrupted'"#,
+    )
+    .bind(key)
+    .bind(replay)
+    .execute(&st.db)
+    .await
+    .map(|_| ())
+}
+
+/// The import row once its own body is over (its follow-ups may still run) or it ended.
+pub(crate) async fn body_over(st: &AppState, id: i64) -> Result<crate::tasks::TaskRow, HostError> {
+    let mut ended = st.tasks.subscribe();
+    loop {
+        let row = crate::tasks::store::get(&st.db, id)
+            .await
+            .map_err(db_err)?
+            .ok_or_else(|| host_err("ERR", "library.ingest: the import is gone"))?;
+        if !row.state.is_active() || row.phase.as_deref() == Some("children") {
+            return Ok(row);
+        }
+        tokio::select! {
+            _ = ended.recv() => {}
+            () = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
+        }
     }
 }
 
-/// The `Import` body of a plugin call: `run` on the request the call stored.
+pub(crate) fn outcome_of(result: Option<&serde_json::Value>) -> Result<t::IngestResult, HostError> {
+    let Some(r) = result else {
+        return Err(host_err(
+            "ERR",
+            "library.ingest: the import was interrupted by a restart",
+        ));
+    };
+    if let Some(e) = r.get("error") {
+        return Err(host_err(
+            e["code"].as_str().unwrap_or("ERR"),
+            e["message"].as_str().unwrap_or_default(),
+        ));
+    }
+    result_from_json(&r["ingest"])
+        .ok_or_else(|| host_err("ERR", "library.ingest: unreadable result"))
+}
+
+pub(crate) fn result_to_json(r: &t::IngestResult) -> serde_json::Value {
+    use serde_json::json;
+    json!({
+        "imported": r.imported.iter().map(|i| json!({
+            "mediaFileId": i.media_file_id, "relativePath": i.relative_path, "quality": i.quality,
+            "editionId": i.edition_id, "itemIds": i.item_ids,
+        })).collect::<Vec<_>>(),
+        "alreadyPresent": r.already_present,
+        "refused": r.refused.iter().map(|f| json!({
+            "file": f.file, "reason": f.reason,
+            "class": match f.class {
+                t::RefusalClass::Release => "release",
+                t::RefusalClass::Library => "library",
+                t::RefusalClass::Retry => "retry",
+            },
+        })).collect::<Vec<_>>(),
+        "unit": r.unit.as_ref().map(|u| json!({
+            "group": u.group, "number": u.number, "endNumber": u.end_number,
+            "label": u.label, "absolute": u.absolute,
+        })),
+    })
+}
+
+fn result_from_json(v: &serde_json::Value) -> Option<t::IngestResult> {
+    let strings = |k: &str| -> Option<Vec<String>> {
+        v[k].as_array()?
+            .iter()
+            .map(|s| s.as_str().map(str::to_owned))
+            .collect()
+    };
+    let imported = v["imported"]
+        .as_array()?
+        .iter()
+        .map(|i| {
+            Some(t::ImportedFile {
+                media_file_id: u32::try_from(i["mediaFileId"].as_u64()?).ok()?,
+                relative_path: i["relativePath"].as_str()?.to_owned(),
+                quality: i["quality"].as_str()?.to_owned(),
+                edition_id: u32::try_from(i["editionId"].as_u64()?).ok()?,
+                item_ids: i["itemIds"]
+                    .as_array()?
+                    .iter()
+                    .map(|n| u32::try_from(n.as_u64()?).ok())
+                    .collect::<Option<_>>()?,
+            })
+        })
+        .collect::<Option<_>>()?;
+    let refused = v["refused"]
+        .as_array()?
+        .iter()
+        .map(|f| {
+            Some(t::Refusal {
+                file: f["file"].as_str()?.to_owned(),
+                reason: f["reason"].as_str()?.to_owned(),
+                class: match f["class"].as_str()? {
+                    "release" => t::RefusalClass::Release,
+                    "library" => t::RefusalClass::Library,
+                    _ => t::RefusalClass::Retry,
+                },
+            })
+        })
+        .collect::<Option<_>>()?;
+    let unit = v["unit"].as_object().map(|u| t::UnitRef {
+        group: u
+            .get("group")
+            .and_then(|g| g.as_u64())
+            .and_then(|g| u32::try_from(g).ok()),
+        number: u.get("number").and_then(|n| n.as_f64()),
+        end_number: u.get("endNumber").and_then(|n| n.as_f64()),
+        label: u.get("label").and_then(|l| l.as_str()).map(str::to_owned),
+        absolute: u.get("absolute").and_then(|n| n.as_f64()),
+    });
+    Some(t::IngestResult {
+        imported,
+        already_present: strings("alreadyPresent")?,
+        refused,
+        unit,
+    })
+}
+
+/// The `Import` body of a plugin call: `run` on the request the call stored; the outcome is the row's result.
 pub async fn task(
-    ctx: &crate::tasks::TaskCtx,
+    ctx: crate::tasks::TaskCtx,
 ) -> Result<Option<serde_json::Value>, crate::tasks::TaskError> {
     use crate::tasks::TaskError;
+    use serde_json::json;
     let p = &ctx.row.payload;
     let q = &p["request"];
     let bad = || TaskError::Failed("import task without its request".into());
@@ -194,17 +330,24 @@ pub async fn task(
     let plugin = p["pluginId"].as_str().ok_or_else(bad)?;
     let runtime = Path::new(p["runtimeDir"].as_str().ok_or_else(bad)?);
     let item = p["itemId"].as_u64().map(|n| n as u32);
-    let out = run(&ctx.st, plugin, runtime, request, item).await;
-    let result = match &out {
-        Ok(r) => Ok(Some(serde_json::json!({
+    match run(&ctx.st, plugin, runtime, request, item).await {
+        Ok(r) => Ok(Some(json!({
             "imported": r.imported.len(),
             "alreadyPresent": r.already_present.len(),
             "refused": r.refused.len(),
+            "ingest": result_to_json(&r),
         }))),
-        Err(e) => Err(TaskError::Failed(e.message.clone())),
-    };
-    ctx.st.ingest.plugin_imports.put(ctx.row.id, out);
-    result
+        Err(e) => {
+            // A failed row keeps its result: a call joining after the failure answers the same error.
+            let stored = json!({"error": {"code": e.code, "message": e.message}});
+            sqlx::query("UPDATE tasks SET result = $2 WHERE id = $1")
+                .bind(ctx.row.id)
+                .bind(stored)
+                .execute(&ctx.st.db)
+                .await?;
+            Err(TaskError::Failed(e.message))
+        }
+    }
 }
 
 pub async fn run(

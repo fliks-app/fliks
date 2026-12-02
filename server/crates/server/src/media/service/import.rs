@@ -18,7 +18,7 @@ use crate::{
     images::paths::{Target as Art, Variant},
     ingest::{
         load_media,
-        post_import::{Credits, FreshArtwork, queue_credits, queue_images},
+        post_import::{queue_credits, queue_images},
     },
     libraries::accessible_library_ids,
     metadata::service::{self, Found, Lookup},
@@ -218,11 +218,7 @@ pub async fn import_title(
         d.title,
         imp.library_id
     );
-    let art = FreshArtwork {
-        details: found.details.clone(),
-        seasons: stills,
-    };
-    queue_images(st, id, found.provider.0, art).await;
+    queue_images(st, id, found.provider.0, &found.details, &stills).await;
     if let Some(m) = load_media(&st.db, id).await? {
         crate::requests::Lifecycle::of(st)
             .on_media_imported(m.lifecycle_ref(), imp.added_by)
@@ -235,12 +231,7 @@ pub async fn import_title(
         library_id: Some(i64::from(imp.library_id)),
         added_by_user_id: imp.added_by.map(i64::from),
     });
-    let credits = Credits {
-        kind: imp.media_type,
-        provider: found.provider.0,
-        details: d.clone(),
-    };
-    queue_credits(st, id, credits).await;
+    queue_credits(st, id, imp.media_type, found.provider.0, d).await;
     Ok(id)
 }
 

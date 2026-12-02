@@ -53,6 +53,7 @@ pub fn kinds() -> Vec<Kind> {
             async move { seerr::run_task(&ctx.st).await.map_err(TaskError::Failed) }.boxed()
         }),
         dedupe: |_| Some("ImportSeerrRequests".to_owned()),
+        on_end: Some(seerr::ended),
         ..import_kind("ImportSeerrRequests")
     };
     let lidarr = Kind {

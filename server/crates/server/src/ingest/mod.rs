@@ -131,18 +131,8 @@ pub struct Shared {
     pub unmatched_holders: Mutex<HashMap<i32, usize>>,
     pub queue: post_import::Queue,
     pub settle: post_import::Settle,
-    /// Handed to the `MediaImages`, `MediaCredits`, `OrphanScan` and plugin `Import` tasks.
-    pub images: post_import::Handoff<post_import::FreshArtwork>,
-    pub credits: post_import::Handoff<post_import::Credits>,
+    /// What an `OrphanScan` found, for the route that awaits it.
     pub scans: post_import::Handoff<disk::Scanned>,
-    /// The `LibraryImport` roots running, by task id.
-    pub batches: Mutex<HashMap<i64, disk::Batch>>,
-    pub plugin_imports: post_import::Handoff<
-        Result<
-            crate::plugins::runtime::fliks::plugin::types::IngestResult,
-            crate::plugins::runtime::HostError,
-        >,
-    >,
 }
 
 /// A media with its library, as every write path loads it.

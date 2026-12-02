@@ -667,18 +667,24 @@ async fn seerr_import_creates_users_requests_and_refuses_a_second_run(pool: PgPo
         (409, Some("Import already running"))
     );
     assert_eq!(wait_command(&c, "ImportSeerrRequests").await, "completed");
-    let mut seen = vec![];
-    while let Ok(ev) = events.try_recv() {
-        seen.push(
-            serde_json::to_value(match &*ev {
-                fliks_server::events::Bus::Sse(e) => e.clone(),
-                _ => continue,
-            })
-            .unwrap()["type"]
-                .as_str()
-                .unwrap()
-                .to_owned(),
-        );
+    let mut seen: Vec<String> = vec![];
+    for _ in 0..100 {
+        while let Ok(ev) = events.try_recv() {
+            seen.push(
+                serde_json::to_value(match &*ev {
+                    fliks_server::events::Bus::Sse(e) => e.clone(),
+                    _ => continue,
+                })
+                .unwrap()["type"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+            );
+        }
+        if seen.iter().any(|t| t == "seerr.import.completed") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     seen.retain(|t| t != "task.changed" && t != "activity.changed");
     assert_eq!(
@@ -686,9 +692,15 @@ async fn seerr_import_creates_users_requests_and_refuses_a_second_run(pool: PgPo
         [
             "seerr.import.started",
             "command.started",
-            "seerr.import.completed",
-            "command.completed"
+            "command.completed",
+            "seerr.import.completed"
         ]
+    );
+    assert!(
+        !fliks_server::tasks::is_active(&c.st, "ImportSeerrRequests", &json!({}))
+            .await
+            .unwrap(),
+        "the end event fires once the row no longer runs"
     );
     let users: Vec<(String, i64)> = sqlx::query_as(
         r#"SELECT u.username, (SELECT count(*) FROM library_user_access a WHERE a."userId" = u.id) FROM users u WHERE u.username LIKE 'seerr_%' ORDER BY 1"#,

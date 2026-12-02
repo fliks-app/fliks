@@ -819,14 +819,8 @@ async fn a_file_the_engine_cannot_probe_is_kept_and_probed_by_the_next_rescan(po
     let (no_info, unstamped, quality, _) = row().await.unwrap();
     assert!(no_info && unstamped, "kept, unstamped, not queued");
     assert!(quality.contains("1080p"), "named quality: {quality}");
-    assert!(c.st.ingest.queue.is_idle());
+    assert!(c.st.ingest.queue.is_idle(&c.st).await);
     assert_eq!(rescan(&c, a).await.unwrap().updated, 1);
-    for _ in 0..100 {
-        if c.st.ingest.queue.is_idle() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
     let (no_info, unstamped, _, unenriched) = row().await.unwrap();
     assert!(
         !no_info && !unstamped && !unenriched,
@@ -4528,7 +4522,7 @@ mod comic_ingest {
         cbz(&c.dir.join("comics/Moon Tales/Moon Tales 02.cbz"), 2);
         assert_eq!(rescan(&c, m).await.unwrap().added, 1);
         assert_eq!(issues(&c, m).await.len(), 2);
-        assert!(c.st.ingest.queue.is_idle());
+        assert!(c.st.ingest.queue.is_idle(&c.st).await);
     }
 
     #[sqlx::test(migrations = false)]
@@ -7406,6 +7400,7 @@ mod music_ingest {
 }
 
 mod album_acquisition;
+mod import_tasks;
 mod replace_existing;
 mod sidecar_art;
 

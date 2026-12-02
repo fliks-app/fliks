@@ -222,6 +222,9 @@ pub(super) async fn on_ended(st: &AppState, ended: Ended) {
     if row.rerun_requested {
         rerun(st, row).await;
     }
+    if let Some(hook) = kinds::lookup(&row.kind).and_then(|k| k.on_end) {
+        hook(st.clone(), ended.clone()).await;
+    }
     st.tasks.announce(ended);
     st.tasks.wake();
     st.tasks.changed(&st.hub);

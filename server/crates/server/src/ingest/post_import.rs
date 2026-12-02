@@ -62,6 +62,24 @@ impl<T: Send + Sync + 'static> Handoff<T> {
     }
 }
 
+tokio::task_local! {
+    static STOP: tokio_util::sync::CancellationToken;
+}
+
+/// Runs `fut` as work a stop can cut short between its steps (see [`stopped`]).
+pub async fn stoppable<F: std::future::Future>(
+    token: tokio_util::sync::CancellationToken,
+    fut: F,
+) -> F::Output {
+    STOP.scope(token, fut).await
+}
+
+/// Whether the task whose body runs this future was stopped: an import checks it before each file it
+/// copies, so a copy that started is registered with its follow-ups.
+pub fn stopped() -> bool {
+    STOP.try_with(|t| t.is_cancelled()).unwrap_or(false)
+}
+
 /// The task a follow-up hangs under, else a root of the library.
 fn under(new: NewTask) -> NewTask {
     match tasks::current() {
@@ -70,10 +88,38 @@ fn under(new: NewTask) -> NewTask {
     }
 }
 
-/// Enriched files of the current backlog, for the legacy `task.progress` of `PostImportEnrich`.
+/// Enqueues in the caller's transaction (D1: an import's follow-ups commit with its files); a unique
+/// violation of a concurrent enqueue rolls back its savepoint only. Call [`woken`] after the commit.
+pub async fn enqueue_in(
+    tx: &mut sqlx::PgConnection,
+    new: &NewTask,
+) -> Result<tasks::Enqueued, TaskError> {
+    for _ in 0..3 {
+        let mut sp = sqlx::Connection::begin(&mut *tx).await?;
+        match tasks::store::insert_in(&mut sp, new, tasks::Entry::Call).await {
+            Ok(out) => {
+                sp.commit().await?;
+                return Ok(out);
+            }
+            Err(TaskError::Db(e)) if tasks::store::is_unique_violation(&e) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(TaskError::Failed("dedupe key contended".into()))
+}
+
+/// The dispatcher and the progress of what a committed transaction enqueued.
+pub async fn woken(st: &AppState) {
+    st.tasks.wake();
+    st.tasks.changed(&st.hub);
+    st.ingest.queue.refresh(st, None, None).await;
+}
+
+/// Enriched files of the current backlog, for the legacy `task.progress` of `PostImportEnrich`: the backlog
+/// is read from the rows (first attempts still to run), so a cancelled, deleted or retry-waiting task never holds it.
 #[derive(Default)]
 pub struct Queue {
-    counts: std::sync::Mutex<(u64, u64)>,
+    done: std::sync::atomic::AtomicU64,
 }
 
 fn progress(st: &AppState, done: u64, total: u64, subject: Option<Subject>) {
@@ -84,6 +130,38 @@ fn progress(st: &AppState, done: u64, total: u64, subject: Option<Subject>) {
         message: subject.as_ref().map(Subject::format).unwrap_or_default(),
         subject,
     });
+}
+
+/// The `Enrich` task of a file, its subject the media's until the body reads the file's own.
+async fn enrich_new(
+    tx: &mut sqlx::PgConnection,
+    media: i32,
+    file_id: i32,
+    bulk: bool,
+) -> sqlx::Result<NewTask> {
+    let subject: Option<Value> =
+        sqlx::query_as::<_, (String, String)>("SELECT title, type FROM media WHERE id = $1")
+            .bind(media)
+            .fetch_optional(&mut *tx)
+            .await?
+            .and_then(|(title, kind)| {
+                serde_json::to_value(Subject::media(media, &title, MediaKind::parse(&kind))).ok()
+            });
+    let mut new = under(
+        NewTask::new("Enrich")
+            .media(media, Some(file_id))
+            .payload(json!({"fileId": file_id, "mediaId": media, "bulk": bulk})),
+    );
+    if let Some(s) = subject {
+        new = new.subject(s);
+    }
+    if bulk {
+        new = new.priority(band::BACKGROUND);
+        if tasks::current().is_none() {
+            new = new.origin(Origin::system());
+        }
+    }
+    Ok(new)
 }
 
 impl Queue {
@@ -106,31 +184,17 @@ impl Queue {
                 .ok()
                 .flatten();
         let media = media?;
-        let subject = file_subject(st, file_id).await;
-        let mut new = under(
-            NewTask::new("Enrich")
-                .media(media, Some(file_id))
-                .payload(json!({"fileId": file_id, "mediaId": media, "bulk": bulk})),
-        );
-        if let Some(s) = subject.as_ref().and_then(|s| serde_json::to_value(s).ok()) {
-            new = new.subject(s);
+        let queued = async {
+            let mut tx = st.db.begin().await?;
+            let new = enrich_new(&mut tx, media, file_id, bulk).await?;
+            let q = enqueue_in(&mut tx, &new).await?;
+            tx.commit().await?;
+            Ok::<_, TaskError>(q)
         }
-        if bulk {
-            new = new.priority(band::BACKGROUND);
-            if tasks::current().is_none() {
-                new = new.origin(Origin::system());
-            }
-        }
-        match tasks::enqueue(st, new).await {
+        .await;
+        match queued {
             Ok(q) => {
-                if !q.joined {
-                    let (done, total) = {
-                        let mut c = self.counts.lock_clean();
-                        c.1 += 1;
-                        *c
-                    };
-                    progress(st, done, total, None);
-                }
+                woken(st).await;
                 Some(q.id)
             }
             Err(e) => {
@@ -140,28 +204,45 @@ impl Queue {
         }
     }
 
-    /// No enrichment of this process's backlog is left.
-    pub fn is_idle(&self) -> bool {
-        let c = self.counts.lock_clean();
-        c.0 >= c.1
+    /// No first attempt of an enrichment is left to run.
+    pub async fn is_idle(&self, st: &AppState) -> bool {
+        pending(st, None).await == 0
     }
 
-    fn started(&self) -> (u64, u64) {
-        *self.counts.lock_clean()
+    /// Emits the backlog; `exclude` is the task whose first attempt just ended.
+    pub async fn refresh(&self, st: &AppState, exclude: Option<i64>, subject: Option<Subject>) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let left = pending(st, exclude).await;
+        let done = self.done.load(Relaxed);
+        if left == 0 {
+            self.done.store(0, Relaxed);
+        }
+        if left > 0 || done > 0 {
+            progress(st, done, done + left, subject);
+        }
     }
 
-    fn finished(&self, st: &AppState) {
-        let (done, total) = {
-            let mut c = self.counts.lock_clean();
-            c.0 += 1;
-            let out = *c;
-            if c.0 >= c.1 {
-                *c = (0, 0);
-            }
-            out
-        };
-        progress(st, done, total, None);
+    /// The first attempt of a task ended, whatever its outcome: a retry waits outside the backlog.
+    async fn finished(&self, st: &AppState, task: i64) {
+        self.done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.refresh(st, Some(task), None).await;
     }
+}
+
+async fn pending(st: &AppState, exclude: Option<i64>) -> u64 {
+    sqlx::query_scalar::<_, i64>(
+        r#"SELECT count(*) FROM tasks WHERE kind = 'Enrich' AND attempt = 0
+           AND state IN ('queued', 'running', 'paused') AND ($1::bigint IS NULL OR id <> $1)"#,
+    )
+    .bind(exclude)
+    .fetch_one(&st.db)
+    .await
+    .map_or(0, |n| u64::try_from(n).unwrap_or(0))
+}
+
+/// An `Enrich` row ended (cancelled with its root, failed for good, done): the backlog moves on.
+pub fn enrich_ended(st: AppState, _: tasks::Ended) -> futures_util::future::BoxFuture<'static, ()> {
+    Box::pin(async move { st.ingest.queue.refresh(&st, None, None).await })
 }
 
 async fn file_subject(st: &AppState, id: i32) -> Option<Subject> {
@@ -201,24 +282,32 @@ pub async fn file_path(
 /// The `Enrich` body: the probe, then the follow-ups that run whatever it returned.
 pub async fn enrich_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
-    let id = ctx
-        .row
-        .media_file_id
-        .ok_or_else(|| TaskError::Failed("enrich without a file".into()))?;
+    let first = ctx.row.attempt == 0;
+    // The file was deleted while the task waited: nothing is left to enrich.
+    let Some(id) = ctx.row.media_file_id else {
+        st.ingest.queue.finished(st, ctx.row.id).await;
+        return Ok(None);
+    };
     let bulk = ctx.row.payload["bulk"].as_bool().unwrap_or(false);
     let subject = file_subject(st, id).await;
     let book = subject
         .as_ref()
         .is_some_and(|s| s.media_type.is_some_and(super::registers));
-    let (done, total) = st.ingest.queue.started();
-    progress(st, done, total, subject);
+    if let Some(s) = subject.as_ref().and_then(|s| serde_json::to_value(s).ok()) {
+        sqlx::query("UPDATE tasks SET subject = $2 WHERE id = $1")
+            .bind(ctx.row.id)
+            .bind(s)
+            .execute(&st.db)
+            .await?;
+    }
+    st.ingest.queue.refresh(st, None, subject.clone()).await;
     let out = enrich(st, id, bulk, ctx.row.id).await;
     if !book && let Some(media) = ctx.row.media_id {
         let mut search = NewTask::new("SubtitleSearchFile")
             .media(media, Some(id))
             .payload(json!({"fileId": id, "mediaId": media}))
             .parent(ctx.row.id);
-        if let Some(subject) = ctx.row.subject.clone() {
+        if let Some(subject) = subject.as_ref().and_then(|s| serde_json::to_value(s).ok()) {
             search = search.subject(subject);
         }
         if let Err(e) = tasks::enqueue(st, search).await {
@@ -234,9 +323,8 @@ pub async fn enrich_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
             }
         }
     }
-    let retries = tasks::kinds::lookup("Enrich").map_or(0, |k| k.retry_delays.len());
-    if out.is_ok() || usize::try_from(ctx.row.attempt).is_ok_and(|a| a >= retries) {
-        st.ingest.queue.finished(st);
+    if first {
+        st.ingest.queue.finished(st, ctx.row.id).await;
     }
     out.map(|()| None).map_err(TaskError::Failed)
 }
@@ -327,40 +415,18 @@ pub struct Settle;
 impl Settle {
     /// Queues the media's settle after its enrichments; a settle already queued moves under the current task.
     pub async fn schedule(&self, st: &AppState, media_id: i32) {
-        let media_type: Option<String> = sqlx::query_scalar("SELECT type FROM media WHERE id = $1")
-            .bind(media_id)
-            .fetch_optional(&st.db)
-            .await
-            .ok()
-            .flatten();
-        let enriching: Vec<i64> = sqlx::query_scalar(
-            r#"SELECT id FROM tasks WHERE kind = 'Enrich' AND "mediaId" = $1
-               AND state IN ('queued', 'running', 'paused')"#,
-        )
-        .bind(media_id)
-        .fetch_all(&st.db)
-        .await
-        .unwrap_or_default();
-        let at = chrono::Utc::now() + SETTLE;
-        let mut new = under(
-            NewTask::new("Settle")
-                .media(media_id, None)
-                .payload(json!({"mediaId": media_id, "mediaType": media_type}))
-                .not_before(at),
-        );
-        for e in enriching {
-            new = new.after(e);
+        let queued = async {
+            let mut tx = st.db.begin().await?;
+            settle_in(&mut tx, media_id).await?;
+            tx.commit().await?;
+            Ok::<_, TaskError>(())
         }
-        let parent = tasks::current();
-        match tasks::enqueue(st, new).await {
-            Ok(q) if q.joined => {
-                if let Some(p) = parent
-                    && let Err(e) = reparent(st, q.id, p).await
-                {
-                    tracing::warn!("Settle of media #{media_id} not moved under task {p}: {e}");
-                }
+        .await;
+        match queued {
+            Ok(()) => {
+                st.tasks.wake();
+                st.tasks.changed(&st.hub);
             }
-            Ok(_) => {}
             Err(e) => tracing::warn!("Settle of media #{media_id} not queued: {e}"),
         }
     }
@@ -377,12 +443,44 @@ impl Settle {
     }
 }
 
+/// The settle in the caller's transaction, `after` the enrichments of the media it can see (its own included).
+async fn settle_in(tx: &mut sqlx::PgConnection, media_id: i32) -> Result<(), TaskError> {
+    let media_type: Option<String> = sqlx::query_scalar("SELECT type FROM media WHERE id = $1")
+        .bind(media_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let enriching: Vec<i64> = sqlx::query_scalar(
+        r#"SELECT id FROM tasks WHERE kind = 'Enrich' AND "mediaId" = $1
+           AND state IN ('queued', 'running', 'paused')"#,
+    )
+    .bind(media_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let at = chrono::Utc::now() + SETTLE;
+    let mut new = under(
+        NewTask::new("Settle")
+            .media(media_id, None)
+            .payload(json!({"mediaId": media_id, "mediaType": media_type}))
+            .not_before(at),
+    );
+    for e in enriching {
+        new = new.after(e);
+    }
+    let parent = tasks::current();
+    let q = enqueue_in(tx, &new).await?;
+    if q.joined
+        && let Some(p) = parent
+    {
+        reparent(tx, q.id, p).await?;
+    }
+    Ok(())
+}
+
 /// Moves a queued task, with its descendants, under `parent` (D3: a re-armed settle follows the later import).
-async fn reparent(st: &AppState, id: i64, parent: i64) -> sqlx::Result<()> {
-    let mut tx = st.db.begin().await?;
+async fn reparent(c: &mut sqlx::PgConnection, id: i64, parent: i64) -> sqlx::Result<()> {
     let root: i64 = sqlx::query_scalar(r#"SELECT "rootId" FROM tasks WHERE id = $1"#)
         .bind(parent)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *c)
         .await?;
     let moved = sqlx::query(
         r#"UPDATE tasks SET "parentId" = $2 WHERE id = $1 AND state = 'queued'
@@ -390,7 +488,7 @@ async fn reparent(st: &AppState, id: i64, parent: i64) -> sqlx::Result<()> {
     )
     .bind(id)
     .bind(parent)
-    .execute(&mut *tx)
+    .execute(&mut *c)
     .await?;
     if moved.rows_affected() > 0 {
         sqlx::query(
@@ -400,10 +498,10 @@ async fn reparent(st: &AppState, id: i64, parent: i64) -> sqlx::Result<()> {
         )
         .bind(id)
         .bind(root)
-        .execute(&mut *tx)
+        .execute(&mut *c)
         .await?;
     }
-    tx.commit().await
+    Ok(())
 }
 
 /// The `Settle` body: today's settle, its jobs enqueued as children.
@@ -544,27 +642,17 @@ pub(crate) async fn starts_now(st: &AppState, file_id: i32) -> bool {
 /// A season's id, its episode stills and its poster URL.
 pub type SeasonArt = (i32, Vec<(i32, String)>, Option<String>);
 
-/// The provider's images of a fresh import, handed to its `MediaImages` task.
-pub struct FreshArtwork {
-    pub details: Details,
-    pub seasons: Vec<SeasonArt>,
-}
-
-/// The provider's credits of a fresh import, handed to its `MediaCredits` task.
-pub struct Credits {
-    pub kind: MediaKind,
-    pub provider: Namespace,
-    pub details: Details,
-}
-
-/// Queues the image downloads of a media just imported from a provider.
-pub async fn queue_images(st: &AppState, media: i32, provider: Namespace, art: FreshArtwork) {
-    st.ingest.images.put(i64::from(media), art);
-    let new = under(
-        NewTask::new("MediaImages")
-            .media(media, None)
-            .payload(json!({"mediaId": media, "provider": provider.as_str()})),
-    )
+/// Queues the image downloads of a media just imported from a provider; the payload carries what they need.
+pub async fn queue_images(
+    st: &AppState,
+    media: i32,
+    provider: Namespace,
+    details: &Details,
+    seasons: &[SeasonArt],
+) {
+    let new = under(NewTask::new("MediaImages").media(media, None).payload(json!({
+        "mediaId": media, "provider": provider.as_str(), "details": details.raw(), "seasons": seasons,
+    })))
     .origin(Origin::system());
     if let Err(e) = tasks::enqueue(st, new).await {
         tracing::warn!("Images of media #{media} not queued: {e}");
@@ -572,14 +660,16 @@ pub async fn queue_images(st: &AppState, media: i32, provider: Namespace, art: F
 }
 
 /// Queues the cast and crew persistence of a media just imported from a provider.
-pub async fn queue_credits(st: &AppState, media: i32, credits: Credits) {
-    let provider = credits.provider.as_str().to_owned();
-    st.ingest.credits.put(i64::from(media), credits);
-    let new = under(
-        NewTask::new("MediaCredits")
-            .media(media, None)
-            .payload(json!({"mediaId": media, "provider": provider})),
-    )
+pub async fn queue_credits(
+    st: &AppState,
+    media: i32,
+    kind: MediaKind,
+    provider: Namespace,
+    details: &Details,
+) {
+    let new = under(NewTask::new("MediaCredits").media(media, None).payload(json!({
+        "mediaId": media, "provider": provider.as_str(), "kind": kind, "details": details.raw(),
+    })))
     .origin(Origin::system());
     if let Err(e) = tasks::enqueue(st, new).await {
         tracing::warn!("Credits of media #{media} not queued: {e}");
@@ -595,13 +685,11 @@ fn media_of(ctx: &TaskCtx) -> Result<i32, TaskError> {
 pub async fn images_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     use crate::media::service::refresh;
     let id = media_of(&ctx)?;
-    let Some(art) = ctx.st.ingest.images.take(i64::from(id)) else {
-        return Err(TaskError::Failed(
-            "tasks.error.interrupted_by_restart".into(),
-        ));
-    };
-    refresh::download_media_images(&ctx.st, id, &art.details, &[]).await;
-    for (sid, stills, poster) in art.seasons.iter().cloned() {
+    let p = &ctx.row.payload;
+    let details = Details::from_value(&p["details"]);
+    let seasons: Vec<SeasonArt> = serde_json::from_value(p["seasons"].clone()).unwrap_or_default();
+    refresh::download_media_images(&ctx.st, id, &details, &[]).await;
+    for (sid, stills, poster) in seasons {
         refresh::download_season_images(&ctx.st, sid, stills, poster).await;
     }
     crate::media::write::artwork::auto::fill(
@@ -615,12 +703,15 @@ pub async fn images_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
 
 pub async fn credits_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let id = media_of(&ctx)?;
-    let Some(c) = ctx.st.ingest.credits.take(i64::from(id)) else {
-        return Err(TaskError::Failed(
-            "tasks.error.interrupted_by_restart".into(),
-        ));
-    };
-    crate::metadata::service::persist_credits(&ctx.st, id, c.kind, c.provider, &c.details, &[])
+    let p = &ctx.row.payload;
+    let bad = || TaskError::Failed("credits task without its provider details".into());
+    let kind = serde_json::from_value(p["kind"].clone()).map_err(|_| bad())?;
+    let provider = p["provider"]
+        .as_str()
+        .and_then(|n| ctx.st.namespaces().parse(n))
+        .ok_or_else(bad)?;
+    let details = Details::from_value(&p["details"]);
+    crate::metadata::service::persist_credits(&ctx.st, id, kind, provider, &details, &[])
         .await
         .map_err(|e| TaskError::Failed(format!("cast/metadata persist failed: {e}")))?;
     Ok(None)
@@ -648,12 +739,23 @@ pub async fn auto_sync_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         .map_err(TaskError::Failed)
 }
 
-/// What an import leaves to do: enrich each new file, settle the media, sync the carried subtitles.
-pub async fn follow_up(st: &AppState, media_id: i32, files: &[i32], carried: Vec<i32>) {
+/// The follow-ups of files registered in `tx`: one `Enrich` each and the media's `Settle` after them (D1).
+/// The caller commits, then calls [`woken`].
+pub async fn follow_up_in(
+    tx: &mut sqlx::PgConnection,
+    media_id: i32,
+    files: &[i32],
+    bulk: bool,
+) -> Result<(), TaskError> {
     for &f in files {
-        st.ingest.queue.enqueue(st, f).await;
+        let new = enrich_new(tx, media_id, f, bulk).await?;
+        enqueue_in(tx, &new).await?;
     }
-    st.ingest.settle.schedule(st, media_id).await;
+    settle_in(tx, media_id).await
+}
+
+/// What an import leaves to do once its files are registered: sync the carried subtitles.
+pub async fn follow_up(st: &AppState, carried: Vec<i32>) {
     for id in carried {
         let sync = under(NewTask::new("SubtitleAutoSync").payload(json!({"subtitleId": id})));
         if let Err(e) = tasks::enqueue(st, sync).await {
@@ -662,28 +764,9 @@ pub async fn follow_up(st: &AppState, media_id: i32, files: &[i32], carried: Vec
     }
 }
 
-/// The `Import` body: a plugin call or one title of a library import.
-pub async fn import_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
-    match ctx.row.payload["source"].as_str() {
-        Some("plugin") => crate::plugins::ingest::task(&ctx).await,
-        Some("library") => super::disk::import_item_task(&ctx).await,
-        _ => Err(TaskError::Failed("import without a source".into())),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_backlog_counts_until_every_file_ended() {
-        let q = Queue::default();
-        assert!(q.is_idle());
-        q.counts.lock_clean().1 = 2;
-        assert!(!q.is_idle());
-        q.counts.lock_clean().0 = 2;
-        assert!(q.is_idle());
-    }
 
     #[tokio::test]
     async fn a_handoff_is_read_then_taken() {
