@@ -7,6 +7,7 @@ pub mod restore;
 mod routes;
 mod supervisor;
 mod update;
+pub use update::UpdateStatus;
 
 /// The product version: `FLIKS_VERSION` at build time (dev images), else the workspace version.
 pub const VERSION: &str = match option_env!("FLIKS_VERSION") {

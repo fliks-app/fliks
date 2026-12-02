@@ -76,9 +76,9 @@ fn hours_are_whole_in_the_zone_and_end_with_the_current_one() {
     assert_eq!(s[1] - s[0], Duration::hours(1));
 }
 
-fn row(sid: &str, pid: &str, method: &str, reasons: Value, at: &str, file: i32) -> QoeRow {
+fn row(sid: &str, pid: &str, method: &str, reasons: Value, at: &str, file: i32) -> HistoryRow {
     let at = utc(at);
-    QoeRow {
+    HistoryRow {
         sessionId: sid.into(),
         playbackId: Some(pid.into()),
         userId: Some(1),
@@ -86,48 +86,9 @@ fn row(sid: &str, pid: &str, method: &str, reasons: Value, at: &str, file: i32) 
         mediaTitle: Some("T".into()),
         startedAt: at,
         lastSeenAt: at,
-        endedAt: None,
-        deviceLabel: None,
-        systemName: None,
-        appVersion: None,
-        engine: None,
-        cmcd: false,
-        cmcdClaimed: false,
         playMethod: Some(method.into()),
-        quality: None,
         transcodeReasons: reasons,
-        videoCodec: None,
-        width: None,
-        height: None,
-        decoderName: None,
-        hwDecoder: None,
         watchedMs: 1000,
-        stallCount: 0,
-        stallMs: 0,
-        droppedFrames: None,
-        decodedFrames: None,
-        avgBandwidthBps: None,
-        minBandwidthBps: None,
-        avgVariantBitrate: None,
-        recoveryReloads: 0,
-        errorCount: 0,
-        medianTranscodeSpeed: None,
-        stallBufferAheadS: None,
-        stallBandwidthBps: None,
-        cmcdThroughputBps: None,
-        unrecoveredError: false,
-        sampleCount: 0,
-        stallCauseMs: None,
-        stallReasonMs: None,
-        startupMs: None,
-        startupCause: None,
-        fallbackReloads: 0,
-        pipeline: None,
-        verdict: "ok".into(),
-        confidence: "low".into(),
-        reasons: json!([]),
-        playbackVerdict: "ok".into(),
-        playbackConfidence: "low".into(),
     }
 }
 
@@ -225,4 +186,24 @@ fn a_playback_that_started_before_the_range_is_left_out() {
         &starts,
     );
     assert_eq!(r.buckets[0]["remux"], 0);
+}
+
+#[test]
+fn only_playbacks_whose_files_are_all_accepted_are_fixable() {
+    let avoidable = [
+        BTreeSet::from([1]),
+        BTreeSet::from([2, 3]),
+        BTreeSet::from([2, 4]),
+        BTreeSet::new(),
+    ];
+    assert_eq!(fixable(&avoidable, &BTreeSet::from([1, 2, 3])), 2);
+    assert_eq!(fixable(&avoidable, &BTreeSet::new()), 0);
+}
+
+#[test]
+fn share_pct_rounds_to_one_decimal_and_is_zero_without_transcodes() {
+    assert_eq!(share_pct(0, 0), 0.0);
+    assert_eq!(share_pct(1, 3), 33.3);
+    assert_eq!(share_pct(2, 3), 66.7);
+    assert_eq!(share_pct(3, 3), 100.0);
 }
