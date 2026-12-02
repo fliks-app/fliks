@@ -39,7 +39,7 @@ export class ActivityHistoryComponent {
   readonly loaded = output<void>();
 
   protected readonly states = ['done', 'failed', 'cancelled', 'skipped'] as const;
-  protected readonly origins = ['scheduled', 'manual', 'download', 'library', 'playback', 'boot', 'system'] as const;
+  protected readonly origins = ['scheduled', 'manual', 'download', 'library', 'playback', 'boot', 'system', 'watch'] as const;
 
   protected readonly rows = signal<TaskRow[]>([]);
   protected readonly total = signal(0);

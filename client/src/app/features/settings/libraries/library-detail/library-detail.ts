@@ -18,6 +18,7 @@ import {
   LanguageProfile,
 } from '../../../../core/services/api/profiles.service';
 import { ConfirmationService } from '../../../../core/services/confirmation.service';
+import { isVideoKind } from '../../../../core/media-kinds';
 import { LibraryDetailState } from './library-detail.state';
 import { ImportProgressBannerComponent } from '../../../../shared/components/import-progress-banner/import-progress-banner';
 
@@ -46,6 +47,11 @@ export class LibraryDetailComponent implements OnInit {
   readonly state = inject(LibraryDetailState);
   private readonly versions = inject(ServerVersionService);
   readonly optimize = computed(() => this.versions.supports(SERVER_SINCE.optimize));
+  readonly watch = computed(
+    () =>
+      this.versions.supports(SERVER_SINCE.libraryWatch) &&
+      !!this.state.library()?.mediaTypes.some(isVideoKind),
+  );
 
   async ngOnInit() {
     const id = Number(this.route.snapshot.paramMap.get('id'));

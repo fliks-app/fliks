@@ -54,6 +54,7 @@ export const SERVER_SINCE = {
   keyframes: '7.1.1',
   // First release serving /api/tasks.
   tasks: '7.5.0',
+  libraryWatch: '7.5.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

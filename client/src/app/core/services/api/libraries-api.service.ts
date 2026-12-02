@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { CacheRead, cacheHeaders, cachedBody } from '../../interceptors/cache.interceptor';
 import type { MediaType } from '../../enums/media-type.enum';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 /** A folder a user can choose for new files. No path: only managers see those. */
 export interface LibraryFolderChoice {
@@ -75,6 +76,8 @@ export const DEFAULT_METADATA_PROFILE: MetadataProfile = {
   statuses: ['official'],
 };
 
+export type WatchMode = 'off' | 'auto' | 'notifications' | 'polling';
+
 export interface Library {
   id: number;
   name: string;
@@ -91,6 +94,10 @@ export interface Library {
   optimizeProfileId: number | null;
   optimizeNewFiles: boolean;
   allowRename: boolean;
+  watchMode: WatchMode;
+  watchPollSeconds: number;
+  watchSettleSeconds: number;
+  watchUserId: number | null;
   /** Set for a library of albums: the stored profile, else the default. */
   metadataProfile?: MetadataProfile | null;
   /** First folder, kept for older clients: `folders` is the list. */
@@ -116,6 +123,9 @@ export interface CreateLibraryBody {
   optimizeProfileId?: number | null;
   optimizeNewFiles?: boolean;
   allowRename?: boolean;
+  watchMode?: WatchMode;
+  watchPollSeconds?: number;
+  watchSettleSeconds?: number;
   metadataProfile?: MetadataProfile | null;
   path?: string;
   userIds?: number[];
@@ -126,9 +136,31 @@ export type UpdateLibraryBody = Partial<Omit<CreateLibraryBody, 'userIds'>> & {
   position?: number;
 };
 
+export interface WatchFolderStatus {
+  folderId: number;
+  path: string;
+  detector: 'notifications' | 'polling' | 'unavailable' | 'attention';
+  /** Stable code (`unreadable`, `empty`, `timeout`, ...), translated by the client. */
+  reason?: string;
+  detail?: string;
+  pending: number;
+  /** Null before the first complete walk. */
+  lastWalkMs: number | null;
+  /** Removals waiting for an admin's confirmation. */
+  attention?: { removals: { mediaId: number; title: string }[] };
+}
+
+/** `GET /api/libraries/{id}/watch`. */
+export interface LibraryWatch {
+  mode: WatchMode;
+  userId: number | null;
+  folders: WatchFolderStatus[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class LibrariesApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
 
   list() {
     return firstValueFrom(this.http.get<Library[]>('/api/libraries'));
@@ -151,6 +183,20 @@ export class LibrariesApiService {
 
   get(id: number) {
     return firstValueFrom(this.http.get<Library>(`/api/libraries/${id}`));
+  }
+
+  /** Off with no folder before `SERVER_SINCE.libraryWatch`, which has no such route. */
+  async watch(id: number): Promise<LibraryWatch> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.libraryWatch))) {
+      return { mode: 'off', userId: null, folders: [] };
+    }
+    return firstValueFrom(this.http.get<LibraryWatch>(`/api/libraries/${id}/watch`));
+  }
+
+  /** Nothing confirmed before `SERVER_SINCE.libraryWatch`. */
+  async confirmWatch(id: number): Promise<{ confirmed: number }> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.libraryWatch))) return { confirmed: 0 };
+    return firstValueFrom(this.http.post<{ confirmed: number }>(`/api/libraries/${id}/watch/confirm`, {}));
   }
 
   create(body: CreateLibraryBody) {

@@ -105,6 +105,11 @@ export function videoKindOf(isEpisode: boolean): MediaType {
   return MEDIA_KINDS.find((k) => KIND_REGISTRY[k].families.includes('video') && KIND_REGISTRY[k].hasSeasons === isEpisode)!;
 }
 
+/** Whether `kind` holds video files. */
+export function isVideoKind(kind: string | null | undefined): boolean {
+  return isMediaKind(kind) && KIND_REGISTRY[kind].families.includes('video');
+}
+
 /** Whether an item of `kind` plays in the audio player: an audio family and no video one. */
 export function playsInAudioPlayer(kind: string | null | undefined): boolean {
   const families = isMediaKind(kind) ? KIND_REGISTRY[kind].families : [];

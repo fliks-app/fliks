@@ -52,6 +52,7 @@ export class TaskRowComponent {
     return !!s && !!p && s.title === p.title && s.mediaId === p.mediaId;
   });
 
+  protected readonly originFolder = computed(() => String(this.task().origin?.ref?.['path'] ?? ''));
   protected readonly originKey = computed(() => `activity_page.origin.${this.task().origin?.kind ?? 'system'}`);
 
   /** A root whose own work is done and whose remaining children all wait for the pause to end. */
