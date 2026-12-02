@@ -97,7 +97,7 @@
               "can": {
                 "interrupt": false,
                 "pause": false,
-                "prioritize": false,
+                "prioritize": true,
                 "resume": false,
                 "retry": false,
                 "stop": true
