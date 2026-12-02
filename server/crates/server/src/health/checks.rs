@@ -1,5 +1,5 @@
 //! The checks of the health job: each is a pure function of what the job read, so it is testable alone.
-use crate::plugins::runtime::State;
+use crate::{plugins::runtime::State, qoe::Struggling};
 use serde_json::{Value, json};
 
 const GIB: i64 = 1 << 30;
@@ -199,12 +199,12 @@ pub fn backup_stale(days: i64) -> Option<Check> {
 }
 
 /// A device whose playbacks over the window stall too often, with the verdict most of them got.
-pub fn device_struggling(device: &str, stall_pct: i64, verdict: &str) -> Check {
+pub fn device_struggling(s: &Struggling) -> Check {
     check(
-        format!("device:{device}"),
+        format!("device:{}", s.key),
         Level::Warn,
         "playback_device_struggling",
-        json!({ "device": device, "stallPct": stall_pct, "verdict": verdict }),
+        json!({ "device": s.device, "systemName": s.system_name, "stallPct": s.stall_pct, "verdict": s.verdict }),
         "/admin/playback-quality",
     )
 }
@@ -295,7 +295,14 @@ mod tests {
         assert_eq!(update_available("1.0.0", "1.1.0").level, Level::Warn);
         assert!(backup_stale(6).is_none());
         assert_eq!(backup_stale(7).unwrap().level, Level::Warn);
-        assert_eq!(device_struggling("TV", 60, "device").level, Level::Warn);
+        let s = Struggling {
+            key: "TV".into(),
+            device: "TV".into(),
+            system_name: None,
+            stall_pct: 60,
+            verdict: "device".into(),
+        };
+        assert_eq!(device_struggling(&s).level, Level::Warn);
     }
 
     #[test]

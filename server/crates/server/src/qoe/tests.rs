@@ -151,6 +151,7 @@ async fn sessions_of_one_playback_share_a_restated_verdict(pool: PgPool) {
     );
     assert_eq!(sum["byDevice"][0]["sessions"], 1);
     assert_eq!(sum["byDevice"][0]["stallSessions"], 1);
+    assert_eq!(sum["byDevice"][0]["raw"], json!(["dev"]));
 }
 
 #[sqlx::test(migrations = false)]
@@ -286,5 +287,81 @@ fn a_device_struggles_from_five_playbacks_with_half_of_them_stalling() {
             ("Laptop".to_owned(), 50, "ok".to_owned()),
             ("TV".to_owned(), 66, "device".to_owned())
         ]
+    );
+}
+
+fn ua_row(device: &str, stalls: i64) -> store::SummaryRow {
+    store::SummaryRow {
+        system_name: Some("Linux".into()),
+        ..srow(device, stalls, "network")
+    }
+}
+
+#[test]
+fn a_user_agent_is_keyed_without_its_versions() {
+    let key = playbacks::device_key;
+    let chrome = |v: &str| {
+        format!("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/{v} Safari/537.36")
+    };
+    assert_eq!(key(&chrome("130.0.0.0")), key(&chrome("131.0.6778.85")));
+    assert_ne!(
+        key(&chrome("130.0.0.0")),
+        key("Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0")
+    );
+    assert_ne!(
+        key("Mozilla/5.0 (Linux; Android 14; Pixel 8)"),
+        key("Mozilla/5.0 (Linux; Android 14; Pixel 7)")
+    );
+    assert_ne!(
+        key("Mozilla/5.0 (Linux; Android 14; Pixel 8)"),
+        key("Mozilla/5.0 (Linux; Android 13; Pixel 8)")
+    );
+    assert_eq!(
+        key("App Electron/33.2.0 CFNetwork/1568 OS 18_0"),
+        key("App Electron/34.0.1 CFNetwork/1600 OS 18_1")
+    );
+    assert_eq!(key("TV"), "TV");
+}
+
+#[test]
+fn a_device_whose_user_agent_changes_per_version_still_struggles() {
+    let ua = |v: u32| format!("Mozilla/5.0 Chrome/13{v}.0.0.0 Safari/537.36");
+    let rows: Vec<_> = (0..3)
+        .flat_map(|v| [ua_row(&ua(v), 1), ua_row(&ua(v), 1)])
+        .collect();
+    let got = playbacks::struggling(&rows);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].key, playbacks::device_key(&ua(0)));
+    assert_eq!(
+        (got[0].device.as_str(), got[0].system_name.as_deref()),
+        (ua(0).as_str(), Some("Linux"))
+    );
+    let next: Vec<_> = (1..4)
+        .flat_map(|v| [ua_row(&ua(v), 1), ua_row(&ua(v), 1)])
+        .collect();
+    assert_eq!(playbacks::struggling(&next)[0].key, got[0].key);
+}
+
+#[test]
+fn the_summary_merges_the_versions_of_a_device_and_lists_its_raw_labels() {
+    let rows = [
+        ua_row("Mozilla/5.0 Chrome/131.0.0.0", 1),
+        ua_row("Mozilla/5.0 Chrome/130.0.0.0", 0),
+        ua_row("Mozilla/5.0 Chrome/131.0.0.0", 0),
+    ];
+    let sum = playbacks::summary(&rows);
+    let by = sum["byDevice"].as_array().unwrap();
+    assert_eq!(by.len(), 1);
+    assert_eq!(
+        (&by[0]["sessions"], &by[0]["stallSessions"]),
+        (&json!(3), &json!(1))
+    );
+    assert_eq!(by[0]["device"], "Mozilla/5.0 Chrome/131.0.0.0");
+    assert_eq!(
+        by[0]["raw"],
+        json!([
+            "Mozilla/5.0 Chrome/131.0.0.0",
+            "Mozilla/5.0 Chrome/130.0.0.0"
+        ])
     );
 }

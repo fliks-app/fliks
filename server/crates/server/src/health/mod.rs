@@ -121,7 +121,7 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
         crate::qoe::struggling_devices(&st.db)
             .await?
             .iter()
-            .map(|s| checks::device_struggling(&s.device, s.stall_pct, &s.verdict)),
+            .map(checks::device_struggling),
     );
     out.extend(checks::accounts_differ_by_case(
         &crate::users::names_differing_by_case(&st.db).await?,
