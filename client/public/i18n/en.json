@@ -1665,7 +1665,10 @@
       "COLLECTED_EDITION": "Collected edition, not a single issue",
       "CUSTOM_FORMAT_SCORE_TOO_LOW": "Custom format score too low ({{actual}} < {{min}})",
       "RANK_NOT_AN_UPGRADE": "Not an upgrade on the file on disk",
-      "RANK_ABOVE_CUTOFF": "Above the profile cutoff"
+      "RANK_ABOVE_CUTOFF": "Above the profile cutoff",
+      "NOT_FULL_SEASON": "Not a full season",
+      "FORMAT_FAMILY_MISMATCH": "Audiobook format for an ebook, or the reverse",
+      "FORMAT_NOT_SUPPORTED": "Format not supported for import"
     },
     "like": "Like",
     "metadata_group": "Metadata",
@@ -6225,7 +6228,10 @@
       "RANK_NOT_AN_UPGRADE": "no upgrade",
       "RANK_ABOVE_CUTOFF": "above cutoff",
       "ARTIST_MISMATCH": "other artist",
-      "DISCOGRAPHY": "discography"
+      "DISCOGRAPHY": "discography",
+      "NOT_FULL_SEASON": "not a full season",
+      "FORMAT_FAMILY_MISMATCH": "other book format",
+      "FORMAT_NOT_SUPPORTED": "unsupported format"
     }
   },
   "oidc": {

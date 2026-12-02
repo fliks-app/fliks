@@ -1665,7 +1665,10 @@
       "COLLECTED_EDITION": "Edición recopilatoria, no un solo número",
       "CUSTOM_FORMAT_SCORE_TOO_LOW": "Puntuación de formatos demasiado baja ({{actual}} < {{min}})",
       "RANK_NOT_AN_UPGRADE": "No mejora el archivo en disco",
-      "RANK_ABOVE_CUTOFF": "Por encima del límite del perfil"
+      "RANK_ABOVE_CUTOFF": "Por encima del límite del perfil",
+      "NOT_FULL_SEASON": "No es una temporada completa",
+      "FORMAT_FAMILY_MISMATCH": "Formato de audiolibro para un ebook, o al revés",
+      "FORMAT_NOT_SUPPORTED": "Formato no admitido en la importación"
     },
     "like": "Me gusta",
     "metadata_group": "Metadatos",
@@ -6225,7 +6228,10 @@
       "RANK_NOT_AN_UPGRADE": "sin mejora",
       "RANK_ABOVE_CUTOFF": "por encima del límite",
       "ARTIST_MISMATCH": "otro artista",
-      "DISCOGRAPHY": "discografía"
+      "DISCOGRAPHY": "discografía",
+      "NOT_FULL_SEASON": "temporada incompleta",
+      "FORMAT_FAMILY_MISMATCH": "otro formato de libro",
+      "FORMAT_NOT_SUPPORTED": "formato no admitido"
     }
   },
   "oidc": {
