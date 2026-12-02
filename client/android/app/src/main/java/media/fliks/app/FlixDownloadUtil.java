@@ -187,8 +187,7 @@ public class FlixDownloadUtil {
                     String state = stateName(download, manager.getNotMetRequirements());
                     data.put("state", state);
                     if (download.state == Download.STATE_COMPLETED) {
-                        appContext.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit()
-                            .remove("restart." + download.request.id).remove("requeue." + download.request.id).apply();
+                        clearRetries(appContext, download.request.id);
                         DownloadNotificationPlugin.emitEvent("downloadComplete", data);
                     } else if (download.state == Download.STATE_FAILED) {
                         DownloadNotificationPlugin.emitEvent("downloadFailed", data);
@@ -219,6 +218,7 @@ public class FlixDownloadUtil {
                 @Override
                 public void onDownloadRemoved(DownloadManager manager, Download download) {
                     if (restarting.contains(download.request.id)) return;
+                    clearRetries(appContext, download.request.id);
                     JSObject data = new JSObject();
                     data.put("id", download.request.id);
                     data.put("state", "removed");
@@ -245,6 +245,10 @@ public class FlixDownloadUtil {
         DownloadRequest request = download.request;
         android.content.SharedPreferences prefs = ctx.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE);
         String key = (restart ? "restart." : "requeue.") + request.id;
+        // Progress since the last failure makes this a separate relocation: the budget starts over.
+        long bytes = download.getBytesDownloaded();
+        if (!restart && bytes > prefs.getLong("requeue.bytes." + request.id, 0)) prefs.edit().remove(key).apply();
+        if (!restart) prefs.edit().putLong("requeue.bytes." + request.id, bytes).apply();
         int count = prefs.getInt(key, 0);
         if (count >= (restart ? MAX_RESTARTS : RELOCATION_REQUEUES)) {
             prefs.edit().remove(key).apply();
@@ -257,10 +261,23 @@ public class FlixDownloadUtil {
             DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
         } else {
             long waitMs = retryAfterMs(http.headerFields);
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                () -> DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false), waitMs);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                // The user may have removed or paused it during the wait.
+                try {
+                    Download current = getDownloadIndex(ctx).getDownload(request.id);
+                    if (current == null || current.state != Download.STATE_FAILED) return;
+                } catch (IOException ignored) {
+                    return;
+                }
+                DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
+            }, waitMs);
         }
         return true;
+    }
+
+    private static void clearRetries(Context ctx, String id) {
+        ctx.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit()
+            .remove("restart." + id).remove("requeue." + id).remove("requeue.bytes." + id).apply();
     }
 
     /** The `Retry-After` seconds of a response, 10 s when absent or not a number. */
