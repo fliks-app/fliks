@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Uploads an app bundle to a Google Play track and sends it for review, unless changes are already in review.
+After a rejection Google takes no review request from the API: the bundle is committed unsent and the run fails.
 
 Usage: play-publish.py <bundle.aab> <track>
 Env: PLAY_SERVICE_ACCOUNT_JSON (the service account key file contents).
@@ -110,8 +111,8 @@ def main(bundle_path, track):
     api("PUT", f"/edits/{edit}/tracks/{track}", {"track": track, "releases": [
         {"versionCodes": [str(version_code)], "status": "completed", "releaseNotes": notes}]})
 
-    status, _, text = request("POST", f"{API}/edits/{edit}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW", b"",
-                              {**auth, "Content-Type": "application/json"})
+    commit = f"{API}/edits/{edit}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW"
+    status, _, text = request("POST", commit, b"", {**auth, "Content-Type": "application/json"})
     if status == 400 and b"CHANGES_ALREADY_IN_REVIEW" in text:
         message = f"{version_code} not sent to {track}: other changes are still in review"
         # A tag defers to the next one; a manual dispatch asked for this very upload, so it fails.
@@ -119,6 +120,12 @@ def main(bundle_path, track):
             sys.exit(message)
         print(f"::warning::{message}")
         return
+    if status == 400 and b"changesNotSentForReview" in text:
+        # An edit that is never committed takes its bundle with it, so it is committed for the console to send.
+        status, _, text = request("POST", f"{commit}&changesNotSentForReview=true", b"",
+                                  {**auth, "Content-Type": "application/json"})
+        if status == 200:
+            sys.exit(f"{version_code} is on {track} but not sent for review: send it from the Play Console")
     if status != 200:
         sys.exit(f"commit: {status} {text.decode()}")
     print(f"{version_code} sent to {track} for review")
