@@ -259,7 +259,7 @@ mod tests {
                 ]
             })
         );
-        assert_eq!(l["data"][1]["id"], "Identify");
+        assert_eq!(l["data"][1]["id"], "Identify:0");
         assert_eq!(
             serde_json::to_value(paged(vec![], 9, 2)).unwrap()["total"],
             0

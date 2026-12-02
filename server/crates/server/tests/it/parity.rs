@@ -562,7 +562,13 @@ async fn send(ctx: &Ctx, step: &Value, vars: &HashMap<String, Value>) -> Result<
                     buf.push_str(&String::from_utf8_lossy(&chunk).replace("\r\n", "\n"));
                     while let Some(i) = buf.find("\n\n") {
                         let block: String = buf.drain(..i + 2).collect();
-                        events.extend(parse_sse(&block));
+                        // coalesced by time, so the frames have no stable place in a sequence
+                        events.extend(parse_sse(&block).into_iter().filter(|e| {
+                            !matches!(
+                                e["data"]["type"].as_str(),
+                                Some("activity.changed" | "task.changed")
+                            )
+                        }));
                         // sub-steps run once the stream is open, so the events they cause are observed
                         if let Some(steps) = after.take() {
                             for s in steps {

@@ -193,11 +193,30 @@ pub async fn enqueue(
     let queued = tasks::enqueue_as(st, new, Entry::Route)
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
+    // A free lane starts the task at once: the answer says running, a full lane says queued.
+    let cap = i64::from(crate::tasks::kinds::lookup("SubtitleSync").map_or(1, |k| k.limit.cap()));
     let task = tasks::store::get(&st.db, queued.id)
         .await?
-        .and_then(|t| item(&t))
         .ok_or_else(|| AppError::internal("sync task not found"))?;
-    Ok(task)
+    let ahead: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM tasks WHERE lane = $1 AND id < $2 AND state IN ('queued', 'running')",
+    )
+    .bind(&task.lane)
+    .bind(task.id)
+    .fetch_one(&st.db)
+    .await?;
+    let lane_full = ahead >= cap;
+    let mut v = item(&task).ok_or_else(|| AppError::internal("sync task not found"))?;
+    let started = matches!(
+        task.state,
+        TaskState::Queued | TaskState::Done | TaskState::Failed
+    );
+    if let (true, Some(o)) = (started && !lane_full, v.as_object_mut()) {
+        o.insert("status".into(), json!("running"));
+        o.remove("error");
+        o.remove("completedAt");
+    }
+    Ok(v)
 }
 
 /// The `SubtitleSync` body: one engine job, its progress and its cancellation owned by the task.

@@ -1,0 +1,17 @@
+{
+  "name": "system-restore-preflight",
+  "seed": "base",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "running": []
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/system/restore/preflight"
+    }
+  ]
+}

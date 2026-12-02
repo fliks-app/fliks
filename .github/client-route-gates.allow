@@ -32,3 +32,17 @@
 /api/metadata/{}/series/{}
 # Podcast routes of the unreleased podcast kind: the pages exist only for a server that declares the kind (X-Fliks-Kinds).
 /api/media/{}/retention
+# Tasks routes (SERVER_SINCE.tasks): only the activity page calls them, and its route guard checks the server version.
+/api/tasks
+/api/tasks/history
+/api/tasks/on-demand
+/api/tasks/on-demand/{}/run
+/api/tasks/pause
+/api/tasks/resume
+/api/tasks/schedules
+/api/tasks/schedules/{}
+/api/tasks/schedules/{}/run
+/api/tasks/summary
+/api/tasks/{}
+/api/tasks/{}/children
+/api/tasks/{}/{}
