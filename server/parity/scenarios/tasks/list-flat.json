@@ -4,6 +4,265 @@
   "steps": [
     {
       "as": "admin",
+      "expect": {
+        "body": {
+          "counts": {
+            "library": 2,
+            "maintenance": 2
+          },
+          "data": [
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": true,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-12-01T08:30:01.000Z",
+              "endedAt": "2026-12-01T08:30:03.000Z",
+              "error": {
+                "key": "tasks.error.engine_unavailable"
+              },
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 13,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "parentId": 12,
+              "priority": 0,
+              "rootId": 12,
+              "startedAt": "2026-12-01T08:30:02.000Z",
+              "state": "failed",
+              "subject": {
+                "mediaId": 18,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series A"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-12-01T09:00:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 16,
+              "kind": "RescanAll",
+              "label": {
+                "key": "tasks.kind.RescanAll"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 2,
+                "userName": "user"
+              },
+              "priority": 0,
+              "rootId": 16,
+              "startedAt": "2026-12-01T09:00:00.000Z",
+              "state": "running"
+            },
+            {
+              "activeDescendants": 2,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": true,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "library",
+              "childCount": 3,
+              "createdAt": "2026-12-01T08:30:00.000Z",
+              "exempt": false,
+              "failedDescendants": 1,
+              "held": false,
+              "id": 12,
+              "kind": "DetectMarkers",
+              "label": {
+                "key": "tasks.kind.DetectMarkers"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 1,
+                "userName": "admin"
+              },
+              "phase": "children",
+              "priority": 0,
+              "progress": {
+                "current": 1,
+                "total": 3
+              },
+              "rootId": 12,
+              "startedAt": "2026-12-01T08:30:00.000Z",
+              "state": "running",
+              "stopNote": {
+                "key": "tasks.stop_note.bulk",
+                "params": {
+                  "done": 1,
+                  "remaining": 2
+                }
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": true,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-12-01T08:30:03.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 15,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "parentId": 12,
+              "priority": 0,
+              "rootId": 12,
+              "state": "queued",
+              "subject": {
+                "mediaId": 19,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series B"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-12-01T08:30:02.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 14,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "parentId": 12,
+              "priority": 0,
+              "rootId": 12,
+              "state": "queued",
+              "subject": {
+                "mediaId": 18,
+                "mediaType": "series",
+                "seasonNumber": 2,
+                "title": "Parity Series A"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-12-01T08:00:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 10,
+              "kind": "Backup",
+              "label": {
+                "key": "tasks.kind.Backup"
+              },
+              "origin": {
+                "kind": "manual",
+                "userId": 1,
+                "userName": "admin"
+              },
+              "priority": 2,
+              "rootId": 10,
+              "state": "queued"
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "maintenance",
+              "childCount": 0,
+              "createdAt": "2026-12-01T07:00:00.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 11,
+              "kind": "RefreshPluginSources",
+              "label": {
+                "key": "tasks.kind.RefreshPluginSources"
+              },
+              "origin": {
+                "kind": "scheduled"
+              },
+              "priority": 0,
+              "rootId": 11,
+              "state": "queued"
+            }
+          ],
+          "paused": {
+            "active": false,
+            "exempt": [],
+            "finishing": [],
+            "since": null,
+            "until": null
+          },
+          "total": 7
+        },
+        "status": 200
+      },
       "method": "GET",
       "path": "/api/tasks?view=flat"
     },

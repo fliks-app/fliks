@@ -114,7 +114,7 @@ async fn a_row_serves_its_label_stop_note_and_worker_wait_reason(pool: PgPool) {
              (2, 1, 1, 'Import', 'import', 'done', NULL, 'library', 2),
              (3, 1, 1, 'Import', 'import', 'running', 'children', 'library', 3),
              (4, 1, 1, 'Import', 'import', 'running', NULL, 'library', 4),
-             (5, 5, 5, 'optimize', 'optimize', 'queued', NULL, 'system', 5)"#,
+             (5, NULL, 5, 'optimize', 'optimize', 'queued', NULL, 'system', 5)"#,
     )
     .execute(&pool)
     .await

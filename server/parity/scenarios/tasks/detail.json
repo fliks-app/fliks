@@ -4,6 +4,160 @@
   "steps": [
     {
       "as": "admin",
+      "expect": {
+        "body": {
+          "activeDescendants": 2,
+          "ancestors": [],
+          "attempt": 0,
+          "can": {
+            "interrupt": false,
+            "pause": true,
+            "prioritize": false,
+            "resume": false,
+            "retry": false,
+            "stop": true
+          },
+          "category": "library",
+          "childCount": 3,
+          "children": [
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": true,
+                "stop": false
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-12-01T08:30:01.000Z",
+              "endedAt": "2026-12-01T08:30:03.000Z",
+              "error": {
+                "key": "tasks.error.engine_unavailable"
+              },
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 13,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "parentId": 12,
+              "priority": 0,
+              "rootId": 12,
+              "startedAt": "2026-12-01T08:30:02.000Z",
+              "state": "failed",
+              "subject": {
+                "mediaId": 18,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series A"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-12-01T08:30:02.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 14,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "parentId": 12,
+              "priority": 0,
+              "rootId": 12,
+              "state": "queued",
+              "subject": {
+                "mediaId": 18,
+                "mediaType": "series",
+                "seasonNumber": 2,
+                "title": "Parity Series A"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": true,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-12-01T08:30:03.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 15,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "parentId": 12,
+              "priority": 0,
+              "rootId": 12,
+              "state": "queued",
+              "subject": {
+                "mediaId": 19,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series B"
+              }
+            }
+          ],
+          "createdAt": "2026-12-01T08:30:00.000Z",
+          "exempt": false,
+          "failedDescendants": 1,
+          "held": false,
+          "id": 12,
+          "kind": "DetectMarkers",
+          "label": {
+            "key": "tasks.kind.DetectMarkers"
+          },
+          "origin": {
+            "kind": "manual",
+            "userId": 1,
+            "userName": "admin"
+          },
+          "phase": "children",
+          "priority": 0,
+          "progress": {
+            "current": 1,
+            "total": 3
+          },
+          "rootId": 12,
+          "startedAt": "2026-12-01T08:30:00.000Z",
+          "state": "running",
+          "stopNote": {
+            "key": "tasks.stop_note.bulk",
+            "params": {
+              "done": 1,
+              "remaining": 2
+            }
+          }
+        },
+        "status": 200
+      },
       "method": "GET",
       "path": "/api/tasks/12"
     },
