@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "fliks-plugin-manifest"
-version = "7.4.0"
+version = "7.5.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek 3.0.0",
@@ -1389,7 +1389,7 @@ dependencies = [
 
 [[package]]
 name = "fliks-server"
-version = "7.4.0"
+version = "7.5.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1472,7 +1472,7 @@ dependencies = [
 
 [[package]]
 name = "fliks_domain"
-version = "7.4.0"
+version = "7.5.0"
 dependencies = [
  "chrono",
  "encoding_rs",
@@ -2303,7 +2303,7 @@ dependencies = [
 
 [[package]]
 name = "kepub"
-version = "7.4.0"
+version = "7.5.0"
 dependencies = [
  "encoding_rs",
  "percent-encoding",
