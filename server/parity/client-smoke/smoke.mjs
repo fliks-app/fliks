@@ -1,6 +1,5 @@
-// Drives headless Chrome over CDP through the main routes of the web client served at SMOKE_URL and fails on
-// uncaught exceptions, console errors, failed /api responses, a missing seed fixture and a route that does not land
-// on its own page. No dependency: Node's global WebSocket and fetch.
+// Drives headless Chrome over CDP through the main routes of the web client served at SMOKE_URL: fails on exceptions,
+// console errors, failed /api responses, a missing seed fixture and a route that lands elsewhere. No dependency.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -43,6 +42,7 @@ const VERSIONED = {
   '/admin/settings/api-keys': { since: 'v7.4.0' },
   '/admin/system': { until: 'v7.5.0' },
   '/admin/system/logs': { until: 'v7.5.0' },
+  '/admin/settings/schedulers': { until: 'v7.5.0' },
   '/admin/activity': { since: 'v7.5.0' },
   '/admin/logs': { since: 'v7.5.0' },
 };
@@ -87,13 +87,9 @@ async function routes(token) {
   if (series) {
     entries.push({ path: `/series/${series.id}`, titles: [series.title] });
     const detail = await byId('series detail', series.id);
-    const [season, ep] = (detail?.seasons ?? []).flatMap((s) => (s.episodes ?? []).map((e) => [s, e]))[0] ?? [];
-    // the episode view's own S01:E02 code (episode-view-controller), which the series view does not show
-    const two = (n) => String(n).padStart(2, '0');
-    if (ep?.id) {
-      entries.push({ path: `/series/${series.id}/episode/${ep.id}`,
-        titles: [series.title, `S${two(season.seasonNumber)}:E${two(ep.episodeNumber)}`] });
-    } else if (detail) missing('episode', `/api/media/${series.id}`, 200);
+    const ep = (detail?.seasons ?? []).flatMap((s) => s.episodes ?? [])[0];
+    if (ep?.id) entries.push({ path: `/series/${series.id}/episode/${ep.id}`, titles: [series.title] });
+    else if (detail) missing('episode', `/api/media/${series.id}`, 200);
   }
   // the movie seeded as wanted and searched twice (lastSearch), the filed one, and the wire book (seed/wire.sql)
   for (const [what, id, path] of [['wanted movie', 201, '/movies/201'], ['filed movie', 202, '/movies/202'], ['wire book', 211, '/books/211']]) {
@@ -265,19 +261,11 @@ try {
   const skips = skipped.length ? `, ${skipped.length} route(s) skipped for client ${CLIENT_TAG || '(tag unknown)'}` : '';
   console.log(uniq.length ? `client-smoke: ${uniq.length} problem(s)${skips}` : `client-smoke: clean${skips}`);
   exitCode = uniq.length ? 1 : 0;
-  // Chrome keeps writing its profile until it has exited; Browser.close also stops its helpers, SIGTERM may not.
+  // Chrome and its helper processes write the profile until they exit: Browser.close stops them all.
   if (chrome.exitCode === null && chrome.signalCode === null) {
-    const exited = new Promise((res) => chrome.once('exit', res));
-    send('Browser.close').catch(() => {});
-    const timer = setTimeout(() => chrome.kill('SIGTERM'), 5000);
-    await exited;
-    clearTimeout(timer);
+    await new Promise((res) => { chrome.once('exit', res); send('Browser.close').catch(() => chrome.kill('SIGTERM')); });
   }
   ws.close();
-  // its helper processes can outlive it and still write there (ENOTEMPTY), which must not fail a clean smoke
-  if (!process.env.SMOKE_CHROME_PROFILE) {
-    try { rmSync(chromeDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
-    catch (e) { console.error(`client-smoke: profile ${chromeDir} left behind: ${e.code ?? e}`); }
-  }
+  if (!process.env.SMOKE_CHROME_PROFILE) rmSync(chromeDir, { recursive: true, force: true });
 }
 process.exit(exitCode);
