@@ -394,7 +394,7 @@ async fn the_end_counts_of_a_library_import_survive_the_retention_of_its_titles(
         .execute(&c.st.db)
         .await
         .unwrap();
-    let ended = store::try_complete(&c.st.db, root).await.unwrap().unwrap();
+    let ended = tasks::wait_for(&c.st, root).await.unwrap();
     let counts = &ended.result.as_ref().unwrap()["counts"];
     assert_eq!(
         (
