@@ -2,7 +2,11 @@
   "ignore": [
     "$..uptimeSeconds",
     "$..restartSupervisor",
-    "$..version"
+    "$..version",
+    "$.database.latencyMs",
+    "$.logs.since",
+    "$.logs.errors24h",
+    "$.logs.warnings24h"
   ],
   "name": "system-health",
   "seed": "base",
@@ -14,12 +18,20 @@
           "confPersistent": true,
           "dataPersistent": true,
           "database": {
+            "latencyMs": 15.1,
             "ok": true
           },
           "dbGaps": [],
           "dbLimited": false,
           "dbSuperuser": true,
           "installedPlugins": 11,
+          "logs": {
+            "errors24h": 0,
+            "errorsCapped": false,
+            "since": "2026-12-02T07:25:23.577Z",
+            "warnings24h": 50,
+            "warningsCapped": false
+          },
           "runningPlugins": 11
         },
         "status": 200

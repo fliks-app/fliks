@@ -1,0 +1,43 @@
+{
+  "engine": "up",
+  "ignore": [
+    "$.since",
+    "$..createdAt",
+    "$..updatedAt"
+  ],
+  "name": "system-egress-24h",
+  "seed": "base",
+  "steps": [
+    {
+      "as": "admin",
+      "body": {
+        "value": "40.5"
+      },
+      "expect": {
+        "body": {
+          "createdAt": "2026-12-02T07:25:29.081Z",
+          "id": 4,
+          "key": "wan_upload_mbps",
+          "updatedAt": "2026-12-02T07:25:29.081Z",
+          "value": "40.5"
+        },
+        "status": 200
+      },
+      "method": "PUT",
+      "path": "/api/settings/wan_upload_mbps"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "intervalSeconds": 60,
+          "points": [],
+          "uploadMbps": 40.5
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/system/egress?hours=24"
+    }
+  ]
+}
