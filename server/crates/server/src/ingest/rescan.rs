@@ -117,6 +117,9 @@ fn walk(
             continue;
         };
         if file_type.is_dir() {
+            if super::disk::is_hidden(&e.file_name().to_string_lossy(), true) {
+                continue;
+            }
             let disc = fliks_domain::music::group::is_disc_folder(&e.file_name().to_string_lossy());
             if kind != MediaKind::Album || disc {
                 walk(&path, root, depth + 1, linked, in_bonus, kind, out);
@@ -124,6 +127,10 @@ fn walk(
             continue;
         }
         let n = e.file_name().to_string_lossy().into_owned();
+        let known = fsx::rel_under(root, &path).is_some_and(|r| linked.contains(&r));
+        if !known && super::disk::is_hidden(&n, false) {
+            continue;
+        }
         let regular = match kind {
             MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => {
                 file_type.is_file()
@@ -133,7 +140,6 @@ fn walk(
         if !super::books::owns(kind, &n) || !regular {
             continue;
         }
-        let known = fsx::rel_under(root, &path).is_some_and(|r| linked.contains(&r));
         if known || !(in_bonus || is_sample_file(&n)) {
             out.files.push(path);
         }
@@ -173,18 +179,35 @@ pub async fn rescan_files(
     media_id: i32,
     force: bool,
 ) -> Result<Counts, AppError> {
-    rescan_files_gone(st, guard, media_id, force, false).await
+    let opts = Opts {
+        force,
+        folder_gone: None,
+        add_new: true,
+    };
+    rescan_files_with(st, guard, media_id, opts).await
 }
 
-/// `rescan_files`; `folder_gone` (a confirmed watch removal) reads a missing media folder as empty, so its
-/// rows go, when the library folder itself is still there (rule 39).
-pub async fn rescan_files_gone(
+/// What a rescan is asked besides reading the disk.
+#[derive(Clone, Copy)]
+pub struct Opts {
+    pub force: bool,
+    /// A confirmed watch removal: the media folder of this library folder reads as empty when it is gone (rule 39).
+    pub folder_gone: Option<i32>,
+    /// Off for the rescans a watch queues: new files enter through its own import, settled and checked.
+    pub add_new: bool,
+}
+
+pub async fn rescan_files_with(
     st: &AppState,
     _guard: &OwnedMutexGuard<()>,
     media_id: i32,
-    force: bool,
-    folder_gone: bool,
+    opts: Opts,
 ) -> Result<Counts, AppError> {
+    let Opts {
+        force,
+        folder_gone,
+        add_new: adopt,
+    } = opts;
     let _moves = st.folder_moves.read().await;
     let media = load_media(&st.db, media_id)
         .await?
@@ -227,19 +250,29 @@ pub async fn rescan_files_gone(
             ..media.clone()
         };
         let probe_m = m.clone();
-        let (found, root_there) = tokio::task::spawn_blocking(move || {
-            let there = probe_m
-                .folder
-                .as_ref()
-                .is_some_and(|f| fsx::Root::open(&f.path).is_ok());
-            (media_dir(&probe_m), there)
+        let (found, dir_gone) = tokio::task::spawn_blocking(move || {
+            // Only a media folder that is really absent (not unreadable, not outside the root) counts as gone.
+            let gone = probe_m.folder.as_ref().is_some_and(|f| {
+                fsx::Root::open(&f.path)
+                    .ok()
+                    .and_then(|root| probe_m.dir_in(&root).ok())
+                    .is_some_and(|d| {
+                        fs::symlink_metadata(d)
+                            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                    })
+            });
+            (media_dir(&probe_m), gone)
         })
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
         let (root, dir) = match found {
             Ok(d) => d,
             Err(e) => {
-                if folder_gone && root_there && !rows.is_empty() {
+                if dir_gone
+                    && folder_gone.is_some()
+                    && folder_gone == m.folder.as_ref().map(|f| f.id)
+                    && !rows.is_empty()
+                {
                     remove_missing(st, media_id, &rows, &HashSet::new(), &mut c).await?;
                     (ran, visited) = (true, true);
                     continue;
@@ -302,17 +335,19 @@ pub async fn rescan_files_gone(
                 &mut added,
             )
             .await?;
-            slots_created |= add_new(
-                st,
-                &m,
-                &disk,
-                &linked,
-                &mut slots,
-                &mut c,
-                &mut touched,
-                &mut added,
-            )
-            .await?;
+            if adopt {
+                slots_created |= add_new(
+                    st,
+                    &m,
+                    &disk,
+                    &linked,
+                    &mut slots,
+                    &mut c,
+                    &mut touched,
+                    &mut added,
+                )
+                .await?;
+            }
             Ok(())
         }
         .await;

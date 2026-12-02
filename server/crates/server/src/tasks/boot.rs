@@ -33,7 +33,7 @@ pub fn fate(row: &TaskRow) -> Fate {
             Fate::Keep
         }
         (_, Restart::Fail | Restart::Rollback) => Fate::Fail(INTERRUPTED),
-        (Executor::Server, Restart::Resume) if !(kind.resumes)(&row.payload) => {
+        (Executor::Server, Restart::Resume) if !(kind.resumes)(row) => {
             if row.phase.as_deref() == Some(CHILDREN) {
                 Fate::Keep
             } else {
@@ -251,7 +251,21 @@ mod tests {
         let mut r = row("Import", Some(7), Some("body"), 0);
         r.payload = json!({"source": "library", "item": {"transfer": null}});
         assert_eq!(fate(&r), Fate::Requeue { recoveries: 1 });
+        // A body that ended only waits for its follow-ups: it is kept, never run again.
+        let children = TaskRow {
+            phase: Some("children".into()),
+            ..r.clone()
+        };
+        assert_eq!(fate(&children), Fate::Keep);
+        // A library import with no item, a payload the body never wrote, is not resumed.
+        let no_item = TaskRow {
+            payload: json!({"source": "library"}),
+            ..r.clone()
+        };
+        assert_eq!(fate(&no_item), Fate::Fail(INTERRUPTED));
         r.payload = json!({"source": "library", "item": {"transfer": "copy"}});
+        assert_eq!(fate(&r), Fate::Fail(INTERRUPTED));
+        r.payload = json!({"source": "library", "item": {"reorganize": true}});
         assert_eq!(fate(&r), Fate::Fail(INTERRUPTED));
         r.payload = json!({"source": "plugin"});
         assert_eq!(fate(&r), Fate::Fail(INTERRUPTED));

@@ -3,7 +3,7 @@ use super::{Dup, Duplicates, Exemption, Kind, Limit, Restart};
 use crate::{
     ingest::{disk, post_import},
     libraries::watch,
-    tasks::model::band,
+    tasks::model::{TaskRow, band},
 };
 use futures_util::FutureExt;
 use serde_json::Value;
@@ -57,13 +57,22 @@ fn union_watch(out: &mut Value, new: &Value) {
             files.push(f.clone());
         }
     }
-    let folder = out.pointer("/watch/folderId").unwrap_or(&w["folderId"]).clone();
+    let folder = out
+        .pointer("/watch/folderId")
+        .unwrap_or(&w["folderId"])
+        .clone();
     out["watch"] = serde_json::json!({"folderId": folder, "files": files});
 }
 
-/// An in-place library import resumes after a restart (it skips what is linked); a transfer or a plugin call fails.
-fn resumes_in_place(p: &Value) -> bool {
-    p["source"] == "library" && p["item"]["transfer"].is_null()
+/// An in-place library import whose body did not end resumes after a restart (it skips what is linked); a
+/// transfer, a reorganize or a plugin call fails, and a body that ended only waits for its follow-ups.
+fn resumes_in_place(row: &TaskRow) -> bool {
+    let (p, item) = (&row.payload, &row.payload["item"]);
+    row.phase.as_deref() != Some("children")
+        && p["source"] == "library"
+        && item.is_object()
+        && item["transfer"].is_null()
+        && item["reorganize"] != true
 }
 
 fn import_lane(_: &str, p: &Value) -> String {

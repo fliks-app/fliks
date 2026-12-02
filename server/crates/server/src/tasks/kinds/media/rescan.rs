@@ -25,7 +25,13 @@ async fn rescan_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
     let id = media_id(&ctx.row)?;
     let force = ctx.row.payload["force"].as_bool().unwrap_or(false);
-    let folder_gone = ctx.row.payload["folderGone"].as_bool().unwrap_or(false);
+    let opts = rescan::Opts {
+        force,
+        folder_gone: ctx.row.payload["folderGone"]
+            .as_i64()
+            .and_then(|f| i32::try_from(f).ok()),
+        add_new: ctx.row.payload["addNew"].as_bool().unwrap_or(true),
+    };
     let user = ctx.row.origin_user_id;
     let media = load_media(&st.db, id)
         .await?
@@ -41,7 +47,7 @@ async fn rescan_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         );
     }
     let guard = st.ingest.media.lock(id).await;
-    let r = rescan::rescan_files_gone(st, &guard, id, force, folder_gone).await;
+    let r = rescan::rescan_files_with(st, &guard, id, opts).await;
     drop(guard);
     if r.is_ok() {
         fill(st, id, When::Rescan).await;
@@ -98,6 +104,18 @@ async fn analyze_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     Ok(Some(json!({"counts": {"total": children}})))
 }
 
+/// A joined rescan does what either request asked: it forces if one forces, adds new files if one adds them, and
+/// keeps the folder a watch found gone.
+fn merge_rescan(old: &Value, new: &Value) -> Value {
+    let mut out = new.clone();
+    out["force"] = json!(old["force"] == true || new["force"] == true);
+    out["addNew"] = json!(old["addNew"] != false || new["addNew"] != false);
+    if new["folderGone"].is_null() {
+        out["folderGone"] = old["folderGone"].clone();
+    }
+    out
+}
+
 /// A joined analysis does what either request asked.
 fn merge_analyze(old: &Value, new: &Value) -> Value {
     let on = |k: &str| old["options"][k] == true || new["options"][k] == true;
@@ -135,6 +153,12 @@ pub fn kinds() -> Vec<Kind> {
             _ => format!("rescan:{}", id_of(p, "mediaId")),
         },
         dedupe: |p| Some(format!("rescan:{}", id_of(p, "mediaId"))),
+        merge: merge_rescan,
+        // A request that meets a running rescan runs again after it: a removal a watch asked for is not lost.
+        dup: crate::tasks::kinds::Duplicates {
+            running: crate::tasks::kinds::Dup::Rerun,
+            ..Kind::server("", "", "").dup
+        },
         exemption: Exemption::WhenManual,
         activity: Some(|r| {
             (
@@ -179,4 +203,34 @@ pub fn kinds() -> Vec<Kind> {
         ..Kind::engine("SubtitleExtract", "subtitles", "tasks.kind.SubtitleExtract")
     };
     vec![rescan, analyze, extract]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_joined_rescan_keeps_the_folder_a_watch_found_gone_and_what_either_asked() {
+        let watch =
+            json!({"mediaId": 5, "force": false, "bulk": true, "addNew": false, "folderGone": 3});
+        let manual = json!({"mediaId": 5, "force": true});
+        let m = merge_rescan(&manual, &watch);
+        assert_eq!(
+            (
+                m["force"].clone(),
+                m["addNew"].clone(),
+                m["folderGone"].clone()
+            ),
+            (json!(true), json!(true), json!(3))
+        );
+        let m = merge_rescan(&watch, &manual);
+        assert_eq!(
+            (
+                m["force"].clone(),
+                m["addNew"].clone(),
+                m["folderGone"].clone()
+            ),
+            (json!(true), json!(true), json!(3))
+        );
+    }
 }

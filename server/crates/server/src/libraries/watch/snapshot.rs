@@ -5,7 +5,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 use unicode_normalization::UnicodeNormalization;
 
@@ -32,17 +32,16 @@ pub struct Snapshot {
     /// The root itself could be listed.
     pub readable: bool,
     pub took: Duration,
+    /// Every directory the walk read, root included.
+    pub dirs: Vec<PathBuf>,
+    /// NFC keys of the directories below the root that hold no entry: a lost share leaves one.
+    pub empty_dirs: BTreeSet<String>,
+    /// NFC keys of mount points seen earlier that are none now: the rows below them are never removed.
+    pub frozen: BTreeSet<String>,
 }
 
 pub fn nfc(s: &str) -> String {
     s.nfc().collect()
-}
-
-fn mtime_ms(t: SystemTime) -> i64 {
-    match t.duration_since(UNIX_EPOCH) {
-        Ok(d) => d.as_millis() as i64,
-        Err(e) => -(e.duration().as_millis() as i64),
-    }
 }
 
 fn rel_of(root: &Path, p: &Path) -> String {
@@ -77,6 +76,11 @@ pub fn take(root: &Path, types: &[MediaKind]) -> Snapshot {
         ..Snapshot::default()
     };
     for p in paths {
+        // A name that is not UTF-8 cannot travel in a task payload or a row: it is never imported.
+        if p.to_str().is_none() {
+            tracing::warn!("watch: \"{}\" is not a UTF-8 name, skipped", p.display());
+            continue;
+        }
         let rel = rel_of(root, &p);
         // By path: `DirEntry::metadata` is stale on Windows while a file is open.
         let Ok(m) = fs::metadata(&p) else {
@@ -85,7 +89,7 @@ pub fn take(root: &Path, types: &[MediaKind]) -> Snapshot {
         };
         let key = nfc(&rel);
         let (dev, ino) = ids(&m);
-        let mtime = m.modified().map(mtime_ms).unwrap_or(0);
+        let mtime = crate::ingest::rescan::mtime_ms(&m).unwrap_or(0);
         snap.files.insert(
             key.clone(),
             Stat {
@@ -102,18 +106,19 @@ pub fn take(root: &Path, types: &[MediaKind]) -> Snapshot {
         .iter()
         .map(|p| nfc(&rel_of(root, p)))
         .collect();
+    snap.empty_dirs = listing
+        .empty_dirs
+        .iter()
+        .map(|p| nfc(&rel_of(root, p)))
+        .collect();
+    snap.dirs = listing.dirs;
     snap.took = t0.elapsed();
     snap
 }
 
-/// `None` when the walk outlasts `limit` (a hung NFS stat): the folder is unavailable.
-pub async fn take_timeout(
-    root: PathBuf,
-    types: Vec<MediaKind>,
-    limit: Duration,
-) -> Option<Snapshot> {
-    let job = tokio::task::spawn_blocking(move || take(&root, &types));
-    tokio::time::timeout(limit, job).await.ok()?.ok()
+/// The relative NFC key of `p` under `root`.
+pub fn key_of(root: &Path, p: &Path) -> String {
+    nfc(&rel_of(root, p))
 }
 
 #[cfg(test)]
@@ -221,15 +226,5 @@ mod tests {
         assert_eq!(key, "Caf\u{e9}.mkv");
         assert!(s.files.contains_key(&key));
         assert_eq!(nfc(&s.raw[&key]), key);
-    }
-
-    #[tokio::test]
-    async fn take_timeout_returns_a_snapshot() {
-        let t = Tmp::new();
-        t.file("a.mkv", "1");
-        let s = take_timeout(t.0.clone(), vec![MediaKind::Movie], Duration::from_secs(30))
-            .await
-            .unwrap();
-        assert_eq!(s.files.len(), 1);
     }
 }

@@ -228,9 +228,47 @@ pub fn choose(mode: Mode, root: &Path, dirs: &[PathBuf]) -> Choice {
     choose_with(mode, &entries)
 }
 
-/// `(st_dev, filesystem name)` of the root, compared between walks to catch a late mount.
-pub fn fingerprint(root: &Path) -> Option<(u64, String)> {
-    fs_info(root).ok().map(|i| (i.dev, i.name))
+/// The root and every directory that sits on another `st_dev` than its parent, with that device.
+pub fn mount_points(root: &Path, devs: &[(PathBuf, u64)]) -> Vec<(PathBuf, u64)> {
+    let dev_of: std::collections::HashMap<&Path, u64> =
+        devs.iter().map(|(p, d)| (p.as_path(), *d)).collect();
+    let mut points: Vec<(PathBuf, u64)> = devs
+        .iter()
+        .filter(|(p, d)| {
+            p == root
+                || p.parent()
+                    .and_then(|up| dev_of.get(up))
+                    .is_some_and(|pd| pd != d)
+        })
+        .cloned()
+        .collect();
+    points.sort();
+    points
+}
+
+/// What a late or lost mount changes: the root's device and filesystem name and the nested mount points.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mounts {
+    pub root_fs: Option<(u64, String)>,
+    pub points: Vec<(PathBuf, u64)>,
+}
+
+/// Stats `root` and `dirs` (blocking): compared between walks, a difference rebuilds the detector.
+pub fn mounts(root: &Path, dirs: &[PathBuf]) -> Mounts {
+    #[cfg(unix)]
+    let devs: Vec<(PathBuf, u64)> = {
+        use std::os::unix::fs::MetadataExt;
+        std::iter::once(root.to_path_buf())
+            .chain(dirs.iter().cloned())
+            .filter_map(|p| Some((p.clone(), std::fs::metadata(&p).ok()?.dev())))
+            .collect()
+    };
+    #[cfg(not(unix))]
+    let devs: Vec<(PathBuf, u64)> = vec![(root.to_path_buf(), 0)];
+    Mounts {
+        root_fs: fs_info(root).ok().map(|i| (i.dev, i.name)),
+        points: mount_points(root, &devs),
+    }
 }
 
 #[cfg(test)]
@@ -243,6 +281,24 @@ mod tests {
             name: name.into(),
             fixed,
         }
+    }
+
+    #[test]
+    fn a_nested_mount_is_a_mount_point_until_it_goes_away() {
+        let root = PathBuf::from("/lib");
+        let dir = |p: &str, d: u64| (PathBuf::from(p), d);
+        let with = [
+            dir("/lib", 1),
+            dir("/lib/a", 1),
+            dir("/lib/b", 2),
+            dir("/lib/b/c", 2),
+        ];
+        assert_eq!(
+            mount_points(&root, &with),
+            [dir("/lib", 1), dir("/lib/b", 2)]
+        );
+        let gone = [dir("/lib", 1), dir("/lib/a", 1), dir("/lib/b", 1)];
+        assert_eq!(mount_points(&root, &gone), [dir("/lib", 1)]);
     }
 
     #[test]
@@ -324,7 +380,7 @@ mod tests {
         let dir = std::env::temp_dir();
         let i = fs_info(&dir).unwrap();
         assert!(!i.name.is_empty());
-        assert_eq!(fingerprint(&dir), Some((i.dev, i.name)));
+        assert_eq!(mounts(&dir, &[]).root_fs, Some((i.dev, i.name)));
         assert!(fs_info(Path::new("/nonexistent-fliks-dir")).is_err());
     }
 }

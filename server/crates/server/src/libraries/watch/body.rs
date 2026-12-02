@@ -31,6 +31,8 @@ pub struct Payload {
     pub files: Vec<String>,
     pub moves: Vec<Move>,
     pub missing: Vec<i32>,
+    /// The row paths the removals carry, so a failed root can offer them again.
+    pub removed: Vec<String>,
     pub gone_folders: Vec<i32>,
     pub changed: Vec<i32>,
     /// Size and mtime of each listed file when it was seen, for the import's back-off.
@@ -47,29 +49,37 @@ fn union<T: Ord + Clone>(a: &[T], b: &[T]) -> Vec<T> {
         .collect()
 }
 
-/// A burst that joins a queued root adds to it.
+impl Payload {
+    /// A burst that joins an unstarted one adds to it; the later move of a file wins.
+    pub fn merged(self, b: Payload) -> Payload {
+        let mut moves: BTreeMap<i32, Move> =
+            self.moves.into_iter().map(|m| (m.file_id, m)).collect();
+        moves.extend(b.moves.into_iter().map(|m| (m.file_id, m)));
+        let mut seen = self.seen;
+        seen.extend(b.seen);
+        Payload {
+            files: union(&self.files, &b.files),
+            moves: moves.into_values().collect(),
+            missing: union(&self.missing, &b.missing),
+            removed: union(&self.removed, &b.removed),
+            gone_folders: union(&self.gone_folders, &b.gone_folders),
+            changed: union(&self.changed, &b.changed),
+            seen,
+            boot: self.boot || b.boot,
+            ..b
+        }
+    }
+}
+
+/// A burst that joins a queued root adds to it: a payload that does not parse is kept as it was.
 pub fn merge(old: &Value, new: &Value) -> Value {
-    let (Ok(a), Ok(b)) = (
+    match (
         serde_json::from_value::<Payload>(old.clone()),
         serde_json::from_value::<Payload>(new.clone()),
-    ) else {
-        return new.clone();
-    };
-    let mut moves: BTreeMap<i32, Move> = a.moves.into_iter().map(|m| (m.file_id, m)).collect();
-    moves.extend(b.moves.into_iter().map(|m| (m.file_id, m)));
-    let mut seen = a.seen;
-    seen.extend(b.seen);
-    serde_json::to_value(Payload {
-        files: union(&a.files, &b.files),
-        moves: moves.into_values().collect(),
-        missing: union(&a.missing, &b.missing),
-        gone_folders: union(&a.gone_folders, &b.gone_folders),
-        changed: union(&a.changed, &b.changed),
-        seen,
-        boot: a.boot || b.boot,
-        ..b
-    })
-    .unwrap_or_else(|_| new.clone())
+    ) {
+        (Ok(a), Ok(b)) => serde_json::to_value(a.merged(b)).unwrap_or_else(|_| old.clone()),
+        _ => old.clone(),
+    }
 }
 
 /// A media's rows in the folder, to tell a renamed title folder from files moved around.
@@ -162,7 +172,13 @@ async fn apply_moves(ctx: &TaskCtx, p: &Payload) -> Result<(BTreeSet<i32>, Vec<M
         let Some(rows) = rows_of(ctx, media, p.folder_id).await? else {
             continue;
         };
-        let (plan, other) = plan(&rows, &moves);
+        let (mut plan, mut other) = plan(&rows, &moves);
+        if let Plan::Folder(to) = &plan
+            && store::folder_taken(st, media, to).await?
+        {
+            // Another title of the library already owns that folder name: a removal plus an import.
+            (plan, other) = (Plan::Inside(vec![]), moves.clone());
+        }
         let mut tx = st.db.begin().await?;
         let applied: Vec<&Move> = match &plan {
             Plan::Folder(to) => {
@@ -217,7 +233,7 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     ctx.report(0, None);
     if !files.is_empty() {
         let linked = disk::linked_owners(st, p.library_id).await?;
-        let only: HashSet<PathBuf> = files.iter().map(|r| abs(&root, r)).collect();
+        let paths = existing(files.iter().map(|r| Path::new(&root).join(r)).collect()).await?;
         let types: Vec<MediaKind> = lib
             .types
             .iter()
@@ -226,10 +242,11 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
             .collect();
         let provider = lib.provider.as_deref().unwrap_or("tmdb");
         let scanned =
-            disk::scan_files(&ctx, &root, p.folder_id, &types, provider, &linked, &only).await;
-        for item in scanned.items(p.library_id) {
+            disk::scan_files(&ctx, &root, p.folder_id, &types, provider, &linked, &paths).await;
+        for mut item in scanned.items(p.library_id) {
+            name_owner(st, &mut item).await?;
             let child = disk::import_child(&item, actor.user.id, &p.seen_for(&item, &root));
-            if !ctx.enqueue_child(child).await?.joined {
+            if ours(&ctx, ctx.enqueue_child(child).await?).await? {
                 total += 1;
             }
         }
@@ -244,15 +261,68 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         let child = NewTask::new("Rescan")
             .media(media, None)
             .subject(json!(Subject::media(media, &title, Some(kind))))
-            .payload(json!({"mediaId": media, "force": false, "bulk": true, "folderGone": gone.contains(&media)}))
+            .payload(json!({
+                "mediaId": media, "force": false, "bulk": true, "addNew": false,
+                "folderGone": gone.contains(&media).then_some(p.folder_id),
+            }))
             .priority(band::PROGRAMME);
-        if !ctx.enqueue_child(child).await?.joined {
+        if ours(&ctx, ctx.enqueue_child(child).await?).await? {
             total += 1;
         }
     }
     ctx.report(0, Some(total));
     ctx.set_phase("children").await?;
     Ok(Some(json!({"counts": {"total": total}})))
+}
+
+/// The files of a burst that are still there; a stat that outlasts the limit fails the root (a hung mount).
+async fn existing(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, TaskError> {
+    let job = tokio::task::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file()))
+            .collect::<Vec<_>>()
+    });
+    match tokio::time::timeout(STAT_LIMIT, job).await {
+        Ok(Ok(found)) => Ok(found),
+        _ => Err(TaskError::Failed("tasks.error.watch_stat_timeout".into())),
+    }
+}
+
+const STAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A child counts for this root when it is its own, also after a resume that found it queued already.
+async fn ours(ctx: &TaskCtx, e: crate::tasks::Enqueued) -> Result<bool, TaskError> {
+    if !e.joined {
+        return Ok(true);
+    }
+    let parent = crate::tasks::store::get(&ctx.st.db, e.id)
+        .await?
+        .and_then(|t| t.parent_id);
+    Ok(parent == Some(ctx.row.id))
+}
+
+/// New files in a folder whose title is already identified go to that title, not to a fresh search.
+async fn name_owner(st: &crate::state::AppState, item: &mut Value) -> Result<(), TaskError> {
+    let folder = item["folderName"].as_str().unwrap_or_default().to_owned();
+    if folder.is_empty() {
+        return Ok(());
+    }
+    let ids = store::owner_ids(
+        st,
+        item["libraryId"].as_i64().unwrap_or(0) as i32,
+        &folder,
+        item["type"].as_str().unwrap_or_default(),
+    )
+    .await?;
+    if let (Some((provider, value)), Some(o)) = (ids, item.as_object_mut()) {
+        o.remove("auto");
+        o.remove("title");
+        o.remove("year");
+        o.insert("externalId".into(), json!(value));
+        o.insert("provider".into(), json!(provider));
+    }
+    Ok(())
 }
 
 impl Payload {
