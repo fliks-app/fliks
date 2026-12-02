@@ -773,27 +773,28 @@ async fn rescan_adds_without_a_crop_and_the_queue_stores_it(pool: PgPool) {
     let a = media(&c, l, "A", "movie").await;
     assert_eq!(rescan(&c, a).await.unwrap().added, 1);
     assert_eq!(c.fake.seen("POST", "/v1/probe")[0].body["crop"], false);
-    for _ in 0..100 {
-        if c.st.ingest.queue.is_idle() {
+    // The `Enrich` task stores the crop and is gone once it ends: wait for what it wrote.
+    let mut video = Value::Null;
+    for _ in 0..250 {
+        video = sqlx::query_scalar(
+            r#"SELECT COALESCE("streamInfo"->'video'->0, 'null'::jsonb) FROM media_files WHERE "mediaId" = $1"#,
+        )
+        .bind(a)
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+        if !video["crop"].is_null() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    let row: (Value, bool) = sqlx::query_as(
-        r#"SELECT "streamInfo"->'video'->0, EXISTS (SELECT 1 FROM tasks WHERE kind = 'Enrich' AND "mediaFileId" = media_files.id) FROM media_files WHERE "mediaId" = $1"#,
-    )
-    .bind(a)
-    .fetch_one(&c.st.db)
-    .await
-    .unwrap();
     assert_eq!(
         (
-            &row.0["crop"]["height"],
-            &row.0["cropStable"],
-            &row.0["codec"],
-            row.1
+            &video["crop"]["height"],
+            &video["cropStable"],
+            &video["codec"]
         ),
-        (&json!(800), &json!(true), &json!("h264"), true)
+        (&json!(800), &json!(true), &json!("h264"))
     );
 }
 
