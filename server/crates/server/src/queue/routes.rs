@@ -108,6 +108,21 @@ pub async fn hello(
             .ok_or_else(|| AppError::bare(StatusCode::UNAUTHORIZED))?;
     }
     let (update, update_unavailable) = update_offer(&st, &role, &body).await;
+    let conf = settings::load(&st.db).await.map_err(db)?;
+    let reserves = body
+        .devices
+        .iter()
+        .map(|d| (d.id.clone(), conf.gpu_reserve(who, &d.id)))
+        .collect();
+    // A cap of 0 still runs the jobs that encode nothing, on the declared slots.
+    let limits = body
+        .devices
+        .iter()
+        .map(|d| match conf.max_jobs(who, &d.id, d.max_jobs) {
+            0 => (d.id.clone(), d.max_jobs),
+            n => (d.id.clone(), n),
+        })
+        .collect();
     // A `playback` node only keeps alive: it is never a job worker, so it is not registered.
     if node::leases(&role) {
         let kick = matches!(who, Principal::Token(_))
@@ -130,7 +145,6 @@ pub async fn hello(
         Principal::Token(id) if node::plays(&role) => Some(node::token(&st.node_key, id)),
         _ => None,
     };
-    let conf = settings::load(&st.db).await.map_err(db)?;
     Ok(Json(WorkerHelloResponse {
         settings: WorkerSettings {
             lease_s: store::LEASE_S,
@@ -139,7 +153,8 @@ pub async fn hello(
             upload_chunk_bytes: UPLOAD_CHUNK_BYTES,
             cpu_weight: Some(conf.cpu_weight),
             gpu_playback_before_pause: Some(conf.gpu_playback_before_pause),
-            device_gpu_playback_before_pause: conf.device_gpu_playback_before_pause.clone(),
+            device_gpu_playback_before_pause: reserves,
+            device_max_jobs: limits,
         },
         abandon: abandon
             .into_iter()

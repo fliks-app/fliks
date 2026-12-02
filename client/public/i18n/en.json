@@ -4533,16 +4533,11 @@
         "min_free": "Free space threshold (GB)",
         "min_free_hint": "Below this free space the oldest originals are purged first.",
         "devices": "Devices",
-        "gpu_reserve": "Hardware playbacks before pausing",
-        "gpu_reserve_hint": "From this many hardware playbacks on a device, its GPU optimizations pause. 0: never.",
+        "gpu_reserve": "Pause GPU optimizations during playback",
+        "gpu_reserve_hint": "Number of playbacks using a GPU from which its optimizations pause. 0: never.",
         "cpu_weight": "Weight of a software encode",
         "cpu_weight_hint": "How many playback transcodes a software encode counts for in the CPU budget (Advanced → Engine → ffmpeg CPU budget).",
-        "no_devices": "No worker has announced itself yet.",
-        "devices_hint": "Empty keeps what the device declares (CPU: half the engine's ffmpeg budget, GPU: 1); a value can only lower it. 0 keeps the device out of encodes; it still runs jobs that encode nothing.",
-        "server": "Server engine",
-        "all_workers": "All workers",
-        "max_jobs": "Simultaneous jobs",
-        "device_reserve": "Hardware playbacks before pausing (this device, all workers)",
+        "devices_hint": "Defaults for every device. Each device can have its own settings in",
         "saved": "Settings saved",
         "verify": "Verification",
         "verify_days": "Verify every (days)",
@@ -4629,7 +4624,15 @@
         "node_fix_failed": "The update to {{version}} failed on this node: see its log and update it by hand.",
         "node_fix_front_version_unpinned": "The server's engine runs a release other than the one this server pins: run it on the pinned release, and the nodes will follow.",
         "node_fix_no_artefact": "No download exists for this node's platform or packs at the server version: update it by hand.",
-        "node_fix_version_mismatch": "The node runs another engine version than the server and cannot update itself: update it by hand."
+        "node_fix_version_mismatch": "The node runs another engine version than the server and cannot update itself: update it by hand.",
+        "device": {
+          "cpu": "Processor",
+          "max_jobs": "Optimizations at once",
+          "reserve": "Pause from (playbacks)",
+          "default": "{{value}} by default",
+          "hint": "Empty: the default value. 0 optimizations keeps the device out of encodes; it still remuxes and verifies. The pause counts the playbacks using this GPU; 0: never.",
+          "invalid": "Values must be whole numbers, 0 or more."
+        }
       }
     },
     "acquisition": {

@@ -33,6 +33,14 @@ function setup(clipboard: () => Promise<void>, tokens: unknown[] = [token(1), to
     workerTokens: vi.fn(async () => tokens),
     workers: vi.fn(async () => []),
     patchWorkerToken: vi.fn(async () => undefined),
+    settings: vi.fn(async () => ({
+      cpuWeight: 2,
+      paused: false,
+      gpuPlaybackBeforePause: 1,
+      deviceMaxJobs: { gpu0: 2 },
+      deviceGpuPlaybackBeforePause: {},
+    })),
+    saveSettings: vi.fn(async (b: unknown) => b),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -63,6 +71,28 @@ describe('OptimizeWorkersComponent', () => {
     await c.toggle(c.tokens()[1]);
     expect(c.dirty(c.tokens()[0])).toBe(true);
     expect(c.publicUrlSet()).toBe(false);
+  });
+
+  it('saves a device value under its worker scope and leaves blank fields out', async () => {
+    const { c, api } = setup(async () => undefined);
+    await c.ngOnInit();
+    const gpu = { id: 'gpu0', encoders: [], decoders: [], maxJobs: 1 };
+    expect(c.capDefault(gpu)).toBe('2');
+    expect(c.reserveDefault(gpu)).toBe('1');
+    c.setCap('local/gpu0', '3');
+    c.setReserve('local/gpu0', ' ');
+    expect(c.devicesDirty()).toBe(true);
+    await c.saveDevices();
+    expect(api.saveSettings).toHaveBeenCalledWith({
+      cpuWeight: 2,
+      gpuPlaybackBeforePause: 1,
+      deviceMaxJobs: { gpu0: 2, 'local/gpu0': 3 },
+      deviceGpuPlaybackBeforePause: {},
+    });
+    expect(c.devicesDirty()).toBe(false);
+    c.setCap('local/gpu0', '1.5');
+    await c.saveDevices();
+    expect(api.saveSettings).toHaveBeenCalledTimes(1);
   });
 
   it('does not throw when the clipboard is unavailable', async () => {

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
@@ -13,6 +13,7 @@ import type {
   NodeStatus,
   OptimizeWorker,
   PathMapping,
+  WorkerDevice,
   WorkerPathAccess,
   WorkerRole,
   WorkerToken,
@@ -80,6 +81,10 @@ function draftOf(t: WorkerToken): Draft {
   };
 }
 
+/** Settings values as typed; a blank field is left out of the saved map. */
+const typed = (m: Record<string, number> | undefined) =>
+  Object.fromEntries(Object.entries(m ?? {}).map(([k, v]) => [k, String(v)]));
+
 /** Blank = null (no cap); anything else must be an integer >= 1. */
 function cap(v: string): number | null | undefined {
   const x = v.trim();
@@ -116,6 +121,15 @@ export class OptimizeWorkersComponent implements OnInit {
   readonly numberSettings = NODE_NUMBER_SETTINGS;
   readonly textSettings = NODE_TEXT_SETTINGS;
   readonly helpUrl = 'https://github.com/fliks-app/fliks/blob/main/docs/optimize-workers.md';
+  /** `deviceMaxJobs` and `deviceGpuPlaybackBeforePause`, keyed `<scope>/<device>` or a bare id. */
+  readonly caps = signal<Record<string, string>>({});
+  readonly reserves = signal<Record<string, string>>({});
+  readonly gpuReserve = signal(1);
+  private readonly savedDevices = signal('');
+  readonly devicesDirty = computed(
+    () => JSON.stringify([this.caps(), this.reserves()]) !== this.savedDevices(),
+  );
+  readonly savingDevices = signal(false);
 
   constructor() {
     this.sse.optimizeEvents.pipe(takeUntilDestroyed()).subscribe((e) => {
@@ -147,7 +161,7 @@ export class OptimizeWorkersComponent implements OnInit {
   }
 
   private async load(saved?: number) {
-    await this.refresh(saved);
+    await Promise.all([this.refresh(saved), this.loadDevices()]);
     try {
       this.publicUrlSet.set(!!(await this.settings.getAll())['public_url']);
     } catch {
@@ -173,6 +187,66 @@ export class OptimizeWorkersComponent implements OnInit {
       );
     } catch {
       // The global interceptor toasts the reason.
+    }
+  }
+
+  private async loadDevices() {
+    try {
+      const s = await this.api.settings();
+      this.caps.set(typed(s.deviceMaxJobs));
+      this.reserves.set(typed(s.deviceGpuPlaybackBeforePause));
+      this.gpuReserve.set(s.gpuPlaybackBeforePause);
+      this.savedDevices.set(JSON.stringify([this.caps(), this.reserves()]));
+    } catch {
+      // The global interceptor toasts the reason.
+    }
+  }
+
+  /** What a blank field falls back to: the value for every worker, else the default. */
+  capDefault(d: WorkerDevice): string {
+    return this.caps()[d.id] || String(d.maxJobs);
+  }
+
+  reserveDefault(d: WorkerDevice): string {
+    return this.reserves()[d.id] || String(this.gpuReserve());
+  }
+
+  setCap(key: string, v: string) {
+    this.caps.update((m) => ({ ...m, [key]: v }));
+  }
+
+  setReserve(key: string, v: string) {
+    this.reserves.update((m) => ({ ...m, [key]: v }));
+  }
+
+  async saveDevices() {
+    const numbers = (m: Record<string, string>) =>
+      Object.fromEntries(
+        Object.entries(m).flatMap(([k, v]) => (v.trim() === '' ? [] : [[k, Number(v)] as const])),
+      );
+    const caps = numbers(this.caps());
+    const reserves = numbers(this.reserves());
+    if (
+      [...Object.values(caps), ...Object.values(reserves)].some(
+        (n) => !Number.isInteger(n) || n < 0,
+      )
+    ) {
+      this.toast.error(this.translate.instant('settings.optimize.workers.device.invalid'));
+      return;
+    }
+    this.savingDevices.set(true);
+    try {
+      const s = await this.api.settings();
+      const body = { ...s, deviceMaxJobs: caps, deviceGpuPlaybackBeforePause: reserves };
+      delete body.paused;
+      await this.api.saveSettings(body);
+      this.savedDevices.set(JSON.stringify([this.caps(), this.reserves()]));
+      this.toast.success(this.translate.instant('settings.optimize.global.saved'));
+      await this.refresh();
+    } catch {
+      // The global interceptor toasts the reason.
+    } finally {
+      this.savingDevices.set(false);
     }
   }
 

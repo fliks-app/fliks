@@ -124,37 +124,12 @@
             (valueChange)="cpuWeight.set($event)"
           />
         </div>
-        @if (capKeys().length === 0) {
-          <p class="text-sm text-base-content/60">
-            {{ 'settings.optimize.global.no_devices' | translate }}
-          </p>
-        } @else {
-          <p class="text-sm text-base-content/60">
-            {{ 'settings.optimize.global.devices_hint' | translate }}
-          </p>
-          @for (key of capKeys(); track key) {
-            <div class="grid grid-cols-1 sm:grid-cols-[14rem_1fr] items-end gap-3">
-              <span class="font-medium pb-3 truncate">{{ capLabel(key) }}</span>
-              <app-input-field
-                type="number"
-                [label]="'settings.optimize.global.max_jobs' | translate"
-                [value]="caps()[key] ?? ''"
-                (valueChange)="setCap(key, $event)"
-              />
-            </div>
-          }
-          @for (id of reserveIds(); track id) {
-            <div class="grid grid-cols-1 sm:grid-cols-[14rem_1fr] items-end gap-3">
-              <span class="font-medium pb-3 truncate">{{ id }}</span>
-              <app-input-field
-                type="number"
-                [label]="'settings.optimize.global.device_reserve' | translate"
-                [value]="reserves()[id] ?? ''"
-                (valueChange)="setReserve(id, $event)"
-              />
-            </div>
-          }
-        }
+        <p class="text-sm text-base-content/60">
+          {{ 'settings.optimize.global.devices_hint' | translate }}
+          <a routerLink="/admin/settings/optimize-workers" class="link">{{
+            'settings.optimize.workers.title' | translate
+          }}</a>
+        </p>
       </div>
     </div>
 

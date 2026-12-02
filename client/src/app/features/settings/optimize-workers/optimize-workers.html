@@ -34,16 +34,69 @@
               <span class="text-sm text-base-content/60">{{ seen(w.lastSeenAt) }}</span>
             </div>
             <span class="text-sm text-base-content/60">v{{ w.engineVersion }}</span>
-            <div class="flex flex-wrap gap-2">
-              @if (w.karaoke) {
-                <span class="badge badge-primary text-sm">{{ 'settings.optimize.workers.karaoke' | translate }}</span>
+            @if (w.karaoke) {
+              <div>
+                <span class="badge badge-primary text-sm">{{
+                  'settings.optimize.workers.karaoke' | translate
+                }}</span>
+              </div>
+            }
+            @for (d of w.devices; track d.id) {
+              <div class="grid grid-cols-1 sm:grid-cols-[1fr_10rem_10rem] items-end gap-3 mt-2">
+                <div class="min-w-0 sm:pb-3">
+                  <div class="font-medium truncate">
+                    {{
+                      d.name ??
+                        (d.id === 'cpu'
+                          ? ('settings.optimize.workers.device.cpu' | translate)
+                          : d.id)
+                    }}
+                  </div>
+                  <div class="text-sm text-base-content/60 truncate">
+                    {{ d.id }} · {{ d.encoders.join(', ') || '-' }}
+                  </div>
+                </div>
+                <app-input-field
+                  type="number"
+                  [label]="'settings.optimize.workers.device.max_jobs' | translate"
+                  [placeholder]="
+                    'settings.optimize.workers.device.default' | translate: { value: capDefault(d) }
+                  "
+                  [value]="caps()[w.scope + '/' + d.id] ?? ''"
+                  (valueChange)="setCap(w.scope + '/' + d.id, $event)"
+                />
+                @if (d.id !== 'cpu') {
+                  <app-input-field
+                    type="number"
+                    [label]="'settings.optimize.workers.device.reserve' | translate"
+                    [placeholder]="
+                      'settings.optimize.workers.device.default'
+                        | translate: { value: reserveDefault(d) }
+                    "
+                    [value]="reserves()[w.scope + '/' + d.id] ?? ''"
+                    (valueChange)="setReserve(w.scope + '/' + d.id, $event)"
+                  />
+                }
+              </div>
+            }
+          </div>
+        }
+        @if (workers().length > 0) {
+          <p class="text-sm text-base-content/60">
+            {{ 'settings.optimize.workers.device.hint' | translate }}
+          </p>
+          <div class="flex justify-end">
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="savingDevices() || !devicesDirty()"
+              (click)="saveDevices()"
+            >
+              @if (savingDevices()) {
+                <span class="loading loading-spinner loading-xs"></span>
               }
-              @for (d of w.devices; track d.id) {
-                <span class="badge badge-ghost text-sm"
-                  >{{ d.id }}{{ d.name ? ' (' + d.name + ')' : '' }} · {{ d.encoders.join(', ') || '-' }}</span
-                >
-              }
-            </div>
+              {{ 'common.save' | translate }}
+            </button>
           </div>
         }
       </div>

@@ -495,3 +495,31 @@ async fn a_playback_token_is_a_node_and_never_takes_a_lease(pool: PgPool) {
     let (s, _) = as_worker(&c, secret, "/engine/workers/hello", hello_body()).await;
     assert_eq!(s, 401);
 }
+
+#[sqlx::test(migrations = false)]
+async fn hello_carries_each_device_limit_and_gpu_pause_for_its_worker(pool: PgPool) {
+    let c = ctx(&pool).await;
+    let (_, t) = call(
+        &c,
+        "POST",
+        "/api/optimize/workers/tokens",
+        json!({"name": "w"}),
+    )
+    .await;
+    let (id, secret) = (t["id"].as_i64().unwrap(), t["token"].as_str().unwrap());
+    let (_, mut s) = call(&c, "GET", "/api/optimize/settings", Value::Null).await;
+    s["deviceMaxJobs"] = json!({format!("t{id}/gpu0"): 3, "gpu0": 5, "cpu": 0});
+    s["deviceGpuPlaybackBeforePause"] = json!({format!("t{id}/gpu0"): 2});
+    s.as_object_mut().unwrap().remove("paused");
+    assert_eq!(call(&c, "PUT", "/api/optimize/settings", s).await.0, 200);
+    let body = json!({"instanceId": "i1", "engineVersion": "1.42.0", "devices": [
+        {"id": "cpu", "encoders": ["libx265"], "decoders": [], "maxJobs": 2, "pause": "suspend"},
+        {"id": "gpu0", "encoders": ["hevc_qsv"], "decoders": [], "maxJobs": 1, "pause": "suspend"}]});
+    let (st, h) = as_worker(&c, secret, "/engine/workers/hello", body).await;
+    assert_eq!(st, 200);
+    assert_eq!(h["settings"]["deviceMaxJobs"], json!({"cpu": 2, "gpu0": 3}));
+    assert_eq!(
+        h["settings"]["deviceGpuPlaybackBeforePause"]["gpu0"],
+        json!(2)
+    );
+}

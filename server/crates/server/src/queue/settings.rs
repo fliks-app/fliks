@@ -48,11 +48,11 @@ pub struct Settings {
     pub trash_retention_days: u32,
     /// Trash is purged oldest first below this free space.
     pub trash_min_free_gb: u32,
-    /// Caps the `maxJobs` a device declares, by `<scope>/<device>` or a bare device id; 0 takes no encode.
+    /// Replaces the `maxJobs` a device declares, by `<scope>/<device>` or a bare device id; 0 takes no encode.
     pub device_max_jobs: BTreeMap<String, u32>,
     /// Hardware playback reads on a device that pause its background GPU jobs; 0 never pauses.
     pub gpu_playback_before_pause: u32,
-    /// Per device: overrides `gpu_playback_before_pause`.
+    /// Per device, keyed like `device_max_jobs`: overrides `gpu_playback_before_pause`.
     pub device_gpu_playback_before_pause: BTreeMap<String, u32>,
     /// CPU weight of a software optimization against the playback budget.
     pub cpu_weight: u32,
@@ -107,11 +107,21 @@ impl Settings {
     }
 
     pub fn max_jobs(&self, who: Principal, device: &str, declared: u32) -> u32 {
-        self.device_max_jobs
-            .get(&format!("{}/{device}", who.scope()))
-            .or_else(|| self.device_max_jobs.get(device))
-            .map_or(declared, |cap| declared.min(*cap))
+        scoped(&self.device_max_jobs, who, device).unwrap_or(declared)
     }
+
+    /// Hardware reads that pause the device's GPU jobs.
+    pub fn gpu_reserve(&self, who: Principal, device: &str) -> u32 {
+        scoped(&self.device_gpu_playback_before_pause, who, device)
+            .unwrap_or(self.gpu_playback_before_pause)
+    }
+}
+
+/// The `<scope>/<device>` value, else the bare device id's.
+fn scoped(m: &BTreeMap<String, u32>, who: Principal, device: &str) -> Option<u32> {
+    m.get(&format!("{}/{device}", who.scope()))
+        .or_else(|| m.get(device))
+        .copied()
 }
 
 /// A missing or unreadable document is the defaults.
@@ -148,12 +158,23 @@ mod tests {
     }
 
     #[test]
-    fn device_caps_only_lower_the_declared_slots() {
+    fn a_device_cap_replaces_the_declared_slots() {
         let mut s = Settings::default();
         s.device_max_jobs.insert("gpu0".into(), 2);
         let l = Principal::Local;
-        assert_eq!((s.max_jobs(l, "gpu0", 4), s.max_jobs(l, "gpu0", 1)), (2, 1));
+        assert_eq!((s.max_jobs(l, "gpu0", 4), s.max_jobs(l, "gpu0", 1)), (2, 2));
         assert_eq!(s.max_jobs(l, "cpu", 3), 3);
+    }
+
+    #[test]
+    fn a_gpu_reserve_resolves_scoped_then_bare_then_global() {
+        let mut s = Settings::default();
+        s.device_gpu_playback_before_pause.insert("gpu0".into(), 3);
+        s.device_gpu_playback_before_pause
+            .insert("t4/gpu0".into(), 0);
+        assert_eq!(s.gpu_reserve(Principal::Token(4), "gpu0"), 0);
+        assert_eq!(s.gpu_reserve(Principal::Local, "gpu0"), 3);
+        assert_eq!(s.gpu_reserve(Principal::Local, "gpu1"), 1);
     }
 
     #[test]

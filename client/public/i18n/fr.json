@@ -4533,16 +4533,11 @@
         "min_free": "Seuil d'espace libre (Go)",
         "min_free_hint": "Sous cet espace libre, les originaux les plus anciens sont purgés en premier.",
         "devices": "Appareils",
-        "gpu_reserve": "Lectures matérielles avant la pause",
-        "gpu_reserve_hint": "À partir de ce nombre de lectures matérielles sur un appareil, ses optimisations GPU se mettent en pause. 0 : jamais.",
+        "gpu_reserve": "Pause des optimisations GPU pendant les lectures",
+        "gpu_reserve_hint": "Nombre de lectures utilisant un GPU à partir duquel ses optimisations se mettent en pause. 0 : jamais.",
         "cpu_weight": "Poids d'un encodage logiciel",
         "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU (Avancé → Moteur → Budget CPU ffmpeg).",
-        "no_devices": "Aucun worker ne s'est encore annoncé.",
-        "devices_hint": "Vide : la valeur déclarée par l'appareil (CPU : la moitié du budget ffmpeg du moteur, GPU : 1) ; une valeur ne peut que la baisser. 0 exclut l'appareil des encodages ; il exécute encore les travaux sans encodage.",
-        "server": "Moteur du serveur",
-        "all_workers": "Tous les workers",
-        "max_jobs": "Travaux simultanés",
-        "device_reserve": "Lectures matérielles avant la pause (cet appareil, tous les workers)",
+        "devices_hint": "Valeurs par défaut de tous les appareils. Chaque appareil peut avoir ses propres réglages dans",
         "saved": "Réglages enregistrés",
         "verify": "Vérification",
         "verify_days": "Vérifier tous les (jours)",
@@ -4629,7 +4624,15 @@
         "node_fix_failed": "La mise à jour vers {{version}} a échoué sur ce nœud : consultez son journal et mettez-le à jour à la main.",
         "node_fix_front_version_unpinned": "Le moteur du serveur tourne sur une version différente de celle que ce serveur épingle : lancez-le sur la version épinglée, les nœuds suivront.",
         "node_fix_no_artefact": "Aucun téléchargement n'existe pour la plateforme ou les packs de ce nœud à la version du serveur : mettez-le à jour à la main.",
-        "node_fix_version_mismatch": "Le nœud tourne sur une autre version du moteur que le serveur et ne peut pas se mettre à jour : mettez-le à jour à la main."
+        "node_fix_version_mismatch": "Le nœud tourne sur une autre version du moteur que le serveur et ne peut pas se mettre à jour : mettez-le à jour à la main.",
+        "device": {
+          "cpu": "Processeur",
+          "max_jobs": "Optimisations en même temps",
+          "reserve": "Pause à partir de (lectures)",
+          "default": "{{value}} par défaut",
+          "hint": "Vide : la valeur par défaut. 0 optimisation exclut l'appareil des encodages ; il fait encore les remux et les vérifications. La pause compte les lectures qui utilisent ce GPU ; 0 : jamais.",
+          "invalid": "Les valeurs doivent être des nombres entiers, 0 ou plus."
+        }
       }
     },
     "acquisition": {
