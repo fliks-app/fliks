@@ -63,6 +63,9 @@ public class FlixDownloadUtil {
     private static final String RETRY_PREFS = "fliks_download_retries";
     /** Ids being removed to restart: their removal is not the user's. */
     private static final java.util.Set<String> restarting = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Delayed relocation requeues by id, main thread only. */
+    private static final java.util.Map<String, Runnable> pendingRequeues = new java.util.HashMap<>();
+    private static final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private static boolean wifiOnly = false;
 
     private static SimpleCache cache;
@@ -247,30 +250,39 @@ public class FlixDownloadUtil {
         String key = (restart ? "restart." : "requeue.") + request.id;
         // Progress since the last failure makes this a separate relocation: the budget starts over.
         long bytes = download.getBytesDownloaded();
-        if (!restart && bytes > prefs.getLong("requeue.bytes." + request.id, 0)) prefs.edit().remove(key).apply();
-        if (!restart) prefs.edit().putLong("requeue.bytes." + request.id, bytes).apply();
+        String bytesKey = "requeue.bytes." + request.id;
+        android.content.SharedPreferences.Editor edit = prefs.edit();
         int count = prefs.getInt(key, 0);
+        if (restart) {
+            edit.remove(bytesKey);
+        } else {
+            if (bytes > prefs.getLong(bytesKey, 0)) count = 0;
+            edit.putLong(bytesKey, bytes);
+        }
         if (count >= (restart ? MAX_RESTARTS : RELOCATION_REQUEUES)) {
-            prefs.edit().remove(key).apply();
+            edit.remove(key).apply();
             return false;
         }
-        prefs.edit().putInt(key, count + 1).apply();
+        edit.putInt(key, count + 1).apply();
         if (restart) {
             restarting.add(request.id);
             DownloadService.sendRemoveDownload(ctx, FlixDownloadService.class, request.id, /* foreground= */ false);
             DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
         } else {
             long waitMs = retryAfterMs(http.headerFields);
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                // The user may have removed or paused it during the wait.
+            Runnable requeue = () -> {
+                pendingRequeues.remove(request.id);
+                // Re-add under the stored stop reason so a download paused during the wait stays paused.
                 try {
                     Download current = getDownloadIndex(ctx).getDownload(request.id);
                     if (current == null || current.state != Download.STATE_FAILED) return;
+                    DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, current.stopReason, /* foreground= */ false);
                 } catch (IOException ignored) {
-                    return;
                 }
-                DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
-            }, waitMs);
+            };
+            Runnable previous = pendingRequeues.put(request.id, requeue);
+            if (previous != null) mainHandler.removeCallbacks(previous);
+            mainHandler.postDelayed(requeue, waitMs);
         }
         return true;
     }
@@ -348,6 +360,11 @@ public class FlixDownloadUtil {
 
     /** Remove a download (cancel + delete cached data). */
     public static void removeDownload(Context ctx, String id) {
+        restarting.remove(id);
+        mainHandler.post(() -> {
+            Runnable pending = pendingRequeues.remove(id);
+            if (pending != null) mainHandler.removeCallbacks(pending);
+        });
         DownloadService.sendRemoveDownload(ctx, FlixDownloadService.class, id, /* foreground= */ true);
     }
 
