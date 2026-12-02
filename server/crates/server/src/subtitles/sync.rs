@@ -193,11 +193,17 @@ pub async fn enqueue(
     let queued = tasks::enqueue_as(st, new, Entry::Route)
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
-    let task = tasks::store::get(&st.db, queued.id)
-        .await?
-        .and_then(|t| item(&t))
-        .ok_or_else(|| AppError::internal("sync task not found"))?;
-    Ok(task)
+    // The answer shows the task once the dispatcher took it (a free lane starts at once), as the route always did.
+    let mut task = None;
+    for _ in 0..20 {
+        task = tasks::store::get(&st.db, queued.id).await?;
+        if task.as_ref().is_none_or(|t| t.state != TaskState::Queued) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    task.and_then(|t| item(&t))
+        .ok_or_else(|| AppError::internal("sync task not found"))
 }
 
 /// The `SubtitleSync` body: one engine job, its progress and its cancellation owned by the task.
