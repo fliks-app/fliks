@@ -234,4 +234,13 @@ describe('DashboardComponent', () => {
     await settle(fixture);
     expect(el.querySelectorAll('[role="img"][aria-label]').length).toBeGreaterThanOrEqual(2);
   });
+
+  it('refreshes the checks through the attention list, not on first load', async () => {
+    const { fixture, cmp } = setup({ dash: true });
+    const att = (cmp as unknown as { attention: () => { refresh: () => Promise<void> } }).attention;
+    await settle(fixture);
+    const spy = vi.spyOn(att(), 'refresh');
+    await cmp.load();
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
 });
