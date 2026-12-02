@@ -193,11 +193,25 @@ pub async fn enqueue(
     let queued = tasks::enqueue_as(st, new, Entry::Route)
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
-    // The answer shows the task once the dispatcher took it (a free lane starts at once), as the route always did.
+    // A free lane starts the task at once: answer it started, as the route always did.
+    let cap = i64::from(crate::tasks::kinds::lookup("SubtitleSync").map_or(1, |k| k.limit.cap()));
     let mut task = None;
     for _ in 0..20 {
-        task = tasks::store::get(&st.db, queued.id).await?;
-        if task.as_ref().is_none_or(|t| t.state != TaskState::Queued) {
+        let t = tasks::store::get(&st.db, queued.id).await?;
+        let lane_full = match t.as_ref().filter(|t| t.state == TaskState::Queued) {
+            Some(t) => {
+                sqlx::query_scalar::<_, i64>(
+                    "SELECT count(*) FROM tasks WHERE lane = $1 AND state = 'running'",
+                )
+                .bind(&t.lane)
+                .fetch_one(&st.db)
+                .await?
+                    >= cap
+            }
+            None => true,
+        };
+        task = t;
+        if lane_full {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
