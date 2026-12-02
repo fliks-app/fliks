@@ -275,7 +275,7 @@ html.native-player-active app-background {
   /* Cards and tiles: one step lighter than the page, with an edge that reads on it. */
   --color-panel: #20272f;
   --color-panel-edge: #3a434f;
-  --color-panel-head: #1a2027;
+  --color-panel-head: #2a323d;
   --color-panel-line: #2e3641;
   --breakpoint-3xl: 120rem;
   --breakpoint-4xl: 160rem;
@@ -290,6 +290,9 @@ html.native-player-active app-background {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   border-bottom: 1px solid var(--color-panel-edge);
+}
+.table tbody {
+  background-color: var(--color-base-100);
 }
 .table tbody tr:not(:last-child) :is(th, td) {
   border-bottom: 1px solid var(--color-panel-line);
