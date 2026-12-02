@@ -7572,7 +7572,26 @@
       "watch_folder_gone": "La cartella sorvegliata non fa più parte della sua libreria",
       "watch_stat_timeout": "La cartella non ha risposto in tempo, nuovo tentativo più tardi",
       "watch_actor_gone": "L'amministratore che ha attivato la sorveglianza non esiste più",
-      "watch_actor_rights": "L'amministratore che ha attivato la sorveglianza non gestisce più questa libreria"
+      "watch_actor_rights": "L'amministratore che ha attivato la sorveglianza non gestisce più questa libreria",
+      "worker": {
+        "access": "Il worker non può leggere o scrivere un percorso. {{reason}}",
+        "io": "Una lettura o scrittura non è riuscita durante il lavoro. {{reason}}",
+        "corrupt": "Il file di origine non può essere decodificato. {{reason}}",
+        "damaged": "Il file di origine ha errori di decodifica e viene lasciato così com'è. {{reason}}",
+        "nospace": "Spazio esaurito per il file temporaneo. {{reason}}",
+        "engine": "L'encoder non è riuscito. {{reason}}",
+        "network": "Un trasferimento con il server non è riuscito. {{reason}}",
+        "verify": "Il risultato non corrisponde all'origine. {{reason}}",
+        "busy": "Il dispositivo o il file è occupato. {{reason}}",
+        "stale": "Il file di origine è cambiato da quando il lavoro è stato messo in coda. {{reason}}",
+        "model": "Manca un modello necessario al passaggio. {{reason}}",
+        "unsupported": "L'origine contiene uno stream che non può essere gestito. {{reason}}",
+        "cancelled": "Annullato. {{reason}}",
+        "nothing_to_do": "Niente da cambiare: il video è stato mantenuto così com'è.",
+        "ocr_pending": "In attesa del riconoscimento del testo dei sottotitoli.",
+        "shared": "Condiviso con un altro file, lasciato così com'è.",
+        "unknown": "Il lavoro non è riuscito. {{reason}}"
+      }
     },
     "wait": {
       "parent_paused": "In attesa: l'attività a cui appartiene è in pausa",
@@ -7589,8 +7608,8 @@
       "no_worker": "In attesa di un dispositivo di lavoro"
     },
     "stop_note": {
-      "LibraryImport": "I {{done}} titoli importati restano; i {{remaining}} rimanenti non saranno importati.",
-      "bulk": "I {{done}} elementi già elaborati restano; i {{remaining}} rimanenti non saranno elaborati."
+      "LibraryImport": "I titoli importati restano ({{done}}); i rimanenti ({{remaining}}) non saranno importati.",
+      "bulk": "Gli elementi già elaborati restano ({{done}}); i rimanenti ({{remaining}}) non saranno elaborati."
     },
     "exempt": {
       "playback": "Riproduzione",
@@ -7600,10 +7619,11 @@
     },
     "summary": {
       "stopped": "Fermata",
-      "partial": "{{done}} riuscite, {{failed}} fallite"
+      "partial": "Completate: {{done}}, non riuscite: {{failed}}"
     },
     "step": {
-      "finalising": "Finalizzazione di {{count}} elementi",
+      "finalising_one": "Finalizzazione di {{count}} elemento",
+      "finalising_other": "Finalizzazione di {{count}} elementi",
       "SubtitleTranslate": {
         "waiting": "In attesa di uno slot di traduzione",
         "translating": "Traduzione in corso"
@@ -7663,6 +7683,7 @@
     "origin": {
       "scheduled": "Pianificata",
       "manual": "Avviata da {{name}}",
+      "manual_anonymous": "Avviata a mano",
       "download": "Dopo il download",
       "library": "Libreria aggiunta",
       "playback": "Riproduzione · {{name}} su {{device}}",

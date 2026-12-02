@@ -7572,7 +7572,26 @@
       "watch_folder_gone": "La carpeta vigilada ya no forma parte de su biblioteca",
       "watch_stat_timeout": "La carpeta no respondió a tiempo, se reintentará",
       "watch_actor_gone": "El administrador que activó la vigilancia ya no existe",
-      "watch_actor_rights": "El administrador que activó la vigilancia ya no gestiona esta biblioteca"
+      "watch_actor_rights": "El administrador que activó la vigilancia ya no gestiona esta biblioteca",
+      "worker": {
+        "access": "El worker no puede leer o escribir una ruta. {{reason}}",
+        "io": "Falló una lectura o escritura durante el trabajo. {{reason}}",
+        "corrupt": "El archivo de origen no se puede decodificar. {{reason}}",
+        "damaged": "El archivo de origen tiene errores de decodificación y se deja tal cual. {{reason}}",
+        "nospace": "No queda espacio para el archivo temporal. {{reason}}",
+        "engine": "El codificador falló. {{reason}}",
+        "network": "Falló una transferencia con el servidor. {{reason}}",
+        "verify": "El resultado no coincide con el origen. {{reason}}",
+        "busy": "El dispositivo o el archivo está ocupado. {{reason}}",
+        "stale": "El archivo de origen cambió desde que se puso en cola el trabajo. {{reason}}",
+        "model": "Falta un modelo que necesita el paso. {{reason}}",
+        "unsupported": "El origen contiene un flujo que no se puede procesar. {{reason}}",
+        "cancelled": "Cancelado. {{reason}}",
+        "nothing_to_do": "Nada que cambiar: el vídeo se conservó tal cual.",
+        "ocr_pending": "Esperando el reconocimiento del texto de los subtítulos.",
+        "shared": "Compartido con otro archivo, se deja tal cual.",
+        "unknown": "El trabajo falló. {{reason}}"
+      }
     },
     "wait": {
       "parent_paused": "En espera: la tarea a la que pertenece está en pausa",
@@ -7589,8 +7608,8 @@
       "no_worker": "Esperando un dispositivo de trabajo"
     },
     "stop_note": {
-      "LibraryImport": "Los {{done}} títulos importados se conservan; los {{remaining}} restantes no se importarán.",
-      "bulk": "Los {{done}} elementos ya procesados se conservan; los {{remaining}} restantes no se procesarán."
+      "LibraryImport": "Los títulos importados se conservan ({{done}}); los restantes ({{remaining}}) no se importarán.",
+      "bulk": "Los elementos ya procesados se conservan ({{done}}); los restantes ({{remaining}}) no se procesarán."
     },
     "exempt": {
       "playback": "Reproducción",
@@ -7600,10 +7619,11 @@
     },
     "summary": {
       "stopped": "Detenida",
-      "partial": "{{done}} hechas, {{failed}} fallidas"
+      "partial": "Hechas: {{done}}, con error: {{failed}}"
     },
     "step": {
-      "finalising": "Finalizando {{count}} elementos",
+      "finalising_one": "Finalizando {{count}} elemento",
+      "finalising_other": "Finalizando {{count}} elementos",
       "SubtitleTranslate": {
         "waiting": "Esperando un turno de traducción",
         "translating": "Traduciendo"
@@ -7663,6 +7683,7 @@
     "origin": {
       "scheduled": "Programada",
       "manual": "Iniciada por {{name}}",
+      "manual_anonymous": "Iniciada a mano",
       "download": "Tras la descarga",
       "library": "Biblioteca añadida",
       "playback": "Reproducción · {{name}} en {{device}}",

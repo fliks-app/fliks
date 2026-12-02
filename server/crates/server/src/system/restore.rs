@@ -607,7 +607,8 @@ async fn settle(st: &AppState, pool: &PgPool) -> Result<(), AppError> {
 /// How long a stopped task gets to end before the restore is refused.
 const STOP_WAIT: Duration = Duration::from_secs(30);
 
-/// The running server and engine tasks a restore stops (worker leases are left alone).
+/// The server and engine tasks whose body runs, which a restore stops. A root past its body (`children`) runs
+/// nothing and stopping it would cancel the leased encodes under it: worker tasks are left alone (D11).
 pub async fn running_owned(db: &PgPool) -> sqlx::Result<Vec<tasks::TaskRow>> {
     use tasks::kinds::Executor;
     let owned: Vec<String> = tasks::kinds::all()
@@ -615,17 +616,33 @@ pub async fn running_owned(db: &PgPool) -> sqlx::Result<Vec<tasks::TaskRow>> {
         .filter(|k| matches!(k.executor, Executor::Server | Executor::Engine))
         .map(|k| k.name.to_owned())
         .collect();
-    tasks::store::running_of(db, Some(&owned)).await
+    let mut running = tasks::store::running_of(db, Some(&owned)).await?;
+    running.retain(|r| r.phase.as_deref() != Some("children"));
+    Ok(running)
 }
 
-/// D11: the running server and engine tasks are stopped with `confirm_stop`, else they refuse.
-async fn quiesce(st: &AppState, gate: &tasks::Gate, confirm_stop: bool) -> Result<(), AppError> {
+/// A task refused by the closed gate leaves it at once: waiting for them tells a pass in flight from a body.
+const SETTLE: Duration = Duration::from_secs(2);
+
+/// D11: the running server and engine tasks are stopped with `confirm_stop`, else they refuse. A dispatcher
+/// entry in flight is counted by the gate before its row reads `running`, so the gate is waited on too.
+pub(crate) async fn quiesce(
+    st: &AppState,
+    gate: &tasks::Gate,
+    confirm_stop: bool,
+) -> Result<(), AppError> {
     let busy = || AppError::conflict("A command is running");
     let running = running_owned(&st.db).await?;
-    if running.is_empty() {
+    if running.is_empty() && gate.running() == 0 {
         return Ok(());
     }
     if !confirm_stop {
+        if running.is_empty()
+            && gate.wait_idle(SETTLE).await
+            && running_owned(&st.db).await?.is_empty()
+        {
+            return Ok(());
+        }
         return Err(busy());
     }
     for r in &running {
@@ -922,6 +939,49 @@ mod tests {
     #[sqlx::test(migrations = false)]
     async fn a_restore_without_confirm_stop_refuses_a_running_task(pool: PgPool) {
         assert!(quiesced(pool, "Backup", false).await.is_err());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_restore_waits_for_a_dispatcher_entry_in_flight(pool: PgPool) {
+        db::migrate(&pool).await.unwrap();
+        let st = AppState::new(
+            pool,
+            Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        let gate = st.tasks.gate();
+        let entry = gate.enter().unwrap();
+        let _claim = st.jobs.claim(RESTORE).unwrap();
+        let early =
+            tokio::time::timeout(Duration::from_millis(200), quiesce(&st, &gate, true)).await;
+        assert!(early.is_err(), "a counted entry holds the restore back");
+        drop(entry);
+        quiesce(&st, &gate, true).await.unwrap();
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_root_past_its_body_is_neither_listed_nor_stopped(pool: PgPool) {
+        db::migrate(&pool).await.unwrap();
+        let st = AppState::new(
+            pool.clone(),
+            Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        sqlx::query(
+            r#"INSERT INTO tasks (id, "rootId", kind, lane, state, phase, position, "originKind")
+               VALUES (1, 1, 'RescanAll', 'RescanAll', 'running', 'children', 1, 'manual')"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(running_owned(&pool).await.unwrap().is_empty());
+        let _claim = st.jobs.claim(RESTORE).unwrap();
+        quiesce(&st, &st.tasks.gate(), true).await.unwrap();
+        let state: String = sqlx::query_scalar("SELECT state FROM tasks WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(state, "running");
     }
 
     #[sqlx::test(migrations = false)]

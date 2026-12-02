@@ -34,7 +34,7 @@ pub struct Command {
 const STATUS: &str = "CASE state WHEN 'queued' THEN 'queued' WHEN 'running' THEN 'running' \
     WHEN 'paused' THEN 'running' WHEN 'done' THEN 'completed' WHEN 'skipped' THEN 'completed' ELSE 'failed' END";
 
-/// Rows a bulk job's items are not listed (`TaskRow::in_bulk`).
+/// Rows a bulk job's items are not listed (`TaskRow::unlisted`).
 const LISTED: &str = r#""parentId" IS NULL AND NOT COALESCE("originRef" ? 'bulk', false)"#;
 
 /// The `Command` columns of a `tasks` row; a cancelled row reads as interrupted, or as stopped by a user.

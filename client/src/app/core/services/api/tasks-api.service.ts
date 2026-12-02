@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import type {
   TaskAction, TaskOnDemand, TaskPage, TaskQuery, TaskRow, TaskSchedule, TaskSummary,
 } from '../../models/task';
@@ -33,8 +34,10 @@ export class TasksApiService {
     return firstValueFrom(this.http.get<TaskSummary>('/api/tasks/summary', { params }));
   }
 
+  /** The caller shows the refusal in a dialog, so the global toast is skipped. */
   act(id: number, action: TaskAction) {
-    return firstValueFrom(this.http.post<void>(`/api/tasks/${id}/${action}`, {}));
+    const context = new HttpContext().set(SKIP_ERROR_TOAST, true);
+    return firstValueFrom(this.http.post<void>(`/api/tasks/${id}/${action}`, {}, { context }));
   }
 
   pauseAll(until?: string) {

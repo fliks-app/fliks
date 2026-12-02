@@ -157,7 +157,7 @@ pub fn kinds() -> Vec<Kind> {
         // A request that meets a running rescan runs again after it: a removal a watch asked for is not lost.
         dup: crate::tasks::kinds::Duplicates {
             running: crate::tasks::kinds::Dup::Rerun,
-            ..Kind::server("", "", "").dup
+            ..Kind::server("", "").dup
         },
         exemption: Exemption::WhenManual,
         activity: Some(|r| {
@@ -168,7 +168,7 @@ pub fn kinds() -> Vec<Kind> {
                 )
             })
         }),
-        ..Kind::server("Rescan", "library", "tasks.kind.Rescan")
+        ..Kind::server("Rescan", "library")
     };
     let analyze = Kind {
         body: Some(|ctx| analyze_body(ctx).boxed()),
@@ -179,7 +179,7 @@ pub fn kinds() -> Vec<Kind> {
         dup: crate::tasks::kinds::Duplicates {
             route: crate::tasks::kinds::Dup::Join,
             running: crate::tasks::kinds::Dup::Join,
-            ..Kind::server("", "", "").dup
+            ..Kind::server("", "").dup
         },
         activity: Some(|r| {
             Some({
@@ -190,7 +190,7 @@ pub fn kinds() -> Vec<Kind> {
             })
         }),
         unit: Some("jobs"),
-        ..Kind::server("Analyze", "library", "tasks.kind.Analyze")
+        ..Kind::server("Analyze", "library")
     };
     let extract = Kind {
         request: Some(subtitle_request),
@@ -204,7 +204,7 @@ pub fn kinds() -> Vec<Kind> {
                 )
             })
         }),
-        ..Kind::engine("SubtitleExtract", "subtitles", "tasks.kind.SubtitleExtract")
+        ..Kind::engine("SubtitleExtract", "subtitles")
     };
     vec![rescan, analyze, extract]
 }

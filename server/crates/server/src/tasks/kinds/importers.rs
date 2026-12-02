@@ -17,16 +17,7 @@ fn import_kind(name: &'static str) -> Kind {
             running: Dup::Refuse,
         },
         on_restart: Restart::Fail,
-        ..Kind::server(name, "import", label(name))
-    }
-}
-
-fn label(name: &str) -> &'static str {
-    match name {
-        "ImportWatchHistory" => "tasks.kind.ImportWatchHistory",
-        "ImportSeerrRequests" => "tasks.kind.ImportSeerrRequests",
-        "ImportLidarrFollowUp" => "tasks.kind.ImportLidarrFollowUp",
-        _ => "tasks.kind.ImportSonarrFollowUp",
+        ..Kind::server(name, "import")
     }
 }
 

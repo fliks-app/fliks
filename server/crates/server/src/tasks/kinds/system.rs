@@ -5,12 +5,12 @@ use futures_util::FutureExt;
 
 /// A scheduled-job kind: its own lane, one at a time, one active task per name.
 macro_rules! job {
-    ($name:literal, $category:literal, $label:literal) => {
+    ($name:literal, $category:literal) => {
         Kind {
             body: Some(|ctx| crate::jobs::bodies::run_task(ctx).boxed()),
             dedupe: |_| Some($name.to_owned()),
             legacy_producer: true,
-            ..Kind::server($name, $category, $label)
+            ..Kind::server($name, $category)
         }
     };
 }
@@ -38,7 +38,7 @@ pub fn kinds() -> Vec<Kind> {
             running: Dup::Join,
         },
         on_restart: Restart::Fail,
-        ..job!("Backup", "maintenance", "system.cmd_backup")
+        ..job!("Backup", "maintenance")
     };
     let bulk = |kind: Kind| Kind {
         pausable: true,
@@ -55,89 +55,33 @@ pub fn kinds() -> Vec<Kind> {
     };
     vec![
         backup,
-        job!(
-            "RefreshPluginSources",
-            "maintenance",
-            "system.cmd_refresh_plugin_sources"
-        ),
-        fanout(job!(
-            "RefreshMetadata",
-            "library",
-            "system.cmd_refresh_metadata"
-        )),
+        job!("RefreshPluginSources", "maintenance"),
+        fanout(job!("RefreshMetadata", "library")),
         Kind {
             // An install cut halfway leaves a plugin half written.
             stoppable: false,
             on_restart: Restart::Fail,
-            ..job!("UpdatePlugins", "maintenance", "system.cmd_update_plugins")
+            ..job!("UpdatePlugins", "maintenance")
         },
-        bulk(job!(
-            "SubtitleSearch",
-            "subtitles",
-            "system.cmd_subtitle_search"
-        )),
-        bulk(job!(
-            "SubtitleUpgrade",
-            "subtitles",
-            "system.cmd_subtitle_upgrade"
-        )),
-        job!(
-            "AcquisitionSweep",
-            "acquisition",
-            "system.cmd_acquisition_sweep"
-        ),
-        job!("MediaCleanup", "maintenance", "system.cmd_media_cleanup"),
-        job!("FollowRefresh", "maintenance", "system.cmd_follow_refresh"),
-        job!(
-            "PodcastRefresh",
-            "maintenance",
-            "system.cmd_podcast_refresh"
-        ),
-        job!("LiveTvSourceRefresh", "livetv", "liveTv.jobs.sourceRefresh"),
-        job!("LiveTvGuideRefresh", "livetv", "liveTv.jobs.guideRefresh"),
-        job!("LiveTvGuidePrune", "livetv", "liveTv.jobs.guidePrune"),
-        fanout(job!("RescanAll", "library", "tasks.kind.RescanAll")),
-        fanout(job!(
-            "RefreshMissingMetadata",
-            "library",
-            "tasks.kind.RefreshMissingMetadata"
-        )),
-        fanout(job!(
-            "RescanMissingFiles",
-            "library",
-            "tasks.kind.RescanMissingFiles"
-        )),
-        fanout(job!(
-            "GenerateSprites",
-            "library",
-            "tasks.kind.GenerateSprites"
-        )),
-        fanout(job!(
-            "GenerateMissingSprites",
-            "library",
-            "tasks.kind.GenerateMissingSprites"
-        )),
-        fanout(job!("DetectMarkers", "library", "tasks.kind.DetectMarkers")),
-        fanout(job!(
-            "DetectMissingMarkers",
-            "library",
-            "tasks.kind.DetectMissingMarkers"
-        )),
-        boot(fanout(job!(
-            "RescanStaleProbes",
-            "library",
-            "tasks.kind.RescanStaleProbes"
-        ))),
-        boot(job!(
-            "FillMissingImages",
-            "library",
-            "tasks.kind.FillMissingImages"
-        )),
-        boot(job!(
-            "RatingsBackfill",
-            "library",
-            "tasks.kind.RatingsBackfill"
-        )),
+        bulk(job!("SubtitleSearch", "subtitles")),
+        bulk(job!("SubtitleUpgrade", "subtitles")),
+        job!("AcquisitionSweep", "acquisition"),
+        job!("MediaCleanup", "maintenance"),
+        job!("FollowRefresh", "maintenance"),
+        job!("PodcastRefresh", "maintenance"),
+        job!("LiveTvSourceRefresh", "livetv"),
+        job!("LiveTvGuideRefresh", "livetv"),
+        job!("LiveTvGuidePrune", "livetv"),
+        fanout(job!("RescanAll", "library")),
+        fanout(job!("RefreshMissingMetadata", "library")),
+        fanout(job!("RescanMissingFiles", "library")),
+        fanout(job!("GenerateSprites", "library")),
+        fanout(job!("GenerateMissingSprites", "library")),
+        fanout(job!("DetectMarkers", "library")),
+        fanout(job!("DetectMissingMarkers", "library")),
+        boot(fanout(job!("RescanStaleProbes", "library"))),
+        boot(job!("FillMissingImages", "library")),
+        boot(job!("RatingsBackfill", "library")),
     ]
 }
 

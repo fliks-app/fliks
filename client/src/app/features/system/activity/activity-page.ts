@@ -9,8 +9,8 @@ import { TasksApiService } from '../../../core/services/api/tasks-api.service';
 import { readStored, writeStored } from '../../../core/utils/local-flag';
 import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
-import type {
-  TaskOnDemand, TaskPause, TaskRow, TaskSchedule, TaskSummary,
+import {
+  ACTIVE_STATES, type TaskOnDemand, type TaskPause, type TaskRow, type TaskSchedule, type TaskSummary,
 } from '../../../core/models/task';
 import { TaskActionsService } from './task-actions.service';
 import { TaskRowComponent } from './task-row/task-row';
@@ -94,6 +94,7 @@ export class ActivityPageComponent {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private refreshing = false;
   private queued = false;
+  private destroyed = false;
 
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
@@ -105,12 +106,17 @@ export class ActivityPageComponent {
     });
     this.sse.on('task.changed').pipe(takeUntilDestroyed()).subscribe(() => this.schedule());
     this.actions.done.pipe(takeUntilDestroyed()).subscribe(() => void this.reload());
+    void this.reload();
     // A new connection id says the stream we were on is gone: what we show may be stale.
+    let seen = this.sse.connectionId();
     effect(() => {
-      if (!this.sse.connectionId()) return;
+      const id = this.sse.connectionId();
+      if (!id || id === seen) return;
+      seen = id;
       untracked(() => void this.reload());
     });
     this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
       if (this.timer) clearTimeout(this.timer);
     });
   }
@@ -196,6 +202,7 @@ export class ActivityPageComponent {
     }
     this.refreshing = true;
     void this.reload().finally(() => {
+      if (this.destroyed) return;
       this.timer = setTimeout(() => {
         this.timer = null;
         this.refreshing = false;
@@ -259,7 +266,7 @@ export class ActivityPageComponent {
       const task = await this.api.get(id);
       const root = task.rootId === task.id ? task : await this.api.get(task.rootId);
       this.highlightId.set(root.id);
-      const active = root.state === 'queued' || root.state === 'running' || root.state === 'paused';
+      const active = ACTIVE_STATES.includes(root.state);
       this.tab.set(active ? 'live' : 'history');
     } catch {
       this.highlightId.set(null);

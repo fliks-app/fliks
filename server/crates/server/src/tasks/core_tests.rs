@@ -288,6 +288,120 @@ async fn a_failed_worker_job_retries_through_the_worker_enqueue(pool: PgPool) {
     ));
 }
 
+/// A media file the facts of a worker job can name.
+async fn file(pool: &PgPool) -> i32 {
+    sqlx::raw_sql(
+        r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
+           INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+           INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES (1, 'M', 'movie', 1, 'm');
+           INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "streamInfo")
+             VALUES (1, 1, 1, 'f.mkv', 1, 'x', '{}')"#,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    1
+}
+
+/// A leased job of `kind` on `file`, ended with `fin`; its task and wire ids.
+async fn ended(st: &AppState, kind: &str, file: i32, fin: worker::Finish) -> (i64, i64) {
+    let mut j = NewWorkerJob::new(kind, json!({"profile": "p"}), "p");
+    j.media_file_id = Some(file);
+    let mut tx = st.db.begin().await.unwrap();
+    let out = enqueue_in(&mut tx, &j).await.unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query(
+        r#"UPDATE tasks SET state = 'running', phase = 'leased', attempt = 1 WHERE id = $1"#,
+    )
+    .bind(out.task_id)
+    .execute(&st.db)
+    .await
+    .unwrap();
+    let mut tx = st.db.begin().await.unwrap();
+    let e = worker::end_in(&mut tx, out.job_id, &fin).await.unwrap();
+    tx.commit().await.unwrap();
+    worker::defer(e);
+    worker::drain(st).await;
+    (out.task_id, out.job_id)
+}
+
+async fn count(pool: &PgPool, sql: &str, id: i64) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned()))
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_generic_retry_of_an_optimize_job_deletes_its_fact(pool: PgPool) {
+    let st = state(&pool).await;
+    let f = file(&pool).await;
+    let fin = worker::Finish::failed(json!({"class": "engine"}), None, true);
+    let (task, job_id) = ended(&st, "optimize", f, fin).await;
+    let fact = r#"SELECT count(*) FROM optimize_encodes WHERE "jobId" = $1"#;
+    assert_eq!(count(&pool, fact, job_id).await, 1);
+    control::retry(&st, task, None).await.unwrap();
+    assert_eq!(count(&pool, fact, job_id).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_generic_retry_of_a_karaoke_step_deletes_its_failure(pool: PgPool) {
+    let st = state(&pool).await;
+    let f = file(&pool).await;
+    let fin = worker::Finish::failed(json!({"class": "model", "message": "m"}), None, true);
+    let (task, _) = ended(&st, "separate", f, fin).await;
+    let fact = r#"SELECT count(*) FROM karaoke_steps WHERE "mediaFileId" = $1"#;
+    assert_eq!(count(&pool, fact, i64::from(f)).await, 1);
+    assert!(
+        crate::karaoke::jobs::failures(&pool, f)
+            .await
+            .unwrap()
+            .separate
+            .is_some()
+    );
+    control::retry(&st, task, None).await.unwrap();
+    assert_eq!(count(&pool, fact, i64::from(f)).await, 0);
+    assert!(
+        crate::karaoke::jobs::failures(&pool, f)
+            .await
+            .unwrap()
+            .separate
+            .is_none()
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_cancelled_karaoke_step_leaves_a_failed_fact_for_the_background_pass(pool: PgPool) {
+    let st = state(&pool).await;
+    let f = file(&pool).await;
+    let error = json!({"class": "cancelled", "message": "cancelled by an admin"});
+    let (_, job_id) = ended(&st, "separate", f, worker::Finish::cancelled(error)).await;
+    let row: (String, Option<String>) = sqlx::query_as(
+        r#"SELECT outcome, payload ->> 'profile' FROM karaoke_steps WHERE "jobId" = $1"#,
+    )
+    .bind(job_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row, ("failed".into(), Some("p".into())));
+    let failure = crate::karaoke::jobs::failures(&pool, f)
+        .await
+        .unwrap()
+        .separate;
+    assert_eq!(failure, Some(crate::karaoke::run::Failure::Cancelled));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_cancelled_optimize_job_leaves_no_fact(pool: PgPool) {
+    let st = state(&pool).await;
+    let f = file(&pool).await;
+    let error = json!({"class": "cancelled", "message": "cancelled by an admin"});
+    let (_, job_id) = ended(&st, "optimize", f, worker::Finish::cancelled(error)).await;
+    let fact = r#"SELECT count(*) FROM optimize_encodes WHERE "jobId" = $1"#;
+    assert_eq!(count(&pool, fact, job_id).await, 0);
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_child_cannot_be_added_to_a_stopped_task(pool: PgPool) {
     let st = state(&pool).await;

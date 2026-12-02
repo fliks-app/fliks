@@ -41,7 +41,7 @@ impl Gate {
 
     /// Counts a task about to start; `None` while a restore holds the gate. Counting comes first, so a restore
     /// that closes the gate afterwards sees the task, and one that closed it before refuses it.
-    pub(super) fn enter(&self) -> Option<Running> {
+    pub(crate) fn enter(&self) -> Option<Running> {
         self.0.running.fetch_add(1, Ordering::SeqCst);
         let running = Running(self.clone());
         (!self.is_closed()).then_some(running)

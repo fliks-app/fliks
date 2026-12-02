@@ -24,7 +24,8 @@ fn active() -> String {
 }
 
 /// A finished encode keeps no worker, progress or pause: those are the lease's.
-const ENCODES: &str = r#"SELECT e."jobId", e.id, e.kind, e."mediaFileId", e.outcome, e.priority, 0::bigint, e.attempt,
+const ENCODES: &str = r#"SELECT e."jobId", e.id, e.kind, e."mediaFileId",
+    CASE WHEN e.error ->> 'class' = 'cancelled' THEN 'cancelled' ELSE e.outcome END, e.priority, 0::bigint, e.attempt,
     e.failures, (CASE WHEN e.outcome = 'done' THEN 1 ELSE 0 END)::real, false, NULL::text, e."deviceId", NULL::text,
     e.error, e."inPath", e."inSize", e."outSize", e.payload, e.result, e.diff,
     (e.kind = 'optimize' AND e.outcome = 'done' AND e.result #>> '{journal,backup}' IS NOT NULL
@@ -32,7 +33,8 @@ const ENCODES: &str = r#"SELECT e."jobId", e.id, e.kind, e."mediaFileId", e.outc
     e."createdAt", e."updatedAt", e."startedAt", e."encodedAt", e."finishedAt"
   FROM optimize_encodes e"#;
 
-const KARAOKE: &str = r#"SELECT k."jobId", NULL::bigint, k.kind, k."mediaFileId", k.outcome, k.priority, 0::bigint, k.attempt, k.failures,
+const KARAOKE: &str = r#"SELECT k."jobId", NULL::bigint, k.kind, k."mediaFileId",
+    CASE WHEN k.error ->> 'class' = 'cancelled' THEN 'cancelled' ELSE k.outcome END, k.priority, 0::bigint, k.attempt, k.failures,
     (CASE WHEN k.outcome = 'done' THEN 1 ELSE 0 END)::real, false, NULL::text, NULL::text, NULL::text, k.error,
     NULL::text, NULL::bigint, NULL::bigint, k.payload, k.result, NULL::jsonb, false,
     k."createdAt", k."updatedAt", NULL::timestamptz, NULL::timestamptz, k."finishedAt"

@@ -397,7 +397,7 @@ pub async fn backup_create(State(st): State<AppState>, a: ApiAuthed) -> Result<R
     manage_all(&a)?;
     let new = NewTask::new("Backup")
         .payload(json!({"prune": false}))
-        .origin(Origin::manual(a.user_id()));
+        .origin(Origin::manual(a.user_id()).unlisted());
     let ended = detached(async move {
         tasks::run_now_and_wait(&st, new)
             .await

@@ -104,7 +104,7 @@ pub fn kinds() -> Vec<Kind> {
             let id = format!("OrphanScan:{}", r.payload["path"].as_str()?);
             Some(("OrphanScan".to_owned(), id))
         }),
-        ..Kind::server("OrphanScan", "import", "tasks.kind.OrphanScan")
+        ..Kind::server("OrphanScan", "import")
     };
     let library = Kind {
         body: Some(|ctx| async move { disk::batch_task(ctx).await }.boxed()),
@@ -118,7 +118,7 @@ pub fn kinds() -> Vec<Kind> {
         on_end: Some(disk::batch_ended),
         rollup: Some(disk::title_rollup),
         activity: Some(|r| Some(("OrphanImport".to_owned(), format!("OrphanImport:{}", r.id)))),
-        ..Kind::server("LibraryImport", "import", "tasks.kind.LibraryImport")
+        ..Kind::server("LibraryImport", "import")
     };
     let import = Kind {
         body: Some(|ctx| async move { crate::plugins::ingest::task(ctx).await }.boxed()),
@@ -130,7 +130,7 @@ pub fn kinds() -> Vec<Kind> {
         exempt_inherited: false,
         dup: JOIN,
         on_restart: Restart::Fail,
-        ..Kind::server("Import", "import", "tasks.kind.Import")
+        ..Kind::server("Import", "import")
     };
     let title = Kind {
         body: Some(|ctx| async move { disk::import_item_task(&ctx).await }.boxed()),
@@ -153,7 +153,7 @@ pub fn kinds() -> Vec<Kind> {
             let id = format!("OrphanImport:{}:{}", r.parent_id?, r.id);
             Some(("OrphanImport".to_owned(), id))
         }),
-        ..Kind::server("LibraryTitle", "import", "tasks.kind.LibraryTitle")
+        ..Kind::server("LibraryTitle", "import")
     };
     let watch = Kind {
         body: Some(|ctx| async move { watch::body::run(ctx).await }.boxed()),
@@ -177,7 +177,7 @@ pub fn kinds() -> Vec<Kind> {
         legacy_producer: false,
         unit: Some("titles"),
         main_phase: Some("import"),
-        ..Kind::server("WatchSync", "import", "tasks.kind.WatchSync")
+        ..Kind::server("WatchSync", "import")
     };
     let volume = Kind {
         body: Some(|ctx| async move { crate::requests::series::volume_task(ctx).await }.boxed()),
@@ -188,7 +188,7 @@ pub fn kinds() -> Vec<Kind> {
         exempt_inherited: false,
         dup: JOIN,
         retry_delays: &[60, 300],
-        ..Kind::server("VolumeImport", "import", "tasks.kind.VolumeImport")
+        ..Kind::server("VolumeImport", "import")
     };
     let enrich = Kind {
         body: Some(|ctx| async move { post_import::enrich_task(ctx).await }.boxed()),
@@ -203,7 +203,7 @@ pub fn kinds() -> Vec<Kind> {
             let id = format!("PostImportEnrich:{}", r.payload["fileId"]);
             Some(("PostImportEnrich".to_owned(), id))
         }),
-        ..Kind::server("Enrich", "import", "tasks.kind.Enrich")
+        ..Kind::server("Enrich", "import")
     };
     let settle = Kind {
         body: Some(|ctx| async move { post_import::settle_task(ctx).await }.boxed()),
@@ -217,7 +217,7 @@ pub fn kinds() -> Vec<Kind> {
         },
         rearms: true,
         internal: true,
-        ..Kind::server("Settle", "import", "tasks.kind.Settle")
+        ..Kind::server("Settle", "import")
     };
     let search = Kind {
         body: Some(|ctx| {
@@ -235,11 +235,7 @@ pub fn kinds() -> Vec<Kind> {
                 )
             })
         }),
-        ..Kind::server(
-            "SubtitleSearchFile",
-            "subtitles",
-            "tasks.kind.SubtitleSearchFile",
-        )
+        ..Kind::server("SubtitleSearchFile", "subtitles")
     };
     let sync = Kind {
         body: Some(|ctx| async move { post_import::auto_sync_task(ctx).await }.boxed()),
@@ -248,11 +244,7 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("sync:{}", p["subtitleId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
-        ..Kind::server(
-            "SubtitleAutoSync",
-            "subtitles",
-            "tasks.kind.SubtitleAutoSync",
-        )
+        ..Kind::server("SubtitleAutoSync", "subtitles")
     };
     let images = Kind {
         body: Some(|ctx| async move { post_import::images_task(ctx).await }.boxed()),
@@ -260,7 +252,7 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("images:{}", p["mediaId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
-        ..Kind::server("MediaImages", "import", "tasks.kind.MediaImages")
+        ..Kind::server("MediaImages", "import")
     };
     let credits = Kind {
         body: Some(|ctx| async move { post_import::credits_task(ctx).await }.boxed()),
@@ -268,7 +260,7 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("credits:{}", p["mediaId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
-        ..Kind::server("MediaCredits", "import", "tasks.kind.MediaCredits")
+        ..Kind::server("MediaCredits", "import")
     };
     let artwork = Kind {
         body: Some(|ctx| async move { post_import::artwork_task(ctx).await }.boxed()),
@@ -276,7 +268,7 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("artwork:{}", p["mediaId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
-        ..Kind::server("ArtworkFill", "import", "tasks.kind.ArtworkFill")
+        ..Kind::server("ArtworkFill", "import")
     };
     vec![
         scan, library, import, title, watch, volume, enrich, settle, search, sync, images, credits,

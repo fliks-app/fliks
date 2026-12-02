@@ -7,7 +7,7 @@ import { PaginationComponent } from '../../../../shared/components/pagination/pa
 import { LocaleDatePipe } from '../../../../core/pipes/locale-date.pipe';
 import { ConfirmationService } from '../../../../core/services/confirmation.service';
 import { TasksApiService } from '../../../../core/services/api/tasks-api.service';
-import type { TaskRow } from '../../../../core/models/task';
+import { ENDED_STATES, type TaskRow } from '../../../../core/models/task';
 import { TaskActionsService } from '../task-actions.service';
 import { TaskRowComponent } from '../task-row/task-row';
 
@@ -38,7 +38,7 @@ export class ActivityHistoryComponent {
   readonly highlightId = input<number | null>(null);
   readonly loaded = output<void>();
 
-  protected readonly states = ['done', 'failed', 'cancelled', 'skipped'] as const;
+  protected readonly states = ENDED_STATES;
   protected readonly origins = ['scheduled', 'manual', 'download', 'library', 'playback', 'boot', 'system', 'watch'] as const;
 
   protected readonly rows = signal<TaskRow[]>([]);

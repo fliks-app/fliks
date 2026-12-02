@@ -3,44 +3,77 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
+import { describe, expect, it } from 'vitest';
 import { TaskRowComponent } from './task-row';
 import type { TaskRow } from '../../../../core/models/task';
 
-describe('TaskRowComponent watch origin', () => {
+const EN = {
+  activity_page: {
+    origin: { watch: 'Watched · {{folder}}' },
+    retried_automatically: 'resumed automatically · view',
+    imported_finalising: 'Imported · finalizing paused',
+  },
+  tasks: { error: { worker: { io: 'A read or write failed during the job. {{reason}}' } } },
+};
+
+function render(patch: Partial<TaskRow>): string {
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      provideRouter([]),
+      provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of(EN) } } }),
+    ],
+  });
+  const fixture = TestBed.createComponent(TaskRowComponent);
+  fixture.componentRef.setInput('task', {
+    id: 1,
+    kind: 'WatchSync',
+    category: 'library',
+    label: { key: 'x' },
+    state: 'running',
+    held: false,
+    rootId: 1,
+    exempt: false,
+    attempt: 1,
+    priority: 0,
+    failedDescendants: 0,
+    activeDescendants: 0,
+    childCount: 0,
+    createdAt: '2026-12-02T00:00:00Z',
+    can: { stop: false, pause: false, resume: false, prioritize: false, retry: false, interrupt: false },
+    ...patch,
+  } as unknown as TaskRow);
+  fixture.detectChanges();
+  return (fixture.nativeElement as HTMLElement).textContent ?? '';
+}
+
+describe('TaskRowComponent', () => {
   it('passes the watched folder to the origin translation', () => {
-    TestBed.configureTestingModule({
-      providers: [
-        provideZonelessChangeDetection(),
-        provideRouter([]),
-        provideTranslateService({
-          lang: 'en',
-          loader: {
-            provide: TranslateLoader,
-            useValue: { getTranslation: () => of({ activity_page: { origin: { watch: 'Watched · {{folder}}' } } }) },
-          },
-        }),
-      ],
+    const text = render({ origin: { kind: 'watch', ref: { libraryId: 1, folderId: 2, path: '/media/films' } } });
+    expect(text).toContain('Watched · /media/films');
+  });
+
+  it('shows the automatic replay note for a replayed plugin import', () => {
+    expect(render({ state: 'failed', retriedBy: 2, origin: { kind: 'download' } })).toContain('resumed automatically');
+  });
+
+  it('does not show it after a manual retry', () => {
+    expect(render({ state: 'failed', retriedBy: 2, origin: { kind: 'scheduled' } })).not.toContain('resumed automatically');
+  });
+
+  it('shows the finalising note from the server held flag', () => {
+    expect(render({ held: true })).toContain('Imported · finalizing paused');
+  });
+
+  it('hides the finalising note when the server does not hold the row', () => {
+    expect(render({ held: false })).not.toContain('Imported · finalizing paused');
+  });
+
+  it('renders a worker error with its readable reason', () => {
+    const text = render({
+      state: 'failed',
+      error: { key: 'tasks.error.worker.io', params: { reason: 'permission denied' } },
     });
-    const fixture = TestBed.createComponent(TaskRowComponent);
-    fixture.componentRef.setInput('task', {
-      id: 1,
-      kind: 'WatchSync',
-      category: 'library',
-      label: { key: 'x' },
-      state: 'running',
-      held: false,
-      rootId: 1,
-      exempt: false,
-      attempt: 1,
-      priority: 0,
-      failedDescendants: 0,
-      activeDescendants: 0,
-      childCount: 0,
-      createdAt: '2026-12-02T00:00:00Z',
-      can: { stop: false, pause: false, resume: false, prioritize: false, retry: false, interrupt: false },
-      origin: { kind: 'watch', ref: { libraryId: 1, folderId: 2, path: '/media/films' } },
-    } as unknown as TaskRow);
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Watched · /media/films');
+    expect(text).toContain('A read or write failed during the job. permission denied');
   });
 });

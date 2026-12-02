@@ -7572,7 +7572,26 @@
       "watch_folder_gone": "The watched folder is no longer part of its library",
       "watch_stat_timeout": "The folder did not answer in time, it will be tried again",
       "watch_actor_gone": "The administrator who switched the watch on is gone",
-      "watch_actor_rights": "The administrator who switched the watch on no longer manages this library"
+      "watch_actor_rights": "The administrator who switched the watch on no longer manages this library",
+      "worker": {
+        "access": "The worker cannot read or write a path. {{reason}}",
+        "io": "A read or write failed during the job. {{reason}}",
+        "corrupt": "The source file cannot be decoded. {{reason}}",
+        "damaged": "The source file has decode errors and is left as it is. {{reason}}",
+        "nospace": "No space left for the staging file. {{reason}}",
+        "engine": "The encoder failed. {{reason}}",
+        "network": "A transfer with the server failed. {{reason}}",
+        "verify": "The output did not match the source. {{reason}}",
+        "busy": "The device or the file is busy. {{reason}}",
+        "stale": "The source file changed since the job was queued. {{reason}}",
+        "model": "A model the step needs is missing. {{reason}}",
+        "unsupported": "The source holds a stream that cannot be handled. {{reason}}",
+        "cancelled": "Cancelled. {{reason}}",
+        "nothing_to_do": "Nothing to change: the video was kept as it is.",
+        "ocr_pending": "Waiting for the subtitle text recognition.",
+        "shared": "Shared with another file, left as it is.",
+        "unknown": "The job failed. {{reason}}"
+      }
     },
     "wait": {
       "parent_paused": "Waiting: the task it belongs to is paused",
@@ -7589,8 +7608,8 @@
       "no_worker": "Waiting for a worker device"
     },
     "stop_note": {
-      "LibraryImport": "The {{done}} titles imported stay; the {{remaining}} remaining will not be imported.",
-      "bulk": "The {{done}} items already processed stay; the {{remaining}} remaining will not be processed."
+      "LibraryImport": "Imported titles stay ({{done}}); the remaining ones ({{remaining}}) will not be imported.",
+      "bulk": "Items already processed stay ({{done}}); the remaining ones ({{remaining}}) will not be processed."
     },
     "exempt": {
       "playback": "Playback",
@@ -7600,10 +7619,11 @@
     },
     "summary": {
       "stopped": "Stopped",
-      "partial": "{{done}} done, {{failed}} failed"
+      "partial": "Done: {{done}}, failed: {{failed}}"
     },
     "step": {
-      "finalising": "Finalizing {{count}} items",
+      "finalising_one": "Finalizing {{count}} item",
+      "finalising_other": "Finalizing {{count}} items",
       "SubtitleTranslate": {
         "waiting": "Waiting for a translation slot",
         "translating": "Translating"
@@ -7663,6 +7683,7 @@
     "origin": {
       "scheduled": "Scheduled",
       "manual": "Started by {{name}}",
+      "manual_anonymous": "Started by hand",
       "download": "After download",
       "library": "Library addition",
       "playback": "Playback · {{name}} on {{device}}",

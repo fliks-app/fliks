@@ -18,8 +18,9 @@ INSERT INTO optimize_encodes ("jobId", kind, outcome, "mediaFileId", payload, "p
   NULL, '{"class": "shared", "message": "reviewed with its twin"}', NULL, NULL, NULL, NULL, NULL,
   '2026-11-05 11:00:00+00', NULL, NULL, '2026-11-05 11:00:01+00', '2026-11-05 11:00:01+00');
 
-INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, priority, error, "createdAt", "finishedAt", "updatedAt")
-VALUES (9, 'align', 'failed', 13, '{}', 0, '{"class": "align", "message": "no lyrics"}',
+INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, priority, attempt, failures, error,
+                           "createdAt", "finishedAt", "updatedAt")
+VALUES (9, 'align', 'failed', 13, '{}', 0, 1, 1, '{"class": "align", "message": "no lyrics"}',
         '2026-11-07 10:00:00+00', '2026-11-07 10:00:01+00', '2026-11-07 10:00:01+00');
 
 INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", payload, "mediaFileId", state, phase, priority, position, attempt,

@@ -618,6 +618,7 @@ fn failure_of(error: Option<&Value>, result: Option<&Value>) -> Option<Failure> 
     Some(match e["class"].as_str() {
         Some("model") => Failure::ModelMissing { message },
         Some("unsupported") => Failure::Unsupported { message },
+        Some("cancelled") => Failure::Cancelled,
         _ => Failure::Failed { message },
     })
 }

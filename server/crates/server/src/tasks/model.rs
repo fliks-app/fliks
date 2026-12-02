@@ -1,6 +1,6 @@
 //! The task row and what creates one (`unified-activity` D2, D4, D10).
 use chrono::{DateTime, Utc};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sqlx::FromRow;
 
 /// Integer priority bands, highest first (D10).
@@ -153,6 +153,17 @@ impl Origin {
         self
     }
 
+    /// Marks the task as one `/api/commands` and the `command.*` events never list.
+    pub fn unlisted(mut self) -> Self {
+        let mut r = match self.reference.take() {
+            Some(Value::Object(o)) => o,
+            _ => Map::new(),
+        };
+        r.insert(UNLISTED_REF.into(), json!(true));
+        self.reference = Some(Value::Object(r));
+        self
+    }
+
     pub fn retry_of(user: Option<i32>, id: i64) -> Self {
         Self::manual(user).with_ref(json!({"retryOf": id}))
     }
@@ -210,11 +221,6 @@ impl NewTask {
 
     pub fn subject(mut self, subject: Value) -> Self {
         self.subject = Some(subject);
-        self
-    }
-
-    pub fn label(mut self, label: Value) -> Self {
-        self.label = Some(label);
         self
     }
 
@@ -309,17 +315,16 @@ pub struct TaskRow {
     pub updated_at: DateTime<Utc>,
 }
 
-/// The `originRef` key of a task a bulk legacy job runs for one item: it has no `commands` row of its own.
-pub const BULK_REF: &str = "bulk";
+/// The `originRef` key of a task the 7.4.0 code never listed as a command: an item of a bulk job, a synchronous
+/// route's task.
+pub const UNLISTED_REF: &str = "unlisted";
 
 impl TaskRow {
-    /// An item of a bulk job (a child, or marked): neither projected in `/api/commands` nor announced by `command.*`.
-    pub fn in_bulk(&self) -> bool {
-        self.parent_id.is_some()
-            || self
-                .origin_ref
-                .as_ref()
-                .is_some_and(|r| r.get(BULK_REF).is_some())
+    /// Neither projected in `/api/commands` nor announced by `command.*`.
+    pub fn unlisted(&self) -> bool {
+        self.origin_ref
+            .as_ref()
+            .is_some_and(|r| r.get(UNLISTED_REF).is_some())
     }
 
     pub fn is_root(&self) -> bool {

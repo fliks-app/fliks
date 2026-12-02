@@ -1147,6 +1147,14 @@ mod events {
         json!({"type": "SessionEnded", "sessionId": sid, "reason": "stopped"})
     }
 
+    /// The events watchdog never fires within a test: a dropped stream would lose a pushed frame.
+    fn patient() -> Timing {
+        Timing {
+            events_idle: Duration::from_secs(60),
+            ..fast()
+        }
+    }
+
     async fn runtime_engine(f: &Fake, timing: Timing) -> Engine {
         f.hello(Some(hello_body(&RUNTIME, "x")));
         let e = engine_with(&f.url, timing);
@@ -1216,7 +1224,7 @@ mod events {
             vec![job_snapshot("running", json!({}))],
         );
         f.connections(vec![Conn::Hold(vec![])]);
-        let e = runtime_engine(&f, fast()).await;
+        let e = runtime_engine(&f, patient()).await;
         let run = tokio::spawn({
             let e = e.clone();
             async move { e.run_job(&fingerprint_request(), None).await }
@@ -1225,8 +1233,44 @@ mod events {
             e.inner.jobs.pending().iter().any(|id| id == "j1")
         })
         .await;
+        eventually("connected", || !f.connected_at().is_empty()).await;
         let done = json!({"type": "BgJobDone", "jobId": "j1", "state": "done", "result": fingerprint_result()});
         f.push_frames(&frame(done));
+        assert!(matches!(
+            run.await.unwrap().unwrap(),
+            JobResult::Fingerprint { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn settles_a_job_that_ended_before_its_waiter_registered() {
+        let f = Fake::start().await;
+        f.script("GET", "/v1/sessions", vec![ok(json!([]))]);
+        f.script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
+        f.script(
+            "GET",
+            "/v1/jobs/j1",
+            vec![job_snapshot(
+                "done",
+                json!({"result": fingerprint_result()}),
+            )],
+        );
+        let done = json!({"type": "BgJobDone", "jobId": "j1", "state": "done", "result": fingerprint_result()});
+        f.connections(vec![Conn::Hold(vec![frame(done)])]);
+        let submit = f.pause("POST", "/v1/jobs");
+        f.hello(Some(hello_body(&RUNTIME, "x")));
+        let e = engine_with(&f.url, patient());
+        let mut feed = e.subscribe();
+        e.start_with(None, 4849).await;
+        let run = tokio::spawn({
+            let e = e.clone();
+            async move { e.run_job(&fingerprint_request(), None).await }
+        });
+        submit.reached().await;
+        while !matches!(next(&mut feed).await, Feed::Event(ev) if matches!(*ev, EngineEvent::BgJobDone { .. }))
+        {
+        }
+        submit.release();
         assert!(matches!(
             run.await.unwrap().unwrap(),
             JobResult::Fingerprint { .. }

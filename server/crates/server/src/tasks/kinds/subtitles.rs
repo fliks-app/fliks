@@ -47,7 +47,7 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
                 )
             })
         }),
-        ..Kind::server("SubtitleSync", "subtitles", "tasks.kind.SubtitleSync")
+        ..Kind::server("SubtitleSync", "subtitles")
     };
     let ocr = Kind {
         body: Some(|ctx| ocr::body(ctx).boxed()),
@@ -67,7 +67,7 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
                 )
             })
         }),
-        ..Kind::server("SubtitleOcr", "subtitles", "tasks.kind.SubtitleOcr")
+        ..Kind::server("SubtitleOcr", "subtitles")
     };
     let transcribe = Kind {
         body: Some(|ctx| transcribe::body(ctx).boxed()),
@@ -93,11 +93,7 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
                 )
             })
         }),
-        ..Kind::server(
-            "SubtitleTranscribe",
-            "subtitles",
-            "tasks.kind.SubtitleTranscribe",
-        )
+        ..Kind::server("SubtitleTranscribe", "subtitles")
     };
     vec![sync, ocr, transcribe]
 }
@@ -121,7 +117,7 @@ pub fn translate_kinds() -> Vec<Kind> {
             running: Dup::Join,
         },
         on_restart: Restart::Resume,
-        ..Kind::server(translate::KIND, "subtitles", "tasks.kind.SubtitleTranslate")
+        ..Kind::server(translate::KIND, "subtitles")
     }]
 }
 
