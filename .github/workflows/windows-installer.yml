@@ -117,7 +117,7 @@ jobs:
         if: env.IS_TAG == 'true'
         continue-on-error: true
         working-directory: windows
-        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --channel win-server --outputDir build\Releases
+        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --channel win-server --outputDir build\Releases
 
       - name: Make setup
         working-directory: windows
