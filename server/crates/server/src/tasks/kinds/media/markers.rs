@@ -14,15 +14,18 @@ pub fn kinds() -> Vec<Kind> {
     vec![Kind {
         body: Some(|ctx| crate::markers::run_intro_detection(ctx).boxed()),
         activity: Some(|row| {
-            let kind = row.kind.clone();
-            let id = format!("{kind}:{}", season(&row.payload));
-            (kind, id)
+            Some({
+                let kind = row.kind.clone();
+                let id = format!("{kind}:{}", season(&row.payload));
+                (kind, id)
+            })
         }),
         lane: |_, p| format!("markers:{}", season(p)),
         dedupe: |p| Some(format!("markers:{}", season(p))),
         priority: band::NORMAL,
         interruptible: true,
         exemption: Exemption::WhenManual,
+        legacy_producer: true,
         ..Kind::server("IntroDetection", "library", "tasks.kind.IntroDetection")
     }]
 }

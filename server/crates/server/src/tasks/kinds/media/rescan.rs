@@ -161,12 +161,13 @@ pub fn kinds() -> Vec<Kind> {
         },
         exemption: Exemption::WhenManual,
         activity: Some(|r| {
-            (
-                "Rescan".to_owned(),
-                format!("Rescan:{}", r.media_id.unwrap_or_default()),
-            )
+            Some({
+                (
+                    "Rescan".to_owned(),
+                    format!("Rescan:{}", r.media_id.unwrap_or_default()),
+                )
+            })
         }),
-        legacy_producer: false,
         ..Kind::server("Rescan", "library", "tasks.kind.Rescan")
     };
     let analyze = Kind {
@@ -181,12 +182,13 @@ pub fn kinds() -> Vec<Kind> {
             ..Kind::server("", "", "").dup
         },
         activity: Some(|r| {
-            (
-                "Analyze".to_owned(),
-                format!("Analyze:{}", r.media_id.unwrap_or_default()),
-            )
+            Some({
+                (
+                    "Analyze".to_owned(),
+                    format!("Analyze:{}", r.media_id.unwrap_or_default()),
+                )
+            })
         }),
-        legacy_producer: false,
         unit: Some("jobs"),
         ..Kind::server("Analyze", "library", "tasks.kind.Analyze")
     };
@@ -195,10 +197,12 @@ pub fn kinds() -> Vec<Kind> {
         done: Some(|_, _| async { Ok(None) }.boxed()),
         dedupe: |p| Some(format!("subtitle-extract:{}", id_of(p, "fileId"))),
         activity: Some(|r| {
-            (
-                "SubtitleExtract".to_owned(),
-                format!("SubtitleExtract:{}", r.media_file_id.unwrap_or_default()),
-            )
+            Some({
+                (
+                    "SubtitleExtract".to_owned(),
+                    format!("SubtitleExtract:{}", r.media_file_id.unwrap_or_default()),
+                )
+            })
         }),
         ..Kind::engine("SubtitleExtract", "subtitles", "tasks.kind.SubtitleExtract")
     };

@@ -9,6 +9,7 @@ macro_rules! job {
         Kind {
             body: Some(|ctx| crate::jobs::bodies::run_task(ctx).boxed()),
             dedupe: |_| Some($name.to_owned()),
+            legacy_producer: true,
             ..Kind::server($name, $category, $label)
         }
     };

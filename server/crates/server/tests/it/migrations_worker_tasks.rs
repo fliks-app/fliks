@@ -49,8 +49,14 @@ INSERT INTO jobs (id, kind, "mediaFileId", payload, "profileHash", state, priori
  (11, 'optimize', 11, '{}', 'h', 'leased', 0, 2, 1, 'w1', 'd1', '2099-01-01', 0.5, true, NULL,
   '/m/f11.mkv', 7, 8, NULL, NULL, '{"changes": []}', '2026-01-11', '2026-01-11 00:01', NULL, NULL, '2026-01-11', 'cpu'),
  (12, 'verify', 12, '{}', 'v', 'queued', -1, 0, 0, NULL, NULL, NULL, 0, false, NULL,
-  NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-12', NULL, NULL, NULL, '2026-01-12', NULL);
-SELECT setval('jobs_id_seq', 12);
+  NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-12', NULL, NULL, NULL, '2026-01-12', NULL),
+ (13, 'optimize', 4, '{}', 'h', 'skipped', 0, 0, 0, NULL, NULL, NULL, 0, false, '{"class": "shared", "message": "x"}',
+  NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-13', NULL, NULL, '2026-01-13 03:00', '2026-01-13 03:00', NULL),
+ (14, 'separate', 1, '{"x": 2}', 'p1', 'failed', 0, 2, 2, NULL, NULL, NULL, 0, false, '{"class": "separate", "message": "x"}',
+  NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-14', NULL, NULL, '2026-01-14', '2026-01-14', NULL),
+ (15, 'separate', 2, '{}', 'p2', 'cancelled', 0, 0, 0, NULL, NULL, NULL, 0, false, NULL,
+  NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-15', NULL, NULL, '2026-01-15', '2026-01-15', NULL);
+SELECT setval('jobs_id_seq', 15);
 "#;
 
 async fn run(pool: &PgPool, q: &str) {
@@ -96,7 +102,7 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
         Option<String>,
     )> = rows(
         &pool,
-        r#"SELECT w."jobId", t.kind, t.lane, t.state, t.phase, t.priority, t.position, t."dedupeKey"
+        r#"SELECT w."jobId", t.kind, t.lane, t.state, t.phase, t.priority, t.position - t.id, t."dedupeKey"
            FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id ORDER BY w."jobId""#,
     )
     .await;
@@ -110,7 +116,7 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
                 "queued".into(),
                 None,
                 2,
-                -5,
+                -5 << 32,
                 Some("file:10".into())
             ),
             (
@@ -120,7 +126,7 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
                 "running".into(),
                 Some("leased".into()),
                 0,
-                11,
+                0,
                 Some("file:11".into())
             ),
             (
@@ -130,12 +136,29 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
                 "queued".into(),
                 None,
                 -1,
-                12,
+                0,
                 Some("file:12".into())
             ),
         ],
-        "only the active jobs become tasks; a band above `user` keeps its order as a position"
+        "only the active jobs become tasks; a position is the task id, a band above `user` sorts first"
     );
+    let ids: Vec<i64> = sqlx::query_scalar(
+        r#"SELECT t.id FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id ORDER BY w."jobId""#,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(
+        ids.windows(2).all(|w| w[0] < w[1]),
+        "task ids follow the job order, so the backlog keeps its order"
+    );
+    let behind: bool = sqlx::query_scalar(
+        "SELECT nextval(pg_get_serial_sequence('tasks', 'id')) > (SELECT max(position) FROM tasks)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(behind, "a job queued later lands behind the backlog");
     let all: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks")
         .fetch_one(&pool)
         .await
@@ -218,18 +241,8 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
                 false,
                 false
             ),
-            (
-                8,
-                "optimize".into(),
-                "skipped".into(),
-                None,
-                false,
-                false,
-                false,
-                false
-            ),
         ],
-        "the journal keys leave `result` for their columns"
+        "the journal keys leave `result` for their columns; a skipped review marker is a per-file fact"
     );
     let report: (String, String, Option<serde_json::Value>, i64, serde_json::Value) = sqlx::query_as(
         r#"SELECT result ->> 'level', result #>> '{journal,backup}', "ocrTrash", "inSize", diff FROM optimize_encodes WHERE "jobId" = 1"#,
@@ -248,18 +261,46 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
         (100, serde_json::json!({"changes": ["a"]}))
     );
 
-    let steps: Vec<(i64, String, String, i32)> = rows(
+    let steps: Vec<(i64, String, String, i32, i32, i32, Option<String>)> = rows(
         &pool,
-        r#"SELECT "jobId", kind, outcome, priority FROM karaoke_steps ORDER BY "jobId""#,
+        r#"SELECT "jobId", kind, outcome, priority, attempt, failures, payload ->> 'profile'
+           FROM karaoke_steps ORDER BY "jobId""#,
     )
     .await;
     assert_eq!(
         steps,
         [
-            (4, "separate".into(), "done".into(), 1),
-            (5, "align".into(), "failed".into(), 0),
-            (6, "melody".into(), "skipped".into(), 0),
-        ]
+            (
+                4,
+                "separate".into(),
+                "done".into(),
+                1,
+                1,
+                0,
+                Some("s".into())
+            ),
+            (5, "align".into(), "failed".into(), 0, 1, 1, None),
+            (6, "melody".into(), "skipped".into(), 0, 0, 0, None),
+            (
+                14,
+                "separate".into(),
+                "failed".into(),
+                0,
+                2,
+                2,
+                Some("p1".into())
+            ),
+            (
+                15,
+                "separate".into(),
+                "failed".into(),
+                0,
+                0,
+                0,
+                Some("p2".into())
+            ),
+        ],
+        "a failed or cancelled separation stays failed for its profile, with its attempts and failures"
     );
     let stems: Option<i64> = sqlx::query_scalar(
         r#"SELECT (result ->> 'stems')::bigint FROM karaoke_steps WHERE "jobId" = 4"#,
@@ -273,12 +314,16 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
         &pool,
         r#"SELECT "mediaFileId", COALESCE("lastVerifiedAt" = '2026-01-03 01:00+00', false),
              COALESCE("corruptNotifiedAt" = '2026-03-01+00', false),
-             COALESCE("reviewSharedAt" = '2026-01-08 02:00+00', false) FROM media_file_optimization ORDER BY 1"#,
+             COALESCE("reviewSharedAt" IS NOT NULL, false) FROM media_file_optimization ORDER BY 1"#,
     )
     .await;
     assert_eq!(
         facts,
-        [(3, true, true, false), (8, false, false, true)],
+        [
+            (3, true, true, false),
+            (4, false, false, true),
+            (8, false, false, true)
+        ],
         "verification, corruption notice and shared review are per-file facts"
     );
 
@@ -286,5 +331,5 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(next, 13, "new jobs continue the old id sequence");
+    assert_eq!(next, 16, "new jobs continue the old id sequence");
 }

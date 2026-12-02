@@ -100,7 +100,10 @@ pub fn kinds() -> Vec<Kind> {
         priority: band::USER,
         dup: JOIN,
         on_restart: Restart::Fail,
-        legacy_producer: false,
+        activity: Some(|r| {
+            let id = format!("OrphanScan:{}", r.payload["path"].as_str()?);
+            Some(("OrphanScan".to_owned(), id))
+        }),
         ..Kind::server("OrphanScan", "import", "tasks.kind.OrphanScan")
     };
     let library = Kind {
@@ -109,9 +112,10 @@ pub fn kinds() -> Vec<Kind> {
         priority: band::USER,
         pausable: true,
         dup: JOIN,
-        legacy_producer: false,
         unit: Some("titles"),
         main_phase: Some("import"),
+        stop_note: Some("tasks.stop_note.LibraryImport"),
+        activity: Some(|r| Some(("OrphanImport".to_owned(), format!("OrphanImport:{}", r.id)))),
         ..Kind::server("LibraryImport", "import", "tasks.kind.LibraryImport")
     };
     let import = Kind {
@@ -125,7 +129,11 @@ pub fn kinds() -> Vec<Kind> {
         dup: JOIN,
         merge: import_merge,
         resumes: resumes_in_place,
-        legacy_producer: false,
+        // Only a folder of a library import was an activity entry.
+        activity: Some(|r| {
+            let id = format!("OrphanImport:{}:{}", r.parent_id?, r.id);
+            Some(("OrphanImport".to_owned(), id))
+        }),
         ..Kind::server("Import", "import", "tasks.kind.Import")
     };
     let watch = Kind {
@@ -155,7 +163,6 @@ pub fn kinds() -> Vec<Kind> {
         exempt_inherited: false,
         dup: JOIN,
         retry_delays: &[60, 300],
-        legacy_producer: false,
         ..Kind::server("VolumeImport", "import", "tasks.kind.VolumeImport")
     };
     let enrich = Kind {
@@ -166,7 +173,10 @@ pub fn kinds() -> Vec<Kind> {
         dup: JOIN,
         merge: keep_old,
         retry_delays: &[60, 600, 3600, 21_600, 86_400],
-        legacy_producer: false,
+        activity: Some(|r| {
+            let id = format!("PostImportEnrich:{}", r.payload["fileId"]);
+            Some(("PostImportEnrich".to_owned(), id))
+        }),
         ..Kind::server("Enrich", "import", "tasks.kind.Enrich")
     };
     let settle = Kind {
@@ -181,7 +191,6 @@ pub fn kinds() -> Vec<Kind> {
         },
         rearms: true,
         internal: true,
-        legacy_producer: false,
         ..Kind::server("Settle", "import", "tasks.kind.Settle")
     };
     let search = Kind {
@@ -193,12 +202,13 @@ pub fn kinds() -> Vec<Kind> {
         priority: band::PROGRAMME,
         dup: JOIN,
         activity: Some(|row| {
-            (
-                "SubtitleSearch".to_owned(),
-                format!("SubtitleSearch:{}", row.payload["fileId"]),
-            )
+            Some({
+                (
+                    "SubtitleSearch".to_owned(),
+                    format!("SubtitleSearch:{}", row.payload["fileId"]),
+                )
+            })
         }),
-        legacy_producer: false,
         ..Kind::server(
             "SubtitleSearchFile",
             "subtitles",
@@ -212,7 +222,6 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("sync:{}", p["subtitleId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
-        legacy_producer: false,
         ..Kind::server(
             "SubtitleAutoSync",
             "subtitles",
@@ -226,7 +235,6 @@ pub fn kinds() -> Vec<Kind> {
         priority: band::PROGRAMME,
         dup: JOIN,
         on_restart: Restart::Fail,
-        legacy_producer: false,
         ..Kind::server("MediaImages", "import", "tasks.kind.MediaImages")
     };
     let credits = Kind {
@@ -236,7 +244,6 @@ pub fn kinds() -> Vec<Kind> {
         priority: band::PROGRAMME,
         dup: JOIN,
         on_restart: Restart::Fail,
-        legacy_producer: false,
         ..Kind::server("MediaCredits", "import", "tasks.kind.MediaCredits")
     };
     let artwork = Kind {
@@ -245,7 +252,6 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("artwork:{}", p["mediaId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
-        legacy_producer: false,
         ..Kind::server("ArtworkFill", "import", "tasks.kind.ArtworkFill")
     };
     vec![

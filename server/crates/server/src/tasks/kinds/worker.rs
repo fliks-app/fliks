@@ -51,7 +51,6 @@ fn job(name: &'static str, label_key: &'static str, priority: i32) -> Kind {
         priority,
         interruptible: true,
         dup: JOIN,
-        legacy_producer: false,
         ..Kind::server(name, "optimize", label_key)
     }
 }
@@ -65,7 +64,6 @@ pub fn kinds() -> Vec<Kind> {
         dup: JOIN,
         merge: replace,
         on_restart: Restart::Resume,
-        legacy_producer: false,
         ..Kind::server("OptimizeBatch", "optimize", "tasks.kind.OptimizeBatch")
     };
     vec![

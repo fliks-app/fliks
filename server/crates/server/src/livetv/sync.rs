@@ -92,16 +92,23 @@ pub async fn task_body(st: &AppState, id: i32, manual: bool) -> Result<Option<Va
 }
 
 /// Enqueues the task of a sync; a second request for the same source is `Running`.
+/// `listed`: the 7.4.0 code wrote a command row for the async twin only.
 pub async fn enqueue_task(
     st: &AppState,
     kind: &str,
     payload: Value,
     manual: bool,
+    listed: bool,
 ) -> Result<i64, SyncError> {
     let origin = if manual {
         Origin::manual(None)
     } else {
-        Origin::scheduled().with_ref(json!({ tasks::model::BULK_REF: true }))
+        Origin::scheduled()
+    };
+    let origin = if manual && listed {
+        origin
+    } else {
+        origin.with_ref(json!({ tasks::model::BULK_REF: true }))
     };
     let new = NewTask::new(kind).payload(payload).origin(origin);
     let out = tasks::enqueue_as(st, new, tasks::Entry::Route)
@@ -123,7 +130,7 @@ pub async fn enqueue(
     payload: Value,
     manual: bool,
 ) -> Result<Command, SyncError> {
-    let id = enqueue_task(st, kind, payload, manual).await?;
+    let id = enqueue_task(st, kind, payload, manual, true).await?;
     Ok(command_of(&st.db, id).await?)
 }
 
@@ -160,7 +167,14 @@ pub async fn sync(st: &AppState, id: i32, manual: bool) -> Result<SyncResult, Sy
     let source = find_source(&st.db, id)
         .await?
         .ok_or(SyncError::NotFound(id))?;
-    let task = enqueue_task(st, "LiveTvSourceSync", json!({"sourceId": id}), manual).await?;
+    let task = enqueue_task(
+        st,
+        "LiveTvSourceSync",
+        json!({"sourceId": id}),
+        manual,
+        false,
+    )
+    .await?;
     let ended = tasks::wait_for(st, task)
         .await
         .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;

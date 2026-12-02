@@ -3,7 +3,7 @@ use super::{file::resolve_file, scan};
 use crate::{
     http::AppError,
     state::AppState,
-    tasks::{self, NewTask, Origin, OriginKind, TaskState, band},
+    tasks::{self, Enqueued, NewTask, Origin, OriginKind, TaskState, band},
 };
 use fliks_engine_core::api::{JobPriority, SpriteMeta};
 use serde_json::{Value, json};
@@ -53,7 +53,7 @@ pub(crate) async fn enqueue_sprite(
     band: i32,
     origin: Origin,
     parent: Option<i64>,
-) -> Result<Option<i64>, AppError> {
+) -> Result<Option<(NewTask, Enqueued)>, AppError> {
     let file = resolve_file(st, None, i64::from(id)).await?;
     let Some(info) = file
         .info
@@ -70,10 +70,10 @@ pub(crate) async fn enqueue_sprite(
         Some(p) => new.parent(p),
         None => new,
     };
-    let queued = tasks::enqueue(st, new)
+    let queued = tasks::enqueue(st, new.clone())
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
-    Ok(Some(queued.id))
+    Ok(Some((new, queued)))
 }
 
 /// Enqueues the sprite task and awaits it; a joined task is awaited too. `None` when it fails.
@@ -84,10 +84,11 @@ pub(crate) async fn sprite_task(
     band: i32,
     parent: Option<i64>,
 ) -> Result<Option<SpriteMeta>, AppError> {
-    let Some(task) = enqueue_sprite(st, id, force, band, origin_of(band), parent).await? else {
+    let Some((_, task)) = enqueue_sprite(st, id, force, band, origin_of(band), parent).await?
+    else {
         return Ok(None);
     };
-    let ended = tasks::wait_for(st, task)
+    let ended = tasks::wait_for(st, task.id)
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
     if ended.state != TaskState::Done {

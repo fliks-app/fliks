@@ -14,6 +14,10 @@ fn id_of(payload: &Value, field: &str) -> Result<i32, TaskError> {
         .ok_or_else(|| TaskError::Failed(format!("payload has no {field}")))
 }
 
+fn flight(kind: &str, id: &Value) -> (String, String) {
+    (kind.to_owned(), format!("{kind}:{id}"))
+}
+
 fn source_lane(kind: &str, p: &Value) -> String {
     p["sourceId"]
         .as_i64()
@@ -29,6 +33,7 @@ fn guide_lane(kind: &str, p: &Value) -> String {
 fn base(name: &'static str) -> Kind {
     Kind {
         priority: band::USER,
+        legacy_producer: true,
         exemption: Exemption::WhenManual,
         dup: Duplicates {
             tick: Dup::Ignore,
@@ -59,6 +64,7 @@ pub fn kinds() -> Vec<Kind> {
             }
             .boxed()
         }),
+        activity: Some(|r| Some(flight("LiveTvSourceSync", &r.payload["sourceId"]))),
         lane: source_lane,
         dedupe: |p| {
             p["sourceId"]
@@ -77,6 +83,7 @@ pub fn kinds() -> Vec<Kind> {
             }
             .boxed()
         }),
+        activity: Some(|r| Some(flight("LiveTvGuideSync", &r.payload["guideSourceId"]))),
         lane: guide_lane,
         dedupe: |p| {
             p["guideSourceId"]

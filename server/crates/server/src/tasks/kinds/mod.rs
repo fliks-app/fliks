@@ -78,9 +78,9 @@ pub enum Restart {
 }
 
 pub type Body = fn(TaskCtx) -> BoxFuture<'static, Result<Option<Value>, TaskError>>;
+/// The legacy activity `(type, id)` of a task; `None` when 7.4.0 showed no entry for it.
+pub type ActivityIdent = fn(&TaskRow) -> Option<(String, String)>;
 /// The one engine job of an `engine` task.
-/// The legacy activity `(type, id)` of a task.
-pub type ActivityIdent = fn(&TaskRow) -> (String, String);
 pub type EngineRequest = fn(&TaskRow) -> Result<JobRequest, String>;
 /// What an `engine` task does with its job's result; the returned value becomes the task's `result`.
 pub type EngineDone =
@@ -95,7 +95,7 @@ pub struct Kind {
     /// `engine` kinds: the job to submit and what to do with its result.
     pub request: Option<EngineRequest>,
     pub done: Option<EngineDone>,
-    /// The legacy `(type, id)` of the task's `/api/system/activity` entry; the kind's name and id by default.
+    /// The legacy `(type, id)` of the task's `/api/system/activity` entry; none without it.
     pub activity: Option<ActivityIdent>,
     /// The lane of a task from its kind name and payload.
     pub lane: fn(&str, &Value) -> String,
@@ -122,7 +122,10 @@ pub struct Kind {
     pub resumes: fn(&TaskRow) -> bool,
     /// The dedupe key is freed when the body ends, so the next request does not wait for the children.
     pub release_key_at_children: bool,
+    /// Set: a root counts its children once their own body ended, the rest is finalising.
     pub main_phase: Option<&'static str>,
+    /// What stopping a root of this kind keeps; bulk roots without one use the generic note.
+    pub stop_note: Option<&'static str>,
     pub category: &'static str,
     pub label_key: &'static str,
     pub unit: Option<&'static str>,
@@ -178,11 +181,12 @@ impl Kind {
             resumes: |_| true,
             release_key_at_children: false,
             main_phase: None,
+            stop_note: None,
             category,
             label_key,
             unit: None,
             legacy_names: &[],
-            legacy_producer: true,
+            legacy_producer: false,
             internal: false,
         }
     }
@@ -198,11 +202,23 @@ impl Kind {
                 route: Dup::Join,
                 running: Dup::Join,
             },
-            legacy_producer: false,
             ..Self::server(name, category, label_key)
         }
     }
 }
+
+/// The bulk jobs whose root 7.4.0 listed as an activity entry named after the job.
+pub const BULK_ACTIVITY: [&str; 9] = [
+    "RefreshMetadata",
+    "RefreshMissingMetadata",
+    "RescanAll",
+    "RescanMissingFiles",
+    "RescanStaleProbes",
+    "GenerateSprites",
+    "GenerateMissingSprites",
+    "DetectMarkers",
+    "DetectMissingMarkers",
+];
 
 struct Registry {
     kinds: Vec<Kind>,
@@ -212,7 +228,7 @@ struct Registry {
 fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(|| {
-        let kinds: Vec<Kind> = [
+        let mut kinds: Vec<Kind> = [
             system::kinds(),
             media::kinds(),
             import::kinds(),
@@ -225,6 +241,9 @@ fn registry() -> &'static Registry {
             subtitles::kinds(),
         ]
         .concat();
+        for k in kinds.iter_mut().filter(|k| BULK_ACTIVITY.contains(&k.name)) {
+            k.activity = Some(|r| Some((r.kind.clone(), r.kind.clone())));
+        }
         let by_name = kinds.iter().enumerate().map(|(i, k)| (k.name, i)).collect();
         Registry { kinds, by_name }
     })
@@ -284,6 +303,34 @@ mod tests {
         assert!(lookup("OrphanImport").is_none());
         assert!(lookup("RescanAll").is_some_and(|k| k.pausable));
         assert!(lookup("Nope").is_none());
+    }
+
+    #[test]
+    fn only_the_producers_of_7_4_0_are_legacy() {
+        let names = legacy_names();
+        for n in [
+            "Backup",
+            "UpdatePlugins",
+            "RescanAll",
+            "RescanStaleProbes",
+            "IntroDetection",
+            "ImportWatchHistory",
+            "ImportSeerrRequests",
+            "LiveTvSourceSync",
+        ] {
+            assert!(names.iter().any(|x| x == n), "{n} is a legacy producer");
+        }
+        for n in [
+            "Reprobe",
+            "ImportSonarrFollowUp",
+            "ImportLidarrFollowUp",
+            "Rescan",
+            "Identify",
+            "SourceScan",
+            "optimize",
+        ] {
+            assert!(!names.iter().any(|x| x == n), "{n} is not");
+        }
     }
 
     #[test]

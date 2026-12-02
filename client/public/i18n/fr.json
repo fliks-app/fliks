@@ -2114,6 +2114,7 @@
       "data_volatile": "Le dossier de données n'est pas persistant : les données sont perdues quand le conteneur est recréé.",
       "job_failed": "La tâche {{job}} a échoué lors de sa dernière exécution.",
       "tasks_paused": "Activité en pause depuis {{days}} jours.",
+      "backup_disabled": "Les sauvegardes sont désactivées : aucune sauvegarde automatique n'est faite.",
       "accounts_differ_by_case": "Les comptes {{names}} ne diffèrent que par la casse. Les deux se connectent encore avec leur mot de passe ; renommez-en un.",
       "unknown": "Une vérification signale un problème."
     },
@@ -7469,7 +7470,14 @@
       "engine_unavailable": "Le moteur n'est pas disponible",
       "engine_busy": "Le moteur est occupé par une lecture",
       "engine_queue": "En attente dans la file du moteur",
-      "lane_full": "En file"
+      "lane_full": "En file",
+      "optimize_paused": "En attente : la file d'optimisation est en pause",
+      "outside_window": "En attente : hors de la fenêtre d'optimisation, jusqu'à {{until}}",
+      "no_worker": "En attente d'un appareil de calcul"
+    },
+    "stop_note": {
+      "LibraryImport": "Les {{done}} titres importés restent ; les {{remaining}} restants ne seront pas importés.",
+      "bulk": "Les {{done}} éléments déjà traités restent ; les {{remaining}} restants ne seront pas traités."
     },
     "exempt": {
       "playback": "Lecture",
@@ -7482,6 +7490,7 @@
       "partial": "{{done}} réussies, {{failed}} en échec"
     },
     "step": {
+      "finalising": "Finalisation de {{count}} éléments",
       "SubtitleTranslate": {
         "waiting": "En attente d'un créneau de traduction",
         "translating": "Traduction en cours"

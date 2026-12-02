@@ -45,7 +45,15 @@ pub async fn refresh_sources(st: &AppState) -> Result<(), String> {
         if !s.enabled || !is_due(s.last_sync_at, s.refresh_interval_hours, Utc::now()) {
             continue;
         }
-        match sync::enqueue_task(st, "LiveTvSourceSync", json!({"sourceId": s.id}), false).await {
+        match sync::enqueue_task(
+            st,
+            "LiveTvSourceSync",
+            json!({"sourceId": s.id}),
+            false,
+            false,
+        )
+        .await
+        {
             Ok(_) => {}
             Err(SyncError::Running) => {
                 tracing::warn!("Source #{} sync skipped: already running", s.id)
@@ -69,7 +77,14 @@ pub async fn refresh_guides(st: &AppState) -> Result<(), String> {
         if !g.enabled || !is_due(g.last_sync_at, g.refresh_interval_hours, Utc::now()) {
             continue;
         }
-        match sync::enqueue_task(st, "LiveTvGuideSync", json!({"guideSourceId": g.id}), false).await
+        match sync::enqueue_task(
+            st,
+            "LiveTvGuideSync",
+            json!({"guideSourceId": g.id}),
+            false,
+            false,
+        )
+        .await
         {
             Ok(_) | Err(SyncError::NotFound(_)) => {}
             Err(SyncError::Running) => {

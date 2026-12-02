@@ -339,7 +339,7 @@ pub async fn enqueue_season(ctx: &TaskCtx, season: i32) -> Result<(), TaskError>
         return Ok(());
     };
     let new = new_task(season, &info, band::NORMAL, ctx.row.origin());
-    ctx.enqueue_child(new).await.map(drop)
+    crate::jobs::bodies::enqueue_item(ctx, new).await
 }
 
 /// Rule 9: the queued task, run by the dispatcher; a season already queued or running is refused.

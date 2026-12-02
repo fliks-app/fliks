@@ -149,6 +149,17 @@ pub fn tasks_paused(days: i64) -> Option<Check> {
     })
 }
 
+/// The `Backup` schedule is switched off: no automatic backup is made.
+pub fn backup_disabled() -> Check {
+    check(
+        "backup:disabled".into(),
+        Level::Warn,
+        "backup_disabled",
+        json!({}),
+        SYSTEM,
+    )
+}
+
 /// Accounts that differ only by case still sign in (the password picks one); an admin renames one.
 pub fn accounts_differ_by_case(names: &[String]) -> Option<Check> {
     (!names.is_empty()).then(|| {
@@ -179,6 +190,7 @@ pub fn text(code: &str, p: &Value) -> String {
         "conf_volatile" => "The configuration directory is not persistent".into(),
         "data_volatile" => "The data directory is not persistent".into(),
         "job_failed" => format!("Scheduled job {} failed", s("job")),
+        "backup_disabled" => "Backups are turned off: no automatic backup is made".into(),
         "tasks_paused" => format!("Activity has been paused for {} days", p["days"]),
         "accounts_differ_by_case" => format!("Accounts differ only by case: {}", s("names")),
         other => other.to_owned(),

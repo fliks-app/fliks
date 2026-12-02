@@ -2114,6 +2114,7 @@
       "data_volatile": "Der Datenordner ist nicht dauerhaft: Daten gehen verloren, wenn der Container neu erstellt wird.",
       "job_failed": "Die Aufgabe {{job}} ist beim letzten Lauf fehlgeschlagen.",
       "tasks_paused": "Die Aktivität ist seit {{days}} Tagen pausiert.",
+      "backup_disabled": "Backups sind deaktiviert: Es wird keine automatische Sicherung erstellt.",
       "accounts_differ_by_case": "Die Konten {{names}} unterscheiden sich nur in der Groß-/Kleinschreibung. Beide melden sich weiterhin mit ihrem Passwort an; benennen Sie eines um.",
       "unknown": "Eine Prüfung meldet ein Problem."
     },
@@ -7469,7 +7470,14 @@
       "engine_unavailable": "Die Engine ist nicht verfügbar",
       "engine_busy": "Die Engine ist mit der Wiedergabe beschäftigt",
       "engine_queue": "Wartet in der Engine-Warteschlange",
-      "lane_full": "In der Warteschlange"
+      "lane_full": "In der Warteschlange",
+      "optimize_paused": "Wartet: Die Optimierungswarteschlange ist pausiert",
+      "outside_window": "Wartet: außerhalb des Optimierungsfensters, bis {{until}}",
+      "no_worker": "Wartet auf ein Worker-Gerät"
+    },
+    "stop_note": {
+      "LibraryImport": "Die {{done}} importierten Titel bleiben; die {{remaining}} übrigen werden nicht importiert.",
+      "bulk": "Die {{done}} bereits verarbeiteten Elemente bleiben; die {{remaining}} übrigen werden nicht verarbeitet."
     },
     "exempt": {
       "playback": "Wiedergabe",
@@ -7482,6 +7490,7 @@
       "partial": "{{done}} erledigt, {{failed}} fehlgeschlagen"
     },
     "step": {
+      "finalising": "{{count}} Elemente werden abgeschlossen",
       "SubtitleTranslate": {
         "waiting": "Wartet auf einen Übersetzungsplatz",
         "translating": "Übersetzung läuft"

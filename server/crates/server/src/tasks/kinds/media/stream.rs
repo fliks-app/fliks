@@ -79,10 +79,12 @@ pub fn kinds() -> Vec<Kind> {
             .boxed()
         }),
         activity: Some(|row| {
-            (
-                "GenerateSprite".to_owned(),
-                format!("GenerateSprite:{}", row.payload["fileId"]),
-            )
+            Some({
+                (
+                    "GenerateSprite".to_owned(),
+                    format!("GenerateSprite:{}", row.payload["fileId"]),
+                )
+            })
         }),
         dedupe: |p| key("sprite", p),
         merge: merge_sprite,

@@ -254,10 +254,16 @@ pub async fn summary(
     };
     let failures = store::failures_since(&st.db, since).await.map_err(db)?;
     let status = pause::status(&st.db).await.map_err(db)?;
-    // Finished downloads waiting for their import are counted with the import family (UAI).
+    let waiting: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM tasks WHERE "parentId" IS NULL AND "originKind" = 'download'
+             AND kind IN ('Import', 'VolumeImport') AND state IN ('queued', 'paused')"#,
+    )
+    .fetch_one(&st.db)
+    .await
+    .map_err(db)?;
     Ok(Json(json!({
         "playbacks": st.presence.size(),
-        "downloadsAwaitingImport": 0,
+        "downloadsAwaitingImport": waiting,
         "failuresSince": failures,
         "paused": { "active": status.active, "since": status.since.map(iso), "until": status.until.map(iso) },
     })))

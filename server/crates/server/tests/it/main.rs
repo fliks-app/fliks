@@ -60,6 +60,7 @@ mod settings;
 mod smart_playlists;
 mod social;
 mod subsonic;
+mod tasks_compat;
 mod topology;
 mod tvos_contract;
 mod uad_books;

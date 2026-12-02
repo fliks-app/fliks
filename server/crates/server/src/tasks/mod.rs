@@ -30,7 +30,7 @@ pub mod model;
 pub mod pause;
 pub mod progress;
 mod routes;
-mod schedules;
+pub mod schedules;
 pub mod store;
 pub(crate) mod view;
 
