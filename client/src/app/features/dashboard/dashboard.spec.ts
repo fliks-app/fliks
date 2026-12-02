@@ -60,6 +60,7 @@ interface Opts {
   health?: Record<string, unknown>;
   stats?: () => Promise<unknown>;
   tasksList?: () => Promise<unknown>;
+  byDevice?: unknown[];
 }
 
 const HEALTH = { version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 }, logs: { errors24h: 500, errorsCapped: true, warnings24h: 4, since: '2026-11-30T00:00:00Z' } };
@@ -92,7 +93,7 @@ function setup(opts: Opts) {
       {
         provide: QoeApiService,
         useValue: {
-          summary: async () => ({ byVerdict: { ok: 9, network: 1, device: 0, server: 0, error: 0 }, byDevice: [] }),
+          summary: async () => ({ byVerdict: { ok: 9, network: 1, device: 0, server: 0, error: 0 }, byDevice: opts.byDevice ?? [] }),
           history: opts.historyFn ?? (async () => opts.history ?? HISTORY),
         },
       },
@@ -301,5 +302,16 @@ describe('DashboardComponent', () => {
     expect(el.querySelector('#egress-title')).toBeNull();
     expect(el.textContent).not.toContain('dashboard.kpi_transcoder');
     expect(el.textContent).not.toContain('dashboard.outside_home');
+  });
+
+  it('lists the server device rows as they come, labelled from the newest raw label', async () => {
+    const byDevice = [
+      { device: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/121.0 Safari/537.36', raw: ['a', 'b'], systemName: null, engine: 'Blink', sessions: 7, stallSessions: 1, avgDroppedPct: null, hwDecoderPct: null, topVerdict: 'ok' },
+    ];
+    const { fixture, cmp, el } = setup({ dash: true, byDevice });
+    await settle(fixture);
+    expect(cmp.devices()).toHaveLength(1);
+    expect(cmp.devices()[0].label).not.toContain('Mozilla');
+    expect(el.querySelector('#qoe-title')!.closest('section')!.querySelectorAll('tbody tr')).toHaveLength(1);
   });
 });
