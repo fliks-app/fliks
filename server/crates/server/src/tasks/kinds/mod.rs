@@ -25,8 +25,6 @@ pub enum Executor {
     Server,
     Engine,
     Worker,
-    /// Rows written by code that has not moved yet: never dispatched, failed at boot.
-    External,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +105,8 @@ pub struct Kind {
     pub pausable: bool,
     pub stoppable: bool,
     pub interruptible: bool,
+    /// The body returns on `ctx.cancel` by itself: a stop never aborts it mid-await.
+    pub cooperative: bool,
     pub exemption: Exemption,
     /// Children copy their parent's exemption.
     pub exempt_inherited: bool,
@@ -158,6 +158,7 @@ impl Kind {
             pausable: false,
             stoppable: true,
             interruptible: false,
+            cooperative: false,
             exemption: Exemption::Never,
             exempt_inherited: true,
             dup: Duplicates {
@@ -193,20 +194,6 @@ impl Kind {
             legacy_producer: false,
             ..Self::server(name, category, label_key)
         }
-    }
-
-    /// A kind whose writers have not moved: `can.*` all false, failed at boot.
-    pub fn external(name: &'static str, category: &'static str, label_key: &'static str) -> Self {
-        Self {
-            executor: Executor::External,
-            stoppable: false,
-            on_restart: Restart::Fail,
-            ..Self::server(name, category, label_key)
-        }
-    }
-
-    pub fn is_external(&self) -> bool {
-        self.executor == Executor::External
     }
 }
 
@@ -257,12 +244,9 @@ pub fn dispatched() -> &'static [String] {
     })
 }
 
-pub fn external_names() -> Vec<String> {
-    all()
-        .iter()
-        .filter(|k| k.is_external())
-        .map(|k| k.name.to_owned())
-        .collect()
+/// Names of every kind of the registry; a row of another name is of a kind this build does not know.
+pub fn names() -> Vec<String> {
+    all().iter().map(|k| k.name.to_owned()).collect()
 }
 
 /// Every name `/api/commands` projects.
@@ -290,14 +274,14 @@ mod tests {
         let names: std::collections::HashSet<_> = all().iter().map(|k| k.name).collect();
         assert_eq!(names.len(), all().len());
         assert!(lookup("Backup").is_some_and(|k| k.executor == Executor::Server));
-        assert!(lookup("OrphanImport").is_some_and(|k| k.is_external()));
-        assert!(lookup("RescanAll").is_some_and(|k| !k.is_external() && k.pausable));
+        assert!(lookup("OrphanImport").is_none());
+        assert!(lookup("RescanAll").is_some_and(|k| k.pausable));
         assert!(lookup("Nope").is_none());
     }
 
     #[test]
     fn only_server_kinds_are_dispatched() {
         assert!(dispatched().contains(&"Backup".to_owned()));
-        assert!(!dispatched().contains(&"OrphanImport".to_owned()));
+        assert!(!dispatched().contains(&"optimize".to_owned()));
     }
 }

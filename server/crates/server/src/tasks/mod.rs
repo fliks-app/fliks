@@ -1,10 +1,10 @@
 //! The task system (`docs/spec/tasks.md`, plan `unified-activity`): one durable queue for background work.
 //! Enqueue through `enqueue`; a kind is declared once in `kinds/<family>.rs`.
-use crate::{events::Hub, state::AppState, sync::MutexExt};
+use crate::{events::Hub, plugins::Claims, state::AppState, sync::MutexExt};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -20,6 +20,8 @@ use tokio_util::sync::CancellationToken;
 pub mod activity;
 pub mod boot;
 pub mod control;
+#[cfg(test)]
+mod core_tests;
 mod dispatcher;
 pub mod exec;
 pub mod gate;
@@ -109,6 +111,7 @@ struct Inner {
     live: Mutex<HashMap<i64, Live>>,
     generation: AtomicU64,
     ended: broadcast::Sender<Arc<Ended>>,
+    recent: Mutex<VecDeque<Arc<Ended>>>,
     timer: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -116,15 +119,20 @@ struct Inner {
 #[derive(Clone)]
 pub struct Tasks(Arc<Inner>);
 
-impl Default for Tasks {
-    fn default() -> Self {
+/// Ends kept for a waiter that missed its event.
+const RECENT: usize = 512;
+
+impl Tasks {
+    /// `claims` is the set a restore claims to close the gate.
+    pub fn new(claims: Arc<Claims>) -> Self {
         Self(Arc::new(Inner {
             wake: Notify::new(),
-            gate: Gate::default(),
+            gate: Gate::new(claims),
             progress: progress::ProgressHub::default(),
             live: Mutex::default(),
             generation: AtomicU64::new(0),
             ended: broadcast::channel(64).0,
+            recent: Mutex::default(),
             timer: Mutex::default(),
         }))
     }
@@ -197,7 +205,19 @@ impl Tasks {
     }
 
     fn announce(&self, ended: Ended) {
-        let _ = self.0.ended.send(Arc::new(ended));
+        let ended = Arc::new(ended);
+        let mut recent = self.0.recent.lock_clean();
+        if recent.len() == RECENT {
+            recent.pop_front();
+        }
+        recent.push_back(ended.clone());
+        drop(recent);
+        let _ = self.0.ended.send(ended);
+    }
+
+    fn recent(&self, id: i64) -> Option<Arc<Ended>> {
+        let recent = self.0.recent.lock_clean();
+        recent.iter().rev().find(|e| e.row.id == id).cloned()
     }
 
     pub(crate) fn replace_timer(&self, handle: JoinHandle<()>) {
@@ -289,7 +309,12 @@ async fn wait_ended(
             () = tokio::time::sleep(Duration::from_secs(5)) => {}
         }
         match store::get(&st.db, id).await? {
-            None => return Err(TaskError::Failed(format!("task {id} is gone"))),
+            None => {
+                return st
+                    .tasks
+                    .recent(id)
+                    .ok_or_else(|| TaskError::Failed(format!("task {id} is gone")));
+            }
             Some(row) if !row.state.is_active() => {
                 return Ok(Arc::new(Ended {
                     state: row.state,
@@ -307,9 +332,4 @@ async fn wait_ended(
 /// The 03:00 maintenance tick: roots older than 30 days.
 pub async fn maintenance_prune(db: &PgPool) -> sqlx::Result<u64> {
     store::prune(db).await
-}
-
-/// A row of an external kind (written by legacy code) is active: a restore is refused.
-pub async fn any_active_external(db: &PgPool) -> sqlx::Result<bool> {
-    store::any_active_of(db, &kinds::external_names()).await
 }

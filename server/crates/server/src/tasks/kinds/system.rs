@@ -3,9 +3,6 @@ use super::{Dup, Duplicates, Exemption, Kind, Restart};
 use crate::tasks::model::band;
 use futures_util::FutureExt;
 
-/// `(name, category, label key)` of the kinds whose writers are still outside the family.
-const EXTERNAL: &[(&str, &str, &str)] = &[("OrphanImport", "import", "tasks.kind.OrphanImport")];
-
 /// A scheduled-job kind: its own lane, one at a time, one active task per name.
 macro_rules! job {
     ($name:literal, $category:literal, $label:literal) => {
@@ -46,23 +43,30 @@ pub fn kinds() -> Vec<Kind> {
         pausable: true,
         ..kind
     };
+    // The body stops at a chunk boundary, never mid-chunk.
+    let fanout = |kind: Kind| Kind {
+        cooperative: true,
+        ..bulk(kind)
+    };
     let boot = |kind: Kind| Kind {
         priority: band::BACKGROUND,
         ..kind
     };
-    let mut out = vec![
+    vec![
         backup,
         job!(
             "RefreshPluginSources",
             "maintenance",
             "system.cmd_refresh_plugin_sources"
         ),
-        bulk(job!(
+        fanout(job!(
             "RefreshMetadata",
             "library",
             "system.cmd_refresh_metadata"
         )),
         Kind {
+            // An install cut halfway leaves a plugin half written.
+            stoppable: false,
             on_restart: Restart::Fail,
             ..job!("UpdatePlugins", "maintenance", "system.cmd_update_plugins")
         },
@@ -91,34 +95,34 @@ pub fn kinds() -> Vec<Kind> {
         job!("LiveTvSourceRefresh", "livetv", "liveTv.jobs.sourceRefresh"),
         job!("LiveTvGuideRefresh", "livetv", "liveTv.jobs.guideRefresh"),
         job!("LiveTvGuidePrune", "livetv", "liveTv.jobs.guidePrune"),
-        bulk(job!("RescanAll", "library", "tasks.kind.RescanAll")),
-        bulk(job!(
+        fanout(job!("RescanAll", "library", "tasks.kind.RescanAll")),
+        fanout(job!(
             "RefreshMissingMetadata",
             "library",
             "tasks.kind.RefreshMissingMetadata"
         )),
-        bulk(job!(
+        fanout(job!(
             "RescanMissingFiles",
             "library",
             "tasks.kind.RescanMissingFiles"
         )),
-        bulk(job!(
+        fanout(job!(
             "GenerateSprites",
             "library",
             "tasks.kind.GenerateSprites"
         )),
-        bulk(job!(
+        fanout(job!(
             "GenerateMissingSprites",
             "library",
             "tasks.kind.GenerateMissingSprites"
         )),
-        bulk(job!("DetectMarkers", "library", "tasks.kind.DetectMarkers")),
-        bulk(job!(
+        fanout(job!("DetectMarkers", "library", "tasks.kind.DetectMarkers")),
+        fanout(job!(
             "DetectMissingMarkers",
             "library",
             "tasks.kind.DetectMissingMarkers"
         )),
-        boot(bulk(job!(
+        boot(fanout(job!(
             "RescanStaleProbes",
             "library",
             "tasks.kind.RescanStaleProbes"
@@ -133,13 +137,7 @@ pub fn kinds() -> Vec<Kind> {
             "library",
             "tasks.kind.RatingsBackfill"
         )),
-    ];
-    out.extend(
-        EXTERNAL
-            .iter()
-            .map(|&(name, category, label)| Kind::external(name, category, label)),
-    );
-    out
+    ]
 }
 
 #[cfg(test)]

@@ -97,8 +97,8 @@ impl AppState {
             image_keys: Arc::new(crate::images::keys::Keys::new(db.clone())),
             xem: Arc::default(),
             system: Arc::default(),
-            jobs,
-            tasks: Default::default(),
+            jobs: jobs.clone(),
+            tasks: crate::tasks::Tasks::new(jobs.clone()),
             queue: Arc::default(),
             subtitles: Arc::new(
                 crate::subtitles::Shared::default().with_own_ports(cfg.own_ports()),

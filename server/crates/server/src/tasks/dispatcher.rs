@@ -2,6 +2,7 @@
 use super::{
     TaskError,
     exec::{self, TaskCtx},
+    gate,
     kinds::{self, Kind},
     model::{NewTask, TaskRow, TaskState},
     pause,
@@ -65,12 +66,15 @@ async fn pass(st: &AppState) -> Result<usize, TaskError> {
         {
             continue;
         }
+        let Some(running) = st.tasks.gate().enter() else {
+            break;
+        };
         let Some(row) = store::start(&st.db, row.id).await? else {
             continue;
         };
         *usage.entry(row.lane.clone()).or_default() += 1;
         started += 1;
-        spawn_body(st.clone(), row, kind);
+        spawn_body(st.clone(), row, kind, running);
     }
     Ok(started)
 }
@@ -101,7 +105,10 @@ async fn reattach(st: &AppState) -> Result<(), TaskError> {
             continue;
         }
         if let Some(kind) = kinds::lookup(&row.kind) {
-            spawn_body(st.clone(), row, kind);
+            let Some(running) = st.tasks.gate().enter() else {
+                break;
+            };
+            spawn_body(st.clone(), row, kind, running);
         }
     }
     Ok(())
@@ -118,10 +125,9 @@ async fn settle(st: &AppState) -> Result<(), TaskError> {
     Ok(())
 }
 
-fn spawn_body(st: AppState, row: TaskRow, kind: &'static Kind) {
+fn spawn_body(st: AppState, row: TaskRow, kind: &'static Kind, running: gate::Running) {
     let cancel = CancellationToken::new();
     let generation = st.tasks.register(row.id, &row.lane, cancel.clone());
-    let running = st.tasks.gate().enter();
     st.tasks.progress().clear(row.id);
     if kind.legacy_producer && !row.in_bulk() {
         st.hub.emit_admin(SseEvent::CommandStarted {

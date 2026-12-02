@@ -2,7 +2,8 @@
 use super::{
     TaskError,
     dispatcher::{complete_chain, signal_all},
-    kinds::{self, Kind},
+    exec::worker,
+    kinds::{self, Executor, Kind},
     model::{Origin, TaskRow, TaskState, band},
     pause::{self, PauseStatus},
     store::{self, Entry, ROOT_STOPPED},
@@ -49,9 +50,11 @@ fn check_stop(row: &TaskRow, kind: Option<&Kind>) -> Check {
         return Err("tasks.stop.not_active");
     }
     match kind {
-        Some(k) if k.is_external() => Err("tasks.stop.external"),
         Some(_) if row.kind == "Import" && row.payload["source"] == "plugin" => {
             Err("tasks.stop.download_import")
+        }
+        Some(k) if k.executor == Executor::Worker && row.phase.as_deref() == Some("committing") => {
+            Err("tasks.stop.unavailable")
         }
         Some(k) if k.stoppable => Ok(()),
         Some(_) => Err("tasks.stop.unavailable"),
@@ -74,7 +77,7 @@ fn check_pause(row: &TaskRow, kind: Option<&Kind>, queued_below: bool) -> Check 
 }
 
 fn check_resume(row: &TaskRow) -> Check {
-    if row.state == TaskState::Paused {
+    if row.is_root() && row.state == TaskState::Paused {
         Ok(())
     } else {
         Err("tasks.resume.not_paused")
@@ -90,20 +93,23 @@ fn check_prioritize(row: &TaskRow, queued_ahead: bool) -> Check {
 }
 
 fn check_retry(row: &TaskRow, kind: Option<&Kind>) -> Check {
-    let retryable = row.state == TaskState::Failed
-        && row.retried_by.is_none()
-        && kind.is_some_and(|k| !k.is_external());
-    if retryable {
+    if row.state == TaskState::Failed && row.retried_by.is_none() && kind.is_some() {
         Ok(())
     } else {
         Err("tasks.error.cannot_retry")
     }
 }
 
+fn is_worker(kind: Option<&Kind>) -> bool {
+    kind.is_some_and(|k| k.executor == Executor::Worker)
+}
+
 fn check_interrupt(row: &TaskRow, kind: Option<&Kind>, pause: &PauseStatus) -> Check {
     if row.state != TaskState::Running {
         Err("tasks.interrupt.not_running")
-    } else if !kind.is_some_and(|k| k.interruptible) {
+    } else if !kind.is_some_and(|k| k.interruptible)
+        || (is_worker(kind) && row.phase.as_deref() != Some("leased"))
+    {
         Err("tasks.interrupt.not_interruptible")
     } else if !pause.active {
         Err("tasks.interrupt.no_pause")
@@ -165,11 +171,15 @@ fn conflict(c: Check) -> Result<(), ControlError> {
     c.map_err(ControlError::Conflict)
 }
 
-/// Queued descendants are cancelled at once, running ones are signalled; the task ends when they all ended.
+/// Queued descendants are cancelled at once, running ones are signalled (a leased job is cancelled where its
+/// worker reads it); the task ends when they all ended.
 pub async fn stop(st: &AppState, id: i64, user: Option<i32>) -> Result<(), ControlError> {
     let (row, kind) = load(st, id).await?;
     conflict(check_stop(&row, kind))?;
-    let running = store::cancel_descendants(&st.db, id, user).await?;
+    if is_worker(kind) {
+        return stop_job(st, id, user).await;
+    }
+    // The root is marked before its descendants are read: a child inserted meanwhile is refused.
     sqlx::query(
         r#"UPDATE tasks SET "stoppedBy" = $2,
              error = CASE WHEN $2::int IS NULL THEN COALESCE(error, $3) ELSE error END,
@@ -182,9 +192,26 @@ pub async fn stop(st: &AppState, id: i64, user: Option<i32>) -> Result<(), Contr
     .bind(json!({ "key": ROOT_STOPPED }))
     .execute(&st.db)
     .await?;
+    let running = store::cancel_descendants(&st.db, id, user).await?;
+    worker::cancel_running(st, &running).await?;
     signal_all(st, running);
     st.tasks.signal(id);
     complete_chain(st, id).await;
+    st.tasks.wake();
+    st.tasks.changed(&st.hub);
+    Ok(())
+}
+
+/// A leased job stops through the worker path: its state turns `cancelled`, which its next heartbeat reads.
+async fn stop_job(st: &AppState, id: i64, user: Option<i32>) -> Result<(), ControlError> {
+    if !worker::cancel_task(st, id).await? {
+        return Err(ControlError::Conflict("tasks.stop.unavailable"));
+    }
+    sqlx::query(r#"UPDATE tasks SET "stoppedBy" = $2 WHERE id = $1"#)
+        .bind(id)
+        .bind(user)
+        .execute(&st.db)
+        .await?;
     st.tasks.wake();
     st.tasks.changed(&st.hub);
     Ok(())
@@ -210,13 +237,13 @@ pub async fn pause(st: &AppState, id: i64) -> Result<(), ControlError> {
     Ok(())
 }
 
-/// Back to `queued` when the body had not ended (it continues idempotently), else `running`.
+/// Back to `queued` unless the body ended (`children`): a body continues idempotently, whatever phase a restart left.
 pub async fn resume(st: &AppState, id: i64) -> Result<(), ControlError> {
     let (row, _) = load(st, id).await?;
     conflict(check_resume(&row))?;
     sqlx::query(
-        r#"UPDATE tasks SET state = CASE WHEN phase = 'body' THEN 'queued' ELSE 'running' END,
-             "notBefore" = CASE WHEN phase = 'body' THEN now() ELSE "notBefore" END
+        r#"UPDATE tasks SET state = CASE WHEN phase = 'children' THEN 'running' ELSE 'queued' END,
+             "notBefore" = CASE WHEN phase = 'children' THEN "notBefore" ELSE now() END
            WHERE id = $1 AND state = 'paused'"#,
     )
     .bind(id)
@@ -252,6 +279,10 @@ pub async fn prioritize(st: &AppState, id: i64) -> Result<(), ControlError> {
 pub async fn retry(st: &AppState, id: i64, user: Option<i32>) -> Result<i64, ControlError> {
     let (row, kind) = load(st, id).await?;
     conflict(check_retry(&row, kind))?;
+    if is_worker(kind) {
+        let made = worker::retry(st, &row, user).await?;
+        return made.ok_or(ControlError::Conflict("tasks.error.cannot_retry"));
+    }
     if row.parent_id.is_some() {
         let requeued = sqlx::query(
             r#"UPDATE tasks SET state = 'queued', attempt = attempt + 1, error = NULL, result = NULL,
@@ -297,19 +328,25 @@ pub async fn interrupt(st: &AppState, id: i64) -> Result<(), ControlError> {
     let (row, kind) = load(st, id).await?;
     let paused = pause::status(&st.db).await?;
     conflict(check_interrupt(&row, kind, &paused))?;
-    let n = sqlx::query(
-        r#"UPDATE tasks SET state = 'queued', "startedAt" = NULL, phase = NULL
-           WHERE id = $1 AND state = 'running'"#,
-    )
-    .bind(id)
-    .execute(&st.db)
-    .await?
-    .rows_affected();
-    if n == 0 {
+    let requeued = if is_worker(kind) {
+        crate::queue::store::release(&st.db, id).await?
+    } else {
+        sqlx::query(
+            r#"UPDATE tasks SET state = 'queued', "startedAt" = NULL, phase = NULL
+               WHERE id = $1 AND state = 'running'"#,
+        )
+        .bind(id)
+        .execute(&st.db)
+        .await?
+        .rows_affected()
+            > 0
+    };
+    if !requeued {
         return Err(ControlError::Conflict("tasks.interrupt.not_running"));
     }
     st.tasks.progress().clear(id);
     st.tasks.signal(id);
+    st.tasks.wake();
     st.tasks.changed(&st.hub);
     Ok(())
 }
@@ -358,8 +395,8 @@ mod tests {
     }
 
     #[test]
-    fn external_kinds_offer_nothing() {
-        let kind = lookup("OrphanImport");
+    fn an_unknown_kind_offers_nothing() {
+        let kind = lookup("Gone");
         let r = row(TaskState::Running, None);
         let c = can(
             &r,

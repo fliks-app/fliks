@@ -604,22 +604,6 @@ async fn settle(st: &AppState, pool: &PgPool) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Closes the dispatcher's gate; it opens again when the restore ends, whatever the outcome.
-struct Closed(tasks::Gate);
-
-impl Closed {
-    fn new(gate: tasks::Gate) -> Self {
-        gate.close();
-        Self(gate)
-    }
-}
-
-impl Drop for Closed {
-    fn drop(&mut self) {
-        self.0.open();
-    }
-}
-
 /// How long a stopped task gets to end before the restore is refused.
 const STOP_WAIT: Duration = Duration::from_secs(30);
 
@@ -634,12 +618,9 @@ pub async fn running_owned(db: &PgPool) -> sqlx::Result<Vec<tasks::TaskRow>> {
     tasks::store::running_of(db, Some(&owned)).await
 }
 
-/// D11: no external task runs; the running server and engine tasks are stopped with `confirm_stop`, else they refuse.
+/// D11: the running server and engine tasks are stopped with `confirm_stop`, else they refuse.
 async fn quiesce(st: &AppState, gate: &tasks::Gate, confirm_stop: bool) -> Result<(), AppError> {
     let busy = || AppError::conflict("A command is running");
-    if tasks::any_active_external(&st.db).await? {
-        return Err(busy());
-    }
     let running = running_owned(&st.db).await?;
     if running.is_empty() {
         return Ok(());
@@ -682,10 +663,9 @@ pub async fn restore(
 ) -> Result<Outcome, AppError> {
     let plugins = &st.plugins;
     let busy = || AppError::conflict("A command is running");
+    // The claim closes the task gate for as long as it lives.
     let _claim = st.jobs.claim(RESTORE).ok_or_else(busy)?;
-    let gate = st.tasks.gate();
-    let _closed = Closed::new(gate.clone());
-    quiesce(st, &gate, confirm_stop).await?;
+    quiesce(st, &st.tasks.gate(), confirm_stop).await?;
     let prepared = prepare(cfg, db, path).await?;
     tracing::warn!("Restoring backup: {name}");
     plugins.stop_all().await;
@@ -916,5 +896,35 @@ mod tests {
             plugin_id("plugin_acme_thing").as_deref(),
             Some("acme.thing")
         );
+    }
+
+    async fn quiesced(pool: PgPool, kind: &str, confirm: bool) -> Result<(), AppError> {
+        db::migrate(&pool).await.unwrap();
+        let st = AppState::new(
+            pool.clone(),
+            Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        sqlx::query(
+            r#"INSERT INTO tasks (id, "rootId", kind, lane, state, phase, position, "originKind")
+               VALUES (1, 1, $1, $1, 'running', 'body', 1, 'manual')"#,
+        )
+        .bind(kind)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let _claim = st.jobs.claim(RESTORE).unwrap();
+        quiesce(&st, &st.tasks.gate(), confirm).await
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_restore_without_confirm_stop_refuses_a_running_task(pool: PgPool) {
+        assert!(quiesced(pool, "Backup", false).await.is_err());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_restore_refuses_a_task_that_cannot_be_stopped(pool: PgPool) {
+        let err = quiesced(pool, "UpdatePlugins", true).await.unwrap_err();
+        assert!(format!("{err:?}").contains("cannot be stopped"), "{err:?}");
     }
 }

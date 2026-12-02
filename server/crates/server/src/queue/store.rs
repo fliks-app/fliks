@@ -42,6 +42,20 @@ fn requeue_sql(cond: &str) -> sqlx::AssertSqlSafe<String> {
     ))
 }
 
+/// Takes a leased job back from its worker (by task id): queued again, its lease cleared, so the worker's next
+/// heartbeat and result no longer match. `false` when it is not leased.
+pub async fn release(pool: &PgPool, task_id: i64) -> sqlx::Result<bool> {
+    let n = sqlx::query(requeue_sql("t.id = $1"))
+        .bind(task_id)
+        .execute(pool)
+        .await?
+        .rows_affected();
+    if n > 0 {
+        super::watch::changed();
+    }
+    Ok(n > 0)
+}
+
 /// Expired leases go back to the queue; a lost worker is not a failure.
 pub async fn expire(pool: &PgPool) -> sqlx::Result<u64> {
     let r = sqlx::query(requeue_sql(r#"w."leaseUntil" < now()"#))
@@ -776,6 +790,12 @@ pub async fn holds(pool: &PgPool, id: i64, key: &str, attempt: i32) -> sqlx::Res
 
 /// Cancels a job that is not being committed; whether it was.
 pub async fn cancel(pool: &PgPool, id: i64) -> sqlx::Result<bool> {
+    let error = json!({"class": "cancelled", "message": "cancelled by an admin"});
+    cancel_with(pool, id, error).await
+}
+
+/// [`cancel`] with the error the cancelled job keeps.
+pub async fn cancel_with(pool: &PgPool, id: i64, error: Value) -> sqlx::Result<bool> {
     let mut tx = pool.begin().await?;
     let state: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         r#"SELECT {LEGACY_STATE} FROM {FROM} WHERE w."jobId" = $1 FOR UPDATE OF t, w"#
@@ -786,7 +806,6 @@ pub async fn cancel(pool: &PgPool, id: i64) -> sqlx::Result<bool> {
     if !matches!(state.as_deref(), Some("queued" | "leased" | "staged")) {
         return Ok(false);
     }
-    let error = json!({"class": "cancelled", "message": "cancelled by an admin"});
     let ended = worker::end_in(&mut tx, id, &Finish::cancelled(error)).await?;
     tx.commit().await?;
     worker::defer(ended);
