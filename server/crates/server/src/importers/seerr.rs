@@ -56,7 +56,6 @@ pub(super) async fn start(st: AppState, a: Authed) -> Res<(StatusCode, Json<Valu
     {
         return Err(busy());
     }
-    st.hub.emit_admin(SseEvent::SeerrImportStarted {});
     let new = NewTask::new("ImportSeerrRequests").origin(Origin::manual(Some(a.user.id)));
     let out = tasks::enqueue_as(&st, new, Entry::Route)
         .await
@@ -64,35 +63,58 @@ pub(super) async fn start(st: AppState, a: Authed) -> Res<(StatusCode, Json<Valu
     if out.outcome == TaskOutcome::Refused {
         return Err(busy());
     }
+    st.hub.emit_admin(SseEvent::SeerrImportStarted {});
     Ok((StatusCode::CREATED, Json(json!({"ok": true}))))
 }
 
-/// The body of an `ImportSeerrRequests` task: the import, then the outcome event.
+/// The body of an `ImportSeerrRequests` task: the import; its stats are the row's result, announced when the row ends.
 pub(crate) async fn run_task(st: &AppState) -> Result<Option<Value>, String> {
     match import(&st.db).await {
         Ok(s) => {
             crate::settings::checklist::mark_data_imported(&st.db).await;
-            st.hub.emit_admin(SseEvent::SeerrImportCompleted {
-                users: s.users.len() as i64,
-                users_created: s.users_created,
-                imported: s.imported,
-                updated: s.updated,
-                skipped: s.skipped,
-                errors: s.errors.first,
-                error_count: s.errors.total,
-                unmapped: s.unmapped.first,
-                unmapped_count: s.unmapped.total,
-            });
-            Ok(None)
+            Ok(Some(json!({
+                "users": s.users.len(), "usersCreated": s.users_created, "imported": s.imported,
+                "updated": s.updated, "skipped": s.skipped,
+                "errors": s.errors.first, "errorCount": s.errors.total,
+                "unmapped": s.unmapped.first, "unmappedCount": s.unmapped.total,
+            })))
         }
         Err(error) => {
             tracing::error!(%error, "Seerr import failed");
-            st.hub.emit_admin(SseEvent::SeerrImportFailed {
-                error: error.clone(),
-            });
             Err(error)
         }
     }
+}
+
+/// The outcome event, from the ended row: the import no longer counts as running when a client reacts to it.
+pub(crate) fn ended(st: AppState, e: tasks::Ended) -> futures_util::future::BoxFuture<'static, ()> {
+    Box::pin(async move {
+        match (e.state, &e.result, &e.error) {
+            (tasks::TaskState::Done, Some(r), _) => {
+                let n = |k: &str| r[k].as_i64().unwrap_or(0);
+                st.hub.emit_admin(SseEvent::SeerrImportCompleted {
+                    users: n("users"),
+                    users_created: n("usersCreated"),
+                    imported: n("imported"),
+                    updated: n("updated"),
+                    skipped: n("skipped"),
+                    errors: serde_json::from_value(r["errors"].clone()).unwrap_or_default(),
+                    error_count: n("errorCount"),
+                    unmapped: serde_json::from_value(r["unmapped"].clone()).unwrap_or_default(),
+                    unmapped_count: n("unmappedCount"),
+                });
+            }
+            (tasks::TaskState::Failed, _, error) => {
+                let error = error
+                    .as_ref()
+                    .and_then(|e| e["key"].as_str())
+                    .unwrap_or_default()
+                    .to_owned();
+                st.hub.emit_admin(SseEvent::SeerrImportFailed { error });
+            }
+            _ => {}
+        }
+    })
 }
 
 #[derive(Default)]

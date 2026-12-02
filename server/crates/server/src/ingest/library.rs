@@ -147,6 +147,9 @@ pub async fn ingest(
     };
     let mut placed: Vec<(books::Placed, PathBuf)> = vec![];
     for f in chosen {
+        if super::post_import::stopped() {
+            break;
+        }
         // A book's files go to the folder of their family (`book-ingest.md` rule 8).
         let target = if book {
             let family = if media.media_type == MediaKind::Comic {
@@ -302,7 +305,7 @@ pub async fn ingest(
             ImportSource::Disk
         },
     });
-    super::post_import::follow_up(st, media.id, &new_ids, carried).await;
+    super::post_import::follow_up(st, carried).await;
     Ok(out)
 }
 
@@ -1026,8 +1029,14 @@ impl Ctx<'_> {
         quality: &str,
         probed: &Probed,
     ) -> Result<i32, String> {
-        let db = &self.st.db;
         let info = serde_json::to_value(&probed.info).map_err(|e| e.to_string())?;
+        let link = |file| Link {
+            file,
+            owner: ep.map(|e| e.0.id),
+            last: ep.and_then(|e| e.1),
+        };
+        // The row, its items and its follow-ups commit together (D1).
+        let mut tx = self.st.db.begin().await.map_err(|e| e.to_string())?;
         let id = sqlx::query_scalar!(
             r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "streamInfo")
                VALUES ($1, $2, $3, $4, $5, $6)
@@ -1042,17 +1051,17 @@ impl Ctx<'_> {
             quality,
             info
         )
-        .fetch_one(db)
+        .fetch_one(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
-        let link = Link {
-            file: id,
-            owner: ep.map(|e| e.0.id),
-            last: ep.and_then(|e| e.1),
-        };
-        items::attach(db, self.media.id, &[link])
+        items::attach_in(&mut tx, self.media.id, &[link(id)])
             .await
             .map_err(|e| e.to_string())?;
+        super::post_import::follow_up_in(&mut tx, self.media.id, &[id], false)
+            .await
+            .map_err(|e| e.to_string())?;
+        tx.commit().await.map_err(|e| e.to_string())?;
+        super::post_import::woken(self.st).await;
         Ok(id)
     }
 }

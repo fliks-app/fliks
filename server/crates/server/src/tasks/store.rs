@@ -141,7 +141,7 @@ fn summary_of(state: TaskState, stopped: bool, counts: &HashMap<String, i64>) ->
     }
 }
 
-pub(super) fn is_unique_violation(e: &sqlx::Error) -> bool {
+pub fn is_unique_violation(e: &sqlx::Error) -> bool {
     e.as_database_error()
         .and_then(|d| d.code())
         .is_some_and(|c| c == "23505")
@@ -917,7 +917,7 @@ pub async fn kind_counts(
 /// Failures of ended roots since `since`, partial ones included (the history badge).
 pub async fn failures_since(db: &PgPool, since: DateTime<Utc>) -> sqlx::Result<i64> {
     sqlx::query_scalar(
-        r#"SELECT count(*) FROM tasks WHERE "parentId" IS NULL AND "endedAt" > $1
+        r#"SELECT count(*) FROM tasks WHERE "parentId" IS NULL AND "endedAt" > $1 AND "retriedBy" IS NULL
              AND (state = 'failed' OR COALESCE((result #>> '{counts,failed}')::int, 0) > 0)"#,
     )
     .bind(since)

@@ -93,7 +93,11 @@ fn check_prioritize(row: &TaskRow, queued_ahead: bool) -> Check {
 }
 
 fn check_retry(row: &TaskRow, kind: Option<&Kind>) -> Check {
-    if row.state == TaskState::Failed && row.retried_by.is_none() && kind.is_some() {
+    let retryable = row.state == TaskState::Failed
+        && row.retried_by.is_none()
+        && kind.is_some()
+        && !(row.kind == "Import" && row.payload["source"] == "plugin");
+    if retryable {
         Ok(())
     } else {
         Err("tasks.error.cannot_retry")
@@ -459,5 +463,18 @@ mod tests {
         assert!(check_retry(&r, k).is_ok());
         r.retried_by = Some(9);
         assert_eq!(check_retry(&r, k), Err("tasks.error.cannot_retry"));
+    }
+
+    #[test]
+    fn a_plugin_import_is_never_offered_a_retry() {
+        let mut r = row(TaskState::Failed, None);
+        r.kind = "Import".into();
+        r.payload = json!({"source": "plugin"});
+        assert_eq!(
+            check_retry(&r, lookup("Import")),
+            Err("tasks.error.cannot_retry")
+        );
+        r.kind = "LibraryTitle".into();
+        assert!(check_retry(&r, lookup("LibraryTitle")).is_ok());
     }
 }

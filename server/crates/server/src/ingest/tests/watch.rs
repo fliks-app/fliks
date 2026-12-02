@@ -120,7 +120,7 @@ async fn totals(c: &Ctx) -> Vec<i64> {
 async fn imports_queued(c: &Ctx) -> i64 {
     count(
         c,
-        r#"SELECT count(*) FROM tasks WHERE kind = 'Import' AND "originKind" = 'watch'"#,
+        r#"SELECT count(*) FROM tasks WHERE kind = 'LibraryTitle' AND "originKind" = 'watch'"#,
     )
     .await
 }
@@ -247,7 +247,7 @@ async fn a_file_that_ends_short_is_skipped_incomplete_then_imported_once_whole(p
     until(&c, "the incomplete skip", || async {
         count(
             &c,
-            r#"SELECT count(*) FROM tasks WHERE kind = 'Import' AND state = 'skipped'
+            r#"SELECT count(*) FROM tasks WHERE kind = 'LibraryTitle' AND state = 'skipped'
                AND error ->> 'key' = 'tasks.skipped.incomplete'"#,
         )
         .await
@@ -574,7 +574,7 @@ async fn folder_gone_reaches_only_the_folder_it_names(pool: PgPool) {
     assert_eq!(rows, ["Show/b.mkv"], "the row of the other folder stays");
 }
 
-/// An `Import` child as a manual batch builds it.
+/// A `LibraryTitle` child as a manual batch builds it.
 fn manual_import(item: &Value, user: i32) -> crate::tasks::NewTask {
     super::super::disk::batch_child(item, 0, 1, &json!(user), 1)
 }

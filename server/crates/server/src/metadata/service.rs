@@ -69,6 +69,11 @@ fn strings(v: &Value, k: &str) -> Vec<String> {
 }
 
 impl Details {
+    /// The provider's record as it came.
+    pub fn raw(&self) -> &Value {
+        &self.raw
+    }
+
     /// The collections the record names: its `collection` entries, else the TMDB pair (name `''` when
     /// it gives none).
     pub fn collection(&self) -> Vec<Entry> {

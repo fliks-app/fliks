@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn an_in_place_library_import_resumes_and_a_transfer_or_plugin_call_fails() {
-        let mut r = row("Import", Some(7), Some("body"), 0);
+        let mut r = row("LibraryTitle", Some(7), Some("body"), 0);
         r.payload = json!({"source": "library", "item": {"transfer": null}});
         assert_eq!(fate(&r), Fate::Requeue { recoveries: 1 });
         // A body that ended only waits for its follow-ups: it is kept, never run again.
@@ -267,6 +267,7 @@ mod tests {
         assert_eq!(fate(&r), Fate::Fail(INTERRUPTED));
         r.payload = json!({"source": "library", "item": {"reorganize": true}});
         assert_eq!(fate(&r), Fate::Fail(INTERRUPTED));
+        r.kind = "Import".into();
         r.payload = json!({"source": "plugin"});
         assert_eq!(fate(&r), Fate::Fail(INTERRUPTED));
     }
