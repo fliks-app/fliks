@@ -30,6 +30,7 @@ import {
   ERROR_CLASSES,
   WORKER_OFFLINE_MS,
   jobDevice,
+  jobTitle,
   savedBytes,
 } from '../../../core/models/optimize';
 import { mediaDetailLink } from '../../../core/media-kinds';
@@ -96,6 +97,7 @@ export class OptimizeQueueComponent implements OnInit {
   readonly levels = LEVELS;
   readonly formatBytes = formatBytes;
   readonly jobDevice = jobDevice;
+  readonly jobTitle = jobTitle;
   readonly savedBytes = savedBytes;
   readonly eta = (s: number | null) => (s == null ? '-' : formatEta(Math.round(s)));
 
@@ -275,7 +277,7 @@ export class OptimizeQueueComponent implements OnInit {
   async restoreEncode(e: EncodeRow) {
     const ok = await this.confirmation.confirm({
       title: this.translate.instant('common.confirm'),
-      message: this.translate.instant('optimize.queue.confirm_restore', { title: e.title ?? '' }),
+      message: this.translate.instant('optimize.queue.confirm_restore', { title: jobTitle(e) }),
       confirmLabel: this.translate.instant('optimize.queue.restore'),
       cancelLabel: this.translate.instant('common.cancel'),
       variant: 'danger',
@@ -364,7 +366,7 @@ export class OptimizeQueueComponent implements OnInit {
   async restore(j: OptimizeJob) {
     const ok = await this.confirmation.confirm({
       title: this.translate.instant('common.confirm'),
-      message: this.translate.instant('optimize.queue.confirm_restore', { title: j.title ?? '' }),
+      message: this.translate.instant('optimize.queue.confirm_restore', { title: jobTitle(j) }),
       confirmLabel: this.translate.instant('optimize.queue.restore'),
       cancelLabel: this.translate.instant('common.cancel'),
       variant: 'danger',

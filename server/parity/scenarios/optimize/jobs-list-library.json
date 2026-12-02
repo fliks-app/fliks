@@ -24,6 +24,7 @@
             "codec": null,
             "deviceId": null,
             "durationSeconds": null,
+            "episodeNumber": null,
             "error": {
               "class": "align",
               "message": "no lyrics"
@@ -44,6 +45,7 @@
             "progress": 0.0,
             "restorable": false,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "failed",
             "title": "Parity Movie 13",
             "workerId": null
@@ -53,6 +55,7 @@
             "codec": null,
             "deviceId": null,
             "durationSeconds": null,
+            "episodeNumber": null,
             "error": null,
             "failures": 0,
             "id": 8,
@@ -70,6 +73,7 @@
             "progress": 0.0,
             "restorable": false,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "cancelled",
             "title": "Parity Movie 08",
             "workerId": null

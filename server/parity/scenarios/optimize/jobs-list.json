@@ -15,6 +15,7 @@
             "codec": null,
             "deviceId": null,
             "durationSeconds": null,
+            "episodeNumber": null,
             "error": {
               "class": "align",
               "message": "no lyrics"
@@ -35,6 +36,7 @@
             "progress": 0.0,
             "restorable": false,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "failed",
             "title": "Parity Movie 13",
             "workerId": null
@@ -44,6 +46,7 @@
             "codec": null,
             "deviceId": null,
             "durationSeconds": null,
+            "episodeNumber": null,
             "error": null,
             "failures": 0,
             "id": 8,
@@ -61,6 +64,7 @@
             "progress": 0.0,
             "restorable": false,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "cancelled",
             "title": "Parity Movie 08",
             "workerId": null
@@ -70,6 +74,7 @@
             "codec": "hevc",
             "deviceId": null,
             "durationSeconds": null,
+            "episodeNumber": null,
             "error": {
               "class": "unchanged",
               "message": "already optimal"
@@ -90,6 +95,7 @@
             "progress": 0.0,
             "restorable": false,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "skipped",
             "title": "Parity Movie 06",
             "workerId": null
@@ -99,6 +105,7 @@
             "codec": null,
             "deviceId": null,
             "durationSeconds": null,
+            "episodeNumber": null,
             "error": null,
             "failures": 0,
             "id": 5,
@@ -116,6 +123,7 @@
             "progress": 0.0,
             "restorable": false,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "queued",
             "title": "Parity Movie 05",
             "workerId": null
@@ -125,6 +133,7 @@
             "codec": "hevc",
             "deviceId": null,
             "durationSeconds": null,
+            "episodeNumber": null,
             "error": null,
             "failures": 0,
             "id": 4,
@@ -142,6 +151,7 @@
             "progress": 0.0,
             "restorable": false,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "queued",
             "title": "Parity Movie 04",
             "workerId": null
@@ -151,6 +161,7 @@
             "codec": "av1",
             "deviceId": "gpu0",
             "durationSeconds": 120.0,
+            "episodeNumber": null,
             "error": null,
             "failures": 0,
             "id": 3,
@@ -168,6 +179,7 @@
             "progress": 0.5,
             "restorable": false,
             "runsOn": "cpu",
+            "seasonNumber": null,
             "state": "leased",
             "title": "Parity Movie 03",
             "workerId": "worker-b"
@@ -177,6 +189,7 @@
             "codec": "copy",
             "deviceId": "cpu",
             "durationSeconds": 60.0,
+            "episodeNumber": null,
             "error": {
               "class": "encode",
               "message": "encoder exited 1"
@@ -197,6 +210,7 @@
             "progress": 0.0,
             "restorable": false,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "failed",
             "title": "Parity Movie 02",
             "workerId": null
@@ -206,6 +220,7 @@
             "codec": "hevc",
             "deviceId": "gpu0",
             "durationSeconds": 5400.5,
+            "episodeNumber": null,
             "error": null,
             "failures": 0,
             "id": 1,
@@ -223,6 +238,7 @@
             "progress": 1.0,
             "restorable": true,
             "runsOn": null,
+            "seasonNumber": null,
             "state": "done",
             "title": "Parity Movie 01",
             "workerId": null

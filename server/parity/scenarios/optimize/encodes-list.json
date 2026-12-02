@@ -20,6 +20,7 @@
               "createdAt": "x",
               "deviceId": null,
               "durationSeconds": null,
+              "episodeNumber": null,
               "error": {
                 "class": "unchanged",
                 "message": "already optimal"
@@ -40,6 +41,7 @@
               "progress": 0,
               "restorable": false,
               "runsOn": null,
+              "seasonNumber": null,
               "title": "Parity Movie 06",
               "updatedAt": "x",
               "workerId": null,
@@ -52,6 +54,7 @@
               "createdAt": "x",
               "deviceId": "cpu",
               "durationSeconds": 60,
+              "episodeNumber": null,
               "error": {
                 "class": "encode",
                 "message": "encoder exited 1"
@@ -72,6 +75,7 @@
               "progress": 0,
               "restorable": false,
               "runsOn": null,
+              "seasonNumber": null,
               "title": "Parity Movie 02",
               "updatedAt": "x",
               "workerId": null,
@@ -84,6 +88,7 @@
               "createdAt": "x",
               "deviceId": "gpu0",
               "durationSeconds": 5400.5,
+              "episodeNumber": null,
               "error": null,
               "failures": 0,
               "id": 1,
@@ -101,6 +106,7 @@
               "progress": 1,
               "restorable": true,
               "runsOn": null,
+              "seasonNumber": null,
               "title": "Parity Movie 01",
               "updatedAt": "x",
               "workerId": null,
@@ -126,6 +132,7 @@
               "createdAt": "x",
               "deviceId": "gpu0",
               "durationSeconds": 5400.5,
+              "episodeNumber": null,
               "error": null,
               "failures": 0,
               "id": 1,
@@ -143,6 +150,7 @@
               "progress": 1,
               "restorable": true,
               "runsOn": null,
+              "seasonNumber": null,
               "title": "Parity Movie 01",
               "updatedAt": "x",
               "workerId": null,
