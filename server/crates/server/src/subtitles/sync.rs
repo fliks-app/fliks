@@ -193,31 +193,30 @@ pub async fn enqueue(
     let queued = tasks::enqueue_as(st, new, Entry::Route)
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
-    // A free lane starts the task at once: answer it started, as the route always did.
+    // A free lane starts the task at once: the answer says running, a full lane says queued.
     let cap = i64::from(crate::tasks::kinds::lookup("SubtitleSync").map_or(1, |k| k.limit.cap()));
-    let mut task = None;
-    for _ in 0..20 {
-        let t = tasks::store::get(&st.db, queued.id).await?;
-        let lane_full = match t.as_ref().filter(|t| t.state == TaskState::Queued) {
-            Some(t) => {
-                sqlx::query_scalar::<_, i64>(
-                    "SELECT count(*) FROM tasks WHERE lane = $1 AND state = 'running'",
-                )
-                .bind(&t.lane)
-                .fetch_one(&st.db)
-                .await?
-                    >= cap
-            }
-            None => true,
-        };
-        task = t;
-        if lane_full {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    let task = tasks::store::get(&st.db, queued.id)
+        .await?
+        .ok_or_else(|| AppError::internal("sync task not found"))?;
+    let ahead: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM tasks WHERE lane = $1 AND id < $2 AND state IN ('queued', 'running')",
+    )
+    .bind(&task.lane)
+    .bind(task.id)
+    .fetch_one(&st.db)
+    .await?;
+    let lane_full = ahead >= cap;
+    let mut v = item(&task).ok_or_else(|| AppError::internal("sync task not found"))?;
+    let started = matches!(
+        task.state,
+        TaskState::Queued | TaskState::Done | TaskState::Failed
+    );
+    if let (true, Some(o)) = (started && !lane_full, v.as_object_mut()) {
+        o.insert("status".into(), json!("running"));
+        o.remove("error");
+        o.remove("completedAt");
     }
-    task.and_then(|t| item(&t))
-        .ok_or_else(|| AppError::internal("sync task not found"))
+    Ok(v)
 }
 
 /// The `SubtitleSync` body: one engine job, its progress and its cancellation owned by the task.
