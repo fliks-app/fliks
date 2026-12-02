@@ -1,18 +1,18 @@
 <!-- Stats -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-  <div class="stat bg-base-200 rounded-lg p-4">
+  <div class="stat bg-panel border border-panel-edge rounded-box p-4">
     <div class="stat-title text-sm">{{ 'settings.user_detail.stat_total_requests' | translate }}</div>
     <div class="stat-value text-xl">{{ stats().total }}</div>
   </div>
-  <div class="stat bg-base-200 rounded-lg p-4">
+  <div class="stat bg-panel border border-panel-edge rounded-box p-4">
     <div class="stat-title text-sm">{{ 'settings.user_detail.stat_pending' | translate }}</div>
     <div class="stat-value text-xl text-warning">{{ stats().pending }}</div>
   </div>
-  <div class="stat bg-base-200 rounded-lg p-4">
+  <div class="stat bg-panel border border-panel-edge rounded-box p-4">
     <div class="stat-title text-sm">{{ 'settings.user_detail.stat_approved' | translate }}</div>
     <div class="stat-value text-xl text-success">{{ stats().approved }}</div>
   </div>
-  <div class="stat bg-base-200 rounded-lg p-4">
+  <div class="stat bg-panel border border-panel-edge rounded-box p-4">
     <div class="stat-title text-sm">{{ 'settings.user_detail.stat_declined' | translate }}</div>
     <div class="stat-value text-xl text-error">{{ stats().declined }}</div>
   </div>
@@ -26,7 +26,7 @@
 } @else if (requests().length === 0) {
   <p class="text-sm text-base-content/60 py-4">{{ 'settings.user_detail.no_requests' | translate }}</p>
 } @else {
-  <div class="overflow-x-auto rounded-lg border border-base-200">
+  <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
     <table class="table">
       <thead>
         <tr>
@@ -66,7 +66,7 @@
     </table>
   </div>
   @if (hasMore()) {
-    <div class="flex justify-center mt-3">
+    <div class="flex justify-center">
       <button
         type="button"
         class="btn btn-ghost btn-sm"

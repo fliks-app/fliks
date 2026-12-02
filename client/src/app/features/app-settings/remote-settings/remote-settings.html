@@ -3,7 +3,7 @@
 <div class="space-y-4">
   <!-- Two directions, two cards: who may drive this screen, and what this
        account may drive. Interleaving them made the codes ambiguous. -->
-  <div class="card bg-base-100 border border-base-200">
+  <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <div>
         <h2 class="text-lg font-semibold">{{ 'remote.grants_incoming_title' | translate }}</h2>
@@ -74,7 +74,7 @@
   </div>
 
   @if (!isTv()) {
-  <div class="card bg-base-100 border border-base-200">
+  <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <div>
         <h2 class="text-lg font-semibold">{{ 'remote.grants_outgoing_title' | translate }}</h2>

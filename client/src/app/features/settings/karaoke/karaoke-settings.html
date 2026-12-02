@@ -7,7 +7,7 @@
       <p class="mt-1 text-sm text-base-content/60">{{ 'karaoke.admin.desc' | translate }}</p>
     </div>
 
-    <div class="card border border-base-200 bg-base-100">
+    <div class="card border border-panel-edge bg-panel">
       <div class="card-body gap-4">
         <app-toggle-field [label]="'karaoke.admin.enabled' | translate" [hint]="'karaoke.admin.enabled_hint' | translate" [value]="enabled()" (valueChange)="enabled.set($event)" />
         <app-toggle-field [label]="'karaoke.admin.background' | translate" [hint]="'karaoke.admin.background_hint' | translate" [value]="background()" (valueChange)="background.set($event)" />
@@ -70,7 +70,7 @@
       </div>
     </div>
 
-    <div class="card border border-base-200 bg-base-100">
+    <div class="card border border-panel-edge bg-panel">
       <div class="card-body gap-4">
         <h2 class="card-title text-lg">{{ 'karaoke.admin.models' | translate }}</h2>
         @if (unavailable()) {

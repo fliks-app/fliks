@@ -56,14 +56,6 @@ html.tv-webos .link-hover:hover {
 html.tv-webos .link-primary:hover {
   color: var(--color-primary);
 }
-html.tv-webos .table tr.row-hover:hover,
-html.tv-webos .table tr.row-hover:nth-child(2n):hover {
-  background-color: var(--color-base-200);
-}
-html.tv-webos .table-zebra tbody tr.row-hover:hover,
-html.tv-webos .table-zebra tbody tr.row-hover:where(:nth-child(2n)):hover {
-  background-color: var(--color-base-300);
-}
 
 /* Rounder corners for all DaisyUI components */
 :root,
@@ -280,9 +272,46 @@ html.native-player-active app-background {
 }
 
 @theme {
+  /* Cards and tiles: one step lighter than the page, with an edge that reads on it. */
+  --color-panel: #20272f;
+  --color-panel-edge: #3a434f;
+  --color-panel-head: #2a323d;
+  --color-panel-line: #2e3641;
   --breakpoint-3xl: 120rem;
   --breakpoint-4xl: 160rem;
   --breakpoint-5xl: 240rem;
+}
+
+/* Data tables: a header band, hairline rows and a row hover, read on a `bg-panel` wrapper. */
+.table thead :is(th, td) {
+  background-color: var(--color-panel-head);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--color-panel-edge);
+}
+.table tbody {
+  background-color: var(--color-base-100);
+}
+.table tbody tr:not(:last-child) :is(th, td) {
+  border-bottom: 1px solid var(--color-panel-line);
+}
+.table :is(th, td) {
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .table tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.04);
+  }
+}
+html.tv-webos .table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+/* The empty outlet would count as a flex/grid item and add a second gap before the routed view. */
+router-outlet {
+  display: contents;
 }
 
 /* Skip rendering of off-screen grid items — massive perf win for long lists */

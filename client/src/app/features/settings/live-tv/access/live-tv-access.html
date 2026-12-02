@@ -15,8 +15,8 @@
       @if (displayGroups().length === 0) {
         <p class="text-base-content/60">{{ 'liveTv.admin.access.empty_groups' | translate }}</p>
       } @else {
-        <div class="overflow-x-auto rounded-lg border border-base-200">
-          <table class="table table-zebra">
+        <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
+          <table class="table">
             <thead>
               <tr>
                 <th>{{ 'liveTv.admin.access.col_group' | translate }}</th>
@@ -90,8 +90,8 @@
       } @else if (users().length === 0) {
         <p class="text-base-content/60">{{ 'liveTv.admin.access.no_users' | translate }}</p>
       } @else {
-        <div class="overflow-x-auto rounded-lg border border-base-200">
-          <table class="table table-zebra">
+        <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
+          <table class="table">
             <thead>
               <tr>
                 <th>{{ 'settings.users.col_username' | translate }}</th>

@@ -22,8 +22,8 @@
       {{ 'settings.custom_formats.empty' | translate }}
     </p>
   } @else {
-    <div class="overflow-x-auto rounded-lg border border-base-200">
-      <table class="table table-zebra">
+    <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
+      <table class="table">
         <thead>
           <tr>
             <th>{{ 'settings.custom_formats.col_name' | translate }}</th>
@@ -103,7 +103,7 @@
     </button>
   </div>
   @if (testResults().length) {
-    <div class="overflow-x-auto mt-3 rounded-lg border border-base-200">
+    <div class="overflow-x-auto mt-3 rounded-box border border-panel-edge bg-panel">
       <table class="table">
         <thead>
           <tr>

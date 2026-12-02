@@ -2,7 +2,7 @@
 
 <div class="space-y-4">
   @if (push.canEnableDevice() || push.mobileBlockedByAdmin() || isTv() || push.desktopPrefs()) {
-    <div class="card bg-base-100 border border-base-200">
+    <div class="card bg-panel border border-panel-edge">
       <div class="card-body gap-4">
         <h2 class="text-lg font-semibold">{{ 'app_settings.notifications.device_title' | translate }}</h2>
         @if (isTv()) {
@@ -49,7 +49,7 @@
     </div>
   }
 
-  <div class="card bg-base-100 border border-base-200">
+  <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <div>
         <h2 class="text-lg font-semibold">{{ 'app_settings.notifications.categories_title' | translate }}</h2>
@@ -67,7 +67,7 @@
   </div>
 
   @if (push.plugins().length) {
-    <div class="card bg-base-100 border border-base-200">
+    <div class="card bg-panel border border-panel-edge">
       <div class="card-body gap-4">
         <div>
           <h2 class="text-lg font-semibold">{{ 'app_settings.notifications.plugins_title' | translate }}</h2>

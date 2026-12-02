@@ -20,7 +20,7 @@
   } @else {
     <div class="grid gap-4 md:grid-cols-2 scroll-ring-safe">
       @for (p of profiles(); track p.id) {
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-3">
             <div class="flex items-start justify-between gap-3">
               <a [routerLink]="['/admin/settings/optimize-profiles', p.id]" class="card-title link link-hover">

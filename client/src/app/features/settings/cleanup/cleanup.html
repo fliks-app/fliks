@@ -23,7 +23,7 @@
     } @else if (rules().length === 0) {
       <p class="text-base-content/60 text-center py-8">{{ 'settings.cleanup.empty' | translate }}</p>
     } @else {
-      <div class="overflow-x-auto rounded-lg border border-base-200">
+      <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
         <table class="table">
           <thead>
             <tr>
@@ -120,7 +120,7 @@
     @if (!loading() && candidates().length === 0) {
       <p class="text-base-content/60 text-center py-4">{{ 'settings.cleanup.candidates_empty' | translate }}</p>
     } @else if (candidates().length) {
-      <div class="overflow-x-auto rounded-lg border border-base-200">
+      <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
         <table class="table">
           <thead>
             <tr>
@@ -231,7 +231,7 @@
       @if (filteredRecommendations().length === 0) {
         <p class="text-base-content/60 text-center py-4">{{ 'settings.cleanup.recommendations_filtered_empty' | translate }}</p>
       } @else {
-      <div class="overflow-x-auto rounded-lg border border-base-200">
+      <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
         <table class="table">
           <thead>
             <tr>
@@ -496,7 +496,7 @@
       <p class="text-sm mb-3">
         {{ 'settings.cleanup.preview_total' | translate: { count: p.matches.length, size: formatBytes(p.totalSize) } }}
       </p>
-      <div class="overflow-x-auto max-h-96 rounded-lg border border-base-200">
+      <div class="overflow-x-auto max-h-96 rounded-box border border-panel-edge bg-panel">
         <table class="table table-sm">
           <thead>
             <tr>

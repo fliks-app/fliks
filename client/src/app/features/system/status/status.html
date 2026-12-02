@@ -14,7 +14,7 @@
   <div class="flex justify-center py-6"><span class="loading loading-spinner loading-md"></span></div>
 } @else if (health(); as h) {
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-    <div class="card bg-base-100 border border-base-200">
+    <div class="card bg-panel border border-panel-edge">
       <div class="card-body py-4 px-5 gap-1 *:grow-0">
         <p class="text-sm text-base-content/60 uppercase tracking-wide">{{ 'system.health_app' | translate }}</p>
         <p class="text-lg font-bold">v{{ h.version }}</p>
@@ -22,7 +22,7 @@
       </div>
     </div>
     @if (h.lanAddresses?.length) {
-      <div class="card bg-base-100 border border-base-200">
+      <div class="card bg-panel border border-panel-edge">
         <div class="card-body py-4 px-5 gap-1 *:grow-0">
           <p class="text-sm text-base-content/60 uppercase tracking-wide">{{ 'system.health_lan' | translate }}</p>
           @for (address of h.lanAddresses; track address) {
@@ -31,7 +31,7 @@
         </div>
       </div>
     }
-    <div class="card bg-base-100 border border-base-200">
+    <div class="card bg-panel border border-panel-edge">
       <div class="card-body py-4 px-5 gap-1 *:grow-0">
         <p class="text-sm text-base-content/60 uppercase tracking-wide">{{ 'system.health_plugins' | translate }}</p>
         <p class="text-lg font-semibold">{{ h.installedPlugins | number }}</p>
@@ -78,7 +78,7 @@
 @if (activity().length > 0) {
   <div class="mt-4">
     <h2 class="text-lg font-semibold mb-3">{{ 'system.activity_title' | translate }}</h2>
-    <div class="overflow-x-auto rounded-lg border border-base-200">
+    <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
       <table class="table">
         <thead>
           <tr>
@@ -196,7 +196,7 @@
 }
 
 <!-- Manual commands -->
-<div class="card bg-base-100 border border-base-200 mt-4">
+<div class="card bg-panel border border-panel-edge mt-4">
   <div class="card-body gap-4">
     <h2 class="card-title text-base">{{ 'system.commands_title' | translate }}</h2>
     <div class="flex flex-wrap gap-2">
@@ -243,7 +243,7 @@
   } @else if (commands().length === 0) {
     <p class="text-center py-8 text-base-content/60">{{ 'system.no_commands' | translate }}</p>
   } @else {
-    <div class="overflow-x-auto rounded-lg border border-base-200">
+    <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
       <table class="table">
         <thead>
           <tr>

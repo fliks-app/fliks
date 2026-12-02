@@ -89,7 +89,7 @@
     <div class="flex flex-col gap-3">
       @for (row of rows(); track row.id) {
         <article
-          class="relative card bg-base-100 shadow-md border border-base-200 grid grid-cols-1 sm:grid-cols-[auto_1fr] items-stretch overflow-hidden rounded-box"
+          class="relative card bg-panel shadow-md border border-panel-edge grid grid-cols-1 sm:grid-cols-[auto_1fr] items-stretch overflow-hidden rounded-box"
           [attr.title]="row.title"
         >
           <!-- Mobile-only fanart backdrop with a dimming gradient so the

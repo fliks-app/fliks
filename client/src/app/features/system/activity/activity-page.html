@@ -109,7 +109,7 @@
     }
   }
 
-  <div role="tablist" class="tabs tabs-bordered">
+  <div role="tablist" class="tabs tabs-border">
     @for (id of tabs; track id) {
       <button type="button" role="tab" class="tab min-h-10 gap-2" [class.tab-active]="tab() === id" [attr.aria-selected]="tab() === id" (click)="selectTab(id)">
         {{ 'activity_page.tab.' + id | translate }}
