@@ -72,16 +72,11 @@ fn stage_from_data(raw: &str, data: &Path, dest: &Path) -> Result<(PathBuf, Stri
             format!("library.ingest: \"{raw}\" is not a regular file"),
         ));
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let m = src.metadata().map_err(io)?;
-        if m.blocks() * 512 < m.len() / 8 {
-            return Err(host_err(
-                "ERR_VALIDATION",
-                format!("library.ingest: \"{raw}\" is a sparse file"),
-            ));
-        }
+    if crate::ingest::fsx::is_sparse(&src.metadata().map_err(io)?) {
+        return Err(host_err(
+            "ERR_VALIDATION",
+            format!("library.ingest: \"{raw}\" is a sparse file"),
+        ));
     }
     std::fs::create_dir_all(dest).map_err(io)?;
     let out = dest.join(rel.rsplit('/').next().unwrap_or(rel));

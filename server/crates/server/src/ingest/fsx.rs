@@ -163,6 +163,27 @@ pub fn rel_under(dir: &Path, abs: &Path) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
+/// `p` in Unicode NFC, unchanged when it is not valid UTF-8.
+pub fn nfc_path(p: &Path) -> PathBuf {
+    use unicode_normalization::UnicodeNormalization;
+    p.to_str().map_or_else(
+        || p.to_path_buf(),
+        |s| PathBuf::from(s.nfc().collect::<String>()),
+    )
+}
+
+/// A file whose allocated blocks cover far less than its length: a preallocated or hole-filled copy.
+#[cfg(unix)]
+pub fn is_sparse(m: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    m.blocks() * 512 < m.len() / 8
+}
+
+#[cfg(not(unix))]
+pub fn is_sparse(_: &fs::Metadata) -> bool {
+    false
+}
+
 /// `abs` resolved through symlinks, if it still sits under `folder`; the disk reads run off the runtime.
 pub async fn contained(folder: &str, abs: PathBuf) -> Option<PathBuf> {
     let folder = folder.to_owned();

@@ -2,6 +2,7 @@
 use super::{Dup, Duplicates, Exemption, Kind, Limit, Restart};
 use crate::{
     ingest::{disk, post_import},
+    libraries::watch,
     tasks::model::band,
 };
 use futures_util::FutureExt;
@@ -14,6 +15,11 @@ fn key_of(p: &Value) -> Option<String> {
 /// A joined enrichment keeps the payload it was queued with.
 fn keep_old(old: &Value, _: &Value) -> Value {
     old.clone()
+}
+
+/// An in-place library import resumes after a restart (it skips what is linked); a transfer or a plugin call fails.
+fn resumes_in_place(p: &Value) -> bool {
+    p["source"] == "library" && p["item"]["transfer"].is_null()
 }
 
 fn import_lane(_: &str, p: &Value) -> String {
@@ -64,9 +70,27 @@ pub fn kinds() -> Vec<Kind> {
         exemption: Exemption::WhenDownload,
         exempt_inherited: false,
         dup: JOIN,
-        on_restart: Restart::Fail,
+        resumes: resumes_in_place,
         legacy_producer: false,
         ..Kind::server("Import", "import", "tasks.kind.Import")
+    };
+    let watch = Kind {
+        body: Some(|ctx| async move { watch::body::run(ctx).await }.boxed()),
+        lane: |_, p| format!("watch:{}", p["folderId"]),
+        dedupe: |p| Some(format!("watch:{}", p["folderId"].as_i64()?)),
+        merge: watch::body::merge,
+        priority: band::PROGRAMME,
+        pausable: true,
+        dup: Duplicates {
+            tick: Dup::Ignore,
+            route: Dup::Ignore,
+            running: Dup::Ignore,
+        },
+        release_key_at_children: true,
+        legacy_producer: false,
+        unit: Some("titles"),
+        main_phase: Some("import"),
+        ..Kind::server("WatchSync", "import", "tasks.kind.WatchSync")
     };
     let volume = Kind {
         body: Some(|ctx| async move { crate::requests::series::volume_task(ctx).await }.boxed()),
@@ -171,6 +195,7 @@ pub fn kinds() -> Vec<Kind> {
         ..Kind::server("ArtworkFill", "import", "tasks.kind.ArtworkFill")
     };
     vec![
-        scan, library, import, volume, enrich, settle, search, sync, images, credits, artwork,
+        scan, library, import, watch, volume, enrich, settle, search, sync, images, credits,
+        artwork,
     ]
 }

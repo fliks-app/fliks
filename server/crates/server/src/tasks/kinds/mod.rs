@@ -117,6 +117,10 @@ pub struct Kind {
     /// Waits before each automatic retry of a failed body; empty fails at once.
     pub retry_delays: &'static [u64],
     pub on_restart: Restart,
+    /// With `Restart::Resume`: whether a row with this payload resumes; the others fail like `Restart::Fail`.
+    pub resumes: fn(&Value) -> bool,
+    /// The dedupe key is freed when the body ends, so the next request does not wait for the children.
+    pub release_key_at_children: bool,
     pub main_phase: Option<&'static str>,
     pub category: &'static str,
     pub label_key: &'static str,
@@ -169,6 +173,8 @@ impl Kind {
             merge: replace,
             retry_delays: &[],
             on_restart: Restart::Resume,
+            resumes: |_| true,
+            release_key_at_children: false,
             main_phase: None,
             category,
             label_key,
