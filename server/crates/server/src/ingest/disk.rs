@@ -1028,6 +1028,21 @@ pub struct Batch {
     failed: i64,
 }
 
+/// One key per orphan group (rule 64): a series by its folder, any other title by its first file.
+fn import_key(item: &Value) -> String {
+    let (lib, kind) = (
+        &item["libraryId"],
+        item["type"].as_str().unwrap_or_default(),
+    );
+    match item["files"][0]["filePath"].as_str() {
+        Some(path) if kind != "series" => format!("import:{lib}:{kind}:{path}"),
+        _ => format!(
+            "import:{lib}:{kind}:{}",
+            item["folderName"].as_str().unwrap_or_default()
+        ),
+    }
+}
+
 /// The `LibraryImport` body: one `Import` child per title, in order; a resumed body skips the ones it queued.
 pub async fn batch_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
@@ -1057,11 +1072,7 @@ pub async fn batch_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
             continue;
         }
         let folder = item["folderName"].as_str().unwrap_or_default();
-        let key = format!(
-            "import:{}:{}:{folder}",
-            item["libraryId"],
-            item["type"].as_str().unwrap_or_default()
-        );
+        let key = import_key(item);
         let child = NewTask::new("Import")
             .subject(serde_json::to_value(Subj::titled(folder)).unwrap_or_default())
             .payload(json!({
@@ -1363,8 +1374,27 @@ use relink_dto::*;
 
 #[cfg(test)]
 mod tests {
-    use super::{best_hit, parse_relink, record::guess_from_path};
+    use super::{best_hit, import_key, parse_relink, record::guess_from_path};
     use std::path::Path;
+
+    #[test]
+    fn every_orphan_group_gets_its_own_import_key() {
+        let item = |kind: &str, folder: &str, file: &str| json!({"libraryId": 3, "type": kind, "folderName": folder, "files": [{"filePath": file}]});
+        let keys = [
+            import_key(&item("movie", "", "/l/A.mkv")),
+            import_key(&item("movie", "", "/l/B.mkv")),
+            import_key(&item("movie", "Pack", "/l/Pack/C.mkv")),
+            import_key(&item("movie", "Pack", "/l/Pack/D.mkv")),
+        ];
+        assert_eq!(
+            keys.iter().collect::<std::collections::HashSet<_>>().len(),
+            4
+        );
+        assert_eq!(
+            import_key(&item("series", "Show", "/l/Show/S01E01.mkv")),
+            import_key(&json!({"libraryId": 3, "type": "series", "folderName": "Show"}))
+        );
+    }
 
     #[test]
     fn the_auto_pick_needs_a_like_title_then_prefers_the_year_then_the_provider_order() {

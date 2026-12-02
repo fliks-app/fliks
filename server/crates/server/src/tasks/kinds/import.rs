@@ -16,6 +16,29 @@ fn keep_old(old: &Value, _: &Value) -> Value {
     old.clone()
 }
 
+/// A library import joined by another request keeps its own and gains the files it lacked; a
+/// side naming no file walks the folder (rule 72a). A plugin call is replaced.
+fn import_merge(old: &Value, new: &Value) -> Value {
+    if old["source"] != "library" {
+        return new.clone();
+    }
+    let mut out = old.clone();
+    let more = new.pointer("/item/files").and_then(Value::as_array);
+    if let Some(files) = out.pointer_mut("/item/files").and_then(Value::as_array_mut) {
+        match more {
+            Some(more) if !files.is_empty() && !more.is_empty() => {
+                for f in more {
+                    if !files.iter().any(|o| o["filePath"] == f["filePath"]) {
+                        files.push(f.clone());
+                    }
+                }
+            }
+            _ => files.clear(),
+        }
+    }
+    out
+}
+
 fn import_lane(_: &str, p: &Value) -> String {
     p["lane"].as_str().unwrap_or("import").to_owned()
 }
@@ -64,6 +87,7 @@ pub fn kinds() -> Vec<Kind> {
         exemption: Exemption::WhenDownload,
         exempt_inherited: false,
         dup: JOIN,
+        merge: import_merge,
         on_restart: Restart::Fail,
         legacy_producer: false,
         ..Kind::server("Import", "import", "tasks.kind.Import")
@@ -173,4 +197,37 @@ pub fn kinds() -> Vec<Kind> {
     vec![
         scan, library, import, volume, enrich, settle, search, sync, images, credits, artwork,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::import_merge;
+    use serde_json::json;
+
+    #[test]
+    fn a_joined_library_import_keeps_its_request_and_unions_the_files() {
+        let item = |id: &str, files: &[&str]| {
+            json!({"source": "library", "index": 0, "item": {"externalId": id,
+                "files": files.iter().map(|f| json!({"filePath": f})).collect::<Vec<_>>()}})
+        };
+        let paths = |v: &serde_json::Value| {
+            v["item"]["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| f["filePath"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let m = import_merge(&item("1", &["/a", "/b"]), &item("2", &["/b", "/c"]));
+        assert_eq!(
+            (m["item"]["externalId"].as_str(), paths(&m)),
+            (Some("1"), vec!["/a".into(), "/b".into(), "/c".into()])
+        );
+        assert!(paths(&import_merge(&item("1", &["/a"]), &item("2", &[]))).is_empty());
+        let plugin = json!({"source": "plugin", "n": 2});
+        assert_eq!(
+            import_merge(&json!({"source": "plugin", "n": 1}), &plugin),
+            plugin
+        );
+    }
 }
