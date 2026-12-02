@@ -1248,6 +1248,68 @@ async fn an_unresolvable_burn_in_pick_is_dropped_and_reported(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_burn_in_sends_its_source_and_never_a_filter(pool: PgPool) {
+    let c = ctx(pool, true).await;
+    fs::write(c.dir.join("clip.srt"), b"x").unwrap();
+    fs::write(c.dir.join("clip.sup"), b"x").unwrap();
+    let add = |path: Option<&'static str>, index: Option<i32>, codec: &'static str| {
+        let (pool, media, file) = (c.pool.clone(), c.media, c.file);
+        async move {
+            sqlx::query_scalar::<_, i32>(
+                r#"INSERT INTO subtitle_files (language, "providerType", "filePath", "streamIndex", codec, "mediaId", "mediaFileId")
+                   VALUES ('eng', 'embedded', $1, $2, $3, $4, $5) RETURNING id"#,
+            )
+            .bind(path)
+            .bind(index)
+            .bind(codec)
+            .bind(media)
+            .bind(file)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let burn_in = |id: i32| {
+        let c = &c;
+        async move {
+            let (status, body) = info(c, &format!("?burnInSubtitleId={id}")).await;
+            assert_eq!(status, 201, "{body}");
+            c.fake.seen("POST", "/v1/sessions").last().unwrap().body["burnIn"].clone()
+        }
+    };
+    let sidecar = burn_in(add(Some("clip.srt"), None, "subrip").await).await;
+    assert_eq!(sidecar["type"], "text");
+    assert!(sidecar.get("filter").is_none() && sidecar.get("path").is_none());
+    assert!(
+        sidecar["text"]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("clip.srt")
+    );
+    assert_eq!(sidecar["text"]["cueOffsetS"], 0.0);
+    assert!(sidecar["text"].get("ordinal").is_none());
+
+    let embedded = burn_in(add(None, Some(3), "subrip").await).await;
+    assert_eq!(
+        embedded,
+        json!({"type": "text", "streamIndex": 3, "text": {"ordinal": 0}})
+    );
+
+    let image_embedded = burn_in(add(None, Some(4), "hdmv_pgs_subtitle").await).await;
+    assert_eq!(image_embedded, json!({"type": "image", "streamIndex": 4}));
+
+    let image_sidecar = burn_in(add(Some("clip.sup"), None, "hdmv_pgs_subtitle").await).await;
+    assert_eq!(image_sidecar["type"], "image");
+    assert!(
+        image_sidecar["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("clip.sup")
+    );
+    assert!(image_sidecar.get("text").is_none() && image_sidecar.get("filter").is_none());
+}
+
+#[sqlx::test(migrations = false)]
 async fn an_audio_item_opens_one_session_over_all_its_parts(pool: PgPool) {
     let c = ctx(pool, true).await;
     let b = audiobook(&c).await;
