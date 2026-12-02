@@ -160,6 +160,15 @@ pub async fn role(pool: &PgPool, id: i32) -> sqlx::Result<Option<String>> {
         .await
 }
 
+/// The live `both` tokens: only they hold a registered instance to drop when the front restarts.
+pub async fn node_ids(pool: &PgPool) -> sqlx::Result<Vec<i32>> {
+    sqlx::query_scalar(
+        r#"SELECT id FROM worker_tokens WHERE "revokedAt" IS NULL AND role <> 'jobs'"#,
+    )
+    .fetch_all(pool)
+    .await
+}
+
 /// The members of `nodes` the front is pushed: the enabled `playback` and `both` tokens, by id.
 pub async fn members(pool: &PgPool, key: &[u8]) -> sqlx::Result<Vec<NodeMember>> {
     let rows = sqlx::query(
@@ -174,6 +183,7 @@ pub async fn members(pool: &PgPool, key: &[u8]) -> sqlx::Result<Vec<NodeMember>>
         .into_iter()
         .map(|r| {
             let id: i32 = r.get("id");
+            let shared = r.get::<String, _>("pathAccess") == "shared";
             let cap = |c: &str| {
                 r.get::<Option<i32>, _>(c)
                     .and_then(|n| u32::try_from(n).ok())
@@ -183,12 +193,15 @@ pub async fn members(pool: &PgPool, key: &[u8]) -> sqlx::Result<Vec<NodeMember>>
                 name: r.get("name"),
                 url: r.get("playbackUrl"),
                 token: super::node::token(key, id),
-                path_access: if r.get::<String, _>("pathAccess") == "shared" {
+                path_access: if shared {
                     PathAccess::Shared
                 } else {
                     PathAccess::None
                 },
-                path_mappings: serde_json::from_value(r.get("pathMappings")).unwrap_or_default(),
+                // Mappings are for a node that reads the library by path (`shared`).
+                path_mappings: shared
+                    .then(|| serde_json::from_value(r.get("pathMappings")).unwrap_or_default())
+                    .unwrap_or_default(),
                 max_sessions: cap("maxSessions"),
                 max_transcodes: cap("maxTranscodes"),
                 settings: serde_json::from_value(r.get("nodeSettings")).unwrap_or_default(),

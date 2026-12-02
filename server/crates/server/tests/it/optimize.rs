@@ -413,6 +413,11 @@ async fn a_playback_token_is_a_node_and_never_takes_a_lease(pool: PgPool) {
             json!({"role": "both", "playbackUrl": "http://node.example.com"}),
             Some("playback_url_needs_https"),
         ),
+        (
+            json!({"role": "both", "playbackUrl": "https://n.example.com/?k=1"}),
+            None,
+        ),
+        (json!({"nodeSettings": {"openclDevice": "gpu"}}), None),
         (json!({"role": "other"}), None),
         (json!({"maxSessions": 0}), None),
         (json!({"maxTranscodes": -1}), None),

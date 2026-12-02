@@ -296,7 +296,7 @@ pub fn validate_streaming_setting(key: &str, value: Option<&str>) -> Result<(), 
 }
 
 /// `platform.device`, the index pair ffmpeg's `opencl=` device takes.
-fn is_opencl_device(v: &str) -> bool {
+pub(crate) fn is_opencl_device(v: &str) -> bool {
     v.split_once('.').is_some_and(|(p, d)| {
         [p, d]
             .iter()

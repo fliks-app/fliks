@@ -64,6 +64,8 @@ FROM server-chef AS server-build
 COPY --from=server-plan /server/recipe.json .
 RUN cargo chef cook --release --locked -p fliks-server --recipe-path recipe.json
 COPY server/ .
+# `fliks-server` embeds the pinned engine release (`include_str!` of `../../../engine.lock`).
+COPY engine.lock /engine.lock
 # Main images report the next minor as a pre-release (`docker-publish.yml`); empty = the workspace version.
 ARG FLIKS_VERSION=
 RUN SQLX_OFFLINE=true FLIKS_VERSION=$FLIKS_VERSION cargo build --release --locked -p fliks-server \

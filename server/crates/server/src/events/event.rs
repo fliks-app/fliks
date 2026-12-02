@@ -373,6 +373,14 @@ pub enum SseEvent {
         /// The device the job runs on when it is not its leased one.
         runs_on: Option<String>,
     },
+    /// A playback node changed state (`library-optimize-workers.md` N11).
+    #[serde(rename = "optimize.node_state")]
+    OptimizeNodeState {
+        token_id: i32,
+        state: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
     /// An engine model (`ModelInfo`) started or ended a download, progressed, or was deleted.
     #[serde(rename = "karaoke.model_changed")]
     KaraokeModelChanged { model: Value },
@@ -1030,6 +1038,7 @@ mod tests {
             OptimizeQueueChanged => json!({"type":"optimize.queue_changed"}),
             OptimizeJobChanged => json!({"type":"optimize.job_changed","jobId":1,"state":"running"}),
             OptimizeJobProgress => json!({"type":"optimize.job_progress","jobId":1,"progress":0.5,"paused":false,"runsOn":"cpu"}),
+            OptimizeNodeState => json!({"type":"optimize.node_state","tokenId":1,"state":"down","error":"x"}),
             KaraokeModelChanged => json!({"type":"karaoke.model_changed","model":{"id":"m"}}),
             KaraokeJobChanged => json!({"type":"karaoke.job_changed","itemId":1,"state":"running","stage":"s","progress":0.5}),
             MediaMoveCompleted => json!({"type":"media.move.completed","mediaId":1,"title":"t","files":2,"leftover":0}),
