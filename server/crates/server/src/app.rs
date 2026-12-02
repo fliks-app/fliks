@@ -22,6 +22,8 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         system::version,
         system::update,
         system::stats,
+        system::engine,
+        system::egress::egress,
         system::metrics::metrics,
         crate::settings::branding::public,
         crate::settings::branding::upload_logo,

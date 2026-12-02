@@ -7091,6 +7091,45 @@
         ]
       }
     },
+    "/api/system/egress": {
+      "get": {
+        "tags": [
+          "system::egress"
+        ],
+        "operationId": "egress",
+        "responses": {
+          "200": {}
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
+      }
+    },
+    "/api/system/engine": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The front engine's version and playback load (`GET /v1/node`) and its playback nodes' counts.",
+        "operationId": "engine",
+        "responses": {
+          "200": {}
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "headerKey": []
+          }
+        ]
+      }
+    },
     "/api/system/events": {
       "get": {
         "tags": [

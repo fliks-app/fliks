@@ -11,15 +11,16 @@ use crate::{
     http::{
         AppError,
         auth::{Authed, SessionAuthed, load_enabled},
+        origin::is_remote,
         validate::{PathParams, ValidJson},
     },
-    presence::now_ms,
+    presence::{REMOTE_TAG, now_ms},
     qoe::{Kind, SessionRef},
     state::AppState,
 };
 use axum::{
     Json,
-    extract::State,
+    extract::{ConnectInfo, Extension, State},
     http::{HeaderMap, StatusCode, header::USER_AGENT},
     response::{IntoResponse, Response},
 };
@@ -39,6 +40,7 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
 use std::{
     collections::{BTreeMap, HashMap},
+    net::SocketAddr,
     sync::Mutex,
     time::Instant,
 };
@@ -316,6 +318,8 @@ fn upstream(s: &HStream, at_capacity: bool) -> LiveUpstream {
 pub struct Who {
     pub id: i32,
     pub username: String,
+    /// The client address is public (`http::origin::is_remote`).
+    pub remote: bool,
 }
 
 /// Opens the channel on the engine: capacity verdict and hold in one critical section, then the engine call.
@@ -417,7 +421,10 @@ pub async fn open(
             ("username".to_owned(), who.username.clone()),
             ("device".to_owned(), device.clone().unwrap_or_default()),
             ("sourceId".to_owned(), source_id.to_string()),
-        ]),
+        ])
+        .into_iter()
+        .chain(who.remote.then(|| (REMOTE_TAG.to_owned(), "1".to_owned())))
+        .collect(),
     };
     let mut guard = PendingHold {
         st,
@@ -545,6 +552,7 @@ fn read(a: &Authed) -> Result<(), AppError> {
 pub async fn play(
     State(st): State<AppState>,
     SessionAuthed(a): SessionAuthed,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: HeaderMap,
     id: PathParams<String>,
     ValidJson(body): ValidJson<Value>,
@@ -565,6 +573,12 @@ pub async fn play(
     let who = Who {
         id: a.user.id,
         username: a.user.username.clone(),
+        remote: is_remote(
+            &st,
+            &headers,
+            peer.as_ref().map(|Extension(ConnectInfo(a))| a),
+        )
+        .await,
     };
     let caps = Caps {
         direct_play: direct.val().unwrap_or(false),

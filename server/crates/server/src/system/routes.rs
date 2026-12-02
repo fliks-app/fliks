@@ -105,6 +105,62 @@ pub async fn health(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Hea
     }))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineLoad {
+    state: crate::engine::Status,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ffmpeg_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    load: Option<Load>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    nodes: Option<NodeCounts>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Load {
+    playback_runs: u32,
+    ffmpeg_slots: u32,
+    saturated: bool,
+}
+
+#[derive(Serialize)]
+struct NodeCounts {
+    up: usize,
+    total: usize,
+}
+
+/// The front engine's version and playback load (`GET /v1/node`) and its playback nodes' counts.
+#[utoipa::path(get, path = "/api/system/engine", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
+pub async fn engine(
+    State(st): State<AppState>,
+    a: ApiAuthed,
+) -> Result<Json<EngineLoad>, AppError> {
+    a.require(Action::Read, Subject::Settings)?;
+    let (node, nodes) = tokio::join!(st.engine.load(), st.engine.nodes_cached());
+    let nodes = nodes.filter(|n| !n.is_empty()).map(|n| NodeCounts {
+        up: n
+            .iter()
+            .filter(|n| n.state == fliks_engine_core::api::NodeState::Up)
+            .count(),
+        total: n.len(),
+    });
+    Ok(Json(EngineLoad {
+        state: st.engine.status(),
+        version: node.as_ref().map(|n| n.engine_version.clone()),
+        ffmpeg_version: node.as_ref().and_then(|n| n.ffmpeg_version.clone()),
+        load: node.map(|n| Load {
+            playback_runs: n.cpu.playback_runs,
+            ffmpeg_slots: n.cpu.ffmpeg_slots,
+            saturated: n.cpu.saturated,
+        }),
+        nodes,
+    }))
+}
+
 /// Native installs serve the LAN themselves; a container's own address reaches nobody.
 fn lan_addresses(port: u16) -> Vec<String> {
     if !cfg!(any(target_os = "macos", windows)) {

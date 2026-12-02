@@ -786,6 +786,29 @@ async fn trusted_proxies_accepts_a_json_list_of_ranges_only(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_wan_upload_speed_is_a_positive_number(pool: PgPool) {
+    let c = ctx(pool).await;
+    for (v, want) in [
+        ("100", 200),
+        ("2.5", 200),
+        ("", 200),
+        ("0", 400),
+        ("-1", 400),
+        ("fast", 400),
+    ] {
+        let (s, _) = call(
+            &c.app,
+            "PUT",
+            "/api/settings/wan_upload_mbps",
+            Some(&c.admin),
+            json!({"value": v}),
+        )
+        .await;
+        assert_eq!(s, want, "{v}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_acquisition_order_is_written_as_a_json_string(pool: PgPool) {
     let c = ctx(pool).await;
     let put = |body: Value| call(&c.app, "PUT", "/api/settings", Some(&c.admin), body);

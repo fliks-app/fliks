@@ -1,5 +1,6 @@
 //! `/api/system/*` rest (`docs/spec/system.md`): health, restart, version, update, stats, backups, logs.
 pub mod backup;
+pub mod egress;
 pub mod instance;
 pub mod logs;
 pub mod metrics;
@@ -35,6 +36,7 @@ pub struct Shared {
     started: Instant,
     restarting: AtomicBool,
     supervisor: Option<&'static str>,
+    pub(crate) egress: std::sync::Mutex<egress::Sampler>,
 }
 
 impl Default for Shared {
@@ -51,6 +53,7 @@ impl Shared {
             started: Instant::now(),
             restarting: AtomicBool::new(false),
             supervisor,
+            egress: std::sync::Mutex::default(),
         }
     }
 
@@ -87,6 +90,8 @@ pub fn api() -> Router<AppState> {
         .route("/api/system/version", get(version))
         .route("/api/system/update", get(update))
         .route("/api/system/stats", get(stats))
+        .route("/api/system/engine", get(engine))
+        .route("/api/system/egress", get(egress::egress))
         .route("/api/system/metrics", get(metrics::metrics))
         .route("/api/system/backup", post(backup_create))
         .route("/api/system/backups", get(backup_list))
