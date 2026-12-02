@@ -52,6 +52,9 @@
           </p>
         } @else {
           <p class="text-3xl font-bold">-</p>
+          @if (storage().length > 0) {
+            <p class="text-sm text-error">{{ 'dashboard.disk_unavailable' | translate }}</p>
+          }
         }
       </div>
     </a>
@@ -177,9 +180,9 @@
                 <span class="flex items-center gap-2"><span class="inline-block size-2.5 rounded-sm bg-secondary"></span>{{ 'dashboard.mode_remux' | translate }} {{ playTotals().rxPct }} %</span>
                 <span class="flex items-center gap-2"><span class="inline-block size-2.5 rounded-sm bg-warning"></span>{{ 'dashboard.mode_transcode' | translate }} {{ playTotals().tcPct }} %</span>
               </div>
-              <div class="flex items-end gap-1 h-44 border-b border-base-300" role="img" [attr.aria-label]="'dashboard.plays_chart' | translate">
+              <div class="flex items-end gap-1 h-44 border-b border-base-300" role="group" [attr.aria-label]="'dashboard.plays_chart' | translate">
                 @for (b of bars(); track b.start) {
-                  <div class="flex-1 min-w-0 h-full flex flex-col justify-end items-stretch" [title]="b.total">
+                  <div class="flex-1 min-w-0 h-full flex flex-col justify-end items-stretch" role="img" [title]="b.total" [attr.aria-label]="'dashboard.plays_bucket' | translate: { date: (b.start | localeDate:(range() === '24h' ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' })), count: b.total }">
                     <div class="bg-warning rounded-t-sm" [style.height.%]="b.tc"></div>
                     <div class="bg-secondary" [style.height.%]="b.rx"></div>
                     <div class="bg-info" [style.height.%]="b.dp"></div>
@@ -198,6 +201,8 @@
                 }
               </div>
             }
+          } @else if (historyFailed()) {
+            <p class="text-sm text-error">{{ 'dashboard.plays_error' | translate }}</p>
           } @else {
             <div class="h-44 rounded-box bg-base-200 animate-pulse"></div>
           }
@@ -390,30 +395,30 @@
   @if (health(); as h) {
     <section aria-labelledby="srv-title" class="flex flex-col gap-3">
       <h2 id="srv-title" class="text-base font-semibold">{{ 'dashboard.server_title' | translate }}</h2>
-      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-px rounded-box overflow-hidden bg-base-200 border border-base-200">
-        <div class="bg-base-100 px-4 py-3 flex flex-col gap-0.5">
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        <div class="rounded-box border border-base-200 bg-base-100 px-4 py-3 flex flex-col gap-0.5">
           <span class="text-sm text-base-content/60">{{ 'dashboard.srv_version' | translate }}</span>
           <span class="font-semibold">{{ h.version }}</span>
         </div>
-        <div class="bg-base-100 px-4 py-3 flex flex-col gap-0.5">
+        <div class="rounded-box border border-base-200 bg-base-100 px-4 py-3 flex flex-col gap-0.5">
           <span class="flex items-center gap-2 text-sm text-base-content/60"><span class="status" [class.status-success]="h.database.ok" [class.status-error]="!h.database.ok"></span>{{ 'dashboard.srv_db' | translate }}</span>
           <span class="font-semibold">{{ (h.database.ok ? 'dashboard.srv_db_ok' : 'dashboard.srv_db_down') | translate }}</span>
           @if (dash() && h.database.latencyMs != null) {
             <span class="text-sm text-base-content/60">{{ 'dashboard.srv_db_latency' | translate: { ms: h.database.latencyMs } }}</span>
           }
         </div>
-        <div class="bg-base-100 px-4 py-3 flex flex-col gap-0.5">
+        <div class="rounded-box border border-base-200 bg-base-100 px-4 py-3 flex flex-col gap-0.5">
           <span class="text-sm text-base-content/60">{{ 'dashboard.srv_uptime' | translate }}</span>
           @if (uptime(); as u) {
             <span class="font-semibold">{{ 'dashboard.uptime_value' | translate: { days: u.days, hours: u.hours } }}</span>
           }
         </div>
-        <div class="bg-base-100 px-4 py-3 flex flex-col gap-0.5">
+        <div class="rounded-box border border-base-200 bg-base-100 px-4 py-3 flex flex-col gap-0.5">
           <span class="text-sm text-base-content/60">{{ 'dashboard.srv_hw' | translate }}</span>
           <span class="font-semibold">{{ hwAccel() || ('dashboard.hw_none' | translate) }}</span>
         </div>
         @if (dash() && h.logs; as l) {
-          <a routerLink="/admin/system/logs" class="bg-base-100 px-4 py-3 flex flex-col gap-0.5 hover:bg-base-200 transition-colors">
+          <a routerLink="/admin/system/logs" class="rounded-box border border-base-200 bg-base-100 px-4 py-3 flex flex-col gap-0.5 hover:bg-base-200 transition-colors">
             <span class="flex items-center gap-2 text-sm text-base-content/60"><span class="status" [class.status-error]="l.errors24h > 0" [class.status-success]="l.errors24h === 0"></span>{{ 'dashboard.srv_logs' | translate }}</span>
             <span class="font-semibold tabular-nums">{{ l.errors24h }}@if (l.errorsCapped) {+}</span>
             <span class="text-sm text-base-content/60">

@@ -50,4 +50,43 @@ describe('StreamsApiService.live$', () => {
     http.expectNone('/api/system/streams');
     sub.unsubscribe();
   });
+
+  it('refetches when the tab becomes visible again', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const sub = TestBed.inject(StreamsApiService).live$.subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/system/streams').flush([]);
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(15_000);
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/system/streams').flush([]);
+    sub.unsubscribe();
+  });
+
+  it('replays the last poll to a late subscriber without a new request', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const api = TestBed.inject(StreamsApiService);
+    const first = api.live$.subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/system/streams').flush([{ sessionId: 's1' }]);
+    await vi.advanceTimersByTimeAsync(0);
+    const late: unknown[] = [];
+    const second = api.live$.subscribe((v) => late.push(v));
+    expect(late).toEqual([[{ sessionId: 's1' }]]);
+    http.expectNone('/api/system/streams');
+    first.unsubscribe();
+    second.unsubscribe();
+  });
+
+  it('emits null for a failed poll', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const seen: unknown[] = [];
+    const sub = TestBed.inject(StreamsApiService).live$.subscribe((v) => seen.push(v));
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/system/streams').flush('', { status: 500, statusText: 'err' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toEqual([null]);
+    sub.unsubscribe();
+  });
 });

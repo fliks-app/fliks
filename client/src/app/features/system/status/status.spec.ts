@@ -50,6 +50,13 @@ describe('SystemStatusComponent: persistence alerts', () => {
 
   const health = { version: '7', uptimeSeconds: 1, database: { ok: true }, installedPlugins: 0, runningPlugins: 0, restartSupervisor: null };
 
+  it('lists the attention checks through the embedded component, once', async () => {
+    const el = await render(health);
+    expect(el.querySelector('app-needs-attention')).not.toBeNull();
+    const http = TestBed.inject(HttpTestingController);
+    expect(http.match('/api/system/checks')).toHaveLength(1);
+  });
+
   it('shows no alert when an older server omits the fields', async () => {
     const el = await render(health);
     expect(el.querySelectorAll('.alert-error')).toHaveLength(0);

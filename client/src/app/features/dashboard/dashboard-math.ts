@@ -1,7 +1,10 @@
 import type { ActiveStream } from '../../core/services/api/streams-api.service';
 import type { FilesystemEntry } from '../../core/services/api/system-api.service';
 
-export type ReasonGroup = 'subtitles' | 'quality_limit' | 'video_format' | 'picture' | 'audio' | 'container' | 'other';
+export const REASON_GROUPS = ['subtitles', 'quality_limit', 'video_format', 'picture', 'audio', 'container', 'other'] as const;
+export type ReasonGroup = (typeof REASON_GROUPS)[number];
+
+const MAX_FORECAST_DAYS = 3650;
 
 const GROUPS: Record<string, ReasonGroup> = {
   SubtitleBurnIn: 'subtitles',
@@ -46,8 +49,9 @@ export function usedPercent(free: number, total: number): number {
   return total > 0 ? Math.round(((total - free) / total) * 100) : 0;
 }
 
-/** Days until the filesystem is full at its gross 30-day intake; null when nothing was added or the size is unknown. */
+/** Days until the filesystem is full at its gross 30-day intake; null when nothing was added, the size is unknown or the horizon is past ten years. */
 export function daysToFull(fs: Pick<FilesystemEntry, 'freeSpace' | 'addedBytes30d' | 'totalSpace'>): number | null {
   if (fs.totalSpace <= 0 || fs.addedBytes30d <= 0) return null;
-  return Math.floor(fs.freeSpace / (fs.addedBytes30d / 30));
+  const days = Math.floor(fs.freeSpace / (fs.addedBytes30d / 30));
+  return days > MAX_FORECAST_DAYS ? null : days;
 }
