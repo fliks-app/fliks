@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -70,6 +70,8 @@ export class DashboardComponent implements OnInit {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly sse = inject(SseService);
   private readonly checksApi = inject(SystemChecksApiService);
+
+  private readonly attention = viewChild(NeedsAttentionComponent);
 
   protected readonly formatBytes = formatBytes;
   protected readonly verdictClass = QOE_VERDICT_BAR_CLASS;
@@ -212,6 +214,7 @@ export class DashboardComponent implements OnInit {
         this.loadHistory(),
         this.loadTasks(),
         this.loadQueue(),
+        this.attention()?.refresh(),
       ]);
     } finally {
       this.loading.set(false);

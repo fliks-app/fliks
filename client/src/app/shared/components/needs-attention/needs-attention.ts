@@ -32,7 +32,12 @@ export class NeedsAttentionComponent implements OnInit {
   readonly report = this.api.report;
   readonly running = signal(false);
 
-  async ngOnInit() {
+  ngOnInit() {
+    void this.refresh();
+  }
+
+  /** Re-reads the checks; a parent that reloads its own data calls this instead of fetching them itself. */
+  async refresh() {
     try {
       await this.api.get();
     } catch {
