@@ -367,7 +367,7 @@ async fn a_node_lost_end_tells_the_player_before_presence_forgets_the_session() 
     run(
         rx,
         p.clone(),
-        |live| told.lock().unwrap().push(live.session_id.clone()),
+        |live| told.lock_clean().push(live.session_id.clone()),
         |_| {},
         || {},
     )
