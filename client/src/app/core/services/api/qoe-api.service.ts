@@ -169,7 +169,9 @@ export interface QoeSessionPage {
 }
 
 export interface QoeDeviceSummary {
+  /** The newest row's label; `raw` lists every distinct raw label the row covers, for the session filter. */
   device: string | null;
+  raw: string[];
   systemName: string | null;
   engine: string | null;
   sessions: number;

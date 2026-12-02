@@ -61,7 +61,7 @@ describe('NeedsAttentionComponent', () => {
     http.expectOne('/api/system/checks').flush({
       checkedAt: SINCE,
       checks: [
-        { key: 'device:x', state: 'warn', code: 'playback_device_struggling', params: { device: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36', stallPct: 31, verdict: 'network' }, link: null, since: SINCE },
+        { key: 'device:x', state: 'warn', code: 'playback_device_struggling', params: { device: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36', stallPct: 31, verdict: 'network', systemName: 'macOS 26' }, link: null, since: SINCE },
       ],
     });
     await settle(fixture);

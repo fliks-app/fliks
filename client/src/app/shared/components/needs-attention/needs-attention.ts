@@ -60,7 +60,7 @@ export class NeedsAttentionComponent implements OnInit {
   params(c: SystemCheck): SystemCheck['params'] {
     if (c.code !== 'playback_device_struggling') return c.params;
     const raw = String(c.params['device']);
-    const label = parseDeviceLabel(raw);
+    const label = parseDeviceLabel(raw, (c.params['systemName'] as string | null) ?? null);
     return {
       ...c.params,
       device: label ? this.translate.instant(label.key, label.params) : raw,
