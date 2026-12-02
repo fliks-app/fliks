@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { debounceTime, merge } from 'rxjs';
+import { debounceTime, merge, timer } from 'rxjs';
 import { CountsApiService, type SidebarCounts } from '../../core/services/api/counts-api.service';
 import { LibrariesApiService } from '../../core/services/api/libraries-api.service';
 import { MediaService } from '../../core/services/api/media.service';
@@ -14,7 +14,7 @@ import {
 import { StreamingApiService } from '../../core/services/api/streaming-api.service';
 import { StreamsApiService, type ActiveStream } from '../../core/services/api/streams-api.service';
 import { SubtitlesApiService, type SubtitleStats } from '../../core/services/api/subtitles-api.service';
-import { SystemApiService, type HealthReport, type StatsReport } from '../../core/services/api/system-api.service';
+import { SystemApiService, type EgressReport, type EngineReport, type HealthReport, type StatsReport } from '../../core/services/api/system-api.service';
 import { SystemChecksApiService } from '../../core/services/api/system-checks-api.service';
 import { TasksApiService } from '../../core/services/api/tasks-api.service';
 import type { QueueStatus } from '../../core/models/optimize';
@@ -28,9 +28,10 @@ import { SseService } from '../../core/services/sse.service';
 import { NeedsAttentionComponent } from '../../shared/components/needs-attention/needs-attention';
 import { QOE_VERDICT_BAR_CLASS } from '../system/qoe-health';
 import { mergeDevices } from '../system/qoe-devices';
-import { REASON_GROUPS, daysToFull, streamReasonGroups, usedPercent } from './dashboard-math';
+import { daysToFull, egressBars, mbps, reasonKey, streamReasonGroups, usedPercent } from './dashboard-math';
 
 const DAY_MS = 86_400_000;
+const EGRESS_REFRESH_MS = 60_000;
 
 interface ContentItem {
   key: string;
@@ -74,6 +75,7 @@ export class DashboardComponent implements OnInit {
   private readonly attention = viewChild(NeedsAttentionComponent);
 
   protected readonly formatBytes = formatBytes;
+  protected readonly fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1 });
   protected readonly verdictClass = QOE_VERDICT_BAR_CLASS;
   protected readonly ranges: QoeHistoryRange[] = ['24h', '7d', '30d'];
 
@@ -81,6 +83,7 @@ export class DashboardComponent implements OnInit {
   readonly dash = computed(() => this.serverVersion.supports(SERVER_SINCE.dashboard));
   readonly tasksOn = computed(() => this.serverVersion.supports(SERVER_SINCE.tasks));
   readonly optimizeOn = computed(() => this.serverVersion.supports(SERVER_SINCE.optimize));
+  readonly loadOn = computed(() => this.serverVersion.supports(SERVER_SINCE.dashboardLoad));
 
   readonly loading = signal(true);
   readonly stats = signal<StatsReport | null>(null);
@@ -100,6 +103,8 @@ export class DashboardComponent implements OnInit {
   readonly taskSummary = signal<TaskSummary | null>(null);
   readonly queue = signal<QueueStatus | null>(null);
   readonly hwAccel = signal<string | null>(null);
+  readonly engine = signal<EngineReport | null>(null);
+  readonly egress = signal<EgressReport | null>(null);
 
   readonly playing = computed(() => this.streams().filter((s) => !s.download));
   readonly modeCount = computed(() => {
@@ -164,7 +169,7 @@ export class DashboardComponent implements OnInit {
     const rs = [...(this.history()?.reasons ?? [])].sort((a, b) => b.count - a.count);
     const transcodes = this.playTotals().transcode;
     return rs.map((r) => ({
-      key: (REASON_GROUPS as readonly string[]).includes(r.group) ? r.group : 'other',
+      key: reasonKey(r.group),
       count: r.count,
       pct: transcodes ? Math.round((r.count / transcodes) * 100) : 0,
     }));
@@ -178,6 +183,23 @@ export class DashboardComponent implements OnInit {
   readonly devices = computed(() =>
     mergeDevices(this.week()?.byDevice ?? [], (d) => this.deviceLabel(d.device, d.systemName)).slice(0, 5),
   );
+
+  /** The last interval's rate; the meter fills against the box upload when the admin set it. */
+  readonly outbound = computed(() => {
+    const e = this.egress();
+    const p = e?.points.at(-1);
+    if (!e || !p) return null;
+    const wan = mbps(p.wanBytes, e.intervalSeconds);
+    return { wan, total: mbps(p.totalBytes, e.intervalSeconds), upload: e.uploadMbps ?? null, meter: e.uploadMbps ? Math.min(100, (wan / e.uploadMbps) * 100) : null };
+  });
+  readonly egressChart = computed(() => {
+    const e = this.egress();
+    return e && e.points.length > 0 ? egressBars(e) : null;
+  });
+  readonly transcoder = computed(() => {
+    const l = this.engine()?.load;
+    return l ? { ...l, meter: l.ffmpegSlots > 0 ? Math.min(100, (l.playbackRuns / l.ffmpegSlots) * 100) : 0 } : null;
+  });
 
   readonly uptime = computed(() => {
     const s = this.health()?.uptimeSeconds;
@@ -193,7 +215,9 @@ export class DashboardComponent implements OnInit {
       if (!s) return;
       this.streams.set(s);
       this.liveAt.set(new Date());
+      void this.loadEngine();
     });
+    timer(EGRESS_REFRESH_MS, EGRESS_REFRESH_MS).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadEgress());
     this.sse.on('task.changed').pipe(debounceTime(1_000), takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadTasks());
     this.sse.optimizeEvents.pipe(debounceTime(1_000), takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadQueue());
     void this.load();
@@ -212,6 +236,8 @@ export class DashboardComponent implements OnInit {
         this.safe(this.qoeApi.summary(7), (v) => this.week.set(v)),
         this.safe(this.streamingApi.getHwAccelInfo(), (v) => this.hwAccel.set(v.hwAccel)),
         this.loadHistory(),
+        this.loadEngine(),
+        this.loadEgress(),
         this.loadTasks(),
         this.loadQueue(),
         this.attention()?.refresh(),
@@ -244,6 +270,14 @@ export class DashboardComponent implements OnInit {
     } catch {
       this.historyFailed.set(true);
     }
+  }
+
+  private async loadEngine() {
+    if (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboardLoad)) await this.safe(this.system.engine(), (v) => this.engine.set(v));
+  }
+
+  private async loadEgress() {
+    if (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboardLoad)) await this.safe(this.system.egress(24), (v) => this.egress.set(v));
   }
 
   private async loadTasks() {

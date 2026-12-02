@@ -1011,7 +1011,29 @@
     },
     "disk_unavailable": "Carpeta inaccesible",
     "plays_bucket": "{{date}}: {{count}} reproducciones",
-    "plays_error": "No se pudieron cargar las reproducciones."
+    "plays_error": "No se pudieron cargar las reproducciones.",
+    "kpi_transcoder": "Transcodificador",
+    "kpi_transcoder_sub": "Hardware: {{hw}}",
+    "kpi_transcoder_full": "Todas las ranuras en uso",
+    "kpi_transcoder_nodes": "{{up}} de {{total}} nodos activos",
+    "engine_off": "Motor de vídeo sin configurar",
+    "engine_up": "Motor de vídeo sin respuesta",
+    "engine_down": "Motor de vídeo inaccesible",
+    "kpi_outbound": "Fuera de casa",
+    "kpi_outbound_sub": "{{total}} Mbps en total",
+    "kpi_outbound_upload": "subida del router {{mbps}} Mbps",
+    "kpi_outbound_none": "Aún no se ha medido tráfico",
+    "outside_home": "Fuera de casa",
+    "egress_title": "Tráfico multimedia · 24 h",
+    "egress_note": "Tasa media por tramo. «El resto» incluye la red local y todo lo que no se identifica como exterior.",
+    "egress_wan": "Fuera de casa",
+    "egress_rest": "El resto",
+    "egress_upload": "Subida del router · {{mbps}} Mbps",
+    "egress_chart": "Tráfico multimedia en 24 horas",
+    "egress_bucket": "{{date}}: {{wan}} Mbps fuera de casa, {{rest}} Mbps el resto",
+    "egress_empty": "Midiendo desde {{time}}: el gráfico se completa con el tráfico.",
+    "srv_engine": "Motor de vídeo",
+    "srv_ffmpeg": "ffmpeg {{version}}"
   },
   "setup": {
     "subtitle": "La dirección de su servidor",
@@ -2810,7 +2832,9 @@
       "ort_threads_auto": "Automático",
       "ort_threads_help": "Hilos de una ejecución del modelo de karaoke (separación de voces, alineación). Si está vacío: la mitad de los núcleos de CPU, entre 2 y 8.",
       "optimize_pause_restart": "Reiniciar las optimizaciones en lugar de pausarlas",
-      "optimize_pause_restart_help": "Una optimización en segundo plano que cede el paso a la reproducción se detiene y se vuelve a encolar en lugar de pausarse. Conviene a una GPU corta de memoria. Solo el motor de este servidor."
+      "optimize_pause_restart_help": "Una optimización en segundo plano que cede el paso a la reproducción se detiene y se vuelve a encolar en lugar de pausarse. Conviene a una GPU corta de memoria. Solo el motor de este servidor.",
+      "wan_upload": "Velocidad de subida de la conexión (Mbps)",
+      "wan_upload_help": "Velocidad de subida de tu conexión. Se dibuja como una línea en el gráfico de tráfico multimedia del panel; déjalo vacío si no la conoces."
     },
     "streaming": {
       "load_error": "No se pueden cargar los ajustes.",
