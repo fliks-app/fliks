@@ -177,6 +177,45 @@ fn key_of(key: &str) -> Value {
     json!({ "key": key })
 }
 
+/// The error classes of a worker job (`JobErrorClass` and the queue's own) that have a text.
+const WORKER_ERRORS: [&str; 16] = [
+    "access",
+    "io",
+    "corrupt",
+    "damaged",
+    "nospace",
+    "engine",
+    "network",
+    "verify",
+    "busy",
+    "stale",
+    "model",
+    "unsupported",
+    "cancelled",
+    "nothing_to_do",
+    "ocr_pending",
+    "shared",
+];
+const REASON_MAX: usize = 300;
+
+/// A worker's `{class, message, stderr}` as the `{key, params}` contract, the reason being the last stderr
+/// line, else the message; an error that already has a `key` is served as it is.
+fn error_text(e: &Value) -> Value {
+    let Some(class) = e["class"].as_str().filter(|_| e.get("key").is_none()) else {
+        return e.clone();
+    };
+    let class = WORKER_ERRORS
+        .iter()
+        .find(|c| **c == class)
+        .unwrap_or(&"unknown");
+    let tail = e["stderr"]
+        .as_str()
+        .and_then(|s| s.lines().rev().map(str::trim).find(|l| !l.is_empty()));
+    let reason = tail.or_else(|| e["message"].as_str()).unwrap_or_default();
+    let reason: String = reason.chars().take(REASON_MAX).collect();
+    json!({ "key": format!("tasks.error.worker.{class}"), "params": { "reason": reason } })
+}
+
 /// The first wait reason that applies, in the closed order of the spec.
 fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<String>)> {
     if row.state == TaskState::Running {
@@ -418,10 +457,10 @@ fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
     }
     match (&row.error, active) {
         (Some(e), true) if row.attempt > 0 => {
-            m.insert("lastError".into(), e.clone());
+            m.insert("lastError".into(), error_text(e));
         }
         (Some(e), false) => {
-            m.insert("error".into(), e.clone());
+            m.insert("error".into(), error_text(e));
         }
         _ => {}
     }
@@ -516,4 +555,36 @@ pub async fn paused(st: &AppState) -> sqlx::Result<Value> {
         "exempt": exempt,
         "finishing": finishing,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worker_error_is_served_as_a_key_with_its_last_stderr_line() {
+        let e =
+            json!({"class": "engine", "message": "failed", "stderr": "a\nencoder exited 1\n\n"});
+        assert_eq!(
+            error_text(&e),
+            json!({"key": "tasks.error.worker.engine", "params": {"reason": "encoder exited 1"}})
+        );
+    }
+
+    #[test]
+    fn the_message_is_the_reason_without_stderr_and_an_unknown_class_has_a_generic_key() {
+        let e = json!({"class": "align", "message": "no lyrics", "stderr": ""});
+        assert_eq!(
+            error_text(&e),
+            json!({"key": "tasks.error.worker.unknown", "params": {"reason": "no lyrics"}})
+        );
+    }
+
+    #[test]
+    fn an_error_that_has_a_key_is_served_as_it_is() {
+        let e = json!({"class": "cancelled", "key": "tasks.error.root_stopped", "message": "m"});
+        assert_eq!(error_text(&e), e);
+        let plain = json!({"key": "system.command_interrupted"});
+        assert_eq!(error_text(&plain), plain);
+    }
 }

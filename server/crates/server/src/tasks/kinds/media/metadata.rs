@@ -34,7 +34,7 @@ fn media_id(row: &TaskRow) -> i32 {
 }
 
 /// The unit action: normal band, refused while the same one is active, exempt when a user asked.
-fn unit(name: &'static str, label: &'static str) -> Kind {
+fn unit(name: &'static str) -> Kind {
     Kind {
         limit: Limit::Unlimited,
         priority: band::NORMAL,
@@ -44,7 +44,7 @@ fn unit(name: &'static str, label: &'static str) -> Kind {
             route: Dup::Refuse,
             running: Dup::Ignore,
         },
-        ..Kind::server(name, "library", label)
+        ..Kind::server(name, "library")
     }
 }
 
@@ -54,7 +54,7 @@ pub fn kinds() -> Vec<Kind> {
             body: Some(|ctx| write::identify_body(ctx).boxed()),
             dedupe: identify_key,
             activity: Some(|r| Some(("Identify".into(), format!("Identify:{}", media_id(r))))),
-            ..unit("Identify", "tasks.kind.Identify")
+            ..unit("Identify")
         },
         Kind {
             body: Some(|ctx| write::refresh_body(ctx).boxed()),
@@ -72,7 +72,7 @@ pub fn kinds() -> Vec<Kind> {
                     )
                 })
             }),
-            ..unit("RefreshMediaMetadata", "tasks.kind.RefreshMediaMetadata")
+            ..unit("RefreshMediaMetadata")
         },
         Kind {
             body: Some(|ctx| write::refresh_episode_body(ctx).boxed()),
@@ -88,10 +88,7 @@ pub fn kinds() -> Vec<Kind> {
                     )
                 })
             }),
-            ..unit(
-                "RefreshEpisodeMetadata",
-                "tasks.kind.RefreshEpisodeMetadata",
-            )
+            ..unit("RefreshEpisodeMetadata")
         },
         Kind {
             body: Some(|ctx| move_body(ctx).boxed()),
@@ -100,7 +97,7 @@ pub fn kinds() -> Vec<Kind> {
             // A hard stop mid-move would leave links the boot journal rollback alone undoes.
             stoppable: false,
             on_restart: Restart::Rollback,
-            ..unit("MediaMove", "tasks.kind.MediaMove")
+            ..unit("MediaMove")
         },
     ]
 }

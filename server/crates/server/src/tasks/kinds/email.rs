@@ -22,7 +22,7 @@ pub fn kinds() -> Vec<Kind> {
         exemption: Exemption::WhenManual,
         // A restart may land after the server accepted the mail.
         on_restart: Restart::Fail,
-        ..Kind::server("BookSend", "library", "tasks.kind.BookSend")
+        ..Kind::server("BookSend", "library")
     }]
 }
 

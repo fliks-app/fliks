@@ -55,8 +55,10 @@ INSERT INTO jobs (id, kind, "mediaFileId", payload, "profileHash", state, priori
  (14, 'separate', 1, '{"x": 2}', 'p1', 'failed', 0, 2, 2, NULL, NULL, NULL, 0, false, '{"class": "separate", "message": "x"}',
   NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-14', NULL, NULL, '2026-01-14', '2026-01-14', NULL),
  (15, 'separate', 2, '{}', 'p2', 'cancelled', 0, 0, 0, NULL, NULL, NULL, 0, false, NULL,
-  NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-15', NULL, NULL, '2026-01-15', '2026-01-15', NULL);
-SELECT setval('jobs_id_seq', 15);
+  NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-15', NULL, NULL, '2026-01-15', '2026-01-15', NULL),
+ (16, 'verify', 5, '{}', 'v', 'cancelled', 0, 0, 0, NULL, NULL, NULL, 0, false, '{"class": "cancelled", "message": "by an admin"}',
+  NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-16', NULL, NULL, '2026-01-16', '2026-01-16', NULL);
+SELECT setval('jobs_id_seq', 16);
 "#;
 
 async fn run(pool: &PgPool, q: &str) {
@@ -241,8 +243,41 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
                 false,
                 false
             ),
+            (
+                9,
+                "optimize".into(),
+                "skipped".into(),
+                None,
+                false,
+                false,
+                false,
+                false
+            ),
+            (
+                16,
+                "verify".into(),
+                "skipped".into(),
+                None,
+                false,
+                false,
+                false,
+                false
+            ),
         ],
         "the journal keys leave `result` for their columns; a skipped review marker is a per-file fact"
+    );
+    let cancelled: Vec<(i64, Option<String>)> = rows(
+        &pool,
+        r#"SELECT "jobId", error ->> 'class' FROM optimize_encodes WHERE "jobId" IN (9, 16) ORDER BY "jobId""#,
+    )
+    .await;
+    assert_eq!(
+        cancelled,
+        [
+            (9, Some("cancelled".into())),
+            (16, Some("cancelled".into()))
+        ],
+        "a 7.4.0 cancelled job stays a fact, so the hourly review does not queue its file again"
     );
     let report: (String, String, Option<serde_json::Value>, i64, serde_json::Value) = sqlx::query_as(
         r#"SELECT result ->> 'level', result #>> '{journal,backup}', "ocrTrash", "inSize", diff FROM optimize_encodes WHERE "jobId" = 1"#,
@@ -302,6 +337,16 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
         ],
         "a failed or cancelled separation stays failed for its profile, with its attempts and failures"
     );
+    let step_cancel: Option<String> =
+        sqlx::query_scalar(r#"SELECT error ->> 'class' FROM karaoke_steps WHERE "jobId" = 15"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        step_cancel.as_deref(),
+        Some("cancelled"),
+        "the fact tells the pass the step was cancelled"
+    );
     let stems: Option<i64> = sqlx::query_scalar(
         r#"SELECT (result ->> 'stems')::bigint FROM karaoke_steps WHERE "jobId" = 4"#,
     )
@@ -331,5 +376,123 @@ async fn the_jobs_table_becomes_tasks_worker_rows_and_facts(admin: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(next, 16, "new jobs continue the old id sequence");
+    assert_eq!(next, 17, "new jobs continue the old id sequence");
+}
+
+const COMMANDS: &str = r#"
+INSERT INTO libraries (id, name) VALUES (1, 'L');
+INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES (1, 'Movie', 'movie', 1, 'm');
+INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "streamInfo", "createdAt", "enrichedAt") VALUES
+  (1, 1, 1, 'new.mkv', 1, 'x', '{}', now(), NULL),
+  (2, 1, 1, 'old.mkv', 1, 'x', '{}', now() - interval '30 days', NULL),
+  (3, 1, 1, 'done.mkv', 1, 'x', '{}', now(), now());
+INSERT INTO commands (id, name, status, trigger, body) VALUES
+  (1, 'RescanAll', 'completed', 'manual', '{"x": 1}'),
+  (2, 'Backup', 'failed', 'scheduled', '{"error": "boom"}'),
+  (3, 'Rescan', 'running', 'manual', '{}'),
+  (4, 'Analyze', 'queued', 'other', NULL);
+SELECT setval('commands_id_seq', 4);
+"#;
+
+type Legacy = (
+    i64,
+    String,
+    String,
+    String,
+    Option<String>,
+    serde_json::Value,
+);
+
+#[sqlx::test(migrations = false)]
+async fn commands_and_unfinished_import_follow_ups_become_tasks(admin: PgPool) {
+    let pool = empty(&admin).await;
+    MIGRATOR.run_to(1_789_000_001_300, &pool).await.unwrap();
+    run(&pool, COMMANDS).await;
+    run(&pool, crate::migration_section("unified-tasks")).await;
+    run(&pool, crate::migration_section("import-family")).await;
+
+    let legacy: Vec<Legacy> = rows(
+        &pool,
+        r#"SELECT id, kind, state, "originKind", error ->> 'key', payload FROM tasks
+           WHERE kind NOT IN ('Enrich', 'Settle') ORDER BY id"#,
+    )
+    .await;
+    let row = |id: i64,
+               kind: &str,
+               state: &str,
+               origin: &str,
+               key: Option<&str>,
+               body: serde_json::Value|
+     -> Legacy {
+        (
+            id,
+            kind.into(),
+            state.into(),
+            origin.into(),
+            key.map(Into::into),
+            body,
+        )
+    };
+    assert_eq!(
+        legacy,
+        [
+            row(
+                1,
+                "RescanAll",
+                "done",
+                "manual",
+                None,
+                serde_json::json!({"x": 1})
+            ),
+            row(
+                2,
+                "Backup",
+                "failed",
+                "scheduled",
+                Some("boom"),
+                serde_json::json!({})
+            ),
+            row(
+                3,
+                "Rescan",
+                "failed",
+                "manual",
+                Some("system.command_interrupted"),
+                serde_json::json!({})
+            ),
+            row(
+                4,
+                "Analyze",
+                "failed",
+                "system",
+                Some("system.command_interrupted"),
+                serde_json::json!({})
+            ),
+        ],
+        "commands keep their ids, an active one was interrupted, the error leaves the payload"
+    );
+    let follow_ups: Vec<(String, String, String)> = rows(
+        &pool,
+        r#"SELECT kind, state, "dedupeKey" FROM tasks WHERE kind IN ('Enrich', 'Settle') ORDER BY id"#,
+    )
+    .await;
+    assert_eq!(
+        follow_ups,
+        [
+            ("Enrich".into(), "queued".into(), "enrich:1".into()),
+            ("Settle".into(), "queued".into(), "settle:1".into()),
+        ],
+        "only the recent unenriched file is queued, and its media settles after it"
+    );
+    let after: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM task_deps WHERE edge = 'after'"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(after, 1);
+    let next: i64 = sqlx::query_scalar("SELECT nextval(pg_get_serial_sequence('tasks', 'id'))")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(next > 6, "new tasks continue the ids");
 }

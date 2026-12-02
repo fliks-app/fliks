@@ -7572,7 +7572,26 @@
       "watch_folder_gone": "Der überwachte Ordner gehört nicht mehr zu seiner Bibliothek",
       "watch_stat_timeout": "Der Ordner hat nicht rechtzeitig geantwortet, es wird erneut versucht",
       "watch_actor_gone": "Der Administrator, der die Überwachung aktiviert hat, existiert nicht mehr",
-      "watch_actor_rights": "Der Administrator, der die Überwachung aktiviert hat, verwaltet diese Bibliothek nicht mehr"
+      "watch_actor_rights": "Der Administrator, der die Überwachung aktiviert hat, verwaltet diese Bibliothek nicht mehr",
+      "worker": {
+        "access": "Der Worker kann einen Pfad nicht lesen oder schreiben. {{reason}}",
+        "io": "Beim Auftrag ist ein Lese- oder Schreibvorgang fehlgeschlagen. {{reason}}",
+        "corrupt": "Die Quelldatei kann nicht dekodiert werden. {{reason}}",
+        "damaged": "Die Quelldatei hat Dekodierfehler und bleibt unverändert. {{reason}}",
+        "nospace": "Kein Platz mehr für die temporäre Datei. {{reason}}",
+        "engine": "Der Encoder ist fehlgeschlagen. {{reason}}",
+        "network": "Eine Übertragung mit dem Server ist fehlgeschlagen. {{reason}}",
+        "verify": "Das Ergebnis stimmte nicht mit der Quelle überein. {{reason}}",
+        "busy": "Das Gerät oder die Datei ist belegt. {{reason}}",
+        "stale": "Die Quelldatei hat sich seit dem Einreihen des Auftrags geändert. {{reason}}",
+        "model": "Ein für den Schritt nötiges Modell fehlt. {{reason}}",
+        "unsupported": "Die Quelle enthält einen Stream, der nicht verarbeitet werden kann. {{reason}}",
+        "cancelled": "Abgebrochen. {{reason}}",
+        "nothing_to_do": "Nichts zu ändern: Das Video wurde unverändert beibehalten.",
+        "ocr_pending": "Warten auf die Texterkennung der Untertitel.",
+        "shared": "Mit einer anderen Datei geteilt, unverändert belassen.",
+        "unknown": "Der Auftrag ist fehlgeschlagen. {{reason}}"
+      }
     },
     "wait": {
       "parent_paused": "Wartet: die übergeordnete Aufgabe ist pausiert",
@@ -7589,8 +7608,8 @@
       "no_worker": "Wartet auf ein Worker-Gerät"
     },
     "stop_note": {
-      "LibraryImport": "Die {{done}} importierten Titel bleiben; die {{remaining}} übrigen werden nicht importiert.",
-      "bulk": "Die {{done}} bereits verarbeiteten Elemente bleiben; die {{remaining}} übrigen werden nicht verarbeitet."
+      "LibraryImport": "Importierte Titel bleiben ({{done}}); die übrigen ({{remaining}}) werden nicht importiert.",
+      "bulk": "Bereits verarbeitete Elemente bleiben ({{done}}); die übrigen ({{remaining}}) werden nicht verarbeitet."
     },
     "exempt": {
       "playback": "Wiedergabe",
@@ -7600,10 +7619,11 @@
     },
     "summary": {
       "stopped": "Gestoppt",
-      "partial": "{{done}} erledigt, {{failed}} fehlgeschlagen"
+      "partial": "Erledigt: {{done}}, fehlgeschlagen: {{failed}}"
     },
     "step": {
-      "finalising": "{{count}} Elemente werden abgeschlossen",
+      "finalising_one": "{{count}} Element wird abgeschlossen",
+      "finalising_other": "{{count}} Elemente werden abgeschlossen",
       "SubtitleTranslate": {
         "waiting": "Wartet auf einen Übersetzungsplatz",
         "translating": "Übersetzung läuft"

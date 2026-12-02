@@ -87,7 +87,8 @@ async fn enqueued(ctx: &TaskCtx, kind: &str, key_sql: &str) -> Result<HashSet<i6
 
 /// A child under a bulk root; an item another task already holds becomes a `skipped` child, so the
 /// root's count still reaches its total.
-pub async fn enqueue_item(ctx: &TaskCtx, new: NewTask) -> Result<(), TaskError> {
+pub async fn enqueue_item(ctx: &TaskCtx, mut new: NewTask) -> Result<(), TaskError> {
+    new.origin = new.origin.unlisted();
     let held = ctx.enqueue_child(new.clone()).await?.joined;
     if held {
         skipped_child(ctx, &new).await?;
@@ -103,7 +104,7 @@ pub async fn skipped_child(ctx: &TaskCtx, new: &NewTask) -> Result<(), TaskError
         r#"INSERT INTO tasks (id, "parentId", "rootId", kind, lane, payload, "mediaId", "mediaFileId", subject,
              state, priority, position, exempt, "originKind", "originUserId", "originRef", "startedAt", "endedAt")
            SELECT s.id, p.id, p."rootId", $2, $3, $4, $5, $6, $7, 'skipped', $8, s.id, p.exempt,
-             p."originKind", p."originUserId", p."originRef", now(), now()
+             p."originKind", p."originUserId", COALESCE(p."originRef", '{}') || '{"unlisted": true}', now(), now()
            FROM tasks p, nextval(pg_get_serial_sequence('tasks', 'id')) AS s(id) WHERE p.id = $1"#,
     )
     .bind(ctx.row.id)

@@ -419,7 +419,7 @@ mod tests {
 
     #[test]
     fn interrupt_needs_the_pause_and_a_non_exempt_interruptible_task() {
-        let mut k = Kind::server("T", "c", "l");
+        let mut k = Kind::server("T", "c");
         k.interruptible = true;
         let on = PauseStatus {
             active: true,

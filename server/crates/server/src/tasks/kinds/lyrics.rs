@@ -41,7 +41,7 @@ pub fn kinds() -> Vec<Kind> {
         },
         on_restart: Restart::Resume,
         internal: true,
-        ..Kind::server("LyricsFetch", "library", "tasks.kind.LyricsFetch")
+        ..Kind::server("LyricsFetch", "library")
     }]
 }
 

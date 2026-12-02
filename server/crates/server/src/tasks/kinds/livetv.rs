@@ -40,15 +40,7 @@ fn base(name: &'static str) -> Kind {
             route: Dup::Refuse,
             running: Dup::Refuse,
         },
-        ..Kind::server(
-            name,
-            "livetv",
-            if name == "LiveTvSourceSync" {
-                "tasks.kind.LiveTvSourceSync"
-            } else {
-                "tasks.kind.LiveTvGuideSync"
-            },
-        )
+        ..Kind::server(name, "livetv")
     }
 }
 

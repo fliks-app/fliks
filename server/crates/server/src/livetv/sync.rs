@@ -108,7 +108,7 @@ pub async fn enqueue_task(
     let origin = if manual && listed {
         origin
     } else {
-        origin.with_ref(json!({ tasks::model::BULK_REF: true }))
+        origin.unlisted()
     };
     let new = NewTask::new(kind).payload(payload).origin(origin);
     let out = tasks::enqueue_as(st, new, tasks::Entry::Route)

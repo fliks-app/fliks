@@ -7,7 +7,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { LocaleDatePipe } from '../../../../core/pipes/locale-date.pipe';
 import { subjectEpisodeLine, subjectEpisodeLink, subjectMediaLink } from '../../../../shared/utils/media-subject';
-import type { TaskAction, TaskRow } from '../../../../core/models/task';
+import { ENDED_STATES, type TaskAction, type TaskRow } from '../../../../core/models/task';
 import { TaskTextPipe } from '../task-text.pipe';
 
 export interface TaskActionEvent {
@@ -53,15 +53,13 @@ export class TaskRowComponent {
   });
 
   protected readonly originFolder = computed(() => String(this.task().origin?.ref?.['path'] ?? ''));
-  protected readonly originKey = computed(() => `activity_page.origin.${this.task().origin?.kind ?? 'system'}`);
-
-  /** A root whose own work is done and whose remaining children all wait for the pause to end. */
-  protected readonly finalisingHeld = computed(() => {
+  /** Only a plugin import is replayed by the server itself; a manual retry creates its own row. */
+  protected readonly replayedAutomatically = computed(() => {
     const t = this.task();
-    const kids = t.children ?? [];
-    return this.isRoot() && t.state === 'running' && t.activeDescendants > 0 && (this.percent() ?? 100) === 100
-      && kids.length > 0 && kids.every((c) => c.held || c.state === 'failed') && kids.some((c) => c.held);
+    return t.retriedBy !== undefined && t.origin?.kind === 'download';
   });
+
+  protected readonly originKey = computed(() => `activity_page.origin.${this.task().origin?.kind ?? 'system'}`);
 
   protected readonly device = computed(() => {
     const d = this.task().executor?.device;
@@ -70,9 +68,7 @@ export class TaskRowComponent {
     return d.accel ? `${kind} · ${hwLabel(d.accel)}` : kind;
   });
 
-  protected readonly ended = computed(() => ['done', 'failed', 'cancelled', 'skipped'].includes(this.task().state));
-
-  protected readonly failedBadge = computed(() => this.task().state === 'failed');
+  protected readonly ended = computed(() => ENDED_STATES.includes(this.task().state));
 
   /** The time the line shows: when it started, or when it was created while it waits. */
   protected readonly since = computed(() => {

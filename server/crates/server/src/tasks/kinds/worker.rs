@@ -42,7 +42,7 @@ const JOIN: Duplicates = Duplicates {
     running: Dup::Join,
 };
 
-fn job(name: &'static str, label_key: &'static str, priority: i32) -> Kind {
+fn job(name: &'static str, priority: i32) -> Kind {
     Kind {
         executor: Executor::Worker,
         lane,
@@ -51,7 +51,7 @@ fn job(name: &'static str, label_key: &'static str, priority: i32) -> Kind {
         priority,
         interruptible: true,
         dup: JOIN,
-        ..Kind::server(name, "optimize", label_key)
+        ..Kind::server(name, "optimize")
     }
 }
 
@@ -64,15 +64,15 @@ pub fn kinds() -> Vec<Kind> {
         dup: JOIN,
         merge: replace,
         on_restart: Restart::Resume,
-        ..Kind::server("OptimizeBatch", "optimize", "tasks.kind.OptimizeBatch")
+        ..Kind::server("OptimizeBatch", "optimize")
     };
     vec![
         batch,
-        job("optimize", "tasks.kind.optimize", band::NORMAL),
-        job("verify", "tasks.kind.verify", band::VERIFY),
-        job("separate", "tasks.kind.separate", band::BACKGROUND),
-        job("align", "tasks.kind.align", band::BACKGROUND),
-        job("melody", "tasks.kind.melody", band::BACKGROUND),
+        job("optimize", band::NORMAL),
+        job("verify", band::VERIFY),
+        job("separate", band::BACKGROUND),
+        job("align", band::BACKGROUND),
+        job("melody", band::BACKGROUND),
     ]
 }
 

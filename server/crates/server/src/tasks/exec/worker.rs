@@ -243,9 +243,7 @@ pub async fn end_in(tx: &mut Tx<'_>, job_id: i64, fin: &Finish) -> sqlx::Result<
     .bind(i32::from(fin.real_failure))
     .execute(&mut **tx)
     .await?;
-    if state != TaskState::Cancelled {
-        write_fact(tx, &row, state, fin).await?;
-    }
+    write_fact(tx, &row, state, fin).await?;
     let mut deleted = false;
     if row.is_root()
         && state != TaskState::Cancelled
@@ -279,6 +277,9 @@ async fn write_fact(
     fin: &Finish,
 ) -> sqlx::Result<()> {
     if matches!(row.kind.as_str(), "optimize" | "verify") {
+        if state == TaskState::Cancelled {
+            return Ok(());
+        }
         sqlx::query(sqlx::AssertSqlSafe(format!(
             r#"INSERT INTO optimize_encodes ({ENCODE_COLS}) SELECT {ENCODE_SELECT} FROM {FROM}
                WHERE t.id = $1 ON CONFLICT ("jobId") DO NOTHING"#
@@ -312,7 +313,7 @@ async fn write_fact(
         sqlx::query(
             r#"INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, priority, attempt, failures,
                  error, result, "createdAt", "finishedAt")
-               SELECT w."jobId", t.kind, t.state, t."mediaFileId", t.payload, t.priority, t.attempt, w.failures,
+               SELECT w."jobId", t.kind, CASE WHEN t.state = 'cancelled' THEN 'failed' ELSE t.state END, t."mediaFileId", t.payload, t.priority, t.attempt, w.failures,
                  t.error, t.result, t."createdAt", now() FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id WHERE t.id = $1
                ON CONFLICT ("jobId") DO NOTHING"#,
         )
@@ -383,8 +384,8 @@ async fn job_id_of(db: &PgPool, task_id: i64) -> sqlx::Result<Option<i64>> {
         .await
 }
 
-/// Retries a failed job as a new one through [`enqueue_in`]: the old row keeps its facts, a new `jobId` carries the
-/// work. `None` when the file already has an active job or the job's lease row is gone.
+/// Retries a failed job as a new one through [`enqueue_in`]: the task row stays as history and its fact goes, as
+/// for a fresh request; a new `jobId` carries the work. `None` when the file already has an active job or the job's lease row is gone.
 pub async fn retry(
     st: &AppState,
     row: &TaskRow,
@@ -431,10 +432,30 @@ pub async fn retry(
         .bind(made.task_id)
         .execute(&mut *tx)
         .await?;
+    clear_fact(&mut tx, row).await?;
     tx.commit().await?;
     woke(st);
     st.tasks.wake();
     Ok(Some(made.task_id))
+}
+
+/// The fact the retried job left: an encode report by its job, a karaoke step by its file and kind.
+async fn clear_fact(tx: &mut Tx<'_>, row: &TaskRow) -> sqlx::Result<()> {
+    if matches!(row.kind.as_str(), "optimize" | "verify") {
+        sqlx::query(
+            r#"DELETE FROM optimize_encodes WHERE "jobId" = (SELECT "jobId" FROM worker_jobs WHERE "taskId" = $1)"#,
+        )
+        .bind(row.id)
+        .execute(&mut **tx)
+        .await?;
+    } else {
+        sqlx::query(r#"DELETE FROM karaoke_steps WHERE "mediaFileId" = $1 AND kind = $2"#)
+            .bind(row.media_file_id)
+            .bind(&row.kind)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
 }
 
 /// The single place a worker job ends, in its own transaction; `false` when it had already ended.

@@ -90,9 +90,8 @@ ALTER TABLE tasks ENABLE TRIGGER set_updated_at;
 DROP TABLE commands;
 
 -- section: worker-tasks
--- Worker jobs (optimize, verify, karaoke steps) become tasks (`docs/spec/tasks.md`): the lease columns move to
--- `worker_jobs`, what a finished encode or karaoke step leaves behind to `optimize_encodes`, `karaoke_steps` and
--- `media_file_optimization`. `jobs` is dropped; its ids stay the worker wire ids (`worker_jobs."jobId"`).
+-- Worker jobs become tasks: leases in `worker_jobs`, finished encodes and karaoke steps in facts tables.
+-- `jobs` is dropped; its ids stay the worker wire ids (`worker_jobs."jobId"`).
 
 CREATE TABLE worker_jobs (
   "taskId" bigint PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
@@ -227,13 +226,15 @@ INSERT INTO optimize_encodes ("jobId", kind, outcome, "mediaFileId", payload, "p
                               "inIno", "stagedPath", "outSize", "outSha256", "trashPath", "trashPurgedAt", "ocrTrash",
                               "ocrPurgedAt", "restoreJournal", "restoredAt", "createdAt", "startedAt",
                               "encodedAt", "finishedAt")
-SELECT id, kind, state, "mediaFileId", payload, "profileHash", priority, attempt, failures, "deviceId", "runsOn", error,
+SELECT id, kind, CASE WHEN state = 'cancelled' THEN 'skipped' ELSE state END, "mediaFileId", payload, "profileHash",
+       priority, attempt, failures, "deviceId", "runsOn",
+       CASE WHEN state = 'cancelled' THEN COALESCE(error, '{"class":"cancelled","message":"cancelled by an admin"}') ELSE error END,
        result - 'trashPath' - 'trashPurgedAt' - 'ocrTrash' - 'ocrPurgedAt' - 'restore' - 'restoredAt', diff, "inPath",
        "inSize", "inMtimeMs", "inDev", "inIno", "stagedPath", "outSize", "outSha256",
        result ->> 'trashPath', (result ->> 'trashPurgedAt')::timestamptz, result -> 'ocrTrash',
        (result ->> 'ocrPurgedAt')::timestamptz, result -> 'restore', (result ->> 'restoredAt')::timestamptz,
        "createdAt", "startedAt", "encodedAt", COALESCE("finishedAt", "updatedAt")
-FROM jobs WHERE kind IN ('optimize', 'verify') AND state IN ('done', 'skipped', 'failed')
+FROM jobs WHERE kind IN ('optimize', 'verify') AND state IN ('done', 'skipped', 'failed', 'cancelled')
   AND NOT (state = 'skipped' AND error ->> 'class' IN ('shared', 'ocr_pending'));
 
 -- A cancelled step stays a failed one, as the background pass read it; a separation carries its profile.
@@ -241,7 +242,9 @@ INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, prior
                            "createdAt", "finishedAt")
 SELECT id, kind, CASE WHEN state = 'cancelled' THEN 'failed' ELSE state END, "mediaFileId",
        CASE WHEN kind = 'separate' THEN payload || jsonb_build_object('profile', "profileHash") ELSE payload END,
-       priority, attempt, failures, error, result, "createdAt", COALESCE("finishedAt", "updatedAt")
+       priority, attempt, failures,
+       CASE WHEN state = 'cancelled' THEN COALESCE(error, '{"class":"cancelled","message":"cancelled by an admin"}') ELSE error END,
+       result, "createdAt", COALESCE("finishedAt", "updatedAt")
 FROM jobs WHERE kind IN ('separate', 'align', 'melody') AND state IN ('done', 'skipped', 'failed', 'cancelled');
 
 INSERT INTO media_file_optimization ("mediaFileId", "lastVerifiedAt", "corruptNotifiedAt", "reviewSharedAt")
@@ -281,9 +284,8 @@ CREATE TRIGGER media_files_cancel_tasks_move
   EXECUTE FUNCTION cancel_tasks_of_media_file();
 
 -- section: import-family
--- The import follow-ups become tasks (unified-activity UAI). Unfinished enrichments and settles of the last
--- 7 days, which `post_import::recover` replayed from `enrichedAt` and `settledAt`, are queued as tasks; the
--- column and the volume-import attempt counter then go (the task row holds `attempt`).
+-- Unfinished enrichments and settles of the last 7 days (replayed from `enrichedAt` and `settledAt`) become
+-- queued tasks; the column and the volume-import attempt counter go (the task row holds `attempt`).
 ALTER TABLE tasks DISABLE TRIGGER set_updated_at;
 
 WITH n AS (
@@ -325,8 +327,7 @@ ALTER TABLE media_files DROP COLUMN "enrichedAt";
 ALTER TABLE requests DROP COLUMN "attempts";
 
 -- section: domain-tasks
--- BookMerge: a `running` or `retry` merge record becomes one queued task per media (notBefore from the retry
--- time, the engine job id kept on the task); the record stays as the fact, `retry` folds into `running`.
+-- BookMerge: a `running` or `retry` record becomes one queued task per media; `retry` folds into `running`.
 WITH src AS (
   SELECT DISTINCT ON (b."mediaId") b."mediaId", b."nextAttemptAt", b."jobId"
   FROM book_merges b JOIN media m ON m.id = b."mediaId"
@@ -351,14 +352,11 @@ ALTER TABLE book_merges ADD CONSTRAINT "CK_book_merges_state"
 ALTER TABLE book_merges DROP COLUMN attempts, DROP COLUMN "nextAttemptAt", DROP COLUMN "jobId";
 ALTER TABLE libraries DROP COLUMN "mergeM4bBackfill";
 
--- BookDrain: a pass has no state of its own; the boot enqueues one.
--- BookSend: the book_sends row is the send log; its live status comes from the task. A send that was
--- queued or sending when the old queue stopped may have left, so it ends as the old boot sweep ended it.
+-- BookSend: the row is the send log, the live status comes from the task; an unfinished send ends as the old sweep did.
 ALTER TABLE book_sends DISABLE TRIGGER set_updated_at;
 UPDATE book_sends SET status = 'failed', error = 'interrupted' WHERE status IN ('queued', 'sending');
 ALTER TABLE book_sends ENABLE TRIGGER set_updated_at;
--- UAD subs: interrupted OCR and transcription runs become queued tasks; the sync queue was in memory only.
--- The `processing` subtitle_files row stays as the output row the task adopts.
+-- Interrupted OCR and transcription runs become queued tasks; the `processing` row is the output the task adopts.
 WITH src AS (
   SELECT DISTINCT ON (o."mediaFileId", o."sourceStreamIndex")
          o.id AS ph, e.id AS sid, o."mediaId" AS mid, o."mediaFileId" AS fid,

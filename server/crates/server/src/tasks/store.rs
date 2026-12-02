@@ -585,7 +585,7 @@ pub async fn try_complete(db: &PgPool, id: i64) -> Result<Option<Ended>, TaskErr
             row.origin_kind,
             state,
             failed,
-            row.in_bulk(),
+            row.unlisted(),
         ) {
             sqlx::query("DELETE FROM tasks WHERE id = $1")
                 .bind(id)
@@ -1076,12 +1076,12 @@ mod tests {
     fn history_keeps_by_origin() {
         let internal = Kind {
             internal: true,
-            ..Kind::server("X", "c", "l")
+            ..Kind::server("X", "c")
         };
-        let plain = Kind::server("Y", "c", "l");
+        let plain = Kind::server("Y", "c");
         let legacy = Kind {
             legacy_producer: true,
-            ..Kind::server("Z", "c", "l")
+            ..Kind::server("Z", "c")
         };
         let keep = |k: Option<&Kind>, o, s, f| keeps_history(k, o, s, f, false);
         assert!(keep(Some(&plain), OriginKind::Manual, TaskState::Done, 0));

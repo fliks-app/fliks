@@ -70,7 +70,7 @@
         @if (t.progress.unit) { {{ unitLabel(t.progress.unit) }} }
       </div>
     }
-    @if (finalisingHeld()) {
+    @if (t.held && t.state === 'running') {
       <div class="text-base-content/60">{{ 'activity_page.imported_finalising' | translate }}</div>
     } @else if (t.step && !ended()) {
       <div class="text-base-content/60">{{ t.step | taskText }}</div>
@@ -92,7 +92,7 @@
         {{ 'activity_page.stopped_by' | translate: { name: t.stoppedBy.userName ?? '' } }}
       </div>
     }
-    @if (t.retriedBy) {
+    @if (replayedAutomatically() && t.retriedBy) {
       <a class="link text-base-content/60" routerLink="/admin/system/activity" [queryParams]="{ tab: 'live', task: t.retriedBy }">
         {{ 'activity_page.retried_automatically' | translate }}
       </a>

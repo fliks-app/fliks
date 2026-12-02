@@ -91,7 +91,7 @@ pub fn kinds() -> Vec<Kind> {
         exemption: Exemption::WhenManual,
         interruptible: true,
         retry_delays: &[10, 60],
-        ..Kind::engine("GenerateSprite", "library", "tasks.kind.GenerateSprite")
+        ..Kind::engine("GenerateSprite", "library")
     };
     let scan = Kind {
         request: Some(scan_request),
@@ -113,14 +113,14 @@ pub fn kinds() -> Vec<Kind> {
         merge: keep_old,
         interruptible: true,
         retry_delays: &[10, 60],
-        ..Kind::engine("SourceScan", "library", "tasks.kind.SourceScan")
+        ..Kind::engine("SourceScan", "library")
     };
     // A probe is an engine call, not a background job: a server body.
     let reprobe = Kind {
         body: Some(|ctx| async move { crate::stream::reprobe_task(ctx).await }.boxed()),
         dedupe: |p| key("reprobe", p),
         interruptible: true,
-        ..Kind::server("Reprobe", "library", "tasks.kind.Reprobe")
+        ..Kind::server("Reprobe", "library")
     };
     vec![sprite, scan, reprobe]
 }

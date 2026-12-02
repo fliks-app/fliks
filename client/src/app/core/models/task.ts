@@ -1,6 +1,9 @@
 import type { MediaProgressSubject } from '../services/sse.service';
 
 export type TaskState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled' | 'skipped';
+/** States of a task still going, and of one that ended. */
+export const ACTIVE_STATES: readonly TaskState[] = ['queued', 'running', 'paused'];
+export const ENDED_STATES: readonly TaskState[] = ['done', 'failed', 'cancelled', 'skipped'];
 export type TaskOrigin = 'scheduled' | 'manual' | 'download' | 'library' | 'playback' | 'boot' | 'system' | 'watch';
 
 /** A translation key with its parameters, as the server sends labels, steps, reasons and errors. */

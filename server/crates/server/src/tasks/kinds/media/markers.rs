@@ -26,6 +26,6 @@ pub fn kinds() -> Vec<Kind> {
         interruptible: true,
         exemption: Exemption::WhenManual,
         legacy_producer: true,
-        ..Kind::server("IntroDetection", "library", "tasks.kind.IntroDetection")
+        ..Kind::server("IntroDetection", "library")
     }]
 }

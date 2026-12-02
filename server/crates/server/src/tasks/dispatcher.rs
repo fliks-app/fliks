@@ -129,7 +129,7 @@ fn spawn_body(st: AppState, row: TaskRow, kind: &'static Kind, running: gate::Ru
     let cancel = CancellationToken::new();
     let generation = st.tasks.register(row.id, &row.lane, cancel.clone());
     st.tasks.progress().clear(row.id);
-    if kind.legacy_producer && !row.in_bulk() {
+    if kind.legacy_producer && !row.unlisted() {
         st.hub.emit_admin(SseEvent::CommandStarted {
             name: row.kind.clone(),
         });
@@ -213,7 +213,7 @@ pub(super) async fn on_ended(st: &AppState, ended: Ended) {
     if let Some(hook) = kinds::lookup(&row.kind).and_then(|k| k.on_end) {
         hook(st.clone(), ended.clone()).await;
     }
-    if kinds::lookup(&row.kind).is_some_and(|k| k.legacy_producer) && !row.in_bulk() {
+    if kinds::lookup(&row.kind).is_some_and(|k| k.legacy_producer) && !row.unlisted() {
         let status = match ended.state {
             TaskState::Done | TaskState::Skipped => "completed",
             _ => "failed",

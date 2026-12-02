@@ -7,7 +7,7 @@ use crate::{
     state::AppState,
     tasks::{
         self, Entry, NewTask, Origin, OriginKind, TaskCtx, TaskError, TaskState, band,
-        model::{BULK_REF, engine_priority},
+        model::engine_priority,
     },
 };
 use fliks_domain::media::{
@@ -403,7 +403,7 @@ pub async fn run_task(ctx: TaskCtx) -> Result<Option<serde_json::Value>, TaskErr
             tracing::error!("IntroDetection failed for season #{season}: {e}");
             TaskError::Failed(e)
         })?;
-    if !ctx.row.in_bulk() {
+    if !ctx.row.unlisted() {
         st.hub.emit_scoped(
             crate::events::Scope::Media(info.media_id),
             SseEvent::MarkersSeasonCompleted {
@@ -425,7 +425,7 @@ pub async fn run_detection_inline(st: &AppState, season: i32) -> Result<(i64, i6
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("Season #{season} not found"))?;
-    let origin = Origin::system().with_ref(serde_json::json!({ BULK_REF: true }));
+    let origin = Origin::system().unlisted();
     let queued = tasks::enqueue(st, new_task(season, &info, band::NORMAL, origin))
         .await
         .map_err(|e| e.to_string())?;

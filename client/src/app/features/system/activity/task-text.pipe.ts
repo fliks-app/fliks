@@ -1,5 +1,6 @@
 import { Pipe, PipeTransform, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
+import { translatePlural } from '../../../core/pipes/translate-plural.pipe';
 import type { TaskText } from '../../../core/models/task';
 
 const TIME_PARAMS = new Set(['at', 'until']);
@@ -23,6 +24,8 @@ export class TaskTextPipe implements PipeTransform {
         params[name] = value;
       }
     }
-    return this.translate.instant(text.key, params);
+    return typeof params['count'] === 'number'
+      ? translatePlural(this.translate, text.key, params['count'], params)
+      : this.translate.instant(text.key, params);
   }
 }

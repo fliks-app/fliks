@@ -160,7 +160,7 @@ mod tests {
     fn with(exemption: Exemption) -> Kind {
         Kind {
             exemption,
-            ..Kind::server("T", "c", "l")
+            ..Kind::server("T", "c")
         }
     }
 

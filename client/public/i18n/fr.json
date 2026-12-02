@@ -7572,7 +7572,26 @@
       "watch_folder_gone": "Le dossier surveillé ne fait plus partie de sa bibliothèque",
       "watch_stat_timeout": "Le dossier n'a pas répondu à temps, nouvel essai plus tard",
       "watch_actor_gone": "L'administrateur qui a activé la surveillance n'existe plus",
-      "watch_actor_rights": "L'administrateur qui a activé la surveillance ne gère plus cette bibliothèque"
+      "watch_actor_rights": "L'administrateur qui a activé la surveillance ne gère plus cette bibliothèque",
+      "worker": {
+        "access": "Le worker ne peut pas lire ou écrire un chemin. {{reason}}",
+        "io": "Une lecture ou une écriture a échoué pendant le travail. {{reason}}",
+        "corrupt": "Le fichier source ne peut pas être décodé. {{reason}}",
+        "damaged": "Le fichier source contient des erreurs de décodage et reste tel quel. {{reason}}",
+        "nospace": "Plus d'espace pour le fichier temporaire. {{reason}}",
+        "engine": "L'encodeur a échoué. {{reason}}",
+        "network": "Un transfert avec le serveur a échoué. {{reason}}",
+        "verify": "Le résultat ne correspond pas à la source. {{reason}}",
+        "busy": "L'appareil ou le fichier est occupé. {{reason}}",
+        "stale": "Le fichier source a changé depuis la mise en file du travail. {{reason}}",
+        "model": "Un modèle nécessaire à l'étape est absent. {{reason}}",
+        "unsupported": "La source contient un flux qui ne peut pas être traité. {{reason}}",
+        "cancelled": "Annulé. {{reason}}",
+        "nothing_to_do": "Rien à changer : la vidéo est conservée telle quelle.",
+        "ocr_pending": "En attente de la reconnaissance du texte des sous-titres.",
+        "shared": "Partagé avec un autre fichier, laissé tel quel.",
+        "unknown": "Le travail a échoué. {{reason}}"
+      }
     },
     "wait": {
       "parent_paused": "En attente : la tâche dont elle dépend est en pause",
@@ -7589,8 +7608,8 @@
       "no_worker": "En attente d'un appareil de calcul"
     },
     "stop_note": {
-      "LibraryImport": "Les {{done}} titres importés restent ; les {{remaining}} restants ne seront pas importés.",
-      "bulk": "Les {{done}} éléments déjà traités restent ; les {{remaining}} restants ne seront pas traités."
+      "LibraryImport": "Les titres importés restent ({{done}}) ; les restants ({{remaining}}) ne seront pas importés.",
+      "bulk": "Les éléments déjà traités restent ({{done}}) ; les restants ({{remaining}}) ne seront pas traités."
     },
     "exempt": {
       "playback": "Lecture",
@@ -7600,10 +7619,11 @@
     },
     "summary": {
       "stopped": "Arrêtée",
-      "partial": "{{done}} réussies, {{failed}} en échec"
+      "partial": "Réussies : {{done}}, en échec : {{failed}}"
     },
     "step": {
-      "finalising": "Finalisation de {{count}} éléments",
+      "finalising_one": "Finalisation de {{count}} élément",
+      "finalising_other": "Finalisation de {{count}} éléments",
       "SubtitleTranslate": {
         "waiting": "En attente d'un créneau de traduction",
         "translating": "Traduction en cours"

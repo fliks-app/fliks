@@ -132,7 +132,6 @@ pub struct Kind {
     /// What stopping a root of this kind keeps; bulk roots without one use the generic note.
     pub stop_note: Option<&'static str>,
     pub category: &'static str,
-    pub label_key: &'static str,
     pub unit: Option<&'static str>,
     /// Names `/api/commands` shows; empty is the kind's own name.
     pub legacy_names: &'static [&'static str],
@@ -160,7 +159,7 @@ pub fn replace(_old: &Value, new: &Value) -> Value {
 
 impl Kind {
     /// A server kind with today's scheduled-job defaults; families override with struct update.
-    pub fn server(name: &'static str, category: &'static str, label_key: &'static str) -> Self {
+    pub fn server(name: &'static str, category: &'static str) -> Self {
         Self {
             name,
             executor: Executor::Server,
@@ -192,7 +191,6 @@ impl Kind {
             main_phase: None,
             stop_note: None,
             category,
-            label_key,
             unit: None,
             legacy_names: &[],
             legacy_producer: false,
@@ -203,7 +201,7 @@ impl Kind {
     }
 
     /// A kind that is exactly one engine job; the `engine` lane holds two, as the engine does.
-    pub fn engine(name: &'static str, category: &'static str, label_key: &'static str) -> Self {
+    pub fn engine(name: &'static str, category: &'static str) -> Self {
         Self {
             executor: Executor::Engine,
             lane: |_, _| "engine".to_owned(),
@@ -213,7 +211,7 @@ impl Kind {
                 route: Dup::Join,
                 running: Dup::Join,
             },
-            ..Self::server(name, category, label_key)
+            ..Self::server(name, category)
         }
     }
 }
