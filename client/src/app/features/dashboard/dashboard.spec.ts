@@ -33,7 +33,7 @@ const HISTORY: QoeHistory = {
 
 const STREAM = {
   sessionId: 's1', mediaTitle: 'Severance', episodeLabel: 'S02E05', username: 'Leo', mode: 'transcode', hwAccel: 'qsv',
-  positionSeconds: 900, durationSeconds: 2900, videoReasons: ['SubtitleBurnIn'], audioReasons: [], containerReasons: [], remote: true,
+  positionSeconds: 900, durationSeconds: 2900, videoReasons: ['SubtitleBurnIn'], audioReasons: [], containerReasons: [], reasonGroups: ['subtitles'], remote: true,
   device: null, systemName: null, posterUrl: null, download: false, qoe: { verdict: 'network' },
 } as unknown as ActiveStream;
 
@@ -123,7 +123,7 @@ describe('DashboardComponent', () => {
   afterEach(() => vi.useRealTimers());
 
   it('renders every block from its data', async () => {
-    const { fixture, live, el } = setup({ dash: true });
+    const { fixture, live, el } = setup({ dash: true, load: true });
     live.next([STREAM]);
     await settle(fixture);
     const text = el.textContent ?? '';

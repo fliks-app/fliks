@@ -27,7 +27,7 @@ import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-v
 import { SseService } from '../../core/services/sse.service';
 import { NeedsAttentionComponent } from '../../shared/components/needs-attention/needs-attention';
 import { QOE_VERDICT_BAR_CLASS } from '../system/qoe-health';
-import { daysToFull, egressBars, mbps, pointSeconds, reasonKey, streamReasonGroups, usedPercent } from './dashboard-math';
+import { daysToFull, egressBars, mbps, pointSeconds, reasonKey, usedPercent } from './dashboard-math';
 
 const DAY_MS = 86_400_000;
 const LOAD_REFRESH_MS = 30_000;
@@ -323,7 +323,7 @@ export class DashboardComponent implements OnInit {
   }
 
   streamReasons(s: ActiveStream): string {
-    return streamReasonGroups(s).map((g) => this.translate.instant(`dashboard.reason.${g}`)).join(', ');
+    return this.loadOn() ? s.reasonGroups.map((g) => this.translate.instant(`dashboard.reason.${reasonKey(g)}`)).join(', ') : '';
   }
 
   progress(s: ActiveStream): number {
