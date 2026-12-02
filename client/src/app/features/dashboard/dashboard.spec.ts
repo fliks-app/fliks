@@ -136,7 +136,7 @@ describe('DashboardComponent', () => {
     expect(el.querySelector('#why-title')!.closest('section')!.querySelectorAll('ul li')).toHaveLength(3);
     expect(text).toContain('dashboard.optimizable');
     expect(text).toContain('Camille');
-    expect(text).toContain('500+');
+    expect(el.querySelector('a[href="/admin/users/1/stats"]')?.textContent).toContain('Camille');
     expect(el.querySelector('a[href="/admin/optimize"]')).toBeTruthy();
   });
 
