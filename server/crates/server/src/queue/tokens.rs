@@ -163,7 +163,7 @@ pub async fn role(pool: &PgPool, id: i32) -> sqlx::Result<Option<String>> {
 /// The live `both` tokens: only they hold a registered instance to drop when the front restarts.
 pub async fn node_ids(pool: &PgPool) -> sqlx::Result<Vec<i32>> {
     sqlx::query_scalar(
-        r#"SELECT id FROM worker_tokens WHERE "revokedAt" IS NULL AND role <> 'jobs'"#,
+        r#"SELECT id FROM worker_tokens WHERE "revokedAt" IS NULL AND role = 'both'"#,
     )
     .fetch_all(pool)
     .await
