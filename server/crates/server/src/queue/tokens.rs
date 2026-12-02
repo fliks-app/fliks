@@ -199,9 +199,11 @@ pub async fn members(pool: &PgPool, key: &[u8]) -> sqlx::Result<Vec<NodeMember>>
                     PathAccess::None
                 },
                 // Mappings are for a node that reads the library by path (`shared`).
-                path_mappings: shared
-                    .then(|| serde_json::from_value(r.get("pathMappings")).unwrap_or_default())
-                    .unwrap_or_default(),
+                path_mappings: if shared {
+                    serde_json::from_value(r.get("pathMappings")).unwrap_or_default()
+                } else {
+                    Default::default()
+                },
                 max_sessions: cap("maxSessions"),
                 max_transcodes: cap("maxTranscodes"),
                 settings: serde_json::from_value(r.get("nodeSettings")).unwrap_or_default(),
