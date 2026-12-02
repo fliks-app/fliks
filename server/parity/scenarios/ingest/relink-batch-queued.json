@@ -1,5 +1,6 @@
 {
   "ignore": [
+    "$.taskId",
     "$..createdAt",
     "$..updatedAt",
     "$..metadataRefreshedAt"

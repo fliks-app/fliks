@@ -22,7 +22,8 @@ pub enum Fate {
 }
 
 /// A row in phase `children` has no body left to restart: it waits for its descendants, whatever its kind's
-/// restart rule. A resumable root in that phase is not counted: its body made its progress before the restart.
+/// restart rule. Only a resumable root re-runs its body there (it skips the children it enqueued, and is not
+/// counted: its body made its progress before the restart).
 pub fn fate(row: &TaskRow) -> Fate {
     let Some(kind) = kinds::lookup(&row.kind) else {
         return Fate::Fail(INTERRUPTED);
@@ -33,6 +34,11 @@ pub fn fate(row: &TaskRow) -> Fate {
             Fate::Keep
         }
         (_, Restart::Fail | Restart::Rollback) => Fate::Fail(INTERRUPTED),
+        (Executor::Server, Restart::Resume)
+            if !row.is_root() && row.phase.as_deref() == Some(CHILDREN) =>
+        {
+            Fate::Keep
+        }
         (Executor::Server, Restart::Resume) if !(kind.resumes)(row) => {
             if row.phase.as_deref() == Some(CHILDREN) {
                 Fate::Keep
@@ -232,6 +238,12 @@ mod tests {
     fn a_root_in_its_children_phase_is_not_counted() {
         let r = row("RefreshPluginSources", None, Some("children"), 1);
         assert_eq!(fate(&r), Fate::Requeue { recoveries: 1 });
+    }
+
+    #[test]
+    fn a_child_in_its_children_phase_is_kept_not_requeued() {
+        let r = row("RefreshPluginSources", Some(7), Some("children"), 0);
+        assert_eq!(fate(&r), Fate::Keep);
     }
 
     #[test]

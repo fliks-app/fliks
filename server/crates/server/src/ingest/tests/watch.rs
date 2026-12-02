@@ -661,3 +661,39 @@ async fn a_second_burst_of_one_series_joining_a_queued_import_loses_nothing(pool
     let stamped = payload["watch"]["files"].as_array().unwrap().len();
     assert_eq!((files, stamped), (3, 3), "{payload}");
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_second_burst_joining_a_running_import_is_rerun_with_its_files(pool: PgPool) {
+    let (c, lib, folder, root) = watched(pool, "off").await;
+    let admin: i32 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+    crate::tasks::pause::set(&c.st, None).await.unwrap();
+    let first = super::super::disk::import_child(
+        &series_item(lib, folder, &root, &[1, 2]),
+        admin,
+        &stamp(&[1, 2]),
+    );
+    let first = crate::tasks::enqueue(&c.st, first).await.unwrap();
+    sqlx::query("UPDATE tasks SET state = 'running', phase = 'body' WHERE id = $1")
+        .bind(first.id)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    let second = super::super::disk::import_child(
+        &series_item(lib, folder, &root, &[3]),
+        admin,
+        &stamp(&[3]),
+    );
+    let second = crate::tasks::enqueue(&c.st, second).await.unwrap();
+    assert!(second.id == first.id && second.outcome == crate::tasks::Outcome::Rerun);
+    let (files, flag): (Value, bool) = sqlx::query_as(
+        r#"SELECT payload #> '{item,files}', "rerunRequested" FROM tasks WHERE id = $1"#,
+    )
+    .bind(first.id)
+    .fetch_one(&c.st.db)
+    .await
+    .unwrap();
+    assert_eq!((files.as_array().unwrap().len(), flag), (3, true));
+}

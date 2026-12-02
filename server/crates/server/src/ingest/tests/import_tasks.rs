@@ -121,7 +121,13 @@ async fn the_enrich_backlog_ignores_cancelled_retrying_and_orphaned_rows(pool: P
             .payload(json!({"fileId": f, "mediaId": m, "bulk": false}))
             .not_before(later());
         new.priority = Some(0);
-        ids.push(post_import::enqueue_in(&mut tx, &new).await.unwrap().id);
+        ids.push(
+            post_import::enqueue_in(&mut tx, &new)
+                .await
+                .unwrap()
+                .unwrap()
+                .id,
+        );
         tx.commit().await.unwrap();
     }
     assert!(!c.st.ingest.queue.is_idle(&c.st).await);
@@ -178,7 +184,7 @@ async fn the_provider_data_travels_in_the_payload_whatever_the_wait(pool: PgPool
             .await
             .unwrap();
         let row = store::get(&c.st.db, row).await.unwrap().unwrap();
-        assert_eq!(row.payload["details"]["title"], "Movie");
+        assert!(row.payload["details"].get("title").is_none());
         let ctx = TaskCtx {
             st: c.st.clone(),
             row,
@@ -344,7 +350,7 @@ async fn a_replayed_import_links_the_one_a_restart_failed_and_counts_no_failure(
 }
 
 #[sqlx::test(migrations = false)]
-async fn the_end_counts_of_a_library_import_come_from_its_rows(pool: PgPool) {
+async fn the_end_counts_of_a_library_import_survive_the_retention_of_its_titles(pool: PgPool) {
     let c = ctx(pool).await;
     let root = tasks::enqueue(
         &c.st,
@@ -374,20 +380,165 @@ async fn the_end_counts_of_a_library_import_come_from_its_rows(pool: PgPool) {
         .await
         .unwrap()
         .id;
-        sqlx::query(r#"UPDATE tasks SET state = $2, result = $3 WHERE id = $1"#)
+        sqlx::query(r#"UPDATE tasks SET state = $2, result = $3, error = $4 WHERE id = $1"#)
             .bind(id)
             .bind(state)
             .bind(result)
+            .bind((state == "failed").then(|| json!({"key": "tasks.error.nothing_linked"})))
             .execute(&c.st.db)
             .await
             .unwrap();
     }
+    sqlx::query(r#"UPDATE tasks SET state = 'running', phase = 'children' WHERE id = $1"#)
+        .bind(root)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    let ended = store::try_complete(&c.st.db, root).await.unwrap().unwrap();
+    let counts = &ended.result.as_ref().unwrap()["counts"];
     assert_eq!(
-        crate::ingest::disk::batch_counts(&c.st.db, root)
-            .await
-            .unwrap(),
-        (1, 5, 1)
+        (
+            counts["created"].as_i64(),
+            counts["linked"].as_i64(),
+            counts["failed"].as_i64()
+        ),
+        (Some(1), Some(5), Some(1))
     );
+    let left = count(
+        &c,
+        r#"SELECT count(*) FROM tasks WHERE "parentId" IS NOT NULL AND state = 'done'"#,
+    )
+    .await;
+    assert_eq!(left, 0, "the done titles were deleted by retention");
+}
+
+fn progress_frames(
+    rx: &mut tokio::sync::broadcast::Receiver<std::sync::Arc<crate::events::Bus>>,
+) -> Vec<(f64, f64)> {
+    let mut frames = vec![];
+    while let Ok(bus) = rx.try_recv() {
+        if let crate::events::Bus::Sse(crate::events::SseEvent::TaskProgress {
+            command,
+            current,
+            total,
+            ..
+        }) = &*bus
+            && command == "OrphanImport"
+        {
+            frames.push((current.0, total.0));
+        }
+    }
+    frames
+}
+
+async fn title_ctx(c: &Ctx, payload_extra: serde_json::Value) -> TaskCtx {
+    let user: i32 = sqlx::query_scalar("SELECT id FROM users ORDER BY id LIMIT 1")
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+    let mut payload = json!({
+        "source": "library", "index": 0, "total": 1, "key": "k", "lane": "l", "userId": user,
+        "item": {"libraryId": 1, "type": "movie", "folderName": "", "files": [{"filePath": "/nonexistent/x.mkv"}]},
+    });
+    payload
+        .as_object_mut()
+        .unwrap()
+        .extend(payload_extra.as_object().unwrap().clone());
+    let id = tasks::enqueue(
+        &c.st,
+        NewTask::new("LibraryTitle")
+            .payload(payload)
+            .not_before(later()),
+    )
+    .await
+    .unwrap()
+    .id;
+    TaskCtx {
+        st: c.st.clone(),
+        row: store::get(&c.st.db, id).await.unwrap().unwrap(),
+        cancel: CancellationToken::new(),
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_batch_title_opens_and_closes_the_banner_and_a_watch_title_never_touches_it(
+    pool: PgPool,
+) {
+    let c = ctx(pool).await;
+    let mut rx = c.st.hub.subscribe();
+    let batch = title_ctx(&c, json!({})).await;
+    let _ = crate::ingest::disk::import_item_task(&batch).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let frames = progress_frames(&mut rx);
+    assert_eq!(
+        frames.last(),
+        Some(&(1.0, 1.0)),
+        "the closing frame comes last: {frames:?}"
+    );
+    let mut watch = title_ctx(
+        &c,
+        json!({"key": "w", "watch": {"folderId": 1, "files": []}}),
+    )
+    .await;
+    watch.row.payload["watch"] = json!({"folderId": 1, "files": []});
+    let _ = crate::ingest::disk::import_item_task(&watch).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(progress_frames(&mut rx).is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_stopped_parent_takes_no_follow_up_but_the_registration_still_commits(pool: PgPool) {
+    let c = ctx(pool).await;
+    let m = movie(&c).await;
+    let f = file_row(&c, m, "a.mkv").await;
+    let user: i32 = sqlx::query_scalar("SELECT id FROM users ORDER BY id LIMIT 1")
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+    let parent = tasks::enqueue(
+        &c.st,
+        NewTask::new("LibraryImport")
+            .payload(json!({"items": []}))
+            .not_before(later()),
+    )
+    .await
+    .unwrap()
+    .id;
+    sqlx::query(r#"UPDATE tasks SET state = 'running', "stoppedBy" = $2 WHERE id = $1"#)
+        .bind(parent)
+        .bind(user)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    let mut tx = c.st.db.begin().await.unwrap();
+    tasks::within(parent, post_import::follow_up_in(&mut tx, m, &[f], false))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        count(
+            &c,
+            "SELECT count(*) FROM tasks WHERE kind IN ('Enrich', 'Settle')"
+        )
+        .await,
+        0
+    );
+}
+
+#[test]
+fn a_cancelled_copy_leaves_neither_the_destination_nor_a_temp_file() {
+    let dir = tmp();
+    let (src, dest) = (dir.join("a.bin"), dir.join("out/a.bin"));
+    touch(&src, &vec![1u8; 3 << 20]);
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    let stop = CancellationToken::new();
+    stop.cancel();
+    let r = crate::ingest::fsx::cancellable(Some(stop), || {
+        crate::ingest::transfer::transfer_file(&src, &dest, Method::Copy, false)
+    });
+    assert_eq!(r.unwrap_err().kind(), std::io::ErrorKind::Interrupted);
+    assert_eq!(fs::read_dir(dest.parent().unwrap()).unwrap().count(), 0);
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]

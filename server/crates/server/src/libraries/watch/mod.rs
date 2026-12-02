@@ -10,4 +10,4 @@ mod store;
 pub mod track;
 
 pub use routes::{__path_watch_confirm, __path_watch_status, watch_confirm, watch_status};
-pub use service::Service;
+pub use service::{Service, ended};

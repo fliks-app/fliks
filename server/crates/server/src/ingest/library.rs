@@ -643,11 +643,13 @@ impl Ctx<'_> {
             tracing::info!("Ingesting \"{}\" -> \"{}\"", src.display(), dest.display());
             let method = self.req.transfer;
             let (s, d) = (src.clone(), dest.clone());
-            let done =
-                tokio::task::spawn_blocking(move || transfer::transfer_file(&s, &d, method, false))
-                    .await
-                    .map_err(|e| e.to_string())?
-                    .map_err(|e| format!("{name}: {e}"))?;
+            let stop = super::post_import::stop_token();
+            let done = tokio::task::spawn_blocking(move || {
+                fsx::cancellable(stop, || transfer::transfer_file(&s, &d, method, false))
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("{name}: {e}"))?;
             if !done {
                 return Ok(Placed::Present);
             }
@@ -777,8 +779,9 @@ impl Ctx<'_> {
             tracing::info!("Ingesting \"{}\" -> \"{}\"", src.display(), dest.display());
             let method = self.req.transfer;
             let (s, d) = (src.clone(), dest.clone());
+            let stop = super::post_import::stop_token();
             let done = tokio::task::spawn_blocking(move || {
-                transfer::transfer_file(&s, &d, method, overwrite)
+                fsx::cancellable(stop, || transfer::transfer_file(&s, &d, method, overwrite))
             })
             .await
             .map_err(|e| e.to_string())?
