@@ -1011,7 +1011,29 @@
     },
     "disk_unavailable": "Pasta inacessível",
     "plays_bucket": "{{date}}: {{count}} reproduções",
-    "plays_error": "Não foi possível carregar as reproduções."
+    "plays_error": "Não foi possível carregar as reproduções.",
+    "kpi_transcoder": "Transcodificador",
+    "kpi_transcoder_sub": "Hardware: {{hw}}",
+    "kpi_transcoder_full": "Todos os slots em uso",
+    "kpi_transcoder_nodes": "{{up}} de {{total}} nós ativos",
+    "engine_off": "Motor de vídeo não configurado",
+    "engine_up": "Motor de vídeo sem resposta",
+    "engine_down": "Motor de vídeo inacessível",
+    "kpi_outbound": "Fora de casa",
+    "kpi_outbound_sub": "{{total}} Mbps no total",
+    "kpi_outbound_upload": "upload do router {{mbps}} Mbps",
+    "kpi_outbound_none": "Ainda sem tráfego medido",
+    "outside_home": "Fora de casa",
+    "egress_title": "Tráfego de multimédia · 24 h",
+    "egress_note": "Taxa média por intervalo. «O resto» inclui a rede local e tudo o que não é identificado como exterior.",
+    "egress_wan": "Fora de casa",
+    "egress_rest": "O resto",
+    "egress_upload": "Upload do router · {{mbps}} Mbps",
+    "egress_chart": "Tráfego de multimédia em 24 horas",
+    "egress_bucket": "{{date}}: {{wan}} Mbps fora de casa, {{rest}} Mbps o resto",
+    "egress_empty": "A medir desde {{time}}: o gráfico preenche-se com o tráfego.",
+    "srv_engine": "Motor de vídeo",
+    "srv_ffmpeg": "ffmpeg {{version}}"
   },
   "setup": {
     "subtitle": "O endereço do seu servidor",
@@ -2807,7 +2829,9 @@
       "ort_threads_auto": "Automático",
       "ort_threads_help": "Threads de uma execução do modelo de karaoke (separação de vozes, alinhamento). Se vazio: metade dos núcleos de CPU, entre 2 e 8.",
       "optimize_pause_restart": "Reiniciar as otimizações em vez de as pausar",
-      "optimize_pause_restart_help": "Uma otimização em segundo plano que cede a vez à reprodução é parada e posta de novo em fila em vez de pausada. Convém a uma GPU com pouca memória. Apenas o motor deste servidor."
+      "optimize_pause_restart_help": "Uma otimização em segundo plano que cede a vez à reprodução é parada e posta de novo em fila em vez de pausada. Convém a uma GPU com pouca memória. Apenas o motor deste servidor.",
+      "wan_upload": "Velocidade de upload da ligação (Mbps)",
+      "wan_upload_help": "Velocidade de upload da sua ligação. Desenhada como uma linha no gráfico de tráfego de multimédia do painel; deixe vazio se não souber."
     },
     "streaming": {
       "load_error": "Não foi possível carregar as definições.",

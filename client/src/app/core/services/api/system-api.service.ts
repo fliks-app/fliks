@@ -49,6 +49,30 @@ export interface HealthReport {
   logs?: { errors24h: number; warnings24h: number; errorsCapped?: boolean; warningsCapped?: boolean; since?: string };
 }
 
+/** The video engine as the server sees it; keys are absent when unknown. */
+export interface EngineReport {
+  state: 'off' | 'up' | 'down';
+  version?: string;
+  ffmpegVersion?: string;
+  load?: { playbackRuns: number; ffmpegSlots: number; saturated: boolean };
+  nodes?: { up: number; total: number };
+}
+
+export interface EgressPoint {
+  t: number;
+  totalBytes: number;
+  /** Bytes sent outside the home during the interval; `totalBytes - wanBytes` is the rest. */
+  wanBytes: number;
+}
+
+/** Media bytes sent per interval, oldest first; no points right after a restart. */
+export interface EgressReport {
+  intervalSeconds: number;
+  since: number;
+  uploadMbps?: number;
+  points: EgressPoint[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class SystemApiService {
   private readonly http = inject(HttpClient);
@@ -59,5 +83,13 @@ export class SystemApiService {
 
   health() {
     return firstValueFrom(this.http.get<HealthReport>('/api/system/health'));
+  }
+
+  engine() {
+    return firstValueFrom(this.http.get<EngineReport>('/api/system/engine'));
+  }
+
+  egress(hours = 24) {
+    return firstValueFrom(this.http.get<EgressReport>('/api/system/egress', { params: { hours } }));
   }
 }

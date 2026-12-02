@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
@@ -12,6 +12,7 @@ import {
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { SECRET_MASK } from '../../../shared/components/schema-form/schema-form';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { ToastService } from '../../../core/services/toast.service';
 
 @Component({
@@ -24,6 +25,7 @@ export class EngineSettingsComponent implements OnInit {
   private readonly settingsApi = inject(SettingsApiService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly toast = inject(ToastService);
+  private readonly serverVersion = inject(ServerVersionService);
   private readonly translate = inject(TranslateService);
 
   readonly loading = signal(true);
@@ -44,6 +46,9 @@ export class EngineSettingsComponent implements OnInit {
   /** The engine's one ffmpeg budget (playback, background jobs, optimizations); blank = `ffmpegSlotsAuto`. */
   readonly ffmpegSlots = signal('');
   readonly ffmpegSlotsAuto = signal(0);
+  /** The box's upload, drawn on the dashboard's egress chart; blank = unknown. */
+  readonly wanUploadMbps = signal('');
+  readonly wanUploadOn = computed(() => this.serverVersion.supports(SERVER_SINCE.dashboardLoad));
   /** Selected GPU render node, or 'auto' to let the backend pick. */
   readonly gpuRenderNode = signal('auto');
   /** The device-picker row shows only with more than one GPU. */
@@ -70,6 +75,7 @@ export class EngineSettingsComponent implements OnInit {
       this.streamingApi.getGpus().catch(() => ({ gpus: [], defaultNode: '' })),
     ]);
     this.gpus.set(gpusResp.gpus ?? []);
+    this.wanUploadMbps.set(all['wan_upload_mbps'] ?? '');
     this.openclDevice.set(all['streaming_opencl_device'] ?? '');
     this.ortThreads.set(all['streaming_ort_threads'] ?? '');
     this.optimizePauseRestart.set(all['streaming_optimize_pause_restart'] === 'true');
@@ -135,6 +141,7 @@ export class EngineSettingsComponent implements OnInit {
       });
       await this.settingsApi.setBulk({
         streaming_ffmpeg_slots: this.ffmpegSlots(),
+        ...(this.wanUploadOn() && { wan_upload_mbps: `${this.wanUploadMbps() ?? ''}` }),
         streaming_gpu_render_node: this.gpuRenderNode(),
         streaming_opencl_device: this.openclDevice(),
         streaming_ort_threads: this.ortThreads(),

@@ -18,7 +18,7 @@
   </header>
 
   <!-- KPIs -->
-  <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" [attr.aria-label]="'dashboard.kpis' | translate">
+  <section class="grid grid-cols-2 gap-3" [class]="loadOn() ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-4'" [attr.aria-label]="'dashboard.kpis' | translate">
     <a routerLink="/admin/streams" class="card bg-base-100 border border-base-200 hover:border-primary transition-colors">
       <div class="card-body py-4 px-5 gap-1">
         <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_playing' | translate }}</p>
@@ -58,6 +58,41 @@
         }
       </div>
     </a>
+    @if (loadOn()) {
+      <div class="card bg-base-100 border" [class.border-warning]="transcoder()?.saturated" [class.border-base-200]="!transcoder()?.saturated">
+        <div class="card-body py-4 px-5 gap-1">
+          <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_transcoder' | translate }}</p>
+          @if (transcoder(); as t) {
+            <p class="text-3xl font-bold tabular-nums" [class.text-warning]="t.saturated">{{ t.playbackRuns }} / {{ t.ffmpegSlots }}</p>
+            <progress class="progress w-full h-1.5" [class.progress-warning]="t.saturated" [class.progress-info]="!t.saturated" [value]="t.meter" max="100" [attr.aria-label]="'dashboard.kpi_transcoder' | translate"></progress>
+            <p class="text-sm text-base-content/60">
+              {{ (t.saturated ? 'dashboard.kpi_transcoder_full' : 'dashboard.kpi_transcoder_sub') | translate: { hw: hwAccel() || ('dashboard.hw_none' | translate) } }}
+              @if (engine()?.nodes; as n) { · {{ 'dashboard.kpi_transcoder_nodes' | translate: { up: n.up, total: n.total } }} }
+            </p>
+          } @else {
+            <p class="text-3xl font-bold">-</p>
+            <p class="text-sm text-base-content/60">{{ 'dashboard.engine_' + (engine()?.state ?? 'off') | translate }}</p>
+          }
+        </div>
+      </div>
+      <div class="card bg-base-100 border border-base-200">
+        <div class="card-body py-4 px-5 gap-1">
+          <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_outbound' | translate }}</p>
+          @if (outbound(); as o) {
+            <p class="text-3xl font-bold tabular-nums">{{ fmt(o.wan) }} <span class="text-sm font-normal text-base-content/60">Mbps</span></p>
+            @if (o.meter !== null) {
+              <progress class="progress progress-info w-full h-1.5" [value]="o.meter" max="100" [attr.aria-label]="'dashboard.kpi_outbound' | translate"></progress>
+            }
+            <p class="text-sm text-base-content/60">
+              {{ 'dashboard.kpi_outbound_sub' | translate: { total: fmt(o.total) } }}@if (o.upload !== null) { · {{ 'dashboard.kpi_outbound_upload' | translate: { mbps: fmt(o.upload) } }} }
+            </p>
+          } @else {
+            <p class="text-3xl font-bold">-</p>
+            <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_outbound_none' | translate }}</p>
+          }
+        </div>
+      </div>
+    }
     <div class="card bg-base-100 border" [class.border-warning]="attentionTotal() > 0" [class.border-base-200]="attentionTotal() === 0">
       <div class="card-body py-4 px-5 gap-1">
         <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_attention' | translate }}</p>
@@ -106,6 +141,9 @@
                   <span class="badge badge-sm" [class.badge-info]="s.mode === 'directplay'" [class.badge-secondary]="s.mode === 'remux'" [class.badge-warning]="s.mode === 'transcode'">{{ 'dashboard.mode_' + s.mode | translate }}</span>
                   @if (s.mode === 'transcode' && s.hwAccel) {
                     <span class="badge badge-sm badge-ghost">{{ s.hwAccel }}</span>
+                  }
+                  @if (s.remote) {
+                    <span class="badge badge-sm badge-outline">{{ 'dashboard.outside_home' | translate }}</span>
                   }
                   @if (verdictOf(s); as v) {
                     <span class="ml-auto flex items-center gap-1.5 text-sm">
@@ -241,6 +279,44 @@
         </div>
       </section>
     </div>
+  }
+
+  @if (loadOn()) {
+    <section class="card bg-base-100 border border-base-200" aria-labelledby="egress-title">
+      <div class="card-body p-5 gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 id="egress-title" class="text-base font-semibold">{{ 'dashboard.egress_title' | translate }}</h2>
+          <p class="text-sm text-base-content/60">{{ 'dashboard.egress_note' | translate }}</p>
+        </div>
+        @if (egressChart(); as c) {
+          <div class="flex flex-wrap gap-4 text-sm">
+            <span class="flex items-center gap-2"><span class="inline-block size-2.5 rounded-sm bg-warning"></span>{{ 'dashboard.egress_wan' | translate }}</span>
+            <span class="flex items-center gap-2"><span class="inline-block size-2.5 rounded-sm bg-info"></span>{{ 'dashboard.egress_rest' | translate }}</span>
+            @if (c.uploadPct !== null) {
+              <span class="flex items-center gap-2"><span class="inline-block w-3.5 border-t-2 border-dashed border-error"></span>{{ 'dashboard.egress_upload' | translate: { mbps: fmt(egress()!.uploadMbps!) } }}</span>
+            }
+          </div>
+          <div class="flex gap-2">
+            <div class="flex flex-col justify-between h-44 text-sm text-base-content/60 tabular-nums text-right"><span>{{ fmt(c.scale) }}</span><span>0</span></div>
+            <div class="relative flex-1 min-w-0 h-44 flex items-end gap-px border-b border-base-300" role="group" [attr.aria-label]="'dashboard.egress_chart' | translate">
+              @for (b of c.bars; track b.t) {
+                <div class="flex-1 min-w-0 h-full flex flex-col justify-end items-stretch" role="img" [attr.aria-label]="'dashboard.egress_bucket' | translate: { date: (b.t | localeDate:{ timeStyle: 'short' }), wan: fmt(b.wan), rest: fmt(b.rest) }">
+                  <div class="bg-warning rounded-t-sm" [style.height.%]="b.wanPct"></div>
+                  <div class="bg-info" [style.height.%]="b.restPct"></div>
+                </div>
+              }
+              @if (c.uploadPct !== null) {
+                <div class="absolute inset-x-0 border-t-2 border-dashed border-error pointer-events-none" [style.bottom.%]="c.uploadPct" aria-hidden="true"></div>
+              }
+            </div>
+          </div>
+        } @else if (egress(); as e) {
+          <p class="text-sm text-base-content/60">{{ 'dashboard.egress_empty' | translate: { time: (e.since | localeDate:{ timeStyle: 'short' }) } }}</p>
+        } @else {
+          <div class="h-44 rounded-box bg-base-200 animate-pulse"></div>
+        }
+      </div>
+    </section>
   }
 
   <!-- Quality per device -->
@@ -417,6 +493,15 @@
           <span class="text-sm text-base-content/60">{{ 'dashboard.srv_hw' | translate }}</span>
           <span class="font-semibold">{{ hwAccel() || ('dashboard.hw_none' | translate) }}</span>
         </div>
+        @if (loadOn() && engine()?.version; as v) {
+          <div class="rounded-box border border-base-200 bg-base-100 px-4 py-3 flex flex-col gap-0.5">
+            <span class="text-sm text-base-content/60">{{ 'dashboard.srv_engine' | translate }}</span>
+            <span class="font-semibold">{{ v }}</span>
+            @if (engine()?.ffmpegVersion; as f) {
+              <span class="text-sm text-base-content/60">{{ 'dashboard.srv_ffmpeg' | translate: { version: f } }}</span>
+            }
+          </div>
+        }
         @if (dash() && h.logs; as l) {
           <a routerLink="/admin/system/logs" class="rounded-box border border-base-200 bg-base-100 px-4 py-3 flex flex-col gap-0.5 hover:bg-base-200 transition-colors">
             <span class="flex items-center gap-2 text-sm text-base-content/60"><span class="status" [class.status-error]="l.errors24h > 0" [class.status-success]="l.errors24h === 0"></span>{{ 'dashboard.srv_logs' | translate }}</span>
