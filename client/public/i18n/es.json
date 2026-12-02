@@ -4791,6 +4791,57 @@
       "token_label": "Clave de {{name}}",
       "dismiss": "Hecho",
       "api_hint": "Envía la clave en la cabecera X-Api-Key de cada petición, o como token Bearer."
+    },
+    "watch": {
+      "tab": "Vigilancia",
+      "title": "Vigilancia de carpetas",
+      "desc": "Importa sin intervención los archivos de vídeo que llegan a las carpetas de esta biblioteca, una vez completo cada archivo. Los cambios de nombre y movimientos conservan sus entradas; los archivos borrados del disco se retiran tras una ausencia confirmada.",
+      "mode": "Modo",
+      "mode_off": "Desactivada",
+      "mode_auto": "Automático",
+      "mode_notifications": "Notificaciones del sistema de archivos",
+      "mode_polling": "Escaneo periódico",
+      "mode_hint_off": "No se vigila nada: usa el escaneo de huérfanos para importar a mano.",
+      "mode_hint_auto": "Notificaciones en discos locales, escaneo periódico en recursos de red y otros montajes.",
+      "mode_hint_notifications": "Reacciona al instante, pero solo funciona en discos locales.",
+      "mode_hint_polling": "Recorre las carpetas con el intervalo indicado abajo; funciona en todas partes.",
+      "network_warning": "Las notificaciones no se emiten en recursos de red (NFS, SMB) ni en la mayoría de montajes FUSE. Forzarlas ahí puede hacer perder archivos: es mejor Automático.",
+      "poll": "Intervalo de escaneo (segundos)",
+      "poll_hint": "Mínimo 60. Se cuenta desde el final del escaneo anterior.",
+      "settle": "Tiempo de estabilización (segundos)",
+      "settle_hint": "Un archivo se importa cuando su tamaño y fecha no cambian durante este tiempo. Entre 10 y 3600.",
+      "invalid": "El intervalo debe ser de al menos 60 segundos y el tiempo de estabilización estar entre 10 y 3600.",
+      "status": "Carpetas vigiladas",
+      "detector_notifications": "Notificaciones",
+      "detector_polling": "Escaneo periódico",
+      "detector_unavailable": "No disponible",
+      "detector_attention": "Requiere confirmación",
+      "pending_one": "{{count}} cambio pendiente",
+      "pending_other": "{{count}} cambios pendientes",
+      "last_walk": "último escaneo {{ms}} ms",
+      "attention_hint": "Muchos archivos han desaparecido a la vez. No se retira nada hasta que confirmes; comprueba antes que el recurso esté montado.",
+      "confirm_removals": "Confirmar las retiradas",
+      "confirmed": "Retiradas confirmadas",
+      "confirm_on_title": "Activar la vigilancia de carpetas",
+      "confirm_on": "Los archivos que lleguen a las carpetas a partir de ahora se importan automáticamente.",
+      "confirm_on_orphans_one": "{{count}} archivo ya presente en las carpetas aún no está en la biblioteca. Se importará ahora. ¿Continuar?",
+      "confirm_on_orphans_other": "{{count}} archivos ya presentes en las carpetas aún no están en la biblioteca. Se importarán ahora. ¿Continuar?",
+      "reason_unreadable": "No se puede leer la carpeta.",
+      "reason_empty": "La carpeta está vacía o faltan archivos respecto a la biblioteca.",
+      "reason_timeout": "El almacenamiento no respondió a tiempo.",
+      "reason_dangling_links": "Algunos enlaces apuntan a un almacenamiento inaccesible.",
+      "reason_mount_lost": "Un recurso montado dentro de esta carpeta ha desaparecido, sus archivos se conservan hasta que vuelva.",
+      "reason_starting": "Primer escaneo en curso.",
+      "already_confirmed": "Retiradas ya confirmadas.",
+      "refresh": "Actualizar",
+      "status_error": "No se pudo cargar el estado.",
+      "status_loading": "Cargando…",
+      "reason_no_actor": "La vigilancia no tiene usuario con el que importar: desactívala y vuelve a activarla.",
+      "removals_of": "Retiradas de {{path}}",
+      "attention_title": "Retiradas pendientes de confirmación",
+      "reason_mass_removal": "Han desaparecido muchos títulos a la vez: a la espera de confirmación.",
+      "reason_unsupported_filesystem": "Este sistema de archivos no se puede vigilar de forma fiable: la carpeta se escanea periódicamente.",
+      "reason_watch_failed": "Las notificaciones fallaron: la carpeta se escanea periódicamente."
     }
   },
   "roles": {
@@ -7371,7 +7422,8 @@
       "verify": "Verificación del archivo",
       "separate": "Separación de karaoke",
       "align": "Sincronización de letras de karaoke",
-      "melody": "Melodía de karaoke"
+      "melody": "Melodía de karaoke",
+      "WatchSync": "Importación de una carpeta vigilada"
     },
     "stop": {
       "not_active": "La tarea ya terminó.",
@@ -7401,7 +7453,12 @@
       "cannot_prioritize": "Esta tarea no se puede adelantar.",
       "not_pausable": "Esta tarea no se puede pausar.",
       "interrupted_by_restart": "Interrumpida por un reinicio del servidor.",
-      "nothing_linked": "No se pudo vincular ningún archivo."
+      "nothing_linked": "No se pudo vincular ningún archivo.",
+      "watch_library_gone": "La biblioteca de esta vigilancia ya no existe",
+      "watch_folder_gone": "La carpeta vigilada ya no forma parte de su biblioteca",
+      "watch_stat_timeout": "La carpeta no respondió a tiempo, se reintentará",
+      "watch_actor_gone": "El administrador que activó la vigilancia ya no existe",
+      "watch_actor_rights": "El administrador que activó la vigilancia ya no gestiona esta biblioteca"
     },
     "wait": {
       "parent_paused": "En espera: la tarea a la que pertenece está en pausa",
@@ -7439,6 +7496,10 @@
       "acquisition": "Descargas",
       "optimize": "Optimización",
       "other": "Otro"
+    },
+    "skipped": {
+      "incomplete": "El archivo aún no está completo",
+      "provider_down": "Los proveedores de metadatos no respondieron, se reintentará"
     }
   },
   "activity_page": {
@@ -7484,7 +7545,8 @@
       "library": "Biblioteca añadida",
       "playback": "Reproducción · {{name}} en {{device}}",
       "boot": "Arranque",
-      "system": "Automática"
+      "system": "Automática",
+      "watch": "Carpeta vigilada · {{folder}}"
     },
     "created_at": "creada",
     "since": "desde",
@@ -7568,7 +7630,8 @@
       "library": "Biblioteca",
       "playback": "Reproducción",
       "boot": "Inicio",
-      "system": "Sistema"
+      "system": "Sistema",
+      "watch": "Carpeta vigilada"
     },
     "failures_one": "{{count}} fallo",
     "failures_other": "{{count}} fallos",

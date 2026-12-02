@@ -627,6 +627,7 @@ export const routes: Routes = [
               { path: 'general', loadComponent: () => import('./features/settings/libraries/library-detail/library-general').then((m) => m.LibraryGeneralComponent) },
               { path: 'media', loadComponent: () => import('./features/settings/libraries/library-detail/library-media').then((m) => m.LibraryMediaComponent) },
               { path: 'optimize', loadComponent: () => import('./features/settings/libraries/library-detail/library-optimize').then((m) => m.LibraryOptimizeComponent) },
+              { path: 'watch', canActivate: [() => inject(ServerVersionService).supports(SERVER_SINCE.libraryWatch)], loadComponent: () => import('./features/settings/libraries/library-detail/library-watch').then((m) => m.LibraryWatchComponent) },
               { path: 'users', loadComponent: () => import('./features/settings/libraries/library-detail/library-users').then((m) => m.LibraryUsersComponent) },
             ],
           },

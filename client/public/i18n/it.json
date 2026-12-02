@@ -4791,6 +4791,57 @@
       "token_label": "Chiave per {{name}}",
       "dismiss": "Fatto",
       "api_hint": "Invia la chiave nell'intestazione X-Api-Key di ogni richiesta, o come token Bearer."
+    },
+    "watch": {
+      "tab": "Sorveglianza",
+      "title": "Sorveglianza delle cartelle",
+      "desc": "Importa senza interventi i file video che arrivano nelle cartelle di questa libreria, una volta completo ogni file. Rinomine e spostamenti mantengono le loro voci; i file eliminati dal disco vengono rimossi dopo un'assenza confermata.",
+      "mode": "Modalità",
+      "mode_off": "Disattivata",
+      "mode_auto": "Automatica",
+      "mode_notifications": "Notifiche del file system",
+      "mode_polling": "Scansione periodica",
+      "mode_hint_off": "Nulla è sorvegliato: usa la scansione degli orfani per importare a mano.",
+      "mode_hint_auto": "Notifiche sui dischi locali, scansione periodica su condivisioni di rete e altri mount.",
+      "mode_hint_notifications": "Reagisce subito, ma funziona solo sui dischi locali.",
+      "mode_hint_polling": "Percorre le cartelle all'intervallo indicato sotto; funziona ovunque.",
+      "network_warning": "Le notifiche non vengono inviate sulle condivisioni di rete (NFS, SMB) né sulla maggior parte dei mount FUSE. Forzarle lì può far perdere file: meglio Automatica.",
+      "poll": "Intervallo di scansione (secondi)",
+      "poll_hint": "Almeno 60. Conteggiato dalla fine della scansione precedente.",
+      "settle": "Attesa di stabilità (secondi)",
+      "settle_hint": "Un file viene importato quando dimensione e data restano invariate per questo tempo. Tra 10 e 3600.",
+      "invalid": "L'intervallo deve essere di almeno 60 secondi e l'attesa di stabilità tra 10 e 3600.",
+      "status": "Cartelle sorvegliate",
+      "detector_notifications": "Notifiche",
+      "detector_polling": "Scansione periodica",
+      "detector_unavailable": "Non disponibile",
+      "detector_attention": "Conferma richiesta",
+      "pending_one": "{{count}} modifica in attesa",
+      "pending_other": "{{count}} modifiche in attesa",
+      "last_walk": "ultima scansione {{ms}} ms",
+      "attention_hint": "Molti file sono spariti all'improvviso. Nulla viene rimosso finché non confermi; controlla prima che la condivisione sia montata.",
+      "confirm_removals": "Conferma le rimozioni",
+      "confirmed": "Rimozioni confermate",
+      "confirm_on_title": "Attiva la sorveglianza delle cartelle",
+      "confirm_on": "I file aggiunti alle cartelle da ora in poi vengono importati automaticamente.",
+      "confirm_on_orphans_one": "{{count}} file già presente nelle cartelle non è ancora nella libreria. Verrà importato ora. Continuare?",
+      "confirm_on_orphans_other": "{{count}} file già presenti nelle cartelle non sono ancora nella libreria. Verranno importati ora. Continuare?",
+      "reason_unreadable": "La cartella non è leggibile.",
+      "reason_empty": "La cartella è vuota o mancano file rispetto alla libreria.",
+      "reason_timeout": "L'archiviazione non ha risposto in tempo.",
+      "reason_dangling_links": "Alcuni collegamenti puntano a un archivio irraggiungibile.",
+      "reason_mount_lost": "Una condivisione montata in questa cartella è sparita, i suoi file restano finché non torna.",
+      "reason_starting": "Prima scansione in corso.",
+      "already_confirmed": "Rimozioni già confermate.",
+      "refresh": "Aggiorna",
+      "status_error": "Impossibile caricare lo stato.",
+      "status_loading": "Caricamento…",
+      "reason_no_actor": "La sorveglianza non ha un utente con cui importare: disattivala e riattivala.",
+      "removals_of": "Rimozioni di {{path}}",
+      "attention_title": "Rimozioni in attesa di conferma",
+      "reason_mass_removal": "Molti titoli sono scomparsi all'improvviso: in attesa di conferma.",
+      "reason_unsupported_filesystem": "Questo file system non può essere sorvegliato in modo affidabile: la cartella viene scansionata periodicamente.",
+      "reason_watch_failed": "Le notifiche non hanno funzionato: la cartella viene scansionata periodicamente."
     }
   },
   "roles": {
@@ -7371,7 +7422,8 @@
       "verify": "Verifica del file",
       "separate": "Separazione karaoke",
       "align": "Sincronizzazione dei testi karaoke",
-      "melody": "Melodia karaoke"
+      "melody": "Melodia karaoke",
+      "WatchSync": "Importazione di una cartella sorvegliata"
     },
     "stop": {
       "not_active": "L'attività è già terminata.",
@@ -7401,7 +7453,12 @@
       "cannot_prioritize": "Questa attività non può essere anticipata.",
       "not_pausable": "Questa attività non può essere messa in pausa.",
       "interrupted_by_restart": "Interrotta da un riavvio del server.",
-      "nothing_linked": "Nessun file è stato collegato."
+      "nothing_linked": "Nessun file è stato collegato.",
+      "watch_library_gone": "La libreria di questa sorveglianza non esiste più",
+      "watch_folder_gone": "La cartella sorvegliata non fa più parte della sua libreria",
+      "watch_stat_timeout": "La cartella non ha risposto in tempo, nuovo tentativo più tardi",
+      "watch_actor_gone": "L'amministratore che ha attivato la sorveglianza non esiste più",
+      "watch_actor_rights": "L'amministratore che ha attivato la sorveglianza non gestisce più questa libreria"
     },
     "wait": {
       "parent_paused": "In attesa: l'attività a cui appartiene è in pausa",
@@ -7439,6 +7496,10 @@
       "acquisition": "Download",
       "optimize": "Ottimizzazione",
       "other": "Altro"
+    },
+    "skipped": {
+      "incomplete": "Il file non è ancora completo",
+      "provider_down": "I provider di metadati non hanno risposto, nuovo tentativo più tardi"
     }
   },
   "activity_page": {
@@ -7484,7 +7545,8 @@
       "library": "Libreria aggiunta",
       "playback": "Riproduzione · {{name}} su {{device}}",
       "boot": "Avvio",
-      "system": "Automatica"
+      "system": "Automatica",
+      "watch": "Cartella sorvegliata · {{folder}}"
     },
     "created_at": "creata",
     "since": "da",
@@ -7568,7 +7630,8 @@
       "library": "Libreria",
       "playback": "Riproduzione",
       "boot": "Avvio",
-      "system": "Sistema"
+      "system": "Sistema",
+      "watch": "Cartella sorvegliata"
     },
     "failures_one": "{{count}} errore",
     "failures_other": "{{count}} errori",

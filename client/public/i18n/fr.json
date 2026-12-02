@@ -4791,6 +4791,57 @@
       "token_label": "Clé de {{name}}",
       "dismiss": "Terminé",
       "api_hint": "Envoyez la clé dans l'en-tête X-Api-Key de chaque requête, ou comme jeton Bearer."
+    },
+    "watch": {
+      "tab": "Surveillance",
+      "title": "Surveillance des dossiers",
+      "desc": "Importe sans action les fichiers vidéo qui arrivent dans les dossiers de cette bibliothèque, une fois chaque fichier complet. Les renommages et déplacements conservent leurs entrées ; les fichiers supprimés du disque sont retirés après une absence confirmée.",
+      "mode": "Mode",
+      "mode_off": "Désactivée",
+      "mode_auto": "Automatique",
+      "mode_notifications": "Notifications du système de fichiers",
+      "mode_polling": "Scan périodique",
+      "mode_hint_off": "Rien n'est surveillé : utilisez le scan des orphelins pour importer à la main.",
+      "mode_hint_auto": "Notifications sur les disques locaux, scan périodique sur les partages réseau et les autres montages.",
+      "mode_hint_notifications": "Réagit immédiatement, mais ne fonctionne que sur les disques locaux.",
+      "mode_hint_polling": "Parcourt les dossiers à l'intervalle ci-dessous ; fonctionne partout.",
+      "network_warning": "Les notifications ne sont pas émises sur les partages réseau (NFS, SMB) ni sur la plupart des montages FUSE. Les forcer peut faire manquer des fichiers : préférez Automatique.",
+      "poll": "Intervalle de scan (secondes)",
+      "poll_hint": "60 au minimum. Compté depuis la fin du scan précédent.",
+      "settle": "Délai de stabilisation (secondes)",
+      "settle_hint": "Un fichier est importé quand sa taille et sa date restent inchangées aussi longtemps. Entre 10 et 3600.",
+      "invalid": "L'intervalle doit valoir au moins 60 secondes et le délai de stabilisation entre 10 et 3600.",
+      "status": "Dossiers surveillés",
+      "detector_notifications": "Notifications",
+      "detector_polling": "Scan périodique",
+      "detector_unavailable": "Indisponible",
+      "detector_attention": "Confirmation requise",
+      "pending_one": "{{count}} changement en attente",
+      "pending_other": "{{count}} changements en attente",
+      "last_walk": "dernier scan {{ms}} ms",
+      "attention_hint": "De nombreux fichiers ont disparu d'un coup. Rien n'est retiré tant que vous ne confirmez pas ; vérifiez d'abord que le partage est monté.",
+      "confirm_removals": "Confirmer les retraits",
+      "confirmed": "Retraits confirmés",
+      "confirm_on_title": "Activer la surveillance des dossiers",
+      "confirm_on": "Les fichiers ajoutés aux dossiers à partir de maintenant sont importés automatiquement.",
+      "confirm_on_orphans_one": "{{count}} fichier déjà présent dans les dossiers n'est pas encore dans la bibliothèque. Il sera importé maintenant. Continuer ?",
+      "confirm_on_orphans_other": "{{count}} fichiers déjà présents dans les dossiers ne sont pas encore dans la bibliothèque. Ils seront importés maintenant. Continuer ?",
+      "reason_unreadable": "Le dossier est illisible.",
+      "reason_empty": "Le dossier est vide ou il manque des fichiers par rapport à la bibliothèque.",
+      "reason_timeout": "Le stockage n'a pas répondu à temps.",
+      "reason_dangling_links": "Certains liens pointent vers un stockage inaccessible.",
+      "reason_mount_lost": "Un partage monté dans ce dossier a disparu, ses fichiers sont conservés jusqu'à son retour.",
+      "reason_starting": "Premier scan en cours.",
+      "already_confirmed": "Retraits déjà confirmés.",
+      "refresh": "Actualiser",
+      "status_error": "Impossible de charger l'état.",
+      "status_loading": "Chargement…",
+      "reason_no_actor": "La surveillance n'a aucun utilisateur pour importer : désactivez-la puis réactivez-la.",
+      "removals_of": "Retraits de {{path}}",
+      "attention_title": "Retraits en attente de confirmation",
+      "reason_mass_removal": "Un grand nombre de titres ont disparu d'un coup : en attente de confirmation.",
+      "reason_unsupported_filesystem": "Ce système de fichiers ne peut pas être surveillé de façon fiable : le dossier est scanné périodiquement.",
+      "reason_watch_failed": "Les notifications ont échoué : le dossier est scanné périodiquement."
     }
   },
   "roles": {
@@ -7371,7 +7422,8 @@
       "verify": "Vérification du fichier",
       "separate": "Séparation karaoké",
       "align": "Synchronisation des paroles karaoké",
-      "melody": "Mélodie karaoké"
+      "melody": "Mélodie karaoké",
+      "WatchSync": "Import d'un dossier surveillé"
     },
     "stop": {
       "not_active": "La tâche est déjà terminée.",
@@ -7401,7 +7453,12 @@
       "cannot_prioritize": "Cette tâche ne peut pas passer devant.",
       "not_pausable": "Cette tâche ne peut pas être mise en pause.",
       "interrupted_by_restart": "Interrompue par un redémarrage du serveur.",
-      "nothing_linked": "Aucun fichier n'a pu être lié."
+      "nothing_linked": "Aucun fichier n'a pu être lié.",
+      "watch_library_gone": "La bibliothèque de cette surveillance n'existe plus",
+      "watch_folder_gone": "Le dossier surveillé ne fait plus partie de sa bibliothèque",
+      "watch_stat_timeout": "Le dossier n'a pas répondu à temps, nouvel essai plus tard",
+      "watch_actor_gone": "L'administrateur qui a activé la surveillance n'existe plus",
+      "watch_actor_rights": "L'administrateur qui a activé la surveillance ne gère plus cette bibliothèque"
     },
     "wait": {
       "parent_paused": "En attente : la tâche dont elle dépend est en pause",
@@ -7439,6 +7496,10 @@
       "acquisition": "Téléchargements",
       "optimize": "Optimisation",
       "other": "Autre"
+    },
+    "skipped": {
+      "incomplete": "Le fichier n'est pas encore complet",
+      "provider_down": "Les fournisseurs de métadonnées n'ont pas répondu, nouvel essai plus tard"
     }
   },
   "activity_page": {
@@ -7484,7 +7545,8 @@
       "library": "Ajout de bibliothèque",
       "playback": "Lecture · {{name}} sur {{device}}",
       "boot": "Démarrage",
-      "system": "Automatique"
+      "system": "Automatique",
+      "watch": "Dossier surveillé · {{folder}}"
     },
     "created_at": "créée",
     "since": "depuis",
@@ -7568,7 +7630,8 @@
       "library": "Bibliothèque",
       "playback": "Lecture",
       "boot": "Démarrage",
-      "system": "Système"
+      "system": "Système",
+      "watch": "Dossier surveillé"
     },
     "failures_one": "{{count}} échec",
     "failures_other": "{{count}} échecs",
