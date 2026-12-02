@@ -967,7 +967,7 @@
     "storage_title": "Librerie e archiviazione",
     "disk_detail": "{{used}} di {{total}} · {{free}} liberi",
     "disk_forecast": "Pieno tra circa {{days}} giorni al ritmo attuale",
-    "disk_no_growth": "Nessuna crescita negli ultimi 30 giorni",
+    "disk_no_growth": "Non si riempie nei prossimi dieci anni al ritmo attuale",
     "forecast_note": "Ritmo lordo su 30 giorni: eliminazioni e risparmi dell'ottimizzazione non sono sottratti.",
     "jobs_title": "Attività in background",
     "jobs_link": "Attività",
@@ -1009,7 +1009,9 @@
       "container": "Contenitore",
       "other": "Altro"
     },
-    "disk_unavailable": "Cartella non accessibile"
+    "disk_unavailable": "Cartella non accessibile",
+    "plays_bucket": "{{date}}: {{count}} riproduzioni",
+    "plays_error": "Impossibile caricare le riproduzioni."
   },
   "setup": {
     "subtitle": "L'indirizzo del tuo server",
@@ -2197,7 +2199,9 @@
       "unknown": "Un controllo segnala un problema.",
       "update_available": "Fliks {{latest}} è disponibile (attuale: {{current}}).",
       "backup_stale": "L'ultimo backup riuscito risale a {{days}} giorni fa.",
-      "playback_device_struggling": "{{device}} si interrompe spesso ({{verdict}})."
+      "playback_device_struggling": "{{device}} si interrompe nel {{stallPct}} % delle riproduzioni (soprattutto: {{verdict}}).",
+      "state_error": "Errore",
+      "state_warn": "Avviso"
     },
     "tab_activity": "Attività",
     "see_activity": "Vedi l'attività",

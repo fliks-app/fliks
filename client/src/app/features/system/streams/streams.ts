@@ -54,7 +54,7 @@ export class SystemStreamsComponent implements OnInit {
 
   ngOnInit() {
     this.streamsApi.live$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((data) => {
-      this.streams.set(data);
+      if (data) this.streams.set(data);
       this.loading.set(false);
     });
   }

@@ -967,7 +967,7 @@
     "storage_title": "Bibliotheken und Speicher",
     "disk_detail": "{{used}} von {{total}} · {{free}} frei",
     "disk_forecast": "In etwa {{days}} Tagen voll bei der aktuellen Zunahme",
-    "disk_no_growth": "Kein Wachstum in den letzten 30 Tagen",
+    "disk_no_growth": "Füllt sich bei der aktuellen Zunahme in den nächsten zehn Jahren nicht",
     "forecast_note": "Bruttozunahme über 30 Tage: Löschungen und Optimierungsgewinne sind nicht abgezogen.",
     "jobs_title": "Hintergrundaufgaben",
     "jobs_link": "Aktivität",
@@ -1009,7 +1009,9 @@
       "container": "Container",
       "other": "Sonstiges"
     },
-    "disk_unavailable": "Ordner nicht zugänglich"
+    "disk_unavailable": "Ordner nicht zugänglich",
+    "plays_bucket": "{{date}}: {{count}} Wiedergaben",
+    "plays_error": "Die Wiedergaben konnten nicht geladen werden."
   },
   "setup": {
     "subtitle": "Die Adresse Ihres Servers",
@@ -2197,7 +2199,9 @@
       "unknown": "Eine Prüfung meldet ein Problem.",
       "update_available": "Fliks {{latest}} ist verfügbar (aktuell {{current}}).",
       "backup_stale": "Das letzte erfolgreiche Backup ist {{days}} Tage alt.",
-      "playback_device_struggling": "{{device}} setzt häufig aus ({{verdict}})."
+      "playback_device_struggling": "{{device}} setzt bei {{stallPct}} % der Wiedergaben aus (meist: {{verdict}}).",
+      "state_error": "Fehler",
+      "state_warn": "Warnung"
     },
     "tab_activity": "Aktivität",
     "see_activity": "Aktivität ansehen",
