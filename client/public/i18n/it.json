@@ -1011,7 +1011,29 @@
     },
     "disk_unavailable": "Cartella non accessibile",
     "plays_bucket": "{{date}}: {{count}} riproduzioni",
-    "plays_error": "Impossibile caricare le riproduzioni."
+    "plays_error": "Impossibile caricare le riproduzioni.",
+    "kpi_transcoder": "Transcodificatore",
+    "kpi_transcoder_sub": "Hardware: {{hw}}",
+    "kpi_transcoder_full": "Tutti gli slot in uso",
+    "kpi_transcoder_nodes": "{{up}} nodi su {{total}} attivi",
+    "engine_off": "Motore video non configurato",
+    "engine_up": "Motore video senza risposta",
+    "engine_down": "Motore video non raggiungibile",
+    "kpi_outbound": "Fuori casa",
+    "kpi_outbound_sub": "{{total}} Mbps in totale",
+    "kpi_outbound_upload": "upload del router {{mbps}} Mbps",
+    "kpi_outbound_none": "Nessun traffico misurato per ora",
+    "outside_home": "Fuori casa",
+    "egress_title": "Traffico multimediale · 24 h",
+    "egress_note": "Velocità media per fascia. «Il resto» comprende la rete locale e tutto ciò che non è identificato come esterno.",
+    "egress_wan": "Fuori casa",
+    "egress_rest": "Il resto",
+    "egress_upload": "Upload del router · {{mbps}} Mbps",
+    "egress_chart": "Traffico multimediale nelle 24 ore",
+    "egress_bucket": "{{date}}: {{wan}} Mbps fuori casa, {{rest}} Mbps il resto",
+    "egress_empty": "Misura dalle {{time}}: il grafico si riempie con il traffico.",
+    "srv_engine": "Motore video",
+    "srv_ffmpeg": "ffmpeg {{version}}"
   },
   "setup": {
     "subtitle": "L'indirizzo del tuo server",
@@ -2810,7 +2832,9 @@
       "ort_threads_auto": "Automatico",
       "ort_threads_help": "Thread di un'esecuzione del modello karaoke (separazione delle voci, allineamento). Se vuoto: metà dei core CPU, tra 2 e 8.",
       "optimize_pause_restart": "Riavvia le ottimizzazioni invece di metterle in pausa",
-      "optimize_pause_restart_help": "Un'ottimizzazione in background che cede il passo alla riproduzione viene fermata e rimessa in coda invece di essere messa in pausa. Adatto a una GPU con poca memoria. Solo il motore di questo server."
+      "optimize_pause_restart_help": "Un'ottimizzazione in background che cede il passo alla riproduzione viene fermata e rimessa in coda invece di essere messa in pausa. Adatto a una GPU con poca memoria. Solo il motore di questo server.",
+      "wan_upload": "Velocità di upload della connessione (Mbps)",
+      "wan_upload_help": "Velocità di upload della tua connessione. Disegnata come linea nel grafico del traffico multimediale della dashboard; lascia vuoto se non la conosci."
     },
     "streaming": {
       "load_error": "Impossibile caricare le impostazioni.",

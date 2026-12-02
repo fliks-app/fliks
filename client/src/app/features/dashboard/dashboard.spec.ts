@@ -12,10 +12,10 @@ import { QoeApiService, type QoeHistory } from '../../core/services/api/qoe-api.
 import { StreamingApiService } from '../../core/services/api/streaming-api.service';
 import { StreamsApiService, type ActiveStream } from '../../core/services/api/streams-api.service';
 import { SubtitlesApiService } from '../../core/services/api/subtitles-api.service';
-import { SystemApiService } from '../../core/services/api/system-api.service';
+import { SystemApiService, type EgressReport, type EngineReport } from '../../core/services/api/system-api.service';
 import { SystemChecksApiService } from '../../core/services/api/system-checks-api.service';
 import { TasksApiService } from '../../core/services/api/tasks-api.service';
-import { ServerVersionService } from '../../core/services/server-version.service';
+import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { SseService } from '../../core/services/sse.service';
 import { sseStub } from '../../testing/sse.stub';
 import { DashboardComponent } from './dashboard';
@@ -33,12 +33,28 @@ const HISTORY: QoeHistory = {
 
 const STREAM = {
   sessionId: 's1', mediaTitle: 'Severance', episodeLabel: 'S02E05', username: 'Leo', mode: 'transcode', hwAccel: 'qsv',
-  positionSeconds: 900, durationSeconds: 2900, videoReasons: ['SubtitleBurnIn'], audioReasons: [], containerReasons: [],
+  positionSeconds: 900, durationSeconds: 2900, videoReasons: ['SubtitleBurnIn'], audioReasons: [], containerReasons: [], remote: true,
   device: null, systemName: null, posterUrl: null, download: false, qoe: { verdict: 'network' },
 } as unknown as ActiveStream;
 
+const ENGINE: EngineReport = { state: 'up', version: '0.9.1', ffmpegVersion: '8.1.3', load: { playbackRuns: 2, ffmpegSlots: 4, saturated: false }, nodes: { up: 1, total: 2 } };
+const MBPS = 125_000;
+const EGRESS: EgressReport = {
+  intervalSeconds: 60,
+  since: 1_700_000_000_000,
+  uploadMbps: 50,
+  points: [
+    { t: 1_700_000_060_000, totalBytes: 60 * 20 * MBPS, wanBytes: 60 * 2 * MBPS },
+    { t: 1_700_000_120_000, totalBytes: 60 * 40 * MBPS, wanBytes: 60 * 10 * MBPS },
+  ],
+};
+
 interface Opts {
   dash: boolean;
+  /** Server supports `SERVER_SINCE.dashboardLoad`. */
+  load?: boolean;
+  engine?: EngineReport;
+  egress?: EgressReport;
   history?: QoeHistory;
   historyFn?: (range: string) => Promise<QoeHistory>;
   health?: Record<string, unknown>;
@@ -49,6 +65,7 @@ interface Opts {
 const HEALTH = { version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 }, logs: { errors24h: 500, errorsCapped: true, warnings24h: 4, since: '2026-11-30T00:00:00Z' } };
 
 function setup(opts: Opts) {
+  const gate = (v: string) => (v === SERVER_SINCE.dashboardLoad ? !!opts.load : v === SERVER_SINCE.dashboard ? opts.dash : true);
   const live = new Subject<ActiveStream[] | null>();
   const sse = sseStub({ optimizeEvents: new Subject() });
   TestBed.configureTestingModule({
@@ -56,7 +73,7 @@ function setup(opts: Opts) {
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
-      { provide: ServerVersionService, useValue: { supports: (v: string) => opts.dash || v !== '7.5.0', supportsWhenKnown: async (v: string) => opts.dash || v !== '7.5.0' } },
+      { provide: ServerVersionService, useValue: { supports: gate, supportsWhenKnown: async (v: string) => gate(v) } },
       { provide: SseService, useValue: sse },
       { provide: StreamsApiService, useValue: { live$: live } },
       {
@@ -68,6 +85,8 @@ function setup(opts: Opts) {
             filesystems: [{ fs: 'a', label: 'Series', freeSpace: 200, totalSpace: 1000, addedBytes30d: 100 }],
           })),
           health: async () => opts.health ?? HEALTH,
+          engine: async () => opts.engine ?? ENGINE,
+          egress: async () => opts.egress ?? EGRESS,
         },
       },
       {
@@ -242,5 +261,45 @@ describe('DashboardComponent', () => {
     const spy = vi.spyOn(att(), 'refresh');
     await cmp.load();
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the transcoder and outbound KPIs, the egress chart and the versions on a dashboardLoad server', async () => {
+    const { fixture, el, cmp, live } = setup({ dash: true, load: true });
+    live.next([STREAM]);
+    await settle(fixture);
+    expect(cmp.transcoder()).toMatchObject({ playbackRuns: 2, ffmpegSlots: 4, meter: 50 });
+    expect(cmp.outbound()).toMatchObject({ wan: 10, total: 40, upload: 50, meter: 20 });
+    const text = el.textContent ?? '';
+    expect(text).toContain('dashboard.kpi_transcoder_nodes');
+    expect(text).toContain('0.9.1');
+    expect(text).toContain('dashboard.srv_ffmpeg');
+    expect(el.querySelector('article')?.textContent).toContain('dashboard.outside_home');
+    expect(el.querySelectorAll('#egress-title')[0].closest('section')!.querySelectorAll('[role="img"]')).toHaveLength(2);
+  });
+
+  it('flags a saturated transcoder and falls back to the engine state without load', async () => {
+    const full = setup({ dash: true, load: true, engine: { ...ENGINE, load: { playbackRuns: 4, ffmpegSlots: 4, saturated: true } } });
+    await settle(full.fixture);
+    expect(full.el.textContent).toContain('dashboard.kpi_transcoder_full');
+    TestBed.resetTestingModule();
+    const down = setup({ dash: true, load: true, engine: { state: 'down' } });
+    await settle(down.fixture);
+    expect(down.el.textContent).toContain('dashboard.engine_down');
+  });
+
+  it('says it is collecting right after a restart', async () => {
+    const { fixture, el } = setup({ dash: true, load: true, egress: { ...EGRESS, points: [] } });
+    await settle(fixture);
+    expect(el.textContent).toContain('dashboard.egress_empty');
+    expect(el.textContent).toContain('dashboard.kpi_outbound_none');
+  });
+
+  it('hides the load blocks on an older server', async () => {
+    const { fixture, el, live } = setup({ dash: true, load: false });
+    live.next([{ ...STREAM, remote: undefined } as ActiveStream]);
+    await settle(fixture);
+    expect(el.querySelector('#egress-title')).toBeNull();
+    expect(el.textContent).not.toContain('dashboard.kpi_transcoder');
+    expect(el.textContent).not.toContain('dashboard.outside_home');
   });
 });
