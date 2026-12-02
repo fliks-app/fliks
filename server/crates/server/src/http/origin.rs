@@ -25,6 +25,20 @@ pub async fn client_ip(
     walk(headers, peer, trusted_proxies(st).await.as_deref())
 }
 
+/// Whether the client address is known and not a private one (`!is_lan`, but `false` without an address).
+pub async fn is_remote(st: &AppState, headers: &HeaderMap, peer: Option<&SocketAddr>) -> bool {
+    client_ip(st, headers, peer)
+        .await
+        .is_some_and(|ip| classify(ip) == Class::Public)
+}
+
+/// Whether the client address is known and private.
+pub async fn is_lan(st: &AppState, headers: &HeaderMap, peer: Option<&SocketAddr>) -> bool {
+    client_ip(st, headers, peer)
+        .await
+        .is_some_and(|ip| classify(ip) != Class::Public)
+}
+
 fn walk(
     headers: &HeaderMap,
     peer: Option<&SocketAddr>,

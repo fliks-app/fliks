@@ -12,6 +12,7 @@ use crate::{
     http::{
         AppError,
         auth::{FileBoundAuthed, StreamAuthed},
+        origin::is_remote,
         validate::{PathParams, ValidJson, from_value},
     },
     presence::{Facts, LiveSession, Tags, kind_of, now_ms, parse_source_fps, to_tags},
@@ -21,7 +22,7 @@ use crate::{
 };
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{ConnectInfo, Extension, Query, State},
     http::{HeaderMap, StatusCode},
 };
 use fliks_domain::js::parse_int;
@@ -34,6 +35,7 @@ use fliks_engine_core::{
     jsnum,
 };
 use serde_json::{Value, json};
+use std::net::SocketAddr;
 
 /// The query of the request, as the controller parsed it (rule 1-3).
 #[derive(Debug, Default, PartialEq)]
@@ -164,6 +166,7 @@ pub async fn playback_info(
     a: FileBoundAuthed,
     PathParams(id): PathParams<i64>,
     Query(pairs): Query<Vec<(String, String)>>,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: HeaderMap,
     ValidJson(body): ValidJson<Value>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
@@ -179,6 +182,12 @@ pub async fn playback_info(
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned)
     };
+    let remote = is_remote(
+        &st,
+        &headers,
+        peer.as_ref().map(|Extension(ConnectInfo(a))| a),
+    )
+    .await;
     let out = run(
         &st,
         &a.auth,
@@ -187,6 +196,7 @@ pub async fn playback_info(
         q,
         header("x-fliks-sse-connection"),
         header("user-agent"),
+        remote,
     )
     .await?;
     Ok((StatusCode::CREATED, Json(out)))
@@ -199,6 +209,7 @@ pub async fn item_playback_info(
     StreamAuthed(a): StreamAuthed,
     PathParams(id): PathParams<i64>,
     Query(pairs): Query<Vec<(String, String)>>,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: HeaderMap,
     ValidJson(body): ValidJson<Value>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
@@ -227,6 +238,12 @@ pub async fn item_playback_info(
             "Pitch shift needs an engine built with rubberband",
         ));
     }
+    let remote = is_remote(
+        &st,
+        &headers,
+        peer.as_ref().map(|Extension(ConnectInfo(a))| a),
+    )
+    .await;
     let out = run(
         &st,
         &a,
@@ -235,6 +252,7 @@ pub async fn item_playback_info(
         q,
         header("x-fliks-sse-connection"),
         header("user-agent"),
+        remote,
     )
     .await?;
     Ok((StatusCode::CREATED, Json(out)))
@@ -307,6 +325,7 @@ async fn run(
     q: Params,
     sse_connection: Option<String>,
     user_agent: Option<String>,
+    remote: bool,
 ) -> Result<Value, AppError> {
     check_engine(st)?;
     let (st_codecs, profile) = (st.clone(), device.clone());
@@ -408,6 +427,7 @@ async fn run(
         fanart_url: file.fanart_url.clone(),
         sse_connection_id: sse_connection.clone(),
         attributed_user_id: attributed,
+        remote,
     });
     let client = ClientInfo {
         device_name: device.device_name.clone(),

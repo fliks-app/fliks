@@ -1006,6 +1006,8 @@ async fn the_system_routes_need_settings_permissions(pool: PgPool) {
         ("DELETE", "/api/system/transcode-cache"),
         ("DELETE", "/api/system/transcode-cache/1"),
         ("POST", "/api/system/streams/x/command"),
+        ("GET", "/api/system/engine"),
+        ("GET", "/api/system/egress"),
     ] {
         assert_eq!(call(&c, m, u, &t, None).await.0, 403, "{m} {u}");
     }
@@ -1539,3 +1541,5 @@ async fn the_file_route_refuses_a_file_without_video(pool: PgPool) {
     );
     assert!(c.fake.seen("POST", "/v1/sessions").is_empty());
 }
+
+mod egress;

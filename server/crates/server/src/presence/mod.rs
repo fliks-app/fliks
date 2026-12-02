@@ -4,7 +4,9 @@ mod feed;
 mod session;
 
 pub use feed::spawn;
-pub use session::{Beat, Facts, LiveSession, Tags, kind_of, parse_source_fps, to_tags};
+pub use session::{
+    Beat, Facts, LiveSession, REMOTE_TAG, Tags, is_remote, kind_of, parse_source_fps, to_tags,
+};
 
 use crate::sync::MutexExt;
 use crate::{

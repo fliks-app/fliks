@@ -101,6 +101,20 @@ fn http(out: &mut String) {
     );
 }
 
+/// Media bytes the front engine has sent since it started; no series without an engine answer or counter.
+async fn egress(st: &AppState, out: &mut String) {
+    let Some(bytes) = st.engine.load().await.and_then(|n| n.egress_bytes) else {
+        return;
+    };
+    head(
+        out,
+        "fliks_media_egress_bytes_total",
+        "counter",
+        "Media bytes the engine has sent, from the engine's own counter.",
+    );
+    let _ = writeln!(out, "fliks_media_egress_bytes_total {bytes}");
+}
+
 /// The front's playback nodes, read from `GET /v1/nodes` at each scrape: no rows without an engine or a node.
 async fn nodes(st: &AppState, out: &mut String) {
     let list = st.engine.nodes().await.unwrap_or_default();
@@ -229,6 +243,7 @@ async fn gauges(st: &AppState, out: &mut String) -> Result<(), AppError> {
     }
 
     nodes(st, out).await;
+    egress(st, out).await;
 
     let ids: Vec<String> = sqlx::query_scalar(
         r#"SELECT "pluginId" FROM plugin_packages WHERE enabled ORDER BY "pluginId""#,

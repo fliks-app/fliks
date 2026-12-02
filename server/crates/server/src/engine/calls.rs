@@ -20,7 +20,7 @@ const DEFAULT_RENDER_NODE: &str = "/dev/dri/renderD128";
 /// Largest cover picture read from the engine (`book-ingest.md` rule 14).
 const COVER_MAX_BYTES: usize = 16 << 20;
 /// A scrape or a tokens list does not wait longer for the front's nodes.
-const NODES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+pub(super) const NODES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 /// The engine bounds each probe tool run (up to 120 s, `docs/spec/probe.md`); the request outlasts them.
 const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 

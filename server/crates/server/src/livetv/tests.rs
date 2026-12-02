@@ -1565,6 +1565,7 @@ mod sessions {
             who: Who {
                 id: uid,
                 username: "owner".into(),
+                remote: false,
             },
             a,
             b,
@@ -1601,6 +1602,24 @@ mod sessions {
                 (r.status().as_u16(), Value::Null)
             }
         }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_public_viewer_tags_the_open_remote(pool: PgPool) {
+        let mut w = world(pool).await;
+        w.who.remote = true;
+        w.c.fake.script(
+            "POST",
+            "/v1/live",
+            vec![ok(open_answer("sid-1", SELF, "remux"))],
+        );
+        open(&w, w.a, "A")
+            .await
+            .unwrap_or_else(|e| panic!("{:?}", err_body(e)));
+        assert_eq!(
+            w.c.fake.seen("POST", "/v1/live")[0].body["tags"]["remote"],
+            "1"
+        );
     }
 
     #[sqlx::test(migrations = false)]
@@ -1641,6 +1660,7 @@ mod sessions {
         assert_eq!(sent["ownerId"], w.who.id.to_string());
         assert_eq!(sent["atCapacity"], false);
         assert_eq!(sent["tags"]["sourceId"], w.src1.to_string());
+        assert!(sent["tags"].get("remote").is_none(), "a viewer at home");
         assert_eq!(
             (
                 &sent["tags"]["channelName"],
@@ -2405,6 +2425,7 @@ mod sessions {
         let who = Who {
             id: owner,
             username: "owner2".into(),
+            remote: false,
         };
         c.fake.script(
             "POST",
@@ -2484,6 +2505,7 @@ mod sessions {
         let who = Who {
             id: owner,
             username: "owner2".into(),
+            remote: false,
         };
         c.fake.script(
             "POST",
@@ -2656,6 +2678,7 @@ mod sessions {
         let who = Who {
             id: uid,
             username: "grantee".into(),
+            remote: false,
         };
         c.fake.script(
             "POST",

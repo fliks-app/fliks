@@ -5,6 +5,7 @@ mod client;
 mod config;
 mod events;
 mod jobs;
+mod node;
 pub mod remote;
 pub mod resolve;
 mod store;
@@ -130,6 +131,7 @@ struct Inner {
     adoptions: watch::Sender<u64>,
     resyncs: watch::Sender<u64>,
     jobs: jobs::Waiters,
+    node: node::Cache,
     /// Epoch ms of this process: a job the engine created earlier belongs to a previous host.
     boot_ms: f64,
 }
@@ -176,6 +178,7 @@ impl Engine {
                 adoptions: watch::channel(0).0,
                 resyncs: watch::channel(0).0,
                 jobs: jobs::Waiters::default(),
+                node: node::Cache::default(),
                 boot_ms: crate::presence::now_ms(),
             }),
         }
