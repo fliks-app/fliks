@@ -59,7 +59,7 @@ describe('MediaDetailReleasePickerService', () => {
   let service: MediaDetailReleasePickerService;
   let registry: PluginUiRegistryService;
   const grabBestEvents = new Subject<Record<string, unknown>>();
-  const toast = { error: vi.fn() };
+  const toast = { error: vi.fn(), warning: vi.fn() };
 
   const install = async (releasePicker: PluginUiEntry['releasePicker']) => {
     const promise = registry.load();
@@ -84,6 +84,7 @@ describe('MediaDetailReleasePickerService', () => {
       ],
     });
     toast.error.mockClear();
+    toast.warning.mockClear();
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(MediaDetailReleasePickerService);
     registry = TestBed.inject(PluginUiRegistryService);
@@ -147,6 +148,18 @@ describe('MediaDetailReleasePickerService', () => {
     http.expectOne('/api/media/7/grab-best').flush({ mediaId: 7 }, { status: 202, statusText: 'Accepted' });
     await expect(promise).rejects.toThrow('grab-best: none');
     expect(toast.error).toHaveBeenCalledWith('media_detail.grab_best_none');
+  });
+
+  it('resolves a partial replacement with a warning, never an error a user would retry', async () => {
+    await install(ROUTES);
+    const promise = service.grabBest(target({ kind: 'series', level: 'item', itemId: 12 }), true);
+    const req = http.expectOne('/api/media/7/grab-best');
+    expect(req.request.body).toEqual({ itemId: 12, family: 'video', language: null, replace: true });
+    req.flush({ mediaId: 7 }, { status: 202, statusText: 'Accepted' });
+    outcome('partial');
+    await promise;
+    expect(toast.warning).toHaveBeenCalledWith('media_detail.grab_best_partial');
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('builds the proxied item search URL of a series and of a comic', async () => {

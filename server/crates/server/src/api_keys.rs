@@ -68,6 +68,23 @@ pub async fn find(db: &PgPool, token: &str) -> Result<Option<Grant>, sqlx::Error
     }))
 }
 
+/// The unexpired key `id`, as `find` reads it but without stamping `lastUsedAt`: a running task's
+/// recheck of a key that authenticated its request.
+pub async fn grant(db: &PgPool, id: i32) -> Result<Option<Grant>, sqlx::Error> {
+    let row: Option<(i32, Jsonb<Vec<String>>, Vec<i32>)> = sqlx::query_as(
+        r#"SELECT k.id, k.scopes, ARRAY(SELECT "libraryId" FROM api_key_libraries WHERE "apiKeyId" = k.id)
+           FROM api_keys k WHERE k.id = $1 AND (k."expiresAt" IS NULL OR k."expiresAt" > now())"#,
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|(id, scopes, libraries)| Grant {
+        id,
+        scopes: scopes.0,
+        libraries,
+    }))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/admin/api-keys", get(list).post(create))

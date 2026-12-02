@@ -7243,8 +7243,8 @@
       "change_release_message": "\"{{release}}\" andrà in lista nera e verrà cercata un'altra release.",
       "change_release_yes": "Cambia release",
       "replace_title": "Sostituire il download in corso?",
-      "replace_message": "«{{release}}» verrà annullato non appena verrà scaricata un'altra release.",
-      "replace_message_unnamed": "Il download in corso verrà annullato non appena verrà scaricata un'altra release.",
+      "replace_message": "Verrà scaricata un'altra release; «{{release}}» resta nei download finché non la rimuovi.",
+      "replace_message_unnamed": "Verrà scaricata un'altra release; il download in corso resta finché non lo rimuovi.",
       "replace_yes": "Cerca e sostituisci"
     },
     "toast": {

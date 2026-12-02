@@ -7243,8 +7243,8 @@
       "change_release_message": "\"{{release}}\" will be blocklisted and another release searched.",
       "change_release_yes": "Change the release",
       "replace_title": "Replace the current download?",
-      "replace_message": "“{{release}}” will be cancelled once another release is grabbed.",
-      "replace_message_unnamed": "The current download will be cancelled once another release is grabbed.",
+      "replace_message": "Another release will be grabbed; “{{release}}” stays in the downloads until you remove it.",
+      "replace_message_unnamed": "Another release will be grabbed; the current download stays until you remove it.",
       "replace_yes": "Search and replace"
     },
     "toast": {

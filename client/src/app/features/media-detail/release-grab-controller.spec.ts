@@ -61,6 +61,7 @@ describe('ReleaseGrabController', () => {
     await grabs.grabRelease(r, 'r1');
     expect(api.grabBest).toHaveBeenCalledWith({ ...BOOK, family: 'text', language: null }, true, { pluginId: 'p.one', release: r });
     expect(api.grab).not.toHaveBeenCalled();
+    expect(grabs.grabState().get('r1')).toBe('ok');
     await grabs.search(BOOK, [want({})]);
     expect(grabs.titleKey()).not.toBe('media_detail.releases_replace_title');
   });

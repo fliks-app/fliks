@@ -224,30 +224,39 @@ impl Ask {
         media: u32,
         old_queue_id: Option<i32>,
     ) -> Result<(), crate::http::AppError> {
+        permitted(&st.db, caller, media).await?;
         self.authority = Some(caller.clone());
-        self.check_scope(&st.db, media).await?;
         self.replacement_media = Some(media);
         self.old_queue_id = old_queue_id;
         Ok(())
     }
 
-    /// Rechecked at dispatch and after the grab: the caller may lose a grant or the library meanwhile.
+    /// Rechecked at dispatch and after the grab on the caller as it is now: a grant, the account,
+    /// the session, the key or the library may be gone since the request.
     async fn check_scope(
         &self,
         db: &sqlx::PgPool,
         media: u32,
     ) -> Result<(), crate::http::AppError> {
-        use crate::http::auth::Caller;
-        use fliks_domain::acl::{Action, Subject};
-        let caller = self
-            .authority
-            .as_ref()
-            .ok_or_else(|| crate::http::AppError::forbidden("replacement requires a caller"))?;
-        caller.require(Action::Grab, Subject::Media)?;
-        caller.require(Action::Manage, Subject::Queue)?;
-        let vis = crate::libraries::visibility(db, caller).await?;
-        crate::libraries::assert_media_visible(db, media as i32, &vis, caller.kinds()).await
+        let gone = || crate::http::AppError::forbidden("Forbidden resource");
+        let caller = self.authority.as_ref().ok_or_else(gone)?;
+        let now = caller.reload(db).await?.ok_or_else(gone)?;
+        permitted(db, &now, media).await
     }
+}
+
+/// A replace needs both grants and the media's library.
+async fn permitted(
+    db: &sqlx::PgPool,
+    caller: &crate::http::auth::ApiAuthed,
+    media: u32,
+) -> Result<(), crate::http::AppError> {
+    use crate::http::auth::Caller;
+    use fliks_domain::acl::{Action, Subject};
+    caller.require(Action::Grab, Subject::Media)?;
+    caller.require(Action::Manage, Subject::Queue)?;
+    let vis = crate::libraries::visibility(db, caller).await?;
+    crate::libraries::assert_media_visible(db, media as i32, &vis, caller.kinds()).await
 }
 
 #[derive(Debug, PartialEq)]
@@ -482,13 +491,22 @@ impl Plugins {
     }
 
     pub async fn acquire_with(&self, tg: &t::Target, ask: &Ask) -> Outcome {
-        if ask.replace && ask.replacement_media != Some(tg.media_id) {
-            return Outcome::Error("replacement requires authorization for this media".into());
-        }
-        if ask.replace
-            && let Err(e) = ask.check_scope(&self.db, tg.media_id).await
-        {
-            return Outcome::Error(format!("replacement authorization changed: {e}"));
+        if ask.replace {
+            let refused = if ask.replacement_media != Some(tg.media_id) {
+                Some("not authorized for this media".to_owned())
+            } else {
+                ask.check_scope(&self.db, tg.media_id)
+                    .await
+                    .err()
+                    .map(|e| e.to_string())
+            };
+            if let Some(why) = refused {
+                tracing::info!(
+                    "acquisition: replace of media {} refused: {why}",
+                    tg.media_id
+                );
+                return Outcome::Error("authorization_changed".into());
+            }
         }
         let mut tally = Tally::default();
         // Held until the search is journaled, so the unit never shows neither searching nor searched.
@@ -655,11 +673,14 @@ impl Plugins {
         };
         // The claim spans the in-flight check and the grab, so two sweeps never grab one media twice.
         let _claim = self.sweeps.claims.lock(tg.media_id as i32).await;
-        // A replace takes the unit's open transfers before its grab, so the new one is never among them.
+        // A replace reads its old transfer before the grab, so the new one is never it.
         let old = if ask.replace {
             match super::queue::replacement_row(&self.db, tg, ask.old_queue_id).await {
                 Ok(row) => row,
-                Err(e) => return Outcome::Error(e.to_string()),
+                Err(e) => {
+                    tracing::warn!("acquisition: reading the replaced transfer failed: {e}");
+                    return Outcome::Error("old_transfer_unreadable".into());
+                }
             }
         } else {
             match events::in_flight(app, "", tg.media_id as i32, unit).await {
@@ -700,6 +721,16 @@ impl Plugins {
             let Some(grab) = routes.iter().find(|r| r.0 == id).and_then(|r| r.2.clone()) else {
                 continue;
             };
+            // The claim wait and the search can outlast the caller's authority.
+            if ask.replace
+                && let Err(e) = ask.check_scope(&self.db, tg.media_id).await
+            {
+                tracing::info!(
+                    "acquisition: replace of media {} refused before its grab: {e}",
+                    tg.media_id
+                );
+                return Outcome::Error("authorization_changed".into());
+            }
             let body = json!({
                 "downloadUrl": release["downloadUrl"],
                 "sourceTitle": release["title"],
@@ -1356,5 +1387,47 @@ mod tests {
         let st = crate::metadata::books::tests::state(&pool, vec![]);
         assert!(sweep_all(&st).await);
         assert!(!sweep_all(&st).await);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_replace_takes_only_the_open_row_of_exactly_its_unit(pool: sqlx::PgPool) {
+        use crate::acquisition::queue::replacement_row;
+        crate::db::migrate(&pool).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO media (id, title, type) VALUES (7, 'Show', 'series'), (8, 'Other', 'series'), (9, 'Book', 'book');
+               INSERT INTO acquisition_queue (id, "pluginId", "ref", "mediaId", season, episode, family, language,
+                 "sourceId", "sourceName", title, quality, method, state) VALUES
+                 (1, 'p', 'exact', 7, 1, 2, NULL, NULL, 's', 'S', 't', 'q', 'manual', 'active'),
+                 (2, 'p', 'pack', 7, 1, NULL, NULL, NULL, 's', 'S', 't', 'q', 'manual', 'active'),
+                 (3, 'p', 'sibling', 7, 1, 3, NULL, NULL, 's', 'S', 't', 'q', 'manual', 'active'),
+                 (4, 'p', 'importing', 7, 1, 2, NULL, NULL, 's', 'S', 't', 'q', 'manual', 'importing'),
+                 (5, 'p', 'elsewhere', 8, 1, 2, NULL, NULL, 's', 'S', 't', 'q', 'manual', 'active'),
+                 (6, 'p', 'ebook-fr', 9, NULL, NULL, 'text', 'fr', 's', 'S', 't', 'q', 'manual', 'queued'),
+                 (7, 'p', 'audiobook-fr', 9, NULL, NULL, 'audio', 'fr', 's', 'S', 't', 'q', 'manual', 'queued'),
+                 (8, 'p', 'ebook-en', 9, NULL, NULL, 'text', 'en', 's', 'S', 't', 'q', 'manual', 'queued')"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let picked = async |tg: &t::Target, id: i32| {
+            replacement_row(&pool, tg, Some(id))
+                .await
+                .unwrap()
+                .map(|r| r.id)
+        };
+        let episode = target(t::Family::Video, Some(unit_ref(Some(1), Some(2.0), None)));
+        assert_eq!(picked(&episode, 1).await, Some(1));
+        for other in [2, 3, 4, 5] {
+            assert_eq!(picked(&episode, other).await, None, "row {other}");
+        }
+        assert_eq!(replacement_row(&pool, &episode, None).await.unwrap(), None);
+        let season = target(t::Family::Video, Some(unit_ref(Some(1), None, None)));
+        assert_eq!(picked(&season, 2).await, Some(2));
+        assert_eq!(picked(&season, 1).await, None);
+        let mut book = target(t::Family::Text, None);
+        (book.media_id, book.kind, book.language) = (9, "book".into(), Some("fr".into()));
+        assert_eq!(picked(&book, 6).await, Some(6));
+        assert_eq!(picked(&book, 7).await, None);
+        assert_eq!(picked(&book, 8).await, None);
     }
 }

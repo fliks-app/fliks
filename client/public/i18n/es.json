@@ -7243,8 +7243,8 @@
       "change_release_message": "\"{{release}}\" irá a la lista negra y se buscará otra release.",
       "change_release_yes": "Cambiar de release",
       "replace_title": "¿Reemplazar la descarga actual?",
-      "replace_message": "«{{release}}» se cancelará en cuanto se obtenga otra release.",
-      "replace_message_unnamed": "La descarga actual se cancelará en cuanto se obtenga otra release.",
+      "replace_message": "Se obtendrá otra release; «{{release}}» seguirá en las descargas hasta que la quites.",
+      "replace_message_unnamed": "Se obtendrá otra release; la descarga actual seguirá hasta que la quites.",
       "replace_yes": "Buscar y reemplazar"
     },
     "toast": {

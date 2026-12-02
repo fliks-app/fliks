@@ -1543,7 +1543,7 @@
     "grab_best_busy": "Die Anbieter sind ausgelastet, bitte gleich noch einmal versuchen",
     "grab_best_error": "Die Prüfung ist fehlgeschlagen, bitte gleich noch einmal versuchen",
     "grab_best_timeout": "Ein Anbieter hat nicht rechtzeitig geantwortet; der Release lädt möglicherweise schon",
-    "grab_best_partial": "Der neue Release wurde geholt, die vorherige Übertragung aber beibehalten: prüfe die Downloads",
+    "grab_best_partial": "Der neue Release wurde geholt, die vorherige Übertragung aber beibehalten: bitte die Downloads prüfen",
     "search_releases": "Manuell suchen",
     "custom_search_placeholder": "Benutzerdefinierte Suche (optional, ersetzt den Titel)",
     "subtitles_section": "Untertitel",
@@ -7164,11 +7164,11 @@
   "acquisition": {
     "partial": {
       "title": "Ersetzung unvollständig",
-      "detail": "Die vorherige Übertragung wurde beibehalten. Prüfe die Downloads vor einem neuen Versuch.",
+      "detail": "Die vorherige Übertragung wurde beibehalten. Bitte vor einem neuen Versuch die Downloads prüfen.",
       "line": "Ersetzung unvollständig: vorherige Übertragung beibehalten.",
       "short": "Vorherige Übertragung beibehalten",
       "title_viewer": "Ersetzung unvollständig",
-      "detail_viewer": "Die vorherige Übertragung wurde beibehalten. Prüfe die Downloads vor einem neuen Versuch.",
+      "detail_viewer": "Die vorherige Übertragung wurde beibehalten. Bitte vor einem neuen Versuch die Downloads prüfen.",
       "line_viewer": "Ersetzung unvollständig: vorherige Übertragung beibehalten.",
       "short_viewer": "Vorherige Übertragung beibehalten"
     },
@@ -7243,8 +7243,8 @@
       "change_release_message": "\"{{release}}\" kommt auf die Sperrliste und eine andere Release wird gesucht.",
       "change_release_yes": "Release wechseln",
       "replace_title": "Aktuellen Download ersetzen?",
-      "replace_message": "„{{release}}“ wird abgebrochen, sobald ein anderes Release geladen wird.",
-      "replace_message_unnamed": "Der aktuelle Download wird abgebrochen, sobald ein anderes Release geladen wird.",
+      "replace_message": "Ein anderes Release wird geladen; „{{release}}“ bleibt in den Downloads, bis es entfernt wird.",
+      "replace_message_unnamed": "Ein anderes Release wird geladen; der aktuelle Download bleibt, bis er entfernt wird.",
       "replace_yes": "Suchen und ersetzen"
     },
     "toast": {

@@ -7243,8 +7243,8 @@
       "change_release_message": "« {{release}} » sera mise en liste noire et une autre release sera cherchée.",
       "change_release_yes": "Changer de release",
       "replace_title": "Remplacer le téléchargement en cours ?",
-      "replace_message": "« {{release}} » sera annulée dès qu'une autre release sera récupérée.",
-      "replace_message_unnamed": "Le téléchargement en cours sera annulé dès qu'une autre release sera récupérée.",
+      "replace_message": "Une autre release sera récupérée ; « {{release}} » reste dans les téléchargements jusqu'à ce que vous la supprimiez.",
+      "replace_message_unnamed": "Une autre release sera récupérée ; le téléchargement en cours reste jusqu'à ce que vous le supprimiez.",
       "replace_yes": "Chercher et remplacer"
     },
     "toast": {

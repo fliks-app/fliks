@@ -408,6 +408,42 @@ pub enum ApiAuthed {
     Key(KeyAuthed),
 }
 
+impl ApiAuthed {
+    /// The caller as a new request with the same credentials would load it now (user, role and
+    /// session, or key scopes and libraries), keeping its client hints; `None` once that request
+    /// would be refused, or for a user with no session. For work that outlives its request.
+    pub async fn reload(&self, db: &PgPool) -> Result<Option<Self>, sqlx::Error> {
+        Ok(match self {
+            Self::User(a) => {
+                let Some(sid) = a.session else {
+                    return Ok(None);
+                };
+                load_session_user(db, a.user.id, sid)
+                    .await?
+                    .map(|(user, role)| {
+                        Self::User(Box::new(Authed::new(
+                            user,
+                            role,
+                            a.scope,
+                            a.session,
+                            a.kinds.clone(),
+                            a.lang,
+                        )))
+                    })
+            }
+            Self::Key(k) => api_keys::grant(db, k.id).await?.map(|g| {
+                Self::Key(KeyAuthed {
+                    id: g.id,
+                    perms: Permissions::for_key(&g.scopes),
+                    libraries: g.libraries,
+                    kinds: k.kinds.clone(),
+                    lang: k.lang,
+                })
+            }),
+        })
+    }
+}
+
 /// A request made with a system API key: no user, its scopes and its libraries only (`api-keys.md`).
 #[derive(Debug, Clone)]
 pub struct KeyAuthed {

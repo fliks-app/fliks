@@ -594,7 +594,7 @@ pub async fn events(
     .await?;
     let rows: Vec<Entry> = sqlx::query_as(
         r#"SELECT e."at", e."lastAt", e.repeat, e.kind, g."number" AS season, i."number" AS episode,
-                  e."itemId", CASE WHEN $4 THEN e.data ELSE e.data - 'error' END AS data, CASE WHEN $4 THEN q.id END AS "queueId",
+                  e."itemId", CASE WHEN $4 THEN e.data ELSE e.data - 'error' - 'replacement' END AS data, CASE WHEN $4 THEN q.id END AS "queueId",
                   CASE WHEN $4 THEN q.title END AS "sourceTitle", CASE WHEN $4 THEN q.quality END AS quality,
                   CASE WHEN $4 THEN q.size END AS size
            FROM acquisition_events e

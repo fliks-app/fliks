@@ -115,6 +115,7 @@ export class AcquisitionHistoryModalComponent implements OnInit {
   private searchStyle(e: JournalEntry): { icon: keyof typeof icons; tone: Tone } {
     const d = e.data;
     if (d['outcome'] === 'grabbed') return { icon: 'Search', tone: 'success' };
+    if (d['outcome'] === 'partial') return { icon: 'TriangleAlert', tone: 'warning' };
     return Number(d['found']) > 0 ? { icon: 'Filter', tone: 'warning' } : { icon: 'SearchX', tone: 'warning' };
   }
 
@@ -135,6 +136,7 @@ export class AcquisitionHistoryModalComponent implements OnInit {
       case 'search': {
         const found = Number(d['found'] ?? 0);
         if (d['outcome'] === 'grabbed') return this.t('search_grabbed', { found, eligible: Number(d['eligible'] ?? 0) });
+        if (d['outcome'] === 'partial') return this.translate.instant('acquisition.partial.line');
         if (found === 0) return this.t('search_none');
         const rejections = (d['rejections'] as { code: string; count: number }[] | undefined) ?? [];
         return rejections.length

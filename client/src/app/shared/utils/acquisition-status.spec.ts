@@ -59,6 +59,16 @@ describe('describeAcquisition: state', () => {
     expect(textExists(v.detail!)).toBe(true);
   });
 
+  it('drops a partial replacement once nothing is in flight or a later transfer event came', () => {
+    const partial = search({ outcome: 'partial', at: at(-2) });
+    expect(view({ hasFile: true, unit: unit({ lastSearch: partial, transfer: transfer('imported', 1) }) }).state).toBe('available');
+    expect(view({ hasFile: true, unit: unit({ lastSearch: partial }) }).state).toBe('available');
+    const later = view({ leaves: [leaf()], unit: unit({ lastSearch: partial, transfer: transfer('started', 1) }) });
+    expect(later.state).toBe('downloading');
+    expect(needsAttention(later)).toBe(false);
+    expect(view({ unit: unit({ lastSearch: partial }) }).state).toBe('never');
+  });
+
   it('is available with a file and nothing in flight, whatever the history says', () => {
     expect(view({ hasFile: true }).state).toBe('available');
     expect(view({ hasFile: true, unit: unit({ lastSearch: search(), transfer: transfer('failed') }) }).state).toBe('available');

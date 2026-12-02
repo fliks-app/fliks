@@ -248,8 +248,9 @@ interface Latest {
   viaPack: boolean;
 }
 
-/** The newest fact about the unit among its own and (for an episode) its season's searches and transfers. */
-function latestEvent(i: AcquisitionInput): Latest | null {
+/** The newest fact about the unit among its own and (for an episode) its season's searches and transfers.
+ *  A partial replacement counts only while a transfer is in flight and no transfer event came after it. */
+function latestEvent(i: AcquisitionInput, partialLive: boolean): Latest | null {
   const events: { at: number; search?: LastSearch; transfer?: Transfer; viaPack: boolean }[] = [];
   const add = (u: UnitAcquisition | null | undefined, viaPack: boolean) => {
     if (u?.lastSearch) events.push({ at: time(u.lastSearch.at), search: u.lastSearch, viaPack });
@@ -260,15 +261,20 @@ function latestEvent(i: AcquisitionInput): Latest | null {
   events.sort((a, b) => b.at - a.at);
   const lastEvent = events.find((e) => e.search);
   const lastSearch = lastEvent?.search ?? null;
+  let transferSince = false;
   for (const e of events) {
     if (e.transfer) {
       const state = TRANSFER_STATE[e.transfer.kind];
       // A finished or removed transfer is history: the search that follows it says where the unit stands.
       if (state) return { state, at: e.at, search: null, transfer: e.transfer, lastSearch, viaPack: e.viaPack };
+      transferSince = true;
       continue;
     }
     const s = e.search!;
-    if (s.outcome === 'partial') return { state: 'partial', at: e.at, search: s, transfer: null, lastSearch, viaPack: e.viaPack };
+    if (s.outcome === 'partial') {
+      if (partialLive && !transferSince) return { state: 'partial', at: e.at, search: s, transfer: null, lastSearch, viaPack: e.viaPack };
+      continue;
+    }
     if (s.outcome === 'grabbed') continue;
     const state: AcquisitionState = s.found > 0 && s.outcome === 'none' ? 'none_matched' : 'found_none';
     return { state, at: e.at, search: s, transfer: null, lastSearch, viaPack: e.viaPack };
@@ -369,7 +375,7 @@ export function describeAcquisition(i: AcquisitionInput, fmt: AcquisitionFormat)
   const { own, pack } = inScope(i);
   const leaves = own.length ? own : pack;
   const flight = leafState(leaves);
-  const latest = latestEvent(i);
+  const latest = latestEvent(i, flight != null);
   if (latest?.state === 'partial') return build('partial', i, fmt, now, { flight, viaPack: latest.viaPack, latest });
 
   if (i.hasFile) {

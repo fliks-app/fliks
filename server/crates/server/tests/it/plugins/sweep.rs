@@ -1,9 +1,12 @@
 //! Core-driven acquisition (`plugins.md` rule 68) through two fixture providers.
 use super::harness::*;
+use fliks_domain::acl::Permissions;
 use fliks_server::acquisition;
 use fliks_server::acquisition::sweep::{Ask, Outcome, Pick, Scope};
 use fliks_server::events::event::DownloadState;
 use fliks_server::events::{Bus, DomainEvent, SseEvent};
+use fliks_server::http::auth::{ApiAuthed, Authed, KeyAuthed};
+use fliks_server::http::kinds::Kinds;
 use fliks_server::plugins::runtime::HostConfig;
 use fliks_server::plugins::runtime::fliks::plugin::types::{
     CandidatesQuery, Family, Target, UnitRef,
@@ -402,12 +405,165 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
         queue_set(&h, A, 2, &[]).await;
     }
 
+    // The replacement details are a grabber's: another viewer's journal drops them.
+    let partial_data = async |token: &str| -> Value {
+        let (status, j) = h
+            .call("GET", "/api/media/1/acquisition-journal", Some(token), None)
+            .await;
+        assert_eq!(status, 200, "{j}");
+        let items = j["items"].as_array().unwrap();
+        let partial = items.iter().find(|i| i["data"]["outcome"] == "partial");
+        partial.expect("a partial search")["data"].clone()
+    };
+    assert!(partial_data(&h.admin).await["replacement"].is_object());
+    let set_role = async |permissions: Value| {
+        sqlx::query("UPDATE roles SET permissions = $1 WHERE id = $2")
+            .bind(permissions)
+            .bind(role)
+            .execute(&h.st.db)
+            .await
+            .unwrap();
+    };
+    set_role(json!(["media.read"])).await;
+    assert!(partial_data(&h.user).await.get("replacement").is_none());
+    set_role(json!(["media.grab", "queue.manage"])).await;
+
     let mut untrusted = Ask::default();
     untrusted.replace = true;
-    assert!(matches!(
+    assert_eq!(
         h.st.plugins.acquire_with(&t1, &untrusted).await,
-        Outcome::Error(_)
-    ));
+        Outcome::Error("authorization_changed".into())
+    );
+
+    // The caller is reloaded at dispatch: a lost grant, account, session or key ends the replace
+    // before its search, nothing grabbed and the old row kept.
+    let uid: i32 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'user'")
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap();
+    let sid: i32 =
+        sqlx::query_scalar(r#"INSERT INTO sessions ("userId") VALUES ($1) RETURNING id"#)
+            .bind(uid)
+            .fetch_one(&h.st.db)
+            .await
+            .unwrap();
+    let user = async || {
+        let mut a = Authed::load(&h.st.db, uid).await.unwrap().unwrap();
+        a.session = Some(sid);
+        ApiAuthed::User(Box::new(a))
+    };
+    let scopes = vec!["media.grab".to_owned(), "queue.manage".to_owned()];
+    let key_id: i32 = sqlx::query_scalar(
+        "INSERT INTO api_keys (name, hash, scopes) VALUES ('replace', 'replace-test', $1) RETURNING id",
+    )
+    .bind(json!(scopes))
+    .fetch_one(&h.st.db)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO api_key_libraries ("apiKeyId", "libraryId") VALUES ($1, 1)"#)
+        .bind(key_id)
+        .execute(&h.st.db)
+        .await
+        .unwrap();
+    let key = ApiAuthed::Key(KeyAuthed {
+        id: key_id,
+        perms: Permissions::for_key(&scopes),
+        libraries: vec![1],
+        kinds: Kinds::all(),
+        lang: None,
+    });
+    let sql = async |q: &'static str, id: i32| {
+        sqlx::query(q).bind(id).execute(&h.st.db).await.unwrap();
+    };
+    let open_old = async || -> i32 {
+        sqlx::query_scalar(r#"SELECT id FROM acquisition_queue WHERE "mediaId" = 1 AND "ref" = 'old' AND "finishedAt" IS NULL"#)
+            .fetch_one(&h.st.db)
+            .await
+            .unwrap()
+    };
+    for (by_key, lose, restore, id) in [
+        (
+            false,
+            r#"UPDATE roles SET permissions = '["media.grab"]' WHERE id = $1"#,
+            Some(
+                r#"UPDATE roles SET permissions = '["media.grab", "queue.manage"]' WHERE id = $1"#,
+            ),
+            role,
+        ),
+        (
+            false,
+            "UPDATE users SET enabled = false WHERE id = $1",
+            Some("UPDATE users SET enabled = true WHERE id = $1"),
+            uid,
+        ),
+        (
+            false,
+            r#"UPDATE sessions SET "revokedAt" = now() WHERE id = $1"#,
+            Some(r#"UPDATE sessions SET "revokedAt" = NULL WHERE id = $1"#),
+            sid,
+        ),
+        (
+            true,
+            r#"UPDATE api_keys SET "expiresAt" = now() - interval '1 minute' WHERE id = $1"#,
+            Some(r#"UPDATE api_keys SET "expiresAt" = NULL WHERE id = $1"#),
+            key_id,
+        ),
+        (
+            true,
+            r#"DELETE FROM api_key_libraries WHERE "apiKeyId" = $1"#,
+            Some(r#"INSERT INTO api_key_libraries ("apiKeyId", "libraryId") VALUES ($1, 1)"#),
+            key_id,
+        ),
+        (true, "DELETE FROM api_keys WHERE id = $1", None, key_id),
+    ] {
+        forget(&h).await;
+        offer(&h, A, json!([release("a", 3)])).await;
+        queue_set(&h, A, 1, &["old"]).await;
+        let old = open_old().await;
+        let caller = if by_key { key.clone() } else { user().await };
+        let mut ask = Ask::default();
+        ask.manual = true;
+        ask.replace = true;
+        ask.authorize_replacement(&h.st, &caller, 1, Some(old))
+            .await
+            .unwrap();
+        sql(lose, id).await;
+        assert_eq!(
+            h.st.plugins.acquire_with(&t1, &ask).await,
+            Outcome::Error("authorization_changed".into()),
+            "{lose}"
+        );
+        assert!(grabbed(&h, A, 1).await.is_none(), "{lose}");
+        assert_eq!(open_old().await, old, "{lose}");
+        if let Some(q) = restore {
+            sql(q, id).await;
+        }
+        queue_set(&h, A, 1, &[]).await;
+    }
+
+    // A replaced row its provider can no longer remove is kept and named.
+    forget(&h).await;
+    offer(&h, A, json!([release("a", 3)])).await;
+    queue_set(&h, "other", 1, &["old"]).await;
+    let old = open_old().await;
+    let mut ask = Ask::default();
+    ask.manual = true;
+    ask.replace = true;
+    ask.authorize_replacement(&h.st, &user().await, 1, Some(old))
+        .await
+        .unwrap();
+    assert_eq!(
+        h.st.plugins.acquire_with(&t1, &ask).await,
+        Outcome::Partial {
+            provider: A.into(),
+            retained: Some(old),
+            reason: "old_transfer_changed".into(),
+        }
+    );
+    assert!(grabbed(&h, A, 1).await.is_some());
+    assert_eq!(open_old().await, old);
+    queue_set(&h, "other", 1, &[]).await;
+    queue_set(&h, A, 1, &[]).await;
 
     // A picked release is grabbed as is, without a search.
     forget(&h).await;
