@@ -167,6 +167,19 @@ async fn the_streams_rows_read_remote_from_the_engine_tags(pool: PgPool) {
     assert_eq!(remote(&sid), Some(json!(true)));
     assert_eq!(remote("lv-far"), Some(json!(true)));
     assert_eq!(remote("lv-near"), Some(json!(false)));
+    let groups = |sid: &str| {
+        body.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["sessionId"] == sid)
+            .map(|r| r["reasonGroups"].clone())
+    };
+    assert_eq!(
+        groups("lv-far"),
+        Some(json!([])),
+        "a live row has no reasons"
+    );
+    assert!(groups(&sid).is_some_and(|g| g.is_array()));
     c.fake.script(
         "GET",
         "/v1/sessions",

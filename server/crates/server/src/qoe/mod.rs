@@ -7,6 +7,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use history::group_of;
 pub use history::{__path_history, history};
 pub use playbacks::Struggling;
 pub use routes::{
