@@ -1033,7 +1033,11 @@
     "egress_bucket": "{{date}}: {{wan}} Mbps fora de casa, {{rest}} Mbps o resto",
     "egress_empty": "A medir desde {{time}}: o gráfico preenche-se com o tráfego.",
     "srv_engine": "Motor de vídeo",
-    "srv_ffmpeg": "ffmpeg {{version}}"
+    "srv_ffmpeg": "ffmpeg {{version}}",
+    "kpi_transcoder_aria": "{{used}} de {{total}} slots em uso",
+    "kpi_outbound_aria": "{{mbps}} Mbps fora de casa, upload do router {{upload}} Mbps",
+    "kpi_outbound_stale": "Sem dados recentes",
+    "egress_error": "Não foi possível carregar o tráfego de multimédia."
   },
   "setup": {
     "subtitle": "O endereço do seu servidor",

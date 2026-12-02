@@ -1033,7 +1033,11 @@
     "egress_bucket": "{{date}}: {{wan}} Mbps outside the home, {{rest}} Mbps the rest",
     "egress_empty": "Collecting since {{time}}: the chart fills in as traffic is measured.",
     "srv_engine": "Video engine",
-    "srv_ffmpeg": "ffmpeg {{version}}"
+    "srv_ffmpeg": "ffmpeg {{version}}",
+    "kpi_transcoder_aria": "{{used}} of {{total}} slots in use",
+    "kpi_outbound_aria": "{{mbps}} Mbps outside the home, box upload {{upload}} Mbps",
+    "kpi_outbound_stale": "No recent data",
+    "egress_error": "Media traffic could not be loaded."
   },
   "setup": {
     "subtitle": "The address of your server",

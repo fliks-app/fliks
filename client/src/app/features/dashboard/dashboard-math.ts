@@ -61,6 +61,11 @@ export function daysToFull(fs: Pick<FilesystemEntry, 'freeSpace' | 'addedBytes30
   return days > MAX_FORECAST_DAYS ? null : days;
 }
 
+/** Seconds each point covers: up to its `t` from the previous point's, the first one a full interval (a skipped sample widens the next). */
+export function pointSeconds(r: EgressReport): number[] {
+  return r.points.map((p, i) => (i === 0 ? r.intervalSeconds : (p.t - r.points[i - 1].t) / 1000));
+}
+
 export const mbps = (bytes: number, seconds: number) => (seconds > 0 ? (bytes * 8) / seconds / 1e6 : 0);
 
 export interface EgressBar {
@@ -78,10 +83,11 @@ const EGRESS_BUCKETS = 48;
 /** The 24 h series folded into at most `EGRESS_BUCKETS` bars, with the scale shared by the bars and the box upload line. */
 export function egressBars(r: EgressReport): { bars: EgressBar[]; scale: number; uploadPct: number | null } {
   const per = Math.max(1, Math.ceil(r.points.length / EGRESS_BUCKETS));
+  const secs = pointSeconds(r);
   const raw: Pick<EgressBar, 't' | 'wan' | 'rest'>[] = [];
   for (let i = 0; i < r.points.length; i += per) {
     const chunk = r.points.slice(i, i + per);
-    const seconds = chunk.length * r.intervalSeconds;
+    const seconds = secs.slice(i, i + per).reduce((a, n) => a + n, 0);
     const wanBytes = chunk.reduce((a, p) => a + p.wanBytes, 0);
     const totalBytes = chunk.reduce((a, p) => a + p.totalBytes, 0);
     raw.push({ t: chunk[chunk.length - 1].t, wan: mbps(wanBytes, seconds), rest: mbps(Math.max(0, totalBytes - wanBytes), seconds) });
