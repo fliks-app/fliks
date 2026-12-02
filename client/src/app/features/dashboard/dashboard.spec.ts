@@ -51,8 +51,6 @@ const egressAt = (end: number): EgressReport => ({
 
 interface Opts {
   dash: boolean;
-  /** Server supports `SERVER_SINCE.dashboardLoad`. */
-  load?: boolean;
   engine?: EngineReport;
   egress?: EgressReport;
   egressFn?: () => Promise<EgressReport>;
@@ -67,7 +65,7 @@ interface Opts {
 const HEALTH = { version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 }, logs: { errors24h: 500, errorsCapped: true, warnings24h: 4, since: '2026-11-30T00:00:00Z' } };
 
 function setup(opts: Opts) {
-  const gate = (v: string) => (v === SERVER_SINCE.dashboardLoad ? !!opts.load : v === SERVER_SINCE.dashboard ? opts.dash : true);
+  const gate = (v: string) => (v === SERVER_SINCE.dashboard ? opts.dash : true);
   const live = new Subject<ActiveStream[] | null>();
   const sse = sseStub({ optimizeEvents: new Subject() });
   TestBed.configureTestingModule({
@@ -123,7 +121,7 @@ describe('DashboardComponent', () => {
   afterEach(() => vi.useRealTimers());
 
   it('renders every block from its data', async () => {
-    const { fixture, live, el } = setup({ dash: true, load: true });
+    const { fixture, live, el } = setup({ dash: true });
     live.next([STREAM]);
     await settle(fixture);
     const text = el.textContent ?? '';
@@ -265,8 +263,8 @@ describe('DashboardComponent', () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the transcoder and outbound KPIs, the egress chart and the versions on a dashboardLoad server', async () => {
-    const { fixture, el, cmp, live } = setup({ dash: true, load: true });
+  it('shows the transcoder and outbound KPIs, the egress chart and the versions on a dashboard server', async () => {
+    const { fixture, el, cmp, live } = setup({ dash: true });
     live.next([STREAM]);
     await settle(fixture);
     expect(cmp.transcoder()).toMatchObject({ playbackRuns: 2, ffmpegSlots: 4, meter: 50 });
@@ -280,24 +278,24 @@ describe('DashboardComponent', () => {
   });
 
   it('flags a saturated transcoder and falls back to the engine state without load', async () => {
-    const full = setup({ dash: true, load: true, engine: { ...ENGINE, load: { playbackRuns: 4, ffmpegSlots: 4, saturated: true } } });
+    const full = setup({ dash: true, engine: { ...ENGINE, load: { playbackRuns: 4, ffmpegSlots: 4, saturated: true } } });
     await settle(full.fixture);
     expect(full.el.textContent).toContain('dashboard.kpi_transcoder_full');
     TestBed.resetTestingModule();
-    const down = setup({ dash: true, load: true, engine: { state: 'down' } });
+    const down = setup({ dash: true, engine: { state: 'down' } });
     await settle(down.fixture);
     expect(down.el.textContent).toContain('dashboard.engine_down');
   });
 
   it('says it is collecting right after a restart', async () => {
-    const { fixture, el } = setup({ dash: true, load: true, egress: { ...egressAt(Date.now()), points: [] } });
+    const { fixture, el } = setup({ dash: true, egress: { ...egressAt(Date.now()), points: [] } });
     await settle(fixture);
     expect(el.textContent).toContain('dashboard.egress_empty');
     expect(el.textContent).toContain('dashboard.kpi_outbound_none');
   });
 
   it('hides the load blocks on an older server', async () => {
-    const { fixture, el, live } = setup({ dash: true, load: false });
+    const { fixture, el, live } = setup({ dash: false });
     live.next([{ ...STREAM, remote: undefined } as ActiveStream]);
     await settle(fixture);
     expect(el.querySelector('#egress-title')).toBeNull();
@@ -317,14 +315,14 @@ describe('DashboardComponent', () => {
   });
 
   it('hides the outbound rate once the last point is older than two intervals', async () => {
-    const { fixture, el, cmp } = setup({ dash: true, load: true, egress: egressAt(Date.now() - 600_000) });
+    const { fixture, el, cmp } = setup({ dash: true, egress: egressAt(Date.now() - 600_000) });
     await settle(fixture);
     expect(cmp.outbound()).toBeNull();
     expect(el.textContent).toContain('dashboard.kpi_outbound_stale');
   });
 
   it('shows an error, not a skeleton, when the egress route fails', async () => {
-    const { fixture, el } = setup({ dash: true, load: true, egressFn: async () => { throw new Error('x'); } });
+    const { fixture, el } = setup({ dash: true, egressFn: async () => { throw new Error('x'); } });
     await settle(fixture);
     expect(el.textContent).toContain('dashboard.egress_error');
     expect(el.querySelector('#egress-title')!.closest('section')!.querySelector('.animate-pulse')).toBeNull();
@@ -333,7 +331,7 @@ describe('DashboardComponent', () => {
   it('polls the engine and egress on a timer, not on each streams tick', async () => {
     vi.useFakeTimers();
     let engineCalls = 0;
-    const { fixture, live } = setup({ dash: true, load: true });
+    const { fixture, live } = setup({ dash: true });
     const sys = TestBed.inject(SystemApiService);
     const engine = sys.engine;
     sys.engine = async () => (engineCalls++, engine());

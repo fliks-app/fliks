@@ -54,9 +54,9 @@ export interface ActiveStream {
   videoReasons: string[];
   audioReasons: string[];
   containerReasons: string[];
-  /** Served outside the home; absent from a server older than `dashboardLoad`. */
+  /** Served outside the home; absent from a server older than `SERVER_SINCE.dashboard`. */
   remote?: boolean;
-  /** Ids of the reason groups behind the decision, deduplicated; absent from a server older than `dashboardLoad`. */
+  /** Ids of the reason groups behind the decision, deduplicated; absent from a server older than `SERVER_SINCE.dashboard`. */
   reasonGroups: string[];
   /** Playback-quality diagnosis; null until the client has reported. */
   qoe: StreamQoe | null;

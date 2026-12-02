@@ -82,7 +82,6 @@ export class DashboardComponent implements OnInit {
   readonly dash = computed(() => this.serverVersion.supports(SERVER_SINCE.dashboard));
   readonly tasksOn = computed(() => this.serverVersion.supports(SERVER_SINCE.tasks));
   readonly optimizeOn = computed(() => this.serverVersion.supports(SERVER_SINCE.optimize));
-  readonly loadOn = computed(() => this.serverVersion.supports(SERVER_SINCE.dashboardLoad));
 
   readonly loading = signal(true);
   readonly stats = signal<StatsReport | null>(null);
@@ -277,11 +276,11 @@ export class DashboardComponent implements OnInit {
   }
 
   private async loadEngine() {
-    if (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboardLoad)) await this.safe(this.system.engine(), (v) => this.engine.set(v));
+    if (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard)) await this.safe(this.system.engine(), (v) => this.engine.set(v));
   }
 
   private async loadEgress() {
-    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboardLoad))) return;
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard))) return;
     this.now.set(Date.now());
     try {
       this.egress.set(await this.system.egress(24));
@@ -323,7 +322,7 @@ export class DashboardComponent implements OnInit {
   }
 
   streamReasons(s: ActiveStream): string {
-    return this.loadOn() ? s.reasonGroups.map((g) => this.translate.instant(`dashboard.reason.${reasonKey(g)}`)).join(', ') : '';
+    return this.dash() ? s.reasonGroups.map((g) => this.translate.instant(`dashboard.reason.${reasonKey(g)}`)).join(', ') : '';
   }
 
   progress(s: ActiveStream): number {

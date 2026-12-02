@@ -18,7 +18,7 @@
   </header>
 
   <!-- KPIs -->
-  <section class="grid grid-cols-2 gap-3" [class]="loadOn() ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-4'" [attr.aria-label]="'dashboard.kpis' | translate">
+  <section class="grid grid-cols-2 gap-3" [class]="dash() ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-4'" [attr.aria-label]="'dashboard.kpis' | translate">
     <a routerLink="/admin/streams" class="card bg-base-100 border border-base-200 hover:border-primary transition-colors">
       <div class="card-body py-4 px-5 gap-1">
         <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_playing' | translate }}</p>
@@ -58,7 +58,7 @@
         }
       </div>
     </a>
-    @if (loadOn()) {
+    @if (dash()) {
       <div class="card bg-base-100 border" [class.border-warning]="transcoder()?.saturated" [class.border-base-200]="!transcoder()?.saturated">
         <div class="card-body py-4 px-5 gap-1">
           <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_transcoder' | translate }}</p>
@@ -281,7 +281,7 @@
     </div>
   }
 
-  @if (loadOn()) {
+  @if (dash()) {
     <section class="card bg-base-100 border border-base-200" aria-labelledby="egress-title">
       <div class="card-body p-5 gap-4">
         <div class="flex flex-wrap items-center gap-3">
@@ -499,7 +499,7 @@
           <span class="text-sm text-base-content/60">{{ 'dashboard.srv_hw' | translate }}</span>
           <span class="font-semibold">{{ hwAccel() || ('dashboard.hw_none' | translate) }}</span>
         </div>
-        @if (loadOn() && engine()?.version; as v) {
+        @if (dash() && engine()?.version; as v) {
           <div class="rounded-box border border-base-200 bg-base-100 px-4 py-3 flex flex-col gap-0.5">
             <span class="text-sm text-base-content/60">{{ 'dashboard.srv_engine' | translate }}</span>
             <span class="font-semibold">{{ v }}</span>
