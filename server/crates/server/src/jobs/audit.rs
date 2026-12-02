@@ -35,7 +35,7 @@ const STATUS: &str = "CASE state WHEN 'queued' THEN 'queued' WHEN 'running' THEN
     WHEN 'paused' THEN 'running' WHEN 'done' THEN 'completed' WHEN 'skipped' THEN 'completed' ELSE 'failed' END";
 
 /// Rows a bulk job's items are not listed (`TaskRow::unlisted`).
-const LISTED: &str = r#""parentId" IS NULL AND NOT COALESCE("originRef" ? 'bulk', false)"#;
+const LISTED: &str = r#""parentId" IS NULL AND NOT COALESCE("originRef" ? 'unlisted', false)"#;
 
 /// The `Command` columns of a `tasks` row; a cancelled row reads as interrupted, or as stopped by a user.
 /// `UpdatePlugins` alone had a body of its own, its updated/skipped summary.
