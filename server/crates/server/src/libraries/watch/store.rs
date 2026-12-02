@@ -85,18 +85,6 @@ pub async fn title(st: &AppState, media: i32) -> sqlx::Result<Option<(String, Me
     Ok(r.and_then(|(t, k)| Some((t, MediaKind::parse(&k)?))))
 }
 
-/// Whether the walk lists a linked file at `rel`: depth, hidden names, samples and bonus folders as `collect` reads them.
-fn collectible(rel: &str) -> bool {
-    use fliks_domain::media::bonus::{is_bonus_dir, is_sample_file};
-    let segs: Vec<&str> = rel.split('/').collect();
-    let (name, dirs) = segs.split_last().map_or(("", &[][..]), |(n, d)| (*n, d));
-    segs.len() <= 4
-        && !is_sample_file(name)
-        && !crate::ingest::disk::is_hidden(name, false)
-        && !dirs.iter().any(|d| crate::ingest::disk::is_hidden(d, true))
-        && !dirs.iter().skip(1).any(|d| is_bonus_dir(d))
-}
-
 /// The video files linked in a library folder, keyed by NFC path, as the tracker compares them.
 pub async fn linked(st: &AppState, folder: i32) -> sqlx::Result<super::track::Linked> {
     let rows: Vec<(i32, i32, String, i64, Option<i64>)> = sqlx::query_as(
@@ -113,7 +101,7 @@ pub async fn linked(st: &AppState, folder: i32) -> sqlx::Result<super::track::Li
             let rel = rel.replace('\\', "/");
             (rel, file_id, media_id, size, mtime_ms)
         })
-        .filter(|r| collectible(&r.0))
+        .filter(|r| crate::ingest::disk::is_listed(&r.0))
         .map(|(rel, file_id, media_id, size, mtime_ms)| {
             (
                 super::snapshot::nfc(&rel),
@@ -134,7 +122,9 @@ pub async fn linked(st: &AppState, folder: i32) -> sqlx::Result<super::track::Li
 pub async fn failed_history(st: &AppState, folder: i32) -> sqlx::Result<Vec<(String, u64, i64)>> {
     let rows: Vec<serde_json::Value> = sqlx::query_scalar(
         r#"SELECT payload -> 'watch' -> 'files' FROM tasks
-           WHERE kind = 'Import' AND "originKind" = 'watch' AND state IN ('failed', 'skipped')
+           WHERE kind = 'Import' AND "originKind" = 'watch'
+             AND (state = 'failed' OR (state = 'skipped' AND error ->> 'key' = 'tasks.skipped.incomplete'))
+             AND "endedAt" > now() - interval '1 day'
              AND (payload -> 'watch' ->> 'folderId')::int = $1"#,
     )
     .bind(folder)
@@ -167,4 +157,35 @@ pub async fn folder_names(st: &AppState, ids: &[i32]) -> sqlx::Result<Vec<(i32, 
         .bind(ids)
         .fetch_all(&st.db)
         .await
+}
+
+/// The identifier a media of this library already has for the folder, when one was matched.
+pub async fn owner_ids(
+    st: &AppState,
+    library: i32,
+    folder: &str,
+    kind: &str,
+) -> sqlx::Result<Option<(String, String)>> {
+    sqlx::query_as(
+        r#"SELECT e.provider, e.value::text FROM media m JOIN media_external_ids e ON e."mediaId" = m.id
+           WHERE m."libraryId" = $1 AND m."folderName" = $2 AND m.type = $3
+           ORDER BY m.id, CASE e.provider WHEN 'tmdb' THEN 0 WHEN 'tvdb' THEN 1 ELSE 2 END LIMIT 1"#,
+    )
+    .bind(library)
+    .bind(folder)
+    .bind(kind)
+    .fetch_optional(&st.db)
+    .await
+}
+
+/// Whether another media of the same library already has `folder` as its folder name.
+pub async fn folder_taken(st: &AppState, media: i32, folder: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM media m WHERE m."folderName" = $2 AND m.id <> $1
+             AND m."libraryId" IS NOT DISTINCT FROM (SELECT "libraryId" FROM media WHERE id = $1))"#,
+    )
+    .bind(media)
+    .bind(folder)
+    .fetch_one(&st.db)
+    .await
 }

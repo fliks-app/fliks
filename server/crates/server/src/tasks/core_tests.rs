@@ -30,7 +30,7 @@ async fn put(
     sqlx::query(
         r#"INSERT INTO tasks (id, "parentId", "rootId", kind, lane, state, phase, position, "originKind", payload)
            VALUES ($1, $2, COALESCE((SELECT "rootId" FROM tasks WHERE id = $2), $1), $3, $3, $4, $5, $1, 'manual',
-                   '{"source": "library"}')"#,
+                   '{"source": "library", "item": {"transfer": "copy"}}')"#,
     )
     .bind(id)
     .bind(parent)

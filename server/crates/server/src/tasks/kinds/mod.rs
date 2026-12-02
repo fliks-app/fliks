@@ -117,8 +117,9 @@ pub struct Kind {
     /// Waits before each automatic retry of a failed body; empty fails at once.
     pub retry_delays: &'static [u64],
     pub on_restart: Restart,
-    /// With `Restart::Resume`: whether a row with this payload resumes; the others fail like `Restart::Fail`.
-    pub resumes: fn(&Value) -> bool,
+    /// With `Restart::Resume`: whether this row resumes; the others restart like `Restart::Fail` (a row whose
+    /// body ended keeps waiting for its descendants).
+    pub resumes: fn(&TaskRow) -> bool,
     /// The dedupe key is freed when the body ends, so the next request does not wait for the children.
     pub release_key_at_children: bool,
     pub main_phase: Option<&'static str>,

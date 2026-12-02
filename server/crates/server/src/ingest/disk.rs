@@ -52,7 +52,7 @@ use fliks_domain::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -177,12 +177,31 @@ struct Group {
     files: Vec<FileEntry>,
 }
 
+/// Whether a listing of the library folder reaches a video file at `rel` (depth, hidden names, samples and
+/// bonus folders as `collect` reads them): what the rows of a watched folder are compared against.
+pub(crate) fn is_listed(rel: &str) -> bool {
+    let segs: Vec<&str> = rel.split('/').collect();
+    let Some((name, dirs)) = segs.split_last() else {
+        return false;
+    };
+    segs.len() <= 4
+        && is_video(name)
+        && !is_sample_file(name)
+        && !is_hidden(name, false)
+        && !dirs.iter().any(|d| is_hidden(d, true))
+        && !dirs.iter().skip(1).any(|d| is_bonus_dir(d))
+}
+
 /// What a listing could not settle: it stopped at an unreadable entry, or met a link to nothing.
 #[derive(Debug, Default)]
 pub struct Listing {
     pub complete: bool,
     /// Video links whose target cannot be read (a dropped branch or a debrid link): present, not removable.
     pub dangling: Vec<PathBuf>,
+    /// Every directory the walk read: a watch listens to each of them.
+    pub dirs: Vec<PathBuf>,
+    /// The directories below the root that hold no entry at all: an unmounted share leaves one.
+    pub empty_dirs: Vec<PathBuf>,
 }
 
 /// Rule 62: Fliks's own temporaries, AppleDouble files, rsync temporaries and system folders never count.
@@ -225,7 +244,7 @@ pub(crate) fn collect_checked(
 ) -> Listing {
     let mut listing = Listing {
         complete: true,
-        dangling: vec![],
+        ..Listing::default()
     };
     walk_dir(dir, depth, types, out, &mut listing);
     listing
@@ -256,12 +275,18 @@ fn walk_dir(
         listing.complete = false;
         return;
     };
+    listing.dirs.push(dir.to_path_buf());
     let mut entries = vec![];
+    let mut any = false;
     for e in rd {
+        any = true;
         match e {
             Ok(e) => entries.push(e),
             Err(_) => listing.complete = false,
         }
+    }
+    if !any && depth > 0 {
+        listing.empty_dirs.push(dir.to_path_buf());
     }
     entries.sort_by_key(|e| e.file_name());
     let mut subdirs = vec![];
@@ -368,7 +393,7 @@ pub(crate) async fn scan_files(
     types: &[MediaKind],
     provider: &str,
     linked: &HashMap<PathBuf, String>,
-    only: &HashSet<PathBuf>,
+    only: &[PathBuf],
 ) -> Scanned {
     scan_under(
         ctx,
@@ -397,7 +422,7 @@ async fn scan_under(
     types: &[MediaKind],
     provider: &str,
     linked: &HashMap<PathBuf, String>,
-    only: Option<&HashSet<PathBuf>>,
+    only: Option<&[PathBuf]>,
 ) -> Scanned {
     let st = &ctx.st;
     let r = PathBuf::from(root);
@@ -406,19 +431,20 @@ async fn scan_under(
     let music = types.contains(&MediaKind::Album) && !book;
     let podcast = types.contains(&MediaKind::Podcast);
     let kinds = types.to_vec();
-    let all = tokio::task::spawn_blocking(move || {
-        let mut out = vec![];
-        collect(&r, 0, &kinds, &mut out);
-        out
-    })
-    .await
-    .unwrap_or_default();
+    // A burst names its files: nothing is walked again (rule 72b).
     let all: Vec<PathBuf> = match only {
-        Some(only) => all
-            .into_iter()
-            .filter(|p| only.contains(&fsx::nfc_path(p)))
+        Some(files) => files
+            .iter()
+            .filter(|p| is_video(&file_name(p)) && !is_sample_file(&file_name(p)))
+            .cloned()
             .collect(),
-        None => all,
+        None => tokio::task::spawn_blocking(move || {
+            let mut out = vec![];
+            collect(&r, 0, &kinds, &mut out);
+            out
+        })
+        .await
+        .unwrap_or_default(),
     };
     // A library that takes books keeps `.cbz` and `.pdf` as books; a comic-only one reads them as comics.
     let (book_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = all
@@ -909,10 +935,7 @@ fn is_linked(linked: &HashMap<PathBuf, String>, p: impl AsRef<Path>) -> bool {
     linked.contains_key(&fsx::nfc_path(p.as_ref()))
 }
 
-fn linked_owner<'a>(
-    linked: &'a HashMap<PathBuf, String>,
-    p: impl AsRef<Path>,
-) -> Option<&'a String> {
+fn linked_owner(linked: &HashMap<PathBuf, String>, p: impl AsRef<Path>) -> Option<&String> {
     linked.get(&fsx::nfc_path(p.as_ref()))
 }
 
@@ -1183,7 +1206,7 @@ pub struct Batch {
 }
 
 /// One key per orphan group (rule 64): a series by its folder, any other title by its first file.
-fn import_key(item: &Value) -> String {
+pub(crate) fn import_key(item: &Value) -> String {
     let (lib, kind) = (
         &item["libraryId"],
         item["type"].as_str().unwrap_or_default(),
@@ -1195,6 +1218,23 @@ fn import_key(item: &Value) -> String {
             item["folderName"].as_str().unwrap_or_default()
         ),
     }
+}
+
+/// The `Import` child of item `index` of a library import batch.
+pub(crate) fn batch_child(
+    item: &Value,
+    index: usize,
+    total: usize,
+    user: &Value,
+    batch: i64,
+) -> NewTask {
+    let folder = item["folderName"].as_str().unwrap_or_default();
+    NewTask::new("Import")
+        .subject(serde_json::to_value(Subj::titled(folder)).unwrap_or_default())
+        .payload(json!({
+            "source": "library", "index": index, "item": item, "userId": user, "key": import_key(item),
+            "lane": format!("import-batch:{batch}"), "total": total,
+        }))
 }
 
 /// The `LibraryImport` body: one `Import` child per title, in order; a resumed body skips the ones it queued.
@@ -1225,14 +1265,7 @@ pub async fn batch_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         if queued.contains(&(i as i64)) {
             continue;
         }
-        let folder = item["folderName"].as_str().unwrap_or_default();
-        let key = import_key(item);
-        let child = NewTask::new("Import")
-            .subject(serde_json::to_value(Subj::titled(folder)).unwrap_or_default())
-            .payload(json!({
-                "source": "library", "index": i, "item": item, "userId": user, "key": key,
-                "lane": format!("import-batch:{}", ctx.row.id), "total": total,
-            }));
+        let child = batch_child(item, i, total, &user, ctx.row.id);
         ctx.enqueue_child(child).await?;
     }
     ctx.set_phase("children").await?;
@@ -1278,6 +1311,7 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         subject: None,
     });
     let mut unfinished: Vec<String> = vec![];
+    let mut provider_down = false;
     let outcome = async {
         let a = Authed::load(&st.db, user)
             .await?
@@ -1290,12 +1324,32 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
                 return Ok(None);
             }
         }
-        auto_pick(st, &mut d).await?;
+        if let Err(e) = auto_pick(st, &mut d).await {
+            if p["watch"].is_object() {
+                // A provider that does not answer is not the file's fault: the import waits, it does not fail.
+                tracing::warn!(
+                    "watch import of \"{folder}\" waits for the providers: {}",
+                    e.text()
+                );
+                provider_down = true;
+                return Ok(None);
+            }
+            return Err(e);
+        }
         relink_orphans(st, &a, d).await.map(Some)
     }
     .await;
     let outcome = match outcome {
-        Ok(None) => return Err(TaskError::Skipped(INCOMPLETE.to_owned())),
+        Ok(None) => {
+            let why = if provider_down {
+                PROVIDER_DOWN
+            } else {
+                INCOMPLETE
+            };
+            // A skipped import of a manual batch still ends for it: the batch's own end does not wait for ever.
+            batch_item_ended(st, ctx.row.parent_id, user, (0, 0, false));
+            return Err(TaskError::Skipped(why.to_owned()));
+        }
         Ok(Some(r)) => Ok(r),
         Err(e) => Err(e),
     };
@@ -1326,6 +1380,7 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
 
 /// A watch import that found nothing finished yet: the watcher offers the files again later.
 pub const INCOMPLETE: &str = "tasks.skipped.incomplete";
+const PROVIDER_DOWN: &str = "tasks.skipped.provider_down";
 
 /// Rule 21a and 100 on the files of a watch import: the finished ones stay, the others are returned.
 async fn hold_unfinished(st: &AppState, d: &mut RelinkDto) -> Vec<String> {
