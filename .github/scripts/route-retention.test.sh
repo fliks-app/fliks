@@ -14,4 +14,5 @@ n=0
 ./route-retention.sh "$tmp/old.json" "$tmp/removed.json" "$tmp/none.txt" 2>/dev/null && { echo "FAIL: a removed operation must fail"; n=1; }
 ./route-retention.sh "$tmp/old.json" "$tmp/removed.json" "$tmp/allowed.txt" 2>/dev/null || { echo "FAIL: a listed removal must pass"; n=1; }
 ./route-retention.sh "$tmp/added.json" "$tmp/added.json" "$tmp/stale.txt" 2>/dev/null && { echo "FAIL: a stale line must fail"; n=1; }
+./route-retention.sh "$tmp/old.json" "$tmp/added.json" "$tmp/allowed.txt" 2>/dev/null && { echo "FAIL: a line for a still served operation must fail"; n=1; }
 exit $n

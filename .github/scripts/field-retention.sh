@@ -3,7 +3,7 @@
 # Fails when a JSON key path of a recorded response body (parity scenarios) of the last release is gone or has
 # another type now. Arrays collapse to [] (data[].id); null <-> another type is allowed (nullable values vary).
 # Exemptions: `METHOD /path keypath` lines of wire-breaks.txt (keypath `*` = the whole route); a line that
-# exempts nothing fails, like in route-retention.sh.
+# excuses no actual difference fails, like in route-retention.sh.
 set -euo pipefail
 export LC_ALL=C
 allowed=${3:-"$(dirname "$0")/../../server/wire-breaks.txt"}
@@ -33,15 +33,19 @@ awk -F'\t' -v OFS='\t' '
   END {
     for (k in seen) {
       split(k, a, OFS)
-      if (a[2] OFS a[4] in ex || a[2] OFS "*" in ex) { used[a[2] OFS (a[2] OFS "*" in ex ? "*" : a[4])]; continue }
       r3 = a[1] OFS a[2] OFS a[3]
-      if (!(r3 in rt)) { if (!(r3 in said)) print a[1], a[2], a[3], "*", (a[1] in files ? "response no longer recorded" : "scenario file gone"); said[r3] }
-      else if (!(k in here) && !under(r3, a[4])) print a[1], a[2], a[3], a[4], "gone"
-      else if (k in here && o[k] != "" && n[k] != "" && o[k] != n[k]) print a[1], a[2], a[3], a[4], "type" o[k] " ->" n[k]
+      if (!(r3 in rt)) why = (a[1] in files) ? "response no longer recorded" : "scenario file gone"
+      else if (!(k in here) && !under(r3, a[4])) why = "gone"
+      else if (k in here && o[k] != "" && n[k] != "" && o[k] != n[k]) why = "type" o[k] " ->" n[k]
+      else continue
+      if ((a[2] OFS a[4]) in ex) { used[a[2] OFS a[4]]; continue }
+      if ((a[2] OFS "*") in ex) { used[a[2] OFS "*"]; continue }
+      if (r3 in rt) print a[1], a[2], a[3], a[4], why
+      else if (!(r3 in said)) { print a[1], a[2], a[3], "*", why; said[r3] }
     }
     for (e in ex) if (!(e in used)) print "STALE", e
   }' "$tmp/ex" "$tmp/old" "$tmp/new" | sort > "$tmp/out"
-# a stale line is an exemption for a route or key path the released recordings never had
+# a stale line excuses no key path that is actually gone or retyped
 bad=$(grep -v '^STALE' "$tmp/out" || true)
 stale=$(grep '^STALE' "$tmp/out" | cut -f2- || true)
 [ -z "$bad" ] || { echo "Response key paths of the last release gone or retyped (file, route, status, key path, change):" >&2; echo "$bad" >&2; }
