@@ -266,7 +266,6 @@ export class DashboardComponent implements OnInit {
   }
 
   private async loadHistory() {
-    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard))) return;
     this.historyFailed.set(false);
     try {
       this.history.set(await this.qoeApi.history(this.range()));
@@ -276,11 +275,10 @@ export class DashboardComponent implements OnInit {
   }
 
   private async loadEngine() {
-    if (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard)) await this.safe(this.system.engine(), (v) => this.engine.set(v));
+    await this.safe(this.system.engine(), (v) => this.engine.set(v));
   }
 
   private async loadEgress() {
-    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard))) return;
     this.now.set(Date.now());
     try {
       this.egress.set(await this.system.egress(24));

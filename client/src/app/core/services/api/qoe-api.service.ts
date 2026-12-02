@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import type { MediaProgressSubject } from '../sse.service';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 // Wire contract: plan/playback-qoe.plan.md. Every backend shape the admin UI
 // reads is mapped here, so a backend adjustment touches this file only.
@@ -234,6 +235,7 @@ function normalizeRow(row: RawRow): QoeSessionRow {
 @Injectable({ providedIn: 'root' })
 export class QoeApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
 
   async summary(days: number): Promise<QoeSummary> {
     return firstValueFrom(
@@ -241,7 +243,9 @@ export class QoeApiService {
     );
   }
 
-  history(range: QoeHistoryRange): Promise<QoeHistory> {
+  /** `null` before `SERVER_SINCE.dashboard`, which has no such route. */
+  async history(range: QoeHistoryRange): Promise<QoeHistory | null> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard))) return null;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return firstValueFrom(this.http.get<QoeHistory>('/api/system/qoe/history', { params: { range, tz } }));
   }
