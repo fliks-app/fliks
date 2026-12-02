@@ -132,12 +132,16 @@ fn unavailable(msg: &str) -> AppError {
     AppError::with_message(StatusCode::SERVICE_UNAVAILABLE, msg.to_owned())
 }
 
-/// Step 14: `EngineError` 400 is the client's, a 503 `no_playback_node` has its own code; everything else is
-/// the engine being unavailable.
+/// Step 14: `EngineError` 400 is the client's, a 503 `no_playback_node` has its own code, a 410 is a reservation
+/// revoked while it opened (final, never retried); everything else is the engine being unavailable.
 fn open_error(e: EngineError) -> AppError {
     match e {
         EngineError::Http { status: 400, .. } => AppError::bad_request(e.to_string()),
         EngineError::NotRunning => unavailable(&e.to_string()),
+        EngineError::Http { status: 410, .. } => AppError::with_message(
+            StatusCode::GONE,
+            "The playback session was revoked before it opened".to_owned(),
+        ),
         EngineError::Http {
             status: 503,
             code: Some(code),
