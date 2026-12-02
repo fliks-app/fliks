@@ -305,6 +305,8 @@ impl Harness {
         ));
         st.plugins.attach(&st);
         st.plugins.spawn(&st);
+        // An ingest is an Import task: without the dispatcher `library.ingest` never returns.
+        fliks_server::tasks::spawn(&st);
 
         let id = setup.template["id"].as_str().expect("an id").to_owned();
         let mut settings = vec![("plugins.allow_unsigned".to_owned(), Some("true".to_owned()))];
