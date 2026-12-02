@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -10,7 +10,8 @@ import { EnabledSwitchComponent } from '../../../shared/components/enabled-switc
 import { CardActionsDirective } from '../../../shared/directives/card-actions.directive';
 import { normalizeText } from '../../../core/utils/normalize-text';
 import { PluginInspectReport, PluginsApiService } from '../../../core/services/api/plugins-api.service';
-import { keepRouteFresh } from '../../../core/services/keep-route-fresh';
+import { NavbarService } from '../../../core/services/navbar.service';
+import { ScrollMemoryService } from '../../../core/services/scroll-memory.service';
 import { PluginInstallConsentComponent } from './plugin-install-consent/plugin-install-consent';
 import { PluginSourcesComponent } from './plugin-sources/plugin-sources';
 import { PluginSettingsComponent } from './plugin-settings/plugin-settings';
@@ -37,7 +38,8 @@ const kindRank = (k: string) => (KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) 
   ],
   templateUrl: './plugins.html',
 })
-export class PluginsSettingsComponent implements OnInit {
+export class PluginsSettingsComponent implements OnInit, OnDestroy {
+  private static readonly SCROLL_KEY = 'admin-plugins';
   protected readonly icons = icons;
 
   private readonly api = inject(PluginsApiService);
@@ -45,6 +47,8 @@ export class PluginsSettingsComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected readonly state = inject(PluginsState);
+  private readonly scrollMemory = inject(ScrollMemoryService);
+  private readonly navbar = inject(NavbarService);
 
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
   private readonly consentSheet = viewChild<PluginInstallConsentComponent>('consentSheet');
@@ -53,8 +57,6 @@ export class PluginsSettingsComponent implements OnInit {
 
   readonly uploading = signal(false);
   protected readonly posterName = pluginPosterName;
-  // Cached so the card is still stamped when its detail page morphs back into it.
-  private readonly routeFresh = keepRouteFresh({ refresh: () => void this.state.reload() });
 
   protected readonly categoryIds = CATEGORIES;
   protected readonly categoryOf = categoryOf;
@@ -178,7 +180,14 @@ export class PluginsSettingsComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.scrollMemory.activate(PluginsSettingsComponent.SCROLL_KEY);
+    // The root state still holds the list, so the page is laid out before the reload lands.
+    if (this.navbar.navigatedBack()) this.scrollMemory.restoreSticky(PluginsSettingsComponent.SCROLL_KEY);
     void this.state.reload();
+  }
+
+  ngOnDestroy(): void {
+    this.scrollMemory.deactivateIf(PluginsSettingsComponent.SCROLL_KEY);
   }
 
   pickFile(): void {

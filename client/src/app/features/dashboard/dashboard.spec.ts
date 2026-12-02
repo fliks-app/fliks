@@ -62,7 +62,7 @@ interface Opts {
   byDevice?: unknown[];
 }
 
-const HEALTH = { version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 }, logs: { errors24h: 500, errorsCapped: true, warnings24h: 4, since: '2026-11-30T00:00:00Z' } };
+const HEALTH = { version: '7.5.0', uptimeSeconds: 200_000, database: { ok: true, latencyMs: 2 } };
 
 function setup(opts: Opts) {
   const gate = (v: string) => (v === SERVER_SINCE.dashboard ? opts.dash : true);
@@ -155,7 +155,6 @@ describe('DashboardComponent', () => {
     expect(el.querySelector('#prof-title')).toBeNull();
     expect(el.textContent).not.toContain('dashboard.disk_forecast');
     expect(el.querySelector('#srv-title')).toBeTruthy();
-    expect(el.textContent).not.toContain('dashboard.srv_logs');
   });
 
   it('forecasts the days to full and caps a distant horizon', async () => {
@@ -198,16 +197,6 @@ describe('DashboardComponent', () => {
     await settle(fixture);
     expect(ranges).toEqual(['7d', '30d']);
     expect(el.querySelector('#plays-title ~ .join .btn-active')?.textContent).toContain('dashboard.range_30d');
-  });
-
-  it('flags the logs as since start only when no ring is capped', async () => {
-    const capped = setup({ dash: true });
-    await settle(capped.fixture);
-    expect(capped.cmp.logsSinceStart()).toBe(false);
-    TestBed.resetTestingModule();
-    const open = setup({ dash: true, health: { ...HEALTH, logs: { ...HEALTH.logs, errorsCapped: false, warningsCapped: false } } });
-    await settle(open.fixture);
-    expect(open.cmp.logsSinceStart()).toBe(true);
   });
 
   it('reloads the tasks after a task event, debounced', async () => {
@@ -272,7 +261,6 @@ describe('DashboardComponent', () => {
     const text = el.textContent ?? '';
     expect(text).toContain('dashboard.kpi_transcoder_nodes');
     expect(text).toContain('0.9.1');
-    expect(text).toContain('dashboard.srv_ffmpeg');
     expect(el.querySelector('article')?.textContent).toContain('dashboard.outside_home');
     expect(el.querySelectorAll('#egress-title')[0].closest('section')!.querySelectorAll('[role="img"]')).toHaveLength(2);
   });

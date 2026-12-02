@@ -93,7 +93,7 @@
       </div>
     }
     @if (replayedAutomatically() && t.retriedBy) {
-      <a class="link text-base-content/60" routerLink="/admin/system/activity" [queryParams]="{ tab: 'live', task: t.retriedBy }">
+      <a class="link text-base-content/60" routerLink="/admin/activity" [queryParams]="{ tab: 'live', task: t.retriedBy }">
         {{ 'activity_page.retried_automatically' | translate }}
       </a>
     }

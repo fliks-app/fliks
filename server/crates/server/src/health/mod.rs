@@ -76,13 +76,7 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
         .await
         .filter(|p| p.fs.is_none_or(|f| seen.insert(f)))
     {
-        out.extend(checks::space(
-            "data",
-            "data",
-            p.avail,
-            floor,
-            "/admin/system",
-        ));
+        out.extend(checks::space("data", "data", p.avail, floor, "/admin"));
     }
 
     out.extend(checks::storage(

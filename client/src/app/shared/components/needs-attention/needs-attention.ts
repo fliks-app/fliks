@@ -1,3 +1,5 @@
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../icons';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -23,10 +25,11 @@ const KNOWN_CODES = new Set([
 
 @Component({
   selector: 'app-needs-attention',
-  imports: [RouterLink, TranslatePipe, LocaleDatePipe],
+  imports: [RouterLink, TranslatePipe, LocaleDatePipe, LucideDynamicIcon],
   templateUrl: './needs-attention.html',
 })
 export class NeedsAttentionComponent implements OnInit {
+  protected readonly icons = icons;
   private readonly api = inject(SystemChecksApiService);
   private readonly translate = inject(TranslateService);
   readonly report = this.api.report;

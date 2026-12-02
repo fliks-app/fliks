@@ -1,6 +1,8 @@
 import { Component, OnInit, WritableSignal, computed, inject, signal } from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../../shared/icons';
 import { ApiKeyScopesComponent } from './api-key-scopes';
 import { FULL_ACCESS, scopeLabel } from '../../../core/permissions';
 import { parsePluginGrant } from '../../../core/utils/plugin-grant';
@@ -39,6 +41,7 @@ const sameSet = <T>(a: T[], b: T[]) => a.length === b.length && a.every((x) => b
     ModalComponent,
     ModalHeaderComponent,
     ModalFooterComponent,
+    LucideDynamicIcon,
   ],
   templateUrl: './api-keys.html',
 })
@@ -50,6 +53,7 @@ export class ApiKeysSettingsComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
+  protected readonly icons = icons;
   readonly expiryChoices = EXPIRY_CHOICES;
   readonly keys = signal<ApiKey[]>([]);
   readonly libraries = signal<Library[]>([]);

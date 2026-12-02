@@ -9,32 +9,6 @@
     </button>
   </div>
 
-  @if (issued(); as t) {
-    <div class="alert alert-warning items-start" data-testid="api-key-issued">
-      <div class="flex-1 min-w-0 flex flex-col gap-2">
-        <p class="font-medium">{{ 'settings.api_keys.created_title' | translate }}</p>
-        <p class="text-sm">{{ 'settings.api_keys.created_hint' | translate }}</p>
-        <div class="flex gap-2 items-center">
-          <input
-            class="input input-bordered input-sm flex-1 min-w-0 font-mono text-base-content"
-            readonly
-            [value]="t.token"
-            [attr.aria-label]="'settings.api_keys.token_label' | translate: { name: t.name }"
-          />
-          @if (canCopy) {
-            <button type="button" class="btn btn-sm shrink-0" (click)="copy(t.token)">
-              {{ 'common.copy' | translate }}
-            </button>
-          }
-        </div>
-        <p class="text-sm">{{ 'settings.api_keys.api_hint' | translate }}</p>
-      </div>
-      <button type="button" class="btn btn-sm shrink-0" (click)="issued.set(null)">
-        {{ 'settings.api_keys.dismiss' | translate }}
-      </button>
-    </div>
-  }
-
   @if (keys().length) {
     <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
       <table class="table">
@@ -118,7 +92,7 @@
   </div>
 </ng-template>
 
-<dialog appModal boxClass="max-w-2xl" [shown]="!!editing()" (close)="editing.set(null)">
+<dialog appModal boxClass="max-w-4xl" [shown]="!!editing()" (close)="editing.set(null)">
   <app-modal-header [title]="'settings.api_keys.edit_title' | translate" />
   <div class="flex flex-col gap-4">
     <app-input-field
@@ -159,7 +133,7 @@
   </app-modal-footer>
 </dialog>
 
-<dialog appModal boxClass="max-w-2xl" data-testid="api-key-create-dialog" [shown]="creating()" (close)="creating.set(false)">
+<dialog appModal boxClass="max-w-4xl" data-testid="api-key-create-dialog" [shown]="creating()" (close)="creating.set(false)">
   <app-modal-header [title]="'settings.api_keys.add' | translate" />
   <div class="flex flex-col gap-4">
     <app-input-field
@@ -201,5 +175,35 @@
       }
       {{ 'settings.api_keys.create' | translate }}
     </button>
+  </app-modal-footer>
+</dialog>
+
+<dialog appModal boxClass="max-w-2xl" data-testid="api-key-issued" [shown]="!!issued()" (close)="issued.set(null)">
+  <app-modal-header [title]="'settings.api_keys.created_title' | translate" />
+  @if (issued(); as t) {
+    <div class="flex flex-col gap-3">
+      <p class="flex items-center gap-2 text-sm text-warning">
+        <svg [lucideIcon]="icons.TriangleAlert" class="h-4 w-4 shrink-0"></svg>
+        {{ 'settings.api_keys.created_hint' | translate }}
+      </p>
+      <div class="join w-full">
+        <input
+          class="input input-bordered join-item flex-1 min-w-0 font-mono"
+          readonly
+          [value]="t.token"
+          [attr.aria-label]="'settings.api_keys.token_label' | translate: { name: t.name }"
+        />
+        @if (canCopy) {
+          <button type="button" class="btn btn-primary join-item" (click)="copy(t.token)">
+            <svg [lucideIcon]="icons.Copy" class="h-4 w-4"></svg>
+            {{ 'common.copy' | translate }}
+          </button>
+        }
+      </div>
+      <p class="text-sm text-base-content/60">{{ 'settings.api_keys.api_hint' | translate }}</p>
+    </div>
+  }
+  <app-modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="issued.set(null)">{{ 'settings.api_keys.dismiss' | translate }}</button>
   </app-modal-footer>
 </dialog>

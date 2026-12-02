@@ -2,7 +2,6 @@
   <header class="flex flex-wrap items-end gap-4">
     <div class="flex-1 min-w-64">
       <h1 class="text-2xl font-bold">{{ 'dashboard.title' | translate }}</h1>
-      <p class="text-sm text-base-content/60 mt-1">{{ 'dashboard.subtitle' | translate }}</p>
     </div>
     <div class="flex items-center gap-3">
       @if (liveAt(); as at) {
@@ -107,7 +106,7 @@
     <section class="xl:col-span-2 flex flex-col gap-3" aria-labelledby="np-title">
       <div class="flex items-baseline gap-3">
         <h2 id="np-title" class="text-lg font-semibold">{{ 'dashboard.now_playing' | translate }}</h2>
-        <a routerLink="/admin/streams" class="link link-primary text-sm ml-auto">{{ 'dashboard.all_activity' | translate }} →</a>
+        <a routerLink="/admin/streams" class="link link-primary text-sm ml-auto inline-flex items-center gap-1">{{ 'dashboard.all_activity' | translate }}<svg [lucideIcon]="icons.ArrowRight" class="h-4 w-4"></svg></a>
       </div>
       @if (playing().length === 0) {
         <p class="text-sm text-base-content/60">{{ 'dashboard.now_empty' | translate }}</p>
@@ -173,12 +172,12 @@
           } @else {
             <ul class="flex flex-col divide-y divide-base-200">
               @for (i of contentItems(); track i.key) {
-                <li class="flex gap-3 py-3">
-                  <span class="status status-info mt-2 shrink-0"></span>
-                  <div class="min-w-0 flex-1 flex flex-col gap-0.5">
-                    <p class="text-sm font-medium">{{ 'dashboard.content_' + i.key | translate: { count: i.count } }}</p>
-                    <a [routerLink]="i.link" [queryParams]="i.query" class="link link-primary text-sm">{{ 'system.checks.open' | translate }} →</a>
-                  </div>
+                <li>
+                  <a [routerLink]="i.link" [queryParams]="i.query" class="flex items-center gap-3 py-3 text-sm font-medium hover:text-primary">
+                    <span class="status status-info shrink-0"></span>
+                    <span class="min-w-0 flex-1">{{ 'dashboard.content_' + i.key | translate: { count: i.count } }}</span>
+                    <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 text-base-content/50"></svg>
+                  </a>
                 </li>
               }
             </ul>
@@ -208,7 +207,7 @@
             @if (!h.collecting) {
               <p class="text-sm text-base-content/60">
                 {{ 'dashboard.qoe_off' | translate }}
-                <a routerLink="/admin/playback-quality" class="link link-primary">{{ 'dashboard.qoe_off_link' | translate }}</a>
+                <a routerLink="/admin/playback-quality" class="btn btn-primary btn-sm ml-2">{{ 'dashboard.qoe_off_link' | translate }}</a>
               </p>
             } @else if (playTotals().all === 0) {
               <p class="text-sm text-base-content/60">{{ 'dashboard.plays_empty' | translate }}</p>
@@ -270,7 +269,7 @@
             @if (history()?.optimizable; as o) {
               <div class="flex flex-wrap items-center gap-3 rounded-box bg-base-200 px-4 py-3 mt-auto">
                 <p class="flex-1 min-w-48 text-sm">{{ 'dashboard.optimizable' | translate: { files: o.files, pct: o.sharePct } }}</p>
-                <a routerLink="/admin/optimize" class="link link-primary text-sm whitespace-nowrap">{{ 'dashboard.optimize_link' | translate }} →</a>
+                <a routerLink="/admin/optimize" class="btn btn-primary btn-sm">{{ 'dashboard.optimize_link' | translate }}</a>
               </div>
             }
           } @else if (history()?.collecting) {
@@ -286,7 +285,6 @@
       <div class="card-body p-5 gap-4">
         <div class="flex flex-wrap items-center gap-3">
           <h2 id="egress-title" class="text-base font-semibold">{{ 'dashboard.egress_title' | translate }}</h2>
-          <p class="text-sm text-base-content/60">{{ 'dashboard.egress_note' | translate }}</p>
         </div>
         @if (egressChart(); as c) {
           <div class="flex flex-wrap gap-4 text-sm">
@@ -330,7 +328,7 @@
     <div class="card-body p-5 gap-3">
       <div class="flex items-center gap-3">
         <h2 id="qoe-title" class="text-base font-semibold">{{ 'dashboard.devices_title' | translate }}</h2>
-        <a routerLink="/admin/playback-quality" class="link link-primary text-sm ml-auto">{{ 'dashboard.details' | translate }} →</a>
+        <a routerLink="/admin/playback-quality" class="link link-primary text-sm ml-auto inline-flex items-center gap-1">{{ 'dashboard.details' | translate }}<svg [lucideIcon]="icons.ArrowRight" class="h-4 w-4"></svg></a>
       </div>
       @if (devices().length === 0) {
         <p class="text-sm text-base-content/60">{{ 'dashboard.devices_empty' | translate }}</p>
@@ -398,9 +396,6 @@
             }
           </div>
         }
-        @if (dash() && storage().length > 0) {
-          <p class="text-sm text-base-content/60">{{ 'dashboard.forecast_note' | translate }}</p>
-        }
       </div>
     </section>
 
@@ -409,7 +404,7 @@
         <div class="card-body p-5 gap-3">
           <div class="flex items-center gap-3">
             <h2 id="jobs-title" class="text-base font-semibold">{{ 'dashboard.jobs_title' | translate }}</h2>
-            <a routerLink="/admin/system/activity" class="link link-primary text-sm ml-auto">{{ 'dashboard.jobs_link' | translate }} →</a>
+            <a routerLink="/admin/activity" class="link link-primary text-sm ml-auto inline-flex items-center gap-1">{{ 'dashboard.jobs_link' | translate }}<svg [lucideIcon]="icons.ArrowRight" class="h-4 w-4"></svg></a>
           </div>
           @if (taskSummary()?.paused?.active) {
             <p class="text-sm text-warning">{{ 'dashboard.jobs_paused' | translate }}</p>
@@ -432,10 +427,10 @@
             }
           </ul>
           @if (queue(); as q) {
-            <p class="text-sm text-base-content/70 border-t border-base-200 pt-2">
-              {{ 'dashboard.jobs_optimize' | translate: { running: (q.counts['leased'] ?? 0) + (q.counts['staged'] ?? 0) + (q.counts['committing'] ?? 0), queued: q.counts['queued'] ?? 0 } }}
-              <a routerLink="/admin/optimize" class="link link-primary ml-1">→</a>
-            </p>
+            <a routerLink="/admin/optimize" class="flex items-center gap-2 text-sm text-base-content/70 border-t border-base-200 pt-2 hover:text-primary">
+              <span class="flex-1">{{ 'dashboard.jobs_optimize' | translate: { running: (q.counts['leased'] ?? 0) + (q.counts['staged'] ?? 0) + (q.counts['committing'] ?? 0), queued: q.counts['queued'] ?? 0 } }}</span>
+              <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 text-base-content/50"></svg>
+            </a>
           }
           @if ((taskSummary()?.failuresSince ?? 0) > 0) {
             <p class="text-sm text-error">{{ 'dashboard.jobs_failed' | translate: { count: taskSummary()!.failuresSince } }}</p>
@@ -455,7 +450,7 @@
             <p class="text-sm text-base-content/60">{{ 'dashboard.profiles_empty' | translate }}</p>
           }
           @for (p of profiles(); track p.userId) {
-            <div class="flex items-center gap-3">
+            <a [routerLink]="['/admin/users', p.userId, 'stats']" class="flex items-center gap-3 rounded-box -mx-2 px-2 py-1 hover:bg-base-200">
               <span class="size-8 shrink-0 rounded-full bg-primary/20 text-primary text-sm font-bold flex items-center justify-center" aria-hidden="true">{{ initial(p.name) }}</span>
               <div class="min-w-0 flex-1 flex flex-col gap-1">
                 <div class="flex justify-between gap-2 text-sm">
@@ -465,9 +460,8 @@
                 <progress class="progress progress-primary w-full h-1.5" [value]="p.width" max="100"></progress>
                 @if (p.lastTitle) { <span class="text-sm text-base-content/60 truncate">{{ p.lastTitle }}</span> }
               </div>
-            </div>
+            </a>
           }
-          <a routerLink="/history" class="link link-primary text-sm mt-auto">{{ 'dashboard.history_link' | translate }} →</a>
         </div>
       </section>
     }
@@ -476,18 +470,48 @@
   <!-- Server strip -->
   @if (health(); as h) {
     <section aria-labelledby="srv-title" class="flex flex-col gap-3">
-      <h2 id="srv-title" class="text-base font-semibold">{{ 'dashboard.server_title' | translate }}</h2>
-      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+      <div class="flex items-center gap-3">
+        <h2 id="srv-title" class="text-base font-semibold">{{ 'dashboard.server_title' | translate }}</h2>
+        @if (h.restartSupervisor) {
+          <button type="button" class="btn btn-outline btn-warning btn-sm ml-auto" (click)="restart()" [disabled]="serverBoot.down() !== null">
+            {{ 'system.restart_server' | translate }}
+          </button>
+        }
+      </div>
+      @if (!h.database.ok) {
+        <div role="alert" class="alert alert-error text-sm">{{ 'system.health_db' | translate }}: {{ h.database.message }}</div>
+      }
+      @if (h.confPersistent === false) {
+        <div role="alert" class="alert alert-error text-sm">{{ 'system.conf_not_persistent' | translate }}</div>
+      }
+      @if (h.dataPersistent === false) {
+        <div role="alert" class="alert alert-error text-sm">{{ 'system.data_not_persistent' | translate }}</div>
+      }
+      @if (h.dbGaps?.length) {
+        <div role="alert" class="alert alert-error text-sm">
+          <div>
+            <ul class="list-disc pl-5">
+              @for (gap of h.dbGaps; track gap) {
+                <li>{{ 'system.db_gap_' + gap | translate }}</li>
+              }
+            </ul>
+            <p class="mt-2">{{ 'system.db_gaps_fix' | translate }} <code class="font-mono">fliks-server db-role</code></p>
+          </div>
+        </div>
+      }
+      @if (h.dbSuperuser) {
+        <p class="text-sm text-base-content/60">
+          {{ 'system.db_superuser' | translate }}
+          <a class="link" href="https://docs.fliks.media/install/environment-variables#db-role" target="_blank" rel="noopener noreferrer">{{ 'system.db_docs' | translate }}</a>
+        </p>
+      }
+      @if (h.dbLimited) {
+        <p class="text-sm text-base-content/60">{{ 'system.db_limited' | translate }}</p>
+      }
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div class="rounded-box border border-panel-edge bg-panel px-4 py-3 flex flex-col gap-0.5">
           <span class="text-sm text-base-content/60">{{ 'dashboard.srv_version' | translate }}</span>
           <span class="font-semibold">{{ h.version }}</span>
-        </div>
-        <div class="rounded-box border border-panel-edge bg-panel px-4 py-3 flex flex-col gap-0.5">
-          <span class="flex items-center gap-2 text-sm text-base-content/60"><span class="status" [class.status-success]="h.database.ok" [class.status-error]="!h.database.ok"></span>{{ 'dashboard.srv_db' | translate }}</span>
-          <span class="font-semibold">{{ (h.database.ok ? 'dashboard.srv_db_ok' : 'dashboard.srv_db_down') | translate }}</span>
-          @if (dash() && h.database.latencyMs != null) {
-            <span class="text-sm text-base-content/60">{{ 'dashboard.srv_db_latency' | translate: { ms: h.database.latencyMs } }}</span>
-          }
         </div>
         <div class="rounded-box border border-panel-edge bg-panel px-4 py-3 flex flex-col gap-0.5">
           <span class="text-sm text-base-content/60">{{ 'dashboard.srv_uptime' | translate }}</span>
@@ -503,19 +527,15 @@
           <div class="rounded-box border border-panel-edge bg-panel px-4 py-3 flex flex-col gap-0.5">
             <span class="text-sm text-base-content/60">{{ 'dashboard.srv_engine' | translate }}</span>
             <span class="font-semibold">{{ v }}</span>
-            @if (engine()?.ffmpegVersion; as f) {
-              <span class="text-sm text-base-content/60">{{ 'dashboard.srv_ffmpeg' | translate: { version: f } }}</span>
-            }
           </div>
         }
-        @if (dash() && h.logs; as l) {
-          <a routerLink="/admin/system/logs" class="rounded-box border border-panel-edge bg-panel px-4 py-3 flex flex-col gap-0.5 hover:border-primary transition-colors">
-            <span class="flex items-center gap-2 text-sm text-base-content/60"><span class="status" [class.status-error]="l.errors24h > 0" [class.status-success]="l.errors24h === 0"></span>{{ 'dashboard.srv_logs' | translate }}</span>
-            <span class="font-semibold tabular-nums">{{ l.errors24h }}@if (l.errorsCapped) {+}</span>
-            <span class="text-sm text-base-content/60">
-              {{ 'dashboard.srv_logs_warnings' | translate: { count: l.warnings24h } }}@if (l.warningsCapped) {+}@if (logsSinceStart()) { · {{ 'dashboard.srv_logs_since_start' | translate }} }
-            </span>
-          </a>
+        @if (h.lanAddresses?.length) {
+          <div class="rounded-box border border-panel-edge bg-panel px-4 py-3 flex flex-col gap-0.5">
+            <span class="text-sm text-base-content/60">{{ 'system.health_lan' | translate }}</span>
+            @for (address of h.lanAddresses; track address) {
+              <span class="font-semibold break-all">{{ address }}</span>
+            }
+          </div>
         }
       </div>
     </section>

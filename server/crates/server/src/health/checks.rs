@@ -30,7 +30,9 @@ pub struct Check {
     pub link: Option<String>,
 }
 
-const SYSTEM: &str = "/admin/system";
+const DASHBOARD: &str = "/admin";
+const ACTIVITY: &str = "/admin/activity";
+const BACKUPS: &str = "/admin/backups";
 
 fn check(key: String, level: Level, code: &'static str, params: Value, link: &str) -> Check {
     Check {
@@ -111,7 +113,7 @@ pub fn storage(conf_persistent: bool, data_persistent: bool) -> Vec<Check> {
             Level::Error,
             "conf_volatile",
             json!({}),
-            SYSTEM,
+            DASHBOARD,
         ));
     }
     if !data_persistent {
@@ -120,7 +122,7 @@ pub fn storage(conf_persistent: bool, data_persistent: bool) -> Vec<Check> {
             Level::Warn,
             "data_volatile",
             json!({}),
-            SYSTEM,
+            DASHBOARD,
         ));
     }
     out
@@ -133,7 +135,7 @@ pub fn job(name: &str) -> Check {
         Level::Warn,
         "job_failed",
         json!({ "job": name }),
-        SYSTEM,
+        ACTIVITY,
     )
 }
 
@@ -145,7 +147,7 @@ pub fn tasks_paused(days: i64) -> Option<Check> {
             Level::Warn,
             "tasks_paused",
             json!({ "days": days }),
-            SYSTEM,
+            ACTIVITY,
         )
     })
 }
@@ -157,7 +159,7 @@ pub fn backup_disabled() -> Check {
         Level::Warn,
         "backup_disabled",
         json!({}),
-        SYSTEM,
+        BACKUPS,
     )
 }
 
@@ -181,7 +183,7 @@ pub fn update_available(current: &str, latest: &str) -> Check {
         Level::Warn,
         "update_available",
         json!({ "current": current, "latest": latest }),
-        SYSTEM,
+        DASHBOARD,
     )
 }
 
@@ -193,7 +195,7 @@ pub fn backup_stale(days: i64) -> Option<Check> {
             Level::Warn,
             "backup_stale",
             json!({ "days": days }),
-            "/admin/system/backups",
+            BACKUPS,
         )
     })
 }
@@ -313,8 +315,8 @@ mod tests {
 
     #[test]
     fn space_uses_one_floor_and_zero_disables_it() {
-        assert!(space("a", "A", 5 * GIB, 20, SYSTEM).is_some());
-        assert!(space("a", "A", 20 * GIB, 20, SYSTEM).is_none());
-        assert!(space("a", "A", 0, 0, SYSTEM).is_none());
+        assert!(space("a", "A", 5 * GIB, 20, DASHBOARD).is_some());
+        assert!(space("a", "A", 20 * GIB, 20, DASHBOARD).is_none());
+        assert!(space("a", "A", 0, 0, DASHBOARD).is_none());
     }
 }

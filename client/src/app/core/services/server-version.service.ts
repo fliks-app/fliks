@@ -47,7 +47,6 @@ export const SERVER_SINCE = {
   collections: '7.4.0',
   absApi: '7.4.0',
   libraryFacets: '7.4.0',
-  imageLinks: '7.4.0',
   pluginJobs: '7.5.0',
   optimizeEncodes: '7.5.0',
   // Release that carries the engine keyframes-route fix.

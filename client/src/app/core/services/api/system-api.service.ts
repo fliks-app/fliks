@@ -47,7 +47,6 @@ export interface HealthReport {
   dbGaps?: string[];
   lanAddresses?: string[];
   /** Errors and warnings logged in the last 24 h, each flag meaning the count is a floor; absent from an older server. */
-  logs?: { errors24h: number; warnings24h: number; errorsCapped?: boolean; warningsCapped?: boolean; since?: string };
 }
 
 /** The video engine as the server sees it; keys are absent when unknown. */
@@ -85,6 +84,10 @@ export class SystemApiService {
 
   health() {
     return firstValueFrom(this.http.get<HealthReport>('/api/system/health'));
+  }
+
+  restart() {
+    return firstValueFrom(this.http.post('/api/system/restart', {}));
   }
 
   /** `null` before `SERVER_SINCE.dashboard`, which has no such route. */

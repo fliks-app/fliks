@@ -39,7 +39,7 @@ async function routes(token) {
   const list = ['/', '/search', '/requests', '/acquisition/wanted', '/acquisition/queue', '/acquisition/history', '/history',
     '/pending-requests', '/calendar', '/playlists', '/persons', '/live-tv', '/downloads',
     '/account/general', '/account/devices', '/account/privacy', '/app-settings/player', '/app-settings/home',
-    '/admin/statistics', '/admin/system', '/admin/system/logs', '/admin/streams', '/admin/playback-quality'];
+    '/admin/statistics', '/admin/activity', '/admin/logs', '/admin/streams', '/admin/playback-quality'];
   for (const s of ['general', 'appearance', 'quality-profiles', 'language-profiles', 'naming', 'notifications', 'media-servers',
     'plugins', 'libraries', 'users', 'roles', 'api-keys', 'acquisition', 'schedulers', 'auto-approval', 'metadata', 'cleanup',
     'streaming', 'engine', 'subtitles', 'live-tv/sources', 'custom-formats']) list.push(`/admin/settings/${s}`);

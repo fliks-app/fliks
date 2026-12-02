@@ -28,6 +28,7 @@ export class EngineSettingsComponent implements OnInit {
   private readonly serverVersion = inject(ServerVersionService);
   private readonly translate = inject(TranslateService);
 
+  readonly tab = signal<'resources' | 'connection'>('resources');
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly testing = signal(false);
