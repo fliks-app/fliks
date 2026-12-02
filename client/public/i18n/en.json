@@ -7683,6 +7683,7 @@
     "origin": {
       "scheduled": "Scheduled",
       "manual": "Started by {{name}}",
+      "manual_anonymous": "Started by hand",
       "download": "After download",
       "library": "Library addition",
       "playback": "Playback · {{name}} on {{device}}",

@@ -59,7 +59,11 @@ export class TaskRowComponent {
     return t.retriedBy !== undefined && t.origin?.kind === 'download';
   });
 
-  protected readonly originKey = computed(() => `activity_page.origin.${this.task().origin?.kind ?? 'system'}`);
+  protected readonly originKey = computed(() => {
+    const o = this.task().origin;
+    const kind = o?.kind ?? 'system';
+    return `activity_page.origin.${kind === 'manual' && !o?.userName ? 'manual_anonymous' : kind}`;
+  });
 
   protected readonly device = computed(() => {
     const d = this.task().executor?.device;
