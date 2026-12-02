@@ -41,6 +41,7 @@ Audiobookshelf API: [`spec/abs.md`](spec/abs.md) (the `/abs` API of the official
 Kobo sync: [`spec/kobo.md`](spec/kobo.md) (emulated Kobo store API on a `kobo` device token: library, covers, reading state, shelves, optional store proxy).
 KOReader sync: [`spec/kosync.md`](spec/kosync.md) (kosync server: routes, wire, auth by device token, document hash, shared progression).
 Library optimization: [`spec/optimize.md`](spec/optimize.md) (profiles, presets, difference computation, codec choice, candidate selection, preview); remote workers: [`spec/library-optimize-workers.md`](spec/library-optimize-workers.md).
+Watched library folders: [`spec/library-watch.md`](spec/library-watch.md) (the per-library watch option, notification and polling detectors, the filesystem decision, settle and completeness of a new file, bursts and the `WatchSync` root, removals and moves with their guards, the actor, restart, the `/api/libraries/{id}/watch` routes).
 Send to device: [`spec/email-devices.md`](spec/email-devices.md) (admin SMTP settings, e-mail devices, mailing a book edition file, limits).
 
 Account session: [`spec/session.md`](spec/session.md) (one playback per account shown on every device, claim and epoch, parked state, `GET`/`DELETE /api/session`).

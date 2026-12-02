@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"mediaTypes\" AS types, \"preferredProvider\" AS provider, \"watchMode\" AS mode,\n                  \"watchPollSeconds\" AS poll, \"watchSettleSeconds\" AS settle, \"watchUserId\" AS user_id\n           FROM libraries WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "types",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "mediaTypes"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "provider",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "preferredProvider"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "watchMode"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "poll",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "watchPollSeconds"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "settle",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "watchSettleSeconds"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "user_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "watchUserId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "506bc111df0d4b27ebe48e5e181e15666b92318e3e2a6bb3be6df0b97a67c124"
+}

@@ -51,7 +51,11 @@
           "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/libs/clear",
           "preferredProvider": null,
-          "userIds": []
+          "userIds": [],
+          "watchMode": "off",
+          "watchPollSeconds": 300,
+          "watchSettleSeconds": 60,
+          "watchUserId": null
         },
         "status": 201
       },
@@ -87,7 +91,11 @@
           "optimizeProfileId": null,
           "path": null,
           "preferredProvider": null,
-          "userIds": []
+          "userIds": [],
+          "watchMode": "off",
+          "watchPollSeconds": 300,
+          "watchSettleSeconds": 60,
+          "watchUserId": null
         },
         "status": 200
       },
@@ -123,7 +131,11 @@
           "optimizeProfileId": null,
           "path": null,
           "preferredProvider": null,
-          "userIds": []
+          "userIds": [],
+          "watchMode": "off",
+          "watchPollSeconds": 300,
+          "watchSettleSeconds": 60,
+          "watchUserId": null
         },
         "status": 200
       },

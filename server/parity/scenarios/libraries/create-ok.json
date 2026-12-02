@@ -59,7 +59,11 @@
           "preferredProvider": null,
           "userIds": [
             2
-          ]
+          ],
+          "watchMode": "off",
+          "watchPollSeconds": 300,
+          "watchSettleSeconds": 60,
+          "watchUserId": null
         },
         "status": 201
       },
@@ -107,7 +111,11 @@
             "preferredProvider": null,
             "userIds": [
               2
-            ]
+            ],
+            "watchMode": "off",
+            "watchPollSeconds": 300,
+            "watchSettleSeconds": 60,
+            "watchUserId": null
           },
           {
             "allowRename": false,
@@ -149,7 +157,11 @@
               3,
               4,
               5
-            ]
+            ],
+            "watchMode": "off",
+            "watchPollSeconds": 300,
+            "watchSettleSeconds": 60,
+            "watchUserId": null
           },
           {
             "allowRename": false,
@@ -190,7 +202,11 @@
               2,
               4,
               5
-            ]
+            ],
+            "watchMode": "off",
+            "watchPollSeconds": 300,
+            "watchSettleSeconds": 60,
+            "watchUserId": null
           }
         ],
         "status": 200

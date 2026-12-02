@@ -25,6 +25,7 @@ async fn rescan_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
     let id = media_id(&ctx.row)?;
     let force = ctx.row.payload["force"].as_bool().unwrap_or(false);
+    let folder_gone = ctx.row.payload["folderGone"].as_bool().unwrap_or(false);
     let user = ctx.row.origin_user_id;
     let media = load_media(&st.db, id)
         .await?
@@ -40,7 +41,7 @@ async fn rescan_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         );
     }
     let guard = st.ingest.media.lock(id).await;
-    let r = rescan::rescan_files(st, &guard, id, force).await;
+    let r = rescan::rescan_files_gone(st, &guard, id, force, folder_gone).await;
     drop(guard);
     if r.is_ok() {
         fill(st, id, When::Rescan).await;

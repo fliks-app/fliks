@@ -261,6 +261,8 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         libraries::folders::remove,
         libraries::access_get,
         libraries::access_put,
+        libraries::watch::watch_status,
+        libraries::watch::watch_confirm,
         crate::optimize::presets,
         crate::optimize::list,
         crate::optimize::get_one,

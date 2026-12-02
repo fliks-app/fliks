@@ -52,7 +52,7 @@ use fliks_domain::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -177,9 +177,67 @@ struct Group {
     files: Vec<FileEntry>,
 }
 
+/// What a listing could not settle: it stopped at an unreadable entry, or met a link to nothing.
+#[derive(Debug, Default)]
+pub struct Listing {
+    pub complete: bool,
+    /// Video links whose target cannot be read (a dropped branch or a debrid link): present, not removable.
+    pub dangling: Vec<PathBuf>,
+}
+
+/// Rule 62: Fliks's own temporaries, AppleDouble files, rsync temporaries and system folders never count.
+pub(crate) fn is_hidden(name: &str, dir: bool) -> bool {
+    if dir {
+        name.starts_with(".fliks-") || is_system_dir(name)
+    } else {
+        name.starts_with('.')
+    }
+}
+
+fn is_system_dir(name: &str) -> bool {
+    matches!(
+        name,
+        "@eaDir"
+            | "#recycle"
+            | "@Recycle"
+            | "$RECYCLE.BIN"
+            | ".AppleDouble"
+            | ".Trashes"
+            | ".Trash"
+            | ".Spotlight-V100"
+            | ".fseventsd"
+            | ".TemporaryItems"
+    )
+}
+
 /// Rule 62: depth 3, bonus folders below the scan root skipped, regular video files only. Book
 /// files, when the library takes books, are read one level deeper and never through a link.
 pub(crate) fn collect(dir: &Path, depth: usize, types: &[MediaKind], out: &mut Vec<PathBuf>) {
+    collect_checked(dir, depth, types, out);
+}
+
+/// [`collect`] that also reports whether the listing was complete: an entry that fails to read ends it.
+pub(crate) fn collect_checked(
+    dir: &Path,
+    depth: usize,
+    types: &[MediaKind],
+    out: &mut Vec<PathBuf>,
+) -> Listing {
+    let mut listing = Listing {
+        complete: true,
+        dangling: vec![],
+    };
+    walk_dir(dir, depth, types, out, &mut listing);
+    listing
+}
+
+fn walk_dir(
+    dir: &Path,
+    depth: usize,
+    types: &[MediaKind],
+    out: &mut Vec<PathBuf>,
+    listing: &mut Listing,
+) {
     let book = types.contains(&MediaKind::Book);
     let comic = types.contains(&MediaKind::Comic);
     // A library holds albums or books; where a scan reads both, `.mp3` and the like stay books.
@@ -195,15 +253,29 @@ pub(crate) fn collect(dir: &Path, depth: usize, types: &[MediaKind], out: &mut V
         return;
     }
     let Ok(rd) = fs::read_dir(dir) else {
+        listing.complete = false;
         return;
     };
-    let mut entries: Vec<_> = rd.flatten().collect();
+    let mut entries = vec![];
+    for e in rd {
+        match e {
+            Ok(e) => entries.push(e),
+            Err(_) => listing.complete = false,
+        }
+    }
     entries.sort_by_key(|e| e.file_name());
     let mut subdirs = vec![];
     for e in entries {
         let name = e.file_name().to_string_lossy().into_owned();
         let kind = e.file_type();
-        if kind.as_ref().is_ok_and(|t| t.is_dir()) {
+        let Ok(kind) = kind else {
+            listing.complete = false;
+            continue;
+        };
+        if is_hidden(&name, kind.is_dir()) {
+            continue;
+        }
+        if kind.is_dir() {
             if !(depth > 0 && is_bonus_dir(&name)) {
                 subdirs.push(e.path());
             }
@@ -211,19 +283,20 @@ pub(crate) fn collect(dir: &Path, depth: usize, types: &[MediaKind], out: &mut V
             || (comic && comics::is_comic_file(&name))
             || ((music || podcast) && music::is_music_file(&name))
         {
-            if kind.is_ok_and(|t| t.is_file()) {
+            if kind.is_file() {
                 out.push(e.path());
             }
-        } else if depth <= 3
-            && is_video(&name)
-            && !is_sample_file(&name)
-            && fs::metadata(e.path()).is_ok_and(|m| m.is_file())
-        {
-            out.push(e.path());
+        } else if depth <= 3 && is_video(&name) && !is_sample_file(&name) {
+            match fs::metadata(e.path()) {
+                Ok(m) if m.is_file() => out.push(e.path()),
+                Err(_) if kind.is_symlink() => listing.dangling.push(e.path()),
+                Err(_) => listing.complete = false,
+                Ok(_) => {}
+            }
         }
     }
     for s in subdirs {
-        collect(&s, depth + 1, types, out);
+        walk_dir(&s, depth + 1, types, out, listing);
     }
 }
 
@@ -248,6 +321,67 @@ pub struct Scanned {
     orphan_count: usize,
 }
 
+impl Scanned {
+    /// The batch item of each group as the client's "import all" builds it (rule 73), every file explicit (rule 72b).
+    pub(crate) fn items(&self, library_id: i32) -> Vec<Value> {
+        self.groups
+            .iter()
+            .map(|g| {
+                let mut item = json!({
+                    "libraryId": library_id,
+                    "type": g.media_type.as_str(),
+                    "folderName": g.folder_name,
+                    "folderId": g.folder_id,
+                    "reorganize": false,
+                    "files": g.files.iter().map(|f| json!({
+                        "filePath": f.file_path,
+                        "seasonNumber": f.season_number,
+                        "episodeNumber": f.episode_number,
+                        "episodeEnd": f.episode_end,
+                    })).collect::<Vec<_>>(),
+                });
+                let named = g
+                    .file_ids
+                    .iter()
+                    .find(|f| f.provider == g.suggested_provider);
+                let more = match named {
+                    Some(f) => json!({"externalId": f.external_id, "provider": f.provider}),
+                    None => json!({
+                        "title": g.guess_title, "year": g.guess_year,
+                        "provider": g.suggested_provider, "auto": true,
+                    }),
+                };
+                item.as_object_mut()
+                    .expect("an object")
+                    .extend(more.as_object().cloned().unwrap_or_default());
+                item
+            })
+            .collect()
+    }
+}
+
+/// `scan_under` over exactly the NFC paths of `only`, for a watched folder's burst (rule 72b).
+pub(crate) async fn scan_files(
+    ctx: &TaskCtx,
+    root: &str,
+    folder_id: i32,
+    types: &[MediaKind],
+    provider: &str,
+    linked: &HashMap<PathBuf, String>,
+    only: &HashSet<PathBuf>,
+) -> Scanned {
+    scan_under(
+        ctx,
+        root,
+        Some(folder_id),
+        types,
+        provider,
+        linked,
+        Some(only),
+    )
+    .await
+}
+
 /// The provider that serves `kind` for the library's preference, else the raw preference.
 fn suggested(st: &AppState, provider: &str, kind: MediaKind) -> String {
     st.metadata
@@ -263,6 +397,7 @@ async fn scan_under(
     types: &[MediaKind],
     provider: &str,
     linked: &HashMap<PathBuf, String>,
+    only: Option<&HashSet<PathBuf>>,
 ) -> Scanned {
     let st = &ctx.st;
     let r = PathBuf::from(root);
@@ -278,6 +413,13 @@ async fn scan_under(
     })
     .await
     .unwrap_or_default();
+    let all: Vec<PathBuf> = match only {
+        Some(only) => all
+            .into_iter()
+            .filter(|p| only.contains(&fsx::nfc_path(p)))
+            .collect(),
+        None => all,
+    };
     // A library that takes books keeps `.cbz` and `.pdf` as books; a comic-only one reads them as comics.
     let (book_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = all
         .iter()
@@ -293,7 +435,7 @@ async fn scan_under(
         .partition(|p| podcast && music::is_music_file(&file_name(p)));
     let unlinked: Vec<&PathBuf> = video
         .into_iter()
-        .filter(|p| !linked.contains_key(*p))
+        .filter(|p| !is_linked(linked, *p))
         .collect();
     let total = unlinked.len() + 1;
     progress(ctx, root, 0, total);
@@ -462,7 +604,7 @@ async fn series_files(
     .unwrap_or_default();
     let n = |v: i64| i32::try_from(v).ok();
     all.into_iter()
-        .filter(|p| !linked.contains_key(p))
+        .filter(|p| !is_linked(linked, p))
         .filter_map(|abs| {
             let (nums, _, series, _) = episode_of(&root, &abs);
             series.then(|| RelinkFile {
@@ -490,7 +632,7 @@ async fn book_groups(
         .collect();
     let rels: Vec<String> = by_rel.keys().cloned().collect();
     let mut out = vec![];
-    for w in books::plan::plan(&rels, |r| linked.get(by_rel[r]).cloned()) {
+    for w in books::plan::plan(&rels, |r| linked_owner(linked, by_rel[r]).cloned()) {
         let mut entries = vec![];
         for rel in &w.files {
             let abs = by_rel[rel];
@@ -558,14 +700,14 @@ async fn comic_groups(
     }
     let mut out = vec![];
     for (dir, paths) in by_volume {
-        if paths.iter().all(|p| linked.contains_key(*p)) {
+        if paths.iter().all(|p| is_linked(linked, *p)) {
             continue;
         }
         let at_root = !paths
             .iter()
             .any(|p| fsx::rel_under(root, p).is_some_and(|r| r.contains('/')));
         let mut entries = vec![];
-        for p in paths.iter().filter(|p| !linked.contains_key(**p)) {
+        for p in paths.iter().filter(|p| !is_linked(linked, **p)) {
             entries.push(FileEntry {
                 file_path: p.to_string_lossy().into_owned(),
                 filename: file_name(p),
@@ -613,7 +755,7 @@ async fn podcast_groups(
     linked: &HashMap<PathBuf, String>,
 ) -> Vec<Group> {
     let mut shows: BTreeMap<String, Vec<FileEntry>> = BTreeMap::new();
-    for abs in files.iter().filter(|p| !linked.contains_key(**p)) {
+    for abs in files.iter().filter(|p| !is_linked(linked, **p)) {
         let rel = fsx::rel_under(root, abs).unwrap_or_default();
         let Some((show, _)) = rel.split_once('/') else {
             tracing::info!("OrphanScan: {rel} skipped, an episode needs a show folder");
@@ -664,7 +806,7 @@ async fn music_groups(
     let mut entries = vec![];
     for (rel, abs) in &by_rel {
         let key = match fliks_domain::music::group::album_dir(rel).is_empty()
-            && !linked.contains_key(*abs)
+            && !is_linked(linked, *abs)
         {
             true => music::album_key(st, abs).await,
             false => None,
@@ -679,7 +821,7 @@ async fn music_groups(
         let unlinked: Vec<&String> = album
             .files
             .iter()
-            .filter(|r| !linked.contains_key(by_rel[*r]))
+            .filter(|r| !is_linked(linked, by_rel[*r]))
             .collect();
         if unlinked.is_empty() {
             continue;
@@ -762,7 +904,19 @@ fn scanned_json(
     v
 }
 
-/// Every linked book or video file of the library, by absolute path, with its media's folder name.
+/// W12: paths compare NFC-normalised, so a macOS or ZFS listing in NFD still meets its row.
+fn is_linked(linked: &HashMap<PathBuf, String>, p: impl AsRef<Path>) -> bool {
+    linked.contains_key(&fsx::nfc_path(p.as_ref()))
+}
+
+fn linked_owner<'a>(
+    linked: &'a HashMap<PathBuf, String>,
+    p: impl AsRef<Path>,
+) -> Option<&'a String> {
+    linked.get(&fsx::nfc_path(p.as_ref()))
+}
+
+/// Every linked book or video file of the library, by NFC-normalised absolute path, with its media's folder name.
 pub(crate) async fn linked_owners(
     st: &AppState,
     library: i32,
@@ -778,10 +932,10 @@ pub(crate) async fn linked_owners(
     .into_iter()
     .map(|r| {
         (
-            PathBuf::from(resolve(
+            fsx::nfc_path(Path::new(&resolve(
                 &fliks_domain::media::path::join(&r.folder, &r.rel.replace('\\', "/")),
                 "/",
-            )),
+            ))),
             r.owner,
         )
     })
@@ -1012,7 +1166,7 @@ pub async fn scan_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         Some(lib) => linked_owners(&ctx.st, lib).await?,
         None => HashMap::new(),
     };
-    let scanned = scan_under(&ctx, &root, folder_id, &types, &provider, &linked).await;
+    let scanned = scan_under(&ctx, &root, folder_id, &types, &provider, &linked, None).await;
     let counts = json!({"scanned": scanned.scanned_files, "orphans": scanned.orphan_count});
     ctx.st.ingest.scans.put(ctx.row.id, scanned);
     Ok(Some(counts))
@@ -1074,6 +1228,28 @@ pub async fn batch_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     Ok(Some(json!({"counts": {"total": total}})))
 }
 
+/// The `Import` child of one scanned group of a watched folder; `seen` lists its files' size and mtime.
+pub(crate) fn import_child(item: &Value, user: i32, seen: &[Value]) -> NewTask {
+    let folder = item["folderName"].as_str().unwrap_or_default();
+    // A movie group is its file, a series its folder; a root-level movie has no folder to tell it apart.
+    let kind = item["type"].as_str().unwrap_or_default();
+    let key = match (kind, item["files"][0]["filePath"].as_str()) {
+        ("movie", Some(file)) => format!("import:{}:movie:{file}", item["libraryId"]),
+        _ => format!("import:{}:{kind}:{folder}", item["libraryId"]),
+    };
+    let name = [folder, item["title"].as_str().unwrap_or_default()]
+        .into_iter()
+        .find(|n| !n.is_empty())
+        .unwrap_or_default();
+    NewTask::new("Import")
+        .subject(serde_json::to_value(Subj::titled(name)).unwrap_or_default())
+        .payload(json!({
+            "source": "library", "index": 0, "item": item, "userId": user, "key": key,
+            "lane": format!("import-watch:{}", item["folderId"]), "total": 1,
+            "watch": {"folderId": item["folderId"], "files": seen},
+        }))
+}
+
 /// The `Import` body of one title of a library import (rule 73): sequential, a failure fails only its title.
 pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
@@ -1095,16 +1271,28 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         message: folder.clone(),
         subject: None,
     });
+    let mut unfinished: Vec<String> = vec![];
     let outcome = async {
         let a = Authed::load(&st.db, user)
             .await?
             .ok_or_else(|| AppError::not_found("The user of this import is gone"))?;
         let mut d = parse_relink(p["item"].clone(), "")?;
         check_transfer(&a, &d)?;
+        if p["watch"].is_object() {
+            unfinished = hold_unfinished(st, &mut d).await;
+            if d.files.is_empty() {
+                return Ok(None);
+            }
+        }
         auto_pick(st, &mut d).await?;
-        relink_orphans(st, &a, d).await
+        relink_orphans(st, &a, d).await.map(Some)
     }
     .await;
+    let outcome = match outcome {
+        Ok(None) => return Err(TaskError::Skipped(INCOMPLETE.to_owned())),
+        Ok(Some(r)) => Ok(r),
+        Err(e) => Err(e),
+    };
     let (created, linked, failed, result) = match &outcome {
         Ok(r) => {
             let l = r["linked"].as_i64().unwrap_or(0);
@@ -1117,11 +1305,38 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         tracing::warn!("Orphan batch item \"{folder}\" failed: {}", e.text());
     }
     batch_item_ended(st, ctx.row.parent_id, user, (created, linked, failed));
+    let result = result.map(|mut r| {
+        if !unfinished.is_empty() {
+            r["incomplete"] = json!(unfinished);
+        }
+        r
+    });
     match (outcome, failed) {
         (Ok(_), false) => Ok(result),
         (Ok(_), true) => Err(TaskError::Failed("tasks.error.nothing_linked".into())),
         (Err(e), _) => Err(TaskError::Failed(e.text())),
     }
+}
+
+/// A watch import that found nothing finished yet: the watcher offers the files again later.
+pub const INCOMPLETE: &str = "tasks.skipped.incomplete";
+
+/// Rule 21a and 100 on the files of a watch import: the finished ones stay, the others are returned.
+async fn hold_unfinished(st: &AppState, d: &mut RelinkDto) -> Vec<String> {
+    let mut held = vec![];
+    let mut keep = vec![];
+    for f in std::mem::take(&mut d.files) {
+        if super::library::unfinished(st, Path::new(&f.path))
+            .await
+            .is_some()
+        {
+            held.push(f.path);
+        } else {
+            keep.push(f);
+        }
+    }
+    d.files = keep;
+    held
 }
 
 /// Counts an ended import; the last one of its batch announces the batch's end.

@@ -689,6 +689,7 @@ pub async fn restore(
     let prepared = prepare(cfg, db, path).await?;
     tracing::warn!("Restoring backup: {name}");
     plugins.stop_all().await;
+    st.watch.stop_all().await;
     let done = apply(cfg, db, path, Some(plugins), prepared).await;
     let done = match done {
         Ok(failed) => {
@@ -697,6 +698,7 @@ pub async fn restore(
         }
         Err(e) => Err(e),
     };
+    st.watch.start_all(st).await;
     let restarting = supervised && done.is_ok();
     if !restarting {
         plugins.boot().await;

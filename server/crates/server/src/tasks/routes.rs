@@ -84,7 +84,7 @@ const STATES: [&str; 7] = [
     "cancelled",
     "skipped",
 ];
-const ORIGINS: [&str; 7] = [
+const ORIGINS: [&str; 8] = [
     "scheduled",
     "manual",
     "download",
@@ -92,6 +92,7 @@ const ORIGINS: [&str; 7] = [
     "playback",
     "boot",
     "system",
+    "watch",
 ];
 
 fn db(e: sqlx::Error) -> AppError {

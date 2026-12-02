@@ -45,6 +45,9 @@ struct CreateDto {
     metadata_profile: Option<Value>,
     path: Option<String>,
     user_ids: Option<Vec<i32>>,
+    watch_mode: Option<String>,
+    watch_poll_seconds: Option<i32>,
+    watch_settle_seconds: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +81,9 @@ struct UpdateDto {
     optimize_profile_id: Patch<i32>,
     optimize_new_files: Option<bool>,
     allow_rename: Option<bool>,
+    watch_mode: Option<String>,
+    watch_poll_seconds: Option<i32>,
+    watch_settle_seconds: Option<i32>,
     /// Zero-based index in the library list (rule 3).
     position: Option<i32>,
 }
@@ -130,6 +136,24 @@ fn check_media_types(v: &[String]) -> Result<(), AppError> {
     } else {
         Ok(())
     }
+}
+
+const WATCH_MODES: [&str; 4] = ["off", "auto", "notifications", "polling"];
+
+fn check_watch(mode: Option<&str>, poll: Option<i32>, settle: Option<i32>) -> Result<(), AppError> {
+    if mode.is_some_and(|m| !WATCH_MODES.contains(&m)) {
+        return Err(bad(format!(
+            "watchMode must be one of the following values: {}",
+            WATCH_MODES.join(", ")
+        )));
+    }
+    if poll.is_some_and(|p| p < 60) {
+        return Err(bad("watchPollSeconds must not be less than 60"));
+    }
+    if settle.is_some_and(|s| !(10..=3600).contains(&s)) {
+        return Err(bad("watchSettleSeconds must be between 10 and 3600"));
+    }
+    Ok(())
 }
 
 /// Empty string and `0` clear the override (rules 11-12).
@@ -235,12 +259,20 @@ pub async fn create(
             .collect()
     });
     check_media_types(&media_types)?;
+    check_watch(
+        dto.watch_mode.as_deref(),
+        dto.watch_poll_seconds,
+        dto.watch_settle_seconds,
+    )?;
+    let watching = dto.watch_mode.as_deref().is_some_and(|m| m != "off");
     let metadata_profile = metadata_profile(dto.metadata_profile.as_ref())?;
     let mut tx = st.db.begin().await?;
     let id = sqlx::query_scalar!(
         r#"INSERT INTO libraries (name, icon, color, "mediaTypes", "preferredProvider", "metadataLanguage",
-        "metadataRegion", "defaultQualityProfileId", "defaultLanguageProfileId", "mergeM4b", "mergeM4bReplace")
-        VALUES ($1, COALESCE(NULLIF($2, ''), 'library'), COALESCE(NULLIF($3, ''), 'primary'), $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id"#,
+        "metadataRegion", "defaultQualityProfileId", "defaultLanguageProfileId", "mergeM4b", "mergeM4bReplace",
+        "watchMode", "watchPollSeconds", "watchSettleSeconds", "watchUserId")
+        VALUES ($1, COALESCE(NULLIF($2, ''), 'library'), COALESCE(NULLIF($3, ''), 'primary'), $4, $5, $6, $7, $8, $9, $10, $11,
+        COALESCE($12, 'off'), COALESCE($13, 300), COALESCE($14, 60), $15) RETURNING id"#,
         dto.name,
         dto.icon,
         dto.color,
@@ -252,6 +284,10 @@ pub async fn create(
         profile(dto.default_language_profile_id),
         dto.merge_m4b.unwrap_or(false),
         dto.merge_m4b_replace.unwrap_or(false),
+        dto.watch_mode,
+        dto.watch_poll_seconds,
+        dto.watch_settle_seconds,
+        watching.then_some(a.user.id),
     )
     .fetch_one(&mut *tx)
     .await
@@ -272,6 +308,7 @@ pub async fn create(
     }
     tx.commit().await?;
     st.hub.invalidate_scopes();
+    st.watch.refresh(&st, id);
     Ok((StatusCode::CREATED, Json(one(&st.db, &a, id).await?)).into_response())
 }
 
@@ -316,6 +353,11 @@ pub async fn update(
         dto.metadata_region.clone().flatten().as_deref(),
         8,
     )?;
+    check_watch(
+        dto.watch_mode.as_deref(),
+        dto.watch_poll_seconds,
+        dto.watch_settle_seconds,
+    )?;
     let _moves = match dto.path {
         Some(_) => Some(st.folder_moves.write().await),
         None => None,
@@ -325,8 +367,9 @@ pub async fn update(
     if dto.path.is_some() {
         super::folders::lock(&mut tx).await?;
     }
-    let Some(was_merging) = sqlx::query_scalar!(
-        r#"SELECT "mergeM4b" FROM libraries WHERE id = $1 FOR NO KEY UPDATE"#,
+    let Some(before) = sqlx::query!(
+        r#"SELECT "mergeM4b" AS merge_m4b, "watchMode" AS watch_mode, "watchUserId" AS watch_user_id
+           FROM libraries WHERE id = $1 FOR NO KEY UPDATE"#,
         id
     )
     .fetch_optional(&mut *tx)
@@ -334,6 +377,14 @@ pub async fn update(
     else {
         return Err(not_found(id));
     };
+    let was_merging = before.merge_m4b;
+    // Whoever switches the watch on lends their rights to its imports.
+    let watch_user = dto
+        .watch_mode
+        .as_deref()
+        .filter(|m| *m != "off")
+        .filter(|_| before.watch_mode == "off" || before.watch_user_id.is_none())
+        .map(|_| a.user.id);
     let stored: Option<String> =
         sqlx::query_scalar(r#"SELECT "preferredProvider" FROM libraries WHERE id = $1"#)
             .bind(id)
@@ -344,7 +395,7 @@ pub async fn update(
         dto.preferred_provider.clone().flatten().as_deref(),
         stored.as_deref(),
     )?;
-    patch(&mut tx, id, &dto, profile_value)
+    patch(&mut tx, id, &dto, profile_value, watch_user)
         .await
         .map_err(db::constraint)?;
     let orphan_new_files = sqlx::query_scalar::<_, bool>(
@@ -364,6 +415,7 @@ pub async fn update(
     }
     tx.commit().await?;
     st.hub.invalidate_scopes();
+    st.watch.refresh(&st, id);
     if dto.merge_m4b == Some(true) && !was_merging {
         crate::ingest::books::merge::spawn_library(&st, id);
     }
@@ -376,6 +428,7 @@ async fn patch(
     id: i32,
     dto: &UpdateDto,
     metadata_profile: Option<Option<Value>>,
+    watch_user: Option<i32>,
 ) -> Result<(), sqlx::Error> {
     let mut q = QueryBuilder::new("UPDATE libraries SET ");
     let mut sets = q.separated(", ");
@@ -434,6 +487,10 @@ async fn patch(
         sets.push(r#""optimizeNewFilesSince" = CASE WHEN "optimizeNewFiles" THEN "optimizeNewFilesSince" ELSE now() END"#);
     }
     set!("allowRename", dto.allow_rename);
+    set!("watchMode", dto.watch_mode.clone());
+    set!("watchPollSeconds", dto.watch_poll_seconds);
+    set!("watchSettleSeconds", dto.watch_settle_seconds);
+    set!("watchUserId", watch_user);
     set!("metadataProfile", metadata_profile.clone());
     let given = dto.name.is_some()
         || dto.icon.is_some()
@@ -449,6 +506,9 @@ async fn patch(
         || dto.optimize_profile_id.is_some()
         || dto.optimize_new_files.is_some()
         || dto.allow_rename.is_some()
+        || dto.watch_mode.is_some()
+        || dto.watch_poll_seconds.is_some()
+        || dto.watch_settle_seconds.is_some()
         || metadata_profile.is_some();
     if !given {
         return Ok(());

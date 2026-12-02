@@ -83,7 +83,11 @@
             2,
             4,
             5
-          ]
+          ],
+          "watchMode": "off",
+          "watchPollSeconds": 300,
+          "watchSettleSeconds": 60,
+          "watchUserId": null
         },
         "status": 200
       },

@@ -276,6 +276,10 @@ async fn boot(
     auth::spawn_jobs(db);
     jobs::spawn(&state);
     tasks::spawn(&state);
+    if !jobs::cron_disabled() {
+        let (watch, st) = (state.watch.clone(), state.clone());
+        tokio::spawn(async move { watch.start_all(&st).await });
+    }
     queue::spawn(&state);
     subtitles::scheduler::spawn_tick(&state);
     state.plugins.spawn(&state);

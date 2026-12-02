@@ -31,6 +31,7 @@ pub struct AppState {
     pub system: Arc<system::Shared>,
     pub jobs: Arc<Claims>,
     pub tasks: crate::tasks::Tasks,
+    pub watch: Arc<crate::libraries::watch::Service>,
     pub queue: Arc<crate::queue::Shared>,
     pub subtitles: Arc<crate::subtitles::Shared>,
     pub livetv: Arc<crate::livetv::Shared>,
@@ -99,6 +100,7 @@ impl AppState {
             system: Arc::default(),
             jobs,
             tasks: Default::default(),
+            watch: Arc::default(),
             queue: Arc::default(),
             subtitles: Arc::new(
                 crate::subtitles::Shared::default().with_own_ports(cfg.own_ports()),

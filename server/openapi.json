@@ -1892,6 +1892,28 @@
         }
       }
     },
+    "/api/libraries/{id}/watch": {
+      "get": {
+        "tags": [
+          "libraries::watch"
+        ],
+        "operationId": "watch_status",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/libraries/{id}/watch/confirm": {
+      "post": {
+        "tags": [
+          "libraries::watch"
+        ],
+        "operationId": "watch_confirm",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/likes": {
       "get": {
         "tags": [

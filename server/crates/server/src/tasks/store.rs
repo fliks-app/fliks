@@ -16,6 +16,8 @@ type Tx<'a> = Transaction<'a, Postgres>;
 /// `error.key` of a task cancelled without a user of its own: its ancestor stopped or failed.
 pub const ROOT_STOPPED: &str = "tasks.error.root_stopped";
 const DEPENDENCY_STOPPED: &str = "tasks.error.dependency_stopped";
+/// An `error.key` with this prefix ends the task `skipped`: its body had nothing to do yet.
+pub const SKIPPED_PREFIX: &str = "tasks.skipped.";
 
 /// With `$1` the task, selects the ids of its descendants as `d`.
 macro_rules! with_descendants {
@@ -83,6 +85,8 @@ pub fn final_state(error: Option<&Value>, stopped: bool) -> TaskState {
     let key = error.and_then(|e| e.get("key")).and_then(Value::as_str);
     if stopped || key == Some(ROOT_STOPPED) {
         TaskState::Cancelled
+    } else if key.is_some_and(|k| k.starts_with(SKIPPED_PREFIX)) {
+        TaskState::Skipped
     } else if error.is_some() {
         TaskState::Failed
     } else {
@@ -407,13 +411,20 @@ pub async fn reset_recoveries(db: &PgPool, id: i64) -> sqlx::Result<()> {
 }
 
 /// The body ended well: keep its result and wait for the children (`phase = children`).
-pub async fn body_done(db: &PgPool, id: i64, result: Option<Value>) -> sqlx::Result<bool> {
+pub async fn body_done(
+    db: &PgPool,
+    id: i64,
+    result: Option<Value>,
+    release_key: bool,
+) -> sqlx::Result<bool> {
     let n = sqlx::query(
-        r#"UPDATE tasks SET result = $2, recoveries = 0, phase = 'children'
+        r#"UPDATE tasks SET result = $2, recoveries = 0, phase = 'children',
+             "dedupeKey" = CASE WHEN $3 THEN NULL ELSE "dedupeKey" END
            WHERE id = $1 AND state = 'running'"#,
     )
     .bind(id)
     .bind(result)
+    .bind(release_key)
     .execute(db)
     .await?
     .rows_affected();
@@ -581,6 +592,7 @@ async fn retain(tx: &mut Tx<'_>, root: i64) -> sqlx::Result<()> {
     sqlx::query(with_descendants!(
         r#"UPDATE tasks SET "parentId" = $1 WHERE "parentId" <> $1 AND id IN
            (SELECT t.id FROM tasks t JOIN d ON d.id = t.id WHERE (t.state = 'failed'
+             OR (t.state = 'skipped' AND COALESCE(t.error ->> 'key', '') LIKE 'tasks.skipped.%')
              OR (t.state = 'cancelled' AND COALESCE(t.error ->> 'key', '') <> 'tasks.error.root_stopped')))"#
     ))
     .bind(root)
@@ -589,6 +601,7 @@ async fn retain(tx: &mut Tx<'_>, root: i64) -> sqlx::Result<()> {
     sqlx::query(with_descendants!(
         r#"DELETE FROM tasks WHERE id IN
            (SELECT t.id FROM tasks t JOIN d ON d.id = t.id WHERE NOT (t.state = 'failed'
+             OR (t.state = 'skipped' AND COALESCE(t.error ->> 'key', '') LIKE 'tasks.skipped.%')
              OR (t.state = 'cancelled' AND COALESCE(t.error ->> 'key', '') <> 'tasks.error.root_stopped')))"#
     ))
     .bind(root)
