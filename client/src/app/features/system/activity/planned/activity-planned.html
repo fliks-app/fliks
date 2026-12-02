@@ -84,7 +84,7 @@
 
         <div class="flex items-center gap-1 ml-auto">
           @if (s.activeTaskId; as id) {
-            <a class="btn btn-ghost btn-sm min-h-10" routerLink="/admin/system/activity" [queryParams]="{ tab: 'live', task: id }">
+            <a class="btn btn-ghost btn-sm min-h-10" routerLink="/admin/activity" [queryParams]="{ tab: 'live', task: id }">
               {{ 'activity_page.planned.view' | translate }}
             </a>
           }

@@ -134,8 +134,9 @@ impl Ring {
                 .is_some_and(|(p, until)| *until > Utc::now() && p.verify(identity, key))
     }
 
+    /// Open until an end is set: keyless URLs stay served until 8.0 (#3328).
     pub fn keyless_allowed(&self) -> bool {
-        self.keyless_until.is_some_and(|t| Utc::now() < t)
+        self.keyless_until.is_none_or(|t| Utc::now() < t)
     }
 
     /// The opaque id of an audiobook item: `<edition>-<key>`, signed with the `abs` purpose.

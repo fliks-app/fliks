@@ -36,7 +36,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
     labelKey: 'admin.section_system',
     items: [
       { id: 'core.statistics', slot: 'settings.page', weight: 100, labelKey: 'nav.statistics', icon: 'bar-chart-3', action: { kind: 'route', path: '/admin/statistics' } },
-      { id: 'core.system', slot: 'settings.page', weight: 200, labelKey: 'nav.system', icon: 'layout-grid', action: { kind: 'route', path: '/admin/system' } },
+      { id: 'core.server_activity', slot: 'settings.page', weight: 200, labelKey: 'nav.server_activity', icon: 'activity', when: [since('tasks')], action: { kind: 'route', path: '/admin/activity' } },
       { id: 'core.streams', slot: 'settings.page', weight: 300, labelKey: 'system.tab_streams', icon: 'play', action: { kind: 'route', path: '/admin/streams' } },
       { id: 'core.optimize_queue', slot: 'settings.page', weight: 350, labelKey: 'optimize.queue.title', icon: 'zap', when: [since('optimize')], action: { kind: 'route', path: '/admin/optimize' } },
       { id: 'core.playback-quality', slot: 'settings.page', weight: 400, labelKey: 'qoe.title', icon: 'bar-chart-3', action: { kind: 'route', path: '/admin/playback-quality' } },
@@ -113,6 +113,8 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
       { id: 'core.schedulers', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.schedulers', when: [not(since('tasks'))], action: { kind: 'route', path: '/admin/settings/schedulers' } },
       { id: 'core.streaming', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.streaming', action: { kind: 'route', path: '/admin/settings/streaming' } },
       { id: 'core.engine', slot: 'settings.page', weight: 250, labelKey: 'settings.nav.engine', action: { kind: 'route', path: '/admin/settings/engine' } },
+      { id: 'core.backups', slot: 'settings.page', weight: 300, labelKey: 'system.tab_backups', action: { kind: 'route', path: '/admin/backups' } },
+      { id: 'core.logs', slot: 'settings.page', weight: 400, labelKey: 'system.tab_logs', action: { kind: 'route', path: '/admin/logs' } },
     ],
   },
 ];

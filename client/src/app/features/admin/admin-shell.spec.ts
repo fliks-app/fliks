@@ -20,7 +20,7 @@ import type { UiContribution } from '@fliks/plugin-ui';
 const BASELINE_SIDEBAR = [
   { label: 'admin.section_system', links: [
     { label: 'nav.statistics', href: '/admin/statistics' },
-    { label: 'nav.system', href: '/admin/system' },
+    { label: 'nav.server_activity', href: '/admin/activity' },
     { label: 'system.tab_streams', href: '/admin/streams' },
     { label: 'optimize.queue.title', href: '/admin/optimize' },
     { label: 'qoe.title', href: '/admin/playback-quality' },
@@ -70,6 +70,8 @@ const BASELINE_SIDEBAR = [
   { label: 'admin.section_advanced', links: [
     { label: 'settings.nav.streaming', href: '/admin/settings/streaming' },
     { label: 'settings.nav.engine', href: '/admin/settings/engine' },
+    { label: 'system.tab_backups', href: '/admin/backups' },
+    { label: 'system.tab_logs', href: '/admin/logs' },
   ] },
 ];
 

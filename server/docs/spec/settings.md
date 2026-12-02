@@ -87,7 +87,7 @@ Schema (baseline migration): `CREATE TABLE "app_settings" ("id" SERIAL NOT NULL,
 No SSE event is emitted by this domain.
 
 Image links
-28. `GET /api/settings/image-links` reads with `Manage Settings`. `acceptedUntil` is `images.keyless_until` (null when no grace ever ran; a past instant once the grace ended); the 24 h and 7 day counts add `image_keyless_hits` rows whose `lastAt` is within that window, split served and refused (`images.md` rules 24-26); `agents` are the five agents with most hits over 7 days; `keys.previousAcceptedUntil` is null unless a previous image key is still accepted; `absIds.createdAt` is the creation of the current audiobook-id key. Dates are ISO strings.
+28. `GET /api/settings/image-links` reads with `Manage Settings`. `acceptedUntil` is `images.keyless_until` (null while keyless URLs are served with no end; a past instant once the grace ended); the 24 h and 7 day counts add `image_keyless_hits` rows whose `lastAt` is within that window, split served and refused (`images.md` rules 24-26); `agents` are the five agents with most hits over 7 days; `keys.previousAcceptedUntil` is null unless a previous image key is still accepted; `absIds.createdAt` is the creation of the current audiobook-id key. Dates are ISO strings.
 29. `POST .../end-keyless` ends the grace at once (it cannot be extended); the three actions need `manage:all`, so `settings.access` alone is 403, and answer 200 with the body of rule 28.
 30. `POST .../rotate` makes a new random image key current. The previous key stays accepted for 7 days, or not at all with `revokePrevious: true`; any older row is deleted. Audiobook item ids never change here.
 31. `POST .../reset-abs-ids` replaces the audiobook-id key at once, with no overlap: every ABS item id changes, so every ABS app signs in and syncs again. Image keys do not change. Server-side progress is keyed on the edition and survives.
@@ -115,7 +115,7 @@ This domain stores every key; the semantics belong to consumers. Registry of doc
 | `livetv_restricted_groups`, `_exempt`, `_vanished`, `livetv_guide_days_past/_future`, `livetv_stale_stream_days`, `livetv_slot_release_seconds`, `livetv_max_viewers_per_user` (`livetv-sessions.md` rule 39) | integer or JSON parse in the livetv services | none |
 | `subtitle_auto_search`, `subtitle_search_interval`, `subtitle_upgrade_interval`, `subtitle_upgrade_threshold`, `subtitle_remove_hi_tags`, `subtitle_custom_exclusions`, `subtitle_burn_in_covers_language`, `subtitle_ocr_*` | read on demand by subtitle services | none |
 | `naming_*`, `companion_file_extensions`, `search_missing_auto`, `markers_auto_detect_on_import`, `sprites_auto_generate_on_import`, `rss_sync_interval` | read on demand | none |
-| `images.keyless_until` (an ISO instant; protected, written by the migration and by `end-keyless`) | `images.md` rule 24 | `Keys` holds it in memory, reloaded by `end-keyless`, a rotation and a restore |
+| `images.keyless_until` (an ISO instant; protected, written by `end-keyless`) | `images.md` rule 24 | `Keys` holds it in memory, reloaded by `end-keyless`, a rotation and a restore |
 | `branding.server_name` (at most 60 characters), `branding.accent` (empty or one of `violet, blue, teal, green, yellow, orange, red, pink`; else 400), `branding.logo` (an image id, written only by rule 28) | `GET /api/auth/branding` (rule 26), read per request | none |
 | `public_url` | cast-info | none |
 | `seerr_api_key`, seerr URL key | seerr import | none |

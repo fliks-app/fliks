@@ -84,7 +84,7 @@ export class LibraryWizardComponent implements OnInit {
           const view = this.version.supports(SERVER_SINCE.tasks)
             ? [{
                 label: this.translate.instant('settings.libraries.scan_queued_view'),
-                run: () => void this.router.navigate(['/admin/system/activity'], { queryParams: { tab: 'live' } }),
+                run: () => void this.router.navigate(['/admin/activity'], { queryParams: { tab: 'live' } }),
               }]
             : [];
           this.toast.success(

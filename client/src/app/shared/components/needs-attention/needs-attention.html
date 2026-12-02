@@ -31,7 +31,7 @@
                 <p class="text-sm font-medium">{{ textKey(c.code) | translate: params(c) }}</p>
                 <p class="text-sm text-base-content/60">{{ 'system.checks.since' | translate: { date: (c.since | localeDate:{ dateStyle: 'medium', timeStyle: 'short' }) } }}</p>
                 @if (c.link) {
-                  <a [routerLink]="c.link" class="link link-primary text-sm">{{ 'system.checks.open' | translate }} →</a>
+                  <a [routerLink]="c.link" class="link link-primary text-sm inline-flex items-center gap-1 self-start">{{ 'system.checks.open' | translate }}<svg [lucideIcon]="icons.ArrowRight" class="h-4 w-4"></svg></a>
                 }
               </div>
             </li>

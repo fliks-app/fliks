@@ -573,19 +573,15 @@ export const routes: Routes = [
         ],
       },
       {
-        path: 'system',
-        loadComponent: () => import('./features/system/system').then((m) => m.SystemComponent),
-        children: [
-          {
-            path: 'activity',
-            canActivate: [() => inject(ServerVersionService).supports(SERVER_SINCE.tasks) || inject(Router).createUrlTree(['/admin/system'])],
-            loadComponent: () => import('./features/system/activity/activity-page').then((m) => m.ActivityPageComponent),
-          },
-          { path: '', loadComponent: () => import('./features/system/status/status').then((m) => m.SystemStatusComponent) },
-          { path: 'backups', loadComponent: () => import('./features/system/backups/backups').then((m) => m.SystemBackupsComponent) },
-          { path: 'logs', loadComponent: () => import('./features/system/logs/logs').then((m) => m.SystemLogsComponent) },
-        ],
+        path: 'activity',
+        canActivate: [() => inject(ServerVersionService).supports(SERVER_SINCE.tasks) || inject(Router).createUrlTree(['/admin'])],
+        loadComponent: () => import('./features/system/activity/activity-page').then((m) => m.ActivityPageComponent),
       },
+      { path: 'backups', loadComponent: () => import('./features/system/backups/backups').then((m) => m.SystemBackupsComponent) },
+      { path: 'logs', loadComponent: () => import('./features/system/logs/logs').then((m) => m.SystemLogsComponent) },
+      // Links sent by servers before 7.5.0.
+      { path: 'system', pathMatch: 'full', redirectTo: '' },
+      { path: 'system/:page', redirectTo: ':page' },
       { path: 'streams', loadComponent: () => import('./features/system/streams/streams').then((m) => m.SystemStreamsComponent) },
       { path: 'optimize', loadComponent: () => import('./features/system/optimize-queue/optimize-queue').then((m) => m.OptimizeQueueComponent) },
       { path: 'playback-quality', loadComponent: () => import('./features/system/playback-quality/playback-quality').then((m) => m.SystemPlaybackQualityComponent) },
@@ -607,7 +603,7 @@ export const routes: Routes = [
           { path: 'naming', loadComponent: () => import('./features/settings/naming/naming').then((m) => m.NamingSettingsComponent) },
           { path: 'notifications', loadComponent: () => import('./features/settings/notifications/notifications').then((m) => m.NotificationsSettingsComponent) },
           { path: 'media-servers', loadComponent: () => import('./features/settings/media-servers/media-servers').then((m) => m.MediaServersSettingsComponent) },
-          { path: 'plugins', data: { reuse: true }, loadComponent: () => import('./features/settings/plugins/plugins').then((m) => m.PluginsSettingsComponent) },
+          { path: 'plugins', loadComponent: () => import('./features/settings/plugins/plugins').then((m) => m.PluginsSettingsComponent) },
           { path: 'plugins/:pluginId', loadComponent: () => import('./features/settings/plugins/plugin-detail/plugin-detail').then((m) => m.PluginDetailComponent) },
           // The server's setup checklist links here.
           { path: 'plugin-catalogue', redirectTo: () => inject(Router).createUrlTree(['/admin/settings/plugins'], { queryParams: { show: 'available' } }) },
@@ -649,7 +645,7 @@ export const routes: Routes = [
           },
           {
             path: 'schedulers',
-            canActivate: [() => !inject(ServerVersionService).supports(SERVER_SINCE.tasks) || inject(Router).createUrlTree(['/admin/system/activity'], { queryParams: { tab: 'planned' } })],
+            canActivate: [() => !inject(ServerVersionService).supports(SERVER_SINCE.tasks) || inject(Router).createUrlTree(['/admin/activity'], { queryParams: { tab: 'planned' } })],
             loadComponent: () => import('./features/settings/schedulers/schedulers').then((m) => m.SchedulersComponent),
           },
           { path: 'auto-approval', loadComponent: () => import('./features/settings/auto-approval/auto-approval').then((m) => m.AutoApprovalSettingsComponent) },

@@ -344,7 +344,7 @@ pub fn health_event(st: &AppState, check: &str, broken: bool, message: &str) {
     } else {
         "health_fixed"
     };
-    let url = "/admin/system";
+    let url = "/admin";
     let mut n = Notification::core(
         "system",
         key,

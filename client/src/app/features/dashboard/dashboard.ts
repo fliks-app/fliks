@@ -2,6 +2,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } fr
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, filter, fromEvent, merge, timer } from 'rxjs';
 import { CountsApiService, type SidebarCounts } from '../../core/services/api/counts-api.service';
@@ -26,6 +27,9 @@ import { parseDeviceLabel } from '../../core/utils/format-device-label';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { SseService } from '../../core/services/sse.service';
 import { NeedsAttentionComponent } from '../../shared/components/needs-attention/needs-attention';
+import { ConfirmationService } from '../../core/services/confirmation.service';
+import { ServerBootService } from '../../core/services/server-boot.service';
+import { icons } from '../../shared/icons';
 import { QOE_VERDICT_BAR_CLASS } from '../system/qoe-health';
 import { daysToFull, egressBars, mbps, pointSeconds, reasonKey, usedPercent } from './dashboard-math';
 
@@ -51,7 +55,7 @@ interface StorageRow {
 
 @Component({
   selector: 'app-dashboard',
-  imports: [NgClass, RouterLink, TranslatePipe, LocaleDatePipe, ResolveUrlPipe, NeedsAttentionComponent],
+  imports: [NgClass, RouterLink, LucideDynamicIcon, TranslatePipe, LocaleDatePipe, ResolveUrlPipe, NeedsAttentionComponent],
   templateUrl: './dashboard.html',
 })
 export class DashboardComponent implements OnInit {
@@ -70,9 +74,12 @@ export class DashboardComponent implements OnInit {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly sse = inject(SseService);
   private readonly checksApi = inject(SystemChecksApiService);
+  private readonly confirmation = inject(ConfirmationService);
+  protected readonly serverBoot = inject(ServerBootService);
 
   private readonly attention = viewChild(NeedsAttentionComponent);
 
+  protected readonly icons = icons;
   protected readonly formatBytes = formatBytes;
   protected readonly fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1 });
   protected readonly verdictClass = QOE_VERDICT_BAR_CLASS;
@@ -206,10 +213,6 @@ export class DashboardComponent implements OnInit {
     const s = this.health()?.uptimeSeconds;
     return s == null ? null : { days: Math.floor(s / 86_400), hours: Math.floor((s % 86_400) / 3_600) };
   });
-  readonly logsSinceStart = computed(() => {
-    const l = this.health()?.logs;
-    return !!l?.since && !l.errorsCapped && !l.warningsCapped;
-  });
 
   ngOnInit() {
     this.streamsApi.live$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((s) => {
@@ -248,6 +251,21 @@ export class DashboardComponent implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async restart() {
+    const confirmed = await this.confirmation.confirm({
+      title: this.translate.instant('system.restart_server'),
+      message: this.translate.instant('system.restart_confirm'),
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    try {
+      await this.system.restart();
+    } catch {
+      return;
+    }
+    this.serverBoot.waitAndReload('restarting');
   }
 
   async setRange(range: QoeHistoryRange) {

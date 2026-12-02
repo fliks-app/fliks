@@ -1,9 +1,6 @@
 <div class="flex flex-col gap-6">
-  <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-    <div>
-      <h1 class="text-2xl font-bold">{{ 'settings.libraries.title' | translate }}</h1>
-      <p class="text-sm text-base-content/60 mt-1">{{ 'settings.libraries.subtitle' | translate }}</p>
-    </div>
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <h1 class="text-2xl font-bold">{{ 'settings.libraries.title' | translate }}</h1>
     <a routerLink="new" class="btn btn-primary self-start sm:self-auto">
       {{ 'settings.libraries.add' | translate }}
     </a>
@@ -43,7 +40,7 @@
     </div>
 
     <div class="rounded-box border border-panel-edge bg-panel">
-      <div class="hidden md:grid grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] gap-3 px-4 py-2 text-sm text-base-content/60">
+      <div class="hidden md:grid grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_10rem] gap-3 px-4 py-2 text-sm text-base-content/60">
         <span></span>
         <span>{{ 'settings.libraries.col_library' | translate }}</span>
         <span class="text-right">{{ 'settings.libraries.col_items' | translate }}</span>
@@ -56,7 +53,7 @@
           <div
             cdkDrag
             [cdkDragDisabled]="tv.isTv() || busy() || !!query()"
-            class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] items-center gap-3 px-4 py-3 border-t border-panel-edge bg-panel last:rounded-b-box text-sm"
+            class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_10rem] items-center gap-3 px-4 py-3 border-t border-panel-edge bg-panel last:rounded-b-box text-sm"
           >
             @if (!tv.isTv() && !query()) {
               <button
@@ -138,17 +135,14 @@
               @if (lib.folders.length) {
                 <button
                   type="button"
-                  class="btn btn-ghost btn-xs btn-square"
+                  class="btn btn-ghost btn-xs"
                   (click)="scan(lib)"
-                  [attr.aria-label]="'settings.libraries.scan_folder' | translate"
                   [title]="'settings.libraries.scan_folder' | translate"
                 >
                   <svg [lucideIcon]="icons.Search" class="h-4 w-4"></svg>
+                  {{ 'settings.libraries.scan' | translate }}
                 </button>
               }
-              <a [routerLink]="[lib.id]" class="btn btn-ghost btn-xs">
-                {{ 'settings.libraries.consult' | translate }}
-              </a>
             </div>
           </div>
         } @empty {
@@ -156,12 +150,6 @@
         }
       </div>
     </div>
-    @if (!tv.isTv()) {
-      <p class="text-sm text-base-content/60 flex items-center gap-1.5">
-        <svg [lucideIcon]="icons.GripVertical" class="h-3.5 w-3.5"></svg>
-        {{ 'settings.libraries.order_hint' | translate }}
-      </p>
-    }
   }
 </div>
 
