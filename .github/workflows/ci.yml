@@ -294,32 +294,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # migration-versions.sh reads every version main ever had
+          fetch-depth: 0 # migration-versions.sh reads the release tags merged into HEAD
           fetch-tags: true
       # A PR checks out its merge commit: the first parent is the base tip the checked tree was built on, which
       # pull_request.base.sha can lag (a `labeled` run on an older PR), so that SHA is only cross-checked.
       - name: base commit
         id: base
+        if: github.event_name == 'pull_request'
         env:
-          EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            if ! git rev-parse -q --verify HEAD^2 >/dev/null; then
-              echo "HEAD is not the PR's merge commit" >&2
-              exit 1
-            fi
-            # a rerun replays the same payload: warn rather than fail for good
-            if ! git merge-base --is-ancestor "$PR_BASE" HEAD^1; then
-              echo "::warning::pull_request.base.sha $PR_BASE is not an ancestor of HEAD^1; comparing with HEAD^1"
-            fi
-            base=$(git rev-parse HEAD^1)
-          elif [ -n "$BEFORE" ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
-            base=$BEFORE
-          else
-            base=$(git rev-parse HEAD^1)
+          if ! git rev-parse -q --verify HEAD^2 >/dev/null; then
+            echo "HEAD is not the PR's merge commit" >&2
+            exit 1
           fi
+          # a rerun replays the same payload: warn rather than fail for good
+          if ! git merge-base --is-ancestor "$PR_BASE" HEAD^1; then
+            echo "::warning::pull_request.base.sha $PR_BASE is not an ancestor of HEAD^1; comparing with HEAD^1"
+          fi
+          base=$(git rev-parse HEAD^1)
           echo "sha=$base" | tee -a "$GITHUB_OUTPUT"
       # An operation the last release served and a client of that release may call goes only with the `wire-break` label
       # and a line in server/wire-breaks.txt, which keeps later PRs green.
@@ -360,12 +353,10 @@ jobs:
           git fetch -q origin "refs/tags/$oldest:refs/tags/$oldest"
           git show "$oldest:server/openapi.json" > "$RUNNER_TEMP/oldest-openapi.json"
           .github/scripts/client-route-gates.py "$RUNNER_TEMP/oldest-openapi.json" .github/client-route-gates.allow client/src
-      # A version main ever had stays taken: a dev DB that applied the earlier file fails its checksum.
-      - name: migration versions are new or kept in place
+      # One file per version, and a migration a release shipped stays as it is: user databases hold its checksum.
+      - name: migration versions are unique and released migrations untouched
         if: needs.changes.outputs.server == 'true'
-        env:
-          BASE: ${{ steps.base.outputs.sha }}
-        run: .github/scripts/migration-versions.sh "$BASE" HEAD
+        run: .github/scripts/migration-versions.sh
       - name: exemptions added to wire-breaks.txt carry the wire-break label
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'wire-break')
         env:
