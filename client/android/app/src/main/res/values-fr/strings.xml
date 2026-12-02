@@ -10,6 +10,8 @@
     <string name="auto_artists">Artistes</string>
     <string name="auto_disc">Disque %1$d</string>
     <string name="auto_tracks">Titres</string>
+    <string name="auto_sign_in">Connectez-vous à Fliks sur votre téléphone pour parcourir votre musique</string>
+    <string name="auto_open_app">Ouvrir Fliks</string>
     <string name="push_channel_requests">Demandes</string>
     <string name="push_channel_parties">Soirées de visionnage</string>
     <string name="push_channel_social">Social</string>
