@@ -1,5 +1,6 @@
 // Drives headless Chrome over CDP through the main routes of the web client served at SMOKE_URL and fails on
-// uncaught exceptions, console errors and failed /api responses. No dependency: Node's global WebSocket and fetch.
+// uncaught exceptions, console errors, failed /api responses, a missing seed fixture and a route that does not land
+// on its own page. No dependency: Node's global WebSocket and fetch.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,7 @@ const OUT = process.env.SMOKE_OUT ?? 'smoke-out';
 const CHROME = process.env.CHROME ?? process.env.CHROME_BIN ?? 'google-chrome';
 const IDLE_MS = 600;
 const NAV_TIMEOUT_MS = 30000;
+const ARRIVE_MS = 10000;
 mkdirSync(OUT, { recursive: true });
 
 // 4xx a seeded server without provider keys or artwork answers on purpose (method, path, status, route)
@@ -30,38 +32,95 @@ const login = async (username, password) => {
 };
 const api = async (token, path) => {
   const r = await fetch(`${URL_}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  return r.ok ? r.json() : null;
+  return { status: r.status, body: r.ok ? await r.json() : null };
 };
 const rows = (b) => (Array.isArray(b) ? b : (b?.items ?? b?.data ?? b?.results ?? []));
 
+// Routes only some released clients have: visited when since <= SMOKE_CLIENT_TAG < until, otherwise skipped by name
+// (an unknown tag skips them all).
+const VERSIONED = {
+  '/admin/settings/appearance': { since: 'v7.4.0' },
+  '/admin/settings/api-keys': { since: 'v7.4.0' },
+  '/admin/system': { until: 'v7.5.0' },
+  '/admin/system/logs': { until: 'v7.5.0' },
+  '/admin/activity': { since: 'v7.5.0' },
+  '/admin/logs': { since: 'v7.5.0' },
+};
+const CLIENT_TAG = process.env.SMOKE_CLIENT_TAG ?? '';
+const semver = (t) => t.replace(/^v/, '').split(/[.-]/).slice(0, 3).map(Number);
+const olderThan = (a, b) => {
+  const [x, y] = [semver(a), semver(b)];
+  const i = x.findIndex((n, k) => n !== y[k]);
+  return i >= 0 && x[i] < y[i];
+};
+
+// Every route entry: the path the page must stay on, and for detail pages the titles it must show.
 async function routes(token) {
-  const pick = async (q) => rows(await api(token, `/api/media?${q}&limit=5`))[0];
   const list = ['/', '/search', '/requests', '/acquisition/wanted', '/acquisition/queue', '/acquisition/history', '/history',
     '/pending-requests', '/calendar', '/playlists', '/persons', '/live-tv', '/downloads',
     '/account/general', '/account/devices', '/account/privacy', '/app-settings/player', '/app-settings/home',
-    '/admin/statistics', '/admin/activity', '/admin/logs', '/admin/streams', '/admin/playback-quality'];
+    '/admin/statistics', '/admin/system', '/admin/system/logs', '/admin/activity', '/admin/logs', '/admin/streams',
+    '/admin/playback-quality'];
   for (const s of ['general', 'appearance', 'quality-profiles', 'language-profiles', 'naming', 'notifications', 'media-servers',
     'plugins', 'libraries', 'users', 'roles', 'api-keys', 'acquisition', 'schedulers', 'auto-approval', 'metadata', 'cleanup',
     'streaming', 'engine', 'subtitles', 'live-tv/sources', 'custom-formats']) list.push(`/admin/settings/${s}`);
-  const found = {};
-  for (const [kind, q, path] of [['movie', 'type=movie', 'movies'], ['series', 'type=series', 'series'],
-    ['book', 'type=book', 'books'], ['album', 'type=album', 'albums']]) {
-    const m = await pick(q);
-    if (m) { found[kind] = m.id; list.push(`/${path}/${m.id}`); }
+  const entries = list.map((path) => ({ path, titles: [] }));
+  const missing = (what, path, status) => problems.push({ route: path, kind: 'fixture', text: `${what}: none from GET ${path} (${status})` });
+  const first = async (what, q) => {
+    const path = `/api/media?${q}&limit=5`;
+    const r = await api(token, path);
+    const m = rows(r.body)[0];
+    if (!m?.id) missing(what, path, r.status);
+    return m?.id ? m : null;
+  };
+  const byId = async (what, id) => {
+    const path = `/api/media/${id}`;
+    const r = await api(token, path);
+    if (!r.body?.id) missing(what, path, r.status);
+    return r.body?.id ? r.body : null;
+  };
+  const movie = await first('movie', 'type=movie');
+  if (movie) entries.push({ path: `/movies/${movie.id}`, titles: [movie.title] });
+  const book = await first('book', 'type=book');
+  if (book) entries.push({ path: `/books/${book.id}`, titles: [book.title] });
+  const series = await first('series', 'type=series');
+  if (series) {
+    entries.push({ path: `/series/${series.id}`, titles: [series.title] });
+    const detail = await byId('series detail', series.id);
+    const [season, ep] = (detail?.seasons ?? []).flatMap((s) => (s.episodes ?? []).map((e) => [s, e]))[0] ?? [];
+    // the episode view's own S01:E02 code (episode-view-controller), which the series view does not show
+    const two = (n) => String(n).padStart(2, '0');
+    if (ep?.id) {
+      entries.push({ path: `/series/${series.id}/episode/${ep.id}`,
+        titles: [series.title, `S${two(season.seasonNumber)}:E${two(ep.episodeNumber)}`] });
+    } else if (detail) missing('episode', `/api/media/${series.id}`, 200);
   }
-  // the movie seeded as wanted and searched twice (lastSearch), and a request on it
-  list.push('/movies/201', '/movies/202', '/books/211');
-  if (found.series) {
-    const detail = await api(token, `/api/media/${found.series}`);
-    const ep = (detail?.seasons ?? []).flatMap((s) => s.episodes ?? [])[0] ?? detail?.episodes?.[0];
-    if (ep) { found.episode = ep.id; list.push(`/series/${found.series}/episode/${ep.id}`); }
+  // the movie seeded as wanted and searched twice (lastSearch), the filed one, and the wire book (seed/wire.sql)
+  for (const [what, id, path] of [['wanted movie', 201, '/movies/201'], ['filed movie', 202, '/movies/202'], ['wire book', 211, '/books/211']]) {
+    const m = await byId(what, id);
+    if (m) entries.push({ path, titles: [m.title] });
   }
-  console.error(`routes: ${list.length} (${Object.keys(found).join(', ')} discovered)`);
-  return [...new Set(list)];
+  const seen = new Set();
+  const out = [];
+  for (const e of entries) {
+    if (seen.has(e.path)) continue;
+    seen.add(e.path);
+    const v = VERSIONED[e.path];
+    const range = v && [v.since && `since ${v.since}`, v.until && `until ${v.until}`].filter(Boolean).join(', ');
+    if (v && !CLIENT_TAG) skipped.push({ route: e.path, text: `${range}, client tag unknown` });
+    else if (v && ((v.since && olderThan(CLIENT_TAG, v.since)) || (v.until && !olderThan(CLIENT_TAG, v.until)))) {
+      skipped.push({ route: e.path, text: `${range}, client ${CLIENT_TAG}` });
+    } else out.push(e);
+  }
+  console.error(`routes: ${out.length} visited, ${skipped.length} skipped, client ${CLIENT_TAG || 'unknown'}`);
+  return out;
 }
 
 const chromeDir = process.env.SMOKE_CHROME_PROFILE ?? mkdtempSync(join(tmpdir(), 'smoke-chrome-'));
+// Headless Chrome reports `(pointer: none)`, which the client reads as a TV and noTvGuard bounces /admin and
+// /downloads to /: report a mouse, as a desktop browser does.
 const chrome = spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0',
+  '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
   `--user-data-dir=${chromeDir}`, '--window-size=1440,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((res, rej) => {
   let buf = '';
@@ -92,6 +151,7 @@ const cdp = (m, p) => send(m, p, sessionId);
 await Promise.all(['Page', 'Runtime', 'Network', 'Log'].map((d) => cdp(`${d}.enable`)));
 
 const problems = [];
+const skipped = [];
 let current = '';
 let inflight = new Set();
 let lastActivity = Date.now();
@@ -146,6 +206,34 @@ const shot = async (name) => {
   writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, 'base64'));
 };
 const evaluate = (expression) => cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+// Where the visit landed: a redirect, the not-found page or a detail page without its title is a miss, not a pass.
+const arrival = (titles) => evaluate(`(() => {
+  const titles = ${JSON.stringify(titles.map((t) => String(t).toLowerCase()))};
+  const attrs = [...document.querySelectorAll('[alt],[aria-label],[title]')]
+    .flatMap((e) => ['alt', 'aria-label', 'title'].map((a) => e.getAttribute(a) ?? ''));
+  // rendered text only: textContent would also read inline scripts and hidden templates
+  const visible = (document.body?.innerText ?? '').toLowerCase();
+  const text = [document.title, visible, ...attrs].join(' ').toLowerCase();
+  return {
+    path: location.pathname,
+    // the routed not-found page, or media-detail's in-place state (media_detail.not_found, en)
+    notFound: !!document.querySelector('app-not-found, [data-testid=not-found]') || visible.includes('content not found'),
+    absent: titles.filter((t) => !text.includes(t)),
+  };
+})()`).then((r) => r.result.value ?? { path: `(evaluate failed: ${r.exceptionDetails?.text})`, notFound: false, absent: titles });
+const reached = async ({ path, titles }) => {
+  const end = Date.now() + ARRIVE_MS;
+  let a;
+  for (;;) {
+    a = await arrival(titles);
+    if (a.path === path && !a.notFound && a.absent.length === 0) return;
+    if (Date.now() >= end) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const why = a.path !== path ? `landed on ${a.path}` : a.notFound ? 'not-found page'
+    : `no ${a.absent.map((t) => JSON.stringify(t)).join(', ')} on the page`;
+  problems.push({ route: path, kind: 'route', text: `${path}: ${why}` });
+};
 
 let exitCode = 0;
 try {
@@ -161,9 +249,10 @@ try {
   await settle();
   const here = (await evaluate('location.pathname')).result.value;
   if (here === '/login') problems.push({ route: '/login', kind: 'login', text: 'still on /login after submit' });
-  for (const path of await routes(accessToken ?? token)) {
-    await visit(path);
-    await shot(path.replace(/\W+/g, '_') || 'home');
+  for (const entry of await routes(accessToken ?? token)) {
+    await visit(entry.path);
+    await reached(entry);
+    await shot(entry.path.replace(/\W+/g, '_') || 'home');
   }
 } catch (e) {
   problems.push({ route: current, kind: 'smoke', text: String(e.stack ?? e) });
@@ -171,14 +260,24 @@ try {
   const seen = new Set();
   const uniq = problems.filter((p) => { const k = `${p.kind}|${p.text}`; return seen.has(k) ? false : seen.add(k); });
   writeFileSync(join(OUT, 'errors.json'), JSON.stringify(uniq, null, 2));
+  for (const p of skipped) console.log(`${'skipped'.padEnd(13)} ${p.route}  ${p.text}`);
   for (const p of uniq) console.log(`${p.kind.padEnd(13)} ${p.route}  ${p.text.split('\n')[0]}`);
-  console.log(uniq.length ? `client-smoke: ${uniq.length} problem(s)` : 'client-smoke: clean');
+  const skips = skipped.length ? `, ${skipped.length} route(s) skipped for client ${CLIENT_TAG || '(tag unknown)'}` : '';
+  console.log(uniq.length ? `client-smoke: ${uniq.length} problem(s)${skips}` : `client-smoke: clean${skips}`);
   exitCode = uniq.length ? 1 : 0;
-  ws.close();
-  // Chrome keeps writing its profile until it has exited.
+  // Chrome keeps writing its profile until it has exited; Browser.close also stops its helpers, SIGTERM may not.
   if (chrome.exitCode === null && chrome.signalCode === null) {
-    await new Promise((res) => { chrome.once('exit', res); chrome.kill('SIGTERM'); });
+    const exited = new Promise((res) => chrome.once('exit', res));
+    send('Browser.close').catch(() => {});
+    const timer = setTimeout(() => chrome.kill('SIGTERM'), 5000);
+    await exited;
+    clearTimeout(timer);
   }
-  if (!process.env.SMOKE_CHROME_PROFILE) rmSync(chromeDir, { recursive: true, force: true });
+  ws.close();
+  // its helper processes can outlive it and still write there (ENOTEMPTY), which must not fail a clean smoke
+  if (!process.env.SMOKE_CHROME_PROFILE) {
+    try { rmSync(chromeDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+    catch (e) { console.error(`client-smoke: profile ${chromeDir} left behind: ${e.code ?? e}`); }
+  }
 }
 process.exit(exitCode);

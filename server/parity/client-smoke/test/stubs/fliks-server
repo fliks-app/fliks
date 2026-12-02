@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Fake fliks-server: `migrate` is logged, otherwise answers 401 with its DB_NAME on PORT, logging its listen like the real one.
+if [ "${1:-}" = migrate ]; then
+  printf '%s\tmigrate %s\n' "${STUB_TAG:-?}" "$DB_NAME" >>"$STUB_STATE/calls"
+  exit "${STUB_MIGRATE_EXIT:-0}"
+fi
+exec "$REAL_NODE" -e 'const s = require("http").createServer((q, r) => { r.writeHead(401); r.end(process.env.DB_NAME); })
+  .listen(+process.env.PORT, "127.0.0.1", () => console.log(`INFO listening on 127.0.0.1:${s.address().port}`));'
