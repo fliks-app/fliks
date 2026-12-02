@@ -407,6 +407,22 @@ async fn open_errors_map_to_400_and_503(pool: PgPool) {
         before + 1,
         "a coded 503 is not retried"
     );
+    c.fake
+        .script("POST", "/v1/sessions", vec![coded(410, "session_revoked")]);
+    let before = c.fake.seen("POST", "/v1/sessions").len();
+    let (s, b) = info(&c, "").await;
+    assert_eq!(
+        (s, b["message"].as_str()),
+        (
+            410,
+            Some("The playback session was revoked before it opened")
+        )
+    );
+    assert_eq!(
+        c.fake.seen("POST", "/v1/sessions").len(),
+        before + 1,
+        "a revoked reservation is not retried"
+    );
     assert_eq!(c.st.presence.size(), 0);
 }
 
