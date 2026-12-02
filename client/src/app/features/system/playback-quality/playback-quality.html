@@ -47,7 +47,7 @@
       </div>
     </div>
 
-    <div role="tablist" class="tabs tabs-bordered">
+    <div role="tablist" class="tabs tabs-border">
       @for (t of tabs; track t) {
         <button type="button" role="tab" class="tab" [class.tab-active]="tab() === t" [attr.aria-selected]="tab() === t" (click)="setTab(t)">
           {{ 'qoe.tab.' + t | translate }}

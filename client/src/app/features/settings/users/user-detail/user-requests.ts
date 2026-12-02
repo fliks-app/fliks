@@ -18,6 +18,7 @@ import type { MediaType } from '../../../../core/enums/media-type.enum';
   selector: 'app-user-requests',
   imports: [LocaleDatePipe, TranslatePipe],
   templateUrl: './user-requests.html',
+  host: { class: 'flex flex-col gap-4' },
 })
 export class UserRequestsComponent implements OnInit {
   protected readonly badgeClasses: Record<MediaType, string> = {

@@ -309,6 +309,11 @@ html.tv-webos .table tbody tr:hover {
   background-color: rgba(255, 255, 255, 0.04);
 }
 
+/* The empty outlet would count as a flex/grid item and add a second gap before the routed view. */
+router-outlet {
+  display: contents;
+}
+
 /* Skip rendering of off-screen grid items — massive perf win for long lists */
 .cv-auto {
   content-visibility: auto;
