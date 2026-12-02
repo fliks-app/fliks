@@ -15,6 +15,7 @@ import { ModalFooterComponent } from '../../../shared/components/modal-footer';
 import { QoeBadgeComponent } from '../qoe-badge/qoe-badge';
 import { ModalHeaderComponent } from '../../../shared/components/modal-header';
 import { formatBitrate } from '../../../core/utils/format-bytes';
+import { hwLabel } from '../../../core/utils/hw-accel';
 import { ModalComponent } from '../../../shared/components/modal';
 
 @Component({
@@ -172,17 +173,5 @@ export class SystemStreamsComponent implements OnInit, OnDestroy {
   }
 
   protected readonly formatBitrate = formatBitrate;
-
-  /** Display label for a hardware-acceleration code (the per-session value the
-   *  backend ships), falling back to the upper-cased code for unknowns. */
-  hwLabel(hwAccel: string): string {
-    const labels: Record<string, string> = {
-      qsv: 'QSV',
-      vaapi: 'VAAPI',
-      nvenc: 'NVENC',
-      videotoolbox: 'Apple VT',
-      none: 'CPU',
-    };
-    return labels[hwAccel] ?? hwAccel.toUpperCase();
-  }
+  protected readonly hwLabel = hwLabel;
 }

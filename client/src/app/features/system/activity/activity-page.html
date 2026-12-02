@@ -7,13 +7,13 @@
       @if (s && (s.playbacks > 0 || s.downloadsAwaitingImport > 0)) {
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-sm">
           @if (s.playbacks > 0) {
-            <a class="link link-hover" routerLink="/system/streams">
-              {{ 'activity_page.link_playbacks' | translate: { count: s.playbacks } }}
+            <a class="link link-hover" routerLink="/admin/streams">
+              {{ 'activity_page.link_playbacks' | translatePlural: s.playbacks }}
             </a>
           }
           @if (s.downloadsAwaitingImport > 0) {
             <a class="link link-hover" routerLink="/acquisition">
-              {{ 'activity_page.link_downloads' | translate: { count: s.downloadsAwaitingImport } }}
+              {{ 'activity_page.link_downloads' | translatePlural: s.downloadsAwaitingImport }}
             </a>
           }
         </div>
@@ -91,14 +91,14 @@
             {{ 'activity_page.resume_all' | translate }}
           </button>
         </div>
-        <p class="mt-1 text-base-content/70">
+        <p class="mt-1 hidden sm:block text-base-content/70">
           {{ 'activity_page.banner_still_starts' | translate }}
           @for (key of p.exempt; track key; let last = $last) {
             {{ key | translate }}{{ last ? '.' : ',' }}
           }
         </p>
         @if (p.finishing.length) {
-          <p class="mt-2 font-medium">{{ 'activity_page.banner_finishing' | translate: { count: p.finishing.length } }}</p>
+          <p class="mt-2 font-medium">{{ 'activity_page.banner_finishing' | translatePlural: p.finishing.length }}</p>
           <div class="divide-y divide-base-300">
             @for (t of p.finishing; track t.id) {
               <app-task-row [task]="t" [busy]="actions.busy().has(t.id)" (act)="actions.run($event)" />

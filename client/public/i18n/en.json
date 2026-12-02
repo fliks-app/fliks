@@ -3434,7 +3434,8 @@
       "drag": "Move",
       "move_up": "Move up",
       "move_down": "Move down",
-      "order_hint": "Drag the rows to change the order of the libraries in the sidebar."
+      "order_hint": "Drag the rows to change the order of the libraries in the sidebar.",
+      "scan_queued_view": "View the import"
     },
     "users": {
       "title": "Users",
@@ -7336,7 +7337,9 @@
       "interrupted_by_restore": "Interrupted by a backup restore.",
       "cannot_retry": "This task cannot be retried.",
       "cannot_prioritize": "This task cannot be moved ahead.",
-      "not_pausable": "This task cannot be paused."
+      "not_pausable": "This task cannot be paused.",
+      "interrupted_by_restart": "Interrupted by a server restart.",
+      "nothing_linked": "No file could be linked."
     },
     "wait": {
       "parent_paused": "Waiting: the task it belongs to is paused",
@@ -7379,8 +7382,6 @@
   "activity_page": {
     "title": "Activity",
     "subtitle": "What the server is doing, has done and will do: imports, analysis, optimization, scheduled tasks.",
-    "link_playbacks": "Playbacks in progress: {{count}}",
-    "link_downloads": "Downloads waiting for their import: {{count}}",
     "run_task": "Run a task",
     "see": "View",
     "last_run": "Last run",
@@ -7391,7 +7392,6 @@
     "banner_until": "Activity paused until {{at}}",
     "banner_manual": "Activity paused until resumed",
     "banner_still_starts": "Still start:",
-    "banner_finishing": "{{count}} running and finishing",
     "tab": {
       "live": "In progress",
       "planned": "Scheduled",
@@ -7403,11 +7403,9 @@
     "group": {
       "running": "Running",
       "paused": "Paused",
-      "queued": "Waiting"
+      "queued": "Waiting",
+      "failed": "Failed"
     },
-    "done_children": "{{count}} done",
-    "show_all_children": "Show the other {{count}}",
-    "children_total": "{{count}} subtasks",
     "load_more": "Show more",
     "state": {
       "failed": "Failed",
@@ -7417,7 +7415,6 @@
       "done": "Done",
       "held": "Starts when resumed"
     },
-    "done_with_failures": "Done · {{count}} failures",
     "origin": {
       "scheduled": "Scheduled",
       "manual": "Started by {{name}}",
@@ -7435,7 +7432,6 @@
       "engine": "Engine",
       "worker": "Optimization worker"
     },
-    "failures": "{{count}} failures",
     "action": {
       "prioritize": "Move to the front",
       "pause": "Pause",
@@ -7480,7 +7476,8 @@
       "disable_title": "Turn off: {{name}}",
       "disable_backup_message": "No automatic backup will run while this task stays off.",
       "disable_sweep_message": "No automatic search will run while this task stays off.",
-      "disable_confirm": "Turn off"
+      "disable_confirm": "Turn off",
+      "failing": "Last run failed"
     },
     "history": {
       "search": "Search",
@@ -7510,6 +7507,27 @@
       "playback": "Playback",
       "boot": "Startup",
       "system": "System"
+    },
+    "failures_one": "{{count}} failure",
+    "failures_other": "{{count}} failures",
+    "done_with_failures_one": "Done · {{count}} failure",
+    "done_with_failures_other": "Done · {{count}} failures",
+    "done_children_one": "{{count}} done",
+    "done_children_other": "{{count}} done",
+    "show_all_children_one": "Show the other one",
+    "show_all_children_other": "Show the other {{count}}",
+    "children_total_one": "{{count}} subtask",
+    "children_total_other": "{{count}} subtasks",
+    "link_playbacks_one": "Playback in progress: {{count}}",
+    "link_playbacks_other": "Playbacks in progress: {{count}}",
+    "link_downloads_one": "Download waiting for its import: {{count}}",
+    "link_downloads_other": "Downloads waiting for their import: {{count}}",
+    "banner_finishing_one": "{{count}} running and finishing",
+    "banner_finishing_other": "{{count}} running and finishing",
+    "imported_finalising": "Imported · finalising paused",
+    "device": {
+      "cpu": "CPU",
+      "gpu": "GPU"
     }
   }
 }

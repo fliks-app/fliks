@@ -1,6 +1,7 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePluralPipe } from '../../../../core/pipes/translate-plural.pipe';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { TasksApiService } from '../../../../core/services/api/tasks-api.service';
@@ -14,7 +15,7 @@ const PAGE = 25;
 /** Every child of a task, in the server's order, with the row actions; the native dialog traps focus and returns it to the opener. */
 @Component({
   selector: 'app-task-children-dialog',
-  imports: [TranslatePipe, TaskTextPipe, LucideDynamicIcon, TaskRowComponent],
+  imports: [TranslatePipe, TranslatePluralPipe, TaskTextPipe, LucideDynamicIcon, TaskRowComponent],
   templateUrl: './task-children-dialog.html',
 })
 export class TaskChildrenDialogComponent {
