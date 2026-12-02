@@ -18,7 +18,7 @@
         <span class="badge badge-ghost badge-sm">{{ 'activity_page.state.skipped' | translate }}</span>
       } @else if (t.state === 'done' && t.failedDescendants > 0) {
         <span class="badge badge-warning badge-sm">
-          {{ 'activity_page.done_with_failures' | translate: { count: t.failedDescendants } }}
+          {{ 'activity_page.done_with_failures' | translatePlural: t.failedDescendants }}
         </span>
       } @else if (t.state === 'done') {
         <span class="badge badge-success badge-sm">{{ 'activity_page.state.done' | translate }}</span>
@@ -70,7 +70,9 @@
         @if (t.progress.unit) { {{ unitLabel(t.progress.unit) }} }
       </div>
     }
-    @if (t.step && !ended()) {
+    @if (finalisingHeld()) {
+      <div class="text-base-content/60">{{ 'activity_page.imported_finalising' | translate }}</div>
+    } @else if (t.step && !ended()) {
       <div class="text-base-content/60">{{ t.step | taskText }}</div>
     }
     @if (t.waitReason) {
@@ -91,18 +93,18 @@
       </div>
     }
     @if (t.retriedBy) {
-      <button type="button" class="link text-base-content/60" (click)="open.emit(t)">
+      <a class="link text-base-content/60" routerLink="/admin/system/activity" [queryParams]="{ tab: 'live', task: t.retriedBy }">
         {{ 'activity_page.retried_automatically' | translate }}
-      </button>
+      </a>
     }
     @if (t.executor) {
       <div class="text-base-content/60">
-        {{ 'activity_page.executor.' + t.executor.kind | translate }}@if (t.executor.device) { · {{ t.executor.device }} }
+        {{ 'activity_page.executor.' + t.executor.kind | translate }}@if (device()) { · {{ device() }} }
       </div>
     }
     @if (t.failedDescendants > 0 && !ended()) {
       <button type="button" class="link link-error" (click)="showFailures.emit(t)">
-        {{ 'activity_page.failures' | translate: { count: t.failedDescendants } }}
+        {{ 'activity_page.failures' | translatePlural: t.failedDescendants }}
       </button>
     }
   </div>

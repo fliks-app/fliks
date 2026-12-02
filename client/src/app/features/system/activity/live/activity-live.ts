@@ -1,5 +1,6 @@
 import { Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePluralPipe } from '../../../../core/pipes/translate-plural.pipe';
 import { PaginationComponent } from '../../../../shared/components/pagination/pagination';
 import type { TaskRow, TaskState } from '../../../../core/models/task';
 import { TaskActionsService } from '../task-actions.service';
@@ -21,7 +22,7 @@ function stable<T extends { id: number }>(previous: T[], next: T[]): T[] {
 
 @Component({
   selector: 'app-activity-live',
-  imports: [TranslatePipe, PaginationComponent, TaskRowComponent],
+  imports: [TranslatePipe, TranslatePluralPipe, PaginationComponent, TaskRowComponent],
   templateUrl: './activity-live.html',
 })
 export class ActivityLiveComponent {
@@ -45,6 +46,7 @@ export class ActivityLiveComponent {
   /** True while the pointer or the focus is inside the list. */
   private readonly resting = signal(false);
   private readonly shown = signal<TaskRow[]>([]);
+  private scrolled: number | null = null;
 
   protected readonly categories = computed(() => Object.entries(this.counts()).filter(([, n]) => n > 0).map(([key]) => key));
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE_SIZE)));
@@ -69,7 +71,9 @@ export class ActivityLiveComponent {
     });
     effect(() => {
       const id = this.highlightId();
-      if (id === null || this.shown().length === 0) return;
+      if (id === null) this.scrolled = null;
+      if (id === null || id === this.scrolled || this.shown().length === 0) return;
+      this.scrolled = id;
       setTimeout(() => this.host.nativeElement.querySelector(`[data-task-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
     });
   }

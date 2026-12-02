@@ -14,6 +14,7 @@ import type {
 } from '../../../core/models/task';
 import { TaskActionsService } from './task-actions.service';
 import { TaskRowComponent } from './task-row/task-row';
+import { TranslatePluralPipe } from '../../../core/pipes/translate-plural.pipe';
 import { TaskTextPipe } from './task-text.pipe';
 import { TaskChildrenDialogComponent } from './children-dialog/task-children-dialog';
 import { ActivityLiveComponent } from './live/activity-live';
@@ -49,7 +50,7 @@ const PAUSE_CHOICES: readonly PauseChoice[] = [
 @Component({
   selector: 'app-activity-page',
   imports: [
-    TranslatePipe, TaskTextPipe, LocaleDatePipe, RouterLink, LucideDynamicIcon, DropdownMenuComponent,
+    TranslatePipe, TranslatePluralPipe, TaskTextPipe, LocaleDatePipe, RouterLink, LucideDynamicIcon, DropdownMenuComponent,
     TaskRowComponent, ActivityLiveComponent, ActivityPlannedComponent, ActivityHistoryComponent, TaskChildrenDialogComponent,
   ],
   templateUrl: './activity-page.html',
@@ -91,6 +92,7 @@ export class ActivityPageComponent {
 
   private lastVisit = readStored(VISIT_KEY);
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private refreshing = false;
   private queued = false;
 
   constructor() {
@@ -186,19 +188,23 @@ export class ActivityPageComponent {
     return Promise.all([this.loadLive(), this.loadSide()]).then(() => undefined);
   }
 
+  /** At most one refresh at a time and one a second; pings that arrive meanwhile collapse into one more. */
   private schedule() {
-    if (this.timer) {
+    if (this.refreshing) {
       this.queued = true;
       return;
     }
-    void this.reload();
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      if (this.queued) {
-        this.queued = false;
-        this.schedule();
-      }
-    }, REFRESH_MS);
+    this.refreshing = true;
+    void this.reload().finally(() => {
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.refreshing = false;
+        if (this.queued) {
+          this.queued = false;
+          this.schedule();
+        }
+      }, REFRESH_MS);
+    });
   }
 
   private async loadLive(): Promise<void> {
@@ -247,12 +253,13 @@ export class ActivityPageComponent {
     }
   }
 
-  /** Deep link: an active task opens the live tab on its root, an ended one the history. */
+  /** Deep link: the tab follows the root, live while it is active, history once it ended. */
   private async follow(id: number) {
     try {
       const task = await this.api.get(id);
-      this.highlightId.set(task.rootId === task.id ? task.id : task.rootId);
-      const active = task.state === 'queued' || task.state === 'running' || task.state === 'paused';
+      const root = task.rootId === task.id ? task : await this.api.get(task.rootId);
+      this.highlightId.set(root.id);
+      const active = root.state === 'queued' || root.state === 'running' || root.state === 'paused';
       this.tab.set(active ? 'live' : 'history');
     } catch {
       this.highlightId.set(null);

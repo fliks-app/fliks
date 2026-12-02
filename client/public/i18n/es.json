@@ -3434,7 +3434,8 @@
       "drag": "Mover",
       "move_up": "Subir",
       "move_down": "Bajar",
-      "order_hint": "Arrastra las filas para cambiar el orden de las bibliotecas en la barra lateral."
+      "order_hint": "Arrastra las filas para cambiar el orden de las bibliotecas en la barra lateral.",
+      "scan_queued_view": "Ver la importación"
     },
     "users": {
       "title": "Usuarios",
@@ -7336,7 +7337,9 @@
       "interrupted_by_restore": "Interrumpida por una restauración de copia de seguridad.",
       "cannot_retry": "Esta tarea no se puede reintentar.",
       "cannot_prioritize": "Esta tarea no se puede adelantar.",
-      "not_pausable": "Esta tarea no se puede pausar."
+      "not_pausable": "Esta tarea no se puede pausar.",
+      "interrupted_by_restart": "Interrumpida por un reinicio del servidor.",
+      "nothing_linked": "No se pudo vincular ningún archivo."
     },
     "wait": {
       "parent_paused": "En espera: la tarea a la que pertenece está en pausa",
@@ -7379,8 +7382,6 @@
   "activity_page": {
     "title": "Actividad",
     "subtitle": "Lo que el servidor hace, ha hecho y hará: importaciones, análisis, optimización, tareas programadas.",
-    "link_playbacks": "Reproducciones en curso: {{count}}",
-    "link_downloads": "Descargas en espera de importación: {{count}}",
     "run_task": "Iniciar una tarea",
     "see": "Ver",
     "last_run": "Última ejecución",
@@ -7391,7 +7392,6 @@
     "banner_until": "Actividad en pausa hasta el {{at}}",
     "banner_manual": "Actividad en pausa hasta que se reanude",
     "banner_still_starts": "Se inician igualmente:",
-    "banner_finishing": "{{count}} en curso terminan",
     "tab": {
       "live": "En curso",
       "planned": "Programadas",
@@ -7403,11 +7403,9 @@
     "group": {
       "running": "En curso",
       "paused": "En pausa",
-      "queued": "En espera"
+      "queued": "En espera",
+      "failed": "Fallidas"
     },
-    "done_children": "{{count}} terminadas",
-    "show_all_children": "Ver las otras {{count}}",
-    "children_total": "{{count}} subtareas",
     "load_more": "Mostrar más",
     "state": {
       "failed": "Fallida",
@@ -7417,7 +7415,6 @@
       "done": "Terminada",
       "held": "Se iniciará al reanudar"
     },
-    "done_with_failures": "Terminada · {{count}} fallos",
     "origin": {
       "scheduled": "Programada",
       "manual": "Iniciada por {{name}}",
@@ -7435,7 +7432,6 @@
       "engine": "Motor",
       "worker": "Equipo de optimización"
     },
-    "failures": "{{count}} fallos",
     "action": {
       "prioritize": "Pasar al frente",
       "pause": "Pausar",
@@ -7480,7 +7476,8 @@
       "disable_title": "Desactivar: {{name}}",
       "disable_backup_message": "No se hará ninguna copia de seguridad automática mientras esta tarea siga desactivada.",
       "disable_sweep_message": "No se hará ninguna búsqueda automática mientras esta tarea siga desactivada.",
-      "disable_confirm": "Desactivar"
+      "disable_confirm": "Desactivar",
+      "failing": "La última ejecución falló"
     },
     "history": {
       "search": "Búsqueda",
@@ -7510,6 +7507,27 @@
       "playback": "Reproducción",
       "boot": "Inicio",
       "system": "Sistema"
+    },
+    "failures_one": "{{count}} fallo",
+    "failures_other": "{{count}} fallos",
+    "done_with_failures_one": "Terminada · {{count}} fallo",
+    "done_with_failures_other": "Terminada · {{count}} fallos",
+    "done_children_one": "{{count}} terminada",
+    "done_children_other": "{{count}} terminadas",
+    "show_all_children_one": "Ver la otra",
+    "show_all_children_other": "Ver las otras {{count}}",
+    "children_total_one": "{{count}} subtarea",
+    "children_total_other": "{{count}} subtareas",
+    "link_playbacks_one": "Reproducción en curso: {{count}}",
+    "link_playbacks_other": "Reproducciones en curso: {{count}}",
+    "link_downloads_one": "Descarga en espera de importación: {{count}}",
+    "link_downloads_other": "Descargas en espera de importación: {{count}}",
+    "banner_finishing_one": "{{count}} en curso termina",
+    "banner_finishing_other": "{{count}} en curso terminan",
+    "imported_finalising": "Importado · finalización en pausa",
+    "device": {
+      "cpu": "CPU",
+      "gpu": "GPU"
     }
   }
 }

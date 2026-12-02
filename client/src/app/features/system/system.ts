@@ -9,5 +9,6 @@ import { TranslatePipe } from '@ngx-translate/core';
   templateUrl: './system.html',
 })
 export class SystemComponent {
-  protected readonly tasksSupported = computed(() => inject(ServerVersionService).supports(SERVER_SINCE.tasks));
+  private readonly version = inject(ServerVersionService);
+  protected readonly tasksSupported = computed(() => this.version.supports(SERVER_SINCE.tasks));
 }

@@ -45,11 +45,11 @@
                     }
                     <div class="flex flex-wrap items-center gap-3 py-2 pl-6 text-sm text-base-content/60">
                       @if (done(row) > 0) {
-                        <span>{{ 'activity_page.done_children' | translate: { count: done(row) } }}</span>
+                        <span>{{ 'activity_page.done_children' | translatePlural: done(row) }}</span>
                       }
                       @if (hidden(row) > 0) {
                         <button type="button" class="btn btn-ghost btn-xs min-h-10" (click)="openChildren.emit(row)">
-                          {{ 'activity_page.show_all_children' | translate: { count: hidden(row) } }}
+                          {{ 'activity_page.show_all_children' | translatePlural: hidden(row) }}
                         </button>
                       }
                     </div>

@@ -3,7 +3,7 @@
     <div class="flex items-start justify-between gap-3 p-4 border-b border-base-300">
       <div class="min-w-0">
         <h2 id="children-dialog-title" class="font-bold">{{ parent()?.label | taskText }}</h2>
-        <p class="text-sm text-base-content/60">{{ 'activity_page.children_total' | translate: { count: total() } }}</p>
+        <p class="text-sm text-base-content/60">{{ 'activity_page.children_total' | translatePlural: total() }}</p>
       </div>
       <button type="button" class="btn btn-ghost btn-sm min-h-10 min-w-10 px-2" [attr.aria-label]="'common.close' | translate" (click)="close()">
         <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>

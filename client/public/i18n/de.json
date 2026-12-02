@@ -3434,7 +3434,8 @@
       "drag": "Verschieben",
       "move_up": "Nach oben",
       "move_down": "Nach unten",
-      "order_hint": "Ziehe die Zeilen, um die Reihenfolge der Bibliotheken in der Seitenleiste zu ändern."
+      "order_hint": "Ziehe die Zeilen, um die Reihenfolge der Bibliotheken in der Seitenleiste zu ändern.",
+      "scan_queued_view": "Import ansehen"
     },
     "users": {
       "title": "Benutzer",
@@ -7336,7 +7337,9 @@
       "interrupted_by_restore": "Durch eine Wiederherstellung unterbrochen.",
       "cannot_retry": "Diese Aufgabe kann nicht wiederholt werden.",
       "cannot_prioritize": "Diese Aufgabe kann nicht vorgezogen werden.",
-      "not_pausable": "Diese Aufgabe kann nicht pausiert werden."
+      "not_pausable": "Diese Aufgabe kann nicht pausiert werden.",
+      "interrupted_by_restart": "Durch einen Serverneustart unterbrochen.",
+      "nothing_linked": "Keine Datei konnte verknüpft werden."
     },
     "wait": {
       "parent_paused": "Wartet: die übergeordnete Aufgabe ist pausiert",
@@ -7379,8 +7382,6 @@
   "activity_page": {
     "title": "Aktivität",
     "subtitle": "Was der Server gerade tut, getan hat und tun wird: Importe, Analysen, Optimierung, geplante Aufgaben.",
-    "link_playbacks": "Laufende Wiedergaben: {{count}}",
-    "link_downloads": "Downloads, die auf den Import warten: {{count}}",
     "run_task": "Aufgabe starten",
     "see": "Ansehen",
     "last_run": "Letzte Ausführung",
@@ -7391,7 +7392,6 @@
     "banner_until": "Aktivität pausiert bis {{at}}",
     "banner_manual": "Aktivität pausiert bis zur Fortsetzung",
     "banner_still_starts": "Starten trotzdem:",
-    "banner_finishing": "{{count}} laufende werden beendet",
     "tab": {
       "live": "Aktuell",
       "planned": "Geplant",
@@ -7403,11 +7403,9 @@
     "group": {
       "running": "Läuft",
       "paused": "Pausiert",
-      "queued": "Wartend"
+      "queued": "Wartend",
+      "failed": "Fehlgeschlagen"
     },
-    "done_children": "{{count}} abgeschlossen",
-    "show_all_children": "Die anderen {{count}} anzeigen",
-    "children_total": "{{count}} Unteraufgaben",
     "load_more": "Mehr anzeigen",
     "state": {
       "failed": "Fehlgeschlagen",
@@ -7417,7 +7415,6 @@
       "done": "Abgeschlossen",
       "held": "Startet nach der Fortsetzung"
     },
-    "done_with_failures": "Abgeschlossen · {{count}} Fehler",
     "origin": {
       "scheduled": "Geplant",
       "manual": "Gestartet von {{name}}",
@@ -7435,7 +7432,6 @@
       "engine": "Engine",
       "worker": "Optimierungs-Worker"
     },
-    "failures": "{{count}} Fehler",
     "action": {
       "prioritize": "Vorziehen",
       "pause": "Pausieren",
@@ -7480,7 +7476,8 @@
       "disable_title": "Deaktivieren: {{name}}",
       "disable_backup_message": "Solange diese Aufgabe deaktiviert bleibt, wird kein automatisches Backup erstellt.",
       "disable_sweep_message": "Solange diese Aufgabe deaktiviert bleibt, wird keine automatische Suche gestartet.",
-      "disable_confirm": "Deaktivieren"
+      "disable_confirm": "Deaktivieren",
+      "failing": "Letzte Ausführung fehlgeschlagen"
     },
     "history": {
       "search": "Suche",
@@ -7510,6 +7507,27 @@
       "playback": "Wiedergabe",
       "boot": "Start",
       "system": "System"
+    },
+    "failures_one": "{{count}} Fehler",
+    "failures_other": "{{count}} Fehler",
+    "done_with_failures_one": "Abgeschlossen · {{count}} Fehler",
+    "done_with_failures_other": "Abgeschlossen · {{count}} Fehler",
+    "done_children_one": "{{count}} abgeschlossen",
+    "done_children_other": "{{count}} abgeschlossen",
+    "show_all_children_one": "Die andere anzeigen",
+    "show_all_children_other": "Die anderen {{count}} anzeigen",
+    "children_total_one": "{{count}} Unteraufgabe",
+    "children_total_other": "{{count}} Unteraufgaben",
+    "link_playbacks_one": "Laufende Wiedergabe: {{count}}",
+    "link_playbacks_other": "Laufende Wiedergaben: {{count}}",
+    "link_downloads_one": "Download, der auf den Import wartet: {{count}}",
+    "link_downloads_other": "Downloads, die auf den Import warten: {{count}}",
+    "banner_finishing_one": "{{count}} laufende wird beendet",
+    "banner_finishing_other": "{{count}} laufende werden beendet",
+    "imported_finalising": "Importiert · Abschluss pausiert",
+    "device": {
+      "cpu": "CPU",
+      "gpu": "GPU"
     }
   }
 }

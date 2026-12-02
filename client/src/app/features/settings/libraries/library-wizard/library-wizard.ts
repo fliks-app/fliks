@@ -16,6 +16,7 @@ import {
   LanguageProfile,
 } from '../../../../core/services/api/profiles.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { SERVER_SINCE, ServerVersionService } from '../../../../core/services/server-version.service';
 import { LibraryDetailState } from '../library-detail/library-detail.state';
 import { LibraryFormFieldsComponent } from '../library-detail/library-form-fields/library-form-fields';
 import { LibraryUserPickerComponent } from '../library-detail/library-user-picker/library-user-picker';
@@ -41,6 +42,7 @@ export class LibraryWizardComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly version = inject(ServerVersionService);
   readonly state = inject(LibraryDetailState);
 
   private readonly mediaStep = viewChild<LibraryWizardMediaComponent>('mediaStep');
@@ -79,8 +81,16 @@ export class LibraryWizardComponent implements OnInit {
       .importAll(id)
       .then((queued) => {
         if (queued > 0) {
+          const view = this.version.supports(SERVER_SINCE.tasks)
+            ? [{
+                label: this.translate.instant('settings.libraries.scan_queued_view'),
+                run: () => void this.router.navigate(['/admin/system/activity'], { queryParams: { tab: 'live' } }),
+              }]
+            : [];
           this.toast.success(
             this.translate.instant('settings.libraries.scan_queued', { count: queued }),
+            8000,
+            ...view,
           );
         }
       })
