@@ -55,6 +55,7 @@ pub fn kinds() -> Vec<Kind> {
         }),
         dedupe: |_| Some("ImportSeerrRequests".to_owned()),
         legacy_producer: true,
+        on_end: Some(seerr::ended),
         ..import_kind("ImportSeerrRequests")
     };
     let lidarr = Kind {

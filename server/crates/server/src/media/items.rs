@@ -70,16 +70,22 @@ async fn refuse_several_ungrouped(c: &mut PgConnection, media: i32) -> sqlx::Res
 /// Replaces each file's parts with its owner and the existing items of its range; no owner means the sole item.
 /// A part keeps its version on the same item, a new one is the item's next version at position 0.
 pub async fn attach(db: &PgPool, media: i32, links: &[Link]) -> sqlx::Result<()> {
+    let mut tx = db.begin().await?;
+    attach_in(&mut tx, media, links).await?;
+    tx.commit().await
+}
+
+/// [`attach`] inside the caller's transaction.
+pub async fn attach_in(tx: &mut PgConnection, media: i32, links: &[Link]) -> sqlx::Result<()> {
     if links.is_empty() {
         return Ok(());
     }
     let files: Vec<i32> = links.iter().map(|l| l.file).collect();
     let owners: Vec<Option<i32>> = links.iter().map(|l| l.owner).collect();
     let lasts: Vec<Option<i32>> = links.iter().map(|l| l.last).collect();
-    let mut tx = db.begin().await?;
-    lock_versions(&mut tx, media).await?;
+    lock_versions(&mut *tx, media).await?;
     if links.iter().any(|l| l.owner.is_none()) {
-        refuse_several_ungrouped(&mut tx, media).await?;
+        refuse_several_ungrouped(&mut *tx, media).await?;
     }
     sqlx::query!(
         r#"WITH old AS (
@@ -106,7 +112,7 @@ pub async fn attach(db: &PgPool, media: i32, links: &[Link]) -> sqlx::Result<()>
     )
     .execute(&mut *tx)
     .await?;
-    tx.commit().await
+    Ok(())
 }
 
 /// Gives the items inside a multi-episode range the parts of its owner, once they exist.

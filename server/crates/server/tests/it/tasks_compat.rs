@@ -111,9 +111,9 @@ async fn a_row_serves_its_label_stop_note_and_worker_wait_reason(pool: PgPool) {
     .unwrap();
     sqlx::query(
         r#"INSERT INTO tasks (id, "parentId", "rootId", kind, lane, state, phase, "originKind", position) VALUES
-             (2, 1, 1, 'Import', 'import', 'done', NULL, 'library', 2),
-             (3, 1, 1, 'Import', 'import', 'running', 'children', 'library', 3),
-             (4, 1, 1, 'Import', 'import', 'running', NULL, 'library', 4),
+             (2, 1, 1, 'LibraryTitle', 'import', 'done', NULL, 'library', 2),
+             (3, 1, 1, 'LibraryTitle', 'import', 'running', 'children', 'library', 3),
+             (4, 1, 1, 'LibraryTitle', 'import', 'running', NULL, 'library', 4),
              (5, NULL, 5, 'optimize', 'optimize', 'queued', NULL, 'system', 5)"#,
     )
     .execute(&pool)

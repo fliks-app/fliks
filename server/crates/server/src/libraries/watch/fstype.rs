@@ -264,7 +264,10 @@ pub fn mounts(root: &Path, dirs: &[PathBuf]) -> Mounts {
             .collect()
     };
     #[cfg(not(unix))]
-    let devs: Vec<(PathBuf, u64)> = vec![(root.to_path_buf(), 0)];
+    let devs: Vec<(PathBuf, u64)> = {
+        let _ = dirs;
+        vec![(root.to_path_buf(), 0)]
+    };
     Mounts {
         root_fs: fs_info(root).ok().map(|i| (i.dev, i.name)),
         points: mount_points(root, &devs),

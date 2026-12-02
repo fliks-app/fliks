@@ -122,7 +122,7 @@ pub async fn linked(st: &AppState, folder: i32) -> sqlx::Result<super::track::Li
 pub async fn failed_history(st: &AppState, folder: i32) -> sqlx::Result<Vec<(String, u64, i64)>> {
     let rows: Vec<serde_json::Value> = sqlx::query_scalar(
         r#"SELECT payload -> 'watch' -> 'files' FROM tasks
-           WHERE kind = 'Import' AND "originKind" = 'watch'
+           WHERE kind = 'LibraryTitle' AND "originKind" = 'watch'
              AND (state = 'failed' OR (state = 'skipped' AND error ->> 'key' = 'tasks.skipped.incomplete'))
              AND "endedAt" > now() - interval '1 day'
              AND (payload -> 'watch' ->> 'folderId')::int = $1"#,

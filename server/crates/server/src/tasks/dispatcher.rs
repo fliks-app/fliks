@@ -210,6 +210,9 @@ pub(super) async fn complete_chain(st: &AppState, id: i64) {
 pub(super) async fn on_ended(st: &AppState, ended: Ended) {
     let row = &ended.row;
     st.tasks.progress().clear(row.id);
+    if let Some(hook) = kinds::lookup(&row.kind).and_then(|k| k.on_end) {
+        hook(st.clone(), ended.clone()).await;
+    }
     if kinds::lookup(&row.kind).is_some_and(|k| k.legacy_producer) && !row.in_bulk() {
         let status = match ended.state {
             TaskState::Done | TaskState::Skipped => "completed",

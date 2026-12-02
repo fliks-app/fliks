@@ -525,7 +525,7 @@ fn watch_of<'a>(row: &'a tasks::TaskRow, kind: &str, folder: i32) -> Option<&'a 
         return None;
     }
     let p = &row.payload;
-    let id = if kind == "Import" {
+    let id = if kind == "LibraryTitle" {
         &p["watch"]["folderId"]
     } else {
         (row.origin_kind == OriginKind::Watch).then_some(())?;
@@ -548,7 +548,7 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
         }
         return;
     }
-    let Some(p) = watch_of(row, "Import", folder) else {
+    let Some(p) = watch_of(row, "LibraryTitle", folder) else {
         return;
     };
     let seen: Vec<(String, u64, i64)> = p["watch"]["files"]
