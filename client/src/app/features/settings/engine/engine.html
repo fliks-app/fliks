@@ -122,6 +122,16 @@
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.ffmpeg_slots_help' | translate }}</span></label>
     </div>
 
+    @if (wanUploadOn()) {
+      <div class="form-control">
+        <label class="label" for="wan-upload"><span class="label-text font-medium">{{ 'settings.engine.wan_upload' | translate }}</span></label>
+        <input
+          id="wan-upload" type="number" min="1" step="any" class="input input-bordered w-full"
+          [ngModel]="wanUploadMbps()" (ngModelChange)="wanUploadMbps.set($event)" />
+        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.wan_upload_help' | translate }}</span></label>
+      </div>
+    }
+
     <!-- GPU device pinning. Hidden on single-GPU hosts: nothing to choose. -->
     @if (gpus().length > 1) {
       <div class="form-control">

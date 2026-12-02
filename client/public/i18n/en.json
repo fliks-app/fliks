@@ -1011,7 +1011,29 @@
     },
     "disk_unavailable": "Folder inaccessible",
     "plays_bucket": "{{date}}: {{count}} playbacks",
-    "plays_error": "Playbacks could not be loaded."
+    "plays_error": "Playbacks could not be loaded.",
+    "kpi_transcoder": "Transcoder",
+    "kpi_transcoder_sub": "Hardware: {{hw}}",
+    "kpi_transcoder_full": "All slots in use",
+    "kpi_transcoder_nodes": "{{up}} of {{total}} nodes up",
+    "engine_off": "Video engine not configured",
+    "engine_up": "Video engine not reporting",
+    "engine_down": "Video engine unreachable",
+    "kpi_outbound": "Outside the home",
+    "kpi_outbound_sub": "{{total}} Mbps in total",
+    "kpi_outbound_upload": "box upload {{mbps}} Mbps",
+    "kpi_outbound_none": "No traffic measured yet",
+    "outside_home": "Outside the home",
+    "egress_title": "Media traffic · 24 h",
+    "egress_note": "Mean rate per slice. \"The rest\" is the home network and anything not identified as outside.",
+    "egress_wan": "Outside the home",
+    "egress_rest": "The rest",
+    "egress_upload": "Box upload · {{mbps}} Mbps",
+    "egress_chart": "Media traffic over 24 hours",
+    "egress_bucket": "{{date}}: {{wan}} Mbps outside the home, {{rest}} Mbps the rest",
+    "egress_empty": "Collecting since {{time}}: the chart fills in as traffic is measured.",
+    "srv_engine": "Video engine",
+    "srv_ffmpeg": "ffmpeg {{version}}"
   },
   "setup": {
     "subtitle": "The address of your server",
@@ -2809,7 +2831,9 @@
       "ort_threads_auto": "Automatic",
       "ort_threads_help": "Threads of one karaoke model run (vocal separation, alignment). When empty: half the CPU cores, between 2 and 8.",
       "optimize_pause_restart": "Restart optimizations instead of pausing",
-      "optimize_pause_restart_help": "A background optimization that yields to playback is stopped and queued again instead of paused. Suits a GPU short of memory. This server's engine only."
+      "optimize_pause_restart_help": "A background optimization that yields to playback is stopped and queued again instead of paused. Suits a GPU short of memory. This server's engine only.",
+      "wan_upload": "Internet upload speed (Mbps)",
+      "wan_upload_help": "Upload speed of your connection. Drawn as a line on the dashboard's media traffic chart; leave empty if unknown."
     },
     "streaming": {
       "load_error": "Unable to load the settings.",

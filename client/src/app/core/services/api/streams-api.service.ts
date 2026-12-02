@@ -54,6 +54,10 @@ export interface ActiveStream {
   videoReasons: string[];
   audioReasons: string[];
   containerReasons: string[];
+  /** Served outside the home; absent from a server older than `dashboardLoad`. */
+  remote?: boolean;
+  /** Not read yet: the client still derives the groups from the reasons. */
+  reasonGroups?: string[];
   /** Playback-quality diagnosis; null until the client has reported. */
   qoe: StreamQoe | null;
 }

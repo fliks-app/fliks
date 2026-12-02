@@ -1011,7 +1011,29 @@
     },
     "disk_unavailable": "Ordner nicht zugänglich",
     "plays_bucket": "{{date}}: {{count}} Wiedergaben",
-    "plays_error": "Die Wiedergaben konnten nicht geladen werden."
+    "plays_error": "Die Wiedergaben konnten nicht geladen werden.",
+    "kpi_transcoder": "Transcoder",
+    "kpi_transcoder_sub": "Hardware: {{hw}}",
+    "kpi_transcoder_full": "Alle Slots belegt",
+    "kpi_transcoder_nodes": "{{up}} von {{total}} Knoten aktiv",
+    "engine_off": "Video-Engine nicht konfiguriert",
+    "engine_up": "Video-Engine meldet nichts",
+    "engine_down": "Video-Engine nicht erreichbar",
+    "kpi_outbound": "Außerhalb des Hauses",
+    "kpi_outbound_sub": "{{total}} Mbps insgesamt",
+    "kpi_outbound_upload": "Upload der Box {{mbps}} Mbps",
+    "kpi_outbound_none": "Noch kein Datenverkehr gemessen",
+    "outside_home": "Außerhalb des Hauses",
+    "egress_title": "Medienverkehr · 24 h",
+    "egress_note": "Mittlere Rate pro Abschnitt. „Der Rest“ umfasst das Heimnetz und alles, was nicht als extern erkannt wurde.",
+    "egress_wan": "Außerhalb des Hauses",
+    "egress_rest": "Der Rest",
+    "egress_upload": "Upload der Box · {{mbps}} Mbps",
+    "egress_chart": "Medienverkehr über 24 Stunden",
+    "egress_bucket": "{{date}}: {{wan}} Mbps außerhalb des Hauses, {{rest}} Mbps der Rest",
+    "egress_empty": "Messung seit {{time}}: Das Diagramm füllt sich mit dem Datenverkehr.",
+    "srv_engine": "Video-Engine",
+    "srv_ffmpeg": "ffmpeg {{version}}"
   },
   "setup": {
     "subtitle": "Die Adresse Ihres Servers",
@@ -2809,7 +2831,9 @@
       "ort_threads_auto": "Automatisch",
       "ort_threads_help": "Threads eines Karaoke-Modelllaufs (Stimmtrennung, Ausrichtung). Bei leerem Feld: die Hälfte der CPU-Kerne, zwischen 2 und 8.",
       "optimize_pause_restart": "Optimierungen neu starten statt pausieren",
-      "optimize_pause_restart_help": "Eine Hintergrundoptimierung, die der Wiedergabe Platz macht, wird gestoppt und neu eingereiht statt pausiert. Passt für eine GPU mit knappem Speicher. Nur die Engine dieses Servers."
+      "optimize_pause_restart_help": "Eine Hintergrundoptimierung, die der Wiedergabe Platz macht, wird gestoppt und neu eingereiht statt pausiert. Passt für eine GPU mit knappem Speicher. Nur die Engine dieses Servers.",
+      "wan_upload": "Upload-Geschwindigkeit der Internetverbindung (Mbps)",
+      "wan_upload_help": "Upload-Geschwindigkeit Ihrer Verbindung. Wird als Linie im Medienverkehr-Diagramm des Dashboards gezeichnet; leer lassen, wenn unbekannt."
     },
     "streaming": {
       "load_error": "Die Einstellungen konnten nicht geladen werden.",
