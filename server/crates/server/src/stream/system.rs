@@ -9,7 +9,7 @@ use crate::{
         validate::{PathParams, ValidJson, from_value},
     },
     libraries,
-    presence::{self, LiveSession, Stream},
+    presence::{self, LiveSession, Stream, is_remote},
     state::AppState,
 };
 use axum::{
@@ -19,7 +19,10 @@ use axum::{
 use chrono::{DateTime, Utc};
 use fliks_domain::acl::{Action, Subject};
 use fliks_engine_core::{
-    api::{AudioPlan, BitrateHint, JobStats, LiveMode, MediaInfo, SessionKind, SessionNode},
+    api::{
+        AudioPlan, BitrateHint, JobStats, LiveMode, MediaInfo, SessionKind, SessionNode,
+        TranscodeReason,
+    },
     ladder::bucket_resolution_height,
 };
 use serde::{Deserialize, Serialize};
@@ -67,14 +70,28 @@ pub struct ActiveStream {
     client_tonemap: bool,
     /// An offline-download session (pinned), not a playback.
     download: bool,
+    /// The client is outside the home: its address is public (`system.md` rule 58).
+    remote: bool,
     video_reasons: Vec<String>,
     audio_reasons: Vec<String>,
     container_reasons: Vec<String>,
+    /// The QoE reason groups (`qoe::group_of`) of every transcode reason, first seen first.
+    reason_groups: Vec<&'static str>,
     qoe: Option<Value>,
     engine_status: crate::engine::Status,
     job: Option<JobStats>,
     /// The playback node the session runs on; its `job` and hardware are the node's.
     node: Option<SessionNode>,
+}
+
+fn reason_groups(reasons: &[TranscodeReason]) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    for g in reasons.iter().map(|r| crate::qoe::group_of(&r.flag)) {
+        if !out.contains(&g) {
+            out.push(g);
+        }
+    }
+    out
 }
 
 fn at(ms: f64) -> DateTime<Utc> {
@@ -280,9 +297,13 @@ fn row_of(
             .and_then(|e| e.job.as_ref())
             .map(|j| j.transcode_percent),
         client_tonemap: live.client_tonemap,
+        remote: s.engine.as_ref().is_some_and(|e| is_remote(&e.tags)),
         video_reasons: reasons("Video"),
         audio_reasons: reasons("Audio"),
         container_reasons: reasons("Container"),
+        reason_groups: engine.map_or_else(Vec::new, |e| {
+            reason_groups(&e.decision.response.transcode_reasons)
+        }),
         qoe,
         engine_status: st.engine.status(),
         download: s.engine.as_ref().is_some_and(|e| e.pinned),
@@ -368,10 +389,12 @@ async fn live_tv_rows(st: &AppState, host_hw: &str) -> Vec<ActiveStream> {
                 },
                 transcode_percent: None,
                 client_tonemap: false,
+                remote: is_remote(&s.tags),
                 download: false,
                 video_reasons: vec![],
                 audio_reasons: vec![],
                 container_reasons: vec![],
+                reason_groups: vec![],
                 engine_status: st.engine.status(),
                 job: None,
                 node: None,
@@ -605,6 +628,26 @@ fn live_summary(st: &AppState, sid: &str) -> Option<Value> {
 #[cfg(test)]
 mod bucket_tests {
     use super::*;
+
+    #[test]
+    fn the_reason_groups_are_deduped_in_first_seen_order() {
+        let r = |f: &str| TranscodeReason {
+            flag: f.into(),
+            message: String::new(),
+        };
+        let groups =
+            |flags: &[&str]| reason_groups(&flags.iter().map(|f| r(f)).collect::<Vec<_>>());
+        assert_eq!(
+            groups(&[
+                "AudioCodecNotSupported",
+                "SubtitleBurnIn",
+                "AudioChannelsNotSupported"
+            ]),
+            ["audio", "subtitles"]
+        );
+        assert_eq!(groups(&["SomethingNew", "VideoCrop"]), ["other", "picture"]);
+        assert!(groups(&[]).is_empty());
+    }
 
     #[test]
     fn the_domain_table_matches_the_engines_and_labels_follow_it() {

@@ -266,6 +266,7 @@ async fn boot(
     requests::spawn_reconcile(&state);
     problems::spawn(&state);
     health::spawn(&state);
+    system::egress::spawn(&state);
     let cfg = state.cfg.clone();
     let app = app::router(
         state.clone(),

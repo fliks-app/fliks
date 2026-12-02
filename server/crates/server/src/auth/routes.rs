@@ -23,10 +23,7 @@ use axum::{
     routing::{delete, get, post},
 };
 use chrono::{DateTime, Utc};
-use fliks_domain::{
-    acl::{Action, Subject},
-    net::{Class, classify},
-};
+use fliks_domain::acl::{Action, Subject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::net::{IpAddr, SocketAddr};
@@ -155,12 +152,6 @@ pub(crate) struct LoginDto {
     username: String,
     password: String,
     server_type: Option<String>,
-}
-
-async fn is_lan(st: &AppState, headers: &HeaderMap, peer: Option<&SocketAddr>) -> bool {
-    client_ip(st, headers, peer)
-        .await
-        .is_some_and(|ip| classify(ip) != Class::Public)
 }
 
 #[utoipa::path(post, path = "/api/auth/login", responses((status = 200)))]
@@ -597,7 +588,7 @@ pub(crate) async fn users_public(
     let shown = match mode.as_deref() {
         Some("hidden" | "never") => false,
         Some("lan") => {
-            is_lan(
+            crate::http::origin::is_lan(
                 &st,
                 &headers,
                 peer.as_ref().map(|Extension(ConnectInfo(a))| a),
