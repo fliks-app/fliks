@@ -10,18 +10,6 @@
             {
               "children": [
                 {
-                  "id": "IntroDetection:3",
-                  "parentId": "DetectMarkers",
-                  "status": "running",
-                  "subject": {
-                    "mediaId": 19,
-                    "mediaType": "series",
-                    "seasonNumber": 1,
-                    "title": "Parity Series B"
-                  },
-                  "type": "IntroDetection"
-                },
-                {
                   "id": "IntroDetection:2",
                   "parentId": "DetectMarkers",
                   "status": "pending",
@@ -30,6 +18,18 @@
                     "mediaType": "series",
                     "seasonNumber": 2,
                     "title": "Parity Series A"
+                  },
+                  "type": "IntroDetection"
+                },
+                {
+                  "id": "IntroDetection:3",
+                  "parentId": "DetectMarkers",
+                  "status": "pending",
+                  "subject": {
+                    "mediaId": 19,
+                    "mediaType": "series",
+                    "seasonNumber": 1,
+                    "title": "Parity Series B"
                   },
                   "type": "IntroDetection"
                 }

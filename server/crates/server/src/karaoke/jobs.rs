@@ -9,7 +9,7 @@ use crate::{
     queue::{enqueue::snapshot, store as queue_store},
     state::AppState,
     tasks::{
-        TaskError,
+        Origin, OriginKind, TaskError,
         exec::worker::{self, FROM, LEGACY_STATE, NewWorkerJob},
     },
 };
@@ -349,6 +349,12 @@ async fn insert(
     let mut job = NewWorkerJob::new(step.kind(), payload, profile);
     job.media_file_id = Some(file);
     job.priority = priority;
+    if priority >= ATTENDED {
+        job.origin = Origin {
+            user_id: meta.user,
+            ..Origin::new(OriginKind::Playback)
+        };
+    }
     job.in_path = Some(snap.path.clone());
     job.in_size = Some(snap.size);
     job.in_mtime_ms = Some(snap.mtime_ms);
@@ -457,9 +463,24 @@ pub async fn failed(
         Some(_) => {}
         None => {
             settle(&st.db, id).await;
-            announce(st, meta.item, "queued", None, None).await;
+            if requeued(&st.db, id).await {
+                announce(st, meta.item, "queued", None, None).await;
+            } else {
+                announce_end(st, meta.item, file).await;
+            }
         }
     }
+}
+
+/// The step is waiting again (a retry); a cancelled one is not.
+async fn requeued(db: &sqlx::PgPool, id: i64) -> bool {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT EXISTS (SELECT 1 FROM {FROM} WHERE w."jobId" = $1 AND t.state = 'queued')"#
+    )))
+    .bind(id)
+    .fetch_one(db)
+    .await
+    .unwrap_or(false)
 }
 
 /// Rule 13: a `DELETE` of the track removes its steps, a leased one included: its worker's next

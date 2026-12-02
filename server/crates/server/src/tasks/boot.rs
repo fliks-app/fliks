@@ -9,6 +9,7 @@ use sqlx::PgPool;
 
 /// A row that resumed twice without making progress.
 const CRASH_LOOP: u8 = 2;
+const CHILDREN: &str = "children";
 const INTERRUPTED: &str = "system.command_interrupted";
 const CRASH_LOOP_KEY: &str = "tasks.error.crash_loop";
 
@@ -20,16 +21,20 @@ pub enum Fate {
     Keep,
 }
 
-/// A root in phase `children` is not counted: its body made its progress before the restart.
+/// A row in phase `children` has no body left to restart: it waits for its descendants, whatever its kind's
+/// restart rule. A resumable root in that phase is not counted: its body made its progress before the restart.
 pub fn fate(row: &TaskRow) -> Fate {
     let Some(kind) = kinds::lookup(&row.kind) else {
         return Fate::Fail(INTERRUPTED);
     };
     match (kind.executor, kind.on_restart) {
         (Executor::Engine | Executor::Worker, _) => Fate::Keep,
-        (_, Restart::Fail | Restart::Rollback) | (Executor::External, _) => Fate::Fail(INTERRUPTED),
+        (_, Restart::Fail | Restart::Rollback) if row.phase.as_deref() == Some(CHILDREN) => {
+            Fate::Keep
+        }
+        (_, Restart::Fail | Restart::Rollback) => Fate::Fail(INTERRUPTED),
         (Executor::Server, Restart::Resume) => {
-            let counted = !(row.is_root() && row.phase.as_deref() == Some("children"));
+            let counted = !(row.is_root() && row.phase.as_deref() == Some(CHILDREN));
             let recoveries = row.recoveries + i16::from(counted);
             if recoveries >= i16::from(CRASH_LOOP) {
                 Fate::Fail(CRASH_LOOP_KEY)
@@ -45,7 +50,8 @@ fn error(key: &str) -> Value {
 }
 
 /// Settles the rows a stopped server left behind; skipped under `FLIKS_DISABLE_CRON=1` so seeded rows stay as recorded.
-/// A rolled-back kind fails here; its own rollback runs where its domain recovers.
+/// A rolled-back kind fails here; its own rollback runs where its domain recovers. A `committing` worker job is left
+/// to `queue::recover`, which finishes or undoes its swap.
 pub async fn recover(db: &PgPool) -> sqlx::Result<u64> {
     if crate::jobs::cron_disabled() {
         return Ok(0);
@@ -53,16 +59,16 @@ pub async fn recover(db: &PgPool) -> sqlx::Result<u64> {
     let mut touched = 0;
     touched += sqlx::query(
         r#"UPDATE tasks SET state = 'cancelled', "endedAt" = now(), phase = NULL
-           WHERE state = 'running' AND "stoppedBy" IS NOT NULL"#,
+           WHERE state = 'running' AND "stoppedBy" IS NOT NULL AND phase IS DISTINCT FROM 'committing'"#,
     )
     .execute(db)
     .await?
     .rows_affected();
     touched += sqlx::query(
         r#"UPDATE tasks SET state = 'failed', "endedAt" = now(), error = $2
-           WHERE kind = ANY($1) AND state IN ('queued', 'running', 'paused')"#,
+           WHERE kind <> ALL($1) AND state IN ('queued', 'running', 'paused')"#,
     )
-    .bind(kinds::external_names())
+    .bind(kinds::names())
     .bind(error(INTERRUPTED))
     .execute(db)
     .await?
@@ -106,7 +112,8 @@ pub async fn recover(db: &PgPool) -> sqlx::Result<u64> {
 const INTERRUPTED_BY_RESTORE: &str = "tasks.error.interrupted_by_restore";
 
 /// The restored database (D11): the backup that made the dump ended, the other running server and engine work was
-/// cut by the replay, external rows fail as at boot, queued and paused rows stay, and the global pause is cleared.
+/// cut by the replay, rows of an unknown kind fail as at boot, queued and paused rows stay (a root waiting for its
+/// children keeps them), and the global pause is cleared.
 pub async fn after_restore(db: &PgPool) -> sqlx::Result<()> {
     sqlx::query(
         r#"UPDATE tasks SET state = 'done', "endedAt" = now(), phase = NULL
@@ -121,22 +128,17 @@ pub async fn after_restore(db: &PgPool) -> sqlx::Result<()> {
         .collect();
     sqlx::query(
         r#"UPDATE tasks SET state = 'failed', "endedAt" = now(), phase = NULL, error = $2
-           WHERE state = 'running' AND kind = ANY($1)"#,
+           WHERE state = 'running' AND kind = ANY($1) AND phase IS DISTINCT FROM 'children'"#,
     )
     .bind(&owned)
     .bind(error(INTERRUPTED_BY_RESTORE))
     .execute(db)
     .await?;
-    let kept: Vec<&str> = kinds::all()
-        .iter()
-        .filter(|k| !k.is_external())
-        .map(|k| k.name)
-        .collect();
     sqlx::query(
         r#"UPDATE tasks SET state = 'failed', "endedAt" = now(), error = $2
            WHERE state IN ('queued', 'running', 'paused') AND kind <> ALL($1)"#,
     )
-    .bind(&kept)
+    .bind(kinds::names())
     .bind(error(INTERRUPTED))
     .execute(db)
     .await?;

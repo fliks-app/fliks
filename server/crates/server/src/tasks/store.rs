@@ -143,8 +143,9 @@ pub(super) fn is_unique_violation(e: &sqlx::Error) -> bool {
         .is_some_and(|c| c == "23505")
 }
 
+/// The parent of a child being inserted, share-locked: a stop marks it under the same lock order.
 async fn get_in(tx: &mut Tx<'_>, id: i64) -> sqlx::Result<Option<TaskRow>> {
-    sqlx::query_as("SELECT * FROM tasks WHERE id = $1")
+    sqlx::query_as("SELECT * FROM tasks WHERE id = $1 FOR SHARE")
         .bind(id)
         .fetch_optional(&mut **tx)
         .await
@@ -193,6 +194,9 @@ pub async fn insert_in(
         ),
         None => None,
     };
+    if parent.as_ref().is_some_and(|p| p.stopped_by.is_some()) {
+        return Err(TaskError::Cancelled);
+    }
     let origin = parent
         .as_ref()
         .map_or_else(|| new.origin.clone(), TaskRow::origin);
@@ -635,16 +639,17 @@ pub async fn skip_unmet(db: &PgPool) -> sqlx::Result<Vec<Option<i64>>> {
 /// The queued tasks the dispatcher may start now, at most `per_lane` of each lane, best first.
 pub async fn pick(db: &PgPool, global_pause: bool, per_lane: i64) -> sqlx::Result<Vec<TaskRow>> {
     sqlx::query_as(
-        r#"SELECT * FROM (
-             SELECT t.*, row_number() OVER (PARTITION BY t.lane ORDER BY t.priority DESC, t.position, t.id) AS rn
-             FROM tasks t
-             WHERE t.state = 'queued' AND t.kind = ANY($1) AND t."notBefore" <= now()
+        r#"SELECT q.* FROM (SELECT DISTINCT lane FROM tasks WHERE state = 'queued') l
+           CROSS JOIN LATERAL (
+             SELECT t.* FROM tasks t
+             WHERE t.state = 'queued' AND t.lane = l.lane AND t.kind = ANY($1) AND t."notBefore" <= now()
                AND (NOT $2 OR t.exempt)
                AND NOT EXISTS (SELECT 1 FROM task_deps d JOIN tasks p ON p.id = d."dependsOn"
                                WHERE d."taskId" = t.id AND (p.state = 'running'
                                  OR (p.state IN ('queued', 'paused') AND (p.attempt = 0 OR d.edge = 'requires'))))
                AND (t.exempt OR NOT EXISTS (SELECT 1 FROM tasks r WHERE r.id = t."rootId" AND r.state = 'paused'))
-           ) q WHERE rn <= $3 ORDER BY priority DESC, position, id"#,
+             ORDER BY t.priority DESC, t.position, t.id LIMIT $3
+           ) q ORDER BY q.priority DESC, q.position, q.id"#,
     )
     .bind(kinds::dispatched())
     .bind(global_pause)

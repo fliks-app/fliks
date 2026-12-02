@@ -52,40 +52,6 @@
                 "interrupt": false,
                 "pause": false,
                 "prioritize": false,
-                "resume": true,
-                "retry": false,
-                "stop": true
-              },
-              "category": "library",
-              "childCount": 0,
-              "createdAt": "2026-12-01T08:30:03.000Z",
-              "exempt": false,
-              "failedDescendants": 0,
-              "held": false,
-              "id": 15,
-              "kind": "IntroDetection",
-              "label": {
-                "key": "tasks.kind.IntroDetection"
-              },
-              "parentId": 12,
-              "priority": 0,
-              "rootId": 12,
-              "startedAt": "2026-12-01T08:31:00.000Z",
-              "state": "paused",
-              "subject": {
-                "mediaId": 19,
-                "mediaType": "series",
-                "seasonNumber": 1,
-                "title": "Parity Series B"
-              }
-            },
-            {
-              "activeDescendants": 0,
-              "attempt": 0,
-              "can": {
-                "interrupt": false,
-                "pause": false,
-                "prioritize": false,
                 "resume": false,
                 "retry": false,
                 "stop": true
@@ -110,6 +76,39 @@
                 "mediaType": "series",
                 "seasonNumber": 2,
                 "title": "Parity Series A"
+              }
+            },
+            {
+              "activeDescendants": 0,
+              "attempt": 0,
+              "can": {
+                "interrupt": false,
+                "pause": false,
+                "prioritize": false,
+                "resume": false,
+                "retry": false,
+                "stop": true
+              },
+              "category": "library",
+              "childCount": 0,
+              "createdAt": "2026-12-01T08:30:03.000Z",
+              "exempt": false,
+              "failedDescendants": 0,
+              "held": false,
+              "id": 15,
+              "kind": "IntroDetection",
+              "label": {
+                "key": "tasks.kind.IntroDetection"
+              },
+              "parentId": 12,
+              "priority": 0,
+              "rootId": 12,
+              "state": "queued",
+              "subject": {
+                "mediaId": 19,
+                "mediaType": "series",
+                "seasonNumber": 1,
+                "title": "Parity Series B"
               }
             }
           ],
@@ -138,11 +137,11 @@
               },
               "category": "library",
               "childCount": 0,
-              "createdAt": "2026-12-01T08:30:02.000Z",
+              "createdAt": "2026-12-01T08:30:03.000Z",
               "exempt": false,
               "failedDescendants": 0,
               "held": false,
-              "id": 14,
+              "id": 15,
               "kind": "IntroDetection",
               "label": {
                 "key": "tasks.kind.IntroDetection"
@@ -152,10 +151,10 @@
               "rootId": 12,
               "state": "queued",
               "subject": {
-                "mediaId": 18,
+                "mediaId": 19,
                 "mediaType": "series",
-                "seasonNumber": 2,
-                "title": "Parity Series A"
+                "seasonNumber": 1,
+                "title": "Parity Series B"
               }
             }
           ],

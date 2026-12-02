@@ -11,7 +11,7 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Row, Transaction};
 use std::sync::Mutex;
 
 type Tx<'a> = Transaction<'a, Postgres>;
@@ -349,6 +349,92 @@ pub async fn drain(st: &AppState) {
     for e in ended {
         announce(st, e).await;
     }
+}
+
+/// Cancels the job of a task through the lease path; `false` when it is committing or already ended.
+pub async fn cancel_task(st: &AppState, task_id: i64) -> sqlx::Result<bool> {
+    let Some(job_id) = job_id_of(&st.db, task_id).await? else {
+        return Ok(false);
+    };
+    let cancelled = crate::queue::store::cancel(&st.db, job_id).await?;
+    drain(st).await;
+    Ok(cancelled)
+}
+
+/// The stop of a root reaches its running worker descendants here; a committing one finishes its swap.
+pub async fn cancel_running(st: &AppState, task_ids: &[i64]) -> sqlx::Result<()> {
+    let jobs: Vec<i64> =
+        sqlx::query_scalar(r#"SELECT "jobId" FROM worker_jobs WHERE "taskId" = ANY($1)"#)
+            .bind(task_ids)
+            .fetch_all(&st.db)
+            .await?;
+    for job in jobs {
+        let error = json!({"class": "cancelled", "key": store::ROOT_STOPPED, "message": "stopped with its task"});
+        crate::queue::store::cancel_with(&st.db, job, error).await?;
+    }
+    drain(st).await;
+    Ok(())
+}
+
+async fn job_id_of(db: &PgPool, task_id: i64) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(r#"SELECT "jobId" FROM worker_jobs WHERE "taskId" = $1"#)
+        .bind(task_id)
+        .fetch_optional(db)
+        .await
+}
+
+/// Retries a failed job as a new one through [`enqueue_in`]: the old row keeps its facts, a new `jobId` carries the
+/// work. `None` when the file already has an active job or the job's lease row is gone.
+pub async fn retry(
+    st: &AppState,
+    row: &TaskRow,
+    user: Option<i32>,
+) -> Result<Option<i64>, TaskError> {
+    let Some(w) = sqlx::query(
+        r#"SELECT "profileHash", "inPath", "inSize", "inMtimeMs", "inDev", "inIno", diff
+           FROM worker_jobs WHERE "taskId" = $1"#,
+    )
+    .bind(row.id)
+    .fetch_optional(&st.db)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let parent = match row.parent_id {
+        Some(p) => store::get(&st.db, p).await?.filter(|p| p.state.is_active()),
+        None => None,
+    };
+    let mut job = NewWorkerJob::new(
+        &row.kind,
+        row.payload.clone(),
+        w.get::<String, _>("profileHash"),
+    );
+    job.media_file_id = row.media_file_id;
+    job.priority = row.priority;
+    job.parent = parent.map(|p| p.id);
+    job.origin = Origin::retry_of(user, row.id);
+    job.in_path = w.get("inPath");
+    job.in_size = w.get("inSize");
+    job.in_mtime_ms = w.get("inMtimeMs");
+    job.in_dev = w.get("inDev");
+    job.in_ino = w.get("inIno");
+    job.diff = w.get("diff");
+    let mut tx = st.db.begin().await?;
+    let made = match enqueue_in(&mut tx, &job).await {
+        Ok(m) if !m.joined => m,
+        Ok(_) => return Ok(None),
+        Err(TaskError::Db(e)) if store::is_unique_violation(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    sqlx::query(r#"UPDATE tasks SET "retriedBy" = $2 WHERE id = $1"#)
+        .bind(row.id)
+        .bind(made.task_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    woke(st);
+    st.tasks.wake();
+    Ok(Some(made.task_id))
 }
 
 /// The single place a worker job ends, in its own transaction; `false` when it had already ended.

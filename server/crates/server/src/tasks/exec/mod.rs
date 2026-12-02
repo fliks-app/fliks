@@ -86,7 +86,7 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
             "worker job {} is leased by a worker, never dispatched",
             ctx.row.kind
         ))),
-        Some(ExecutorKind::External) | None => Err(TaskError::Failed(format!(
+        None => Err(TaskError::Failed(format!(
             "task kind {} has no executor",
             ctx.row.kind
         ))),

@@ -125,7 +125,7 @@
                 "interrupt": false,
                 "pause": false,
                 "prioritize": false,
-                "resume": true,
+                "resume": false,
                 "retry": false,
                 "stop": true
               },
@@ -143,8 +143,7 @@
               "parentId": 12,
               "priority": 0,
               "rootId": 12,
-              "startedAt": "2026-12-01T08:31:00.000Z",
-              "state": "paused",
+              "state": "queued",
               "subject": {
                 "mediaId": 19,
                 "mediaType": "series",
