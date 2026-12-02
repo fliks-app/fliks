@@ -56,6 +56,23 @@ describe('NeedsAttentionComponent', () => {
     expect(el.querySelectorAll('li .status-warning')).toHaveLength(3);
   });
 
+  it('names the state of each dot and translates the struggling device and verdict', async () => {
+    const { http, fixture, el } = await render();
+    http.expectOne('/api/system/checks').flush({
+      checkedAt: SINCE,
+      checks: [
+        { key: 'device:x', state: 'warn', code: 'playback_device_struggling', params: { device: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36', stallPct: 31, verdict: 'network' }, link: null, since: SINCE },
+      ],
+    });
+    await settle(fixture);
+    expect(el.querySelector('li .status .sr-only')?.textContent).toContain('system.checks.state_warn');
+    const cmp = fixture.componentInstance;
+    const p = cmp.params(cmp.report()!.checks[0]);
+    expect(p['verdict']).toBe('qoe.verdict.network');
+    expect(p['stallPct']).toBe(31);
+    expect(String(p['device'])).not.toContain('Mozilla');
+  });
+
   it('says all good when nothing is listed', async () => {
     const { http, fixture, el } = await render();
     http.expectOne('/api/system/checks').flush({ checkedAt: null, checks: [] });
