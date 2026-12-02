@@ -61,9 +61,18 @@ pub async fn reset_abs_ids(
     st.image_keys.reset_abs_ids().await.map(Json).map_err(fault)
 }
 
+/// Parity seam: the runner recreates the database under a running target.
+#[cfg(feature = "parity")]
+async fn parity_reload(State(st): State<AppState>) -> Result<StatusCode, AppError> {
+    st.image_keys.reload().await.map_err(fault)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/api/settings/image-links", get(read))
+    let r = Router::new();
+    #[cfg(feature = "parity")]
+    let r = r.route("/api/parity/image-keys/reload", post(parity_reload));
+    r.route("/api/settings/image-links", get(read))
         .route("/api/settings/image-links/end-keyless", post(end_keyless))
         .route("/api/settings/image-links/rotate", post(rotate))
         .route(

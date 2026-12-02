@@ -136,10 +136,10 @@ async fn a_keyed_url_serves_and_a_wrong_key_is_404(pool: PgPool) {
     assert_eq!(status(&app, &keyed).await, 200);
     assert_eq!(status(&app, &format!("{keyed}?size=thumb")).await, 200);
     assert_eq!(status(&app, &format!("{keyed}?v=x&size=thumb")).await, 200);
-    // a fresh install has no grace: keyless is refused
+    // no end set, fresh install included: keyless is served
     assert_eq!(
         status(&app, &format!("/api/images/media/{id}/poster")).await,
-        404
+        200
     );
 
     let key = keyed.rsplit('/').next().unwrap();
