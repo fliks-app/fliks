@@ -1,6 +1,13 @@
 //! Linking disk files to media: the orphan relink, the import confirm and the unmatched-media find or create.
 use super::*;
-use crate::{ingest::books, media::service::book_import::book_or_held, metadata::books::held};
+use crate::{
+    ingest::books,
+    media::service::{
+        album_import::{Created, create_album_or_held},
+        book_import::book_or_held,
+    },
+    metadata::books::held,
+};
 use fliks_domain::{
     external_id::Namespace,
     media::{family::Family, wants::WantSpec},
@@ -377,7 +384,7 @@ pub(super) async fn confirm_import(
     }
     if !book_files.is_empty() {
         let r = ingest_files(st, guard, media_id, book_files, method, "", uniquify).await;
-        tally(st, "books", r, &mut imported, &mut present, &mut errors);
+        tally(st, "files", r, &mut imported, &mut present, &mut errors);
     }
     Ok((imported, present, errors))
 }
@@ -581,9 +588,16 @@ pub(super) async fn find_or_import(
             wants: wants.as_deref(),
             prio: d.priority,
         };
-        match on_edition {
-            true => book_or_held(st, &creation, &vis).await,
-            false => mw::create_identified(st, &creation)
+        match d.media_type {
+            _ if on_edition => book_or_held(st, &creation, &vis).await,
+            // A group or merged id names the release the library's album may already hold.
+            MediaKind::Album => create_album_or_held(st, &creation, true)
+                .await
+                .map(|c| match c {
+                    Created::New(id) => (id, true),
+                    Created::Held(id) => (id, false),
+                }),
+            _ => mw::create_identified(st, &creation)
                 .await
                 .map(|id| (id, true)),
         }
