@@ -343,13 +343,22 @@ async fn scan_source(st: &AppState, src: &Path, info: &MediaInfo) -> Option<(Sou
 /// `(readable end, declared duration)` when the data ends short of the declared duration by more
 /// than `max(120 s, 5 %)` (`ingest.md` rule 21a). A clock break is another defect, not a cut file.
 fn truncated(info: &MediaInfo, scan: &SourceScan) -> Option<(f64, f64)> {
+    truncated_with(info, scan, |declared| (declared * 0.05).max(120.0))
+}
+
+fn truncated_with(
+    info: &MediaInfo,
+    scan: &SourceScan,
+    tolerance: fn(f64) -> f64,
+) -> Option<(f64, f64)> {
     let declared = info.duration_seconds?;
     let readable = scan.end - info.format_start_seconds.unwrap_or(0.0);
-    (scan.break_seconds.is_none() && declared - readable > (declared * 0.05).max(120.0))
+    (scan.break_seconds.is_none() && declared - readable > tolerance(declared))
         .then_some((readable.max(0.0), declared))
 }
 
-/// Why a file a watch found cannot be linked yet (`ingest.md` rules 21a and 100): sparse, unprobeable or cut short.
+/// Why a file a watch found cannot be linked yet (`ingest.md` rules 21a and 100): sparse, unprobeable, with no
+/// duration or scan to judge it by, or cut short. It fails closed: a copy that cannot be proven whole waits.
 pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
     if tokio::fs::metadata(path)
         .await
@@ -362,8 +371,13 @@ pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
         Ok(_) => return Some("unprobeable".to_owned()),
         Err(e) => return Some(e),
     };
-    let (scan, _) = scan_source(st, path, &probed.info).await?;
-    truncated(&probed.info, &scan)
+    if probed.info.duration_seconds.is_none_or(|d| d <= 0.0) {
+        return Some("no declared duration".to_owned());
+    }
+    let Some((scan, _)) = scan_source(st, path, &probed.info).await else {
+        return Some("scan failed".to_owned());
+    };
+    truncated_with(&probed.info, &scan, |_| 5.0)
         .map(|(end, declared)| format!("data ends at {} of {}", clock(end), clock(declared)))
 }
 

@@ -5,7 +5,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 use unicode_normalization::UnicodeNormalization;
 
@@ -36,13 +36,6 @@ pub struct Snapshot {
 
 pub fn nfc(s: &str) -> String {
     s.nfc().collect()
-}
-
-fn mtime_ms(t: SystemTime) -> i64 {
-    match t.duration_since(UNIX_EPOCH) {
-        Ok(d) => d.as_millis() as i64,
-        Err(e) => -(e.duration().as_millis() as i64),
-    }
 }
 
 fn rel_of(root: &Path, p: &Path) -> String {
@@ -77,6 +70,11 @@ pub fn take(root: &Path, types: &[MediaKind]) -> Snapshot {
         ..Snapshot::default()
     };
     for p in paths {
+        // A name that is not UTF-8 cannot travel in a task payload or a row: it is never imported.
+        if p.to_str().is_none() {
+            tracing::warn!("watch: \"{}\" is not a UTF-8 name, skipped", p.display());
+            continue;
+        }
         let rel = rel_of(root, &p);
         // By path: `DirEntry::metadata` is stale on Windows while a file is open.
         let Ok(m) = fs::metadata(&p) else {
@@ -85,7 +83,7 @@ pub fn take(root: &Path, types: &[MediaKind]) -> Snapshot {
         };
         let key = nfc(&rel);
         let (dev, ino) = ids(&m);
-        let mtime = m.modified().map(mtime_ms).unwrap_or(0);
+        let mtime = crate::ingest::rescan::mtime_ms(&m).unwrap_or(0);
         snap.files.insert(
             key.clone(),
             Stat {

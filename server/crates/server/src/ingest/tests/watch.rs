@@ -57,7 +57,24 @@ fn hidden_files_and_system_folders_are_not_listed() {
 
 /// A library of movies and series with its watch on (`mode`), its delays divided by 100.
 async fn watched(pool: PgPool, mode: &str) -> (Ctx, i32, i32, PathBuf) {
-    watch_on(ctx(pool).await, mode).await
+    let c = ctx(pool).await;
+    scan_whole(&c, 2.0);
+    watch_on(c, mode).await
+}
+
+/// The engine's scan of every file ends at `end` seconds: the files are whole (the watch fails closed without a scan).
+fn scan_whole(c: &Ctx, end: f64) {
+    c.fake
+        .script("POST", "/v1/jobs", vec![ok(json!({"jobId": "w1"}))]);
+    c.fake.script(
+        "GET",
+        "/v1/jobs/w1",
+        vec![ok(json!({
+            "jobId": "w1", "kind": "Scan", "mediaFileId": 0, "priority": "high", "state": "done",
+            "pct": 100, "createdMs": 1,
+            "result": {"type": "Scan", "scan": {"keyframes": [], "end": end, "audioConfigChanges": {}}},
+        }))],
+    );
 }
 
 async fn watch_on(c: Ctx, mode: &str) -> (Ctx, i32, i32, PathBuf) {
@@ -266,21 +283,41 @@ async fn the_global_pause_holds_the_root_until_it_is_lifted(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn an_empty_directory_in_place_of_the_root_is_unavailable_and_removes_nothing(pool: PgPool) {
-    let (c, lib, folder, root) = watched(pool, "polling").await;
+    let (c, _, folder, root) = watched(pool, "polling").await;
     touch(&root.join(FILM), b"movie");
     until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
-    let away = c.dir.join("away");
-    fs::rename(&root, &away).unwrap();
+    fs::rename(&root, c.dir.join("away")).unwrap();
     fs::create_dir(&root).unwrap();
     until(&c, "the folder unavailable", || async {
         c.st.watch
             .status(folder)
-            .is_some_and(|s| s.detector == "unavailable")
+            .is_some_and(|s| s.detector == "unavailable" && s.reason == Some("empty"))
     })
     .await;
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    // Past the grace (3 s) and many walks: a lost mount removes nothing.
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     assert_eq!(linked(&c).await, 1, "no row goes with the mount");
-    let _ = lib;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_link_to_nothing_is_unavailable_and_never_removed(pool: PgPool) {
+    let (c, _, folder, root) = watched(pool, "polling").await;
+    films(&c, &root, 3).await;
+    let file = root.join("Film 00 (2010)/Film.00.2010.1080p.mkv");
+    fs::remove_file(&file).unwrap();
+    symlink(c.dir.join("nowhere.mkv"), &file).unwrap();
+    until(&c, "the dangling link seen", || async {
+        c.st.watch
+            .status(folder)
+            .is_some_and(|s| s.detector == "unavailable" && s.reason == Some("dangling_links"))
+    })
+    .await;
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    assert_eq!(
+        linked(&c).await,
+        3,
+        "a link whose target is out of reach is not a removal"
+    );
 }
 
 /// `n` films, each in its own folder, linked by the watch.
@@ -298,10 +335,13 @@ async fn films(c: &Ctx, root: &Path, n: usize) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_deleted_title_folder_loses_its_rows_after_two_walks(pool: PgPool) {
+async fn a_deleted_title_folder_loses_its_rows_only_after_the_grace_and_two_walks(pool: PgPool) {
     let (c, _, _, root) = watched(pool, "polling").await;
     films(&c, &root, 12).await;
     fs::remove_dir_all(root.join("Film 00 (2010)")).unwrap();
+    // The grace is 3 s here: several walks have seen the folder gone, and the row is still there.
+    tokio::time::sleep(std::time::Duration::from_millis(1800)).await;
+    assert_eq!(linked(&c).await, 12, "no removal inside the grace");
     until(&c, "its row gone", || async { linked(&c).await == 11 }).await;
     assert!(root.join("Film 01 (2010)").exists());
 }
@@ -398,4 +438,100 @@ async fn a_restarted_burst_imports_each_file_once(pool: PgPool) {
         );
     }
     assert_eq!(linked(&c).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_restart_with_a_queued_root_and_a_running_import_imports_each_file_once(pool: PgPool) {
+    use crate::tasks::{NewTask, Origin, OriginKind};
+    let (c, lib, folder, root) = watched(pool, "off").await;
+    let file = root.join(FILM);
+    touch(&file, b"movie");
+    let admin: i32 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+    crate::tasks::pause::set(&c.st, None).await.unwrap();
+    let item = json!({"libraryId": lib, "type": "movie", "folderName": "Some Movie (2010)", "folderId": folder,
+        "reorganize": false, "title": "Some Movie", "year": 2010, "provider": "tmdb", "auto": true,
+        "files": [{"filePath": file}]});
+    let import =
+        super::super::disk::import_child(&item, admin, &[]).origin(Origin::new(OriginKind::Watch));
+    let import = crate::tasks::enqueue(&c.st, import).await.unwrap().id;
+    let root_task = NewTask::new("WatchSync")
+        .origin(Origin::new(OriginKind::Watch))
+        .payload(json!({"libraryId": lib, "folderId": folder, "path": root, "files": [FILM]}));
+    crate::tasks::enqueue(&c.st, root_task).await.unwrap();
+    // The server stopped while the import ran.
+    sqlx::query("UPDATE tasks SET state = 'running', phase = 'body' WHERE id = $1")
+        .bind(import)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    crate::tasks::boot::recover(&c.st.db).await.unwrap();
+    assert_eq!(
+        count(
+            &c,
+            &format!("SELECT count(*) FROM tasks WHERE id = {import} AND state = 'queued'")
+        )
+        .await,
+        1,
+        "an in-place import resumes"
+    );
+    crate::tasks::pause::clear(&c.st).await.unwrap();
+    until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(linked(&c).await, 1);
+    assert_eq!(
+        count(&c, "SELECT count(*) FROM tasks WHERE state = 'failed'").await,
+        0
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn folder_gone_reaches_only_the_folder_it_names(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (a, b) = (c.dir.join("a"), c.dir.join("b"));
+    let lib = library(&c, "M", &a, r#"["movie"]"#).await;
+    fs::create_dir_all(&b).unwrap();
+    let folder_a: i32 =
+        sqlx::query_scalar(r#"SELECT id FROM library_folders WHERE "libraryId" = $1"#)
+            .bind(lib)
+            .fetch_one(&c.st.db)
+            .await
+            .unwrap();
+    let folder_b: i32 = sqlx::query_scalar(
+        r#"INSERT INTO library_folders ("libraryId", path) VALUES ($1, $2) RETURNING id"#,
+    )
+    .bind(lib)
+    .bind(b.to_string_lossy().as_ref())
+    .fetch_one(&c.st.db)
+    .await
+    .unwrap();
+    let m = media(&c, lib, "Show", "movie").await;
+    file_row(&c, m, "a.mkv").await;
+    sqlx::query(
+        r#"INSERT INTO media_files ("mediaId", "relativePath", size, quality, "folderId")
+           VALUES ($1, 'Show/b.mkv', 1, 'x', $2)"#,
+    )
+    .bind(m)
+    .bind(folder_b)
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    // Neither title folder exists; only the one of folder A is a confirmed removal.
+    let guard = c.st.ingest.media.lock(m).await;
+    let opts = super::super::rescan::Opts {
+        force: false,
+        folder_gone: Some(folder_a),
+        add_new: false,
+    };
+    super::super::rescan::rescan_files_with(&c.st, &guard, m, opts)
+        .await
+        .unwrap();
+    let rows: Vec<String> =
+        sqlx::query_scalar(r#"SELECT "relativePath" FROM media_files ORDER BY id"#)
+            .fetch_all(&c.st.db)
+            .await
+            .unwrap();
+    assert_eq!(rows, ["Show/b.mkv"], "the row of the other folder stays");
 }

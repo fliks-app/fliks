@@ -138,6 +138,15 @@ fn check_media_types(v: &[String]) -> Result<(), AppError> {
     }
 }
 
+/// A watch reads video files: a library of books, comics, music or podcasts has nothing to watch.
+fn check_watch_types(mode: Option<&str>, types: &[String]) -> Result<(), AppError> {
+    let video = types.iter().any(|t| t == "movie" || t == "series");
+    if mode.is_some_and(|m| m != "off") && !video {
+        return Err(bad("watchMode needs a library of movies or series"));
+    }
+    Ok(())
+}
+
 const WATCH_MODES: [&str; 4] = ["off", "auto", "notifications", "polling"];
 
 fn check_watch(mode: Option<&str>, poll: Option<i32>, settle: Option<i32>) -> Result<(), AppError> {
@@ -264,6 +273,7 @@ pub async fn create(
         dto.watch_poll_seconds,
         dto.watch_settle_seconds,
     )?;
+    check_watch_types(dto.watch_mode.as_deref(), &media_types)?;
     let watching = dto.watch_mode.as_deref().is_some_and(|m| m != "off");
     let metadata_profile = metadata_profile(dto.metadata_profile.as_ref())?;
     let mut tx = st.db.begin().await?;
@@ -368,7 +378,8 @@ pub async fn update(
         super::folders::lock(&mut tx).await?;
     }
     let Some(before) = sqlx::query!(
-        r#"SELECT "mergeM4b" AS merge_m4b, "watchMode" AS watch_mode, "watchUserId" AS watch_user_id
+        r#"SELECT "mergeM4b" AS merge_m4b, "watchMode" AS watch_mode, "watchUserId" AS watch_user_id,
+                  "mediaTypes" AS media_types
            FROM libraries WHERE id = $1 FOR NO KEY UPDATE"#,
         id
     )
@@ -378,6 +389,15 @@ pub async fn update(
         return Err(not_found(id));
     };
     let was_merging = before.merge_m4b;
+    let stored_types: Vec<String> =
+        serde_json::from_value(before.media_types.clone()).unwrap_or_default();
+    let types = dto.media_types.clone().flatten().unwrap_or(stored_types);
+    check_watch_types(
+        dto.watch_mode
+            .as_deref()
+            .or(Some(before.watch_mode.as_str())),
+        &types,
+    )?;
     // Whoever switches the watch on lends their rights to its imports.
     let watch_user = dto
         .watch_mode

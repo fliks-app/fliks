@@ -133,7 +133,8 @@ pub struct Tracker {
     first: Option<Duration>,
     active: Duration,
     held: Option<usize>,
-    released: bool,
+    /// Titles the admin confirmed: their ripe removals flush at once, whatever the guard says of the others.
+    released: BTreeSet<i32>,
 }
 
 fn delay(minute: Duration, attempt: u32) -> Duration {
@@ -156,7 +157,7 @@ impl Tracker {
             first: None,
             active: Duration::ZERO,
             held: None,
-            released: false,
+            released: BTreeSet::new(),
         }
     }
 
@@ -172,13 +173,8 @@ impl Tracker {
             self.reset_misses();
             return Verdict::Unavailable(Unavailable::Unreadable);
         }
-        let missing = linked
-            .files
-            .keys()
-            .filter(|k| !snap.files.contains_key(*k) && !snap.dangling.contains(*k))
-            .count();
-        // More than half of the linked files gone at once is a lost mount, not a clean-up.
-        if missing * 2 > linked.files.len() {
+        // A walk with no video file while rows are linked is a lost mount; a clean-up goes through the guard.
+        if snap.files.is_empty() && !linked.files.is_empty() {
             self.reset_misses();
             return Verdict::Unavailable(Unavailable::EmptyAgainstDb);
         }
@@ -213,6 +209,7 @@ impl Tracker {
     fn reset_misses(&mut self) {
         self.miss.clear();
         self.held = None;
+        self.released.clear();
     }
 
     fn touch(&mut self, now: Duration) {
@@ -378,20 +375,22 @@ impl Tracker {
             .filter(|m| m.ripe && !m.offered)
             .map(|m| m.lf.media_id)
             .collect();
+        self.released.retain(|m| ripe.contains(m));
         let total: BTreeSet<i32> = linked.files.values().map(|f| f.media_id).collect();
-        let titles = ripe.len();
-        let over = titles > self.cfg.guard_titles
-            || titles as f64 > self.cfg.guard_ratio * total.len() as f64;
-        self.held = (!self.released && titles > 0 && over).then_some(titles);
+        let fresh = ripe.difference(&self.released).count();
+        let over = fresh > self.cfg.guard_titles
+            || fresh as f64 > self.cfg.guard_ratio * total.len() as f64;
+        self.held = (fresh > 0 && over).then_some(fresh);
+    }
+
+    /// A ripe removal leaves in the next burst unless the guard holds its title.
+    fn flushable(&self, m: &Miss) -> bool {
+        m.ripe && !m.offered && (self.held.is_none() || self.released.contains(&m.lf.media_id))
     }
 
     /// Items the next burst would carry (ready files, moves, released removals).
     pub fn pending(&self) -> usize {
-        let removals = if self.held.is_none() {
-            self.miss.values().filter(|m| m.ripe && !m.offered).count()
-        } else {
-            0
-        };
+        let removals = self.miss.values().filter(|m| self.flushable(m)).count();
         self.cands.values().filter(|c| c.ready).count()
             + self.moves.values().filter(|m| !m.taken).count()
             + removals
@@ -413,15 +412,53 @@ impl Tracker {
         }
         let mut by: BTreeMap<i32, usize> = BTreeMap::new();
         for m in self.miss.values().filter(|m| m.ripe && !m.offered) {
-            *by.entry(m.lf.media_id).or_default() += 1;
+            if !self.released.contains(&m.lf.media_id) {
+                *by.entry(m.lf.media_id).or_default() += 1;
+            }
         }
         by.into_iter().collect()
     }
 
+    /// The admin confirmed the titles held now, and only those.
     pub fn confirm_removals(&mut self) {
         if self.held.take().is_some() {
-            self.released = true;
+            let held: Vec<i32> = self.attention_titles();
+            self.released.extend(held);
         }
+    }
+
+    fn attention_titles(&self) -> Vec<i32> {
+        self.miss
+            .values()
+            .filter(|m| m.ripe && !m.offered && !self.released.contains(&m.lf.media_id))
+            .map(|m| m.lf.media_id)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+
+    /// A burst whose root failed: what it carried is offered again by the next walks.
+    pub fn forget(&mut self, files: &[String], moves: &[String], removals: &[String]) {
+        for f in files {
+            self.offered.remove(&nfc(f));
+        }
+        for from in moves {
+            self.moves.remove(&nfc(from));
+        }
+        for rel in removals {
+            if let Some(m) = self.miss.get_mut(&nfc(rel)) {
+                m.offered = false;
+            }
+        }
+    }
+
+    /// Time until the earliest incomplete file comes back for another try.
+    pub fn next_retry(&self, now: Duration) -> Option<Duration> {
+        self.retry
+            .values()
+            .filter_map(|r| r.at)
+            .map(|at| at.saturating_sub(now))
+            .min()
     }
 
     /// A failed import: the file is not offered again while its size and mtime stay as given.
@@ -483,7 +520,7 @@ impl Tracker {
         let capped = self
             .first
             .is_some_and(|f| now.saturating_sub(f) >= self.cfg.burst_cap);
-        if !(quiet || capped || self.released) {
+        if !(quiet || capped || !self.released.is_empty()) {
             return None;
         }
         let mut burst = Burst::default();
@@ -512,15 +549,15 @@ impl Tracker {
             m.taken = true;
             burst.moves.push(m.mv.clone());
         }
-        if self.held.is_none() {
-            for m in self.miss.values_mut().filter(|m| m.ripe && !m.offered) {
+        let (held, released) = (self.held.is_some(), self.released.clone());
+        for m in self.miss.values_mut() {
+            if m.ripe && !m.offered && (!held || released.contains(&m.lf.media_id)) {
                 m.offered = true;
                 burst
                     .removals
                     .push((m.lf.file_id, m.lf.media_id, m.lf.rel.clone()));
             }
         }
-        self.released = false;
         let more = !self.cands.is_empty() || self.moves.values().any(|m| !m.taken);
         self.first = more.then_some(now);
         Some(burst)
@@ -843,17 +880,20 @@ mod tests {
             assert_eq!(v, Verdict::Unavailable(Unavailable::EmptyAgainstDb));
             assert!(t.due(secs(at + 100)).is_none());
         }
-        // Half of the linked files is still within what a clean-up can explain.
+        // A walk that still finds video files is a clean-up, whatever its size: it goes through the guard.
         let (rows, base) = world(30);
         let l = linked(rows);
-        let half = snap(
+        let most = snap(
             &base
                 .iter()
                 .take(15)
                 .map(|(k, s)| (k.as_str(), *s))
                 .collect::<Vec<_>>(),
         );
-        assert_eq!(t.observe(secs(900), &half, &l, true), Verdict::Ok);
+        assert_eq!(t.observe(secs(900), &most, &l, true), Verdict::Ok);
+        t.observe(secs(1000), &most, &l, true);
+        let v = t.observe(secs(1300), &most, &l, true);
+        assert_eq!(v, Verdict::Attention { removals: 15 });
     }
 
     #[test]
@@ -912,6 +952,93 @@ mod tests {
         let b = t.due(secs(5000)).unwrap();
         assert_eq!(b.removals.len(), 25);
         assert_eq!(t.observe(secs(5100), &s, &l, true), Verdict::Ok);
+    }
+
+    fn held_by(t: &mut Tracker, l: &Linked, s: &Snapshot, from: u64) {
+        for at in [from, from + 100, from + 400] {
+            t.observe(secs(at), s, l, true);
+        }
+    }
+
+    #[test]
+    fn a_confirmation_does_not_outlive_the_removals_the_admin_saw() {
+        let mut t = tracker();
+        let (rows, base) = world(60);
+        let l = linked(rows);
+        let keep = |skip: usize, take: usize| {
+            snap(
+                &base
+                    .iter()
+                    .skip(skip)
+                    .take(take)
+                    .map(|(k, s)| (k.as_str(), *s))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        // 25 titles are held and confirmed, then the mount flaps and the walk reads nothing.
+        held_by(&mut t, &l, &keep(25, 60), 0);
+        assert_eq!(t.attention(), Some(25));
+        t.confirm_removals();
+        let down = Snapshot::default();
+        t.observe(secs(1000), &down, &l, true);
+        // Later a different mass loss must be held again, not flushed unguarded.
+        held_by(&mut t, &l, &keep(0, 30), 2000);
+        assert_eq!(t.attention(), Some(30));
+        assert!(t.due(secs(9000)).is_none_or(|b| b.removals.is_empty()));
+    }
+
+    #[test]
+    fn a_confirmation_releases_the_titles_it_listed_and_holds_the_titles_that_came_later() {
+        let mut t = tracker();
+        let (rows, base) = world(60);
+        let l = linked(rows);
+        let keep = |skip: usize| {
+            snap(
+                &base
+                    .iter()
+                    .skip(skip)
+                    .map(|(k, s)| (k.as_str(), *s))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        held_by(&mut t, &l, &keep(25), 0);
+        t.confirm_removals();
+        // Ten more titles ripen after the confirmation: the first 25 leave, the new ten stay held.
+        held_by(&mut t, &l, &keep(35), 1000);
+        let b = t.due(secs(9000)).unwrap();
+        assert_eq!(b.removals.len(), 25);
+        assert_eq!(t.attention(), Some(10));
+    }
+
+    #[test]
+    fn a_burst_whose_root_failed_is_offered_again() {
+        let mut t = tracker();
+        let (mut rows, base) = world(30);
+        rows.push(row("a/gone.mkv", 900, 900, 10, 5));
+        rows.push(row("a/old.mkv", 901, 901, 20, 6));
+        let l = linked(rows);
+        let s = with(
+            &base,
+            &[("new.mkv", st(30, 7, 0)), ("b/moved.mkv", st(20, 6, 0))],
+        );
+        for at in [0, 100, 400] {
+            t.observe(secs(at), &s, &l, false);
+        }
+        let b = t.due(secs(400)).unwrap();
+        assert_eq!((b.files.len(), b.moves.len(), b.removals.len()), (1, 1, 1));
+        t.forget(
+            &b.files,
+            &[b.moves[0].from.clone()],
+            &[b.removals[0].2.clone()],
+        );
+        for at in [500, 600, 1000] {
+            t.observe(secs(at), &s, &l, false);
+        }
+        let again = t.due(secs(1000)).unwrap();
+        assert_eq!(
+            (again.files.len(), again.moves.len(), again.removals.len()),
+            (1, 1, 1)
+        );
     }
 
     #[test]

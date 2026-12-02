@@ -375,7 +375,6 @@ pub async fn remove(
     a.require(Action::Manage, Subject::Settings)?;
     let PathParams((library, folder)) = ids?;
     let with_media = q.get("removeMedia").map(String::as_str) == Some("true");
-    st.watch.stop_library(library).await;
     // Media locks, then the write lock, before any connection is held (rule 52, 59).
     let (guards, _moves, media) = loop {
         let mut c = st.db.acquire().await?;
@@ -399,6 +398,7 @@ pub async fn remove(
             break (guards, moves, media);
         }
     };
+    let _watch = st.watch.pause_library(&st, library).await;
     let elsewhere = elsewhere(&st.db, folder, &media).await?;
     let (mut removed, mut unlinked) = (0, 0);
     for (m, guard) in media.iter().zip(&guards) {
@@ -434,7 +434,6 @@ pub async fn remove(
     renumber(&mut tx, &rest).await?;
     touch(&mut tx, library).await?;
     tx.commit().await?;
-    st.watch.refresh(&st, library);
     Ok(Json(
         json!({"removedMedia": removed, "unlinkedMedia": unlinked}),
     ))

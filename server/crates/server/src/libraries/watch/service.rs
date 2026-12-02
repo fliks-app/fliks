@@ -92,6 +92,20 @@ struct Running {
     handle: JoinHandle<()>,
 }
 
+/// A library whose watchers are stopped while its rows change; they start again, from the rows as they are
+/// then, when this is dropped, whatever the change did.
+pub struct Paused {
+    service: Arc<Service>,
+    st: AppState,
+    library: i32,
+}
+
+impl Drop for Paused {
+    fn drop(&mut self) {
+        self.service.refresh(&self.st, self.library);
+    }
+}
+
 /// The watchers by library folder id (`AppState::watch`).
 #[derive(Default)]
 pub struct Service {
@@ -134,7 +148,7 @@ impl Service {
         let lib = store::library(st, library).await?.map(Arc::new);
         let wanted: Vec<(Folder, String)> = lib
             .as_ref()
-            .filter(|l| l.mode != "off")
+            .filter(|l| l.mode != "off" && !video_types(l).is_empty())
             .map(|l| {
                 l.folders
                     .iter()
@@ -219,8 +233,17 @@ impl Service {
         }
     }
 
-    /// Stops the watchers of one library and waits for them (before its rows are removed).
-    pub async fn stop_library(&self, library: i32) {
+    /// Stops the watchers of one library and waits for them; `Paused` brings them back.
+    pub async fn pause_library(self: &Arc<Self>, st: &AppState, library: i32) -> Paused {
+        self.stop_library(library).await;
+        Paused {
+            service: self.clone(),
+            st: st.clone(),
+            library,
+        }
+    }
+
+    async fn stop_library(&self, library: i32) {
         let _serial = self.sync.lock().await;
         let mine: Vec<Running> = {
             let mut running = self.running.lock_clean();
@@ -281,7 +304,7 @@ struct Detection {
     detail: Option<String>,
     /// Whether `(dev, ino)` of this filesystem name a file for good.
     ids: bool,
-    fingerprint: Option<(u64, String)>,
+    mounts: fstype::Mounts,
     watch: Option<notify::Watch>,
     watched: BTreeSet<PathBuf>,
 }
@@ -295,22 +318,22 @@ fn dirs_of(root: &Path, snap: &Snapshot) -> Vec<PathBuf> {
     dirs.into_iter().collect()
 }
 
+/// The filesystem check and the watches, blocking: a hung mount must not stall the runtime.
 fn detect(
     mode: Mode,
     root: &Path,
-    snap: &Snapshot,
+    dirs: &[PathBuf],
     tx: &mpsc::UnboundedSender<notify::Event>,
 ) -> Detection {
-    let dirs = dirs_of(root, snap);
-    let choice = fstype::choose(mode, root, &dirs);
-    let ids = snapshot::IDS
-        && fstype::choose(Mode::Auto, root, &dirs).detector == Detector::Notifications;
+    let choice = fstype::choose(mode, root, dirs);
+    let ids =
+        snapshot::IDS && fstype::choose(Mode::Auto, root, dirs).detector == Detector::Notifications;
     let mut detector = choice.detector;
     let mut reason = choice.reason.as_ref().map(|_| "unsupported_filesystem");
     let mut detail = choice.reason;
     let mut watch = None;
     if detector == Detector::Notifications {
-        match notify::start(root, &dirs, tx.clone()) {
+        match notify::start(root, dirs, tx.clone()) {
             Ok(w) => watch = Some(w),
             Err(e) => {
                 detector = Detector::Polling;
@@ -324,9 +347,9 @@ fn detect(
         reason,
         detail,
         ids,
-        fingerprint: fstype::fingerprint(root),
+        mounts: fstype::mounts(root, dirs),
         watch,
-        watched: dirs.into_iter().collect(),
+        watched: dirs.iter().cloned().collect(),
     }
 }
 
@@ -396,7 +419,7 @@ async fn payload_of(
     lib: &Lib,
     folder: &Folder,
     snap: &Snapshot,
-    burst: Burst,
+    burst: &Burst,
     boot: bool,
 ) -> sqlx::Result<Payload> {
     let seen = burst
@@ -423,19 +446,20 @@ async fn payload_of(
         library_id: lib.id,
         folder_id: folder.id,
         path: folder.path.clone(),
-        files: burst.files,
+        files: burst.files.clone(),
         moves: burst
             .moves
-            .into_iter()
+            .iter()
             .map(|m| body::Move {
                 file_id: m.file_id,
-                from: m.from,
-                to: m.to,
+                from: m.from.clone(),
+                to: m.to.clone(),
             })
             .collect(),
         missing: ids,
+        removed: burst.removals.iter().map(|r| r.2.clone()).collect(),
         gone_folders: gone,
-        changed: burst.changed,
+        changed: burst.changed.clone(),
         seen,
         boot,
     })
@@ -453,17 +477,35 @@ fn root_task(p: &Payload, folder: &Folder) -> NewTask {
         .payload(serde_json::to_value(p).unwrap_or_default())
 }
 
-/// What the end of a watch import tells the tracker: unfinished files come back later, failed ones wait.
+fn watch_of<'a>(row: &'a tasks::TaskRow, kind: &str, folder: i32) -> Option<&'a serde_json::Value> {
+    (row.kind == kind && row.origin_kind == OriginKind::Watch).then_some(())?;
+    let p = &row.payload;
+    let id = if kind == "Import" {
+        &p["watch"]["folderId"]
+    } else {
+        &p["folderId"]
+    };
+    (id.as_i64() == Some(i64::from(folder))).then_some(p)
+}
+
+/// What the end of a watch task tells the tracker: unfinished files come back later, failed ones wait,
+/// and a root that failed offers its burst again.
 fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, now: Duration) {
     let row = &ended.row;
-    if row.kind != "Import" || row.origin_kind != OriginKind::Watch {
+    if let Some(p) = watch_of(row, "WatchSync", folder) {
+        if ended.state == TaskState::Failed
+            && let Ok(p) = serde_json::from_value::<Payload>(p.clone())
+        {
+            let from: Vec<String> = p.moves.iter().map(|m| m.from.clone()).collect();
+            let to: Vec<String> = p.moves.iter().map(|m| m.to.clone()).collect();
+            tracker.forget(&[p.files, to].concat(), &from, &p.removed);
+        }
         return;
     }
-    let w = &row.payload["watch"];
-    if w["folderId"].as_i64() != Some(i64::from(folder)) {
+    let Some(p) = watch_of(row, "Import", folder) else {
         return;
-    }
-    let seen: Vec<(String, u64, i64)> = w["files"]
+    };
+    let seen: Vec<(String, u64, i64)> = p["watch"]["files"]
         .as_array()
         .into_iter()
         .flatten()
@@ -497,6 +539,12 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
     }
 }
 
+fn new_tracker(cfg: Config, held: &[(String, u64, i64)]) -> Tracker {
+    let mut t = Tracker::new(cfg);
+    held.iter().for_each(|(r, s, m)| t.hold(r, *s, *m));
+    t
+}
+
 async fn run(
     st: AppState,
     lib: Arc<Lib>,
@@ -513,20 +561,25 @@ async fn run(
     let settle = sc(Duration::from_secs(lib.settle_seconds.max(1) as u64));
     let poll = sc(Duration::from_secs(lib.poll_seconds.max(1) as u64));
     let defaults = Config::default();
-    let mut tracker = Tracker::new(Config {
+    let cfg = Config {
         settle,
         grace: sc(defaults.grace),
         burst_cap: sc(defaults.burst_cap),
         backoff_minute: sc(defaults.backoff_minute),
         ..defaults
-    });
-    match store::failed_history(&st, folder.id).await {
-        Ok(rows) => rows.iter().for_each(|(r, s, m)| tracker.hold(r, *s, *m)),
-        Err(e) => tracing::warn!("history of watch imports not read: {e}"),
-    }
+    };
+    let history = store::failed_history(&st, folder.id)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!("history of watch imports not read: {e}");
+            vec![]
+        });
+    let mut tracker = new_tracker(cfg, &history);
     let (tx, mut events) = mpsc::unbounded_channel();
     let mut ended = st.tasks.subscribe();
     let mut det: Option<Detection> = None;
+    // Bursts the tracker handed out and the queue has not taken yet: none is dropped before it is.
+    let mut bursts: Vec<Burst> = vec![];
     let mut offer: Option<Payload> = None;
     let (mut boot, mut took, mut last_end) = (true, Duration::ZERO, Instant::now());
     let mut safety = Instant::now();
@@ -535,19 +588,36 @@ async fn run(
         if !gap.is_zero() && sleep_or_stop(&cancel, gap).await {
             return;
         }
-        let snap = snapshot::take_timeout(PathBuf::from(&root), types.clone(), WALK_TIMEOUT).await;
+        let walk = snapshot::take_timeout(PathBuf::from(&root), types.clone(), WALK_TIMEOUT);
+        let snap = tokio::select! {
+            () = cancel.cancelled() => return,
+            s = walk => s,
+        };
         let now = t0.elapsed();
         let actor = store::actor(&st, &lib).await.ok().and_then(Result::err);
-        let (verdict, walk) = match &snap {
+        let mut remounted = false;
+        let (verdict, took_now) = match &snap {
             None => (Verdict::Unavailable(Unavailable::Timeout), WALK_TIMEOUT),
             Some(snap) => {
-                let moved = det
-                    .as_ref()
-                    .is_some_and(|d| fstype::fingerprint(Path::new(&root)) != d.fingerprint);
-                if det.is_none() || moved || safety.elapsed() >= sc(SAFETY_WALK) {
+                let dirs = dirs_of(Path::new(&root), snap);
+                let (r, d) = (PathBuf::from(&root), dirs.clone());
+                let now_mounts = tokio::task::spawn_blocking(move || fstype::mounts(&r, &d)).await;
+                let changed = match (&det, &now_mounts) {
+                    (Some(d), Ok(m)) => d.mounts != *m,
+                    _ => false,
+                };
+                if det.is_none() || changed || safety.elapsed() >= sc(SAFETY_WALK) {
                     safety = Instant::now();
-                    if det.is_none() || moved {
-                        det = Some(detect(mode, Path::new(&root), snap, &tx));
+                    if det.is_none() || changed {
+                        remounted = det.is_some();
+                        if remounted {
+                            // A late or lost mount: what was learned of the old one is not carried over.
+                            tracker = new_tracker(cfg, &history);
+                        }
+                        let (r, tx) = (PathBuf::from(&root), tx.clone());
+                        det = tokio::task::spawn_blocking(move || detect(mode, &r, &dirs, &tx))
+                            .await
+                            .ok();
                     }
                 }
                 let Some(d) = det.as_mut() else { return };
@@ -565,25 +635,29 @@ async fn run(
                 (tracker.observe(now, snap, &linked, d.ids), snap.took)
             }
         };
-        took = walk;
+        took = took_now;
         last_end = Instant::now();
-        if let (Some(snap), None) = (&snap, actor)
-            && !matches!(verdict, Verdict::Unavailable(Unavailable::Unreadable))
-            && let Some(burst) = tracker.due(now)
-        {
-            match payload_of(&st, &lib, &folder, snap, burst, boot).await {
-                Ok(p) => {
-                    boot = false;
-                    offer = Some(match offer.take() {
-                        Some(old) => serde_json::from_value(body::merge(
-                            &serde_json::to_value(old).unwrap_or_default(),
-                            &serde_json::to_value(&p).unwrap_or_default(),
-                        ))
-                        .unwrap_or(p),
-                        None => p,
-                    });
+        // An unavailable folder, a remount or a missing actor produces no removal, move or import.
+        let flush = actor.is_none() && !remounted && !matches!(verdict, Verdict::Unavailable(_));
+        if flush && let Some(burst) = tracker.due(now) {
+            bursts.push(burst);
+        }
+        if let Some(snap) = snap.as_ref().filter(|_| flush) {
+            while let Some(burst) = bursts.first() {
+                match payload_of(&st, &lib, &folder, snap, burst, boot).await {
+                    Ok(p) => {
+                        boot = false;
+                        offer = Some(match offer.take() {
+                            Some(old) => old.merged(p),
+                            None => p,
+                        });
+                        bursts.remove(0);
+                    }
+                    Err(e) => {
+                        tracing::warn!("burst of folder #{} not built, kept: {e}", folder.id);
+                        break;
+                    }
                 }
-                Err(e) => tracing::warn!("burst of folder #{} not built: {e}", folder.id),
             }
         }
         if let Some(p) = offer.take() {
@@ -593,8 +667,11 @@ async fn run(
             }
         }
         let held = if matches!(verdict, Verdict::Attention { .. }) {
-            let by = tracker.attention_removals();
-            let ids: Vec<i32> = by.iter().map(|(m, _)| *m).collect();
+            let ids: Vec<i32> = tracker
+                .attention_removals()
+                .iter()
+                .map(|(m, _)| *m)
+                .collect();
             store::titles(&st, &ids)
                 .await
                 .unwrap_or_default()
@@ -605,50 +682,62 @@ async fn run(
             vec![]
         };
         if let Some(d) = det.as_ref() {
-            *status.lock_clean() = status_of(d, &verdict, &tracker, walk, actor, held);
+            *status.lock_clean() = status_of(d, &verdict, &tracker, took, actor, held);
         }
-        let busy = offer.is_some();
-        let active = tracker.pending() > 0 || tracker.candidates() > 0;
-        let notifying = det
-            .as_ref()
-            .is_some_and(|d| d.detector == Detector::Notifications);
-        let wait = if busy {
-            sc(REOFFER)
-        } else if active {
-            settle
-        } else if notifying {
-            sc(SAFETY_WALK).saturating_sub(safety.elapsed())
-        } else {
-            poll
-        };
-        tokio::select! {
-            () = cancel.cancelled() => return,
-            () = tokio::time::sleep(wait) => {}
-            () = confirm.notified() => tracker.confirm_removals(),
-            ev = events.recv() => match ev {
-                Some(notify::Event::Dirty(Dirty::Dir(_) | Dirty::All)) => {
-                    if sleep_or_stop(&cancel, sc(DEBOUNCE)).await {
-                        return;
+        // What wakes the next walk: the clock, a debounced change, an admin's confirmation. A task that ended
+        // is only learned from; it never walks.
+        let waiting = Instant::now();
+        loop {
+            let busy = offer.is_some() || !bursts.is_empty();
+            let active = tracker.pending() > 0 || tracker.candidates() > 0;
+            let notifying = det
+                .as_ref()
+                .is_some_and(|d| d.detector == Detector::Notifications);
+            let mut wait = if busy {
+                sc(REOFFER)
+            } else if active {
+                settle
+            } else if notifying {
+                sc(SAFETY_WALK).saturating_sub(safety.elapsed())
+            } else {
+                poll
+            };
+            if let Some(retry) = tracker.next_retry(t0.elapsed()) {
+                wait = wait.min(retry);
+            }
+            tokio::select! {
+                () = cancel.cancelled() => return,
+                () = tokio::time::sleep_until((waiting + wait).into()) => break,
+                () = confirm.notified() => {
+                    tracker.confirm_removals();
+                    break;
+                }
+                ev = events.recv() => match ev {
+                    Some(notify::Event::Dirty(Dirty::Dir(_) | Dirty::All)) => {
+                        if sleep_or_stop(&cancel, sc(DEBOUNCE)).await {
+                            return;
+                        }
+                        while events.try_recv().is_ok() {}
+                        break;
                     }
-                    while events.try_recv().is_ok() {}
-                }
-                Some(notify::Event::Failed(why)) => {
-                    if let Some(d) = det.as_mut() {
-                        d.detector = Detector::Polling;
-                        d.reason = Some("watch_failed");
-                        d.detail = Some(why);
-                        d.watch = None;
+                    Some(notify::Event::Failed(why)) => {
+                        if let Some(d) = det.as_mut() {
+                            d.detector = Detector::Polling;
+                            d.reason = Some("watch_failed");
+                            d.detail = Some(why);
+                            d.watch = None;
+                        }
                     }
-                }
-                None => {}
-            },
-            e = ended.recv() => match e {
-                Ok(e) => learn(&mut tracker, &e, &root, folder.id, t0.elapsed()),
-                Err(RecvError::Lagged(n)) => {
-                    tracing::warn!("watch of folder #{} missed {n} task ends", folder.id);
-                }
-                Err(RecvError::Closed) => return,
-            },
+                    None => {}
+                },
+                e = ended.recv() => match e {
+                    Ok(e) => learn(&mut tracker, &e, &root, folder.id, t0.elapsed()),
+                    Err(RecvError::Lagged(n)) => {
+                        tracing::warn!("watch of folder #{} missed {n} task ends", folder.id);
+                    }
+                    Err(RecvError::Closed) => return,
+                },
+            }
         }
     }
 }

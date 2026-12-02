@@ -19,7 +19,7 @@ fn keep_old(old: &Value, _: &Value) -> Value {
 
 /// An in-place library import resumes after a restart (it skips what is linked); a transfer or a plugin call fails.
 fn resumes_in_place(p: &Value) -> bool {
-    p["source"] == "library" && p["item"]["transfer"].is_null()
+    p["source"] == "library" && p["item"]["transfer"].is_null() && p["item"]["reorganize"] != true
 }
 
 fn import_lane(_: &str, p: &Value) -> String {
