@@ -42,7 +42,7 @@
       }
     </div>
 
-    <div class="rounded-box border border-base-200 bg-base-100">
+    <div class="rounded-box border border-panel-edge bg-panel">
       <div class="hidden md:grid grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] gap-3 px-4 py-2 text-sm text-base-content/60">
         <span></span>
         <span>{{ 'settings.libraries.col_library' | translate }}</span>
@@ -56,7 +56,7 @@
           <div
             cdkDrag
             [cdkDragDisabled]="tv.isTv() || busy() || !!query()"
-            class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] items-center gap-3 px-4 py-3 border-t border-base-200 bg-base-100 text-sm"
+            class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_auto] items-center gap-3 px-4 py-3 border-t border-panel-edge bg-panel last:rounded-b-box text-sm"
           >
             @if (!tv.isTv() && !query()) {
               <button

@@ -1,5 +1,5 @@
 <ng-template #taskRow let-task let-poster="poster">
-  <div class="card bg-base-100 shadow-sm border border-base-200 p-3">
+  <div class="card bg-panel shadow-sm border border-panel-edge p-3">
     <div class="flex gap-3 items-center">
       @if (selectMode()) {
         <input
@@ -151,7 +151,7 @@
           @let album = entry.album;
           @let albumKey = 'album:' + album.mediaId;
           @let albumOpen = selectMode() || openKeys().has(albumKey);
-          <div class="card bg-base-100 shadow-sm border border-base-200 pb-1.5">
+          <div class="card bg-panel shadow-sm border border-panel-edge pb-1.5">
             <div class="flex items-center gap-3 px-3 pt-3 pb-1.5 cursor-pointer"
                  role="button" tabindex="0" [attr.aria-expanded]="albumOpen"
                  (click)="toggleOpen(albumKey)" (keydown.enter)="toggleOpen(albumKey)">
@@ -191,7 +191,7 @@
           @let showKey = 'show:' + show.mediaId;
           @let showOpen = selectMode() || openKeys().has(showKey);
           <!-- Header and card split the bottom padding, so opening adds height without moving anything above it. -->
-          <div class="card bg-base-100 shadow-sm border border-base-200 pb-1.5">
+          <div class="card bg-panel shadow-sm border border-panel-edge pb-1.5">
             <div class="flex items-center gap-3 px-3 pt-3 pb-1.5 cursor-pointer"
                  role="button" tabindex="0" [attr.aria-expanded]="showOpen"
                  (click)="toggleOpen(showKey)" (keydown.enter)="toggleOpen(showKey)">

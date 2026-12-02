@@ -14,8 +14,8 @@
     } @else if (rows().length === 0) {
       <p class="text-center py-8 text-base-content/60">{{ 'liveTv.admin.guide.empty' | translate }}</p>
     } @else {
-      <div class="overflow-x-auto rounded-lg border border-base-200">
-        <table class="table table-zebra">
+      <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
+        <table class="table">
           <thead>
             <tr>
               <th>{{ 'liveTv.admin.guide.col_name' | translate }}</th>
@@ -92,8 +92,8 @@
             <option [value]="c.displayName"></option>
           }
         </datalist>
-        <div class="overflow-x-auto rounded-lg border border-base-200">
-          <table class="table table-zebra">
+        <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
+          <table class="table">
             <thead>
               <tr>
                 <th>{{ 'liveTv.admin.guide.col_channel' | translate }}</th>

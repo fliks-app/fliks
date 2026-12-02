@@ -24,7 +24,7 @@
   </div>
 
   @if (status(); as s) {
-    <div class="card bg-base-100 border border-base-200">
+    <div class="card bg-panel border border-panel-edge">
       <div class="card-body gap-4">
         <div class="flex flex-wrap items-center gap-3">
           <span
@@ -85,7 +85,7 @@
       <h2 class="text-lg font-semibold">{{ 'optimize.queue.devices' | translate }}</h2>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         @for (d of devices(); track d.worker + d.id) {
-          <div class="rounded-lg border border-base-200 bg-base-100 p-3 flex flex-col gap-1">
+          <div class="rounded-lg border border-panel-edge bg-panel p-3 flex flex-col gap-1">
             <div class="flex items-center justify-between gap-2">
               <span class="font-medium truncate">{{ d.id }}</span>
               <span

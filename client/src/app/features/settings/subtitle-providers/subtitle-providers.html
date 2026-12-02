@@ -7,7 +7,7 @@
   </div>
 
   <!-- AI subtitle translation -->
-  <div class="card bg-base-100 border border-base-200">
+  <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
@@ -63,7 +63,7 @@
           {{ 'settings.subtitle_providers.translation_empty' | translate }}
         </p>
       } @else {
-        <div class="overflow-x-auto rounded-lg border border-base-200">
+        <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
           <table class="table">
             <thead>
               <tr>
@@ -123,7 +123,7 @@
   </div>
 
   <!-- Download providers -->
-  <div class="card bg-base-100 border border-base-200">
+  <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <p class="text-sm text-base-content/60">
         {{ 'settings.subtitle_providers.download_hint' | translate }}
@@ -180,7 +180,7 @@
       {{ 'settings.subtitle_providers.stats_empty' | translate }}
     </p>
   } @else {
-    <div class="overflow-x-auto mt-4 rounded-lg border border-base-200">
+    <div class="overflow-x-auto mt-4 rounded-box border border-panel-edge bg-panel">
       <table class="table">
         <thead>
           <tr>

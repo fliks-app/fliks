@@ -262,8 +262,8 @@
       />
     }
   } @else {
-    <div class="overflow-x-auto rounded-lg border border-base-200" [class.opacity-50]="loading()">
-      <table class="table table-zebra">
+    <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel" [class.opacity-50]="loading()">
+      <table class="table">
         <thead>
           <tr>
             @if (bulkSelect()) {

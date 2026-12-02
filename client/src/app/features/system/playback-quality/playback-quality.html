@@ -24,7 +24,7 @@
     </div>
   } @else {
     <!-- Verdict breakdown -->
-    <div class="card bg-base-100 border border-base-200">
+    <div class="card bg-panel border border-panel-edge">
       <div class="card-body gap-3">
         <h2 class="card-title text-base">{{ 'qoe.verdict_breakdown' | translate }}</h2>
         @if (verdictTotal() === 0) {
@@ -57,7 +57,7 @@
 
     @switch (tab()) {
       @case ('sessions') {
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-3">
             <div class="flex flex-wrap gap-2">
               <app-select-field
@@ -169,7 +169,7 @@
         </div>
       }
       @case ('devices') {
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-3">
             @if (devices().length === 0) {
               <p class="text-sm text-base-content/60">{{ 'qoe.empty' | translate }}</p>
@@ -207,7 +207,7 @@
         </div>
       }
       @case ('settings') {
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-5">
             <app-toggle-field
               [(value)]="qoeEnabled"

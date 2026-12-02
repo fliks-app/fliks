@@ -11,14 +11,14 @@
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
       <div class="flex flex-col gap-4 min-w-0">
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-4">
             <app-input-field [label]="'settings.optimize.editor.name' | translate" [value]="name()" (valueChange)="name.set($event)" />
           </div>
         </div>
 
         <!-- Eligibility -->
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-4">
             <div>
               <h2 class="card-title text-lg">{{ 'settings.optimize.eligible.title' | translate }}</h2>
@@ -32,7 +32,7 @@
         </div>
 
         <!-- Video -->
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-4">
             <app-toggle-field [label]="'settings.optimize.video.title' | translate" [hint]="'settings.optimize.video.desc' | translate"
               [value]="d.video.enabled" (valueChange)="edit(x => x.video.enabled = $event)" />
@@ -97,7 +97,7 @@
         </div>
 
         <!-- Audio -->
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-4">
             <h2 class="card-title text-lg">{{ 'settings.optimize.audio.title' | translate }}</h2>
             <div>
@@ -135,7 +135,7 @@
         </div>
 
         <!-- Subtitles -->
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-4">
             <h2 class="card-title text-lg">{{ 'settings.optimize.subtitles.title' | translate }}</h2>
             <div>
@@ -160,7 +160,7 @@
         </div>
 
         <!-- File -->
-        <div class="card bg-base-100 border border-base-200">
+        <div class="card bg-panel border border-panel-edge">
           <div class="card-body gap-4">
             <h2 class="card-title text-lg">{{ 'settings.optimize.file.title' | translate }}</h2>
             <app-toggle-field [label]="'settings.optimize.f.clean' | translate" [hint]="'settings.optimize.f.clean_hint' | translate"
@@ -188,7 +188,7 @@
       </div>
 
       <!-- Effect on a sample file -->
-      <aside class="card bg-base-100 border border-base-200 lg:sticky lg:top-4">
+      <aside class="card bg-panel border border-panel-edge lg:sticky lg:top-4">
         <div class="card-body gap-3">
           <h2 class="card-title text-lg">{{ 'settings.optimize.effect.title' | translate }}</h2>
           <p class="text-sm text-base-content/60">{{ 'settings.optimize.effect.desc' | translate }}</p>

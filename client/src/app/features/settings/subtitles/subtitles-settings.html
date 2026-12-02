@@ -6,7 +6,7 @@
   } @else if (loadFailed()) {
     <app-load-failed [message]="'settings.subtitles.load_error' | translate" (retry)="load()" />
   } @else {
-    <div class="card bg-base-100 border border-base-200">
+    <div class="card bg-panel border border-panel-edge">
       <div class="card-body gap-5">
         <h2 class="card-title text-base">{{ 'settings.subtitles.section_search' | translate }}</h2>
 
@@ -120,7 +120,7 @@
     </div>
 
     @if (ocrRerunSupported()) {
-      <div class="card bg-base-100 border border-base-200">
+      <div class="card bg-panel border border-panel-edge">
         <div class="card-body gap-3">
           <h2 class="card-title text-base">{{ 'settings.subtitles.section_ocr' | translate }}</h2>
           <p class="text-sm text-base-content/60">{{ 'settings.subtitles.ocr_rerun_hint' | translate }}</p>

@@ -11,7 +11,7 @@
   @if (!canSend()) {
     <div class="alert alert-info">{{ 'email_devices.no_permission' | translate }}</div>
   } @else {
-  <div class="card bg-base-100 border border-base-200">
+  <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <h2 class="card-title text-base">
         {{ (editing() === null ? 'email_devices.add' : 'email_devices.edit_title') | translate }}

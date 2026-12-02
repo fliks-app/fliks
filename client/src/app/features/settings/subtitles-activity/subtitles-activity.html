@@ -27,8 +27,8 @@
 } @else if (subHistory().length === 0) {
   <p class="text-center py-12 text-base-content/60">{{ 'activity.no_subtitle_history' | translate }}</p>
 } @else {
-  <div class="overflow-x-auto rounded-lg border border-base-200">
-    <table class="table table-zebra">
+  <div class="overflow-x-auto rounded-box border border-panel-edge bg-panel">
+    <table class="table">
       <thead>
         <tr>
           <th>{{ 'activity.col_date' | translate }}</th>

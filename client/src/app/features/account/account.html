@@ -1,7 +1,7 @@
 <div class="flex flex-col gap-6">
   <h1 class="text-2xl font-bold">{{ 'account_settings.nav.password' | translate }}</h1>
   @if (identities().length || linkable().length || linkBlocked()) {
-    <div class="card bg-base-100 border border-base-200" data-testid="account-sso">
+    <div class="card bg-panel border border-panel-edge" data-testid="account-sso">
       <div class="card-body gap-4">
         <h2 class="card-title text-base">{{ 'account.sso_title' | translate }}</h2>
         @for (i of identities(); track i.providerId) {
@@ -57,7 +57,7 @@
     </div>
   }
   @if (!passwordHidden()) {
-  <div class="card bg-base-100 border border-base-200">
+  <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <h2 class="card-title text-base">{{ 'account.change_password' | translate }}</h2>
 
@@ -123,7 +123,7 @@
   </div>
   }
 
-  <div class="card bg-base-100 border border-base-200">
+  <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <div>
         <h2 class="card-title text-base">{{ 'account.sessions.title' | translate }}</h2>
