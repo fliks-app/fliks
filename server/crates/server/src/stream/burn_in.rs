@@ -1,14 +1,13 @@
-//! Subtitle burn-in resolution and the text renditions of the master (spec rules 42-45); the filter
-//! strings come from the engine (`fliks_engine_core::jobs::subtitles`).
+//! Subtitle burn-in resolution and the text renditions of the master (spec rules 42-45); the engine
+//! builds the filter from the source this sends (`BurnInSpec.text`).
 use super::file::ResolvedFile;
 use crate::{engine::resolve::lexical_resolve, http::AppError, state::AppState};
 use fliks_domain::burn_in::{
     EmbeddedSubtitle, ExternalSubtitle, RenditionKind, is_image_based_codec,
     text_subtitle_renditions,
 };
-use fliks_engine_core::{
-    api::{BurnInKind, BurnInSpec, SubtitleTrack, SubtitleTrackKind},
-    jobs::subtitles::{BurnInSource, burn_in_filter},
+use fliks_engine_core::api::{
+    BurnInKind, BurnInSpec, BurnInText, SubtitleTrack, SubtitleTrackKind,
 };
 use std::path::Path;
 
@@ -37,7 +36,7 @@ fn not_found(msg: &str) -> AppError {
     AppError::not_found(msg.to_owned())
 }
 
-/// `resolve` then `buildFilter`; a 404 means the subtitle is gone (playback-info drops the burn-in and reports it).
+/// The subtitle's source for the engine; a 404 means the subtitle is gone (playback-info drops the burn-in and reports it).
 pub async fn resolve(
     st: &AppState,
     subtitle_id: i32,
@@ -54,7 +53,6 @@ pub async fn resolve(
     .filter(|s| s.media_file_id == Some(file.id))
     .ok_or_else(|| AppError::not_found(format!("Subtitle #{subtitle_id} not found")))?;
     let image = is_image_based_codec(sub.codec.as_deref());
-    let video_path = file.absolute.to_string_lossy().into_owned();
     let info = file.info.as_ref();
     let cue_offset = info.and_then(|i| {
         i.format_start_seconds
@@ -102,21 +100,18 @@ pub async fn resolve(
     } else {
         return Err(not_found("Subtitle has no file path or stream index"));
     };
-    let filter = burn_in_filter(&BurnInSource {
-        kind,
-        video_path,
-        subtitle_path,
-        stream_index: ordinal,
-        cue_offset_seconds: cue,
-    });
     Ok(Resolved {
-        is_text: filter.is_some(),
+        is_text: !image,
         spec: BurnInSpec {
             kind,
-            filter,
+            filter: None,
             stream_index,
             path: image_path,
-            text: None,
+            text: (!image).then_some(BurnInText {
+                path: subtitle_path,
+                ordinal,
+                cue_offset_s: cue,
+            }),
         },
     })
 }

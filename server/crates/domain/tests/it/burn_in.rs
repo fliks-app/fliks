@@ -16,7 +16,7 @@ fn list(i: &Value) -> Value {
 
 #[test]
 fn burn_in_reproduces_expected() {
-    // `atCueTime` (28) and `buildFilter` (66) replay in fliks-server against the engine.
+    // `atCueTime` and `buildFilter` are the engine's vectors (`fliks-engine/fixtures/jobs/subtitles/`).
     replay_where(
         "burn-in",
         39,
