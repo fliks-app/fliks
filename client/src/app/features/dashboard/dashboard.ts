@@ -28,10 +28,9 @@ import { SseService } from '../../core/services/sse.service';
 import { NeedsAttentionComponent } from '../../shared/components/needs-attention/needs-attention';
 import { QOE_VERDICT_BAR_CLASS } from '../system/qoe-health';
 import { mergeDevices } from '../system/qoe-devices';
-import { daysToFull, streamReasonGroups, usedPercent } from './dashboard-math';
+import { REASON_GROUPS, daysToFull, streamReasonGroups, usedPercent } from './dashboard-math';
 
 const DAY_MS = 86_400_000;
-const REASON_GROUPS = ['subtitles', 'quality_limit', 'video_format', 'picture', 'audio', 'container', 'other'];
 
 interface ContentItem {
   key: string;
@@ -93,6 +92,7 @@ export class DashboardComponent implements OnInit {
   readonly smooth = signal<QoeSummary | null>(null);
   readonly week = signal<QoeSummary | null>(null);
   readonly history = signal<QoeHistory | null>(null);
+  readonly historyFailed = signal(false);
   readonly range = signal<QoeHistoryRange>('7d');
   readonly tasks = signal<TaskRow[]>([]);
   readonly taskSummary = signal<TaskSummary | null>(null);
@@ -160,8 +160,12 @@ export class DashboardComponent implements OnInit {
   });
   readonly reasons = computed(() => {
     const rs = [...(this.history()?.reasons ?? [])].sort((a, b) => b.count - a.count);
-    const total = rs.reduce((a, r) => a + r.count, 0);
-    return rs.map((r) => ({ key: REASON_GROUPS.includes(r.group) ? r.group : 'other', count: r.count, pct: total ? Math.round((r.count / total) * 100) : 0 }));
+    const transcodes = this.playTotals().transcode;
+    return rs.map((r) => ({
+      key: (REASON_GROUPS as readonly string[]).includes(r.group) ? r.group : 'other',
+      count: r.count,
+      pct: transcodes ? Math.round((r.count / transcodes) * 100) : 0,
+    }));
   });
   readonly profiles = computed(() => {
     const us = [...(this.history()?.users ?? [])].sort((a, b) => b.watchedMs - a.watchedMs).slice(0, 5);
@@ -184,6 +188,7 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit() {
     this.streamsApi.live$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((s) => {
+      if (!s) return;
       this.streams.set(s);
       this.liveAt.set(new Date());
     });
@@ -207,7 +212,6 @@ export class DashboardComponent implements OnInit {
         this.loadHistory(),
         this.loadTasks(),
         this.loadQueue(),
-        this.safe(this.checksApi.get(), () => undefined),
       ]);
     } finally {
       this.loading.set(false);
@@ -229,20 +233,26 @@ export class DashboardComponent implements OnInit {
     }
   }
 
-  private loadHistory() {
-    return this.dash() ? this.safe(this.qoeApi.history(this.range()), (v) => this.history.set(v)) : Promise.resolve();
+  private async loadHistory() {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.dashboard))) return;
+    this.historyFailed.set(false);
+    try {
+      this.history.set(await this.qoeApi.history(this.range()));
+    } catch {
+      this.historyFailed.set(true);
+    }
   }
 
-  private loadTasks() {
-    if (!this.tasksOn()) return Promise.resolve();
-    return Promise.all([
+  private async loadTasks() {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.tasks))) return;
+    await Promise.all([
       this.safe(this.tasksApi.list({ view: 'live', limit: 5 }), (v) => this.tasks.set(v.data)),
       this.safe(this.tasksApi.summary(new Date(Date.now() - DAY_MS).toISOString()), (v) => this.taskSummary.set(v)),
     ]);
   }
 
-  private loadQueue() {
-    return this.optimizeOn() ? this.safe(this.optimizeApi.queueStatus(), (v) => this.queue.set(v)) : Promise.resolve();
+  private async loadQueue() {
+    if (await this.serverVersion.supportsWhenKnown(SERVER_SINCE.optimize)) await this.safe(this.optimizeApi.queueStatus(), (v) => this.queue.set(v));
   }
 
   /** A block whose route refuses or fails simply stays empty; the global interceptor reports the error. */
