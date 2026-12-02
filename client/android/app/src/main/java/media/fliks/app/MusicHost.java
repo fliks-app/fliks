@@ -35,10 +35,12 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 import androidx.media3.session.LibraryResult;
+import androidx.media3.session.MediaConstants;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.SessionCommand;
 import androidx.media3.session.SessionCommands;
+import androidx.media3.session.SessionError;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -1074,21 +1076,28 @@ final class MusicHost {
                 try {
                     if (!api.signedIn()) {
                         Log.w(TAG, "car browse: no signed-in session");
-                        f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED));
+                        f.set(signIn());
                         return;
                     }
                     f.set(work.run());
                 } catch (FliksApi.HttpError e) {
                     Log.w(TAG, "car browse failed: HTTP " + e.status, e);
-                    f.set(LibraryResult.ofError(e.status == 401
-                            ? LibraryResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED
-                            : LibraryResult.RESULT_ERROR_UNKNOWN));
+                    f.set(e.status == 401 ? signIn() : LibraryResult.ofError(LibraryResult.RESULT_ERROR_UNKNOWN));
                 } catch (IOException | JSONException | RuntimeException e) {
                     Log.w(TAG, "car browse failed", e);
                     f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO));
                 }
             });
             return f;
+        }
+
+        /** Replicated to the playback state, where Auto shows the message and a button opening the app. */
+        private <T> LibraryResult<T> signIn() {
+            Bundle x = new Bundle();
+            x.putString(MediaConstants.EXTRAS_KEY_ERROR_RESOLUTION_ACTION_LABEL_COMPAT, context.getString(R.string.auto_open_app));
+            x.putParcelable(MediaConstants.EXTRAS_KEY_ERROR_RESOLUTION_ACTION_INTENT_COMPAT, session.getSessionActivity());
+            return LibraryResult.ofError(new SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED,
+                    context.getString(R.string.auto_sign_in), x));
         }
 
         /** Other apps connect with the default commands minus library browse, search and playback start. */

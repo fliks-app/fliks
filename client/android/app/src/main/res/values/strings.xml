@@ -23,6 +23,8 @@
     <string name="auto_artists">Artists</string>
     <string name="auto_disc">Disc %1$d</string>
     <string name="auto_tracks">Tracks</string>
+    <string name="auto_sign_in">Sign in to Fliks on your phone to browse your music</string>
+    <string name="auto_open_app">Open Fliks</string>
     <string name="push_channel_requests">Requests</string>
     <string name="push_channel_parties">Watch parties</string>
     <string name="push_channel_social">Social</string>
