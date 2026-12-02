@@ -33,15 +33,20 @@ cleanup() {
   for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill -TERM -- "-$p" 2>/dev/null; done
   psql_admin -d postgres -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" 2>/dev/null </dev/null
 }
-trap cleanup EXIT
-trap 'exit 130' INT TERM
 
+# ---- preconditions ----
 [ -x "$BIN" ] || die "fliks-server not found at $BIN (cargo build -p fliks-server, or SMOKE_BIN)"
+command -v ss >/dev/null || die "missing tool: ss"
+TAG=${SMOKE_TAG:-}
 if [ -z "${SMOKE_CLIENT:-}" ]; then
   "$(dirname "$0")/build-client.sh" "$RUN/web" ${SMOKE_TAG:-} || die "client build failed"
   SMOKE_CLIENT=$RUN/web/client/dist/client/browser
+  TAG=$(cat "$RUN/web/tag")
 fi
 [ -f "$SMOKE_CLIENT/index.html" ] || die "no index.html in $SMOKE_CLIENT"
+ss -ltn | grep -q "[:.]$PORT " && die "port $PORT is in use (another smoke, or run-all.sh, which reserves it)"
+trap cleanup EXIT # only now: a run stopped above must not drop the database of the run that holds the port
+trap 'exit 130' INT TERM
 
 # ---- database: base dump, current schema, then the wire delta ----
 "$SERVER/parity/media-gen.sh" || die "media-gen failed"
@@ -65,5 +70,5 @@ for _ in $(seq 90); do
 done
 [ "${code:-000}" != 000 ] && [ "$code" != 503 ] || die "server did not start, see $RUN/server.log"
 
-log "client $(cat "$RUN/web/tag" 2>/dev/null || echo "$SMOKE_CLIENT")"
-SMOKE_URL=http://127.0.0.1:$PORT SMOKE_OUT=$RUN/out node "$(dirname "$0")/smoke.mjs"
+log "client ${TAG:-$SMOKE_CLIENT}"
+SMOKE_URL=http://127.0.0.1:$PORT SMOKE_OUT=$RUN/out SMOKE_CLIENT_TAG=$TAG node "$(dirname "$0")/smoke.mjs"
