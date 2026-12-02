@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import type { Transfer } from '../services/api/acquisition.model';
+import type { Transfer, WantAcquisition } from '../services/api/acquisition.model';
 import type { AcquisitionAction, AcquisitionActionId } from '../../shared/utils/acquisition-status';
 import { ReleaseGrabController } from '../../features/media-detail/release-grab-controller';
 import { AcquisitionApiService, type AcquisitionQueueRow } from '../services/api/acquisition-api.service';
@@ -21,6 +21,8 @@ export interface AcquisitionActionContext {
   transfer?: Transfer | null;
   /** Names the unit in the modals ("S03E05", an album title). */
   title?: string;
+  /** The book want the unit stands for, whose transfer a replace names. */
+  want?: Pick<WantAcquisition, 'family' | 'language'> | null;
 }
 
 const OPEN = ['queued', 'active', 'stalled', 'paused', 'importing', 'import_failed'] as const;
@@ -80,13 +82,15 @@ export class AcquisitionActionsService {
     const { base } = ctx;
     const row = replace ? await this.rowFor(ctx, OPEN) : null;
     if (replace && !row) return this.noTransfer();
+    // A replace acts for its transfer's want only.
+    const wants = () => this.aimed(base, row ? ctx.want : null);
     switch (id) {
       case 'search':
         if (row && !(await this.confirmReplace(row))) return;
-        return this.grabs?.grabBest(base, this.aimed(base), row?.id);
+        return this.grabs?.grabBest(base, wants(), row?.id);
       case 'manual_search':
       case 'view_releases':
-        return this.grabs?.search(base, this.aimed(base), row?.id);
+        return this.grabs?.search(base, wants(), row?.id);
       case 'history':
         return this.modals.openHistory(ctx);
       case 'details': {
@@ -128,8 +132,8 @@ export class AcquisitionActionsService {
     }
   }
 
-  private aimed(base: AcquisitionBase) {
-    return aimedWants({ level: base.level, wants: this.wants.wantsOf(base.mediaId) });
+  private aimed(base: AcquisitionBase, own?: Pick<WantAcquisition, 'family' | 'language'> | null) {
+    return aimedWants({ level: base.level, wants: this.wants.wantsOf(base.mediaId) }, own ?? undefined);
   }
 
   private noTransfer(): void {

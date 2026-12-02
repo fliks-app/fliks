@@ -12,6 +12,7 @@ import {
 } from '../../shared/utils/acquisition-status';
 import { collectScopedLeaves } from '../../shared/utils/download-format';
 import type { MediaType } from '../enums/media-type.enum';
+import type { WantAcquisition } from '../services/api/acquisition.model';
 import { translatePlural } from '../pipes/translate-plural.pipe';
 import { AuthService } from '../services/auth.service';
 import { SERVER_SINCE, ServerVersionService } from '../services/server-version.service';
@@ -53,7 +54,8 @@ export function acquisitionActionContext(facts: AcquisitionFacts): AcquisitionAc
   const base: AcquisitionBase = { mediaId: facts.mediaId, kind: facts.mediaType, level, groupId: facts.groupId ?? null, itemId: facts.itemId ?? null };
   const transfers = [facts.unit?.transfer, (facts.scope === 'episode' || facts.scope === 'item') ? facts.parent?.transfer : null].filter((t) => !!t);
   const transfer = transfers.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
-  return { base, seasonNumber: facts.seasonNumber, episodeNumber: facts.episodeNumber, transfer };
+  const want = facts.unit && 'family' in facts.unit ? (facts.unit as WantAcquisition) : null;
+  return { base, seasonNumber: facts.seasonNumber, episodeNumber: facts.episodeNumber, transfer, want: want && { family: want.family, language: want.language } };
 }
 
 export function renderAcquisitionText(translate: TranslateService, t: AcquisitionText): string {

@@ -436,6 +436,35 @@ pub(crate) async fn replaceable(
     Ok(())
 }
 
+/// Whether a grab for `tg` acts for the want of the row `id`: one of its tracks or its issue, or its book want.
+/// A row that names neither stands for any target (`plugins.md` rule 68).
+pub(crate) async fn replaces(
+    st: &AppState,
+    id: i32,
+    tg: &crate::plugins::runtime::fliks::plugin::types::Target,
+) -> Result<bool, sqlx::Error> {
+    type Want = (Option<Vec<i32>>, Option<String>, Option<String>);
+    let row: Option<Want> = sqlx::query_as(
+        r#"SELECT "itemIds", family, language FROM acquisition_queue WHERE id = $1"#,
+    )
+    .bind(id)
+    .fetch_optional(&st.db)
+    .await?;
+    let Some((items, family, language)) = row else {
+        return Ok(true);
+    };
+    let item = |i: Vec<i32>| {
+        tg.scope
+            .iter()
+            .any(|u| u.item_id.is_some_and(|n| i.contains(&(n as i32))))
+    };
+    let want = |f: String| {
+        f == fliks_domain::media::family::Family::from(tg.family).as_str()
+            && language.as_deref().unwrap_or_default() == tg.language.as_deref().unwrap_or_default()
+    };
+    Ok(items.is_none_or(item) && family.is_none_or(want))
+}
+
 /// Removes the open row `id` of `media` once a grab at `by` leads to another transfer (`new` is not its ref);
 /// false when the row stays. Its provider is asked once, until its next snapshot.
 pub(crate) async fn replace(
