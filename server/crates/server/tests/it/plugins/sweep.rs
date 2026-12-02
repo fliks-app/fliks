@@ -151,8 +151,6 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
     ]);
     let pair = json!({"search": "/search/:id", "grab": "/grab/:id"});
     m["ui"]["releasePicker"] = json!({"movie": {"work": pair}});
-    // The grab route doubles as `remove`: its body lands in `grabbed.:id`.
-    m["acquisition"]["queueActions"] = json!({"remove": "/grab/:id"});
     let mut second: Value = serde_json::from_str(&m.to_string().replace(A, B)).unwrap();
     // The i18n namespace is the first plugin's.
     second["i18n"] = json!({});
@@ -263,37 +261,12 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
     assert!(grabbed(&h, A, 1).await.is_none());
     queue_set(&h, "other", 1, &[]).await;
 
-    // A replace grabs despite the transfer, then removes the transfer's row through its provider.
-    forget(&h).await;
-    offer(&h, A, json!([release("a", 3)])).await;
-    queue_set(&h, A, 1, &["old"]).await;
-    let replace = Ask {
-        manual: true,
-        replace: true,
-        pick: None,
-    };
-    assert_eq!(
-        h.st.plugins.acquire_with(&t1, &replace).await,
-        Outcome::Grabbed(A.into())
-    );
-    assert_eq!(grabbed(&h, A, 1).await.unwrap()["sourceTitle"], "a");
-    let removed: String = sqlx::query_scalar("SELECT value FROM app_settings WHERE key = $1")
-        .bind(format!("plugin.{A}.grabbed.:id"))
-        .fetch_one(&h.st.db)
-        .await
-        .unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(&removed).unwrap()["ref"],
-        "old"
-    );
-    queue_set(&h, A, 1, &[]).await;
-
     // A picked release is grabbed as is, without a search.
     forget(&h).await;
     offer(&h, A, json!([])).await;
     let pick = Ask {
         manual: true,
-        replace: false,
+        replace: None,
         pick: Some((A.into(), release("p", 1))),
     };
     assert_eq!(
@@ -426,9 +399,11 @@ async fn series(
     m["routes"].as_array_mut().unwrap().extend([
         json!({"method": "GET", "path": "/search/:id/items/:itemId", "policy": "read:Settings"}),
         json!({"method": "POST", "path": "/grab/:id/items/:itemId", "policy": "read:Settings"}),
+        json!({"method": "POST", "path": "/qaction/remove", "policy": "read:Settings"}),
     ]);
     let pair = json!({"search": "/search/:id/items/:itemId", "grab": "/grab/:id/items/:itemId"});
     m["ui"]["releasePicker"] = json!({"series": {"item": pair}});
+    m["acquisition"]["queueActions"] = json!({"remove": "/qaction/remove"});
     let r = h.install(&pack(&m, "0.1.0", &w, None)).await;
     assert_eq!(r["status"], "active", "{r}");
     call(&h, A, "sources", &[("ids", "s"), ("kinds", "series")]).await;
@@ -488,6 +463,135 @@ async fn a_unit_ask_searches_and_grabs_only_that_episode() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(searched(&h, A).await, format!("{};", items[1]));
     assert!(!item_grabbed(&h, 3, items[0]).await && !item_grabbed(&h, 3, items[2]).await);
+    h.finish().await;
+    s.finish().await;
+}
+
+/// A setting of the fixture, as JSON.
+async fn setting(h: &H, key: &str) -> Option<Value> {
+    let v: Option<String> = sqlx::query_scalar("SELECT value FROM app_settings WHERE key = $1")
+        .bind(format!("plugin.{A}.{key}"))
+        .fetch_optional(&h.st.db)
+        .await
+        .unwrap();
+    v.map(|v| serde_json::from_str(&v).unwrap())
+}
+
+/// A replacing grab (`plugins.md` rule 68) removes the row it names, once, on proof of another transfer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replace_removes_only_the_row_it_names() {
+    let Some((h, s, items, _tick)) = series("sweep_replace", |_| {}).await else {
+        return;
+    };
+    let sql = async |q: &'static str| {
+        sqlx::raw_sql(q).execute(&h.st.db).await.unwrap();
+    };
+    // The episode's row comes first: removing every row of the unit would end on another ref.
+    let snapshot = async || {
+        queue_set(&h, A, 3, &["ep2", "pack", "ep3"]).await;
+        sql(r#"UPDATE acquisition_queue SET season = 1, episode = CASE "ref" WHEN 'ep2' THEN 2 WHEN 'ep3' THEN 3 END"#).await;
+    };
+    snapshot().await;
+    let old: i32 = sqlx::query_scalar(r#"SELECT id FROM acquisition_queue WHERE "ref" = 'ep2'"#)
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap();
+    let item = items[1] as u32;
+    let ep2 = acquisition::context(&h.st, 3, None, None, None, Some(item))
+        .await
+        .unwrap()
+        .unwrap();
+    let ask = Ask {
+        manual: true,
+        replace: Some(old),
+        pick: None,
+    };
+    // One replacing grab whose answer carries `answer` as its `ref`, and the removal it led to.
+    let grab = async |answer: &str| {
+        forget(&h).await;
+        sql("DELETE FROM app_settings WHERE key LIKE 'plugin.%.qaction.remove'").await;
+        offer(&h, A, json!([release("a", 3)])).await;
+        h.set(&format!("plugin.{A}.ref"), answer).await;
+        let out = h.st.plugins.acquire_with(&ep2, &ask).await;
+        (out, setting(&h, "qaction.remove").await)
+    };
+    let kept = (Outcome::Kept(A.into()), None);
+
+    // No proof of another transfer: the answer names none, or the row's own.
+    assert_eq!(grab("").await, kept);
+    assert_eq!(grab("ep2").await, kept);
+    let body = setting(&h, &format!("grabbed.3.{item}")).await.unwrap();
+    assert_eq!(body["replace"], true, "{body}");
+    // An importing row keeps its files.
+    sql("UPDATE acquisition_queue SET state = 'importing' WHERE \"ref\" = 'ep2'").await;
+    assert_eq!(grab("new").await, kept);
+    // A removal its provider fails is told.
+    sql("UPDATE acquisition_queue SET state = 'active' WHERE \"ref\" = 'ep2'").await;
+    h.set(&format!("plugin.{A}.qfail"), "1").await;
+    assert_eq!(grab("new").await, kept);
+    h.set(&format!("plugin.{A}.qfail"), "").await;
+
+    // Another transfer: the named row goes; the season pack and the sibling episode stay.
+    let removed = Some(json!({"ref": "ep2"}));
+    assert_eq!(
+        grab("new").await,
+        (Outcome::Grabbed(A.into()), removed.clone())
+    );
+    // Its provider is asked once, until its next snapshot.
+    assert_eq!(grab("new").await, (Outcome::Grabbed(A.into()), None));
+    snapshot().await;
+    assert_eq!(grab("new").await, (Outcome::Grabbed(A.into()), removed));
+
+    // Over HTTP the row is refused before the 202, as its removal would be.
+    snapshot().await;
+    forget(&h).await;
+    sql(r#"INSERT INTO library_user_access ("libraryId", "userId") SELECT 1, id FROM users WHERE username = 'user';
+           INSERT INTO media (id, title, type, "libraryId", "folderName", year, monitored, status)
+             VALUES (4, 'Other Show', 'series', 1, 'other', 2009, true, 'released')"#)
+    .await;
+    let role = |perms: &str| {
+        let q = format!(
+            r#"WITH r AS (INSERT INTO roles (name, permissions) VALUES ('r' || nextval('roles_id_seq'), '{perms}') RETURNING id)
+               UPDATE users SET "roleId" = (SELECT id FROM r) WHERE username = 'user'"#
+        );
+        sqlx::query(sqlx::AssertSqlSafe(q)).execute(&h.st.db)
+    };
+    let post = async |token: &str, media: i32, row: Value| {
+        let body = json!({"itemId": item, "family": "video", "replaceQueueId": row});
+        let uri = format!("/api/media/{media}/grab-best");
+        h.call("POST", &uri, Some(token), Some(body)).await
+    };
+    role(r#"["media.grab"]"#).await.unwrap();
+    assert_eq!(post(&h.user, 3, json!(old)).await.0, 403);
+    role(r#"["media.grab","queue.manage"]"#).await.unwrap();
+    assert_eq!(post(&h.user, 3, json!("ep2")).await.0, 400);
+    assert_eq!(post(&h.user, 3, json!(old + 1000)).await.0, 404);
+    let other = post(&h.user, 4, json!(old)).await;
+    assert_eq!(
+        (other.0, &other.1["message"]),
+        (404, &json!("Queue entry not found"))
+    );
+    sql("UPDATE acquisition_queue SET state = 'importing' WHERE \"ref\" = 'ep2'").await;
+    assert_eq!(post(&h.user, 3, json!(old)).await.0, 409);
+    sql("UPDATE acquisition_queue SET state = 'active' WHERE \"ref\" = 'ep2'").await;
+    assert!(setting(&h, &format!("grabbed.3.{item}")).await.is_none());
+
+    // A row that stays is the call's outcome.
+    offer(&h, A, json!([release("a", 3)])).await;
+    h.set(&format!("plugin.{A}.ref"), "").await;
+    let mut rx = h.st.hub.subscribe();
+    assert_eq!(post(&h.user, 3, json!(old)).await.0, 202);
+    let outcome = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if let Bus::Sse(SseEvent::AcquisitionGrabBest { payload }) = &*rx.recv().await.unwrap()
+            {
+                break payload.outcome.clone();
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(outcome, "kept");
     h.finish().await;
     s.finish().await;
 }

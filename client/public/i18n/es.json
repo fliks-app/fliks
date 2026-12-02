@@ -1531,6 +1531,7 @@
     "grab_best_busy": "Los proveedores están ocupados, inténtalo de nuevo en un momento",
     "grab_best_error": "La comprobación falló, inténtalo de nuevo en un momento",
     "grab_best_timeout": "Un proveedor no respondió a tiempo; puede que la release ya se esté descargando",
+    "grab_best_kept": "Se obtuvo la release; la descarga anterior no se canceló",
     "search_releases": "Buscar manualmente",
     "custom_search_placeholder": "Búsqueda personalizada (opcional, sustituye el título)",
     "subtitles_section": "Subtítulos",
@@ -7114,7 +7115,6 @@
       "change_release_yes": "Cambiar de release",
       "replace_title": "¿Reemplazar la descarga actual?",
       "replace_message": "«{{release}}» se cancelará en cuanto se obtenga otra release.",
-      "replace_message_unnamed": "La descarga actual se cancelará en cuanto se obtenga otra release.",
       "replace_yes": "Buscar y reemplazar"
     },
     "toast": {

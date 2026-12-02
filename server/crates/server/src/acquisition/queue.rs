@@ -576,6 +576,7 @@ pub async fn set(
         .await
         .map_err(db_err)?;
     let mut changes = applied.changes;
+    st.plugins.sweeps.replaced().retain(|(p, _)| p != plugin);
     // A placeholder holds until an entry covers it (rule 72).
     for media in st.plugins.progress.retire_covered(plugin, &applied.covered) {
         changes.touch(media, false);
@@ -688,35 +689,6 @@ pub async fn in_flight(
     .bind(media)
     .bind(IN_FLIGHT.map(String::from).to_vec())
     .bind(caller)
-    .bind(season.map(|n| n as i32))
-    .bind(episode.map(|n| n as i32))
-    .fetch_all(db)
-    .await
-}
-
-/// The open transfers covering `(season, episode)` of the media that a replacing grab supersedes; an importing
-/// one keeps its files.
-pub async fn superseded(
-    db: &PgPool,
-    media: i32,
-    season: Option<u32>,
-    episode: Option<u32>,
-) -> Result<Vec<i32>, sqlx::Error> {
-    sqlx::query_scalar(
-        r#"SELECT id FROM acquisition_queue
-           WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND "deletedAt" IS NULL AND state = ANY($2)
-             AND ($3::int IS NULL OR (season IS NULL OR season = $3)
-                  AND ($4::int IS NULL OR episode IS NULL OR episode = $4))
-           ORDER BY id"#,
-    )
-    .bind(media)
-    .bind(
-        IN_FLIGHT
-            .iter()
-            .filter(|s| **s != "importing")
-            .map(|s| s.to_string())
-            .collect::<Vec<_>>(),
-    )
     .bind(season.map(|n| n as i32))
     .bind(episode.map(|n| n as i32))
     .fetch_all(db)

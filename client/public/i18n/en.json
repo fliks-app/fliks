@@ -1531,6 +1531,7 @@
     "grab_best_busy": "The providers are busy, try again in a moment",
     "grab_best_error": "The check failed, try again in a moment",
     "grab_best_timeout": "A provider did not answer in time; the release may already be downloading",
+    "grab_best_kept": "The release was grabbed; the previous download was not cancelled",
     "search_releases": "Search manually",
     "custom_search_placeholder": "Custom search (optional, replaces the title)",
     "subtitles_section": "Subtitles",
@@ -7114,7 +7115,6 @@
       "change_release_yes": "Change the release",
       "replace_title": "Replace the current download?",
       "replace_message": "“{{release}}” will be cancelled once another release is grabbed.",
-      "replace_message_unnamed": "The current download will be cancelled once another release is grabbed.",
       "replace_yes": "Search and replace"
     },
     "toast": {

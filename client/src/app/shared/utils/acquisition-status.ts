@@ -52,7 +52,7 @@ export interface AcquisitionAction {
   /** Key of the `icons` registry. */
   icon: string;
   params?: Record<string, unknown>;
-  /** The grab it leads to supersedes the unit's transfer in flight. */
+  /** The grab it leads to is made in place of the unit's transfer in flight. */
   replaces?: boolean;
 }
 

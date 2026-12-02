@@ -534,6 +534,17 @@ pub async fn grab_best(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     use crate::acquisition::sweep::Outcome;
     let id = gate(&st, &a, Action::Grab, id).await?;
+    let replace = match &v["replaceQueueId"] {
+        Value::Null => None,
+        n => Some(
+            n.as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .ok_or_else(|| AppError::bad_request("replaceQueueId must be a queue row id"))?,
+        ),
+    };
+    if let Some(row) = replace {
+        crate::acquisition::queue_routes::replaceable(&st, &a, row, id).await?;
+    }
     let num = |k: &str| v[k].as_u64().and_then(|n| u32::try_from(n).ok());
     let family = match v["family"].as_str() {
         None => None,
@@ -573,7 +584,7 @@ pub async fn grab_best(
     };
     let ask = crate::acquisition::sweep::Ask {
         manual: true,
-        replace: v["replace"] == true,
+        replace,
         pick,
     };
     let user = a.user_id();
@@ -584,7 +595,8 @@ pub async fn grab_best(
         let mut best = (0, "skipped", String::new());
         for target in &targets {
             let (rank, outcome, detail) = match st.plugins.acquire_with(target, &ask).await {
-                Outcome::Grabbed(p) => (6, "grabbed", p),
+                Outcome::Grabbed(p) => (7, "grabbed", p),
+                Outcome::Kept(p) => (6, "kept", p),
                 Outcome::Error(m) => (5, "error", m),
                 Outcome::Busy | Outcome::Cooling(_) => (4, "busy", String::new()),
                 Outcome::TimedOut(p) => (3, "timeout", p),

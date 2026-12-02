@@ -1531,6 +1531,7 @@
     "grab_best_busy": "Die Anbieter sind ausgelastet, bitte gleich noch einmal versuchen",
     "grab_best_error": "Die Prüfung ist fehlgeschlagen, bitte gleich noch einmal versuchen",
     "grab_best_timeout": "Ein Anbieter hat nicht rechtzeitig geantwortet; der Release lädt möglicherweise schon",
+    "grab_best_kept": "Das Release wurde geladen; der vorherige Download wurde nicht abgebrochen",
     "search_releases": "Manuell suchen",
     "custom_search_placeholder": "Benutzerdefinierte Suche (optional, ersetzt den Titel)",
     "subtitles_section": "Untertitel",
@@ -7114,7 +7115,6 @@
       "change_release_yes": "Release wechseln",
       "replace_title": "Aktuellen Download ersetzen?",
       "replace_message": "„{{release}}“ wird abgebrochen, sobald ein anderes Release geladen wird.",
-      "replace_message_unnamed": "Der aktuelle Download wird abgebrochen, sobald ein anderes Release geladen wird.",
       "replace_yes": "Suchen und ersetzen"
     },
     "toast": {

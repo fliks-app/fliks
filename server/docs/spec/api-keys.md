@@ -48,7 +48,7 @@ Every route requires a session credential (`SessionAuthed`: a key is 403 `sessio
 | Lookup and add | `POST /api/media/import/tmdb` | create `Media` (`media.create`) |
 | Requests | `GET /api/requests` | manage `FliksRequest` (`requests.manage`): every request of the key's libraries or of none, `manage:all` included; without it 403 |
 | Commands | `POST /api/media/{id}/refresh`, `.../rescan` | update `Media` (`media.edit`) |
-| Commands | `POST /api/media/{id}/grab-best` | grab `Media` (`media.grab`) |
+| Commands | `POST /api/media/{id}/grab-best` | grab `Media` (`media.grab`); with `replaceQueueId` also manage `Queue` (`queue.manage`) |
 | Commands | `POST /api/imports/library/{libraryId}/orphans/scan` | create `Media` (`media.create`) |
 | Commands | `POST /api/system/backup` | manage `all` (`manage:all`) |
 

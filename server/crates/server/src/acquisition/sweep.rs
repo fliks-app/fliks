@@ -13,7 +13,7 @@ use crate::sync::MutexExt;
 use chrono::{DateTime, Utc};
 use fliks_domain::release::parsing::attributes::parse_revision;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Semaphore;
@@ -192,6 +192,8 @@ pub struct Sweeps {
     queue: Mutex<Queue>,
     /// The targets of a media asked again at an instant: one timer per media and instant.
     wakes: Mutex<HashMap<(u32, DateTime<Utc>), Scope>>,
+    /// The queue rows a replace had their provider remove, until that provider's next snapshot.
+    replaced: Mutex<HashSet<(String, i32)>>,
 }
 
 impl Sweeps {
@@ -202,14 +204,18 @@ impl Sweeps {
             .or_insert_with(|| Arc::new(Semaphore::new(CALLS_PER_PROVIDER)))
             .clone()
     }
+
+    pub fn replaced(&self) -> std::sync::MutexGuard<'_, HashSet<(String, i32)>> {
+        self.replaced.lock_clean()
+    }
 }
 
-/// How a grab is asked: by a user (`manual`), superseding the unit's open transfers (`replace`), or on the
-/// release a user picked (`pick`: its provider and listing) instead of a search.
+/// How a grab is asked: by a user (`manual`), in place of the open queue row `replace`, or on the release a user
+/// picked (`pick`: its provider and listing) instead of a search.
 #[derive(Debug, Default)]
 pub struct Ask {
     pub manual: bool,
-    pub replace: bool,
+    pub replace: Option<i32>,
     pub pick: Option<(String, Value)>,
 }
 
@@ -217,6 +223,8 @@ pub struct Ask {
 pub enum Outcome {
     /// Grabbed from this provider.
     Grabbed(String),
+    /// Grabbed from this provider in place of a queue row that stays (`plugins.md` rule 68).
+    Kept(String),
     /// Searched, nothing worth grabbing (or every grab failed).
     NoRelease,
     /// A provider had no room: nothing was grabbed and a retry is due.
@@ -297,7 +305,7 @@ fn next_search(
 ) -> Option<DateTime<Utc>> {
     let by_interval = now + chrono::Duration::minutes(interval_minutes);
     match out {
-        Outcome::Grabbed(_) => None,
+        Outcome::Grabbed(_) | Outcome::Kept(_) => None,
         Outcome::Busy => Some(now + chrono::Duration::from_std(RETRY_DELAY).unwrap_or_default()),
         Outcome::Cooling(at) => Some((*at).min(now + MAX_COOLDOWN)),
         _ => Some(cooling.unwrap_or(by_interval)),
@@ -453,7 +461,7 @@ impl Plugins {
 
     async fn remember(&self, tg: &t::Target, out: &Outcome, tally: &Tally) {
         let outcome = match out {
-            Outcome::Grabbed(_) => "grabbed",
+            Outcome::Grabbed(_) | Outcome::Kept(_) => "grabbed",
             Outcome::NoRelease => "none",
             Outcome::Busy | Outcome::Cooling(_) => "busy",
             Outcome::TimedOut(_) => "timed_out",
@@ -538,7 +546,7 @@ impl Plugins {
                 .to_owned(),
         )];
         query.extend(tg.language.clone().map(|l| ("language".to_owned(), l)));
-        if ask.replace {
+        if ask.replace.is_some() {
             query.push(("replace".to_owned(), "1".to_owned()));
         }
         let searched = routes.iter().map(|(id, search, _)| async {
@@ -593,16 +601,10 @@ impl Plugins {
         };
         // The claim spans the in-flight check and the grab, so two sweeps never grab one media twice.
         let _claim = self.sweeps.claims.lock(tg.media_id as i32).await;
-        // A replace takes the unit's open transfers before its grab, so the new one is never among them.
-        let superseded = if ask.replace {
-            let (season, episode) = units::video(unit).unwrap_or_default();
-            match super::queue::superseded(&self.db, tg.media_id as i32, season, episode).await {
-                Ok(ids) => ids,
-                Err(e) => return Outcome::Error(e.to_string()),
-            }
-        } else {
+        // A replace grabs despite the transfer it names.
+        if ask.replace.is_none() {
             match events::in_flight(app, "", tg.media_id as i32, unit).await {
-                Ok(v) if v.is_empty() => vec![],
+                Ok(v) if v.is_empty() => {}
                 Ok(_) => return Outcome::Skipped("in flight"),
                 Err(e) => {
                     tracing::warn!(
@@ -613,7 +615,7 @@ impl Plugins {
                     return Outcome::Error(e.message);
                 }
             }
-        };
+        }
         let lvl = level(tg);
         let mut routes = vec![];
         for id in self.eligible(&tg.kind) {
@@ -639,7 +641,7 @@ impl Plugins {
             let Some(grab) = routes.iter().find(|r| r.0 == id).and_then(|r| r.2.clone()) else {
                 continue;
             };
-            let body = json!({
+            let mut body = json!({
                 "downloadUrl": release["downloadUrl"],
                 "sourceTitle": release["title"],
                 "sourceId": release["sourceId"],
@@ -649,6 +651,9 @@ impl Plugins {
                 "language": tg.language,
                 "method": if ask.manual { "manual" } else { "auto" },
             });
+            if ask.replace.is_some() {
+                body["replace"] = json!(true);
+            }
 
             // A one-item target (track, issue) or a book want is held for the queue row the grab leads to.
             let held = match tg.scope.as_slice() {
@@ -677,17 +682,20 @@ impl Plugins {
                 self.item_claims.unclaim(&id, media);
             }
             match grabbed {
-                Ok(_) => {
+                Ok(answer) => {
                     tracing::info!("acquisition: \"{}\" grabbed at \"{id}\"", tg.title);
-                    for row in &superseded {
-                        if let Err(e) = crate::acquisition::queue_routes::supersede(app, *row).await
-                        {
-                            tracing::warn!(
-                                "acquisition: removing superseded row {row} failed: {e:?}"
-                            );
-                        }
+                    let Some(row) = ask.replace else {
+                        return Outcome::Grabbed(id);
+                    };
+                    let new = answer["ref"].as_str().filter(|r| !r.is_empty());
+                    let gone = super::queue_routes::replace(app, row, media, &id, new).await;
+                    if let Err(e) = &gone {
+                        tracing::warn!("acquisition: removing replaced row {row} failed: {e:?}");
                     }
-                    return Outcome::Grabbed(id);
+                    return match gone {
+                        Ok(true) => Outcome::Grabbed(id),
+                        _ => Outcome::Kept(id),
+                    };
                 }
                 Err(RouteError::TimedOut) => {
                     tracing::warn!(
