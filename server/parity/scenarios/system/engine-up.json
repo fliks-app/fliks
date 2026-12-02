@@ -1,0 +1,30 @@
+{
+  "engine": "up",
+  "ignore": [
+    "$.ffmpegVersion",
+    "$.version",
+    "$.load.ffmpegSlots"
+  ],
+  "name": "system-engine-up",
+  "seed": "base",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "ffmpegVersion": "8.1.2-2ubuntu2",
+          "load": {
+            "ffmpegSlots": 15,
+            "playbackRuns": 0,
+            "saturated": false
+          },
+          "state": "up",
+          "version": "1.41.0"
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/system/engine"
+    }
+  ]
+}

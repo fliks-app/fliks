@@ -1,0 +1,264 @@
+{
+  "capture": {
+    "sid": "$.steps[0].body.sessionId"
+  },
+  "engine": "up",
+  "ignore": [
+    "$.buckets[*].start",
+    "$.sessionId",
+    "$.playUrl",
+    "$.profileHash",
+    "$..hwAccel",
+    "$.tonemapAlgo"
+  ],
+  "name": "qoe-history-7d",
+  "seed": "base",
+  "steps": [
+    {
+      "as": "user",
+      "body": {
+        "deviceName": "Parity",
+        "deviceType": "desktop",
+        "directPlayProfiles": [
+          {
+            "audioCodecs": [
+              "opus"
+            ],
+            "containers": [
+              "mkv",
+              "mp4"
+            ],
+            "videoCodecs": [
+              "h264"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "body": {
+          "audioCopyStream": false,
+          "audioPlan": {
+            "channels": 1,
+            "codec": "aac",
+            "mode": "transcode"
+          },
+          "audioTracks": [
+            {
+              "bitrateBps": 192000,
+              "channels": 1,
+              "codec": "aac",
+              "copy": false,
+              "index": 0,
+              "language": "eng",
+              "outputChannels": 1,
+              "outputCodec": "aac",
+              "reasonFlags": [
+                "AudioCodecNotSupported"
+              ],
+              "sampleRate": 48000,
+              "trackMarkers": []
+            }
+          ],
+          "clientTonemap": false,
+          "contentType": "application/vnd.apple.mpegurl",
+          "dolbyVision": false,
+          "durationSeconds": 3.021,
+          "hwAccel": "none",
+          "mediaFileId": 1,
+          "outputAudioCodec": "aac",
+          "outputContainer": "hls",
+          "outputVideoCodec": "h264",
+          "playMethod": "DirectStream",
+          "playUrl": "/api/stream/1/master.m3u8?remux=1&sid=bcac0a6b439f53cf5305c7b29e156225",
+          "profileHash": "970aa3581ca0a93a",
+          "qualities": [
+            {
+              "height": 90,
+              "id": "original",
+              "isRemux": true,
+              "label": "144p",
+              "totalBitrateBps": 193941,
+              "width": 160
+            }
+          ],
+          "quality": "original",
+          "remuxMasterBandwidthBps": 385941,
+          "sessionId": "bcac0a6b439f53cf5305c7b29e156225",
+          "source": {
+            "audioChannelLayout": "mono",
+            "audioChannels": 1,
+            "audioCodec": "aac",
+            "audioLanguage": "eng",
+            "audioSampleRate": 48000,
+            "container": "mkv",
+            "durationSeconds": 3.021,
+            "formatBitRate": 193941,
+            "frameRate": "24",
+            "height": 90,
+            "videoBitDepth": 8,
+            "videoBitRate": 193941,
+            "videoCodec": "h264",
+            "videoLevel": 10,
+            "videoProfile": "high",
+            "width": 160
+          },
+          "startAtSeconds": 1200.0,
+          "tonemapAlgo": null,
+          "tonemapping": false,
+          "transcodeBitrateByQuality": {
+            "1080p": {
+              "audioBitrateBps": 192000,
+              "totalBitrateBps": 385941,
+              "videoBitrateBps": 193941
+            },
+            "144p": {
+              "audioBitrateBps": 48000,
+              "totalBitrateBps": 241941,
+              "videoBitrateBps": 193941
+            },
+            "2160p": {
+              "audioBitrateBps": 192000,
+              "totalBitrateBps": 385941,
+              "videoBitrateBps": 193941
+            },
+            "240p": {
+              "audioBitrateBps": 64000,
+              "totalBitrateBps": 257941,
+              "videoBitrateBps": 193941
+            },
+            "360p": {
+              "audioBitrateBps": 64000,
+              "totalBitrateBps": 257941,
+              "videoBitrateBps": 193941
+            },
+            "480p": {
+              "audioBitrateBps": 96000,
+              "totalBitrateBps": 289941,
+              "videoBitrateBps": 193941
+            },
+            "720p": {
+              "audioBitrateBps": 128000,
+              "totalBitrateBps": 321941,
+              "videoBitrateBps": 193941
+            },
+            "eco-1080p": {
+              "audioBitrateBps": 192000,
+              "totalBitrateBps": 385941,
+              "videoBitrateBps": 193941
+            },
+            "eco-2160p": {
+              "audioBitrateBps": 192000,
+              "totalBitrateBps": 385941,
+              "videoBitrateBps": 193941
+            },
+            "eco-720p": {
+              "audioBitrateBps": 128000,
+              "totalBitrateBps": 321941,
+              "videoBitrateBps": 193941
+            }
+          },
+          "transcodeReasons": [
+            {
+              "flag": "AudioCodecNotSupported",
+              "message": "Audio codec \"aac\" is not playable here"
+            }
+          ],
+          "videoCopyStream": true
+        },
+        "status": 201
+      },
+      "method": "POST",
+      "path": "/api/stream/1/playback-info"
+    },
+    {
+      "as": "user",
+      "body": {
+        "events": [
+          {
+            "at": 1,
+            "type": "stall"
+          }
+        ],
+        "playbackId": "pb-1",
+        "sentAt": 1
+      },
+      "expect": {
+        "status": 204
+      },
+      "method": "POST",
+      "path": "/api/playback/sessions/{sid}/events"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "status": 204
+      },
+      "method": "DELETE",
+      "path": "/api/stream/sessions/{sid}"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "buckets": [
+            {
+              "directPlay": 0,
+              "remux": 0,
+              "transcode": 0,
+              "watchedMs": 0
+            },
+            {
+              "directPlay": 0,
+              "remux": 0,
+              "transcode": 0,
+              "watchedMs": 0
+            },
+            {
+              "directPlay": 0,
+              "remux": 0,
+              "transcode": 0,
+              "watchedMs": 0
+            },
+            {
+              "directPlay": 0,
+              "remux": 0,
+              "transcode": 0,
+              "watchedMs": 0
+            },
+            {
+              "directPlay": 0,
+              "remux": 0,
+              "transcode": 0,
+              "watchedMs": 0
+            },
+            {
+              "directPlay": 0,
+              "remux": 0,
+              "transcode": 0,
+              "watchedMs": 0
+            },
+            {
+              "directPlay": 0,
+              "remux": 1,
+              "transcode": 0,
+              "watchedMs": 0
+            }
+          ],
+          "collecting": true,
+          "reasons": [],
+          "users": [
+            {
+              "lastTitle": "Parity Movie 01",
+              "name": "user",
+              "userId": 2,
+              "watchedMs": 0
+            }
+          ]
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/system/qoe/history?range=7d&tz=UTC"
+    }
+  ]
+}

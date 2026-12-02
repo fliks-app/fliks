@@ -1,7 +1,8 @@
 {
   "ignore": [
     "$..freeSpace",
-    "$..totalSpace"
+    "$..totalSpace",
+    "$.filesystems[*].fs"
   ],
   "name": "system-stats",
   "seed": "base",
@@ -10,7 +11,6 @@
       "as": "admin",
       "expect": {
         "body": {
-          "podcasts": 0,
           "albums": 0,
           "books": 0,
           "comics": 0,
@@ -24,8 +24,16 @@
               "path": "/tmp/fliks-parity/media/series"
             }
           ],
+          "filesystems": [
+            {
+              "addedBytes30d": 0,
+              "fs": "64513",
+              "label": "Movies, Series"
+            }
+          ],
           "movies": 17,
           "pendingRequests": 1,
+          "podcasts": 0,
           "series": 3
         },
         "status": 200

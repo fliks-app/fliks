@@ -164,6 +164,8 @@
               "verdict": "ok"
             },
             "quality": "original",
+            "reasonGroups": [],
+            "remote": false,
             "systemName": null,
             "userId": 2,
             "username": "user",

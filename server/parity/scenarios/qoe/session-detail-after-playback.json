@@ -390,6 +390,7 @@
               "device": null,
               "engine": null,
               "hwDecoderPct": null,
+              "raw": [],
               "sessions": 1,
               "stallSessions": 1,
               "systemName": null,
