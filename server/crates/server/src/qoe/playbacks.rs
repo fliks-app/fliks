@@ -199,7 +199,7 @@ pub fn summary(rows: &[SummaryRow]) -> Value {
             *n = json!(n.as_i64().unwrap_or(0) + 1);
         }
         let k = (
-            r.device.clone().unwrap_or_default(),
+            device_key(r.device.as_deref().unwrap_or_default()),
             r.engine.clone().unwrap_or_default(),
         );
         groups
@@ -227,11 +227,18 @@ pub fn summary(rows: &[SummaryRow]) -> Value {
             counts.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
             let top = counts.first().map(|(v, _)| v.clone());
             let first = g[0];
+            let mut raw: Vec<&str> = vec![];
+            for d in g.iter().filter_map(|r| r.device.as_deref()) {
+                if !raw.contains(&d) {
+                    raw.push(d);
+                }
+            }
             (
                 g.len(),
                 json!({
                     "device": first.device,
                     "systemName": first.system_name,
+                    "raw": raw,
                     "engine": first.engine,
                     "sessions": g.len(),
                     "stallSessions": g.iter().filter(|r| r.stalls.unwrap_or(0) > 0).count(),
@@ -252,22 +259,55 @@ const STRUGGLING_MIN_PLAYBACKS: usize = 5;
 const STRUGGLING_STALL_PCT: usize = 50;
 
 pub struct Struggling {
+    pub key: String,
     pub device: String,
+    pub system_name: Option<String>,
     pub stall_pct: i64,
     pub verdict: String,
 }
 
+/// The device a user agent names with its versions dropped, so one that changes per release stays one device.
+pub fn device_key(ua: &str) -> String {
+    let c: Vec<char> = ua.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        let boundary = i == 0 || !c[i - 1].is_alphanumeric();
+        if !(c[i].is_ascii_digit() && boundary) {
+            out.push(c[i]);
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        let mut dotted = false;
+        while j < c.len()
+            && (c[j].is_ascii_digit()
+                || (matches!(c[j], '.' | '_') && c.get(j + 1).is_some_and(char::is_ascii_digit)))
+        {
+            dotted |= !c[j].is_ascii_digit();
+            j += 1;
+        }
+        if i > 0 && c[i - 1] == '/' {
+            out.pop();
+        } else if !dotted {
+            out.extend(&c[i..j]);
+        }
+        i = j;
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Devices where at least half of the playbacks stalled, with the verdict most of those got.
 pub fn struggling(rows: &[SummaryRow]) -> Vec<Struggling> {
-    let mut by_device: HashMap<&str, Vec<&SummaryRow>> = HashMap::new();
+    let mut by_device: HashMap<String, Vec<&SummaryRow>> = HashMap::new();
     for r in rows {
         if let Some(d) = r.device.as_deref() {
-            by_device.entry(d).or_default().push(r);
+            by_device.entry(device_key(d)).or_default().push(r);
         }
     }
     let mut out: Vec<Struggling> = by_device
         .into_iter()
-        .filter_map(|(device, g)| {
+        .filter_map(|(key, g)| {
             let stalled: Vec<_> = g.iter().filter(|r| r.stalls.unwrap_or(0) > 0).collect();
             if g.len() < STRUGGLING_MIN_PLAYBACKS
                 || stalled.len() * 100 < g.len() * STRUGGLING_STALL_PCT
@@ -285,12 +325,14 @@ pub fn struggling(rows: &[SummaryRow]) -> Vec<Struggling> {
                 .max_by_key(|(v, n)| (*n, std::cmp::Reverse(*v)))?
                 .0;
             Some(Struggling {
-                device: device.to_owned(),
+                key,
+                device: g[0].device.clone().unwrap_or_default(),
+                system_name: g[0].system_name.clone(),
                 stall_pct: (stalled.len() * 100 / g.len()) as i64,
                 verdict: verdict.to_owned(),
             })
         })
         .collect();
-    out.sort_by(|a, b| a.device.cmp(&b.device));
+    out.sort_by(|a, b| a.key.cmp(&b.key));
     out
 }
