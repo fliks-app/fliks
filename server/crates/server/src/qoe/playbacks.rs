@@ -47,9 +47,13 @@ pub fn is_verdict(v: &str) -> bool {
 }
 
 pub fn key(r: &QoeRow) -> String {
-    match (r.userId, &r.playbackId) {
+    key_of(r.userId, r.playbackId.as_deref(), &r.sessionId)
+}
+
+pub fn key_of(user: Option<i32>, playback: Option<&str>, session: &str) -> String {
+    match (user, playback) {
         (Some(u), Some(p)) => format!("{u}:{p}"),
-        _ => r.sessionId.clone(),
+        _ => session.to_owned(),
     }
 }
 

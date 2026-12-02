@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT \"sessionId\", \"playbackId\", \"userId\", \"mediaFileId\", \"mediaTitle\", \"startedAt\",\n                  \"lastSeenAt\", \"playMethod\", \"transcodeReasons\", \"watchedMs\"\n           FROM playback_qoe_sessions\n           WHERE \"lastSeenAt\" >= $1 AND \"playMethod\" IS DISTINCT FROM 'live'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sessionId",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "sessionId"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "playbackId",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "playbackId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "userId",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "userId"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mediaFileId",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "mediaFileId"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mediaTitle",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "mediaTitle"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "startedAt",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "startedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "lastSeenAt",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "lastSeenAt"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "playMethod",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "playMethod"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "transcodeReasons",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "transcodeReasons"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "watchedMs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "playback_qoe_sessions",
+            "name": "watchedMs"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "e4a67d2bcb7c34bd8599884ec477612ccaa7647a86bd8bf7ae045a5ad5412ac9"
+}
