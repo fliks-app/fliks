@@ -285,7 +285,7 @@ jobs:
           tar --zstd -xf "$ARCHIVE_DIR/it.tar.zst" -C "$RUNNER_TEMP" target/debug/fliks-server
           "$RUNNER_TEMP/target/debug/fliks-server" openapi | diff - server/openapi.json
 
-  # The wire checks on committed files: no build to wait for, so a client-only change runs them too.
+  # The wire and migration checks on committed files: no build to wait for, so a client-only change runs them too.
   wire:
     needs: changes
     if: needs.changes.outputs.server == 'true' || needs.changes.outputs.client == 'true'
@@ -294,7 +294,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # the base commit and the release tags
+          fetch-depth: 0 # migration-versions.sh reads every version main ever had
           fetch-tags: true
       # A PR checks out its merge commit: the first parent is the base tip the checked tree was built on, which
       # pull_request.base.sha can lag (a `labeled` run on an older PR), so that SHA is only cross-checked.
@@ -360,6 +360,12 @@ jobs:
           git fetch -q origin "refs/tags/$oldest:refs/tags/$oldest"
           git show "$oldest:server/openapi.json" > "$RUNNER_TEMP/oldest-openapi.json"
           .github/scripts/client-route-gates.py "$RUNNER_TEMP/oldest-openapi.json" .github/client-route-gates.allow client/src
+      # A version main ever had stays taken: a dev DB that applied the earlier file fails its checksum.
+      - name: migration versions are new or kept in place
+        if: needs.changes.outputs.server == 'true'
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: .github/scripts/migration-versions.sh "$BASE" HEAD
       - name: exemptions added to wire-breaks.txt carry the wire-break label
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'wire-break')
         env:

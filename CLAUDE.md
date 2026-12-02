@@ -35,7 +35,7 @@ The `TRUNCATE` clears rows seeded by migrations (e.g. `plugin_sources`). Expect 
 ## Migrations
 
 - Keep the number of files in `server/migrations/` low: one migration per PR, grouping every schema change of that PR (tables, columns, constraints, backfills), never one file per table or per step.
-- Never reuse a migration version number: a version that shipped in a release stays taken, even if its file was consolidated or deleted.
+- Never reuse a migration version number: any version main ever had stays taken, shipped or not, even if its file was consolidated or deleted. `.github/scripts/migration-versions.sh` enforces it in CI and prints the next free version; consolidating in place under a version main still has is fine.
 - A change to something your own PR introduced goes into that PR's migration, not a follow-up file. A migration already in a release is never edited; the unreleased ones of a large plan are consolidated before its verification.
 
 ## Cast dev app ID
