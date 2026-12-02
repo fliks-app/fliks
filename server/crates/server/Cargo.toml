@@ -90,6 +90,8 @@ aes-gcm = "0.11"
 nodejs-semver = "7"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 kepub = { path = "../kepub" }
+notify = "9"
+unicode-normalization.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # Writes the 7z fixtures of the archive tests.

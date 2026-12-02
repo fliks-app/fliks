@@ -160,8 +160,9 @@ async fn body_ended(
 ) -> Result<(), TaskError> {
     let db = &st.db;
     let recorded = match out {
-        Ok(result) => store::body_done(db, row.id, result).await?,
+        Ok(result) => store::body_done(db, row.id, result, kind.release_key_at_children).await?,
         Err(TaskError::Cancelled) => store::body_stopped(db, row.id).await?,
+        Err(e @ TaskError::Skipped(_)) => store::body_failed(db, row.id, &e.to_value()).await?,
         Err(_) if cancel.is_cancelled() => store::body_stopped(db, row.id).await?,
         Err(e) => {
             tracing::error!("Task {} {} failed: {e}", row.id, row.kind);

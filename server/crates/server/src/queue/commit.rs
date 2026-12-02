@@ -554,24 +554,9 @@ pub async fn sync_rows(
         })
         .collect();
     let mut tx = st.db.begin().await.map_err(sql)?;
-    sqlx::query(r#"UPDATE media_files SET "relativePath" = $2 WHERE id = $1"#)
-        .bind(file_id)
-        .bind(&rel)
-        .execute(&mut *tx)
+    crate::ingest::rename::rename_rows(&mut tx, file_id, None, &rel, &renamed)
         .await
         .map_err(sql)?;
-    for (a, b) in &renamed {
-        // `hashMatched` stays: the timeline and the original hash are unchanged.
-        sqlx::query(
-            r#"UPDATE subtitle_files SET "filePath" = $3 WHERE "mediaFileId" = $1 AND "filePath" = $2"#,
-        )
-        .bind(file_id)
-        .bind(a)
-        .bind(b)
-        .execute(&mut *tx)
-        .await
-        .map_err(sql)?;
-    }
     tx.commit().await.map_err(sql)?;
     let meta = tokio::fs::metadata(now_at)
         .await

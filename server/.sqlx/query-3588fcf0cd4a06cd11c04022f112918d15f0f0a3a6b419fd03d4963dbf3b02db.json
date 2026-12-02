@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.id, l.\"createdAt\" AS created_at, l.\"updatedAt\" AS updated_at, l.name, l.icon, l.color,\n        l.\"mediaTypes\" AS \"media_types: Json<Vec<String>>\", l.\"preferredProvider\" AS preferred_provider,\n        \"metadataLanguage\" AS metadata_language, \"metadataRegion\" AS metadata_region,\n        \"defaultQualityProfileId\" AS default_quality_profile_id,\n        \"defaultLanguageProfileId\" AS default_language_profile_id, l.\"mergeM4b\" AS merge_m4b,\n        l.\"mergeM4bReplace\" AS merge_m4b_replace, l.\"optimizeProfileId\" AS optimize_profile_id,\n        l.\"optimizeNewFiles\" AS optimize_new_files, l.\"allowRename\" AS allow_rename,\n        NULL::jsonb AS \"metadata_profile: Json<Value>\",\n        df.path AS \"path?\", NULL::text AS label\n        FROM libraries l LEFT JOIN library_default_folders df ON df.\"libraryId\" = l.id\n        WHERE l.id = ANY($1) ORDER BY l.position NULLS LAST, name COLLATE \"C\", l.id",
+  "query": "SELECT l.id, l.\"createdAt\" AS created_at, l.\"updatedAt\" AS updated_at, l.name, l.icon, l.color,\n        l.\"mediaTypes\" AS \"media_types: Json<Vec<String>>\", l.\"preferredProvider\" AS preferred_provider,\n        \"metadataLanguage\" AS metadata_language, \"metadataRegion\" AS metadata_region,\n        \"defaultQualityProfileId\" AS default_quality_profile_id,\n        \"defaultLanguageProfileId\" AS default_language_profile_id, l.\"mergeM4b\" AS merge_m4b,\n        l.\"mergeM4bReplace\" AS merge_m4b_replace, l.\"optimizeProfileId\" AS optimize_profile_id,\n        l.\"optimizeNewFiles\" AS optimize_new_files, l.\"allowRename\" AS allow_rename,\n        l.\"watchMode\" AS watch_mode, l.\"watchPollSeconds\" AS watch_poll_seconds,\n        l.\"watchSettleSeconds\" AS watch_settle_seconds, l.\"watchUserId\" AS watch_user_id,\n        NULL::jsonb AS \"metadata_profile: Json<Value>\",\n        df.path AS \"path?\", NULL::text AS label\n        FROM libraries l LEFT JOIN library_default_folders df ON df.\"libraryId\" = l.id\n        WHERE l.id = ANY($1) ORDER BY l.position NULLS LAST, name COLLATE \"C\", l.id",
   "describe": {
     "columns": [
       {
@@ -192,12 +192,56 @@
       },
       {
         "ordinal": 17,
+        "name": "watch_mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "watchMode"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "watch_poll_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "watchPollSeconds"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "watch_settle_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "watchSettleSeconds"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "watch_user_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "libraries",
+            "name": "watchUserId"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
         "name": "metadata_profile: Json<Value>",
         "type_info": "Jsonb",
         "origin": "Expression"
       },
       {
-        "ordinal": 18,
+        "ordinal": 22,
         "name": "path?",
         "type_info": "Text",
         "origin": {
@@ -208,7 +252,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 23,
         "name": "label",
         "type_info": "Text",
         "origin": "Expression"
@@ -237,10 +281,14 @@
       true,
       false,
       false,
+      false,
+      false,
+      false,
+      true,
       null,
       true,
       null
     ]
   },
-  "hash": "02cd121a42ef24a54241ac8bf42c38905c75377b4f696e9a4bd9447af80b04ef"
+  "hash": "3588fcf0cd4a06cd11c04022f112918d15f0f0a3a6b419fd03d4963dbf3b02db"
 }

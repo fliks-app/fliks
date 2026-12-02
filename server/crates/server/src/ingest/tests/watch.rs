@@ -1,0 +1,401 @@
+//! Watched library folders (`library-watch.md`): a temp library, the polling detector at a hundredth of its delays.
+use super::*;
+use std::sync::atomic::Ordering;
+
+const FILM: &str = "Some Movie (2010)/Some.Movie.2010.1080p.mkv";
+
+async fn until<F, Fut>(c: &Ctx, what: &str, mut f: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    for _ in 0..400 {
+        if f().await {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let rows: Vec<(String, String, String, Option<String>)> =
+        sqlx::query_as(r#"SELECT kind, state, "originKind", error::text FROM tasks ORDER BY id"#)
+            .fetch_all(&c.st.db)
+            .await
+            .unwrap();
+    panic!("timed out waiting for {what}: {rows:?}");
+}
+
+#[test]
+fn hidden_files_and_system_folders_are_not_listed() {
+    let d = tmp();
+    for n in [
+        "#recycle/a.mkv",
+        "@Recycle/a.mkv",
+        "$RECYCLE.BIN/a.mkv",
+        "@eaDir/a.mkv",
+        ".Trashes/a.mkv",
+        ".fliks-trash/a.mkv",
+        "ok/._b.mkv",
+        ".hack/H.mkv",
+        "ok/c.mkv",
+    ] {
+        touch(&d.join(n), b"x");
+    }
+    let mut out = vec![];
+    let listing = crate::ingest::disk::collect_checked(
+        &d,
+        0,
+        &[fliks_domain::media::kind::MediaKind::Movie],
+        &mut out,
+    );
+    let names: Vec<String> = out
+        .iter()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["H.mkv", "c.mkv"]);
+    assert!(listing.complete && listing.dangling.is_empty());
+    fs::remove_dir_all(d).unwrap();
+}
+
+/// A library of movies and series with its watch on (`mode`), its delays divided by 100.
+async fn watched(pool: PgPool, mode: &str) -> (Ctx, i32, i32, PathBuf) {
+    watch_on(ctx(pool).await, mode).await
+}
+
+async fn watch_on(c: Ctx, mode: &str) -> (Ctx, i32, i32, PathBuf) {
+    c.st.watch.speedup.store(100, Ordering::Relaxed);
+    let root = c.dir.join("movies");
+    let lib = library(&c, "M", &root, r#"["movie","series"]"#).await;
+    let admin: i32 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE libraries SET "watchMode" = $2, "watchUserId" = $3 WHERE id = $1"#)
+        .bind(lib)
+        .bind(mode)
+        .bind(admin)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    let folder: i32 =
+        sqlx::query_scalar(r#"SELECT id FROM library_folders WHERE "libraryId" = $1"#)
+            .bind(lib)
+            .fetch_one(&c.st.db)
+            .await
+            .unwrap();
+    c.st.watch.refresh(&c.st, lib);
+    (c, lib, folder, root)
+}
+
+async fn linked(c: &Ctx) -> i64 {
+    count(c, "SELECT count(*) FROM media_files").await
+}
+
+/// The root of the last burst once its body ended: `result.counts.total` is the number of children it queued.
+async fn totals(c: &Ctx) -> Vec<i64> {
+    sqlx::query_scalar(
+        r#"SELECT (result -> 'counts' ->> 'total')::bigint FROM tasks
+           WHERE kind = 'WatchSync' AND "originKind" = 'watch' AND result IS NOT NULL ORDER BY id"#,
+    )
+    .fetch_all(&c.st.db)
+    .await
+    .unwrap()
+}
+
+async fn imports_queued(c: &Ctx) -> i64 {
+    count(
+        c,
+        r#"SELECT count(*) FROM tasks WHERE kind = 'Import' AND "originKind" = 'watch'"#,
+    )
+    .await
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_film_folder_copied_in_is_imported_in_place_by_one_watch_root(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    let src = root.join(FILM);
+    touch(&src, b"movie");
+    until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
+    assert!(src.exists(), "a watch import links in place");
+    until(&c, "the root's body", || async {
+        !totals(&c).await.is_empty()
+    })
+    .await;
+    assert_eq!(totals(&c).await, [1]);
+    assert_eq!(
+        count(&c, r#"SELECT count(*) FROM tasks WHERE kind = 'WatchSync'"#).await,
+        1
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hundred_episodes_of_two_series_are_one_root_and_two_imports(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    for show in ["Alpha", "Beta"] {
+        for e in 1..=50 {
+            touch(
+                &root.join(format!("{show}/Season 1/{show}.S01E{e:02}.1080p.mkv")),
+                b"ep",
+            );
+        }
+    }
+    until(&c, "the episodes linked", || async {
+        linked(&c).await == 100
+    })
+    .await;
+    until(&c, "the root's body", || async {
+        !totals(&c).await.is_empty()
+    })
+    .await;
+    assert_eq!(totals(&c).await, [2]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn three_root_level_movies_are_three_imports(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    for n in [
+        "One.2011.1080p.mkv",
+        "Two.2012.1080p.mkv",
+        "Three.2013.1080p.mkv",
+    ] {
+        touch(&root.join(n), b"movie");
+    }
+    until(&c, "three movies linked", || async {
+        linked(&c).await == 3
+    })
+    .await;
+    until(&c, "the root's body", || async {
+        !totals(&c).await.is_empty()
+    })
+    .await;
+    assert_eq!(totals(&c).await, [3]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_still_filling_waits_for_its_end(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    let src = root.join(FILM);
+    touch(&src, b"a");
+    let mut size = 1;
+    for _ in 0..8 {
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        size += 1;
+        touch(&src, &vec![b'a'; size]);
+    }
+    assert_eq!(imports_queued(&c).await, 0, "a growing file is not offered");
+    until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn hidden_and_temporary_files_are_never_imported(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    for n in [
+        "Film (2010)/._Film.2010.1080p.mkv",
+        "Film (2010)/.Film.2010.1080p.mkv.a1B2c3",
+        ".fliks-tmp-x.mkv",
+    ] {
+        touch(&root.join(n), b"x");
+    }
+    touch(&root.join(FILM), b"movie");
+    until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(linked(&c).await, 1);
+}
+
+/// A 4800 s file whose scan ends at `short` the first time and at its end the second.
+async fn scanned_twice(pool: PgPool, short: f64) -> Ctx {
+    let c = ctx(pool).await;
+    let mut p = probe_ok();
+    p["info"]["durationSeconds"] = json!(4800.0);
+    c.fake.script("POST", "/v1/probe", vec![ok(p)]);
+    let scan = |end: f64, job: &str| {
+        json!({"jobId": job, "kind": "Scan", "mediaFileId": 0, "priority": "high", "state": "done",
+               "pct": 100, "createdMs": 1,
+               "result": {"type": "Scan", "scan": {"keyframes": [], "end": end, "audioConfigChanges": {}}}})
+    };
+    c.fake.script(
+        "POST",
+        "/v1/jobs",
+        vec![ok(json!({"jobId": "j1"})), ok(json!({"jobId": "j2"}))],
+    );
+    c.fake
+        .script("GET", "/v1/jobs/j1", vec![ok(scan(short, "j1"))]);
+    c.fake
+        .script("GET", "/v1/jobs/j2", vec![ok(scan(4800.0, "j2"))]);
+    c
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_that_ends_short_is_skipped_incomplete_then_imported_once_whole(pool: PgPool) {
+    let (c, _, _, root) = watch_on(scanned_twice(pool, 1764.0).await, "polling").await;
+    touch(&root.join(FILM), b"movie");
+    until(&c, "the incomplete skip", || async {
+        count(
+            &c,
+            r#"SELECT count(*) FROM tasks WHERE kind = 'Import' AND state = 'skipped'
+               AND error ->> 'key' = 'tasks.skipped.incomplete'"#,
+        )
+        .await
+            == 1
+    })
+    .await;
+    assert_eq!(linked(&c).await, 0);
+    until(&c, "the film linked once whole", || async {
+        linked(&c).await == 1
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_global_pause_holds_the_root_until_it_is_lifted(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    crate::tasks::pause::set(&c.st, None).await.unwrap();
+    touch(&root.join(FILM), b"movie");
+    until(&c, "the held root", || async {
+        count(
+            &c,
+            r#"SELECT count(*) FROM tasks WHERE kind = 'WatchSync' AND state = 'queued'"#,
+        )
+        .await
+            == 1
+    })
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    assert_eq!(linked(&c).await, 0);
+    crate::tasks::pause::clear(&c.st).await.unwrap();
+    until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_empty_directory_in_place_of_the_root_is_unavailable_and_removes_nothing(pool: PgPool) {
+    let (c, lib, folder, root) = watched(pool, "polling").await;
+    touch(&root.join(FILM), b"movie");
+    until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
+    let away = c.dir.join("away");
+    fs::rename(&root, &away).unwrap();
+    fs::create_dir(&root).unwrap();
+    until(&c, "the folder unavailable", || async {
+        c.st.watch
+            .status(folder)
+            .is_some_and(|s| s.detector == "unavailable")
+    })
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(linked(&c).await, 1, "no row goes with the mount");
+    let _ = lib;
+}
+
+/// `n` films, each in its own folder, linked by the watch.
+async fn films(c: &Ctx, root: &Path, n: usize) {
+    for i in 0..n {
+        touch(
+            &root.join(format!("Film {i:02} (2010)/Film.{i:02}.2010.1080p.mkv")),
+            b"movie",
+        );
+    }
+    until(&c, "every film linked", || async {
+        linked(c).await == n as i64
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_deleted_title_folder_loses_its_rows_after_two_walks(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    films(&c, &root, 12).await;
+    fs::remove_dir_all(root.join("Film 00 (2010)")).unwrap();
+    until(&c, "its row gone", || async { linked(&c).await == 11 }).await;
+    assert!(root.join("Film 01 (2010)").exists());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_mass_removal_waits_for_the_admin(pool: PgPool) {
+    let (c, lib, folder, root) = watched(pool, "polling").await;
+    films(&c, &root, 12).await;
+    for i in 0..4 {
+        fs::remove_dir_all(root.join(format!("Film {i:02} (2010)"))).unwrap();
+    }
+    until(&c, "the attention", || async {
+        c.st.watch
+            .status(folder)
+            .is_some_and(|s| s.detector == "attention")
+    })
+    .await;
+    assert_eq!(linked(&c).await, 12, "nothing goes before the confirmation");
+    let (s, b) = call(
+        &c,
+        "POST",
+        &format!("/api/libraries/{lib}/watch/confirm"),
+        &c.admin,
+        json!({}),
+    )
+    .await;
+    assert_eq!((s, b), (200, json!({"confirmed": 1})));
+    until(&c, "the rows gone", || async { linked(&c).await == 8 }).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_renamed_title_folder_keeps_its_rows(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    touch(&root.join(FILM), b"movie");
+    touch(
+        &root.join("Other Movie (2011)/Other.Movie.2011.1080p.mkv"),
+        b"other",
+    );
+    until(&c, "both linked", || async { linked(&c).await == 2 }).await;
+    let ids: Vec<i32> = sqlx::query_scalar("SELECT id FROM media_files ORDER BY id")
+        .fetch_all(&c.st.db)
+        .await
+        .unwrap();
+    fs::rename(root.join("Some Movie (2010)"), root.join("Some Movie 2010")).unwrap();
+    until(&c, "the row follows", || async {
+        count(
+            &c,
+            r#"SELECT count(*) FROM media_files WHERE "relativePath" LIKE 'Some Movie 2010/%'"#,
+        )
+        .await
+            == 1
+    })
+    .await;
+    let after: Vec<i32> = sqlx::query_scalar("SELECT id FROM media_files ORDER BY id")
+        .fetch_all(&c.st.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        after, ids,
+        "a move keeps its rows, none is removed and imported"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn notifications_see_a_file_without_waiting_for_a_poll(pool: PgPool) {
+    let (c, _, folder, root) = watched(pool, "notifications").await;
+    until(&c, "the detector", || async {
+        c.st.watch
+            .status(folder)
+            .is_some_and(|s| s.detector == "notifications")
+    })
+    .await;
+    touch(&root.join(FILM), b"movie");
+    until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_restarted_burst_imports_each_file_once(pool: PgPool) {
+    let (c, lib, folder, root) = watched(pool, "off").await;
+    touch(&root.join(FILM), b"movie");
+    let payload = json!({
+        "libraryId": lib, "folderId": folder, "path": root, "files": [FILM], "boot": true
+    });
+    for _ in 0..2 {
+        let new = crate::tasks::NewTask::new("WatchSync")
+            .origin(crate::tasks::Origin::new(crate::tasks::OriginKind::Watch))
+            .payload(payload.clone());
+        let ended = crate::tasks::run_now_and_wait(&c.st, new).await.unwrap();
+        assert_eq!(
+            ended.state,
+            crate::tasks::TaskState::Done,
+            "{:?}",
+            ended.error
+        );
+    }
+    assert_eq!(linked(&c).await, 1);
+}

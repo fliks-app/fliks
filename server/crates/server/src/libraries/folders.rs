@@ -250,6 +250,7 @@ pub async fn add(
     .map_err(|e| insert_failed(e, id))?;
     touch(&mut tx, id).await?;
     tx.commit().await?;
+    st.watch.refresh(&st, id);
     Ok((StatusCode::CREATED, out(&st.db, id, folder).await?).into_response())
 }
 
@@ -335,6 +336,7 @@ pub async fn patch(
     }
     touch(&mut tx, library).await?;
     tx.commit().await?;
+    st.watch.refresh(&st, library);
     out(&st.db, library, folder).await
 }
 
@@ -373,6 +375,7 @@ pub async fn remove(
     a.require(Action::Manage, Subject::Settings)?;
     let PathParams((library, folder)) = ids?;
     let with_media = q.get("removeMedia").map(String::as_str) == Some("true");
+    st.watch.stop_library(library).await;
     // Media locks, then the write lock, before any connection is held (rule 52, 59).
     let (guards, _moves, media) = loop {
         let mut c = st.db.acquire().await?;
@@ -431,6 +434,7 @@ pub async fn remove(
     renumber(&mut tx, &rest).await?;
     touch(&mut tx, library).await?;
     tx.commit().await?;
+    st.watch.refresh(&st, library);
     Ok(Json(
         json!({"removedMedia": removed, "unlinkedMedia": unlinked}),
     ))

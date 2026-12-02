@@ -76,6 +76,7 @@ pub enum OriginKind {
     Playback,
     Boot,
     System,
+    Watch,
 }
 
 impl OriginKind {
@@ -88,6 +89,7 @@ impl OriginKind {
             Self::Playback => "playback",
             Self::Boot => "boot",
             Self::System => "system",
+            Self::Watch => "watch",
         }
     }
 }
@@ -104,6 +106,7 @@ impl TryFrom<String> for OriginKind {
             "playback" => Self::Playback,
             "boot" => Self::Boot,
             "system" => Self::System,
+            "watch" => Self::Watch,
             _ => return Err(format!("unknown origin kind {s}")),
         })
     }

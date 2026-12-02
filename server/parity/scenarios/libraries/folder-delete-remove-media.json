@@ -24,6 +24,7 @@
       "as": "admin",
       "expect": {
         "body": {
+          "allowRename": false,
           "color": "#10b981",
           "defaultLanguageProfileId": null,
           "defaultQualityProfileId": null,
@@ -37,19 +38,22 @@
           ],
           "mergeM4b": false,
           "mergeM4bReplace": false,
-          "allowRename": false,
-          "optimizeNewFiles": false,
-          "optimizeProfileId": null,
           "metadataLanguage": null,
           "metadataRegion": null,
           "name": "Series",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
           "path": null,
           "preferredProvider": null,
           "userIds": [
             2,
             4,
             5
-          ]
+          ],
+          "watchMode": "off",
+          "watchPollSeconds": 300,
+          "watchSettleSeconds": 60,
+          "watchUserId": null
         },
         "status": 200
       },

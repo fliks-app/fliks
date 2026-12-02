@@ -4,6 +4,7 @@ mod db;
 pub mod folders;
 pub(crate) mod path;
 mod routes;
+pub mod watch;
 
 use crate::state::AppState;
 use axum::{
@@ -35,6 +36,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/libraries/{id}/folders/{folderId}",
             patch(folders::patch).delete(folders::remove),
+        )
+        .route("/api/libraries/{id}/watch", get(watch::watch_status))
+        .route(
+            "/api/libraries/{id}/watch/confirm",
+            post(watch::watch_confirm),
         )
         .route(
             "/api/libraries/{id}/access",
