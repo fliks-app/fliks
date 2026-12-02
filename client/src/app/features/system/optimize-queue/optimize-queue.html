@@ -178,7 +178,7 @@
               @for (j of running(); track j.id) {
                 <tr>
                   <td class="max-w-xs truncate">
-                    <a class="link link-hover" [routerLink]="mediaLink(j)">{{ j.title ?? j.inPath }}</a>
+                    <a class="link link-hover" [routerLink]="mediaLink(j)">{{ jobTitle(j) }}</a>
                   </td>
                   <td>
                     @if (j.level) {
@@ -194,7 +194,7 @@
                         class="progress progress-primary w-24"
                         [value]="j.progress * 100"
                         max="100"
-                        [attr.aria-label]="'optimize.queue.progress_of' | translate: { title: j.title ?? j.inPath }"
+                        [attr.aria-label]="'optimize.queue.progress_of' | translate: { title: jobTitle(j) }"
                       ></progress>
                       <span class="text-sm tabular-nums">{{ (j.progress * 100).toFixed(0) }}%</span>
                       @if (stateKey(j); as key) {
@@ -289,7 +289,7 @@
                     <input
                       type="checkbox"
                       class="checkbox checkbox-sm"
-                      [attr.aria-label]="'optimize.queue.select' | translate: { title: j.title ?? j.inPath }"
+                      [attr.aria-label]="'optimize.queue.select' | translate: { title: jobTitle(j) }"
                       [checked]="selected().includes(j.id)"
                       (change)="toggle(j.id)"
                     />
@@ -298,7 +298,7 @@
                   <td class="max-w-xs">
                     <div class="flex items-center gap-1">
                       <a class="truncate link link-hover" [routerLink]="mediaLink(j)">{{
-                        j.title ?? j.inPath
+                        jobTitle(j)
                       }}</a>
                       @if (j.failures > 0 && errorDetails(j); as details) {
                         <app-error-badge
@@ -356,7 +356,7 @@
             @for (e of encodes(); track e.id) {
               <tr>
                 <td class="max-w-xs truncate">
-                  <a class="link link-hover" [routerLink]="mediaLink(e)">{{ e.title ?? e.inPath }}</a>
+                  <a class="link link-hover" [routerLink]="mediaLink(e)">{{ jobTitle(e) }}</a>
                 </td>
                 <td>
                   <div class="flex items-center gap-1">
@@ -422,7 +422,7 @@
             @for (j of jobs(); track j.id) {
               <tr>
                 <td class="max-w-xs truncate">
-                  <a class="link link-hover" [routerLink]="mediaLink(j)">{{ j.title ?? j.inPath }}</a>
+                  <a class="link link-hover" [routerLink]="mediaLink(j)">{{ jobTitle(j) }}</a>
                 </td>
                 <td>
                   <span class="badge badge-sm" [class.badge-error]="j.state === 'failed'">{{
@@ -473,7 +473,7 @@
             @for (j of jobs(); track j.id) {
               <tr>
                 <td class="max-w-xs truncate">
-                  <a class="link link-hover" [routerLink]="mediaLink(j)">{{ j.title ?? j.inPath }}</a>
+                  <a class="link link-hover" [routerLink]="mediaLink(j)">{{ jobTitle(j) }}</a>
                 </td>
                 <td>
                   @if (j.level) {

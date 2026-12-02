@@ -3,6 +3,7 @@ import {
   ProfileDocument,
   applyFormatChoice,
   formatChoice,
+  jobTitle,
   minutesToTime,
   savedBytes,
   timeToMinutes,
@@ -45,5 +46,17 @@ describe('window time helpers', () => {
     expect(savedBytes({ inSize: 100, outSize: 60 })).toBe(40);
     expect(savedBytes({ inSize: 100, outSize: 120 })).toBe(-20);
     expect(savedBytes({ inSize: null, outSize: 1 })).toBeNull();
+  });
+});
+
+describe('jobTitle', () => {
+  const job = { title: 'Show', inPath: '/m/a.mkv', seasonNumber: null, episodeNumber: null };
+
+  it('appends the episode code to an episode file', () => {
+    expect(jobTitle({ ...job, seasonNumber: 1, episodeNumber: 2 })).toBe('Show · S01E02');
+  });
+
+  it('falls back to the path without a title', () => {
+    expect(jobTitle({ ...job, title: null })).toBe('/m/a.mkv');
   });
 });

@@ -2,6 +2,7 @@
 
 import type { MediaFileInfo } from '../services/api/media.service';
 import type { MediaType } from '../enums/media-type.enum';
+import { episodeLabel } from '../services/download-manager.service';
 
 export type CodecChoice = 'auto' | 'hevc' | 'av1';
 export type Goal = 'space' | 'compatibility';
@@ -324,6 +325,9 @@ export interface OptimizeJob {
   inSize: number | null;
   outSize: number | null;
   title: string | null;
+  /** Of the episode the file belongs to; null for any other file. */
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
   mediaId: number | null;
   mediaType: MediaType | null;
   libraryId: number | null;
@@ -332,6 +336,16 @@ export interface OptimizeJob {
   durationSeconds: number | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The job's title, `S01E02` appended for an episode file, else its path. */
+export function jobTitle(
+  j: Pick<OptimizeJob, 'title' | 'inPath' | 'seasonNumber' | 'episodeNumber'>,
+): string {
+  const t = j.title ?? j.inPath ?? '';
+  return j.seasonNumber != null && j.episodeNumber != null
+    ? `${t} · ${episodeLabel(j.seasonNumber, j.episodeNumber)}`
+    : t;
 }
 
 /** The device a job runs on now. */

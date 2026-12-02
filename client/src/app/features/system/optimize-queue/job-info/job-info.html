@@ -2,7 +2,7 @@
 <app-modal-header>
   <div class="min-w-0">
     <h3 id="optimize-job-info-title" class="text-lg font-bold break-words">
-      {{ j.title ?? j.inPath }}
+      {{ jobTitle(j) }}
     </h3>
     @if (j.title && j.inPath) {
       <p class="text-sm text-base-content/60 break-all">{{ j.inPath }}</p>

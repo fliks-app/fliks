@@ -5,6 +5,7 @@ import { OptimizeService } from '../../../../core/services/api/optimize.service'
 import {
   groupedChanges,
   jobDevice,
+  jobTitle,
   savedBytes,
   trackOrdinal,
   warningLine,
@@ -50,6 +51,7 @@ export class OptimizeJobInfoComponent {
 
   readonly formatBytes = formatBytes;
   readonly jobDevice = jobDevice;
+  readonly jobTitle = jobTitle;
 
   readonly saved = computed(() => {
     const j = this.job();
@@ -94,7 +96,7 @@ export class OptimizeJobInfoComponent {
       this.detail.set(null);
       this.failed.set(false);
       const j = this.job();
-      (('outcome' in j ? this.api.encode(id) : this.api.job(id))).then(
+      ('outcome' in j ? this.api.encode(id) : this.api.job(id)).then(
         (d) => live && this.detail.set(d),
         () => live && this.failed.set(true),
       );

@@ -77,6 +77,8 @@ pub struct Core {
     in_size: Option<i64>,
     out_size: Option<i64>,
     title: Option<String>,
+    season_number: Option<i32>,
+    episode_number: Option<i32>,
     media_id: Option<i32>,
     media_type: Option<String>,
     library_id: Option<i32>,
@@ -145,10 +147,13 @@ const ROW: &str = r#"SELECT j.id, j.encode_id, j.kind, j."mediaFileId", j.state,
      CASE WHEN j.kind IN ('separate', 'align', 'melody') THEN COALESCE((SELECT i.title FROM item_parts ip
        JOIN items i ON i.id = ip."itemId" WHERE ip."mediaFileId" = j."mediaFileId"
        ORDER BY ip.version, i.id LIMIT 1), m.title) ELSE m.title END AS title,
+     g."number" AS season_number, e."number" AS episode_number,
      m.id AS media_id, m.type::text AS media_type, m."libraryId" AS library_id,
      j.payload #>> '{plan,level}' AS level, j.payload #>> '{plan,codec}' AS codec,
      (j.payload #>> '{info,durationSeconds}')::float8 AS duration, j.restorable
-   FROM j LEFT JOIN media_files f ON f.id = j."mediaFileId" LEFT JOIN media m ON m.id = f."mediaId""#;
+   FROM j LEFT JOIN media_files f ON f.id = j."mediaFileId" LEFT JOIN media m ON m.id = f."mediaId"
+     LEFT JOIN media_file_items fi ON fi."mediaFileId" = j."mediaFileId"
+     LEFT JOIN items e ON e.id = fi."episodeId" LEFT JOIN item_groups g ON g.id = e."groupId""#;
 
 /// The media filter on `$1..$3` (libs, max age, unrated), as `crate::libraries::parts` gives them.
 const VISIBLE: &str =
@@ -172,6 +177,8 @@ fn core(r: &PgRow, id: i64) -> Core {
         in_size: r.get("inSize"),
         out_size: r.get("outSize"),
         title: r.get("title"),
+        season_number: r.get("season_number"),
+        episode_number: r.get("episode_number"),
         media_id: r.get("media_id"),
         media_type: r.get("media_type"),
         library_id: r.get("library_id"),
