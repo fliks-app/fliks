@@ -1565,6 +1565,7 @@ mod sessions {
             who: Who {
                 id: uid,
                 username: "owner".into(),
+                remote: false,
             },
             a,
             b,
@@ -2405,6 +2406,7 @@ mod sessions {
         let who = Who {
             id: owner,
             username: "owner2".into(),
+            remote: false,
         };
         c.fake.script(
             "POST",
@@ -2484,6 +2486,7 @@ mod sessions {
         let who = Who {
             id: owner,
             username: "owner2".into(),
+            remote: false,
         };
         c.fake.script(
             "POST",
@@ -2656,6 +2659,7 @@ mod sessions {
         let who = Who {
             id: uid,
             username: "grantee".into(),
+            remote: false,
         };
         c.fake.script(
             "POST",

@@ -108,6 +108,16 @@ pub struct Tags {
     pub fanart_url: Option<String>,
     pub sse_connection_id: Option<String>,
     pub attributed_user_id: Option<i32>,
+    /// The client address is public (`http::origin::is_remote`): the egress sampler's WAN share.
+    pub remote: bool,
+}
+
+/// The tag that marks a session whose client is outside the home.
+pub const REMOTE_TAG: &str = "remote";
+
+/// Whether an engine snapshot's tags carry the remote marking.
+pub fn is_remote(tags: &BTreeMap<String, String>) -> bool {
+    tags.get(REMOTE_TAG).is_some_and(|v| v == "1")
 }
 
 /// Drops absent and empty values.
@@ -121,6 +131,7 @@ pub fn to_tags(t: &Tags) -> BTreeMap<String, String> {
         ("fanartUrl", t.fanart_url.clone()),
         ("sseConnectionId", t.sse_connection_id.clone()),
         ("attributedUserId", attributed),
+        (REMOTE_TAG, t.remote.then(|| "1".to_owned())),
     ]
     .into_iter()
     .filter_map(|(k, v)| v.filter(|v| !v.is_empty()).map(|v| (k.to_owned(), v)))

@@ -9,7 +9,7 @@ use crate::{
         validate::{PathParams, ValidJson, from_value},
     },
     libraries,
-    presence::{self, LiveSession, Stream},
+    presence::{self, LiveSession, Stream, is_remote},
     state::AppState,
 };
 use axum::{
@@ -67,6 +67,8 @@ pub struct ActiveStream {
     client_tonemap: bool,
     /// An offline-download session (pinned), not a playback.
     download: bool,
+    /// The client is outside the home: its address is public (`system.md` rule I2).
+    remote: bool,
     video_reasons: Vec<String>,
     audio_reasons: Vec<String>,
     container_reasons: Vec<String>,
@@ -280,6 +282,7 @@ fn row_of(
             .and_then(|e| e.job.as_ref())
             .map(|j| j.transcode_percent),
         client_tonemap: live.client_tonemap,
+        remote: s.engine.as_ref().is_some_and(|e| is_remote(&e.tags)),
         video_reasons: reasons("Video"),
         audio_reasons: reasons("Audio"),
         container_reasons: reasons("Container"),
@@ -368,6 +371,7 @@ async fn live_tv_rows(st: &AppState, host_hw: &str) -> Vec<ActiveStream> {
                 },
                 transcode_percent: None,
                 client_tonemap: false,
+                remote: is_remote(&s.tags),
                 download: false,
                 video_reasons: vec![],
                 audio_reasons: vec![],
