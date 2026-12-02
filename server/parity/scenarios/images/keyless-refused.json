@@ -3,6 +3,15 @@
   "seed": "base",
   "steps": [
     {
+      "as": "admin",
+      "expect": {
+        "status": 200
+      },
+      "ignoreBody": true,
+      "method": "POST",
+      "path": "/api/settings/image-links/end-keyless"
+    },
+    {
       "as": "anon",
       "expect": {
         "body": {

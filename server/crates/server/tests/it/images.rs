@@ -163,21 +163,12 @@ async fn keyless_is_served_and_counted_during_the_grace(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn keyless_is_refused_after_the_grace_and_after_end_keyless(pool: PgPool) {
+async fn keyless_is_served_until_end_keyless(pool: PgPool) {
     let c = ctx(pool).await;
     let p = Poster::new(990_000_102);
     let keyless = "/api/images/media/990000102/poster";
-    // a fresh install has no grace
-    assert_eq!(get(&c.app, keyless, &[]).await, 404);
-    assert_eq!(
-        get(
-            &c.app,
-            "/api/images/remote?url=https%3A%2F%2Fimage.tmdb.org%2Fx.jpg",
-            &[]
-        )
-        .await,
-        404
-    );
+    // no end set: served, fresh install included
+    assert_eq!(get(&c.app, keyless, &[]).await, 200);
     let keyed = c.st.image_keys.ring().await.url(&p.0);
     assert_eq!(get(&c.app, &keyed, &[]).await, 200);
 
@@ -194,6 +185,15 @@ async fn keyless_is_refused_after_the_grace_and_after_end_keyless(pool: PgPool) 
     assert_eq!(s, 200);
     assert!(body["keyless"]["acceptedUntil"].is_string());
     assert_eq!(get(&c.app, keyless, &[]).await, 404);
+    assert_eq!(
+        get(
+            &c.app,
+            "/api/images/remote?url=https%3A%2F%2Fimage.tmdb.org%2Fx.jpg",
+            &[]
+        )
+        .await,
+        404
+    );
     assert_eq!(get(&c.app, &keyed, &[]).await, 200);
     let (_, body) = call(
         &c.app,
@@ -205,7 +205,7 @@ async fn keyless_is_refused_after_the_grace_and_after_end_keyless(pool: PgPool) 
     .await;
     assert_eq!(
         body["keyless"]["last24h"],
-        json!({"served": 1, "refused": 3})
+        json!({"served": 2, "refused": 2})
     );
 }
 
