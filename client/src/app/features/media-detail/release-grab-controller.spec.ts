@@ -37,8 +37,8 @@ describe('ReleaseGrabController', () => {
   it('grabs the best release of every given want, each aimed by its family and language', async () => {
     const { api, grabs } = setup();
     await grabs.grabBest(BOOK, [want({ family: 'text', language: 'fr' }), want({ id: 2, family: 'audio' })]);
-    expect(api.grabBest).toHaveBeenCalledWith({ ...BOOK, family: 'text', language: 'fr' }, false);
-    expect(api.grabBest).toHaveBeenCalledWith({ ...BOOK, family: 'audio', language: null }, false);
+    expect(api.grabBest).toHaveBeenCalledWith({ ...BOOK, family: 'text', language: 'fr' }, undefined);
+    expect(api.grabBest).toHaveBeenCalledWith({ ...BOOK, family: 'audio', language: null }, undefined);
     expect(grabs.isBestBusy(BOOK)).toBe(false);
   });
 
@@ -55,11 +55,11 @@ describe('ReleaseGrabController', () => {
 
   it('titles a replacing search for the replacement and grabs its pick through the core', async () => {
     const { api, grabs } = setup();
-    await grabs.search(BOOK, [want({})], true);
+    await grabs.search(BOOK, [want({})], 42);
     expect(grabs.titleKey()).toBe('media_detail.releases_replace_title');
     const r = { downloadUrl: 'magnet:x', title: 't', sourceId: 2, allowed: true } as never;
     await grabs.grabRelease(r, 'r1');
-    expect(api.grabBest).toHaveBeenCalledWith({ ...BOOK, family: 'text', language: null }, true, { pluginId: 'p.one', release: r });
+    expect(api.grabBest).toHaveBeenCalledWith({ ...BOOK, family: 'text', language: null }, 42, { pluginId: 'p.one', release: r });
     expect(api.grab).not.toHaveBeenCalled();
     await grabs.search(BOOK, [want({})]);
     expect(grabs.titleKey()).not.toBe('media_detail.releases_replace_title');

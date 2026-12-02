@@ -99,8 +99,8 @@ export class MediaDetailReleasePickerService {
 
   /** The core's search across every provider and grab of the best release (`POST /api/media/:id/grab-best`): the
    *  server answers 202 and reports the outcome as an SSE event, awaited here; anything but a grab is toasted and thrown.
-   *  `replace` supersedes the unit's transfer in flight; `pick` grabs that release instead of searching. */
-  async grabBest(target: AcquisitionTarget, replace = false, pick?: { pluginId: string; release: MovieRelease }): Promise<void> {
+   *  `replace` is the queue row the grab is made in place of; `pick` grabs that release instead of searching. */
+  async grabBest(target: AcquisitionTarget, replace?: number, pick?: { pluginId: string; release: MovieRelease }): Promise<void> {
     const { groupId, itemId, family, language } = target;
     const payloadOf = (e: Record<string, unknown>) => (e['payload'] ?? {}) as Record<string, unknown>;
     const mine = (e: Record<string, unknown>): boolean => {
@@ -117,7 +117,7 @@ export class MediaDetailReleasePickerService {
       itemId,
       family,
       language: language ?? null,
-      ...(replace ? { replace: true } : {}),
+      ...(replace != null ? { replaceQueueId: replace } : {}),
       ...(pick && r
         ? { pluginId: pick.pluginId, release: { downloadUrl: r.downloadUrl, title: r.title, sourceId: r.sourceId, infoUrl: r.infoUrl ?? null, force: !r.allowed } }
         : {}),
@@ -126,6 +126,11 @@ export class MediaDetailReleasePickerService {
     const found = await outcome;
     const result = (found && (payloadOf(found)['outcome'] as string | undefined)) || 'timeout';
     if (result === 'grabbed') return;
+    // Grabbed, and the transfer it was to replace stays.
+    if (result === 'kept') {
+      this.toast.warning(this.translate.instant('media_detail.grab_best_kept'));
+      return;
+    }
     this.toast.error(this.translate.instant(`media_detail.grab_best_${result}`));
     throw new Error(`grab-best: ${result}`);
   }

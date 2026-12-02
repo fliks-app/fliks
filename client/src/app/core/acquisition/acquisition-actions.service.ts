@@ -41,7 +41,7 @@ export class AcquisitionActionsService {
   private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
 
-  /** `replace`: the grab supersedes the unit's transfer in flight, once the viewer confirms it. */
+  /** `replace`: the grab is made in place of the unit's transfer in flight, whose queue row it names. */
   async run(id: AcquisitionActionId, ctx: AcquisitionActionContext, replace = false): Promise<void> {
     try {
       await this.dispatch(id, ctx, replace);
@@ -78,13 +78,15 @@ export class AcquisitionActionsService {
 
   private async dispatch(id: AcquisitionActionId, ctx: AcquisitionActionContext, replace: boolean): Promise<void> {
     const { base } = ctx;
+    const row = replace ? await this.rowFor(ctx, OPEN) : null;
+    if (replace && !row) return this.noTransfer();
     switch (id) {
       case 'search':
-        if (replace && !(await this.confirmReplace(ctx))) return;
-        return this.grabs?.grabBest(base, this.aimed(base), replace);
+        if (row && !(await this.confirmReplace(row))) return;
+        return this.grabs?.grabBest(base, this.aimed(base), row?.id);
       case 'manual_search':
       case 'view_releases':
-        return this.grabs?.search(base, this.aimed(base), replace);
+        return this.grabs?.search(base, this.aimed(base), row?.id);
       case 'history':
         return this.modals.openHistory(ctx);
       case 'details': {
@@ -144,12 +146,11 @@ export class AcquisitionActionsService {
     });
   }
 
-  private async confirmReplace(ctx: AcquisitionActionContext): Promise<boolean> {
-    const row = await this.rowFor(ctx, OPEN);
+  private confirmReplace(row: AcquisitionQueueRow): Promise<boolean> {
     const t = (k: string, p?: object) => this.translate.instant(`acquisition.confirm.${k}`, p);
     return this.confirmation.confirm({
       title: t('replace_title'),
-      message: row ? t('replace_message', { release: row.sourceTitle }) : t('replace_message_unnamed'),
+      message: t('replace_message', { release: row.sourceTitle }),
       confirmLabel: t('replace_yes'),
       variant: 'warning',
     });

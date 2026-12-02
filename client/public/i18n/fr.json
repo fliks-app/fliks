@@ -1531,6 +1531,7 @@
     "grab_best_busy": "Les fournisseurs sont occupés, réessayez dans un instant",
     "grab_best_error": "La vérification a échoué, réessayez dans un instant",
     "grab_best_timeout": "Un fournisseur n'a pas répondu à temps ; la release est peut-être déjà en cours de téléchargement",
+    "grab_best_kept": "La release a été récupérée ; le téléchargement précédent n'a pas été annulé",
     "search_releases": "Rechercher manuellement",
     "custom_search_placeholder": "Recherche personnalisée (optionnel, remplace le titre)",
     "subtitles_section": "Sous-titres",
@@ -7117,7 +7118,6 @@
       "change_release_yes": "Changer de release",
       "replace_title": "Remplacer le téléchargement en cours ?",
       "replace_message": "« {{release}} » sera annulée dès qu'une autre release sera récupérée.",
-      "replace_message_unnamed": "Le téléchargement en cours sera annulé dès qu'une autre release sera récupérée.",
       "replace_yes": "Chercher et remplacer"
     },
     "toast": {

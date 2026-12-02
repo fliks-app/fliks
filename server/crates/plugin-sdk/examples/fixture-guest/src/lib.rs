@@ -175,9 +175,10 @@ fn search(req: &Request) -> Result<Response, String> {
 }
 
 /// A release picker's `grab`: keeps the request body in the `grabbed.<id>` setting (`.<item>` for an
-/// item); a media grab puts the whole media in flight, an item's does not.
+/// item) and answers the `ref` setting; a media grab puts the whole media in flight, an item's does not.
 fn grab(req: &Request) -> Result<Response, String> {
     let body = String::from_utf8_lossy(&req.body).into_owned();
+    let answer = Some(mode("ref")).filter(|r| !r.is_empty());
     let mut key = format!("grabbed.{}", req.param("id").unwrap_or_default());
     let item = req.param("itemId");
     if let Some(item) = &item {
@@ -198,11 +199,14 @@ fn grab(req: &Request) -> Result<Response, String> {
     }
     // Recorded last: a test that sees the grab may retire the hold it put in flight.
     host::config_set(&key, Some(&body)).map_err(|e| e.message)?;
-    ok(json!({}))
+    ok(answer.map_or(json!({}), |r| json!({ "ref": r })))
 }
 
-/// A queue action route: keeps the request body in the `qaction.<name>` setting.
+/// A queue action route: keeps the request body in the `qaction.<name>` setting, or fails when `qfail` is set.
 fn qaction(req: &Request) -> Result<Response, String> {
+    if !mode("qfail").is_empty() {
+        return Ok(Response::json(500, &json!({ "error": "qfail" })));
+    }
     let body = String::from_utf8_lossy(&req.body).into_owned();
     let key = format!("qaction.{}", req.param("name").unwrap_or_default());
     host::config_set(&key, Some(&body)).map_err(|e| e.message)?;

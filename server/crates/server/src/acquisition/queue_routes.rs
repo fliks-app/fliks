@@ -360,10 +360,11 @@ fn action(name: &str) -> (&'static [&'static str], &'static str) {
     }
 }
 
-/// A queue row an action targets: its provider, ref, media and the provider's route for the action.
+/// A queue row an action targets: its provider, ref, state, media and the provider's route for the action.
 struct Target {
     plugin: String,
     r#ref: String,
+    state: String,
     media: i32,
     route: String,
 }
@@ -411,23 +412,59 @@ fn target(
     Ok(Target {
         plugin,
         r#ref,
+        state,
         media,
         route,
     })
 }
 
-/// Removes the open row `id` on the core's behalf: a replacing grab superseded it.
-pub(crate) async fn supersede(st: &AppState, id: i32) -> Result<(), AppError> {
+/// Whether a replacing grab of `media` may name the open row `id`: the removal's own lookup (403, 404, 409), a
+/// row of that media, not importing.
+pub(crate) async fn replaceable(
+    st: &AppState,
+    a: &impl Caller,
+    id: i32,
+    media: i32,
+) -> Result<(), AppError> {
+    let t = find(st, a, id, "remove").await?;
+    if t.media != media {
+        return Err(AppError::not_found("Queue entry not found"));
+    }
+    if t.state == "importing" {
+        return Err(AppError::conflict("Cannot replace an importing entry"));
+    }
+    Ok(())
+}
+
+/// Removes the open row `id` of `media` once a grab at `by` leads to another transfer (`new` is not its ref);
+/// false when the row stays. Its provider is asked once, until its next snapshot.
+pub(crate) async fn replace(
+    st: &AppState,
+    id: i32,
+    media: i32,
+    by: &str,
+    new: Option<&str>,
+) -> Result<bool, AppError> {
     let row: Option<(String, String, String, i32)> = sqlx::query_as(
         r#"SELECT "pluginId", "ref", state, "mediaId" FROM acquisition_queue
-           WHERE id = $1 AND "finishedAt" IS NULL AND "deletedAt" IS NULL"#,
+           WHERE id = $1 AND "mediaId" = $2 AND "finishedAt" IS NULL AND "deletedAt" IS NULL"#,
     )
     .bind(id)
+    .bind(media)
     .fetch_optional(&st.db)
     .await?;
-    let Some(row) = row else { return Ok(()) };
+    let Some(row) = row else { return Ok(true) };
+    let asked = (row.0.clone(), id);
+    if st.plugins.sweeps.replaced().contains(&asked) {
+        return Ok(true);
+    }
+    if row.2 == "importing" || (row.0 == by && new.is_none_or(|r| r == row.1)) {
+        return Ok(false);
+    }
     let t = target(st, "remove", row)?;
-    call(st, &t, json!({"ref": t.r#ref})).await.map(|_| ())
+    call(st, &t, json!({"ref": t.r#ref})).await?;
+    st.plugins.sweeps.replaced().insert(asked);
+    Ok(true)
 }
 
 /// POSTs the provider's action route with `body`; its answer is the route's JSON.

@@ -59,7 +59,7 @@ describe('MediaDetailReleasePickerService', () => {
   let service: MediaDetailReleasePickerService;
   let registry: PluginUiRegistryService;
   const grabBestEvents = new Subject<Record<string, unknown>>();
-  const toast = { error: vi.fn() };
+  const toast = { error: vi.fn(), warning: vi.fn() };
 
   const install = async (releasePicker: PluginUiEntry['releasePicker']) => {
     const promise = registry.load();
@@ -84,6 +84,7 @@ describe('MediaDetailReleasePickerService', () => {
       ],
     });
     toast.error.mockClear();
+    toast.warning.mockClear();
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(MediaDetailReleasePickerService);
     registry = TestBed.inject(PluginUiRegistryService);
@@ -137,6 +138,18 @@ describe('MediaDetailReleasePickerService', () => {
     outcome('grabbed', { itemId: 99 });
     outcome('grabbed');
     await promise;
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('names the queue row a grab replaces, and warns when that row stays', async () => {
+    await install(ROUTES);
+    const promise = service.grabBest(target({ kind: 'series', level: 'item', itemId: 12 }), 42);
+    const req = http.expectOne('/api/media/7/grab-best');
+    expect(req.request.body).toEqual({ itemId: 12, family: 'video', language: null, replaceQueueId: 42 });
+    req.flush({ mediaId: 7 }, { status: 202, statusText: 'Accepted' });
+    outcome('kept');
+    await promise;
+    expect(toast.warning).toHaveBeenCalledWith('media_detail.grab_best_kept');
     expect(toast.error).not.toHaveBeenCalled();
   });
 
