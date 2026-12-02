@@ -508,7 +508,6 @@ async fn separate(
             bitrate_kbps: None,
             providers: Some(super::verified_providers(st).await),
             model_version: None,
-            input_token: None,
         },
         media: MediaRef {
             media_file_id: t.file as u32,
