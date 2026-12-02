@@ -349,6 +349,24 @@ fn truncated(info: &MediaInfo, scan: &SourceScan) -> Option<(f64, f64)> {
         .then_some((readable.max(0.0), declared))
 }
 
+/// Why a file a watch found cannot be linked yet (`ingest.md` rules 21a and 100): sparse, unprobeable or cut short.
+pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
+    if tokio::fs::metadata(path)
+        .await
+        .is_ok_and(|m| super::fsx::is_sparse(&m))
+    {
+        return Some("sparse".to_owned());
+    }
+    let probed = match super::probe(st, path, false).await {
+        Ok(p) if !p.info.video.is_empty() => p,
+        Ok(_) => return Some("unprobeable".to_owned()),
+        Err(e) => return Some(e),
+    };
+    let (scan, _) = scan_source(st, path, &probed.info).await?;
+    truncated(&probed.info, &scan)
+        .map(|(end, declared)| format!("data ends at {} of {}", clock(end), clock(declared)))
+}
+
 fn clock(secs: f64) -> String {
     let s = secs.round() as u64;
     format!("{}:{:02}", s / 60, s % 60)

@@ -51,7 +51,11 @@
           "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/libs/a/b/c",
           "preferredProvider": null,
-          "userIds": []
+          "userIds": [],
+          "watchMode": "off",
+          "watchPollSeconds": 300,
+          "watchSettleSeconds": 60,
+          "watchUserId": null
         },
         "status": 201
       },

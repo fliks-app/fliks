@@ -26,7 +26,7 @@ CREATE TABLE tasks (
   "retriedBy" bigint REFERENCES tasks(id) ON DELETE SET NULL,
   "engineJobId" text,
   "originKind" text NOT NULL CHECK ("originKind" IN
-    ('scheduled', 'manual', 'download', 'library', 'playback', 'boot', 'system')),
+    ('scheduled', 'manual', 'download', 'library', 'playback', 'boot', 'system', 'watch')),
   "originUserId" integer REFERENCES users(id) ON DELETE SET NULL,
   "originRef" jsonb,
   "stoppedBy" integer REFERENCES users(id) ON DELETE SET NULL,

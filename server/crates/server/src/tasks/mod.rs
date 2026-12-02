@@ -46,6 +46,8 @@ pub use store::{Ended, Enqueued, Entry, Outcome};
 pub enum TaskError {
     /// The body's own error: the text becomes `error.key`.
     Failed(String),
+    /// The body has nothing to do yet: the task ends `skipped` with this reason key (`tasks.skipped.*`).
+    Skipped(String),
     /// The body was stopped.
     Cancelled,
     Db(sqlx::Error),
@@ -60,7 +62,7 @@ impl TaskError {
 impl std::fmt::Display for TaskError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Failed(m) => f.write_str(m),
+            Self::Failed(m) | Self::Skipped(m) => f.write_str(m),
             Self::Cancelled => f.write_str("cancelled"),
             Self::Db(e) => e.fmt(f),
         }

@@ -2,6 +2,7 @@
 use super::{Dup, Duplicates, Exemption, Kind, Limit, Restart};
 use crate::{
     ingest::{disk, post_import},
+    libraries::watch,
     tasks::model::band,
 };
 use futures_util::FutureExt;
@@ -23,6 +24,7 @@ fn import_merge(old: &Value, new: &Value) -> Value {
         return new.clone();
     }
     let mut out = old.clone();
+    union_watch(&mut out, new);
     let more = new.pointer("/item/files").and_then(Value::as_array);
     if let Some(files) = out.pointer_mut("/item/files").and_then(Value::as_array_mut) {
         match more {
@@ -37,6 +39,31 @@ fn import_merge(old: &Value, new: &Value) -> Value {
         }
     }
     out
+}
+
+/// The watch stamp (`watch.files`: rel, size, mtime) of either side survives a join, with the incomplete gate it
+/// marks: a manual import that joins a watch one is checked like it, and a second burst loses nothing.
+fn union_watch(out: &mut Value, new: &Value) {
+    let Some(w) = new.get("watch").filter(|w| w.is_object()) else {
+        return;
+    };
+    let mut files: Vec<Value> = out
+        .pointer("/watch/files")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for f in w["files"].as_array().into_iter().flatten() {
+        if !files.iter().any(|o| o["rel"] == f["rel"]) {
+            files.push(f.clone());
+        }
+    }
+    let folder = out.pointer("/watch/folderId").unwrap_or(&w["folderId"]).clone();
+    out["watch"] = serde_json::json!({"folderId": folder, "files": files});
+}
+
+/// An in-place library import resumes after a restart (it skips what is linked); a transfer or a plugin call fails.
+fn resumes_in_place(p: &Value) -> bool {
+    p["source"] == "library" && p["item"]["transfer"].is_null()
 }
 
 fn import_lane(_: &str, p: &Value) -> String {
@@ -88,9 +115,27 @@ pub fn kinds() -> Vec<Kind> {
         exempt_inherited: false,
         dup: JOIN,
         merge: import_merge,
-        on_restart: Restart::Fail,
+        resumes: resumes_in_place,
         legacy_producer: false,
         ..Kind::server("Import", "import", "tasks.kind.Import")
+    };
+    let watch = Kind {
+        body: Some(|ctx| async move { watch::body::run(ctx).await }.boxed()),
+        lane: |_, p| format!("watch:{}", p["folderId"]),
+        dedupe: |p| Some(format!("watch:{}", p["folderId"].as_i64()?)),
+        merge: watch::body::merge,
+        priority: band::PROGRAMME,
+        pausable: true,
+        dup: Duplicates {
+            tick: Dup::Ignore,
+            route: Dup::Ignore,
+            running: Dup::Ignore,
+        },
+        release_key_at_children: true,
+        legacy_producer: false,
+        unit: Some("titles"),
+        main_phase: Some("import"),
+        ..Kind::server("WatchSync", "import", "tasks.kind.WatchSync")
     };
     let volume = Kind {
         body: Some(|ctx| async move { crate::requests::series::volume_task(ctx).await }.boxed()),
@@ -195,7 +240,8 @@ pub fn kinds() -> Vec<Kind> {
         ..Kind::server("ArtworkFill", "import", "tasks.kind.ArtworkFill")
     };
     vec![
-        scan, library, import, volume, enrich, settle, search, sync, images, credits, artwork,
+        scan, library, import, watch, volume, enrich, settle, search, sync, images, credits,
+        artwork,
     ]
 }
 

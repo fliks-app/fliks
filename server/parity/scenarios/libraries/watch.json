@@ -1,0 +1,148 @@
+{
+  "ignore": [
+    "$..createdAt",
+    "$..updatedAt",
+    "$..freeSpace",
+    "$..totalSpace",
+    "$..detector",
+    "$..reason",
+    "$..pending",
+    "$..lastWalkMs"
+  ],
+  "name": "libraries-watch",
+  "seed": "base",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "folders": [],
+          "mode": "off",
+          "userId": null
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/libraries/1/watch"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "watchMode": "bogus"
+      },
+      "expect": {
+        "body": {
+          "error": "Bad Request",
+          "message": [
+            "watchMode must be one of the following values: off, auto, notifications, polling"
+          ],
+          "statusCode": 400
+        },
+        "status": 400
+      },
+      "method": "PATCH",
+      "path": "/api/libraries/1"
+    },
+    {
+      "as": "admin",
+      "body": {
+        "watchMode": "polling",
+        "watchPollSeconds": 120,
+        "watchSettleSeconds": 30
+      },
+      "expect": {
+        "body": {
+          "allowRename": false,
+          "color": "#3b82f6",
+          "defaultLanguageProfileId": null,
+          "defaultQualityProfileId": null,
+          "disk": {
+            "accessible": true
+          },
+          "folders": [
+            {
+              "disk": {
+                "accessible": true
+              },
+              "id": 1,
+              "mediaCount": 17,
+              "path": "/tmp/fliks-parity/media/movies",
+              "position": 0,
+              "size": 1254853
+            }
+          ],
+          "icon": "film",
+          "id": 1,
+          "label": null,
+          "mediaTypes": [
+            "movie"
+          ],
+          "mergeM4b": false,
+          "mergeM4bReplace": false,
+          "metadataLanguage": null,
+          "metadataRegion": null,
+          "name": "Movies",
+          "optimizeNewFiles": false,
+          "optimizeProfileId": null,
+          "path": "/tmp/fliks-parity/media/movies",
+          "preferredProvider": null,
+          "userIds": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "watchMode": "polling",
+          "watchPollSeconds": 120,
+          "watchSettleSeconds": 30,
+          "watchUserId": 1
+        },
+        "status": 200
+      },
+      "method": "PATCH",
+      "path": "/api/libraries/1"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "folders": [
+            {
+              "folderId": 1,
+              "path": "/tmp/fliks-parity/media/movies"
+            }
+          ],
+          "mode": "polling",
+          "userId": 1
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/libraries/1/watch"
+    },
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "confirmed": 0
+        },
+        "status": 200
+      },
+      "method": "POST",
+      "path": "/api/libraries/1/watch/confirm"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
+          "error": "Forbidden",
+          "message": "Forbidden resource",
+          "statusCode": 403
+        },
+        "status": 403
+      },
+      "method": "GET",
+      "path": "/api/libraries/1/watch"
+    }
+  ]
+}

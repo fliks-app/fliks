@@ -111,6 +111,7 @@ pub async fn remove_library(
         .fetch_optional(&st.db)
         .await?
         .ok_or_else(|| AppError::not_found(format!("Library #{id} not found")))?;
+    st.watch.stop_library(id).await;
     let ids = sqlx::query_scalar!(
         r#"SELECT id FROM media WHERE "libraryId" = $1 ORDER BY id"#,
         id

@@ -33,6 +33,13 @@ pub fn fate(row: &TaskRow) -> Fate {
             Fate::Keep
         }
         (_, Restart::Fail | Restart::Rollback) => Fate::Fail(INTERRUPTED),
+        (Executor::Server, Restart::Resume) if !(kind.resumes)(&row.payload) => {
+            if row.phase.as_deref() == Some(CHILDREN) {
+                Fate::Keep
+            } else {
+                Fate::Fail(INTERRUPTED)
+            }
+        }
         (Executor::Server, Restart::Resume) => {
             let counted = !(row.is_root() && row.phase.as_deref() == Some(CHILDREN));
             let recoveries = row.recoveries + i16::from(counted);
@@ -237,5 +244,16 @@ mod tests {
     fn a_fail_kind_and_an_unknown_kind_fail_interrupted() {
         assert_eq!(fate(&row("Backup", None, None, 0)), Fate::Fail(INTERRUPTED));
         assert_eq!(fate(&row("Gone", None, None, 0)), Fate::Fail(INTERRUPTED));
+    }
+
+    #[test]
+    fn an_in_place_library_import_resumes_and_a_transfer_or_plugin_call_fails() {
+        let mut r = row("Import", Some(7), Some("body"), 0);
+        r.payload = json!({"source": "library", "item": {"transfer": null}});
+        assert_eq!(fate(&r), Fate::Requeue { recoveries: 1 });
+        r.payload = json!({"source": "library", "item": {"transfer": "copy"}});
+        assert_eq!(fate(&r), Fate::Fail(INTERRUPTED));
+        r.payload = json!({"source": "plugin"});
+        assert_eq!(fate(&r), Fate::Fail(INTERRUPTED));
     }
 }

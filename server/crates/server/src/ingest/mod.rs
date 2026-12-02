@@ -10,6 +10,7 @@ pub mod music;
 pub mod podcasts;
 pub mod post_import;
 pub mod record;
+pub mod rename;
 pub mod rescan;
 pub mod transfer;
 

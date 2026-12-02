@@ -29,6 +29,12 @@ pub struct Library {
     pub optimize_profile_id: Option<i32>,
     pub optimize_new_files: bool,
     pub allow_rename: bool,
+    /// `off`, `auto`, `notifications` or `polling`: how new files dropped in the folders are noticed.
+    pub watch_mode: String,
+    pub watch_poll_seconds: i32,
+    pub watch_settle_seconds: i32,
+    /// The admin whose rights watch imports run with.
+    pub watch_user_id: Option<i32>,
     /// The wanted release groups and releases of a library of albums: the stored profile, else the default; absent elsewhere.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata_profile: Option<Json<Value>>,
@@ -127,6 +133,8 @@ pub async fn list(db: &PgPool, ids: &[i32]) -> sqlx::Result<Vec<Library>> {
         "defaultLanguageProfileId" AS default_language_profile_id, l."mergeM4b" AS merge_m4b,
         l."mergeM4bReplace" AS merge_m4b_replace, l."optimizeProfileId" AS optimize_profile_id,
         l."optimizeNewFiles" AS optimize_new_files, l."allowRename" AS allow_rename,
+        l."watchMode" AS watch_mode, l."watchPollSeconds" AS watch_poll_seconds,
+        l."watchSettleSeconds" AS watch_settle_seconds, l."watchUserId" AS watch_user_id,
         NULL::jsonb AS "metadata_profile: Json<Value>",
         df.path AS "path?", NULL::text AS label
         FROM libraries l LEFT JOIN library_default_folders df ON df."libraryId" = l.id

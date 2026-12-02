@@ -106,9 +106,17 @@ fn walk(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let in_bonus = bonus || (depth > 0 && is_bonus_dir(&name));
-    for e in entries.flatten() {
+    for e in entries {
+        let Ok(e) = e else {
+            out.complete = false;
+            continue;
+        };
         let path = e.path();
-        if e.file_type().is_ok_and(|t| t.is_dir()) {
+        let Ok(file_type) = e.file_type() else {
+            out.complete = false;
+            continue;
+        };
+        if file_type.is_dir() {
             let disc = fliks_domain::music::group::is_disc_folder(&e.file_name().to_string_lossy());
             if kind != MediaKind::Album || disc {
                 walk(&path, root, depth + 1, linked, in_bonus, kind, out);
@@ -118,7 +126,7 @@ fn walk(
         let n = e.file_name().to_string_lossy().into_owned();
         let regular = match kind {
             MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => {
-                e.file_type().is_ok_and(|t| t.is_file())
+                file_type.is_file()
             }
             _ => fs::metadata(&path).is_ok_and(|m| m.is_file()),
         };
@@ -161,9 +169,21 @@ async fn rescan_folders(
 /// `force` reads every file again as if it had changed.
 pub async fn rescan_files(
     st: &AppState,
+    guard: &OwnedMutexGuard<()>,
+    media_id: i32,
+    force: bool,
+) -> Result<Counts, AppError> {
+    rescan_files_gone(st, guard, media_id, force, false).await
+}
+
+/// `rescan_files`; `folder_gone` (a confirmed watch removal) reads a missing media folder as empty, so its
+/// rows go, when the library folder itself is still there (rule 39).
+pub async fn rescan_files_gone(
+    st: &AppState,
     _guard: &OwnedMutexGuard<()>,
     media_id: i32,
     force: bool,
+    folder_gone: bool,
 ) -> Result<Counts, AppError> {
     let _moves = st.folder_moves.read().await;
     let media = load_media(&st.db, media_id)
@@ -207,12 +227,23 @@ pub async fn rescan_files(
             ..media.clone()
         };
         let probe_m = m.clone();
-        let found = tokio::task::spawn_blocking(move || media_dir(&probe_m))
-            .await
-            .map_err(|e| AppError::internal(e.to_string()))?;
+        let (found, root_there) = tokio::task::spawn_blocking(move || {
+            let there = probe_m
+                .folder
+                .as_ref()
+                .is_some_and(|f| fsx::Root::open(&f.path).is_ok());
+            (media_dir(&probe_m), there)
+        })
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
         let (root, dir) = match found {
             Ok(d) => d,
             Err(e) => {
+                if folder_gone && root_there && !rows.is_empty() {
+                    remove_missing(st, media_id, &rows, &HashSet::new(), &mut c).await?;
+                    (ran, visited) = (true, true);
+                    continue;
+                }
                 if !rows.is_empty() {
                     tracing::warn!(
                         "Rescan[media #{media_id}]: folder skipped, rows kept: {}",
