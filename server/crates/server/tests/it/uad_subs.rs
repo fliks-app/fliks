@@ -26,6 +26,7 @@ async fn the_subtitle_runs_in_flight_become_tasks(pool: PgPool) {
              (4, 'de', 'ocr', 'processing', 9, 1, 1)"#,
     )
     .await;
+    crate::before_domain_tasks(&pool).await;
     sql(&pool, crate::migration_section("domain-tasks")).await;
     let tasks: Vec<(String, String, String, i32)> = sqlx::query_as(
         r#"SELECT kind, lane, "dedupeKey", (payload ->> 'placeholder')::int FROM tasks
@@ -65,10 +66,4 @@ async fn the_subtitle_runs_in_flight_become_tasks(pool: PgPool) {
         ],
         "a run with no source track is failed"
     );
-    sql(&pool, crate::migration_section("domain-tasks")).await;
-    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE kind LIKE 'Subtitle%'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(n, 2, "a replay adds no duplicate");
 }

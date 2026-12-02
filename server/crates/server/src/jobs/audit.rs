@@ -116,12 +116,12 @@ mod tests {
     async fn the_commands_list_keeps_the_update_summary_and_no_row_of_a_new_kind(db: PgPool) {
         crate::db::migrate(&db).await.unwrap();
         sqlx::query(
-            r#"INSERT INTO tasks (id, "rootId", kind, lane, state, payload, "originKind", result, "endedAt")
+            r#"INSERT INTO tasks (id, "rootId", kind, lane, state, payload, "originKind", result, "endedAt", position)
                VALUES (1, 1, 'UpdatePlugins', 'UpdatePlugins', 'done', '{}', 'manual',
-                         '{"updated": ["a"], "skipped": []}', now()),
-                      (2, 2, 'Backup', 'backup', 'done', '{}', 'scheduled', '{"backup": {"filename": "x"}}', now()),
-                      (3, 3, 'Reprobe', 'Reprobe', 'done', '{}', 'system', NULL, now()),
-                      (4, 4, 'ImportSonarrFollowUp', 'x', 'done', '{}', 'system', NULL, now())"#,
+                         '{"updated": ["a"], "skipped": []}', now(), 1),
+                      (2, 2, 'Backup', 'backup', 'done', '{}', 'scheduled', '{"backup": {"filename": "x"}}', now(), 2),
+                      (3, 3, 'Reprobe', 'Reprobe', 'done', '{}', 'system', NULL, now(), 3),
+                      (4, 4, 'ImportSonarrFollowUp', 'x', 'done', '{}', 'system', NULL, now(), 4)"#,
         )
         .execute(&db)
         .await

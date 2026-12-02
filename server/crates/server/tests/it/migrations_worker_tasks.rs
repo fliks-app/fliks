@@ -55,7 +55,7 @@ INSERT INTO jobs (id, kind, "mediaFileId", payload, "profileHash", state, priori
  (14, 'separate', 1, '{"x": 2}', 'p1', 'failed', 0, 2, 2, NULL, NULL, NULL, 0, false, '{"class": "separate", "message": "x"}',
   NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-14', NULL, NULL, '2026-01-14', '2026-01-14', NULL),
  (15, 'separate', 2, '{}', 'p2', 'cancelled', 0, 0, 0, NULL, NULL, NULL, 0, false, NULL,
-  NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-15', NULL, NULL, '2026-01-15', '2026-01-15', NULL);
+  NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-15', NULL, NULL, '2026-01-15', '2026-01-15', NULL);
 SELECT setval('jobs_id_seq', 15);
 "#;
 

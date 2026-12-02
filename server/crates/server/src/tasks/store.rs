@@ -1064,11 +1064,11 @@ mod tests {
             internal: true,
             ..Kind::server("X", "c", "l")
         };
-        let plain = Kind {
-            legacy_producer: false,
-            ..Kind::server("Y", "c", "l")
+        let plain = Kind::server("Y", "c", "l");
+        let legacy = Kind {
+            legacy_producer: true,
+            ..Kind::server("Z", "c", "l")
         };
-        let legacy = Kind::server("Z", "c", "l");
         let keep = |k: Option<&Kind>, o, s, f| keeps_history(k, o, s, f, false);
         assert!(keep(Some(&plain), OriginKind::Manual, TaskState::Done, 0));
         assert!(keep(

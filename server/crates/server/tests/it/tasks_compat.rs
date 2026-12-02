@@ -42,10 +42,11 @@ async fn get(c: &Ctx, uri: &str) -> Value {
         .body(Body::empty())
         .unwrap();
     let res = c.app.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), 200, "{uri}");
+    let status = res.status();
     let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
         .await
         .unwrap();
+    assert_eq!(status, 200, "{uri}: {}", String::from_utf8_lossy(&bytes));
     serde_json::from_slice(&bytes).unwrap()
 }
 
@@ -53,10 +54,10 @@ async fn get(c: &Ctx, uri: &str) -> Value {
 async fn the_failed_filter_keeps_a_done_root_with_failed_children(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     sqlx::query(
-        r#"INSERT INTO tasks (id, "rootId", kind, lane, state, "originKind", result, "endedAt") VALUES
-             (1, 1, 'RescanAll', 'RescanAll', 'failed', 'manual', NULL, now()),
-             (2, 2, 'RescanAll', 'RescanAll', 'done', 'manual', '{"counts": {"failed": 2}}', now()),
-             (3, 3, 'RescanAll', 'RescanAll', 'done', 'manual', '{"counts": {"failed": 0}}', now())"#,
+        r#"INSERT INTO tasks (id, "rootId", kind, lane, state, "originKind", result, "endedAt", position) VALUES
+             (1, 1, 'RescanAll', 'RescanAll', 'failed', 'manual', NULL, now(), 1),
+             (2, 2, 'RescanAll', 'RescanAll', 'done', 'manual', '{"counts": {"failed": 2}}', now(), 2),
+             (3, 3, 'RescanAll', 'RescanAll', 'done', 'manual', '{"counts": {"failed": 0}}', now(), 3)"#,
     )
     .execute(&pool)
     .await
@@ -76,10 +77,10 @@ async fn the_failed_filter_keeps_a_done_root_with_failed_children(pool: PgPool) 
 async fn the_summary_counts_the_downloads_waiting_for_their_import(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     sqlx::query(
-        r#"INSERT INTO tasks (id, "rootId", kind, lane, state, "originKind") VALUES
-             (1, 1, 'Import', 'import', 'queued', 'download'),
-             (2, 2, 'Import', 'import', 'running', 'download'),
-             (3, 3, 'Import', 'import', 'queued', 'manual')"#,
+        r#"INSERT INTO tasks (id, "rootId", kind, lane, state, "originKind", position) VALUES
+             (1, 1, 'Import', 'import', 'queued', 'download', 1),
+             (2, 2, 'Import', 'import', 'running', 'download', 2),
+             (3, 3, 'Import', 'import', 'queued', 'manual', 3)"#,
     )
     .execute(&pool)
     .await
@@ -101,19 +102,19 @@ async fn a_row_serves_its_label_stop_note_and_worker_wait_reason(pool: PgPool) {
     .await
     .unwrap();
     sqlx::query(
-        r#"INSERT INTO tasks (id, "rootId", kind, lane, state, phase, "originKind", result, label) VALUES
+        r#"INSERT INTO tasks (id, "rootId", kind, lane, state, phase, "originKind", result, label, position) VALUES
              (1, 1, 'LibraryImport', 'library-import:1', 'running', 'children', 'library',
-                '{"counts": {"total": 10}}', '{"key": "tasks.kind.Custom", "params": {"n": 1}}')"#,
+                '{"counts": {"total": 10}}', '{"key": "tasks.kind.Custom", "params": {"n": 1}}', 1)"#,
     )
     .execute(&pool)
     .await
     .unwrap();
     sqlx::query(
-        r#"INSERT INTO tasks (id, "parentId", "rootId", kind, lane, state, phase, "originKind") VALUES
-             (2, 1, 1, 'Import', 'import', 'done', NULL, 'library'),
-             (3, 1, 1, 'Import', 'import', 'running', 'children', 'library'),
-             (4, 1, 1, 'Import', 'import', 'running', NULL, 'library'),
-             (5, 5, 5, 'optimize', 'optimize', 'queued', NULL, 'system')"#,
+        r#"INSERT INTO tasks (id, "parentId", "rootId", kind, lane, state, phase, "originKind", position) VALUES
+             (2, 1, 1, 'Import', 'import', 'done', NULL, 'library', 2),
+             (3, 1, 1, 'Import', 'import', 'running', 'children', 'library', 3),
+             (4, 1, 1, 'Import', 'import', 'running', NULL, 'library', 4),
+             (5, 5, 5, 'optimize', 'optimize', 'queued', NULL, 'system', 5)"#,
     )
     .execute(&pool)
     .await
