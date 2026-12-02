@@ -17,8 +17,8 @@ use axum::{
 };
 use fliks_engine_core::api::{
     JobError, JobErrorClass, JobHeartbeatRequest, JobHeartbeatResponse, JobResultRequest,
-    LeaseRequest, LeasedJob, PathMapping, UPLOAD_CHUNK_BYTES, WorkerHello, WorkerHelloResponse,
-    WorkerSettings, apply_path_mappings,
+    LeaseRequest, LeasedJob, PathMapping, UPLOAD_CHUNK_BYTES, UpdateUnavailable, WorkerHello,
+    WorkerHelloResponse, WorkerSettings, WorkerUpdate, apply_path_mappings,
 };
 use serde_json::{Value, json};
 use std::{collections::HashSet, time::Duration};
@@ -107,6 +107,7 @@ pub async fn hello(
             .map_err(db)?
             .ok_or_else(|| AppError::bare(StatusCode::UNAUTHORIZED))?;
     }
+    let (update, update_unavailable) = update_offer(&st, &role, &body).await;
     // A `playback` node only keeps alive: it is never a job worker, so it is not registered.
     if node::leases(&role) {
         let kick = matches!(who, Principal::Token(_))
@@ -146,9 +147,28 @@ pub async fn hello(
             .collect(),
         node_token,
         jobs: (!node::leases(&role)).then_some(false),
-        update: None,
-        update_unavailable: None,
+        update,
+        update_unavailable,
     }))
+}
+
+/// What a node that runs another engine than the front hears: the release to move to, or why none (N8).
+async fn update_offer(
+    st: &AppState,
+    role: &str,
+    hello: &WorkerHello,
+) -> (Option<WorkerUpdate>, Option<UpdateUnavailable>) {
+    let front = st.engine.hello().await;
+    match front {
+        Some(f) if node::plays(role) && f.engine_version != hello.engine_version => {
+            let pack = hello.pack.as_deref().unwrap_or_default();
+            match node::offer(&f.engine_version, hello.platform.as_deref(), pack) {
+                Ok(u) => (Some(u), None),
+                Err(r) => (None, Some(r)),
+            }
+        }
+        _ => (None, None),
+    }
 }
 
 /// How a worker reaches the files of a lease.

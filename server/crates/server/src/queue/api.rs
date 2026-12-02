@@ -330,13 +330,44 @@ pub async fn list_workers(
     Ok(Json(rows))
 }
 
+/// A token and, for a node, the front's view of it.
+#[derive(Serialize)]
+pub struct TokenRow {
+    #[serde(flatten)]
+    token: tokens::WorkerToken,
+    /// `GET /v1/nodes` entry of the token without its `url`; null for a `jobs` token or while the front is down.
+    node: Option<Value>,
+}
+
 #[utoipa::path(get, path = "/api/optimize/workers/tokens", responses((status = 200)))]
 pub async fn list_tokens(
     State(st): State<AppState>,
     authed: Authed,
-) -> Result<Json<Vec<tokens::WorkerToken>>, AppError> {
+) -> Result<Json<Vec<TokenRow>>, AppError> {
     manage_settings(&authed)?;
-    Ok(Json(tokens::list(&st.db).await.map_err(db)?))
+    let list = tokens::list(&st.db).await.map_err(db)?;
+    let nodes = if list.iter().any(|t| node::plays(&t.role)) {
+        st.engine.nodes().await.unwrap_or_default()
+    } else {
+        vec![]
+    };
+    Ok(Json(
+        list.into_iter()
+            .map(|token| {
+                let id = format!("t{}", token.id);
+                let node = nodes
+                    .iter()
+                    .find(|n| n.id == id)
+                    .filter(|_| node::plays(&token.role))
+                    .and_then(|n| serde_json::to_value(n).ok())
+                    .map(|mut v| {
+                        v.as_object_mut().map(|o| o.remove("url"));
+                        v
+                    });
+                TokenRow { token, node }
+            })
+            .collect(),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -387,8 +418,7 @@ pub async fn revoke_token(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Renames, enables or disables a token, sets its path access and mappings and its node fields (role,
-/// playback URL, caps, settings); a disabled token loses its leases.
+/// Renames, enables or disables a token, sets its path access, mappings and node fields; a disabled token loses its leases.
 #[utoipa::path(patch, path = "/api/optimize/workers/tokens/{id}", responses((status = 204), (status = 404)))]
 pub async fn patch_token(
     State(st): State<AppState>,
@@ -428,7 +458,14 @@ pub async fn patch_token(
     if let Some(s) = &dto.node_settings {
         node::check_settings(s)?;
     }
-    let Some(changed) = tokens::update(&st.db, id, &dto).await.map_err(db)? else {
+    // Two concurrent patches can each pass the check and break the constraint together.
+    let changed = match tokens::update(&st.db, id, &dto).await {
+        Err(sqlx::Error::Database(e)) if e.constraint() == Some("worker_tokens_playback_url") => {
+            return Err(node::url_required());
+        }
+        r => r.map_err(db)?,
+    };
+    let Some(changed) = changed else {
         return Err(AppError::not_found("Not Found"));
     };
     // A changed access or mapping, or a disabled token, ends the leases taken under the old terms.

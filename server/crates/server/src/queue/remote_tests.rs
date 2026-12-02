@@ -292,6 +292,12 @@ async fn a_node_patch_drops_the_instances_only_when_the_node_changes(pool: PgPoo
         (t.role.as_str(), t.max_sessions, t.max_transcodes),
         ("both", Some(2), None)
     );
+    // A patch that slips past the handler's check meets the constraint it is named after.
+    let bad = tokens::update(&pool, row.id, &patch(json!({"playbackUrl": null}))).await;
+    assert!(matches!(
+        bad,
+        Err(sqlx::Error::Database(e)) if e.constraint() == Some("worker_tokens_playback_url")
+    ));
     // `null` clears a cap, an absent key keeps it.
     node(json!({"maxSessions": null})).await;
     assert_eq!(tokens::list(&pool).await.unwrap()[0].max_sessions, None);

@@ -394,6 +394,19 @@ async fn open_errors_map_to_400_and_503(pool: PgPool) {
         (s, b["message"].as_str()),
         (503, Some("The streaming engine is unavailable"))
     );
+    c.fake
+        .script("POST", "/v1/sessions", vec![coded(503, "no_playback_node")]);
+    let before = c.fake.seen("POST", "/v1/sessions").len();
+    let (s, b) = info(&c, "").await;
+    assert_eq!(
+        (s, b["code"].as_str()),
+        (503, Some("playback_node_unavailable"))
+    );
+    assert_eq!(
+        c.fake.seen("POST", "/v1/sessions").len(),
+        before + 1,
+        "a coded 503 is not retried"
+    );
     assert_eq!(c.st.presence.size(), 0);
 }
 
@@ -870,6 +883,7 @@ async fn the_admin_streams_list_command_and_cache(pool: PgPool) {
         "sessionId": sid, "ownerId": c.user.to_string(), "mediaFileId": c.file, "kind": "transcode", "quality": "360p",
         "client": {}, "tags": {}, "openedAtMs": 1.0, "lastBeatMs": 5000.0, "positionS": 0, "state": "playing",
         "pinned": false, "configRevision": 1, "decision": golden().0["decision"],
+        "node": {"id": "t1", "name": "gpu", "device": "gpu0"},
     });
     c.fake
         .script("GET", "/v1/sessions", vec![ok(json!([snap]))]);
@@ -886,6 +900,10 @@ async fn the_admin_streams_list_command_and_cache(pool: PgPool) {
     let (s, rows) = call(&c, "GET", "/api/system/streams", &c.token, None).await;
     assert_eq!(s, 200);
     let r = &rows[0];
+    assert_eq!(
+        r["node"],
+        json!({"id": "t1", "name": "gpu", "device": "gpu0"})
+    );
     assert_eq!(
         (
             r["mode"].as_str(),

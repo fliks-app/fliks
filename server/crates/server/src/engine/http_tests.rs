@@ -527,15 +527,41 @@ mod remote {
                 "pathMappings": [], "maxSessions": 2, "settings": {}
             }]})
         );
+        // Mappings travel only to a node that reads by path.
+        let mappings = || async {
+            sqlx::query(r#"UPDATE worker_tokens SET "pathMappings" = '[{"from":"/a","to":"/b"}]' WHERE id = $1"#)
+                .bind(id)
+                .execute(&c.pool)
+                .await
+                .unwrap();
+        };
+        mappings().await;
+        c.st.engine.nodes_changed().await;
+        let sent = c.fake.seen("PUT", "/v1/config");
+        assert_eq!(
+            sent[2].body["nodes"]["members"][0]["pathMappings"],
+            json!([{"from": "/a", "to": "/b"}])
+        );
+        sqlx::query(r#"UPDATE worker_tokens SET "pathAccess" = 'none' WHERE id = $1"#)
+            .bind(id)
+            .execute(&c.pool)
+            .await
+            .unwrap();
+        c.st.engine.nodes_changed().await;
+        let sent = c.fake.seen("PUT", "/v1/config");
+        assert_eq!(
+            sent[3].body["nodes"]["members"][0]["pathMappings"],
+            json!([])
+        );
         set("streaming_nodes_policy", "only").await;
         set("public_url", "https://fliks.example.com/").await;
         c.st.engine
             .settings_changed(&["streaming_nodes_policy".into()])
             .await;
         let sent = c.fake.seen("PUT", "/v1/config");
-        assert_eq!(sent[2].body["nodes"]["policy"], "only");
+        assert_eq!(sent[4].body["nodes"]["policy"], "only");
         assert_eq!(
-            sent[2].body["nodes"]["sourceUrl"],
+            sent[4].body["nodes"]["sourceUrl"],
             "https://fliks.example.com"
         );
         sqlx::query(r#"UPDATE worker_tokens SET "revokedAt" = now() WHERE id = $1"#)
@@ -546,7 +572,7 @@ mod remote {
         c.st.engine.nodes_changed().await;
         let sent = c.fake.seen("PUT", "/v1/config");
         assert_eq!(
-            sent[3].body["nodes"]["members"],
+            sent[5].body["nodes"]["members"],
             json!([]),
             "only with no member still pushes"
         );
@@ -554,7 +580,203 @@ mod remote {
         c.st.engine
             .settings_changed(&["streaming_nodes_policy".into()])
             .await;
-        assert!(c.fake.seen("PUT", "/v1/config")[4].body["nodes"].is_null());
+        assert!(c.fake.seen("PUT", "/v1/config")[6].body["nodes"].is_null());
+    }
+}
+
+mod nodes {
+    use super::*;
+    use crate::engine::testkit::{ok, status};
+
+    const LOCK: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../engine.lock"));
+
+    fn pinned(key: &str) -> String {
+        LOCK.lines()
+            .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+            .unwrap()
+            .to_owned()
+    }
+
+    /// A token with the role and a playback URL, and its secret.
+    async fn token(c: &Ctx, role: &str) -> (i32, String) {
+        let (row, secret) = crate::queue::tokens::create(&c.pool, role).await.unwrap();
+        sqlx::query(r#"UPDATE worker_tokens SET role = $2, "playbackUrl" = 'https://gpu.example.com' WHERE id = $1"#)
+            .bind(row.id)
+            .bind(role)
+            .execute(&c.pool)
+            .await
+            .unwrap();
+        (row.id, secret)
+    }
+
+    async fn hello(c: &Ctx, secret: &str, version: &str, platform: &str, pack: Value) -> Value {
+        let body = json!({"instanceId": "i1", "engineVersion": version, "platform": platform, "pack": pack,
+            "devices": [{"id": "cpu", "encoders": ["libx264"], "decoders": [], "maxJobs": 1, "pause": "suspend"}]});
+        let (s, b) = call(
+            &c.app,
+            "POST",
+            "/engine/workers/hello",
+            &auth(secret),
+            Some(body),
+        )
+        .await;
+        assert_eq!(s, 200);
+        b
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_node_on_another_version_gets_the_offer_or_the_reason(pool: PgPool) {
+        let version = pinned("version");
+        let c = ctx(pool, false).await;
+        let mut front = hello_body(&RUNTIME, "x");
+        front["engineVersion"] = version.clone().into();
+        c.fake.hello(Some(front));
+        c.st.engine.start(c.pool.clone(), 4849).await;
+        let (_, node) = token(&c, "playback").await;
+        let (_, jobs) = {
+            let (row, secret) = crate::queue::tokens::create(&c.pool, "plain")
+                .await
+                .unwrap();
+            (row.id, secret)
+        };
+        let b = hello(&c, &node, "0.0.1", "linux-x64", json!([])).await;
+        assert_eq!(b["update"]["version"], version.as_str());
+        assert_eq!(b["update"]["sha256"], pinned("sha256_linux_x64").as_str());
+        assert!(b.get("updateUnavailable").is_none());
+        let b = hello(
+            &c,
+            &node,
+            "0.0.1",
+            "windows-x64",
+            json!(["tools", "karaoke"]),
+        )
+        .await;
+        assert_eq!(
+            b["update"]["toolsSha256"],
+            pinned("sha256_tools_windows_x64").as_str()
+        );
+        assert_eq!(
+            b["update"]["karaokeSha256"],
+            pinned("sha256_karaoke_windows_x64").as_str()
+        );
+        let b = hello(&c, &node, "0.0.1", "linux-x64", json!(["tools"])).await;
+        assert_eq!(b["updateUnavailable"], "no_artefact");
+        let b = hello(&c, &node, "0.0.1", "../x", json!([])).await;
+        assert_eq!(b["updateUnavailable"], "no_artefact");
+        let b = hello(&c, &node, &version, "linux-x64", json!([])).await;
+        assert!(b.get("update").is_none() && b.get("updateUnavailable").is_none());
+        let b = hello(&c, &jobs, "0.0.1", "linux-x64", json!([])).await;
+        assert!(b.get("update").is_none() && b.get("updateUnavailable").is_none());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_front_off_the_pinned_release_offers_nothing(pool: PgPool) {
+        let c = ctx(pool, true).await;
+        let (_, node) = token(&c, "both").await;
+        let b = hello(&c, &node, "0.0.1", "linux-x64", json!([])).await;
+        assert_eq!(b["updateUnavailable"], "front_version_unpinned");
+        assert!(b.get("update").is_none());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_front_adoption_drops_the_instances_of_both_tokens(pool: PgPool) {
+        let c = ctx(pool, true).await;
+        crate::queue::node::spawn(&c.st);
+        let (both, both_secret) = token(&c, "both").await;
+        let (plain, plain_secret) = crate::queue::tokens::create(&c.pool, "plain")
+            .await
+            .map(|(r, s)| (r.id, s))
+            .unwrap();
+        hello(&c, &both_secret, "0.2.0", "linux-x64", json!([])).await;
+        hello(&c, &plain_secret, "0.2.0", "linux-x64", json!([])).await;
+        let (b, p) = (format!("t{both}:i1"), format!("t{plain}:i1"));
+        assert!(c.st.queue.worker(&b).is_some() && c.st.queue.worker(&p).is_some());
+        c.st.engine.reconfigure().await;
+        let gone = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while c.st.queue.worker(&b).is_some() {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await;
+        assert!(gone.is_ok(), "the node is told to say hello again");
+        assert!(
+            c.st.queue.worker(&p).is_some(),
+            "a jobs worker keeps its instance"
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_tokens_list_and_the_metrics_read_the_front_per_request(pool: PgPool) {
+        let c = ctx(pool, true).await;
+        let a = user(&c.pool, "admin", true, true).await;
+        let admin = auth(&session::token(&c.st, a, "admin").await);
+        let (id, _) = token(&c, "playback").await;
+        let (plain, _) = crate::queue::tokens::create(&c.pool, "plain")
+            .await
+            .map(|(r, s)| (r.id, s))
+            .unwrap();
+        let entry = json!({"id": format!("t{id}"), "name": "gpu", "url": "https://gpu.example.com",
+            "state": "up", "sessions": 2, "transcodes": 1,
+            "devices": [{"id": "gpu0", "hwAccel": "nvenc", "encoders": ["hevc_nvenc"],
+                "playbackReads": 1, "saturated": true, "usable": true}],
+            "cpu": {"playbackRuns": 0, "ffmpegSlots": 4, "saturated": false}});
+        c.fake.script("GET", "/v1/nodes", vec![ok(json!([entry]))]);
+        let (s, list) = call(&c.app, "GET", "/api/optimize/workers/tokens", &admin, None).await;
+        assert_eq!(s, 200);
+        let row = |n: i32| {
+            list.as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == n)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(
+            (
+                row(id)["node"]["state"].clone(),
+                row(id)["node"]["sessions"].clone()
+            ),
+            (json!("up"), json!(2))
+        );
+        assert!(
+            row(id)["node"].get("url").is_none(),
+            "the URL stays admin-side"
+        );
+        assert!(row(plain)["node"].is_null());
+        let res = c
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/system/metrics")
+                    .header("authorization", &admin[0].1)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let text = String::from_utf8(
+            axum::body::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        for line in [
+            format!("fliks_playback_node_up{{node=\"t{id}\"}} 1"),
+            format!("fliks_playback_node_sessions{{node=\"t{id}\"}} 2"),
+            format!("fliks_playback_node_transcodes{{node=\"t{id}\"}} 1"),
+            format!("fliks_playback_node_reads{{node=\"t{id}\",device=\"gpu0\"}} 1"),
+            format!("fliks_playback_node_saturated{{node=\"t{id}\",device=\"gpu0\"}} 1"),
+        ] {
+            assert!(text.contains(&line), "{line}");
+        }
+        c.fake.script("GET", "/v1/nodes", vec![status(503)]);
+        let (_, list) = call(&c.app, "GET", "/api/optimize/workers/tokens", &admin, None).await;
+        assert!(
+            list[0]["node"].is_null(),
+            "a front that does not answer gives no node"
+        );
     }
 }
 

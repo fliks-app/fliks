@@ -273,6 +273,7 @@ pub(crate) async fn beat_events(
 /// Recovery of `committing` jobs at boot, the lease sweep, the commits, the cleanup and the trash purge.
 pub fn spawn(st: &AppState) {
     watch::spawn(st);
+    node::spawn(st);
     let st2 = st.clone();
     let st = st.clone();
     tokio::spawn(async move {
