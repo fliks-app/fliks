@@ -46,6 +46,7 @@ pub fn kinds() -> Vec<Kind> {
                 .map_or_else(|| k.to_owned(), |i| format!("watch-history:{i}"))
         },
         dedupe: |p| p["serverId"].as_i64().map(|i| format!("watch-history:{i}")),
+        legacy_producer: true,
         ..import_kind("ImportWatchHistory")
     };
     let seerr = Kind {
@@ -53,6 +54,7 @@ pub fn kinds() -> Vec<Kind> {
             async move { seerr::run_task(&ctx.st).await.map_err(TaskError::Failed) }.boxed()
         }),
         dedupe: |_| Some("ImportSeerrRequests".to_owned()),
+        legacy_producer: true,
         ..import_kind("ImportSeerrRequests")
     };
     let lidarr = Kind {

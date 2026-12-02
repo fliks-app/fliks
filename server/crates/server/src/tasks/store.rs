@@ -843,7 +843,8 @@ fn filters(view: View) -> String {
     };
     format!(
         r#"($1::text[] IS NULL OR {category}) AND ($6::int IS NULL OR {media})
-           AND ($3::text IS NULL OR t.state = $3) AND ($4::text IS NULL OR t."originKind" = $4)
+           AND ($3::text IS NULL OR t.state = $3 OR ($3 = 'failed' AND t.state = 'done'
+                AND COALESCE((t.result #>> '{{counts,failed}}')::int, 0) > 0)) AND ($4::text IS NULL OR t."originKind" = $4)
            AND ($5::text IS NULL OR t.subject ->> 'title' ILIKE $5)"#
     )
 }
@@ -1063,11 +1064,11 @@ mod tests {
             internal: true,
             ..Kind::server("X", "c", "l")
         };
-        let plain = Kind {
-            legacy_producer: false,
-            ..Kind::server("Y", "c", "l")
+        let plain = Kind::server("Y", "c", "l");
+        let legacy = Kind {
+            legacy_producer: true,
+            ..Kind::server("Z", "c", "l")
         };
-        let legacy = Kind::server("Z", "c", "l");
         let keep = |k: Option<&Kind>, o, s, f| keeps_history(k, o, s, f, false);
         assert!(keep(Some(&plain), OriginKind::Manual, TaskState::Done, 0));
         assert!(keep(

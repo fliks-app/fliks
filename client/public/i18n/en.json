@@ -2114,6 +2114,7 @@
       "data_volatile": "The data folder is not persistent: data is lost when the container is recreated.",
       "job_failed": "The task {{job}} failed on its last run.",
       "tasks_paused": "Activity has been paused for {{days}} days.",
+      "backup_disabled": "Backups are turned off: no automatic backup is made.",
       "accounts_differ_by_case": "Accounts {{names}} differ only by case. Both still sign in with their own password; rename one.",
       "unknown": "A check reports a problem."
     },
@@ -7469,7 +7470,14 @@
       "engine_unavailable": "The engine is not available",
       "engine_busy": "The engine is busy with playback",
       "engine_queue": "Waiting in the engine queue",
-      "lane_full": "Queued"
+      "lane_full": "Queued",
+      "optimize_paused": "Waiting: the optimization queue is paused",
+      "outside_window": "Waiting: outside the optimization window, until {{until}}",
+      "no_worker": "Waiting for a worker device"
+    },
+    "stop_note": {
+      "LibraryImport": "The {{done}} titles imported stay; the {{remaining}} remaining will not be imported.",
+      "bulk": "The {{done}} items already processed stay; the {{remaining}} remaining will not be processed."
     },
     "exempt": {
       "playback": "Playback",
@@ -7482,6 +7490,7 @@
       "partial": "{{done}} done, {{failed}} failed"
     },
     "step": {
+      "finalising": "Finalizing {{count}} items",
       "SubtitleTranslate": {
         "waiting": "Waiting for a translation slot",
         "translating": "Translating"

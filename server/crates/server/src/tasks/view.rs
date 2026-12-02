@@ -2,7 +2,7 @@
 use super::{
     control::{self, Can},
     kinds::{self, Executor, Kind},
-    model::{TaskRow, TaskState},
+    model::{TaskRow, TaskState, band},
     pause::PauseStatus,
     progress::Counter,
     store::{self, ChildStats},
@@ -21,8 +21,10 @@ pub fn category(kind: &str) -> &'static str {
     kinds::lookup(kind).map_or("other", |k| k.category)
 }
 
-fn label(kind: &str) -> Value {
-    json!({ "key": format!("tasks.kind.{kind}") })
+fn label(row: &TaskRow) -> Value {
+    row.label
+        .clone()
+        .unwrap_or_else(|| json!({ "key": format!("tasks.kind.{}", row.kind) }))
 }
 
 /// What a batch of rows reads besides themselves.
@@ -38,6 +40,54 @@ struct Facts {
     below: HashMap<i64, bool>,
     restoring: bool,
     engine_down: bool,
+    /// Children past the kind's main phase and those only finalising, per root of such a kind.
+    main: HashMap<i64, MainCounts>,
+    optimize: OptimizeGate,
+}
+
+/// What holds a queued worker task back, read once per batch.
+#[derive(Default)]
+struct OptimizeGate {
+    paused: bool,
+    /// Start of the window while it is closed, `HH:MM` in the server zone.
+    closed_until: Option<String>,
+    no_worker: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct MainCounts {
+    past: i64,
+    finalising: i64,
+}
+
+/// A child is past a main phase once its own body ended: done, or waiting for its follow-ups.
+async fn main_counts(db: &sqlx::PgPool, ids: &[i64]) -> sqlx::Result<HashMap<i64, MainCounts>> {
+    let rows: Vec<(i64, i64, i64)> = sqlx::query_as(
+        r#"SELECT "parentId",
+                  count(*) FILTER (WHERE state IN ('done', 'skipped') OR (state = 'running' AND phase = 'children')),
+                  count(*) FILTER (WHERE state = 'running' AND phase = 'children')
+           FROM tasks WHERE "parentId" = ANY($1) GROUP BY "parentId""#,
+    )
+    .bind(ids)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, past, finalising)| (id, MainCounts { past, finalising }))
+        .collect())
+}
+
+async fn optimize_gate(st: &AppState) -> sqlx::Result<OptimizeGate> {
+    let conf = crate::queue::settings::load(&st.db).await?;
+    let closed_until = (!conf.open_now())
+        .then_some(conf.window)
+        .flatten()
+        .map(|w| format!("{:02}:{:02}", w.start_min / 60, w.start_min % 60));
+    Ok(OptimizeGate {
+        paused: conf.paused,
+        closed_until,
+        no_worker: st.queue.workers().is_empty(),
+    })
 }
 
 async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
@@ -58,6 +108,19 @@ async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
     for r in &queued {
         ahead.insert(r.id, store::queued_ahead(&st.db, r).await?);
     }
+    let mains: Vec<i64> = rows
+        .iter()
+        .filter(|r| r.is_root() && kinds::lookup(&r.kind).is_some_and(|k| k.main_phase.is_some()))
+        .map(|r| r.id)
+        .collect();
+    let optimize = if queued
+        .iter()
+        .any(|r| kinds::lookup(&r.kind).is_some_and(|k| k.executor == Executor::Worker))
+    {
+        optimize_gate(st).await?
+    } else {
+        OptimizeGate::default()
+    };
     let mut below = HashMap::new();
     for r in rows {
         let pausable = kinds::lookup(&r.kind).is_some_and(|k| k.pausable);
@@ -77,6 +140,8 @@ async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
         below,
         restoring: st.tasks.gate().is_closed(),
         engine_down: st.engine.status() != crate::engine::Status::Up,
+        main: main_counts(&st.db, &mains).await?,
+        optimize,
     })
 }
 
@@ -93,8 +158,11 @@ fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<S
             _ => None,
         };
     }
-    if row.state != TaskState::Queued || kind.executor == Executor::Worker {
+    if row.state != TaskState::Queued {
         return None;
+    }
+    if kind.executor == Executor::Worker {
+        return worker_wait(row, kind, f);
     }
     let root_paused =
         row.root_id != row.id && f.roots.get(&row.root_id) == Some(&TaskState::Paused);
@@ -109,6 +177,40 @@ fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<S
     }
     if kind.executor == Executor::Engine && f.engine_down {
         return Some((key_of("tasks.wait.engine_unavailable"), None));
+    }
+    if row.attempt > 0 && row.not_before > Utc::now() {
+        let at = iso(row.not_before);
+        return Some((
+            json!({ "key": "tasks.wait.retry_at", "params": { "at": at } }),
+            Some(at),
+        ));
+    }
+    if let Some(task) = f.after.get(&row.id) {
+        return Some((
+            json!({ "key": "tasks.wait.after", "params": { "task": task } }),
+            None,
+        ));
+    }
+    let used = f.lanes.get(&row.lane).copied().unwrap_or(0);
+    (used >= i64::from(kind.limit.cap())).then(|| (key_of("tasks.wait.lane_full"), None))
+}
+
+/// A queued worker task waits on the optimize queue's pause and window, a worker, a retry or its predecessor.
+/// A followed karaoke step (user band) skips the queue's pause and window.
+fn worker_wait(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<String>)> {
+    let gated = row.lane == "optimize" || row.priority < band::USER;
+    if gated && f.optimize.paused {
+        return Some((key_of("tasks.wait.optimize_paused"), None));
+    }
+    if gated && let Some(until) = &f.optimize.closed_until {
+        let params = json!({ "until": until });
+        return Some((
+            json!({ "key": "tasks.wait.outside_window", "params": params }),
+            None,
+        ));
+    }
+    if row.lane == "optimize" && f.optimize.no_worker {
+        return Some((key_of("tasks.wait.no_worker"), None));
     }
     if row.attempt > 0 && row.not_before > Utc::now() {
         let at = iso(row.not_before);
@@ -162,7 +264,11 @@ fn progress(row: &TaskRow, kind: Option<&Kind>, f: &Facts) -> Option<Value> {
         (true, Some(total)) => {
             let stats = f.stats.get(&row.id).copied().unwrap_or_default();
             let done = counts.and_then(|c| c["done"].as_i64()).unwrap_or(0);
-            (done + (stats.total - stats.active), Some(total))
+            let ended = f
+                .main
+                .get(&row.id)
+                .map_or(stats.total - stats.active, |m| m.past);
+            (done + ended, Some(total))
         }
         _ => {
             let c = f.progress.get(&row.id)?;
@@ -218,6 +324,28 @@ fn can_json(c: &Can) -> Value {
     Value::Object(m)
 }
 
+/// What a stop keeps and what is dropped, for a root that counts its children.
+fn stop_note(row: &TaskRow, kind: Option<&Kind>, f: &Facts) -> Option<Value> {
+    let kind = kind.filter(|_| row.is_root() && row.state.is_active())?;
+    let key = kind
+        .stop_note
+        .or_else(|| kind.pausable.then_some("tasks.stop_note.bulk"))?;
+    let total = row.result.as_ref()?.pointer("/counts/total")?.as_i64()?;
+    let stats = f.stats.get(&row.id).copied().unwrap_or_default();
+    let ended = f
+        .main
+        .get(&row.id)
+        .map_or(stats.total - stats.active, |m| m.past);
+    let done = row
+        .result
+        .as_ref()
+        .and_then(|r| r.pointer("/counts/done"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        + ended;
+    Some(json!({ "key": key, "params": { "done": done, "remaining": (total - done).max(0) } }))
+}
+
 fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
     let kind = kinds::lookup(&row.kind);
     let stats = f.stats.get(&row.id).copied().unwrap_or_default();
@@ -226,7 +354,7 @@ fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
     m.insert("id".into(), json!(row.id));
     m.insert("kind".into(), json!(row.kind));
     m.insert("category".into(), json!(category(&row.kind)));
-    m.insert("label".into(), label(&row.kind));
+    m.insert("label".into(), label(row));
     if let Some(s) = &row.subject {
         m.insert("subject".into(), s.clone());
     }
@@ -240,6 +368,11 @@ fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
     }
     if active && let Some(step) = f.progress.get(&row.id).and_then(|c| c.step.as_deref()) {
         m.insert("step".into(), key_of(step));
+    } else if active && let Some(n) = f.main.get(&row.id).map(|m| m.finalising).filter(|n| *n > 0) {
+        m.insert(
+            "step".into(),
+            json!({ "key": "tasks.step.finalising", "params": { "count": n } }),
+        );
     }
     if let Some(k) = kind
         && let Some((reason, at)) = wait_reason(row, k, f)
@@ -288,6 +421,9 @@ fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
     }
     if let Some(r) = row.origin_ref.as_ref().and_then(|r| r.get("retryOf")) {
         m.insert("retryOf".into(), r.clone());
+    }
+    if let Some(note) = stop_note(row, kind, f) {
+        m.insert("stopNote".into(), note);
     }
     m.insert("priority".into(), json!(row.priority));
     m.insert("rootId".into(), json!(row.root_id));

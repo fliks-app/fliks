@@ -85,6 +85,40 @@ async fn enqueued(ctx: &TaskCtx, kind: &str, key_sql: &str) -> Result<HashSet<i6
     Ok(keys.into_iter().flatten().collect())
 }
 
+/// A child under a bulk root; an item another task already holds becomes a `skipped` child, so the
+/// root's count still reaches its total.
+pub async fn enqueue_item(ctx: &TaskCtx, new: NewTask) -> Result<(), TaskError> {
+    let held = ctx.enqueue_child(new.clone()).await?.joined;
+    if held {
+        skipped_child(ctx, &new).await?;
+    }
+    Ok(())
+}
+
+/// The ended child an item active elsewhere leaves under `ctx`'s root.
+pub async fn skipped_child(ctx: &TaskCtx, new: &NewTask) -> Result<(), TaskError> {
+    let lane = crate::tasks::kinds::lookup(&new.kind)
+        .map_or_else(|| new.kind.clone(), |k| (k.lane)(&new.kind, &new.payload));
+    sqlx::query(
+        r#"INSERT INTO tasks (id, "parentId", "rootId", kind, lane, payload, "mediaId", "mediaFileId", subject,
+             state, priority, position, exempt, "originKind", "originUserId", "originRef", "startedAt", "endedAt")
+           SELECT s.id, p.id, p."rootId", $2, $3, $4, $5, $6, $7, 'skipped', $8, s.id, p.exempt,
+             p."originKind", p."originUserId", p."originRef", now(), now()
+           FROM tasks p, nextval(pg_get_serial_sequence('tasks', 'id')) AS s(id) WHERE p.id = $1"#,
+    )
+    .bind(ctx.row.id)
+    .bind(&new.kind)
+    .bind(lane)
+    .bind(&new.payload)
+    .bind(new.media_id)
+    .bind(new.media_file_id)
+    .bind(&new.subject)
+    .bind(new.priority.unwrap_or_default())
+    .execute(&ctx.st.db)
+    .await?;
+    Ok(())
+}
+
 /// At each chunk boundary: stop when asked, and record that the body still moves.
 async fn between_chunks(ctx: &TaskCtx, i: usize, total: usize) -> Result<(), TaskError> {
     if !i.is_multiple_of(CHUNK) {
@@ -260,7 +294,7 @@ async fn refresh_children(ctx: &TaskCtx, rows: &[&MediaRow]) -> Done {
             .subject(serde_json::to_value(m.subject()).unwrap_or_default())
             .payload(json!({ "mediaId": m.id, "bulk": true }))
             .priority(band::BACKGROUND);
-        ctx.enqueue_child(new).await?;
+        enqueue_item(ctx, new).await?;
     }
     fanned_out(ctx, total).await
 }
@@ -309,7 +343,7 @@ async fn rescan(ctx: &TaskCtx, select: MediaQuery<'_>) -> Done {
             .subject(serde_json::to_value(subject).unwrap_or_default())
             .payload(json!({ "mediaId": id, "force": false, "bulk": true }))
             .priority(band::NORMAL);
-        ctx.enqueue_child(new).await?;
+        enqueue_item(ctx, new).await?;
     }
     fanned_out(ctx, total).await
 }
@@ -334,8 +368,10 @@ async fn sprites(ctx: &TaskCtx, force: bool) -> Done {
         between_chunks(ctx, i, total).await?;
         let queued =
             stream::enqueue_sprite(st, *id, force, band, ctx.row.origin(), Some(ctx.row.id)).await;
-        if let Err(e) = queued {
-            tracing::warn!("Sprite not queued for file #{id}: {e:?}");
+        match queued {
+            Ok(Some((new, q))) if q.joined => skipped_child(ctx, &new).await?,
+            Ok(_) => {}
+            Err(e) => tracing::warn!("Sprite not queued for file #{id}: {e:?}"),
         }
     }
     fanned_out(ctx, total).await

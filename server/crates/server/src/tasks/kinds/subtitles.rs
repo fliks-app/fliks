@@ -40,12 +40,13 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
         dup: join_dups(),
         merge: keep_old,
         activity: Some(|r| {
-            (
-                "SubtitleSync".to_owned(),
-                format!("SubtitleSync:{}", num(&r.payload, "subtitleId")),
-            )
+            Some({
+                (
+                    "SubtitleSync".to_owned(),
+                    format!("SubtitleSync:{}", num(&r.payload, "subtitleId")),
+                )
+            })
         }),
-        legacy_producer: false,
         ..Kind::server("SubtitleSync", "subtitles", "tasks.kind.SubtitleSync")
     };
     let ocr = Kind {
@@ -59,12 +60,13 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
         dup: join_dups(),
         merge: keep_old,
         activity: Some(|r| {
-            (
-                "SubtitleOcr".to_owned(),
-                format!("SubtitleOcr:{}", num(&r.payload, "placeholder")),
-            )
+            Some({
+                (
+                    "SubtitleOcr".to_owned(),
+                    format!("SubtitleOcr:{}", num(&r.payload, "placeholder")),
+                )
+            })
         }),
-        legacy_producer: false,
         ..Kind::server("SubtitleOcr", "subtitles", "tasks.kind.SubtitleOcr")
     };
     let transcribe = Kind {
@@ -84,12 +86,13 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
         dup: join_dups(),
         merge: keep_old,
         activity: Some(|r| {
-            (
-                "SubtitleTranscribe".to_owned(),
-                format!("SubtitleTranscribe:{}", num(&r.payload, "placeholder")),
-            )
+            Some({
+                (
+                    "SubtitleTranscribe".to_owned(),
+                    format!("SubtitleTranscribe:{}", num(&r.payload, "placeholder")),
+                )
+            })
         }),
-        legacy_producer: false,
         ..Kind::server(
             "SubtitleTranscribe",
             "subtitles",
@@ -118,7 +121,6 @@ pub fn translate_kinds() -> Vec<Kind> {
             running: Dup::Join,
         },
         on_restart: Restart::Resume,
-        legacy_producer: false,
         ..Kind::server(translate::KIND, "subtitles", "tasks.kind.SubtitleTranslate")
     }]
 }

@@ -310,10 +310,10 @@ async fn write_fact(
         }
     } else {
         sqlx::query(
-            r#"INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, priority, error, result,
-                 "createdAt", "finishedAt")
-               SELECT w."jobId", t.kind, t.state, t."mediaFileId", t.payload, t.priority, t.error, t.result,
-                 t."createdAt", now() FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id WHERE t.id = $1
+            r#"INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, priority, attempt, failures,
+                 error, result, "createdAt", "finishedAt")
+               SELECT w."jobId", t.kind, t.state, t."mediaFileId", t.payload, t.priority, t.attempt, w.failures,
+                 t.error, t.result, t."createdAt", now() FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id WHERE t.id = $1
                ON CONFLICT ("jobId") DO NOTHING"#,
         )
         .bind(row.id)

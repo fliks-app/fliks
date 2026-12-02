@@ -44,7 +44,6 @@ fn unit(name: &'static str, label: &'static str) -> Kind {
             route: Dup::Refuse,
             running: Dup::Ignore,
         },
-        legacy_producer: false,
         ..Kind::server(name, "library", label)
     }
 }
@@ -54,7 +53,7 @@ pub fn kinds() -> Vec<Kind> {
         Kind {
             body: Some(|ctx| write::identify_body(ctx).boxed()),
             dedupe: identify_key,
-            activity: Some(|r| ("Identify".into(), format!("Identify:{}", media_id(r)))),
+            activity: Some(|r| Some(("Identify".into(), format!("Identify:{}", media_id(r))))),
             ..unit("Identify", "tasks.kind.Identify")
         },
         Kind {
@@ -66,10 +65,12 @@ pub fn kinds() -> Vec<Kind> {
             },
             limit: Limit::One,
             activity: Some(|r| {
-                (
-                    "RefreshMetadata".into(),
-                    format!("RefreshMetadata:{}", media_id(r)),
-                )
+                Some({
+                    (
+                        "RefreshMetadata".into(),
+                        format!("RefreshMetadata:{}", media_id(r)),
+                    )
+                })
             }),
             ..unit("RefreshMediaMetadata", "tasks.kind.RefreshMediaMetadata")
         },
@@ -77,13 +78,15 @@ pub fn kinds() -> Vec<Kind> {
             body: Some(|ctx| write::refresh_episode_body(ctx).boxed()),
             dedupe: episode_key,
             activity: Some(|r| {
-                (
-                    "RefreshEpisodeMetadata".into(),
-                    format!(
-                        "RefreshEpisodeMetadata:{}",
-                        r.payload["episodeId"].as_i64().unwrap_or_default()
-                    ),
-                )
+                Some({
+                    (
+                        "RefreshEpisodeMetadata".into(),
+                        format!(
+                            "RefreshEpisodeMetadata:{}",
+                            r.payload["episodeId"].as_i64().unwrap_or_default()
+                        ),
+                    )
+                })
             }),
             ..unit(
                 "RefreshEpisodeMetadata",
@@ -93,7 +96,7 @@ pub fn kinds() -> Vec<Kind> {
         Kind {
             body: Some(|ctx| move_body(ctx).boxed()),
             dedupe: move_key,
-            activity: Some(|r| ("MediaMove".into(), format!("MediaMove:{}", media_id(r)))),
+            activity: Some(|r| Some(("MediaMove".into(), format!("MediaMove:{}", media_id(r))))),
             // A hard stop mid-move would leave links the boot journal rollback alone undoes.
             stoppable: false,
             on_restart: Restart::Rollback,

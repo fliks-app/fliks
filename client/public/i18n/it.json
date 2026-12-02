@@ -2114,6 +2114,7 @@
       "data_volatile": "La cartella dei dati non è persistente: i dati si perdono quando il container viene ricreato.",
       "job_failed": "L'attività {{job}} è fallita all'ultima esecuzione.",
       "tasks_paused": "L'attività è in pausa da {{days}} giorni.",
+      "backup_disabled": "I backup sono disattivati: non viene eseguito alcun backup automatico.",
       "accounts_differ_by_case": "Gli account {{names}} differiscono solo per maiuscole e minuscole. Entrambi accedono ancora con la propria password; rinominane uno.",
       "unknown": "Un controllo segnala un problema."
     },
@@ -7469,7 +7470,14 @@
       "engine_unavailable": "Il motore non è disponibile",
       "engine_busy": "Il motore è occupato con una riproduzione",
       "engine_queue": "In attesa nella coda del motore",
-      "lane_full": "In coda"
+      "lane_full": "In coda",
+      "optimize_paused": "In attesa: la coda di ottimizzazione è in pausa",
+      "outside_window": "In attesa: fuori dalla finestra di ottimizzazione, fino alle {{until}}",
+      "no_worker": "In attesa di un dispositivo di lavoro"
+    },
+    "stop_note": {
+      "LibraryImport": "I {{done}} titoli importati restano; i {{remaining}} rimanenti non saranno importati.",
+      "bulk": "I {{done}} elementi già elaborati restano; i {{remaining}} rimanenti non saranno elaborati."
     },
     "exempt": {
       "playback": "Riproduzione",
@@ -7482,6 +7490,7 @@
       "partial": "{{done}} riuscite, {{failed}} fallite"
     },
     "step": {
+      "finalising": "Finalizzazione di {{count}} elementi",
       "SubtitleTranslate": {
         "waiting": "In attesa di uno slot di traduzione",
         "translating": "Traduzione in corso"

@@ -103,6 +103,9 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
         .collect();
     failed.sort_unstable();
     out.extend(failed.into_iter().map(checks::job));
+    if !crate::tasks::schedules::enabled(st, "Backup").await {
+        out.push(checks::backup_disabled());
+    }
     let pause = crate::tasks::pause::status(&st.db).await?;
     out.extend(checks::tasks_paused(pause.days(chrono::Utc::now())));
     out.extend(checks::accounts_differ_by_case(

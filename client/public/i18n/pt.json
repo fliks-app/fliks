@@ -2114,6 +2114,7 @@
       "data_volatile": "A pasta de dados não é persistente: os dados perdem-se quando o contentor é recriado.",
       "job_failed": "A tarefa {{job}} falhou na última execução.",
       "tasks_paused": "A atividade está em pausa há {{days}} dias.",
+      "backup_disabled": "As cópias de segurança estão desativadas: não é feita nenhuma cópia automática.",
       "accounts_differ_by_case": "As contas {{names}} diferem apenas em maiúsculas e minúsculas. Ambas continuam a iniciar sessão com a sua palavra-passe; mude o nome de uma.",
       "unknown": "Uma verificação assinala um problema."
     },
@@ -7469,7 +7470,14 @@
       "engine_unavailable": "O motor não está disponível",
       "engine_busy": "O motor está ocupado com uma reprodução",
       "engine_queue": "À espera na fila do motor",
-      "lane_full": "Em fila"
+      "lane_full": "Em fila",
+      "optimize_paused": "Em espera: a fila de otimização está em pausa",
+      "outside_window": "Em espera: fora da janela de otimização, até às {{until}}",
+      "no_worker": "A aguardar um dispositivo de trabalho"
+    },
+    "stop_note": {
+      "LibraryImport": "Os {{done}} títulos importados ficam; os {{remaining}} restantes não serão importados.",
+      "bulk": "Os {{done}} itens já processados ficam; os {{remaining}} restantes não serão processados."
     },
     "exempt": {
       "playback": "Reprodução",
@@ -7482,6 +7490,7 @@
       "partial": "{{done}} concluídas, {{failed}} falhadas"
     },
     "step": {
+      "finalising": "A finalizar {{count}} itens",
       "SubtitleTranslate": {
         "waiting": "A aguardar uma vaga de tradução",
         "translating": "A traduzir"

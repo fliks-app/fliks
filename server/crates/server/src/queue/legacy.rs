@@ -32,7 +32,7 @@ const ENCODES: &str = r#"SELECT e."jobId", e.id, e.kind, e."mediaFileId", e.outc
     e."createdAt", e."updatedAt", e."startedAt", e."encodedAt", e."finishedAt"
   FROM optimize_encodes e"#;
 
-const KARAOKE: &str = r#"SELECT k."jobId", NULL::bigint, k.kind, k."mediaFileId", k.outcome, k.priority, 0::bigint, 0, 0,
+const KARAOKE: &str = r#"SELECT k."jobId", NULL::bigint, k.kind, k."mediaFileId", k.outcome, k.priority, 0::bigint, k.attempt, k.failures,
     (CASE WHEN k.outcome = 'done' THEN 1 ELSE 0 END)::real, false, NULL::text, NULL::text, NULL::text, k.error,
     NULL::text, NULL::bigint, NULL::bigint, k.payload, k.result, NULL::jsonb, false,
     k."createdAt", k."updatedAt", NULL::timestamptz, NULL::timestamptz, k."finishedAt"

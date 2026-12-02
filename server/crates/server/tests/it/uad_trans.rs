@@ -11,6 +11,7 @@ async fn the_domain_migration_fails_running_translations(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    crate::before_domain_tasks(&pool).await;
     sqlx::raw_sql(sqlx::AssertSqlSafe(crate::migration_section(
         "domain-tasks",
     )))

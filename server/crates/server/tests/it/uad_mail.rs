@@ -13,6 +13,7 @@ async fn unfinished_book_sends_end_as_interrupted(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    crate::before_domain_tasks(&pool).await;
     sqlx::raw_sql(crate::migration_section("domain-tasks"))
         .execute(&pool)
         .await

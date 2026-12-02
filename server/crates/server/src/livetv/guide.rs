@@ -399,7 +399,14 @@ pub struct GuideSyncResult {
 /// Runs as a task and waits for its end; a sync already queued or running for the source is `Running`.
 pub async fn sync(st: &AppState, id: i32) -> Result<GuideSyncResult, SyncError> {
     find(&st.db, id).await?.ok_or(SyncError::NotFound(id))?;
-    let task = enqueue_task(st, "LiveTvGuideSync", json!({"guideSourceId": id}), true).await?;
+    let task = enqueue_task(
+        st,
+        "LiveTvGuideSync",
+        json!({"guideSourceId": id}),
+        true,
+        false,
+    )
+    .await?;
     let ended = tasks::wait_for(st, task)
         .await
         .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;

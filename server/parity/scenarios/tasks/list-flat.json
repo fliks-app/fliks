@@ -116,7 +116,14 @@
               },
               "rootId": 12,
               "startedAt": "2026-12-01T08:30:00.000Z",
-              "state": "running"
+              "state": "running",
+              "stopNote": {
+                "key": "tasks.stop_note.bulk",
+                "params": {
+                  "done": 1,
+                  "remaining": 2
+                }
+              }
             },
             {
               "activeDescendants": 0,

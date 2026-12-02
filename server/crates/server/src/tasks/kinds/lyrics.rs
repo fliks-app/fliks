@@ -40,7 +40,6 @@ pub fn kinds() -> Vec<Kind> {
             running: Dup::Join,
         },
         on_restart: Restart::Resume,
-        legacy_producer: false,
         internal: true,
         ..Kind::server("LyricsFetch", "library", "tasks.kind.LyricsFetch")
     }]

@@ -584,18 +584,19 @@ async fn a_key_reads_the_status_of_its_libraries_only(pool: PgPool) {
         (200, &json!(1), &json!(2), vec!["L1".to_owned()])
     );
 
-    for (kind, subject) in [
-        ("in", Some(json!({"title": "t", "mediaId": 10}))),
-        ("out", Some(json!({"title": "t", "mediaId": 11}))),
-        ("bare", None),
-        ("titled", Some(json!({"title": "t"}))),
+    for (kind, media, subject) in [
+        ("Identify", Some(10), Some(json!({"title": "t", "mediaId": 10}))),
+        ("Identify", Some(11), Some(json!({"title": "t", "mediaId": 11}))),
+        ("Rescan", None, None),
+        ("MediaMove", None, Some(json!({"title": "t"}))),
     ] {
         sqlx::query(
             r#"WITH n AS (SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id)
-               INSERT INTO tasks (id, "rootId", kind, lane, subject, state, position, "originKind", "notBefore")
-               SELECT id, id, $1, $1, $2, 'queued', id, 'system', now() + interval '1 hour' FROM n"#,
+               INSERT INTO tasks (id, "rootId", kind, lane, "mediaId", subject, state, position, "originKind", "notBefore")
+               SELECT id, id, $1, $1 || id, $2, $3, 'queued', id, 'system', now() + interval '1 hour' FROM n"#,
         )
         .bind(kind)
+        .bind(media)
         .bind(subject)
         .execute(&c.st.db)
         .await
@@ -610,10 +611,13 @@ async fn a_key_reads_the_status_of_its_libraries_only(pool: PgPool) {
             .collect()
     };
     let (_, all) = c.session("GET", "/api/system/activity", &root, None).await;
-    assert_eq!(ids(&all), ["in", "out", "bare", "titled"]);
+    assert_eq!(
+        ids(&all),
+        ["Identify:10", "Identify:11", "Rescan:0", "MediaMove:0"]
+    );
     let (s, mine) = c.send("GET", "/api/system/activity", &bearer, None).await;
     assert_eq!(
         (s, ids(&mine), &mine["total"]),
-        (200, vec!["in".to_owned()], &json!(1))
+        (200, vec!["Identify:10".to_owned()], &json!(1))
     );
 }

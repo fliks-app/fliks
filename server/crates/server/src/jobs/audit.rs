@@ -38,12 +38,13 @@ const STATUS: &str = "CASE state WHEN 'queued' THEN 'queued' WHEN 'running' THEN
 const LISTED: &str = r#""parentId" IS NULL AND NOT COALESCE("originRef" ? 'bulk', false)"#;
 
 /// The `Command` columns of a `tasks` row; a cancelled row reads as interrupted, or as stopped by a user.
+/// `UpdatePlugins` alone had a body of its own, its updated/skipped summary.
 fn projection(from: &str) -> String {
     format!(
         r#"SELECT id::int4 AS id, "createdAt", "updatedAt", kind AS name, {STATUS} AS status,
              "startedAt" AS "startedOn", "endedAt" AS "endedOn",
              CASE "originKind" WHEN 'manual' THEN 'manual' WHEN 'scheduled' THEN 'scheduled' ELSE 'auto' END AS trigger,
-             NULLIF(payload || CASE WHEN state = 'cancelled' AND "stoppedBy" IS NOT NULL THEN '{{"error": "system.command_stopped"}}'::jsonb
+             NULLIF(payload || CASE WHEN kind = 'UpdatePlugins' THEN COALESCE(result, '{{}}'::jsonb) ELSE '{{}}'::jsonb END || CASE WHEN state = 'cancelled' AND "stoppedBy" IS NOT NULL THEN '{{"error": "system.command_stopped"}}'::jsonb
                WHEN state = 'cancelled' THEN '{{"error": "system.command_interrupted"}}'::jsonb
                WHEN error IS NOT NULL THEN jsonb_build_object('error', error->>'key') ELSE '{{}}'::jsonb END,
                '{{}}'::jsonb) AS body
@@ -104,4 +105,34 @@ pub async fn last_runs(
         .fetch_all(db)
         .await?;
     Ok(rows.into_iter().map(|(n, s, st)| (n, (s, st))).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[sqlx::test(migrations = false)]
+    async fn the_commands_list_keeps_the_update_summary_and_no_row_of_a_new_kind(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::query(
+            r#"INSERT INTO tasks (id, "rootId", kind, lane, state, payload, "originKind", result, "endedAt", position)
+               VALUES (1, 1, 'UpdatePlugins', 'UpdatePlugins', 'done', '{}', 'manual',
+                         '{"updated": ["a"], "skipped": []}', now(), 1),
+                      (2, 2, 'Backup', 'backup', 'done', '{}', 'scheduled', '{"backup": {"filename": "x"}}', now(), 2),
+                      (3, 3, 'Reprobe', 'Reprobe', 'done', '{}', 'system', NULL, now(), 3),
+                      (4, 4, 'ImportSonarrFollowUp', 'x', 'done', '{}', 'system', NULL, now(), 4)"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let (rows, total) = page(&db, 0, 25).await.unwrap();
+        let by_name: HashMap<_, _> = rows.iter().map(|r| (r.name.as_str(), &r.body)).collect();
+        assert_eq!(total, 2, "Reprobe and the follow-ups have no command row");
+        assert_eq!(
+            by_name["UpdatePlugins"],
+            &Some(json!({"updated": ["a"], "skipped": []}))
+        );
+        assert_eq!(by_name["Backup"], &None);
+    }
 }

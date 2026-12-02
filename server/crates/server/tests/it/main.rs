@@ -60,6 +60,7 @@ mod settings;
 mod smart_playlists;
 mod social;
 mod subsonic;
+mod tasks_compat;
 mod topology;
 mod tvos_contract;
 mod uad_books;
@@ -75,6 +76,21 @@ pub(crate) fn migration_section(name: &str) -> &'static str {
     let from = SQL.find(&marker).expect("section exists") + marker.len();
     let rest = &SQL[from..];
     &rest[..rest.find("\n-- section: ").unwrap_or(rest.len())]
+}
+
+/// The shape `book_merges` and `libraries` had before the domain-tasks section drops its columns.
+pub(crate) async fn before_domain_tasks(pool: &sqlx::PgPool) {
+    sqlx::raw_sql(
+        r#"ALTER TABLE book_merges DROP CONSTRAINT "CK_book_merges_state";
+           ALTER TABLE book_merges ADD COLUMN attempts int NOT NULL DEFAULT 0,
+             ADD COLUMN "nextAttemptAt" timestamptz, ADD COLUMN "jobId" text;
+           ALTER TABLE book_merges ADD CONSTRAINT "CK_book_merges_state"
+             CHECK (state IN ('running', 'failed', 'retry', 'replace', 'done'));
+           ALTER TABLE libraries ADD COLUMN "mergeM4bBackfill" int NOT NULL DEFAULT 0"#,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// The server binary read at run time: a nextest archive runs it where `env!` baked another path.

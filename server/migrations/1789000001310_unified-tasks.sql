@@ -183,6 +183,8 @@ CREATE TABLE karaoke_steps (
   "mediaFileId" integer REFERENCES media_files(id) ON DELETE SET NULL,
   payload jsonb NOT NULL,
   priority integer NOT NULL DEFAULT 0,
+  attempt integer NOT NULL DEFAULT 0,
+  failures integer NOT NULL DEFAULT 0,
   error jsonb,
   result jsonb,
   "createdAt" timestamptz NOT NULL DEFAULT now(),
@@ -192,10 +194,11 @@ CREATE TABLE karaoke_steps (
 CREATE INDEX "IDX_karaoke_steps_mediaFileId" ON karaoke_steps ("mediaFileId");
 CREATE TRIGGER set_updated_at BEFORE UPDATE ON karaoke_steps FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- Active jobs become tasks. Prioritized rows (above the `user` band) keep their order as positions.
+-- Active jobs become tasks, their task ids in job order: a position is the task id, so the backlog keeps its order
+-- and a job queued later lands behind it. Rows above the `user` band sort first by priority.
 CREATE TEMP TABLE job_map AS
-SELECT id AS "jobId", nextval(pg_get_serial_sequence('tasks', 'id')) AS "taskId"
-FROM jobs WHERE state IN ('queued', 'leased', 'staged', 'committing');
+SELECT "jobId", nextval(pg_get_serial_sequence('tasks', 'id')) AS "taskId"
+FROM (SELECT id AS "jobId" FROM jobs WHERE state IN ('queued', 'leased', 'staged', 'committing') ORDER BY id) q;
 
 ALTER TABLE tasks DISABLE TRIGGER set_updated_at;
 INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", payload, "mediaFileId", state, phase, priority, position,
@@ -206,7 +209,7 @@ SELECT m."taskId", m."taskId", j.kind, CASE WHEN j.kind IN ('optimize', 'verify'
        CASE WHEN j.state = 'queued' THEN 'queued' ELSE 'running' END,
        CASE WHEN j.state = 'queued' THEN NULL ELSE j.state END,
        GREATEST(-10, LEAST(j.priority, 2)),
-       CASE WHEN j.priority > 2 THEN -j.priority::bigint ELSE j.id END,
+       CASE WHEN j.priority > 2 THEN (-j.priority::bigint << 32) + m."taskId" ELSE m."taskId" END,
        j."notBefore", j.attempt, 'system', j.error, j.result, j."createdAt", j."startedAt", j."updatedAt"
 FROM jobs j JOIN job_map m ON m."jobId" = j.id;
 ALTER TABLE tasks ENABLE TRIGGER set_updated_at;
@@ -230,21 +233,26 @@ SELECT id, kind, state, "mediaFileId", payload, "profileHash", priority, attempt
        result ->> 'trashPath', (result ->> 'trashPurgedAt')::timestamptz, result -> 'ocrTrash',
        (result ->> 'ocrPurgedAt')::timestamptz, result -> 'restore', (result ->> 'restoredAt')::timestamptz,
        "createdAt", "startedAt", "encodedAt", COALESCE("finishedAt", "updatedAt")
-FROM jobs WHERE kind IN ('optimize', 'verify') AND state IN ('done', 'skipped', 'failed');
+FROM jobs WHERE kind IN ('optimize', 'verify') AND state IN ('done', 'skipped', 'failed')
+  AND NOT (state = 'skipped' AND error ->> 'class' IN ('shared', 'ocr_pending'));
 
-INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, priority, error, result, "createdAt", "finishedAt")
-SELECT id, kind, state, "mediaFileId", payload, priority, error, result, "createdAt", COALESCE("finishedAt", "updatedAt")
-FROM jobs WHERE kind IN ('separate', 'align', 'melody') AND state IN ('done', 'skipped', 'failed');
+-- A cancelled step stays a failed one, as the background pass read it; a separation carries its profile.
+INSERT INTO karaoke_steps ("jobId", kind, outcome, "mediaFileId", payload, priority, attempt, failures, error, result,
+                           "createdAt", "finishedAt")
+SELECT id, kind, CASE WHEN state = 'cancelled' THEN 'failed' ELSE state END, "mediaFileId",
+       CASE WHEN kind = 'separate' THEN payload || jsonb_build_object('profile', "profileHash") ELSE payload END,
+       priority, attempt, failures, error, result, "createdAt", COALESCE("finishedAt", "updatedAt")
+FROM jobs WHERE kind IN ('separate', 'align', 'melody') AND state IN ('done', 'skipped', 'failed', 'cancelled');
 
 INSERT INTO media_file_optimization ("mediaFileId", "lastVerifiedAt", "corruptNotifiedAt", "reviewSharedAt")
 SELECT j."mediaFileId",
        max(j."finishedAt") FILTER (WHERE j.kind = 'verify' AND j.state = 'done'),
        max((j.result ->> 'corruptNotifiedAt')::timestamptz),
-       max(j."finishedAt") FILTER (WHERE j.state = 'skipped' AND j.error ->> 'class' = 'ocr_pending')
+       max(j."finishedAt") FILTER (WHERE j.state = 'skipped' AND j.error ->> 'class' IN ('shared', 'ocr_pending'))
 FROM jobs j JOIN media_files f ON f.id = j."mediaFileId"
 GROUP BY j."mediaFileId"
 HAVING bool_or(j.kind = 'verify' AND j.state = 'done') OR bool_or(j.result ? 'corruptNotifiedAt')
-    OR bool_or(j.state = 'skipped' AND j.error ->> 'class' = 'ocr_pending');
+    OR bool_or(j.state = 'skipped' AND j.error ->> 'class' IN ('shared', 'ocr_pending'));
 
 DROP TRIGGER media_files_cancel_jobs_delete ON media_files;
 DROP TRIGGER media_files_cancel_jobs_move ON media_files;
@@ -319,41 +327,29 @@ ALTER TABLE requests DROP COLUMN "attempts";
 -- section: domain-tasks
 -- BookMerge: a `running` or `retry` merge record becomes one queued task per media (notBefore from the retry
 -- time, the engine job id kept on the task); the record stays as the fact, `retry` folds into `running`.
-DO $uad_books$
-BEGIN
-  IF EXISTS (SELECT 1 FROM information_schema.columns
-             WHERE table_name = 'book_merges' AND column_name = 'jobId') THEN
-    EXECUTE $q$
-      WITH src AS (
-        SELECT DISTINCT ON (b."mediaId") b."mediaId", b."nextAttemptAt", b."jobId"
-        FROM book_merges b JOIN media m ON m.id = b."mediaId"
-        WHERE b.state IN ('running', 'retry')
-        ORDER BY b."mediaId", b."nextAttemptAt" DESC NULLS LAST
-      ), n AS (
-        SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id, s.* FROM src s
-      )
-      INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", state, priority, position, "notBefore",
-                         "engineJobId", "originKind", payload, "mediaId")
-      SELECT id, id, 'BookMerge', 'book-merge', 'merge:' || "mediaId", 'queued', 1, id,
-             COALESCE("nextAttemptAt", now()), "jobId", 'system',
-             jsonb_build_object('mediaId', "mediaId"), "mediaId"
-      FROM n
-      WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t."dedupeKey" = 'merge:' || n."mediaId"
-                          AND t.state IN ('queued', 'running', 'paused'))
-    $q$;
-  END IF;
-END
-$uad_books$;
+WITH src AS (
+  SELECT DISTINCT ON (b."mediaId") b."mediaId", b."nextAttemptAt", b."jobId"
+  FROM book_merges b JOIN media m ON m.id = b."mediaId"
+  WHERE b.state IN ('running', 'retry')
+  ORDER BY b."mediaId", b."nextAttemptAt" DESC NULLS LAST
+), n AS (
+  SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id, s.* FROM src s
+)
+INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", state, priority, position, "notBefore",
+                   "engineJobId", "originKind", payload, "mediaId")
+SELECT id, id, 'BookMerge', 'book-merge', 'merge:' || "mediaId", 'queued', 1, id,
+       COALESCE("nextAttemptAt", now()), "jobId", 'system',
+       jsonb_build_object('mediaId', "mediaId"), "mediaId"
+FROM n;
 
 ALTER TABLE book_merges DISABLE TRIGGER set_updated_at;
 UPDATE book_merges SET state = 'running' WHERE state = 'retry';
 ALTER TABLE book_merges ENABLE TRIGGER set_updated_at;
-ALTER TABLE book_merges DROP CONSTRAINT IF EXISTS "CK_book_merges_state";
+ALTER TABLE book_merges DROP CONSTRAINT "CK_book_merges_state";
 ALTER TABLE book_merges ADD CONSTRAINT "CK_book_merges_state"
   CHECK (state IN ('running', 'failed', 'replace', 'done'));
-ALTER TABLE book_merges DROP COLUMN IF EXISTS attempts, DROP COLUMN IF EXISTS "nextAttemptAt",
-  DROP COLUMN IF EXISTS "jobId";
-ALTER TABLE libraries DROP COLUMN IF EXISTS "mergeM4bBackfill";
+ALTER TABLE book_merges DROP COLUMN attempts, DROP COLUMN "nextAttemptAt", DROP COLUMN "jobId";
+ALTER TABLE libraries DROP COLUMN "mergeM4bBackfill";
 
 -- BookDrain: a pass has no state of its own; the boot enqueues one.
 -- BookSend: the book_sends row is the send log; its live status comes from the task. A send that was
@@ -375,8 +371,7 @@ WITH src AS (
    ORDER BY o."mediaFileId", o."sourceStreamIndex", o.id DESC
 ), n AS (
   SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id, src.* FROM src
-   WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t."dedupeKey" = 'ocr:' || src.fid || ':' || src.si
-                       AND t.state IN ('queued', 'running', 'paused'))
+
 )
 INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", state, position, priority, exempt, "originKind",
                    payload, "mediaId", "mediaFileId", subject)
@@ -397,8 +392,7 @@ WITH src AS (
    ORDER BY o."mediaFileId", o."sourceStreamIndex", o.id DESC
 ), n AS (
   SELECT nextval(pg_get_serial_sequence('tasks', 'id')) AS id, src.* FROM src
-   WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t."dedupeKey" = 'transcribe:' || src.fid || ':' || src.si
-                       AND t.state IN ('queued', 'running', 'paused'))
+
 )
 INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", state, position, priority, exempt, "originKind",
                    payload, "mediaId", "mediaFileId", subject)

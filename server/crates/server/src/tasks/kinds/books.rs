@@ -33,7 +33,6 @@ pub fn kinds() -> Vec<Kind> {
             // Five automatic retries; a failure the parts explain ends the task done.
             retry_delays: &[60, 120, 240, 480, 960],
             on_restart: Restart::Resume,
-            legacy_producer: false,
             ..Kind::server("BookMerge", "library", "tasks.kind.BookMerge")
         },
         // One global pass; an outage retries every 5 minutes for a day.
@@ -49,7 +48,6 @@ pub fn kinds() -> Vec<Kind> {
             },
             retry_delays: &[300; 288],
             on_restart: Restart::Resume,
-            legacy_producer: false,
             internal: true,
             ..Kind::server("BookDrain", "library", "tasks.kind.BookDrain")
         },

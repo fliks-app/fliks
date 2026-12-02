@@ -44,20 +44,10 @@
               "id": "RescanAll",
               "status": "running",
               "type": "RescanAll"
-            },
-            {
-              "id": "Backup",
-              "status": "pending",
-              "type": "Backup"
-            },
-            {
-              "id": "RefreshPluginSources",
-              "status": "pending",
-              "type": "RefreshPluginSources"
             }
           ],
           "dropped": 0,
-          "total": 4
+          "total": 2
         },
         "status": 200
       },
@@ -68,20 +58,9 @@
       "as": "admin",
       "expect": {
         "body": {
-          "data": [
-            {
-              "id": "Backup",
-              "status": "pending",
-              "type": "Backup"
-            },
-            {
-              "id": "RefreshPluginSources",
-              "status": "pending",
-              "type": "RefreshPluginSources"
-            }
-          ],
+          "data": [],
           "dropped": 0,
-          "total": 4
+          "total": 2
         },
         "status": 200
       },

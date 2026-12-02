@@ -279,3 +279,27 @@ async fn accounts_differing_by_case_are_one_warning_that_links_to_the_users(pool
     assert_eq!(k["link"], "/admin/settings/users");
     assert!(c.hook.lock_clean().is_empty(), "a warning notifies nobody");
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_disabled_backup_schedule_is_a_warning(pool: PgPool) {
+    let tmp = std::env::temp_dir();
+    let c = ctx(pool.clone(), tmp.to_str().unwrap()).await;
+    let backup = |b: &Value| {
+        b["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k["code"] == "backup_disabled")
+    };
+    health::run(&c.st).await.unwrap();
+    assert!(!backup(&call(&c, "GET", "/api/system/checks").await.1));
+
+    sqlx::query(
+        r#"INSERT INTO app_settings (key, value) VALUES ('scheduler.Backup.enabled', 'false')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    health::run(&c.st).await.unwrap();
+    assert!(backup(&call(&c, "GET", "/api/system/checks").await.1));
+}
