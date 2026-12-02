@@ -2383,7 +2383,6 @@
     "edit": "Bearbeiten",
     "actions": "Aktionen",
     "download": "Herunterladen",
-    "refresh": "Aktualisieren",
     "active": "Aktiv",
     "disabled": "Deaktiviert",
     "prev": "Zurück",
@@ -5253,8 +5252,6 @@
     "error_account_expired": "Das Abonnement von {{sourceName}} ist abgelaufen.",
     "jobs": {
       "sourceRefresh": "Aktualisierung der Live-TV-Quellen",
-      "sourceSync": "Live-TV-Quelle synchronisieren",
-      "guideSync": "Live-TV-Programmführer synchronisieren",
       "guideRefresh": "Aktualisierung des Live-TV-Programmführers",
       "guidePrune": "Bereinigung des Live-TV-Programmführers"
     },

@@ -2383,7 +2383,6 @@
     "edit": "Modifica",
     "actions": "Azioni",
     "download": "Scarica",
-    "refresh": "Aggiorna",
     "active": "Attivo",
     "disabled": "Disattivato",
     "prev": "Prec.",
@@ -5253,8 +5252,6 @@
     "error_account_expired": "L’abbonamento di {{sourceName}} è scaduto.",
     "jobs": {
       "sourceRefresh": "Aggiornamento delle fonti TV in diretta",
-      "sourceSync": "Sincronizzazione sorgente Live TV",
-      "guideSync": "Sincronizzazione guida Live TV",
       "guideRefresh": "Aggiornamento della guida TV in diretta",
       "guidePrune": "Pulizia della guida TV in diretta"
     },

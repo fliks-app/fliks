@@ -2383,7 +2383,6 @@
     "edit": "Editar",
     "actions": "Ações",
     "download": "Baixar",
-    "refresh": "Atualizar",
     "active": "Ativo",
     "disabled": "Desativado",
     "prev": "Ant.",
@@ -5253,8 +5252,6 @@
     "error_account_expired": "A subscrição de {{sourceName}} expirou.",
     "jobs": {
       "sourceRefresh": "Atualização das fontes de TV em direto",
-      "sourceSync": "Sincronização de fonte de Live TV",
-      "guideSync": "Sincronização de guia de Live TV",
       "guideRefresh": "Atualização do guia de TV em direto",
       "guidePrune": "Limpeza do guia de TV em direto"
     },

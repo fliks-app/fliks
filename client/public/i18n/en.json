@@ -2383,7 +2383,6 @@
     "actions": "Actions",
     "edit": "Edit",
     "download": "Download",
-    "refresh": "Refresh",
     "active": "Active",
     "disabled": "Disabled",
     "prev": "Prev.",
@@ -5253,8 +5252,6 @@
     "error_account_expired": "The {{sourceName}} subscription has expired.",
     "jobs": {
       "sourceRefresh": "Live TV source refresh",
-      "sourceSync": "Live TV source sync",
-      "guideSync": "Live TV guide sync",
       "guideRefresh": "Live TV guide refresh",
       "guidePrune": "Live TV guide cleanup"
     },

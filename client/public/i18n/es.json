@@ -2383,7 +2383,6 @@
     "edit": "Editar",
     "actions": "Acciones",
     "download": "Descargar",
-    "refresh": "Actualizar",
     "active": "Activo",
     "disabled": "Desactivado",
     "prev": "Ant.",
@@ -5253,8 +5252,6 @@
     "error_account_expired": "La suscripción de {{sourceName}} ha caducado.",
     "jobs": {
       "sourceRefresh": "Actualización de fuentes de TV en directo",
-      "sourceSync": "Sincronización de fuente de Live TV",
-      "guideSync": "Sincronización de guía de Live TV",
       "guideRefresh": "Actualización de la guía de TV en directo",
       "guidePrune": "Limpieza de la guía de TV en directo"
     },
