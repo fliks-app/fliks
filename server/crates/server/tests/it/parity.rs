@@ -152,6 +152,17 @@ async fn await_idle(ctx: &Ctx, db: &str, until_busy: bool) {
     }
 }
 
+/// The target keeps the image key ring in memory: a scenario that ends the grace must not leak into the next.
+async fn reload_image_keys(ctx: &Ctx) {
+    let url = format!("{}/api/parity/image-keys/reload", ctx.target);
+    let res = ctx.http.post(&url).send().await.expect("image keys reload");
+    assert!(
+        res.status().is_success(),
+        "image keys reload: {}",
+        res.status()
+    );
+}
+
 /// Recreates the scenario database from its seed template, and drops its backups (`<root>/data/backups`).
 fn reset_db(db: &str, tpl: &str) {
     let backups = PathBuf::from(media_root()).join("data/backups");
@@ -1043,6 +1054,7 @@ async fn parity() {
         let seed = sc["seed"].as_str().unwrap_or("base");
         await_idle(&ctx, &db, false).await;
         reset_db(&db, &template(&base_tpl, seed));
+        reload_image_keys(&ctx).await;
         ctx.tokens = sign_actors(&db);
         // untagged scenarios are recorded with the engine up only
         let rec = record && (sc["engine"].is_string() || engine == "up");
