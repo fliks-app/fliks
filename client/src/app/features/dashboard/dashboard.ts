@@ -27,7 +27,6 @@ import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-v
 import { SseService } from '../../core/services/sse.service';
 import { NeedsAttentionComponent } from '../../shared/components/needs-attention/needs-attention';
 import { QOE_VERDICT_BAR_CLASS } from '../system/qoe-health';
-import { mergeDevices } from '../system/qoe-devices';
 import { daysToFull, egressBars, mbps, reasonKey, streamReasonGroups, usedPercent } from './dashboard-math';
 
 const DAY_MS = 86_400_000;
@@ -181,7 +180,7 @@ export class DashboardComponent implements OnInit {
   });
 
   readonly devices = computed(() =>
-    mergeDevices(this.week()?.byDevice ?? [], (d) => this.deviceLabel(d.device, d.systemName)).slice(0, 5),
+    (this.week()?.byDevice ?? []).slice(0, 5).map((d) => ({ ...d, label: this.deviceLabel(d.device, d.systemName) })),
   );
 
   /** The last interval's rate; the meter fills against the box upload when the admin set it. */

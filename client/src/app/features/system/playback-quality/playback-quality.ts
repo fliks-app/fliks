@@ -31,7 +31,6 @@ import { QOE_CAUSE_DOT_CLASS, QOE_CAUSE_TEXT_CLASS, codecLabel, durationParts, h
 import { buildTimeline, isOngoing, type RungName, type TimelineBlock, type TimelineTransition } from '../qoe-timeline';
 import { blockSummary, blockTitle, clockLabel, detailsOpen, formatPosition, ownStalls, timelineSteps, unreportedStalls } from '../qoe-timeline-view';
 import { QOE_VERDICTS, QOE_VERDICT_BAR_CLASS, formatMbps, qoeDotClass } from '../qoe-health';
-import { mergeDevices } from '../qoe-devices';
 import { saveFile } from '../../../core/plugins/save-file.plugin';
 import { subjectEpisodeLine, subjectEpisodeLink, subjectMediaLink } from '../../../shared/utils/media-subject';
 import { ModalComponent } from '../../../shared/components/modal';
@@ -98,8 +97,7 @@ export class SystemPlaybackQualityComponent implements OnInit {
   readonly userOptions = signal<UserRow[]>([]);
 
   readonly userNames = computed(() => new Map(this.userOptions().map((u) => [u.id, u.username])));
-  /** Devices as the admin names them: every browser version of "Chrome on Linux" is one device. */
-  readonly devices = computed(() => mergeDevices(this.summary()?.byDevice ?? [], (d) => this.formatDevice(d.device, d.systemName)));
+  readonly devices = computed(() => (this.summary()?.byDevice ?? []).map((d) => ({ ...d, label: this.formatDevice(d.device, d.systemName) })));
   /** Label → the raw device labels it covers, for the session filter. */
   readonly deviceOptions = computed(() => {
     const map = new Map<string, string[]>();
