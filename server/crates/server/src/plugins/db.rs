@@ -339,7 +339,7 @@ impl Lease {
     async fn settle<T>(mut self, r: Result<T, DbError>) -> Result<T, DbError> {
         self.busy = false;
         let c = self.client.take().expect("leased");
-        if !self.cancelled && c.batch_execute("DISCARD ALL").await.is_ok() {
+        if !self.cancelled && reset(&c).await {
             self.db.idle.lock_clean().push((c, Instant::now()));
         }
         r
@@ -356,11 +356,18 @@ impl Drop for Lease {
                 let _ = c.cancel_token().cancel_query(NoTls).await;
                 return;
             }
-            if c.batch_execute("DISCARD ALL").await.is_ok() {
+            if reset(&c).await {
                 db.idle.lock_clean().push((c, Instant::now()));
             }
         });
     }
+}
+
+/// Whether the connection may serve another call; on false it is closed.
+async fn reset(c: &Client) -> bool {
+    // DISCARD ALL runs under the guest's statement_timeout, which can fire after it succeeds and
+    // cancel the next statement: the probe, under the restored timeout, takes that cancel here.
+    c.batch_execute("DISCARD ALL").await.is_ok() && c.batch_execute("SELECT 1").await.is_ok()
 }
 
 /// Every parameter goes as text with an inferred type, as 4.x sent them.
@@ -600,5 +607,34 @@ mod tests {
             "fp_0000a1b2_fliks_download"
         );
         assert_eq!(role("ffffffff", &"a".repeat(51)).len(), 63);
+    }
+
+    /// Resetting 100k settings outlasts the guest's 1 ms timeout, which fires after DISCARD ALL's last check.
+    async fn timed_out_reset() -> Client {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        let (c, conn) = tokio_postgres::connect(&url, NoTls).await.unwrap();
+        tokio::spawn(conn);
+        c.batch_execute(
+            "SELECT count(set_config('fx.k' || i, 'v', false)) FROM generate_series(1, 100000) i;
+             SET statement_timeout = 1",
+        )
+        .await
+        .unwrap();
+        c
+    }
+
+    #[tokio::test]
+    async fn reset_rejects_a_session_its_guest_timeout_cancels() {
+        let c = timed_out_reset().await;
+        let discard = c.batch_execute("DISCARD ALL").await;
+        assert!(discard.is_ok(), "DISCARD ALL succeeds: {discard:?}");
+        let next = c.simple_query("SHOW statement_timeout").await;
+        assert!(next.is_err(), "the next statement is cancelled: {next:?}");
+        assert!(!reset(&timed_out_reset().await).await);
+        let (clean, conn) = tokio_postgres::connect(&std::env::var("DATABASE_URL").unwrap(), NoTls)
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        assert!(reset(&clean).await);
     }
 }
