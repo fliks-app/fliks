@@ -454,7 +454,7 @@ jobs:
         if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
         continue-on-error: true
         working-directory: desktop
-        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --outputDir release/velopack
+        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --outputDir release/velopack
 
       - name: Pack Velopack release
         if: runner.os == 'Windows'
