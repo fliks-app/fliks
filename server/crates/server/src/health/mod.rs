@@ -108,11 +108,7 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
     }
     let pause = crate::tasks::pause::status(&st.db).await?;
     out.extend(checks::tasks_paused(pause.days(chrono::Utc::now())));
-    if let Some(u) = st.system.update.cached().filter(|u| u.update_available)
-        && let Some(latest) = &u.latest_version
-    {
-        out.push(checks::update_available(&u.current_version, latest));
-    }
+    out.extend(update_check(st.system.update.cached()));
     if pause.days(chrono::Utc::now()) < 1 && crate::tasks::schedules::enabled(st, "Backup").await {
         let ended: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
             r#"SELECT max("endedAt") FROM tasks WHERE kind = 'Backup' AND "parentId" IS NULL AND state = 'done'"#,
@@ -131,6 +127,15 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
         &crate::users::names_differing_by_case(&st.db).await?,
     ));
     Ok(out)
+}
+
+/// The cached release status turned into a check, only when a newer version is known.
+fn update_check(u: Option<crate::system::UpdateStatus>) -> Option<Check> {
+    let u = u.filter(|u| u.update_available)?;
+    Some(checks::update_available(
+        &u.current_version,
+        u.latest_version.as_deref()?,
+    ))
 }
 
 fn announce(st: &AppState, t: Transition) {
@@ -208,6 +213,26 @@ pub fn spawn(st: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn status(available: bool, latest: Option<&str>) -> crate::system::UpdateStatus {
+        crate::system::UpdateStatus {
+            current_version: "1.0.0".into(),
+            latest_version: latest.map(Into::into),
+            update_available: available,
+            release_url: None,
+            release_notes: None,
+            published_at: None,
+        }
+    }
+
+    #[test]
+    fn update_check_fires_only_for_a_known_newer_version() {
+        assert!(update_check(None).is_none());
+        assert!(update_check(Some(status(false, Some("1.1.0")))).is_none());
+        assert!(update_check(Some(status(true, None))).is_none());
+        let c = update_check(Some(status(true, Some("1.1.0")))).unwrap();
+        assert_eq!(c.code, "update_available");
+    }
 
     #[tokio::test]
     async fn a_tick_skips_while_a_run_holds_the_lock_and_runs_after() {
