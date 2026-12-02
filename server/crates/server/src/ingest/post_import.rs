@@ -80,6 +80,11 @@ pub fn stopped() -> bool {
     STOP.try_with(|t| t.is_cancelled()).unwrap_or(false)
 }
 
+/// The stop token of the task whose body runs this future, for a blocking copy that must honour it.
+pub fn stop_token() -> Option<tokio_util::sync::CancellationToken> {
+    STOP.try_with(Clone::clone).ok()
+}
+
 /// The task a follow-up hangs under, else a root of the library.
 fn under(new: NewTask) -> NewTask {
     match tasks::current() {
@@ -89,18 +94,20 @@ fn under(new: NewTask) -> NewTask {
 }
 
 /// Enqueues in the caller's transaction (D1: an import's follow-ups commit with its files); a unique
-/// violation of a concurrent enqueue rolls back its savepoint only. Call [`woken`] after the commit.
+/// violation of a concurrent enqueue rolls back its savepoint only. A parent stopped meanwhile takes no new
+/// follow-up (`None`): the files of the transaction are still registered. Call [`woken`] after the commit.
 pub async fn enqueue_in(
     tx: &mut sqlx::PgConnection,
     new: &NewTask,
-) -> Result<tasks::Enqueued, TaskError> {
+) -> Result<Option<tasks::Enqueued>, TaskError> {
     for _ in 0..3 {
         let mut sp = sqlx::Connection::begin(&mut *tx).await?;
         match tasks::store::insert_in(&mut sp, new, tasks::Entry::Call).await {
             Ok(out) => {
                 sp.commit().await?;
-                return Ok(out);
+                return Ok(Some(out));
             }
+            Err(TaskError::Cancelled) => return Ok(None),
             Err(TaskError::Db(e)) if tasks::store::is_unique_violation(&e) => {}
             Err(e) => return Err(e),
         }
@@ -195,7 +202,7 @@ impl Queue {
         match queued {
             Ok(q) => {
                 woken(st).await;
-                Some(q.id)
+                q.map(|q| q.id)
             }
             Err(e) => {
                 tracing::warn!("Post-import enrich of file #{file_id} not queued: {e}");
@@ -467,7 +474,9 @@ async fn settle_in(tx: &mut sqlx::PgConnection, media_id: i32) -> Result<(), Tas
         new = new.after(e);
     }
     let parent = tasks::current();
-    let q = enqueue_in(tx, &new).await?;
+    let Some(q) = enqueue_in(tx, &new).await? else {
+        return Ok(());
+    };
     if q.joined
         && let Some(p) = parent
     {
@@ -651,7 +660,7 @@ pub async fn queue_images(
     seasons: &[SeasonArt],
 ) {
     let new = under(NewTask::new("MediaImages").media(media, None).payload(json!({
-        "mediaId": media, "provider": provider.as_str(), "details": details.raw(), "seasons": seasons,
+        "mediaId": media, "provider": provider.as_str(), "details": details.images_record(), "seasons": seasons,
     })))
     .origin(Origin::system());
     if let Err(e) = tasks::enqueue(st, new).await {
@@ -668,7 +677,7 @@ pub async fn queue_credits(
     details: &Details,
 ) {
     let new = under(NewTask::new("MediaCredits").media(media, None).payload(json!({
-        "mediaId": media, "provider": provider.as_str(), "kind": kind, "details": details.raw(),
+        "mediaId": media, "provider": provider.as_str(), "kind": kind, "details": details.credits_record(),
     })))
     .origin(Origin::system());
     if let Err(e) = tasks::enqueue(st, new).await {

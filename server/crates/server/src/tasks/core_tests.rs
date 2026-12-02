@@ -310,3 +310,37 @@ async fn nothing_starts_while_a_restore_holds_the_gate(pool: PgPool) {
     drop(claim);
     assert!(st.tasks.gate().enter().is_some());
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_title_joined_while_running_is_rerun_with_the_merged_files_when_it_ends(pool: PgPool) {
+    use super::dispatcher;
+    let st = state(&pool).await;
+    let title = |file: &str| {
+        NewTask::new("LibraryTitle").payload(json!({
+            "source": "library", "index": 0, "total": 1, "key": "k", "lane": "l", "userId": 1,
+            "item": {"files": [{"filePath": file}]},
+        }))
+    };
+    let first = super::enqueue(&st, title("/a")).await.unwrap().id;
+    sqlx::query("UPDATE tasks SET state = 'running', phase = 'body' WHERE id = $1")
+        .bind(first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let joined = super::enqueue(&st, title("/b")).await.unwrap();
+    assert_eq!((joined.id, joined.outcome), (first, super::Outcome::Rerun));
+    sqlx::query("UPDATE tasks SET phase = 'children' WHERE id = $1")
+        .bind(first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    dispatcher::complete_chain(&st, first).await;
+    let fresh: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT payload #> '{item,files}' FROM tasks WHERE kind = 'LibraryTitle' AND state = 'queued'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(fresh.len(), 1);
+    assert_eq!(fresh[0].as_array().unwrap().len(), 2);
+}

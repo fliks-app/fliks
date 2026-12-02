@@ -142,6 +142,8 @@ pub struct Kind {
     pub internal: bool,
     /// Runs when a row of the kind ends; the domain events of an import fire here.
     pub on_end: Option<EndHook>,
+    /// Sums the results of the root's `done` children into `result.counts` before retention deletes them.
+    pub rollup: Option<fn(&[Value]) -> Value>,
 }
 
 pub fn own_lane(kind: &str, _: &Value) -> String {
@@ -196,6 +198,7 @@ impl Kind {
             legacy_producer: false,
             internal: false,
             on_end: None,
+            rollup: None,
         }
     }
 

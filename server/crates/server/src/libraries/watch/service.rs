@@ -24,7 +24,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    sync::{Notify, broadcast::error::RecvError, mpsc},
+    sync::{Notify, mpsc},
     task::JoinHandle,
 };
 use tokio_util::sync::CancellationToken;
@@ -113,9 +113,38 @@ pub struct Service {
     running: Mutex<HashMap<i32, Running>>,
     /// Serialises the starts and stops, so two changes of one library never start a folder twice.
     sync: tokio::sync::Mutex<()>,
+    /// Where the end of each watched folder's tasks is delivered: the kinds' `on_end` hook, one mechanism.
+    ends: Mutex<HashMap<i32, mpsc::UnboundedSender<tasks::Ended>>>,
     /// Tests shorten every delay by this factor; the settings' minimums are too long for a test.
     #[cfg(test)]
     pub speedup: std::sync::atomic::AtomicU32,
+}
+
+/// The `on_end` hook of the watch kinds: hands the end to the watcher of its folder, whatever the load.
+pub fn ended(st: AppState, ended: tasks::Ended) -> futures_util::future::BoxFuture<'static, ()> {
+    Box::pin(async move {
+        let row = &ended.row;
+        let folder = match row.kind.as_str() {
+            "LibraryTitle" => row.payload["watch"]["folderId"].as_i64(),
+            _ if row.origin_kind == OriginKind::Watch => row.payload["folderId"].as_i64(),
+            _ => None,
+        };
+        let sender = folder
+            .and_then(|f| i32::try_from(f).ok())
+            .and_then(|f| st.watch.ends.lock_clean().get(&f).cloned());
+        if let Some(tx) = sender {
+            let _ = tx.send(ended);
+        }
+    })
+}
+
+/// Unregisters a watcher's channel when its task returns, whichever way.
+struct Listening<'a>(&'a Service, i32);
+
+impl Drop for Listening<'_> {
+    fn drop(&mut self) {
+        self.0.ends.lock_clean().remove(&self.1);
+    }
 }
 
 fn video_types(lib: &Lib) -> Vec<MediaKind> {
@@ -622,7 +651,9 @@ async fn run(
         });
     let mut tracker = new_tracker(cfg, &history);
     let (tx, mut events) = mpsc::unbounded_channel();
-    let mut ended = st.tasks.subscribe();
+    let (ends_tx, mut ends) = mpsc::unbounded_channel();
+    st.watch.ends.lock_clean().insert(folder.id, ends_tx);
+    let _listening = Listening(&st.watch, folder.id);
     let mut det: Option<Detection> = None;
     // Bursts the tracker handed out and the queue has not taken yet: none is dropped before it is.
     let mut bursts: Vec<Burst> = vec![];
@@ -805,13 +836,7 @@ async fn run(
                     }
                     None => {}
                 },
-                e = ended.recv() => match e {
-                    Ok(e) => learn(&mut tracker, &e, &root, folder.id, t0.elapsed()),
-                    Err(RecvError::Lagged(n)) => {
-                        tracing::warn!("watch of folder #{} missed {n} task ends", folder.id);
-                    }
-                    Err(RecvError::Closed) => return,
-                },
+                Some(e) = ends.recv() => learn(&mut tracker, &e, &root, folder.id, t0.elapsed()),
             }
         }
     }

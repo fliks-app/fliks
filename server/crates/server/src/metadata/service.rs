@@ -74,6 +74,37 @@ impl Details {
         &self.raw
     }
 
+    /// The image URLs a `MediaImages` task downloads, in the record's own keys.
+    pub fn images_record(&self) -> Value {
+        serde_json::json!({
+            "posterUrl": self.poster_url, "fanartUrl": self.fanart_url, "logoUrl": self.logo_url,
+            "additionalFanartUrls": self.additional_fanart_urls,
+        })
+    }
+
+    /// What `persist_credits` reads of the record: the cast and crew and the detail columns, not the rest.
+    pub fn credits_record(&self) -> Value {
+        const KEYS: [&str; 12] = [
+            "cast",
+            "crew",
+            "budget",
+            "revenue",
+            "tagline",
+            "popularity",
+            "voteCount",
+            "originalLanguage",
+            "productionCountries",
+            "productionCompanies",
+            "videos",
+            "keywords",
+        ];
+        Value::Object(
+            KEYS.iter()
+                .filter_map(|k| Some(((*k).to_owned(), self.raw.get(*k)?.clone())))
+                .collect(),
+        )
+    }
+
     /// The collections the record names: its `collection` entries, else the TMDB pair (name `''` when
     /// it gives none).
     pub fn collection(&self) -> Vec<Entry> {

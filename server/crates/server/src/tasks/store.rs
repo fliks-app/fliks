@@ -544,6 +544,19 @@ pub async fn try_complete(db: &PgPool, id: i64) -> Result<Option<Ended>, TaskErr
     .into_iter()
     .collect();
     let mut result = counts_into(row.result.clone(), &counts);
+    if let Some(rollup) = kinds::lookup(&row.kind).and_then(|k| k.rollup) {
+        let done: Vec<Value> = sqlx::query_scalar(
+            r#"SELECT result FROM tasks WHERE "parentId" = $1 AND state = 'done' AND result IS NOT NULL"#,
+        )
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+        if let (Some(c), Value::Object(extra)) = (result.get_mut("counts"), rollup(&done))
+            && let Some(c) = c.as_object_mut()
+        {
+            c.extend(extra);
+        }
+    }
     if row.is_root()
         && result.get("summary").is_none()
         && let Some(summary) = summary_of(state, row.stopped_by.is_some(), &counts)
@@ -764,7 +777,8 @@ pub async fn children(
 ) -> sqlx::Result<(Vec<TaskRow>, i64)> {
     let rows = sqlx::query(
         r#"SELECT *, count(*) OVER () AS total FROM tasks
-           WHERE "parentId" = $1 AND state NOT IN ('done', 'skipped')
+           WHERE "parentId" = $1 AND state <> 'done'
+             AND NOT (state = 'skipped' AND COALESCE(error ->> 'key', '') NOT LIKE 'tasks.skipped.%')
            ORDER BY CASE state WHEN 'failed' THEN 0 WHEN 'running' THEN 1 WHEN 'paused' THEN 2
                                WHEN 'queued' THEN 3 ELSE 4 END, "createdAt", id
            LIMIT $2 OFFSET $3"#,

@@ -116,6 +116,7 @@ pub fn kinds() -> Vec<Kind> {
         main_phase: Some("import"),
         stop_note: Some("tasks.stop_note.LibraryImport"),
         on_end: Some(disk::batch_ended),
+        rollup: Some(disk::title_rollup),
         activity: Some(|r| Some(("OrphanImport".to_owned(), format!("OrphanImport:{}", r.id)))),
         ..Kind::server("LibraryImport", "import", "tasks.kind.LibraryImport")
     };
@@ -136,7 +137,15 @@ pub fn kinds() -> Vec<Kind> {
         lane: import_lane,
         dedupe: key_of,
         priority: band::PROGRAMME,
-        dup: JOIN,
+        // A request that arrives while the body runs is a rerun carrying its files (D6), so a second burst loses none.
+        dup: Duplicates {
+            tick: Dup::Join,
+            route: Dup::Join,
+            running: Dup::Rerun,
+        },
+        cooperative: true,
+        release_key_at_children: true,
+        on_end: Some(watch::ended),
         merge: import_merge,
         resumes: resumes_in_place,
         // Only a folder of a library import was an activity entry.
@@ -159,6 +168,12 @@ pub fn kinds() -> Vec<Kind> {
             running: Dup::Ignore,
         },
         release_key_at_children: true,
+        on_end: Some(|st, ended| {
+            Box::pin(async move {
+                st.ingest.queue.refresh(&st, None, None).await;
+                watch::ended(st, ended).await;
+            })
+        }),
         legacy_producer: false,
         unit: Some("titles"),
         main_phase: Some("import"),

@@ -12,7 +12,7 @@ use chrono::Utc;
 use fliks_domain::js::iso;
 use fliks_engine_core::api::BgJobState;
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Children nested in a live root and in a detail.
 pub const NESTED: i64 = 5;
@@ -42,6 +42,8 @@ struct Facts {
     engine_down: bool,
     /// Children past the kind's main phase and those only finalising, per root of such a kind.
     main: HashMap<i64, MainCounts>,
+    /// Roots whose own work is over and whose remaining descendants all wait for a pause to end.
+    finalising_held: HashSet<i64>,
     optimize: OptimizeGate,
 }
 
@@ -75,6 +77,30 @@ async fn main_counts(db: &sqlx::PgPool, ids: &[i64]) -> sqlx::Result<HashMap<i64
         .into_iter()
         .map(|(id, past, finalising)| (id, MainCounts { past, finalising }))
         .collect())
+}
+
+/// Of the running roots whose body ended and whose main-phase children all ended, those whose active
+/// descendants are all held (queued, not exempt, under the global pause) or paused.
+async fn finalising_held(
+    db: &sqlx::PgPool,
+    ids: &[i64],
+    global_pause: bool,
+) -> sqlx::Result<HashSet<i64>> {
+    let rows: Vec<i64> = sqlx::query_scalar(
+        r#"SELECT r.id FROM tasks r
+           WHERE r.id = ANY($1) AND r.state = 'running' AND r.phase = 'children'
+             AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c."parentId" = r.id AND (c.state IN ('queued', 'paused')
+                               OR (c.state = 'running' AND c.phase IS DISTINCT FROM 'children')))
+             AND EXISTS (SELECT 1 FROM tasks d WHERE d."rootId" = r.id AND d.id <> r.id
+                         AND d.state IN ('queued', 'running', 'paused'))
+             AND NOT EXISTS (SELECT 1 FROM tasks d WHERE d."rootId" = r.id AND d.id <> r.id
+                             AND (d.state = 'running' OR (d.state = 'queued' AND (d.exempt OR NOT $2))))"#,
+    )
+    .bind(ids)
+    .bind(global_pause)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 async fn optimize_gate(st: &AppState) -> sqlx::Result<OptimizeGate> {
@@ -128,8 +154,10 @@ async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
             below.insert(r.id, store::has_queued_descendants(&st.db, r.id).await?);
         }
     }
+    let pause = super::pause::status(&st.db).await?;
     Ok(Facts {
-        pause: super::pause::status(&st.db).await?,
+        finalising_held: finalising_held(&st.db, &mains, pause.active).await?,
+        pause,
         names: store::user_names(&st.db, &users).await?,
         stats: store::child_stats(&st.db, &ids).await?,
         progress: st.tasks.progress().get_many(&ids),
@@ -360,6 +388,9 @@ fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
     }
     m.insert("state".into(), json!(row.state.as_str()));
     m.insert("held".into(), json!(held(row, f)));
+    if f.finalising_held.contains(&row.id) {
+        m.insert("finalisingHeld".into(), json!(true));
+    }
     if let Some(p) = &row.phase {
         m.insert("phase".into(), json!(p));
     }

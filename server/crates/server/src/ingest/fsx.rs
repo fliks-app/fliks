@@ -319,6 +319,43 @@ pub(crate) fn busy(e: &io::Error) -> bool {
         || (cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied)
 }
 
+thread_local! {
+    static STOP: std::cell::RefCell<Option<tokio_util::sync::CancellationToken>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` on this thread with `stop` read by every copy it makes: a cancelled copy removes its temp file and
+/// fails `Interrupted`.
+pub fn cancellable<T>(
+    stop: Option<tokio_util::sync::CancellationToken>,
+    f: impl FnOnce() -> T,
+) -> T {
+    STOP.with(|s| *s.borrow_mut() = stop);
+    let out = f();
+    STOP.with(|s| *s.borrow_mut() = None);
+    out
+}
+
+fn stopped() -> bool {
+    STOP.with(|s| s.borrow().as_ref().is_some_and(|t| t.is_cancelled()))
+}
+
+/// `io::copy` in chunks, checking the stop between them.
+fn copy_chunks(from: &mut fs::File, to: &mut fs::File) -> io::Result<()> {
+    use io::{Read, Write};
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        if stopped() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let n = from.read(&mut buf)?;
+        if n == 0 {
+            return Ok(());
+        }
+        to.write_all(&buf[..n])?;
+    }
+}
+
 /// Copies `src` into a new file next to `dest` under a temp name and `fsync`s it (W2 first half); the
 /// new file gets the process's default mode, not the source's.
 fn copy_to_tmp(src: &Path, dest: &Path) -> io::Result<PathBuf> {
@@ -326,7 +363,7 @@ fn copy_to_tmp(src: &Path, dest: &Path) -> io::Result<PathBuf> {
     let tmp = dir.join(tmp_name());
     let r = (|| {
         let mut to = fs::File::create_new(&tmp)?;
-        io::copy(&mut fs::File::open(src)?, &mut to)?;
+        copy_chunks(&mut fs::File::open(src)?, &mut to)?;
         to.sync_all()
     })();
     match r {
