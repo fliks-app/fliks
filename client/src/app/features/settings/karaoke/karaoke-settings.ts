@@ -48,6 +48,7 @@ export class KaraokeSettingsComponent implements OnInit {
   private readonly settingsApi = inject(SettingsApiService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  readonly gpuHelpUrl = 'https://docs.fliks.media/install/hardware-acceleration#karaoke';
 
   protected readonly minBudget = MIN_BUDGET_MB;
   protected readonly windowsMlUrl = WINDOWS_ML_INSTALL_URL;
