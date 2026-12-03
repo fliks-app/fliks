@@ -33,7 +33,7 @@
   } @else {
     <div class="mt-5 acquisition-card px-4">
       @if (stepper()) {
-        <app-acquisition-stepper class="block w-full sm:w-96 pt-4 pb-1" [view]="v" [desktop]="desktop()" />
+        <app-acquisition-stepper class="block w-full sm:w-96 pt-4 pb-3" [view]="v" [desktop]="desktop()" />
       }
       <app-acquisition-row [class.border-t]="stepper()" class="border-base-content/10" [row]="row()" (act)="act.emit($event)" />
     </div>
