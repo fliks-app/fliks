@@ -380,7 +380,7 @@ public class NativePlayerPlugin extends Plugin {
             // to media3 cues); HlsMediaSource.Factory would mean re-implementing package-private Media3 APIs.
             DefaultMediaSourceFactory mediaSourceFactory =
                     new DefaultMediaSourceFactory(dataSourceFactory)
-                            .setLoadErrorHandlingPolicy(new RetryHttp404LoadErrorPolicy());
+                            .setLoadErrorHandlingPolicy(new RetryHttp404LoadErrorPolicy(sidecarPaths()));
             // Offline cache keys are the bare URL, so CMCD stays off there.
             qoeCmcd = !offline && androidx.media3.common.util.Util.inferContentType(Uri.parse(url)) == C.CONTENT_TYPE_HLS;
             if (!offline) {
@@ -593,6 +593,12 @@ public class NativePlayerPlugin extends Plugin {
             applyGate();
             call.resolve();
         });
+    }
+
+    private java.util.Set<String> sidecarPaths() {
+        java.util.Set<String> paths = new java.util.HashSet<>();
+        for (MediaItem.SubtitleConfiguration s : subtitleConfigs) paths.add(s.uri.getPath());
+        return paths;
     }
 
     // ── Mute ranges ──

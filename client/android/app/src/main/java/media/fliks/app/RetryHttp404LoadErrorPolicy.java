@@ -30,16 +30,22 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 @OptIn(markerClass = UnstableApi.class)
 public class RetryHttp404LoadErrorPolicy extends DefaultLoadErrorHandlingPolicy {
 
-    public RetryHttp404LoadErrorPolicy() {
+    private final java.util.Set<String> sidecarPaths;
+
+    /** `sidecarPaths`: paths of the sideloaded subtitle files, static, so a failed load is final. */
+    public RetryHttp404LoadErrorPolicy(java.util.Set<String> sidecarPaths) {
         // Lift the retry count from the default 3 — the policy below
         // only matters if Media3 is willing to call us back this many
         // times. 8 with exponential backoff gives roughly 15 s of
         // tolerance before propagating the error.
         super(/* minimumLoadableRetryCount= */ 8);
+        this.sidecarPaths = sidecarPaths;
     }
 
     @Override
     public long getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo info) {
+        // A retrying sidecar holds the merged period's load position: the video stops loading behind it.
+        if (sidecarPaths.contains(info.loadEventInfo.dataSpec.uri.getPath())) return C.TIME_UNSET;
         if (info.exception instanceof HttpDataSource.InvalidResponseCodeException) {
             int code =
                 ((HttpDataSource.InvalidResponseCodeException) info.exception).responseCode;
