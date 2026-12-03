@@ -174,7 +174,7 @@
     } @else if (interactiveWatched()) {
       <button
         type="button"
-        class="absolute top-2 right-2 z-10 btn btn-circle btn-xs border-0 transition-colors pointer-events-auto"
+        class="absolute top-2 right-2 z-10 btn btn-circle btn-xs size-5 min-h-0 border-0 transition-colors pointer-events-auto"
         [class.bg-success]="status() === 'watched'"
         [class.hover:bg-success/80]="status() === 'watched'"
         [class.text-success-content]="status() === 'watched'"
@@ -184,7 +184,7 @@
         (click)="onWatchedClick($event)"
         [attr.aria-label]="(status() === 'watched' ? 'media_card.mark_unwatched' : 'media_card.mark_watched') | translate"
       >
-        <svg [lucideIcon]="icons.Check" class="h-3.5 w-3.5" [strokeWidth]="2"></svg>
+        <svg [lucideIcon]="icons.Check" class="h-3 w-3" [strokeWidth]="2"></svg>
       </button>
     } @else if (_resolvedStatus() === 'watched') {
       <div class="absolute top-1.5 right-1.5 z-10">
