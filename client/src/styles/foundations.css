@@ -103,6 +103,10 @@ html.tv-webos .link-primary:hover {
 .tab {
   border-radius: var(--radius-box, 0.5rem);
 }
+/* Inside a box the tab sits one padding in from the box corner: concentric radius, as daisyUI's box formula assumes. */
+.tabs-box > .tab {
+  border-radius: min(var(--tab-height) / 2, var(--radius-field));
+}
 
 /* Flex children keep `min-width: auto` and daisyUI sets `white-space: nowrap` on `.label-text*`, so labels overflow instead of wrapping. */
 .label.cursor-pointer > div,
