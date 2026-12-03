@@ -164,27 +164,26 @@
       class="min-w-0 flex-1 px-[var(--page-p)]"
       [class.overflow-x-clip]="!navbar.isHeroPage()"
     >
-      @if (sse.serverUnreachable() && !isDownloadsRoute()) {
+      @if (offlineBar()) {
         <div role="status"
-             class="fixed inset-x-0 z-30 flex justify-center px-4 pointer-events-none"
-             style="top: var(--chrome-top, 1rem)">
-          <div class="pointer-events-auto flex items-center gap-1 rounded-full bg-warning text-warning-content shadow-lg pl-4"
-               [class]="device.isTv() ? 'pr-4 py-2' : 'pr-1 py-1'">
-            <svg [lucideIcon]="icons.CloudOff" class="h-4 w-4 shrink-0"></svg>
-            <span class="text-sm font-medium px-1 whitespace-nowrap">{{ 'connectivity.server_unreachable' | translate }}</span>
+             animate.enter="bottom-bar-in"
+             animate.leave="bottom-bar-out"
+             class="fixed inset-x-0 z-30 flex justify-center px-2 pointer-events-none"
+             [style.bottom]="barsBottom()">
+          <div class="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-box border border-base-300 bg-base-200/95 backdrop-blur-sm text-base-content shadow-lg py-1 pl-3.5 pr-1">
+            <svg [lucideIcon]="icons.CloudOff" class="h-4 w-4 shrink-0 text-warning"></svg>
+            <span class="flex-1 truncate text-sm font-medium py-1.5">{{ 'connectivity.server_unreachable' | translate }}</span>
             <!-- TV: no downloads, and the reconnect is automatic. -->
             @if (!device.isTv()) {
-              <a routerLink="/downloads" [state]="{ rootEntry: true }" class="btn btn-ghost btn-sm btn-circle text-warning-content"
+              <a routerLink="/downloads" [state]="{ rootEntry: true }" class="btn btn-ghost btn-sm btn-circle"
                  [attr.aria-label]="'downloads.title' | translate">
                 <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>
               </a>
-              <button class="btn btn-ghost btn-sm btn-circle text-warning-content" [disabled]="retrying()" (click)="retryConnection()"
-                      [attr.aria-label]="'common.retry' | translate">
+              <button class="btn btn-ghost btn-sm text-warning" [disabled]="retrying()" (click)="retryConnection()">
                 @if (retrying()) {
-                  <span class="loading loading-spinner loading-xs text-warning-content"></span>
-                } @else {
-                  <svg [lucideIcon]="icons.RotateCw" class="h-4 w-4"></svg>
+                  <span class="loading loading-spinner loading-xs"></span>
                 }
+                {{ 'common.retry' | translate }}
               </button>
             }
           </div>

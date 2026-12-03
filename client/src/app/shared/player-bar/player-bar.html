@@ -1,8 +1,8 @@
 <ng-template #bar>
 <div
   appTvRow
-  animate.enter="mini-player-in"
-  animate.leave="mini-player-out"
+  animate.enter="bottom-bar-in"
+  animate.leave="bottom-bar-out"
   class="player-bar flex items-center rounded-box border border-base-300 bg-base-200/95 transition-colors duration-300"
   [class]="docked() ? 'rail-bar relative gap-1 p-1' : 'fixed inset-x-2 z-[37] gap-1 p-1 pb-1.5 pr-2 shadow-xl backdrop-blur-sm lg:inset-x-auto lg:right-4 lg:w-[27rem]'"
   [style.display]="visible() ? null : 'none'"
