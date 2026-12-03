@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { classifyPlaybackError, isUndecodableError, type PlaybackError } from '../../core/services/playback-engine/playback-error';
+import { classifyPlaybackError, isUndecodableError, StartTimeoutError, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import type { ReloadWhy } from './player-qoe';
 import type { PlaybackMode } from '../../core/utils/player.utils';
 
@@ -70,7 +70,9 @@ export class CopyFallbackController {
   ): boolean {
     const { source, code } = classifyPlaybackError(e);
     return this.maybeFallback(
-      { source, code, message: e?.message ?? String(e) }, position, onRecovered,
+      { source, code, message: e?.message ?? String(e), startTimeout: e instanceof StartTimeoutError },
+      position,
+      onRecovered,
     );
   }
 
@@ -78,12 +80,20 @@ export class CopyFallbackController {
    *  engine names is dropped in any mode, else DirectPlay steps to a remux, a remux to `rejectCopy`; none can loop.
    *  True when handled. */
   maybeFallback(
-    err: { source?: PlaybackError['source']; code?: number; message?: string; audioCodec?: string },
+    err: {
+      source?: PlaybackError['source'];
+      code?: number;
+      message?: string;
+      audioCodec?: string;
+      startTimeout?: boolean;
+    },
     position: number,
     onRecovered?: () => Promise<void> | void,
   ): boolean {
     if (this.host.isDestroyed()) return false;
-    if (!isUndecodableError(err)) return false;
+    // A raw file too slow to open steps down too: the remux starts on a few kB instead of the whole index.
+    const slowDirect = !!err.startTimeout && this.host.playbackMode() === 'direct';
+    if (!slowDirect && !isUndecodableError(err)) return false;
     const sid = this.host.currentSid();
     if (!sid) return false;
     if (this.remuxFallbackSid === sid) {

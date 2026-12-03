@@ -15,11 +15,24 @@ import {
 import { normalizeLangCode } from '../../utils/language.utils';
 import type { TimeRange } from '../../utils/edl-policy';
 import { MuteGate } from './mute-gate';
+import { StartTimeoutError } from './playback-error';
 
 const MAX_NETWORK_RETRIES = 10;
 const NETWORK_RETRY_DELAY_S = 2;
 
 /** A 4xx won't heal on retry; Shaka's BAD_HTTP_STATUS carries the status in data[1]. */
+/** Shaka VIDEO_ERROR: the media element's own error, its `MediaError.code` in `data[0]`. */
+const VIDEO_ERROR = 3016;
+
+/** Shaka's src= `loadTimeout` rejects with no value, and its VIDEO_ERROR hides the element's code: both made readable. */
+function loadFailure(e: unknown): unknown {
+  if (e === undefined) return new StartTimeoutError();
+  const err = e as shaka.util.Error | null;
+  const mediaCode = err?.code === VIDEO_ERROR ? err.data?.[0] : undefined;
+  if (typeof mediaCode !== 'number') return e;
+  return { source: 'media', code: mediaCode, message: String(err!.data?.[2] || err!.message), data: err!.data };
+}
+
 function isClientHttpError(e: shaka.util.Error): boolean {
   const status = e.code === 1001 ? Number(e.data?.[1]) : 0;
   return status >= 400 && status < 500;
@@ -184,7 +197,11 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.networkRetries = 0;
     this.sideloadedTextTracks.clear();
     this.loading = this.player.load(url, startTime, mimeType);
-    await this.loading;
+    try {
+      await this.loading;
+    } catch (e) {
+      throw loadFailure(e);
+    }
   }
 
   startPaused = false;
@@ -618,6 +635,8 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
         // 410 recovery is taking over; no error overlay before the reload.
         return;
       }
+      // The element's `error` listener reports it with its MediaError code; this copy would mask a network failure.
+      if (detail?.code === VIDEO_ERROR) return;
       // VOD streaming stops on a network failure while the buffer still plays: retry before failing the session.
       if (detail?.category === 1 && !isClientHttpError(detail)
         && this.networkRetries < MAX_NETWORK_RETRIES && this.player?.retryStreaming(NETWORK_RETRY_DELAY_S)) {
