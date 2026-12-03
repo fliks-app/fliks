@@ -172,7 +172,7 @@
     @if (loading()) {
       <!-- Same grid as the real one below, so the cards land where the
            placeholders sat instead of replacing a centred spinner. -->
-      <div class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8 pt-2 tv:pr-4"
+      <div class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8 pt-2 tv:pr-4"
         [class.pr-8]="sortBy() === 'title' && sortOrder() === 'ASC'"
         [class.pr-2]="sortBy() !== 'title' || sortOrder() !== 'ASC'">
         @for (i of skeletonCards; track i) {
@@ -263,7 +263,7 @@
           class="flex-1 min-w-0 library-viewport">
           <div *cdkVirtualFor="let row of grid.rows(); trackBy: grid.trackRow"
                #cardRow
-               class="pr-2 grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8 tv:pr-4"
+               class="pr-2 grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8 tv:pr-4"
                [style.height.px]="grid.rowHeight()">
             <ng-container [ngTemplateOutlet]="rowCells" [ngTemplateOutletContext]="{ $implicit: row }" />
           </div>
@@ -361,7 +361,7 @@
         </div>
         <div class="flex flex-col gap-3">
           <div class="h-6 w-48 bg-base-300/40 rounded"></div>
-          <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+          <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8">
             @for (i of skeletonCards; track i) {
               <app-card-skeleton [aspect]="'portrait'" />
             }
@@ -431,7 +431,7 @@
       <!-- Recommendations grid: same column rhythm as the `all` grid. -->
       @if (suggestionsRecommendations().length) {
         <h2 class="text-lg font-semibold mt-2">{{ 'home.recommendations' | translate }}</h2>
-        <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+        <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8">
           @for (rec of suggestionsRecommendations(); track rec.media.id) {
             <app-media-card
               [imageUrl]="rec.media.posterUrl"

@@ -40,7 +40,7 @@
     }
 
     @if (resumeEpisodeLabel()) {
-      <p class="mt-4 mb-4 font-semibold">{{ resumeEpisodeLabel() }}</p>
+      <p class="mt-4 font-semibold" [class.mb-4]="desktop">{{ resumeEpisodeLabel() }}</p>
     }
 
   </ng-container>
@@ -48,18 +48,30 @@
   <ng-container ngProjectAs="[heroActions]">
       <ng-content select="[heroActions]" />
       @if (selectedFileId() || resumeMediaFileId()) {
-        <button class="btn btn-primary" [class]="desktop ? 'gap-1' : 'flex-1 gap-2'" [attr.autofocus]="desktop ? '' : null" (pointerenter)="warmPlayer()" (focus)="warmPlayer()" (click)="play(false)">
-          <svg [lucideIcon]="icons.Play" [class]="desktop ? 'h-4 w-4' : 'h-5 w-5'" fill="currentColor"></svg>
-          @if (resumeLabel()) {
-            {{ 'player.resume_at' | translate:{ time: resumeLabel() } }}
-          } @else {
-            {{ 'player.play' | translate }}
-          }
-        </button>
-        @if (resumeLabel()) {
-          <button class="btn btn-ghost" [class]="desktop ? 'gap-1' : 'gap-2'" (click)="play(true)">
+        @if (!desktop && resumeLabel()) {
+          <button class="btn btn-primary flex-1 h-14 justify-start gap-3 px-5 relative overflow-hidden" (pointerenter)="warmPlayer()" (focus)="warmPlayer()" (click)="play(false)">
+            <svg [lucideIcon]="icons.Play" class="h-5 w-5" fill="currentColor"></svg>
+            <span class="flex flex-col items-start leading-tight">
+              <span class="text-base">{{ 'player.resume' | translate }}</span>
+              <span class="text-sm font-normal opacity-80">{{ resumeLabel() }}@if (remainingLabel(); as left) { · {{ left }}}</span>
+            </span>
+            <span class="absolute inset-x-0 bottom-0 h-1 bg-black/25" aria-hidden="true">
+              <span class="block h-full bg-white/90" [style.width.%]="progressPercent()"></span>
+            </span>
+          </button>
+        } @else {
+          <button class="btn btn-primary" [class]="desktop ? 'gap-1' : 'flex-1 gap-2'" [attr.autofocus]="desktop ? '' : null" (pointerenter)="warmPlayer()" (focus)="warmPlayer()" (click)="play(false)">
+            <svg [lucideIcon]="icons.Play" [class]="desktop ? 'h-4 w-4' : 'h-5 w-5'" fill="currentColor"></svg>
+            @if (resumeLabel()) {
+              {{ 'player.resume_at' | translate:{ time: resumeLabel() } }}
+            } @else {
+              {{ 'player.play' | translate }}
+            }
+          </button>
+        }
+        @if (desktop && resumeLabel()) {
+          <button type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'player.restart' | translate" [title]="'player.restart' | translate" (click)="play(true)">
             <svg [lucideIcon]="icons.RotateCcw" class="h-4 w-4"></svg>
-            {{ 'player.play_from_start' | translate }}
           </button>
         }
       }
@@ -104,7 +116,8 @@
   </ng-container>
 
   <ng-container ngProjectAs="[heroStatus]">
-    @if (showBar()) {
+    <!-- On phones the resume button carries the playback bar. -->
+    @if (showBar() && (desktop || progress() != null)) {
       <app-hero-progress class="block max-w-md" [class]="desktop ? 'mt-5' : 'mt-4'" [percent]="barPercent()" [label]="barLabel()" [centered]="!desktop" />
     }
 
@@ -141,7 +154,13 @@
         </div>
       }
 
-      <div class="flex items-center justify-around gap-2 mt-4">
+      <div class="grid grid-flow-col auto-cols-fr gap-2 mt-6">
+        @if (resumeLabel() && (selectedFileId() || resumeMediaFileId())) {
+          <button class="flex flex-col items-center gap-1 text-sm" (click)="play(true)">
+            <svg [lucideIcon]="icons.RotateCcw" class="h-5 w-5"></svg>
+            {{ 'player.restart' | translate }}
+          </button>
+        }
         @if (canToggleWatched()) {
           <button class="flex flex-col items-center gap-1 text-sm" [class.text-success]="watched()" (click)="onToggleWatched()">
             <svg [lucideIcon]="icons.Check" class="h-5 w-5"></svg>
