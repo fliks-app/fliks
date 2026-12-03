@@ -1,7 +1,7 @@
 @let r = row();
 <div class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
   <ng-template #who>
-    <svg [lucideIcon]="icon(r.view.icon)" class="size-5 shrink-0 mt-0.5" [class]="toneText[r.view.tone]" [class.animate-spin]="r.view.spin" aria-hidden="true"></svg>
+    <svg [lucideIcon]="icon(r.view.icon)" [class]="'size-5 shrink-0 mt-0.5 ' + toneText[r.view.tone] + (r.view.spin ? ' animate-spin' : '')" aria-hidden="true"></svg>
     <span class="min-w-0">
       <span class="block font-semibold">{{ r.label }}</span>
       @if (r.text) {

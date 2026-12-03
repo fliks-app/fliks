@@ -162,7 +162,7 @@
                   <span class="loading loading-spinner loading-xs" [class]="toneText[g.tone]" role="progressbar" [attr.aria-label]="g.label" data-testid="track-downloading"></span>
                 }
                 @default {
-                  <svg [lucideIcon]="icon(g.icon)" class="size-5" [class]="toneText[g.tone]" role="img" [attr.aria-label]="g.label" [attr.data-testid]="g.tone === 'error' ? 'track-failed' : 'track-wanted'"></svg>
+                  <svg [lucideIcon]="icon(g.icon)" [class]="'size-5 ' + toneText[g.tone]" role="img" [attr.aria-label]="g.label" [attr.data-testid]="g.tone === 'error' ? 'track-failed' : 'track-wanted'"></svg>
                 }
               }
             } @else if (canRequest() && t.recordingId) {

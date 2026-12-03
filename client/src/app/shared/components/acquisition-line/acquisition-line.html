@@ -3,12 +3,12 @@
   @let t = text();
   @if (variant() === 'short') {
     <p class="m-0 flex items-center gap-1.5 text-sm" [class]="toneText[v.tone]" [attr.title]="t">
-      <svg [lucideIcon]="icon(v.icon)" class="size-4 shrink-0" [class.animate-spin]="v.spin" aria-hidden="true"></svg>
+      <svg [lucideIcon]="icon(v.icon)" [class]="v.spin ? 'size-4 shrink-0 animate-spin' : 'size-4 shrink-0'" aria-hidden="true"></svg>
       <span class="truncate">{{ t }}</span>
     </p>
   } @else {
     <p class="m-0 flex items-start gap-1.5 text-sm" [class]="toneText[v.tone]">
-      <svg [lucideIcon]="icon(v.icon)" class="size-4 shrink-0 mt-0.5" [class.animate-spin]="v.spin" aria-hidden="true"></svg>
+      <svg [lucideIcon]="icon(v.icon)" [class]="v.spin ? 'size-4 shrink-0 mt-0.5 animate-spin' : 'size-4 shrink-0 mt-0.5'" aria-hidden="true"></svg>
       <span>{{ t }}</span>
     </p>
   }

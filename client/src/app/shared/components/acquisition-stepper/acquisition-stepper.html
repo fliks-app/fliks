@@ -6,7 +6,7 @@
       }
       <span class="relative z-10 grid place-items-center size-6 rounded-full" [class]="s.ring">
         @if (s.glyph) {
-          <svg [lucideIcon]="icon(s.glyph)" class="size-3.5" [class.animate-spin]="s.spin" aria-hidden="true"></svg>
+          <svg [lucideIcon]="icon(s.glyph)" [class]="s.spin ? 'size-3.5 animate-spin' : 'size-3.5'" aria-hidden="true"></svg>
         }
       </span>
       <span class="mt-1.5 text-sm hyphens-auto break-words max-w-full" [class]="s.todo ? 'text-base-content/60' : 'font-medium'">{{ s.key | translate }}</span>
