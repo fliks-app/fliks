@@ -72,7 +72,7 @@ fn stage_from_data(raw: &str, data: &Path, dest: &Path) -> Result<(PathBuf, Stri
             format!("library.ingest: \"{raw}\" is not a regular file"),
         ));
     }
-    if crate::ingest::fsx::is_sparse(&src.metadata().map_err(io)?) {
+    if crate::ingest::fsx::is_sparse(&src) {
         return Err(host_err(
             "ERR_VALIDATION",
             format!("library.ingest: \"{raw}\" is a sparse file"),
