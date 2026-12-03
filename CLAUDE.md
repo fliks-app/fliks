@@ -17,20 +17,7 @@
 
 ### Dev database re-baseline
 
-Dev DBs built by TypeORM `synchronize` have an empty migrations ledger and `fliks-server migrate` refuses them. The same recipe fixes a DB that applied unreleased migrations later consolidated (sqlx `migration N was previously applied but is missing in the resolved migrations`, or `has been modified`). Once per dev DB, from the repo root (`dc` = `docker compose`, which reads `COMPOSE_FILE` from `.env`):
-
-```bash
-dc stop server
-dc exec -T postgres sh -c 'pg_dump -U $POSTGRES_USER -Fc -T migrations -T _sqlx_migrations $POSTGRES_DB' > .dev/fliks.dump
-dc exec postgres sh -c 'dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB'
-dc run --rm server cargo run -p fliks-server -- migrate
-echo "SELECT 'TRUNCATE ' || string_agg(format('%I', tablename), ',') || ' CASCADE' FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations' \gexec" | dc exec -T postgres sh -c 'psql -U $POSTGRES_USER $POSTGRES_DB'
-dc exec -T postgres sh -c 'pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --data-only --disable-triggers -n public' < .dev/fliks.dump
-dc exec -T postgres sh -c 'pg_restore -U $POSTGRES_USER -d $POSTGRES_DB -N public' < .dev/fliks.dump  # plugin schemas, schema + data
-dc up -d
-```
-
-The `TRUNCATE` clears rows seeded by migrations (e.g. `plugin_sources`). Expect `pg_restore` errors only for tables dropped by later migrations (e.g. `delay_profiles`) and their sequences, plus `migrations_id_seq`.
+Dev DBs built by TypeORM `synchronize` have an empty migrations ledger and `fliks-server migrate` refuses them. The same fix applies to a DB that applied unreleased migrations later consolidated (sqlx `migration N was previously applied but is missing in the resolved migrations`, or `has been modified`). Run `scripts/dev-db-rebaseline.sh` from the main checkout: it dumps the DB to `.dev/fliks.dump`, rebuilds it with `fliks-server migrate`, then copies back every table and column both schemas share, so a column dropped by a newer migration doesn't lose the whole table and rows seeded in new tables (e.g. `task_control`) survive. Data of tables dropped since the dump is gone.
 
 ## Migrations
 
