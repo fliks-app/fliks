@@ -50,9 +50,9 @@ if (process.platform === 'linux') {
   // clipboard read or write needs. XWayland keeps it working wherever there is one.
   if (process.env.DISPLAY) app.commandLine.appendSwitch('ozone-platform', 'x11');
 }
-// A second instance would open the same Chromium profile, whose Local Storage
-// is already locked: it boots with no server and no session.
-if (!app.requestSingleInstanceLock()) app.exit(0);
+// A second instance would boot on a locked profile. The MAS sandbox denies the lock's socket,
+// and LaunchServices already keeps that build to one instance.
+if (!process.mas && !app.requestSingleInstanceLock()) app.exit(0);
 
 const openExternal = (url: string) => {
   if (url.startsWith('https://') || url.startsWith('http://')) void shell.openExternal(url);
