@@ -215,7 +215,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
   onHeroLogoError(): void {
     this.failedHeroLogoUrl.set(this.navbar.heroLogoUrl());
   }
-  /** The downloads page is where an unreachable server sends you, so it doesn't repeat the warning. */
   readonly isDownloadsRoute = signal(this.router.url.split('?')[0] === '/downloads');
 
   /** Fixed navbar's own clearance: height plus safe area; 0 where the mobile navbar is hidden.
@@ -232,12 +231,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** The native phone dock is daisyUI's 4rem plus the bottom safe area it pads itself with. */
   readonly dockHeight = computed(() => (this.dockShown() ? 'calc(4rem + env(safe-area-inset-bottom, 0px))' : '0px'));
   readonly chromeBottom = computed(() => `calc(${this.dockHeight()} + 1rem)`);
-  /** `chromeBottom` plus the cast and audio mini-bars (3.5rem, borders, 0.5rem gap each) while they float over the page: what content and sticky bars clear. Bars docked in the rail count for nothing. */
-  readonly chromeBottomTotal = computed(() => {
+  /** `chromeBottom` plus the cast and audio mini-bars (3.5rem, borders, 0.5rem gap each) while they float over the page. Bars docked in the rail count for nothing. */
+  readonly barsBottom = computed(() => {
     // The bar of another device's session and the audio mini-player share one slot.
     const bars = this.navbar.railDocked() ? 0 : (this.surface.outputBar() ? 1 : 0) + (this.surface.bar() || this.surface.aboveAudio() ? 1 : 0);
     return bars ? `calc(${this.chromeBottom()} + ${bars * 4.25}rem)` : this.chromeBottom();
   });
+  /** The downloads page is where an unreachable server sends you, so it doesn't repeat the warning. */
+  readonly offlineBar = computed(() => this.sse.serverUnreachable() && !this.isDownloadsRoute());
+  /** What content, sticky bars and toasts clear: the mini-bars, then the offline bar and its gap. */
+  readonly chromeBottomTotal = computed(() => (this.offlineBar() ? `calc(${this.barsBottom()} + 3.25rem)` : this.barsBottom()));
 
   /** On the root so the toasts and other top-level overlays outside the layout clear the same chrome. */
   private readonly chromeVars = {
