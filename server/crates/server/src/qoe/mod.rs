@@ -104,10 +104,17 @@ fn playing() -> PlayState {
 }
 
 /// The engine rejected the copy before this session, so it was served transcoded.
-pub(crate) fn copy_rejected(reasons: &Value) -> bool {
+/// The engine flags of a stored `transcodeReasons` array (`[{flag, message}]`).
+pub(crate) fn reason_flags(reasons: &Value) -> impl Iterator<Item = &str> {
     reasons
         .as_array()
-        .is_some_and(|a| a.iter().any(|r| r == "ClientRejectedCopy"))
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r["flag"].as_str())
+}
+
+pub(crate) fn copy_rejected(reasons: &Value) -> bool {
+    reason_flags(reasons).any(|f| f == "ClientRejectedCopy")
 }
 
 impl From<&LiveSession> for SessionRef {

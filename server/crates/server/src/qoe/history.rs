@@ -129,13 +129,8 @@ fn playbacks_of(rows: Vec<HistoryRow>) -> Vec<Playback> {
             p.title = r.mediaTitle.clone().or(p.title.take());
         }
         p.rank = p.rank.max(r.playMethod.as_deref().and_then(rank_of));
-        p.reasons.extend(
-            r.transcodeReasons
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|v| v.as_str().map(str::to_owned)),
-        );
+        p.reasons
+            .extend(super::reason_flags(&r.transcodeReasons).map(str::to_owned));
         p.files.extend(r.mediaFileId);
         p.watched_ms += i64::from(r.watchedMs);
     }

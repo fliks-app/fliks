@@ -164,7 +164,10 @@ async fn a_copy_that_fell_back_after_a_slow_start_is_a_device_problem(pool: PgPo
     q.record_events(&a, &parse_events(&fallback, now, None), Some("p".into()));
     q.flush("a").await;
     let mut b = sref("b", Some(1));
-    (b.kind, b.transcode_reasons) = (Kind::Transcode, json!(["ClientRejectedCopy"]));
+    (b.kind, b.transcode_reasons) = (
+        Kind::Transcode,
+        json!([{"flag": "ClientRejectedCopy", "message": "m"}]),
+    );
     q.record_sample(&b, &parse_sample(&sample("p", 0)).unwrap());
     let start = json!([{"type": "start", "at": now, "durationMs": 35_000}]);
     q.record_events(&b, &parse_events(&start, now, None), None);
