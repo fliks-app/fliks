@@ -9,10 +9,8 @@ export function daysLeft(deleteAt: string, now = Date.now()): number {
   return Math.max(0, Math.ceil((Date.parse(deleteAt) - now) / DAY_MS));
 }
 
-/** `short` drops the verb, for a card already under a "leaving soon" heading. */
-export function leavingLabel(translate: TranslateService, deleteAt: string, short = false): string {
+export function leavingLabel(translate: TranslateService, deleteAt: string): string {
   const count = daysLeft(deleteAt);
-  if (short) return translate.instant(count === 0 ? 'cleanup.leaving_short_today' : 'cleanup.leaving_short', { count });
   if (count === 0) return translate.instant('cleanup.leaving_today');
   return translate.instant(count === 1 ? 'cleanup.leaving_in_one' : 'cleanup.leaving_in_other', { count });
 }

@@ -5465,8 +5465,6 @@
     "leaving_today": "Rimosso oggi",
     "leaving_in_one": "Rimozione tra {{count}} giorno",
     "leaving_in_other": "Rimozione tra {{count}} giorni",
-    "leaving_short_today": "Oggi",
-    "leaving_short": "{{count}} g",
     "season_badge": "Stagione {{season}}: {{label}}",
     "episodes_badge_one": "{{count}} episodio: {{label}}",
     "episodes_badge_other": "{{count}} episodi: {{label}}"
