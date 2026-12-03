@@ -2,7 +2,6 @@ import { Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../../../core/pipes/translate-plural.pipe';
-import { hwLabel } from '../../../../core/utils/hw-accel';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { LocaleDatePipe } from '../../../../core/pipes/locale-date.pipe';
@@ -67,9 +66,7 @@ export class TaskRowComponent {
 
   protected readonly device = computed(() => {
     const d = this.task().executor?.device;
-    if (!d) return '';
-    const kind = this.translate.instant(`activity_page.device.${d.kind}`);
-    return d.accel ? `${kind} · ${hwLabel(d.accel)}` : kind;
+    return d ? this.translate.instant(`activity_page.device.${d.kind}`) : '';
   });
 
   protected readonly ended = computed(() => ENDED_STATES.includes(this.task().state));

@@ -97,10 +97,8 @@
         {{ 'activity_page.retried_automatically' | translate }}
       </a>
     }
-    @if (t.executor) {
-      <div class="text-base-content/60">
-        {{ 'activity_page.executor.' + t.executor.kind | translate }}@if (device()) { · {{ device() }} }
-      </div>
+    @if (device()) {
+      <div class="text-base-content/60">{{ device() }}</div>
     }
     @if (t.failedDescendants > 0 && !ended()) {
       <button type="button" class="link link-error" (click)="showFailures.emit(t)">

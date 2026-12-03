@@ -7586,10 +7586,6 @@
     "since": "desde",
     "stopped_by": "Detenida por {{name}}",
     "retried_automatically": "reanudada automáticamente · ver",
-    "executor": {
-      "engine": "Motor",
-      "worker": "Equipo de optimización"
-    },
     "action": {
       "prioritize": "Pasar al frente",
       "pause": "Pausar",
