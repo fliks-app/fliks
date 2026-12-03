@@ -50,7 +50,7 @@ export interface TaskRow {
   childCount: number;
   children?: TaskRow[];
   ancestors?: number[];
-  executor?: { kind: 'engine' | 'worker'; name: string; device?: { kind: 'cpu' | 'gpu'; accel?: string } };
+  executor?: { kind: 'engine' | 'worker'; name: string; device?: { kind: 'cpu' | 'gpu' } };
   createdAt: string;
   startedAt?: string;
   endedAt?: string;

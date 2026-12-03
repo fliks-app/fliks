@@ -7586,10 +7586,6 @@
     "since": "seit",
     "stopped_by": "Gestoppt von {{name}}",
     "retried_automatically": "automatisch fortgesetzt · ansehen",
-    "executor": {
-      "engine": "Engine",
-      "worker": "Optimierungs-Worker"
-    },
     "action": {
       "prioritize": "Vorziehen",
       "pause": "Pausieren",
