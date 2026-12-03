@@ -74,6 +74,31 @@ async fn the_failed_filter_keeps_a_done_root_with_failed_children(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = false)]
+async fn exclude_leaves_a_category_out_and_keeps_its_count(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    sqlx::query(
+        r#"INSERT INTO tasks (id, "rootId", kind, lane, state, "originKind", position) VALUES
+             (1, 1, 'optimize', 'optimize', 'queued', 'system', 1),
+             (2, 2, 'RescanAll', 'RescanAll', 'queued', 'manual', 2)"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for view in ["live", "flat"] {
+        let b = get(&c, &format!("/api/tasks?view={view}&exclude=optimize")).await;
+        let ids: Vec<i64> = b["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_i64().unwrap())
+            .collect();
+        assert_eq!(ids, [2], "{view}");
+        assert_eq!(b["total"], 1, "{view}");
+        assert_eq!(b["counts"]["optimize"], 1, "{view}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_summary_counts_the_downloads_waiting_for_their_import(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     sqlx::query(

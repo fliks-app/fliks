@@ -219,6 +219,8 @@ export class ActivityPageComponent {
       const res = await this.api.list({
         view: this.flat() ? 'flat' : 'live',
         category: this.category(),
+        // Optimization has its own queue page, linked from the category chips.
+        exclude: 'optimize',
         page: this.page(),
         limit: 25,
       });

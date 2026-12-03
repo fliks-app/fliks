@@ -91,6 +91,8 @@ pub struct Filter {
     pub kinds: Option<Vec<String>>,
     /// The category is `other`: kinds the registry does not know belong to it.
     pub other: bool,
+    /// Kinds left out of the view (`exclude`): a category with its own page.
+    pub excluded: Option<Vec<String>>,
     pub state: Option<String>,
     pub origin: Option<String>,
     pub q: Option<String>,
@@ -137,7 +139,8 @@ fn filters(view: View) -> String {
         r#"($1::text[] IS NULL OR {category}) AND ($6::int IS NULL OR {media})
            AND ($3::text IS NULL OR t.state = $3 OR ($3 = 'failed' AND t.state = 'done'
                 AND COALESCE((t.result #>> '{{counts,failed}}')::int, 0) > 0)) AND ($4::text IS NULL OR t."originKind" = $4)
-           AND ($5::text IS NULL OR t.subject ->> 'title' ILIKE $5)"#
+           AND ($5::text IS NULL OR t.subject ->> 'title' ILIKE $5)
+           AND ($9::text[] IS NULL OR t.kind <> ALL($9))"#
     )
 }
 
@@ -169,7 +172,7 @@ pub async fn list(
     });
     let predicate = format!("{} AND {}", view_set(view, "$8"), filters(view));
     let sql = format!(
-        "SELECT t.*, count(*) OVER () AS total FROM tasks t WHERE {predicate} ORDER BY {} LIMIT $9 OFFSET $10",
+        "SELECT t.*, count(*) OVER () AS total FROM tasks t WHERE {predicate} ORDER BY {} LIMIT $10 OFFSET $11",
         order(view)
     );
     let known: Vec<String> = kinds::all().iter().map(|k| k.name.to_owned()).collect();
@@ -182,6 +185,7 @@ pub async fn list(
         .bind(f.media_id)
         .bind(&known)
         .bind(f.scheduled_successes)
+        .bind(&f.excluded)
         .bind(limit)
         .bind(offset)
         .fetch_all(db)
@@ -197,6 +201,7 @@ pub async fn list(
             .bind(f.media_id)
             .bind(&known)
             .bind(f.scheduled_successes)
+            .bind(&f.excluded)
             .fetch_one(db)
             .await?;
         return Ok((Vec::new(), total));

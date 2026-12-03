@@ -71,10 +71,11 @@ export class TaskRowComponent {
 
   protected readonly ended = computed(() => ENDED_STATES.includes(this.task().state));
 
-  /** The time the line shows: when it started, or when it was created while it waits. */
+  /** The time the line shows: when it started, or when it was created while it waits (a retry keeps its last start). */
   protected readonly since = computed(() => {
     const t = this.task();
-    return t.startedAt && !this.ended() ? { at: t.startedAt, created: false } : { at: t.createdAt, created: true };
+    const live = t.state === 'running' || t.state === 'paused';
+    return t.startedAt && live ? { at: t.startedAt, created: false } : { at: t.createdAt, created: true };
   });
 
   protected isToday(iso: string): boolean {

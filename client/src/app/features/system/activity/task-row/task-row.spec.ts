@@ -12,11 +12,12 @@ const EN = {
     origin: { watch: 'Watched · {{folder}}' },
     retried_automatically: 'resumed automatically · view',
     imported_finalising: 'Imported · finalizing paused',
+    previous_attempt_failed: 'Previous attempt failed:',
   },
   tasks: { error: { worker: { io: 'A read or write failed during the job. {{reason}}' } } },
 };
 
-function render(patch: Partial<TaskRow>): string {
+function mount(patch: Partial<TaskRow>): HTMLElement {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -44,8 +45,10 @@ function render(patch: Partial<TaskRow>): string {
     ...patch,
   } as unknown as TaskRow);
   fixture.detectChanges();
-  return (fixture.nativeElement as HTMLElement).textContent ?? '';
+  return fixture.nativeElement as HTMLElement;
 }
+
+const render = (patch: Partial<TaskRow>) => mount(patch).textContent ?? '';
 
 describe('TaskRowComponent', () => {
   it('passes the watched folder to the origin translation', () => {
@@ -67,6 +70,22 @@ describe('TaskRowComponent', () => {
 
   it('hides the finalising note when the server does not hold the row', () => {
     expect(render({ held: false })).not.toContain('Imported · finalizing paused');
+  });
+
+  it('labels a queued retry error as the previous attempt and dates it by creation', () => {
+    const text = render({
+      state: 'queued',
+      attempt: 2,
+      startedAt: '2026-12-02T06:29:00Z',
+      lastError: { key: 'boom' },
+      origin: { kind: 'system' },
+    });
+    expect(text).toContain('Previous attempt failed: boom');
+    expect(text).toContain('activity_page.created_at');
+  });
+
+  it('draws no indeterminate bar for a running task without a total', () => {
+    expect(mount({ state: 'running' }).querySelector('progress')).toBeNull();
   });
 
   it('renders a worker error with its readable reason', () => {

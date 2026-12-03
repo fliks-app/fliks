@@ -114,6 +114,7 @@ export type TaskAction = 'stop' | 'pause' | 'resume' | 'prioritize' | 'retry' | 
 export interface TaskQuery {
   view: 'live' | 'flat' | 'history';
   category?: string;
+  exclude?: string;
   state?: string;
   origin?: string;
   q?: string;
