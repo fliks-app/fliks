@@ -47,9 +47,9 @@
   } @else if (kindPage && media(); as m) {
     <ng-container *ngComponentOutlet="kindPage; inputs: { media: m }" />
 
-    <!-- Modals every kind shares -->
-    <app-acquisition-modals />
-    <div>
+    <!-- Modals every kind shares; `contents` keeps their empty hosts out of the column gap -->
+    <app-acquisition-modals class="contents" />
+    <div class="contents">
       @if (profilesOpener.built()) {
         <app-media-detail-profiles-modal
           [profilesOptionsLoading]="profilesOptionsLoading()"
@@ -74,6 +74,7 @@
 
   <app-releases-modal
     #releasesModal
+    class="contents"
     [title]="grabs.titleKey() | translate"
     [releases]="grabs.releases()"
     [indexers]="grabs.indexers()"
