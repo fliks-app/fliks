@@ -378,10 +378,10 @@ async fn insert_media(
         r#"INSERT INTO media (title, "originalTitle", "alternativeTitles", year, type,
              overview, status, "posterUrl", "fanartUrl", "logoUrl", rating, genres, runtime,
              monitored, "monitorNewSeasons", "metadataRefreshedAt", "languageProfileId", "libraryId",
-             "folderName", "addedById", "contentRating", "ageRating")
+             "folderName", "addedById", "contentRating", "ageRating", "englishTitle")
            VALUES ($1, $2, $3, $4, $5, $6, $7::text::media_status_enum, $8, $9,
              $10, $11, $12, $13,
-             true, $18, now(), $14, $15, NULLIF($16, ''), $17, $19, $20)
+             true, $18, now(), $14, $15, NULLIF($16, ''), $17, $19, $20, $21)
            RETURNING id"#,
         d.title,
         d.original_title.clone().unwrap_or_else(|| d.title.clone()),
@@ -402,7 +402,8 @@ async fn insert_media(
         imp.added_by.filter(|u| *u != 0),
         follow,
         rating.as_ref().map(|r| r.0.as_str()),
-        rating.as_ref().and_then(|r| r.1)
+        rating.as_ref().and_then(|r| r.1),
+        d.english_title
     )
     .fetch_one(&mut *tx)
     .await?;

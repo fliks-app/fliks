@@ -23,6 +23,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 pub struct Fields {
     pub title: Option<String>,
     pub original_title: Option<String>,
+    pub english_title: Option<String>,
     pub alternative_titles: Option<Value>,
     pub year: Option<i32>,
     pub overview: Option<String>,
@@ -56,6 +57,7 @@ impl Fields {
         Self {
             title: text("title"),
             original_title: text("originalTitle"),
+            english_title: text("englishTitle"),
             alternative_titles: list("alternativeTitles"),
             year: int("year").filter(|y| (1..=9999).contains(y)),
             overview: text("overview"),
@@ -83,7 +85,7 @@ impl Fields {
 pub async fn apply(c: &mut PgConnection, media: i32, f: &Fields) -> sqlx::Result<()> {
     sqlx::query!(
         r#"UPDATE media SET title = COALESCE($2, title), "originalTitle" = COALESCE($3, "originalTitle"),
-             "alternativeTitles" = COALESCE($4, "alternativeTitles"),
+             "englishTitle" = COALESCE($16, "englishTitle"), "alternativeTitles" = COALESCE($4, "alternativeTitles"),
              year = COALESCE($5, year), overview = COALESCE($6, overview),
              status = COALESCE($7::text::media_status_enum, status), "posterUrl" = COALESCE($8, "posterUrl"),
              "fanartUrl" = COALESCE($9, "fanartUrl"), "logoUrl" = COALESCE($10, "logoUrl"),
@@ -106,7 +108,8 @@ pub async fn apply(c: &mut PgConnection, media: i32, f: &Fields) -> sqlx::Result
         f.genres,
         f.runtime,
         f.content_rating.as_ref().map(|r| r.0.as_str()),
-        f.content_rating.as_ref().and_then(|r| r.1)
+        f.content_rating.as_ref().and_then(|r| r.1),
+        f.english_title
     )
     .execute(c)
     .await?;
