@@ -2778,6 +2778,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     return this.subtitleFetch.list;
   }
 
+  /** The server replaces subtitle files (upgrade, OCR, sync) and a sidecar URL carries its token: a reload re-reads
+   *  the list, so no load ships a file that is gone. */
+  private async refreshItemSubtitles(): Promise<void> {
+    if (this.isOfflinePlayback || !this.subs.availableSubtitles().length) return;
+    this.subtitleFetch = null;
+    this.subs.replaceAvailable(await this.itemSubtitles());
+  }
+
   /** The subtitle the item opens on, once its list and audio are known. This is the one use
    *  of the launch pick, so the item's later reloads and episode switches never see it. */
   private async autoSelectSubtitle(): Promise<void> {
@@ -3890,6 +3898,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       // The new stream restarts at `at`: the old one must not play on through the renegotiation.
       if (opts.restart) await op.wait(engine.pause().catch(() => {}));
       if (opts.unmute) engine.muted = false;
+      await op.wait(this.refreshItemSubtitles());
       await this.negotiateAndLoad(op, {
         negotiateAt: at,
         // A request sent on a keep-alive socket a NAT dropped never answers; the abort frees it for the retry.

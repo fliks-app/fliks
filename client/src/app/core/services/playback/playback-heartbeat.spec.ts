@@ -106,6 +106,15 @@ describe('PlaybackHeartbeat, one beater while casting', () => {
     expect(streamingApi.updatePlaybackState).toHaveBeenCalledWith(2, expect.anything());
   });
 
+  it('does not stack ticks behind a beat whose PUT never settles', async () => {
+    vi.useFakeTimers();
+    const { hb, streamingApi } = setup();
+    streamingApi.updatePlaybackState.mockImplementation(() => new Promise(() => {}));
+    hb.register(source(1), 'page');
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 20);
+    expect(streamingApi.updatePlaybackState).toHaveBeenCalledTimes(1);
+  });
+
   it('stops its cadence with the last registration', async () => {
     vi.useFakeTimers();
     const { hb, streamingApi } = setup();

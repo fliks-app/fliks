@@ -132,6 +132,8 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Bridge not available")
                 return
             }
+            // A WebView content-process reload skips destroy(): drop the orphan, or its layer stays under the new black view.
+            if self.playerView != nil { self.cleanup() }
 
             let parentBounds = webView.superview?.bounds ?? UIScreen.main.bounds
             let isFullScreen = (width < 0 && height < 0)

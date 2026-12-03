@@ -192,6 +192,17 @@ export class SubtitleController {
     return true;
   }
 
+  /** Publishes a re-read list; an active subtitle the server replaced moves to a same-language, same-kind successor. */
+  replaceAvailable(list: SubtitleOption[]): void {
+    const id = this.activeSubtitleId();
+    const old = id ? this.availableSubtitles().find((s) => s.id === id) : undefined;
+    this.availableSubtitles.set(list);
+    if (!old || list.some((s) => s.id === id)) return;
+    const kind = (s: SubtitleOption) => s.id.split('-')[0];
+    const next = list.find((s) => kind(s) === kind(old) && s.language === old.language && !!s.forced === !!old.forced);
+    this.activeSubtitleId.set(next?.id ?? null);
+  }
+
   /** Re-selects the active subtitle after a reload (engines drop it across load()); a reload that changed the
    *  play mode can change how a bitmap sub is shown: engine-rendered in DirectPlay, burned in on HLS. */
   async restoreSubtitle(position: number): Promise<void> {

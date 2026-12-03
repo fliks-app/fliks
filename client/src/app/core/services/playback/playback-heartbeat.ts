@@ -128,8 +128,20 @@ export class PlaybackHeartbeat {
     return this.beat(true);
   }
 
+  private pending: Promise<void> | null = null;
+
   /** `force` bypasses only the 2 s throttle: after a remote command, its ack arrives in ~1 s, not 10 s. */
-  async beat(force = false): Promise<void> {
+  beat(force = false): Promise<void> {
+    // A beat still awaiting its token or PUT is not stacked on: a stalled network would queue one per tick.
+    if (!force && this.pending) return this.pending;
+    const run = this.send(force).finally(() => {
+      if (this.pending === run) this.pending = null;
+    });
+    this.pending = run;
+    return run;
+  }
+
+  private async send(force: boolean): Promise<void> {
     const source = this.winner();
     if (!source) return;
     if (force) {

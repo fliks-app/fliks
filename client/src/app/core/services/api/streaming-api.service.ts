@@ -765,8 +765,8 @@ export class StreamingApiService {
   ) {
     // Every caller handles a failed write; a refused beat would toast on each tick.
     const context = new HttpContext().set(SKIP_ERROR_TOAST, true);
-    // A replay is awaited before an item opens: a black-holed link must not hang it.
-    if (body.playedAt != null) context.set(API_TIMEOUT_MS, 15_000);
+    // A black-holed link must not hang a replay awaited before an item opens, nor the next beat.
+    context.set(API_TIMEOUT_MS, 15_000);
     return firstValueFrom(
       this.http.put<HeartbeatResponse | null>(`/api/playback/media/${mediaId}/state`, body, {
         headers: this.sseConnectionHeaders(),
