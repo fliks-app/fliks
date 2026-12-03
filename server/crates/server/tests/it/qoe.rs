@@ -81,7 +81,7 @@ async fn history_counts_playbacks_not_sessions_and_leaves_live_tv_out(pool: PgPo
         "c",
         "p1",
         "transcode",
-        r#"["AudioCodecNotSupported"]"#,
+        r#"[{"flag": "AudioCodecNotSupported", "message": "m"}]"#,
         10,
     )
     .await;
