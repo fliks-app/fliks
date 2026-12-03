@@ -401,6 +401,8 @@ async function createHarness(opts: {
 
   const fixture = TestBed.createComponent(PlayerComponent);
   const component = fixture.componentInstance as any;
+  // The server still serves the list the test put on screen; a reload re-reads it.
+  vi.mocked(TestBed.inject(TrackManagerService).loadSubtitles).mockImplementation(async () => component.subs.availableSubtitles());
   const state = TestBed.inject(PlayerStateService);
   const remoteService = TestBed.inject(RemoteService) as unknown as {
     validated: Subject<RemoteCommand>;
@@ -2768,6 +2770,18 @@ describe('PlayerComponent subtitle selection', () => {
       expect(h.engine.addTextTrack.mock.calls.at(-1)?.[4], id).toBe(ordinal);
       expect(lastSelected(h), id).toMatchObject({ embIndex, image });
     }
+  });
+
+  it('reloads onto the successor of a subtitle the server replaced since the last load', async () => {
+    const { h, tracks } = await subtitleHarness();
+    h.component.subs.availableSubtitles.set([ext(1, 'en', { url: '/subs/1.vtt' })]);
+    h.component.subs.activeSubtitleId.set('ext-1');
+    tracks.loadSubtitles.mockImplementation(async () => [ext(7, 'en', { url: '/subs/7.vtt' })]);
+
+    await h.component.reloadStream();
+
+    expect(h.component.subs.activeSubtitleId()).toBe('ext-7');
+    expect(h.engine.addTextTrack.mock.calls.at(-1)?.[0]).toBe('/subs/7.vtt');
   });
 
   it('restores on a native engine too, which the recovery reload used to skip', async () => {
