@@ -267,10 +267,12 @@
               }
             </ul>
             @if (history()?.optimizable; as o) {
-              <div class="flex flex-wrap items-center gap-3 rounded-box bg-base-200 px-4 py-3 mt-auto">
-                <p class="flex-1 min-w-48 text-sm">{{ 'dashboard.optimizable' | translate: { files: o.files, pct: o.sharePct } }}</p>
-                <a routerLink="/admin/optimize" class="btn btn-primary btn-sm">{{ 'dashboard.optimize_link' | translate }}</a>
-              </div>
+              @if (o.files > 0) {
+                <div class="flex flex-wrap items-center gap-3 rounded-box bg-base-200 px-4 py-3 mt-auto">
+                  <p class="flex-1 min-w-48 text-sm">{{ 'dashboard.optimizable' | translate: { files: o.files, pct: o.sharePct } }}</p>
+                  <a routerLink="/admin/optimize" class="btn btn-primary btn-sm">{{ 'dashboard.optimize_link' | translate }}</a>
+                </div>
+              }
             }
           } @else if (history()?.collecting) {
             <p class="text-sm text-base-content/60">{{ 'dashboard.why_empty' | translate }}</p>

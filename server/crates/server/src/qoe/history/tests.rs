@@ -76,6 +76,12 @@ fn hours_are_whole_in_the_zone_and_end_with_the_current_one() {
     assert_eq!(s[1] - s[0], Duration::hours(1));
 }
 
+fn flags(fs: &[&str]) -> Value {
+    fs.iter()
+        .map(|f| json!({"flag": f, "message": "m"}))
+        .collect()
+}
+
 fn row(sid: &str, pid: &str, method: &str, reasons: Value, at: &str, file: i32) -> HistoryRow {
     let at = utc(at);
     HistoryRow {
@@ -101,7 +107,7 @@ fn only_format_reasons_make_a_playback_avoidable() {
             "a",
             "p1",
             "transcode",
-            json!(["AudioCodecNotSupported"]),
+            flags(&["AudioCodecNotSupported"]),
             at,
             1,
         ),
@@ -109,7 +115,7 @@ fn only_format_reasons_make_a_playback_avoidable() {
             "b",
             "p2",
             "transcode",
-            json!(["AudioCodecNotSupported", "StreamLimit"]),
+            flags(&["AudioCodecNotSupported", "StreamLimit"]),
             at,
             2,
         ),
@@ -118,7 +124,7 @@ fn only_format_reasons_make_a_playback_avoidable() {
             "d",
             "p4",
             "transcode",
-            json!(["SubtitleBurnIn", "VideoCodecNotSupported"]),
+            flags(&["SubtitleBurnIn", "VideoCodecNotSupported"]),
             at,
             4,
         ),
@@ -160,7 +166,7 @@ fn sessions_of_a_playback_count_once_with_the_most_demanding_decision() {
             "b",
             "p",
             "transcode",
-            json!(["VideoCodecNotSupported"]),
+            flags(&["VideoCodecNotSupported"]),
             "2026-06-01T10:05:00Z",
             1,
         ),
