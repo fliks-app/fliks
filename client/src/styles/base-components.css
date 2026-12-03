@@ -519,6 +519,13 @@ html.tv-host .toggle-primary[aria-checked='true'] {
 .modal-sheet-body {
   padding: 0.5rem 1.5rem 1.5rem;
 }
+/* A header or footer rendered by a child component isn't projected out of the body: bleed out of its padding. */
+.modal-sheet-body .modal-header-bar {
+  margin: -0.5rem -1.5rem 1rem;
+}
+.modal-sheet-body .modal-footer-bar {
+  margin: 1.5rem -1.5rem -1.5rem;
+}
 /* `fill`: the content lays out and scrolls its own regions. */
 .modal-sheet > .modal-sheet-fill {
   display: flex;
@@ -534,6 +541,10 @@ html.tv-host .toggle-primary[aria-checked='true'] {
   flex-direction: column;
   min-height: 0;
   padding: 0;
+}
+.modal-sheet-fill > .modal-sheet-body .modal-header-bar,
+.modal-sheet-fill > .modal-sheet-body .modal-footer-bar {
+  margin: 0;
 }
 .modal-sheet-handle {
   display: none;
@@ -621,6 +632,10 @@ html.tv-host .toggle-primary[aria-checked='true'] {
   }
   .modal-sheet-body {
     padding-inline: 1.25rem;
+  }
+  .modal-sheet-body .modal-header-bar,
+  .modal-sheet-body .modal-footer-bar {
+    margin-inline: -1.25rem;
   }
   .modal-sheet .modal-action > *,
   .modal-sheet .modal-action > form > .btn {
