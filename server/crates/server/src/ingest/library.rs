@@ -377,10 +377,11 @@ fn truncated_with(
 /// Why a file a watch found cannot be linked yet (`ingest.md` rules 21a and 100): sparse, unprobeable, with no
 /// duration or scan to judge it by, or cut short. It fails closed: a copy that cannot be proven whole waits.
 pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
-    if tokio::fs::metadata(path)
-        .await
-        .is_ok_and(|m| super::fsx::is_sparse(&m))
-    {
+    let p = path.to_owned();
+    let sparse = tokio::task::spawn_blocking(move || {
+        std::fs::File::open(p).is_ok_and(|f| super::fsx::is_sparse(&f))
+    });
+    if sparse.await.unwrap_or(false) {
         return Some("sparse".to_owned());
     }
     let probed = match super::probe(st, path, false).await {

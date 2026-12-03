@@ -172,15 +172,20 @@ pub fn nfc_path(p: &Path) -> PathBuf {
     )
 }
 
-/// A file whose allocated blocks cover far less than its length: a preallocated or hole-filled copy.
-#[cfg(unix)]
-pub fn is_sparse(m: &fs::Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    m.blocks() * 512 < m.len() / 8
+/// A file with a hole before its end: a preallocated or hole-filled copy. Leaves `f` at offset 0.
+/// Asks `SEEK_HOLE`, not `st_blocks`, which ZFS keeps near zero until the write is synced.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn is_sparse(f: &fs::File) -> bool {
+    use std::os::fd::AsRawFd;
+    let len = f.metadata().map_or(0, |m| m.len());
+    // SAFETY: plain lseek calls on a descriptor `f` keeps open.
+    let hole = unsafe { libc::lseek(f.as_raw_fd(), 0, libc::SEEK_HOLE) };
+    unsafe { libc::lseek(f.as_raw_fd(), 0, libc::SEEK_SET) };
+    len > 0 && hole >= 0 && (hole as u64) < len
 }
 
-#[cfg(not(unix))]
-pub fn is_sparse(_: &fs::Metadata) -> bool {
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn is_sparse(_: &fs::File) -> bool {
     false
 }
 
@@ -744,6 +749,32 @@ fn remove_owned(dir: &Path, files: &[PathBuf]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn only_a_file_with_a_hole_is_sparse() {
+        use std::io::{Read, Write};
+        let d = std::env::temp_dir().join(format!("fliks-fsx-sparse-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let open = |n: &str| fs::File::open(d.join(n)).unwrap();
+        fs::File::create(d.join("empty")).unwrap();
+        fs::File::create(d.join("written"))
+            .unwrap()
+            .write_all(&[7; 1 << 20])
+            .unwrap();
+        fs::File::create(d.join("holed"))
+            .unwrap()
+            .set_len(1 << 30)
+            .unwrap();
+        assert!(!is_sparse(&open("empty")));
+        assert!(is_sparse(&open("holed")));
+        let mut f = open("written");
+        assert!(!is_sparse(&f));
+        let mut first = [0; 1];
+        f.read_exact(&mut first).unwrap();
+        assert_eq!(first, [7], "read from the start after the check");
+        let _ = fs::remove_dir_all(d);
+    }
 
     #[test]
     fn rel_paths_are_components() {
