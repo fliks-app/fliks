@@ -6,7 +6,7 @@ import { DownloadManagerService } from './download-manager.service';
 import { Router } from '@angular/router';
 import type { MediaType } from '../enums/media-type.enum';
 import { TranslateService } from '@ngx-translate/core';
-import { Observable, catchError, firstValueFrom, map, of, tap } from 'rxjs';
+import { Observable, catchError, firstValueFrom, map, of, tap, timeout } from 'rxjs';
 import { ServerConfigService } from './server-config.service';
 import { currentTargetId } from './remote-target-id';
 import { ServerCacheService } from './server-cache.service';
@@ -860,7 +860,8 @@ export class AuthService {
               '/api/auth/stream-token',
               { mediaFileId },
               { context: new HttpContext().set(SKIP_ERROR_TOAST, true) },
-            ),
+            // Single-flight: a mint left pending by a dead link would hold every later caller.
+            ).pipe(timeout(15_000)),
           );
         // One retry rides out a server blip; a second failure returns null.
         const res = await mint().catch(async () => {
