@@ -1008,6 +1008,7 @@
     "kpi_transcoder_sub": "Hardware: {{hw}}",
     "kpi_transcoder_full": "Tutti gli slot in uso",
     "kpi_transcoder_nodes": "{{up}} nodi su {{total}} attivi",
+    "kpi_transcoder_gpu": "{{name}}: {{reads}} in riproduzione · {{jobs}} in ottimizzazione",
     "engine_off": "Motore video non configurato",
     "engine_up": "Motore video senza risposta",
     "engine_down": "Motore video non raggiungibile",
@@ -6289,8 +6290,8 @@
         "free": "Libero",
         "busy": "Occupato",
         "paused": "In attesa di risorse",
-        "slots_one": "{{used}} di {{count}} lavoro",
-        "slots_other": "{{used}} di {{count}} lavori",
+        "slots_one": "Slot in uso: {{used}}/{{count}}",
+        "slots_other": "Slot in uso: {{used}}/{{count}}",
         "offline": "Offline",
         "blocked": "File inaccessibili"
       },

@@ -1008,6 +1008,7 @@
     "kpi_transcoder_sub": "Hardware: {{hw}}",
     "kpi_transcoder_full": "Alle Slots belegt",
     "kpi_transcoder_nodes": "{{up}} von {{total}} Knoten aktiv",
+    "kpi_transcoder_gpu": "{{name}}: {{reads}} Wiedergabe · {{jobs}} in Optimierung",
     "engine_off": "Video-Engine nicht konfiguriert",
     "engine_up": "Video-Engine meldet nichts",
     "engine_down": "Video-Engine nicht erreichbar",
@@ -6289,8 +6290,8 @@
         "free": "Frei",
         "busy": "Belegt",
         "paused": "Wartet auf Ressourcen",
-        "slots_one": "{{used}} von {{count}} Auftrag",
-        "slots_other": "{{used}} von {{count}} Aufträgen",
+        "slots_one": "Belegter Platz: {{used}}/{{count}}",
+        "slots_other": "Belegte Plätze: {{used}}/{{count}}",
         "offline": "Offline",
         "blocked": "Dateien nicht lesbar"
       },

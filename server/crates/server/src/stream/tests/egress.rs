@@ -58,8 +58,11 @@ fn live(sid: &str, tags: Value, bytes: f64) -> Value {
 
 fn node(egress: f64) -> Value {
     json!({
-        "instanceId": "i1", "engineVersion": "9.9.9", "protocolVersion": 1, "devices": [],
-        "cpu": {"hostCaps": {}, "playbackRuns": 2, "ffmpegSlots": 4, "saturated": false},
+        "instanceId": "i1", "engineVersion": "9.9.9", "protocolVersion": 1,
+        "devices": [{"id": "gpu0", "hwAccel": "qsv", "hostCaps": {}, "playbackReads": 1,
+                     "optimizeRuns": 1, "saturated": false, "usable": true}],
+        "cpu": {"hostCaps": {}, "playbackRuns": 2, "slotsUsed": 3, "ffmpegSlots": 4,
+                "saturated": false},
         "cacheUsedBytes": 0, "egressBytes": egress, "ffmpegVersion": "7.1",
     })
 }
@@ -206,7 +209,8 @@ async fn the_engine_route_reads_load_versions_and_nodes(pool: PgPool) {
     assert_eq!(
         body,
         json!({"state": "up", "version": "9.9.9", "ffmpegVersion": "7.1",
-               "load": {"playbackRuns": 2, "ffmpegSlots": 4, "saturated": false},
+               "load": {"playbackRuns": 2, "slotsUsed": 3, "ffmpegSlots": 4, "saturated": false,
+                        "devices": [{"name": "gpu0", "playbackReads": 1, "optimizeRuns": 1}]},
                "nodes": {"up": 1, "total": 2}})
     );
     call(&c, "GET", "/api/system/engine", &c.token, None).await;

@@ -123,8 +123,18 @@ pub struct EngineLoad {
 #[serde(rename_all = "camelCase")]
 struct Load {
     playback_runs: u32,
+    slots_used: u32,
     ffmpeg_slots: u32,
     saturated: bool,
+    devices: Vec<DeviceLoad>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceLoad {
+    name: String,
+    playback_reads: u32,
+    optimize_runs: u32,
 }
 
 #[derive(Serialize)]
@@ -133,7 +143,7 @@ struct NodeCounts {
     total: usize,
 }
 
-/// The front engine's version and playback load (`GET /v1/node`) and its playback nodes' counts.
+/// The front engine's version, slot and GPU load (`GET /v1/node`) and its playback nodes' counts.
 #[utoipa::path(get, path = "/api/system/engine", responses((status = 200)), security(("bearerKey" = []), ("headerKey" = [])))]
 pub async fn engine(
     State(st): State<AppState>,
@@ -154,8 +164,18 @@ pub async fn engine(
         ffmpeg_version: node.as_ref().and_then(|n| n.ffmpeg_version.clone()),
         load: node.map(|n| Load {
             playback_runs: n.cpu.playback_runs,
+            slots_used: n.cpu.slots_used,
             ffmpeg_slots: n.cpu.ffmpeg_slots,
             saturated: n.cpu.saturated,
+            devices: n
+                .devices
+                .into_iter()
+                .map(|d| DeviceLoad {
+                    name: d.name.unwrap_or(d.id),
+                    playback_reads: d.playback_reads,
+                    optimize_runs: d.optimize_runs,
+                })
+                .collect(),
         }),
         nodes,
     }))

@@ -62,12 +62,15 @@
         <div class="card-body py-4 px-5 gap-1">
           <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_transcoder' | translate }}</p>
           @if (transcoder(); as t) {
-            <p class="text-3xl font-bold tabular-nums" [class.text-warning]="t.saturated">{{ t.playbackRuns }} / {{ t.ffmpegSlots }}</p>
-            <progress class="progress w-full h-1.5" [class.progress-warning]="t.saturated" [class.progress-info]="!t.saturated" [value]="t.meter" max="100" [attr.aria-label]="'dashboard.kpi_transcoder_aria' | translate: { used: t.playbackRuns, total: t.ffmpegSlots }"></progress>
+            <p class="text-3xl font-bold tabular-nums" [class.text-warning]="t.saturated">{{ t.slotsUsed }} / {{ t.ffmpegSlots }}</p>
+            <progress class="progress w-full h-1.5" [class.progress-warning]="t.saturated" [class.progress-info]="!t.saturated" [value]="t.meter" max="100" [attr.aria-label]="'dashboard.kpi_transcoder_aria' | translate: { used: t.slotsUsed, total: t.ffmpegSlots }"></progress>
             <p class="text-sm text-base-content/60">
               {{ (t.saturated ? 'dashboard.kpi_transcoder_full' : 'dashboard.kpi_transcoder_sub') | translate: { hw: hwAccel() || ('dashboard.hw_none' | translate) } }}
               @if (engine()?.nodes; as n) { · {{ 'dashboard.kpi_transcoder_nodes' | translate: { up: n.up, total: n.total } }} }
             </p>
+            @for (d of t.devices; track d.name) {
+              <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_transcoder_gpu' | translate: { name: d.name, reads: d.playbackReads, jobs: d.optimizeRuns } }}</p>
+            }
           } @else {
             <p class="text-3xl font-bold">-</p>
             <p class="text-sm text-base-content/60">{{ 'dashboard.engine_' + (engine()?.state ?? 'off') | translate }}</p>
