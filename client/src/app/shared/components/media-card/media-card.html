@@ -121,8 +121,10 @@
     <!-- Top-left: missing-files indicator (auto), media type, state chip, episode number -->
     @if (_resolvedStatus() === 'missing' || _topLeftBadge() || typeBadge() || stateChip()) {
       <div class="absolute top-2 inset-x-2 z-10 leading-none *:align-top *:mr-1 *:mb-1">
-        <!-- Keeps the first line clear of the top-right watched/status icon; later lines use the full width -->
-        <span class="float-right w-6 h-6 mr-0!"></span>
+        @if ((badge() && !stateChip()) || interactiveWatched() || _resolvedStatus() === 'watched') {
+          <!-- Keeps the first line clear of the top-right icon; later lines use the full width -->
+          <span class="float-right w-6 h-6 mr-0!"></span>
+        }
         @if (typeBadge()) {
           <span class="badge badge-sm badge-soft" [ngClass]="typeBadge()!.class">{{
             typeBadge()!.text
@@ -140,7 +142,7 @@
           <span class="badge badge-sm" [ngClass]="stateChip()!.class" data-testid="state-chip">{{ stateChip()!.text }}</span>
         }
         @if (_topLeftBadge()) {
-          <span class="badge badge-sm badge-neutral font-mono max-w-full"
+          <span class="badge badge-sm badge-neutral tabular-nums max-w-full"
             ><span class="truncate">{{ _topLeftBadge() }}</span></span
           >
         }
