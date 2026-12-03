@@ -7586,6 +7586,8 @@
     "since": "desde",
     "stopped_by": "Detenida por {{name}}",
     "retried_automatically": "reanudada automáticamente · ver",
+    "previous_attempt_failed": "Falló el intento anterior:",
+    "running_on": "Ejecutándose en {{device}}",
     "action": {
       "prioritize": "Pasar al frente",
       "pause": "Pausar",

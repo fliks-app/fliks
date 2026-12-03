@@ -4,10 +4,18 @@
       {{ 'activity_page.all_categories' | translate }}
     </button>
     @for (c of categories(); track c) {
-      <button type="button" class="btn btn-sm min-h-10" [class.btn-primary]="category() === c" [attr.aria-pressed]="category() === c" (click)="categoryChange.emit(c)">
-        {{ 'tasks.category.' + c | translate }}
-        <span class="badge badge-sm">{{ counts()[c] }}</span>
-      </button>
+      @if (c === 'optimize') {
+        <a class="btn btn-sm min-h-10" routerLink="/admin/optimize">
+          {{ 'tasks.category.' + c | translate }}
+          <span class="badge badge-sm">{{ counts()[c] }}</span>
+          <svg [lucideIcon]="icons.ArrowRight" class="h-4 w-4"></svg>
+        </a>
+      } @else {
+        <button type="button" class="btn btn-sm min-h-10" [class.btn-primary]="category() === c" [attr.aria-pressed]="category() === c" (click)="categoryChange.emit(c)">
+          {{ 'tasks.category.' + c | translate }}
+          <span class="badge badge-sm">{{ counts()[c] }}</span>
+        </button>
+      }
     }
     <label class="label cursor-pointer gap-2 ml-auto min-h-10">
       <span class="text-sm">{{ 'activity_page.flat_list' | translate }}</span>

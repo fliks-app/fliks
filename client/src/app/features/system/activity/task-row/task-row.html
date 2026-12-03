@@ -61,8 +61,6 @@
         <progress class="progress progress-primary w-full" [value]="percent()" max="100" [attr.aria-label]="t.label | taskText"></progress>
         <span class="tabular-nums w-9 text-right">{{ percent() }}%</span>
       </div>
-    } @else if (t.state === 'running') {
-      <progress class="progress progress-primary w-full" [attr.aria-label]="t.label | taskText"></progress>
     }
     @if (t.progress && !ended()) {
       <div class="text-base-content/60">
@@ -79,7 +77,9 @@
       <div class="text-base-content/70">{{ t.waitReason | taskText }}</div>
     }
     @if (t.lastError && !ended()) {
-      <div class="text-warning">{{ t.lastError | taskText }}</div>
+      <div class="text-base-content/60 line-clamp-1" [attr.title]="t.lastError | taskText">
+        {{ 'activity_page.previous_attempt_failed' | translate }} {{ t.lastError | taskText }}
+      </div>
     }
     @if (t.error) {
       <div class="text-error">{{ t.error | taskText }}</div>
@@ -98,7 +98,7 @@
       </a>
     }
     @if (device()) {
-      <div class="text-base-content/60">{{ device() }}</div>
+      <div class="text-base-content/60">{{ 'activity_page.running_on' | translate: { device: device() } }}</div>
     }
     @if (t.failedDescendants > 0 && !ended()) {
       <button type="button" class="link link-error" (click)="showFailures.emit(t)">

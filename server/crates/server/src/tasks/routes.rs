@@ -142,21 +142,31 @@ fn one_of(
     }
 }
 
+fn kinds_of(category: &str) -> Vec<String> {
+    kinds::all()
+        .iter()
+        .filter(|k| k.category == category)
+        .map(|k| k.name.to_owned())
+        .collect()
+}
+
 fn filter(q: &HashMap<String, String>) -> Result<Filter, AppError> {
-    let category = q.get("category").filter(|c| !c.is_empty());
+    let category = q
+        .get("category")
+        .map(String::as_str)
+        .filter(|c| !c.is_empty());
     let media_id = int_query(q.get("mediaId"))?
         .map(i32::try_from)
         .transpose()
         .map_err(|_| AppError::bad_request("Invalid mediaId"))?;
     Ok(Filter {
-        kinds: category.map(|c| {
-            kinds::all()
-                .iter()
-                .filter(|k| k.category == c)
-                .map(|k| k.name.to_owned())
-                .collect()
-        }),
-        other: category.is_some_and(|c| c == "other"),
+        kinds: category.map(kinds_of),
+        other: category == Some("other"),
+        excluded: q
+            .get("exclude")
+            .map(String::as_str)
+            .filter(|c| !c.is_empty())
+            .map(kinds_of),
         state: one_of(q, "state", &STATES)?,
         origin: one_of(q, "origin", &ORIGINS)?,
         q: q.get("q").filter(|v| !v.is_empty()).cloned(),

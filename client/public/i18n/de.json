@@ -7586,6 +7586,8 @@
     "since": "seit",
     "stopped_by": "Gestoppt von {{name}}",
     "retried_automatically": "automatisch fortgesetzt · ansehen",
+    "previous_attempt_failed": "Vorheriger Versuch fehlgeschlagen:",
+    "running_on": "Läuft auf {{device}}",
     "action": {
       "prioritize": "Vorziehen",
       "pause": "Pausieren",

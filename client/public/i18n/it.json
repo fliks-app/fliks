@@ -7586,6 +7586,8 @@
     "since": "da",
     "stopped_by": "Interrotta da {{name}}",
     "retried_automatically": "ripresa automaticamente · vedi",
+    "previous_attempt_failed": "Tentativo precedente non riuscito:",
+    "running_on": "In esecuzione su {{device}}",
     "action": {
       "prioritize": "Porta in testa",
       "pause": "Metti in pausa",

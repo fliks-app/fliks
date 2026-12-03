@@ -1,5 +1,8 @@
 import { Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../../../shared/icons';
 import { TranslatePluralPipe } from '../../../../core/pipes/translate-plural.pipe';
 import { PaginationComponent } from '../../../../shared/components/pagination/pagination';
 import type { TaskRow, TaskState } from '../../../../core/models/task';
@@ -22,10 +25,11 @@ function stable<T extends { id: number }>(previous: T[], next: T[]): T[] {
 
 @Component({
   selector: 'app-activity-live',
-  imports: [TranslatePipe, TranslatePluralPipe, PaginationComponent, TaskRowComponent],
+  imports: [TranslatePipe, TranslatePluralPipe, PaginationComponent, TaskRowComponent, RouterLink, LucideDynamicIcon],
   templateUrl: './activity-live.html',
 })
 export class ActivityLiveComponent {
+  protected readonly icons = icons;
   protected readonly actions = inject(TaskActionsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
