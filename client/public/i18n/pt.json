@@ -5465,6 +5465,8 @@
     "leaving_today": "Sai hoje",
     "leaving_in_one": "Sai em {{count}} dia",
     "leaving_in_other": "Sai em {{count}} dias",
+    "leaving_short_today": "Hoje",
+    "leaving_short": "{{count}} d",
     "season_badge": "Temporada {{season}}: {{label}}",
     "episodes_badge_one": "{{count}} episódio: {{label}}",
     "episodes_badge_other": "{{count}} episódios: {{label}}"

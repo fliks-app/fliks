@@ -181,7 +181,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
           });
     return p.playlist ? `${when} · ${this.translate.instant('party.playlist_label', { name: p.playlist.name })}` : when;
   }
-  protected readonly leavingLabel = (m: Media) => leavingLabel(this.translate, m.deleteAt!);
+  protected readonly leavingLabel = (m: Media) => leavingLabel(this.translate, m.deleteAt!, true);
   private readonly recommendationsRaw = signal<RecommendationItem[]>([]);
   /** The carousel's picks; its own ids leave the recommendations row so the two never repeat. */
   protected readonly featured = signal<Media[]>([]);

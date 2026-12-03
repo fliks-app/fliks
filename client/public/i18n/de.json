@@ -5465,6 +5465,8 @@
     "leaving_today": "Heute entfernt",
     "leaving_in_one": "Entfernung in {{count}} Tag",
     "leaving_in_other": "Entfernung in {{count}} Tagen",
+    "leaving_short_today": "Heute",
+    "leaving_short": "{{count}} T.",
     "season_badge": "Staffel {{season}}: {{label}}",
     "episodes_badge_one": "{{count}} Episode: {{label}}",
     "episodes_badge_other": "{{count}} Episoden: {{label}}"
