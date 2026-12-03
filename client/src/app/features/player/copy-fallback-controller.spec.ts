@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CopyFallbackController, type CopyFallbackHost } from './copy-fallback-controller';
+import { StartTimeoutError } from '../../core/services/playback-engine/playback-error';
 
 const UNDECODABLE = { source: 'shaka' as const, code: 4032 };
 const RECOVERABLE = { source: 'shaka' as const, code: 1002 };
@@ -239,5 +240,30 @@ describe('CopyFallbackController: DirectPlay steps down to a remux', () => {
     await flush();
     expect(controller.shouldForceRejectCopy(1)).toBe(true);
     expect(host.reloadStream).toHaveBeenLastCalledWith(0, { reason: 'remux_fallback' });
+  });
+});
+
+describe('CopyFallbackController: slow or dropped direct play', () => {
+  it('steps a direct-play start timeout down to a remux', () => {
+    const host = createHost({ playbackMode: () => 'direct' });
+    const controller = createController(host);
+    expect(controller.fallBackFromLoadError(new StartTimeoutError(), 12)).toBe(true);
+    expect(host.reloadStream).toHaveBeenCalledWith(12, { reason: 'direct_fallback' });
+    expect(controller.shouldForceRemux(1)).toBe(true);
+  });
+
+  it('leaves a start timeout outside direct play to the error card', () => {
+    const host = createHost({ playbackMode: () => 'remux' });
+    const controller = createController(host);
+    expect(controller.fallBackFromLoadError(new StartTimeoutError(), 0)).toBe(false);
+    expect(host.reloadStream).not.toHaveBeenCalled();
+  });
+
+  it('does not reject a raw file over a network MediaError', () => {
+    const host = createHost({ playbackMode: () => 'direct' });
+    const controller = createController(host);
+    expect(controller.maybeFallback({ source: 'media', code: 2 }, 955)).toBe(false);
+    expect(controller.fallBackFromLoadError({ source: 'media', code: 2 }, 0)).toBe(false);
+    expect(host.reloadStream).not.toHaveBeenCalled();
   });
 });

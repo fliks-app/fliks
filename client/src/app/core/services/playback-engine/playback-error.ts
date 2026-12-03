@@ -102,6 +102,14 @@ const MEDIA_ERROR_NAMES: Record<number, string> = {
   4: 'MEDIA_ERR_SRC_NOT_SUPPORTED',
 };
 
+/** A raw file whose metadata didn't load in time: too slow to open over this link, not broken. */
+export class StartTimeoutError extends Error {
+  constructor() {
+    super('direct play: metadata not loaded within the load timeout');
+    this.name = 'StartTimeoutError';
+  }
+}
+
 /** Classifies into `{source, code}`: HttpErrorResponse reports its transport status, a Shaka `category` is Shaka, a `source: 'media'` error keeps it, else an engine failure. */
 export function classifyPlaybackError(
   e: unknown,

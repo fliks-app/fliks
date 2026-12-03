@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShakaEngine } from './shaka-engine';
+import { StartTimeoutError } from './playback-error';
 
 const player = vi.hoisted(() => {
   const defaults = {
@@ -308,5 +309,34 @@ describe('ShakaEngine streaming network errors', () => {
     fire('error', { category: 1, code: 1001, severity: 2, data: ['url', 404] });
     expect(player.retryStreaming).not.toHaveBeenCalled();
     expect(errors).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ShakaEngine load and element errors', () => {
+  it('names the src= load timeout, which Shaka rejects with no value', async () => {
+    const engine = await initEngine();
+    player.load.mockReturnValueOnce(Promise.reject(undefined));
+    await expect(engine.load('https://x/video.mp4')).rejects.toBeInstanceOf(StartTimeoutError);
+  });
+
+  it('rethrows a load VIDEO_ERROR as the element error it wraps', async () => {
+    const engine = await initEngine();
+    player.load.mockReturnValueOnce(Promise.reject({ code: 3016, category: 3, data: [2, null, 'PIPELINE_ERROR_READ'] }));
+    await expect(engine.load('https://x/video.mp4')).rejects.toMatchObject({
+      source: 'media',
+      code: 2,
+      message: 'PIPELINE_ERROR_READ',
+    });
+  });
+
+  it('leaves a VIDEO_ERROR event to the element listener, so its MediaError code survives', async () => {
+    const engine = await initEngine();
+    const errors: unknown[] = [];
+    engine.on('error', (e) => errors.push(e));
+    const onShakaError = player.addEventListener.mock.calls.find(([name]) => name === 'error')![1];
+    onShakaError({ detail: { code: 3016, category: 3, severity: 2, data: [2, null, 'PIPELINE_ERROR_READ'] } });
+    expect(errors).toEqual([]);
+    onShakaError({ detail: { code: 4032, category: 4, severity: 2, data: [] } });
+    expect(errors).toEqual([expect.objectContaining({ source: 'shaka', code: 4032 })]);
   });
 });
