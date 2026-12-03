@@ -34,6 +34,7 @@ struct MediaRow {
     kind: MediaKind,
     title: String,
     original_title: Option<String>,
+    english_title: Option<String>,
     alternative_titles: Value,
     year: Option<i32>,
     runtime: Option<i32>,
@@ -58,7 +59,7 @@ struct MediaRow {
 
 fn media_select() -> String {
     format!(
-        r#"SELECT m.id, m.type AS kind, m.title, m."originalTitle" AS original_title,
+        r#"SELECT m.id, m.type AS kind, m.title, m."originalTitle" AS original_title, m."englishTitle" AS english_title,
     m."alternativeTitles" AS alternative_titles, m.year, m.runtime, ids.list AS external_ids,
     m."libraryId" AS library_id, m.monitored, w.family AS want_family, w.language AS want_language,
     w."minimumAvailability" AS minimum_availability, dates.cinema_date AS in_cinemas,
@@ -158,6 +159,7 @@ impl MediaRow {
     fn search(&self) -> SearchMedia {
         SearchMedia {
             original_title: self.original_title.clone(),
+            english_title: self.english_title.clone(),
             title: self.title.clone(),
             alternative_titles: Some(self.alt()),
         }

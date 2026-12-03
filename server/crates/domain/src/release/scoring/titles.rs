@@ -222,6 +222,8 @@ pub fn release_years(title: &str) -> Vec<u32> {
 pub struct SearchMedia {
     #[serde(default)]
     pub original_title: Option<String>,
+    #[serde(default)]
+    pub english_title: Option<String>,
     pub title: String,
     #[serde(default)]
     pub alternative_titles: Option<Vec<String>>,
@@ -242,7 +244,7 @@ pub fn resolve_search_titles(media: &SearchMedia, custom_query: Option<&str>) ->
             expected_titles: vec![c.to_owned()],
         };
     }
-    let expected_titles: Vec<String> = media
+    let mut expected_titles: Vec<String> = media
         .original_title
         .iter()
         .chain([&media.title])
@@ -250,14 +252,25 @@ pub fn resolve_search_titles(media: &SearchMedia, custom_query: Option<&str>) ->
         .filter(|t| !t.is_empty())
         .cloned()
         .collect();
-    let search_title = expected_titles
-        .iter()
-        .find(|t| {
-            !index_title_expectations(std::slice::from_ref(t))
-                .readings
-                .is_empty()
-        })
+    if let Some(e) = media.english_title.as_ref().filter(|e| !e.is_empty())
+        && !expected_titles.contains(e)
+    {
+        expected_titles.push(e.clone());
+    }
+    let readable = |t: &String| {
+        !index_title_expectations(std::slice::from_ref(t))
+            .readings
+            .is_empty()
+    };
+    let english = media.english_title.as_ref().filter(|t| readable(t));
+    let original_unreadable = media
+        .original_title
+        .as_ref()
+        .is_some_and(|t| !t.is_empty() && !readable(t));
+    let search_title = english
+        .filter(|_| original_unreadable)
         .cloned()
+        .or_else(|| expected_titles.iter().find(|t| readable(t)).cloned())
         .unwrap_or_else(|| {
             media
                 .original_title
@@ -304,5 +317,39 @@ mod tests {
             &index,
             WhenUnreadable::Match
         ));
+    }
+
+    fn media(original: Option<&str>, english: Option<&str>) -> SearchMedia {
+        SearchMedia {
+            original_title: original.map(str::to_owned),
+            english_title: english.map(str::to_owned),
+            title: "Titre local".into(),
+            alternative_titles: Some(vec!["Alt".into()]),
+        }
+    }
+
+    #[test]
+    fn a_non_latin_original_is_searched_under_the_english_title() {
+        let r = resolve_search_titles(&media(Some("新星"), Some("Sample Nova")), None);
+        assert_eq!(r.search_title, "Sample Nova");
+        assert_eq!(r.expected_titles.last().unwrap(), "Sample Nova");
+    }
+
+    #[test]
+    fn a_latin_original_keeps_its_search_title() {
+        let r = resolve_search_titles(&media(Some("Nova"), Some("Sample Nova")), None);
+        assert_eq!(r.search_title, "Nova");
+    }
+
+    #[test]
+    fn without_an_english_title_the_first_readable_title_leads() {
+        let r = resolve_search_titles(&media(Some("新星"), None), None);
+        assert_eq!(r.search_title, "Titre local");
+    }
+
+    #[test]
+    fn an_english_title_already_expected_is_not_repeated() {
+        let r = resolve_search_titles(&media(Some("新星"), Some("Alt")), None);
+        assert_eq!(r.expected_titles, ["新星", "Titre local", "Alt"]);
     }
 }
