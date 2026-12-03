@@ -29,7 +29,7 @@ cap-std = "4"
 emojis = "0.9"
 lofty = "0.25"
 jsonwebtoken = { version = "11", default-features = false, features = ["rust_crypto"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "gzip", "deflate", "brotli", "zstd"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "gzip", "deflate", "brotli"] }
 serde_path_to_error = "0.1"
 fliks_domain = { path = "../domain" }
 fliks-plugin-manifest = { path = "../plugin-manifest" }
@@ -76,7 +76,6 @@ wasmtime-wasi-http = { version = "=51.0.0", default-features = false, features =
 tokio-postgres = { version = "0.7", features = ["with-serde_json-1", "with-chrono-0_4"] }
 postgres-protocol = "0.6"
 hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 webpki-roots = "1"

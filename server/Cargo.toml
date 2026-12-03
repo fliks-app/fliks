@@ -22,8 +22,10 @@ unicode-normalization = "0.1"
 debug = "line-tables-only"
 
 # Optimised deps: an unoptimised Cranelift makes every wasm compile in the plugin tests minutes long.
+# No debuginfo: a smaller binary and a faster clean build; Fliks frames keep their line numbers.
 [profile.dev.package."*"]
 opt-level = 1
+debug = false
 
 
 # No LTO: the compile is the critical path of every release build.
