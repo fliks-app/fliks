@@ -120,7 +120,11 @@
 
     <!-- Top-left: missing-files indicator (auto), media type, state chip, episode number -->
     @if (_resolvedStatus() === 'missing' || _topLeftBadge() || typeBadge() || stateChip()) {
-      <div class="absolute top-2 left-2 z-10 flex items-center gap-1">
+      <div class="absolute top-2 inset-x-2 z-10 leading-none *:align-top *:mr-1 *:mb-1">
+        @if ((badge() && !stateChip()) || interactiveWatched() || _resolvedStatus() === 'watched') {
+          <!-- Keeps the first line clear of the top-right icon; later lines use the full width -->
+          <span class="float-right w-6 h-6 mr-0!"></span>
+        }
         @if (typeBadge()) {
           <span class="badge badge-sm badge-soft" [ngClass]="typeBadge()!.class">{{
             typeBadge()!.text
@@ -129,7 +133,7 @@
         @if (_resolvedStatus() === 'missing') {
           <svg
             [lucideIcon]="icons.CircleX"
-            class="h-5 w-5 text-error drop-shadow"
+            class="inline h-5 w-5 text-error drop-shadow"
             [attr.aria-label]="'media_card.missing_files' | translate"
             [attr.title]="'media_card.missing_files' | translate"
           ></svg>
@@ -138,7 +142,9 @@
           <span class="badge badge-sm" [ngClass]="stateChip()!.class" data-testid="state-chip">{{ stateChip()!.text }}</span>
         }
         @if (_topLeftBadge()) {
-          <span class="badge badge-sm badge-neutral font-mono">{{ _topLeftBadge() }}</span>
+          <span class="badge badge-sm badge-neutral tabular-nums max-w-full h-auto min-h-5 py-0.5 leading-tight wrap-break-word">{{
+            _topLeftBadge()
+          }}</span>
         }
       </div>
     }
