@@ -142,9 +142,9 @@
           <span class="badge badge-sm" [ngClass]="stateChip()!.class" data-testid="state-chip">{{ stateChip()!.text }}</span>
         }
         @if (_topLeftBadge()) {
-          <span class="badge badge-sm badge-neutral tabular-nums max-w-full"
-            ><span class="truncate">{{ _topLeftBadge() }}</span></span
-          >
+          <span class="badge badge-sm badge-neutral tabular-nums max-w-full h-auto min-h-5 py-0.5 leading-tight wrap-break-word">{{
+            _topLeftBadge()
+          }}</span>
         }
       </div>
     }
