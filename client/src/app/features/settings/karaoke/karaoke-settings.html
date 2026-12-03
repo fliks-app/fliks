@@ -54,10 +54,7 @@
           } @else {
             <p class="text-sm" data-testid="karaoke-no-gpu">{{ 'karaoke.admin.verified_none' | translate }}</p>
           }
-          <details class="text-sm text-base-content/60">
-            <summary class="cursor-pointer">{{ 'karaoke.admin.verified_details_label' | translate }}</summary>
-            <p class="mt-1">{{ 'karaoke.admin.verified_details' | translate }}</p>
-          </details>
+          <a class="link text-sm" [href]="gpuHelpUrl" target="_blank" rel="noopener">{{ 'karaoke.admin.gpu_help' | translate }}</a>
         </fieldset>
         <div class="card-actions justify-end">
           <button type="button" class="btn btn-primary" [disabled]="saving() || !budgetValid()" (click)="save()">
