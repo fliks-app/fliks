@@ -239,6 +239,16 @@ describe('MediaCardComponent — card.actions characterisation', () => {
     ]);
   });
 
+  it('marks a monitored title without its file beside the year, the missing cross staying on the poster', async () => {
+    const h = await createFixture(FULL_MEMBER, { media: makeMedia({ id: 5, files: [], releaseDate: '2020-01-01' } as Partial<Media>), status: null });
+    const el = h.fixture.nativeElement as HTMLElement;
+    const icon = el.querySelector('[data-testid="status-icon"]');
+    expect(icon?.getAttribute('aria-label')).toBe('media_card.monitored');
+    expect(icon?.classList.contains('text-warning')).toBe(true);
+    expect(icon?.querySelector('svg.lucide-eye')).not.toBeNull();
+    expect(el.querySelector('figure svg.lucide-circle-x')).not.toBeNull();
+  });
+
   it('an album card shows no Files status row, the server tracks video kinds only', async () => {
     const h = await createFixture(FULL_MEMBER, { media: makeMedia({ id: 5, type: 'album' as Media['type'], files: [] }), status: null });
     expect(labels(h)).not.toContain('media_detail.files_group');
@@ -881,7 +891,7 @@ describe('MediaCardComponent: book card', () => {
   it('draws no missing or unreleased badge from the video status rules', async () => {
     const h = await createFixture(FULL_MEMBER, { media: bookMedia(bookListInfoFixture) });
     expect(host(h).querySelector('svg.lucide-circle-x')).toBeNull();
-    expect(host(h).querySelector('.badge-warning, .badge-error, .badge-info')).toBeNull();
+    expect(host(h).querySelector('[data-testid="status-icon"]')).toBeNull();
   });
 
   it('puts a square audio cover on a blurred fill, and keeps a text cover cropped', async () => {

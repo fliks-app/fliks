@@ -2,7 +2,7 @@ import { Component, afterNextRender, booleanAttribute, DestroyRef, ElementRef, I
 import { Router, RouterLink } from '@angular/router';
 import { NgClass, DecimalPipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { LucideDynamicIcon } from '@lucide/angular';
+import { LucideDynamicIcon, type LucideIconData } from '@lucide/angular';
 import { icons } from '../../icons';
 import { ResolveUrlPipe, ImageUrls } from '../../../core/pipes/resolve-url.pipe';
 import { MediaType } from '../../../core/enums/media-type.enum';
@@ -752,21 +752,23 @@ export class MediaCardComponent {
     }
   });
 
-  protected readonly statusBadge = computed((): { text: string; class: string } | null => {
+  /** The library state a title without its file is in, drawn as an icon beside the year. */
+  protected readonly statusIcon = computed((): { text: string; icon: LucideIconData; class: string } | null => {
     const s = this._barStatus();
     if (!s) return null;
     switch (s) {
       case 'missing-monitored':
         return {
           text: this.translate.instant(this.media()?.monitoring === 'partial' ? 'media_card.monitored_partial' : 'media_card.monitored'),
-          class: 'badge-warning',
+          icon: icons.Eye,
+          class: 'text-warning',
         };
       case 'missing-unmonitored':
-        return { text: this.translate.instant('media_card.unmonitored'), class: 'badge-error' };
+        return { text: this.translate.instant('media_card.unmonitored'), icon: icons.EyeOff, class: 'text-error' };
       case 'unreleased':
-        return { text: this.translate.instant('media_card.unreleased'), class: 'badge-info' };
+        return { text: this.translate.instant('media_card.unreleased'), icon: icons.Clock, class: 'text-info' };
       case 'queued':
-        return { text: this.translate.instant('media_card.queued'), class: 'badge-secondary' };
+        return { text: this.translate.instant('media_card.queued'), icon: icons.Hourglass, class: 'text-secondary' };
       default:
         return null;
     }

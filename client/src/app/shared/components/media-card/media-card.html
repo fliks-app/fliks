@@ -118,8 +118,8 @@
       </div>
     }
 
-    <!-- Top-left: missing-files indicator (auto), media type, status badge, episode number -->
-    @if (_resolvedStatus() === 'missing' || statusBadge() || _topLeftBadge() || typeBadge() || stateChip()) {
+    <!-- Top-left: missing-files indicator (auto), media type, state chip, episode number -->
+    @if (_resolvedStatus() === 'missing' || _topLeftBadge() || typeBadge() || stateChip()) {
       <div class="absolute top-2 left-2 z-10 flex items-center gap-1">
         @if (typeBadge()) {
           <span class="badge badge-sm badge-soft" [ngClass]="typeBadge()!.class">{{
@@ -137,9 +137,7 @@
         @if (stateChip()) {
           <span class="badge badge-sm" [ngClass]="stateChip()!.class" data-testid="state-chip">{{ stateChip()!.text }}</span>
         }
-        @if (statusBadge()) {
-          <span class="badge badge-sm" [ngClass]="statusBadge()!.class">{{ statusBadge()!.text }}</span>
-        } @else if (_topLeftBadge()) {
+        @if (_topLeftBadge()) {
           <span class="badge badge-sm badge-neutral font-mono">{{ _topLeftBadge() }}</span>
         }
       </div>
@@ -249,26 +247,33 @@
 
   <!-- Title below -->
   @if (!hideCaption()) {
-  <div class="pt-0.5 sm:pt-1.5">
+  <!-- Room for two title lines and the year on every card: the virtual grid pitches its rows off the first one. -->
+  <div class="pt-0.5 sm:pt-1.5 min-h-[3.8rem] sm:min-h-[4.05rem] md:min-h-[4.4rem]">
     @if (titleLink(); as tl) {
       <a [routerLink]="tl" [state]="titleNavState()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onTitleAnchorPointerdown()" (keydown.enter)="onTitleAnchorPointerdown()" (click)="onAnchorClick()">
-        <h3 class="text-sm md:text-base font-medium line-clamp-1 leading-snug">{{ _title() }}</h3>
+        <h3 class="text-sm md:text-base font-medium line-clamp-2 leading-snug">{{ _title() }}</h3>
       </a>
     } @else if (_link()) {
       <a [routerLink]="_link()" [state]="navState()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
-        <h3 class="text-sm md:text-base font-medium line-clamp-1 leading-snug">{{ _title() }}</h3>
+        <h3 class="text-sm md:text-base font-medium line-clamp-2 leading-snug">{{ _title() }}</h3>
       </a>
     } @else {
-      <h3 class="text-sm md:text-base font-medium line-clamp-1 leading-snug">{{ _title() }}</h3>
+      <h3 class="text-sm md:text-base font-medium line-clamp-2 leading-snug">{{ _title() }}</h3>
     }
-    @if (_subtitle()) {
-      @if (_link()) {
-        <a [routerLink]="_link()" [state]="navState()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
-          <p class="text-sm text-base-content/60 line-clamp-1">{{ _subtitle() }}</p>
-        </a>
-      } @else {
-        <p class="text-sm text-base-content/60 line-clamp-1">{{ _subtitle() }}</p>
-      }
+    @if (_subtitle() || statusIcon()) {
+      <div class="flex items-center gap-1.5">
+        @if (_subtitle() && _link()) {
+          <a [routerLink]="_link()" [state]="navState()" [replaceUrl]="replaceUrl()" class="hover:underline min-w-0" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
+            <p class="text-sm text-base-content/60 line-clamp-1">{{ _subtitle() }}</p>
+          </a>
+        } @else if (_subtitle()) {
+          <p class="text-sm text-base-content/60 line-clamp-1 min-w-0">{{ _subtitle() }}</p>
+        }
+        @if (statusIcon(); as st) {
+          <span class="ml-auto flex shrink-0" [ngClass]="st.class" data-testid="status-icon"
+                role="img" [attr.aria-label]="st.text" [attr.title]="st.text"><svg [lucideIcon]="st.icon" class="h-4 w-4"></svg></span>
+        }
+      </div>
     }
     <ng-content select="[cardCaption]" />
   </div>
