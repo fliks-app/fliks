@@ -331,7 +331,7 @@
                 @case ('event') {
                   <span class="flex h-5 w-5 items-center justify-center rounded-full bg-base-100">
                     @if (step.event.type === 'stall') {
-                      <svg [lucideIcon]="icons.TriangleAlert" class="h-4 w-4" [class]="causeTextClass(step.event)"></svg>
+                      <svg [lucideIcon]="icons.TriangleAlert" [class]="'h-4 w-4 ' + causeTextClass(step.event)"></svg>
                     } @else if (step.event.type === 'error') {
                       <svg [lucideIcon]="icons.CircleX" class="h-4 w-4 text-error"></svg>
                     } @else {

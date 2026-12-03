@@ -213,7 +213,7 @@
       (click)="more.set(!more())"
     >
       {{ (more() ? 'reader.fewer_settings' : 'reader.more_settings') | translate }}
-      <svg [lucideIcon]="icons.ChevronDown" class="h-4 w-4 transition-transform" [class.rotate-180]="more()"></svg>
+      <svg [lucideIcon]="icons.ChevronDown" [class]="more() ? 'h-4 w-4 transition-transform rotate-180' : 'h-4 w-4 transition-transform'"></svg>
     </button>
   }
 </div>
