@@ -82,7 +82,8 @@
         [class.flex-wrap]="isDesktop"
         [class.items-center]="isDesktop"
         [class.mt-6]="!tightActions()"
-        [class.mt-4]="tightActions()"
+        [class.mt-4]="tightActions() && isDesktop"
+        [class.mt-2]="tightActions() && !isDesktop"
       >
         <ng-content select="[heroActions]" />
       </div>
@@ -91,7 +92,7 @@
 
       @if (overview(); as text) {
         <app-synopsis
-          class="mt-4"
+          [class]="isDesktop ? 'mt-4' : 'mt-6'"
           [text]="text"
           [spoiler]="overviewMasked()"
           [textClass]="isDesktop ? 'text-base-content/90 leading-relaxed whitespace-pre-line' : 'text-base-content/80 leading-relaxed'"

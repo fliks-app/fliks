@@ -110,6 +110,8 @@
     "capacity_stop": "Parar",
     "capacity_other_device": "Outro dispositivo",
     "play": "Reproduzir",
+    "resume": "Retomar",
+    "restart": "Recomeçar",
     "play_from_start": "Desde o início",
     "resume_at": "Retomar em {{time}}",
     "skip_intro": "Saltar a introdução",
