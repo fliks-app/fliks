@@ -206,7 +206,7 @@ export class DashboardComponent implements OnInit {
   });
   readonly transcoder = computed(() => {
     const l = this.engine()?.load;
-    return l ? { ...l, meter: l.ffmpegSlots > 0 ? Math.min(100, (l.playbackRuns / l.ffmpegSlots) * 100) : 0 } : null;
+    return l ? { ...l, meter: l.ffmpegSlots > 0 ? Math.min(100, (l.slotsUsed / l.ffmpegSlots) * 100) : 0 } : null;
   });
 
   readonly uptime = computed(() => {

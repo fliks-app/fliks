@@ -37,7 +37,7 @@ const STREAM = {
   device: null, systemName: null, posterUrl: null, download: false, qoe: { verdict: 'network' },
 } as unknown as ActiveStream;
 
-const ENGINE: EngineReport = { state: 'up', version: '0.9.1', ffmpegVersion: '8.1.3', load: { playbackRuns: 2, ffmpegSlots: 4, saturated: false }, nodes: { up: 1, total: 2 } };
+const ENGINE: EngineReport = { state: 'up', version: '0.9.1', ffmpegVersion: '8.1.3', load: { playbackRuns: 1, slotsUsed: 2, ffmpegSlots: 4, saturated: false, devices: [{ name: 'gpu0', playbackReads: 1, optimizeRuns: 1 }] }, nodes: { up: 1, total: 2 } };
 const MBPS = 125_000;
 const egressAt = (end: number): EgressReport => ({
   intervalSeconds: 60,
@@ -256,17 +256,18 @@ describe('DashboardComponent', () => {
     const { fixture, el, cmp, live } = setup({ dash: true });
     live.next([STREAM]);
     await settle(fixture);
-    expect(cmp.transcoder()).toMatchObject({ playbackRuns: 2, ffmpegSlots: 4, meter: 50 });
+    expect(cmp.transcoder()).toMatchObject({ slotsUsed: 2, ffmpegSlots: 4, meter: 50 });
     expect(cmp.outbound()).toMatchObject({ wan: 10, total: 40, upload: 50, meter: 20 });
     const text = el.textContent ?? '';
     expect(text).toContain('dashboard.kpi_transcoder_nodes');
+    expect(text).toContain('dashboard.kpi_transcoder_gpu');
     expect(text).toContain('0.9.1');
     expect(el.querySelector('article')?.textContent).toContain('dashboard.outside_home');
     expect(el.querySelectorAll('#egress-title')[0].closest('section')!.querySelectorAll('[role="img"]')).toHaveLength(2);
   });
 
   it('flags a saturated transcoder and falls back to the engine state without load', async () => {
-    const full = setup({ dash: true, engine: { ...ENGINE, load: { playbackRuns: 4, ffmpegSlots: 4, saturated: true } } });
+    const full = setup({ dash: true, engine: { ...ENGINE, load: { playbackRuns: 4, slotsUsed: 4, ffmpegSlots: 4, saturated: true, devices: [] } } });
     await settle(full.fixture);
     expect(full.el.textContent).toContain('dashboard.kpi_transcoder_full');
     TestBed.resetTestingModule();

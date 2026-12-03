@@ -54,7 +54,8 @@ export interface EngineReport {
   state: 'off' | 'up' | 'down';
   version?: string;
   ffmpegVersion?: string;
-  load?: { playbackRuns: number; ffmpegSlots: number; saturated: boolean };
+  /** `slotsUsed`: software playback plus the background jobs on the CPU budget; GPU work is per device. */
+  load?: { playbackRuns: number; slotsUsed: number; ffmpegSlots: number; saturated: boolean; devices: { name: string; playbackReads: number; optimizeRuns: number }[] };
   nodes?: { up: number; total: number };
 }
 

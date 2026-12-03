@@ -1008,6 +1008,7 @@
     "kpi_transcoder_sub": "Hardware: {{hw}}",
     "kpi_transcoder_full": "All slots in use",
     "kpi_transcoder_nodes": "{{up}} of {{total}} nodes up",
+    "kpi_transcoder_gpu": "{{name}}: {{reads}} playback · {{jobs}} optimizing",
     "engine_off": "Video engine not configured",
     "engine_up": "Video engine not reporting",
     "engine_down": "Video engine unreachable",
@@ -6289,8 +6290,8 @@
         "free": "Free",
         "busy": "Busy",
         "paused": "Waiting for resources",
-        "slots_one": "{{used}} of {{count}} job",
-        "slots_other": "{{used}} of {{count}} jobs",
+        "slots_one": "Slot in use: {{used}}/{{count}}",
+        "slots_other": "Slots in use: {{used}}/{{count}}",
         "offline": "Offline",
         "blocked": "Cannot open files"
       },

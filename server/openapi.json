@@ -7115,7 +7115,7 @@
         "tags": [
           "system"
         ],
-        "summary": "The front engine's version and playback load (`GET /v1/node`) and its playback nodes' counts.",
+        "summary": "The front engine's version, slot and GPU load (`GET /v1/node`) and its playback nodes' counts.",
         "operationId": "engine",
         "responses": {
           "200": {}

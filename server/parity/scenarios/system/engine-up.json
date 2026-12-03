@@ -3,7 +3,8 @@
   "ignore": [
     "$.ffmpegVersion",
     "$.version",
-    "$.load.ffmpegSlots"
+    "$.load.ffmpegSlots",
+    "$.load.devices"
   ],
   "name": "system-engine-up",
   "seed": "base",
@@ -14,9 +15,11 @@
         "body": {
           "ffmpegVersion": "8.1.2-2ubuntu2",
           "load": {
+            "devices": [],
             "ffmpegSlots": 15,
             "playbackRuns": 0,
-            "saturated": false
+            "saturated": false,
+            "slotsUsed": 0
           },
           "state": "up",
           "version": "1.41.0"
