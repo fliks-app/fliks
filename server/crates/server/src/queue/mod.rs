@@ -73,9 +73,19 @@ pub struct Shared {
     blocked: Mutex<HashSet<String>>,
     /// Instances asked to say hello again for new settings; their blocks survive that hello.
     stale: Mutex<HashSet<String>>,
+    /// The instance each token belongs to, and the older ones it replaced, by their last refused hello.
+    owners: Mutex<HashMap<i32, String>>,
+    replaced: Mutex<HashMap<String, Instant>>,
     /// Files whose OCR just ended; their queueing runs in the queue's own task.
     ocr_ended: Mutex<Vec<i32>>,
     ocr_wake: Notify,
+}
+
+pub enum Claim {
+    Kept,
+    /// The previous instance of the token, forgotten.
+    Replaced(String),
+    Refused,
 }
 
 /// A `download` resolve younger than this may be a client still reading the file.
@@ -117,6 +127,29 @@ impl Shared {
     pub fn refresh_workers(&self) {
         let keys: Vec<String> = self.workers.lock_clean().keys().cloned().collect();
         self.stale.lock_clean().extend(keys);
+    }
+
+    /// Makes `key` the token's instance, unless a newer instance already replaced it.
+    pub fn claim(&self, id: i32, key: &str) -> Claim {
+        let now = Instant::now();
+        let mut replaced = self.replaced.lock_clean();
+        replaced.retain(|_, at| now.duration_since(*at) < LIVE);
+        if let Some(at) = replaced.get_mut(key) {
+            *at = now;
+            return Claim::Refused;
+        }
+        let old = self.owners.lock_clean().insert(id, key.to_owned());
+        let Some(old) = old.filter(|o| o != key) else {
+            return Claim::Kept;
+        };
+        replaced.insert(old.clone(), now);
+        drop(replaced);
+        self.workers.lock_clean().remove(&old);
+        self.seen.lock_clean().remove(&old);
+        self.stale.lock_clean().remove(&old);
+        self.blocked.lock_clean().remove(&old);
+        self.karaoke_blocked.lock_clean().remove(&old);
+        Claim::Replaced(old)
     }
 
     pub fn block(&self, key: &str) {

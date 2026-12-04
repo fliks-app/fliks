@@ -92,6 +92,22 @@ pub async fn hello(
     ValidJson(body): ValidJson<WorkerHello>,
 ) -> Result<Json<WorkerHelloResponse>, AppError> {
     let key = who.owner_key(&body.instance_id);
+    if let Principal::Token(id) = who {
+        match st.queue.claim(id, &key) {
+            super::Claim::Refused => {
+                return Err(AppError::coded(
+                    StatusCode::CONFLICT,
+                    "token_in_use",
+                    json!({}),
+                ));
+            }
+            super::Claim::Replaced(old) => {
+                tracing::warn!("worker token {id}: instance {old} replaced by {key}");
+                store::hello(&st.db, &old, &[]).await.map_err(db)?;
+            }
+            super::Claim::Kept => {}
+        }
+    }
     let held: Vec<(i64, i32)> = body
         .jobs
         .iter()
@@ -190,9 +206,12 @@ async fn update_offer(
 enum Reach {
     /// By path, translated by the mappings of its token (none for the local engine).
     Path(Vec<PathMapping>),
-    /// Over HTTP: the main engine's data plane at this base, and an upload for the output.
-    Http(String),
+    /// Over HTTP: the data plane at the worker's own URL, and an upload for the output.
+    Http,
 }
+
+/// The `hello.features` entry of a worker that reads a path `inputUrl` from its worker URL.
+pub(super) const RELATIVE_INPUT: &str = "relative-input-url";
 
 fn leased(t: store::Taken, reach: &Reach, token: Option<String>) -> Result<LeasedJob, AppError> {
     let mut payload = t.payload;
@@ -225,11 +244,11 @@ fn leased(t: store::Taken, reach: &Reach, token: Option<String>) -> Result<Lease
         .map_err(|e| AppError::internal_shown(format!("job {} payload: {e}", t.id)))?;
     let (input_path, staged_path, input_url) = match reach {
         Reach::Path(_) => (t.in_path.map(map), t.staged_path.map(map), None),
-        Reach::Http(base) => (
+        Reach::Http => (
             None,
             None,
             t.media_file_id
-                .map(|f| format!("{}/api/stream/{f}?download=1", base.trim_end_matches('/'))),
+                .map(|f| format!("/api/stream/{f}?download=1")),
         ),
     };
     Ok(LeasedJob {
@@ -265,7 +284,7 @@ pub async fn lease(
         let reach = reach_of(&st, who).await?;
         let local = matches!(reach, Reach::Path(_));
         let conf = settings::load(&st.db).await.map_err(db)?;
-        if serves(&reach) && !conf.paused && conf.open_now() && !st.queue.blocked(&key) {
+        if serves(&reach, &worker) && !conf.paused && conf.open_now() && !st.queue.blocked(&key) {
             let (hw, sw) = codec_split(&device.encoders);
             let (anywhere, by_path) = hardware_codecs(&st, &conf).await;
             let without = |elsewhere: &HashSet<String>| -> Vec<String> {
@@ -295,7 +314,7 @@ pub async fn lease(
                     super::cleanup::remove_staged(t.id, old).await;
                 }
                 let token = match (&reach, t.media_file_id) {
-                    (Reach::Http(_), Some(f)) => {
+                    (Reach::Http, Some(f)) => {
                         Some(st.queue.mint(&st.grant_key, t.id, t.attempt, f))
                     }
                     _ => None,
@@ -313,9 +332,9 @@ pub async fn lease(
     }
 }
 
-/// A worker without the library and without a `public_url` to read from gets nothing.
-fn serves(reach: &Reach) -> bool {
-    !matches!(reach, Reach::Http(b) if b.is_empty())
+/// A worker without the library is served only once it reads from its own worker URL.
+fn serves(reach: &Reach, w: &Worker) -> bool {
+    matches!(reach, Reach::Path(_)) || w.features.iter().any(|f| f == RELATIVE_INPUT)
 }
 
 /// Codecs an eligible live device encodes in hardware: on every worker, and on the path-reading ones.
@@ -328,7 +347,7 @@ async fn hardware_codecs(
         let Ok(reach) = reach_of(st, w.principal).await else {
             continue;
         };
-        if !serves(&reach) || st.queue.blocked(&key) {
+        if !serves(&reach, &w) || st.queue.blocked(&key) {
             continue;
         }
         let path = matches!(reach, Reach::Path(_));
@@ -363,9 +382,7 @@ async fn reach_of(st: &AppState, who: Principal) -> Result<Reach, AppError> {
     if a.shared {
         return Ok(Reach::Path(a.mappings));
     }
-    // A worker without the library reads over the main engine's public data plane.
-    let base = crate::settings::public_url(&st.db).await.map_err(db)?;
-    Ok(Reach::Http(base.unwrap_or_default()))
+    Ok(Reach::Http)
 }
 
 /// What the engine reported about the work, kept in the task's `result`.

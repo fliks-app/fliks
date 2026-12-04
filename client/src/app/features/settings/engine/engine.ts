@@ -14,10 +14,12 @@ import { StreamingApiService } from '../../../core/services/api/streaming-api.se
 import { SECRET_MASK } from '../../../shared/components/schema-form/schema-form';
 import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { ToastService } from '../../../core/services/toast.service';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../../shared/icons';
 
 @Component({
   selector: 'app-engine-settings',
-  imports: [FormsModule, TranslatePipe, TvSelectDirective, ToggleFieldComponent],
+  imports: [FormsModule, TranslatePipe, TvSelectDirective, ToggleFieldComponent, LucideDynamicIcon],
   templateUrl: './engine.html',
 })
 export class EngineSettingsComponent implements OnInit {
@@ -28,7 +30,15 @@ export class EngineSettingsComponent implements OnInit {
   private readonly serverVersion = inject(ServerVersionService);
   private readonly translate = inject(TranslateService);
 
+  protected readonly icons = icons;
   readonly tab = signal<'resources' | 'connection'>('resources');
+  /** Off: the built-in engine, saved as no URL, no token and no mapping. */
+  readonly external = signal(false);
+  /** The stored URL: the status describes the engine there, never the built-in one. */
+  readonly savedUrl = signal('');
+  readonly statusBadge = computed(
+    () => ({ up: 'badge-success', down: 'badge-error', off: 'badge-ghost' })[this.status()],
+  );
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly testing = signal(false);
@@ -87,10 +97,10 @@ export class EngineSettingsComponent implements OnInit {
       this.ffmpegSlotsAuto.set(effective.ffmpegSlotsAuto);
     }
     this.url.set(cfg.url);
+    this.savedUrl.set(cfg.url);
     this.applyToken(cfg);
-    this.pathMappings.set(
-      cfg.pathMappings.length ? [...cfg.pathMappings] : [{ from: '', to: '' }],
-    );
+    this.pathMappings.set([...cfg.pathMappings]);
+    this.external.set(!!cfg.url || cfg.pathMappings.length > 0);
     this.status.set(cfg.status);
     this.processUrl.set(cfg.processUrl);
     this.mismatch.set(!!cfg.mismatch);
@@ -117,6 +127,12 @@ export class EngineSettingsComponent implements OnInit {
     return this.tokenStored() ? undefined : '';
   }
 
+  setExternal(on: boolean) {
+    this.external.set(on);
+    this.testResult.set(null);
+    if (on && this.pathMappings().length === 0) this.addMapping();
+  }
+
   addMapping() {
     this.pathMappings.update((rows) => [...rows, { from: '', to: '' }]);
   }
@@ -135,11 +151,15 @@ export class EngineSettingsComponent implements OnInit {
     this.saving.set(true);
     this.testResult.set(null);
     try {
+      const external = this.external();
       const cfg = await this.api.save({
-        url: this.url(),
-        token: this.tokenValue(),
-        pathMappings: this.pathMappings(),
+        url: external ? this.url() : '',
+        token: external ? this.tokenValue() : this.tokenStored() ? null : '',
+        pathMappings: external ? this.pathMappings() : [],
       });
+      this.url.set(cfg.url);
+      this.savedUrl.set(cfg.url);
+      this.pathMappings.set([...cfg.pathMappings]);
       await this.settingsApi.setBulk({
         streaming_ffmpeg_slots: this.ffmpegSlots(),
         ...(this.wanUploadOn() && { wan_upload_mbps: `${this.wanUploadMbps() ?? ''}` }),

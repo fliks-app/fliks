@@ -1,7 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { OptimizeService } from '../../../core/services/api/optimize.service';
 import { SseService } from '../../../core/services/sse.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
@@ -21,6 +20,12 @@ import type {
 import { EnabledSwitchComponent } from '../../../shared/components/enabled-switch';
 import { InputFieldComponent } from '../../../shared/components/forms/input-field/input-field';
 import { SelectFieldComponent } from '../../../shared/components/forms/select-field/select-field';
+import { CollapseComponent } from '../../../shared/components/collapse/collapse';
+import { ModalComponent } from '../../../shared/components/modal';
+import { ModalHeaderComponent } from '../../../shared/components/modal-header';
+import { ModalFooterComponent } from '../../../shared/components/modal-footer';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../../shared/icons';
 
 /** The editable part of a token: saved with its own button. Numbers are kept as typed. */
 interface Draft {
@@ -95,12 +100,21 @@ function cap(v: string): number | null | undefined {
 
 @Component({
   selector: 'app-optimize-workers',
-  imports: [TranslatePipe, EnabledSwitchComponent, InputFieldComponent, SelectFieldComponent],
+  imports: [
+    TranslatePipe,
+    EnabledSwitchComponent,
+    InputFieldComponent,
+    SelectFieldComponent,
+    CollapseComponent,
+    LucideDynamicIcon,
+    ModalComponent,
+    ModalHeaderComponent,
+    ModalFooterComponent,
+  ],
   templateUrl: './optimize-workers.html',
 })
 export class OptimizeWorkersComponent implements OnInit {
   private readonly api = inject(OptimizeService);
-  private readonly settings = inject(SettingsApiService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly confirmation = inject(ConfirmationService);
@@ -110,17 +124,19 @@ export class OptimizeWorkersComponent implements OnInit {
   readonly loading = signal(true);
   readonly tokens = signal<WorkerToken[]>([]);
   readonly workers = signal<OptimizeWorker[]>([]);
+  /** Open rows: a worker's instance, or `t<id>` for a token. */
+  readonly expanded = signal<ReadonlySet<string>>(new Set());
+  protected readonly icons = icons;
   readonly drafts = signal<Record<number, Draft>>({});
   readonly busy = signal<number | null>(null);
   readonly newName = signal('');
   readonly creating = signal(false);
   readonly issued = signal<IssuedWorkerToken | null>(null);
-  readonly publicUrlSet = signal(true);
   readonly origin = window.location.origin;
   readonly roles: WorkerRole[] = ['jobs', 'playback', 'both'];
   readonly numberSettings = NODE_NUMBER_SETTINGS;
   readonly textSettings = NODE_TEXT_SETTINGS;
-  readonly helpUrl = 'https://github.com/fliks-app/fliks/blob/main/docs/optimize-workers.md';
+  readonly helpUrl = 'https://docs.fliks.media/administration/optimization-workers';
   /** `deviceMaxJobs` and `deviceGpuPlaybackBeforePause`, keyed `<scope>/<device>` or a bare id. */
   readonly caps = signal<Record<string, string>>({});
   readonly reserves = signal<Record<string, string>>({});
@@ -162,11 +178,6 @@ export class OptimizeWorkersComponent implements OnInit {
 
   private async load(saved?: number) {
     await Promise.all([this.refresh(saved), this.loadDevices()]);
-    try {
-      this.publicUrlSet.set(!!(await this.settings.getAll())['public_url']);
-    } catch {
-      // The global interceptor toasts the reason.
-    }
   }
 
   /** Tokens and workers again, live state included; an unsaved edit stays. */
@@ -302,7 +313,9 @@ export class OptimizeWorkersComponent implements OnInit {
     if (!name) return;
     this.creating.set(true);
     try {
-      this.issued.set(await this.api.createWorkerToken(name));
+      const issued = await this.api.createWorkerToken(name);
+      this.issued.set(issued);
+      this.expanded.update((open) => new Set(open).add('t' + issued.id));
       this.newName.set('');
       await this.load();
     } catch {
@@ -417,6 +430,22 @@ export class OptimizeWorkersComponent implements OnInit {
   ownerOf(w: OptimizeWorker): string {
     if (w.tokenId == null) return this.translate.instant('settings.optimize.workers.local');
     return this.tokens().find((t) => t.id === w.tokenId)?.name ?? `#${w.tokenId}`;
+  }
+
+  toggleOpen(key: string) {
+    this.expanded.update((open) => {
+      const next = new Set(open);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
+  hasGpu(w: OptimizeWorker): boolean {
+    return w.devices.some((d) => d.id !== 'cpu');
+  }
+
+  deviceIds(w: OptimizeWorker): string {
+    return w.devices.map((d) => d.id).join(', ');
   }
 
   seen(iso: string | null): string {

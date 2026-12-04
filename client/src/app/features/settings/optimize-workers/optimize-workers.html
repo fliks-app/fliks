@@ -12,11 +12,6 @@
           'settings.optimize.workers.help' | translate
         }}</a>
       </p>
-      @if (!publicUrlSet()) {
-        <div role="alert" class="alert alert-warning mt-3 text-sm">
-          {{ 'settings.optimize.workers.no_public_url' | translate }}
-        </div>
-      }
     </div>
 
     <div class="card bg-panel border border-panel-edge">
@@ -28,57 +23,95 @@
           </p>
         }
         @for (w of workers(); track w.instance) {
-          <div class="flex flex-col gap-1 border-b border-base-200 pb-3 last:border-0 last:pb-0">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <span class="font-medium">{{ ownerOf(w) }}</span>
-              <span class="text-sm text-base-content/60">{{ seen(w.lastSeenAt) }}</span>
-            </div>
-            <span class="text-sm text-base-content/60">v{{ w.engineVersion }}</span>
-            @if (w.karaoke) {
-              <div>
-                <span class="badge badge-primary text-sm">{{
-                  'settings.optimize.workers.karaoke' | translate
-                }}</span>
-              </div>
-            }
-            @for (d of w.devices; track d.id) {
-              <div class="grid grid-cols-1 sm:grid-cols-[1fr_10rem_10rem] items-end gap-3 mt-2">
-                <div class="min-w-0 sm:pb-3">
-                  <div class="font-medium truncate">
-                    {{
-                      d.name ??
-                        (d.id === 'cpu'
-                          ? ('settings.optimize.workers.device.cpu' | translate)
-                          : d.id)
-                    }}
-                  </div>
-                  <div class="text-sm text-base-content/60 truncate">
-                    {{ d.id }} · {{ d.encoders.join(', ') || '-' }}
-                  </div>
+          @let open = expanded().has(w.instance);
+          <div class="border-b border-base-200 pb-3 last:border-0 last:pb-0">
+            <button
+              type="button"
+              class="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-box px-2 py-1.5 text-left transition-colors hover:bg-base-200"
+              [attr.aria-expanded]="open"
+              (click)="toggleOpen(w.instance)"
+            >
+              <svg
+                [lucideIcon]="icons.ChevronRight"
+                class="h-4 w-4 shrink-0 transition-transform duration-200"
+                [class.rotate-90]="open"
+              ></svg>
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="flex items-center gap-2 font-medium">
+                  <span class="truncate">{{ ownerOf(w) }}</span>
+                  @if (w.needsUpdate) {
+                    <span class="badge badge-warning text-sm">{{
+                      'settings.optimize.workers.needs_update' | translate
+                    }}</span>
+                  }
+                  @if (w.karaoke) {
+                    <span class="badge badge-primary text-sm">{{
+                      'settings.optimize.workers.karaoke' | translate
+                    }}</span>
+                  }
+                </span>
+                <span class="truncate text-sm text-base-content/60">
+                  v{{ w.engineVersion }} · {{ deviceIds(w) }}
+                </span>
+              </span>
+              <span class="shrink-0 text-sm text-base-content/60">{{ seen(w.lastSeenAt) }}</span>
+            </button>
+            <app-collapse [open]="open">
+              <div class="mt-3 flex flex-col gap-3 pl-7">
+                <div
+                  class="grid grid-cols-[minmax(0,1fr)_8rem_8rem] items-end gap-3 text-sm text-base-content/60"
+                >
+                  <span></span>
+                  <span>{{ 'settings.optimize.workers.device.max_jobs' | translate }}</span>
+                  @if (hasGpu(w)) {
+                    <span>{{ 'settings.optimize.workers.device.reserve' | translate }}</span>
+                  }
                 </div>
-                <app-input-field
-                  type="number"
-                  [label]="'settings.optimize.workers.device.max_jobs' | translate"
-                  [placeholder]="
-                    'settings.optimize.workers.device.default' | translate: { value: capDefault(d) }
-                  "
-                  [value]="caps()[w.scope + '/' + d.id] ?? ''"
-                  (valueChange)="setCap(w.scope + '/' + d.id, $event)"
-                />
-                @if (d.id !== 'cpu') {
-                  <app-input-field
-                    type="number"
-                    [label]="'settings.optimize.workers.device.reserve' | translate"
-                    [placeholder]="
-                      'settings.optimize.workers.device.default'
-                        | translate: { value: reserveDefault(d) }
-                    "
-                    [value]="reserves()[w.scope + '/' + d.id] ?? ''"
-                    (valueChange)="setReserve(w.scope + '/' + d.id, $event)"
-                  />
+                @for (d of w.devices; track d.id) {
+                  @let key = w.scope + '/' + d.id;
+                  @let name =
+                    d.name ??
+                    (d.id === 'cpu' ? ('settings.optimize.workers.device.cpu' | translate) : d.id);
+                  <div class="grid grid-cols-[minmax(0,1fr)_8rem_8rem] items-center gap-3">
+                    <div class="min-w-0">
+                      <div class="truncate font-medium" [title]="name">{{ name }}</div>
+                      <div class="truncate text-sm text-base-content/60">
+                        {{ d.id }} · {{ d.encoders.join(', ') || '-' }}
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      min="0"
+                      class="input input-bordered input-sm w-full"
+                      [attr.aria-label]="
+                        name + ' · ' + ('settings.optimize.workers.device.max_jobs' | translate)
+                      "
+                      [placeholder]="
+                        'settings.optimize.workers.device.default' | translate: { value: capDefault(d) }
+                      "
+                      [value]="caps()[key] ?? ''"
+                      (input)="setCap(key, $any($event.target).value)"
+                    />
+                    @if (d.id !== 'cpu') {
+                      <input
+                        type="number"
+                        min="0"
+                        class="input input-bordered input-sm w-full"
+                        [attr.aria-label]="
+                          name + ' · ' + ('settings.optimize.workers.device.reserve' | translate)
+                        "
+                        [placeholder]="
+                          'settings.optimize.workers.device.default'
+                            | translate: { value: reserveDefault(d) }
+                        "
+                        [value]="reserves()[key] ?? ''"
+                        (input)="setReserve(key, $any($event.target).value)"
+                      />
+                    }
+                  </div>
                 }
               </div>
-            }
+            </app-collapse>
           </div>
         }
         @if (workers().length > 0) {
@@ -127,30 +160,30 @@
           </button>
         </div>
 
-        @if (issued(); as i) {
-          <div role="alert" class="alert alert-success flex flex-col items-start gap-2 text-sm">
-            <span>{{ 'settings.optimize.workers.issued' | translate: { name: i.name } }}</span>
-            <code class="break-all">{{ i.token }}</code>
-            <span>{{ 'settings.optimize.workers.start_command' | translate }}</span>
-            <code class="break-all"
-              >FLIKS_WORKER_URL={{ origin }} FLIKS_WORKER_TOKEN={{ i.token }} fliks-engine</code
-            >
-            <button type="button" class="btn btn-sm" (click)="copyIssued()">
-              {{ 'common.copy' | translate }}
-            </button>
-          </div>
-        }
-
         @for (t of tokens(); track t.id) {
-          <div class="flex flex-col gap-3 border-t border-base-200 pt-4">
-            <div class="flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <div class="font-medium truncate">{{ t.name }}</div>
-                <div class="text-sm text-base-content/60">
-                  {{ 'settings.optimize.workers.last_seen' | translate }}: {{ seen(t.lastSeenAt) }}
-                </div>
-              </div>
-              <div class="flex items-center gap-3">
+          <div class="flex flex-col border-t border-base-200 pt-4">
+            <div
+              class="relative -mx-2 flex items-center justify-between gap-3 rounded-box px-2 py-1.5 transition-colors hover:bg-base-200"
+            >
+              <button
+                type="button"
+                class="flex min-w-0 flex-1 items-center gap-3 text-left after:absolute after:inset-0 after:rounded-box"
+                [attr.aria-expanded]="expanded().has('t' + t.id)"
+                (click)="toggleOpen('t' + t.id)"
+              >
+                <svg
+                  [lucideIcon]="icons.ChevronRight"
+                  class="h-4 w-4 shrink-0 transition-transform duration-200"
+                  [class.rotate-90]="expanded().has('t' + t.id)"
+                ></svg>
+                <span class="flex min-w-0 flex-col">
+                  <span class="font-medium truncate">{{ t.name }}</span>
+                  <span class="text-sm text-base-content/60">
+                    {{ 'settings.optimize.workers.last_seen' | translate }}: {{ seen(t.lastSeenAt) }}
+                  </span>
+                </span>
+              </button>
+              <div class="relative flex items-center gap-3">
                 <app-enabled-switch
                   [enabled]="t.enabled"
                   [busy]="busy() === t.id"
@@ -161,230 +194,259 @@
                 </button>
               </div>
             </div>
-
-            @if (t.node; as n) {
-              <div class="flex flex-col gap-2 rounded-lg bg-base-200 p-3 text-sm">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="badge {{ badgeOf(n.state) }}">{{
-                    'settings.optimize.workers.node_state_' + n.state | translate
-                  }}</span>
-                  @if (n.engineVersion) {
-                    <span class="text-base-content/60">v{{ n.engineVersion }}</span>
-                  }
-                  <span>{{
-                    'settings.optimize.workers.node_sessions'
-                      | translate
-                        : { count: n.sessions, max: n.maxSessions ?? '∞' }
-                  }}</span>
-                  <span>{{
-                    'settings.optimize.workers.node_transcodes'
-                      | translate
-                        : { count: n.transcodes, max: n.maxTranscodes ?? '∞' }
-                  }}</span>
-                </div>
-                @if (n.state === 'updating' && n.update) {
-                  <div class="flex items-center gap-2">
-                    <span class="loading loading-spinner loading-xs"></span>
-                    {{ 'settings.optimize.workers.node_updating' | translate: { version: n.update.target } }}
-                  </div>
-                }
-                @if (reasonOf(n); as reason) {
-                  <div role="alert" class="alert alert-error text-sm">
-                    @if (fixKey(reason); as key) {
-                      {{ key | translate: { version: n.update?.target ?? '' } }}
-                    } @else {
-                      {{ 'settings.optimize.workers.node_incompatible' | translate }}: {{ reason }}
-                    }
-                  </div>
-                } @else if (n.error && n.state !== 'up') {
-                  <div role="alert" class="alert alert-error text-sm">
-                    {{ 'settings.optimize.workers.node_error' | translate }}: {{ n.error }}
-                  </div>
-                }
-                <div class="flex flex-wrap gap-2">
-                  @for (d of n.devices; track d.id) {
-                    <span class="badge text-sm {{ d.saturated ? 'badge-warning' : 'badge-ghost' }}"
-                      >{{ d.id }}{{ d.name ? ' (' + d.name + ')' : '' }} · {{ d.hwAccel }} ·
-                      {{ 'settings.optimize.workers.node_reads' | translate: { count: d.playbackReads } }}
-                      @if (d.saturated) {
-                        · {{ 'settings.optimize.workers.node_saturated' | translate }}
+            <app-collapse [open]="expanded().has('t' + t.id)">
+              <div class="flex flex-col gap-3 pt-3">
+                @if (t.node; as n) {
+                  <div class="flex flex-col gap-2 rounded-lg bg-base-200 p-3 text-sm">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="badge {{ badgeOf(n.state) }}">{{
+                        'settings.optimize.workers.node_state_' + n.state | translate
+                      }}</span>
+                      @if (n.engineVersion) {
+                        <span class="text-base-content/60">v{{ n.engineVersion }}</span>
                       }
-                      @if (!d.usable) {
-                        · {{ 'settings.optimize.workers.node_unusable' | translate }}
-                      }</span
-                    >
-                  }
-                  @if (n.cpu; as cpu) {
-                    <span class="badge text-sm {{ cpu.saturated ? 'badge-warning' : 'badge-ghost' }}"
-                      >CPU ·
-                      {{
-                        'settings.optimize.workers.node_cpu'
-                          | translate: { runs: cpu.playbackRuns, slots: cpu.ffmpegSlots }
-                      }}
-                      @if (cpu.saturated) {
-                        · {{ 'settings.optimize.workers.node_saturated' | translate }}
-                      }</span
-                    >
-                  }
-                </div>
-              </div>
-            }
+                      <span>{{
+                        'settings.optimize.workers.node_sessions'
+                          | translate
+                            : { count: n.sessions, max: n.maxSessions ?? '∞' }
+                      }}</span>
+                      <span>{{
+                        'settings.optimize.workers.node_transcodes'
+                          | translate
+                            : { count: n.transcodes, max: n.maxTranscodes ?? '∞' }
+                      }}</span>
+                    </div>
+                    @if (n.state === 'updating' && n.update) {
+                      <div class="flex items-center gap-2">
+                        <span class="loading loading-spinner loading-xs"></span>
+                        {{ 'settings.optimize.workers.node_updating' | translate: { version: n.update.target } }}
+                      </div>
+                    }
+                    @if (reasonOf(n); as reason) {
+                      <div role="alert" class="alert alert-error text-sm">
+                        @if (fixKey(reason); as key) {
+                          {{ key | translate: { version: n.update?.target ?? '' } }}
+                        } @else {
+                          {{ 'settings.optimize.workers.node_incompatible' | translate }}: {{ reason }}
+                        }
+                      </div>
+                    } @else if (n.error && n.state !== 'up') {
+                      <div role="alert" class="alert alert-error text-sm">
+                        {{ 'settings.optimize.workers.node_error' | translate }}: {{ n.error }}
+                      </div>
+                    }
+                    <div class="flex flex-wrap gap-2">
+                      @for (d of n.devices; track d.id) {
+                        <span class="badge text-sm {{ d.saturated ? 'badge-warning' : 'badge-ghost' }}"
+                          >{{ d.id }}{{ d.name ? ' (' + d.name + ')' : '' }} · {{ d.hwAccel }} ·
+                          {{ 'settings.optimize.workers.node_reads' | translate: { count: d.playbackReads } }}
+                          @if (d.saturated) {
+                            · {{ 'settings.optimize.workers.node_saturated' | translate }}
+                          }
+                          @if (!d.usable) {
+                            · {{ 'settings.optimize.workers.node_unusable' | translate }}
+                          }</span
+                        >
+                      }
+                      @if (n.cpu; as cpu) {
+                        <span class="badge text-sm {{ cpu.saturated ? 'badge-warning' : 'badge-ghost' }}"
+                          >CPU ·
+                          {{
+                            'settings.optimize.workers.node_cpu'
+                              | translate: { runs: cpu.playbackRuns, slots: cpu.ffmpegSlots }
+                          }}
+                          @if (cpu.saturated) {
+                            · {{ 'settings.optimize.workers.node_saturated' | translate }}
+                          }</span
+                        >
+                      }
+                    </div>
+                  </div>
+                }
 
-            <app-select-field
-              [label]="'settings.optimize.workers.access' | translate"
-              [hint]="'settings.optimize.workers.access_' + draft(t).access | translate"
-              [value]="draft(t).access"
-              (valueChange)="setAccess(t, $event)"
-            >
-              <option value="none">
-                {{ 'settings.optimize.workers.access_label_none' | translate }}
-              </option>
-              <option value="shared">
-                {{ 'settings.optimize.workers.access_label_shared' | translate }}
-              </option>
-            </app-select-field>
+                <app-select-field
+                  [label]="'settings.optimize.workers.access' | translate"
+                  [hint]="'settings.optimize.workers.access_' + draft(t).access | translate"
+                  [value]="draft(t).access"
+                  (valueChange)="setAccess(t, $event)"
+                >
+                  <option value="none">
+                    {{ 'settings.optimize.workers.access_label_none' | translate }}
+                  </option>
+                  <option value="shared">
+                    {{ 'settings.optimize.workers.access_label_shared' | translate }}
+                  </option>
+                </app-select-field>
 
-            @if (draft(t).access === 'shared') {
-              <div class="flex flex-col gap-2">
-                <span class="text-sm font-medium">{{
-                  'settings.optimize.workers.mappings' | translate
-                }}</span>
-                <span class="text-sm text-base-content/60">{{
-                  'settings.optimize.workers.mappings_hint' | translate
-                }}</span>
-                @for (m of draft(t).mappings; track $index) {
-                  <div class="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                @if (draft(t).access === 'shared') {
+                  <div class="flex flex-col gap-2">
+                    <span class="text-sm font-medium">{{
+                      'settings.optimize.workers.mappings' | translate
+                    }}</span>
+                    <span class="text-sm text-base-content/60">{{
+                      'settings.optimize.workers.mappings_hint' | translate
+                    }}</span>
+                    @for (m of draft(t).mappings; track $index) {
+                      <div class="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                        <app-input-field
+                          size="sm"
+                          [label]="'settings.optimize.workers.map_from' | translate"
+                          [value]="m.from"
+                          (valueChange)="setMapping(t, $index, 'from', $event)"
+                        />
+                        <app-input-field
+                          size="sm"
+                          [label]="'settings.optimize.workers.map_to' | translate"
+                          [value]="m.to"
+                          (valueChange)="setMapping(t, $index, 'to', $event)"
+                        />
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-ghost mb-1"
+                          [attr.aria-label]="'common.delete' | translate"
+                          (click)="removeMapping(t, $index)"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    }
+                    <div>
+                      <button type="button" class="btn btn-sm" (click)="addMapping(t)">
+                        {{ 'settings.optimize.workers.add_mapping' | translate }}
+                      </button>
+                    </div>
+                  </div>
+                }
+
+                <app-select-field
+                  [label]="'settings.optimize.workers.role' | translate"
+                  [hint]="'settings.optimize.workers.role_' + draft(t).role | translate"
+                  [value]="draft(t).role"
+                  (valueChange)="setRole(t, $event)"
+                >
+                  @for (r of roles; track r) {
+                    <option [value]="r">{{ 'settings.optimize.workers.role_label_' + r | translate }}</option>
+                  }
+                </app-select-field>
+
+                @if (isNode(t)) {
+                  <div class="flex flex-col gap-3">
                     <app-input-field
-                      size="sm"
-                      [label]="'settings.optimize.workers.map_from' | translate"
-                      [value]="m.from"
-                      (valueChange)="setMapping(t, $index, 'from', $event)"
+                      type="url"
+                      [label]="'settings.optimize.workers.playback_url' | translate"
+                      [hint]="'settings.optimize.workers.playback_url_hint' | translate"
+                      [placeholder]="'https://node.example:8443'"
+                      [value]="draft(t).playbackUrl"
+                      (valueChange)="setField(t, 'playbackUrl', $event)"
                     />
-                    <app-input-field
-                      size="sm"
-                      [label]="'settings.optimize.workers.map_to' | translate"
-                      [value]="m.to"
-                      (valueChange)="setMapping(t, $index, 'to', $event)"
-                    />
+                    <div class="grid grid-cols-2 gap-2">
+                      <app-input-field
+                        type="number"
+                        [label]="'settings.optimize.workers.max_sessions' | translate"
+                        [placeholder]="'settings.optimize.workers.no_cap' | translate"
+                        [value]="draft(t).maxSessions"
+                        (valueChange)="setField(t, 'maxSessions', $event)"
+                      />
+                      <app-input-field
+                        type="number"
+                        [label]="'settings.optimize.workers.max_transcodes' | translate"
+                        [placeholder]="'settings.optimize.workers.no_cap' | translate"
+                        [value]="draft(t).maxTranscodes"
+                        (valueChange)="setField(t, 'maxTranscodes', $event)"
+                      />
+                    </div>
+                    <details class="text-sm">
+                      <summary class="cursor-pointer font-medium">
+                        {{ 'settings.optimize.workers.node_settings' | translate }}
+                      </summary>
+                      <p class="text-base-content/60 my-2">
+                        {{ 'settings.optimize.workers.node_settings_hint' | translate }}
+                      </p>
+                      <div class="grid grid-cols-2 gap-2">
+                        @for (k of numberSettings; track k) {
+                          <app-input-field
+                            size="sm"
+                            type="number"
+                            [label]="'settings.optimize.workers.setting_' + k | translate"
+                            [placeholder]="'settings.optimize.workers.node_default' | translate"
+                            [value]="draft(t).settings[k]"
+                            (valueChange)="setSetting(t, k, $event)"
+                          />
+                        }
+                        @for (k of textSettings; track k) {
+                          <app-input-field
+                            size="sm"
+                            [label]="'settings.optimize.workers.setting_' + k | translate"
+                            [placeholder]="'settings.optimize.workers.node_default' | translate"
+                            [value]="draft(t).settings[k]"
+                            (valueChange)="setSetting(t, k, $event)"
+                          />
+                        }
+                        <app-select-field
+                          size="sm"
+                          [label]="'settings.optimize.workers.setting_optimizePauseRestart' | translate"
+                          [value]="draft(t).settings.optimizePauseRestart"
+                          (valueChange)="setSetting(t, 'optimizePauseRestart', $event)"
+                        >
+                          <option value="">{{ 'settings.optimize.workers.node_default' | translate }}</option>
+                          <option value="true">{{ 'common.yes' | translate }}</option>
+                          <option value="false">{{ 'common.no' | translate }}</option>
+                        </app-select-field>
+                      </div>
+                    </details>
+                    <div class="flex flex-col gap-1 text-sm">
+                      <span>{{ 'settings.optimize.workers.node_command' | translate }}</span>
+                      <code class="break-all"
+                        >FLIKS_WORKER_URL={{ origin }} FLIKS_WORKER_TOKEN=&lt;token&gt;
+                        FLIKS_NODE_LISTEN={{ listenOf(t) }} fliks-engine</code
+                      >
+                    </div>
+                  </div>
+                }
+
+                @if (dirty(t)) {
+                  <div class="flex justify-end">
                     <button
                       type="button"
-                      class="btn btn-sm btn-ghost mb-1"
-                      [attr.aria-label]="'common.delete' | translate"
-                      (click)="removeMapping(t, $index)"
+                      class="btn btn-primary btn-sm"
+                      [disabled]="busy() === t.id"
+                      (click)="save(t)"
                     >
-                      ✕
+                      {{ 'common.save' | translate }}
                     </button>
                   </div>
                 }
-                <div>
-                  <button type="button" class="btn btn-sm" (click)="addMapping(t)">
-                    {{ 'settings.optimize.workers.add_mapping' | translate }}
-                  </button>
-                </div>
               </div>
-            }
-
-            <app-select-field
-              [label]="'settings.optimize.workers.role' | translate"
-              [hint]="'settings.optimize.workers.role_' + draft(t).role | translate"
-              [value]="draft(t).role"
-              (valueChange)="setRole(t, $event)"
-            >
-              @for (r of roles; track r) {
-                <option [value]="r">{{ 'settings.optimize.workers.role_label_' + r | translate }}</option>
-              }
-            </app-select-field>
-
-            @if (isNode(t)) {
-              <div class="flex flex-col gap-3">
-                <app-input-field
-                  type="url"
-                  [label]="'settings.optimize.workers.playback_url' | translate"
-                  [hint]="'settings.optimize.workers.playback_url_hint' | translate"
-                  [placeholder]="'https://node.example:8443'"
-                  [value]="draft(t).playbackUrl"
-                  (valueChange)="setField(t, 'playbackUrl', $event)"
-                />
-                <div class="grid grid-cols-2 gap-2">
-                  <app-input-field
-                    type="number"
-                    [label]="'settings.optimize.workers.max_sessions' | translate"
-                    [placeholder]="'settings.optimize.workers.no_cap' | translate"
-                    [value]="draft(t).maxSessions"
-                    (valueChange)="setField(t, 'maxSessions', $event)"
-                  />
-                  <app-input-field
-                    type="number"
-                    [label]="'settings.optimize.workers.max_transcodes' | translate"
-                    [placeholder]="'settings.optimize.workers.no_cap' | translate"
-                    [value]="draft(t).maxTranscodes"
-                    (valueChange)="setField(t, 'maxTranscodes', $event)"
-                  />
-                </div>
-                <details class="text-sm">
-                  <summary class="cursor-pointer font-medium">
-                    {{ 'settings.optimize.workers.node_settings' | translate }}
-                  </summary>
-                  <p class="text-base-content/60 my-2">
-                    {{ 'settings.optimize.workers.node_settings_hint' | translate }}
-                  </p>
-                  <div class="grid grid-cols-2 gap-2">
-                    @for (k of numberSettings; track k) {
-                      <app-input-field
-                        size="sm"
-                        type="number"
-                        [label]="'settings.optimize.workers.setting_' + k | translate"
-                        [placeholder]="'settings.optimize.workers.node_default' | translate"
-                        [value]="draft(t).settings[k]"
-                        (valueChange)="setSetting(t, k, $event)"
-                      />
-                    }
-                    @for (k of textSettings; track k) {
-                      <app-input-field
-                        size="sm"
-                        [label]="'settings.optimize.workers.setting_' + k | translate"
-                        [placeholder]="'settings.optimize.workers.node_default' | translate"
-                        [value]="draft(t).settings[k]"
-                        (valueChange)="setSetting(t, k, $event)"
-                      />
-                    }
-                    <app-select-field
-                      size="sm"
-                      [label]="'settings.optimize.workers.setting_optimizePauseRestart' | translate"
-                      [value]="draft(t).settings.optimizePauseRestart"
-                      (valueChange)="setSetting(t, 'optimizePauseRestart', $event)"
-                    >
-                      <option value="">{{ 'settings.optimize.workers.node_default' | translate }}</option>
-                      <option value="true">{{ 'common.yes' | translate }}</option>
-                      <option value="false">{{ 'common.no' | translate }}</option>
-                    </app-select-field>
-                  </div>
-                </details>
-                <div class="flex flex-col gap-1 text-sm">
-                  <span>{{ 'settings.optimize.workers.node_command' | translate }}</span>
-                  <code class="break-all"
-                    >FLIKS_WORKER_URL={{ origin }} FLIKS_WORKER_TOKEN=&lt;token&gt;
-                    FLIKS_NODE_LISTEN={{ listenOf(t) }} fliks-engine</code
-                  >
-                </div>
-              </div>
-            }
-
-            @if (dirty(t)) {
-              <div class="flex justify-end">
-                <button
-                  type="button"
-                  class="btn btn-primary btn-sm"
-                  [disabled]="busy() === t.id"
-                  (click)="save(t)"
-                >
-                  {{ 'common.save' | translate }}
-                </button>
-              </div>
-            }
+            </app-collapse>
           </div>
         }
       </div>
     </div>
   </div>
 }
+
+<dialog appModal boxClass="max-w-lg" [shown]="issued() !== null" (close)="issued.set(null)">
+  <app-modal-header
+    [title]="'settings.optimize.workers.issued' | translate: { name: issued()?.name }"
+  />
+  <p class="text-sm text-base-content/60">
+    {{ 'settings.optimize.workers.issued_once' | translate }}
+  </p>
+  <div class="mt-3 flex items-center gap-2 rounded-box bg-base-200 p-3">
+    <code class="min-w-0 flex-1 break-all text-sm">{{ issued()?.token }}</code>
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm btn-square"
+      [attr.aria-label]="'common.copy' | translate"
+      [title]="'common.copy' | translate"
+      (click)="copyIssued()"
+    >
+      <svg [lucideIcon]="icons.Copy" class="h-4 w-4"></svg>
+    </button>
+  </div>
+  <app-modal-footer>
+    <button type="button" class="btn btn-primary" (click)="issued.set(null)">
+      {{ 'common.close' | translate }}
+    </button>
+  </app-modal-footer>
+</dialog>

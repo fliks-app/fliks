@@ -294,6 +294,8 @@ pub struct WorkerRow {
     max_jobs: BTreeMap<String, u32>,
     /// It could not open a file: leased nothing until it restarts or its token changes.
     blocked: bool,
+    /// Its token reads over HTTP but its engine cannot read from the worker URL: leased nothing.
+    needs_update: bool,
     #[serde(with = "iso_ms")]
     last_seen_at: DateTime<Utc>,
 }
@@ -308,7 +310,20 @@ pub async fn list_workers(
     let conf = settings::load(&st.db).await.map_err(db)?;
     let mut rows = Vec::new();
     for (key, w, silent) in st.queue.workers() {
+        let needs_update = match w.principal {
+            super::Principal::Token(id) => {
+                !w.features
+                    .iter()
+                    .any(|f| f == super::routes::RELATIVE_INPUT)
+                    && tokens::access(&st.db, id)
+                        .await
+                        .map_err(db)?
+                        .is_some_and(|a| !a.shared)
+            }
+            super::Principal::Local => false,
+        };
         rows.push(WorkerRow {
+            needs_update,
             last_seen_at: Utc::now() - silent,
             karaoke: crate::karaoke::remote::eligible(&st, &key, &w).await,
             scope: w.principal.scope(),

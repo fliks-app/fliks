@@ -523,3 +523,61 @@ async fn hello_carries_each_device_limit_and_gpu_pause_for_its_worker(pool: PgPo
         json!(2)
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_token_belongs_to_the_machine_that_said_hello_last(pool: PgPool) {
+    let c = ctx(&pool).await;
+    let (_, t) = call(
+        &c,
+        "POST",
+        "/api/optimize/workers/tokens",
+        json!({"name": "box"}),
+    )
+    .await;
+    let secret = t["token"].as_str().unwrap();
+    let hello = |id: &str| {
+        let mut b = hello_body();
+        b["instanceId"] = json!(id);
+        b
+    };
+    for id in ["old", "new", "new"] {
+        let (s, _) = as_worker(&c, secret, "/engine/workers/hello", hello(id)).await;
+        assert_eq!(s, 200, "{id}");
+    }
+    let (s, b) = as_worker(&c, secret, "/engine/workers/hello", hello("old")).await;
+    assert_eq!((s, b["code"].clone()), (409, json!("token_in_use")));
+    let lease = json!({"workerId": "old", "deviceId": "cpu"});
+    assert_eq!(
+        as_worker(&c, secret, "/engine/jobs/lease", lease).await.0,
+        404
+    );
+    let (_, rows) = call(&c, "GET", "/api/optimize/workers", Value::Null).await;
+    let instances: Vec<&Value> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["tokenId"] == t["id"])
+        .map(|r| &r["instance"])
+        .collect();
+    assert_eq!(instances, [&json!(format!("t{}:new", t["id"]))]);
+
+    // A token without library access needs an engine that reads from its worker URL.
+    let needs_update = || async {
+        let (_, rows) = call(&c, "GET", "/api/optimize/workers", Value::Null).await;
+        let row = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["tokenId"] == t["id"])
+            .cloned();
+        row.unwrap()["needsUpdate"].clone()
+    };
+    assert_eq!(needs_update().await, json!(true));
+    let mut b = hello("newer");
+    b["features"] = json!(["relative-input-url"]);
+    assert_eq!(
+        as_worker(&c, secret, "/engine/workers/hello", b).await.0,
+        200
+    );
+    assert_eq!(needs_update().await, json!(false));
+}
