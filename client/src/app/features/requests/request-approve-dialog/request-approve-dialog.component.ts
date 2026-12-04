@@ -1,12 +1,14 @@
 import { Component, inject, signal, viewChild } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import { kindOf } from '../../../core/media-kinds';
 import { LibrariesApiService, type LibrarySummary } from '../../../core/services/api/libraries-api.service';
+import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { ProfilesService } from '../../../core/services/api/profiles.service';
 import { RequestsService, type FliksRequestRow } from '../../../core/services/api/requests.service';
 import { RequestEditFlow } from '../request-flows';
 import { RequestEditModalComponent } from '../request-edit-modal/request-edit-modal.component';
 
-/** Approves pending requests from outside the requests page: a video's approval goes through the edit dialog, other kinds directly. */
+/** Approves pending requests: a video add goes through the edit dialog, a deletion through a confirm, the rest directly. */
 @Component({
   selector: 'app-request-approve-dialog',
   imports: [RequestEditModalComponent],
@@ -17,6 +19,8 @@ export class RequestApproveDialogComponent {
   private readonly requests = inject(RequestsService);
   private readonly profilesApi = inject(ProfilesService);
   private readonly librariesApi = inject(LibrariesApiService);
+  private readonly confirmation = inject(ConfirmationService);
+  private readonly translate = inject(TranslateService);
 
   private readonly modal = viewChild(RequestEditModalComponent);
   protected readonly qualityProfiles = signal<{ id: number; name: string }[]>([]);
@@ -33,13 +37,23 @@ export class RequestApproveDialogComponent {
     return any;
   }
 
-  /** Approves one request: a video's through the edit dialog, the other kinds directly with `body`. Resolves the updated row, or null when dismissed. */
+  /** Approves one request: a video add through the edit dialog, a deletion once confirmed, the rest directly with `body`. Resolves the updated row, or null when dismissed. */
   async approveRow(row: FliksRequestRow, body: { wholeAlbum?: boolean } = {}): Promise<FliksRequestRow | null> {
+    if (row.kind === 'delete') return (await this.confirmDelete(row)) ? this.requests.approve(row.id) : null;
     if (!kindOf(row.mediaType).families.includes('video')) return this.requests.approve(row.id, body);
     if (!this.libraries().length) await this.loadChoices();
     return new Promise((resolve) => {
       this.settle = resolve;
       this.edit.open(row, 'approve');
+    });
+  }
+
+  private confirmDelete(row: FliksRequestRow): Promise<boolean> {
+    return this.confirmation.confirm({
+      title: this.translate.instant('requests.approve_delete_title'),
+      message: this.translate.instant('requests.approve_delete_message', { title: row.media?.title || row.title }),
+      confirmLabel: this.translate.instant('requests.approve_delete_confirm'),
+      variant: 'danger',
     });
   }
 

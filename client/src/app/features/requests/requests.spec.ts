@@ -176,15 +176,16 @@ describe('RequestsComponent', () => {
       { id: 1, status: 'pending' },
       { id: 2, status: 'pending' },
       { id: 3, status: 'approved' },
+      { id: 4, status: 'pending', kind: 'delete' },
     ];
     const pendingSetup = async (opts: SetupOpts) => {
       const h = setup({ rows, ...opts });
       h.query.next(convertToParamMap({ status: 'pending' }));
-      await vi.waitFor(() => expect(h.cmp.rows().length).toBe(3));
+      await vi.waitFor(() => expect(h.cmp.rows().length).toBe(4));
       return h;
     };
 
-    it('counts the pending rows, on the Pending filter only', async () => {
+    it('counts the pending add rows, on the Pending filter only', async () => {
       const { cmp, query } = await pendingSetup({});
       expect(cmp.approvableRows().map((r) => r.id)).toEqual([1, 2]);
       query.next(convertToParamMap({}));
