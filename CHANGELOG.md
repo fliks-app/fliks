@@ -1,5 +1,41 @@
 # Changelog
 
+## [7.5.1](https://github.com/fliks-app/fliks/compare/v7.5.0...v7.5.1) (2026-12-04)
+
+
+### Features
+
+* **client:** offline bar above the dock and card status icons ([#3356](https://github.com/fliks-app/fliks/issues/3356)) ([ae87f6e](https://github.com/fliks-app/fliks/commit/ae87f6ec38c8a9e70d4c37ef795eef184ce025e6))
+* **client:** resume button with built-in progress and roomier library rows ([#3355](https://github.com/fliks-app/fliks/issues/3355)) ([f3d3983](https://github.com/fliks-app/fliks/commit/f3d3983353e54de28cd458ffa1fc2ef6aa095df2))
+* **dashboard:** count background jobs and GPU work on the transcoder tile ([#3367](https://github.com/fliks-app/fliks/issues/3367)) ([628fb64](https://github.com/fliks-app/fliks/commit/628fb64b01846c0df13840b9b98f4e5e5a6f9ddd))
+* **optimize:** one machine per worker token, HTTP workers read from their worker URL, pages rework ([#3376](https://github.com/fliks-app/fliks/issues/3376)) ([dc542e6](https://github.com/fliks-app/fliks/commit/dc542e6c0307056e7a9e18861e55c4bab77141a8))
+
+
+### Bug Fixes
+
+* **acquisition:** pad the stepper above the status row divider ([#3372](https://github.com/fliks-app/fliks/issues/3372)) ([3ad290e](https://github.com/fliks-app/fliks/commit/3ad290e07c1a84ee10bc052139c78dc8a1ecf9e0))
+* **acquisition:** search non-Latin originals under their English title ([#3370](https://github.com/fliks-app/fliks/issues/3370)) ([486bd37](https://github.com/fliks-app/fliks/commit/486bd37e0834f823b3d121746e1f3d7b590846c6))
+* **activity:** move optimization out of the live list and quiet its rows ([#3358](https://github.com/fliks-app/fliks/issues/3358)) ([8adb2c2](https://github.com/fliks-app/fliks/commit/8adb2c2802ffb302e08f928091e9bd74169a6917))
+* **activity:** show only the device kind on a running task ([#3362](https://github.com/fliks-app/fliks/issues/3362)) ([ccd7202](https://github.com/fliks-app/fliks/commit/ccd7202e533dc79373e2899204d65e9deeaebcaa))
+* **client:** give boxed tabs the radius concentric with their box ([#3366](https://github.com/fliks-app/fliks/issues/3366)) ([229a691](https://github.com/fliks-app/fliks/commit/229a6913da93b09b8664fbc83d5f6239bf757cc1))
+* **client:** keep top-left card badges clear of the watched button ([#3363](https://github.com/fliks-app/fliks/issues/3363)) ([1828c6b](https://github.com/fliks-app/fliks/commit/1828c6b0d7e0556a09992f7a923bae65966507b9))
+* **client:** land server updates in one reload before the what's new notes ([#3378](https://github.com/fliks-app/fliks/issues/3378)) ([495a452](https://github.com/fliks-app/fliks/commit/495a452403a200cae513ac33a743cc793acae177))
+* **client:** route lucide icon classes through the class input ([#3350](https://github.com/fliks-app/fliks/issues/3350)) ([f26a78f](https://github.com/fliks-app/fliks/commit/f26a78f0695c743fa15510a33a4c05f31ca40638))
+* **client:** stop nested modal headers from doubling their padding ([#3361](https://github.com/fliks-app/fliks/issues/3361)) ([96202be](https://github.com/fliks-app/fliks/commit/96202bec11f9176382289f7c8a9c18179464834a))
+* **dashboard:** read transcode reason flags from the stored objects ([#3359](https://github.com/fliks-app/fliks/issues/3359)) ([05c96db](https://github.com/fliks-app/fliks/commit/05c96db15ff27da409fd181ee3962390b3c2b6fa))
+* **dashboard:** trim the transcoder tile and the server strip ([#3375](https://github.com/fliks-app/fliks/issues/3375)) ([ac9c0a7](https://github.com/fliks-app/fliks/commit/ac9c0a71676c096fa95c62472456a8a18d9561fc))
+* **desktop:** skip the single-instance lock in the Mac App Store build ([#3369](https://github.com/fliks-app/fliks/issues/3369)) ([bf63354](https://github.com/fliks-app/fliks/commit/bf6335409e333eec3860abf408eae34d9fbc362b))
+* **dev:** keep every table when re-baselining the dev database ([#3354](https://github.com/fliks-app/fliks/issues/3354)) ([6c2beb9](https://github.com/fliks-app/fliks/commit/6c2beb983ef8f999cd84677a0c6c822f905af1ad))
+* **engine:** bump to 1.44.1 so karaoke no longer exhausts memory ([#3374](https://github.com/fliks-app/fliks/issues/3374)) ([73c2ab2](https://github.com/fliks-app/fliks/commit/73c2ab2ab51f2aaaf55c7b19f5d1ca1006a710ee))
+* **ingest:** detect sparse files with SEEK_HOLE instead of st_blocks ([#3351](https://github.com/fliks-app/fliks/issues/3351)) ([634bfe5](https://github.com/fliks-app/fliks/commit/634bfe58d6e803f6f5167fc9a2b9aefa0e9dfb41))
+* **karaoke:** clarify the aligner labels and move GPU setup to the docs ([#3368](https://github.com/fliks-app/fliks/issues/3368)) ([8969e2b](https://github.com/fliks-app/fliks/commit/8969e2b2fdb295fae20f86eff08e36868a940744))
+* **media-card:** reserve the two-line caption only inside a virtual grid ([#3364](https://github.com/fliks-app/fliks/issues/3364)) ([abc1dde](https://github.com/fliks-app/fliks/commit/abc1dde6ea22c95608454ebcc6401ebba0630b94))
+* **media-detail:** hide the eye-off icon on a season with every file on disk ([#3377](https://github.com/fliks-app/fliks/issues/3377)) ([d6c3825](https://github.com/fliks-app/fliks/commit/d6c38259c6189f9e9ffc7f969bee19cc52f99b3d))
+* **media-detail:** keep empty modal hosts out of the page column gap ([#3365](https://github.com/fliks-app/fliks/issues/3365)) ([ab1ac0d](https://github.com/fliks-app/fliks/commit/ab1ac0dfbc96a886ab866d86d7cd6c6c10c04a3a))
+* **player:** recover cleanly after hours in the background ([#3353](https://github.com/fliks-app/fliks/issues/3353)) ([7fc7893](https://github.com/fliks-app/fliks/commit/7fc7893cbcf68db85aee467529297c1408206c8c))
+* **player:** tell a slow or dropped direct play from an undecodable file ([#3371](https://github.com/fliks-app/fliks/issues/3371)) ([a76cafb](https://github.com/fliks-app/fliks/commit/a76cafbe252c5de2b0a7d2d092a637e72d87c762))
+* **subtitles:** space the cards of the stats tab ([#3360](https://github.com/fliks-app/fliks/issues/3360)) ([bdbced7](https://github.com/fliks-app/fliks/commit/bdbced7cfdb95ba831b9c59adbc2a89fb1788c4f))
+
 ## [7.5.0](https://github.com/fliks-app/fliks/compare/v7.4.0...v7.5.0) (2026-12-02)
 
 
