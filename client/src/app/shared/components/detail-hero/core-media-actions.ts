@@ -132,7 +132,6 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     action: { kind: 'action', actionId: 'media.details' },
   },
   {
-    // Groups the two rows that re-read a title from its provider.
     id: 'core.metadata_group',
     slot: 'media.actions',
     weight: 750,
@@ -140,6 +139,16 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     icon: 'database',
     action: { kind: 'submenu' },
     children: [
+    {
+      // Opens the metadata editor; each kind page supplies the handler.
+      id: 'core.edit',
+      slot: 'media.actions',
+      weight: 0,
+      labelKey: 'common.edit',
+      icon: 'pencil',
+      when: ['hasPermission:media.edit', '!isTv', 'surface:detail'],
+      action: { kind: 'action', actionId: 'media.edit' },
+    },
     {
       // `!isEpisode`: identity is title-level, like the profile/library entries.
       id: 'core.identify',
@@ -321,16 +330,6 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     icon: 'captions',
     when: ['isEpisode', 'surface:detail'],
     action: { kind: 'action', actionId: 'media.edit-subtitles' },
-  },
-  {
-    // Opens the metadata editor; each kind page supplies the handler.
-    id: 'core.edit',
-    slot: 'media.actions',
-    weight: 650,
-    labelKey: 'media_detail.edit_details',
-    icon: 'pencil',
-    when: ['hasPermission:media.edit', '!isTv', 'surface:detail'],
-    action: { kind: 'action', actionId: 'media.edit' },
   },
   {
     id: 'core.report_problem',
