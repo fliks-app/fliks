@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.5.2](https://github.com/fliks-app/fliks/compare/v7.5.1...v7.5.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **layout:** right-align the update button when no cast picker shows ([#3381](https://github.com/fliks-app/fliks/issues/3381)) ([e9dabd0](https://github.com/fliks-app/fliks/commit/e9dabd0caae9db99788484ca7f30851bf57a8e79))
+* **media-detail:** move the edit row into the metadata submenu ([#3382](https://github.com/fliks-app/fliks/issues/3382)) ([f660238](https://github.com/fliks-app/fliks/commit/f660238d817c07016c3ad1f6b0da9dccbe72a347))
+* **requests:** confirm a deletion request approval instead of the add dialog ([#3379](https://github.com/fliks-app/fliks/issues/3379)) ([81c2c61](https://github.com/fliks-app/fliks/commit/81c2c614947bbb61ca3670bf824ce461272fb4fa))
+
 ## [7.5.1](https://github.com/fliks-app/fliks/compare/v7.5.0...v7.5.1) (2026-12-04)
 
 
