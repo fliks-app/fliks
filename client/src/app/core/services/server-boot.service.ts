@@ -1,5 +1,6 @@
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
+import { SwUpdate } from '@angular/service-worker';
 import { firstValueFrom } from 'rxjs';
 import { isUnreachable, SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
 import { IS_STANDALONE_BUNDLE, restartApp } from '../utils/standalone-bundle';
@@ -12,6 +13,7 @@ const POLL_MS = 2000;
 @Injectable({ providedIn: 'root' })
 export class ServerBootService {
   private readonly http = inject(HttpClient);
+  private readonly swUpdate = inject(SwUpdate, { optional: true });
   readonly down = signal<ServerDown | null>(null);
   private polling = false;
   private dismissed = false;
@@ -43,6 +45,8 @@ export class ServerBootService {
         if (!(err instanceof HttpErrorResponse && isUnreachable(err))) break;
       }
     }
+    // Without it the reload boots the cached build, then reloads again once the worker sees the new one.
+    if (this.swUpdate?.isEnabled && navigator.serviceWorker.controller) await this.swUpdate.checkForUpdate().catch(() => false);
     if (this.dismissed) {
       this.polling = this.dismissed = false;
       return;
