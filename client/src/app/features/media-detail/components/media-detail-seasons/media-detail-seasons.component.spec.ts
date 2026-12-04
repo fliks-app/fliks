@@ -276,3 +276,15 @@ describe('MediaDetailSeasonsComponent — episode dimming', () => {
     expect(fixture.componentInstance.episodeDimmed(ep(false))).toBe(false);
   });
 });
+
+describe('MediaDetailSeasonsComponent — unmonitored marker', () => {
+  const season = (...files: boolean[]) =>
+    ({ ...SEASON, monitored: false, episodes: files.map((hasFile, i) => ({ id: i, hasFile }) as Episode) });
+
+  it('hides it once every episode of the season is on disk', async () => {
+    const fixture = await createFixture();
+    expect(fixture.componentInstance.showUnmonitored(season(true, true))).toBe(false);
+    expect(fixture.componentInstance.showUnmonitored(season(true, false))).toBe(true);
+    expect(fixture.componentInstance.showUnmonitored(season())).toBe(true);
+  });
+});
