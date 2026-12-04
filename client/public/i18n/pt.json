@@ -4558,7 +4558,7 @@
         "local": "Worker integrado",
         "never": "nunca",
         "tokens": "Tokens de worker",
-        "tokens_hint": "Um token por máquina: as máquinas que partilham um token partilham também as suas definições, e a reprodução de vídeo usa apenas uma. É mostrado uma única vez, guardado com hash e revogável.",
+        "tokens_hint": "Um token por máquina: outra máquina que se ligue com o mesmo token toma o seu lugar. É mostrado uma única vez, guardado com hash e revogável.",
         "new_name": "Nome",
         "create": "Criar token",
         "issued": "Token de {{name}}",

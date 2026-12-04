@@ -4558,7 +4558,7 @@
         "local": "Worker integrato",
         "never": "mai",
         "tokens": "Token dei worker",
-        "tokens_hint": "Un token per macchina: le macchine che condividono un token ne condividono anche le impostazioni, e la riproduzione video ne usa solo una. Viene mostrato una sola volta, salvato come hash ed è revocabile.",
+        "tokens_hint": "Un token per macchina: un'altra macchina che si collega con lo stesso token ne prende il posto. Viene mostrato una sola volta, salvato come hash ed è revocabile.",
         "new_name": "Nome",
         "create": "Crea token",
         "issued": "Token di {{name}}",

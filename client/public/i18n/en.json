@@ -4558,7 +4558,7 @@
         "local": "Built-in worker",
         "never": "never",
         "tokens": "Worker tokens",
-        "tokens_hint": "One token per machine: machines that share a token share its settings too, and video playback uses only one of them. It is shown once, stored hashed and can be revoked.",
+        "tokens_hint": "One token per machine: another machine that connects with the same token takes its place. It is shown once, stored hashed and can be revoked.",
         "new_name": "Name",
         "create": "Create token",
         "issued": "Token for {{name}}",

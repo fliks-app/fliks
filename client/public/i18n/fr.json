@@ -4558,7 +4558,7 @@
         "local": "Worker intégré",
         "never": "jamais",
         "tokens": "Jetons de worker",
-        "tokens_hint": "Un jeton par machine : celles qui partagent un jeton partagent aussi ses réglages, et la lecture vidéo n'en utilise qu'une. Il est affiché une seule fois, stocké haché et révocable.",
+        "tokens_hint": "Un jeton par machine : une autre machine qui se connecte avec le même jeton prend sa place. Il est affiché une seule fois, stocké haché et révocable.",
         "new_name": "Nom",
         "create": "Créer un jeton",
         "issued": "Jeton de {{name}}",

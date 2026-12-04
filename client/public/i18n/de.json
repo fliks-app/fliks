@@ -4558,7 +4558,7 @@
         "local": "Integrierter Worker",
         "never": "nie",
         "tokens": "Worker-Token",
-        "tokens_hint": "Ein Token pro Rechner: Rechner mit demselben Token teilen auch seine Einstellungen, und die Videowiedergabe nutzt nur einen davon. Es wird nur einmal angezeigt, gehasht gespeichert und ist widerrufbar.",
+        "tokens_hint": "Ein Token pro Rechner: Ein anderer Rechner, der sich mit demselben Token verbindet, nimmt seinen Platz ein. Es wird nur einmal angezeigt, gehasht gespeichert und ist widerrufbar.",
         "new_name": "Name",
         "create": "Token erstellen",
         "issued": "Token für {{name}}",

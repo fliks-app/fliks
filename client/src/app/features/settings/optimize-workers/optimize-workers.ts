@@ -139,7 +139,7 @@ export class OptimizeWorkersComponent implements OnInit {
   readonly roles: WorkerRole[] = ['jobs', 'playback', 'both'];
   readonly numberSettings = NODE_NUMBER_SETTINGS;
   readonly textSettings = NODE_TEXT_SETTINGS;
-  readonly helpUrl = 'https://github.com/fliks-app/fliks/blob/main/docs/optimize-workers.md';
+  readonly helpUrl = 'https://docs.fliks.media/administration/optimization-workers';
   /** `deviceMaxJobs` and `deviceGpuPlaybackBeforePause`, keyed `<scope>/<device>` or a bare id. */
   readonly caps = signal<Record<string, string>>({});
   readonly reserves = signal<Record<string, string>>({});
