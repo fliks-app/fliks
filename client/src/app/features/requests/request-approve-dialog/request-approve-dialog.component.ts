@@ -6,7 +6,7 @@ import { RequestsService, type FliksRequestRow } from '../../../core/services/ap
 import { RequestEditFlow } from '../request-flows';
 import { RequestEditModalComponent } from '../request-edit-modal/request-edit-modal.component';
 
-/** Approves pending requests from outside the requests page: a video's approval goes through the edit dialog, other kinds directly. */
+/** Approves pending requests from outside the requests page: a video add goes through the edit dialog, the rest directly. */
 @Component({
   selector: 'app-request-approve-dialog',
   imports: [RequestEditModalComponent],
@@ -33,9 +33,9 @@ export class RequestApproveDialogComponent {
     return any;
   }
 
-  /** Approves one request: a video's through the edit dialog, the other kinds directly with `body`. Resolves the updated row, or null when dismissed. */
+  /** Approves one request: a video add through the edit dialog, the rest directly with `body`. Resolves the updated row, or null when dismissed. */
   async approveRow(row: FliksRequestRow, body: { wholeAlbum?: boolean } = {}): Promise<FliksRequestRow | null> {
-    if (!kindOf(row.mediaType).families.includes('video')) return this.requests.approve(row.id, body);
+    if (row.kind === 'delete' || !kindOf(row.mediaType).families.includes('video')) return this.requests.approve(row.id, body);
     if (!this.libraries().length) await this.loadChoices();
     return new Promise((resolve) => {
       this.settle = resolve;
