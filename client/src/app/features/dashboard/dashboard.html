@@ -68,7 +68,7 @@
               {{ (t.saturated ? 'dashboard.kpi_transcoder_full' : 'dashboard.kpi_transcoder_sub') | translate: { hw: hwAccel() || ('dashboard.hw_none' | translate) } }}
               @if (engine()?.nodes; as n) { · {{ 'dashboard.kpi_transcoder_nodes' | translate: { up: n.up, total: n.total } }} }
             </p>
-            @for (d of t.devices; track d.name) {
+            @for (d of t.busyDevices; track d.name) {
               <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_transcoder_gpu' | translate: { name: d.name, reads: d.playbackReads, jobs: d.optimizeRuns } }}</p>
             }
           } @else {
@@ -503,15 +503,6 @@
             <p class="mt-2">{{ 'system.db_gaps_fix' | translate }} <code class="font-mono">fliks-server db-role</code></p>
           </div>
         </div>
-      }
-      @if (h.dbSuperuser) {
-        <p class="text-sm text-base-content/60">
-          {{ 'system.db_superuser' | translate }}
-          <a class="link" href="https://docs.fliks.media/install/environment-variables#db-role" target="_blank" rel="noopener noreferrer">{{ 'system.db_docs' | translate }}</a>
-        </p>
-      }
-      @if (h.dbLimited) {
-        <p class="text-sm text-base-content/60">{{ 'system.db_limited' | translate }}</p>
       }
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div class="rounded-box border border-panel-edge bg-panel px-4 py-3 flex flex-col gap-0.5">

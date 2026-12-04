@@ -261,6 +261,9 @@ describe('DashboardComponent', () => {
     const text = el.textContent ?? '';
     expect(text).toContain('dashboard.kpi_transcoder_nodes');
     expect(text).toContain('dashboard.kpi_transcoder_gpu');
+    cmp.engine.set({ ...ENGINE, load: { ...ENGINE.load!, devices: [{ name: 'gpu0', playbackReads: 0, optimizeRuns: 0 }] } });
+    await settle(fixture);
+    expect(el.textContent).not.toContain('dashboard.kpi_transcoder_gpu');
     expect(text).toContain('0.9.1');
     expect(el.querySelector('article')?.textContent).toContain('dashboard.outside_home');
     expect(el.querySelectorAll('#egress-title')[0].closest('section')!.querySelectorAll('[role="img"]')).toHaveLength(2);

@@ -42,8 +42,6 @@ export interface HealthReport {
   restartSupervisor: string | null;
   confPersistent?: boolean;
   dataPersistent?: boolean;
-  dbSuperuser?: boolean;
-  dbLimited?: boolean;
   dbGaps?: string[];
   lanAddresses?: string[];
   /** Errors and warnings logged in the last 24 h, each flag meaning the count is a floor; absent from an older server. */
