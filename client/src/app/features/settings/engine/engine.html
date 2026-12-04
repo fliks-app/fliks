@@ -85,113 +85,127 @@
       />
 
     } @else {
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium">{{ 'settings.engine.url' | translate }}</span></label>
-        <input
-          type="url"
-          class="input input-bordered w-full"
-          [placeholder]="'settings.engine.url_placeholder' | translate"
-          [ngModel]="url()"
-          (ngModelChange)="url.set($event)"
-        />
-        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.url_help' | translate }}</span></label>
-      </div>
+      <app-toggle-field
+        [value]="external()"
+        (valueChange)="setExternal($event)"
+        [label]="'settings.engine.external' | translate"
+        [hint]="'settings.engine.external_help' | translate"
+      />
 
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium">{{ 'settings.engine.token' | translate }}</span></label>
-        <input
-          type="password"
-          class="input input-bordered w-full"
-          autocomplete="off"
-          [placeholder]="tokenStored() && !tokenCleared() ? secretMask : ('settings.engine.token_placeholder' | translate)"
-          [ngModel]="token()"
-          (ngModelChange)="onTokenInput($event)"
-        />
-        @if (tokenStored()) {
-          @if (tokenCleared()) {
-            <span class="label-text-alt text-warning">
-              {{ 'common.secret_will_clear' | translate }}
-              <button type="button" class="link link-hover font-medium" [disabled]="saving()" (click)="tokenCleared.set(false)">
-                {{ 'common.secret_keep' | translate }}
-              </button>
-            </span>
-          } @else {
-            <button
-              type="button"
-              class="link link-hover label-text-alt self-start text-base-content/60"
-              [disabled]="saving()"
-              (click)="tokenCleared.set(true)"
-            >
-              {{ 'common.secret_clear' | translate }}
-            </button>
-          }
+      @if (external()) {
+        @if (savedUrl()) {
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm text-base-content/60">{{ 'settings.engine.status' | translate }}</span>
+            <span class="badge" [class]="statusBadge()">{{ ('settings.engine.status_' + status()) | translate }}</span>
+          </div>
         }
-        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.token_help' | translate }}</span></label>
-      </div>
 
-      <div class="divider">{{ 'settings.engine.path_mappings_title' | translate }}</div>
-      <p class="text-sm text-base-content/60">{{ 'settings.engine.path_mappings_help' | translate }}</p>
+        <div class="form-control">
+          <label class="label"><span class="label-text font-medium">{{ 'settings.engine.url' | translate }}</span></label>
+          <input
+            type="url"
+            class="input input-bordered w-full"
+            [placeholder]="'settings.engine.url_placeholder' | translate"
+            [ngModel]="url()"
+            (ngModelChange)="url.set($event)"
+          />
+          <p class="mt-1 text-sm text-base-content/60">{{ 'settings.engine.url_help' | translate }}</p>
+        </div>
 
-      @for (row of pathMappings(); track $index) {
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <div class="form-control flex-1">
-            <label class="label py-0"><span class="label-text">{{ 'settings.engine.path_from' | translate }}</span></label>
-            <input
-              type="text"
-              class="input input-bordered w-full"
-              [ngModel]="row.from"
-              (ngModelChange)="updateMapping($index, 'from', $event)"
-            />
-          </div>
-          <div class="form-control flex-1">
-            <label class="label py-0"><span class="label-text">{{ 'settings.engine.path_to' | translate }}</span></label>
-            <input
-              type="text"
-              class="input input-bordered w-full"
-              [ngModel]="row.to"
-              (ngModelChange)="updateMapping($index, 'to', $event)"
-            />
-          </div>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            [disabled]="pathMappings().length <= 1"
-            (click)="removeMapping($index)"
-          >
-            {{ 'settings.engine.remove_mapping' | translate }}
+        <div class="form-control">
+          <label class="label"><span class="label-text font-medium">{{ 'settings.engine.token' | translate }}</span></label>
+          <input
+            type="password"
+            class="input input-bordered w-full"
+            autocomplete="off"
+            [placeholder]="tokenStored() && !tokenCleared() ? secretMask : ('settings.engine.token_placeholder' | translate)"
+            [ngModel]="token()"
+            (ngModelChange)="onTokenInput($event)"
+          />
+          @if (tokenStored()) {
+            @if (tokenCleared()) {
+              <span class="label-text-alt text-warning">
+                {{ 'common.secret_will_clear' | translate }}
+                <button type="button" class="link link-hover font-medium" [disabled]="saving()" (click)="tokenCleared.set(false)">
+                  {{ 'common.secret_keep' | translate }}
+                </button>
+              </span>
+            } @else {
+              <button
+                type="button"
+                class="link link-hover label-text-alt self-start text-base-content/60"
+                [disabled]="saving()"
+                (click)="tokenCleared.set(true)"
+              >
+                {{ 'common.secret_clear' | translate }}
+              </button>
+            }
+          }
+          <p class="mt-1 text-sm text-base-content/60">{{ 'settings.engine.token_help' | translate }}</p>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <h3 class="font-medium">{{ 'settings.engine.path_mappings_title' | translate }}</h3>
+          <p class="text-sm text-base-content/60">{{ 'settings.engine.path_mappings_help' | translate }}</p>
+          @if (pathMappings().length > 0) {
+            <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-2 text-sm text-base-content/60">
+              <span>{{ 'settings.engine.path_from' | translate }}</span>
+              <span>{{ 'settings.engine.path_to' | translate }}</span>
+              <span></span>
+              @for (row of pathMappings(); track $index) {
+                <input
+                  type="text"
+                  class="input input-bordered input-sm w-full"
+                  placeholder="/media"
+                  [attr.aria-label]="'settings.engine.path_from' | translate"
+                  [ngModel]="row.from"
+                  (ngModelChange)="updateMapping($index, 'from', $event)"
+                />
+                <input
+                  type="text"
+                  class="input input-bordered input-sm w-full"
+                  placeholder="/mnt/media"
+                  [attr.aria-label]="'settings.engine.path_to' | translate"
+                  [ngModel]="row.to"
+                  (ngModelChange)="updateMapping($index, 'to', $event)"
+                />
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm btn-square"
+                  [attr.aria-label]="'settings.engine.remove_mapping' | translate"
+                  [title]="'settings.engine.remove_mapping' | translate"
+                  (click)="removeMapping($index)"
+                >
+                  <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+                </button>
+              }
+            </div>
+          }
+          <button type="button" class="btn btn-outline btn-sm self-start" (click)="addMapping()">
+            {{ 'settings.engine.add_mapping' | translate }}
           </button>
         </div>
-      }
-      <button type="button" class="btn btn-outline btn-sm" (click)="addMapping()">
-        {{ 'settings.engine.add_mapping' | translate }}
-      </button>
 
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium">{{ 'settings.engine.probe_path' | translate }}</span></label>
-        <input
-          type="text"
-          class="input input-bordered w-full"
-          [placeholder]="'settings.engine.probe_path_placeholder' | translate"
-          [ngModel]="probePath()"
-          (ngModelChange)="probePath.set($event)"
-        />
-        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.engine.probe_path_help' | translate }}</span></label>
-      </div>
+        <div class="form-control">
+          <label class="label"><span class="label-text font-medium">{{ 'settings.engine.probe_path' | translate }}</span></label>
+          <input
+            type="text"
+            class="input input-bordered w-full"
+            [placeholder]="'settings.engine.probe_path_placeholder' | translate"
+            [ngModel]="probePath()"
+            (ngModelChange)="probePath.set($event)"
+          />
+          <p class="mt-1 text-sm text-base-content/60">{{ 'settings.engine.probe_path_help' | translate }}</p>
+        </div>
 
-      <div class="form-control">
-        <label class="label"><span class="label-text font-medium">{{ 'settings.engine.status' | translate }}</span></label>
-        <p class="text-base-content/80">
-          {{ ('settings.engine.status_' + status()) | translate }}
-        </p>
-      </div>
-
-      @if (testResult()) {
-        <div class="rounded-lg bg-base-200 p-3 text-sm whitespace-pre-line">{{ testResult() }}</div>
+        @if (testResult()) {
+          <div class="rounded-lg bg-base-200 p-3 text-sm whitespace-pre-line">{{ testResult() }}</div>
+        }
       }
     }
 
     <div class="card-actions justify-end gap-2">
-      @if (tab() === 'connection') {
+      @if (tab() === 'connection' && external()) {
         <button type="button" class="btn btn-outline" [disabled]="testing() || saving()" (click)="testConnection()">
           @if (testing()) { <span class="loading loading-spinner loading-xs"></span> }
           {{ 'settings.engine.test' | translate }}
