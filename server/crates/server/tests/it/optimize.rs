@@ -523,3 +523,41 @@ async fn hello_carries_each_device_limit_and_gpu_pause_for_its_worker(pool: PgPo
         json!(2)
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_token_belongs_to_the_machine_that_said_hello_last(pool: PgPool) {
+    let c = ctx(&pool).await;
+    let (_, t) = call(
+        &c,
+        "POST",
+        "/api/optimize/workers/tokens",
+        json!({"name": "box"}),
+    )
+    .await;
+    let secret = t["token"].as_str().unwrap();
+    let hello = |id: &str| {
+        let mut b = hello_body();
+        b["instanceId"] = json!(id);
+        b
+    };
+    for id in ["old", "new", "new"] {
+        let (s, _) = as_worker(&c, secret, "/engine/workers/hello", hello(id)).await;
+        assert_eq!(s, 200, "{id}");
+    }
+    let (s, b) = as_worker(&c, secret, "/engine/workers/hello", hello("old")).await;
+    assert_eq!((s, b["code"].clone()), (409, json!("token_in_use")));
+    let lease = json!({"workerId": "old", "deviceId": "cpu"});
+    assert_eq!(
+        as_worker(&c, secret, "/engine/jobs/lease", lease).await.0,
+        404
+    );
+    let (_, rows) = call(&c, "GET", "/api/optimize/workers", Value::Null).await;
+    let instances: Vec<&Value> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["tokenId"] == t["id"])
+        .map(|r| &r["instance"])
+        .collect();
+    assert_eq!(instances, [&json!(format!("t{}:new", t["id"]))]);
+}

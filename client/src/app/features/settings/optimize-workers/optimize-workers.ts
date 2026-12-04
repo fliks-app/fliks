@@ -21,6 +21,12 @@ import type {
 import { EnabledSwitchComponent } from '../../../shared/components/enabled-switch';
 import { InputFieldComponent } from '../../../shared/components/forms/input-field/input-field';
 import { SelectFieldComponent } from '../../../shared/components/forms/select-field/select-field';
+import { CollapseComponent } from '../../../shared/components/collapse/collapse';
+import { ModalComponent } from '../../../shared/components/modal';
+import { ModalHeaderComponent } from '../../../shared/components/modal-header';
+import { ModalFooterComponent } from '../../../shared/components/modal-footer';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../../shared/icons';
 
 /** The editable part of a token: saved with its own button. Numbers are kept as typed. */
 interface Draft {
@@ -95,7 +101,17 @@ function cap(v: string): number | null | undefined {
 
 @Component({
   selector: 'app-optimize-workers',
-  imports: [TranslatePipe, EnabledSwitchComponent, InputFieldComponent, SelectFieldComponent],
+  imports: [
+    TranslatePipe,
+    EnabledSwitchComponent,
+    InputFieldComponent,
+    SelectFieldComponent,
+    CollapseComponent,
+    LucideDynamicIcon,
+    ModalComponent,
+    ModalHeaderComponent,
+    ModalFooterComponent,
+  ],
   templateUrl: './optimize-workers.html',
 })
 export class OptimizeWorkersComponent implements OnInit {
@@ -110,6 +126,9 @@ export class OptimizeWorkersComponent implements OnInit {
   readonly loading = signal(true);
   readonly tokens = signal<WorkerToken[]>([]);
   readonly workers = signal<OptimizeWorker[]>([]);
+  /** Open rows: a worker's instance, or `t<id>` for a token. */
+  readonly expanded = signal<ReadonlySet<string>>(new Set());
+  protected readonly icons = icons;
   readonly drafts = signal<Record<number, Draft>>({});
   readonly busy = signal<number | null>(null);
   readonly newName = signal('');
@@ -302,7 +321,9 @@ export class OptimizeWorkersComponent implements OnInit {
     if (!name) return;
     this.creating.set(true);
     try {
-      this.issued.set(await this.api.createWorkerToken(name));
+      const issued = await this.api.createWorkerToken(name);
+      this.issued.set(issued);
+      this.expanded.update((open) => new Set(open).add('t' + issued.id));
       this.newName.set('');
       await this.load();
     } catch {
@@ -417,6 +438,22 @@ export class OptimizeWorkersComponent implements OnInit {
   ownerOf(w: OptimizeWorker): string {
     if (w.tokenId == null) return this.translate.instant('settings.optimize.workers.local');
     return this.tokens().find((t) => t.id === w.tokenId)?.name ?? `#${w.tokenId}`;
+  }
+
+  toggleOpen(key: string) {
+    this.expanded.update((open) => {
+      const next = new Set(open);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
+  hasGpu(w: OptimizeWorker): boolean {
+    return w.devices.some((d) => d.id !== 'cpu');
+  }
+
+  deviceIds(w: OptimizeWorker): string {
+    return w.devices.map((d) => d.id).join(', ');
   }
 
   seen(iso: string | null): string {

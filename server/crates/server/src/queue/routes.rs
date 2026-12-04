@@ -92,6 +92,22 @@ pub async fn hello(
     ValidJson(body): ValidJson<WorkerHello>,
 ) -> Result<Json<WorkerHelloResponse>, AppError> {
     let key = who.owner_key(&body.instance_id);
+    if let Principal::Token(id) = who {
+        match st.queue.claim(id, &key) {
+            super::Claim::Refused => {
+                return Err(AppError::coded(
+                    StatusCode::CONFLICT,
+                    "token_in_use",
+                    json!({}),
+                ));
+            }
+            super::Claim::Replaced(old) => {
+                tracing::warn!("worker token {id}: instance {old} replaced by {key}");
+                store::hello(&st.db, &old, &[]).await.map_err(db)?;
+            }
+            super::Claim::Kept => {}
+        }
+    }
     let held: Vec<(i64, i32)> = body
         .jobs
         .iter()
