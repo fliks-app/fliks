@@ -109,51 +109,6 @@
   }
 </ng-template>
 
-<!-- Curated whitelist: a `card.actions` contribution may name any icon, and an
-     unrecognised one must fall back to a glyph rather than render blank. -->
 <ng-template #icon let-a>
-  @switch (a.icon) {
-    @case ('play') { <svg [lucideIcon]="icons.Play" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('external-link') { <svg [lucideIcon]="icons.ExternalLink" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('eye') { <svg [lucideIcon]="icons.Eye" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('eye-off') { <svg [lucideIcon]="icons.EyeOff" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('trash-2') { <svg [lucideIcon]="icons.Trash2" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('list-plus') { <svg [lucideIcon]="icons.ListPlus" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('plus') { <svg [lucideIcon]="icons.Plus" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('user-plus') { <svg [lucideIcon]="icons.UserPlus" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('check') { <svg [lucideIcon]="icons.Check" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('list-checks') { <svg [lucideIcon]="icons.ListChecks" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('clipboard-list') { <svg [lucideIcon]="icons.ClipboardList" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('settings') { <svg [lucideIcon]="icons.Settings" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('folder') { <svg [lucideIcon]="icons.Folder" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('captions') { <svg [lucideIcon]="icons.Captions" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('rotate-ccw') { <svg [lucideIcon]="icons.RotateCcw" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('scan-line') { <svg [lucideIcon]="icons.ScanLine" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('search') { <svg [lucideIcon]="icons.Search" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('chevron-right') { <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('database') { <svg [lucideIcon]="icons.Database" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('sliders-horizontal') { <svg [lucideIcon]="icons.SlidersHorizontal" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('heart') { <svg [lucideIcon]="icons.Heart" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('download') { <svg [lucideIcon]="icons.Download" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('file-text') { <svg [lucideIcon]="icons.FileText" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('languages') { <svg [lucideIcon]="icons.Languages" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('arrow-right-left') { <svg [lucideIcon]="icons.ArrowRightLeft" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('move-horizontal') { <svg [lucideIcon]="icons.MoveHorizontal" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('wand-sparkles') { <svg [lucideIcon]="icons.WandSparkles" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('badge-check') { <svg [lucideIcon]="icons.BadgeCheck" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('ban') { <svg [lucideIcon]="icons.Ban" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('volume-2') { <svg [lucideIcon]="icons.Volume2" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('code') { <svg [lucideIcon]="icons.Code" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('smile') { <svg [lucideIcon]="icons.Smile" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('image') { <svg [lucideIcon]="icons.Image" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('thermometer') { <svg [lucideIcon]="icons.Thermometer" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('maximize-2') { <svg [lucideIcon]="icons.Maximize2" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('clock') { <svg [lucideIcon]="icons.Clock" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('list-start') { <svg [lucideIcon]="icons.ListStart" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('list-end') { <svg [lucideIcon]="icons.ListEnd" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('mic') { <svg [lucideIcon]="icons.Mic" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('users') { <svg [lucideIcon]="icons.Users" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @case ('zap') { <svg [lucideIcon]="icons.Zap" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-    @default { <svg [lucideIcon]="icons.Circle" class="h-4 w-4 shrink-0 opacity-70"></svg> }
-  }
+  <svg [lucideIcon]="iconOf(a.icon)" class="h-4 w-4 shrink-0 opacity-70"></svg>
 </ng-template>
