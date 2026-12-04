@@ -298,6 +298,11 @@ export class MediaDetailSeasonsComponent {
     return season.episodes.some((e) => e.hasFile);
   }
 
+  /** A season with every file on disk has nothing left to grab, so its eye-off icon is noise. */
+  showUnmonitored(season: Season): boolean {
+    return !season.monitored && !(season.episodes.length > 0 && season.episodes.every((e) => e.hasFile));
+  }
+
   seasonWatchedCount(season: Season): number {
     const watched = this.watchedEpisodeIds();
     return (season.episodes ?? []).filter((ep) => watched.has(ep.id)).length;

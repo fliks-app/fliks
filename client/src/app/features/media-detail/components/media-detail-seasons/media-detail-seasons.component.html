@@ -18,7 +18,7 @@
           <span class="flex min-w-0 flex-1 flex-col gap-1">
             <span class="flex items-center gap-1.5">
               <span class="truncate font-semibold" [class.text-base-content/70]="!active">{{ season.seasonNumber | seasonLabel }}</span>
-              @if (!season.monitored) {
+              @if (showUnmonitored(season)) {
                 <svg [lucideIcon]="icons.EyeOff" class="h-3.5 w-3.5 shrink-0 opacity-60" [attr.aria-label]="'media_detail.unmonitored' | translate"></svg>
               }
             </span>
