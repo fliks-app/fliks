@@ -504,15 +504,6 @@
           </div>
         </div>
       }
-      @if (h.dbSuperuser) {
-        <p class="text-sm text-base-content/60">
-          {{ 'system.db_superuser' | translate }}
-          <a class="link" href="https://docs.fliks.media/install/environment-variables#db-role" target="_blank" rel="noopener noreferrer">{{ 'system.db_docs' | translate }}</a>
-        </p>
-      }
-      @if (h.dbLimited) {
-        <p class="text-sm text-base-content/60">{{ 'system.db_limited' | translate }}</p>
-      }
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div class="rounded-box border border-panel-edge bg-panel px-4 py-3 flex flex-col gap-0.5">
           <span class="text-sm text-base-content/60">{{ 'dashboard.srv_version' | translate }}</span>
