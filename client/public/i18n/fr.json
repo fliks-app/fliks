@@ -2809,7 +2809,6 @@
       "cache_purged_one": "Cache vidé · {{count}} titre, espace libéré : {{size}}",
       "cache_purged_other": "Cache vidé · {{count}} titres, espace libéré : {{size}}",
       "transcoding_title": "Transcodage",
-      "auto_crop_profile_link": "Profils d'optimisation",
       "nodes_policy": "Nœuds de lecture",
       "nodes_policy_help": "Où tournent les sessions de lecture. Les nœuds se configurent dans Workers d'optimisation ; la lecture directe et la TV en direct ne les utilisent jamais.",
       "nodes_policy_local": "Local d'abord (défaut)",

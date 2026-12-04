@@ -2809,7 +2809,6 @@
       "cache_purged_one": "Cache cleared · {{count}} title, {{size}} freed",
       "cache_purged_other": "Cache cleared · {{count}} titles, {{size}} freed",
       "transcoding_title": "Transcoding",
-      "auto_crop_profile_link": "Optimization profiles",
       "nodes_policy": "Playback nodes",
       "nodes_policy_help": "Where playback sessions run. Nodes are set up in Optimization workers; Direct Play and live TV never use them.",
       "nodes_policy_local": "Local first (default)",

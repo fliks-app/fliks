@@ -2809,7 +2809,6 @@
       "cache_purged_one": "Cache svuotata · {{count}} titolo, spazio liberato: {{size}}",
       "cache_purged_other": "Cache svuotata · {{count}} titoli, spazio liberato: {{size}}",
       "transcoding_title": "Transcodifica",
-      "auto_crop_profile_link": "Profili di ottimizzazione",
       "nodes_policy": "Nodi di riproduzione",
       "nodes_policy_help": "Dove girano le sessioni di riproduzione. I nodi si configurano in Worker di ottimizzazione; la riproduzione diretta e la TV in diretta non li usano mai.",
       "nodes_policy_local": "Prima locale (predefinito)",

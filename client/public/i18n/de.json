@@ -2809,7 +2809,6 @@
       "cache_purged_one": "Cache geleert · {{count}} Titel, {{size}} freigegeben",
       "cache_purged_other": "Cache geleert · {{count}} Titel, {{size}} freigegeben",
       "transcoding_title": "Transkodierung",
-      "auto_crop_profile_link": "Optimierungsprofile",
       "nodes_policy": "Wiedergabeknoten",
       "nodes_policy_help": "Wo Wiedergabesitzungen laufen. Knoten werden unter Optimierungs-Worker eingerichtet; Direct Play und Live-TV nutzen sie nie.",
       "nodes_policy_local": "Zuerst lokal (Standard)",
