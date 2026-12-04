@@ -137,7 +137,6 @@ fn builder(idle: Duration) -> ClientBuilder {
         .gzip(true)
         .deflate(true)
         .brotli(true)
-        .zstd(true)
 }
 
 fn headers(identity: &Identity, validators: &Validators) -> HeaderMap {
