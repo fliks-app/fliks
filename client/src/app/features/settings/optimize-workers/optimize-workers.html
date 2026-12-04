@@ -12,11 +12,6 @@
           'settings.optimize.workers.help' | translate
         }}</a>
       </p>
-      @if (!publicUrlSet()) {
-        <div role="alert" class="alert alert-warning mt-3 text-sm">
-          {{ 'settings.optimize.workers.no_public_url' | translate }}
-        </div>
-      }
     </div>
 
     <div class="card bg-panel border border-panel-edge">
@@ -44,6 +39,11 @@
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="flex items-center gap-2 font-medium">
                   <span class="truncate">{{ ownerOf(w) }}</span>
+                  @if (w.needsUpdate) {
+                    <span class="badge badge-warning text-sm">{{
+                      'settings.optimize.workers.needs_update' | translate
+                    }}</span>
+                  }
                   @if (w.karaoke) {
                     <span class="badge badge-primary text-sm">{{
                       'settings.optimize.workers.karaoke' | translate

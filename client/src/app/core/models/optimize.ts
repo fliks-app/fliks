@@ -405,6 +405,8 @@ export interface OptimizeWorker {
   maxJobs: Record<string, number>;
   /** It could not open a file: takes no job until it restarts or its token changes. */
   blocked: boolean;
+  /** Its token reads over HTTP but its engine predates reading from the worker URL: leased nothing. */
+  needsUpdate?: boolean;
 }
 
 export interface PathMapping {

@@ -4569,7 +4569,7 @@
         "access": "Acesso à biblioteca",
         "access_label_none": "Nenhum (HTTP e envio)",
         "access_label_shared": "Pastas partilhadas",
-        "access_none": "O worker lê os ficheiros por HTTP e envia a sua saída. Requer o URL público.",
+        "access_none": "O worker lê os ficheiros por HTTP a partir do seu URL de worker e envia o resultado.",
         "access_shared": "O worker monta a biblioteca; os caminhos são traduzidos pelas correspondências.",
         "mappings": "Correspondências de caminhos",
         "mappings_hint": "O caminho no servidor de uma pasta e a mesma pasta no worker.",
@@ -4577,7 +4577,6 @@
         "map_to": "Caminho do worker",
         "add_mapping": "Adicionar uma correspondência",
         "mapping_invalid": "Cada correspondência precisa dos dois caminhos.",
-        "no_public_url": "O URL público não está definido: os workers sem acesso à biblioteca não recebem trabalhos. Defina-o nas definições gerais.",
         "help": "Como executar um worker",
         "confirm_revoke": "Revogar o token de {{name}}? As suas tarefas voltam à fila.",
         "role": "Função",
@@ -4637,7 +4636,8 @@
           "default": "{{value}} por padrão",
           "hint": "Vazio: o valor padrão. 0 otimizações exclui o dispositivo das codificações; continua a fazer remux e verificações. A pausa conta as reproduções que usam esta GPU; 0: nunca.",
           "invalid": "Os valores devem ser números inteiros, 0 ou mais."
-        }
+        },
+        "needs_update": "Atualizar o motor"
       }
     },
     "acquisition": {

@@ -4,7 +4,6 @@ import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { OptimizeService } from '../../../core/services/api/optimize.service';
-import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { SseService } from '../../../core/services/sse.service';
 import { sseStub } from '../../../testing/sse.stub';
@@ -51,7 +50,6 @@ function setup(clipboard: () => Promise<void>, tokens: unknown[] = [token(1), to
       }),
       { provide: OptimizeService, useValue: api },
       { provide: SseService, useValue: sse },
-      { provide: SettingsApiService, useValue: { getAll: async () => ({}) } },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       { provide: ConfirmationService, useValue: {} },
     ],
@@ -70,7 +68,6 @@ describe('OptimizeWorkersComponent', () => {
     c.setAccess(c.tokens()[0], 'shared');
     await c.toggle(c.tokens()[1]);
     expect(c.dirty(c.tokens()[0])).toBe(true);
-    expect(c.publicUrlSet()).toBe(false);
   });
 
   it('saves a device value under its worker scope and leaves blank fields out', async () => {

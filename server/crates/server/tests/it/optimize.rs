@@ -560,4 +560,24 @@ async fn a_token_belongs_to_the_machine_that_said_hello_last(pool: PgPool) {
         .map(|r| &r["instance"])
         .collect();
     assert_eq!(instances, [&json!(format!("t{}:new", t["id"]))]);
+
+    // A token without library access needs an engine that reads from its worker URL.
+    let needs_update = || async {
+        let (_, rows) = call(&c, "GET", "/api/optimize/workers", Value::Null).await;
+        let row = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["tokenId"] == t["id"])
+            .cloned();
+        row.unwrap()["needsUpdate"].clone()
+    };
+    assert_eq!(needs_update().await, json!(true));
+    let mut b = hello("newer");
+    b["features"] = json!(["relative-input-url"]);
+    assert_eq!(
+        as_worker(&c, secret, "/engine/workers/hello", b).await.0,
+        200
+    );
+    assert_eq!(needs_update().await, json!(false));
 }

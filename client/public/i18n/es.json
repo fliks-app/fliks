@@ -4569,7 +4569,7 @@
         "access": "Acceso a la biblioteca",
         "access_label_none": "Ninguno (HTTP y subida)",
         "access_label_shared": "Carpetas compartidas",
-        "access_none": "El worker lee los archivos por HTTP y sube su salida. Requiere la URL pública.",
+        "access_none": "El worker lee los archivos por HTTP desde su URL de worker y sube su salida.",
         "access_shared": "El worker monta la biblioteca; las rutas se traducen con las correspondencias.",
         "mappings": "Correspondencias de rutas",
         "mappings_hint": "La ruta del servidor de una carpeta y la misma carpeta en el worker.",
@@ -4577,7 +4577,6 @@
         "map_to": "Ruta del worker",
         "add_mapping": "Añadir una correspondencia",
         "mapping_invalid": "Cada correspondencia necesita las dos rutas.",
-        "no_public_url": "La URL pública no está definida: los workers sin acceso a la biblioteca no reciben trabajos. Defínela en los ajustes generales.",
         "help": "Cómo ejecutar un worker",
         "confirm_revoke": "¿Revocar el token de {{name}}? Sus trabajos vuelven a la cola.",
         "role": "Rol",
@@ -4637,7 +4636,8 @@
           "default": "{{value}} por defecto",
           "hint": "Vacío: el valor por defecto. 0 optimizaciones excluye el dispositivo de las codificaciones; sigue haciendo remux y verificaciones. La pausa cuenta las reproducciones que usan esta GPU; 0: nunca.",
           "invalid": "Los valores deben ser números enteros, 0 o más."
-        }
+        },
+        "needs_update": "Actualizar el motor"
       }
     },
     "acquisition": {

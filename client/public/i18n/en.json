@@ -4569,7 +4569,7 @@
         "access": "Library access",
         "access_label_none": "None (HTTP and upload)",
         "access_label_shared": "Shared folders",
-        "access_none": "The worker reads files over HTTP and uploads its output. Needs the public URL.",
+        "access_none": "The worker reads files over HTTP from its worker URL and uploads its output.",
         "access_shared": "The worker mounts the library; paths are translated by the mappings.",
         "mappings": "Path mappings",
         "mappings_hint": "The server path of a folder, then the same folder on the worker.",
@@ -4577,7 +4577,6 @@
         "map_to": "Worker path",
         "add_mapping": "Add a mapping",
         "mapping_invalid": "Each mapping needs both paths.",
-        "no_public_url": "The public URL is not set: workers without library access are leased nothing. Set it in General settings.",
         "help": "How to run a worker",
         "confirm_revoke": "Revoke the token of {{name}}? Its jobs return to the queue.",
         "role": "Role",
@@ -4637,7 +4636,8 @@
           "default": "{{value}} by default",
           "hint": "Empty: the default value. 0 optimizations keeps the device out of encodes; it still remuxes and verifies. The pause counts the playbacks using this GPU; 0: never.",
           "invalid": "Values must be whole numbers, 0 or more."
-        }
+        },
+        "needs_update": "Engine update needed"
       }
     },
     "acquisition": {

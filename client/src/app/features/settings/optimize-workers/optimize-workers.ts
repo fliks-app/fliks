@@ -1,7 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { OptimizeService } from '../../../core/services/api/optimize.service';
 import { SseService } from '../../../core/services/sse.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
@@ -116,7 +115,6 @@ function cap(v: string): number | null | undefined {
 })
 export class OptimizeWorkersComponent implements OnInit {
   private readonly api = inject(OptimizeService);
-  private readonly settings = inject(SettingsApiService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly confirmation = inject(ConfirmationService);
@@ -134,7 +132,6 @@ export class OptimizeWorkersComponent implements OnInit {
   readonly newName = signal('');
   readonly creating = signal(false);
   readonly issued = signal<IssuedWorkerToken | null>(null);
-  readonly publicUrlSet = signal(true);
   readonly origin = window.location.origin;
   readonly roles: WorkerRole[] = ['jobs', 'playback', 'both'];
   readonly numberSettings = NODE_NUMBER_SETTINGS;
@@ -181,11 +178,6 @@ export class OptimizeWorkersComponent implements OnInit {
 
   private async load(saved?: number) {
     await Promise.all([this.refresh(saved), this.loadDevices()]);
-    try {
-      this.publicUrlSet.set(!!(await this.settings.getAll())['public_url']);
-    } catch {
-      // The global interceptor toasts the reason.
-    }
   }
 
   /** Tokens and workers again, live state included; an unsaved edit stays. */

@@ -4569,7 +4569,7 @@
         "access": "Zugriff auf die Bibliothek",
         "access_label_none": "Keiner (HTTP und Upload)",
         "access_label_shared": "Geteilte Ordner",
-        "access_none": "Der Worker liest Dateien über HTTP und lädt seine Ausgabe hoch. Braucht die öffentliche URL.",
+        "access_none": "Der Worker liest die Dateien per HTTP über seine Worker-URL und lädt seine Ausgabe hoch.",
         "access_shared": "Der Worker bindet die Bibliothek ein; Pfade werden durch die Zuordnungen übersetzt.",
         "mappings": "Pfadzuordnungen",
         "mappings_hint": "Der Serverpfad eines Ordners, dann derselbe Ordner auf dem Worker.",
@@ -4577,7 +4577,6 @@
         "map_to": "Worker-Pfad",
         "add_mapping": "Zuordnung hinzufügen",
         "mapping_invalid": "Jede Zuordnung braucht beide Pfade.",
-        "no_public_url": "Die öffentliche URL ist nicht gesetzt: Worker ohne Bibliothekszugriff erhalten keine Aufträge. Lege sie in den allgemeinen Einstellungen fest.",
         "help": "Einen Worker starten",
         "confirm_revoke": "Token von {{name}} widerrufen? Seine Jobs kehren in die Warteschlange zurück.",
         "role": "Rolle",
@@ -4637,7 +4636,8 @@
           "default": "Standard: {{value}}",
           "hint": "Leer: der Standardwert. 0 Optimierungen schließt das Gerät von Kodierungen aus; es remuxt und prüft weiterhin. Die Pause zählt die Wiedergaben auf dieser GPU; 0: nie.",
           "invalid": "Werte müssen ganze Zahlen ab 0 sein."
-        }
+        },
+        "needs_update": "Engine-Update nötig"
       }
     },
     "acquisition": {

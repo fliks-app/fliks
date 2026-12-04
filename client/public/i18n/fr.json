@@ -4569,7 +4569,7 @@
         "access": "Accès à la bibliothèque",
         "access_label_none": "Aucun (HTTP et envoi)",
         "access_label_shared": "Dossiers partagés",
-        "access_none": "Le worker lit les fichiers en HTTP et envoie sa sortie. Nécessite l'URL publique.",
+        "access_none": "Le worker lit les fichiers en HTTP via son URL de worker et envoie sa sortie.",
         "access_shared": "Le worker monte la bibliothèque ; les chemins sont traduits par les correspondances.",
         "mappings": "Correspondances de chemins",
         "mappings_hint": "Le chemin serveur d'un dossier, puis le même dossier sur le worker.",
@@ -4577,7 +4577,6 @@
         "map_to": "Chemin worker",
         "add_mapping": "Ajouter une correspondance",
         "mapping_invalid": "Chaque correspondance a besoin des deux chemins.",
-        "no_public_url": "L'URL publique n'est pas définie : les workers sans accès à la bibliothèque ne reçoivent aucune tâche. Définissez-la dans les réglages généraux.",
         "help": "Lancer un worker",
         "confirm_revoke": "Révoquer le jeton de {{name}} ? Ses tâches retournent dans la file.",
         "role": "Rôle",
@@ -4637,7 +4636,8 @@
           "default": "{{value}} par défaut",
           "hint": "Vide : la valeur par défaut. 0 optimisation exclut l'appareil des encodages ; il fait encore les remux et les vérifications. La pause compte les lectures qui utilisent ce GPU ; 0 : jamais.",
           "invalid": "Les valeurs doivent être des nombres entiers, 0 ou plus."
-        }
+        },
+        "needs_update": "Engine à mettre à jour"
       }
     },
     "acquisition": {
