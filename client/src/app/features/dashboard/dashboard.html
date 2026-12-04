@@ -68,7 +68,7 @@
               {{ (t.saturated ? 'dashboard.kpi_transcoder_full' : 'dashboard.kpi_transcoder_sub') | translate: { hw: hwAccel() || ('dashboard.hw_none' | translate) } }}
               @if (engine()?.nodes; as n) { · {{ 'dashboard.kpi_transcoder_nodes' | translate: { up: n.up, total: n.total } }} }
             </p>
-            @for (d of t.devices; track d.name) {
+            @for (d of t.busyDevices; track d.name) {
               <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_transcoder_gpu' | translate: { name: d.name, reads: d.playbackReads, jobs: d.optimizeRuns } }}</p>
             }
           } @else {
