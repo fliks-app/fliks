@@ -198,10 +198,10 @@ export class RequestsComponent implements OnInit, OnDestroy {
 
   private page = 1;
 
-  /** Pending rows on screen, what "Approve all" acts on; shown on the Pending filter for managers only. */
+  /** Pending add rows on screen, what "Approve all" acts on; a deletion is approved one at a time. Managers only, on the Pending filter. */
   readonly approvableRows = computed(() =>
     this.statusFilter() === 'pending' && this.auth.hasPermission('requests.manage')
-      ? this.rows().filter((r) => r.status === 'pending')
+      ? this.rows().filter((r) => r.status === 'pending' && r.kind !== 'delete')
       : [],
   );
   /** `[done, total]` while "Approve all" runs. */
