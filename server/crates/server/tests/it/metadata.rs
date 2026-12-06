@@ -226,7 +226,7 @@ async fn search_input_rules(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn provider_choice_and_fallback(pool: PgPool) {
     let c = ctx(pool.clone()).await;
-    sqlx::query(r#"UPDATE libraries SET "preferredProvider" = 'tvdb' WHERE id = 1"#)
+    sqlx::query(r#"UPDATE libraries SET "preferredProvider" = 'tmdb' WHERE id = 1"#)
         .execute(&pool)
         .await
         .unwrap();
@@ -243,16 +243,16 @@ async fn provider_choice_and_fallback(pool: PgPool) {
     let (_, v) = call(&c, "/api/metadata/search/tv?q=x&mediaId=5", Some(&c.admin)).await;
     assert_eq!(
         first(&v),
-        (json!("tvdb"), json!(5)),
-        "library preference, matched on tvdbId"
+        (json!("tmdb"), json!(5)),
+        "library preference, matched on tmdbId"
     );
     let (_, v) = call(
         &c,
-        "/api/metadata/search/tv?q=x&mediaId=5&provider=tmdb",
+        "/api/metadata/search/tv?q=x&mediaId=5&provider=tvdb",
         Some(&c.admin),
     )
     .await;
-    assert_eq!(first(&v).0, "tmdb");
+    assert_eq!(first(&v).0, "tvdb");
     for q in ["&mediaId=zz", "&mediaId=0", "&mediaId=99999999999"] {
         let (_, v) = call(
             &c,
@@ -260,7 +260,7 @@ async fn provider_choice_and_fallback(pool: PgPool) {
             Some(&c.admin),
         )
         .await;
-        assert_eq!(first(&v).0, "tmdb", "{q}");
+        assert_eq!(first(&v).0, "tvdb", "{q}");
     }
     let (_, v) = call(
         &c,
@@ -268,7 +268,7 @@ async fn provider_choice_and_fallback(pool: PgPool) {
         Some(&c.admin),
     )
     .await;
-    assert_eq!(first(&v).0, "tvdb", "an empty provider names none");
+    assert_eq!(first(&v).0, "tmdb", "an empty provider names none");
     let (s, _) = call(
         &c,
         "/api/metadata/search/tv?q=x&provider=foo",
@@ -276,11 +276,11 @@ async fn provider_choice_and_fallback(pool: PgPool) {
     )
     .await;
     assert_eq!(s, 400, "an unknown provider is refused");
-    // an empty TMDB answer asks TVDB, whose results keep their own provider
-    c.stub.ok("search/series", json!([]));
-    let (_, v) = call(&c, "/api/metadata/search/tv?q=x1", Some(&c.admin)).await;
-    assert_eq!(first(&v).0, "tvdb");
+    // an empty TVDB answer asks TMDB, whose results keep their own provider
     c.tvdb.ok("search/series", json!([]));
+    let (_, v) = call(&c, "/api/metadata/search/tv?q=x1", Some(&c.admin)).await;
+    assert_eq!(first(&v).0, "tmdb");
+    c.stub.ok("search/series", json!([]));
     assert_eq!(
         call(&c, "/api/metadata/search/tv?q=x2", Some(&c.admin))
             .await
@@ -329,8 +329,8 @@ async fn upstream_failures_are_503_without_the_url(pool: PgPool) {
     let msg = b["message"].as_str().unwrap();
     assert_eq!(msg, "Metadata search failed on tmdb: HTTP 500");
     // the same failure on a list with no stale copy is a 503 too
-    c.stub.fail("list/series/genres", 500);
-    let (s, b) = call(&c, "/api/metadata/genres/tv", Some(&c.reader)).await;
+    c.stub.fail("list/movie/genres", 500);
+    let (s, b) = call(&c, "/api/metadata/genres/movie", Some(&c.reader)).await;
     assert_eq!(s, 503);
     assert!(
         b["message"]
