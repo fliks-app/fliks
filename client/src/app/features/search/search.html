@@ -111,6 +111,7 @@
                 @for (media of state.localResults(); track media.id) {
                   <app-media-card
                     [media]="media"
+                    [mediaTypeBadge]="mixed() ? media.type : null"
                     [status]="media.watched ? 'watched' : null"
                     [progressPercent]="media.watched ? 0 : (media.progressPercent ?? 0)"
                     [interactiveWatched]="canMarkMediaWatched(media)"
@@ -487,6 +488,7 @@
       @for (media of libraryMedia(); track media.id) {
         <app-media-card
           [media]="media"
+          [mediaTypeBadge]="mixed() ? media.type : null"
           [status]="media.watched ? 'watched' : null"
           [progressPercent]="media.watched ? 0 : (media.progressPercent ?? 0)"
           [interactiveWatched]="canMarkMediaWatched(media)"
