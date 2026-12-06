@@ -83,7 +83,7 @@
     </div>
 
     @if (awaitsSearch() && acquisitionFacts(); as facts) {
-      <app-acquisition-line [facts]="facts" variant="short" />
+      <app-acquisition-line [facts]="facts" variant="short" [besideChip]="true" />
     }
 
     @if (canManage() && request().status === 'pending') {
