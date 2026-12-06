@@ -1237,8 +1237,8 @@
     "status_tba": "Demnächst",
     "status_announced": "Angekündigt",
     "status_deleted": "Gelöscht",
-    "add_music": "Musik hinzufügen",
-    "request_music": "Musik anfragen",
+    "add_music": "Album hinzufügen",
+    "request_music": "Album anfragen",
     "request_album": "Album anfragen",
     "request_approved": "Genehmigt, zur Bibliothek hinzugefügt.",
     "request_sent_for_approval": "Zur Genehmigung gesendet."
@@ -1316,7 +1316,9 @@
       "hdr_dv": "Dolby Vision",
       "audio_language": "Audiosprache",
       "subtitle_language": "Untertitelsprache"
-    }
+    },
+    "sort_artist": "Künstler",
+    "sort_release_date": "Erscheinungsdatum"
   },
   "series": {
     "title": "Serien"
@@ -4932,7 +4934,9 @@
     "actions": "Aktionen",
     "chip_missing": "Fehlt",
     "chip_wanted": "Gewünscht",
-    "monitored_partial": "Teilweise überwacht"
+    "monitored_partial": "Teilweise überwacht",
+    "partial": "Unvollständig",
+    "chip_not_in_library": "Nicht in der Bibliothek"
   },
   "cast": {
     "error": {
@@ -6200,7 +6204,10 @@
       "start": "Serie beobachten",
       "stop": "Nicht mehr beobachten",
       "hint": "Neue Bände dieser Serie werden zur Bibliothek hinzugefügt und wie gewählt gewünscht."
-    }
+    },
+    "scope": "Umfang",
+    "scope_new": "Nur Neuerscheinungen",
+    "scope_all": "Gesamte Diskografie"
   },
   "wanted": {
     "title": "Gesucht",
@@ -6539,7 +6546,10 @@
     "download_percent": "Wird heruntergeladen … {{percent}} %",
     "other_versions": "Weitere Versionen",
     "confirm_delete_shared_one": "„{{title}}“ aus der Bibliothek löschen? {{count}} Titel eines anderen Albums spielt diese Dateien ab und wird erneut gesucht. Die zugehörigen Dateien werden außerdem von der Festplatte gelöscht. Diese Aktion ist unwiderruflich.",
-    "confirm_delete_shared_other": "„{{title}}“ aus der Bibliothek löschen? {{count}} Titel anderer Alben spielen diese Dateien ab und werden erneut gesucht. Die zugehörigen Dateien werden außerdem von der Festplatte gelöscht. Diese Aktion ist unwiderruflich."
+    "confirm_delete_shared_other": "„{{title}}“ aus der Bibliothek löschen? {{count}} Titel anderer Alben spielen diese Dateien ab und werden erneut gesucht. Die zugehörigen Dateien werden außerdem von der Festplatte gelöscht. Diese Aktion ist unwiderruflich.",
+    "add_album": "Album hinzufügen",
+    "filter_missing": "Fehlend",
+    "filter_monitored": "Überwacht"
   },
   "lyrics": {
     "edit": "Songtext bearbeiten",

@@ -1237,8 +1237,8 @@
     "status_tba": "Próximamente",
     "status_announced": "Anunciado",
     "status_deleted": "Eliminado",
-    "add_music": "Añadir música",
-    "request_music": "Solicitar música",
+    "add_music": "Añadir un álbum",
+    "request_music": "Solicitar un álbum",
     "request_album": "Solicitar el álbum",
     "request_approved": "Aprobado, añadido a la biblioteca.",
     "request_sent_for_approval": "Enviado para aprobación."
@@ -1316,7 +1316,9 @@
       "hdr_dv": "Dolby Vision",
       "audio_language": "Idioma del audio",
       "subtitle_language": "Idioma de los subtítulos"
-    }
+    },
+    "sort_artist": "Artista",
+    "sort_release_date": "Fecha de lanzamiento"
   },
   "series": {
     "title": "Series de TV"
@@ -1705,7 +1707,7 @@
     },
     "downloads_title": "Descargas",
     "downloads_see_all": "Ver todo",
-    "monitored_partial": "Parcialmente vigilada",
+    "monitored_partial": "Parcialmente vigilado",
     "monitoring": "Vigilancia",
     "monitoring_custom": "Vigilancia personalizada",
     "monitor_series_all": "Toda la serie",
@@ -4932,7 +4934,9 @@
     "actions": "Acciones",
     "chip_missing": "Falta",
     "chip_wanted": "Deseado",
-    "monitored_partial": "Parcialmente vigilada"
+    "monitored_partial": "Parcialmente vigilado",
+    "partial": "Incompleto",
+    "chip_not_in_library": "No está en la biblioteca"
   },
   "cast": {
     "error": {
@@ -6200,7 +6204,10 @@
       "start": "Vigilar esta serie",
       "stop": "Dejar de vigilar",
       "hint": "Los volúmenes nuevos de esta serie se añaden a la biblioteca y se desean como se haya elegido."
-    }
+    },
+    "scope": "Alcance",
+    "scope_new": "Solo novedades",
+    "scope_all": "Toda la discografía"
   },
   "wanted": {
     "title": "Buscados",
@@ -6539,7 +6546,10 @@
     "download_percent": "Descargando… {{percent}} %",
     "other_versions": "Otras versiones",
     "confirm_delete_shared_one": "¿Eliminar «{{title}}» de la biblioteca? {{count}} pista de otro álbum reproduce estos archivos y se volverá a buscar. Los archivos asociados también se eliminarán del disco. Esta acción es irreversible.",
-    "confirm_delete_shared_other": "¿Eliminar «{{title}}» de la biblioteca? {{count}} pistas de otros álbumes reproducen estos archivos y se volverán a buscar. Los archivos asociados también se eliminarán del disco. Esta acción es irreversible."
+    "confirm_delete_shared_other": "¿Eliminar «{{title}}» de la biblioteca? {{count}} pistas de otros álbumes reproducen estos archivos y se volverán a buscar. Los archivos asociados también se eliminarán del disco. Esta acción es irreversible.",
+    "add_album": "Añadir el álbum",
+    "filter_missing": "Faltan",
+    "filter_monitored": "Vigiladas"
   },
   "lyrics": {
     "edit": "Editar la letra",

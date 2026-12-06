@@ -1183,8 +1183,8 @@
     "recent_clear": "Clear"
   },
   "discover": {
-    "add_music": "Add music",
-    "request_music": "Request music",
+    "add_music": "Add an album",
+    "request_music": "Request an album",
     "request_album": "Request the album",
     "seasons_failed": "Could not load the seasons",
     "add_to_library": "Add",
@@ -1316,7 +1316,9 @@
       "hdr_dv": "Dolby Vision",
       "audio_language": "Audio language",
       "subtitle_language": "Subtitle language"
-    }
+    },
+    "sort_artist": "Artist",
+    "sort_release_date": "Release date"
   },
   "series": {
     "title": "TV Series"
@@ -4932,7 +4934,9 @@
     "actions": "Actions",
     "chip_missing": "Missing",
     "chip_wanted": "Wanted",
-    "monitored_partial": "Partially monitored"
+    "monitored_partial": "Partially monitored",
+    "partial": "Incomplete",
+    "chip_not_in_library": "Not in the library"
   },
   "cast": {
     "error": {
@@ -6200,7 +6204,10 @@
       "start": "Watch this series",
       "stop": "Stop watching",
       "hint": "New volumes of this series are added to the library and wished as chosen."
-    }
+    },
+    "scope": "Scope",
+    "scope_new": "New releases only",
+    "scope_all": "Whole discography"
   },
   "wanted": {
     "title": "Wanted",
@@ -6539,7 +6546,10 @@
     "download_percent": "Downloading… {{percent}} %",
     "other_versions": "Other versions",
     "confirm_delete_shared_one": "Delete \"{{title}}\" from the library? {{count}} track of another album plays these files and will be wanted again. The associated files will also be deleted from disk. This action is irreversible.",
-    "confirm_delete_shared_other": "Delete \"{{title}}\" from the library? {{count}} tracks of other albums play these files and will be wanted again. The associated files will also be deleted from disk. This action is irreversible."
+    "confirm_delete_shared_other": "Delete \"{{title}}\" from the library? {{count}} tracks of other albums play these files and will be wanted again. The associated files will also be deleted from disk. This action is irreversible.",
+    "add_album": "Add the album",
+    "filter_missing": "Missing",
+    "filter_monitored": "Monitored"
   },
   "lyrics": {
     "edit": "Edit lyrics",
