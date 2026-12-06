@@ -1,0 +1,11 @@
+<dialog appModal boxClass="max-w-lg" [shown]="true" (close)="modals.close()">
+  <app-modal-header [title]="'acquisition_queue.detail_title' | translate" />
+  <app-transfer-facts [row]="row()" />
+  @if (row().infoUrl; as url) {
+    <app-modal-footer>
+      <a class="btn btn-ghost gap-1.5" [href]="url" target="_blank" rel="noopener noreferrer">
+        <svg [lucideIcon]="icons.ExternalLink" class="size-4"></svg>{{ 'acquisition_queue.detail_link_open' | translate }}
+      </a>
+    </app-modal-footer>
+  }
+</dialog>

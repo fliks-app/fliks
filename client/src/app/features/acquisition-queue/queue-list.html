@@ -138,20 +138,7 @@
 
 <app-popover-menu [open]="menuRow() !== null" [anchor]="menuAnchor()" [width]="320" [heading]="menuRow()?.title ?? ''" (closed)="closeMenu()">
   @if (menuRow(); as r) {
-    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 py-2 m-0 text-sm" data-testid="queue-row-detail">
-      <dt class="text-base-content/60">{{ 'acquisition_queue.detail_release' | translate }}</dt>
-      <dd class="m-0 break-all">{{ r.sourceTitle }}</dd>
-      @if (r.quality) {
-        <dt class="text-base-content/60">{{ 'acquisition_queue.detail_quality' | translate }}</dt>
-        <dd class="m-0">{{ r.quality }}</dd>
-      }
-      @if (r.size) {
-        <dt class="text-base-content/60">{{ 'acquisition_queue.detail_size' | translate }}</dt>
-        <dd class="m-0">{{ bytes(r.size) }}</dd>
-      }
-      <dt class="text-base-content/60">{{ 'acquisition_queue.detail_source' | translate }}</dt>
-      <dd class="m-0">{{ r.source }} · {{ (methodLabels[r.method] ?? r.method) | translate }} · {{ when(r) }}</dd>
-    </dl>
+    <app-transfer-facts class="px-3 py-2" [row]="r" data-testid="queue-row-detail" />
     <div class="border-t border-base-content/10 my-1"></div>
     <button type="button" class="dropdown-item text-white" (click)="openMedia(r)">
       <svg [lucideIcon]="icons.Film" class="h-5 w-5 shrink-0 opacity-80"></svg>

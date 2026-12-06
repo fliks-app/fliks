@@ -5,7 +5,8 @@ import type { AcquisitionActionContext } from './acquisition-actions.service';
 export type AcquisitionModal =
   | { kind: 'history'; ctx: AcquisitionActionContext }
   | { kind: 'import_detail'; ctx: AcquisitionActionContext; queueId: number; row: AcquisitionQueueRow | null; manual: boolean }
-  | { kind: 'download'; ctx: AcquisitionActionContext };
+  | { kind: 'download'; ctx: AcquisitionActionContext }
+  | { kind: 'transfer'; row: AcquisitionQueueRow };
 
 /** Which acquisition modal the page's `app-acquisition-modals` shows; one at a time. */
 @Injectable({ providedIn: 'root' })
@@ -18,6 +19,10 @@ export class AcquisitionModalsService {
 
   openImportDetail(ctx: AcquisitionActionContext, queueId: number, row: AcquisitionQueueRow | null, manual = false): void {
     this.current.set({ kind: 'import_detail', ctx, queueId, row, manual });
+  }
+
+  openTransfer(row: AcquisitionQueueRow): void {
+    this.current.set({ kind: 'transfer', row });
   }
 
   openDownloadDetail(ctx: AcquisitionActionContext): void {

@@ -16,22 +16,18 @@ import { ConfirmationService } from '../../core/services/confirmation.service';
 import { SseService } from '../../core/services/sse.service';
 import { AcquisitionModalsComponent } from '../../shared/components/acquisition-modals/acquisition-modals';
 import { PopoverMenuComponent } from '../../shared/components/popover-menu';
+import { TransferFactsComponent } from '../../shared/components/transfer-facts/transfer-facts';
 import { icons } from '../../shared/icons';
-import { METHOD_LABELS, QUEUE_URL, STATE_LABELS } from './acquisition-queue.config';
+import { QUEUE_URL, STATE_LABELS } from './acquisition-queue.config';
 
 export interface QueueRow extends AcquisitionQueueRow {
   mediaId: number;
   mediaType: string;
   title: string;
   posterUrl?: string | null;
-  quality: string;
-  source: string;
-  method: string;
-  infoUrl: string | null;
   progress: number;
   bytesPerSecond: number | null;
   eta: number | null;
-  date: string;
 }
 
 const ATTENTION = ['stalled', 'import_failed'];
@@ -48,13 +44,12 @@ const BLOCKLIST_KEY = 'confirmToggle.acquisition_queue.remove_blocklist';
 /** The open transfers of every provider, what needs a hand first, then what moves, then what waits. */
 @Component({
   selector: 'app-queue-list',
-  imports: [NgTemplateOutlet, TranslatePipe, LucideDynamicIcon, ResolveUrlPipe, PopoverMenuComponent, AcquisitionModalsComponent],
+  imports: [NgTemplateOutlet, TranslatePipe, LucideDynamicIcon, ResolveUrlPipe, PopoverMenuComponent, AcquisitionModalsComponent, TransferFactsComponent],
   templateUrl: './queue-list.html',
 })
 export class QueueListComponent {
   protected readonly icons = icons;
   protected readonly stateLabels = STATE_LABELS;
-  protected readonly methodLabels: Record<string, string> = METHOD_LABELS;
 
   private readonly http = inject(HttpClient);
   private readonly sse = inject(SseService);
@@ -138,10 +133,6 @@ export class QueueListComponent {
 
   protected speed(n: number): string {
     return this.fmt.format.speed(n);
-  }
-
-  protected when(r: QueueRow): string {
-    return this.fmt.format.when(r.date);
   }
 
   protected isBusy(r: QueueRow): boolean {

@@ -98,7 +98,8 @@ export class AcquisitionActionsService {
         if (t?.queueId != null && FAILED_KINDS.includes(t.kind) && this.auth.hasPermission('queue.manage')) {
           return this.modals.openImportDetail(ctx, t.queueId, await this.rowOf(ctx.base.mediaId, t));
         }
-        return this.modals.openDownloadDetail(ctx);
+        const row = await this.rowFor(ctx, OPEN);
+        return row ? this.modals.openTransfer(row) : this.noTransfer();
       }
       case 'cancel':
       case 'cancel_pack': {

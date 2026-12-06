@@ -1,0 +1,19 @@
+@let r = row();
+<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 m-0 text-sm" data-testid="transfer-facts">
+  <dt class="text-base-content/60">{{ 'acquisition_queue.detail_release' | translate }}</dt>
+  <dd class="m-0 break-all">{{ r.sourceTitle }}</dd>
+  @if (r.quality) {
+    <dt class="text-base-content/60">{{ 'acquisition_queue.detail_quality' | translate }}</dt>
+    <dd class="m-0">{{ r.quality }}</dd>
+  }
+  @if (r.size) {
+    <dt class="text-base-content/60">{{ 'acquisition_queue.detail_size' | translate }}</dt>
+    <dd class="m-0">{{ fmt.format.bytes(r.size) }}</dd>
+  }
+  <dt class="text-base-content/60">{{ 'acquisition_queue.detail_source' | translate }}</dt>
+  <dd class="m-0">{{ r.source }} · {{ (methodLabels[r.method] ?? r.method) | translate }} · {{ fmt.format.when(r.date) }}</dd>
+  @if (r.statusMessage) {
+    <dt class="text-base-content/60">{{ 'acquisition_queue.detail_reason' | translate }}</dt>
+    <dd class="m-0 break-words">{{ r.statusMessage }}</dd>
+  }
+</dl>
