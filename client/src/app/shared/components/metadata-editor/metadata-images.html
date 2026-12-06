@@ -75,7 +75,7 @@
           <div class="-m-2 grid gap-4 p-2" [class]="cols()" data-testid="candidates">
             @if (d.current.url; as url) {
               <div class="text-left" data-testid="current-image">
-                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg outline-3 outline-primary outline-offset-2" [style.aspect-ratio]="ratio()">
+                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg outline-3 outline-success outline-offset-2" [style.aspect-ratio]="ratio()">
                   <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="url | resolveUrl: 'thumb'" alt="" />
                   @if (currentSource(); as cs) {
                     <span class="absolute left-1.5 top-1.5 max-w-[calc(100%-3.5rem)] truncate rounded-md bg-black/60 px-1.5 text-sm text-white">{{ cs }}</span>
@@ -98,11 +98,12 @@
                 type="button"
                 class="cand cursor-pointer text-left transition-transform hover:scale-[1.04] focus-visible:scale-[1.04] disabled:cursor-wait"
                 [disabled]="busy()"
+                [attr.aria-pressed]="picked() === c.id"
                 [attr.aria-label]="source(c) + (resolution(c) ? ' ' + resolution(c) : '')"
                 data-testid="candidate"
                 (click)="pick(c)"
               >
-                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg" [style.aspect-ratio]="ratio()">
+                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg outline-offset-2" [class.outline-3]="picked() === c.id" [class.outline-primary]="picked() === c.id" [style.aspect-ratio]="ratio()">
                   <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="c.previewUrl | resolveUrl: 'thumb'" alt="" loading="lazy" />
                   <span class="absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-md bg-black/60 px-1.5 text-sm text-white">{{ source(c) }}</span>
                   @if (resolution(c); as r) {

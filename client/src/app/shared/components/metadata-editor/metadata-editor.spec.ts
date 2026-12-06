@@ -90,6 +90,33 @@ describe('MetadataEditorComponent', () => {
     expect(service.saved()).toBe(1);
   });
 
+  it('applies a picked image only on save', async () => {
+    const { service, http, el, settle, click } = setup();
+    service.open({ kind: 'media', media: movie });
+    await settle();
+    http.expectOne((r) => r.url === '/api/media/7').flush(movie);
+    await settle();
+    http.expectOne('/api/media/7/cast').flush([]);
+    http.expectOne('/api/media/7/crew').flush([]);
+    await settle();
+    click('tab-images');
+    http.expectOne('/api/media/7/images/poster/candidates').flush({
+      current: { url: '/api/images/media/7/poster?v=a', source: null, locked: false },
+      candidates: [{ id: 'c1', previewUrl: '/api/images/preview/c1', source: 'tmdb', language: null, width: 1, height: 1, score: 1, origin: 'provider' }],
+    });
+    await settle();
+    click('candidate');
+    http.expectNone((r) => r.method === 'PUT');
+    expect((el.querySelector('[data-testid="save"]') as HTMLButtonElement).disabled).toBe(false);
+    click('save');
+    await settle();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/media/7/images/poster');
+    expect(put.request.body).toEqual({ candidateId: 'c1' });
+    put.flush({ url: '/api/images/x', locked: true });
+    await settle();
+    expect(service.saved()).toBe(1);
+  });
+
   it('offers the collection section on a movie, locked by fieldSources.collection', async () => {
     const { service, http, el, settle } = setup();
     service.open({ kind: 'media', media: movie });

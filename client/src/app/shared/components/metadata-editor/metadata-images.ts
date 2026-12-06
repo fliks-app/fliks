@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
@@ -14,6 +14,14 @@ import type { SlotSpec } from './metadata-editor-model';
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALL = 'all';
 const NONE = 'none';
+
+/** A candidate chosen for a slot, applied when the editor saves. */
+export interface ImagePick {
+  slot: SlotSpec;
+  candidate: ImageCandidate;
+}
+
+export const slotKey = (s: SlotSpec) => `${s.level}:${s.id}:${s.slot}`;
 
 /** The slot is textless when a candidate has no language: it passes every language filter. */
 export function visibleCandidates(list: ImageCandidate[], lang: string): ImageCandidate[] {
@@ -37,8 +45,10 @@ export class MetadataImagesComponent {
   readonly noImages = input<string | null>(null);
   /** Provider ids to the names the page credits them by. */
   readonly names = input<Record<string, string>>({});
-  /** An image was picked, uploaded, captured or unlocked: the page behind is stale. */
+  /** An image was uploaded, captured or unlocked: the page behind is stale. */
   readonly changed = output<void>();
+  /** The candidates chosen per slot, by `slotKey`, not yet saved. */
+  readonly picks = model<ReadonlyMap<string, ImagePick>>(new Map());
 
   protected readonly index = signal(0);
   protected readonly slot = computed(() => this.slots()[Math.min(this.index(), this.slots().length - 1)] ?? null);
@@ -68,6 +78,10 @@ export class MetadataImagesComponent {
     }
   });
   protected readonly ratio = computed(() => ({ poster: '2 / 3', square: '1 / 1', wide: '16 / 9', logo: '3 / 1' })[this.slot()?.shape ?? 'poster']);
+  protected readonly picked = computed(() => {
+    const s = this.slot();
+    return s ? (this.picks().get(slotKey(s))?.candidate.id ?? null) : null;
+  });
   protected readonly canCapture = computed(() => this.slot()?.captureFileId != null);
 
   constructor() {
@@ -95,10 +109,18 @@ export class MetadataImagesComponent {
     return c.width && c.height ? `${c.width}×${c.height}` : null;
   }
 
-  protected async pick(c: ImageCandidate): Promise<void> {
+  /** Chooses a candidate for the slot, or drops the choice when it is picked again. */
+  protected pick(c: ImageCandidate): void {
     const s = this.slot();
-    if (!s || this.busy()) return;
-    await this.run(() => this.api.pick(s.level, s.id, s.slot, c.id));
+    if (!s) return;
+    this.setPick(s, this.picked() === c.id ? null : c);
+  }
+
+  private setPick(s: SlotSpec, c: ImageCandidate | null): void {
+    const next = new Map(this.picks());
+    if (c) next.set(slotKey(s), { slot: s, candidate: c });
+    else next.delete(slotKey(s));
+    this.picks.set(next);
   }
 
   protected async upload(input: HTMLInputElement): Promise<void> {
@@ -129,6 +151,8 @@ export class MetadataImagesComponent {
     this.busy.set(true);
     try {
       await call();
+      const s = this.slot();
+      if (s) this.setPick(s, null);
       this.changed.emit();
       await this.load(this.slot());
       return true;
