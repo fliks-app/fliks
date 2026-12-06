@@ -676,10 +676,10 @@ export class DetailHeroComponent {
     const desktop = this.desktopLayout();
     const chips: HeroChip[] = [];
     if (this.contentRating()) chips.push({ label: this.contentRating()!, cls: 'badge badge-outline' });
-    if (desktop && this.monitoring() === 'partial') {
-      chips.push({ label: 'media_detail.monitored_partial', cls: 'hidden lg:inline-flex badge badge-warning badge-outline' });
-    } else if (desktop && !this.monitored()) {
-      chips.push({ label: 'media_detail.unmonitored', cls: 'hidden lg:inline-flex badge badge-ghost' });
+    if (this.monitoring() === 'partial') {
+      chips.push({ label: 'media_detail.monitored_partial', cls: 'badge badge-warning badge-outline' });
+    } else if (!this.monitored()) {
+      chips.push({ label: 'media_detail.unmonitored', cls: 'badge badge-ghost' });
     }
     if (desktop && this.canSeeProfiles()) {
       for (const name of [this.qualityProfileName(), this.languageProfileName()]) {

@@ -259,7 +259,7 @@
 
                 @if (isTrackRequest(row)) {
                   <p class="text-sm text-base-content/70" data-testid="request-tracks">
-                    {{ (row.trackCount ? 'requests.tracks_of' : 'requests.tracks_count') | translatePlural: row.recordings!.length : { total: row.trackCount } }}
+                    {{ row.trackCount ? ('requests.tracks_of' | translatePlural: row.trackCount : { done: row.recordings!.length }) : ('requests.tracks_count' | translatePlural: row.recordings!.length) }}
                   </p>
                 }
 

@@ -134,6 +134,8 @@ export class MediaCardComponent {
   );
   /** For a square cover the card can't tell from its media (an album given by `imageUrl` alone). */
   readonly square = input(false);
+  /** The kind whose placeholder icon shows on a card without a media (no cover). */
+  readonly kind = input<string | null>(null);
   /** An album is a square card: its cover fills the frame. */
   protected readonly albumCover = computed(() => this.square() || (!!this.media() && kindOf(this.media()!.type).squareCover));
   /** An audiobook cover is square: it sits on a blurred fill inside the 2:3 frame. */

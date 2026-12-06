@@ -116,7 +116,7 @@ describe('AlbumPageComponent', () => {
   });
 
   it('monitors one track from its row, then the whole album from the hero menu', async () => {
-    const { fixture, el, http, host, sync } = setup([track(1), track(2, { hasFile: false, monitored: false })], ['media.edit']);
+    const { fixture, el, http, host, sync } = setup([track(1), track(2, { hasFile: false, monitored: false }), track(3, { orphaned: true })], ['media.edit']);
     expect(el.querySelector('[data-testid="track-add"]')).toBeNull();
     (el.querySelectorAll('[data-testid="track-monitor"]')[1] as HTMLButtonElement).click();
     const one = http.expectOne('/api/media/9/items/monitored');
@@ -134,7 +134,7 @@ describe('AlbumPageComponent', () => {
     await fixture.whenStable();
     sync();
     expect(host.media()).toMatchObject({ monitored: false, monitoring: 'none' });
-    expect((host.media() as unknown as { album: AlbumDetail }).album.tracks.map((t) => t.monitored)).toEqual([false, false]);
+    expect((host.media() as unknown as { album: AlbumDetail }).album.tracks.map((t) => t.monitored)).toEqual([false, false, true]);
   });
 
   it('puts the monitor row in the track menu and a menu on each disc of a several-disc album', () => {

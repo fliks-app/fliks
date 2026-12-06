@@ -175,7 +175,7 @@ export class AlbumPageComponent {
     const m = this.media();
     const album = asAlbumMedia(m)?.album;
     if (!album) return;
-    const tracks = album.tracks.map((t) => (!itemIds || itemIds.includes(t.itemId) ? { ...t, monitored } : t));
+    const tracks = album.tracks.map((t) => (itemIds ? itemIds.includes(t.itemId) : !t.orphaned) ? { ...t, monitored } : t);
     this.detailHost.media.set({ ...m, monitored: reply.monitored, monitoring: reply.monitoring, album: { ...album, tracks } } as Media);
   }
 

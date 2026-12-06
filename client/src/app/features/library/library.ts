@@ -150,7 +150,6 @@ const MUSIC_SORTS = [
   { value: 'author', labelKey: 'library.sort_artist' },
   { value: 'published', labelKey: 'library.sort_release_date' },
   { value: 'added', labelKey: 'library.sort_added' },
-  { value: 'year', labelKey: 'library.sort_year' },
 ];
 const BOOK_SORTS = [
   { value: 'title', labelKey: 'library.sort_title' },

@@ -1863,8 +1863,8 @@
   },
   "requests": {
     "approve_album": "Approve the whole album",
-    "tracks_of_one": "{{count}} of {{total}} track",
-    "tracks_of_other": "{{count}} of {{total}} tracks",
+    "tracks_of_one": "{{done}} of {{count}} track",
+    "tracks_of_other": "{{done}} of {{count}} tracks",
     "tracks_count_one": "{{count}} track",
     "tracks_count_other": "{{count}} tracks",
     "volumes_progress_one": "{{available}} of {{count}} volume available",

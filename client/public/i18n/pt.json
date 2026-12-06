@@ -1954,8 +1954,8 @@
       "provider-removed": "O fornecedor de metadados deste pedido foi removido, por isso o título já não pode ser adicionado."
     },
     "approve_album": "Aprovar o álbum completo",
-    "tracks_of_one": "{{count}} de {{total}} faixa",
-    "tracks_of_other": "{{count}} de {{total}} faixas",
+    "tracks_of_one": "{{done}} de {{count}} faixa",
+    "tracks_of_other": "{{done}} de {{count}} faixas",
     "tracks_count_one": "{{count}} faixa",
     "tracks_count_other": "{{count}} faixas",
     "volumes_progress_one": "{{available}} de {{count}} volume disponível",
