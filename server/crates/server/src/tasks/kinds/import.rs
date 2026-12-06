@@ -241,6 +241,7 @@ pub fn kinds() -> Vec<Kind> {
         body: Some(|ctx| async move { post_import::auto_sync_task(ctx).await }.boxed()),
         lane: |_, _| "subtitle-sync".to_owned(),
         limit: Limit::N(2),
+        urgency_slots: true,
         dedupe: |p| Some(format!("sync:{}", p["subtitleId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,

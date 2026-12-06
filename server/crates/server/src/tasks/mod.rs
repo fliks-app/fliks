@@ -102,6 +102,7 @@ pub fn within<F: std::future::Future>(
 
 struct Live {
     lane: String,
+    priority: i32,
     cancel: CancellationToken,
     generation: u64,
 }
@@ -178,12 +179,13 @@ impl Tasks {
             .is_some()
     }
 
-    fn register(&self, id: i64, lane: &str, cancel: CancellationToken) -> u64 {
+    fn register(&self, id: i64, lane: &str, priority: i32, cancel: CancellationToken) -> u64 {
         let generation = self.0.generation.fetch_add(1, Ordering::Relaxed);
         self.0.live.lock_clean().insert(
             id,
             Live {
                 lane: lane.to_owned(),
+                priority,
                 cancel,
                 generation,
             },
@@ -198,12 +200,12 @@ impl Tasks {
         }
     }
 
-    fn lane_usage(&self) -> HashMap<String, u32> {
-        let mut usage = HashMap::new();
-        for l in self.0.live.lock_clean().values() {
-            *usage.entry(l.lane.clone()).or_default() += 1;
-        }
-        usage
+    /// The `(lane, priority)` of every live task.
+    fn live_rows(&self) -> Vec<(String, i32)> {
+        let live = self.0.live.lock_clean();
+        live.values()
+            .map(|l| (l.lane.clone(), l.priority))
+            .collect()
     }
 
     fn announce(&self, ended: Ended) {
@@ -254,6 +256,9 @@ pub async fn enqueue(st: &AppState, new: NewTask) -> Result<Enqueued, TaskError>
 /// As `enqueue`, for a duplicate policy of a given entry point.
 pub async fn enqueue_as(st: &AppState, new: NewTask, entry: Entry) -> Result<Enqueued, TaskError> {
     let out = store::insert(&st.db, new, entry).await?;
+    if out.lifted {
+        exec::engine::raise(st, out.id).await;
+    }
     if matches!(
         out.outcome,
         Outcome::Created | Outcome::Joined | Outcome::Rerun

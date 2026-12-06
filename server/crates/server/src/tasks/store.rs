@@ -56,6 +56,8 @@ pub struct Enqueued {
     /// The id is an existing task, not a new one.
     pub joined: bool,
     pub outcome: Outcome,
+    /// A running task joined by a more urgent request: its row now carries the higher priority.
+    pub lifted: bool,
 }
 
 /// A task that reached its final state.
@@ -228,6 +230,7 @@ pub async fn insert_in(
         id,
         joined: false,
         outcome: Outcome::Created,
+        lifted: false,
     })
 }
 
@@ -319,6 +322,7 @@ async fn join(
         Dup::Refuse => Outcome::Refused,
     };
     let merged = (kind.merge)(&existing.payload, &new.payload);
+    let mut lifted = false;
     match outcome {
         Outcome::Joined if queued => {
             sqlx::query(
@@ -343,6 +347,17 @@ async fn join(
                 .execute(&mut **tx)
                 .await?;
         }
+        Outcome::Joined => {
+            lifted = sqlx::query(
+                r#"UPDATE tasks SET priority = $2 WHERE id = $1 AND state = 'running' AND priority < $2"#,
+            )
+            .bind(existing.id)
+            .bind(new.priority.unwrap_or(kind.priority))
+            .execute(&mut **tx)
+            .await?
+            .rows_affected()
+                > 0;
+        }
         _ => {}
     }
     if exempt && matches!(outcome, Outcome::Joined | Outcome::Rerun) {
@@ -352,6 +367,7 @@ async fn join(
         id: existing.id,
         joined: true,
         outcome,
+        lifted,
     })
 }
 

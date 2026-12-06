@@ -6,7 +6,7 @@ use crate::{
     jobs::{self, Command},
     state::AppState,
     tasks::{
-        self, Entry, NewTask, Origin, OriginKind, TaskCtx, TaskError, TaskState, band,
+        self, Entry, NewTask, Origin, OriginKind, Outcome, TaskCtx, TaskError, TaskState, band,
         model::engine_priority,
     },
 };
@@ -375,7 +375,7 @@ async fn detect_season_under(
     let queued = tasks::enqueue_as(st, new, entry)
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
-    if queued.joined {
+    if queued.joined && matches!(queued.outcome, Outcome::Refused | Outcome::Ignored) {
         return Err(AppError::bad_request(format!(
             "Detection already running for season #{season}"
         )));
