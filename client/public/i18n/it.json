@@ -4449,7 +4449,8 @@
         "probe_outdated": "Il file va rianalizzato: scansiona la libreria.",
         "probe_failed": "L'analisi di questo file è fallita.",
         "not_video": "Questo file non ha video.",
-        "too_recent": "Importato troppo di recente per il profilo."
+        "too_recent": "Importato troppo di recente per il profilo.",
+        "truncated": "Le tracce finiscono molto prima della durata dichiarata: il file è troncato."
       },
       "warning": {
         "no_audio": "I filtri rimuoverebbero tutte le tracce audio: nessuna viene rimossa.",

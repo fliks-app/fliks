@@ -4449,7 +4449,8 @@
         "probe_outdated": "Datei muss neu analysiert werden: Bibliothek scannen.",
         "probe_failed": "Die Analyse dieser Datei ist fehlgeschlagen.",
         "not_video": "Diese Datei enthält kein Video.",
-        "too_recent": "Für das Profil zu kürzlich importiert."
+        "too_recent": "Für das Profil zu kürzlich importiert.",
+        "truncated": "Die Streams enden weit vor der angegebenen Dauer: Die Datei ist abgeschnitten."
       },
       "warning": {
         "no_audio": "Die Filter würden alle Audiospuren entfernen: Es wird keine entfernt.",

@@ -4449,7 +4449,8 @@
         "probe_outdated": "File needs a new analysis: scan the library.",
         "probe_failed": "The analysis of this file failed.",
         "not_video": "This file has no video.",
-        "too_recent": "Imported too recently for the profile."
+        "too_recent": "Imported too recently for the profile.",
+        "truncated": "The streams stop well before the declared duration: the file is cut."
       },
       "warning": {
         "no_audio": "The filters would remove every audio track: none is removed.",
