@@ -312,7 +312,7 @@ async fn source_audio(
         .await
         .map_err(|e| e.to_string())?
         .ok_or("the file has no contained path")?;
-    let decode = store::audio_sha256(st, file, &path, JobPriority::Normal);
+    let decode = store::audio_sha256(st, file, &path, JobPriority::High);
     tokio::pin!(decode);
     let every = std::time::Duration::from_secs(u64::from(jobs::HEARTBEAT_S));
     loop {
