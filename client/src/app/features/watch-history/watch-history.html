@@ -1,6 +1,14 @@
 <div appDefaultFocus="[data-history-focus]" focusKey="history" focusIdAttr="data-history-focus"
      class="flex min-w-0 max-w-full flex-col gap-3">
   <h1 class="page-title">{{ 'history.title' | translate }}</h1>
+  <div role="tablist" class="tabs tabs-border scroll-ring-safe">
+    @for (t of tabs; track t) {
+      <button type="button" role="tab" class="tab" [class.tab-active]="tab() === t"
+              [attr.aria-selected]="tab() === t" (click)="setTab(t)">
+        {{ 'history.tab_' + t | translate }}
+      </button>
+    }
+  </div>
 
   @if (loading()) {
     <app-row-skeleton />
@@ -27,6 +35,10 @@
                 <div class="flex h-full w-full items-center justify-center text-base-content/60">
                   @if (kinds[item.mediaType].hasSeasons) {
                     <svg [lucideIcon]="icons.Tv" class="h-8 w-8" [strokeWidth]="1.5"></svg>
+                  } @else if (tab() === 'music') {
+                    <svg [lucideIcon]="icons.Music" class="h-8 w-8" [strokeWidth]="1.5"></svg>
+                  } @else if (tab() === 'books') {
+                    <svg [lucideIcon]="icons.BookOpen" class="h-8 w-8" [strokeWidth]="1.5"></svg>
                   } @else {
                     <svg [lucideIcon]="icons.Film" class="h-8 w-8" [strokeWidth]="1.5"></svg>
                   }

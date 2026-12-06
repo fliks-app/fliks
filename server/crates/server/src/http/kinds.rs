@@ -45,6 +45,24 @@ impl Kinds {
         self.0.contains(&kind)
     }
 
+    /// The declared kinds named in a comma-separated `filter`; no filter keeps them all.
+    pub fn narrowed(&self, filter: Option<&str>) -> Self {
+        let Some(f) = filter.filter(|f| !f.trim().is_empty()) else {
+            return self.clone();
+        };
+        let named: Vec<MediaKind> = f
+            .split(',')
+            .filter_map(|s| MediaKind::parse(&s.trim().to_ascii_lowercase()))
+            .collect();
+        Self(
+            self.0
+                .iter()
+                .copied()
+                .filter(|k| named.contains(k))
+                .collect(),
+        )
+    }
+
     /// Wire names, for a SQL `media.type = ANY(...)` bound.
     pub fn names(&self) -> Vec<String> {
         self.0.iter().map(|k| k.as_str().to_owned()).collect()
@@ -84,6 +102,14 @@ mod tests {
             kinds(&["Movie, album ,tape", "comic"]).names(),
             ["movie", "comic", "album"]
         );
+    }
+
+    #[test]
+    fn narrowed_keeps_only_declared_named_kinds() {
+        let k = kinds(&["movie,series,album"]);
+        assert_eq!(k.narrowed(None).names(), ["movie", "series", "album"]);
+        assert_eq!(k.narrowed(Some("album, book")).names(), ["album"]);
+        assert!(k.narrowed(Some("tape")).names().is_empty());
     }
 
     #[test]

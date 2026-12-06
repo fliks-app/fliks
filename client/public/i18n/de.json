@@ -707,6 +707,9 @@
   },
   "history": {
     "title": "Verlauf",
+    "tab_video": "Video",
+    "tab_music": "Musik",
+    "tab_books": "Bücher",
     "empty": "Kein Wiedergabeverlauf.",
     "remove": "Aus dem Verlauf entfernen",
     "mark_watched": "Als gesehen markieren",

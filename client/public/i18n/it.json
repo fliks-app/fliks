@@ -707,6 +707,9 @@
   },
   "history": {
     "title": "Cronologia",
+    "tab_video": "Video",
+    "tab_music": "Musica",
+    "tab_books": "Libri",
     "empty": "Nessuna cronologia di riproduzione.",
     "remove": "Rimuovi dalla cronologia",
     "mark_watched": "Segna come visto",

@@ -838,11 +838,13 @@ export class StreamingApiService {
     );
   }
 
-  getHistory(page = 1, limit = 25, opts: CacheRead = {}) {
+  getHistory(page = 1, limit = 25, opts: CacheRead = {}, kinds: readonly MediaType[] = []) {
+    const params: Record<string, string> = { page: String(page), limit: String(limit) };
+    if (kinds.length) params['kinds'] = kinds.join(',');
     const reqOpts: {
       params: Record<string, string>;
       headers?: { [k: string]: string };
-    } = { params: { page: String(page), limit: String(limit) } };
+    } = { params };
     reqOpts.headers = cacheHeaders(opts);
     return firstValueFrom(
       this.http.get<{ data: WatchHistoryItem[]; total: number }>('/api/playback/history', reqOpts),

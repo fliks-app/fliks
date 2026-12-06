@@ -626,6 +626,10 @@ async fn history_names_the_played_item_of_a_multi_item_media(pool: PgPool) {
         .collect();
     got.sort();
     assert_eq!(got, [first, second].map(i64::from));
+    let (_, h) = c
+        .api("GET", "/api/playback/history?kinds=album,book", None)
+        .await;
+    assert_eq!(h["total"], 0, "{h}");
 }
 
 async fn featured_media(
