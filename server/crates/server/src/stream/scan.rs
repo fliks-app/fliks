@@ -306,7 +306,7 @@ async fn store(
     Ok(true)
 }
 
-/// One file per minute past the cursor, only while nobody watches and the process is past its boot probes.
+/// One file per minute past the cursor, only once the process is past its boot probes.
 pub(super) fn spawn_backfill(st: AppState) {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(BACKFILL_EVERY);
@@ -319,7 +319,7 @@ pub(super) fn spawn_backfill(st: AppState) {
 }
 
 pub(super) async fn backfill_tick(st: &AppState) {
-    if st.stream.booted.elapsed() < BOOT_DELAY || st.presence.size() > 0 {
+    if st.stream.booted.elapsed() < BOOT_DELAY {
         return;
     }
     backfill_one(st).await;
