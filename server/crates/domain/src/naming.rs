@@ -416,8 +416,7 @@ fn numbered_special() -> &'static fancy_regex::Regex {
 
 /// Resolution and video codec tokens, whose digits would read as episode numbers.
 fn strip_release_tokens(s: &str) -> std::borrow::Cow<'_, str> {
-    rx!(i r"(?:480|540|576|720|1080|1440|2160)[iIpP]|[xXhH][^a-zA-Z0-9]?26[456]|848x480|1280x720|1920x1080|3840x2160|4096x2160")
-        .replace_all(s, "")
+    rx!(i r"(?:480|540|576|720|1080|1440|2160)[iIpP]|[xXhH][^a-zA-Z0-9]?26[456]").replace_all(s, "")
 }
 
 /// A `Specials` / `Season 00` folder, a marker, a `.5` interstitial or `SxxE00` numbering.
@@ -429,7 +428,7 @@ pub fn is_special_file(path_or_name: &str) -> bool {
             .is_match(s)
         || fm(numbered_special())
         || fm(rx!(fancy r"(?:^|[\\/]| - )\d{1,3}\.5(?![0-9]|\.[0-9])"))
-        || fm(rx!(fancy r"(?:[Ss](\d{1,2})[ ._-]*[Ee]|(\d{1,2})[xX])0+(?![0-9])"))
+        || fm(rx!(fancy r"(?:[Ss](\d{1,2})[ ._-]*[Ee]|(?<![0-9])(\d{1,2})[xX])0+(?![0-9])"))
 }
 
 /// One cascade entry: pattern, season group (`None` = season 1), episode group, range-end group.
@@ -441,8 +440,8 @@ struct Pattern {
     explicit: bool,
 }
 
-fn cascade() -> &'static [Pattern; 9] {
-    static P: std::sync::LazyLock<[Pattern; 9]> = std::sync::LazyLock::new(|| {
+fn cascade() -> &'static [Pattern; 12] {
+    static P: std::sync::LazyLock<[Pattern; 12]> = std::sync::LazyLock::new(|| {
         let p = |re, season, episode, end, explicit| Pattern {
             re,
             season,
@@ -472,7 +471,28 @@ fn cascade() -> &'static [Pattern; 9] {
                 None,
                 true,
             ),
-            p(rx!(r"(\d{1,2})[xX](\d{2,3})"), Some(1), 2, None, true),
+            // Bounded so a resolution (`1920x800`) never reads as S20E800.
+            p(
+                rx!(r"(?:^|[^0-9])(\d{1,2})[xX](\d{2,3})(?:[^0-9]|$)"),
+                Some(1),
+                2,
+                None,
+                true,
+            ),
+            p(
+                rx!(i r"(\d{1,2})(?:st|nd|rd|th)[ ._-]*Season[ ._]*(?:-|#)[ ._]*(\d{1,3})(?:[^0-9]|$)"),
+                Some(1),
+                2,
+                None,
+                true,
+            ),
+            p(
+                rx!(i r"(?:^|[^a-zA-Z0-9])(?:Season|Saison|S)[ ._-]*(\d{1,2})[ ._]*(?:-|#)[ ._]*(\d{1,3})(?:[^0-9]|$)"),
+                Some(1),
+                2,
+                None,
+                true,
+            ),
             p(
                 rx!(r"(?:^|[\s.])(\d)(\d{2})(?:[\s.]|$)"),
                 Some(1),
@@ -494,6 +514,7 @@ fn cascade() -> &'static [Pattern; 9] {
                 None,
                 false,
             ),
+            p(rx!(r"#(\d{1,3})(?:[^0-9]|$)"), None, 1, None, false),
             p(
                 rx!(r"(?:^|[\s.])- (\d{2,4})(?:[\s.]|$)"),
                 None,
@@ -572,7 +593,10 @@ pub fn episode_numbers_explicit(
             .and_then(|i| m.get(i))
             .and_then(|g| g.as_str().parse::<i64>().ok())
             .filter(|end| *end > episode);
-        let season = p.season.map_or(1, |i| m[i].parse().expect("1-2 digits"));
+        let season = match p.season {
+            Some(i) => m[i].parse().expect("1-2 digits"),
+            None => file_path.and_then(folder_season).unwrap_or(1),
+        };
         let n = EpisodeNumbers {
             season,
             episode,
@@ -581,6 +605,13 @@ pub fn episode_numbers_explicit(
         return Some((n, p.explicit));
     }
     None
+}
+
+/// The season a `Season 2` / `Saison 2` / `S2` parent folder names.
+fn folder_season(path: &str) -> Option<i64> {
+    let parent = path.rsplit(['/', '\\']).nth(1)?;
+    let m = rx!(i r"^(?:Season|Saison|Staffel|S)[ ._-]*(\d{1,3})$").captures(parent.trim())?;
+    m[1].parse().ok()
 }
 
 /// Accents, case and punctuation gone, on both sides of a title comparison.
