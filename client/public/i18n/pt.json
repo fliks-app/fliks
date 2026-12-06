@@ -6783,7 +6783,7 @@
     "outdated": "Feito por uma versão anterior: {{steps}}"
   },
   "acquisition_queue": {
-    "page_title": "Transferências",
+    "page_title": "Atividade",
     "tab_queue": "Fila",
     "tab_history": "Histórico",
     "section_attention": "A tratar",
