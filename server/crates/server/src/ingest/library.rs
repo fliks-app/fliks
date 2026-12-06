@@ -1337,3 +1337,27 @@ mod truncation_tests {
         assert!(truncated(&info(4800.0, 0.0), &scan(100.0, Some(100.0))).is_none());
     }
 }
+
+#[cfg(test)]
+mod aired_tests {
+    use super::*;
+    use fliks_domain::release::scene::SceneMap;
+
+    #[test]
+    fn an_absolute_file_number_reads_through_the_absolute_order() {
+        let map = SceneMap {
+            absolute: vec![(1, 1), (2, 1)],
+            ..Default::default()
+        };
+        let n = EpisodeNumbers {
+            season: 1,
+            episode: 2,
+            episode_end: None,
+            absolute: true,
+        };
+        let Aired::Numbers(a) = aired_numbers(&Mapping::Mapped(map), n) else {
+            panic!("mapped");
+        };
+        assert_eq!((a.season, a.episode, a.absolute), (2, 1, false));
+    }
+}
