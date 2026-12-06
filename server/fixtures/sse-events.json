@@ -73,5 +73,5 @@
   {"payload":{"pluginId":"p","rows":[{"id":1}]},"type":"acquisition.queue"},
   {"payload":{"pluginId":"p"},"type":"acquisition.sources"},
   {"kind":"add","requestId":1,"status":"approved","type":"request.changed"},
-  {"sessionId":"s","type":"stream.reload"}
+  {"reason":"hw_fallback","sessionId":"s","type":"stream.reload"}
 ]

@@ -89,6 +89,29 @@ describe('cast receiver error recovery', () => {
     expect(reload).toHaveBeenCalledWith(12);
   });
 
+  it('keeps the reported position across the backoff until a reload lands', async () => {
+    const { cast, reload, svc } = await setup();
+    (svc as unknown as { recordRecovery: () => void }).recordRecovery = vi.fn();
+    reload.mockRejectedValueOnce(new Error('boom')).mockResolvedValue('done');
+    cast.playbackError$.next({ position: 12 });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reload.mock.calls.map((c) => c[0])).toEqual([12, 12]);
+  });
+
+  it('forgets the error position of an absorbed error once a cast load lands', async () => {
+    const { svc, cast, reload } = await setup();
+    const load = vi.spyOn(svc as unknown as { reload: (...a: unknown[]) => Promise<string> }, 'reload').mockResolvedValue('done');
+    (svc as unknown as { recordRecovery: () => void }).recordRecovery = vi.fn();
+    svc.reloading.set(true);
+    cast.playbackError$.next({ position: 12 });
+    svc.reloading.set(false);
+    await svc.reloadCastStream();
+    load.mockClear();
+    reload.mockClear();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(load.mock.calls[0]?.[1]).toBe(40);
+  });
+
   it('backs off between failing reloads, then toasts once the cap is spent', async () => {
     const { cast, reload, toast } = await setup();
     reload.mockRejectedValue(new Error('boom'));

@@ -27,6 +27,7 @@ function setup() {
     onSeek: vi.fn(),
     savePosition: vi.fn(async () => {}),
     reloadStream: vi.fn(),
+    reopenLostSession: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -102,5 +103,15 @@ describe('RemoteController stream.reload', () => {
     expect(host.reloadStream).not.toHaveBeenCalled();
     sse.deliver({ type: 'stream.reload', sessionId: 'sid' });
     expect(host.reloadStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a lost node through the recovery and a hardware fallback through the reload', () => {
+    const { host, sse } = setup();
+    sse.deliver({ type: 'stream.reload', sessionId: 'sid', reason: 'node_lost' });
+    expect(host.reopenLostSession).toHaveBeenCalledTimes(1);
+    expect(host.reloadStream).not.toHaveBeenCalled();
+    sse.deliver({ type: 'stream.reload', sessionId: 'sid', reason: 'hw_fallback' });
+    expect(host.reloadStream).toHaveBeenCalledTimes(1);
+    expect(host.reopenLostSession).toHaveBeenCalledTimes(1);
   });
 });

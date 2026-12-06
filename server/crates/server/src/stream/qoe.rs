@@ -146,6 +146,7 @@ fn observe(st: &AppState, jobs: &Jobs, ev: &EngineEvent, segment_s: f64) {
                     &live,
                     SseEvent::StreamReload {
                         session_id: session_id.clone(),
+                        reason: crate::events::event::ReloadReason::HwFallback,
                     },
                 );
             }
@@ -262,7 +263,7 @@ mod tests {
         observe(&st, &jobs, &fallback(Some("s1")), DEFAULT_SEGMENT_S);
         let got = bus.try_recv().expect("a frame");
         assert!(
-            matches!(&*got, Bus::Sse(SseEvent::StreamReload { session_id }) if session_id == "s1"),
+            matches!(&*got, Bus::Sse(SseEvent::StreamReload { session_id, reason }) if session_id == "s1" && *reason == crate::events::event::ReloadReason::HwFallback),
             "{got:?}"
         );
     }

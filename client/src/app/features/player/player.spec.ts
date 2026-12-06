@@ -1734,6 +1734,17 @@ describe('PlayerComponent: the previous session on a reload', () => {
     expect((h.streamingApi.getPlaybackInfo.mock.calls as unknown as any[][])[0][7]).toMatchObject({ replaces: `sid-${MAIN_FILE_ID}` });
   });
 
+  it('ends a recovery episode, with its pending retry, once a user reload lands', async () => {
+    const h = await reloadWith(true);
+    const end = vi.spyOn((h.component as any).recovery, 'clearEpisode');
+    await h.component.reloadStream();
+    expect(end).toHaveBeenCalled();
+    end.mockClear();
+    (h.component as any).pollSeekConverge = vi.fn(async () => {});
+    await (h.component as any).seekByReload(50);
+    expect(end).toHaveBeenCalled();
+  });
+
   it('is stopped after all when the reload fails before the new session exists', async () => {
     const h = await createHarness();
     (TestBed.inject(AuthService) as any).hasServerFeature = (f: string) => f === 'sessionReplaces';

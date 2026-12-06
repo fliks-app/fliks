@@ -15,6 +15,8 @@ export interface RemoteHost {
   onSeek(time: number): void;
   /** Reloads this device's own stream at its position; a no-op while the session plays elsewhere. */
   reloadStream(): void;
+  /** The session is gone with its node: reopens through the recovery, with its backoff and attempt cap. */
+  reopenLostSession(): void;
   savePosition(force: boolean): Promise<void>;
 }
 
@@ -44,10 +46,12 @@ export class RemoteController {
     this.host = host;
     this.sub = this.remoteService.validated.subscribe((cmd) => void this.applyRemoteCommand(cmd));
     this.adminSub = this.sseService.on('player.command').subscribe((event) => this.onAdminCommand(event));
-    // A hardware fallback moved the session's init: a player that fetched the old one reloads.
+    // A hardware fallback moved the session's init: a player that fetched the old one reloads. A lost node ends it.
     this.reloadSub = this.sseService.on('stream.reload').subscribe((e) => {
       const sid = this.host.activeSessionId();
-      if (sid && e['sessionId'] === sid) this.host.reloadStream();
+      if (!sid || e['sessionId'] !== sid) return;
+      if (e['reason'] === 'node_lost') this.host.reopenLostSession();
+      else this.host.reloadStream();
     });
   }
 

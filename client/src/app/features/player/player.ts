@@ -739,6 +739,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     reloadStream: () => {
       if (!this.elsewhere()) void this.reloadStream();
     },
+    reopenLostSession: () => void this.recovery.recoverFromLostSession('session_lost'),
   }), null);
   protected readonly party = inject(PartyService);
   protected readonly reactions = inject(ReactionsService);
@@ -2150,6 +2151,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.engine?.resetRecoveryGuard();
       try {
         reloaded = await this.refreshSidAndReload(op, target, { preservePause: true, unmute: false });
+        this.recovery.clearEpisode();
       } catch (e) {
         if (!isLoadSuperseded(e)) this.recoverOnceEnded(op);
         throw e;
@@ -3837,6 +3839,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.qoe.onReload(this.activeSessionId(), anchor, req.why ?? { reason: 'other' });
     try {
       await this.refreshSidAndReload(op, anchor, { preservePause: true, unmute: false, restart: true });
+      this.recovery.clearEpisode();
     } catch (e) {
       if (!isLoadSuperseded(e)) this.recoverOnceEnded(op);
       throw e;

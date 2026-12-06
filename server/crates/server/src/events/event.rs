@@ -217,6 +217,16 @@ mod present {
     }
 }
 
+/// Why a player is told to reload its stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReloadReason {
+    /// The session's init changed: the stream itself is healthy.
+    HwFallback,
+    /// The machine running the session is gone: the session ends.
+    NodeLost,
+}
+
 /// 4.x stores and relays any truthy heartbeat `state` verbatim, whatever its JSON type.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -678,10 +688,13 @@ pub enum SseEvent {
         by_device_name: Option<String>,
         epoch: i64,
     },
-    /// The engine changed what a playing session's playlists point at (a hardware fallback): the
-    /// player reloads at its position.
+    /// The player reloads at its position: the engine changed what the session's playlists point at
+    /// (`hw_fallback`), or the node running it is gone (`node_lost`).
     #[serde(rename = "stream.reload")]
-    StreamReload { session_id: String },
+    StreamReload {
+        session_id: String,
+        reason: ReloadReason,
+    },
     #[serde(rename = "social.followed")]
     SocialFollowed {
         user_id: i64,
@@ -1049,7 +1062,7 @@ mod tests {
             AcquisitionQueue => json!({"type":"acquisition.queue","payload":{"pluginId":"p","rows":[{"id":1}]}}),
             AcquisitionSources => json!({"type":"acquisition.sources","payload":{"pluginId":"p"}}),
             RequestChanged => json!({"type":"request.changed","requestId":1,"status":"approved","kind":"add"}),
-            StreamReload => json!({"type":"stream.reload","sessionId":"s"}),
+            StreamReload => json!({"type":"stream.reload","sessionId":"s","reason":"hw_fallback"}),
     }
 
     const FIXTURE: &str = concat!(
@@ -1074,6 +1087,18 @@ mod tests {
             std::fs::write(FIXTURE, &text).unwrap();
         }
         assert_eq!(std::fs::read_to_string(FIXTURE).unwrap(), text);
+    }
+
+    #[test]
+    fn a_stream_reload_names_why_the_player_reloads() {
+        let ev = SseEvent::StreamReload {
+            session_id: "s".into(),
+            reason: ReloadReason::NodeLost,
+        };
+        assert_eq!(
+            serde_json::to_value(&ev).unwrap(),
+            json!({"type":"stream.reload","sessionId":"s","reason":"node_lost"})
+        );
     }
 
     #[test]

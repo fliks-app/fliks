@@ -17,6 +17,7 @@ pub fn spawn(st: &AppState) {
             live,
             crate::events::SseEvent::StreamReload {
                 session_id: live.session_id.clone(),
+                reason: crate::events::event::ReloadReason::NodeLost,
             },
         );
     };
