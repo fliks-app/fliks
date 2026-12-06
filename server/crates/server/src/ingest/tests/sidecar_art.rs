@@ -344,3 +344,90 @@ async fn an_automatic_frame_is_submitted_low(pool: PgPool) {
     fill(&c.st, m, When::Refresh).await;
     assert_eq!(still_priorities(&c), [json!("low")]);
 }
+
+async fn poster_of(c: &Ctx, m: i32) -> (Option<String>, i64) {
+    sqlx::query_as(
+        r#"SELECT "posterUrl", (SELECT count(*) FROM media_field_sources
+             WHERE "mediaId" = $1 AND field = 'posterUrl') FROM media WHERE id = $1"#,
+    )
+    .bind(m)
+    .fetch_one(&c.st.db)
+    .await
+    .unwrap()
+}
+
+/// A poster `url` on movie `folder`, sourced by `provider` and locked or not.
+async fn posted(
+    c: &Ctx,
+    l: i32,
+    lib: &Path,
+    folder: &str,
+    url: Option<&str>,
+    src: Option<(&str, bool)>,
+) -> i32 {
+    let m = movie(c, lib, l, folder).await;
+    sqlx::query(r#"UPDATE media SET "posterUrl" = $2 WHERE id = $1"#)
+        .bind(m)
+        .bind(url)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    if let Some((provider, locked)) = src {
+        sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'posterUrl', $2, $3)"#)
+            .bind(m)
+            .bind(provider)
+            .bind(locked)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+    }
+    m
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_late_embedded_cover_beats_a_provider_poster_only(pool: PgPool) {
+    use crate::ingest::books::store_cover_over;
+    let c = ctx(pool).await;
+    let lib = c.dir.join("lib");
+    let l = library(&c, "L", &lib, r#"["movie"]"#).await;
+    let jpeg = jpeg_bytes();
+    let provider = posted(
+        &c,
+        l,
+        &lib,
+        "A",
+        Some("provider"),
+        Some(("musicbrainz", false)),
+    )
+    .await;
+    let user = posted(&c, l, &lib, "B", Some("user"), None).await;
+    let locked = posted(&c, l, &lib, "C", Some("mine"), Some(("musicbrainz", true))).await;
+    let empty = posted(&c, l, &lib, "D", None, None).await;
+    let first = posted(
+        &c,
+        l,
+        &lib,
+        "E",
+        Some("provider"),
+        Some(("musicbrainz", false)),
+    )
+    .await;
+    for m in [provider, user, locked, empty] {
+        store_cover_over(&c.st, m, &jpeg, true).await;
+    }
+    // An identification that did not run first leaves a provider poster to the plain rule.
+    store_cover_over(&c.st, first, &jpeg, false).await;
+    let embedded = |p: &Option<String>| {
+        p.as_deref()
+            .is_some_and(|u| u.starts_with("/api/images/media/"))
+    };
+    let (p, sources) = poster_of(&c, provider).await;
+    assert!(
+        embedded(&p) && sources == 0,
+        "the cover replaced the provider's poster and its source"
+    );
+    assert_eq!(poster_of(&c, user).await, (Some("user".into()), 0));
+    assert_eq!(poster_of(&c, locked).await, (Some("mine".into()), 1));
+    assert!(embedded(&poster_of(&c, empty).await.0));
+    assert_eq!(poster_of(&c, first).await.0.as_deref(), Some("provider"));
+}

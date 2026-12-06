@@ -937,6 +937,7 @@ pub async fn folder_cover(st: &AppState, media: i32) -> Option<Vec<u8>> {
 /// Settles an album once its post-import work is done: its file record merged, its identification while it
 /// holds no id, then the cover (embedded first, then the folder's: the engine can hold that job a whole playback).
 pub async fn settled(st: &AppState, media: i32) {
+    let empty = !super::books::has_poster(&st.db, media).await;
     if let Err(e) = crate::media::service::fields::merge_unmatched(st, media).await {
         tracing::warn!("Post-import[album #{media}]: file merge failed: {e}");
     }
@@ -948,11 +949,12 @@ pub async fn settled(st: &AppState, media: i32) {
             e.text()
         ),
     }
-    super::books::embedded_cover(st, media).await;
-    if !super::books::has_poster(&st.db, media).await
+    // The cover still beats a provider poster, as when it ran before the identification.
+    super::books::embedded_cover(st, media, empty).await;
+    if super::books::cover_open(&st.db, media, empty).await
         && let Some(bytes) = folder_cover(st, media).await
     {
-        super::books::store_cover(st, media, &bytes).await;
+        super::books::store_cover_over(st, media, &bytes, empty).await;
     }
     crate::lyrics::providers::enqueue_missing(st, Some(media)).await;
     if tagwrite::enabled(st).await

@@ -192,25 +192,63 @@ pub(crate) async fn has_poster(db: &PgPool, media: i32) -> bool {
 
 /// The picture becomes the work's poster when it has none.
 pub async fn store_cover(st: &AppState, media: i32, bytes: &[u8]) {
+    store_cover_over(st, media, bytes, false).await;
+}
+
+/// [`store_cover`]; `over_provider` also replaces a poster only a provider wrote (an identification that ran
+/// before the cover), dropping its source so a refresh does not take the poster back.
+pub(crate) async fn store_cover_over(st: &AppState, media: i32, bytes: &[u8], over_provider: bool) {
     let _one = st.ingest.covers.lock(media).await;
-    if has_poster(&st.db, media).await {
+    if !cover_open(&st.db, media, over_provider).await {
         return;
     }
     let url = st
         .images
         .store_bytes(bytes.to_vec(), &Target::media(media, Variant::Poster))
         .await;
-    if let Some(url) = url
-        && let Err(e) = sqlx::query!(
-            r#"UPDATE media SET "posterUrl" = $2 WHERE id = $1 AND "posterUrl" IS NULL"#,
-            media,
-            url
-        )
-        .execute(&st.db)
-        .await
-    {
+    let Some(url) = url else { return };
+    let mut tx = match st.db.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return tracing::warn!("cover of book #{media}: {e}"),
+    };
+    let done = async {
+        sqlx::query(r#"UPDATE media SET "posterUrl" = $2 WHERE id = $1"#)
+            .bind(media)
+            .bind(&url)
+            .execute(&mut *tx)
+            .await?;
+        if over_provider {
+            sqlx::query(
+                r#"DELETE FROM media_field_sources WHERE "mediaId" = $1 AND field = 'posterUrl' AND NOT locked"#,
+            )
+            .bind(media)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await
+    }
+    .await;
+    if let Err(e) = done {
         tracing::warn!("cover of book #{media}: {e}");
     }
+}
+
+/// Whether a cover may be written: no poster, or with `over_provider` one a provider wrote that nobody locked.
+pub(crate) async fn cover_open(db: &PgPool, media: i32, over_provider: bool) -> bool {
+    if !over_provider {
+        return !has_poster(db, media).await;
+    }
+    sqlx::query_scalar(
+        r#"SELECT "posterUrl" IS NULL OR EXISTS (SELECT 1 FROM media_field_sources
+             WHERE "mediaId" = $1 AND field = 'posterUrl' AND provider IS NOT NULL AND NOT locked)
+           FROM media WHERE id = $1"#,
+    )
+    .bind(media)
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or(false)
 }
 
 struct Facts {
@@ -1112,7 +1150,9 @@ async fn announce_enriched(st: &AppState, media: i32) {
 
 /// Settles a book once its post-import work is done (`post_import::settled`); false when it asked to run again.
 pub async fn settled(st: &AppState, media: i32) -> bool {
+    let empty = !has_poster(&st.db, media).await;
     let mut complete = true;
+    let before = media;
     let media = match identify_media(st, media).await {
         Ok(m) => m,
         Err(e) => {
@@ -1127,14 +1167,15 @@ pub async fn settled(st: &AppState, media: i32) -> bool {
     if let Err(e) = merge::settle(st, media).await {
         tracing::warn!("Post-import[book #{media}]: m4b merge: {e}");
     }
-    // Last: the engine can hold this Low job for a whole playback.
-    embedded_cover(st, media).await;
+    // Last: the engine can hold this Low job for a whole playback; the cover still beats a provider poster.
+    embedded_cover(st, media, empty && media == before).await;
     complete
 }
 
-/// The embedded picture of the first audio file of the media that has one becomes its poster.
-pub(crate) async fn embedded_cover(st: &AppState, media: i32) {
-    if has_poster(&st.db, media).await {
+/// The embedded picture of the first audio file of the media that has one becomes its poster; `over_provider`
+/// when the poster was empty before an identification ran, whose provider poster it then replaces.
+pub(crate) async fn embedded_cover(st: &AppState, media: i32, over_provider: bool) {
+    if !over_provider && has_poster(&st.db, media).await {
         return;
     }
     let id = sqlx::query_scalar!(
@@ -1151,12 +1192,17 @@ pub(crate) async fn embedded_cover(st: &AppState, media: i32) {
         Ok(None) => return,
         Err(e) => return tracing::warn!("cover of media #{media}: {e}"),
     };
-    if let Err(e) = store_embedded_cover(st, media, id).await {
+    if let Err(e) = store_embedded_cover(st, media, id, over_provider).await {
         tracing::warn!("Embedded cover of media #{media} not stored: {e}");
     }
 }
 
-async fn store_embedded_cover(st: &AppState, media: i32, file: i32) -> Result<(), String> {
+async fn store_embedded_cover(
+    st: &AppState,
+    media: i32,
+    file: i32,
+    over_provider: bool,
+) -> Result<(), String> {
     if !st.engine.job_applies("Cover", MediaFamily::Audio).await {
         return Ok(());
     }
@@ -1173,7 +1219,7 @@ async fn store_embedded_cover(st: &AppState, media: i32, file: i32) -> Result<()
         .await
         .map_err(|e| e.to_string())?;
     if let Some(bytes) = cover {
-        store_cover(st, media, &bytes).await;
+        store_cover_over(st, media, &bytes, over_provider).await;
     }
     Ok(())
 }

@@ -191,11 +191,20 @@ async fn current_priority(st: &AppState, job: i64) -> Option<i32> {
     .flatten()
 }
 
-/// Resubmits the running engine job at High: the engine raises a begun job on an identical High request.
-async fn raise_engine_job(st: &AppState, engine: &Mutex<(bool, Option<(String, JobRequest)>)>) {
-    let Some(mut req) = engine.lock_clean().1.as_ref().map(|(_, r)| r.clone()) else {
+/// Resubmits the running engine job at High, once per job: the engine raises a begun job on an identical
+/// High request.
+async fn raise_engine_job(
+    st: &AppState,
+    engine: &Mutex<(bool, Option<(String, JobRequest)>)>,
+    raised: &mut Option<String>,
+) {
+    let Some((job, mut req)) = engine.lock_clean().1.clone() else {
         return;
     };
+    if raised.as_deref() == Some(job.as_str()) {
+        return;
+    }
+    *raised = Some(job);
     req.priority = Some(JobPriority::High);
     if let Err(e) = st.engine.submit_job(&req).await {
         tracing::warn!("karaoke engine job not raised: {e}");
@@ -214,6 +223,7 @@ async fn heartbeat(
     let every = Duration::from_secs(u64::from(queue_store::HEARTBEAT_S));
     let mut last = Instant::now();
     let mut lifted = false;
+    let mut raised: Option<String> = None;
     loop {
         tokio::select! {
             () = tokio::time::sleep(every) => {}
@@ -231,7 +241,7 @@ async fn heartbeat(
                             .await
                             .is_some_and(|n| n >= jobs::ATTENDED));
                 if lifted {
-                    raise_engine_job(&st, &engine).await;
+                    raise_engine_job(&st, &engine, &mut raised).await;
                 }
             }
             Ok(_) => {
@@ -287,9 +297,11 @@ mod tests {
             force: false,
         };
         let engine = Mutex::new((false, Some(("j1".to_owned(), req))));
-        raise_engine_job(&st, &engine).await;
+        let mut raised = None;
+        raise_engine_job(&st, &engine, &mut raised).await;
+        raise_engine_job(&st, &engine, &mut raised).await;
         let sent = fake.seen("POST", "/v1/jobs");
-        assert_eq!(sent.len(), 1);
+        assert_eq!(sent.len(), 1, "once per job");
         assert_eq!(sent[0].body["priority"], "high");
     }
 }
