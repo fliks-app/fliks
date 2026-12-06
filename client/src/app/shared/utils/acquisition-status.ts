@@ -317,7 +317,8 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
   const { canGrab: grab, canManageQueue: manage } = i;
   const keep = (list: AcquisitionAction[]) =>
     list.filter((x) => (x.replaces ? grab && manage : QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : x.id === 'monitor' ? i.canMonitor : x.id === 'edit_profile' ? i.canEditProfile : true));
-  const search = a('search', true, 'RefreshCw', i.scope === 'episode' ? 'acquisition.action.search_episode' : 'acquisition.action.search_again');
+  const scoped = i.scope === 'episode' ? 'acquisition.action.search_episode' : i.scope === 'season' ? 'acquisition.action.search_season' : null;
+  const search = a('search', true, 'Zap', scoped ?? 'acquisition.action.search_again');
   if (state === 'requested' && i.canApprove) return [a('approve', true, 'Check')];
   if (!grab && !manage) {
     if (state === 'unmonitored') return i.canRequest ? [a('request', true, 'Plus')] : [];
@@ -330,7 +331,7 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
     case 'unmonitored':
       return [a('monitor', true, 'Eye'), a('manual_search', false, 'List')];
     case 'never':
-      return [a('search', true, 'Search', 'acquisition.action.search_now'), a('manual_search', false, 'List')];
+      return [a('search', true, 'Zap', scoped ?? 'acquisition.action.search_now'), a('manual_search', false, 'List')];
     case 'found_none':
       return [search, a('manual_search', false, 'List'), ...(unit ? [] : [a('edit_profile', false, 'SlidersHorizontal')])];
     case 'none_matched':
@@ -340,7 +341,7 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
       const pack = a('cancel_pack', false, 'CircleX', 'acquisition.action.cancel_pack', { count: i.seasonEpisodeCount ?? 0 });
       if (ctx.viaPack) return [a('view_season', false, 'Layers'), a('details', false, 'Info'), pack];
       const replace = [
-        { ...a('search', false, 'RefreshCw', 'acquisition.action.search_replace'), replaces: true },
+        { ...a('search', false, 'Zap', 'acquisition.action.search_replace'), replaces: true },
         { ...a('manual_search', false, 'List'), replaces: true },
       ];
       return [...replace, a('details', false, 'Info'), i.scope === 'season' ? pack : a('cancel', false, 'CircleX')];
@@ -348,7 +349,7 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
     case 'stalled':
       return [a('change_release', false, 'RefreshCw'), a('details', false, 'Info')];
     case 'failed':
-      return [a('search', true, 'RefreshCw', 'acquisition.action.search_other'), a('details', false, 'Info'), a('manual_search', false, 'List'), a('history', false, 'History')];
+      return [a('search', true, 'Zap', 'acquisition.action.search_other'), a('details', false, 'Info'), a('manual_search', false, 'List'), a('history', false, 'History')];
     case 'import_failed':
       return [a('retry_import', true, 'RefreshCw'), a('details', false, 'Info'), a('manual_import', false, 'FolderOpen'), a('change_release', false, 'Ban', 'acquisition.action.blocklist')];
     default:

@@ -125,7 +125,10 @@ export class MediaDetailReleasePickerService {
     await firstValueFrom(this.http.post<unknown>(`/api/media/${target.mediaId}/grab-best`, body));
     const found = await outcome;
     const result = (found && (payloadOf(found)['outcome'] as string | undefined)) || 'timeout';
-    if (result === 'grabbed') return;
+    if (result === 'grabbed') {
+      this.toast.success(this.translate.instant('media_detail.grab_best_grabbed'));
+      return;
+    }
     // Grabbed, and the transfer it was to replace stays.
     if (result === 'kept') {
       this.toast.warning(this.translate.instant('media_detail.grab_best_kept'));

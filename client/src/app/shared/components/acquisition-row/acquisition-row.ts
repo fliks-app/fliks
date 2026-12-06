@@ -1,10 +1,12 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslateService } from '@ngx-translate/core';
 import { acquisitionRunner } from '../../../core/acquisition/acquisition-actions.service';
 import { acquisitionIcon, renderAcquisitionAction, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
 import { TvRowDirective } from '../../directives/tv-row.directive';
+import { DeviceService } from '../../../core/services/device.service';
+import { TvService } from '../../../core/services/tv.service';
 import { TONE_PROGRESS, TONE_TEXT, type AcquisitionAction, type AcquisitionActionId, type AcquisitionFormat, type AcquisitionView } from '../../utils/acquisition-status';
 
 /** One line of an acquisition card: a title, a season or an episode, or a season's failing episodes together. */
@@ -48,6 +50,10 @@ export class AcquisitionRowComponent {
   readonly act = output<{ id: AcquisitionActionId }>();
 
   protected readonly runner = acquisitionRunner((id) => this.act.emit({ id }));
+  /** No hover tooltip on touch or TV: the buttons carry their label. */
+  private readonly device = inject(DeviceService);
+  private readonly tv = inject(TvService);
+  protected readonly labelled = computed(() => this.device.isTouch() || this.tv.isTv());
 
   protected label(a: AcquisitionAction): string {
     this.translate.currentLang();

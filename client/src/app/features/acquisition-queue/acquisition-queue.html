@@ -1,4 +1,6 @@
-<p class="text-sm text-base-content/60 mb-4">{{ (isHistory ? 'acquisition_queue.history_subtitle' : 'acquisition_queue.queue_subtitle') | translate }}</p>
+@if (isHistory) {
+  <p class="text-sm text-base-content/60 mb-4">{{ 'acquisition_queue.history_subtitle' | translate }}</p>
+}
 @if (fixedParams()['mediaId']) {
   <div class="mb-4">
     <span class="badge badge-outline h-auto gap-1 py-1 text-sm" data-testid="media-filter">
@@ -27,18 +29,5 @@
     loadErrorKey="acquisition_queue.load_error"
   />
 } @else {
-  <app-data-table
-    [titleKey]="''"
-    [listUrl]="queueUrl"
-    [fixedParams]="fixedParams()"
-    [columns]="queueColumns"
-    [rowActions]="queueActions"
-    [paged]="true"
-    [pageSize]="25"
-    [refreshOn]="refreshOn"
-    [rowPatches]="rowPatches"
-    [resolveAction]="resolveAction"
-    emptyKey="acquisition_queue.empty_queue"
-    loadErrorKey="acquisition_queue.load_error"
-  />
+  <app-queue-list [mediaId]="fixedParams()['mediaId'] ?? null" />
 }

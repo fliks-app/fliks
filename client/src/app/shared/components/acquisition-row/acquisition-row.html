@@ -23,17 +23,26 @@
     <span class="flex-1"></span>
   }
   @if (r.actions.length) {
-    <div appTvRow class="flex gap-1 ms-auto">
+    <div appTvRow class="flex flex-wrap gap-1 ms-auto">
       @for (a of r.actions; track a.id) {
         <button
           type="button"
-          class="btn btn-sm btn-ghost btn-square"
-          [attr.title]="label(a)"
-          [attr.aria-label]="label(a)"
+          class="btn btn-sm btn-ghost"
+          [class.btn-square]="!labelled()"
+          [class.gap-1.5]="labelled()"
+          [attr.title]="labelled() ? null : label(a)"
+          [attr.aria-label]="labelled() ? null : label(a)"
           [disabled]="runner.busy(a, r.target)"
           (click)="runner.run(a, r.target)"
         >
-          <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+          @if (runner.busy(a, r.target)) {
+            <span class="loading loading-spinner loading-xs"></span>
+          } @else {
+            <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+          }
+          @if (labelled()) {
+            {{ label(a) }}
+          }
         </button>
       }
     </div>

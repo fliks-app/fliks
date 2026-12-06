@@ -279,15 +279,11 @@
           (click)="toggleSeasonWatched.emit({ season: selSeason, watched: !seasonFullyWatched(selSeason) })"
         >
           @if (seasonWatchedBusyId() === selSeason.id) {
-            <span class="loading loading-spinner loading-sm"></span>
-            <span class="flex-1"></span>
-          } @else if (seasonFullyWatched(selSeason)) {
-            <svg [lucideIcon]="icons.X" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'media_detail.mark_season_unwatched' | translate }}</span>
+            <span class="loading loading-spinner loading-sm shrink-0"></span>
           } @else {
-            <svg [lucideIcon]="icons.Check" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'media_detail.mark_season_watched' | translate }}</span>
+            <svg [lucideIcon]="seasonFullyWatched(selSeason) ? icons.X : icons.Check" class="h-5 w-5 shrink-0 opacity-80"></svg>
           }
+          <span class="flex-1">{{ (seasonFullyWatched(selSeason) ? 'media_detail.mark_season_unwatched' : 'media_detail.mark_season_watched') | translate }}</span>
         </button>
         @if (isSeasonTabVisible(selSeason) && !episodesHasFileOnly()) {
           @if (canRequest() && seasonHasMissingEpisodes(selSeason) && !seasonAlreadyRequested(selSeason)) {
@@ -339,15 +335,11 @@
               (click)="toggleSeasonMonitored.emit(selSeason)"
             >
               @if (seasonBusyId() === selSeason.id) {
-                <span class="loading loading-spinner loading-sm"></span>
-                <span class="flex-1"></span>
-              } @else if (selSeason.monitored) {
-                <svg [lucideIcon]="icons.EyeOff" class="h-5 w-5 shrink-0 opacity-80"></svg>
-                <span class="flex-1">{{ 'media_detail.unmonitor' | translate }}</span>
+                <span class="loading loading-spinner loading-sm shrink-0"></span>
               } @else {
-                <svg [lucideIcon]="icons.Eye" class="h-5 w-5 shrink-0 opacity-80"></svg>
-                <span class="flex-1">{{ 'media_detail.monitor' | translate }}</span>
+                <svg [lucideIcon]="selSeason.monitored ? icons.EyeOff : icons.Eye" class="h-5 w-5 shrink-0 opacity-80"></svg>
               }
+              <span class="flex-1">{{ (selSeason.monitored ? 'media_detail.unmonitor' : 'media_detail.monitor') | translate }}</span>
             </button>
           }
         }
@@ -363,17 +355,11 @@
         (click)="item.run?.(); closeSeasonMenu()"
       >
         @if (seasonActionPending(item.actionId)) {
-          <span class="loading loading-spinner loading-sm"></span>
-          <span class="flex-1"></span>
+          <span class="loading loading-spinner loading-sm shrink-0"></span>
         } @else {
-          @switch (item.icon) {
-            @case ('search') { <svg [lucideIcon]="icons.Search" class="h-5 w-5 shrink-0 opacity-80"></svg> }
-            @case ('zap') { <svg [lucideIcon]="icons.Zap" class="h-5 w-5 shrink-0 opacity-80"></svg> }
-            @case ('list-checks') { <svg [lucideIcon]="icons.ListChecks" class="h-5 w-5 shrink-0 opacity-80"></svg> }
-            @default { <svg [lucideIcon]="icons.Download" class="h-5 w-5 shrink-0 opacity-80"></svg> }
-          }
-          <span class="flex-1">{{ item.labelKey | translate }}</span>
+          <svg [lucideIcon]="iconOf(item.icon)" class="h-5 w-5 shrink-0 opacity-80"></svg>
         }
+        <span class="flex-1">{{ item.labelKey | translate }}</span>
       </button>
     </ng-template>
   </div>
