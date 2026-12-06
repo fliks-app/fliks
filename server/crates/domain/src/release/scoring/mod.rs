@@ -6,6 +6,7 @@ pub mod pipeline;
 pub mod rejection;
 pub mod sizes;
 pub mod sort;
+pub mod special;
 pub mod titles;
 
 pub use book::*;
@@ -16,4 +17,5 @@ pub use pipeline::*;
 pub use rejection::*;
 pub use sizes::*;
 pub use sort::*;
+pub use special::*;
 pub use titles::*;

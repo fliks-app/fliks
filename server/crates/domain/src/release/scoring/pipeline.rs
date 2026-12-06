@@ -2,12 +2,13 @@
 use super::rejection::*;
 use super::sizes::*;
 use super::sort::{ReleaseLabel, Sortable, sort_releases_by_relevance};
+use super::special::Special;
 use crate::language::AppLanguage;
 use crate::release::parsing::attributes::parse_revision;
 use crate::release::parsing::language::{parse_release_language, resolve_unknown_languages};
 use crate::release::parsing::quality::parse_release_quality;
 use crate::release::parsing::season_episode::{
-    ReleaseCoverage, Span, coverage_of, parse_season_episode,
+    ReleaseCoverage, Span, coverage_of, parse_release_season_episode,
 };
 use crate::release::scene::SceneMap;
 use serde::{Deserialize, Serialize};
@@ -126,6 +127,9 @@ pub struct ScoreOptions {
     /// The series is mapped but its mapping is not known: no season or episode can be read.
     #[serde(default)]
     pub scene_unknown: bool,
+    /// The special a season 0 episode target is.
+    #[serde(default)]
+    pub special: Option<Special>,
 }
 
 /// Custom-format score of a release title and its flags, read from tables the caller precomputed.
@@ -151,7 +155,7 @@ pub fn score_and_sort_releases(
             let lang_ids: BTreeSet<u32> = langs.iter().map(|l| l.id).collect();
             let custom_format_score = score_custom_formats(&r.title, &r.flags);
             let blocklisted = is_blocked(&r.title, r.source_id);
-            let se = parse_season_episode(&r.title);
+            let se = parse_release_season_episode(&r.title);
             let numbered = se.season.is_some();
             let (se, unresolved) = match (&opts.scene_map, opts.scene_unknown && numbered) {
                 (_, true) => (se, true),
@@ -185,6 +189,7 @@ pub fn score_and_sort_releases(
                 min_rank_exclusive: opts.min_rank_exclusive,
                 max_rank_inclusive: opts.max_rank_inclusive,
                 title_leads: true,
+                special: opts.special.clone(),
             });
             if unresolved {
                 rejections.push(scene_unresolved());

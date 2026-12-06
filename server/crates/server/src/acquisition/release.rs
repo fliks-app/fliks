@@ -111,7 +111,7 @@ async fn identify(
         let identified: Vec<_> = titles
             .into_iter()
             .map(|entry| {
-                let se = parse_season_episode(&entry.title);
+                let se = parse_release_season_episode(&entry.title);
                 let coverage = wit_coverage(&coverage_of(&se));
                 let tokens = release_title_tokens(&entry.title);
                 let lead = release_lead_tokens(&entry.title);
@@ -413,6 +413,12 @@ pub(super) async fn score_of(
         Some(Decision::Window { min, max, .. }) => (Some(i64::from(min)), max.map(i64::from)),
         _ => (None, None),
     };
+    let special = match (season_n, episode_n) {
+        (Some(0), Some(n)) if m.kind.has_seasons() => {
+            super::candidates::special(db, m.id, i64::from(n)).await?
+        }
+        _ => None,
+    };
     let inp = Inputs::of(releases);
     let opts = ScoreOptions {
         allowed,
@@ -431,6 +437,7 @@ pub(super) async fn score_of(
         max_rank_inclusive: max_rank,
         scene_map,
         scene_unknown,
+        special,
     };
     let (blocked, ids, candidates) = (inp.blocked, inp.ids, inp.candidates);
     let scored = tokio::task::spawn_blocking(move || {
