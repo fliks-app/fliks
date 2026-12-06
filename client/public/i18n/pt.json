@@ -6549,7 +6549,6 @@
     "version_count_one": "{{count}} versão",
     "version_count_other": "{{count}} versões",
     "orphan_files": "Ficheiros fora da edição",
-    "download_percent": "A transferir… {{percent}} %",
     "other_versions": "Outras versões",
     "confirm_delete_shared_one": "Eliminar «{{title}}» da biblioteca? {{count}} faixa de outro álbum reproduz estes ficheiros e será procurada de novo. Os ficheiros associados também serão eliminados do disco. Esta ação é irreversível.",
     "confirm_delete_shared_other": "Eliminar «{{title}}» da biblioteca? {{count}} faixas de outros álbuns reproduzem estes ficheiros e serão procuradas de novo. Os ficheiros associados também serão eliminados do disco. Esta ação é irreversível.",

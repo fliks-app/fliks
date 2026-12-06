@@ -6549,7 +6549,6 @@
     "version_count_one": "{{count}} version",
     "version_count_other": "{{count}} versions",
     "orphan_files": "Fichiers hors release",
-    "download_percent": "Téléchargement… {{percent}} %",
     "other_versions": "Autres versions",
     "confirm_delete_shared_one": "Supprimer « {{title}} » de la bibliothèque ? {{count}} piste d'un autre album joue ces fichiers et sera de nouveau recherchée. Les fichiers associés seront aussi supprimés du disque. Cette action est irréversible.",
     "confirm_delete_shared_other": "Supprimer « {{title}} » de la bibliothèque ? {{count}} pistes d'autres albums jouent ces fichiers et seront de nouveau recherchées. Les fichiers associés seront aussi supprimés du disque. Cette action est irréversible.",

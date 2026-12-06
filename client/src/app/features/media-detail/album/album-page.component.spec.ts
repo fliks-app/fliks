@@ -276,7 +276,6 @@ describe('AlbumPageComponent', () => {
     expect(states).toEqual(['wanted', 'wanted']);
     expect(el.querySelector('[data-testid="track-downloading"]')!.getAttribute('aria-valuenow')).toBe('40');
     expect(el.querySelector('[data-testid="track-failed"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="album-progress"] progress')).not.toBeNull();
   });
 
   it('lists the files outside the release apart from the tracklist', () => {

@@ -164,11 +164,6 @@ export class AlbumPageComponent {
   protected readonly unwantedCount = computed(() => [...this.rowState().values()].filter((s) => s.kind === 'unwanted').length);
   /** From the loaded album, not the live tracks: the controls stay once the last track is wanted. */
   protected readonly hasUnwanted = computed(() => (this.album()?.tracks ?? []).some((t) => !t.hasFile && !t.monitored && !t.orphaned));
-  /** Percent of the album's transfer in flight; null while none is known, undefined when nothing is in flight. */
-  protected readonly albumProgress = computed(() => {
-    const v = this.views.describe(this.titleFacts());
-    return v.chip ? v.percent : undefined;
-  });
 
   /** `null` item ids are every track; one call whatever the scope. */
   protected async setMonitored(itemIds: number[] | null, monitored: boolean): Promise<void> {
