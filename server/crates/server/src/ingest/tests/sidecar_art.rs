@@ -345,9 +345,9 @@ async fn an_automatic_frame_is_submitted_low(pool: PgPool) {
     assert_eq!(still_priorities(&c), [json!("low")]);
 }
 
-async fn poster_of(c: &Ctx, m: i32) -> (Option<String>, i64) {
+async fn poster_of(c: &Ctx, m: i32) -> (Option<String>, Option<String>) {
     sqlx::query_as(
-        r#"SELECT "posterUrl", (SELECT count(*) FROM media_field_sources
+        r#"SELECT "posterUrl", (SELECT provider FROM media_field_sources
              WHERE "mediaId" = $1 AND field = 'posterUrl') FROM media WHERE id = $1"#,
     )
     .bind(m)
@@ -356,7 +356,7 @@ async fn poster_of(c: &Ctx, m: i32) -> (Option<String>, i64) {
     .unwrap()
 }
 
-/// A poster `url` on movie `folder`, sourced by `provider` and locked or not.
+/// A movie with poster `url`, sourced by `src` (provider, locked).
 async fn posted(
     c: &Ctx,
     l: i32,
@@ -385,25 +385,48 @@ async fn posted(
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_late_embedded_cover_beats_a_provider_poster_only(pool: PgPool) {
-    use crate::ingest::books::store_cover_over;
+async fn a_late_embedded_cover_wins_in_either_order_and_survives_a_refresh(pool: PgPool) {
+    use crate::{ingest::books::store_cover_over, metadata::music::owns_poster};
+    use fliks_domain::external_id::Namespace;
     let c = ctx(pool).await;
     let lib = c.dir.join("lib");
     let l = library(&c, "L", &lib, r#"["movie"]"#).await;
     let jpeg = jpeg_bytes();
-    let provider = posted(
+    let mb = Namespace::parse("musicbrainz").unwrap();
+    let embedded = |p: &Option<String>| {
+        p.as_deref()
+            .is_some_and(|u| u.starts_with("/api/images/media/"))
+    };
+    // Cover first: the provider's poster rule leaves it alone.
+    let first = posted(&c, l, &lib, "A", None, None).await;
+    store_cover_over(&c.st, first, &jpeg, true).await;
+    assert!(!owns_poster(&c.st.db, first, mb).await.unwrap());
+    // Identification first: the late cover replaces the provider's poster, and a refresh does not take it back.
+    let late = posted(
         &c,
         l,
         &lib,
-        "A",
+        "B",
         Some("provider"),
         Some(("musicbrainz", false)),
     )
     .await;
-    let user = posted(&c, l, &lib, "B", Some("user"), None).await;
-    let locked = posted(&c, l, &lib, "C", Some("mine"), Some(("musicbrainz", true))).await;
-    let empty = posted(&c, l, &lib, "D", None, None).await;
-    let first = posted(
+    assert!(owns_poster(&c.st.db, late, mb).await.unwrap());
+    store_cover_over(&c.st, late, &jpeg, true).await;
+    let (poster, source) = poster_of(&c, late).await;
+    assert!(embedded(&poster), "{poster:?}");
+    assert_eq!(source.as_deref(), Some("file"));
+    assert!(!owns_poster(&c.st.db, late, mb).await.unwrap());
+    // A user's poster and a locked one are never replaced.
+    let user = posted(&c, l, &lib, "C", Some("user"), None).await;
+    let locked = posted(&c, l, &lib, "D", Some("mine"), Some(("musicbrainz", true))).await;
+    for m in [user, locked] {
+        store_cover_over(&c.st, m, &jpeg, true).await;
+    }
+    assert_eq!(poster_of(&c, user).await.0.as_deref(), Some("user"));
+    assert_eq!(poster_of(&c, locked).await.0.as_deref(), Some("mine"));
+    // Without the identification-first flag a provider poster stays.
+    let plain = posted(
         &c,
         l,
         &lib,
@@ -412,22 +435,6 @@ async fn a_late_embedded_cover_beats_a_provider_poster_only(pool: PgPool) {
         Some(("musicbrainz", false)),
     )
     .await;
-    for m in [provider, user, locked, empty] {
-        store_cover_over(&c.st, m, &jpeg, true).await;
-    }
-    // An identification that did not run first leaves a provider poster to the plain rule.
-    store_cover_over(&c.st, first, &jpeg, false).await;
-    let embedded = |p: &Option<String>| {
-        p.as_deref()
-            .is_some_and(|u| u.starts_with("/api/images/media/"))
-    };
-    let (p, sources) = poster_of(&c, provider).await;
-    assert!(
-        embedded(&p) && sources == 0,
-        "the cover replaced the provider's poster and its source"
-    );
-    assert_eq!(poster_of(&c, user).await, (Some("user".into()), 0));
-    assert_eq!(poster_of(&c, locked).await, (Some("mine".into()), 1));
-    assert!(embedded(&poster_of(&c, empty).await.0));
-    assert_eq!(poster_of(&c, first).await.0.as_deref(), Some("provider"));
+    store_cover_over(&c.st, plain, &jpeg, false).await;
+    assert_eq!(poster_of(&c, plain).await.0.as_deref(), Some("provider"));
 }

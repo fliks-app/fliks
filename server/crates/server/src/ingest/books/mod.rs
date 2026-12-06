@@ -196,7 +196,7 @@ pub async fn store_cover(st: &AppState, media: i32, bytes: &[u8]) {
 }
 
 /// [`store_cover`]; `over_provider` also replaces a poster only a provider wrote (an identification that ran
-/// before the cover), dropping its source so a refresh does not take the poster back.
+/// before the cover) and records the file as its source: a provider never replaces a poster of another origin.
 pub(crate) async fn store_cover_over(st: &AppState, media: i32, bytes: &[u8], over_provider: bool) {
     let _one = st.ingest.covers.lock(media).await;
     if !cover_open(&st.db, media, over_provider).await {
@@ -219,9 +219,10 @@ pub(crate) async fn store_cover_over(st: &AppState, media: i32, bytes: &[u8], ov
             .await?;
         if over_provider {
             sqlx::query(
-                r#"DELETE FROM media_field_sources WHERE "mediaId" = $1 AND field = 'posterUrl' AND NOT locked"#,
+                r#"UPDATE media_field_sources SET provider = $2 WHERE "mediaId" = $1 AND field = 'posterUrl' AND NOT locked"#,
             )
             .bind(media)
+            .bind(fliks_domain::external_id::Namespace::FILE.as_str())
             .execute(&mut *tx)
             .await?;
         }
@@ -1150,9 +1151,7 @@ async fn announce_enriched(st: &AppState, media: i32) {
 
 /// Settles a book once its post-import work is done (`post_import::settled`); false when it asked to run again.
 pub async fn settled(st: &AppState, media: i32) -> bool {
-    let empty = !has_poster(&st.db, media).await;
     let mut complete = true;
-    let before = media;
     let media = match identify_media(st, media).await {
         Ok(m) => m,
         Err(e) => {
@@ -1167,8 +1166,8 @@ pub async fn settled(st: &AppState, media: i32) -> bool {
     if let Err(e) = merge::settle(st, media).await {
         tracing::warn!("Post-import[book #{media}]: m4b merge: {e}");
     }
-    // Last: the engine can hold this Low job for a whole playback; the cover still beats a provider poster.
-    embedded_cover(st, media, empty && media == before).await;
+    // Last: the engine can hold this Low job for a whole playback. A matched book's poster stays the provider's.
+    embedded_cover(st, media, false).await;
     complete
 }
 
