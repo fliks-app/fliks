@@ -296,7 +296,7 @@ async fn framed_movie(c: &Ctx) -> i32 {
     );
     c.fake.script(
         "GET",
-        "/v1/stills/1",
+        "/v1/stills/1/j1",
         vec![crate::engine::testkit::bytes(jpeg_bytes())],
     );
     m

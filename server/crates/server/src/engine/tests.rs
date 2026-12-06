@@ -1150,8 +1150,8 @@ mod jobs {
 
     async fn still_engine() -> (Fake, Engine) {
         let (f, e) = connected(still_job()).await;
-        f.script("GET", "/v1/stills/3", vec![ok(json!({}))]);
-        f.script("GET", "/v1/stills/4", vec![ok(json!({}))]);
+        f.script("GET", "/v1/stills/3/j1", vec![ok(json!({}))]);
+        f.script("GET", "/v1/stills/4/j1", vec![ok(json!({}))]);
         (f, e)
     }
 
@@ -1175,7 +1175,7 @@ mod jobs {
     }
 
     #[tokio::test]
-    async fn a_held_still_blocks_its_own_file_only() {
+    async fn stills_of_one_file_run_independently() {
         let (f, e) = still_engine().await;
         f.script(
             "POST",
@@ -1191,21 +1191,12 @@ mod jobs {
             })
         };
         within(held.reached()).await;
-        within(e.still(media(4), Default::default(), 1.0, JobPriority::High))
+        within(e.still(media(3), Default::default(), 1.0, JobPriority::High))
             .await
             .unwrap();
-        let same = {
-            let e = e.clone();
-            tokio::spawn(async move {
-                e.still(media(3), Default::default(), 1.0, JobPriority::High)
-                    .await
-            })
-        };
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        assert_eq!(f.seen("POST", "/v1/jobs").len(), 2, "the same file waits");
         held.release();
         within(first).await.unwrap().unwrap();
-        within(same).await.unwrap().unwrap();
+        assert_eq!(f.seen("POST", "/v1/jobs").len(), 2);
     }
 }
 
