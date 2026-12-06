@@ -62,6 +62,8 @@ export interface WantedRow {
   family: string;
   language: string | null;
   wantId: number;
+  /** Absent from an older server. */
+  qualityProfileId?: number | null;
   lastSearch: LastSearch | null;
 }
 export interface WantedPage {

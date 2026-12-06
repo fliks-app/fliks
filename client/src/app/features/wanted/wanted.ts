@@ -59,6 +59,7 @@ export class WantedComponent {
       hasFile: false,
       monitored: true,
       unit: { lastSearch: r.lastSearch, transfer: null },
+      profiled: r.qualityProfileId === undefined ? undefined : r.qualityProfileId !== null,
     };
   }
 

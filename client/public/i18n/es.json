@@ -6206,6 +6206,8 @@
     "any_release": "Cualquier lanzamiento",
     "released": "Publicados",
     "upcoming": "Próximos",
+    "filter_kind": "Tipo",
+    "filter_release": "Estreno",
     "load_error": "No se pudo cargar la lista.",
     "empty": "No se busca nada.",
     "more": "Mostrar más"
@@ -7175,6 +7177,16 @@
       "line_searched_next": "Sin descarga · buscado {{when}}, próxima {{next}}",
       "short_searched": "Sin descarga"
     },
+    "unprofiled": {
+      "title": "Sin perfil de calidad",
+      "title_viewer": "Esperando a un administrador",
+      "detail": "Fliks no lo buscará hasta que se elija un perfil de calidad.",
+      "detail_viewer": "Un administrador debe elegir su calidad antes de que Fliks pueda buscarlo.",
+      "line": "Sin perfil de calidad · no se busca",
+      "line_viewer": "Esperando a un administrador",
+      "short": "Sin perfil de calidad",
+      "short_viewer": "Esperando a un administrador"
+    },
     "searching": {
       "title": "Buscando",
       "title_viewer": "Buscando",
@@ -7332,6 +7344,7 @@
       "view_releases_one": "Ver la release",
       "view_releases_other": "Ver las {{count}} releases",
       "edit_profile": "Editar el perfil",
+      "choose_profile": "Elegir un perfil",
       "request": "Pedir",
       "notify": "Avisarme",
       "details": "Detalles",

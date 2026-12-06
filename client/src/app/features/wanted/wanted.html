@@ -2,7 +2,29 @@
   <p class="text-sm text-base-content/60">{{ 'wanted.subtitle' | translate }}</p>
 
   <div class="flex flex-wrap gap-2" data-testid="wanted-filters">
-    <div class="join">
+    <!-- The button groups overflow a phone: selects below sm. -->
+    <select
+      class="select select-sm flex-1 min-w-0 sm:hidden"
+      #kindSelect
+      [attr.aria-label]="'wanted.filter_kind' | translate"
+      (change)="setKind($any(kindSelect.value) || null)"
+    >
+      <option value="" [selected]="kind() === null">{{ 'wanted.all_kinds' | translate }}</option>
+      @for (k of kinds; track k) {
+        <option [value]="k" [selected]="kind() === k">{{ registry[k].requestLabelKey | translate }}</option>
+      }
+    </select>
+    <select
+      class="select select-sm flex-1 min-w-0 sm:hidden"
+      [attr.aria-label]="'wanted.filter_release' | translate"
+      #releaseSelect
+      (change)="setReleased(releaseSelect.value === '' ? null : releaseSelect.value === 'true')"
+    >
+      <option value="" [selected]="released() === null">{{ 'wanted.any_release' | translate }}</option>
+      <option value="true" [selected]="released() === true">{{ 'wanted.released' | translate }}</option>
+      <option value="false" [selected]="released() === false">{{ 'wanted.upcoming' | translate }}</option>
+    </select>
+    <div class="join max-sm:hidden">
       <button type="button" class="btn btn-sm join-item" [class.btn-active]="kind() === null" (click)="setKind(null)">
         {{ 'wanted.all_kinds' | translate }}
       </button>
@@ -12,7 +34,7 @@
         </button>
       }
     </div>
-    <div class="join">
+    <div class="join max-sm:hidden">
       <button type="button" class="btn btn-sm join-item" [class.btn-active]="released() === null" (click)="setReleased(null)">
         {{ 'wanted.any_release' | translate }}
       </button>
