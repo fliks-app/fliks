@@ -412,6 +412,7 @@ export class CastPlayerService {
     activeAudioStreamIndex: number | undefined;
   }) {
     this.failed.set(false);
+    this.errorPosition = 0;
     this.recovery?.clearEpisode();
     this.playbackId = opts.playbackId ?? newPlaybackId();
     this.mediaFileId.set(opts.mediaFileId);
@@ -516,6 +517,7 @@ export class CastPlayerService {
 
   private restore(s: VideoCastState): void {
     this.failed.set(false);
+    this.errorPosition = 0;
     this.recovery?.clearEpisode();
     this.mediaFileId.set(s.mediaFileId);
     this.mediaId.set(s.mediaId);
@@ -643,7 +645,7 @@ export class CastPlayerService {
   /** Recovery gave up: the failure toast is up and nothing retries until new media loads. */
   readonly failed = signal(false);
   destroyed = false;
-  /** The position the receiver reported with its error, consumed by the recovery it triggers. */
+  /** The position the receiver reported with its error, kept until a cast load lands or the media changes. */
   errorPosition = 0;
 
   private recovery: RecoveryController | null = null;
@@ -662,7 +664,9 @@ export class CastPlayerService {
     this.failed.set(false);
     this.reloading.set(true);
     try {
-      return await this.reload(token, positionOverride, autoplay, snapQualityId);
+      const outcome = await this.reload(token, positionOverride, autoplay, snapQualityId);
+      if (outcome === 'done') this.errorPosition = 0;
+      return outcome;
     } finally {
       if (this.reloads.isCurrent(token)) this.reloading.set(false);
     }

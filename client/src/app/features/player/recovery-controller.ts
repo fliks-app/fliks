@@ -127,8 +127,17 @@ export class RecoveryController {
     this.resumeDue = true;
   }
 
+  /** The episode is over, whatever it had pending: a load that owns the session took over, the route changed or a
+   *  cast started. Veil, counters and a queued backoff retry go with it. */
   clearEpisode(): void {
+    this.clearRetry();
+    this.host.setRecovering(false);
     this.episode = null;
+    this.deadlineAt = 0;
+    this.attempts = 0;
+    this.confirmPending = false;
+    this.retriedInPlace = false;
+    this.lastFailure = null;
   }
 
   dispose(): void {
@@ -263,9 +272,11 @@ export class RecoveryController {
     // A user reload (quality/audio switch, episode swap) owns the session, so a 410 or sessionLost inside it is
     // expected and recovering would race a second load; also clear any veil held across a backoff.
     if (this.host.reloadInFlight()) {
-      this.host.setRecovering(false);
-      this.episode = null;
-      this.deadlineAt = 0;
+      this.clearEpisode();
+      return;
+    }
+    if (this.host.isCasting?.()) {
+      this.clearEpisode();
       return;
     }
     if (this.retryTimer) return; // a backoff retry is already queued
@@ -273,7 +284,6 @@ export class RecoveryController {
       this.fail();
       return;
     }
-    if (this.host.isCasting?.()) return;
     const engine = this.host.playhead();
     if (!engine || !this.host.hasMedia()) return;
     this.deadlineAt ||= Date.now() + RECOVERY_DEADLINE_MS;
@@ -298,6 +308,13 @@ export class RecoveryController {
       } finally {
         if (gen === this.gen) this.recovering = false;
       }
+    }
+    // A fresh session that dies before it plays for the confirm window backs off like a failed reload.
+    if (this.confirmPending && this.attempts > 0) {
+      this.confirmPending = false;
+      this.host.setRecovering(true);
+      this.retryAfterBackoff(reason, frozenSince);
+      return;
     }
     // The first trigger names the episode. An open stall already counts the freeze on the old sid, so the wait
     // starts now; otherwise at the last progress. A lost sid's open stall moves to the new one.
@@ -326,7 +343,7 @@ export class RecoveryController {
       if ((await this.host.reloadSession(pos)) === 'superseded') {
         // The load that took the session reports its own outcome: no attempt spent.
         if (gen === this.gen) {
-          this.attempts -= 1;
+          this.attempts = Math.max(0, this.attempts - 1);
           this.host.setRecovering(false);
           this.episode = null;
           this.deadlineAt = 0;
@@ -347,18 +364,14 @@ export class RecoveryController {
       if (gen !== this.gen) return;
       this.lastFailure = { thrown: e };
       if (!this.host.isOnline()) {
-        this.attempts -= 1;
+        this.attempts = Math.max(0, this.attempts - 1);
         this.whenOnline ??= { reason };
       } else if (this.attempts >= MAX_RECOVER_ATTEMPTS) {
         this.fail();
       } else {
         // Hold the recovering veil up across the backoff so the user sees a reconnect, not a flash of the
         // fatal overlay between attempts.
-        const backoff = 2_000 * 2 ** (this.attempts - 1); // 2s, 4s
-        this.retryTimer = setTimeout(() => {
-          this.retryTimer = null;
-          void this.recoverFromLostSession(reason);
-        }, backoff);
+        this.retryAfterBackoff(reason, frozenSince);
       }
     } finally {
       if (gen === this.gen) {
@@ -366,6 +379,14 @@ export class RecoveryController {
         this.host.graceAfterReload?.();
       }
     }
+  }
+
+  /** The next attempt after 2s, then 4s, from the position the host reads then. */
+  private retryAfterBackoff(reason: QoeRecoveryReason, frozenSince?: number): void {
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.recoverFromLostSession(reason, frozenSince);
+    }, 2_000 * 2 ** (this.attempts - 1));
   }
 
   /** Keeps the episode counter until the recovered stream proves it plays ({@link checkStall} confirms), so a

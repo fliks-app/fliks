@@ -293,6 +293,92 @@ describe('RecoveryController', () => {
     expect(engine.resetRecoveryGuard).toHaveBeenCalledTimes(1);
   });
 
+  it('a session lost again before the recovered stream plays backs off instead of reloading at once', async () => {
+    const { ctl, host } = setup();
+    await ctl.recoverFromLostSession('stall');
+    await ctl.recoverFromLostSession('session_expired');
+    expect(host.reloadSession).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1_999);
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledTimes(2);
+    // The second re-fail waits 4s, and the third attempt of the episode ends on the card.
+    await ctl.recoverFromLostSession('session_expired');
+    vi.advanceTimersByTime(3_999);
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1);
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledTimes(3);
+    await ctl.recoverFromLostSession('session_expired');
+    expect(host.showFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('a backed-off recovery keeps the freeze start for its stall duration', async () => {
+    const { ctl, host } = setup();
+    await ctl.recoverFromLostSession('stall');
+    const frozenSince = Date.now();
+    await ctl.recoverFromLostSession('stall', frozenSince);
+    vi.advanceTimersByTime(2_000);
+    await flush();
+    expect(host.reportRecovery).toHaveBeenLastCalledWith(100, { reason: 'stall', durationMs: 2_000 });
+  });
+
+  it('a backed-off recovery reloads at the position the host reads when it fires', async () => {
+    let seen = 100;
+    const { ctl, host } = setup({ resumePosition: () => seen });
+    await ctl.recoverFromLostSession('stall');
+    await ctl.recoverFromLostSession('session_expired');
+    seen = 250;
+    vi.advanceTimersByTime(2_000);
+    await flush();
+    expect(host.reloadSession).toHaveBeenLastCalledWith(250);
+  });
+
+  it('an episode ended during the wait leaves no stale reload behind', async () => {
+    const { ctl, host } = setup();
+    await ctl.recoverFromLostSession('stall');
+    await ctl.recoverFromLostSession('session_expired');
+    ctl.clearEpisode();
+    vi.advanceTimersByTime(10_000);
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledTimes(1);
+    expect(host.setRecovering).toHaveBeenLastCalledWith(false);
+  });
+
+  it('a trigger while another output plays ends the episode before the attempt cap can raise the card', async () => {
+    let casting = false;
+    const { ctl, host } = setup({ isCasting: () => casting });
+    for (let i = 0; i < 3; i++) {
+      await ctl.recoverFromLostSession('session_expired');
+      vi.advanceTimersByTime(4_000);
+      await flush();
+    }
+    casting = true;
+    await ctl.recoverFromLostSession('session_expired');
+    expect(host.showFailure).not.toHaveBeenCalled();
+  });
+
+  it('a backed-off retry absorbed by a load in flight ends the episode and its counters', async () => {
+    let busy = false;
+    const { ctl, host } = setup({ reloadInFlight: () => busy });
+    await ctl.recoverFromLostSession('stall');
+    await ctl.recoverFromLostSession('session_expired');
+    busy = true;
+    vi.advanceTimersByTime(2_000);
+    await flush();
+    expect(host.setRecovering).toHaveBeenLastCalledWith(false);
+    busy = false;
+    for (let i = 0; i < 3; i++) {
+      await ctl.recoverFromLostSession('stall');
+      vi.advanceTimersByTime(4_000);
+      await flush();
+    }
+    expect(host.showFailure).not.toHaveBeenCalled();
+  });
+
   it('a recovery already running, or a user reload in flight, absorbs the trigger', async () => {
     const busy = setup({ reloadInFlight: () => true });
     await busy.ctl.recoverFromLostSession('session_lost');

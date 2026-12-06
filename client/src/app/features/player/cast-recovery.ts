@@ -22,10 +22,12 @@ export function castRecovery(s: CastPlayerService, injector: Injector): Recovery
     setRecovering: () => {},
     hasError: () => s.failed(),
     showFailure: () => {
+      s.errorPosition = 0;
       s.failed.set(true);
       s.toast.error(s.translate.instant('cast.error.recovery_failed'));
     },
     abandonReload: () => {
+      s.errorPosition = 0;
       s.reloads.cancel();
       s.reloading.set(false);
     },
@@ -42,7 +44,6 @@ export function castRecovery(s: CastPlayerService, injector: Injector): Recovery
     if (!s.hasMedia() || s.controlOnly() || !s.cast.receiverPlays(s.mediaFileId())) return;
     s.errorPosition = position ?? 0;
     void recovery.recoverFromLostSession('other');
-    s.errorPosition = 0;
   });
   // A frozen receiver playhead is caught by the stall watchdog, polled once a second while media plays.
   effect(
