@@ -413,8 +413,8 @@ describe('describeAcquisition: scopes', () => {
     const v = view({ scope: 'season', seasonNumber: 2, leaves: [leaf()] });
     expect(v.title.key).toBe('acquisition.season_pack.title');
     expect(v.detail?.key).toBe('acquisition.season_pack.detail');
-    expect(v.line?.key).toBe('acquisition.pack.line');
-    expect(v.short?.key).toBe('acquisition.pack.short');
+    expect(v.line?.key).toBe('acquisition.season_pack.line');
+    expect(v.short?.key).toBe('acquisition.season_pack.short');
     expect(ids(view({ scope: 'season', leaves: [leaf()] }))).toEqual(['search', 'manual_search', 'details', 'cancel_pack']);
     expect(view({ scope: 'season', leaves: [leaf({ episodeNumber: 3 })] }).state).toBe('never');
   });
@@ -422,7 +422,7 @@ describe('describeAcquisition: scopes', () => {
   it('a viewer of a season pack without an ETA reads the soon wording', () => {
     const v = view({ scope: 'season', canGrab: false, canManageQueue: false, leaves: [leaf()] });
     expect(v.detail?.key).toBe('acquisition.season_pack.detail_soon_viewer');
-    expect(v.line?.key).toBe('acquisition.pack.line_soon_viewer');
+    expect(v.line?.key).toBe('acquisition.season_pack.line_soon_viewer');
   });
 
   it('an item reads the leaves that name it, or name no item', () => {

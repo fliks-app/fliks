@@ -7298,10 +7298,10 @@
       "detail": "No pacote da temporada {{season}}: {{facts}}.",
       "detail_viewer": "Disponível em cerca de {{eta}}, com o resto da temporada.",
       "detail_soon_viewer": "Disponível em breve, com o resto da temporada.",
-      "line": "No pacote da temporada{{pct}}",
+      "line": "Na temporada{{pct}}",
       "line_viewer": "Chega com a temporada{{pct}}",
       "line_soon_viewer": "Chega com a temporada{{pct}}",
-      "short": "Pacote da temporada{{pct}}",
+      "short": "Na temporada{{pct}}",
       "short_viewer": "Pacote da temporada{{pct}}",
       "short_soon_viewer": "Pacote da temporada{{pct}}"
     },
@@ -7310,7 +7310,13 @@
       "title_viewer": "A temporada {{season}} está a chegar{{pct}}",
       "detail": "{{facts}}",
       "detail_viewer": "Os episódios estarão disponíveis em cerca de {{eta}}.",
-      "detail_soon_viewer": "Os episódios estarão disponíveis em breve."
+      "detail_soon_viewer": "Os episódios estarão disponíveis em breve.",
+      "line": "Temporada completa{{pct}}",
+      "short": "Temporada completa{{pct}}",
+      "line_viewer": "A temporada está a chegar{{pct}}",
+      "line_soon_viewer": "A temporada está a chegar{{pct}}",
+      "short_viewer": "A temporada está a chegar{{pct}}",
+      "short_soon_viewer": "A temporada está a chegar{{pct}}"
     },
     "stalled": {
       "title": "Transferência bloqueada{{pct}}",
