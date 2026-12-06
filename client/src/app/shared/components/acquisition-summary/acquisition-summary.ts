@@ -69,12 +69,17 @@ export class AcquisitionSummaryComponent {
     const missing = new Map<number | null | undefined, number>();
     const out: SummaryRow[] = [];
     const failing = new Map<string, { view: AcquisitionView; episodes: AcquisitionFacts[] }>();
+    // Seasons come first in `facts`; an episode only echoing its season's pack row is left out.
+    const packRows = new Set<number | null | undefined>();
     for (const f of facts) {
       if (f.scope === 'episode') missing.set(f.groupId, (missing.get(f.groupId) ?? 0) + 1);
       const view = this.views.describe(f);
       if (f.scope === 'season') {
-        if (packWorth(view)) out.push(this.unit(f, view, this.seasonLabel(f), fmt));
-      } else if (worthSummary(view) && !view.viaPack) {
+        if (packWorth(view)) {
+          packRows.add(f.groupId);
+          out.push(this.unit(f, view, this.seasonLabel(f), fmt));
+        }
+      } else if (worthSummary(view) && !(view.viaPack && packRows.has(f.groupId))) {
         if (IN_FLIGHT.has(view.state)) out.push(this.unit(f, view, this.episodeLabel(f), fmt));
         else {
           const key = `${f.groupId}:${view.state}`;
