@@ -140,11 +140,11 @@
     @if (canSelect()) {
       <button
         type="button"
-        class="btn btn-ghost btn-circle max-sm:btn-sm shrink-0"
+        class="btn btn-ghost btn-circle max-sm:btn-sm shrink-0 tooltip"
         [class.btn-active]="selectMode()"
         [attr.aria-pressed]="selectMode()"
         [attr.aria-label]="'downloads.select' | translate"
-        [attr.title]="'downloads.select' | translate"
+        [attr.data-tip]="'downloads.select' | translate"
         (click)="toggleSelectMode()"
       >
         <svg [lucideIcon]="icons.ListChecks" class="h-5 w-5"></svg>
@@ -155,9 +155,9 @@
       @let nextView = episodeView() === 'grid' ? 'list' : 'grid';
       <button
         type="button"
-        class="btn btn-ghost btn-circle max-sm:btn-sm shrink-0"
+        class="btn btn-ghost btn-circle max-sm:btn-sm shrink-0 tooltip"
         [attr.aria-label]="'media_detail.episode_view_' + nextView | translate"
-        [attr.title]="'media_detail.episode_view_' + nextView | translate"
+        [attr.data-tip]="'media_detail.episode_view_' + nextView | translate"
         (click)="setEpisodeView(nextView)"
       >
         <svg [lucideIcon]="nextView === 'grid' ? icons.LayoutGrid : icons.List" class="h-5 w-5"></svg>
