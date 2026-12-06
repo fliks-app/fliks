@@ -5,7 +5,7 @@ use super::{
     model::{self, Row},
     ocr,
     service::{self, Search},
-    sync::{self, episode_of, progress_subject},
+    sync::{episode_of, progress_subject},
 };
 use crate::sync::MutexExt;
 use crate::{http::AppError, settings, state::AppState};
@@ -23,6 +23,9 @@ struct Opts {
     min_score: f64,
     auto_sync: bool,
     burn_in_covers: bool,
+    /// A manual search: its auto-sync is queued apart from the search task, so the route answers once the
+    /// subtitles are saved.
+    detach_sync: bool,
 }
 
 async fn setting(st: &AppState, key: &str) -> Option<String> {
@@ -37,6 +40,19 @@ async fn resolve_opts(st: &AppState) -> Opts {
             .await
             .as_deref()
             == Some("true"),
+        detach_sync: false,
+    }
+}
+
+async fn queue_auto_sync(st: &AppState, subtitle: i32, detached: bool) {
+    if !detached {
+        return crate::ingest::post_import::follow_up(st, vec![subtitle]).await;
+    }
+    let new = crate::tasks::NewTask::new("SubtitleAutoSync")
+        .payload(serde_json::json!({"subtitleId": subtitle}))
+        .origin(crate::tasks::Origin::new(crate::tasks::OriginKind::Library));
+    if let Err(e) = crate::tasks::enqueue(st, new).await {
+        tracing::warn!("Auto-sync of subtitle #{subtitle} not queued: {e}");
     }
 }
 
@@ -160,16 +176,7 @@ async fn do_search_missing(
                 service::download(st, media.id, f.file.id, f.file.episode_id, &best.candidate)
                     .await?;
             if opts.auto_sync {
-                sync::do_sync(
-                    st,
-                    saved.inserted.id,
-                    &sync::Options {
-                        automatic: true,
-                        ..Default::default()
-                    },
-                )
-                .await
-                .map_err(AppError::internal)?;
+                queue_auto_sync(st, saved.inserted.id, opts.detach_sync).await;
             }
             Ok(Some((
                 best.candidate.provider_name.clone(),
@@ -339,7 +346,8 @@ pub async fn search_file_task(
     if file.media_id != media_id {
         return Ok(None);
     }
-    let opts = resolve_opts(st).await;
+    let mut opts = resolve_opts(st).await;
+    opts.detach_sync = manual;
     let f = file_with_episode(st, file).await;
     let downloaded = do_search_missing(st, &media, &f, &opts).await;
     Ok(Some(serde_json::json!({ "downloaded": downloaded })))
@@ -485,16 +493,7 @@ async fn upgrade_batch(st: &AppState, rows: &[Row], opts: &Opts) -> Result<(), S
             };
             let up = service::upgrade(st, sub.id, Some(&better.candidate)).await?;
             if opts.auto_sync {
-                sync::do_sync(
-                    st,
-                    up.inserted.id,
-                    &sync::Options {
-                        automatic: true,
-                        ..Default::default()
-                    },
-                )
-                .await
-                .map_err(AppError::internal)?;
+                queue_auto_sync(st, up.inserted.id, opts.detach_sync).await;
             }
             Ok(Some((
                 better.candidate.provider_name.clone(),

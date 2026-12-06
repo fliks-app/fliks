@@ -1718,6 +1718,36 @@ mod book_ingest {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn an_epub_cover_replaces_a_poster_a_provider_wrote_first(pool: PgPool) {
+        let c = ctx(pool).await;
+        let m = book(&c, "Mirelune").await;
+        sqlx::query(r#"UPDATE media SET "posterUrl" = 'provider' WHERE id = $1"#)
+            .bind(m)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+        sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider) VALUES ($1, 'posterUrl', 'openlibrary')"#)
+            .bind(m)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+        epub(&c.dir.join("books/Mirelune/Mirelune.epub"));
+        books::register(&c.st, m, &placed(&c, &["Mirelune/Mirelune.epub"]))
+            .await
+            .unwrap();
+        let (poster, source): (Option<String>, Option<String>) = sqlx::query_as(
+            r#"SELECT "posterUrl", (SELECT provider FROM media_field_sources
+                 WHERE "mediaId" = $1 AND field = 'posterUrl') FROM media WHERE id = $1"#,
+        )
+        .bind(m)
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+        assert!(poster.is_some_and(|p| p.starts_with("/api/images/media/")));
+        assert_eq!(source.as_deref(), Some("file"));
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_requested_language_gets_its_own_edition_and_a_relay_keeps_each(pool: PgPool) {
         let c = ctx(pool).await;
         c.fake.script("POST", "/v1/probe", vec![ok(audio_probe())]);

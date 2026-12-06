@@ -533,23 +533,14 @@ async fn an_engine_without_the_feature_fails_the_command_and_releases(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_running_season_is_refused(pool: PgPool) {
+async fn a_second_manual_detect_joins_the_season_task(pool: PgPool) {
     let c = ctx(pool, true).await;
     let uri = format!("/api/markers/season/{}/detect", c.season);
-    assert_eq!(call(&c, "POST", &uri, &c.admin, None).await.0, 201);
-    let (s, body) = call(
-        &c,
-        "POST",
-        &format!("/api/markers/season/{}/detect", c.season),
-        &c.admin,
-        None,
-    )
-    .await;
-    assert_eq!(s, 400);
-    assert_eq!(
-        body["message"],
-        format!("Detection already running for season #{}", c.season)
-    );
+    let (s, first) = call(&c, "POST", &uri, &c.admin, None).await;
+    assert_eq!(s, 201);
+    let (s, again) = call(&c, "POST", &uri, &c.admin, None).await;
+    assert_eq!(s, 201);
+    assert_eq!(again["id"], first["id"]);
     let out = detect::run_detection_inline(&c.st, c.season).await.unwrap();
     assert_eq!(out, (0, 0));
 }

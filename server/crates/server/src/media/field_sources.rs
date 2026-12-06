@@ -13,6 +13,28 @@ pub async fn locked_fields(c: impl PgExecutor<'_>, media: i32) -> sqlx::Result<V
     Ok(names.iter().filter_map(|n| Field::parse(n)).collect())
 }
 
+/// Whether a provider may write the poster of `media`: none yet, or a provider wrote it (`ns` itself when
+/// given). A poster of another origin (the file's cover, a folder image, a hand edit) is never replaced.
+pub async fn provider_may_write_poster(
+    c: impl PgExecutor<'_>,
+    media: i32,
+    ns: Option<Namespace>,
+) -> sqlx::Result<bool> {
+    let ns = ns.map(|n| n.as_str().to_owned());
+    Ok(sqlx::query_scalar(
+        r#"SELECT "posterUrl" IS NULL OR EXISTS (SELECT 1 FROM media_field_sources
+             WHERE "mediaId" = $1 AND field = 'posterUrl' AND NOT locked
+               AND CASE WHEN $2::text IS NULL THEN provider IS NOT NULL AND provider <> 'file'
+                        ELSE provider = $2 END)
+           FROM media WHERE id = $1"#,
+    )
+    .bind(media)
+    .bind(ns)
+    .fetch_optional(c)
+    .await?
+    .unwrap_or(false))
+}
+
 /// Replaces the unlocked rows of the fields `provenance` names; the rows of other fields stay, so a
 /// provider that wrote less than the one before does not erase what the latter wrote.
 pub async fn merge_field_sources(

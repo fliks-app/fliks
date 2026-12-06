@@ -1,6 +1,6 @@
 //! Marker detection: one `IntroDetection` task per season.
 use crate::tasks::{
-    kinds::{Exemption, Kind},
+    kinds::{Dup, Duplicates, Exemption, Kind},
     model::band,
 };
 use futures_util::FutureExt;
@@ -23,6 +23,11 @@ pub fn kinds() -> Vec<Kind> {
         lane: |_, p| format!("markers:{}", season(p)),
         dedupe: |p| Some(format!("markers:{}", season(p))),
         priority: band::NORMAL,
+        dup: Duplicates {
+            tick: Dup::Ignore,
+            route: Dup::Join,
+            running: Dup::Ignore,
+        },
         interruptible: true,
         exemption: Exemption::WhenManual,
         legacy_producer: true,

@@ -74,17 +74,7 @@ async fn poster(
     {
         return Ok(None);
     }
-    let own: bool = sqlx::query_scalar(
-        r#"SELECT "posterUrl" IS NULL OR EXISTS (SELECT 1 FROM media_field_sources
-             WHERE "mediaId" = $1 AND field = 'posterUrl' AND provider = $2)
-           FROM media WHERE id = $1"#,
-    )
-    .bind(media)
-    .bind(ns.as_str())
-    .fetch_optional(&st.db)
-    .await?
-    .unwrap_or(false);
-    if !own {
+    if !field_sources::provider_may_write_poster(&st.db, media, Some(ns)).await? {
         return Ok(None);
     }
     let target = Target::media(media, Variant::Poster);

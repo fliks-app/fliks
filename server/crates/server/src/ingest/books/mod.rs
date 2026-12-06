@@ -192,24 +192,56 @@ pub(crate) async fn has_poster(db: &PgPool, media: i32) -> bool {
 
 /// The picture becomes the work's poster when it has none.
 pub async fn store_cover(st: &AppState, media: i32, bytes: &[u8]) {
+    store_cover_over(st, media, bytes, false).await;
+}
+
+/// [`store_cover`]; `over_provider` also replaces a poster only a provider wrote (an identification that ran
+/// before the cover) and records the file as its source: a provider never replaces a poster of another origin.
+pub(crate) async fn store_cover_over(st: &AppState, media: i32, bytes: &[u8], over_provider: bool) {
     let _one = st.ingest.covers.lock(media).await;
-    if has_poster(&st.db, media).await {
+    if !cover_open(&st.db, media, over_provider).await {
         return;
     }
     let url = st
         .images
         .store_bytes(bytes.to_vec(), &Target::media(media, Variant::Poster))
         .await;
-    if let Some(url) = url
-        && let Err(e) = sqlx::query!(
-            r#"UPDATE media SET "posterUrl" = $2 WHERE id = $1 AND "posterUrl" IS NULL"#,
-            media,
-            url
-        )
-        .execute(&st.db)
-        .await
-    {
+    let Some(url) = url else { return };
+    let mut tx = match st.db.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return tracing::warn!("cover of book #{media}: {e}"),
+    };
+    let done = async {
+        sqlx::query(r#"UPDATE media SET "posterUrl" = $2 WHERE id = $1"#)
+            .bind(media)
+            .bind(&url)
+            .execute(&mut *tx)
+            .await?;
+        if over_provider {
+            sqlx::query(
+                r#"UPDATE media_field_sources SET provider = $2 WHERE "mediaId" = $1 AND field = 'posterUrl' AND NOT locked"#,
+            )
+            .bind(media)
+            .bind(fliks_domain::external_id::Namespace::FILE.as_str())
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await
+    }
+    .await;
+    if let Err(e) = done {
         tracing::warn!("cover of book #{media}: {e}");
+    }
+}
+
+/// Whether a cover may be written: no poster, or with `over_provider` one only a provider wrote.
+pub(crate) async fn cover_open(db: &PgPool, media: i32, over_provider: bool) -> bool {
+    if over_provider {
+        crate::media::field_sources::provider_may_write_poster(db, media, None)
+            .await
+            .unwrap_or(false)
+    } else {
+        !has_poster(db, media).await
     }
 }
 
@@ -443,7 +475,7 @@ pub async fn register_to(
     }
     lay_out(&st.db, media, anchored, &facts, (language, into)).await?;
     if let Some(c) = cover {
-        store_cover(st, media, &c).await;
+        store_cover_over(st, media, &c, true).await;
     }
     for r in &out {
         st.ingest.queue.enqueue(st, r.file_id).await;
@@ -1112,7 +1144,6 @@ async fn announce_enriched(st: &AppState, media: i32) {
 
 /// Settles a book once its post-import work is done (`post_import::settled`); false when it asked to run again.
 pub async fn settled(st: &AppState, media: i32) -> bool {
-    embedded_cover(st, media).await;
     let mut complete = true;
     let media = match identify_media(st, media).await {
         Ok(m) => m,
@@ -1128,12 +1159,15 @@ pub async fn settled(st: &AppState, media: i32) -> bool {
     if let Err(e) = merge::settle(st, media).await {
         tracing::warn!("Post-import[book #{media}]: m4b merge: {e}");
     }
+    // Last: the engine can hold this Low job for a whole playback; the cover still beats a provider poster.
+    embedded_cover(st, media).await;
     complete
 }
 
-/// The embedded picture of the first audio file of the media that has one becomes its poster.
+/// The embedded picture of the first audio file of the media that has one becomes its poster, replacing one
+/// only a provider wrote.
 pub(crate) async fn embedded_cover(st: &AppState, media: i32) {
-    if has_poster(&st.db, media).await {
+    if !cover_open(&st.db, media, true).await {
         return;
     }
     let id = sqlx::query_scalar!(
@@ -1172,7 +1206,7 @@ async fn store_embedded_cover(st: &AppState, media: i32, file: i32) -> Result<()
         .await
         .map_err(|e| e.to_string())?;
     if let Some(bytes) = cover {
-        store_cover(st, media, &bytes).await;
+        store_cover_over(st, media, &bytes, true).await;
     }
     Ok(())
 }

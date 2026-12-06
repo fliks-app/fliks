@@ -306,7 +306,7 @@ async fn store(
     Ok(true)
 }
 
-/// One file per minute past the cursor, only while nobody watches and the process is past its boot probes.
+/// One file per minute past the cursor, only once the process is past its boot probes.
 pub(super) fn spawn_backfill(st: AppState) {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(BACKFILL_EVERY);
@@ -319,10 +319,24 @@ pub(super) fn spawn_backfill(st: AppState) {
 }
 
 pub(super) async fn backfill_tick(st: &AppState) {
-    if st.stream.booted.elapsed() < BOOT_DELAY || st.presence.size() > 0 {
+    if st.stream.booted.elapsed() < BOOT_DELAY || backfill_busy(st, "SourceScan").await {
         return;
     }
     backfill_one(st).await;
+}
+
+/// A background task of `kind` is still live: the engine can hold it a whole playback, so the backfill
+/// waits for it instead of piling up one per tick.
+pub(super) async fn backfill_busy(st: &AppState, kind: &str) -> bool {
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM tasks WHERE kind = $1 AND priority = $2
+             AND state IN ('queued', 'running', 'paused'))"#,
+    )
+    .bind(kind)
+    .bind(band::BACKGROUND)
+    .fetch_one(&st.db)
+    .await
+    .unwrap_or(false)
 }
 
 async fn backfill_one(st: &AppState) {
@@ -483,4 +497,26 @@ async fn reprobe(st: &AppState, id: i32, path: &Path) -> Result<(), String> {
         return Err(e);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod backfill_tests {
+    use super::*;
+
+    #[sqlx::test(migrations = false)]
+    async fn the_backfill_waits_while_its_previous_task_is_live(pool: sqlx::PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        let st = AppState::new(
+            pool.clone(),
+            crate::config::Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        assert!(!backfill_busy(&st, "SourceScan").await);
+        let new = tasks::NewTask::new("SourceScan")
+            .payload(serde_json::json!({"fileId": 1, "path": "/m/a.mkv", "info": {}}))
+            .priority(band::BACKGROUND);
+        tasks::enqueue(&st, new).await.unwrap();
+        assert!(backfill_busy(&st, "SourceScan").await);
+        assert!(!backfill_busy(&st, "GenerateSprite").await);
+    }
 }

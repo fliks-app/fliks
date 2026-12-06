@@ -253,3 +253,220 @@ async fn a_refresh_of_an_unmatched_movie_reads_its_sidecar_art(pool: PgPool) {
     assert_eq!(s, 201, "{b}");
     assert!(until_poster_and(&c, m, |s| s.0.is_some()).await.0.is_some());
 }
+
+fn jpeg_bytes() -> Vec<u8> {
+    let mut out = vec![];
+    image::RgbImage::from_pixel(60, 90, image::Rgb([9; 3]))
+        .write_to(
+            &mut std::io::Cursor::new(&mut out),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    out
+}
+
+/// A probed movie whose frame the fake engine captures; returns the media id.
+async fn framed_movie(c: &Ctx) -> i32 {
+    let lib = c.dir.join("lib");
+    let l = library(c, "L", &lib, r#"["movie"]"#).await;
+    let m = movie(c, &lib, l, "Film").await;
+    sqlx::query(r#"UPDATE media_files SET "streamInfo" = $1 WHERE "mediaId" = $2"#)
+        .bind(probe_ok()["info"].clone())
+        .bind(m)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        r#"INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version)
+           SELECT i.id, f.id, $1, 0 FROM items i, media_files f
+           WHERE i."mediaId" = $1 AND f."mediaId" = $1"#,
+    )
+    .bind(m)
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    c.fake
+        .script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
+    c.fake.script(
+        "GET",
+        "/v1/jobs/j1",
+        vec![ok(json!({"jobId": "j1", "kind": "Still", "mediaFileId": 1, "priority": "high",
+            "state": "done", "pct": 1.0, "createdMs": 1.0,
+            "result": {"type": "Still", "still": {"mime": "image/jpeg", "bytes": 1, "atSeconds": 2.0}}}))],
+    );
+    c.fake.script(
+        "GET",
+        "/v1/stills/1/j1",
+        vec![crate::engine::testkit::bytes(jpeg_bytes())],
+    );
+    m
+}
+
+async fn framed_ctx(pool: PgPool) -> Ctx {
+    let mut features = RUNTIME.to_vec();
+    features.push("still");
+    ctx_hello(pool, None, hello_body(&features, "x")).await
+}
+
+fn still_priorities(c: &Ctx) -> Vec<Value> {
+    c.fake
+        .seen("POST", "/v1/jobs")
+        .iter()
+        .filter(|j| j.body["kind"]["type"] == "Still")
+        .map(|j| j.body["priority"].clone())
+        .collect()
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_attended_frame_capture_is_submitted_high(pool: PgPool) {
+    let c = framed_ctx(pool).await;
+    let m = framed_movie(&c).await;
+    let uri = format!("/api/media/{m}/images/fanart/still");
+    let (s, b) = call(&c, "POST", &uri, &c.admin, json!({"atSeconds": 2})).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(still_priorities(&c), [json!("high")]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_frame_preview_is_submitted_high(pool: PgPool) {
+    let c = framed_ctx(pool).await;
+    let m = framed_movie(&c).await;
+    let uri = format!("/api/media/{m}/images/fanart/candidates/capture/preview");
+    let (s, _) = call(&c, "GET", &uri, &c.admin, json!({})).await;
+    assert_eq!(s, 200);
+    assert_eq!(still_priorities(&c), [json!("high")]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_automatic_frame_is_submitted_low(pool: PgPool) {
+    let c = framed_ctx(pool).await;
+    let m = framed_movie(&c).await;
+    fill(&c.st, m, When::Refresh).await;
+    assert_eq!(still_priorities(&c), [json!("low")]);
+}
+
+async fn poster_of(c: &Ctx, m: i32) -> (Option<String>, Option<String>) {
+    sqlx::query_as(
+        r#"SELECT "posterUrl", (SELECT provider FROM media_field_sources
+             WHERE "mediaId" = $1 AND field = 'posterUrl') FROM media WHERE id = $1"#,
+    )
+    .bind(m)
+    .fetch_one(&c.st.db)
+    .await
+    .unwrap()
+}
+
+/// A movie with poster `url`, sourced by `src` (provider, locked).
+async fn posted(
+    c: &Ctx,
+    l: i32,
+    lib: &Path,
+    folder: &str,
+    url: Option<&str>,
+    src: Option<(&str, bool)>,
+) -> i32 {
+    let m = movie(c, lib, l, folder).await;
+    sqlx::query(r#"UPDATE media SET "posterUrl" = $2 WHERE id = $1"#)
+        .bind(m)
+        .bind(url)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    if let Some((provider, locked)) = src {
+        sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'posterUrl', $2, $3)"#)
+            .bind(m)
+            .bind(provider)
+            .bind(locked)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+    }
+    m
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_late_embedded_cover_wins_in_either_order_and_survives_a_refresh(pool: PgPool) {
+    use crate::{ingest::books::store_cover_over, media::field_sources::provider_may_write_poster};
+    use fliks_domain::external_id::Namespace;
+    let c = ctx(pool).await;
+    let lib = c.dir.join("lib");
+    let l = library(&c, "L", &lib, r#"["movie"]"#).await;
+    let jpeg = jpeg_bytes();
+    let mb = Namespace::parse("musicbrainz").unwrap();
+    let embedded = |p: &Option<String>| {
+        p.as_deref()
+            .is_some_and(|u| u.starts_with("/api/images/media/"))
+    };
+    // Cover first: the provider's poster rule leaves it alone.
+    let first = posted(&c, l, &lib, "A", None, None).await;
+    store_cover_over(&c.st, first, &jpeg, true).await;
+    assert!(
+        !provider_may_write_poster(&c.st.db, first, Some(mb))
+            .await
+            .unwrap()
+    );
+    // Identification first: the late cover replaces the provider's poster, and a refresh does not take it back.
+    let late = posted(
+        &c,
+        l,
+        &lib,
+        "B",
+        Some("provider"),
+        Some(("musicbrainz", false)),
+    )
+    .await;
+    assert!(
+        provider_may_write_poster(&c.st.db, late, Some(mb))
+            .await
+            .unwrap()
+    );
+    store_cover_over(&c.st, late, &jpeg, true).await;
+    let (poster, source) = poster_of(&c, late).await;
+    assert!(embedded(&poster), "{poster:?}");
+    assert_eq!(source.as_deref(), Some("file"));
+    assert!(
+        !provider_may_write_poster(&c.st.db, late, Some(mb))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !provider_may_write_poster(&c.st.db, late, None)
+            .await
+            .unwrap()
+    );
+    // The folder image that follows the embedded cover does not replace it.
+    let folder = {
+        let mut out = vec![];
+        image::RgbImage::from_pixel(60, 90, image::Rgb([200; 3]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut out),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        out
+    };
+    let before = poster_of(&c, late).await;
+    store_cover_over(&c.st, late, &folder, true).await;
+    store_cover_over(&c.st, first, &folder, true).await;
+    assert_eq!(poster_of(&c, late).await, before);
+    // A user's poster and a locked one are never replaced.
+    let user = posted(&c, l, &lib, "C", Some("user"), None).await;
+    let locked = posted(&c, l, &lib, "D", Some("mine"), Some(("musicbrainz", true))).await;
+    for m in [user, locked] {
+        store_cover_over(&c.st, m, &jpeg, true).await;
+    }
+    assert_eq!(poster_of(&c, user).await.0.as_deref(), Some("user"));
+    assert_eq!(poster_of(&c, locked).await.0.as_deref(), Some("mine"));
+    // Without the identification-first flag a provider poster stays.
+    let plain = posted(
+        &c,
+        l,
+        &lib,
+        "E",
+        Some("provider"),
+        Some(("musicbrainz", false)),
+    )
+    .await;
+    store_cover_over(&c.st, plain, &jpeg, false).await;
+    assert_eq!(poster_of(&c, plain).await.0.as_deref(), Some("provider"));
+}

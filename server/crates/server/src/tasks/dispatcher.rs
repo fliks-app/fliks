@@ -55,15 +55,22 @@ async fn pass(st: &AppState) -> Result<usize, TaskError> {
     settle(st).await?;
     reattach(st).await?;
     let paused = pause::status(&st.db).await?.active;
-    let mut usage = st.tasks.lane_usage();
+    let mut live = st.tasks.live_rows();
     let mut started = 0;
     for row in store::pick(&st.db, paused, PER_LANE).await? {
         let Some(kind) = kinds::lookup(&row.kind) else {
             continue;
         };
-        if st.tasks.is_live(row.id)
-            || usage.get(&row.lane).copied().unwrap_or(0) >= kind.limit.cap()
-        {
+        let floor = if kind.urgency_slots {
+            row.priority
+        } else {
+            i32::MIN
+        };
+        let used = live
+            .iter()
+            .filter(|(lane, p)| *lane == row.lane && *p >= floor)
+            .count();
+        if st.tasks.is_live(row.id) || used >= kind.limit.cap() as usize {
             continue;
         }
         let Some(running) = st.tasks.gate().enter() else {
@@ -72,7 +79,7 @@ async fn pass(st: &AppState) -> Result<usize, TaskError> {
         let Some(row) = store::start(&st.db, row.id).await? else {
             continue;
         };
-        *usage.entry(row.lane.clone()).or_default() += 1;
+        live.push((row.lane.clone(), row.priority));
         started += 1;
         spawn_body(st.clone(), row, kind, running);
     }
@@ -127,7 +134,9 @@ async fn settle(st: &AppState) -> Result<(), TaskError> {
 
 fn spawn_body(st: AppState, row: TaskRow, kind: &'static Kind, running: gate::Running) {
     let cancel = CancellationToken::new();
-    let generation = st.tasks.register(row.id, &row.lane, cancel.clone());
+    let generation = st
+        .tasks
+        .register(row.id, &row.lane, row.priority, cancel.clone());
     st.tasks.progress().clear(row.id);
     if kind.legacy_producer && !row.unlisted() {
         st.hub.emit_admin(SseEvent::CommandStarted {
@@ -246,5 +255,51 @@ async fn rerun(st: &AppState, row: &TaskRow) {
     }
     if let Err(e) = store::insert(&st.db, again, Entry::Call).await {
         tracing::error!("task {}: cannot rerun: {e}", row.id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        config::Config,
+        tasks::model::{NewTask, band},
+    };
+    use sqlx::PgPool;
+    use tokio_util::sync::CancellationToken;
+
+    async fn queue(st: &AppState, file: i64, priority: i32) {
+        let new = NewTask::new("SourceScan")
+            .payload(serde_json::json!({"fileId": file}))
+            .priority(priority);
+        store::insert(&st.db, new, store::Entry::Call)
+            .await
+            .unwrap();
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn held_engine_tasks_do_not_fill_the_lane_for_a_more_urgent_one(pool: PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        let st = AppState::new(
+            pool,
+            Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        for id in [1, 2] {
+            st.tasks
+                .register(id, "engine", band::NORMAL, CancellationToken::new());
+        }
+        queue(&st, 10, band::NORMAL).await;
+        assert_eq!(
+            pass(&st).await.unwrap(),
+            0,
+            "an equal task waits for a slot"
+        );
+        queue(&st, 11, band::USER).await;
+        assert_eq!(
+            pass(&st).await.unwrap(),
+            1,
+            "a user task starts past the held ones"
+        );
     }
 }

@@ -179,6 +179,10 @@ async fn run(
         work_locked.extend(field_sources::not_from_file(&mut *c, media).await?);
         work_locked.extend(crate::media::service::fields::unsourced(&mut c, media).await?);
     }
+    // A poster of the file's own (embedded or folder cover) or a hand edit is never replaced by a provider's.
+    if !field_sources::provider_may_write_poster(&st.db, media, None).await? {
+        work_locked.push(Field::PosterUrl);
+    }
     let edition_locked = match edition {
         Some(e) => Some(editions::locked_fields(&st.db, e).await?),
         None => None,

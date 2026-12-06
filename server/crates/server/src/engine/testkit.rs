@@ -24,6 +24,16 @@ pub struct Answer {
     pub body: Option<Value>,
     pub headers: Vec<(&'static str, String)>,
     pub delay_ms: u64,
+    /// Sent as is, with no content type, in place of `body`.
+    pub raw: Option<Vec<u8>>,
+}
+
+/// A 200 answer whose body is `bytes`.
+pub fn bytes(bytes: Vec<u8>) -> Answer {
+    Answer {
+        raw: Some(bytes),
+        ..status(200)
+    }
 }
 
 pub fn ok(body: Value) -> Answer {
@@ -32,6 +42,7 @@ pub fn ok(body: Value) -> Answer {
         body: Some(body),
         headers: vec![],
         delay_ms: 0,
+        raw: None,
     }
 }
 
@@ -46,6 +57,7 @@ pub fn status(status: u16) -> Answer {
         body: None,
         headers: vec![],
         delay_ms: 0,
+        raw: None,
     }
 }
 
@@ -200,6 +212,9 @@ fn json_response(a: &Answer) -> Response {
     let mut res = Response::builder().status(a.status);
     for (k, v) in &a.headers {
         res = res.header(*k, v);
+    }
+    if let Some(raw) = &a.raw {
+        return res.body(Body::from(raw.clone())).unwrap();
     }
     match &a.body {
         Some(b) => res

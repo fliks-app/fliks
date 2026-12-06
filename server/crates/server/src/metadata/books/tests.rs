@@ -1202,3 +1202,91 @@ async fn a_work_snapshot_within_its_ttl_is_served_without_a_call(db: PgPool) {
         1
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_provider_never_replaces_the_poster_a_file_wrote(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let isbns = [
+        "9780306406157",
+        "9780306406164",
+        "9780306406171",
+        "9780306406188",
+    ];
+    let mut ol = anchor();
+    for (n, isbn) in isbns.iter().enumerate() {
+        ol.works.insert(
+            format!("OL{}W", n + 2),
+            json!({"title": format!("Alpha {n}"), "authors": [{"name": "Una Roe", "id": "OL7A"}]}),
+        );
+        ol = ol.edition(
+            Namespace::ISBN,
+            isbn,
+            json!({"externalId": format!("OL{n}M"), "title": format!("Alpha {n}"),
+                   "posterUrl": "http://img/a.jpg", "isbn13": [isbn]}),
+        );
+    }
+    let st = state(&db, vec![ol]);
+    let poster = |url: Option<&'static str>| {
+        let db = db.clone();
+        async move {
+            let media = book(&db).await;
+            sqlx::query(r#"UPDATE media SET "posterUrl" = $2 WHERE id = $1"#)
+                .bind(media)
+                .bind(url)
+                .execute(&db)
+                .await
+                .unwrap();
+            media
+        }
+    };
+    let file = poster(Some("/api/images/media/1/poster?v=f")).await;
+    let hand = poster(Some("/api/images/media/2/poster?v=h")).await;
+    sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'posterUrl', NULL, true)"#)
+        .bind(hand)
+        .execute(&db)
+        .await
+        .unwrap();
+    let marked = poster(Some("/api/images/media/3/poster?v=m")).await;
+    sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider) VALUES ($1, 'posterUrl', 'file')"#)
+        .bind(marked)
+        .execute(&db)
+        .await
+        .unwrap();
+    let empty = poster(None).await;
+    for (n, media) in [file, hand, marked, empty].into_iter().enumerate() {
+        let ed = edition(&db, media, "text").await;
+        let m = BookMatch {
+            work: format!("OL{}W", n + 2),
+            edition: vec![(Namespace::ISBN, isbns[n].to_owned())],
+            confidence: 100,
+        };
+        for _ in 0..2 {
+            attach(&st, media, Some(ed), &m, P).await.unwrap();
+        }
+    }
+    let url = |m: i32| {
+        let db = db.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<String>>(
+                r#"SELECT "posterUrl" FROM media WHERE id = $1"#,
+            )
+            .bind(m)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(
+        url(file).await.as_deref(),
+        Some("/api/images/media/1/poster?v=f")
+    );
+    assert_eq!(
+        url(hand).await.as_deref(),
+        Some("/api/images/media/2/poster?v=h")
+    );
+    assert_eq!(
+        url(marked).await.as_deref(),
+        Some("/api/images/media/3/poster?v=m")
+    );
+    assert_eq!(url(empty).await.as_deref(), Some("http://img/a.jpg"));
+}

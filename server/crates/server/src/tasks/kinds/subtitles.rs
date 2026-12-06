@@ -33,6 +33,7 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
         body: Some(|ctx| sync::body(ctx).boxed()),
         lane: |_, _| "subtitle-sync".to_owned(),
         limit: Limit::N(2),
+        urgency_slots: true,
         dedupe: |p| Some(sync::dedupe_key(num(p, "subtitleId") as i32)),
         priority: band::USER,
         interruptible: true,

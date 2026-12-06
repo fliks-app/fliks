@@ -202,11 +202,25 @@ async fn auto_sync_runs_a_sync_job_after_the_download(pool: PgPool) {
     );
     let got = crate::subtitles::scheduler::search_missing_for_media(&c.st, c.media, c.file).await;
     assert_eq!(got, ["en"]);
-    let synced: bool =
-        sqlx::query_scalar(r#"SELECT synced FROM subtitle_files WHERE "providerType" = 'subdl'"#)
+    let parent: Option<i64> =
+        sqlx::query_scalar(r#"SELECT "parentId" FROM tasks WHERE kind = 'SubtitleAutoSync'"#)
             .fetch_one(&c.pool)
             .await
             .unwrap();
+    assert_eq!(parent, None, "a manual search does not wait for the sync");
+    let mut synced = false;
+    for _ in 0..200 {
+        synced = sqlx::query_scalar(
+            r#"SELECT synced FROM subtitle_files WHERE "providerType" = 'subdl'"#,
+        )
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+        if synced {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
     assert!(synced);
     assert_eq!(
         c.fake.seen("POST", "/v1/jobs")[0].body["kind"]["type"],

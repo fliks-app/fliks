@@ -33,12 +33,21 @@
       "as": "admin",
       "expect": {
         "body": {
-          "error": "Bad Request",
-          "message": "Detection already running for season #3",
-          "statusCode": 400
+          "body": {
+            "mediaId": 19,
+            "seasonId": 3,
+            "seasonNumber": 1
+          },
+          "id": 1,
+          "name": "IntroDetection",
+          "status": "queued",
+          "trigger": "manual"
         },
-        "status": 400
+        "status": 201
       },
+      "ignore": [
+        "$.status"
+      ],
       "method": "POST",
       "path": "/api/markers/season/3/detect"
     },

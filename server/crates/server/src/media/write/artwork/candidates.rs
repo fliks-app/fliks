@@ -293,12 +293,12 @@ pub(crate) async fn bytes(st: &AppState, pick: &Pick) -> Result<Option<Vec<u8>>,
     match pick {
         Pick::Url(u) if is_reference(u) => st.images.reference_bytes(u).await.map(Some),
         Pick::Url(_) => Ok(None),
-        Pick::Embedded(file) => capture::embedded(st, *file, JobPriority::Normal).await,
+        Pick::Embedded(file) => capture::embedded(st, *file, JobPriority::High).await,
         Pick::Sidecar(path) => tokio::fs::read(path)
             .await
             .map(Some)
             .map_err(|e| e.to_string()),
-        Pick::Frame(file) => capture::frame(st, *file, None, JobPriority::Normal)
+        Pick::Frame(file) => capture::frame(st, *file, None, JobPriority::High)
             .await
             .map(Some),
     }

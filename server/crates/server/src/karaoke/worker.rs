@@ -1,15 +1,18 @@
 //! The server's own karaoke worker (`docs/spec/karaoke.md` rule 13): it leases the karaoke steps of
 //! the worker queue under the workers' lease and fence, and runs them on the main engine.
 use super::jobs::{self, Step};
-use super::run::{self, Failure, Lease};
+use super::run::{self, EngineJob, Failure, Lease};
 use crate::{
     queue::{self, store as queue_store},
     settings,
     state::AppState,
     sync::MutexExt,
-    tasks::exec::worker::{self, FROM},
+    tasks::{
+        exec::worker::{self, FROM},
+        model::engine_priority,
+    },
 };
-use fliks_engine_core::api::JobPriority;
+use fliks_engine_core::api::{JobPriority, JobRequest};
 use std::{
     sync::{
         Arc, Mutex,
@@ -21,6 +24,7 @@ use tokio::sync::Notify;
 
 /// The `workerId` of its leases.
 pub const KEY: &str = "server:karaoke";
+
 /// Steps run at once; unattended ones share one of them (`jobs::ATTENDED`).
 const SLOTS: i64 = 2;
 /// Progress reaches the queue and the viewers at most this often.
@@ -108,29 +112,22 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
         file,
         meta,
         priority: if t.priority >= jobs::ATTENDED {
-            JobPriority::Normal
+            JobPriority::High
         } else {
-            JobPriority::Low
+            engine_priority(t.priority)
         },
         engine: engine.clone(),
         progress,
     };
     jobs::announce(st, meta.item, "running", Some(step.kind()), None).await;
-    let hb = tokio::spawn(heartbeat(st.clone(), fence, pct, beat, engine));
+    let attended = t.priority >= jobs::ATTENDED;
+    let hb = tokio::spawn(heartbeat(st.clone(), fence, attended, pct, beat, engine));
     let inner = st.clone();
     let ran = tokio::spawn(async move { run::execute(&inner, &lease, step).await }).await;
     hb.abort();
     let ran = ran.unwrap_or_else(|e| Err(Failure::from(format!("the run stopped: {e}")).into()));
     // A request that joined the chain meanwhile raised the row: its next steps follow.
-    let priority: i32 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        r#"SELECT t.priority FROM {FROM} WHERE w."jobId" = $1"#
-    )))
-    .bind(t.id)
-    .fetch_optional(&st.db)
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(t.priority);
+    let priority = current_priority(st, t.id).await.unwrap_or(t.priority);
     match ran {
         Ok(r) if r.committed => {
             if step == Step::Separate
@@ -183,16 +180,56 @@ async fn drop_lease(st: &AppState, (id, key, attempt): (i64, &str, i32), why: &s
     }
 }
 
+async fn current_priority(st: &AppState, job: i64) -> Option<i32> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT t.priority FROM {FROM} WHERE w."jobId" = $1"#
+    )))
+    .bind(job)
+    .fetch_optional(&st.db)
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Resubmits the running engine job at High, once per job: the engine raises a begun job on an identical
+/// High request.
+async fn raise_engine_job(
+    st: &AppState,
+    engine: &Mutex<(bool, Option<(String, JobRequest)>)>,
+    raised: &mut Option<String>,
+) {
+    let Some((job, mut req)) = engine.lock_clean().1.clone() else {
+        return;
+    };
+    if raised.as_deref() == Some(job.as_str()) {
+        return;
+    }
+    *raised = Some(job.clone());
+    req.priority = Some(JobPriority::High);
+    match st.engine.submit_job(&req).await {
+        Ok(other) if other != job => {
+            if let Err(e) = st.engine.cancel_job(&other).await {
+                tracing::warn!("karaoke engine job {other} not cancelled: {e}");
+            }
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!("karaoke engine job not raised: {e}"),
+    }
+}
+
 /// Renews the lease and reports the progress; a cancel or a lost lease stops the engine job.
 async fn heartbeat(
     st: AppState,
     (id, key, attempt): (i64, &'static str, i32),
+    attended: bool,
     pct: Arc<AtomicU64>,
     beat: Arc<Notify>,
-    engine: Arc<Mutex<(bool, Option<String>)>>,
+    engine: EngineJob,
 ) {
     let every = Duration::from_secs(u64::from(queue_store::HEARTBEAT_S));
     let mut last = Instant::now();
+    let mut lifted = false;
+    let mut raised: Option<String> = None;
     loop {
         tokio::select! {
             () = tokio::time::sleep(every) => {}
@@ -202,12 +239,22 @@ async fn heartbeat(
         last = Instant::now();
         let p = f64::from_bits(pct.load(Ordering::Relaxed)) / 100.0;
         match queue_store::heartbeat(&st.db, id, key, attempt, p, false, None).await {
-            Ok(Some(b)) if !b.cancel => queue::beat_events(&st, id, p, false, None).await,
+            Ok(Some(b)) if !b.cancel => {
+                queue::beat_events(&st, id, p, false, None).await;
+                lifted = lifted
+                    || (!attended
+                        && current_priority(&st, id)
+                            .await
+                            .is_some_and(|n| n >= jobs::ATTENDED));
+                if lifted {
+                    raise_engine_job(&st, &engine, &mut raised).await;
+                }
+            }
             Ok(_) => {
                 let job = {
                     let mut g = engine.lock_clean();
                     g.0 = true;
-                    g.1.clone()
+                    g.1.clone().map(|(job, _)| job)
                 };
                 if let Some(job) = job
                     && let Err(e) = st.engine.cancel_job(&job).await
@@ -218,5 +265,86 @@ async fn heartbeat(
             }
             Err(e) => tracing::warn!("karaoke job {id} heartbeat failed: {e}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::testkit::{FEATURES, Fake, hello_body, ok};
+    use fliks_engine_core::api::{JobKind, MediaRef};
+    use serde_json::json;
+
+    #[sqlx::test(migrations = false)]
+    async fn a_raised_step_resubmits_its_running_engine_job_high(pool: sqlx::PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        let fake = Fake::start().await;
+        fake.hello(Some(hello_body(&FEATURES, "x")));
+        fake.script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
+        let env = [
+            ("FLIKS_ENGINE_URL", fake.url.clone()),
+            ("FLIKS_ENGINE_TOKEN", "tok".into()),
+        ];
+        let cfg = crate::config::Config::from_lookup(|k| {
+            env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
+        });
+        let st = AppState::new(pool.clone(), cfg, "0123456789abcdef0123456789abcdef");
+        st.engine.start_with(Some(pool), 4849).await;
+        let req = JobRequest {
+            kind: JobKind::Fingerprint {
+                window: fliks_engine_core::api::FingerprintWindow::Head,
+                max_lookup_minutes: None,
+            },
+            media: MediaRef {
+                media_file_id: 1,
+                path: "/m/a.flac".into(),
+            },
+            priority: Some(JobPriority::Low),
+            force: false,
+        };
+        let engine = Mutex::new((false, Some(("j1".to_owned(), req))));
+        let mut raised = None;
+        raise_engine_job(&st, &engine, &mut raised).await;
+        raise_engine_job(&st, &engine, &mut raised).await;
+        let sent = fake.seen("POST", "/v1/jobs");
+        assert_eq!(sent.len(), 1, "once per job");
+        assert_eq!(sent[0].body["priority"], "high");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_raise_answered_by_another_job_cancels_the_stranger(pool: sqlx::PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        let fake = Fake::start().await;
+        fake.hello(Some(hello_body(&FEATURES, "x")));
+        fake.script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j2"}))]);
+        fake.script(
+            "DELETE",
+            "/v1/jobs/j2",
+            vec![crate::engine::testkit::status(204)],
+        );
+        let env = [
+            ("FLIKS_ENGINE_URL", fake.url.clone()),
+            ("FLIKS_ENGINE_TOKEN", "tok".into()),
+        ];
+        let cfg = crate::config::Config::from_lookup(|k| {
+            env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
+        });
+        let st = AppState::new(pool.clone(), cfg, "0123456789abcdef0123456789abcdef");
+        st.engine.start_with(Some(pool), 4849).await;
+        let req = JobRequest {
+            kind: JobKind::Fingerprint {
+                window: fliks_engine_core::api::FingerprintWindow::Head,
+                max_lookup_minutes: None,
+            },
+            media: MediaRef {
+                media_file_id: 1,
+                path: "/m/a.flac".into(),
+            },
+            priority: Some(JobPriority::Low),
+            force: false,
+        };
+        let engine = Mutex::new((false, Some(("j1".to_owned(), req))));
+        raise_engine_job(&st, &engine, &mut None).await;
+        assert_eq!(fake.seen("DELETE", "/v1/jobs/j2").len(), 1);
     }
 }

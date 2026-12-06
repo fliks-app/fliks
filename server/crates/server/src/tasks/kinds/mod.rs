@@ -105,6 +105,9 @@ pub struct Kind {
     /// The lane of a task from its kind name and payload.
     pub lane: fn(&str, &Value) -> String,
     pub limit: Limit,
+    /// The lane's slots hold engine jobs the engine itself holds under a playback: only live tasks at least as
+    /// urgent as a candidate count against it, as in the engine's own pump.
+    pub urgency_slots: bool,
     pub dedupe: fn(&Value) -> Option<String>,
     pub priority: i32,
     pub pausable: bool,
@@ -169,6 +172,7 @@ impl Kind {
             activity: None,
             lane: own_lane,
             limit: Limit::One,
+            urgency_slots: false,
             dedupe: no_dedupe,
             priority: band::NORMAL,
             pausable: false,
@@ -206,6 +210,7 @@ impl Kind {
             executor: Executor::Engine,
             lane: |_, _| "engine".to_owned(),
             limit: Limit::N(2),
+            urgency_slots: true,
             dup: Duplicates {
                 tick: Dup::Join,
                 route: Dup::Join,

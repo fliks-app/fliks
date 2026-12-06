@@ -9,8 +9,8 @@ use super::{
 };
 use crate::sync::MutexExt;
 use fliks_engine_core::api::{
-    BgJobState, EngineEvent, FingerprintWindow, HeartbeatRequest, JobKind, JobRequest, JobResult,
-    MediaRef, SessionAction,
+    BgJobState, EngineEvent, FingerprintWindow, HeartbeatRequest, JobKind, JobPriority, JobRequest,
+    JobResult, MediaRef, SessionAction,
 };
 use serde_json::{Value, json};
 use std::time::Instant;
@@ -1133,6 +1133,70 @@ mod jobs {
         e.resync_jobs().await;
         assert!(waiting(&e));
         run.abort();
+    }
+
+    async fn within<T>(f: impl std::future::Future<Output = T>) -> T {
+        tokio::time::timeout(Duration::from_secs(5), f)
+            .await
+            .expect("timed out")
+    }
+
+    fn still_job() -> Answer {
+        job_snapshot(
+            "done",
+            json!({"kind": "Still", "result": {"type": "Still", "still": {"mime": "image/jpeg", "bytes": 1, "atSeconds": 1.0}}}),
+        )
+    }
+
+    async fn still_engine() -> (Fake, Engine) {
+        let (f, e) = connected(still_job()).await;
+        f.script("GET", "/v1/stills/3/j1", vec![ok(json!({}))]);
+        f.script("GET", "/v1/stills/4/j1", vec![ok(json!({}))]);
+        (f, e)
+    }
+
+    fn media(id: u32) -> MediaRef {
+        MediaRef {
+            media_file_id: id,
+            path: format!("/m/{id}.mkv"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_still_is_submitted_at_the_priority_asked() {
+        let (f, e) = still_engine().await;
+        for (p, sent) in [(JobPriority::High, "high"), (JobPriority::Low, "low")] {
+            e.still(media(3), Default::default(), 1.0, p).await.unwrap();
+            assert_eq!(
+                f.seen("POST", "/v1/jobs").last().unwrap().body["priority"],
+                sent
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn stills_of_one_file_run_independently() {
+        let (f, e) = still_engine().await;
+        f.script(
+            "POST",
+            "/v1/jobs",
+            vec![ok(json!({"jobId": "j1"})), ok(json!({"jobId": "j1"}))],
+        );
+        let held = f.pause("POST", "/v1/jobs");
+        let first = {
+            let e = e.clone();
+            tokio::spawn(async move {
+                e.still(media(3), Default::default(), 1.0, JobPriority::Low)
+                    .await
+            })
+        };
+        within(held.reached()).await;
+        within(e.still(media(3), Default::default(), 1.0, JobPriority::High))
+            .await
+            .unwrap();
+        held.release();
+        within(first).await.unwrap().unwrap();
+        assert_eq!(f.seen("POST", "/v1/jobs").len(), 2);
     }
 }
 
