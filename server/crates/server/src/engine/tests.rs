@@ -1135,6 +1135,12 @@ mod jobs {
         run.abort();
     }
 
+    async fn within<T>(f: impl std::future::Future<Output = T>) -> T {
+        tokio::time::timeout(Duration::from_secs(5), f)
+            .await
+            .expect("timed out")
+    }
+
     fn still_job() -> Answer {
         job_snapshot(
             "done",
@@ -1184,8 +1190,8 @@ mod jobs {
                     .await
             })
         };
-        held.reached().await;
-        e.still(media(4), Default::default(), 1.0, JobPriority::High)
+        within(held.reached()).await;
+        within(e.still(media(4), Default::default(), 1.0, JobPriority::High))
             .await
             .unwrap();
         let same = {
@@ -1198,8 +1204,8 @@ mod jobs {
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(f.seen("POST", "/v1/jobs").len(), 2, "the same file waits");
         held.release();
-        first.await.unwrap().unwrap();
-        same.await.unwrap().unwrap();
+        within(first).await.unwrap().unwrap();
+        within(same).await.unwrap().unwrap();
     }
 }
 

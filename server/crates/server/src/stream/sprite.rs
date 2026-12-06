@@ -11,7 +11,9 @@ pub(super) fn spawn_backfill(st: AppState) {
         let mut cursor = 0;
         loop {
             tokio::time::sleep(super::BACKFILL_EVERY).await;
-            if st.stream.booted.elapsed() < super::scan::BOOT_DELAY {
+            if st.stream.booted.elapsed() < super::scan::BOOT_DELAY
+                || super::scan::backfill_busy(&st, "GenerateSprite").await
+            {
                 continue;
             }
             if !crate::ingest::setting_on(&st.db, "sprites_auto_generate_on_import")

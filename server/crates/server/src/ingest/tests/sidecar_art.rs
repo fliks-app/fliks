@@ -254,14 +254,22 @@ async fn a_refresh_of_an_unmatched_movie_reads_its_sidecar_art(pool: PgPool) {
     assert!(until_poster_and(&c, m, |s| s.0.is_some()).await.0.is_some());
 }
 
-#[sqlx::test(migrations = false)]
-async fn an_attended_frame_capture_is_submitted_high(pool: PgPool) {
-    let mut features = RUNTIME.to_vec();
-    features.push("still");
-    let c = ctx_hello(pool, None, hello_body(&features, "x")).await;
+fn jpeg_bytes() -> Vec<u8> {
+    let mut out = vec![];
+    image::RgbImage::from_pixel(60, 90, image::Rgb([9; 3]))
+        .write_to(
+            &mut std::io::Cursor::new(&mut out),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    out
+}
+
+/// A probed movie whose frame the fake engine captures; returns the media id.
+async fn framed_movie(c: &Ctx) -> i32 {
     let lib = c.dir.join("lib");
-    let l = library(&c, "L", &lib, r#"["movie"]"#).await;
-    let m = movie(&c, &lib, l, "Film").await;
+    let l = library(c, "L", &lib, r#"["movie"]"#).await;
+    let m = movie(c, &lib, l, "Film").await;
     sqlx::query(r#"UPDATE media_files SET "streamInfo" = $1 WHERE "mediaId" = $2"#)
         .bind(probe_ok()["info"].clone())
         .bind(m)
@@ -286,11 +294,53 @@ async fn an_attended_frame_capture_is_submitted_high(pool: PgPool) {
             "state": "done", "pct": 1.0, "createdMs": 1.0,
             "result": {"type": "Still", "still": {"mime": "image/jpeg", "bytes": 1, "atSeconds": 2.0}}}))],
     );
-    c.fake.script("GET", "/v1/stills/1", vec![ok(json!({}))]);
+    c.fake.script(
+        "GET",
+        "/v1/stills/1",
+        vec![crate::engine::testkit::bytes(jpeg_bytes())],
+    );
+    m
+}
+
+async fn framed_ctx(pool: PgPool) -> Ctx {
+    let mut features = RUNTIME.to_vec();
+    features.push("still");
+    ctx_hello(pool, None, hello_body(&features, "x")).await
+}
+
+fn still_priorities(c: &Ctx) -> Vec<Value> {
+    c.fake
+        .seen("POST", "/v1/jobs")
+        .iter()
+        .filter(|j| j.body["kind"]["type"] == "Still")
+        .map(|j| j.body["priority"].clone())
+        .collect()
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_attended_frame_capture_is_submitted_high(pool: PgPool) {
+    let c = framed_ctx(pool).await;
+    let m = framed_movie(&c).await;
     let uri = format!("/api/media/{m}/images/fanart/still");
-    call(&c, "POST", &uri, &c.admin, json!({"atSeconds": 2})).await;
-    let jobs = c.fake.seen("POST", "/v1/jobs");
-    assert_eq!(jobs.len(), 1);
-    assert_eq!(jobs[0].body["kind"]["type"], "Still");
-    assert_eq!(jobs[0].body["priority"], "high");
+    let (s, b) = call(&c, "POST", &uri, &c.admin, json!({"atSeconds": 2})).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(still_priorities(&c), [json!("high")]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_frame_preview_is_submitted_high(pool: PgPool) {
+    let c = framed_ctx(pool).await;
+    let m = framed_movie(&c).await;
+    let uri = format!("/api/media/{m}/images/fanart/candidates/capture/preview");
+    let (s, _) = call(&c, "GET", &uri, &c.admin, json!({})).await;
+    assert_eq!(s, 200);
+    assert_eq!(still_priorities(&c), [json!("high")]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_automatic_frame_is_submitted_low(pool: PgPool) {
+    let c = framed_ctx(pool).await;
+    let m = framed_movie(&c).await;
+    fill(&c.st, m, When::Refresh).await;
+    assert_eq!(still_priorities(&c), [json!("low")]);
 }
