@@ -25,6 +25,13 @@ impl Executor for Engine {
                     .await
                     .map_err(|e| TaskError::Failed(e.to_string()))?;
                 store::set_engine_job(&ctx.st.db, ctx.row.id, Some(&id)).await?;
+                // A lift that landed before the id was written found nothing to raise.
+                if store::get(&ctx.st.db, ctx.row.id)
+                    .await?
+                    .is_some_and(|now| now.priority > ctx.row.priority)
+                {
+                    raise(&ctx.st, ctx.row.id).await;
+                }
                 id
             }
         };
@@ -50,22 +57,31 @@ async fn open_job(ctx: &TaskCtx) -> Option<String> {
 }
 
 /// Resubmits the engine job of a running `engine` task at the priority its row now carries: the engine
-/// raises a begun job on an identical request of a higher priority.
+/// raises a begun job on an identical request of a higher priority. An answer naming another job is a
+/// stranger the engine made meanwhile, cancelled.
 pub async fn raise(st: &crate::state::AppState, id: i64) {
     let Ok(Some(row)) = store::get(&st.db, id).await else {
         return;
     };
+    if row.state != crate::tasks::TaskState::Running {
+        return;
+    }
     let kind = kinds::lookup(&row.kind).filter(|k| k.executor == kinds::Executor::Engine);
-    let (Some(request), Some(_)) = (kind.and_then(|k| k.request), row.engine_job_id.as_ref())
+    let (Some(request), Some(tracked)) = (kind.and_then(|k| k.request), row.engine_job_id.clone())
     else {
         return;
     };
-    match request(&row) {
-        Ok(req) => {
-            if let Err(e) = st.engine.submit_job(&req).await {
-                tracing::warn!("engine job of task {id} not raised: {e}");
+    let req = match request(&row) {
+        Ok(req) => req,
+        Err(e) => return tracing::warn!("engine job of task {id} not raised: {e}"),
+    };
+    match st.engine.submit_job(&req).await {
+        Ok(job) if job != tracked => {
+            if let Err(e) = st.engine.cancel_job(&job).await {
+                tracing::warn!("engine job {job} of task {id} not cancelled: {e}");
             }
         }
+        Ok(_) => {}
         Err(e) => tracing::warn!("engine job of task {id} not raised: {e}"),
     }
 }
@@ -125,5 +141,48 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(lifted, band::USER);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_raise_answered_by_another_job_cancels_the_stranger(pool: PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        let fake = Fake::start().await;
+        fake.hello(Some(hello_body(&FEATURES, "x")));
+        fake.script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j2"}))]);
+        fake.script(
+            "DELETE",
+            "/v1/jobs/j2",
+            vec![crate::engine::testkit::status(204)],
+        );
+        let env = [
+            ("FLIKS_ENGINE_URL", fake.url.clone()),
+            ("FLIKS_ENGINE_TOKEN", "tok".into()),
+        ];
+        let cfg =
+            Config::from_lookup(|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()));
+        let st = AppState::new(pool.clone(), cfg, "0123456789abcdef0123456789abcdef");
+        st.engine.start_with(Some(pool.clone()), 4849).await;
+        let id = store::insert(&pool, scan(band::USER), store::Entry::Call)
+            .await
+            .unwrap()
+            .id;
+        sqlx::query(r#"UPDATE tasks SET state = 'running', "engineJobId" = 'j1' WHERE id = $1"#)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        super::raise(&st, id).await;
+        assert_eq!(fake.seen("DELETE", "/v1/jobs/j2").len(), 1);
+        sqlx::query("UPDATE tasks SET state = 'done' WHERE id = $1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        super::raise(&st, id).await;
+        assert_eq!(
+            fake.seen("POST", "/v1/jobs").len(),
+            1,
+            "an ended task is not raised"
+        );
     }
 }

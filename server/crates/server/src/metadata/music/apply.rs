@@ -57,25 +57,6 @@ fn credited(c: &Credit) -> Credited {
     }
 }
 
-/// Whether `ns` may write the poster: there is none, or `ns` wrote it. A poster of another origin (the file's
-/// cover, a folder image) is never replaced, however late it landed.
-pub(crate) async fn owns_poster(
-    db: &sqlx::PgPool,
-    media: i32,
-    ns: Namespace,
-) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar(
-        r#"SELECT "posterUrl" IS NULL OR EXISTS (SELECT 1 FROM media_field_sources
-             WHERE "mediaId" = $1 AND field = 'posterUrl' AND provider = $2)
-           FROM media WHERE id = $1"#,
-    )
-    .bind(media)
-    .bind(ns.as_str())
-    .fetch_optional(db)
-    .await?
-    .unwrap_or(false))
-}
-
 /// The poster a provider names: the release's cover, then the group's poster, then the poster of the other
 /// providers of the album order, which are asked only when a download fails. A provider's poster never
 /// replaces one that did not come from `ns`.
@@ -93,7 +74,7 @@ async fn poster(
     {
         return Ok(None);
     }
-    if !owns_poster(&st.db, media, ns).await? {
+    if !field_sources::provider_may_write_poster(&st.db, media, Some(ns)).await? {
         return Ok(None);
     }
     let target = Target::media(media, Variant::Poster);

@@ -234,22 +234,15 @@ pub(crate) async fn store_cover_over(st: &AppState, media: i32, bytes: &[u8], ov
     }
 }
 
-/// Whether a cover may be written: no poster, or with `over_provider` one a provider wrote that nobody locked.
+/// Whether a cover may be written: no poster, or with `over_provider` one only a provider wrote.
 pub(crate) async fn cover_open(db: &PgPool, media: i32, over_provider: bool) -> bool {
-    if !over_provider {
-        return !has_poster(db, media).await;
+    if over_provider {
+        crate::media::field_sources::provider_may_write_poster(db, media, None)
+            .await
+            .unwrap_or(false)
+    } else {
+        !has_poster(db, media).await
     }
-    sqlx::query_scalar(
-        r#"SELECT "posterUrl" IS NULL OR EXISTS (SELECT 1 FROM media_field_sources
-             WHERE "mediaId" = $1 AND field = 'posterUrl' AND provider IS NOT NULL AND NOT locked)
-           FROM media WHERE id = $1"#,
-    )
-    .bind(media)
-    .fetch_optional(db)
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(false)
 }
 
 struct Facts {
@@ -1166,15 +1159,15 @@ pub async fn settled(st: &AppState, media: i32) -> bool {
     if let Err(e) = merge::settle(st, media).await {
         tracing::warn!("Post-import[book #{media}]: m4b merge: {e}");
     }
-    // Last: the engine can hold this Low job for a whole playback. A matched book's poster stays the provider's.
-    embedded_cover(st, media, false).await;
+    // Last: the engine can hold this Low job for a whole playback; the cover still beats a provider poster.
+    embedded_cover(st, media).await;
     complete
 }
 
-/// The embedded picture of the first audio file of the media that has one becomes its poster; `over_provider`
-/// when the poster was empty before an identification ran, whose provider poster it then replaces.
-pub(crate) async fn embedded_cover(st: &AppState, media: i32, over_provider: bool) {
-    if !over_provider && has_poster(&st.db, media).await {
+/// The embedded picture of the first audio file of the media that has one becomes its poster, replacing one
+/// only a provider wrote.
+pub(crate) async fn embedded_cover(st: &AppState, media: i32) {
+    if !cover_open(&st.db, media, true).await {
         return;
     }
     let id = sqlx::query_scalar!(
@@ -1191,17 +1184,12 @@ pub(crate) async fn embedded_cover(st: &AppState, media: i32, over_provider: boo
         Ok(None) => return,
         Err(e) => return tracing::warn!("cover of media #{media}: {e}"),
     };
-    if let Err(e) = store_embedded_cover(st, media, id, over_provider).await {
+    if let Err(e) = store_embedded_cover(st, media, id).await {
         tracing::warn!("Embedded cover of media #{media} not stored: {e}");
     }
 }
 
-async fn store_embedded_cover(
-    st: &AppState,
-    media: i32,
-    file: i32,
-    over_provider: bool,
-) -> Result<(), String> {
+async fn store_embedded_cover(st: &AppState, media: i32, file: i32) -> Result<(), String> {
     if !st.engine.job_applies("Cover", MediaFamily::Audio).await {
         return Ok(());
     }
@@ -1218,7 +1206,7 @@ async fn store_embedded_cover(
         .await
         .map_err(|e| e.to_string())?;
     if let Some(bytes) = cover {
-        store_cover_over(st, media, &bytes, over_provider).await;
+        store_cover_over(st, media, &bytes, true).await;
     }
     Ok(())
 }

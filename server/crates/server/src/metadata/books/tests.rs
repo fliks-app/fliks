@@ -1202,3 +1202,80 @@ async fn a_work_snapshot_within_its_ttl_is_served_without_a_call(db: PgPool) {
         1
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_provider_never_replaces_the_poster_a_file_wrote(db: PgPool) {
+    crate::db::migrate(&db).await.unwrap();
+    let ol = anchor().edition(
+        Namespace::ISBN,
+        ISBN,
+        json!({"externalId": "OL5M", "title": "Alpha", "posterUrl": "http://img/a.jpg", "isbn13": [ISBN]}),
+    );
+    let st = state(&db, vec![ol]);
+    let poster = |url: Option<&'static str>| {
+        let db = db.clone();
+        async move {
+            let media = book(&db).await;
+            sqlx::query(r#"UPDATE media SET "posterUrl" = $2 WHERE id = $1"#)
+                .bind(media)
+                .bind(url)
+                .execute(&db)
+                .await
+                .unwrap();
+            media
+        }
+    };
+    let file = poster(Some("/api/images/media/1/poster?v=f")).await;
+    let hand = poster(Some("/api/images/media/2/poster?v=h")).await;
+    sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider, locked) VALUES ($1, 'posterUrl', NULL, true)"#)
+        .bind(hand)
+        .execute(&db)
+        .await
+        .unwrap();
+    let marked = poster(Some("/api/images/media/3/poster?v=m")).await;
+    sqlx::query(r#"INSERT INTO media_field_sources ("mediaId", field, provider) VALUES ($1, 'posterUrl', 'file')"#)
+        .bind(marked)
+        .execute(&db)
+        .await
+        .unwrap();
+    let empty = poster(None).await;
+    for media in [file, hand, marked, empty] {
+        let ed = edition(&db, media, "text").await;
+        for _ in 0..2 {
+            attach(
+                &st,
+                media,
+                Some(ed),
+                &matched(&[(Namespace::ISBN, ISBN)]),
+                P,
+            )
+            .await
+            .unwrap();
+        }
+    }
+    let url = |m: i32| {
+        let db = db.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<String>>(
+                r#"SELECT "posterUrl" FROM media WHERE id = $1"#,
+            )
+            .bind(m)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(
+        url(file).await.as_deref(),
+        Some("/api/images/media/1/poster?v=f")
+    );
+    assert_eq!(
+        url(hand).await.as_deref(),
+        Some("/api/images/media/2/poster?v=h")
+    );
+    assert_eq!(
+        url(marked).await.as_deref(),
+        Some("/api/images/media/3/poster?v=m")
+    );
+    assert_eq!(url(empty).await.as_deref(), Some("http://img/a.jpg"));
+}

@@ -487,7 +487,7 @@ async fn separate(
             message: "no separation model is installed".into(),
         })?;
     let info = t.info.clone().ok_or("the file was not probed")?;
-    let audio = store::audio_sha256(st, t.file, &t.path, lease.priority).await?;
+    let audio = store::audio_sha256(st, t.file, &t.path, JobPriority::High).await?;
     let dir = store::file_dir(t.file);
     tokio::fs::create_dir_all(&dir)
         .await

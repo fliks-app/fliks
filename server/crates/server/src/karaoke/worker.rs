@@ -204,10 +204,16 @@ async fn raise_engine_job(
     if raised.as_deref() == Some(job.as_str()) {
         return;
     }
-    *raised = Some(job);
+    *raised = Some(job.clone());
     req.priority = Some(JobPriority::High);
-    if let Err(e) = st.engine.submit_job(&req).await {
-        tracing::warn!("karaoke engine job not raised: {e}");
+    match st.engine.submit_job(&req).await {
+        Ok(other) if other != job => {
+            if let Err(e) = st.engine.cancel_job(&other).await {
+                tracing::warn!("karaoke engine job {other} not cancelled: {e}");
+            }
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!("karaoke engine job not raised: {e}"),
     }
 }
 
@@ -303,5 +309,42 @@ mod tests {
         let sent = fake.seen("POST", "/v1/jobs");
         assert_eq!(sent.len(), 1, "once per job");
         assert_eq!(sent[0].body["priority"], "high");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_raise_answered_by_another_job_cancels_the_stranger(pool: sqlx::PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        let fake = Fake::start().await;
+        fake.hello(Some(hello_body(&FEATURES, "x")));
+        fake.script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j2"}))]);
+        fake.script(
+            "DELETE",
+            "/v1/jobs/j2",
+            vec![crate::engine::testkit::status(204)],
+        );
+        let env = [
+            ("FLIKS_ENGINE_URL", fake.url.clone()),
+            ("FLIKS_ENGINE_TOKEN", "tok".into()),
+        ];
+        let cfg = crate::config::Config::from_lookup(|k| {
+            env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
+        });
+        let st = AppState::new(pool.clone(), cfg, "0123456789abcdef0123456789abcdef");
+        st.engine.start_with(Some(pool), 4849).await;
+        let req = JobRequest {
+            kind: JobKind::Fingerprint {
+                window: fliks_engine_core::api::FingerprintWindow::Head,
+                max_lookup_minutes: None,
+            },
+            media: MediaRef {
+                media_file_id: 1,
+                path: "/m/a.flac".into(),
+            },
+            priority: Some(JobPriority::Low),
+            force: false,
+        };
+        let engine = Mutex::new((false, Some(("j1".to_owned(), req))));
+        raise_engine_job(&st, &engine, &mut None).await;
+        assert_eq!(fake.seen("DELETE", "/v1/jobs/j2").len(), 1);
     }
 }

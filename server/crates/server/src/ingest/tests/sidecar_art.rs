@@ -386,7 +386,7 @@ async fn posted(
 
 #[sqlx::test(migrations = false)]
 async fn a_late_embedded_cover_wins_in_either_order_and_survives_a_refresh(pool: PgPool) {
-    use crate::{ingest::books::store_cover_over, metadata::music::owns_poster};
+    use crate::{ingest::books::store_cover_over, media::field_sources::provider_may_write_poster};
     use fliks_domain::external_id::Namespace;
     let c = ctx(pool).await;
     let lib = c.dir.join("lib");
@@ -400,7 +400,11 @@ async fn a_late_embedded_cover_wins_in_either_order_and_survives_a_refresh(pool:
     // Cover first: the provider's poster rule leaves it alone.
     let first = posted(&c, l, &lib, "A", None, None).await;
     store_cover_over(&c.st, first, &jpeg, true).await;
-    assert!(!owns_poster(&c.st.db, first, mb).await.unwrap());
+    assert!(
+        !provider_may_write_poster(&c.st.db, first, Some(mb))
+            .await
+            .unwrap()
+    );
     // Identification first: the late cover replaces the provider's poster, and a refresh does not take it back.
     let late = posted(
         &c,
@@ -411,12 +415,40 @@ async fn a_late_embedded_cover_wins_in_either_order_and_survives_a_refresh(pool:
         Some(("musicbrainz", false)),
     )
     .await;
-    assert!(owns_poster(&c.st.db, late, mb).await.unwrap());
+    assert!(
+        provider_may_write_poster(&c.st.db, late, Some(mb))
+            .await
+            .unwrap()
+    );
     store_cover_over(&c.st, late, &jpeg, true).await;
     let (poster, source) = poster_of(&c, late).await;
     assert!(embedded(&poster), "{poster:?}");
     assert_eq!(source.as_deref(), Some("file"));
-    assert!(!owns_poster(&c.st.db, late, mb).await.unwrap());
+    assert!(
+        !provider_may_write_poster(&c.st.db, late, Some(mb))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !provider_may_write_poster(&c.st.db, late, None)
+            .await
+            .unwrap()
+    );
+    // The folder image that follows the embedded cover does not replace it.
+    let folder = {
+        let mut out = vec![];
+        image::RgbImage::from_pixel(60, 90, image::Rgb([200; 3]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut out),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        out
+    };
+    let before = poster_of(&c, late).await;
+    store_cover_over(&c.st, late, &folder, true).await;
+    store_cover_over(&c.st, first, &folder, true).await;
+    assert_eq!(poster_of(&c, late).await, before);
     // A user's poster and a locked one are never replaced.
     let user = posted(&c, l, &lib, "C", Some("user"), None).await;
     let locked = posted(&c, l, &lib, "D", Some("mine"), Some(("musicbrainz", true))).await;
