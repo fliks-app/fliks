@@ -14,10 +14,11 @@ import { ToastService } from '../../../core/services/toast.service';
 import { deliverFiles } from '../../../core/plugins/save-file.plugin';
 import { bookDownloadTarget, editionFileNames, offlinable } from '../../../core/services/api/book-media';
 import { formatTime } from '../../../core/utils/player.utils';
+import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 
 @Component({
   selector: 'app-book-editions',
-  imports: [
+  imports: [TvSelectDirective, 
     TranslatePipe,
     DetailSectionComponent, LucideDynamicIcon],
   templateUrl: './book-editions.component.html',

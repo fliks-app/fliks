@@ -21,6 +21,7 @@ import { CdgCanvasComponent } from '../cdg/cdg-canvas';
 import { KaraokeStageComponent } from '../karaoke/karaoke-stage';
 import { LyricsViewComponent } from './lyrics-view';
 import { layerAligned, mainLyrics, tapBack, tapLines, tapStamp, tapStart, type TapState } from './lyrics-logic';
+import { TvSelectDirective } from '../../directives/tv-select.directive';
 
 const FORMATS: LyricsFormat[] = ['lrc', 'elrc', 'ttml', 'srt', 'plain'];
 const EXTENSIONS: Record<string, LyricsFormat> = { lrc: 'lrc', elrc: 'elrc', ttml: 'ttml', xml: 'ttml', srt: 'srt', txt: 'plain' };
@@ -33,7 +34,7 @@ const NO_LYRICS: StructuredLyrics = {
 /** Lyrics of one track: pick a version, follow it, and (with `media.edit`) fix or add one. */
 @Component({
   selector: 'app-lyrics-panel',
-  imports: [FormsModule, TranslatePipe, LucideDynamicIcon, TvSectionDirective, LyricsViewComponent, KaraokeStageComponent, CdgCanvasComponent],
+  imports: [TvSelectDirective, FormsModule, TranslatePipe, LucideDynamicIcon, TvSectionDirective, LyricsViewComponent, KaraokeStageComponent, CdgCanvasComponent],
   templateUrl: './lyrics-panel.html',
 })
 export class LyricsPanelComponent {

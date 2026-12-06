@@ -32,7 +32,7 @@
     </div>
   }
   @if (rest().length > 0) {
-    <select
+    <select appTvSelect
       class="select select-bordered select-sm w-full"
       [attr.aria-label]="'settings.optimize.f.add' | translate"
       (change)="add($any($event.target).value); $any($event.target).value = ''"

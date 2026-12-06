@@ -34,7 +34,7 @@
   <form class="flex flex-wrap items-end gap-2" (submit)="$event.preventDefault(); save()">
     <label class="flex flex-col gap-1 text-sm">
       {{ 'books_work.edition' | translate }}
-      <select class="select select-sm" (change)="editionId.set(+$any($event.target).value)">
+      <select appTvSelect class="select select-sm" (change)="editionId.set(+$any($event.target).value)">
         @for (e of editions(); track e.id) {
           <option [value]="e.id" [selected]="e.id === editionId()">{{ label(e) }}</option>
         }
@@ -42,7 +42,7 @@
     </label>
     <label class="flex flex-col gap-1 text-sm">
       {{ 'books_work.provider' | translate }}
-      <select class="select select-sm" (change)="provider.set($any($event.target).value)">
+      <select appTvSelect class="select select-sm" (change)="provider.set($any($event.target).value)">
         @for (p of providers(); track p) {
           <option [value]="p" [selected]="p === provider()">{{ p }}</option>
         }

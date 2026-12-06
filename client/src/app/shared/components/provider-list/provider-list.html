@@ -47,7 +47,7 @@
         </span>
         <label class="flex items-center gap-2 text-sm ms-auto whitespace-nowrap">
           <span class="text-base-content/60">{{ 'provider_list.sort_label' | translate }}</span>
-          <select
+          <select appTvSelect
             class="select select-sm select-bordered"
             [value]="sortBy()"
             (change)="sortBy.set($any($event.target).value)"

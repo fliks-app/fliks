@@ -69,7 +69,7 @@
             }
             @if (targets(e); as list) {
               @if (list.length) {
-                <select
+                <select appTvSelect
                   class="select select-bordered select-sm w-auto"
                   data-testid="send-to"
                   [attr.aria-label]="'books_work.send_to' | translate"

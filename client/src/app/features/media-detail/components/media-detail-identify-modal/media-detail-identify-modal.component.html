@@ -70,7 +70,7 @@
     @if (providers().length > 1) {
       <label class="form-control w-full sm:w-1/2">
         <span class="label-text">{{ 'media_detail.identify_field_provider' | translate }}</span>
-        <select
+        <select appTvSelect
           class="select select-bordered select-sm w-full"
           [ngModel]="formProvider()"
           (ngModelChange)="formProvider.set($event)"

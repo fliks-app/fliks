@@ -10,6 +10,7 @@ import { TasksApiService } from '../../../../core/services/api/tasks-api.service
 import { ENDED_STATES, type TaskRow } from '../../../../core/models/task';
 import { TaskActionsService } from '../task-actions.service';
 import { TaskRowComponent } from '../task-row/task-row';
+import { TvSelectDirective } from '../../../../shared/directives/tv-select.directive';
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -24,7 +25,7 @@ interface DayGroup {
 
 @Component({
   selector: 'app-activity-history',
-  imports: [TranslatePipe, LocaleDatePipe, LucideDynamicIcon, PaginationComponent, TaskRowComponent],
+  imports: [TvSelectDirective, TranslatePipe, LocaleDatePipe, LucideDynamicIcon, PaginationComponent, TaskRowComponent],
   templateUrl: './activity-history.html',
 })
 export class ActivityHistoryComponent {

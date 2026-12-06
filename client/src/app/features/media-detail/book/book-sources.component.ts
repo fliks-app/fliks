@@ -4,13 +4,14 @@ import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-regis
 import { BooksApiService } from '../../../core/services/api/books-api.service';
 import type { BookEdition, BookSources } from '../../../core/services/api/books.models';
 import { editionLabel } from '../../../core/services/api/book-media';
+import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 
 const STANDARD_IDS = ['isbn', 'asin'];
 
 /** Where the editions are linked at the providers: link, relink or unlink an identifier. The work is identified by the shared identify modal. */
 @Component({
   selector: 'app-book-sources',
-  imports: [TranslatePipe],
+  imports: [TvSelectDirective, TranslatePipe],
   templateUrl: './book-sources.component.html',
   host: { class: 'block' },
 })
