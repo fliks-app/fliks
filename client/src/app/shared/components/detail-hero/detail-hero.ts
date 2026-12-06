@@ -677,7 +677,7 @@ export class DetailHeroComponent {
     const chips: HeroChip[] = [];
     if (this.contentRating()) chips.push({ label: this.contentRating()!, cls: 'badge badge-outline' });
     if (desktop && this.monitoring() === 'partial') {
-      chips.push({ label: 'media_detail.monitored_partial', cls: 'hidden lg:inline-flex badge badge-warning badge-outline' });
+      chips.push({ label: this.mediaType() === 'album' ? 'media_card.monitored_partial' : 'media_detail.monitored_partial', cls: 'hidden lg:inline-flex badge badge-warning badge-outline' });
     } else if (desktop && !this.monitored()) {
       chips.push({ label: 'media_detail.unmonitored', cls: 'hidden lg:inline-flex badge badge-ghost' });
     }
@@ -840,8 +840,8 @@ export class DetailHeroComponent {
   displayIcon(item: ResolvedMediaAction): string {
     const keep = this.autoKeepOf(item);
     if (keep !== null) return keep === (this.autoDownload.seriesKeep(this.mediaId()) ?? 0) ? 'check' : item.icon;
-    const preset = item.actionId?.match(/^media\.monitor-series-(\w+)$/)?.[1];
-    if (preset) return preset === this.seriesPreset() ? 'check' : item.icon;
+    const preset = item.actionId?.match(/^media\.monitor-(?:series|album)-(\w+)$/)?.[1];
+    if (preset) return preset === (this.mediaType() === 'album' ? this.monitoring() : this.seriesPreset()) ? 'check' : item.icon;
     if (item.actionId === 'media.toggle-monitored') return this.monitored() ? 'eye-off' : 'eye';
     if (item.actionId === 'media.toggle-watched') {
       return this.watched() ? 'eye-off' : 'eye';
@@ -889,7 +889,7 @@ export class DetailHeroComponent {
 
   /** Disabled state, per actionId - the ids not listed are never disabled. */
   isItemDisabled(item: ResolvedMediaAction): boolean {
-    if (item.actionId === 'media.toggle-monitored' || item.actionId?.startsWith('media.monitor-series-')) return this.monitoredLoading();
+    if (item.actionId === 'media.toggle-monitored' || /^media\.monitor-(series|album)-/.test(item.actionId ?? '')) return this.monitoredLoading();
     if (item.actionId === 'media.delete') return this.deleteLoading();
     return this.actionsMenu.isDisabled(item.actionId);
   }

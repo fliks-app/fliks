@@ -206,6 +206,22 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     })),
   },
   {
+    id: 'core.monitoring_album_group',
+    slot: 'media.actions',
+    weight: 1061,
+    labelKey: 'media_detail.monitoring',
+    icon: 'eye',
+    when: ['isAdmin', 'mediaType:album'],
+    action: { kind: 'submenu' },
+    children: (['all', 'none'] as const).map((preset, i) => ({
+      id: `core.monitor_album_${preset}`,
+      slot: 'media.actions' as const,
+      weight: i,
+      labelKey: `media_detail.monitor_album_${preset}`,
+      action: { kind: 'action' as const, actionId: `media.monitor-album-${preset}` },
+    })),
+  },
+  {
     id: 'core.acquisition_history',
     slot: 'media.actions',
     weight: 1062,

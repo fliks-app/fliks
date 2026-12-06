@@ -694,6 +694,13 @@ export class MediaService {
     );
   }
 
+  /** Album only: `null` item ids are every track. */
+  updateItemsMonitored(id: number, itemIds: number[] | null, monitored: boolean) {
+    return firstValueFrom(
+      this.http.patch<{ monitored: boolean; monitoring: SeriesMonitoring }>(`/api/media/${id}/items/monitored`, { itemIds, monitored }),
+    );
+  }
+
   updateEpisodeMonitored(episodeId: number, monitored: boolean) {
     return firstValueFrom(
       this.http.patch<Episode>(`/api/media/episodes/${episodeId}`, { monitored }),

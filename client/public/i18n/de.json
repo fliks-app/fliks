@@ -1715,6 +1715,12 @@
     "monitor_series_none": "Keine",
     "monitor_episode": "Folge überwachen",
     "unmonitor_episode": "Folge nicht mehr überwachen",
+    "monitor_track": "Titel überwachen",
+    "unmonitor_track": "Titel nicht mehr überwachen",
+    "monitor_disc": "Disc überwachen",
+    "unmonitor_disc": "Disc nicht mehr überwachen",
+    "monitor_album_all": "Ganzes Album",
+    "monitor_album_none": "Keine",
     "releases_replace_title": "Aktuellen Download ersetzen"
   },
   "metadata_editor": {
@@ -7057,6 +7063,8 @@
     "follow_new_seasons": "Neue Staffeln verfolgen",
     "follow_new_volumes": "Neuen Bänden folgen",
     "col_volume": "Band",
+    "col_track": "Titel",
+    "col_duration": "Dauer",
     "col_released": "Jahr",
     "volume_added": "Hinzugefügt",
     "volume_skipped": "Übersprungen",

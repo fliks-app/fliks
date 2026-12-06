@@ -120,12 +120,27 @@ export class AlbumPageComponent {
   protected readonly actions = computed<MediaActionHandlers>(() => ({
     'media.identify': () => void this.review(),
     'media.details': () => this.detailsDialog()?.nativeElement.showModal(),
+    ...(this.canMonitor() && {
+      'media.monitor-album-all': () => void this.setMonitored(null, true),
+      'media.monitor-album-none': () => void this.setMonitored(null, false),
+    }),
     ...(this.auth.hasPermission('media.edit') && { 'media.edit-profiles': () => this.openWants() }),
     ...(this.editor.canEdit() && { 'media.edit': () => this.editor.open({ kind: 'media', media: this.media() }) }),
   }));
+  /** Monitoring is an admin act, as on every other kind. */
+  protected readonly canMonitor = computed(() => this.auth.hasPermission('settings.access'));
+  protected readonly monitorBusy = signal(false);
+  /** The album's flag and `all|partial|none`, as the last toggle answered. */
+  protected readonly monitorState = linkedSignal<Media, Pick<Media, 'monitored' | 'monitoring'>>({
+    source: this.media,
+    computation: (m) => ({ monitored: m.monitored, monitoring: m.monitoring }),
+  });
   /** A missing track, or every one, is asked for by an album request. */
   private readonly titleKey = computed(() => mediaTitleKey(this.media()));
   protected readonly canRequest = computed(() => this.requestsApi.canAdd() && this.titleKey() != null && this.album() != null);
+  /** The add control of a row and of the hero: whoever can monitor monitors, the others request. */
+  protected readonly canAddAll = computed(() => this.canMonitor() || this.canRequest());
+  protected readonly addAllLabel = computed(() => (this.canMonitor() ? 'acquisition.action.monitor' : this.auto() ? 'music.add_all' : 'music.request_album'));
   protected readonly auto = computed(() => this.requestsApi.autoKinds().has('album'));
   private readonly requestState = signal<TitleRequestState | null>(null);
   private readonly asked = signal<ReadonlySet<string>>(new Set());
@@ -154,6 +169,24 @@ export class AlbumPageComponent {
     const v = this.views.describe(this.titleFacts());
     return v.chip ? v.percent : undefined;
   });
+
+  /** `null` item ids are every track; one call whatever the scope. */
+  protected async setMonitored(itemIds: number[] | null, monitored: boolean): Promise<void> {
+    this.monitorBusy.set(true);
+    try {
+      this.monitorState.set(await this.mediaApi.updateItemsMonitored(this.media().id, itemIds, monitored));
+      for (const t of this.tracks()) if (!itemIds || itemIds.includes(t.itemId)) this.patch(t.itemId, { monitored });
+    } catch {
+      // The global interceptor toasts the failure.
+    } finally {
+      this.monitorBusy.set(false);
+    }
+  }
+
+  protected addOrRequestAll(): void {
+    if (this.canMonitor()) void this.setMonitored(null, true);
+    else this.requestAlbum();
+  }
 
   protected addTrack(t: Track): void {
     const key = this.titleKey();
@@ -186,6 +219,7 @@ export class AlbumPageComponent {
     try {
       await this.mediaApi.update(this.media().id, { monitored: true });
       for (const t of this.tracks()) this.patch(t.itemId, { monitored: true });
+      this.monitorState.set({ monitored: true, monitoring: 'all' });
       this.askedAll.set(true);
     } catch {
       // The global interceptor toasts the failure.
@@ -277,7 +311,7 @@ export class AlbumPageComponent {
   protected onAcquisitionAct(id: AcquisitionActionId): void {
     switch (id) {
       case 'monitor':
-        void this.detailHost.toggleMonitored();
+        void this.setMonitored(null, true);
         break;
       case 'request':
         this.requestAlbum();
@@ -397,10 +431,32 @@ export class AlbumPageComponent {
         : []),
       ...(this.desktop() ? [] : [own(t.favourite ? 'music.unfavourite' : 'music.favourite', 'heart', () => void this.toggleFavourite(t))]),
       ...(this.creditGroups(t).length ? [own('music.credits', 'users', () => this.openCredits(t))] : []),
+      ...(this.canMonitor() ? [own(t.monitored ? 'media_detail.unmonitor_track' : 'media_detail.monitor_track', t.monitored ? 'eye-off' : 'eye', () => void this.setMonitored([t.itemId], !t.monitored))] : []),
       ...(this.editor.canEdit() ? [own('media_detail.edit_details', 'pencil', () => this.editor.open({ kind: 'track', media: this.media(), track: t }))] : []),
       ...this.trackActions.rows().map((r) => toCardAction(r)),
     ];
     this.cardActions.register({ actions, anchor, placement: 'button', title: t.title, subtitle: this.artistsText(), imageUrl: this.coverUrl(), imageAspect: 'square' });
+    this.cardActions.show();
+  }
+
+  /** A disc's own menu, when the album has several. */
+  protected openDiscMenu(d: DiscView, anchor: HTMLElement): void {
+    const ids = d.disc.tracks.map((t) => t.itemId);
+    const all = d.disc.tracks.every((t) => t.monitored);
+    this.cardActions.register({
+      actions: [{
+        label: this.translate.instant(all ? 'media_detail.unmonitor_disc' : 'media_detail.monitor_disc'),
+        icon: all ? 'eye-off' : 'eye',
+        run: () => void this.setMonitored(ids, !all),
+        section: 'track',
+      }],
+      anchor,
+      placement: 'button',
+      title: this.translate.instant('music.disc', { n: d.disc.discNumber }),
+      subtitle: this.artistsText(),
+      imageUrl: this.coverUrl(),
+      imageAspect: 'square',
+    });
     this.cardActions.show();
   }
 

@@ -107,6 +107,37 @@ describe('AlbumPageComponent', () => {
     expect(add).toHaveBeenLastCalledWith(expect.not.objectContaining({ recording: expect.anything() }));
   });
 
+  it('monitors one track from its row, then the whole album from the hero menu', async () => {
+    const { fixture, el, http } = setup([track(1), track(2, { hasFile: false, monitored: false })], ['settings.access']);
+    expect(el.querySelector('[data-testid="track-add"]')).toBeNull();
+    (el.querySelectorAll('[data-testid="track-monitor"]')[1] as HTMLButtonElement).click();
+    const one = http.expectOne('/api/media/9/items/monitored');
+    expect(one.request.method).toBe('PATCH');
+    expect(one.request.body).toEqual({ itemIds: [2], monitored: true });
+    one.flush({ monitored: true, monitoring: 'all' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="track"]')[1]!.getAttribute('data-state')).toBe('wanted');
+    const actions = (fixture.componentInstance as unknown as { actions: () => Record<string, () => void> }).actions();
+    actions['media.monitor-album-none']!();
+    const all = http.expectOne('/api/media/9/items/monitored');
+    expect(all.request.body).toEqual({ itemIds: null, monitored: false });
+    all.flush({ monitored: false, monitoring: 'none' });
+    await fixture.whenStable();
+    expect((fixture.componentInstance as unknown as { monitorState: () => unknown }).monitorState()).toEqual({ monitored: false, monitoring: 'none' });
+  });
+
+  it('puts the monitor row in the track menu and a menu on each disc of a several-disc album', () => {
+    const { el } = setup([track(1), track(2, { discNumber: 2 })], ['settings.access']);
+    (el.querySelectorAll('[data-testid="track-menu"]')[0] as HTMLButtonElement).click();
+    const panel = TestBed.inject(CardActionsService);
+    expect(panel.actions()!.some((a) => a.icon === 'eye-off')).toBe(true);
+    const discs = el.querySelectorAll('[data-testid="disc-menu"]');
+    expect(discs).toHaveLength(2);
+    (discs[0] as HTMLButtonElement).click();
+    expect(panel.actions()!.map((a) => a.icon)).toEqual(['eye-off']);
+  });
+
   it('plays the album from a clicked track with the album facts', () => {
     const { el, player } = setup([track(1), track(2)]);
     (el.querySelectorAll('[data-testid="track"]')[1]!.querySelector('button') as HTMLButtonElement).click();

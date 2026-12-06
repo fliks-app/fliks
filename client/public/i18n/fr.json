@@ -1715,6 +1715,12 @@
     "monitor_series_none": "Aucune",
     "monitor_episode": "Surveiller l'épisode",
     "unmonitor_episode": "Ne plus surveiller l'épisode",
+    "monitor_track": "Surveiller le titre",
+    "unmonitor_track": "Ne plus surveiller le titre",
+    "monitor_disc": "Surveiller le disque",
+    "unmonitor_disc": "Ne plus surveiller le disque",
+    "monitor_album_all": "Tout l'album",
+    "monitor_album_none": "Aucune",
     "releases_replace_title": "Remplacer le téléchargement en cours"
   },
   "metadata_editor": {
@@ -7057,6 +7063,8 @@
     "follow_new_seasons": "Suivre les nouvelles saisons",
     "follow_new_volumes": "Suivre les nouveaux tomes",
     "col_volume": "Tome",
+    "col_track": "Titre",
+    "col_duration": "Durée",
     "col_released": "Année",
     "volume_added": "Ajouté",
     "volume_skipped": "Ignoré",

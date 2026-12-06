@@ -28,7 +28,7 @@ const lib = (id: number, types: string[], folders: number[] = [10], q: number | 
     folders: folders.map((f) => ({ id: f, name: `f${f}` })),
   }) as unknown as LibrarySummary;
 
-type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[]; requested?: number[]; nullTitle?: number[]; listingFails?: number; skipped?: number; empty?: boolean };
+type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[]; requested?: number[]; nullTitle?: number[]; listingFails?: number; skipped?: number; empty?: boolean; albumTracks?: number };
 
 function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], o: Opts = {}) {
   const calls: Record<string, unknown[]> = { request: [], series: [], listing: [], import: [], book: [], album: [], want: [] };
@@ -76,6 +76,10 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
       {
         provide: MusicApiService,
         useValue: {
+          albumTracks: async () => {
+            if (!o.albumTracks) throw new Error('tracks');
+            return Array.from({ length: o.albumTracks }, (_, i) => ({ recordingId: `rec${i + 1}`, discNumber: 1, position: i + 1, number: i + 1, title: `T${i + 1}`, durationMs: 61000 }));
+          },
           importAlbum: async (b: unknown) => (calls['album']!.push(b), { id: 43 }),
           wantRecording: async (b: unknown) => (calls['want']!.push(b), { mediaId: 44, itemId: 5 }),
         },
@@ -304,6 +308,22 @@ describe('AddDialogComponent', () => {
       { mediaType: 'album', externalId: 'g1', title: 'A', wants: [{ family: 'audio', language: null, qualityProfileId: 9 }], libraryId: 1 },
     ]);
     expect(done.map((d) => d.mediaId)).toEqual([41]);
+  });
+
+  it('asks which tracks of an imported album stay monitored, all ticked', async () => {
+    const { cmp, calls, show } = setup([lib(1, ['album'])], ['media.create'], { oldServer: true, albumTracks: 3 });
+    await cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' });
+    expect(show).toHaveBeenCalledOnce();
+    (cmp as unknown as { toggleSeason(n: number): void }).toggleSeason(2);
+    await (cmp as unknown as Inner).submit();
+    expect(calls['album']).toEqual([expect.objectContaining({ monitoredRecordings: ['rec1', 'rec3'] })]);
+  });
+
+  it('adds an imported album whole when its tracklist does not load', async () => {
+    const { cmp, calls, show } = setup([lib(1, ['album'])], ['media.create'], { oldServer: true });
+    await cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' });
+    expect(show).not.toHaveBeenCalled();
+    expect(calls['album']).toEqual([expect.not.objectContaining({ monitoredRecordings: expect.anything() })]);
   });
 
   it('asks for an album only with several libraries and none remembered', async () => {

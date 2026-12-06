@@ -1715,6 +1715,12 @@
     "monitor_series_none": "None",
     "monitor_episode": "Monitor episode",
     "unmonitor_episode": "Stop monitoring episode",
+    "monitor_track": "Monitor track",
+    "unmonitor_track": "Unmonitor track",
+    "monitor_disc": "Monitor disc",
+    "unmonitor_disc": "Unmonitor disc",
+    "monitor_album_all": "Whole album",
+    "monitor_album_none": "None",
     "releases_replace_title": "Replace the current download"
   },
   "metadata_editor": {
@@ -7057,6 +7063,8 @@
     "follow_new_seasons": "Follow new seasons",
     "follow_new_volumes": "Follow new volumes",
     "col_volume": "Volume",
+    "col_track": "Track",
+    "col_duration": "Duration",
     "col_released": "Year",
     "volume_added": "Added",
     "volume_skipped": "Skipped",

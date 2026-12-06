@@ -1715,6 +1715,12 @@
     "monitor_series_none": "Nenhuma",
     "monitor_episode": "Monitorizar o episódio",
     "unmonitor_episode": "Deixar de monitorizar o episódio",
+    "monitor_track": "Monitorizar a faixa",
+    "unmonitor_track": "Deixar de monitorizar a faixa",
+    "monitor_disc": "Monitorizar o disco",
+    "unmonitor_disc": "Deixar de monitorizar o disco",
+    "monitor_album_all": "Todo o álbum",
+    "monitor_album_none": "Nenhuma",
     "releases_replace_title": "Substituir o download atual"
   },
   "metadata_editor": {
@@ -7057,6 +7063,8 @@
     "follow_new_seasons": "Seguir as novas temporadas",
     "follow_new_volumes": "Seguir os novos volumes",
     "col_volume": "Volume",
+    "col_track": "Faixa",
+    "col_duration": "Duração",
     "col_released": "Ano",
     "volume_added": "Adicionado",
     "volume_skipped": "Ignorado",
