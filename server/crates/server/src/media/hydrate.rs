@@ -37,7 +37,8 @@ pub async fn items_view(
     'imdbId', ids.imdb, 'tvdbId', ids.tvdb,
     'overview', media.overview, 'status', media.status::text,
     'monitored', media.monitored, 'preferredProvider', media."preferredProvider", 'folderName', media."folderName",
-    'monitoring', CASE WHEN media.type = 'series' THEN series_monitoring(media.id, media."monitorNewSeasons") END,
+    'monitoring', CASE WHEN media.type = 'series' THEN series_monitoring(media.id, media."monitorNewSeasons")
+      WHEN media.type = 'album' THEN album_monitoring(media.id) END,
     'monitorNewSeasons', CASE WHEN media.type = 'series' THEN media."monitorNewSeasons" END,
     'posterUrl', image_url(media."posterUrl"), 'fanartUrl', image_url(media."fanartUrl"), 'logoUrl', image_url(media."logoUrl"))
   || jsonb_build_object(
@@ -80,8 +81,9 @@ pub async fn items_view(
     'sizeOnDisk', COALESCE((SELECT SUM(f.size) FROM media_files f WHERE f."mediaId" = media.id), 0))
   || CASE WHEN $2 THEN jsonb_build_object('fileCount',
        (SELECT COUNT(*) FROM media_files f WHERE f."mediaId" = media.id)) ELSE '{}'::jsonb END
-  || CASE WHEN media.type = ANY($6) AND st.total > 0 THEN
-       jsonb_build_object('episodeStats', jsonb_build_object('totalEpisodes', st.total, 'downloadedEpisodes', st.downloaded))
+  || CASE WHEN (media.type = ANY($6) OR media.type = 'album') AND st.total > 0 THEN
+       jsonb_build_object('episodeStats', jsonb_build_object('totalEpisodes', st.total, 'downloadedEpisodes', st.downloaded,
+         'missingMonitored', st.missing))
      ELSE '{}'::jsonb END
   || COALESCE((SELECT jsonb_build_object('externalIds', jsonb_agg(
        jsonb_build_object('provider', x.provider, 'value', x.value) ORDER BY x.provider))
@@ -109,10 +111,15 @@ LEFT JOIN LATERAL (SELECT max(date) FILTER (WHERE kind = 'cinema') AS cinema_dat
              max(date) FILTER (WHERE kind = 'release') AS release_date
            FROM media_release_dates WHERE "mediaId" = media.id AND "editionId" IS NULL) dates ON true
 LEFT JOIN LATERAL (
-  SELECT COUNT(e.id) AS total,
-         COUNT(e.id) FILTER (WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id)) AS downloaded
-  FROM item_groups s JOIN items e ON e."groupId" = s.id
-  WHERE s."mediaId" = media.id AND s."number" > 0) st ON media.type = ANY($6)
+  SELECT COUNT(x.id) AS total, COUNT(x.id) FILTER (WHERE x.has_file) AS downloaded,
+         COUNT(x.id) FILTER (WHERE x.monitored AND NOT x.has_file) AS missing FROM (
+    SELECT e.id, e.monitored, EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id) AS has_file
+    FROM item_groups s JOIN items e ON e."groupId" = s.id
+    WHERE media.type = ANY($6) AND s."mediaId" = media.id AND s."number" > 0
+    UNION ALL
+    SELECT i.id, i.monitored, track_file(i.id) IS NOT NULL
+    FROM items i JOIN track_details td ON td."itemId" = i.id
+    WHERE media.type = 'album' AND i."mediaId" = media.id AND td."orphanedAt" IS NULL) x) st ON true
 WHERE media.id = ANY($1)"#;
     let rows: Vec<Row> = sqlx::query_as(sql)
         .bind(ids)
@@ -192,7 +199,9 @@ pub async fn detail(
     .await?;
     if let Some(obj) = media.as_object_mut() {
         obj.remove("sizeOnDisk");
-        obj.remove("episodeStats");
+        if obj.get("type").and_then(Value::as_str) != Some("album") {
+            obj.remove("episodeStats");
+        }
         let mut seasons = extra.seasons;
         for (scope, at) in crate::cleanup::scoped_delete_at(db, id).await? {
             let season = seasons

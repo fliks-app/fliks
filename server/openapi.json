@@ -3098,6 +3098,18 @@
         }
       }
     },
+    "/api/media/{id}/items/monitored": {
+      "patch": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`PATCH /api/media/:id/items/monitored` (`music.md` rule 76): sets some or every track of an album.",
+        "operationId": "patch_items_monitored",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/media/{id}/library": {
       "patch": {
         "tags": [

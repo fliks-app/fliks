@@ -223,6 +223,10 @@ pub struct Wanted {
     pub want_id: i32,
     #[sqlx(rename = "qualityProfileId")]
     pub quality_profile_id: Option<i32>,
+    /// An album's monitored tracks that still have no file.
+    #[sqlx(rename = "trackCount")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_count: Option<i64>,
     #[sqlx(skip)]
     pub last_search: Option<serde_json::Value>,
 }
@@ -249,7 +253,9 @@ pub async fn wanted(
     let kind = kind.map(MediaKind::as_str);
     let mut rows: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT m.id AS "mediaId", m.type AS "type", m.title, m.year, image_url(m."posterUrl") AS "posterUrl", rel.date AS "releaseDate",
-                  w.family, w.language, w.id AS "wantId", w."qualityProfileId" {filter}
+                  w.family, w.language, w.id AS "wantId", w."qualityProfileId",
+                  CASE WHEN m.type = 'album' THEN (SELECT count(*) FROM items ti JOIN track_details td ON td."itemId" = ti.id
+                    WHERE ti."mediaId" = m.id AND ti.monitored AND td."orphanedAt" IS NULL AND track_file(ti.id) IS NULL) END AS "trackCount" {filter}
            ORDER BY rel.date DESC NULLS LAST, m.id, w.family, w.language NULLS FIRST, w.id OFFSET $7 LIMIT $8"#
     )))
     .bind(&vis.libs)

@@ -837,15 +837,15 @@ async fn album_facts(
             .filter_map(|t| provider::partial_date(t.original_date.as_deref()?))
             .min();
         sqlx::query(
-            r#"UPDATE album_details SET "primaryType" = COALESCE($2, "primaryType"), "isCompilation" = $3,
-                 "firstReleaseDate" = COALESCE($4, "firstReleaseDate") WHERE "mediaId" = $1"#,
+            r#"UPDATE album_details SET "primaryType" = COALESCE($2, "primaryType"), "isCompilation" = $3
+               WHERE "mediaId" = $1"#,
         )
         .bind(media)
         .bind(primary)
         .bind(compilation)
-        .bind(first)
         .execute(&mut *c)
         .await?;
+        crate::metadata::music::apply::set_first_release(&mut *c, media, first).await?;
         let mut artists: Vec<Credited> = album.artists.iter().map(credited).collect();
         if compilation && artists.is_empty() {
             artists = vec![people::various_artists()];

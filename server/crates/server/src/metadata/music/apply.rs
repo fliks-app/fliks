@@ -185,14 +185,13 @@ pub async fn write_album(
     apply(&mut tx, media, &Fields::from_map(MediaKind::Album, &merged)).await?;
     field_sources::merge_field_sources(&mut tx, media, &provenance).await?;
     sqlx::query(
-        r#"INSERT INTO album_details ("mediaId", "primaryType", "secondaryTypes", "firstReleaseDate",
+        r#"INSERT INTO album_details ("mediaId", "primaryType", "secondaryTypes",
              "isCompilation", popularity, "releaseGroupMbid", "orphanedAt")
-           VALUES ($1, $2, $3, $4, $5, $6, $7::uuid, NULL)
+           VALUES ($1, $2, $3, $4, $5, $6::uuid, NULL)
            ON CONFLICT ("mediaId") DO UPDATE SET
              "releaseGroupMbid" = EXCLUDED."releaseGroupMbid",
              "primaryType" = COALESCE(EXCLUDED."primaryType", album_details."primaryType"),
              "secondaryTypes" = EXCLUDED."secondaryTypes",
-             "firstReleaseDate" = COALESCE(EXCLUDED."firstReleaseDate", album_details."firstReleaseDate"),
              "isCompilation" = EXCLUDED."isCompilation",
              popularity = COALESCE(EXCLUDED.popularity, album_details.popularity),
              "orphanedAt" = NULL"#,
@@ -200,12 +199,12 @@ pub async fn write_album(
     .bind(media)
     .bind(a.primary_type)
     .bind(&a.secondary_types)
-    .bind(a.first_release_date)
     .bind(a.is_compilation)
     .bind(a.popularity)
     .bind(&a.external_id)
     .execute(&mut *tx)
     .await?;
+    set_first_release(&mut tx, media, a.first_release_date).await?;
     let line = if src.edition.artists.is_empty() {
         &a.artists
     } else {
@@ -219,6 +218,24 @@ pub async fn write_album(
     tx.commit().await?;
     write_release(st, media, &src.edition, create).await?;
     Ok(Written::Done)
+}
+
+/// The album's first release date: its title-level `release` row; `None` keeps the one it has.
+pub(crate) async fn set_first_release(
+    c: &mut sqlx::PgConnection,
+    media: i32,
+    date: Option<chrono::NaiveDate>,
+) -> sqlx::Result<()> {
+    let Some(date) = date else { return Ok(()) };
+    sqlx::query(
+        r#"INSERT INTO media_release_dates ("mediaId", "editionId", kind, date) VALUES ($1, NULL, 'release', $2)
+           ON CONFLICT ("mediaId", "editionId", kind) DO UPDATE SET date = EXCLUDED.date"#,
+    )
+    .bind(media)
+    .bind(date)
+    .execute(c)
+    .await
+    .map(drop)
 }
 
 struct Held {

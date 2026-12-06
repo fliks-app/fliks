@@ -13,7 +13,9 @@ use crate::{
         details::{drop_details, set_release_dates},
         external_ids::{self, Link},
         items::{self, NewWant},
-        service::{apply_media_monitored, apply_season_monitored, body::Body, start},
+        service::{
+            apply_items_monitored, apply_media_monitored, apply_season_monitored, body::Body, start,
+        },
         wants,
     },
     state::AppState,
@@ -895,4 +897,54 @@ pub async fn patch_episode(
     .execute(&st.db)
     .await?;
     Ok(Json(episode_json(&st, id).await?))
+}
+
+/// `PATCH /api/media/:id/items/monitored` (`music.md` rule 76): sets some or every track of an album.
+#[utoipa::path(patch, path = "/api/media/{id}/items/monitored", responses((status = 200)))]
+pub async fn patch_items_monitored(
+    State(st): State<AppState>,
+    a: Authed,
+    id: Result<PathParams<i32>, AppError>,
+    ValidJson(v): ValidJson<Value>,
+) -> Result<Json<Value>, AppError> {
+    let id = gate(&st, &a, Action::Update, id).await?;
+    let b = Body::new(v, &["itemIds", "monitored"])?;
+    let monitored = b.required(b.bool("monitored")?, "monitored", "must be a boolean value")?;
+    let items = match b.0.get("itemIds") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(a)) => Some(
+            a.iter()
+                .map(|x| x.as_i64().and_then(|n| i32::try_from(n).ok()))
+                .collect::<Option<Vec<i32>>>()
+                .ok_or_else(|| {
+                    AppError::bad_request(vec!["itemIds must be a list of ids".to_owned()])
+                })?,
+        ),
+        Some(_) => {
+            return Err(AppError::bad_request(vec![
+                "itemIds must be a list of ids or null".to_owned(),
+            ]));
+        }
+    };
+    let media = load_media(&st.db, id)
+        .await?
+        .ok_or_else(|| crate::libraries::media_not_found(id))?;
+    if media.media_type != MediaKind::Album {
+        return Err(AppError::bad_request(vec![
+            "only an album has tracks to monitor".to_owned(),
+        ]));
+    }
+    let mut tx = st.db.begin().await?;
+    let change = apply_items_monitored(&mut tx, id, items.as_deref(), monitored)
+        .await?
+        .ok_or_else(|| AppError::not_found(format!("An item of album #{id} was not found")))?;
+    let monitoring = sqlx::query_scalar!(r#"SELECT album_monitoring($1) AS "m!""#, id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let flag = crate::media::service::media_flag(&mut *tx, id).await?;
+    tx.commit().await?;
+    change.announce(&st).await;
+    Ok(Json(
+        json!({ "monitored": flag.unwrap_or(false), "monitoring": monitoring }),
+    ))
 }

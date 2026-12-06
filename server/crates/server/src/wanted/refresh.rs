@@ -57,6 +57,8 @@ pub(super) struct Found {
 
 pub(super) struct Job {
     user: i32,
+    /// An `all` artist follow adds the back catalogue, not only what is new.
+    all: bool,
     library: i32,
     /// The series request a member's watch is tied to.
     request: Option<i32>,
@@ -81,6 +83,7 @@ impl Job {
     pub(super) fn author(user: i32, person: i32, name: &str, since: NaiveDate) -> Self {
         Self {
             user,
+            all: false,
             library: 1,
             request: None,
             since,
@@ -104,6 +107,7 @@ struct AuthorRow {
     since: NaiveDate,
     name: String,
     olid: Option<String>,
+    all: bool,
 }
 
 #[derive(FromRow)]
@@ -122,7 +126,7 @@ struct SeriesRow {
 /// The follows and watches of enabled users, an author only while they are credited or have an Open Library id.
 async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
     let authors: Vec<AuthorRow> = sqlx::query_as(
-        r#"SELECT f."userId", f."libraryId", f."personId", f.since, p.name, x.value AS olid
+        r#"SELECT f."userId", f."libraryId", f."personId", f.since, p.name, x.value AS olid, f.scope = 'all' AS "all"
            FROM person_follows f
              JOIN users u ON u.id = f."userId" AND u.enabled
              JOIN persons p ON p.id = f."personId"
@@ -135,7 +139,7 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
     .fetch_all(&st.db)
     .await?;
     let artists: Vec<AuthorRow> = sqlx::query_as(
-        r#"SELECT f."userId", f."libraryId", f."personId", f.since, p.name, x.value AS olid
+        r#"SELECT f."userId", f."libraryId", f."personId", f.since, p.name, x.value AS olid, f.scope = 'all' AS "all"
            FROM person_follows f
              JOIN users u ON u.id = f."userId" AND u.enabled
              JOIN persons p ON p.id = f."personId"
@@ -157,6 +161,7 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
         .into_iter()
         .map(|r| Job {
             user: r.user,
+            all: false,
             library: r.library,
             request: None,
             since: r.since,
@@ -169,6 +174,7 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
         .chain(artists.into_iter().filter_map(|r| {
             Some(Job {
                 user: r.user,
+                all: r.all,
                 library: r.library,
                 request: None,
                 since: r.since,
@@ -180,6 +186,7 @@ async fn jobs(st: &AppState) -> sqlx::Result<Vec<Job>> {
         }))
         .chain(series.into_iter().map(|r| Job {
             user: r.user,
+            all: false,
             library: r.library,
             request: r.request,
             since: r.since,
@@ -292,7 +299,7 @@ async fn discover_albums(
                         ns: Namespace::MUSICBRAINZ,
                         work: a.external_id,
                         volume: None,
-                        new: is_new(release, job.since),
+                        new: job.all || is_new(release, job.since),
                     }
                 })
         })
@@ -509,6 +516,7 @@ async fn add_album(
     .bind(id)
     .execute(&st.db)
     .await?;
+    crate::media::service::search_added(st, id).await;
     Ok(())
 }
 
@@ -554,6 +562,24 @@ async fn stamp(st: &AppState, job: &Job, failed: i32) -> sqlx::Result<()> {
 /// Runs every follow and watch once; a failing one is logged and the rest go on.
 pub async fn run(st: &AppState) -> Result<(), String> {
     let jobs = jobs(st).await.map_err(|e| e.to_string())?;
+    run_jobs(st, &jobs).await
+}
+
+/// Runs the artist follow of `user` on `person` once, as the job does.
+pub async fn run_artist(st: &AppState, user: i32, person_id: i32) -> Result<(), String> {
+    let jobs: Vec<Job> = jobs(st)
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|j| {
+            j.user == user
+                && matches!(j.source, Source::Artist { person, .. } if person == person_id)
+        })
+        .collect();
+    run_jobs(st, &jobs).await
+}
+
+async fn run_jobs(st: &AppState, jobs: &[Job]) -> Result<(), String> {
     if jobs.is_empty() {
         return Ok(());
     }
@@ -564,7 +590,7 @@ pub async fn run(st: &AppState) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     let (mut added, mut failed, mut ran) = (0, 0, 0);
-    for job in &jobs {
+    for job in jobs {
         match allowed(st, job, job.library).await {
             Ok(Some(_)) => {}
             Ok(None) => continue,
@@ -722,5 +748,48 @@ mod artist_tests {
             1,
             "a known album is not added again"
         );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_all_scope_follow_adds_the_back_catalogue(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            r#"INSERT INTO users (id, username, "isAdmin") VALUES (1, 'admin', true);
+               INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'Music', '["album"]');
+               INSERT INTO library_folders ("libraryId", path) VALUES (1, '/m');
+               INSERT INTO persons (id, name) VALUES (1, 'Ana');
+               INSERT INTO person_external_ids ("personId", provider, value) VALUES (1, 'musicbrainz', '{ARTIST}');
+               INSERT INTO person_follows ("userId", "personId", role, "newReleases", "libraryId", wants, since, scope)
+                 VALUES (1, 1, 'artist', true, 1, '[{{"family": "audio"}}]', '2100-01-01', 'new')"#
+        )))
+        .execute(&db)
+        .await
+        .unwrap();
+        let st = AppState::new(
+            db.clone(),
+            crate::config::Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        st.metadata.add_plugin(fake());
+        let count = || async {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM media WHERE type = 'album'")
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        };
+        run_artist(&st, 1, 1).await.unwrap();
+        assert_eq!(count().await, 0, "nothing is new after a future since");
+        sqlx::query("UPDATE person_follows SET scope = 'all'")
+            .execute(&db)
+            .await
+            .unwrap();
+        run_artist(&st, 1, 1).await.unwrap();
+        assert_eq!(count().await, 1, "the back catalogue the profile wants");
+        let date: Option<chrono::NaiveDate> =
+            sqlx::query_scalar("SELECT album_first_release(id) FROM media WHERE type = 'album'")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(date, NaiveDate::from_ymd_opt(1999, 5, 1));
     }
 }

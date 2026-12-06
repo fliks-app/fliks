@@ -1,7 +1,7 @@
 //! Album providers (`docs/spec/music.md`): the reads, and the apply path of a release group and its
 //! releases, which never deletes anything a provider stops listing.
 pub mod aliases;
-mod apply;
+pub(crate) mod apply;
 pub mod people;
 mod release;
 #[cfg(test)]

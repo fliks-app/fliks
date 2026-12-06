@@ -1080,6 +1080,12 @@ mod tests {
     }
 
     #[test]
+    fn update_takes_the_audio_wants_of_an_album_request() {
+        let u = update_request(json!({"wants":[{"family":"audio","language":"fr"}]})).unwrap();
+        assert_eq!(u.wants.unwrap()[0].language.as_deref(), Some("fr"));
+    }
+
+    #[test]
     fn update_tells_null_from_absent() {
         let u = update_request(json!({"libraryId":null,"qualityProfileId":"7"})).unwrap();
         assert_eq!(u.library_id, Field::Null);

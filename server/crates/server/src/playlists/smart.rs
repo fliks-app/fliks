@@ -122,7 +122,7 @@ fn criterion(qb: &mut Qb, c: &Criterion, owner: i32) {
         Criterion::Year { min, max } => range(qb, "m.year", *min, *max),
         Criterion::OriginalYear { min, max } => range(
             qb,
-            r#"EXTRACT(year FROM ad."firstReleaseDate")::int"#,
+            r#"EXTRACT(year FROM album_first_release(m.id))::int"#,
             *min,
             *max,
         ),

@@ -54,6 +54,8 @@ pub async fn tracks(
             "ids",
             "q",
             "favourite",
+            "missing",
+            "monitored",
             "sortBy",
             "sortOrder",
             "page",
@@ -64,6 +66,7 @@ pub async fn tracks(
     let (library, text) = (r.int("libraryId"), r.string("q"));
     let wanted = r.string("ids");
     let favourite = r.flag("favourite") == Some(true);
+    let (missing, monitored) = (r.flag("missing") == Some(true), r.flag("monitored"));
     let sort = r.one_of("sortBy", &["title", "album", "added", "played"]);
     let order = r.one_of("sortOrder", &["asc", "desc", "ASC", "DESC"]);
     let (page, limit) = (r.number("page"), r.number("limit"));
@@ -108,9 +111,14 @@ LEFT JOIN LATERAL (SELECT max(h."playedAt") AS at FROM playback_history h
     );
     qb.push_bind(uid).push(
         r#" AND h."itemId" = i.id) lp ON true
-WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
-  AND "#,
+WHERE "#,
     );
+    qb.push(if missing {
+        r#"track_file(i.id) IS NULL"#
+    } else {
+        r#"EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)"#
+    })
+    .push(" AND ");
     vis.push_visible(&mut qb, r#"m."libraryId""#, "m.type", r#"m."ageRating""#);
     if let Some(l) = library {
         qb.push(r#" AND m."libraryId" = "#).push_bind(l);
@@ -120,6 +128,9 @@ WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
         qb.push(r#" AND td."searchText" ILIKE f_unaccent("#)
             .push_bind(like)
             .push(")");
+    }
+    if let Some(m) = monitored {
+        qb.push(" AND i.monitored = ").push_bind(m);
     }
     if favourite {
         qb.push(r#" AND EXISTS (SELECT 1 FROM likes l WHERE l."userId" = "#)

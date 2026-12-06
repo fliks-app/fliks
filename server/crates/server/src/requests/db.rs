@@ -1110,18 +1110,25 @@ pub async fn regular_seasons(db: &PgPool, media_id: i32) -> sqlx::Result<Vec<i64
 
 /// Whole media monitored; a series gets its seasons and its new-seasons policy instead (`applyMonitoredForRequestScope`).
 pub async fn monitor_scope(
-    db: &PgPool,
+    st: &crate::state::AppState,
     media_id: i32,
     seasons: Option<&[i64]>,
     follow_new: Option<bool>,
 ) -> sqlx::Result<()> {
-    let mut tx = db.begin().await?;
+    let mut tx = st.db.begin().await?;
     let kind = sqlx::query_scalar!(
         "SELECT type FROM media WHERE id = $1 FOR NO KEY UPDATE",
         media_id
     )
     .fetch_optional(&mut *tx)
     .await?;
+    if kind.as_deref() == Some("album") {
+        let change =
+            crate::media::service::apply_media_monitored(&mut tx, &[media_id], true).await?;
+        tx.commit().await?;
+        change.announce(st).await;
+        return Ok(());
+    }
     if kind.as_deref() != Some("series") {
         sqlx::query!(
             "UPDATE media SET monitored = true WHERE id = $1 AND NOT monitored",

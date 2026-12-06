@@ -41,6 +41,7 @@ struct Follow {
     library_id: i32,
     wants: Jsonb<Value>,
     since: NaiveDate,
+    scope: String,
 }
 
 #[derive(Serialize, FromRow)]
@@ -57,6 +58,7 @@ struct Put {
     library: i32,
     wants: Option<Vec<WantSpec>>,
     new_releases: Option<bool>,
+    scope: Option<String>,
 }
 
 async fn read_put(
@@ -70,7 +72,7 @@ async fn read_put(
     let keys: &[&str] = if watch {
         &["libraryId", "wants"]
     } else {
-        &["libraryId", "wants", "newReleases", "role"]
+        &["libraryId", "wants", "newReleases", "role", "scope"]
     };
     let b = Body::new(v, keys)?;
     let library = b.required(b.id("libraryId")?, "libraryId", "must be an integer number")?;
@@ -83,12 +85,18 @@ async fn read_put(
         wants::check_profiles(&st.db, w).await?;
     }
     let new_releases = b.bool("newReleases")?.flatten();
+    let scope = if watch {
+        None
+    } else {
+        b.one_of("scope", &["new", "all"])?.flatten()
+    };
     let acl = accessible_library_ids(&st.db, a).await?;
     resolve_target_in(st, &acl, kind, Some(library), None).await?;
     Ok(Put {
         library,
         wants,
         new_releases,
+        scope,
     })
 }
 
@@ -151,7 +159,7 @@ fn kind_of(role: &str) -> MediaKind {
 async fn follow_body(st: &AppState, user: i32, person: i32, requested: Option<&str>) -> Res {
     let role = follow_role(st, person, requested).await?;
     let follow: Option<Follow> = sqlx::query_as(
-        r#"SELECT role, "newReleases", "libraryId", wants, since FROM person_follows
+        r#"SELECT role, "newReleases", "libraryId", wants, since, scope FROM person_follows
            WHERE "userId" = $1 AND "personId" = $2 AND ($3::text IS NULL OR role = $3)
            ORDER BY role LIMIT 1"#,
     )
@@ -202,14 +210,20 @@ pub async fn follow_put(
     };
     let kind = kind_of(role);
     let p = read_put(&st, &a, v, false, kind).await?;
+    if p.scope.as_deref() == Some("all") && role != "artist" {
+        return Err(AppError::bad_request(vec![
+            "scope all is for an artist follow",
+        ]));
+    }
     let wants = p.wants.as_deref().map(|w| wants_json(Some(w), kind));
     sqlx::query(
-        r#"INSERT INTO person_follows ("userId", "personId", role, "newReleases", "libraryId", wants)
-           VALUES ($1, $2, $7, COALESCE($3, true), $4, COALESCE($5::jsonb, $6::jsonb))
+        r#"INSERT INTO person_follows ("userId", "personId", role, "newReleases", "libraryId", wants, scope)
+           VALUES ($1, $2, $7, COALESCE($3, true), $4, COALESCE($5::jsonb, $6::jsonb), COALESCE($8, 'new'))
            ON CONFLICT ("userId", "personId", role) DO UPDATE SET
              "libraryId" = EXCLUDED."libraryId",
              "newReleases" = COALESCE($3, person_follows."newReleases"),
-             wants = COALESCE($5::jsonb, person_follows.wants)"#,
+             wants = COALESCE($5::jsonb, person_follows.wants),
+             scope = COALESCE($8, person_follows.scope)"#,
     )
     .bind(a.user.id)
     .bind(id)
@@ -218,9 +232,27 @@ pub async fn follow_put(
     .bind(wants)
     .bind(wants_json(None, kind))
     .bind(role)
+    .bind(&p.scope)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    if role == "artist" {
+        let scope: String = sqlx::query_scalar(
+            r#"SELECT scope FROM person_follows WHERE "userId" = $1 AND "personId" = $2 AND role = 'artist'"#,
+        )
+        .bind(a.user.id)
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
+        if scope == "all" {
+            let (st, user) = (st.clone(), a.user.id);
+            tokio::spawn(async move {
+                if let Err(e) = super::refresh::run_artist(&st, user, id).await {
+                    tracing::warn!("FollowRefresh of artist #{id}: {e}");
+                }
+            });
+        }
+    }
     follow_body(&st, a.user.id, id, Some(role)).await
 }
 
