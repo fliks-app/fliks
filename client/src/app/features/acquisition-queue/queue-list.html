@@ -2,7 +2,7 @@
   @if (r.posterUrl) {
     <img [src]="r.posterUrl | resolveUrl" alt="" loading="lazy" class="w-12 aspect-[2/3] shrink-0 rounded-lg object-cover bg-base-300" />
   } @else {
-    <div class="w-12 aspect-[2/3] shrink-0 rounded-lg bg-base-300 grid place-items-center text-base-content/40">
+    <div class="w-12 aspect-[2/3] shrink-0 rounded-lg bg-base-300 grid place-items-center text-base-content/60">
       <svg [lucideIcon]="icons.Film" class="size-5" aria-hidden="true"></svg>
     </div>
   }
@@ -34,7 +34,7 @@
 } @else {
   @if (attention().length) {
     <section class="mb-6" data-testid="queue-attention">
-      <h2 class="flex items-center gap-2 mb-2 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+      <h2 class="flex items-center gap-2 mb-2 text-sm font-semibold uppercase tracking-wider text-base-content/60">
         <svg [lucideIcon]="icons.TriangleAlert" class="size-4 text-error" aria-hidden="true"></svg>
         {{ 'acquisition_queue.section_attention' | translate }} · {{ attention().length }}
       </h2>
@@ -51,7 +51,7 @@
                 {{ stateLabels[r.state] | translate }}@if (r.state === 'stalled') { · {{ percent(r) }}}
               </p>
               @if (r.statusMessage) {
-                <p class="m-0 text-xs text-base-content/70 line-clamp-2 break-words">{{ r.statusMessage }}</p>
+                <p class="m-0 text-sm text-base-content/70 line-clamp-2 break-words">{{ r.statusMessage }}</p>
               }
             </div>
           </div>
@@ -85,7 +85,7 @@
 
   @if (moving().length) {
     <section class="mb-6" data-testid="queue-moving">
-      <h2 class="flex items-center gap-2 mb-1 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+      <h2 class="flex items-center gap-2 mb-1 text-sm font-semibold uppercase tracking-wider text-base-content/60">
         <svg [lucideIcon]="icons.ArrowDown" class="size-4 text-info" aria-hidden="true"></svg>
         {{ 'acquisition_queue.section_active' | translate }} · {{ moving().length }}
         <span class="flex-1"></span>
@@ -104,7 +104,7 @@
               </div>
               <p class="m-0 text-sm text-base-content/60 truncate">{{ meta(r) }}</p>
               <progress class="progress h-1.5 w-full my-2" [class]="tone(r).bar" [value]="r.progress" max="100"></progress>
-              <div class="flex gap-2 text-xs tabular-nums">
+              <div class="flex gap-2 text-sm tabular-nums">
                 <span [class]="tone(r).text">{{ stateLabels[r.state] | translate }}@if (r.state === 'active') { {{ percent(r) }}}</span>
                 <span class="flex-1"></span>
                 <span class="text-base-content/60">{{ pace(r) }}</span>
@@ -118,7 +118,7 @@
 
   @if (waiting().length) {
     <section class="mb-6" data-testid="queue-waiting">
-      <h2 class="flex items-center gap-2 mb-1 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+      <h2 class="flex items-center gap-2 mb-1 text-sm font-semibold uppercase tracking-wider text-base-content/60">
         <svg [lucideIcon]="icons.Clock" class="size-4" aria-hidden="true"></svg>
         {{ 'acquisition_queue.section_waiting' | translate }} · {{ waiting().length }}
       </h2>
@@ -127,7 +127,7 @@
           <li class="flex items-center gap-3 py-2">
             <span class="size-2 shrink-0 rounded-full" [class]="r.state === 'paused' ? 'bg-base-content/30' : 'bg-base-content/60'"></span>
             <button type="button" class="flex-1 min-w-0 truncate text-left hover:underline" (click)="openMedia(r)">{{ r.title }}</button>
-            <span class="text-xs text-base-content/60 shrink-0">{{ r.state === 'paused' ? (stateLabels[r.state] | translate) : meta(r) }}</span>
+            <span class="text-sm text-base-content/60 shrink-0">{{ r.state === 'paused' ? (stateLabels[r.state] | translate) : meta(r) }}</span>
             <ng-container *ngTemplateOutlet="menuButton; context: { $implicit: r }" />
           </li>
         }
