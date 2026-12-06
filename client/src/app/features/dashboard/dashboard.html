@@ -223,9 +223,9 @@
               <div class="flex items-end gap-1 h-44 border-b border-base-300" role="group" [attr.aria-label]="'dashboard.plays_chart' | translate">
                 @for (b of bars(); track b.start) {
                   <div class="flex-1 min-w-0 h-full flex flex-col justify-end items-stretch" role="img" [title]="b.total" [attr.aria-label]="'dashboard.plays_bucket' | translate: { date: (b.start | localeDate:(range() === '24h' ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' })), count: b.total }">
-                    <div class="bg-warning rounded-t-sm" [style.height.%]="b.tc"></div>
-                    <div class="bg-secondary" [style.height.%]="b.rx"></div>
-                    <div class="bg-info" [style.height.%]="b.dp"></div>
+                    @if (b.tc) { <div class="bg-warning first:rounded-t-sm" [style.height.%]="b.tc"></div> }
+                    @if (b.rx) { <div class="bg-secondary first:rounded-t-sm" [style.height.%]="b.rx"></div> }
+                    @if (b.dp) { <div class="bg-info first:rounded-t-sm" [style.height.%]="b.dp"></div> }
                   </div>
                 }
               </div>
@@ -304,8 +304,8 @@
             <div class="relative flex-1 min-w-0 h-44 flex items-end gap-px border-b border-base-300" role="group" [attr.aria-label]="'dashboard.egress_chart' | translate">
               @for (b of c.bars; track b.t) {
                 <div class="flex-1 min-w-0 h-full flex flex-col justify-end items-stretch" role="img" [attr.aria-label]="'dashboard.egress_bucket' | translate: { date: (b.t | localeDate:{ timeStyle: 'short' }), wan: fmt(b.wan), rest: fmt(b.rest) }">
-                  <div class="bg-warning rounded-t-sm" [style.height.%]="b.wanPct"></div>
-                  <div class="bg-info" [style.height.%]="b.restPct"></div>
+                  @if (b.wanPct) { <div class="bg-warning first:rounded-t-sm" [style.height.%]="b.wanPct"></div> }
+                  @if (b.restPct) { <div class="bg-info first:rounded-t-sm" [style.height.%]="b.restPct"></div> }
                 </div>
               }
               @if (c.uploadPct !== null) {
