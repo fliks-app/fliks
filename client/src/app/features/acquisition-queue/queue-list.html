@@ -127,7 +127,7 @@
           <li class="flex items-center gap-3 py-2">
             <span class="size-2 shrink-0 rounded-full" [class]="r.state === 'paused' ? 'bg-base-content/30' : 'bg-base-content/60'"></span>
             <button type="button" class="flex-1 min-w-0 truncate text-left hover:underline" (click)="openMedia(r)">{{ r.title }}</button>
-            <span class="text-sm text-base-content/60 shrink-0">{{ r.state === 'paused' ? (stateLabels[r.state] | translate) : meta(r) }}</span>
+            <span class="text-sm text-base-content/60 shrink-0">{{ r.state === 'paused' ? (stateLabels[r.state] | translate) : r.size ? bytes(r.size) : '' }}</span>
             <ng-container *ngTemplateOutlet="menuButton; context: { $implicit: r }" />
           </li>
         }
