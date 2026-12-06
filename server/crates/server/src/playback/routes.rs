@@ -243,7 +243,15 @@ pub async fn history(
     let (page, limit) = history_window(&q)?;
     let vis = visibility(&st.db, &a).await?;
     Ok(Json(
-        db::history(&st.db, a.user.id, page, limit, &vis, &a.kinds).await?,
+        db::history(
+            &st.db,
+            a.user.id,
+            page,
+            limit,
+            &vis,
+            &a.kinds.narrowed(param(&q, "kinds")),
+        )
+        .await?,
     ))
 }
 

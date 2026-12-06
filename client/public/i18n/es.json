@@ -707,6 +707,9 @@
   },
   "history": {
     "title": "Historial",
+    "tab_video": "Vídeo",
+    "tab_music": "Música",
+    "tab_books": "Libros",
     "empty": "No hay historial de reproducción.",
     "remove": "Eliminar del historial",
     "mark_watched": "Marcar como visto",

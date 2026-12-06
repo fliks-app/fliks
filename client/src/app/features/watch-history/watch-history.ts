@@ -12,9 +12,22 @@ import { PaginationComponent } from '../../shared/components/pagination/paginati
 import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
-import { KIND_REGISTRY, mediaDetailLink } from '../../core/media-kinds';
+import { KIND_REGISTRY, MEDIA_KINDS, mediaDetailLink } from '../../core/media-kinds';
+import type { MediaType } from '../../core/enums/media-type.enum';
 import { RowSkeletonComponent } from '../../shared/components/row-skeleton/row-skeleton';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state';
+
+export type HistoryTab = 'video' | 'music' | 'books';
+
+function tabOf(kind: MediaType): HistoryTab {
+  const f = KIND_REGISTRY[kind].families;
+  return f.includes('video') ? 'video' : f.includes('text') || f.includes('image') ? 'books' : 'music';
+}
+
+export const HISTORY_TABS: readonly HistoryTab[] = ['video', 'music', 'books'];
+const TAB_KINDS = Object.fromEntries(
+  HISTORY_TABS.map((t) => [t, MEDIA_KINDS.filter((k) => tabOf(k) === t)]),
+) as Record<HistoryTab, MediaType[]>;
 
 @Component({
   selector: 'app-watch-history',
@@ -42,6 +55,8 @@ export class WatchHistoryComponent implements OnInit, OnDestroy {
     scrollKey: WatchHistoryComponent.SCROLL_KEY,
   });
 
+  protected readonly tabs = HISTORY_TABS;
+  readonly tab = signal<HistoryTab>('video');
   readonly loading = signal(true);
   readonly items = signal<WatchHistoryItem[]>([]);
   readonly total = signal(0);
@@ -64,20 +79,27 @@ export class WatchHistoryComponent implements OnInit, OnDestroy {
   async load(silent = false) {
     if (!silent) this.loading.set(true);
     try {
-      const res = await this.streamingApi.getHistory(this.currentPage(), this.pageSize);
+      const res = await this.streamingApi.getHistory(this.currentPage(), this.pageSize, {}, TAB_KINDS[this.tab()]);
       this.items.set(res.data);
       this.total.set(res.total);
     } catch { /* ignore */ }
     if (!silent) this.loading.set(false);
     queueMicrotask(() => {
       void this.streamingApi
-        .getHistory(this.currentPage(), this.pageSize, { force: true })
+        .getHistory(this.currentPage(), this.pageSize, { force: true }, TAB_KINDS[this.tab()])
         .then((fresh) => {
           this.items.set(fresh.data);
           this.total.set(fresh.total);
         })
         .catch(() => { /* keep cached body */ });
     });
+  }
+
+  async setTab(tab: HistoryTab) {
+    if (tab === this.tab()) return;
+    this.tab.set(tab);
+    this.currentPage.set(1);
+    await this.load();
   }
 
   async goToPage(page: number) {
