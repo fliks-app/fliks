@@ -51,6 +51,8 @@ pub enum Excluded {
     ProbeFailed,
     NotVideo,
     TooRecent,
+    /// The streams stop well before the declared duration.
+    Truncated,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -467,6 +469,16 @@ pub fn compute(env: &Env, f: &File) -> Outcome {
             why: Excluded::TooRecent,
         };
     }
+    // A remux would rewrite the declared duration and hide the cut.
+    if info
+        .duration_seconds
+        .zip(stream_end(info))
+        .is_some_and(|(d, e)| e < d * 0.9)
+    {
+        return Outcome::Excluded {
+            why: Excluded::Truncated,
+        };
+    }
     let mut b = Builder {
         env,
         f,
@@ -513,6 +525,15 @@ struct Builder<'a> {
     f: &'a File<'a>,
     changes: Vec<Change>,
     warnings: Vec<Warning>,
+}
+
+/// The latest end of an audio or video stream.
+fn stream_end(info: &MediaInfo) -> Option<f64> {
+    info.video
+        .iter()
+        .filter_map(|v| v.end_seconds)
+        .chain(info.audio.iter().filter_map(|a| a.end_seconds))
+        .reduce(f64::max)
 }
 
 fn ext(path: &str) -> String {
@@ -912,16 +933,10 @@ impl Builder<'_> {
             self.changes.push(Change::ClearTitle);
         }
         // A Matroska whose declared duration is off the latest stream end: a remux writes it right.
-        let end = info
-            .video
-            .iter()
-            .filter_map(|v| v.end_seconds)
-            .chain(info.audio.iter().filter_map(|a| a.end_seconds))
-            .fold(None, |m: Option<f64>, e| Some(m.map_or(e, |m| m.max(e))));
         if is_mkv(info, path)
             && info
                 .duration_seconds
-                .zip(end)
+                .zip(stream_end(info))
                 .is_some_and(|(d, e)| (d - e).abs() > 1.0)
         {
             self.changes.push(Change::SegmentDuration);
@@ -1644,11 +1659,25 @@ mod tests {
             .unwrap();
         let mut j = info("hevc", vec![audio(1, "eng", "eac3", 6)]);
         j.duration_seconds = Some(7200.0);
-        j.video[0].end_seconds = Some(5400.0);
+        j.video[0].end_seconds = Some(7110.0);
         let d = diff(run(Preset::Balanced, "a.mkv", &j, Some("en")));
         assert_eq!(
             (d.level, &d.changes[..]),
             (LevelOut::Remux, &[Change::SegmentDuration][..])
+        );
+    }
+
+    #[test]
+    fn a_file_cut_well_before_its_declared_duration_is_left_alone() {
+        let mut i = info("hevc", vec![audio(1, "eng", "eac3", 6)]);
+        i.duration_seconds = Some(7524.8);
+        i.video[0].end_seconds = Some(1179.6);
+        i.audio[0].end_seconds = Some(1179.5);
+        assert_eq!(
+            run(Preset::Balanced, "a.mkv", &i, Some("en")),
+            Outcome::Excluded {
+                why: Excluded::Truncated
+            }
         );
     }
 

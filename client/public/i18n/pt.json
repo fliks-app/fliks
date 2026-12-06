@@ -4459,7 +4459,8 @@
         "probe_outdated": "O ficheiro precisa de nova análise: analise a biblioteca.",
         "probe_failed": "A análise deste ficheiro falhou.",
         "not_video": "Este ficheiro não tem vídeo.",
-        "too_recent": "Importado há demasiado pouco tempo para o perfil."
+        "too_recent": "Importado há demasiado pouco tempo para o perfil.",
+        "truncated": "As faixas terminam muito antes da duração declarada: o arquivo está cortado."
       },
       "warning": {
         "no_audio": "Os filtros removeriam todas as faixas de áudio: nenhuma é removida.",
