@@ -90,7 +90,7 @@ export class ArtistPageComponent {
             episodeStats: {
               totalEpisodes: album.trackCount,
               downloadedEpisodes: album.ownedTrackCount,
-              ...(album.monitoring === 'all' && { missingMonitored: album.trackCount - album.ownedTrackCount }),
+              missingMonitored: album.missingMonitored ?? 0,
             },
           } as Media)
         : null,

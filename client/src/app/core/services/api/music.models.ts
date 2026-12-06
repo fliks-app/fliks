@@ -182,6 +182,7 @@ export interface ArtistAlbum {
   releaseDate: string | null;
   trackCount: number;
   ownedTrackCount: number;
+  missingMonitored: number | null;
 }
 
 /** One discography card: the releases of a release group folded into its most owned one. */

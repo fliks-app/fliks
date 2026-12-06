@@ -186,7 +186,7 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     weight: 1060,
     labelKey: 'media_detail.monitor',
     icon: 'eye',
-    when: ['isAdmin'],
+    when: ['hasPermission:media.edit'],
     action: { kind: 'action', actionId: 'media.toggle-monitored' },
   },
   {
@@ -195,7 +195,7 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     weight: 1061,
     labelKey: 'media_detail.monitoring',
     icon: 'eye',
-    when: ['isAdmin', 'mediaType:series'],
+    when: ['hasPermission:media.edit', 'mediaType:series'],
     action: { kind: 'submenu' },
     children: (['all', 'future', 'none'] as const).map((preset, i) => ({
       id: `core.monitor_series_${preset}`,
