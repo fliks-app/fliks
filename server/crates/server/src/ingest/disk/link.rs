@@ -91,7 +91,7 @@ async fn relink_moved(
         kept.push(f);
     }
     let eps = if media.has_seasons() {
-        let mut slots = Slots::load(&st.db, media.id).await?;
+        let mut slots = Slots::load(st, media.id).await?;
         let paths: Vec<_> = kept
             .iter()
             .map(|f| (Path::new(&f.path), caller_nums(f.season, f.episode, f.end)))

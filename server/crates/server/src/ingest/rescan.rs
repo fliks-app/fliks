@@ -1,9 +1,10 @@
 //! `MediaRescanService` (`ingest.md` rules 38-54): disk walk, row reconcile, analyze, link in place.
 use super::{
     MediaRow, drop_thumbnails, fsx,
-    library::{Ep, file_name},
+    library::{Aired, Ep, aired_numbers, file_name},
     load_media, probe, probe_with,
 };
+use crate::scene::Mapping;
 use crate::tasks::{NewTask, TaskCtx, TaskError, band};
 use crate::{
     http::AppError,
@@ -48,6 +49,8 @@ struct Row {
     mtime_ms: Option<i64>,
     probe_version: Option<i32>,
     episode_id: Option<i32>,
+    /// Its episode is a row no provider refresh filled.
+    bare: Option<bool>,
     info: Option<serde_json::Value>,
 }
 
@@ -221,7 +224,9 @@ pub async fn rescan_files_with(
         Row,
         r#"SELECT f.id, f."folderId" AS folder_id, f."relativePath" AS rel, f.size, f."mtimeMs" AS mtime_ms,
                   f."probeVersion" AS probe_version, f."streamInfo" AS info,
-                  (SELECT fi."episodeId" FROM media_file_items fi WHERE fi."mediaFileId" = f.id) AS episode_id
+                  (SELECT fi."episodeId" FROM media_file_items fi WHERE fi."mediaFileId" = f.id) AS episode_id,
+                  (SELECT i.title IS NULL AND i."airDate" IS NULL FROM media_file_items fi
+                     JOIN items i ON i.id = fi."itemId" WHERE fi."mediaFileId" = f.id) AS bare
            FROM media_files f
            WHERE f."mediaId" = $1 ORDER BY f.id"#,
         media_id
@@ -235,11 +240,12 @@ pub async fn rescan_files_with(
     }
     let mut c = Counts::default();
     let mut slots_created = false;
+    let mut relinked = false;
     let mut touched: Vec<Touched> = vec![];
     let mut added: Vec<i32> = vec![];
     let mut slots = Slots::default();
     if media.has_seasons() {
-        slots = Slots::load(&st.db, media_id).await?;
+        slots = Slots::load(st, media_id).await?;
     }
     let (mut complete, mut ran, mut visited, mut skipped) = (true, false, false, None);
     let mut applied = Ok(());
@@ -304,7 +310,7 @@ pub async fn rescan_files_with(
             .collect();
         let on_disk: HashSet<&str> = disk.iter().map(|(r, _)| r.as_str()).collect();
         if media.has_seasons() {
-            let wanted = wanted_numbers(&base, &rows, &on_disk, &disk, &linked);
+            let wanted = wanted_numbers(&slots, &base, &rows, &on_disk, &disk, &linked);
             slots_created |= slots.ensure(st, media_id, &wanted).await?;
         }
         if w.complete {
@@ -323,7 +329,7 @@ pub async fn rescan_files_with(
             if super::registers(media.media_type) {
                 return book_pass(st, &m, &base, &kept, &disk, &linked, force, &mut c).await;
             }
-            refresh_existing(
+            relinked |= refresh_existing(
                 st,
                 &m,
                 &base,
@@ -380,14 +386,26 @@ pub async fn rescan_files_with(
     if c.added + c.removed + c.updated > 0 {
         crate::media_servers::dispatch_detached(st, "library.rescan");
     }
-    if slots_created
+    if (slots_created || relinked)
         && crate::media::external_ids::any(&st.db, media_id).await?
-        && let Err(e) =
-            crate::media::service::refresh_series_episodes(st, &media, Priority::Background).await
+        && let Err(e) = refresh_episodes(st, &media, relinked).await
     {
         tracing::warn!("Rescan[media #{media_id}]: episode metadata refresh failed: {e:?}");
     }
     Ok(c)
+}
+
+/// The provider's seasons are fetched once; after a relink, what they no longer list and nothing
+/// holds is dropped (`media-write.md` rule 51).
+async fn refresh_episodes(st: &AppState, media: &MediaRow, relinked: bool) -> Result<(), AppError> {
+    use crate::media::service::{apply_seasons, drop_absent};
+    let seasons =
+        crate::metadata::service::seasons_for_media(st, media.id, Priority::Background).await?;
+    apply_seasons(st, media.id, &seasons, false).await?;
+    if relinked {
+        drop_absent(st, media.id, &seasons).await?;
+    }
+    Ok(())
 }
 
 /// A book's rows are refreshed and its new files registered together (`book-ingest.md` rule 6);
@@ -576,8 +594,9 @@ async fn refresh_existing(
     c: &mut Counts,
     touched: &mut Vec<Touched>,
     added: &mut Vec<i32>,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let media_id = media.id;
+    let mut relinked = false;
     let mut links: Vec<Link> = vec![];
     let mut ends: Vec<(i32, i32)> = vec![];
     for r in rows {
@@ -590,7 +609,8 @@ async fn refresh_existing(
         let name = file_name(&abs);
         let mut episode_id = r.episode_id;
         if media.has_seasons() {
-            let nums = parse_episode_numbers(&name, Some(&abs.to_string_lossy()));
+            let raw = parse_episode_numbers(&name, Some(&abs.to_string_lossy()));
+            let nums = raw.and_then(|n| slots.read(n));
             match (nums, r.episode_id) {
                 (Some(n), None) => {
                     if let Some(ep) = slots.episode(n) {
@@ -603,7 +623,7 @@ async fn refresh_existing(
                         c.updated += 1;
                     }
                 }
-                (None, None) => {
+                (None, None) if raw.is_none() => {
                     if let Some(ep) = slots.special(&name) {
                         links.push(Link {
                             file: r.id,
@@ -614,11 +634,23 @@ async fn refresh_existing(
                         c.updated += 1;
                     }
                 }
-                (Some(n), Some(ep)) => {
-                    if let Some(end) = n.episode_end {
-                        ends.push((ep, end as i32));
+                (Some(n), Some(cur)) => match slots.episode(n) {
+                    Some(ep) if r.bare == Some(true) && ep != cur => {
+                        links.push(Link {
+                            file: r.id,
+                            owner: Some(ep),
+                            last: n.episode_end.map(|e| e as i32),
+                        });
+                        episode_id = Some(ep);
+                        relinked = true;
+                        c.updated += 1;
                     }
-                }
+                    _ => {
+                        if let Some(end) = n.episode_end {
+                            ends.push((cur, end as i32));
+                        }
+                    }
+                },
                 _ => {}
             }
         }
@@ -660,7 +692,7 @@ async fn refresh_existing(
     items::attach(&st.db, media_id, &links).await?;
     set_ends(&st.db, &ends).await?;
     items::cover_ranges(&mut *st.db.acquire().await?, media_id).await?;
-    Ok(())
+    Ok(relinked)
 }
 
 /// What the row held before the refresh.
@@ -962,10 +994,13 @@ pub(crate) struct Slots {
     seasons: HashMap<i32, i32>,
     episodes: HashMap<(i32, i32), (i32, Option<i32>)>,
     specials: Vec<Ep>,
+    /// The series' scene mapping, read once; `None` reads names as aired numbers.
+    mapping: Option<Mapping>,
 }
 
 impl Slots {
-    pub(crate) async fn load(db: &sqlx::PgPool, media: i32) -> Result<Self, sqlx::Error> {
+    pub(crate) async fn load(st: &AppState, media: i32) -> Result<Self, sqlx::Error> {
+        let db = &st.db;
         let rows = sqlx::query!(
             r#"SELECT s.id AS season_id, s."number" AS season, e.id AS "ep_id?",
                       e."number" AS "ep?", e."endNumber" AS end, e.title,
@@ -976,7 +1011,10 @@ impl Slots {
         )
         .fetch_all(db)
         .await?;
-        let mut me = Self::default();
+        let mut me = Self {
+            mapping: Some(crate::scene::for_media(st, media).await?),
+            ..Self::default()
+        };
         for r in &rows {
             me.seasons.entry(r.season).or_insert(r.season_id);
         }
@@ -1103,6 +1141,18 @@ impl Slots {
         Ok(created)
     }
 
+    /// A name's numbers in the library's numbering; none when the mapping is unknown or ambiguous.
+    fn read(&self, n: EpisodeNumbers) -> Option<EpisodeNumbers> {
+        match self
+            .mapping
+            .as_ref()
+            .map_or(Aired::Numbers(n), |m| aired_numbers(m, n))
+        {
+            Aired::Numbers(n) => Some(n),
+            Aired::Ambiguous | Aired::Unknown => None,
+        }
+    }
+
     fn episode(&self, n: EpisodeNumbers) -> Option<i32> {
         self.episodes
             .get(&(n.season as i32, n.episode as i32))
@@ -1174,16 +1224,21 @@ async fn set_ends(db: &sqlx::PgPool, ends: &[(i32, i32)]) -> Result<(), sqlx::Er
 
 /// Episode numbers of every file the rescan may link, parsed up front so the slots are created in one batch.
 fn wanted_numbers(
+    slots: &Slots,
     dir: &Path,
     rows: &[Row],
     on_disk: &HashSet<&str>,
     disk: &[(String, PathBuf)],
     linked: &HashSet<String>,
 ) -> Vec<EpisodeNumbers> {
-    let parse = |abs: &Path| parse_episode_numbers(&file_name(abs), Some(&abs.to_string_lossy()));
+    let parse = |abs: &Path| {
+        parse_episode_numbers(&file_name(abs), Some(&abs.to_string_lossy()))
+            .and_then(|n| slots.read(n))
+    };
     let rows = rows
         .iter()
         .filter(|r| on_disk.contains(norm(&r.rel).as_str()))
+        .filter(|r| r.episode_id.is_none() || r.bare == Some(true))
         .filter_map(|r| parse(&dir.join(norm(&r.rel))));
     let new = disk
         .iter()
@@ -1200,21 +1255,26 @@ pub(crate) async fn resolve_episodes(
     media: i32,
     files: &[(&Path, Option<EpisodeNumbers>)],
 ) -> Result<(Vec<Option<(Option<i32>, Option<i32>)>>, bool), sqlx::Error> {
-    let nums: Vec<Option<EpisodeNumbers>> = files
+    // Outer none: the name has no numbers; inner none: they cannot be read through the mapping.
+    let nums: Vec<Option<Option<EpisodeNumbers>>> = files
         .iter()
-        .map(|(p, n)| {
-            n.or_else(|| parse_episode_numbers(&file_name(p), Some(&p.to_string_lossy())))
+        .map(|(p, n)| match n {
+            Some(n) => Some(Some(*n)),
+            None => parse_episode_numbers(&file_name(p), Some(&p.to_string_lossy()))
+                .map(|n| slots.read(n)),
         })
         .collect();
-    let wanted: Vec<EpisodeNumbers> = nums.iter().flatten().copied().collect();
+    let wanted: Vec<EpisodeNumbers> = nums.iter().flatten().flatten().copied().collect();
     let created = !wanted.is_empty() && slots.ensure(st, media, &wanted).await?;
     let eps = files
         .iter()
         .zip(nums)
         .map(|((p, _), n)| match n {
-            Some(n) => slots
-                .episode(n)
-                .map(|id| (Some(id), n.episode_end.map(|e| e as i32))),
+            Some(n) => n.and_then(|n| {
+                slots
+                    .episode(n)
+                    .map(|id| (Some(id), n.episode_end.map(|e| e as i32)))
+            }),
             None => slots.special(&file_name(p)).map(|ep| (Some(ep.id), None)),
         })
         .collect();
@@ -1343,7 +1403,7 @@ pub async fn link_in_place(
         });
     }
     let mut slots = if media.has_seasons() {
-        Slots::load(&st.db, media.id).await?
+        Slots::load(st, media.id).await?
     } else {
         Slots::default()
     };
