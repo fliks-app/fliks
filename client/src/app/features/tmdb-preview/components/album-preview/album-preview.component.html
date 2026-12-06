@@ -23,17 +23,33 @@
   <ng-container ngProjectAs="[heroActions]">
     @if (inLibraryLink(); as link) {
       <a class="btn btn-primary" [routerLink]="link" data-hero-actions>{{ 'music.open_in_library' | translate }}</a>
-    } @else if (auto()) {
+    } @else if (showAdd()) {
       <button type="button" class="btn btn-primary gap-2" (click)="open()" data-hero-actions>
         <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>{{ 'discover.add_to_library' | translate }}
       </button>
-    } @else if (requested()) {
-      <span class="badge badge-warning" data-hero-actions>{{ 'discover.already_requested' | translate }}</span>
+    } @else if (canRequest() && titleState(); as state) {
+      @if (state.requested) {
+        <app-request-watch [state]="state" [canManage]="canManageRequests()" (changed)="loadRequests()" data-hero-actions />
+      } @else {
+        <button type="button" class="btn btn-secondary" (click)="open()" data-hero-actions>{{ 'discover.request' | translate }}</button>
+      }
     } @else if (canRequest()) {
       <button type="button" class="btn btn-secondary" (click)="open()" data-hero-actions>{{ 'discover.request' | translate }}</button>
     }
   </ng-container>
+
+  <ng-container ngProjectAs="[heroStatus]">
+    @if (canManageRequests()) {
+      <app-request-pending-panel [rows]="pendingRequests()" [busyId]="actionBusyId()" [details]="pendingDetails" (approve)="approveRequest($event)" (edit)="edit.open($event)" (decline)="decline.open($event)" />
+    }
+  </ng-container>
 </app-hero-base>
+
+<ng-template #pendingDetails let-r>
+  @if (r.wants?.length) {
+    <app-request-wants [wants]="r.wants" />
+  }
+</ng-template>
 
 @if (failed()) {
   <div role="alert" class="alert alert-error mt-6" data-testid="preview-failed">
@@ -67,3 +83,22 @@
 }
 
 <app-add-dialog (done)="onAdded($event)" />
+<app-request-decline-modal
+  [requestId]="decline.forId()"
+  [reasonText]="decline.reasonText()"
+  [submitBusy]="actionBusyId() !== null"
+  (reasonTextChange)="decline.reasonText.set($event)"
+  (dismissed)="decline.close()"
+  (submitted)="submitDecline()"
+/>
+<app-request-edit-modal
+  [row]="edit.row()"
+  [libraries]="edit.compatibleLibraries()"
+  [libraryId]="edit.libraryId()"
+  [wants]="edit.wants()"
+  [saving]="edit.saving()"
+  (libraryIdChange)="edit.setLibrary($event)"
+  (wantsChange)="edit.wants.set($event)"
+  (dismissed)="edit.close()"
+  (save)="saveEdit()"
+/>

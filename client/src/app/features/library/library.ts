@@ -74,7 +74,7 @@ import {
 import { PageScrollWindowDirective } from '../../shared/directives/page-scroll-window.directive';
 import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
-import { canMarkWatched, mediaDetailLink, kindOf } from '../../core/media-kinds';
+import { canMarkWatched, isVideoKind, mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { isAbort } from '../../core/utils/abortable';
 import { LibraryFilterPanelComponent } from './library-filter-panel';
 import { EMPTY_ADVANCED_FILTERS, advancedCount, advancedFromParams, advancedToParams, advancedToSearch, type LibraryAdvancedFilters } from './library-advanced-filters.model';
@@ -144,6 +144,13 @@ const MEDIA_SORTS = [
   { value: 'year', labelKey: 'library.sort_year' },
   { value: 'added', labelKey: 'library.sort_added' },
   { value: 'rating', labelKey: 'library.sort_rating' },
+];
+const MUSIC_SORTS = [
+  { value: 'title', labelKey: 'library.sort_title' },
+  { value: 'author', labelKey: 'library.sort_artist' },
+  { value: 'published', labelKey: 'library.sort_release_date' },
+  { value: 'added', labelKey: 'library.sort_added' },
+  { value: 'year', labelKey: 'library.sort_year' },
 ];
 const BOOK_SORTS = [
   { value: 'title', labelKey: 'library.sort_title' },
@@ -350,7 +357,14 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       this.serverVersion.supports(SERVER_SINCE.libraryFacets) &&
       !!this.library()?.mediaTypes.some((k) => k === 'movie' || k === 'series'),
   );
-  readonly sortOptions = computed(() => (this.bookOnly() ? BOOK_SORTS : MEDIA_SORTS));
+  /** Watched, cutoff and video quality profiles only mean something for a library holding video. */
+  readonly hasVideo = computed(() => !!this.library()?.mediaTypes.some(isVideoKind));
+  /** Only music (albums) in the library: the sorts name an artist and a release date. */
+  private readonly musicOnly = computed(() => {
+    const kinds = this.library()?.mediaTypes;
+    return !!kinds?.length && kinds.every((k) => k === 'album');
+  });
+  readonly sortOptions = computed(() => (this.bookOnly() ? BOOK_SORTS : this.musicOnly() ? MUSIC_SORTS : MEDIA_SORTS));
   readonly tabs = computed(() => {
     const books = this.hasBooks();
     const bookOnly = this.bookOnly();

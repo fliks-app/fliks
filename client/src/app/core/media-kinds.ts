@@ -20,6 +20,10 @@ export interface KindDescriptor {
   libraryLabelKey: string;
   /** The kind is made of seasons and episodes. */
   hasSeasons: boolean;
+  /** A request of this kind names what it wishes per want (format, language), not by video profiles. */
+  requestWants: boolean;
+  /** The cover is square (music, audio shows) rather than a 2:3 poster. */
+  squareCover: boolean;
   /** The families a want of this kind can name. */
   families: readonly MediaFamily[];
   /** The levels below the work this kind has; a kind with none is acquired as a whole. */
@@ -36,6 +40,8 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'requests.type_movie',
     libraryLabelKey: 'settings.libraries.media_type_movie',
     hasSeasons: false,
+    requestWants: false,
+    squareCover: false,
     families: ['video'],
     levels: {},
   },
@@ -45,6 +51,8 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'requests.type_series',
     libraryLabelKey: 'settings.libraries.media_type_series',
     hasSeasons: true,
+    requestWants: false,
+    squareCover: false,
     families: ['video'],
     levels: {
       group: { releasesTitleKey: 'media_detail.season_packs_title' },
@@ -57,6 +65,8 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'kinds.book',
     libraryLabelKey: 'settings.libraries.media_type_book',
     hasSeasons: false,
+    requestWants: true,
+    squareCover: false,
     families: ['text', 'audio'],
     levels: {},
   },
@@ -66,6 +76,8 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'kinds.comic',
     libraryLabelKey: 'settings.libraries.media_type_comic',
     hasSeasons: false,
+    requestWants: false,
+    squareCover: false,
     families: ['image'],
     levels: { item: { releasesTitleKey: 'media_detail.issue_releases_title' } },
   },
@@ -75,6 +87,8 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'kinds.album',
     libraryLabelKey: 'settings.libraries.media_type_album',
     hasSeasons: false,
+    requestWants: true,
+    squareCover: true,
     families: ['audio'],
     levels: { item: { releasesTitleKey: 'media_detail.track_releases_title' } },
   },
@@ -84,6 +98,8 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'kinds.podcast',
     libraryLabelKey: 'settings.libraries.media_type_podcast',
     hasSeasons: false,
+    requestWants: false,
+    squareCover: true,
     families: ['audio'],
     levels: { item: { releasesTitleKey: 'media_detail.ep_releases_title' } },
   },

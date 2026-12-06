@@ -97,7 +97,7 @@ export class RequestEditFlow {
       qualityProfileId: this.qualityProfileId() ?? undefined,
       languageProfileId: this.languageProfileId() ?? undefined,
       ...(this.libraryId() !== row.libraryId ? { libraryId: this.libraryId() } : {}),
-      ...(row.mediaType === 'book' ? { wants: this.wants() } : {}),
+      ...(kindOf(row.mediaType).requestWants ? { wants: this.wants() } : {}),
     };
   }
 }

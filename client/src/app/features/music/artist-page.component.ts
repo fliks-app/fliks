@@ -7,6 +7,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MusicApiService } from '../../core/services/api/music-api.service';
+import type { Media } from '../../core/services/api/media.service';
 import type { ArtistAlbumGroup, Discography, PopularTrack } from '../../core/services/api/music.models';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { RequestsService } from '../../core/services/api/requests.service';
@@ -76,6 +77,23 @@ export class ArtistPageComponent {
   /** The year, then the version count of a grouped card, else the release's own label. */
   protected albumLabel(a: ArtistAlbumGroup): string | undefined {
     return albumSubtitle(a.year, a.versions > 1 ? translatePlural(this.translate, 'music.version_count', a.versions) : a.disambiguation);
+  }
+  /** The card's media for an owned album: its track counts drive the same status as the library's. */
+  protected ownedMedia(a: ArtistAlbumGroup): Media {
+    return {
+      id: a.mediaId!,
+      type: 'album',
+      title: a.title,
+      year: a.year ?? 0,
+      posterUrl: a.posterUrl,
+      monitored: a.monitored,
+      episodeStats: { totalEpisodes: a.trackCount, downloadedEpisodes: a.ownedTrackCount },
+    } as Media;
+  }
+
+  protected wantAlbum(a: ArtistAlbumGroup): void {
+    if (!a.externalId || this.addDialog()?.idle === false) return;
+    void this.addDialog()?.add({ kind: 'album', provider: 'musicbrainz', externalId: a.externalId, title: a.title });
   }
   protected readonly popularShown = signal(5);
   protected readonly popular = computed(() => (this.data()?.popular ?? []).slice(0, this.popularShown()));

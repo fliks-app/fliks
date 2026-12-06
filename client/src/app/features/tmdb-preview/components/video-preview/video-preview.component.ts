@@ -1,6 +1,5 @@
 import { Component, signal, inject, computed, effect, input, OnInit, OnDestroy, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
@@ -12,7 +11,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { NavbarService } from '../../../../core/services/navbar.service';
 import { RequestsService, TitleKey, titleRef, TitleRequestState, FliksRequestRow, VideoMediaType } from '../../../../core/services/api/requests.service';
 import { RequestDeclineModalComponent } from '../../../requests/request-decline-modal/request-decline-modal.component';
-import { RequestRequestersComponent } from '../../../requests/request-requesters/request-requesters.component';
+import { RequestPendingPanelComponent } from '../../../requests/request-pending-panel/request-pending-panel';
 import { RequestWatchComponent } from '../../../requests/request-watch/request-watch.component';
 import { RequestEditModalComponent } from '../../../requests/request-edit-modal/request-edit-modal.component';
 import { RequestDeclineFlow, RequestEditFlow } from '../../../requests/request-flows';
@@ -20,7 +19,6 @@ import { AddDialogComponent } from '../../../../shared/components/add-dialog/add
 import type { AddResult } from '../../../../shared/components/add-dialog/add-plan';
 import { PreviewSeasonsComponent } from '../preview-seasons/preview-seasons.component';
 import { localizeLanguage, localizeRegion } from '../../../../core/utils/language.utils';
-import { TvRowDirective } from '../../../../shared/directives/tv-row.directive';
 import { DetailSectionComponent } from '../../../../shared/components/detail-section/detail-section';
 import { FactsGridComponent, type Fact } from '../../../../shared/components/facts-grid/facts-grid';
 import { HeroBaseComponent, type HeroChip } from '../../../../shared/components/hero-base/hero-base';
@@ -34,7 +32,7 @@ import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 /** The add preview of a movie or a series: its facts, seasons and cast, and Add, Request or the manager's pending requests. */
 @Component({
   selector: 'app-video-preview',
-  imports: [NgTemplateOutlet, TranslatePipe, AddDialogComponent, TvRowDirective, DetailSectionComponent, FactsGridComponent, HeroBaseComponent, MediaCastComponent, PreviewSeasonsComponent, RequestDeclineModalComponent, RequestEditModalComponent, RequestRequestersComponent, RequestWatchComponent, TrailerDialogComponent, LucideDynamicIcon],
+  imports: [TranslatePipe, AddDialogComponent, DetailSectionComponent, FactsGridComponent, HeroBaseComponent, MediaCastComponent, PreviewSeasonsComponent, RequestDeclineModalComponent, RequestEditModalComponent, RequestPendingPanelComponent, RequestWatchComponent, TrailerDialogComponent, LucideDynamicIcon],
   templateUrl: './video-preview.component.html',
   host: { class: 'block' },
 })

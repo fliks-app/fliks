@@ -9,9 +9,10 @@ import {
 import { FormsModule } from '@angular/forms';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { TranslatePipe } from '@ngx-translate/core';
+import { kindOf } from '../../../core/media-kinds';
 import { FliksRequestRow } from '../../../core/services/api/requests.service';
 import { LibrarySummary } from '../../../core/services/api/libraries-api.service';
-import type { WantSpec } from '../../../core/services/api/wants-api.service';
+import type { WantFamily, WantSpec } from '../../../core/services/api/wants-api.service';
 import { LibraryFolderSelectComponent } from '../../../shared/components/library-folder-select/library-folder-select';
 import { WantsEditorComponent } from '../../../shared/components/wants-editor/wants-editor';
 import { ModalHeaderComponent } from '../../../shared/components/modal-header';
@@ -38,6 +39,8 @@ export class RequestEditModalComponent {
   readonly mode = input<'edit' | 'approve'>('edit');
   readonly folderId = input<number | null>(null);
   readonly monitorNewSeasons = input<boolean | null>(null);
+  protected readonly kind = computed(() => kindOf(this.row()?.mediaType));
+  protected readonly wantFamilies = computed(() => this.kind().families.filter((f): f is WantFamily => f === 'text' || f === 'audio'));
   protected readonly folders = computed(() => this.libraries().find((l) => l.id === this.libraryId())?.folders ?? []);
 
   readonly qualityProfileIdChange = output<number | null>();

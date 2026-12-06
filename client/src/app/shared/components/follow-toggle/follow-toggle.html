@@ -34,6 +34,15 @@
             </select>
           </label>
         }
+        @if (role() === 'artist') {
+          <label class="form-control w-full">
+            <span class="label-text text-base-content/60">{{ 'follows.scope' | translate }}</span>
+            <select appTvSelect class="select select-bordered select-sm w-full" data-testid="follow-scope" [ngModel]="scope()" (ngModelChange)="scope.set($event)">
+              <option value="new">{{ 'follows.scope_new' | translate }}</option>
+              <option value="all">{{ 'follows.scope_all' | translate }}</option>
+            </select>
+          </label>
+        }
         <div>
           <span class="label-text text-base-content/60">{{ 'follows.wants' | translate }}</span>
           <app-wants-editor [(wants)]="wants" />

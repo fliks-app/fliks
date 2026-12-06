@@ -61,7 +61,7 @@
     @for (r of rows(); track r.wantId) {
       <li>
         <a [routerLink]="link(r)" class="flex items-center gap-3 rounded-lg p-2 hover:bg-base-200" data-testid="wanted-row">
-          <span class="relative w-10 shrink-0 aspect-2/3 rounded bg-base-300 overflow-hidden">
+          <span class="relative w-10 shrink-0 rounded bg-base-300 overflow-hidden" [class.aspect-2/3]="!registry[r.type].squareCover" [class.aspect-square]="registry[r.type].squareCover">
             @if (r.posterUrl) {
               <img class="size-full object-cover" [cachedSrc]="r.posterUrl | resolveUrl: 'thumb'" alt="" />
             }
@@ -70,6 +70,7 @@
             <span class="block font-medium truncate">{{ r.title }}@if (r.year) { <span class="text-base-content/60"> ({{ r.year }})</span> }</span>
             <span class="block text-sm text-base-content/60">
               {{ 'families.' + r.family | translate }}@if (language(r.language); as l) { · {{ l }} }
+              @if (r.trackCount) { · {{ 'music.track_count' | translatePlural: r.trackCount }} }
               @if (r.releaseDate) { · {{ r.releaseDate | localeDate: { dateStyle: 'medium' } }} }
             </span>
             <app-acquisition-line class="sm:hidden" [facts]="facts(r)" />

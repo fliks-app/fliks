@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LibrariesApiService, type LibrarySummary } from '../../../core/services/api/libraries-api.service';
-import { WantsApiService, type WantSpec } from '../../../core/services/api/wants-api.service';
+import { WantsApiService, type FollowScope, type WantSpec } from '../../../core/services/api/wants-api.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { TvSelectDirective } from '../../directives/tv-select.directive';
@@ -12,6 +12,7 @@ interface Current {
   libraryId: number;
   wants: WantSpec[];
   newReleases?: boolean;
+  scope?: FollowScope;
 }
 
 const DEFAULT_WANTS = (): WantSpec[] => [
@@ -66,6 +67,7 @@ export class FollowToggleComponent {
   protected readonly libraries = signal<LibrarySummary[]>([]);
   protected readonly libraryId = signal<number | null>(null);
   protected readonly wants = signal<WantSpec[]>(DEFAULT_WANTS());
+  protected readonly scope = signal<FollowScope>('new');
   private readonly defaultWants = () => (this.role() === 'artist' ? ARTIST_WANTS() : DEFAULT_WANTS());
   protected readonly labels = computed(() => {
     if (this.kind() === 'series') return LABELS.series;
@@ -109,6 +111,7 @@ export class FollowToggleComponent {
     const c = this.current();
     this.libraryId.set(c?.libraryId ?? this.libraries()[0]?.id ?? null);
     this.wants.set(c ? c.wants.map((w) => ({ ...w })) : this.defaultWants());
+    this.scope.set(c?.scope ?? 'new');
     this.editing.set(true);
   }
 
@@ -117,7 +120,7 @@ export class FollowToggleComponent {
     if (libraryId == null || this.busy()) return;
     this.busy.set(true);
     try {
-      const body = { libraryId, wants: this.wants(), ...(this.roleParam() && { role: this.roleParam() }) };
+      const body = { libraryId, wants: this.wants(), ...(this.roleParam() && { role: this.roleParam(), scope: this.scope() }) };
       const id = this.targetId();
       if (this.kind() === 'person') {
         this.current.set((await this.api.followPerson(id, body)).follow);

@@ -4,9 +4,8 @@ import { kindOf } from '../../core/media-kinds';
 
 /** Compute the status bar state for a media item. */
 export function computeMediaBarStatus(m: Media): BarStatus {
-  const hasFiles = kindOf(m.type).hasSeasons
-    ? (m.episodeStats?.downloadedEpisodes ?? 0) > 0
-    : (m.files?.length ?? 0) > 0;
+  const stats = m.episodeStats;
+  const hasFiles = stats ? stats.downloadedEpisodes > 0 : !kindOf(m.type).hasSeasons && (m.files?.length ?? 0) > 0;
   const isReleased = isMediaReleased(m);
 
   if (hasFiles && m.monitored) return 'downloaded-monitored';
@@ -22,6 +21,7 @@ function isMediaReleased(m: Media): boolean {
     return m.status === 'continuing' || m.status === 'ended';
   }
   const now = new Date();
-  const dates = [m.releaseDate, m.inCinemas, m.digitalRelease, m.physicalRelease];
-  return dates.some((d) => d && new Date(d) <= now);
+  const dates = [m.releaseDate, m.inCinemas, m.digitalRelease, m.physicalRelease].filter(Boolean);
+  // Unreleased only with a real future date.
+  return !dates.length || dates.some((d) => new Date(d!) <= now);
 }

@@ -9,9 +9,11 @@
     <select appTvSelect class="select select-bordered select-sm" [attr.aria-label]="'music.filter' | translate" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
       <option value="">{{ 'music.filter_all' | translate }}</option>
       <option value="favourite">{{ 'music.filter_favourites' | translate }}</option>
+      <option value="missing">{{ 'music.filter_missing' | translate }}</option>
+      <option value="monitored">{{ 'music.filter_monitored' | translate }}</option>
     </select>
   </div>
-  @if (!list.rows().length) {
+  @if (!rows().length) {
     @if (list.loading()) {
       <app-row-skeleton />
     } @else {
@@ -19,7 +21,7 @@
     }
   } @else {
     <ul class="flex flex-col gap-1">
-      @for (r of list.rows(); track r.itemId; let i = $index) {
+      @for (r of rows(); track r.itemId; let i = $index) {
         <li class="flex items-center gap-1 rounded-lg pe-1 hover:bg-base-200" data-testid="track-row">
           <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left focus-visible:outline-2 disabled:cursor-default" [disabled]="!r.hasFile" [attr.aria-label]="'music.play_track' | translate: { title: r.title }" (click)="play(i)">
             <app-track-line [title]="r.title" [itemId]="r.itemId" [subtitle]="line(r.artists)" [explicit]="r.explicit" [durationSeconds]="r.durationSeconds">
@@ -30,7 +32,9 @@
               <span class="hidden sm:inline min-w-0 max-w-48 truncate text-sm text-base-content/60">{{ r.albumTitle }}</span>
             </app-track-line>
           </button>
-          <a class="btn btn-ghost btn-sm shrink-0" [routerLink]="['/albums', r.mediaId]">{{ 'music.open_album' | translate }}</a>
+          <button #more type="button" class="flex size-10 shrink-0 cursor-pointer items-center justify-center" [attr.aria-label]="'common.more' | translate" (click)="openMenu(r, more)" data-testid="track-menu">
+            <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
+          </button>
         </li>
       }
     </ul>

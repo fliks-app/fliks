@@ -25,8 +25,12 @@ export interface Want extends Omit<WantSpec, 'family'> {
 }
 
 // GET /api/persons/:id/follow
+export type FollowScope = 'new' | 'all';
+
 export interface PersonFollow {
   newReleases: boolean;
+  /** An artist follow only: `all` adds the back catalogue too. */
+  scope?: FollowScope;
   libraryId: number;
   wants: WantSpec[];
   since: string;
@@ -47,6 +51,7 @@ export interface FollowBody {
   libraryId: number;
   wants?: WantSpec[];
   newReleases?: boolean;
+  scope?: FollowScope;
   /** The follow's role; the server defaults to the author of a book. */
   role?: 'author' | 'artist';
 }
@@ -59,6 +64,8 @@ export interface WantedRow {
   year: number | null;
   posterUrl: string | null;
   releaseDate: string | null;
+  /** An album's track count. */
+  trackCount?: number | null;
   family: string;
   language: string | null;
   wantId: number;

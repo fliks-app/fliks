@@ -1,0 +1,30 @@
+@if (rows().length) {
+  <div class="mt-4 rounded-lg border border-warning/40 bg-warning/5 p-3 flex flex-col gap-3">
+    @for (r of rows(); track r.id) {
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span class="badge badge-warning badge-sm">{{ 'requests.status.pending' | translate }}</span>
+          <span class="text-sm">
+            <span class="text-base-content/60">{{ 'requests.requested_by' | translate }}</span>
+            <span class="font-medium">{{ r.user.username }}</span>
+          </span>
+          <span appTvRow class="flex flex-wrap items-center gap-1 ms-auto">
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="busyId() === r.id" (click)="approve.emit(r.id)">
+              {{ 'requests.approve' | translate }}
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" [disabled]="busyId() === r.id" (click)="edit.emit(r)">
+              {{ 'requests.edit' | translate }}
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm text-error" [disabled]="busyId() === r.id" (click)="decline.emit(r.id)">
+              {{ 'requests.decline' | translate }}
+            </button>
+          </span>
+        </div>
+        <app-request-requesters [requestId]="r.id" />
+        @if (details(); as tpl) {
+          <ng-container *ngTemplateOutlet="tpl; context: { $implicit: r }" />
+        }
+      </div>
+    }
+  </div>
+}
