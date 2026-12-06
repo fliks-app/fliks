@@ -1,7 +1,7 @@
 @let m = media();
 @let a = album();
 
-<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="album" [media]="m" [actions]="actions()" [posterUrl]="coverUrl()" [menuSubtitle]="artistsText() || null" [overview]="m.overview || null" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()" [badge]="headerBadge()" (openDownloadDetail)="openDownloadDetail()">
+<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="album" [media]="m" [monitored]="m.monitored" [monitoring]="m.monitoring" [monitoredLoading]="monitorBusy()" [actions]="actions()" [posterUrl]="coverUrl()" [menuSubtitle]="artistsText() || null" [overview]="m.overview || null" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()" [badge]="headerBadge()" (openDownloadDetail)="openDownloadDetail()">
   @if (a) {
     <p heroMeta class="flex flex-wrap gap-x-3 gap-y-1 text-base-content/70" data-testid="facts">
       @for (ar of a.artists; track ar.id; let last = $last) {
@@ -41,9 +41,7 @@
         <app-music-download-button [tracks]="albumSource" [itemIds]="playableIds()" [showLabel]="true" buttonClass="btn btn-outline" iconClass="size-4" />
       }
       <ng-container *ngTemplateOutlet="addAll; context: { compact: false }" />
-      <ng-container *ngTemplateOutlet="bar" />
     } @else {
-      <div class="flex w-full flex-col gap-1">
       <div class="flex w-full items-center gap-1">
         <button type="button" class="flex size-11 shrink-0 cursor-pointer items-center justify-center" [class.text-error]="like.focusedLiked()" [attr.aria-label]="'likes.like' | translate" [attr.aria-pressed]="like.focusedLiked()" (click)="like.toggle()" data-testid="like">
           <svg [lucideIcon]="icons.Heart" class="size-6" [attr.fill]="like.focusedLiked() ? 'currentColor' : 'none'"></svg>
@@ -69,31 +67,20 @@
           </button>
         }
       </div>
-      <ng-container *ngTemplateOutlet="bar" />
-      </div>
     }
   </ng-container>
   <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
 </app-detail-hero>
 
 <ng-template #addAll let-compact="compact">
-  @if (canRequest() && hasUnwanted()) {
-    <button type="button" [class]="compact ? 'flex size-11 shrink-0 cursor-pointer items-center justify-center' : 'btn btn-outline'" [disabled]="!unwantedCount()" [attr.aria-label]="(auto() ? 'music.add_all' : 'music.request_album') | translate" (click)="requestAlbum()" data-testid="want-all">
+  @if (canAddAll() && hasUnwanted()) {
+    <button type="button" [class]="compact ? 'flex size-11 shrink-0 cursor-pointer items-center justify-center' : 'btn btn-outline'" [disabled]="!unwantedCount() || monitorBusy()" [attr.aria-label]="addAllLabel() | translate" (click)="addOrRequestAll()" data-testid="want-all">
       <svg [lucideIcon]="icons.Plus" [class]="compact ? 'size-6' : 'size-4'"></svg>
       @if (!compact) {
-        {{ (auto() ? 'music.add_all' : 'music.request_album') | translate }}
+        {{ addAllLabel() | translate }}
       }
     </button>
   }
-</ng-template>
-
-<ng-template #bar>
-  <!-- Last in the hero row: the hero appends its like, playlist and menu buttons after this page's actions. -->
-  <div class="order-last h-0.5 w-full basis-full" data-testid="album-progress">
-    @if (albumProgress() !== undefined) {
-      <progress class="progress progress-primary block h-0.5 w-full" [attr.value]="albumProgress()" max="100" [attr.aria-label]="(albumProgress() == null ? 'downloads.downloading' : 'music.download_percent') | translate: { percent: albumProgress() }"></progress>
-    }
-  </div>
 </ng-template>
 
 @if (candidates(); as list) {
@@ -122,7 +109,7 @@
     @let st = rowState().get(t.itemId)!;
     <li appTvRow class="group flex items-center gap-1 rounded-lg pe-1 transition-colors duration-500 hover:bg-base-200" [attr.data-track-id]="t.itemId" data-testid="track" [attr.data-state]="st.kind">
       <div class="min-w-0 flex-1">
-      <button type="button" class="flex w-full min-w-0 items-center gap-3 rounded-lg py-2 text-left md:px-3 focus-visible:outline-2 disabled:cursor-default" [class.opacity-50]="st.kind !== 'owned'" [disabled]="!t.hasFile" (click)="play(t.itemId)" [attr.aria-label]="('music.play_track' | translate: { title: t.title })">
+      <button type="button" class="flex w-full min-w-0 items-center gap-3 rounded-lg py-2 text-left md:px-3 focus-visible:outline-2 disabled:cursor-default" [class.opacity-50]="st.kind === 'unwanted'" [disabled]="!t.hasFile" (click)="play(t.itemId)" [attr.aria-label]="('music.play_track' | translate: { title: t.title })">
         <span class="hidden h-5 w-8 shrink-0 items-center justify-end tabular-nums text-base-content/60 md:flex" [class.text-primary]="t.itemId === playingItemId()">
           @if (t.itemId === playingItemId() && player.playing()) {
             <span class="flex h-4 items-end gap-0.5 motion-safe:*:animate-pulse" aria-hidden="true" data-testid="equalizer"><i class="block h-2 w-0.5 bg-current"></i><i class="block h-4 w-0.5 bg-current [animation-delay:150ms]"></i><i class="block h-3 w-0.5 bg-current [animation-delay:300ms]"></i></span>
@@ -165,7 +152,7 @@
                   <svg [lucideIcon]="icon(g.icon)" [class]="'size-5 ' + toneText[g.tone]" role="img" [attr.aria-label]="g.label" [attr.data-testid]="g.tone === 'error' ? 'track-failed' : 'track-wanted'"></svg>
                 }
               }
-            } @else if (canRequest() && t.recordingId) {
+            } @else if (canRequest() && !canMonitor() && t.recordingId) {
               <button type="button" class="flex size-8 cursor-pointer items-center justify-center rounded-full hover:bg-base-300 focus-visible:outline-2" (click)="addTrack(t)" [attr.aria-label]="(auto() ? 'music.add_track' : 'music.request_track') | translate" data-testid="track-add">
                 <svg [lucideIcon]="icons.Plus" class="size-5"></svg>
               </button>
@@ -173,6 +160,11 @@
           }
         }
       </span>
+      @if (canMonitor()) {
+        <button type="button" class="hidden size-10 shrink-0 cursor-pointer items-center justify-center md:flex" [class.text-primary]="t.monitored" [disabled]="monitorBusy()" [attr.aria-label]="(t.monitored ? 'media_detail.unmonitor_track' : 'media_detail.monitor_track') | translate" [attr.aria-pressed]="t.monitored" (click)="setMonitored([t.itemId], !t.monitored)" data-testid="track-monitor">
+          <svg [lucideIcon]="t.monitored ? icons.Eye : icons.EyeOff" class="size-5"></svg>
+        </button>
+      }
       <button type="button" class="hidden size-10 shrink-0 cursor-pointer items-center justify-center md:flex" [class.text-error]="t.favourite" [attr.aria-label]="(t.favourite ? 'music.unfavourite' : 'music.favourite') | translate" [attr.aria-pressed]="t.favourite" (click)="toggleFavourite(t)" data-testid="heart">
         <svg [lucideIcon]="icons.Heart" class="size-5" [attr.fill]="t.favourite ? 'currentColor' : 'none'"></svg>
       </button>
@@ -186,7 +178,14 @@
   @for (d of discs(); track d.disc.discNumber) {
     <section class="mt-4">
       @if (discs().length > 1 || d.disc.title) {
-        <h2 class="mb-2 text-lg font-bold">{{ ('music.disc' | translate: { n: d.disc.discNumber }) + (d.disc.title ? ' · ' + d.disc.title : '') }}</h2>
+        <div class="mb-2 flex items-center gap-1">
+          <h2 class="text-lg font-bold">{{ ('music.disc' | translate: { n: d.disc.discNumber }) + (d.disc.title ? ' · ' + d.disc.title : '') }}</h2>
+          @if (discs().length > 1 && canMonitor()) {
+            <button #discMore type="button" class="flex size-10 shrink-0 cursor-pointer items-center justify-center" [attr.aria-label]="'common.more' | translate" (click)="openDiscMenu(d, discMore)" data-testid="disc-menu">
+              <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
+            </button>
+          }
+        </div>
       }
       <ul class="flex flex-col gap-1">
         @for (s of d.sections; track $index) {

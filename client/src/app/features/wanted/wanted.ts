@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { MEDIA_KINDS, KIND_REGISTRY, mediaDetailLink } from '../../core/media-kinds';
 import type { MediaType } from '../../core/enums/media-type.enum';
 import { LocaleDatePipe } from '../../core/pipes/locale-date.pipe';
@@ -17,7 +18,7 @@ const PAGE = 25;
 /** What the library still wants: each unsatisfied want of a monitored title, of any kind. */
 @Component({
   selector: 'app-wanted',
-  imports: [RouterLink, AcquisitionLineComponent, LoadFailedComponent, TranslatePipe, LocaleDatePipe, ResolveUrlPipe, CachedSrcDirective],
+  imports: [RouterLink, AcquisitionLineComponent, LoadFailedComponent, TranslatePipe, TranslatePluralPipe, LocaleDatePipe, ResolveUrlPipe, CachedSrcDirective],
   templateUrl: './wanted.html',
 })
 export class WantedComponent {

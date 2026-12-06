@@ -21,7 +21,7 @@ describe('ArtistPageComponent', () => {
     TestBed.configureTestingModule({
       providers: bookSpecProviders(
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '4' })) } },
-        { provide: AuthService, useValue: { hasPermission: (p: string) => holdsPermission(perms, p), user: () => null, sessionEpoch: () => 0, isAuthenticated: () => false } },
+        { provide: AuthService, useValue: { hasPermission: (p: string) => holdsPermission(perms, p), user: () => null, sessionEpoch: () => 0, sharingDisabled: () => false, isAuthenticated: () => false } },
         { provide: LibrariesApiService, useValue: { listMine: async () => [] } },
         { provide: AudioPlayerService, useValue: { playTracks } },
       ),
@@ -32,7 +32,7 @@ describe('ArtistPageComponent', () => {
   }
 
   const artist = { id: 4, name: 'Band', sortName: null, disambiguation: null, artistType: 'Group', biography: 'Bio', imageUrl: null, following: false };
-  const album = { mediaId: 1, externalId: null, title: 'A', year: 2000, primaryType: 'Album', secondaryTypes: [], posterUrl: null, owned: true, monitored: false, trackCount: 1, ownedTrackCount: 1 };
+  const album = { mediaId: 1, externalId: null, title: 'A', year: 2000, primaryType: 'Album', secondaryTypes: [], posterUrl: null, owned: true, monitored: false, monitoring: null, releaseDate: null, trackCount: 1, ownedTrackCount: 1, missingMonitored: null };
   const track = { itemId: 7, mediaId: 1, hasFile: true, title: 'Hit', albumTitle: 'A', posterUrl: null, durationSeconds: 60, artists: [], gain: null, peak: null };
 
   it('filters the discography by chip, owned and missing together', async () => {
@@ -48,13 +48,28 @@ describe('ArtistPageComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="person-name"]')?.textContent).toBe('Band');
     expect(el.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(2);
-    expect(el.querySelector('[data-testid="discography"] app-media-card[badge="missing"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="discography"] app-media-card[badge="absent"]')).not.toBeNull();
     const chips = el.querySelectorAll<HTMLButtonElement>('[data-testid="discography-tabs"] button');
     expect(chips.length).toBe(2);
     chips[1]!.click();
     fixture.detectChanges();
     expect(el.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(1);
     expect(el.querySelector('[data-testid="discography-partial"]')).toBeNull();
+  });
+
+  it('shows a partial owned album and offers to add a missing one', async () => {
+    const { fixture, http } = setup(['media.create']);
+    http.expectOne('/api/persons/4/discography').flush({
+      artist,
+      albums: [{ ...album, monitored: true, monitoring: 'all', trackCount: 10, ownedTrackCount: 4, missingMonitored: 6 }, { ...album, mediaId: null, externalId: 'x', title: 'M', owned: false }],
+      partial: false,
+      popular: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="status-icon"]')?.getAttribute('aria-label')).toBe('media_card.partial');
+    expect(el.querySelectorAll('[data-testid="add-album"]').length).toBe(1);
   });
 
   it('plays an owned popular track and offers the missing one', async () => {
@@ -84,7 +99,7 @@ describe('ArtistPageComponent', () => {
     TestBed.configureTestingModule({
       providers: bookSpecProviders(
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '4' })) } },
-        { provide: AuthService, useValue: { hasPermission: () => false, user: () => null, sessionEpoch: () => 0, isAuthenticated: () => false } },
+        { provide: AuthService, useValue: { hasPermission: () => false, user: () => null, sessionEpoch: () => 0, sharingDisabled: () => false, isAuthenticated: () => false } },
         { provide: LibrariesApiService, useValue: { listMine: async () => [] } },
       ),
     });

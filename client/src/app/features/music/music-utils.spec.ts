@@ -9,7 +9,7 @@ const track = (o: Partial<Track>): Track => ({
 });
 const album = (o: Partial<ArtistAlbum>): ArtistAlbum => ({
   mediaId: 1, externalId: null, title: 'a', year: 2000, primaryType: 'Album', secondaryTypes: [], posterUrl: null, owned: true,
-  monitored: false, trackCount: 1, ownedTrackCount: 1, ...o,
+  monitored: false, monitoring: null, releaseDate: null, trackCount: 1, ownedTrackCount: 1, missingMonitored: null, ...o,
 });
 const work = (workId: number, position = 0) => ({ workId, title: 'w' + workId, parentWorkId: null, composerPersonId: null, composerName: null, position });
 

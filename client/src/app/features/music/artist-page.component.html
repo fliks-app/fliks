@@ -94,19 +94,28 @@
           </div>
         }
         <app-media-grid>
-          @for (a of albums(); track a.mediaId ?? a.externalId ?? a.title) {
-            @if (a.owned) {
-              <app-media-card [square]="true" [imageUrl]="a.posterUrl" [title]="a.title" [subtitle]="albumLabel(a)" [link]="['/albums', '' + a.mediaId]" />
+          @for (c of cards(); track c.album.mediaId ?? c.album.externalId ?? c.album.title) {
+            @let a = c.album;
+            @if (c.media) {
+              <app-media-card [media]="c.media" [actionsOnly]="true" [square]="true" [imageUrl]="a.posterUrl" [title]="a.title" [subtitle]="albumLabel(a)" [link]="['/albums', '' + a.mediaId]" />
             } @else {
               <app-media-card
                 [square]="true"
+                kind="album"
                 [imageUrl]="a.posterUrl"
                 [title]="a.title"
                 [subtitle]="albumLabel(a)"
-                badge="missing"
+                badge="absent"
                 [hideStatusBar]="true"
                 [link]="a.externalId ? ['/add/album', 'musicbrainz', a.externalId] : null"
-              />
+              >
+                @if (a.externalId && canRequest()) {
+                  <button cardCaption type="button" class="btn btn-xs btn-outline mt-1 gap-1" data-testid="add-album" (click)="wantAlbum(a)">
+                    <svg [lucideIcon]="icons.Plus" class="size-3.5"></svg>
+                    {{ (auto() ? 'music.add_album' : 'music.request_album') | translate }}
+                  </button>
+                }
+              </app-media-card>
             }
           }
         </app-media-grid>

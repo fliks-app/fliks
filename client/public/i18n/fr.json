@@ -1183,8 +1183,10 @@
     "recent_clear": "Effacer"
   },
   "discover": {
-    "add_music": "Ajouter une musique",
-    "request_music": "Demander une musique",
+    "add_music": "Ajouter un album",
+    "request_music": "Demander un album",
+    "add_track": "Ajouter une piste",
+    "request_track": "Demander une piste",
     "request_album": "Demander l'album",
     "seasons_failed": "Impossible de charger les saisons",
     "add_to_library": "Ajouter",
@@ -1316,7 +1318,9 @@
       "hdr_dv": "Dolby Vision",
       "audio_language": "Langue audio",
       "subtitle_language": "Langue des sous-titres"
-    }
+    },
+    "sort_artist": "Artiste",
+    "sort_release_date": "Date de sortie"
   },
   "series": {
     "title": "Séries TV"
@@ -1705,7 +1709,7 @@
     },
     "downloads_title": "Téléchargements",
     "downloads_see_all": "Tout voir",
-    "monitored_partial": "Partiellement surveillée",
+    "monitored_partial": "Surveillance partielle",
     "monitoring": "Surveillance",
     "monitoring_custom": "Surveillance personnalisée",
     "monitor_series_all": "Toute la série",
@@ -1713,6 +1717,12 @@
     "monitor_series_none": "Aucune",
     "monitor_episode": "Surveiller l'épisode",
     "unmonitor_episode": "Ne plus surveiller l'épisode",
+    "monitor_track": "Surveiller la piste",
+    "unmonitor_track": "Ne plus surveiller la piste",
+    "monitor_disc": "Surveiller le disque",
+    "unmonitor_disc": "Ne plus surveiller le disque",
+    "monitor_album_all": "Tout l'album",
+    "monitor_album_none": "Aucune",
     "releases_replace_title": "Remplacer le téléchargement en cours"
   },
   "metadata_editor": {
@@ -1853,8 +1863,8 @@
   },
   "requests": {
     "approve_album": "Approuver l'album entier",
-    "tracks_of_one": "{{count}} titre sur {{total}}",
-    "tracks_of_other": "{{count}} titres sur {{total}}",
+    "tracks_of_one": "{{done}} titre sur {{count}}",
+    "tracks_of_other": "{{done}} titres sur {{count}}",
     "tracks_count_one": "{{count}} titre",
     "tracks_count_other": "{{count}} titres",
     "volumes_progress_one": "{{available}} tome disponible sur {{count}}",
@@ -4932,7 +4942,8 @@
     "actions": "Actions",
     "chip_missing": "Manquant",
     "chip_wanted": "Souhaité",
-    "monitored_partial": "Partiellement surveillé"
+    "partial": "Incomplet",
+    "chip_not_in_library": "Pas dans la bibliothèque"
   },
   "cast": {
     "error": {
@@ -6200,7 +6211,10 @@
       "start": "Surveiller cette série",
       "stop": "Ne plus surveiller",
       "hint": "Les nouveaux tomes de cette série sont ajoutés à la bibliothèque et souhaités comme choisi."
-    }
+    },
+    "scope": "Portée",
+    "scope_new": "Nouveautés seulement",
+    "scope_all": "Toute la discographie"
   },
   "wanted": {
     "title": "Recherchés",
@@ -6468,7 +6482,7 @@
     "disc": "Disque {{n}}",
     "credits": "Crédits",
     "explicit": "Explicite",
-    "missing": "Manquante",
+    "missing": "Manquant",
     "orphaned": "Orphelin : fichiers introuvables",
     "favourite": "Ajouter aux favoris",
     "unfavourite": "Retirer des favoris",
@@ -6527,19 +6541,21 @@
     "section_artists": "Artistes",
     "recently_played": "Écoutés récemment",
     "tab_live_other": "Live et autres",
-    "add_track": "Ajouter ce titre",
+    "add_track": "Ajouter cette piste",
     "add_all": "Tout ajouter",
     "request_album": "Demander l'album",
-    "status_searching": "Recherché",
+    "status_searching": "Recherche en cours",
     "retry_search": "Relancer la recherche",
     "version_standard": "Standard",
     "version_count_one": "{{count}} version",
     "version_count_other": "{{count}} versions",
     "orphan_files": "Fichiers hors release",
-    "download_percent": "Téléchargement… {{percent}} %",
     "other_versions": "Autres versions",
     "confirm_delete_shared_one": "Supprimer « {{title}} » de la bibliothèque ? {{count}} piste d'un autre album joue ces fichiers et sera de nouveau recherchée. Les fichiers associés seront aussi supprimés du disque. Cette action est irréversible.",
-    "confirm_delete_shared_other": "Supprimer « {{title}} » de la bibliothèque ? {{count}} pistes d'autres albums jouent ces fichiers et seront de nouveau recherchées. Les fichiers associés seront aussi supprimés du disque. Cette action est irréversible."
+    "confirm_delete_shared_other": "Supprimer « {{title}} » de la bibliothèque ? {{count}} pistes d'autres albums jouent ces fichiers et seront de nouveau recherchées. Les fichiers associés seront aussi supprimés du disque. Cette action est irréversible.",
+    "add_album": "Ajouter l'album",
+    "filter_missing": "Manquantes",
+    "filter_monitored": "Surveillées"
   },
   "lyrics": {
     "edit": "Modifier les paroles",
@@ -7047,6 +7063,8 @@
     "follow_new_seasons": "Suivre les nouvelles saisons",
     "follow_new_volumes": "Suivre les nouveaux tomes",
     "col_volume": "Tome",
+    "col_track": "Piste",
+    "col_duration": "Durée",
     "col_released": "Année",
     "volume_added": "Ajouté",
     "volume_skipped": "Ignoré",

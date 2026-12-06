@@ -457,7 +457,7 @@ pub(crate) async fn want_recording(
     };
     let (media, item) = match want::item_of(&st.db, scope, recording, false).await? {
         Some((media, item)) => {
-            want::monitor(&st.db, media, &[item], false).await?;
+            want::monitor(st, media, &[item], false).await?;
             (media, item)
         }
         None => {

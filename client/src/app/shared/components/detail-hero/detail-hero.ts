@@ -676,10 +676,10 @@ export class DetailHeroComponent {
     const desktop = this.desktopLayout();
     const chips: HeroChip[] = [];
     if (this.contentRating()) chips.push({ label: this.contentRating()!, cls: 'badge badge-outline' });
-    if (desktop && this.monitoring() === 'partial') {
-      chips.push({ label: 'media_detail.monitored_partial', cls: 'hidden lg:inline-flex badge badge-warning badge-outline' });
-    } else if (desktop && !this.monitored()) {
-      chips.push({ label: 'media_detail.unmonitored', cls: 'hidden lg:inline-flex badge badge-ghost' });
+    if (this.monitoring() === 'partial') {
+      chips.push({ label: 'media_detail.monitored_partial', cls: 'badge badge-warning badge-outline' });
+    } else if (!this.monitored()) {
+      chips.push({ label: 'media_detail.unmonitored', cls: 'badge badge-ghost' });
     }
     if (desktop && this.canSeeProfiles()) {
       for (const name of [this.qualityProfileName(), this.languageProfileName()]) {
@@ -824,6 +824,7 @@ export class DetailHeroComponent {
       return this.monitored() ? 'media_detail.unmonitor' : 'media_detail.monitor';
     }
     if (item.id === 'core.monitoring_group' && !this.seriesPreset()) return 'media_detail.monitoring_custom';
+    if (item.id === 'core.monitoring_album_group' && this.monitoring() === 'partial') return 'media_detail.monitoring_custom';
     if (item.actionId === 'media.toggle-watched') {
       return this.watched() ? 'media_card.mark_unwatched' : 'media_card.mark_watched';
     }
@@ -840,8 +841,8 @@ export class DetailHeroComponent {
   displayIcon(item: ResolvedMediaAction): string {
     const keep = this.autoKeepOf(item);
     if (keep !== null) return keep === (this.autoDownload.seriesKeep(this.mediaId()) ?? 0) ? 'check' : item.icon;
-    const preset = item.actionId?.match(/^media\.monitor-series-(\w+)$/)?.[1];
-    if (preset) return preset === this.seriesPreset() ? 'check' : item.icon;
+    const preset = item.actionId?.match(/^media\.monitor-(series|album)-(\w+)$/);
+    if (preset) return preset[2] === (preset[1] === 'album' ? this.monitoring() : this.seriesPreset()) ? 'check' : item.icon;
     if (item.actionId === 'media.toggle-monitored') return this.monitored() ? 'eye-off' : 'eye';
     if (item.actionId === 'media.toggle-watched') {
       return this.watched() ? 'eye-off' : 'eye';
@@ -889,7 +890,7 @@ export class DetailHeroComponent {
 
   /** Disabled state, per actionId - the ids not listed are never disabled. */
   isItemDisabled(item: ResolvedMediaAction): boolean {
-    if (item.actionId === 'media.toggle-monitored' || item.actionId?.startsWith('media.monitor-series-')) return this.monitoredLoading();
+    if (item.actionId === 'media.toggle-monitored' || /^media\.monitor-(series|album)-/.test(item.actionId ?? '')) return this.monitoredLoading();
     if (item.actionId === 'media.delete') return this.deleteLoading();
     return this.actionsMenu.isDisabled(item.actionId);
   }

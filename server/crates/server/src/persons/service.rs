@@ -696,15 +696,18 @@ FROM persons p WHERE p.id = $1"#,
   'primaryType', ad."primaryType", 'secondaryTypes', COALESCE(to_jsonb(ad."secondaryTypes"), '[]'::jsonb),
   'releaseGroupId', ad."releaseGroupMbid", 'disambiguation', te.disambiguation,
   'posterUrl', m."posterUrl", 'owned', true, 'monitored', m.monitored,
-  'trackCount', GREATEST(t.n, COALESCE(te."trackCount", 0)), 'ownedTrackCount', t.owned)
+  'monitoring', album_monitoring(m.id), 'releaseDate', album_first_release(m.id),
+  'trackCount', GREATEST(t.n, COALESCE(te."trackCount", 0)), 'ownedTrackCount', t.owned,
+  'missingMonitored', t.missing)
 FROM media m JOIN media_credits c ON c."mediaId" = m.id AND c.role = 'artist' AND c."editionId" IS NULL
 LEFT JOIN album_details ad ON ad."mediaId" = m.id
 LEFT JOIN editions te ON te."mediaId" = m.id AND te.family = 'audio'
 LEFT JOIN media_external_ids x ON x."mediaId" = m.id AND x.kind = 'album' AND x.provider = 'musicbrainz'
 CROSS JOIN LATERAL (SELECT count(*) AS n,
-    count(*) FILTER (WHERE track_file(i.id) IS NOT NULL) AS owned
-  FROM items i JOIN editions e ON e.id = i."editionId"
-  WHERE i."mediaId" = m.id) t
+    count(*) FILTER (WHERE track_file(i.id) IS NOT NULL) AS owned,
+    count(*) FILTER (WHERE i.monitored AND track_missing(i.id)) AS missing
+  FROM items i JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
+  WHERE i."mediaId" = m.id AND td."orphanedAt" IS NULL) t
 WHERE c."personId" = $1 AND m.type = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
 ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
     )
@@ -766,7 +769,8 @@ ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
                 "mediaId": null, "externalId": al.external_id, "title": al.title, "year": al.year,
                 "primaryType": al.primary_type, "secondaryTypes": al.secondary_types,
                 "posterUrl": al.poster_url, "owned": false, "monitored": false,
-                "trackCount": 0, "ownedTrackCount": 0,
+                "monitoring": null, "releaseDate": al.first_release_date.map(|d| d.to_string()),
+                "trackCount": 0, "ownedTrackCount": 0, "missingMonitored": null,
             }));
         }
         albums.sort_by_key(|v| {

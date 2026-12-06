@@ -65,7 +65,7 @@
     }
     @if (!imgLoaded() && !posters().length) {
       <div class="absolute inset-0 flex items-center justify-center bg-base-300 text-base-content/20">
-        @switch (media()?.type) {
+        @switch (media()?.type ?? kind()) {
           @case ('book') { <svg [lucideIcon]="icons.Book" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
           @case ('comic') { <svg [lucideIcon]="icons.BookOpen" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
           @case ('album') { <svg [lucideIcon]="icons.Music" class="h-12 w-12" [strokeWidth]="1.5"></svg> }

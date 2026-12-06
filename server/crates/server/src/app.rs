@@ -382,6 +382,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         media::bulk,
         media::patch_season,
         media::patch_episode,
+        media::patch_items_monitored,
         media::patch_media_metadata,
         media::patch_group_metadata,
         media::patch_item_metadata,

@@ -19,7 +19,7 @@ import { RequestStatusBadgeComponent } from '../request-status-badge/request-sta
 import { FliksRequestRow, awaitsSearch, isTrackRequest, requestMediaLink } from '../../../core/services/api/requests.service';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { clearPosterStamps } from '../../../shared/utils/view-transition';
-import { KIND_REGISTRY } from '../../../core/media-kinds';
+import { KIND_REGISTRY, wantFamiliesOf } from '../../../core/media-kinds';
 
 /** Compact presentational request card for the home scroller: fanart backdrop, summary, and Approuver / Refuser for managers on pending requests.
  *  The parent owns data and actions. */
@@ -54,6 +54,7 @@ export class RequestCardComponent {
   private readonly router = inject(Router);
 
   protected readonly kinds = KIND_REGISTRY;
+  protected readonly wantFamiliesOf = wantFamiliesOf;
   readonly request = input.required<FliksRequestRow>();
   readonly canManage = input(false);
   readonly qualityProfileName = input('-');

@@ -96,7 +96,7 @@ export class AcquisitionViewService {
 
   /** Holds the permission the monitor toggle of the menu needs. */
   canMonitor(): boolean {
-    return this.auth.hasPermission('settings.access');
+    return this.auth.hasPermission('media.edit');
   }
 
   canEditProfile(): boolean {

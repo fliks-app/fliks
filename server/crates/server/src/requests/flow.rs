@@ -578,27 +578,29 @@ pub async fn ensure_media(
         .seasons
         .as_deref()
         .filter(|_| spec.title.media_type.has_seasons());
-    db::monitor_scope(&st.db, media_id, seasons, spec.monitor_new_seasons).await?;
-    if spec.title.media_type == MediaKind::Album {
-        let held = !created;
-        let wanted = match spec.recordings.as_deref() {
-            Some(recordings) => want_tracks(st, media_id, recordings, held).await,
-            None => crate::metadata::music::want::monitor_all(&st.db, &[media_id])
-                .await
-                .map_err(Into::into),
-        };
-        if let Err(e) = wanted {
-            if !held {
-                crate::media::service::discard(st, media_id, MediaKind::Album).await;
-            }
-            return Err(e);
+    let album = spec.title.media_type == MediaKind::Album;
+    if !(album && spec.recordings.is_some()) {
+        db::monitor_scope(st, media_id, seasons, spec.monitor_new_seasons).await?;
+    }
+    if album
+        && let Some(recordings) = spec.recordings.as_deref()
+        && let Err(e) = want_tracks(st, media_id, recordings, !created).await
+    {
+        if created {
+            crate::media::service::discard(st, media_id, MediaKind::Album).await;
         }
+        return Err(e);
     }
     Ok(Some(media_id))
 }
 
 /// Wants the requested tracks of an album; a recording no release of the album holds is an error, never dropped.
-async fn want_tracks(st: &AppState, media: i32, recordings: &[String], held: bool) -> Res<()> {
+pub(super) async fn want_tracks(
+    st: &AppState,
+    media: i32,
+    recordings: &[String],
+    held: bool,
+) -> Res<()> {
     use crate::metadata::music::want::{self, Recording, Refused};
     let refs: Vec<Recording> = recordings.iter().map(|r| Recording::Mbid(r)).collect();
     want::want_many(st, media, &refs, held)

@@ -83,6 +83,8 @@ export class LibraryFilterPanelComponent {
   readonly libraryId = input<number | undefined>();
   readonly bookOnly = input(false);
   readonly canMonitoring = input(false);
+  /** The library holds video: only then watched and cutoff filters apply. */
+  readonly hasVideo = input(true);
   readonly canAdvanced = input(false);
   /** Current value of each simple filter: monitored, watched, status and the book filters. */
   readonly values = input.required<Record<string, string>>();
@@ -121,7 +123,7 @@ export class LibraryFilterPanelComponent {
       ...adv('status', 'library.filter_status_label', 'library.advanced.any', [
         { value: 'downloaded', label: t('library.filter_downloaded') },
         { value: 'missing', label: t('library.filter_missing') },
-        { value: 'cutoffUnmet', label: t('library.filter_cutoff_unmet') },
+        ...(this.hasVideo() ? [{ value: 'cutoffUnmet', label: t('library.filter_cutoff_unmet') }] : []),
       ]),
       ...adv('monitored', 'library.filter_monitoring_label', 'library.advanced.any', [
         { value: 'true', label: t('library.filter_monitored') },
@@ -173,7 +175,7 @@ export class LibraryFilterPanelComponent {
       const summary = !names.length ? null : names.length === 1 || (names.length === 2 && joined.length <= SUMMARY_MAX_CHARS) ? joined : this.translate.instant('library.filters.n_selected', { count: names.length });
       add(id, id === 'resolutions' || id === 'hdrFormats' || id === 'audioLanguages' || id === 'subtitleLanguages' ? 'file' : 'title', 'multi', l.titleKey, picked.length > 0, summary);
     };
-    single('watched', 'library');
+    if (this.hasVideo() || this.bookOnly()) single('watched', 'library');
     if (!this.bookOnly()) single('status', 'library');
     if (!this.bookOnly() && this.canMonitoring()) single('monitored', 'library');
     if (this.bookOnly()) for (const id of ['format', 'language', 'authorId', 'narratorId']) single(id, 'books');

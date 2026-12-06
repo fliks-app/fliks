@@ -158,6 +158,8 @@ export class PartyService {
     return this.members().find((m) => m.userId === this.auth.user()?.id && m.deviceId === id) ?? null;
   });
   readonly isHost = computed(() => this.me()?.role === 'host');
+  /** A member of a party that takes turns has no "next": the server places each song by turn. */
+  readonly canPlayNext = computed(() => !(this.active() && this.party()?.rotation && !this.isHost()));
   readonly canControl = computed(() => this.isHost() || this.policy() === 'everyone');
 
   /** Panel placement: beside the video, under it (phone portrait), over it (phone landscape) or the TV column. */

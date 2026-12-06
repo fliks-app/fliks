@@ -1110,18 +1110,25 @@ pub async fn regular_seasons(db: &PgPool, media_id: i32) -> sqlx::Result<Vec<i64
 
 /// Whole media monitored; a series gets its seasons and its new-seasons policy instead (`applyMonitoredForRequestScope`).
 pub async fn monitor_scope(
-    db: &PgPool,
+    st: &crate::state::AppState,
     media_id: i32,
     seasons: Option<&[i64]>,
     follow_new: Option<bool>,
 ) -> sqlx::Result<()> {
-    let mut tx = db.begin().await?;
+    let mut tx = st.db.begin().await?;
     let kind = sqlx::query_scalar!(
         "SELECT type FROM media WHERE id = $1 FOR NO KEY UPDATE",
         media_id
     )
     .fetch_optional(&mut *tx)
     .await?;
+    if kind.as_deref() == Some("album") {
+        let change =
+            crate::media::service::apply_media_monitored(&mut tx, &[media_id], true).await?;
+        tx.commit().await?;
+        change.announce(st).await;
+        return Ok(());
+    }
     if kind.as_deref() != Some("series") {
         sqlx::query!(
             "UPDATE media SET monitored = true WHERE id = $1 AND NOT monitored",
@@ -1273,6 +1280,8 @@ pub async fn rows(
       'title', m.title, 'originalTitle', m."originalTitle", 'alternativeTitles', m."alternativeTitles",
       'year', m.year, 'type', m.type, 'tmdbId', ids.tmdb, 'imdbId', ids.imdb, 'tvdbId', ids.tvdb,
       'overview', m.overview, 'status', m.status::text, 'monitored', m.monitored,
+      'monitoring', CASE WHEN m.type = 'series' THEN series_monitoring(m.id, m."monitorNewSeasons")
+                         WHEN m.type = 'album' THEN album_monitoring(m.id) END,
       'libraryId', m."libraryId", 'preferredProvider', m."preferredProvider", 'folderName', m."folderName",
       'posterUrl', image_url(m."posterUrl"), 'metadataRefreshedAt', iso_ms(m."metadataRefreshedAt"),
       'fanartUrl', image_url(m."fanartUrl"), 'logoUrl', image_url(m."logoUrl"),
@@ -1308,11 +1317,13 @@ pub async fn rows(
 FROM requests r
 LEFT JOIN users u ON u.id = r."userId"
 LEFT JOIN users ab ON ab.id = r."approvedById"
-LEFT JOIN media m ON m.id = (SELECT e."mediaId" FROM media_external_ids e
+LEFT JOIN media m ON m.id = COALESCE(
+  (SELECT v.id FROM media v WHERE v.id = r."mediaId" AND ($18::int[] IS NULL OR v."libraryId" = ANY($18))),
+  (SELECT e."mediaId" FROM media_external_ids e
   WHERE e.kind = r."mediaType" AND e.provider = r.provider AND e.value = r."externalId"
     AND ($18::int[] IS NULL OR EXISTS (SELECT 1 FROM media v
       WHERE v.id = e."mediaId" AND v."libraryId" = ANY($18)))
-  ORDER BY e."mediaId" LIMIT 1)
+  ORDER BY e."mediaId" LIMIT 1))
 LEFT JOIN wants w ON w."mediaId" = m.id AND w.family = 'video'
 LEFT JOIN LATERAL (SELECT max(value) FILTER (WHERE provider = $10)::int AS tmdb,
   max(value) FILTER (WHERE provider = $11)::int AS tvdb,

@@ -89,7 +89,7 @@ describe('VideoPreviewComponent.approveRequest', () => {
     const { fixture, navigate } = createHarness();
     fixture.detectChanges();
 
-    const pending = fixture.componentInstance.approveRequest(7);
+    const pending = fixture.componentInstance.pending.approve(7);
     fixture.destroy();
     await pending;
 
@@ -100,7 +100,7 @@ describe('VideoPreviewComponent.approveRequest', () => {
     const { fixture, navigate } = createHarness();
     fixture.detectChanges();
 
-    await fixture.componentInstance.approveRequest(7);
+    await fixture.componentInstance.pending.approve(7);
 
     expect(navigate).toHaveBeenCalledWith(['/movies', '99'], { replaceUrl: true });
   });
@@ -154,9 +154,9 @@ describe('VideoPreviewComponent.saveEdit', () => {
   it('does not toast success once the component was destroyed while saving', async () => {
     const { fixture, toast } = createHarness();
     fixture.detectChanges();
-    fixture.componentInstance.edit.row.set(FAKE_EDIT_ROW);
+    fixture.componentInstance.pending.edit.row.set(FAKE_EDIT_ROW);
 
-    const pending = fixture.componentInstance.saveEdit();
+    const pending = fixture.componentInstance.pending.saveEdit();
     fixture.destroy();
     await pending;
 
@@ -171,9 +171,9 @@ describe('VideoPreviewComponent.submitDecline', () => {
     const { fixture, list } = createHarness();
     // media must be loaded first: refreshPendingRequests is a no-op without it.
     await fixture.componentInstance.ngOnInit();
-    fixture.componentInstance.decline.forId.set(5);
+    fixture.componentInstance.pending.decline.forId.set(5);
 
-    const pending = fixture.componentInstance.submitDecline();
+    const pending = fixture.componentInstance.pending.submitDecline();
     fixture.destroy();
     await pending;
 

@@ -52,8 +52,9 @@
     }
 
     @if (trackRequest()) {
+      @let total = request().trackCount;
       <p class="text-sm text-base-content/70 m-0" data-testid="request-tracks">
-        {{ (request().trackCount ? 'requests.tracks_of' : 'requests.tracks_count') | translatePlural: request().recordings!.length : { total: request().trackCount } }}
+        {{ total ? ('requests.tracks_of' | translatePlural: total : { done: request().recordings!.length }) : ('requests.tracks_count' | translatePlural: request().recordings!.length) }}
       </p>
     }
 
@@ -69,7 +70,7 @@
         <span class="text-base-content/60">{{ 'requests.date_label' | translate }}</span>
         {{ request().createdAt | localeDate:{ dateStyle: 'short', timeStyle: 'short' } }}
       </p>
-      @if (request().kind !== 'delete' && request().mediaType !== 'book') {
+      @if (request().kind !== 'delete' && !wantFamiliesOf(request().mediaType).length) {
         <p class="m-0">
           <span class="text-base-content/60">{{ 'requests.quality_profile_label' | translate }}</span>
           {{ qualityProfileName() }}

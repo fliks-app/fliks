@@ -59,6 +59,10 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
         .route("/api/media/seasons/{seasonId}", patch(patch_season))
         .route("/api/media/episodes/{episodeId}", patch(patch_episode))
         .route("/api/media/{id}", put(update).delete(remove))
+        .route(
+            "/api/media/{id}/items/monitored",
+            patch(patch_items_monitored),
+        )
         .route("/api/media/{id}/files/{fileId}", del(remove_file))
         .route("/api/media/{id}/library", patch(patch_library))
         .route("/api/media/{id}/move", post(move_media))

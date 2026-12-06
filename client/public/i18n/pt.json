@@ -1237,8 +1237,10 @@
     "status_tba": "Em breve",
     "status_announced": "Anunciado",
     "status_deleted": "Eliminado",
-    "add_music": "Adicionar música",
-    "request_music": "Pedir música",
+    "add_music": "Adicionar um álbum",
+    "request_music": "Pedir um álbum",
+    "add_track": "Adicionar uma faixa",
+    "request_track": "Pedir uma faixa",
     "request_album": "Pedir o álbum",
     "request_approved": "Aprovado, adicionado à biblioteca.",
     "request_sent_for_approval": "Enviado para aprovação."
@@ -1316,7 +1318,9 @@
       "hdr_dv": "Dolby Vision",
       "audio_language": "Idioma do áudio",
       "subtitle_language": "Idioma das legendas"
-    }
+    },
+    "sort_artist": "Artista",
+    "sort_release_date": "Data de lançamento"
   },
   "series": {
     "title": "Séries TV"
@@ -1705,7 +1709,7 @@
     },
     "downloads_title": "Transferências",
     "downloads_see_all": "Ver tudo",
-    "monitored_partial": "Parcialmente monitorizada",
+    "monitored_partial": "Monitorização parcial",
     "monitoring": "Monitorização",
     "monitoring_custom": "Monitorização personalizada",
     "monitor_series_all": "Série inteira",
@@ -1713,6 +1717,12 @@
     "monitor_series_none": "Nenhuma",
     "monitor_episode": "Monitorizar o episódio",
     "unmonitor_episode": "Deixar de monitorizar o episódio",
+    "monitor_track": "Monitorizar a faixa",
+    "unmonitor_track": "Deixar de monitorizar a faixa",
+    "monitor_disc": "Monitorizar o disco",
+    "unmonitor_disc": "Deixar de monitorizar o disco",
+    "monitor_album_all": "Todo o álbum",
+    "monitor_album_none": "Nenhuma",
     "releases_replace_title": "Substituir o download atual"
   },
   "metadata_editor": {
@@ -1944,8 +1954,8 @@
       "provider-removed": "O fornecedor de metadados deste pedido foi removido, por isso o título já não pode ser adicionado."
     },
     "approve_album": "Aprovar o álbum completo",
-    "tracks_of_one": "{{count}} de {{total}} faixa",
-    "tracks_of_other": "{{count}} de {{total}} faixas",
+    "tracks_of_one": "{{done}} de {{count}} faixa",
+    "tracks_of_other": "{{done}} de {{count}} faixas",
     "tracks_count_one": "{{count}} faixa",
     "tracks_count_other": "{{count}} faixas",
     "volumes_progress_one": "{{available}} de {{count}} volume disponível",
@@ -4932,7 +4942,8 @@
     "actions": "Ações",
     "chip_missing": "Em falta",
     "chip_wanted": "Desejado",
-    "monitored_partial": "Parcialmente monitorizada"
+    "partial": "Incompleto",
+    "chip_not_in_library": "Não está na biblioteca"
   },
   "cast": {
     "error": {
@@ -6200,7 +6211,10 @@
       "start": "Vigiar esta série",
       "stop": "Deixar de vigiar",
       "hint": "Os novos volumes desta série são adicionados à biblioteca e desejados como escolhido."
-    }
+    },
+    "scope": "Âmbito",
+    "scope_new": "Só novidades",
+    "scope_all": "Toda a discografia"
   },
   "wanted": {
     "title": "Procurados",
@@ -6536,10 +6550,12 @@
     "version_count_one": "{{count}} versão",
     "version_count_other": "{{count}} versões",
     "orphan_files": "Ficheiros fora da edição",
-    "download_percent": "A transferir… {{percent}} %",
     "other_versions": "Outras versões",
     "confirm_delete_shared_one": "Eliminar «{{title}}» da biblioteca? {{count}} faixa de outro álbum reproduz estes ficheiros e será procurada de novo. Os ficheiros associados também serão eliminados do disco. Esta ação é irreversível.",
-    "confirm_delete_shared_other": "Eliminar «{{title}}» da biblioteca? {{count}} faixas de outros álbuns reproduzem estes ficheiros e serão procuradas de novo. Os ficheiros associados também serão eliminados do disco. Esta ação é irreversível."
+    "confirm_delete_shared_other": "Eliminar «{{title}}» da biblioteca? {{count}} faixas de outros álbuns reproduzem estes ficheiros e serão procuradas de novo. Os ficheiros associados também serão eliminados do disco. Esta ação é irreversível.",
+    "add_album": "Adicionar o álbum",
+    "filter_missing": "Em falta",
+    "filter_monitored": "Monitorizadas"
   },
   "lyrics": {
     "edit": "Editar a letra",
@@ -7047,6 +7063,8 @@
     "follow_new_seasons": "Seguir as novas temporadas",
     "follow_new_volumes": "Seguir os novos volumes",
     "col_volume": "Volume",
+    "col_track": "Faixa",
+    "col_duration": "Duração",
     "col_released": "Ano",
     "volume_added": "Adicionado",
     "volume_skipped": "Ignorado",

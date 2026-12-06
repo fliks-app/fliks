@@ -57,12 +57,10 @@ struct Wished {
 }
 
 async fn wished(db: &PgPool, media: i32) -> sqlx::Result<Wished> {
-    let released: Option<NaiveDate> =
-        sqlx::query_scalar(r#"SELECT "firstReleaseDate" FROM album_details WHERE "mediaId" = $1"#)
-            .bind(media)
-            .fetch_optional(db)
-            .await?
-            .flatten();
+    let released: Option<NaiveDate> = sqlx::query_scalar("SELECT album_first_release($1)")
+        .bind(media)
+        .fetch_one(db)
+        .await?;
     let tracks = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"{TRACKS} WHERE i."mediaId" = $1 ORDER BY td."discNumber", td.position"#
     )))
@@ -343,7 +341,8 @@ mod tests {
                  SELECT 1, e.id, true, 'T' || n FROM editions e, generate_series(1, 3) n;
                INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "trackNumber")
                  SELECT i.id, 1, 1, i.id - (SELECT min(id) FROM items) + 1, i.id - (SELECT min(id) FROM items) + 1 FROM items i;
-               INSERT INTO album_details ("mediaId", "firstReleaseDate") VALUES (1, '2019-05-01');
+               INSERT INTO album_details ("mediaId") VALUES (1);
+               INSERT INTO media_release_dates ("mediaId", kind, date) VALUES (1, 'release', '2019-05-01');
                WITH f AS (INSERT INTO media_files ("relativePath", size, quality, "mediaId", "folderId")
                           VALUES ('01.flac', 1, 'flac', 1, (SELECT min(id) FROM library_folders)) RETURNING id)
                INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position)

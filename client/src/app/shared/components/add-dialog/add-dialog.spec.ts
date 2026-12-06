@@ -28,7 +28,7 @@ const lib = (id: number, types: string[], folders: number[] = [10], q: number | 
     folders: folders.map((f) => ({ id: f, name: `f${f}` })),
   }) as unknown as LibrarySummary;
 
-type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[]; requested?: number[]; nullTitle?: number[]; listingFails?: number; skipped?: number; empty?: boolean };
+type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[]; requested?: number[]; nullTitle?: number[]; listingFails?: number; skipped?: number; empty?: boolean; albumTracks?: number };
 
 function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], o: Opts = {}) {
   const calls: Record<string, unknown[]> = { request: [], series: [], listing: [], import: [], book: [], album: [], want: [] };
@@ -76,6 +76,10 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
       {
         provide: MusicApiService,
         useValue: {
+          albumTracks: async () => {
+            if (!o.albumTracks) throw new Error('tracks');
+            return Array.from({ length: o.albumTracks }, (_, i) => ({ recordingId: `rec${i + 1}`, discNumber: 1, position: i + 1, number: i + 1, title: `T${i + 1}`, durationMs: 61000 }));
+          },
           importAlbum: async (b: unknown) => (calls['album']!.push(b), { id: 43 }),
           wantRecording: async (b: unknown) => (calls['want']!.push(b), { mediaId: 44, itemId: 5 }),
         },
@@ -296,27 +300,70 @@ describe('AddDialogComponent', () => {
     expect(show).toHaveBeenCalledOnce();
   });
 
-  it('adds an album without a question when one audio library takes it', async () => {
-    const { cmp, calls, show, done } = setup([lib(1, ['album'])]);
-    await cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' });
-    expect(show).not.toHaveBeenCalled();
-    expect(calls['request']).toEqual([
-      { mediaType: 'album', externalId: 'g1', title: 'A', wants: [{ family: 'audio', language: null, qualityProfileId: 9 }], libraryId: 1 },
-    ]);
-    expect(done.map((d) => d.mediaId)).toEqual([41]);
+  const album: AddRequest = { kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' };
+  const track: AddRequest = { ...album, recording: { externalId: 'r1', albumExternalId: 'g1' } };
+
+  it('opens the dialog for a whole album without waiting for its tracks', async () => {
+    const { cmp, show } = setup([lib(1, ['album'])], ['requests.create'], { albumTracks: 3 });
+    await cmp.add(album);
+    expect(show).toHaveBeenCalledOnce();
+    expect((cmp as unknown as { titleKey(): string }).titleKey()).toBe('discover.request_music');
   });
 
-  it('asks for an album only with several libraries and none remembered', async () => {
+  it('requests the picked tracks of an album, all ticked first', async () => {
+    const { cmp, calls, done } = setup([lib(1, ['album'])], ['requests.create'], { albumTracks: 3 });
+    await cmp.add(album);
+    await new Promise((r) => setTimeout(r));
+    (cmp as unknown as { toggleSeason(n: number): void }).toggleSeason(2);
+    await inner(cmp).submit();
+    expect(calls['request']).toEqual([expect.objectContaining({ recordings: ['rec1', 'rec3'] })]);
+    expect(done[0]!.recordings).toEqual(['rec1', 'rec3']);
+  });
+
+  it('requests the whole album when every track stays ticked', async () => {
+    const { cmp, calls, done } = setup([lib(1, ['album'])], ['requests.create'], { albumTracks: 3 });
+    await cmp.add(album);
+    await new Promise((r) => setTimeout(r));
+    await inner(cmp).submit();
+    expect(calls['request']![0]).not.toHaveProperty('recordings');
+    expect(done[0]!.recordings).toBeUndefined();
+  });
+
+  it('asks which tracks of an imported album stay monitored, all ticked', async () => {
+    const { cmp, calls, show } = setup([lib(1, ['album'])], ['media.create'], { oldServer: true, albumTracks: 3 });
+    await cmp.add(album);
+    await new Promise((r) => setTimeout(r));
+    expect(show).toHaveBeenCalledOnce();
+    (cmp as unknown as { toggleSeason(n: number): void }).toggleSeason(2);
+    await inner(cmp).submit();
+    expect(calls['album']).toEqual([expect.objectContaining({ monitoredRecordings: ['rec1', 'rec3'] })]);
+  });
+
+  it('adds an album whole when its tracklist does not load', async () => {
+    const { cmp, calls } = setup([lib(1, ['album'])]);
+    await cmp.add(album);
+    await new Promise((r) => setTimeout(r));
+    await inner(cmp).submit();
+    expect(calls['request']![0]).not.toHaveProperty('recordings');
+  });
+
+  it('asks for a track only with several libraries and none remembered', async () => {
     const libs = [lib(1, ['album']), lib(2, ['album'])];
     const first = setup(libs);
-    await first.cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' });
+    await first.cmp.add(track);
     expect(first.show).toHaveBeenCalledOnce();
     TestBed.resetTestingModule();
     localStorage.setItem('fliks-add-library-album', '2');
     const second = setup(libs);
-    await second.cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' });
+    await second.cmp.add(track);
     expect(second.show).not.toHaveBeenCalled();
     expect((second.calls['request']![0] as { libraryId: number }).libraryId).toBe(2);
+  });
+
+  it('titles a track add by the track', async () => {
+    const { cmp } = setup([lib(1, ['album'])], ['media.create'], { auto: [] });
+    await cmp.add({ ...track, alwaysAsk: true });
+    expect((cmp as unknown as { titleKey(): string }).titleKey()).toBe('discover.request_track');
   });
 
   it('asks for one track of an album as an album request with that recording', async () => {
@@ -331,7 +378,9 @@ describe('AddDialogComponent', () => {
   it('starts each add from the defaults of its own kind', async () => {
     const { cmp, calls } = setup([lib(1, ['book', 'album'])]);
     await cmp.add({ kind: 'book', provider: 'p', externalId: 'b1', title: 'B' });
-    await cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' });
+    await cmp.add(album);
+    await new Promise((r) => setTimeout(r));
+    await inner(cmp).submit();
     expect((calls['request']![1] as { wants: unknown[] }).wants).toEqual([{ family: 'audio', language: null, qualityProfileId: 9 }]);
   });
 
@@ -339,8 +388,10 @@ describe('AddDialogComponent', () => {
     const { cmp, calls, done, toast } = setup([lib(1, ['movie', 'book', 'album'], [10], 5)], ['media.create'], { oldServer: true });
     await cmp.add(movie);
     await cmp.add({ kind: 'book', provider: 'p', externalId: 'b1', title: 'B' });
-    await cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' });
-    await cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A', recording: { externalId: 'r1', albumExternalId: 'g1' } });
+    await cmp.add(album);
+    await new Promise((r) => setTimeout(r));
+    await inner(cmp).submit();
+    await cmp.add(track);
     expect(calls['request']).toEqual([]);
     expect(calls['import']).toEqual([{ type: 'movie', provider: 'tmdb', externalId: '603', qualityProfileId: 5, languageProfileId: 3, libraryId: 1 }]);
     expect(calls['book']).toHaveLength(1);
@@ -360,9 +411,9 @@ describe('AddDialogComponent', () => {
 
   it('ignores an add while another one loads', async () => {
     const { cmp, calls } = setup([lib(1, ['album'])]);
-    const first = cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g1', title: 'A' });
+    const first = cmp.add(track);
     expect(cmp.idle).toBe(false);
-    await cmp.add({ kind: 'album', provider: 'musicbrainz', externalId: 'g2', title: 'B' });
+    await cmp.add({ ...track, externalId: 'g2', title: 'B' });
     await first;
     expect(calls['request']).toHaveLength(1);
     expect(cmp.idle).toBe(true);

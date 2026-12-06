@@ -1,6 +1,5 @@
 import { Component, signal, inject, computed, effect, input, OnInit, OnDestroy, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
@@ -8,19 +7,16 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { MetadataService, MetadataDetails, MetadataCredit } from '../../../../core/services/api/metadata.service';
 import { ProfilesService } from '../../../../core/services/api/profiles.service';
 import { LibrariesApiService, LibrarySummary } from '../../../../core/services/api/libraries-api.service';
-import { ToastService } from '../../../../core/services/toast.service';
-import { NavbarService } from '../../../../core/services/navbar.service';
 import { RequestsService, TitleKey, titleRef, TitleRequestState, FliksRequestRow, VideoMediaType } from '../../../../core/services/api/requests.service';
 import { RequestDeclineModalComponent } from '../../../requests/request-decline-modal/request-decline-modal.component';
-import { RequestRequestersComponent } from '../../../requests/request-requesters/request-requesters.component';
+import { RequestPendingPanelComponent } from '../../../requests/request-pending-panel/request-pending-panel';
 import { RequestWatchComponent } from '../../../requests/request-watch/request-watch.component';
 import { RequestEditModalComponent } from '../../../requests/request-edit-modal/request-edit-modal.component';
-import { RequestDeclineFlow, RequestEditFlow } from '../../../requests/request-flows';
+import { PendingRequestsFlow } from '../../../requests/request-flows';
 import { AddDialogComponent } from '../../../../shared/components/add-dialog/add-dialog';
 import type { AddResult } from '../../../../shared/components/add-dialog/add-plan';
 import { PreviewSeasonsComponent } from '../preview-seasons/preview-seasons.component';
 import { localizeLanguage, localizeRegion } from '../../../../core/utils/language.utils';
-import { TvRowDirective } from '../../../../shared/directives/tv-row.directive';
 import { DetailSectionComponent } from '../../../../shared/components/detail-section/detail-section';
 import { FactsGridComponent, type Fact } from '../../../../shared/components/facts-grid/facts-grid';
 import { HeroBaseComponent, type HeroChip } from '../../../../shared/components/hero-base/hero-base';
@@ -34,7 +30,7 @@ import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 /** The add preview of a movie or a series: its facts, seasons and cast, and Add, Request or the manager's pending requests. */
 @Component({
   selector: 'app-video-preview',
-  imports: [NgTemplateOutlet, TranslatePipe, AddDialogComponent, TvRowDirective, DetailSectionComponent, FactsGridComponent, HeroBaseComponent, MediaCastComponent, PreviewSeasonsComponent, RequestDeclineModalComponent, RequestEditModalComponent, RequestRequestersComponent, RequestWatchComponent, TrailerDialogComponent, LucideDynamicIcon],
+  imports: [TranslatePipe, AddDialogComponent, DetailSectionComponent, FactsGridComponent, HeroBaseComponent, MediaCastComponent, PreviewSeasonsComponent, RequestDeclineModalComponent, RequestEditModalComponent, RequestPendingPanelComponent, RequestWatchComponent, TrailerDialogComponent, LucideDynamicIcon],
   templateUrl: './video-preview.component.html',
   host: { class: 'block' },
 })
@@ -48,9 +44,7 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
   private readonly profilesApi = inject(ProfilesService);
   private readonly librariesApi = inject(LibrariesApiService);
   private readonly requestsApi = inject(RequestsService);
-  private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly navbar = inject(NavbarService);
   private readonly host = inject(PREVIEW_HOST);
   readonly auth = inject(AuthService);
 
@@ -109,25 +103,20 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
     this.auth.hasPermission('requests.manage'),
   );
 
-  /** Pending requests on this title, for a manager. */
-  readonly pendingRequests = signal<FliksRequestRow[]>([]);
-
   /** A request add approves the title's pending rows, so only an approved or processing one leaves nothing to add;
    *  an import would bypass a pending request, so approving it is the way in there. */
   readonly showAdd = computed(() => {
     if (!this.auto()) return false;
-    if (this.requestsApi.addsByImport()) return this.pendingRequests().length === 0;
+    if (this.requestsApi.addsByImport()) return this.pending.rows().length === 0;
     const s = this.titleState();
     return !s?.requested || (s.pendingRequestIds?.length ?? 0) > 0;
   });
 
-  readonly actionBusyId = signal<number | null>(null);
-
   private readonly addDialog = viewChild(AddDialogComponent);
   private readonly declineModal = viewChild(RequestDeclineModalComponent);
   private readonly editModal = viewChild(RequestEditModalComponent);
-  readonly decline = new RequestDeclineFlow(() => this.declineModal());
-  readonly edit = new RequestEditFlow(() => this.editModal(), () => this.libraries());
+  /** Pending requests on this title, for a manager. */
+  readonly pending = new PendingRequestsFlow(() => this.type(), () => this.declineModal(), () => this.editModal(), () => this.libraries(), () => this.refreshPendingRequests());
   private readonly trailerDialog = viewChild(TrailerDialogComponent);
 
   // Guards navbar/navigate writes from a slow await that outlives the component.
@@ -233,7 +222,7 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
     // The route names the title, so the request state loads beside the details.
     const routeKey: TitleKey = { provider: this.provider(), externalId: this.externalId() };
     const state = this.canRequest() ? this.loadTitleState(routeKey) : null;
-    const pending = this.canManageRequests() ? this.loadPendingRequests(routeKey) : null;
+    const pending = this.canManageRequests() ? this.pending.load(routeKey) : null;
     try {
       const details = await this.metadata.getDetails(this.provider(), this.type(), this.externalId());
       if (this.destroyed) return;
@@ -247,7 +236,7 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
       const moved = titleRef(key).join(':') !== titleRef(routeKey).join(':');
       await Promise.all([state, pending]);
       if (moved && this.canRequest()) await this.loadTitleState(key);
-      if (moved && this.canManageRequests()) await this.loadPendingRequests(key);
+      if (moved && this.canManageRequests()) await this.pending.load(key);
     } catch {
       this.error.set(this.translate.instant('discover.preview_error'));
     }
@@ -298,79 +287,9 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
     if (this.canManageRequests()) this.refreshPendingRequests();
   }
 
-  /** Pending requests on this title; bypasses the cache so an approve/decline shows on the next visit. */
-  private async loadPendingRequests(key: TitleKey) {
-    try {
-      const page = await this.requestsApi.list(
-        {
-          ...key,
-          mediaType: this.type(),
-          status: 'pending',
-          kind: 'add',
-          limit: 50,
-        },
-        { force: true },
-      );
-      this.pendingRequests.set(page.data);
-    } catch {
-      /* a failed lookup must not block the page, the Add button stays */
-    }
-  }
-
   private refreshPendingRequests() {
     const m = this.media();
-    if (m) void this.loadPendingRequests(this.titleKey(m));
-  }
-
-  /** Approval imports the title, so this page's "not in the library yet" view
-   *  is stale: replace it with the media, so Back can't return to it. */
-  async approveRequest(id: number) {
-    this.actionBusyId.set(id);
-    try {
-      const approved = await this.requestsApi.approve(id);
-      if (this.destroyed) return;
-      const mediaId = approved.media?.id;
-      if (mediaId == null) {
-        this.refreshPendingRequests();
-        return;
-      }
-      // Both histories: the browser's (replaceUrl) and the in-app back stack.
-      this.navbar.markAsBackNavigation();
-      void this.router.navigate(mediaDetailLink(approved.mediaType, mediaId), { replaceUrl: true });
-    } catch {
-      /* surfaced by the global HTTP error interceptor */
-    } finally {
-      this.actionBusyId.set(null);
-    }
-  }
-
-  async submitDecline() {
-    const id = this.decline.forId();
-    if (id == null) return;
-    this.actionBusyId.set(id);
-    try {
-      await this.requestsApi.decline(id, this.decline.reasonText());
-      if (this.destroyed) return;
-      this.decline.close();
-      this.refreshPendingRequests();
-    } finally {
-      this.actionBusyId.set(null);
-    }
-  }
-
-  async saveEdit() {
-    const row = this.edit.row();
-    if (!row) return;
-    this.edit.saving.set(true);
-    try {
-      await this.requestsApi.update(row.id, this.edit.changes(row));
-      if (this.destroyed) return;
-      this.toast.success(this.translate.instant('requests.edit_success'));
-      this.edit.close();
-      this.refreshPendingRequests();
-    } finally {
-      this.edit.saving.set(false);
-    }
+    if (m) void this.pending.load(this.titleKey(m));
   }
 
   /** Season scope of a per-season request; empty for a whole-title one. */
@@ -408,7 +327,7 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
       provider: this.provider(),
       externalId: this.externalId(),
       titleKey: this.titleKey(m),
-      ...(this.auto() ? { pending: this.pendingRequests(), requesterCount: others || undefined } : {}),
+      ...(this.auto() ? { pending: this.pending.rows(), requesterCount: others || undefined } : {}),
       alreadyRequestedSeasons: this.requestedSeasons(),
       profilesLocked: state?.profilesLocked ?? false,
       lockedQualityProfileId: state?.lockedQualityProfileId ?? null,

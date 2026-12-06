@@ -43,7 +43,7 @@ import { albumSubtitle } from '../../../features/music/music-utils';
 import { CachedSrcDirective } from '../../directives/cached-src.directive';
 import { isActive, type DownloadStatus } from '../../../core/services/download-status';
 import { DisplaySettingsService } from '../../../core/services/display-settings.service';
-import { PROVIDER_SEGMENTS_PATTERN, kindFromSegment, mediaDetailLink } from '../../../core/media-kinds';
+import { PROVIDER_SEGMENTS_PATTERN, kindFromSegment, kindOf, mediaDetailLink } from '../../../core/media-kinds';
 
 /** Provided by the search page so its cards keep the type badge under the 'search' setting. */
 export const SEARCH_CARD_CONTEXT = new InjectionToken<boolean>('SEARCH_CARD_CONTEXT');
@@ -62,7 +62,7 @@ export type BarStatus =
   | 'queued';
 
 /** `library` owned, `wanted` and `missing` held without a file (chips), `pending` and `declined` a request, `added` just added. */
-export type CardBadge = 'library' | 'wanted' | 'missing' | 'pending' | 'declined' | 'added' | null;
+export type CardBadge = 'library' | 'wanted' | 'missing' | 'absent' | 'pending' | 'declined' | 'added' | null;
 export type CardStatus = 'watched' | 'missing' | null;
 
 /** What the device holds for the card's title: shown as a glyph when ready, a ring while in flight. */
@@ -134,8 +134,10 @@ export class MediaCardComponent {
   );
   /** For a square cover the card can't tell from its media (an album given by `imageUrl` alone). */
   readonly square = input(false);
+  /** The kind whose placeholder icon shows on a card without a media (no cover). */
+  readonly kind = input<string | null>(null);
   /** An album is a square card: its cover fills the frame. */
-  protected readonly albumCover = computed(() => this.square() || this.media()?.type === 'album' || this.media()?.type === 'podcast');
+  protected readonly albumCover = computed(() => this.square() || (!!this.media() && kindOf(this.media()!.type).squareCover));
   /** An audiobook cover is square: it sits on a blurred fill inside the 2:3 frame. */
   protected readonly squareCover = computed(() => {
     const b = this.bookInfo();
@@ -747,6 +749,8 @@ export class MediaCardComponent {
         return { text: this.translate.instant('media_card.chip_wanted'), class: 'badge-info' };
       case 'missing':
         return { text: this.translate.instant('media_card.chip_missing'), class: 'badge-warning' };
+      case 'absent':
+        return { text: this.translate.instant('media_card.chip_not_in_library'), class: 'badge-ghost' };
       default:
         return null;
     }
@@ -757,9 +761,14 @@ export class MediaCardComponent {
     const s = this._barStatus();
     if (!s) return null;
     switch (s) {
+      case 'downloaded-monitored':
+      case 'downloaded-unmonitored':
+        return (this.media()?.episodeStats?.missingMonitored ?? 0) > 0
+          ? { text: this.translate.instant('media_card.partial'), icon: icons.CircleDashed, class: 'text-warning' }
+          : null;
       case 'missing-monitored':
         return {
-          text: this.translate.instant(this.media()?.monitoring === 'partial' ? 'media_card.monitored_partial' : 'media_card.monitored'),
+          text: this.translate.instant(this.media()?.monitoring === 'partial' ? 'media_detail.monitored_partial' : 'media_card.monitored'),
           icon: icons.Eye,
           class: 'text-warning',
         };

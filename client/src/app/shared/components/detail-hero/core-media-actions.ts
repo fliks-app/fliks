@@ -186,7 +186,7 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     weight: 1060,
     labelKey: 'media_detail.monitor',
     icon: 'eye',
-    when: ['isAdmin'],
+    when: ['hasPermission:media.edit'],
     action: { kind: 'action', actionId: 'media.toggle-monitored' },
   },
   {
@@ -195,7 +195,7 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     weight: 1061,
     labelKey: 'media_detail.monitoring',
     icon: 'eye',
-    when: ['isAdmin', 'mediaType:series'],
+    when: ['hasPermission:media.edit', 'mediaType:series'],
     action: { kind: 'submenu' },
     children: (['all', 'future', 'none'] as const).map((preset, i) => ({
       id: `core.monitor_series_${preset}`,
@@ -203,6 +203,22 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
       weight: i,
       labelKey: `media_detail.monitor_series_${preset}`,
       action: { kind: 'action' as const, actionId: `media.monitor-series-${preset}` },
+    })),
+  },
+  {
+    id: 'core.monitoring_album_group',
+    slot: 'media.actions',
+    weight: 1061,
+    labelKey: 'media_detail.monitoring',
+    icon: 'eye',
+    when: ['hasPermission:media.edit', 'mediaType:album'],
+    action: { kind: 'submenu' },
+    children: (['all', 'none'] as const).map((preset, i) => ({
+      id: `core.monitor_album_${preset}`,
+      slot: 'media.actions' as const,
+      weight: i,
+      labelKey: `media_detail.monitor_album_${preset}`,
+      action: { kind: 'action' as const, actionId: `media.monitor-album-${preset}` },
     })),
   },
   {

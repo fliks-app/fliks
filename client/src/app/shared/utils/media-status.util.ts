@@ -4,9 +4,8 @@ import { kindOf } from '../../core/media-kinds';
 
 /** Compute the status bar state for a media item. */
 export function computeMediaBarStatus(m: Media): BarStatus {
-  const hasFiles = kindOf(m.type).hasSeasons
-    ? (m.episodeStats?.downloadedEpisodes ?? 0) > 0
-    : (m.files?.length ?? 0) > 0;
+  const stats = m.episodeStats;
+  const hasFiles = stats ? stats.downloadedEpisodes > 0 : !kindOf(m.type).hasSeasons && (m.files?.length ?? 0) > 0;
   const isReleased = isMediaReleased(m);
 
   if (hasFiles && m.monitored) return 'downloaded-monitored';

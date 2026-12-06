@@ -5,6 +5,7 @@ use super::Fetched;
 use crate::{
     http::AppError,
     libraries::{Visibility, parts},
+    media::service::{flip_since, lock_flag},
     metadata::MetaError,
     state::AppState,
 };
@@ -72,7 +73,8 @@ pub struct Scope<'a> {
 }
 
 /// The track a recording names, as `(media, item)`: one with a part of its own first, then a monitored album's;
-/// `owned` keeps only the tracks that have a file (their own or a shared one).
+/// `owned` keeps only the tracks that have a file (their own or a shared one); otherwise an orphaned track is no
+/// candidate.
 pub async fn item_of(
     db: &PgPool,
     scope: Scope<'_>,
@@ -89,6 +91,7 @@ pub async fn item_of(
             WHERE td.{column} = $1 AND ($2::int IS NULL OR td."mediaId" = $2)
               AND ($3::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $3, $5, $6))
               AND (NOT $4 OR track_file(td."itemId") IS NOT NULL)
+              AND ($4 OR td."orphanedAt" IS NULL)
             ORDER BY EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = td."itemId") DESC,
                      m.monitored DESC, td."itemId" LIMIT 1"#
     )))
@@ -102,10 +105,11 @@ pub async fn item_of(
     .await
 }
 
-/// Makes `items` wanted and their album monitored. An album this call created (`fresh`) keeps only those
-/// tracks monitored; one the library already had keeps its other tracks as they are.
-pub async fn monitor(db: &PgPool, media: i32, items: &[i32], fresh: bool) -> sqlx::Result<()> {
-    let mut tx = db.begin().await?;
+/// Makes `items` wanted, which monitors their album, and announces a flip of its flag. An album this call
+/// created (`fresh`) keeps only those tracks monitored; one the library already had keeps its other tracks.
+pub async fn monitor(st: &AppState, media: i32, items: &[i32], fresh: bool) -> sqlx::Result<()> {
+    let mut tx = st.db.begin().await?;
+    let before = lock_flag(&mut tx, media).await?;
     if fresh {
         sqlx::query(r#"UPDATE items SET monitored = false WHERE "mediaId" = $1 AND id <> ALL($2)"#)
             .bind(media)
@@ -113,27 +117,14 @@ pub async fn monitor(db: &PgPool, media: i32, items: &[i32], fresh: bool) -> sql
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("UPDATE items SET monitored = true WHERE id = ANY($1)")
+    sqlx::query("UPDATE items SET monitored = true WHERE id = ANY($1) AND NOT monitored")
         .bind(items)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("UPDATE media SET monitored = true WHERE id = $1 AND NOT monitored")
-        .bind(media)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await
-}
-
-/// Monitors every track of the albums `media` in one statement (a whole album is wanted).
-pub async fn monitor_all(db: impl sqlx::PgExecutor<'_>, media: &[i32]) -> sqlx::Result<()> {
-    sqlx::query(
-        r#"UPDATE items i SET monitored = true FROM track_details td
-            WHERE td."itemId" = i.id AND i."mediaId" = ANY($1) AND NOT i.monitored"#,
-    )
-    .bind(media)
-    .execute(db)
-    .await
-    .map(drop)
+    let change = flip_since(&mut tx, media, before).await?;
+    tx.commit().await?;
+    change.announce(st).await;
+    Ok(())
 }
 
 /// The releases of `group` that hold `recording`: what the provider says, kept to the group's releases.
@@ -200,7 +191,7 @@ pub async fn want_many(
     if !lost.is_empty() {
         return Err(Refused::NotOnAlbum(lost));
     }
-    monitor(&st.db, media, &items, !existed).await?;
+    monitor(st, media, &items, !existed).await?;
     Ok(items)
 }
 

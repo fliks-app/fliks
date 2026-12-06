@@ -1,47 +1,17 @@
-<ng-template #pendingRequestsPanel>
-  @if (canManageRequests() && pendingRequests().length) {
-    <div class="mt-4 rounded-lg border border-warning/40 bg-warning/5 p-3 flex flex-col gap-3">
-      @for (r of pendingRequests(); track r.id) {
-        <div class="flex flex-col gap-1.5">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span class="badge badge-warning badge-sm">{{ 'requests.status.pending' | translate }}</span>
-            <span class="text-sm">
-              <span class="text-base-content/60">{{ 'requests.requested_by' | translate }}</span>
-              <span class="font-medium">{{ r.user.username }}</span>
-            </span>
-            <span appTvRow class="flex flex-wrap items-center gap-1 ms-auto">
-              <button type="button" class="btn btn-primary btn-sm"
-                      [disabled]="actionBusyId() === r.id" (click)="approveRequest(r.id)">
-                {{ 'requests.approve' | translate }}
-              </button>
-              <button type="button" class="btn btn-ghost btn-sm"
-                      [disabled]="actionBusyId() === r.id" (click)="edit.open(r)">
-                {{ 'requests.edit' | translate }}
-              </button>
-              <button type="button" class="btn btn-ghost btn-sm text-error"
-                      [disabled]="actionBusyId() === r.id" (click)="decline.open(r.id)">
-                {{ 'requests.decline' | translate }}
-              </button>
-            </span>
-          </div>
-          <app-request-requesters [requestId]="r.id" />
-          @if (seasonScope(r) || qualityProfileName(r) || languageProfileName(r)) {
-            <div class="flex flex-col gap-0.5 text-sm text-base-content/60">
-              @if (seasonScope(r)) {
-                <span>
-                  {{ (r.seasons!.length === 1 ? 'requests.seasons_label_one' : 'requests.seasons_label_other') | translate }}
-                  {{ seasonScope(r) }}
-                </span>
-              }
-              @if (qualityProfileName(r)) {
-                <span>{{ 'requests.quality_profile_label' | translate }} {{ qualityProfileName(r) }}</span>
-              }
-              @if (languageProfileName(r)) {
-                <span>{{ 'requests.language_profile_label' | translate }} {{ languageProfileName(r) }}</span>
-              }
-            </div>
-          }
-        </div>
+<ng-template #pendingDetails let-r>
+  @if (seasonScope(r) || qualityProfileName(r) || languageProfileName(r)) {
+    <div class="flex flex-col gap-0.5 text-sm text-base-content/60">
+      @if (seasonScope(r)) {
+        <span>
+          {{ (r.seasons!.length === 1 ? 'requests.seasons_label_one' : 'requests.seasons_label_other') | translate }}
+          {{ seasonScope(r) }}
+        </span>
+      }
+      @if (qualityProfileName(r)) {
+        <span>{{ 'requests.quality_profile_label' | translate }} {{ qualityProfileName(r) }}</span>
+      }
+      @if (languageProfileName(r)) {
+        <span>{{ 'requests.language_profile_label' | translate }} {{ languageProfileName(r) }}</span>
       }
     </div>
   }
@@ -121,7 +91,9 @@
           {{ 'discover.seasons_already_requested' | translate:{ seasons: requestedSeasons().join(', ') } }}
         </p>
       }
-      <ng-container *ngTemplateOutlet="pendingRequestsPanel" />
+      @if (canManageRequests()) {
+        <app-request-pending-panel [rows]="pending.rows()" [busyId]="pending.busyId()" [details]="pendingDetails" (approve)="pending.approve($event)" (edit)="pending.edit.open($event)" (decline)="pending.decline.open($event)" />
+      }
     </ng-container>
 
     @if (media()) {
@@ -170,27 +142,27 @@
 
 <app-add-dialog (done)="onAdded($event)" />
 <app-request-decline-modal
-  [requestId]="decline.forId()"
-  [reasonText]="decline.reasonText()"
-  [submitBusy]="actionBusyId() !== null"
-  (reasonTextChange)="decline.reasonText.set($event)"
-  (dismissed)="decline.close()"
-  (submitted)="submitDecline()"
+  [requestId]="pending.decline.forId()"
+  [reasonText]="pending.decline.reasonText()"
+  [submitBusy]="pending.busyId() !== null"
+  (reasonTextChange)="pending.decline.reasonText.set($event)"
+  (dismissed)="pending.decline.close()"
+  (submitted)="pending.submitDecline()"
 />
 
 <app-request-edit-modal
-  [row]="edit.row()"
+  [row]="pending.edit.row()"
   [qualityProfiles]="qualityProfiles()"
   [languageProfiles]="languageProfiles()"
-  [libraries]="edit.compatibleLibraries()"
-  [qualityProfileId]="edit.qualityProfileId()"
-  [languageProfileId]="edit.languageProfileId()"
-  [libraryId]="edit.libraryId()"
-  [saving]="edit.saving()"
-  (qualityProfileIdChange)="edit.qualityProfileId.set($event)"
-  (languageProfileIdChange)="edit.languageProfileId.set($event)"
-  (libraryIdChange)="edit.libraryId.set($event)"
-  (dismissed)="edit.close()"
-  (save)="saveEdit()"
+  [libraries]="pending.edit.compatibleLibraries()"
+  [qualityProfileId]="pending.edit.qualityProfileId()"
+  [languageProfileId]="pending.edit.languageProfileId()"
+  [libraryId]="pending.edit.libraryId()"
+  [saving]="pending.edit.saving()"
+  (qualityProfileIdChange)="pending.edit.qualityProfileId.set($event)"
+  (languageProfileIdChange)="pending.edit.languageProfileId.set($event)"
+  (libraryIdChange)="pending.edit.libraryId.set($event)"
+  (dismissed)="pending.edit.close()"
+  (save)="pending.saveEdit()"
 />
 

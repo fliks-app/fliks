@@ -294,7 +294,7 @@ SELECT m.id, m.title, m.year, m.genres, m."createdAt" AS created, m.overview,
   (SELECT x.value FROM media_external_ids x WHERE x."mediaId" = m.id AND x.kind = 'album' AND x.provider = 'musicbrainz' LIMIT 1) AS mbid,
   m."posterUrl" IS NOT NULL AS has_cover, st.songs, st.duration,
   {ALBUM_PLAYS} AS plays, {ALBUM_PLAYED} AS played, {ALBUM_STARRED} AS starred,
-  ad."firstReleaseDate"::text AS first_release, ad."isCompilation" AS compilation, ad."primaryType" AS primary_type,
+  album_first_release(m.id)::text AS first_release, ad."isCompilation" AS compilation, ad."primaryType" AS primary_type,
   ad."secondaryTypes" AS secondary,
   (SELECT e2.publisher FROM editions e2 WHERE e2."mediaId" = m.id AND e2.publisher IS NOT NULL ORDER BY e2.id LIMIT 1) AS publisher,
   (SELECT e2.disambiguation FROM editions e2 WHERE e2."mediaId" = m.id AND e2.family = 'audio' ORDER BY e2.id LIMIT 1) AS version

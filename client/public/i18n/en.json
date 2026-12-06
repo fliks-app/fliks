@@ -1183,8 +1183,10 @@
     "recent_clear": "Clear"
   },
   "discover": {
-    "add_music": "Add music",
-    "request_music": "Request music",
+    "add_music": "Add an album",
+    "request_music": "Request an album",
+    "add_track": "Add a track",
+    "request_track": "Request a track",
     "request_album": "Request the album",
     "seasons_failed": "Could not load the seasons",
     "add_to_library": "Add",
@@ -1316,7 +1318,9 @@
       "hdr_dv": "Dolby Vision",
       "audio_language": "Audio language",
       "subtitle_language": "Subtitle language"
-    }
+    },
+    "sort_artist": "Artist",
+    "sort_release_date": "Release date"
   },
   "series": {
     "title": "TV Series"
@@ -1705,7 +1709,7 @@
     },
     "downloads_title": "Downloads",
     "downloads_see_all": "See all",
-    "monitored_partial": "Partially monitored",
+    "monitored_partial": "Partial monitoring",
     "monitoring": "Monitoring",
     "monitoring_custom": "Custom monitoring",
     "monitor_series_all": "Whole series",
@@ -1713,6 +1717,12 @@
     "monitor_series_none": "None",
     "monitor_episode": "Monitor episode",
     "unmonitor_episode": "Stop monitoring episode",
+    "monitor_track": "Monitor track",
+    "unmonitor_track": "Unmonitor track",
+    "monitor_disc": "Monitor disc",
+    "unmonitor_disc": "Unmonitor disc",
+    "monitor_album_all": "Whole album",
+    "monitor_album_none": "None",
     "releases_replace_title": "Replace the current download"
   },
   "metadata_editor": {
@@ -1853,8 +1863,8 @@
   },
   "requests": {
     "approve_album": "Approve the whole album",
-    "tracks_of_one": "{{count}} of {{total}} track",
-    "tracks_of_other": "{{count}} of {{total}} tracks",
+    "tracks_of_one": "{{done}} of {{count}} track",
+    "tracks_of_other": "{{done}} of {{count}} tracks",
     "tracks_count_one": "{{count}} track",
     "tracks_count_other": "{{count}} tracks",
     "volumes_progress_one": "{{available}} of {{count}} volume available",
@@ -4932,7 +4942,8 @@
     "actions": "Actions",
     "chip_missing": "Missing",
     "chip_wanted": "Wanted",
-    "monitored_partial": "Partially monitored"
+    "partial": "Incomplete",
+    "chip_not_in_library": "Not in the library"
   },
   "cast": {
     "error": {
@@ -6200,7 +6211,10 @@
       "start": "Watch this series",
       "stop": "Stop watching",
       "hint": "New volumes of this series are added to the library and wished as chosen."
-    }
+    },
+    "scope": "Scope",
+    "scope_new": "New releases only",
+    "scope_all": "Whole discography"
   },
   "wanted": {
     "title": "Wanted",
@@ -6536,10 +6550,12 @@
     "version_count_one": "{{count}} version",
     "version_count_other": "{{count}} versions",
     "orphan_files": "Files outside the release",
-    "download_percent": "Downloading… {{percent}} %",
     "other_versions": "Other versions",
     "confirm_delete_shared_one": "Delete \"{{title}}\" from the library? {{count}} track of another album plays these files and will be wanted again. The associated files will also be deleted from disk. This action is irreversible.",
-    "confirm_delete_shared_other": "Delete \"{{title}}\" from the library? {{count}} tracks of other albums play these files and will be wanted again. The associated files will also be deleted from disk. This action is irreversible."
+    "confirm_delete_shared_other": "Delete \"{{title}}\" from the library? {{count}} tracks of other albums play these files and will be wanted again. The associated files will also be deleted from disk. This action is irreversible.",
+    "add_album": "Add the album",
+    "filter_missing": "Missing",
+    "filter_monitored": "Monitored"
   },
   "lyrics": {
     "edit": "Edit lyrics",
@@ -7047,6 +7063,8 @@
     "follow_new_seasons": "Follow new seasons",
     "follow_new_volumes": "Follow new volumes",
     "col_volume": "Volume",
+    "col_track": "Track",
+    "col_duration": "Duration",
     "col_released": "Year",
     "volume_added": "Added",
     "volume_skipped": "Skipped",

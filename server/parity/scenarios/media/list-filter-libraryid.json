@@ -98,6 +98,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 4,
+                "missingMonitored": 0,
                 "totalEpisodes": 4
               },
               "fanartUrl": null,
@@ -411,6 +412,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 4,
+                "missingMonitored": 0,
                 "totalEpisodes": 4
               },
               "fanartUrl": null,
@@ -724,6 +726,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 4,
+                "missingMonitored": 0,
                 "totalEpisodes": 4
               },
               "fanartUrl": null,
@@ -1038,6 +1041,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 3,
+                "missingMonitored": 0,
                 "totalEpisodes": 5
               },
               "fanartUrl": null,
@@ -1139,6 +1143,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 2,
+                "missingMonitored": 1,
                 "totalEpisodes": 3
               },
               "fanartUrl": null,
@@ -1242,6 +1247,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 2,
+                "missingMonitored": 2,
                 "totalEpisodes": 6
               },
               "fanartUrl": null,
@@ -1340,6 +1346,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 0,
+                "missingMonitored": 1,
                 "totalEpisodes": 1
               },
               "fanartUrl": null,
@@ -1410,6 +1417,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 2,
+                "missingMonitored": 1,
                 "totalEpisodes": 3
               },
               "fanartUrl": null,

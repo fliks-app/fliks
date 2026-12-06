@@ -6,7 +6,15 @@ import { icons } from '../../../../shared/icons';
 import { translatePlural } from '../../../../core/pipes/translate-plural.pipe';
 import { MusicApiService } from '../../../../core/services/api/music-api.service';
 import type { AlbumPreview, AlbumPreviewTrack } from '../../../../core/services/api/music.models';
-import { RequestsService } from '../../../../core/services/api/requests.service';
+import { LibrariesApiService, type LibrarySummary } from '../../../../core/services/api/libraries-api.service';
+import { RequestsService, type TitleKey, type TitleRequestState } from '../../../../core/services/api/requests.service';
+import { AuthService } from '../../../../core/services/auth.service';
+import { RequestDeclineModalComponent } from '../../../requests/request-decline-modal/request-decline-modal.component';
+import { RequestEditModalComponent } from '../../../requests/request-edit-modal/request-edit-modal.component';
+import { PendingRequestsFlow } from '../../../requests/request-flows';
+import { RequestPendingPanelComponent } from '../../../requests/request-pending-panel/request-pending-panel';
+import { RequestWantsComponent } from '../../../requests/request-wants/request-wants';
+import { RequestWatchComponent } from '../../../requests/request-watch/request-watch.component';
 import { mediaDetailLink } from '../../../../core/media-kinds';
 import { AddDialogComponent } from '../../../../shared/components/add-dialog/add-dialog';
 import type { AddResult } from '../../../../shared/components/add-dialog/add-plan';
@@ -19,7 +27,7 @@ import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 /** The add page of an album: the hit's title and cover at once, then its artists and tracklist, and Add, or Request for a user who cannot add. */
 @Component({
   selector: 'app-album-preview',
-  imports: [RouterLink, TranslatePipe, AddDialogComponent, HeroBaseComponent, TrackLineComponent, LucideDynamicIcon],
+  imports: [RouterLink, TranslatePipe, AddDialogComponent, HeroBaseComponent, TrackLineComponent, LucideDynamicIcon, RequestDeclineModalComponent, RequestEditModalComponent, RequestPendingPanelComponent, RequestWantsComponent, RequestWatchComponent],
   templateUrl: './album-preview.component.html',
 })
 export class AlbumPreviewComponent implements OnInit {
@@ -30,7 +38,13 @@ export class AlbumPreviewComponent implements OnInit {
   private readonly host = inject(PREVIEW_HOST);
   private readonly music = inject(MusicApiService);
   private readonly translate = inject(TranslateService);
+  private readonly auth = inject(AuthService);
+  private readonly librariesApi = inject(LibrariesApiService);
   private readonly addDialog = viewChild(AddDialogComponent);
+  private readonly declineModal = viewChild(RequestDeclineModalComponent);
+  private readonly editModal = viewChild(RequestEditModalComponent);
+  protected readonly libraries = signal<LibrarySummary[]>([]);
+  protected readonly pending = new PendingRequestsFlow(() => 'album', () => this.declineModal(), () => this.editModal(), () => this.libraries(), () => void this.loadRequests());
   private readonly focusTrack = inject(ActivatedRoute).snapshot.queryParamMap.get('track');
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -47,7 +61,16 @@ export class AlbumPreviewComponent implements OnInit {
 
   protected readonly album = signal<AlbumPreview | null>(null);
   protected readonly failed = signal(false);
-  protected readonly requested = signal(false);
+  /** The active request on this album, any user; null until fetched or when the caller cannot request. */
+  protected readonly titleState = signal<TitleRequestState | null>(null);
+  /** An add approves the title's pending rows, so only an approved or processing one leaves nothing to add. */
+  protected readonly showAdd = computed(() => {
+    if (!this.auto()) return false;
+    if (this.requests.addsByImport()) return this.pending.rows().length === 0;
+    const s = this.titleState();
+    return !s?.requested || (s.pendingRequestIds?.length ?? 0) > 0;
+  });
+  protected readonly canManageRequests = computed(() => this.auth.hasPermission('requests.manage'));
   protected readonly placeholders = [0, 1, 2, 3, 4, 5, 6, 7];
   protected readonly canRequest = this.requests.canAdd;
   protected readonly auto = computed(() => this.requests.autoKinds().has('album'));
@@ -79,7 +102,23 @@ export class AlbumPreviewComponent implements OnInit {
     return id ? mediaDetailLink('album', id) : null;
   });
 
+  private titleKey(): TitleKey {
+    return { provider: this.provider(), externalId: this.externalId() };
+  }
+
+  protected async loadRequests(): Promise<void> {
+    const key = this.titleKey();
+    const state = this.canRequest()
+      ? this.requests.getTitleState(key, 'album').then((s) => this.titleState.set(s))
+      : null;
+    const pending = this.canManageRequests() ? this.pending.load(key) : null;
+    // A failed lookup leaves the page as it was: the Add button stays.
+    await Promise.allSettled([state, pending]);
+  }
+
   ngOnInit(): void {
+    if (this.canManageRequests()) void this.librariesApi.listMine().then((l) => this.libraries.set(l));
+    void this.loadRequests();
     const s = this.seed();
     if (s) this.host.setTitle(s.title);
     this.host.setBackground(s?.posterUrl ?? null, { blur: true });
@@ -113,11 +152,12 @@ export class AlbumPreviewComponent implements OnInit {
       provider: this.provider(),
       externalId: this.externalId(),
       title: this.hero()?.title ?? '',
+      ...(this.auto() ? { pending: this.pending.rows() } : {}),
     });
   }
 
   protected onAdded(r: AddResult): void {
-    if (r.status === 'pending') this.requested.set(true);
+    if (r.status === 'pending') void this.loadRequests();
     else if (r.mediaId != null) void this.router.navigate(mediaDetailLink('album', r.mediaId));
   }
 }

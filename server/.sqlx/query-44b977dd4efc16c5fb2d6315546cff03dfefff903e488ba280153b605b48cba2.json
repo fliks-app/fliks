@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET monitored = $1\n           WHERE \"mediaId\" = ANY($2) AND monitored IS DISTINCT FROM $1\n             AND EXISTS (SELECT 1 FROM track_details td WHERE td.\"itemId\" = items.id AND td.\"orphanedAt\" IS NULL)\n           RETURNING \"mediaId\" AS \"media!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "mediaId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "44b977dd4efc16c5fb2d6315546cff03dfefff903e488ba280153b605b48cba2"
+}

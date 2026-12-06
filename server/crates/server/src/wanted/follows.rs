@@ -11,6 +11,7 @@ use crate::{
         wants,
     },
     state::AppState,
+    tasks::{self, Entry, NewTask, Origin},
 };
 use axum::{
     Json,
@@ -41,6 +42,7 @@ struct Follow {
     library_id: i32,
     wants: Jsonb<Value>,
     since: NaiveDate,
+    scope: String,
 }
 
 #[derive(Serialize, FromRow)]
@@ -57,6 +59,7 @@ struct Put {
     library: i32,
     wants: Option<Vec<WantSpec>>,
     new_releases: Option<bool>,
+    scope: Option<String>,
 }
 
 async fn read_put(
@@ -70,7 +73,7 @@ async fn read_put(
     let keys: &[&str] = if watch {
         &["libraryId", "wants"]
     } else {
-        &["libraryId", "wants", "newReleases", "role"]
+        &["libraryId", "wants", "newReleases", "role", "scope"]
     };
     let b = Body::new(v, keys)?;
     let library = b.required(b.id("libraryId")?, "libraryId", "must be an integer number")?;
@@ -83,12 +86,18 @@ async fn read_put(
         wants::check_profiles(&st.db, w).await?;
     }
     let new_releases = b.bool("newReleases")?.flatten();
+    let scope = if watch {
+        None
+    } else {
+        b.one_of("scope", &["new", "all"])?.flatten()
+    };
     let acl = accessible_library_ids(&st.db, a).await?;
     resolve_target_in(st, &acl, kind, Some(library), None).await?;
     Ok(Put {
         library,
         wants,
         new_releases,
+        scope,
     })
 }
 
@@ -151,7 +160,7 @@ fn kind_of(role: &str) -> MediaKind {
 async fn follow_body(st: &AppState, user: i32, person: i32, requested: Option<&str>) -> Res {
     let role = follow_role(st, person, requested).await?;
     let follow: Option<Follow> = sqlx::query_as(
-        r#"SELECT role, "newReleases", "libraryId", wants, since FROM person_follows
+        r#"SELECT role, "newReleases", "libraryId", wants, since, scope FROM person_follows
            WHERE "userId" = $1 AND "personId" = $2 AND ($3::text IS NULL OR role = $3)
            ORDER BY role LIMIT 1"#,
     )
@@ -202,14 +211,34 @@ pub async fn follow_put(
     };
     let kind = kind_of(role);
     let p = read_put(&st, &a, v, false, kind).await?;
+    if p.scope.as_deref() == Some("all") && role != "artist" {
+        return Err(AppError::bad_request(vec![
+            "scope all is for an artist follow",
+        ]));
+    }
+    let (was_scope, was_new): (String, bool) = sqlx::query_as(
+        r#"SELECT scope, "newReleases" FROM person_follows
+           WHERE "userId" = $1 AND "personId" = $2 AND role = $3 FOR UPDATE"#,
+    )
+    .bind(a.user.id)
+    .bind(id)
+    .bind(role)
+    .fetch_optional(&mut *tx)
+    .await?
+    .unwrap_or_else(|| ("new".into(), true));
+    let scope = p.scope.clone().unwrap_or_else(|| was_scope.clone());
+    if scope == "all" && !p.new_releases.unwrap_or(was_new) {
+        return Err(AppError::bad_request(vec!["scope all needs newReleases"]));
+    }
     let wants = p.wants.as_deref().map(|w| wants_json(Some(w), kind));
     sqlx::query(
-        r#"INSERT INTO person_follows ("userId", "personId", role, "newReleases", "libraryId", wants)
-           VALUES ($1, $2, $7, COALESCE($3, true), $4, COALESCE($5::jsonb, $6::jsonb))
+        r#"INSERT INTO person_follows ("userId", "personId", role, "newReleases", "libraryId", wants, scope)
+           VALUES ($1, $2, $7, COALESCE($3, true), $4, COALESCE($5::jsonb, $6::jsonb), COALESCE($8, 'new'))
            ON CONFLICT ("userId", "personId", role) DO UPDATE SET
              "libraryId" = EXCLUDED."libraryId",
              "newReleases" = COALESCE($3, person_follows."newReleases"),
-             wants = COALESCE($5::jsonb, person_follows.wants)"#,
+             wants = COALESCE($5::jsonb, person_follows.wants),
+             scope = COALESCE($8, person_follows.scope)"#,
     )
     .bind(a.user.id)
     .bind(id)
@@ -218,9 +247,16 @@ pub async fn follow_put(
     .bind(wants)
     .bind(wants_json(None, kind))
     .bind(role)
+    .bind(&p.scope)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    if scope == "all" && was_scope != "all" {
+        let new = NewTask::new("FollowRefresh").origin(Origin::manual(Some(a.user.id)));
+        if let Err(e) = tasks::enqueue_as(&st, new, Entry::Route).await {
+            tracing::warn!("FollowRefresh not queued for artist #{id}: {e}");
+        }
+    }
     follow_body(&st, a.user.id, id, Some(role)).await
 }
 

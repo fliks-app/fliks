@@ -33,7 +33,7 @@ pub(crate) async fn attach_list_info(
   'artists', COALESCE((SELECT jsonb_agg(a.j ORDER BY a.position) FROM (
       {ARTISTS} ORDER BY c.position LIMIT 3) a), '[]'::jsonb),
   'primaryType', ad."primaryType", 'secondaryTypes', COALESCE(to_jsonb(ad."secondaryTypes"), '[]'::jsonb),
-  'firstReleaseDate', ad."firstReleaseDate"::text, 'isCompilation', COALESCE(ad."isCompilation", false),
+  'firstReleaseDate', album_first_release(m.id)::text, 'isCompilation', COALESCE(ad."isCompilation", false),
   'releaseGroupId', ad."releaseGroupMbid", 'disambiguation', te.disambiguation,
   'trackCount', CASE WHEN t.n > 0 THEN t.n ELSE COALESCE(te."trackCount", 0) END,
   'discCount', COALESCE(NULLIF(t.discs, 0), te."discCount", 0),
@@ -82,7 +82,7 @@ pub(crate) async fn detail(
     let sql = format!(
         r#"SELECT jsonb_build_object(
   'primaryType', ad."primaryType", 'secondaryTypes', COALESCE(to_jsonb(ad."secondaryTypes"), '[]'::jsonb),
-  'firstReleaseDate', ad."firstReleaseDate"::text, 'isCompilation', COALESCE(ad."isCompilation", false),
+  'firstReleaseDate', album_first_release(m.id)::text, 'isCompilation', COALESCE(ad."isCompilation", false),
   'releaseGroupId', ad."releaseGroupMbid", 'orphaned', ad."orphanedAt" IS NOT NULL,
   'artists', COALESCE((SELECT jsonb_agg(a.j ORDER BY a.position) FROM ({ARTISTS}) a), '[]'::jsonb),
   'release', (SELECT jsonb_build_object(

@@ -86,6 +86,7 @@
                 "metadataRefreshedAt": null,
                 "minimumAvailability": "released",
                 "monitored": true,
+                "monitoring": null,
                 "originalTitle": null,
                 "overview": "Synthetic movie 1",
                 "path": null,

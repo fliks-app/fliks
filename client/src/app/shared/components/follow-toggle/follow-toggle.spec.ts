@@ -7,9 +7,9 @@ import { ToastService } from '../../../core/services/toast.service';
 import { bookSpecProviders } from '../../../features/media-detail/book/book-test-setup';
 import { FollowToggleComponent } from './follow-toggle';
 
-const lib = { id: 1, name: 'Books', mediaTypes: ['book'] } as unknown as LibrarySummary;
+const lib = { id: 1, name: 'Books', mediaTypes: ['book', 'album'] } as unknown as LibrarySummary;
 
-async function setup(kind: 'person' | 'series', reply: object, canCreate = true) {
+async function setup(kind: 'person' | 'series', reply: object, canCreate = true, role: 'author' | 'artist' = 'author') {
   TestBed.configureTestingModule({
     providers: bookSpecProviders(
       { provide: LibrariesApiService, useValue: { listMine: async () => [lib] } },
@@ -20,11 +20,12 @@ async function setup(kind: 'person' | 'series', reply: object, canCreate = true)
   const fixture = TestBed.createComponent(FollowToggleComponent);
   fixture.componentRef.setInput('kind', kind);
   fixture.componentRef.setInput('targetId', 7);
+  fixture.componentRef.setInput('role', role);
   fixture.detectChanges();
   const http = TestBed.inject(HttpTestingController);
   await new Promise((r) => setTimeout(r));
   if (canCreate) {
-    http.expectOne(kind === 'person' ? '/api/persons/7/follow' : '/api/collections/7/watch').flush(reply);
+    http.expectOne((r) => r.url === (kind === 'person' ? '/api/persons/7/follow' : '/api/collections/7/watch')).flush(reply);
   }
   await new Promise((r) => setTimeout(r));
   await fixture.whenStable();
@@ -88,5 +89,18 @@ describe('FollowToggleComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(by('following')).not.toBeNull();
+  });
+
+  it('offers an artist follow its scope', async () => {
+    const { fixture, http, by } = await setup('person', { follow: null, canFollow: true }, true, 'artist');
+    by('follow-start')!.click();
+    fixture.detectChanges();
+    const scope = by('follow-scope') as unknown as HTMLSelectElement;
+    scope.value = 'all';
+    scope.dispatchEvent(new Event('change'));
+    by('follow-save')!.click();
+    const req = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/persons/7/follow');
+    expect(req.request.body.scope).toBe('all');
+    expect(req.request.body.role).toBe('artist');
   });
 });

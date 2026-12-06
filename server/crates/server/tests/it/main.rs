@@ -37,6 +37,7 @@ mod metadata_edit;
 mod migrations;
 mod migrations_worker_tasks;
 mod music_api;
+mod music_monitoring;
 mod music_schema;
 mod notifications;
 mod oidc;

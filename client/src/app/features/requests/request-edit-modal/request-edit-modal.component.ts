@@ -9,6 +9,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { TranslatePipe } from '@ngx-translate/core';
+import { wantFamiliesOf } from '../../../core/media-kinds';
 import { FliksRequestRow } from '../../../core/services/api/requests.service';
 import { LibrarySummary } from '../../../core/services/api/libraries-api.service';
 import type { WantSpec } from '../../../core/services/api/wants-api.service';
@@ -38,6 +39,7 @@ export class RequestEditModalComponent {
   readonly mode = input<'edit' | 'approve'>('edit');
   readonly folderId = input<number | null>(null);
   readonly monitorNewSeasons = input<boolean | null>(null);
+  protected readonly wantFamilies = computed(() => wantFamiliesOf(this.row()?.mediaType));
   protected readonly folders = computed(() => this.libraries().find((l) => l.id === this.libraryId())?.folders ?? []);
 
   readonly qualityProfileIdChange = output<number | null>();

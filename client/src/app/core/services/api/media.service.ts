@@ -151,7 +151,7 @@ export interface Media {
   languageProfile?: { id: number; name: string } | null;
   minimumAvailability?: 'announced' | 'inCinemas' | 'released';
   sizeOnDisk?: number;
-  episodeStats?: { totalEpisodes: number; downloadedEpisodes: number };
+  episodeStats?: { totalEpisodes: number; downloadedEpisodes: number; missingMonitored?: number };
   /** Fully watched (movie completed / series all episodes watched), per user. */
   watched?: boolean;
   /** The sources to credit, on the detail only (`GET /api/media/:id`). */
@@ -691,6 +691,13 @@ export class MediaService {
   ) {
     return firstValueFrom(
       this.http.patch<SeasonWriteResult>(`/api/media/seasons/${seasonId}`, patch),
+    );
+  }
+
+  /** Album only: `null` item ids are every track. */
+  updateItemsMonitored(id: number, itemIds: number[] | null, monitored: boolean) {
+    return firstValueFrom(
+      this.http.patch<{ monitored: boolean; monitoring: SeriesMonitoring }>(`/api/media/${id}/items/monitored`, { itemIds, monitored }),
     );
   }
 

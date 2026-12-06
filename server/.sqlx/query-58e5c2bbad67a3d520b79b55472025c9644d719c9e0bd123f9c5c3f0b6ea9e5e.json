@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET monitored = $3\n           WHERE \"mediaId\" = $1 AND monitored IS DISTINCT FROM $3\n             AND ($2::int[] IS NULL OR id = ANY($2))\n             AND ($2::int[] IS NOT NULL OR EXISTS (\n               SELECT 1 FROM track_details td WHERE td.\"itemId\" = items.id AND td.\"orphanedAt\" IS NULL))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4Array",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "58e5c2bbad67a3d520b79b55472025c9644d719c9e0bd123f9c5c3f0b6ea9e5e"
+}

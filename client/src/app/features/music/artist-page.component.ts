@@ -7,6 +7,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MusicApiService } from '../../core/services/api/music-api.service';
+import type { Media } from '../../core/services/api/media.service';
 import type { ArtistAlbumGroup, Discography, PopularTrack } from '../../core/services/api/music.models';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { RequestsService } from '../../core/services/api/requests.service';
@@ -72,10 +73,37 @@ export class ArtistPageComponent {
     return p && this.filled().includes(p) ? p : (this.filled()[0] ?? null);
   });
   protected readonly albums = computed(() => (this.tab() ? this.tabs()[this.tab()!] : []));
+  /** The albums as cards: an owned one carries the media fields its status reads, the same as the library's. */
+  protected readonly cards = computed(() =>
+    this.albums().map((album) => ({
+      album,
+      media: album.owned
+        ? ({
+            id: album.mediaId!,
+            type: 'album',
+            title: album.title,
+            year: album.year ?? 0,
+            posterUrl: album.posterUrl,
+            releaseDate: album.releaseDate ?? undefined,
+            monitored: album.monitored,
+            monitoring: album.monitoring ?? undefined,
+            episodeStats: {
+              totalEpisodes: album.trackCount,
+              downloadedEpisodes: album.ownedTrackCount,
+              missingMonitored: album.missingMonitored ?? 0,
+            },
+          } as Media)
+        : null,
+    })),
+  );
   private readonly translate = inject(TranslateService);
   /** The year, then the version count of a grouped card, else the release's own label. */
   protected albumLabel(a: ArtistAlbumGroup): string | undefined {
     return albumSubtitle(a.year, a.versions > 1 ? translatePlural(this.translate, 'music.version_count', a.versions) : a.disambiguation);
+  }
+  protected wantAlbum(a: ArtistAlbumGroup): void {
+    if (!a.externalId || this.addDialog()?.idle === false) return;
+    void this.addDialog()?.add({ kind: 'album', provider: 'musicbrainz', externalId: a.externalId, title: a.title });
   }
   protected readonly popularShown = signal(5);
   protected readonly popular = computed(() => (this.data()?.popular ?? []).slice(0, this.popularShown()));

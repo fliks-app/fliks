@@ -12,6 +12,7 @@ import { BooksApiService } from '../../../core/services/api/books-api.service';
 import { LibrariesApiService, type LibrarySummary } from '../../../core/services/api/libraries-api.service';
 import type { BookSeriesOf, SeriesListing } from '../../../core/services/api/books.models';
 import { MetadataService } from '../../../core/services/api/metadata.service';
+import { formatDuration } from '../../../features/music/music-utils';
 import { MusicApiService } from '../../../core/services/api/music-api.service';
 import { ProfilesService } from '../../../core/services/api/profiles.service';
 import { extractMessage } from '../../../core/interceptors/error.interceptor';
@@ -82,6 +83,8 @@ export class AddDialogComponent {
   private readonly listing = signal<SeriesListing | null>(null);
   protected readonly seriesMode = computed(() => this.series() !== null);
   protected readonly seasons = signal<SeasonPickerRow[]>([]);
+  /** Recording ids of the track picker rows, keyed by the row's `seasonNumber` minus one. */
+  private readonly albumRecordings = signal<string[]>([]);
   protected readonly selectedSeasons = signal<Set<number>>(new Set());
   protected readonly seasonsLoading = signal(false);
   protected readonly seasonsFailed = signal(false);
@@ -114,8 +117,10 @@ export class AddDialogComponent {
         (this.listing()?.volumes ?? []).flatMap((v, i) => (v.existingMediaId != null || v.requested ? [i + 1] : [])),
       ),
   );
-  /** Seasons of a series, or volumes of a book series. */
-  protected readonly picker = computed(() => this.hasSeasons() || this.seriesMode());
+  /** A whole album picks its tracks; one track is the request itself. */
+  protected readonly albumMode = computed(() => this.kind() === 'album' && !this.req()?.recording);
+  /** Seasons of a series, volumes of a book series, or tracks of an album whose tracklist is known. */
+  protected readonly picker = computed(() => this.hasSeasons() || this.seriesMode() || (this.albumMode() && (this.seasonsLoading() || this.seasons().length > 0)));
   protected readonly showFollow = computed(
     () =>
       this.seriesMode() ||
@@ -143,7 +148,10 @@ export class AddDialogComponent {
   protected readonly titleKey = computed(() => {
     const r = this.req();
     if (!r) return 'discover.add_title';
-    if (this.kind() === 'album') return this.auto() ? 'discover.add_music' : 'discover.request_music';
+    if (this.kind() === 'album') {
+      const track = !!r.recording;
+      return this.auto() ? (track ? 'discover.add_track' : 'discover.add_music') : track ? 'discover.request_track' : 'discover.request_music';
+    }
     return this.auto() ? 'discover.add_title' : 'discover.request_title';
   });
   protected readonly confirmKey = computed(() => {
@@ -185,6 +193,7 @@ export class AddDialogComponent {
     this.languageId.set(null);
     this.audioQualityId.set(null);
     this.seasons.set([]);
+    this.albumRecordings.set([]);
     this.volumesToken++;
     this.series.set(null);
     this.listing.set(null);
@@ -200,6 +209,38 @@ export class AddDialogComponent {
     this.dialogEl()?.nativeElement.showModal();
     if (this.hasSeasons()) this.loadSeasons(r);
     else if (this.seriesMode()) void this.loadVolumes();
+    else if (this.albumMode()) void this.loadAlbumTracks();
+  }
+
+  /** The release's tracks for the chosen library, all ticked; a failed fetch leaves the album to add whole. */
+  private async loadAlbumTracks(): Promise<void> {
+    const r = this.req();
+    const libraryId = this.libraryId();
+    const token = ++this.volumesToken;
+    this.seasons.set([]);
+    this.albumRecordings.set([]);
+    this.selectedSeasons.set(new Set());
+    if (!r || libraryId == null) return;
+    this.seasonsLoading.set(true);
+    try {
+      const all = (await this.music.albumTracks(r.provider, r.externalId, libraryId)).filter((t) => t.recordingId);
+      if (token !== this.volumesToken) return;
+      const discs = new Set(all.map((t) => t.discNumber)).size > 1;
+      this.albumRecordings.set(all.map((t) => t.recordingId!));
+      this.seasons.set(
+        all.map((t, i) => ({
+          seasonNumber: i + 1,
+          episodeCount: 0,
+          label: `${discs ? `${t.discNumber}.` : ''}${t.number ?? t.position}. ${t.title}`,
+          detail: formatDuration(t.durationMs == null ? null : t.durationMs / 1000),
+        })),
+      );
+      this.selectedSeasons.set(new Set(this.seasons().map((s) => s.seasonNumber)));
+    } catch {
+      // No picker: the album is added whole.
+    } finally {
+      if (token === this.volumesToken) this.seasonsLoading.set(false);
+    }
   }
 
   private volumesToken = 0;
@@ -307,6 +348,7 @@ export class AddDialogComponent {
   protected selectLibrary(id: number | null) {
     this.pick(this.libraries().find((l) => l.id === id) ?? null);
     if (this.seriesMode()) void this.loadVolumes();
+    else if (this.albumMode()) void this.loadAlbumTracks();
   }
 
   /** An add ticks the pending rows' seasons, else every regular one; a request ticks only what the caller said. */
@@ -373,7 +415,7 @@ export class AddDialogComponent {
         skipped = created.skipped?.length ?? 0;
         row = created;
       } else row = await this.requestsApi.create(this.body(r), true);
-      const recordings = r.kind === 'album' && r.recording ? [r.recording.externalId] : undefined;
+      const recordings = this.recordings(r);
       this.settled = true;
       rememberLibrary(r.kind, this.libraryId());
       if (byImport) {
@@ -419,7 +461,8 @@ export class AddDialogComponent {
           const w = await this.music.wantRecording({ provider: r.provider, externalId: r.recording.externalId, albumExternalId: r.externalId, wants: this.audioWants(), ...place });
           return w.mediaId;
         }
-        return (await this.music.importAlbum({ provider: r.provider, externalId: r.externalId, wants: this.audioWants(), ...place })).id;
+        const monitoredRecordings = this.recordings(r);
+        return (await this.music.importAlbum({ provider: r.provider, externalId: r.externalId, wants: this.audioWants(), ...place, ...(monitoredRecordings ? { monitoredRecordings } : {}) })).id;
       }
       default: {
         const saved = await this.metadata.importMedia({
@@ -435,6 +478,15 @@ export class AddDialogComponent {
         return saved.id;
       }
     }
+  }
+
+  /** The tracks the add names: the one asked for, or the picked ones; none for the whole album, tracks without a recording included. */
+  private recordings(r: AddRequest): string[] | undefined {
+    if (r.kind !== 'album') return undefined;
+    if (r.recording) return [r.recording.externalId];
+    const ids = this.albumRecordings();
+    const picked = this.selectedSeasons();
+    return picked.size === ids.length ? undefined : [...picked].sort((a, b) => a - b).map((n) => ids[n - 1]!);
   }
 
   private audioWants(): WantSpec[] | undefined {
@@ -456,7 +508,8 @@ export class AddDialogComponent {
       return { mediaType: 'book', ...(r.provider !== 'openlibrary' ? { provider: r.provider } : {}), externalId: r.externalId, title: r.title, wants: this.readyWants(), ...place };
     }
     if (r.kind === 'album') {
-      return { mediaType: 'album', externalId: r.externalId, title: r.title, wants: this.audioWants() ?? [], ...(r.recording ? { recordings: [r.recording.externalId] } : {}), ...place };
+      const recordings = this.recordings(r);
+      return { mediaType: 'album', externalId: r.externalId, title: r.title, wants: this.audioWants() ?? [], ...(recordings ? { recordings } : {}), ...place };
     }
     return {
       mediaType: r.kind as 'movie' | 'series',

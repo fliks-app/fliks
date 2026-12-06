@@ -94,7 +94,19 @@ impl Lifecycle {
             db::adopt(&self.st.db, r.id, media.id, added_by.filter(|u| *u != 0)).await?;
             services::announce(&self.st, &[r.id]).await;
             let seasons = r.scope().filter(|_| media.media_type.has_seasons());
-            db::monitor_scope(&self.st.db, media.id, seasons, r.monitor_new_seasons).await?;
+            match r
+                .recordings
+                .as_deref()
+                .filter(|_| media.media_type == MediaKind::Album)
+            {
+                Some(tracks) => warn(
+                    "media_imported",
+                    super::flow::want_tracks(&self.st, media.id, tracks, true).await,
+                ),
+                None => {
+                    db::monitor_scope(&self.st, media.id, seasons, r.monitor_new_seasons).await?
+                }
+            }
             touched = true;
         }
         if touched {

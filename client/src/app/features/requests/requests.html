@@ -259,7 +259,7 @@
 
                 @if (isTrackRequest(row)) {
                   <p class="text-sm text-base-content/70" data-testid="request-tracks">
-                    {{ (row.trackCount ? 'requests.tracks_of' : 'requests.tracks_count') | translatePlural: row.recordings!.length : { total: row.trackCount } }}
+                    {{ row.trackCount ? ('requests.tracks_of' | translatePlural: row.trackCount : { done: row.recordings!.length }) : ('requests.tracks_count' | translatePlural: row.recordings!.length) }}
                   </p>
                 }
 
@@ -287,7 +287,7 @@
                   <span class="text-base-content/60">{{ 'requests.date_label' | translate }}</span>
                   {{ row.createdAt | localeDate: { dateStyle: 'short', timeStyle: 'short' } }}
                 </p>
-                @if (row.kind !== 'delete' && row.mediaType !== 'book') {
+                @if (row.kind !== 'delete' && !wantFamiliesOf(row.mediaType).length) {
                   <p>
                     <span class="text-base-content/60">{{
                       'requests.quality_profile_label' | translate

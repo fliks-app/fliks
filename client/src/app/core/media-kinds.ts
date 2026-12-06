@@ -1,4 +1,5 @@
 import type { MediaType } from './enums/media-type.enum';
+import type { WantFamily } from './services/api/wants-api.service';
 
 export type MediaFamily = 'video' | 'text' | 'audio' | 'image';
 /** `work` is the whole title, `group` a season, a volume or a disc, `item` an episode, an issue or a track. */
@@ -20,6 +21,8 @@ export interface KindDescriptor {
   libraryLabelKey: string;
   /** The kind is made of seasons and episodes. */
   hasSeasons: boolean;
+  /** The cover is square (music, audio shows) rather than a 2:3 poster. */
+  squareCover: boolean;
   /** The families a want of this kind can name. */
   families: readonly MediaFamily[];
   /** The levels below the work this kind has; a kind with none is acquired as a whole. */
@@ -36,6 +39,7 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'requests.type_movie',
     libraryLabelKey: 'settings.libraries.media_type_movie',
     hasSeasons: false,
+    squareCover: false,
     families: ['video'],
     levels: {},
   },
@@ -45,6 +49,7 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'requests.type_series',
     libraryLabelKey: 'settings.libraries.media_type_series',
     hasSeasons: true,
+    squareCover: false,
     families: ['video'],
     levels: {
       group: { releasesTitleKey: 'media_detail.season_packs_title' },
@@ -57,6 +62,7 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'kinds.book',
     libraryLabelKey: 'settings.libraries.media_type_book',
     hasSeasons: false,
+    squareCover: false,
     families: ['text', 'audio'],
     levels: {},
   },
@@ -66,6 +72,7 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'kinds.comic',
     libraryLabelKey: 'settings.libraries.media_type_comic',
     hasSeasons: false,
+    squareCover: false,
     families: ['image'],
     levels: { item: { releasesTitleKey: 'media_detail.issue_releases_title' } },
   },
@@ -75,6 +82,7 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'kinds.album',
     libraryLabelKey: 'settings.libraries.media_type_album',
     hasSeasons: false,
+    squareCover: true,
     families: ['audio'],
     levels: { item: { releasesTitleKey: 'media_detail.track_releases_title' } },
   },
@@ -84,6 +92,7 @@ export const KIND_REGISTRY: Record<MediaType, KindDescriptor> = {
     requestLabelKey: 'kinds.podcast',
     libraryLabelKey: 'settings.libraries.media_type_podcast',
     hasSeasons: false,
+    squareCover: true,
     families: ['audio'],
     levels: { item: { releasesTitleKey: 'media_detail.ep_releases_title' } },
   },
@@ -114,6 +123,11 @@ export function isVideoKind(kind: string | null | undefined): boolean {
 export function playsInAudioPlayer(kind: string | null | undefined): boolean {
   const families = isMediaKind(kind) ? KIND_REGISTRY[kind].families : [];
   return families.includes('audio') && !families.includes('video');
+}
+
+/** The families a request of `kind` names per want (format, language) rather than by video profiles. */
+export function wantFamiliesOf(kind: string | null | undefined): WantFamily[] {
+  return kindOf(kind).families.filter((f): f is WantFamily => f === 'text' || f === 'audio');
 }
 
 /** A card toggles watched for a series (bulk endpoint) or a movie with a file; other kinds have no such state. */

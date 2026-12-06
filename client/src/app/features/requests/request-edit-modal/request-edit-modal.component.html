@@ -30,13 +30,13 @@
       @if (mode() === 'approve') {
         <app-library-folder-select [folders]="folders()" [folderId]="folderId()" (folderIdChange)="folderIdChange.emit($event)" />
       }
-      @if (editRow.mediaType === 'book') {
+      @if (wantFamilies().length) {
         <div class="form-control w-full">
           <span class="label-text text-base-content/60">{{ 'wants.title' | translate }}</span>
-          <app-wants-editor [wants]="wants()" (wantsChange)="wantsChange.emit($event)" />
+          <app-wants-editor [families]="wantFamilies()" [wants]="wants()" (wantsChange)="wantsChange.emit($event)" />
         </div>
       }
-      @if (qualityProfiles().length && editRow.mediaType !== 'book') {
+      @if (qualityProfiles().length && !wantFamilies().length) {
         <label class="form-control w-full">
           <span class="label-text">{{ 'discover.quality_profile' | translate }}</span>
           <select
@@ -52,7 +52,7 @@
           </select>
         </label>
       }
-      @if (languageProfiles().length && editRow.mediaType !== 'book') {
+      @if (languageProfiles().length && !wantFamilies().length) {
         <label class="form-control w-full">
           <span class="label-text">{{ 'discover.language_profile' | translate }}</span>
           <select

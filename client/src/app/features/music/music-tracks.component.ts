@@ -1,14 +1,17 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
+import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
+import { CardActionsService, type CardAction } from '../../core/services/card-actions.service';
+import { PartyService } from '../../core/services/party/party.service';
+import { Router } from '@angular/router';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { MusicApiService } from '../../core/services/api/music-api.service';
 import type { TrackRow, TracksQuery } from '../../core/services/api/music.models';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
-import { artistLine, formatDuration, toTrackRequest } from './music-utils';
+import { artistLine, formatDuration, trackAction, trackMenuRows, trackRowRequest } from './music-utils';
 import { PagedList } from './paged-list';
 import { TrackLineComponent } from './track-line.component';
 import { RowSkeletonComponent } from '../../shared/components/row-skeleton/row-skeleton';
@@ -19,7 +22,7 @@ type Sort = NonNullable<TracksQuery['sortBy']>;
 /** Every track of a library, searchable and sortable; a click plays the list from that track. */
 @Component({
   selector: 'app-music-tracks',
-  imports: [RowSkeletonComponent, FormsModule, RouterLink, TranslatePipe, TvSelectDirective, TrackLineComponent, LucideDynamicIcon],
+  imports: [RowSkeletonComponent, FormsModule, TranslatePipe, TvSelectDirective, TrackLineComponent, LucideDynamicIcon],
   templateUrl: './music-tracks.component.html',
   host: { class: 'block' },
 })
@@ -30,9 +33,13 @@ export class MusicTracksComponent {
 
   private readonly api = inject(MusicApiService);
   private readonly player = inject(AudioPlayerService);
+  private readonly cardActions = inject(CardActionsService);
+  private readonly playlists = inject(AddToPlaylistService);
+  private readonly party = inject(PartyService);
+  private readonly router = inject(Router);
   protected readonly query = signal('');
   protected readonly sortBy = signal<Sort>('title');
-  protected readonly filter = signal<'' | 'favourite'>('');
+  protected readonly filter = signal<'' | 'favourite' | 'missing' | 'monitored'>('');
   protected readonly sorts: Sort[] = ['title', 'album', 'added', 'played'];
   protected readonly fmt = formatDuration;
   protected readonly line = artistLine;
@@ -42,6 +49,8 @@ export class MusicTracksComponent {
       libraryId: this.libraryId(),
       q: this.query() || undefined,
       favourite: this.filter() === 'favourite',
+      missing: this.filter() === 'missing',
+      monitored: this.filter() === 'monitored' ? true : undefined,
       sortBy,
       sortOrder: sortBy === 'title' || sortBy === 'album' ? 'asc' : 'desc',
       page,
@@ -61,15 +70,23 @@ export class MusicTracksComponent {
     });
   }
 
+  /** The row's actions in the panel the album page's track rows use. */
+  protected openMenu(r: TrackRow, anchor: HTMLElement): void {
+    const actions: CardAction[] = [
+      ...trackMenuRows(r, {
+        canPlayNext: this.party.canPlayNext(),
+        enqueue: (where) => this.player.enqueueTracks([trackRowRequest(r)], where),
+        addToPlaylist: () => this.playlists.open({ itemId: r.itemId }),
+      }),
+      trackAction('music.open_album', 'disc-3', () => void this.router.navigate(['/albums', r.mediaId])),
+    ];
+    this.cardActions.register({ actions, anchor, placement: 'button', title: r.title, subtitle: this.line(r.artists), imageUrl: r.posterUrl, imageAspect: 'square' });
+    this.cardActions.show();
+  }
+
   protected play(index: number): Promise<void> {
     const rows = this.list.rows();
     const playable = rows.filter((r) => r.hasFile);
-    const start = playable.indexOf(rows[index]!);
-    return this.player.playTracks(
-      playable.map((r) =>
-        toTrackRequest(r, { mediaId: r.mediaId, title: r.albumTitle, coverUrl: r.posterUrl, artists: '', albumGain: null, albumPeak: null }),
-      ),
-      Math.max(0, start),
-    );
+    return this.player.playTracks(playable.map(trackRowRequest), Math.max(0, playable.indexOf(rows[index]!)));
   }
 }
