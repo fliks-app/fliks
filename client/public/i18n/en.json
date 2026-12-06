@@ -6783,7 +6783,7 @@
     "outdated": "Made by an older version: {{steps}}"
   },
   "acquisition_queue": {
-    "page_title": "Downloads",
+    "page_title": "Activity",
     "tab_queue": "Queue",
     "tab_history": "History",
     "section_attention": "Needs attention",

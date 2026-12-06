@@ -6783,7 +6783,7 @@
     "outdated": "Hecho por una versión anterior: {{steps}}"
   },
   "acquisition_queue": {
-    "page_title": "Descargas",
+    "page_title": "Actividad",
     "tab_queue": "Cola",
     "tab_history": "Historial",
     "section_attention": "Por atender",
