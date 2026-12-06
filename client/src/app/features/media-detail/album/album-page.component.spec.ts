@@ -13,6 +13,7 @@ import { MusicDownloadsService } from '../../../core/services/music-downloads.se
 import { CardActionsService } from '../../../core/services/card-actions.service';
 import { PartyService } from '../../../core/services/party/party.service';
 import { bookSpecProviders } from '../book/book-test-setup';
+import { MEDIA_DETAIL_HOST } from '../media-detail-host';
 import { AlbumPageComponent } from './album-page.component';
 
 const track = (itemId: number, o: Partial<Track> = {}): Track => ({
@@ -40,7 +41,7 @@ const playerStub = () => ({
   track: signal<{ mediaId: number; itemId: number } | null>(null),
 });
 
-function setup(tracks: Track[], perms: string[] = [], extra: Partial<Media> = {}, focus?: string, party: object = { active: () => false }) {
+function setup(tracks: Track[], perms: string[] = [], extra: Partial<Media> = {}, focus?: string, party: object = { canPlayNext: () => true }) {
   const player = playerStub();
   TestBed.configureTestingModule({
     providers: bookSpecProviders(
@@ -52,10 +53,17 @@ function setup(tracks: Track[], perms: string[] = [], extra: Partial<Media> = {}
     ),
   });
   const fixture = TestBed.createComponent(AlbumPageComponent);
-  fixture.componentRef.setInput('media', { id: 9, type: 'album', title: 'Alb', posterUrl: null, providers: [{}], album: album(tracks), ...extra } as unknown as Media);
+  const host = TestBed.inject(MEDIA_DETAIL_HOST);
+  host.media.set({ id: 9, type: 'album', title: 'Alb', posterUrl: null, providers: [{}], album: album(tracks), ...extra } as unknown as Media);
+  fixture.componentRef.setInput('media', host.media());
   fixture.detectChanges();
   const http = TestBed.inject(HttpTestingController);
-  return { fixture, player, http, el: fixture.nativeElement as HTMLElement };
+  /** What the detail page does: the loaded media flows back into the page. */
+  const sync = () => {
+    fixture.componentRef.setInput('media', host.media());
+    fixture.detectChanges();
+  };
+  return { fixture, player, http, host, sync, el: fixture.nativeElement as HTMLElement };
 }
 
 describe('AlbumPageComponent', () => {
@@ -108,7 +116,7 @@ describe('AlbumPageComponent', () => {
   });
 
   it('monitors one track from its row, then the whole album from the hero menu', async () => {
-    const { fixture, el, http } = setup([track(1), track(2, { hasFile: false, monitored: false })], ['settings.access']);
+    const { fixture, el, http, host, sync } = setup([track(1), track(2, { hasFile: false, monitored: false })], ['media.edit']);
     expect(el.querySelector('[data-testid="track-add"]')).toBeNull();
     (el.querySelectorAll('[data-testid="track-monitor"]')[1] as HTMLButtonElement).click();
     const one = http.expectOne('/api/media/9/items/monitored');
@@ -116,7 +124,7 @@ describe('AlbumPageComponent', () => {
     expect(one.request.body).toEqual({ itemIds: [2], monitored: true });
     one.flush({ monitored: true, monitoring: 'all' });
     await fixture.whenStable();
-    fixture.detectChanges();
+    sync();
     expect(el.querySelectorAll('[data-testid="track"]')[1]!.getAttribute('data-state')).toBe('wanted');
     const actions = (fixture.componentInstance as unknown as { actions: () => Record<string, () => void> }).actions();
     actions['media.monitor-album-none']!();
@@ -124,11 +132,13 @@ describe('AlbumPageComponent', () => {
     expect(all.request.body).toEqual({ itemIds: null, monitored: false });
     all.flush({ monitored: false, monitoring: 'none' });
     await fixture.whenStable();
-    expect((fixture.componentInstance as unknown as { monitorState: () => unknown }).monitorState()).toEqual({ monitored: false, monitoring: 'none' });
+    sync();
+    expect(host.media()).toMatchObject({ monitored: false, monitoring: 'none' });
+    expect((host.media() as unknown as { album: AlbumDetail }).album.tracks.map((t) => t.monitored)).toEqual([false, false]);
   });
 
   it('puts the monitor row in the track menu and a menu on each disc of a several-disc album', () => {
-    const { el } = setup([track(1), track(2, { discNumber: 2 })], ['settings.access']);
+    const { el } = setup([track(1), track(2, { discNumber: 2 })], ['media.edit']);
     (el.querySelectorAll('[data-testid="track-menu"]')[0] as HTMLButtonElement).click();
     const panel = TestBed.inject(CardActionsService);
     expect(panel.actions()!.some((a) => a.icon === 'eye-off')).toBe(true);
@@ -172,7 +182,7 @@ describe('AlbumPageComponent', () => {
   });
 
   it('gives a member of a party that takes turns no "play next"', () => {
-    const turns = (isHost: boolean) => ({ active: () => true, party: () => ({ rotation: true }), isHost: () => isHost });
+    const turns = (isHost: boolean) => ({ canPlayNext: () => isHost });
     const icons = (isHost: boolean) => {
       const { el } = setup([track(1)], [], {}, undefined, turns(isHost));
       (el.querySelector('[data-testid="track-menu"]') as HTMLButtonElement).click();
@@ -203,7 +213,7 @@ describe('AlbumPageComponent', () => {
       TestBed.configureTestingModule({
         providers: bookSpecProviders(
           { provide: AudioPlayerService, useValue: playerStub() },
-          { provide: PartyService, useValue: { active: () => false } },
+          { provide: PartyService, useValue: { canPlayNext: () => true } },
           { provide: MusicDownloadsService, useValue: { available: () => true, itemIds: () => new Set<number>(), tracks: () => new Map(), progress: () => null, state: () => 'none', download: vi.fn(), remove: vi.fn() } },
           { provide: AuthService, useValue: { hasPermission: () => canEdit, user: () => null, sessionEpoch: () => 0, isAuthenticated: () => false } },
         ),

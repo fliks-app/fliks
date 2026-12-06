@@ -21,7 +21,6 @@ function isMediaReleased(m: Media): boolean {
     return m.status === 'continuing' || m.status === 'ended';
   }
   const now = new Date();
-  const dates = [m.releaseDate, m.inCinemas, m.digitalRelease, m.physicalRelease].filter(Boolean);
-  // Unreleased only with a real future date.
-  return !dates.length || dates.some((d) => new Date(d!) <= now);
+  const dates = [m.releaseDate, m.inCinemas, m.digitalRelease, m.physicalRelease];
+  return dates.some((d) => d && new Date(d) <= now);
 }

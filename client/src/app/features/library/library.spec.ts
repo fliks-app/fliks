@@ -490,6 +490,23 @@ describe('LibraryComponent: album library', () => {
   });
 });
 
+describe('LibraryComponent: restored filters', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [['album'], '', ''],
+    [['movie'], 'cutoffUnmet', 'watched'],
+  ])('keeps the restored status and watched values the %s library can filter on', (kinds, status, watched) => {
+    const { component } = createHarness();
+    component.library.set(library(kinds as LibrarySummary['mediaTypes']));
+    (component as unknown as { setStatusAndWatched(s: string, w: string): void }).setStatusAndWatched('cutoffUnmet', 'watched');
+    expect([component.filterStatus(), component.filterWatched()]).toEqual([status, watched]);
+  });
+});
+
 describe('LibraryComponent: book library', () => {
   afterEach(() => {
     TestBed.resetTestingModule();

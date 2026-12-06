@@ -1185,6 +1185,8 @@
   "discover": {
     "add_music": "Add an album",
     "request_music": "Request an album",
+    "add_track": "Add a track",
+    "request_track": "Request a track",
     "request_album": "Request the album",
     "seasons_failed": "Could not load the seasons",
     "add_to_library": "Add",
@@ -1707,7 +1709,7 @@
     },
     "downloads_title": "Downloads",
     "downloads_see_all": "See all",
-    "monitored_partial": "Partially monitored",
+    "monitored_partial": "Partial monitoring",
     "monitoring": "Monitoring",
     "monitoring_custom": "Custom monitoring",
     "monitor_series_all": "Whole series",
@@ -4940,7 +4942,6 @@
     "actions": "Actions",
     "chip_missing": "Missing",
     "chip_wanted": "Wanted",
-    "monitored_partial": "Partially monitored",
     "partial": "Incomplete",
     "chip_not_in_library": "Not in the library"
   },

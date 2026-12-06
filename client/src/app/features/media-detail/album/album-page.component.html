@@ -1,7 +1,7 @@
 @let m = media();
 @let a = album();
 
-<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="album" [media]="m" [monitored]="monitorState().monitored" [monitoring]="monitorState().monitoring" [monitoredLoading]="monitorBusy()" [actions]="actions()" [posterUrl]="coverUrl()" [menuSubtitle]="artistsText() || null" [overview]="m.overview || null" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()" [badge]="headerBadge()" (openDownloadDetail)="openDownloadDetail()">
+<app-detail-hero [title]="m.title" [mediaId]="m.id" mediaType="album" [media]="m" [monitored]="m.monitored" [monitoring]="m.monitoring" [monitoredLoading]="monitorBusy()" [actions]="actions()" [posterUrl]="coverUrl()" [menuSubtitle]="artistsText() || null" [overview]="m.overview || null" [liked]="like.focusedLiked()" (likeToggled)="like.toggle()" [badge]="headerBadge()" (openDownloadDetail)="openDownloadDetail()">
   @if (a) {
     <p heroMeta class="flex flex-wrap gap-x-3 gap-y-1 text-base-content/70" data-testid="facts">
       @for (ar of a.artists; track ar.id; let last = $last) {

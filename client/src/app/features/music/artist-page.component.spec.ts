@@ -32,7 +32,7 @@ describe('ArtistPageComponent', () => {
   }
 
   const artist = { id: 4, name: 'Band', sortName: null, disambiguation: null, artistType: 'Group', biography: 'Bio', imageUrl: null, following: false };
-  const album = { mediaId: 1, externalId: null, title: 'A', year: 2000, primaryType: 'Album', secondaryTypes: [], posterUrl: null, owned: true, monitored: false, trackCount: 1, ownedTrackCount: 1 };
+  const album = { mediaId: 1, externalId: null, title: 'A', year: 2000, primaryType: 'Album', secondaryTypes: [], posterUrl: null, owned: true, monitored: false, monitoring: null, releaseDate: null, trackCount: 1, ownedTrackCount: 1 };
   const track = { itemId: 7, mediaId: 1, hasFile: true, title: 'Hit', albumTitle: 'A', posterUrl: null, durationSeconds: 60, artists: [], gain: null, peak: null };
 
   it('filters the discography by chip, owned and missing together', async () => {
@@ -61,7 +61,7 @@ describe('ArtistPageComponent', () => {
     const { fixture, http } = setup(['media.create']);
     http.expectOne('/api/persons/4/discography').flush({
       artist,
-      albums: [{ ...album, monitored: true, trackCount: 10, ownedTrackCount: 4 }, { ...album, mediaId: null, externalId: 'x', title: 'M', owned: false }],
+      albums: [{ ...album, monitored: true, monitoring: 'all', trackCount: 10, ownedTrackCount: 4 }, { ...album, mediaId: null, externalId: 'x', title: 'M', owned: false }],
       partial: false,
       popular: [],
     });

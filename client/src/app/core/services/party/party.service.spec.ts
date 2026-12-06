@@ -124,6 +124,20 @@ describe('PartyService rejoin', () => {
   });
 });
 
+describe('PartyService canPlayNext', () => {
+  it('leaves "next" to the host once the party takes turns', () => {
+    const { svc } = setup();
+    expect(svc.canPlayNext()).toBe(true);
+    const base = dto(1, { rotation: true });
+    const as = (role: 'host' | 'member') => svc.applySnapshot({ ...base, live: { ...base.live!, rev: base.live!.rev + 1, members: [{ userId: 1, deviceId: 'dev', role } as PartyMember] } });
+    (svc as unknown as { joined: { set(v: boolean): void } }).joined.set(true);
+    as('member');
+    expect(svc.canPlayNext()).toBe(false);
+    as('host');
+    expect(svc.canPlayNext()).toBe(true);
+  });
+});
+
 describe('PartyService queue', () => {
   const state = (rev: number, i: PartyItem): PartyEvent =>
     ({ type: 'party.state', partyId: 7, rev, state: 'paused', item: i, anchor: { position: 0, serverTimeMs: 0 }, whenMs: null, by: null, action: null }) as PartyEvent;

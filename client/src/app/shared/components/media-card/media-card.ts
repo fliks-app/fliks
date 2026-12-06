@@ -43,7 +43,7 @@ import { albumSubtitle } from '../../../features/music/music-utils';
 import { CachedSrcDirective } from '../../directives/cached-src.directive';
 import { isActive, type DownloadStatus } from '../../../core/services/download-status';
 import { DisplaySettingsService } from '../../../core/services/display-settings.service';
-import { PROVIDER_SEGMENTS_PATTERN, kindFromSegment, kindOf, mediaDetailLink, playsInAudioPlayer } from '../../../core/media-kinds';
+import { PROVIDER_SEGMENTS_PATTERN, kindFromSegment, kindOf, mediaDetailLink } from '../../../core/media-kinds';
 
 /** Provided by the search page so its cards keep the type badge under the 'search' setting. */
 export const SEARCH_CARD_CONTEXT = new InjectionToken<boolean>('SEARCH_CARD_CONTEXT');
@@ -596,7 +596,7 @@ export class MediaCardComponent {
       const mediaId = this.media()?.id ?? this.playlistMediaId();
       return mediaId != null && !this.auth.sharingDisabled();
     },
-    'core.toggle_watched': () => this.interactiveWatched() && !playsInAudioPlayer(this.media()?.type),
+    'core.toggle_watched': () => this.interactiveWatched(),
     'core.like': () => this.liked() !== null,
     'core.remove': () => this.dismissable(),
     // Identity and metadata re-read need a library row; search/discovery cards have none.
@@ -760,17 +760,13 @@ export class MediaCardComponent {
     if (!s) return null;
     switch (s) {
       case 'downloaded-monitored':
-      case 'downloaded-unmonitored': {
-        const m = this.media();
-        const st = m?.episodeStats;
-        // A running series is always partial: only a fixed set of items (an album) flags it.
-        return st && !kindOf(m!.type).hasSeasons && st.downloadedEpisodes < st.totalEpisodes
+      case 'downloaded-unmonitored':
+        return (this.media()?.episodeStats?.missingMonitored ?? 0) > 0
           ? { text: this.translate.instant('media_card.partial'), icon: icons.CircleDashed, class: 'text-warning' }
           : null;
-      }
       case 'missing-monitored':
         return {
-          text: this.translate.instant(this.media()?.monitoring === 'partial' ? 'media_card.monitored_partial' : 'media_card.monitored'),
+          text: this.translate.instant(this.media()?.monitoring === 'partial' ? 'media_detail.monitored_partial' : 'media_card.monitored'),
           icon: icons.Eye,
           class: 'text-warning',
         };

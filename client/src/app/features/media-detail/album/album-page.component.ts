@@ -35,7 +35,7 @@ import { HorizontalScrollerComponent } from '../../../shared/components/horizont
 import { FactsGridComponent, type Fact } from '../../../shared/components/facts-grid/facts-grid';
 import { LikeController } from '../../../shared/utils/like-controller';
 import {
-  artistLine, flashTrack, formatDuration, groupByWork, groupDiscs, splitOrphans, toTrackRequest, trackRowStates, versionChip,
+  artistLine, flashTrack, formatDuration, groupByWork, groupDiscs, splitOrphans, toTrackRequest, trackAction, trackMenuRows, trackRowStates, versionChip,
   type AlbumFacts, type Disc, type WorkSection,
 } from '../../music/music-utils';
 import { MusicDownloadButtonComponent } from '../../../shared/components/music-download-button/music-download-button';
@@ -127,14 +127,8 @@ export class AlbumPageComponent {
     ...(this.auth.hasPermission('media.edit') && { 'media.edit-profiles': () => this.openWants() }),
     ...(this.editor.canEdit() && { 'media.edit': () => this.editor.open({ kind: 'media', media: this.media() }) }),
   }));
-  /** Monitoring is an admin act, as on every other kind. */
-  protected readonly canMonitor = computed(() => this.auth.hasPermission('settings.access'));
+  protected readonly canMonitor = computed(() => this.views.canMonitor());
   protected readonly monitorBusy = signal(false);
-  /** The album's flag and `all|partial|none`, as the last toggle answered. */
-  protected readonly monitorState = linkedSignal<Media, Pick<Media, 'monitored' | 'monitoring'>>({
-    source: this.media,
-    computation: (m) => ({ monitored: m.monitored, monitoring: m.monitoring }),
-  });
   /** A missing track, or every one, is asked for by an album request. */
   private readonly titleKey = computed(() => mediaTitleKey(this.media()));
   protected readonly canRequest = computed(() => this.requestsApi.canAdd() && this.titleKey() != null && this.album() != null);
@@ -162,20 +156,27 @@ export class AlbumPageComponent {
     }),
   );
   protected readonly unwantedCount = computed(() => [...this.rowState().values()].filter((s) => s.kind === 'unwanted').length);
-  /** From the loaded album, not the live tracks: the controls stay once the last track is wanted. */
-  protected readonly hasUnwanted = computed(() => (this.album()?.tracks ?? []).some((t) => !t.hasFile && !t.monitored && !t.orphaned));
+  protected readonly hasUnwanted = computed(() => this.tracks().some((t) => !t.hasFile && !t.monitored && !t.orphaned));
 
   /** `null` item ids are every track; one call whatever the scope. */
   protected async setMonitored(itemIds: number[] | null, monitored: boolean): Promise<void> {
     this.monitorBusy.set(true);
     try {
-      this.monitorState.set(await this.mediaApi.updateItemsMonitored(this.media().id, itemIds, monitored));
-      for (const t of this.tracks()) if (!itemIds || itemIds.includes(t.itemId)) this.patch(t.itemId, { monitored });
+      this.applyMonitored(itemIds, monitored, await this.mediaApi.updateItemsMonitored(this.media().id, itemIds, monitored));
     } catch {
       // The global interceptor toasts the failure.
     } finally {
       this.monitorBusy.set(false);
     }
+  }
+
+  /** The page reads the monitoring of the album and its tracks from the loaded media, like a series. */
+  private applyMonitored(itemIds: number[] | null, monitored: boolean, reply: Pick<Media, 'monitored' | 'monitoring'>): void {
+    const m = this.media();
+    const album = asAlbumMedia(m)?.album;
+    if (!album) return;
+    const tracks = album.tracks.map((t) => (!itemIds || itemIds.includes(t.itemId) ? { ...t, monitored } : t));
+    this.detailHost.media.set({ ...m, monitored: reply.monitored, monitoring: reply.monitoring, album: { ...album, tracks } } as Media);
   }
 
   protected addOrRequestAll(): void {
@@ -213,8 +214,7 @@ export class AlbumPageComponent {
   private async wantAll(): Promise<void> {
     try {
       await this.mediaApi.update(this.media().id, { monitored: true });
-      for (const t of this.tracks()) this.patch(t.itemId, { monitored: true });
-      this.monitorState.set({ monitored: true, monitoring: 'all' });
+      this.applyMonitored(null, true, { monitored: true, monitoring: 'all' });
       this.askedAll.set(true);
     } catch {
       // The global interceptor toasts the failure.
@@ -411,23 +411,18 @@ export class AlbumPageComponent {
   /** The track's own actions, then the acquisition rows, in the panel the other kinds use. */
   protected openTrackMenu(t: Track, anchor: HTMLElement): void {
     this.activeTrack.set(t);
-    const own = (key: string, icon: string, run: () => void, disabled = false): CardAction => ({
-      label: this.translate.instant(key), icon, run, disabled, section: 'track',
-    });
     const actions: CardAction[] = [
-      ...(this.canPlayNext() ? [own('music.play_next', 'list-start', () => this.enqueue(t, 'next'), !t.hasFile)] : []),
-      own('music.add_to_queue', 'list-end', () => this.enqueue(t, 'last'), !t.hasFile),
-      own('playlists.add_to_playlist_title', 'list-plus', () => this.addToPlaylist(t), !t.hasFile),
+      ...trackMenuRows(t, { canPlayNext: this.party.canPlayNext(), enqueue: (where) => this.enqueue(t, where), addToPlaylist: () => this.addToPlaylist(t) }),
       ...(this.downloads.available() && t.hasFile
-        ? [own(this.downloads.itemIds().has(t.itemId) ? 'downloads.remove_from_device' : 'downloads.download', 'download', () => this.toggleDownload(t))]
+        ? [trackAction(this.downloads.itemIds().has(t.itemId) ? 'downloads.remove_from_device' : 'downloads.download', 'download', () => this.toggleDownload(t))]
         : []),
       ...(['failed', 'import_failed'].includes(this.views.describe(this.trackFacts().get(t.itemId)!).state) && this.retrySearch()
-        ? [own('music.retry_search', 'search', this.retrySearch()!)]
+        ? [trackAction('music.retry_search', 'search', this.retrySearch()!)]
         : []),
-      ...(this.desktop() ? [] : [own(t.favourite ? 'music.unfavourite' : 'music.favourite', 'heart', () => void this.toggleFavourite(t))]),
-      ...(this.creditGroups(t).length ? [own('music.credits', 'users', () => this.openCredits(t))] : []),
-      ...(this.canMonitor() ? [own(t.monitored ? 'media_detail.unmonitor_track' : 'media_detail.monitor_track', t.monitored ? 'eye-off' : 'eye', () => void this.setMonitored([t.itemId], !t.monitored))] : []),
-      ...(this.editor.canEdit() ? [own('media_detail.edit_details', 'pencil', () => this.editor.open({ kind: 'track', media: this.media(), track: t }))] : []),
+      ...(this.desktop() ? [] : [trackAction(t.favourite ? 'music.unfavourite' : 'music.favourite', 'heart', () => void this.toggleFavourite(t))]),
+      ...(this.creditGroups(t).length ? [trackAction('music.credits', 'users', () => this.openCredits(t))] : []),
+      ...(this.canMonitor() ? [trackAction(t.monitored ? 'media_detail.unmonitor_track' : 'media_detail.monitor_track', t.monitored ? 'eye-off' : 'eye', () => void this.setMonitored([t.itemId], !t.monitored))] : []),
+      ...(this.editor.canEdit() ? [trackAction('media_detail.edit_details', 'pencil', () => this.editor.open({ kind: 'track', media: this.media(), track: t }))] : []),
       ...this.trackActions.rows().map((r) => toCardAction(r)),
     ];
     this.cardActions.register({ actions, anchor, placement: 'button', title: t.title, subtitle: this.artistsText(), imageUrl: this.coverUrl(), imageAspect: 'square' });
@@ -459,11 +454,6 @@ export class AlbumPageComponent {
   private retrySearch(): (() => void) | null {
     const rows = this.trackActions.rows().flatMap((r) => r.children ?? [r]);
     return rows.find((r) => r.actionId === 'item.grab-best')?.run ?? null;
-  }
-
-  /** A member of a party that takes turns has no "next": the server places each song by turn. */
-  private canPlayNext(): boolean {
-    return !(this.party.active() && this.party.party()?.rotation && !this.party.isHost());
   }
 
   protected enqueue(t: Track, where: 'next' | 'last'): void {

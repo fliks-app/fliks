@@ -1,8 +1,13 @@
-import { computed, signal } from '@angular/core';
-import type { ApproveBody, FliksRequestRow } from '../../core/services/api/requests.service';
+import { DestroyRef, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
+import { RequestsService, type ApproveBody, type FliksRequestRow, type TitleKey } from '../../core/services/api/requests.service';
+import { NavbarService } from '../../core/services/navbar.service';
+import { ToastService } from '../../core/services/toast.service';
+import type { MediaType } from '../../core/enums/media-type.enum';
 import type { WantSpec } from '../../core/services/api/wants-api.service';
 import type { LibrarySummary } from '../../core/services/api/libraries-api.service';
-import { kindOf } from '../../core/media-kinds';
+import { kindOf, mediaDetailLink, wantFamiliesOf } from '../../core/media-kinds';
 import { defaultFolderId } from '../../shared/components/library-folder-select/library-folder-select';
 import type { RequestDeclineModalComponent } from './request-decline-modal/request-decline-modal.component';
 import type { RequestEditModalComponent } from './request-edit-modal/request-edit-modal.component';
@@ -97,7 +102,91 @@ export class RequestEditFlow {
       qualityProfileId: this.qualityProfileId() ?? undefined,
       languageProfileId: this.languageProfileId() ?? undefined,
       ...(this.libraryId() !== row.libraryId ? { libraryId: this.libraryId() } : {}),
-      ...(kindOf(row.mediaType).requestWants ? { wants: this.wants() } : {}),
+      ...(wantFamiliesOf(row.mediaType).length ? { wants: this.wants() } : {}),
     };
+  }
+}
+
+/** A manager's pending requests on one title with their approve, decline and edit calls, shared by the add previews. Built in an injection context. */
+export class PendingRequestsFlow {
+  private readonly requests = inject(RequestsService);
+  private readonly router = inject(Router);
+  private readonly navbar = inject(NavbarService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private destroyed = false;
+
+  readonly rows = signal<FliksRequestRow[]>([]);
+  readonly busyId = signal<number | null>(null);
+  readonly decline: RequestDeclineFlow;
+  readonly edit: RequestEditFlow;
+
+  /** `reload` refreshes the page's request state once a call changed it. */
+  constructor(
+    private readonly kind: () => MediaType,
+    declineModal: () => RequestDeclineModalComponent | undefined,
+    editModal: () => RequestEditModalComponent | undefined,
+    libraries: () => LibrarySummary[],
+    private readonly reload: () => void,
+  ) {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    this.decline = new RequestDeclineFlow(declineModal);
+    this.edit = new RequestEditFlow(editModal, libraries);
+  }
+
+  /** The title's pending add requests; bypasses the cache so an approve or decline shows on the next visit. A failed lookup leaves the Add button. */
+  async load(key: TitleKey): Promise<void> {
+    try {
+      const page = await this.requests.list({ ...key, mediaType: this.kind(), status: 'pending', kind: 'add', limit: 50 }, { force: true });
+      this.rows.set(page.data);
+    } catch {
+      /* the page stays as it was */
+    }
+  }
+
+  /** Approval imports the title, so the "not in the library yet" page is stale: replace it, so Back can't return to it. */
+  async approve(id: number): Promise<void> {
+    this.busyId.set(id);
+    try {
+      const approved = await this.requests.approve(id);
+      if (this.destroyed) return;
+      const mediaId = approved.media?.id;
+      if (mediaId == null) return this.reload();
+      this.navbar.markAsBackNavigation();
+      void this.router.navigate(mediaDetailLink(approved.mediaType, mediaId), { replaceUrl: true });
+    } catch {
+      /* surfaced by the global HTTP error interceptor */
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
+  async submitDecline(): Promise<void> {
+    const id = this.decline.forId();
+    if (id == null) return;
+    this.busyId.set(id);
+    try {
+      await this.requests.decline(id, this.decline.reasonText());
+      if (this.destroyed) return;
+      this.decline.close();
+      this.reload();
+    } finally {
+      this.busyId.set(null);
+    }
+  }
+
+  async saveEdit(): Promise<void> {
+    const row = this.edit.row();
+    if (!row) return;
+    this.edit.saving.set(true);
+    try {
+      await this.requests.update(row.id, this.edit.changes(row));
+      if (this.destroyed) return;
+      this.toast.success(this.translate.instant('requests.edit_success'));
+      this.edit.close();
+      this.reload();
+    } finally {
+      this.edit.saving.set(false);
+    }
   }
 }

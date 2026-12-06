@@ -1,5 +1,6 @@
 import type { FieldSources } from './metadata-edit.models';
 import type { UnitAcquisition } from './acquisition.model';
+import type { SeriesMonitoring } from './media.service';
 // Wire contract: the F4 section of the music plan (tracks are named by `itemId`)
 
 import type { KaraokeStage } from './karaoke.models';
@@ -154,6 +155,9 @@ export interface TracksQuery {
   ids?: string;
   q?: string;
   favourite?: boolean;
+  /** Tracks without a file. */
+  missing?: boolean;
+  monitored?: boolean;
   sortBy?: 'title' | 'album' | 'added' | 'played';
   sortOrder?: 'asc' | 'desc';
   page?: number;
@@ -174,6 +178,8 @@ export interface ArtistAlbum {
   posterUrl: string | null;
   owned: boolean;
   monitored: boolean;
+  monitoring: SeriesMonitoring | null;
+  releaseDate: string | null;
   trackCount: number;
   ownedTrackCount: number;
 }

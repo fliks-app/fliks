@@ -151,7 +151,7 @@ export interface Media {
   languageProfile?: { id: number; name: string } | null;
   minimumAvailability?: 'announced' | 'inCinemas' | 'released';
   sizeOnDisk?: number;
-  episodeStats?: { totalEpisodes: number; downloadedEpisodes: number };
+  episodeStats?: { totalEpisodes: number; downloadedEpisodes: number; missingMonitored?: number };
   /** Fully watched (movie completed / series all episodes watched), per user. */
   watched?: boolean;
   /** The sources to credit, on the detail only (`GET /api/media/:id`). */

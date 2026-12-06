@@ -3,6 +3,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import type { MediaType } from '../../../core/enums/media-type.enum';
+import { kindOf } from '../../../core/media-kinds';
 import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../../directives/cached-src.directive';
 import { ImgFadeInDirective } from '../../directives/img-fade-in.directive';
@@ -26,7 +27,7 @@ export class HeroPosterComponent {
   readonly alt = input('');
   readonly mode = input<'poster' | 'still'>('poster');
   readonly spoiler = input(false);
-  protected readonly square = computed(() => this.kind() === 'album' || this.kind() === 'podcast');
+  protected readonly square = computed(() => kindOf(this.kind()).squareCover);
   protected readonly bookLike = computed(() => this.kind() === 'book' || this.kind() === 'comic');
   readonly viewTransitionName = input<string | null>(null);
   /** Cleared by a new url, so another image gets its own try. */

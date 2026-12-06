@@ -60,7 +60,7 @@ import { DownloadDetailModalComponent } from '../../shared/components/download-d
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { LocaleDatePipe } from '../../core/pipes/locale-date.pipe';
-import { KIND_REGISTRY, MEDIA_KINDS } from '../../core/media-kinds';
+import { KIND_REGISTRY, MEDIA_KINDS, wantFamiliesOf } from '../../core/media-kinds';
 import { allowanceLine } from '../../core/utils/request-allowance';
 import { RowSkeletonComponent } from '../../shared/components/row-skeleton/row-skeleton';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state';
@@ -94,6 +94,7 @@ export class RequestsComponent implements OnInit, OnDestroy {
   protected readonly icons = icons;
 
   protected readonly kinds = KIND_REGISTRY;
+  protected readonly wantFamiliesOf = wantFamiliesOf;
   protected readonly isTrackRequest = isTrackRequest;
   protected readonly awaitsSearch = awaitsSearch;
   protected readonly acquisitionFacts = requestAcquisitionFacts;

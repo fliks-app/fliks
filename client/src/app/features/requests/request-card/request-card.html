@@ -69,7 +69,7 @@
         <span class="text-base-content/60">{{ 'requests.date_label' | translate }}</span>
         {{ request().createdAt | localeDate:{ dateStyle: 'short', timeStyle: 'short' } }}
       </p>
-      @if (request().kind !== 'delete' && !kinds[request().mediaType].requestWants) {
+      @if (request().kind !== 'delete' && !wantFamiliesOf(request().mediaType).length) {
         <p class="m-0">
           <span class="text-base-content/60">{{ 'requests.quality_profile_label' | translate }}</span>
           {{ qualityProfileName() }}

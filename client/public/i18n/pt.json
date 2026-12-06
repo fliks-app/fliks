@@ -1239,6 +1239,8 @@
     "status_deleted": "Eliminado",
     "add_music": "Adicionar um álbum",
     "request_music": "Pedir um álbum",
+    "add_track": "Adicionar uma faixa",
+    "request_track": "Pedir uma faixa",
     "request_album": "Pedir o álbum",
     "request_approved": "Aprovado, adicionado à biblioteca.",
     "request_sent_for_approval": "Enviado para aprovação."
@@ -1707,7 +1709,7 @@
     },
     "downloads_title": "Transferências",
     "downloads_see_all": "Ver tudo",
-    "monitored_partial": "Parcialmente monitorizado",
+    "monitored_partial": "Monitorização parcial",
     "monitoring": "Monitorização",
     "monitoring_custom": "Monitorização personalizada",
     "monitor_series_all": "Série inteira",
@@ -4940,7 +4942,6 @@
     "actions": "Ações",
     "chip_missing": "Em falta",
     "chip_wanted": "Desejado",
-    "monitored_partial": "Parcialmente monitorizado",
     "partial": "Incompleto",
     "chip_not_in_library": "Não está na biblioteca"
   },

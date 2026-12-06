@@ -77,6 +77,8 @@ const TITLE_ACTIONS = {
   'media.monitor-series-all': noop,
   'media.monitor-series-future': noop,
   'media.monitor-series-none': noop,
+  'media.monitor-album-all': noop,
+  'media.monitor-album-none': noop,
   'media.edit-profiles': noop,
   'media.edit-library': noop,
   'media.delete': noop,
@@ -97,7 +99,7 @@ const EPISODE_ACTIONS = {
 // ── Fixture / rendering plumbing ──
 
 interface MediaFixture {
-  mediaType: 'movie' | 'series';
+  mediaType: 'movie' | 'series' | 'album';
   episodeId?: number;
   selectedFileId: number | null;
   monitored: boolean;
@@ -1182,5 +1184,28 @@ describe('detail hero: series monitoring', () => {
   it('shows the partial chip on a desktop layout', async () => {
     const fixture = await createFixture(OWNER, { ...base, monitoring: 'partial' });
     expect((fixture.componentInstance as unknown as { chips(): { label: string }[] }).chips().map((c) => c.label)).toContain('media_detail.monitored_partial');
+  });
+});
+
+describe('detail hero: album monitoring', () => {
+  const base = { mediaType: 'album' as const, selectedFileId: null, monitored: true, qualityProfileName: null };
+  beforeEach(() => TestBed.resetTestingModule());
+
+  function presetRows(fixture: ComponentFixture<DetailHeroComponent>) {
+    const group = menuActions(fixture).find((a) => a.children?.some((c) => c.labelKey === 'media_detail.monitor_album_all'));
+    return { label: group?.labelKey, checked: group?.children?.filter((c) => c.icon === 'check').map((c) => c.labelKey) };
+  }
+
+  it('offers the whole-album presets under the monitoring submenu, the matching one checked', async () => {
+    expect(presetRows(await createFixture(OWNER, { ...base, monitoring: 'all' }))).toEqual({ label: 'media_detail.monitoring', checked: ['media_detail.monitor_album_all'] });
+    expect(presetRows(await createFixture(OWNER, { ...base, monitored: false, monitoring: 'none' })).checked).toEqual(['media_detail.monitor_album_none']);
+  });
+
+  it('labels the submenu custom and checks nothing when set track by track', async () => {
+    expect(presetRows(await createFixture(OWNER, { ...base, monitoring: 'partial' }))).toEqual({ label: 'media_detail.monitoring_custom', checked: [] });
+  });
+
+  it('leaves the presets to who can edit media', async () => {
+    expect(presetRows(await createFixture({ isAdmin: false, permissions: [] }, { ...base, monitoring: 'all' })).label).toBeUndefined();
   });
 });

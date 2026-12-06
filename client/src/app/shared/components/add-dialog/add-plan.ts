@@ -94,9 +94,10 @@ export function profileDefaults(lib: LibrarySummary | null, c: Choices) {
   };
 }
 
-/** Whether the add needs no question: one library takes the kind (an album: or the remembered one fits) and nothing else is to be picked. */
+/** Whether the add needs no question: one library takes the kind (a track: or the remembered one fits) and nothing else is to be picked. */
 export function askNothing(req: AddRequest, c: Choices): boolean {
   if (req.alwaysAsk || req.pending?.length || req.requesterCount || kindOf(req.kind).hasSeasons) return false;
+  if (req.kind === 'album' && !req.recording) return false;
   const fit = compatible(c.libraries, req.kind);
   if (req.kind === 'album') return fit.length > 0 && c.wantQuality.length > 0 && (fit.length === 1 || fit.some((l) => l.id === lastLibrary('album')));
   if (fit.length !== 1) return false;

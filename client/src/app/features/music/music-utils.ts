@@ -1,5 +1,6 @@
 import type { MusicTrackRequest } from '../../core/services/audio-player/music-queue';
 import { weightedProgress } from '../../core/services/karaoke/karaoke-prep';
+import type { CardAction } from '../../core/services/card-actions.service';
 import type { ArtistAlbum, ArtistAlbumGroup, Track, TrackArtist, TrackRow, TrackWork } from '../../core/services/api/music.models';
 
 /** `m:ss`, or `h:mm:ss` from an hour up. */
@@ -179,4 +180,20 @@ export function flashTrack(root: HTMLElement, id: string): boolean {
   el.classList.add('bg-primary/20');
   setTimeout(() => el.classList.remove('bg-primary/20'), 2000);
   return true;
+}
+
+export function trackAction(labelKey: string, icon: string, run: () => void, disabled = false): CardAction {
+  return { labelKey, icon, run, disabled, section: 'track' };
+}
+
+/** The queue and playlist rows every track menu opens with. */
+export function trackMenuRows(
+  t: { hasFile: boolean },
+  h: { canPlayNext: boolean; enqueue: (where: 'next' | 'last') => void; addToPlaylist: () => void },
+): CardAction[] {
+  return [
+    ...(h.canPlayNext ? [trackAction('music.play_next', 'list-start', () => h.enqueue('next'), !t.hasFile)] : []),
+    trackAction('music.add_to_queue', 'list-end', () => h.enqueue('last'), !t.hasFile),
+    trackAction('playlists.add_to_playlist_title', 'list-plus', h.addToPlaylist, !t.hasFile),
+  ];
 }

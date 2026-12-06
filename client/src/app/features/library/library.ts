@@ -712,10 +712,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       this.filterMonitored.set(
         (qp.get('monitored') ?? stored['monitored'] ?? '') as FilterMonitored,
       );
-      this.filterStatus.set(qp.get('status') ?? stored['status'] ?? '');
-      this.filterWatched.set(
-        (qp.get('watched') ?? stored['watched'] ?? '') as FilterWatched,
-      );
+      this.setStatusAndWatched(qp.get('status') ?? stored['status'] ?? '', qp.get('watched') ?? stored['watched'] ?? '');
       const sortBy = qp.get('sortBy') ?? stored['sortBy'] ?? 'title';
       this.sortBy.set(this.sortOptions().some((o) => o.value === sortBy) ? sortBy : 'title');
       this.sortOrder.set(
@@ -761,8 +758,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       if (!this.library()) return;
       this.searchQuery.set(qp.get('q') ?? '');
       this.filterMonitored.set((qp.get('monitored') ?? '') as FilterMonitored);
-      this.filterStatus.set(qp.get('status') ?? '');
-      this.filterWatched.set((qp.get('watched') ?? '') as FilterWatched);
+      this.setStatusAndWatched(qp.get('status') ?? '', qp.get('watched') ?? '');
       this.sortBy.set(qp.get('sortBy') ?? 'title');
       this.sortOrder.set((qp.get('sortOrder') ?? 'ASC') as SortOrder);
       this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, qp.get(k) ?? ''])));
@@ -1091,6 +1087,13 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     } finally {
       this.bulkSaving.set(false);
     }
+  }
+
+  /** Restored values the library can't filter on (cutoff and watched without video) are dropped. */
+  private setStatusAndWatched(status: string, watched: string) {
+    const video = this.hasVideo();
+    this.filterStatus.set(status === 'cutoffUnmet' && !video ? '' : status);
+    this.filterWatched.set((video || this.bookOnly() ? watched : '') as FilterWatched);
   }
 
   /** Filter/sort preferences persisted to localStorage; excludes the active tab and its selection (navigation state). */

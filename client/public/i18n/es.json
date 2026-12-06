@@ -1239,6 +1239,8 @@
     "status_deleted": "Eliminado",
     "add_music": "Añadir un álbum",
     "request_music": "Solicitar un álbum",
+    "add_track": "Añadir una pista",
+    "request_track": "Solicitar una pista",
     "request_album": "Solicitar el álbum",
     "request_approved": "Aprobado, añadido a la biblioteca.",
     "request_sent_for_approval": "Enviado para aprobación."
@@ -1707,7 +1709,7 @@
     },
     "downloads_title": "Descargas",
     "downloads_see_all": "Ver todo",
-    "monitored_partial": "Parcialmente vigilado",
+    "monitored_partial": "Vigilancia parcial",
     "monitoring": "Vigilancia",
     "monitoring_custom": "Vigilancia personalizada",
     "monitor_series_all": "Toda la serie",
@@ -4940,7 +4942,6 @@
     "actions": "Acciones",
     "chip_missing": "Falta",
     "chip_wanted": "Deseado",
-    "monitored_partial": "Parcialmente vigilado",
     "partial": "Incompleto",
     "chip_not_in_library": "No está en la biblioteca"
   },

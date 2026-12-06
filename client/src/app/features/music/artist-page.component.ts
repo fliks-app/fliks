@@ -73,24 +73,34 @@ export class ArtistPageComponent {
     return p && this.filled().includes(p) ? p : (this.filled()[0] ?? null);
   });
   protected readonly albums = computed(() => (this.tab() ? this.tabs()[this.tab()!] : []));
+  /** The albums as cards: an owned one carries the media fields its status reads, the same as the library's. */
+  protected readonly cards = computed(() =>
+    this.albums().map((album) => ({
+      album,
+      media: album.owned
+        ? ({
+            id: album.mediaId!,
+            type: 'album',
+            title: album.title,
+            year: album.year ?? 0,
+            posterUrl: album.posterUrl,
+            releaseDate: album.releaseDate ?? undefined,
+            monitored: album.monitored,
+            monitoring: album.monitoring ?? undefined,
+            episodeStats: {
+              totalEpisodes: album.trackCount,
+              downloadedEpisodes: album.ownedTrackCount,
+              ...(album.monitoring === 'all' && { missingMonitored: album.trackCount - album.ownedTrackCount }),
+            },
+          } as Media)
+        : null,
+    })),
+  );
   private readonly translate = inject(TranslateService);
   /** The year, then the version count of a grouped card, else the release's own label. */
   protected albumLabel(a: ArtistAlbumGroup): string | undefined {
     return albumSubtitle(a.year, a.versions > 1 ? translatePlural(this.translate, 'music.version_count', a.versions) : a.disambiguation);
   }
-  /** The card's media for an owned album: its track counts drive the same status as the library's. */
-  protected ownedMedia(a: ArtistAlbumGroup): Media {
-    return {
-      id: a.mediaId!,
-      type: 'album',
-      title: a.title,
-      year: a.year ?? 0,
-      posterUrl: a.posterUrl,
-      monitored: a.monitored,
-      episodeStats: { totalEpisodes: a.trackCount, downloadedEpisodes: a.ownedTrackCount },
-    } as Media;
-  }
-
   protected wantAlbum(a: ArtistAlbumGroup): void {
     if (!a.externalId || this.addDialog()?.idle === false) return;
     void this.addDialog()?.add({ kind: 'album', provider: 'musicbrainz', externalId: a.externalId, title: a.title });

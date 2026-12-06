@@ -9,8 +9,8 @@ describe('computeMediaBarStatus', () => {
     expect(computeMediaBarStatus(album({ episodeStats: { totalEpisodes: 10, downloadedEpisodes: 3 } }))).toBe('downloaded-monitored');
   });
 
-  it('calls a title unreleased only with a future date', () => {
-    expect(computeMediaBarStatus(album({}))).toBe('missing-monitored');
+  it('calls an album unreleased until its release date', () => {
+    expect(computeMediaBarStatus(album({ releaseDate: '2000-01-01' }))).toBe('missing-monitored');
     expect(computeMediaBarStatus(album({ releaseDate: '2999-01-01' }))).toBe('unreleased');
   });
 });

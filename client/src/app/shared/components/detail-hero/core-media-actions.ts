@@ -211,7 +211,7 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     weight: 1061,
     labelKey: 'media_detail.monitoring',
     icon: 'eye',
-    when: ['isAdmin', 'mediaType:album'],
+    when: ['hasPermission:media.edit', 'mediaType:album'],
     action: { kind: 'submenu' },
     children: (['all', 'none'] as const).map((preset, i) => ({
       id: `core.monitor_album_${preset}`,

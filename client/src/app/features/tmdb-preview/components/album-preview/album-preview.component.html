@@ -40,7 +40,7 @@
 
   <ng-container ngProjectAs="[heroStatus]">
     @if (canManageRequests()) {
-      <app-request-pending-panel [rows]="pendingRequests()" [busyId]="actionBusyId()" [details]="pendingDetails" (approve)="approveRequest($event)" (edit)="edit.open($event)" (decline)="decline.open($event)" />
+      <app-request-pending-panel [rows]="pending.rows()" [busyId]="pending.busyId()" [details]="pendingDetails" (approve)="pending.approve($event)" (edit)="pending.edit.open($event)" (decline)="pending.decline.open($event)" />
     }
   </ng-container>
 </app-hero-base>
@@ -84,21 +84,21 @@
 
 <app-add-dialog (done)="onAdded($event)" />
 <app-request-decline-modal
-  [requestId]="decline.forId()"
-  [reasonText]="decline.reasonText()"
-  [submitBusy]="actionBusyId() !== null"
-  (reasonTextChange)="decline.reasonText.set($event)"
-  (dismissed)="decline.close()"
-  (submitted)="submitDecline()"
+  [requestId]="pending.decline.forId()"
+  [reasonText]="pending.decline.reasonText()"
+  [submitBusy]="pending.busyId() !== null"
+  (reasonTextChange)="pending.decline.reasonText.set($event)"
+  (dismissed)="pending.decline.close()"
+  (submitted)="pending.submitDecline()"
 />
 <app-request-edit-modal
-  [row]="edit.row()"
-  [libraries]="edit.compatibleLibraries()"
-  [libraryId]="edit.libraryId()"
-  [wants]="edit.wants()"
-  [saving]="edit.saving()"
-  (libraryIdChange)="edit.setLibrary($event)"
-  (wantsChange)="edit.wants.set($event)"
-  (dismissed)="edit.close()"
-  (save)="saveEdit()"
+  [row]="pending.edit.row()"
+  [libraries]="pending.edit.compatibleLibraries()"
+  [libraryId]="pending.edit.libraryId()"
+  [wants]="pending.edit.wants()"
+  [saving]="pending.edit.saving()"
+  (libraryIdChange)="pending.edit.setLibrary($event)"
+  (wantsChange)="pending.edit.wants.set($event)"
+  (dismissed)="pending.edit.close()"
+  (save)="pending.saveEdit()"
 />

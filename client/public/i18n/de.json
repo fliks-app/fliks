@@ -1239,6 +1239,8 @@
     "status_deleted": "Gelöscht",
     "add_music": "Album hinzufügen",
     "request_music": "Album anfragen",
+    "add_track": "Titel hinzufügen",
+    "request_track": "Titel anfragen",
     "request_album": "Album anfragen",
     "request_approved": "Genehmigt, zur Bibliothek hinzugefügt.",
     "request_sent_for_approval": "Zur Genehmigung gesendet."
@@ -4940,7 +4942,6 @@
     "actions": "Aktionen",
     "chip_missing": "Fehlt",
     "chip_wanted": "Gewünscht",
-    "monitored_partial": "Teilweise überwacht",
     "partial": "Unvollständig",
     "chip_not_in_library": "Nicht in der Bibliothek"
   },
