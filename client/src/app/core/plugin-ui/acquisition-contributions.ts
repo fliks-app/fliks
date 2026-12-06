@@ -29,7 +29,7 @@ function groupOf(level: AcquisitionLevel): UiContribution {
     icon: 'download',
     action: { kind: 'submenu' },
     children: [
-      row('core.search_releases', 10, 'media_detail.search_releases', 'search', 'search-releases', ACQUIRE),
+      row('core.search_releases', 10, 'media_detail.search_releases', 'list', 'search-releases', ACQUIRE),
       row('core.grab_best', 20, 'media_detail.grab_best', 'zap', 'grab-best', [...ACQUIRE, `server:${SERVER_SINCE.grabBest}`]),
       // The server tracks the video kinds only (`media/tracking.rs`).
       row('core.tracking', 30, 'tracking.menu_item', 'list-checks', 'open-tracking', ['isMonitored', '!mediaType:book', '!mediaType:comic', '!mediaType:album']),

@@ -16,7 +16,11 @@
     <div appTvRow class="flex flex-wrap gap-1 mt-1">
       @for (a of rowActions(); track a.id) {
         <button type="button" class="btn btn-sm btn-ghost gap-1.5 px-2" [disabled]="runner.busy(a, facts())" (click)="runner.run(a, facts())">
-          <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+          @if (runner.busy(a, facts())) {
+            <span class="loading loading-spinner loading-xs"></span>
+          } @else {
+            <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+          }
           {{ label(a) }}
         </button>
       }

@@ -9,7 +9,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { icons } from '../../icons';
+import { contributionIcon, icons } from '../../icons';
 import { CardAction, CardActionsService } from '../../../core/services/card-actions.service';
 import { TvService } from '../../../core/services/tv.service';
 import { DeviceService } from '../../../core/services/device.service';
@@ -33,11 +33,7 @@ import { CachedSrcDirective } from '../../directives/cached-src.directive';
 export class CardActionsPanelComponent {
   protected readonly icons = icons;
 
-  /** A contribution names its icon in kebab case; an unknown name falls back to a glyph rather than nothing. */
-  protected iconOf(name: string | undefined) {
-    const key = (name ?? '').split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
-    return icons[key as keyof typeof icons] ?? icons.Circle;
-  }
+  protected readonly iconOf = contributionIcon;
 
   readonly service = inject(CardActionsService);
   private readonly tv = inject(TvService);

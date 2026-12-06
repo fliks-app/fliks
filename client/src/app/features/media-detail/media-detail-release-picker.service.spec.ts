@@ -59,7 +59,7 @@ describe('MediaDetailReleasePickerService', () => {
   let service: MediaDetailReleasePickerService;
   let registry: PluginUiRegistryService;
   const grabBestEvents = new Subject<Record<string, unknown>>();
-  const toast = { error: vi.fn(), warning: vi.fn() };
+  const toast = { error: vi.fn(), warning: vi.fn(), success: vi.fn() };
 
   const install = async (releasePicker: PluginUiEntry['releasePicker']) => {
     const promise = registry.load();
@@ -139,6 +139,7 @@ describe('MediaDetailReleasePickerService', () => {
     outcome('grabbed');
     await promise;
     expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('media_detail.grab_best_grabbed');
   });
 
   it('names the queue row a grab replaces, and warns when that row stays', async () => {

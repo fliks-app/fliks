@@ -19,7 +19,7 @@ import { isActive } from '../../../../core/services/download-status';
 import type { DownloadTask } from '../../../../core/services/download-cache.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { icons } from '../../../../shared/icons';
+import { contributionIcon, icons } from '../../../../shared/icons';
 import { HorizontalScrollerComponent } from '../../../../shared/components/horizontal-scroller';
 import { centerRailOnCard } from '../../../../shared/utils/center-rail';
 import { MediaCardComponent } from '../../../../shared/components/media-card/media-card';
@@ -189,6 +189,7 @@ export class MediaDetailSeasonsComponent {
   });
 
   readonly seasonActionItems = this.seasonActions.rows;
+  protected readonly iconOf = contributionIcon;
   readonly seasonMenuOpen = signal(false);
   readonly seasonSubOpen = signal<string | null>(null);
   readonly seasonSubAnchor = signal<HTMLElement | null>(null);

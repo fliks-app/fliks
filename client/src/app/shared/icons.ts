@@ -385,3 +385,9 @@ export const icons = named({
   Layers: LucideLayers,
   LoaderCircle: LucideLoaderCircle,
 });
+
+/** A contribution names its icon in kebab case; an unknown name falls back to a glyph rather than nothing. */
+export function contributionIcon(name: string | undefined) {
+  const key = (name ?? '').split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+  return icons[key as keyof typeof icons] ?? icons.Circle;
+}
