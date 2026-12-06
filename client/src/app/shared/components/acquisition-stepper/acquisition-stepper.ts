@@ -8,7 +8,7 @@ const STEPS = ['search', 'download', 'import'] as const;
 
 const RING: Record<StepState, string> = {
   done: 'bg-success text-success-content',
-  active: 'bg-info text-info-content animate-pulse',
+  active: 'bg-info text-info-content',
   warn: 'bg-warning text-warning-content',
   fail: 'bg-error text-error-content',
   idle: 'bg-base-100 border-2 border-base-content/40 text-base-content/60',
