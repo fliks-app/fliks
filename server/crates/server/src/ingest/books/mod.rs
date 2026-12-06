@@ -1112,7 +1112,6 @@ async fn announce_enriched(st: &AppState, media: i32) {
 
 /// Settles a book once its post-import work is done (`post_import::settled`); false when it asked to run again.
 pub async fn settled(st: &AppState, media: i32) -> bool {
-    embedded_cover(st, media).await;
     let mut complete = true;
     let media = match identify_media(st, media).await {
         Ok(m) => m,
@@ -1128,6 +1127,8 @@ pub async fn settled(st: &AppState, media: i32) -> bool {
     if let Err(e) = merge::settle(st, media).await {
         tracing::warn!("Post-import[book #{media}]: m4b merge: {e}");
     }
+    // Last: the engine can hold this Low job for a whole playback.
+    embedded_cover(st, media).await;
     complete
 }
 

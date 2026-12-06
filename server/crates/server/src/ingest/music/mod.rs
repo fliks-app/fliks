@@ -285,6 +285,7 @@ pub async fn refresh(
 ) -> Result<i64, String> {
     let mut changed = vec![];
     let mut found = vec![];
+    let mut reidentify = vec![];
     for r in rows {
         let abs: PathBuf = base.join(r.rel.replace('\\', "/"));
         let Ok(meta) = tokio::fs::metadata(&abs).await else {
@@ -315,9 +316,7 @@ pub async fn refresh(
         .await
         .map_err(|e| e.to_string())?;
         if !same_bytes {
-            crate::karaoke::store::reidentify(st, r.id, &abs)
-                .await
-                .map_err(|e| e.to_string())?;
+            reidentify.push((r.id, abs.clone()));
         }
         changed.push(r.id);
         found.push((r.id, abs, Some(embedded(&p.info))));
@@ -327,6 +326,12 @@ pub async fn refresh(
         st.ingest.settle.schedule(st, media).await;
     }
     crate::lyrics::discover::after_layout(st, &found).await;
+    // Last: the engine can hold this Low decode for a whole playback.
+    for (id, path) in reidentify {
+        if let Err(e) = crate::karaoke::store::reidentify(st, id, &path).await {
+            tracing::warn!("Rescan[album #{media}]: audio of file #{id} not identified again: {e}");
+        }
+    }
     Ok(changed.len() as i64)
 }
 
@@ -929,17 +934,11 @@ pub async fn folder_cover(st: &AppState, media: i32) -> Option<Vec<u8>> {
     .flatten()
 }
 
-/// Settles an album once its post-import work is done: its file record merged, the cover (embedded first,
-/// then the folder's), then its identification while it holds no id.
+/// Settles an album once its post-import work is done: its file record merged, its identification while it
+/// holds no id, then the cover (embedded first, then the folder's: the engine can hold that job a whole playback).
 pub async fn settled(st: &AppState, media: i32) {
     if let Err(e) = crate::media::service::fields::merge_unmatched(st, media).await {
         tracing::warn!("Post-import[album #{media}]: file merge failed: {e}");
-    }
-    super::books::embedded_cover(st, media).await;
-    if !super::books::has_poster(&st.db, media).await
-        && let Some(bytes) = folder_cover(st, media).await
-    {
-        super::books::store_cover(st, media, &bytes).await;
     }
     match identify::identify_media(st, media).await {
         Ok(identify::Outcome::Merged(_)) => return,
@@ -948,6 +947,12 @@ pub async fn settled(st: &AppState, media: i32) {
             "Post-import[album #{media}]: identification failed: {}",
             e.text()
         ),
+    }
+    super::books::embedded_cover(st, media).await;
+    if !super::books::has_poster(&st.db, media).await
+        && let Some(bytes) = folder_cover(st, media).await
+    {
+        super::books::store_cover(st, media, &bytes).await;
     }
     crate::lyrics::providers::enqueue_missing(st, Some(media)).await;
     if tagwrite::enabled(st).await

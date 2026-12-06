@@ -5,7 +5,7 @@ use super::{
     model::{self, Row},
     ocr,
     service::{self, Search},
-    sync::{self, episode_of, progress_subject},
+    sync::{episode_of, progress_subject},
 };
 use crate::sync::MutexExt;
 use crate::{http::AppError, settings, state::AppState};
@@ -160,16 +160,7 @@ async fn do_search_missing(
                 service::download(st, media.id, f.file.id, f.file.episode_id, &best.candidate)
                     .await?;
             if opts.auto_sync {
-                sync::do_sync(
-                    st,
-                    saved.inserted.id,
-                    &sync::Options {
-                        automatic: true,
-                        ..Default::default()
-                    },
-                )
-                .await
-                .map_err(AppError::internal)?;
+                crate::ingest::post_import::follow_up(st, vec![saved.inserted.id]).await;
             }
             Ok(Some((
                 best.candidate.provider_name.clone(),
@@ -485,16 +476,7 @@ async fn upgrade_batch(st: &AppState, rows: &[Row], opts: &Opts) -> Result<(), S
             };
             let up = service::upgrade(st, sub.id, Some(&better.candidate)).await?;
             if opts.auto_sync {
-                sync::do_sync(
-                    st,
-                    up.inserted.id,
-                    &sync::Options {
-                        automatic: true,
-                        ..Default::default()
-                    },
-                )
-                .await
-                .map_err(AppError::internal)?;
+                crate::ingest::post_import::follow_up(st, vec![up.inserted.id]).await;
             }
             Ok(Some((
                 better.candidate.provider_name.clone(),

@@ -701,12 +701,15 @@ pub async fn images_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     for (sid, stills, poster) in seasons {
         refresh::download_season_images(&ctx.st, sid, stills, poster).await;
     }
-    crate::media::write::artwork::auto::fill(
-        &ctx.st,
-        id,
-        crate::media::write::artwork::auto::When::Refresh,
-    )
-    .await;
+    let st = ctx.st.clone();
+    tokio::spawn(async move {
+        crate::media::write::artwork::auto::fill(
+            &st,
+            id,
+            crate::media::write::artwork::auto::When::Refresh,
+        )
+        .await;
+    });
     Ok(None)
 }
 
