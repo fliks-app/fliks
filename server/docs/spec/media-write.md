@@ -221,3 +221,5 @@ Creating or importing a book: `book-metadata.md` (import with `type: 'book'`, `a
 None.
 
 **API keys.** `POST /api/media/import/tmdb`, `/api/media/:id/refresh`, `/rescan` and `/grab-best` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `api-keys.md` rule 9.
+
+112. `PATCH /api/media/:id/items/monitored` (permission `media.edit`, as the episode route of rule 34; media gate of rule 1), body `{itemIds: number[] | null, monitored: boolean}` (`null` or absent: every non-orphaned track), album only (400 otherwise; an unknown item or one of another album 404): sets the tracks, answers `200 {monitored, monitoring}` (`monitored` the album's derived flag). Like the episode route it runs no request hook, and emits `media.monitored.changed` when the album's flag flips. `setMediaMonitored` on an album sets every track whatever the flag was (rule 27), and `want_many` and a request's monitoring announce a flip as `PUT` does.

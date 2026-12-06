@@ -60,7 +60,8 @@ async fn ctx(pool: PgPool) -> Ctx {
           (11, 'Second Album', 'album', 2005, '["Rock"]', 1, 'b'),
           (12, 'Secret Album', 'album', 2010, '["Jazz"]', 2, 'c');
         INSERT INTO media_credits ("mediaId", "personId", role, position) VALUES (10, 1, 'artist', 0), (11, 1, 'artist', 0), (12, 2, 'artist', 0);
-        INSERT INTO album_details ("mediaId", "primaryType", "secondaryTypes", "firstReleaseDate") VALUES (10, 'album', '{live}', '2001-05-02');
+        INSERT INTO album_details ("mediaId", "primaryType", "secondaryTypes") VALUES (10, 'album', '{live}');
+        INSERT INTO media_release_dates ("mediaId", kind, date) VALUES (10, 'release', '2001-05-02');
         INSERT INTO editions (id, "mediaId", family, publisher) VALUES (1, 10, 'audio', 'Label'), (2, 11, 'audio', NULL), (3, 12, 'audio', NULL);
         INSERT INTO items (id, "mediaId", "editionId", title) VALUES
           (100, 10, 1, 'Opening'), (101, 10, 1, 'Closing'), (102, 11, 2, 'Other'), (103, 12, 3, 'Hidden'), (104, 11, 2, 'Wanted');
