@@ -21,6 +21,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import type { MediaType } from '../../../../core/enums/media-type.enum';
 import { ModalHeaderComponent } from '../../../../shared/components/modal-header';
 import { ModalComponent } from '../../../../shared/components/modal';
+import { TvSelectDirective } from '../../../../shared/directives/tv-select.directive';
 
 /** What the caller knows about the media, used to prefill the criteria. */
 export interface IdentifyModalConfig {
@@ -43,7 +44,7 @@ const IDS_KINDS: MediaType[] = ['movie', 'series'];
 
 @Component({
   selector: 'app-media-detail-identify-modal',
-  imports: [
+  imports: [TvSelectDirective, 
     ModalComponent,
     ModalHeaderComponent,
     TranslatePipe,

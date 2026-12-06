@@ -3,7 +3,7 @@
 
   <div class="flex flex-wrap gap-2" data-testid="wanted-filters">
     <!-- The button groups overflow a phone: selects below sm. -->
-    <select
+    <select appTvSelect
       class="select select-sm flex-1 min-w-0 sm:hidden"
       #kindSelect
       [attr.aria-label]="'wanted.filter_kind' | translate"
@@ -14,7 +14,7 @@
         <option [value]="k" [selected]="kind() === k">{{ registry[k].requestLabelKey | translate }}</option>
       }
     </select>
-    <select
+    <select appTvSelect
       class="select select-sm flex-1 min-w-0 sm:hidden"
       [attr.aria-label]="'wanted.filter_release' | translate"
       #releaseSelect

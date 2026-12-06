@@ -71,12 +71,12 @@
         ></textarea>
         <div class="flex flex-wrap items-center gap-2">
           <input type="file" class="file-input file-input-sm" accept=".lrc,.elrc,.ttml,.xml,.srt,.txt" (change)="onFile($event)" [attr.aria-label]="'lyrics.file' | translate" />
-          <select class="select select-sm" [ngModel]="importFormat()" (ngModelChange)="importFormat.set($event)" [attr.aria-label]="'lyrics.format' | translate">
+          <select appTvSelect class="select select-sm" [ngModel]="importFormat()" (ngModelChange)="importFormat.set($event)" [attr.aria-label]="'lyrics.format' | translate">
             @for (f of formats; track f) {
               <option [value]="f">{{ f }}</option>
             }
           </select>
-          <select class="select select-sm" [ngModel]="importKind()" (ngModelChange)="importKind.set($event)" [attr.aria-label]="'lyrics.kind' | translate">
+          <select appTvSelect class="select select-sm" [ngModel]="importKind()" (ngModelChange)="importKind.set($event)" [attr.aria-label]="'lyrics.kind' | translate">
             <option value="main">{{ 'lyrics.kind_main' | translate }}</option>
             <option value="translation">{{ 'lyrics.kind_translation' | translate }}</option>
             <option value="pronunciation">{{ 'lyrics.kind_pronunciation' | translate }}</option>

@@ -29,7 +29,7 @@
     <textarea class="textarea min-h-28 w-full" [attr.aria-labelledby]="'mf-' + k" [value]="text()" (input)="setText($any($event.target))"></textarea>
   }
   @case ('select') {
-    <select class="select w-full" [attr.aria-labelledby]="'mf-' + k" (change)="setText($any($event.target))">
+    <select appTvSelect class="select w-full" [attr.aria-labelledby]="'mf-' + k" (change)="setText($any($event.target))">
       @for (o of s.options; track o) {
         <option [value]="o" [selected]="o === value()">{{ 'metadata_editor.option.' + k + '.' + o | translate }}</option>
       }

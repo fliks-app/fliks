@@ -5,7 +5,7 @@
     [defaultOpen]="false"
   >
     @if (audio().length > 1) {
-      <select
+      <select appTvSelect
         class="select select-sm mb-3"
         [attr.aria-label]="'books_work.chapters_edition' | translate"
         (change)="pick($event)"

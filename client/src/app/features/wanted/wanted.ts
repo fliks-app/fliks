@@ -12,13 +12,14 @@ import type { AcquisitionFacts } from '../../core/acquisition/acquisition-view';
 import { AcquisitionLineComponent } from '../../shared/components/acquisition-line/acquisition-line';
 import { LoadFailedComponent } from '../../shared/components/load-failed/load-failed';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
+import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 
 const PAGE = 25;
 
 /** What the library still wants: each unsatisfied want of a monitored title, of any kind. */
 @Component({
   selector: 'app-wanted',
-  imports: [RouterLink, AcquisitionLineComponent, LoadFailedComponent, TranslatePipe, TranslatePluralPipe, LocaleDatePipe, ResolveUrlPipe, CachedSrcDirective],
+  imports: [TvSelectDirective, RouterLink, AcquisitionLineComponent, LoadFailedComponent, TranslatePipe, TranslatePluralPipe, LocaleDatePipe, ResolveUrlPipe, CachedSrcDirective],
   templateUrl: './wanted.html',
 })
 export class WantedComponent {

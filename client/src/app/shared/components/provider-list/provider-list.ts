@@ -39,6 +39,7 @@ import { ModalHeaderComponent } from '../modal-header';
 import { ModalFooterComponent } from '../modal-footer';
 import { EnabledSwitchComponent } from '../enabled-switch';
 import { ModalComponent } from '../modal';
+import { TvSelectDirective } from '../../directives/tv-select.directive';
 
 interface RowActionResultView {
   url: string;
@@ -57,7 +58,7 @@ export function resolveRowActionRoute(route: string, id: number | string): strin
  * `listUrl` is the only route it knows (plain REST); it never interprets `settings`. */
 @Component({
   selector: 'app-provider-list',
-  imports: [
+  imports: [TvSelectDirective, 
     ModalComponent,
     ModalFooterComponent,
     ModalHeaderComponent,

@@ -3,11 +3,12 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import type { MultiSelectOption } from '../../../../shared/components/forms/multi-select/multi-select';
+import { TvSelectDirective } from '../../../../shared/directives/tv-select.directive';
 
 /** A preference list where the order is the value: rows move up and down, the add menu lists what is left. */
 @Component({
   selector: 'app-ordered-list',
-  imports: [TranslatePipe, LucideDynamicIcon],
+  imports: [TvSelectDirective, TranslatePipe, LucideDynamicIcon],
   templateUrl: './ordered-list.html',
   host: { class: 'block' },
 })

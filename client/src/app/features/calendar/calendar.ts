@@ -14,6 +14,7 @@ import { mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
 import { MD_BREAKPOINT_QUERY, mediaQuerySignal } from '../../core/utils/viewport';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
+import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 
 export type CalendarView = 'month' | 'agenda';
 export type CalendarScope = 'all' | 'monitored' | 'mine';
@@ -43,7 +44,7 @@ interface CalendarDay {
 
 @Component({
   selector: 'app-calendar',
-  imports: [RouterLink, TranslatePipe, NgClass, LocaleDatePipe, ResolveUrlPipe, CachedSrcDirective],
+  imports: [TvSelectDirective, RouterLink, TranslatePipe, NgClass, LocaleDatePipe, ResolveUrlPipe, CachedSrcDirective],
   templateUrl: './calendar.html',
 })
 export class CalendarComponent implements OnInit {

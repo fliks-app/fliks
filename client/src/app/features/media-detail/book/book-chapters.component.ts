@@ -5,11 +5,12 @@ import type { BookChapter, BookEdition } from '../../../core/services/api/books.
 import { DetailSectionComponent } from '../../../shared/components/detail-section/detail-section';
 import { editionLabel } from '../../../core/services/api/book-media';
 import { formatTime } from '../../../core/utils/player.utils';
+import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 
 /** Chapters of one of the audio editions that has a file; hidden when the edition has none. */
 @Component({
   selector: 'app-book-chapters',
-  imports: [TranslatePipe, DetailSectionComponent],
+  imports: [TvSelectDirective, TranslatePipe, DetailSectionComponent],
   templateUrl: './book-chapters.component.html',
   host: { class: 'block', '[class.hidden]': '!chapters().length' },
 })

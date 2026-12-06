@@ -4,6 +4,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EffectiveLimits, LimitKey, UserLimits } from '../../../core/services/api/roles-api.service';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
+import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 
 type FieldKind = 'int' | 'rate' | 'height' | 'age' | 'bool';
 
@@ -58,7 +59,7 @@ export const mbpsToKbps = (mbps: number | string | null): number | null => {
 /** Edits a set of limits: the role's own values, or a user's overrides when `effective` is given. */
 @Component({
   selector: 'app-limits-fields',
-  imports: [FormsModule, TranslatePipe, LucideDynamicIcon],
+  imports: [TvSelectDirective, FormsModule, TranslatePipe, LucideDynamicIcon],
   templateUrl: './limits-fields.html',
 })
 export class LimitsFieldsComponent {

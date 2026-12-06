@@ -38,7 +38,7 @@
               </label>
             }
             @case ('height') {
-              <select class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
+              <select appTvSelect class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
                 <option [ngValue]="null">{{ override() ? inherited(field) : ('settings.limits.unlimited_quality' | translate) }}</option>
                 @for (h of heights; track h) {
                   <option [ngValue]="h">{{ h }}p</option>
@@ -47,7 +47,7 @@
             }
             @case ('age') {
               @if (override()) {
-                <select class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
+                <select appTvSelect class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
                   <option [ngValue]="null">{{ inherited(field) }}</option>
                   <option [ngValue]="noLimit">{{ 'settings.limits.all_ages' | translate }}</option>
                   @for (a of ages; track a) {
@@ -67,7 +67,7 @@
             }
             @case ('bool') {
               @if (override()) {
-                <select class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
+                <select appTvSelect class="select select-bordered w-full" [ngModel]="get(field.key)" (ngModelChange)="set(field.key, $event)">
                   <option [ngValue]="null">{{ inherited(field) }}</option>
                   <option [ngValue]="true">{{ 'common.yes' | translate }}</option>
                   <option [ngValue]="false">{{ 'common.no' | translate }}</option>

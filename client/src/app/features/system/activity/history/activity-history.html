@@ -11,7 +11,7 @@
   </label>
   <label class="form-control basis-40">
     <span class="label-text text-sm mb-1">{{ 'activity_page.history.category' | translate }}</span>
-    <select class="select select-bordered select-sm min-h-10" (change)="setFilter('category', $any($event.target).value)">
+    <select appTvSelect class="select select-bordered select-sm min-h-10" (change)="setFilter('category', $any($event.target).value)">
       <option value="" [selected]="!category()">{{ 'activity_page.history.all_categories' | translate }}</option>
       @for (c of categories(); track c) {
         <option [value]="c" [selected]="c === category()">{{ `tasks.category.${c}` | translate }}</option>
@@ -20,7 +20,7 @@
   </label>
   <label class="form-control basis-40">
     <span class="label-text text-sm mb-1">{{ 'activity_page.history.state' | translate }}</span>
-    <select class="select select-bordered select-sm min-h-10" (change)="setFilter('state', $any($event.target).value)">
+    <select appTvSelect class="select select-bordered select-sm min-h-10" (change)="setFilter('state', $any($event.target).value)">
       <option value="" [selected]="!state()">{{ 'activity_page.history.all_states' | translate }}</option>
       @for (s of states; track s) {
         <option [value]="s" [selected]="s === state()">{{ `activity_page.state.${s}` | translate }}</option>
@@ -29,7 +29,7 @@
   </label>
   <label class="form-control basis-40">
     <span class="label-text text-sm mb-1">{{ 'activity_page.history.origin' | translate }}</span>
-    <select class="select select-bordered select-sm min-h-10" (change)="setFilter('origin', $any($event.target).value)">
+    <select appTvSelect class="select select-bordered select-sm min-h-10" (change)="setFilter('origin', $any($event.target).value)">
       <option value="" [selected]="!origin()">{{ 'activity_page.history.all_origins' | translate }}</option>
       @for (o of origins; track o) {
         <option [value]="o" [selected]="o === origin()">{{ `activity_page.origin_filter.${o}` | translate }}</option>

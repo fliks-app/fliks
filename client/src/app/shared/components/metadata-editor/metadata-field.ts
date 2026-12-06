@@ -3,11 +3,12 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import type { EditSection, FieldSpec } from './metadata-edit-section';
+import { TvSelectDirective } from '../../directives/tv-select.directive';
 
 /** One row of the Infos tab: label, source badge, lock button and the input of the field's type. */
 @Component({
   selector: 'app-metadata-field',
-  imports: [TranslatePipe, LucideDynamicIcon],
+  imports: [TvSelectDirective, TranslatePipe, LucideDynamicIcon],
   templateUrl: './metadata-field.html',
   host: { class: 'block min-w-0', '[class]': "spec().half ? '' : '@lg:col-span-2'" },
 })
