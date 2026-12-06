@@ -53,4 +53,20 @@ describe('MetadataService providers', () => {
     expect(await svc.isTmdbAvailable()).toBe(true);
     http.expectNone('/api/metadata/providers');
   });
+
+  it('reads the order of the server, else the available providers of an older one', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideHttpClient(), provideHttpClientTesting()] });
+    const svc = TestBed.inject(MetadataService);
+    const http = TestBed.inject(HttpTestingController);
+    const serving = { series: [{ provider: 'tmdb', label: 'TMDB' }] };
+    const read = svc.providerOrder('series');
+    http.expectOne('/api/metadata/providers').flush({ tmdb: true, serving, order: { series: ['tvdb', 'tmdb'] } });
+    expect(await read).toEqual(['tvdb', 'tmdb']);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideHttpClient(), provideHttpClientTesting()] });
+    const old = TestBed.inject(MetadataService).providerOrder('series');
+    TestBed.inject(HttpTestingController).expectOne('/api/metadata/providers').flush({ tmdb: true, serving });
+    expect(await old).toEqual(['tmdb']);
+  });
 });

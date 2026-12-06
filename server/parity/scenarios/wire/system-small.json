@@ -143,6 +143,29 @@
       "as": "admin",
       "expect": {
         "body": {
+          "order": {
+            "album": [
+              "musicbrainz",
+              "fanarttv"
+            ],
+            "book": [
+              "openlibrary",
+              "bnf",
+              "googlebooks",
+              "audible",
+              "audnexus"
+            ],
+            "comic": [],
+            "movie": [
+              "tmdb",
+              "tvdb"
+            ],
+            "podcast": [],
+            "series": [
+              "tvdb",
+              "tmdb"
+            ]
+          },
           "serving": {
             "album": [
               {
@@ -190,12 +213,12 @@
             "podcast": [],
             "series": [
               {
-                "label": "TMDB",
-                "provider": "tmdb"
-              },
-              {
                 "label": "TVDB",
                 "provider": "tvdb"
+              },
+              {
+                "label": "TMDB",
+                "provider": "tmdb"
               }
             ]
           },

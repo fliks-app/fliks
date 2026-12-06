@@ -118,6 +118,8 @@ export interface ServingProvider {
 export interface ProvidersInfo {
   tmdb: boolean;
   serving: Record<MediaType, ServingProvider[]>;
+  /** Absent from older servers. */
+  order?: Record<string, string[]>;
 }
 
 /** `list` plus the stored choice when it is not served any more, so a select still shows it. */
@@ -375,6 +377,12 @@ export class MetadataService {
   /** The available providers of every kind, each in the admin's order. */
   async providersByKind(): Promise<Record<MediaType, ServingProvider[]>> {
     return (await this.providers()).serving;
+  }
+
+  /** The kind's provider order, unavailable providers included; an older server gives the available ones. */
+  async providerOrder(kind: string): Promise<string[]> {
+    const info = await this.providers();
+    return info.order?.[kind] ?? (info.serving as Record<string, ServingProvider[]>)[kind]?.map((p) => p.provider) ?? [];
   }
 
   /** The available providers serving a kind, in the admin's order. */

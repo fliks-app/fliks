@@ -19,9 +19,8 @@ impl FieldOrder {
     /// then the kind's default order. A book reads like a text edition (`FieldOrder::book`).
     pub fn new(kind: MediaKind, first: &[Namespace]) -> Self {
         match kind {
-            MediaKind::Movie | MediaKind::Series => {
-                Self::build(first, &[Namespace::TMDB, Namespace::TVDB], &[])
-            }
+            MediaKind::Movie => Self::build(first, &[Namespace::TMDB, Namespace::TVDB], &[]),
+            MediaKind::Series => Self::build(first, &[Namespace::TVDB, Namespace::TMDB], &[]),
             MediaKind::Book => Self::book(Family::Text, first),
             MediaKind::Comic | MediaKind::Podcast => Self::build(first, &[], &[]),
             MediaKind::Album => Self::build(
@@ -293,8 +292,12 @@ mod tests {
 
     #[test]
     fn order_puts_the_preferred_provider_first_without_duplicates() {
-        let o = FieldOrder::new(MediaKind::Series, &[Namespace::TVDB, Namespace::TVDB]);
-        assert_eq!(o.providers(), [Namespace::TVDB, Namespace::TMDB]);
+        let o = FieldOrder::new(MediaKind::Series, &[Namespace::TMDB, Namespace::TMDB]);
+        assert_eq!(o.providers(), [Namespace::TMDB, Namespace::TVDB]);
+        assert_eq!(
+            FieldOrder::new(MediaKind::Series, &[]).providers(),
+            [Namespace::TVDB, Namespace::TMDB]
+        );
         assert_eq!(
             FieldOrder::new(MediaKind::Movie, &[]).providers(),
             [Namespace::TMDB, Namespace::TVDB]
