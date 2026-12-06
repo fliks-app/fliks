@@ -5,7 +5,7 @@ mod db;
 mod routes;
 
 use crate::{
-    libraries::path::probe,
+    libraries::path::{Probe, TimedOut, probe},
     notifications::{self, payload},
     queue,
     state::AppState,
@@ -22,12 +22,32 @@ use tokio::sync::Mutex;
 pub use routes::*;
 
 /// One evaluation at a time: the cron tick, the boot run and `POST /checks/run` share the stored rows.
-static RUN: Mutex<()> = Mutex::const_new(());
+/// Holds the folders whose last probe timed out.
+static RUN: Mutex<Slow> = Mutex::const_new(Slow::new());
+
+type Slow = std::collections::BTreeSet<i32>;
 /// Unix milliseconds of the last finished evaluation; 0 before the first.
 static CHECKED: AtomicI64 = AtomicI64::new(0);
 
-async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
+/// A folder's probe; `None` on a first timeout in a row, which keeps its stored checks (a busy disk).
+fn reach(
+    r: Result<Option<Probe>, TimedOut>,
+    slow: &mut Slow,
+    folder: i32,
+) -> Option<Option<Probe>> {
+    match r {
+        Ok(p) => {
+            slow.remove(&folder);
+            Some(p)
+        }
+        Err(TimedOut) => (!slow.insert(folder)).then_some(None),
+    }
+}
+
+/// The checks, and the keys left as stored.
+async fn gather(st: &AppState, slow: &mut Slow) -> sqlx::Result<(Vec<Check>, Vec<String>)> {
     let mut out = vec![];
+    let mut keep = vec![];
     let plugins: Vec<(String, Value, String)> = sqlx::query_as(
         r#"SELECT "pluginId", COALESCE(manifest->'name', 'null'::jsonb), status::text
            FROM plugin_packages WHERE enabled AND manifest->>'kind' = 'process'"#,
@@ -54,8 +74,12 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
     .fetch_all(&st.db)
     .await?;
     let mut seen = HashSet::new();
+    slow.retain(|f| folders.iter().any(|r| r.1 == *f));
     for (library, folder, name, path, had_files) in folders {
-        let p = probe(&path).await;
+        let Some(p) = reach(probe(&path).await, slow, folder) else {
+            keep.extend([format!("folder:{folder}"), format!("space:folder:{folder}")]);
+            continue;
+        };
         let reach = p.as_ref().map(|p| (p.writable, p.empty));
         out.extend(checks::folder(
             library, folder, &name, &path, reach, had_files,
@@ -74,6 +98,8 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
     let data = crate::paths::data_dir().to_string_lossy().into_owned();
     if let Some(p) = probe(&data)
         .await
+        .ok()
+        .flatten()
         .filter(|p| p.fs.is_none_or(|f| seen.insert(f)))
     {
         out.extend(checks::space("data", "data", p.avail, floor, "/admin"));
@@ -120,7 +146,7 @@ async fn gather(st: &AppState) -> sqlx::Result<Vec<Check>> {
     out.extend(checks::accounts_differ_by_case(
         &crate::users::names_differing_by_case(&st.db).await?,
     ));
-    Ok(out)
+    Ok((out, keep))
 }
 
 /// The cached release status turned into a check, only when a newer version is known.
@@ -155,9 +181,9 @@ pub async fn error_count(db: &sqlx::PgPool) -> sqlx::Result<i64> {
         .await
 }
 
-async fn evaluate(st: &AppState) -> sqlx::Result<()> {
-    let now = gather(st).await?;
-    for t in db::reconcile(&st.db, &now).await? {
+async fn evaluate(st: &AppState, slow: &mut Slow) -> sqlx::Result<()> {
+    let (now, keep) = gather(st, slow).await?;
+    for t in db::reconcile(&st.db, &now, &keep).await? {
         announce(st, t);
     }
     CHECKED.store(chrono::Utc::now().timestamp_millis(), Ordering::Relaxed);
@@ -167,24 +193,15 @@ async fn evaluate(st: &AppState) -> sqlx::Result<()> {
 /// Evaluates every check, stores the open ones and notifies each error that opened or closed.
 /// Waits for a run in progress; each probe is bounded, so the wait is too.
 pub async fn run(st: &AppState) -> sqlx::Result<()> {
-    let _one = RUN.lock().await;
-    evaluate(st).await
+    evaluate(st, &mut *RUN.lock().await).await
 }
 
 /// A tick skips when a run is in progress instead of queuing behind it.
 async fn tick(st: AppState) {
-    if let Some(Err(e)) = skip_if_running(&RUN, || evaluate(&st)).await {
+    let Ok(mut slow) = RUN.try_lock() else { return };
+    if let Err(e) = evaluate(&st, &mut slow).await {
         tracing::warn!("health checks failed: {e}");
     }
-}
-
-/// Runs `f` unless `lock` is held; `None` when skipped.
-async fn skip_if_running<T, F: Future<Output = T>>(
-    lock: &Mutex<()>,
-    f: impl FnOnce() -> F,
-) -> Option<T> {
-    let _one = lock.try_lock().ok()?;
-    Some(f().await)
 }
 
 /// A run now, then every 5 minutes; the cron timer dies with the runtime.
@@ -228,12 +245,12 @@ mod tests {
         assert_eq!(c.code, "update_available");
     }
 
-    #[tokio::test]
-    async fn a_tick_skips_while_a_run_holds_the_lock_and_runs_after() {
-        let lock = Mutex::new(());
-        let held = lock.lock().await;
-        assert_eq!(skip_if_running(&lock, || async { 1 }).await, None);
-        drop(held);
-        assert_eq!(skip_if_running(&lock, || async { 1 }).await, Some(1));
+    #[test]
+    fn a_folder_timeout_counts_only_on_the_second_in_a_row() {
+        let mut slow = Slow::new();
+        assert!(reach(Err(TimedOut), &mut slow, 3).is_none());
+        assert!(matches!(reach(Err(TimedOut), &mut slow, 3), Some(None)));
+        assert!(matches!(reach(Ok(None), &mut slow, 3), Some(None)));
+        assert!(reach(Err(TimedOut), &mut slow, 3).is_none());
     }
 }

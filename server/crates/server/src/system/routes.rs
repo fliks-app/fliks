@@ -373,7 +373,11 @@ pub async fn stats(State(st): State<AppState>, a: ApiAuthed) -> Result<Json<Valu
     let mut previous: Option<String> = None;
     for (id, name, path) in libs {
         let d = libraries::disk(&path).await;
-        let fs = libraries::path::probe(&path).await.and_then(|p| p.fs);
+        let fs = libraries::path::probe(&path)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|p| p.fs);
         let bytes = added.get(&id).copied().unwrap_or(0);
         if let Some(&i) = fs.and_then(|f| index.get(&f)) {
             let e = &mut filesystems[i];

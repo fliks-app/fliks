@@ -91,21 +91,24 @@ fn probe_blocking(path: String) -> Option<Probe> {
 /// A dead hard-mounted share blocks the syscalls in uninterruptible sleep: past this it counts as unreachable.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Runs `f` off the runtime; `None` when it fails or outlasts `limit` (the stuck thread is left to finish).
+/// `f` did not answer within its limit.
+#[derive(Debug, PartialEq)]
+pub struct TimedOut;
+
+/// Runs `f` off the runtime; `Ok(None)` when it fails (the stuck thread of a timeout is left to finish).
 async fn bounded<T: Send + 'static>(
     limit: Duration,
     f: impl FnOnce() -> Option<T> + Send + 'static,
-) -> Option<T> {
+) -> Result<Option<T>, TimedOut> {
     tokio::time::timeout(limit, tokio::task::spawn_blocking(f))
         .await
-        .ok()?
-        .ok()
-        .flatten()
+        .map(|r| r.ok().flatten())
+        .map_err(|_| TimedOut)
 }
 
 /// Free space for the user (`f_bavail`), writability and emptiness of `path`, off the async runtime.
-/// `None` when the path is unreadable or does not answer within [`PROBE_TIMEOUT`].
-pub async fn probe(path: &str) -> Option<Probe> {
+/// `Ok(None)` when the path is unreadable.
+pub async fn probe(path: &str) -> Result<Option<Probe>, TimedOut> {
     let path = path.to_owned();
     bounded(PROBE_TIMEOUT, move || probe_blocking(path)).await
 }
@@ -120,7 +123,7 @@ async fn disk_within(
     limit: Duration,
     f: impl FnOnce() -> Option<(i64, i64)> + Send + 'static,
 ) -> Disk {
-    match bounded(limit, f).await {
+    match bounded(limit, f).await.ok().flatten() {
         Some((free_space, total_space)) => Disk {
             free_space,
             total_space,
@@ -354,9 +357,16 @@ mod tests {
             Some(1)
         })
         .await;
-        assert_eq!(r, None);
+        assert_eq!(r, Err(TimedOut));
         drop(hold);
-        assert_eq!(bounded(Duration::from_secs(5), || Some(2)).await, Some(2));
+        assert_eq!(
+            bounded(Duration::from_secs(5), || Some(2)).await,
+            Ok(Some(2))
+        );
+        assert_eq!(
+            bounded(Duration::from_secs(5), || None::<i32>).await,
+            Ok(None)
+        );
     }
 
     #[tokio::test]

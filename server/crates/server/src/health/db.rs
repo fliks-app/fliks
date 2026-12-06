@@ -17,8 +17,13 @@ pub struct Transition {
     pub params: Value,
 }
 
-/// Stores `now` as the open checks and returns the error transitions against what was stored.
-pub async fn reconcile(db: &PgPool, now: &[Check]) -> sqlx::Result<Vec<Transition>> {
+/// Stores `now` as the open checks, leaving the `keep` rows as they are, and returns the error
+/// transitions against what was stored.
+pub async fn reconcile(
+    db: &PgPool,
+    now: &[Check],
+    keep: &[String],
+) -> sqlx::Result<Vec<Transition>> {
     let mut tx = db.begin().await?;
     let rows =
         sqlx::query(r#"SELECT "key", "state", "code", "params" FROM health_checks FOR UPDATE"#)
@@ -58,14 +63,18 @@ pub async fn reconcile(db: &PgPool, now: &[Check]) -> sqlx::Result<Vec<Transitio
             });
         }
     }
-    let keys: Vec<&str> = now.iter().map(|c| c.key.as_str()).collect();
+    let keys: Vec<&str> = now
+        .iter()
+        .map(|c| c.key.as_str())
+        .chain(keep.iter().map(String::as_str))
+        .collect();
     sqlx::query(r#"DELETE FROM health_checks WHERE "key" <> ALL($1)"#)
         .bind(&keys)
         .execute(&mut *tx)
         .await?;
     for (key, (state, code, params)) in prev {
         let still_error = now.iter().any(|c| c.key == key && c.level == Level::Error);
-        if state == "error" && !still_error {
+        if state == "error" && !still_error && !keep.contains(&key) {
             out.push(Transition {
                 kind: Kind::Fixed,
                 key,
