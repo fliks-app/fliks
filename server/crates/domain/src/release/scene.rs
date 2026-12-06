@@ -17,6 +17,39 @@ pub struct SceneMap {
     pub entries: Vec<Entry>,
 }
 
+/// An episode of an episode list, with its first air date (`YYYY-MM-DD`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dated {
+    pub season: i64,
+    pub episode: i64,
+    pub air_date: Option<String>,
+}
+
+/// TVDB to library numbering, paired by air date: the episodes of one date in number order, a
+/// date whose two sides list different counts pairs nothing.
+fn bridge(tvdb: &[Dated], library: &[Dated]) -> BTreeMap<(i64, i64), (i64, i64)> {
+    let by_date = |eps: &[Dated]| {
+        let mut out: BTreeMap<String, BTreeSet<(i64, i64)>> = BTreeMap::new();
+        for e in eps.iter().filter(|e| e.season > 0) {
+            if let Some(d) = e.air_date.as_deref().filter(|d| !d.is_empty()) {
+                out.entry(d.to_owned())
+                    .or_default()
+                    .insert((e.season, e.episode));
+            }
+        }
+        out
+    };
+    let lib = by_date(library);
+    let mut out = BTreeMap::new();
+    for (date, eps) in by_date(tvdb) {
+        if let Some(held) = lib.get(&date).filter(|h| h.len() == eps.len()) {
+            out.extend(eps.into_iter().zip(held.iter().copied()));
+        }
+    }
+    out
+}
+
 impl Entry {
     fn scene(&self) -> (i64, i64) {
         (self.scene_season, self.scene_episode)
@@ -28,6 +61,35 @@ impl Entry {
 }
 
 impl SceneMap {
+    /// `self` (scene to TVDB numbering) continued into a library numbered otherwise, through the
+    /// air dates of both episode lists; `None` unless some TVDB episode sits in another library season.
+    pub fn through_air_dates(&self, tvdb: &[Dated], library: &[Dated]) -> Option<SceneMap> {
+        let bridge = bridge(tvdb, library);
+        if bridge.iter().all(|(t, l)| t.0 == l.0) {
+            return None;
+        }
+        let to_library = |e: &Entry| bridge.get(&e.aired()).copied().unwrap_or(e.aired());
+        let scene: BTreeSet<(i64, i64)> = self.entries.iter().map(Entry::scene).collect();
+        let entry = |(scene_season, scene_episode), (season, episode)| Entry {
+            scene_season,
+            scene_episode,
+            season,
+            episode,
+        };
+        let mut entries: Vec<Entry> = self
+            .entries
+            .iter()
+            .map(|e| entry(e.scene(), to_library(e)))
+            .collect();
+        entries.extend(
+            bridge
+                .iter()
+                .filter(|(t, _)| !scene.contains(t))
+                .map(|(t, l)| entry(*t, *l)),
+        );
+        Some(SceneMap { entries })
+    }
+
     /// Episodes per aired season, season 0 left out.
     fn aired_episodes(&self) -> BTreeMap<i64, BTreeSet<i64>> {
         let mut out: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
