@@ -268,6 +268,15 @@ async fn an_attended_frame_capture_is_submitted_high(pool: PgPool) {
         .execute(&c.st.db)
         .await
         .unwrap();
+    sqlx::query(
+        r#"INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version)
+           SELECT i.id, f.id, $1, 0 FROM items i, media_files f
+           WHERE i."mediaId" = $1 AND f."mediaId" = $1"#,
+    )
+    .bind(m)
+    .execute(&c.st.db)
+    .await
+    .unwrap();
     c.fake
         .script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
     c.fake.script(
