@@ -106,7 +106,7 @@
       <ng-container [ngTemplateOutlet]="bar" />
     }
     <div appTvRow class="rail-user-row">
-      <app-user-menu class="rail-user" placement="top-start" [row]="true" />
+      <app-user-menu class="rail-user" placement="top-start" [row]="true" [(open)]="userMenuOpen" />
       <a routerLink="/app-settings" [state]="{ rootEntry: true }" routerLinkActive="rail-item-active" ariaCurrentWhenActive="page"
          class="rail-item rail-icon-btn" [attr.aria-label]="'nav.app_settings' | translate">
         <svg [lucideIcon]="icons.Settings" class="h-5 w-5"></svg>

@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, inject, input, model } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
@@ -24,7 +24,7 @@ export class UserMenuComponent {
   readonly placement = input<'bottom-end' | 'top-start'>('bottom-end');
   /** A rail row (avatar in the icon column, the name as its label) in place of the round avatar button. */
   readonly row = input(false);
-  protected readonly open = signal(false);
+  readonly open = model(false);
   readonly auth = inject(AuthService);
   readonly tv = inject(TvService);
   protected readonly systemAttention = inject(CountsApiService).systemAttention;

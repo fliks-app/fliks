@@ -75,14 +75,15 @@ export class NavRailComponent {
   protected readonly plusCurrent = computed(() => this.overflow().some((l) => this.isCurrent(l)));
 
   protected readonly plusOpen = signal(false);
+  protected readonly userMenuOpen = signal(false);
   private readonly hovered = signal(false);
   private readonly focused = signal(false);
   private readonly tapped = signal(false);
   /** WebView clicks carry no reliable `pointerType`: the pointerdown before them does. */
   private lastPointer = '';
-  /** Labels show when pinned or in the drawer, while hovered, focused or tapped open, and while "Plus" is open beside the rail. */
+  /** Labels show when pinned or in the drawer, while hovered, focused or tapped open, and while one of its menus ("Plus", the user menu) is open. */
   protected readonly open = computed(
-    () => this.mode() === 'expanded' || this.hovered() || this.focused() || this.tapped() || this.plusOpen(),
+    () => this.mode() === 'expanded' || this.hovered() || this.focused() || this.tapped() || this.plusOpen() || this.userMenuOpen(),
   );
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
