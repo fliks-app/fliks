@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it } from 'vitest';
 import { AcquisitionFormatService } from '../../../core/acquisition/acquisition-format';
 import { AcquisitionViewService, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
@@ -20,8 +20,8 @@ describe('AcquisitionSummaryComponent', () => {
 
   function rowsFor(views: Map<AcquisitionFacts, AcquisitionView>) {
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         { provide: AcquisitionViewService, useValue: { describe: (f: AcquisitionFacts) => views.get(f)! } },
         { provide: AcquisitionFormatService, useValue: { format: { percent: (n: number) => `${n}%` } } },
       ],
