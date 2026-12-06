@@ -5,7 +5,7 @@ mod capture;
 mod slot;
 
 use self::{
-    candidates::{Pick, bytes, current, list},
+    candidates::{Pick, bytes, current, language, list},
     slot::{Level, Slot, resolve},
 };
 use crate::{
@@ -83,6 +83,7 @@ async fn candidates(
     let ring = st.image_keys.ring().await;
     Ok(Json(json!({
         "current": current(st, &slot).await?,
+        "language": language(st, &slot).await?.iso1,
         "candidates": list.iter().map(|c| c.json(&slot, &ring)).collect::<Vec<_>>(),
     })))
 }

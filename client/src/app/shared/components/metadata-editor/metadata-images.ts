@@ -3,6 +3,8 @@ import { Component, computed, effect, inject, input, model, output, signal, untr
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
+import { localizeLanguage } from '../../../core/utils/language.utils';
+import { TvSelectDirective } from '../../directives/tv-select.directive';
 import { MetadataEditApiService } from '../../../core/services/api/metadata-edit-api.service';
 import type { ImageCandidate, ImageCandidates } from '../../../core/services/api/metadata-edit.models';
 import { ToastService } from '../../../core/services/toast.service';
@@ -31,7 +33,7 @@ export function visibleCandidates(list: ImageCandidate[], lang: string): ImageCa
 /** The images of a title or part: one slot at a time, its candidates, an upload and, on a video frame slot, a capture. */
 @Component({
   selector: 'app-metadata-images',
-  imports: [DecimalPipe, TranslatePipe, LucideDynamicIcon, ResolveUrlPipe, MetadataCaptureComponent],
+  imports: [DecimalPipe, TranslatePipe, LucideDynamicIcon, ResolveUrlPipe, MetadataCaptureComponent, TvSelectDirective],
   templateUrl: './metadata-images.html',
   host: { class: 'block @container' },
 })
@@ -105,6 +107,10 @@ export class MetadataImagesComponent {
     return c.origin === 'provider' ? (this.names()[c.source] ?? c.source) : this.translate.instant(`metadata_editor.origin.${c.origin}`);
   }
 
+  protected langName(code: string): string {
+    return localizeLanguage(code, this.translate);
+  }
+
   protected resolution(c: ImageCandidate): string | null {
     return c.width && c.height ? `${c.width}×${c.height}` : null;
   }
@@ -170,7 +176,10 @@ export class MetadataImagesComponent {
     this.loading.set(true);
     try {
       const data = await this.api.candidates(s.level, s.id, s.slot);
-      if (this.slot() === s) this.data.set(data);
+      if (this.slot() === s) {
+        this.data.set(data);
+        if (data.language && this.languages().includes(data.language)) this.lang.set(data.language);
+      }
     } catch {
       /* the global interceptor toasts the failure */
     } finally {

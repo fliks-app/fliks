@@ -67,10 +67,19 @@ describe('MetadataImagesComponent', () => {
   it('shows the language filter only when candidates carry languages', async () => {
     const withLang = await setup([poster], answer([cand('a', 'fr'), cand('b', null)]));
     expect(withLang.el.querySelectorAll('[data-testid="candidate"]')).toHaveLength(2);
-    expect(withLang.el.querySelector('[role="group"]')).not.toBeNull();
+    expect(withLang.el.querySelector('[data-testid="image-language"]')).not.toBeNull();
     TestBed.resetTestingModule();
     const without = await setup([poster], answer([cand('a', null)]));
-    expect(without.el.querySelector('[role="group"]')).toBeNull();
+    expect(without.el.querySelector('[data-testid="image-language"]')).toBeNull();
+  });
+
+  it('filters on the media metadata language by default, when a candidate has it', async () => {
+    const { el } = await setup([poster], { ...answer([cand('a', 'fr'), cand('b', 'en'), cand('c', null)]), language: 'fr' });
+    expect((el.querySelector('[data-testid="image-language"]') as HTMLSelectElement).value).toBe('fr');
+    expect(el.querySelectorAll('[data-testid="candidate"]')).toHaveLength(2);
+    TestBed.resetTestingModule();
+    const other = await setup([poster], { ...answer([cand('a', 'en')]), language: 'fr' });
+    expect((other.el.querySelector('[data-testid="image-language"]') as HTMLSelectElement).value).toBe('all');
   });
 
   it('stages a picked candidate without saving it, and drops it on a second click', async () => {

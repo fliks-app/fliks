@@ -32,17 +32,17 @@
             <span>{{ 'metadata_editor.no_provider_images' | translate }}</span>
           </div>
         }
-        <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           @if (filterable()) {
-            <div class="join" role="group" [attr.aria-label]="'metadata_editor.language' | translate">
-              <button type="button" class="btn btn-sm join-item" [class.btn-active]="lang() === 'all'" (click)="lang.set('all')">{{ 'metadata_editor.lang_all' | translate }}</button>
+            <select appTvSelect class="select select-bordered select-sm w-full sm:w-48" [attr.aria-label]="'metadata_editor.language' | translate" data-testid="image-language" (change)="lang.set($any($event.target).value)">
+              <option value="all" [selected]="lang() === 'all'">{{ 'metadata_editor.lang_all' | translate }}</option>
               @for (l of languages(); track l) {
-                <button type="button" class="btn btn-sm join-item uppercase" [class.btn-active]="lang() === l" (click)="lang.set(l)">{{ l }}</button>
+                <option [value]="l" [selected]="lang() === l">{{ langName(l) }}</option>
               }
               @if (hasTextless()) {
-                <button type="button" class="btn btn-sm join-item" [class.btn-active]="lang() === NONE" (click)="lang.set(NONE)">{{ 'metadata_editor.lang_none' | translate }}</button>
+                <option [value]="NONE" [selected]="lang() === NONE">{{ 'metadata_editor.lang_none' | translate }}</option>
               }
-            </div>
+            </select>
           }
           <div class="ms-auto flex flex-wrap items-center gap-2">
             @if (d.current.locked) {

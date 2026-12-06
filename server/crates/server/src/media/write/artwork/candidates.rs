@@ -11,8 +11,8 @@ use crate::{
     state::AppState,
 };
 use fliks_domain::{
-    external_id::Namespace, media::kind::MediaKind, metadata::limiter::Priority,
-    plugins::image_ref::is_reference,
+    external_id::Namespace, media::kind::MediaKind, metadata::language::Resolved,
+    metadata::limiter::Priority, plugins::image_ref::is_reference,
 };
 use fliks_engine_core::api::JobPriority;
 use futures_util::future::join_all;
@@ -109,8 +109,9 @@ async fn held(st: &AppState, slot: &Slot) -> Result<Vec<Held>, AppError> {
     Ok(out)
 }
 
-async fn from_providers(st: &AppState, slot: &Slot) -> Result<Vec<Cand>, AppError> {
-    let lang = match slot.media {
+/// The metadata language of the slot's media: its library's, else the server's.
+pub(super) async fn language(st: &AppState, slot: &Slot) -> Result<Resolved, AppError> {
+    Ok(match slot.media {
         Some(media) => {
             let library: i32 = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
                 .bind(media)
@@ -119,7 +120,11 @@ async fn from_providers(st: &AppState, slot: &Slot) -> Result<Vec<Cand>, AppErro
             library_language(st, library).await?
         }
         None => st.metadata.lang.resolve(None).await?,
-    };
+    })
+}
+
+async fn from_providers(st: &AppState, slot: &Slot) -> Result<Vec<Cand>, AppError> {
+    let lang = language(st, slot).await?;
     let mut held = held(st, slot).await?;
     let order = st.metadata.order(slot.kind);
     // A provider with no stored id (fanart.tv) is found through an id the media does hold.

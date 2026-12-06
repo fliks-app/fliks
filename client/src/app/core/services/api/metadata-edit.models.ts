@@ -31,6 +31,8 @@ export interface ImageCandidate {
 export interface ImageCandidates {
   /** `source` is null for seasons, episodes and persons. */
   current: { url: string | null; source: string | null; locked: boolean };
+  /** The media's metadata language; absent from older servers. */
+  language?: string | null;
   candidates: ImageCandidate[];
 }
 
