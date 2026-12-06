@@ -1,5 +1,5 @@
 //! `Media` entities as JSON (`media-query.md` rules 30-32): built in SQL, absolute paths added or removed in Rust.
-use super::external_ids;
+use super::{external_ids, wants::UTC_TODAY};
 use fliks_domain::{
     media::{kind::MediaKind, path::media_path},
     track_markers,
@@ -29,7 +29,8 @@ pub async fn items_view(
     see_paths: bool,
     grid: bool,
 ) -> Result<Vec<Value>, sqlx::Error> {
-    let sql = r#"SELECT media.id AS id, tf.path AS lib_path, media."folderName" AS folder_name,
+    let sql = format!(
+        r#"SELECT media.id AS id, tf.path AS lib_path, media."folderName" AS folder_name,
   (jsonb_build_object(
     'id', media.id, 'createdAt', iso_ms(media."createdAt"), 'updatedAt', iso_ms(media."updatedAt"),
     'title', media.title, 'originalTitle', media."originalTitle", 'alternativeTitles', media."alternativeTitles",
@@ -80,16 +81,16 @@ pub async fn items_view(
         AND (NOT $2 OR f.id = (SELECT MIN(g.id) FROM media_files g WHERE g."mediaId" = media.id))), '[]'::jsonb),
     'sizeOnDisk', COALESCE((SELECT SUM(f.size) FROM media_files f WHERE f."mediaId" = media.id), 0))
   || CASE WHEN $2 THEN jsonb_build_object('fileCount',
-       (SELECT COUNT(*) FROM media_files f WHERE f."mediaId" = media.id)) ELSE '{}'::jsonb END
+       (SELECT COUNT(*) FROM media_files f WHERE f."mediaId" = media.id)) ELSE '{{}}'::jsonb END
   || CASE WHEN (media.type = ANY($6) OR media.type = 'album') AND st.total > 0 THEN
        jsonb_build_object('episodeStats', jsonb_build_object('totalEpisodes', st.total, 'downloadedEpisodes', st.downloaded,
          'missingMonitored', st.missing))
-     ELSE '{}'::jsonb END
+     ELSE '{{}}'::jsonb END
   || COALESCE((SELECT jsonb_build_object('externalIds', jsonb_agg(
        jsonb_build_object('provider', x.provider, 'value', x.value) ORDER BY x.provider))
      FROM media_external_ids x WHERE x."mediaId" = media.id AND x.provider LIKE '%:%'
        AND EXISTS (SELECT 1 FROM provider_namespaces n WHERE n.name = x.provider)
-       AND media.type <> 'book' HAVING count(*) > 0), '{}'::jsonb)) AS json
+       AND media.type <> 'book' HAVING count(*) > 0), '{{}}'::jsonb)) AS json
 FROM media
 LEFT JOIN libraries l ON l.id = media."libraryId"
 LEFT JOIN library_default_folders df ON df."libraryId" = media."libraryId"
@@ -112,16 +113,18 @@ LEFT JOIN LATERAL (SELECT max(date) FILTER (WHERE kind = 'cinema') AS cinema_dat
            FROM media_release_dates WHERE "mediaId" = media.id AND "editionId" IS NULL) dates ON true
 LEFT JOIN LATERAL (
   SELECT COUNT(x.id) AS total, COUNT(x.id) FILTER (WHERE x.has_file) AS downloaded,
-         COUNT(x.id) FILTER (WHERE x.monitored AND NOT x.has_file) AS missing FROM (
-    SELECT e.id, e.monitored, EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id) AS has_file
+         COUNT(x.id) FILTER (WHERE x.monitored AND x.gap) AS missing FROM (
+    SELECT e.id, e.monitored, EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id) AS has_file,
+           e."airDate" <= {UTC_TODAY} AND NOT EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id) AS gap
     FROM item_groups s JOIN items e ON e."groupId" = s.id
     WHERE media.type = ANY($6) AND s."mediaId" = media.id AND s."number" > 0
     UNION ALL
-    SELECT i.id, i.monitored, track_file(i.id) IS NOT NULL
+    SELECT i.id, i.monitored, track_file(i.id) IS NOT NULL, track_missing(i.id)
     FROM items i JOIN track_details td ON td."itemId" = i.id
     WHERE media.type = 'album' AND i."mediaId" = media.id AND td."orphanedAt" IS NULL) x) st ON true
-WHERE media.id = ANY($1)"#;
-    let rows: Vec<Row> = sqlx::query_as(sql)
+WHERE media.id = ANY($1)"#
+    );
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(ids)
         .bind(grid)
         .bind(external_ids::TMDB)

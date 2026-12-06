@@ -481,4 +481,5 @@ none.
 
 **API keys.** `GET /api/media`, `/api/media/:id`, `/api/media/counts`, `/api/media/counts-by-library`, `/api/media/recently-added` and `/api/media/calendar` accept an API key (`ApiAuthed`, `auth.md` rules 88-91) with the same `require`; the list is `api-keys.md` rule 9.
 
+77a. A series' `episodeStats.missingMonitored` counts the monitored episodes of seasons `> 0` that have no part and aired on or before today (UTC), as the `missing` filter of rule 22 does; an episode without an air date is never missing.
 78. An album carries `monitoring` (`all|partial|none`, `music.md` rule 76), `episodeStats` (tracks, `music.md` rule 76) and `releaseDate` (its first release date, `music.md` rule 7) in every media shape built by the list hydration, as a series does.

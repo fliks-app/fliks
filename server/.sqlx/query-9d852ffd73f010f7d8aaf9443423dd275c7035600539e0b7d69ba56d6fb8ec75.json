@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE media SET monitored = $1 WHERE id = ANY($2) AND NOT (id = ANY($3))",
+  "query": "UPDATE media SET monitored = $1, \"updatedAt\" = now() WHERE id = ANY($2) AND NOT (id = ANY($3))",
   "describe": {
     "columns": [],
     "parameters": {
@@ -12,5 +12,5 @@
     },
     "nullable": []
   },
-  "hash": "72066e8c248420a96e91b78996891cbd1f5e897200410c8c3ed223e41bb5b41b"
+  "hash": "9d852ffd73f010f7d8aaf9443423dd275c7035600539e0b7d69ba56d6fb8ec75"
 }

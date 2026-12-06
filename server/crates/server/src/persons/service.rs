@@ -705,9 +705,9 @@ LEFT JOIN editions te ON te."mediaId" = m.id AND te.family = 'audio'
 LEFT JOIN media_external_ids x ON x."mediaId" = m.id AND x.kind = 'album' AND x.provider = 'musicbrainz'
 CROSS JOIN LATERAL (SELECT count(*) AS n,
     count(*) FILTER (WHERE track_file(i.id) IS NOT NULL) AS owned,
-    count(*) FILTER (WHERE i.monitored AND track_file(i.id) IS NULL) AS missing
-  FROM items i JOIN editions e ON e.id = i."editionId"
-  WHERE i."mediaId" = m.id) t
+    count(*) FILTER (WHERE i.monitored AND track_missing(i.id)) AS missing
+  FROM items i JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
+  WHERE i."mediaId" = m.id AND td."orphanedAt" IS NULL) t
 WHERE c."personId" = $1 AND m.type = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
 ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
     )

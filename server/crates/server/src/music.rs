@@ -114,7 +114,7 @@ LEFT JOIN LATERAL (SELECT max(h."playedAt") AS at FROM playback_history h
 WHERE "#,
     );
     qb.push(if missing {
-        r#"track_file(i.id) IS NULL"#
+        r#"track_missing(i.id)"#
     } else {
         r#"EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)"#
     })

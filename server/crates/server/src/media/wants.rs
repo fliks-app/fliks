@@ -26,6 +26,9 @@ pub async fn set_quality_profile(
     .map(drop)
 }
 
+/// The UTC date an episode is aired on or before (`media-query.md` rule 22).
+pub(crate) const UTC_TODAY: &str = "(now() AT TIME ZONE 'UTC')::date";
+
 /// A SQL boolean, for the want `w` of the media `m`, true when the want is satisfied (`wants-follows.md` rule 2).
 pub fn satisfied_sql() -> String {
     let seasonal = MediaKind::seasonal_names()
@@ -39,22 +42,21 @@ pub fn satisfied_sql() -> String {
   WHEN w.family = 'video' THEN NOT EXISTS (
     SELECT 1 FROM item_groups ms JOIN items me ON me."groupId" = ms.id
     WHERE ms."mediaId" = m.id AND ms."number" > 0 AND ms.monitored = true AND me.monitored = true
-      AND me."airDate" <= (now() AT TIME ZONE 'UTC')::date
+      AND me."airDate" <= {UTC_TODAY}
       AND NOT EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = me.id))
   WHEN w.family = 'image' AND m.type = 'comic' THEN NOT EXISTS (
     SELECT 1 FROM items ci JOIN comic_issues cx ON cx."itemId" = ci.id
     WHERE ci."mediaId" = m.id AND ci.monitored
-      AND ci."airDate" <= (now() AT TIME ZONE 'UTC')::date
+      AND ci."airDate" <= {UTC_TODAY}
       AND NOT EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = ci.id))
   WHEN w.family = 'audio' AND m.type = 'podcast' THEN NOT EXISTS (
     SELECT 1 FROM items pi JOIN podcast_episodes px ON px."itemId" = pi.id
     WHERE pi."mediaId" = m.id AND pi.monitored
-      AND pi."airDate" <= (now() AT TIME ZONE 'UTC')::date
+      AND pi."airDate" <= {UTC_TODAY}
       AND NOT EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = pi.id))
   WHEN w.family = 'audio' AND m.type = 'album' THEN
     EXISTS (SELECT 1 FROM track_details td WHERE td."mediaId" = m.id)
-    AND NOT EXISTS (SELECT 1 FROM items ti JOIN track_details td ON td."itemId" = ti.id
-                    WHERE ti."mediaId" = m.id AND ti.monitored AND track_file(ti.id) IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM items ti WHERE ti."mediaId" = m.id AND ti.monitored AND track_missing(ti.id))
   ELSE EXISTS (SELECT 1 FROM editions e JOIN items i ON i."editionId" = e.id
                JOIN item_parts ip ON ip."itemId" = i.id
                WHERE e."mediaId" = m.id AND e.family = w.family
@@ -247,15 +249,15 @@ pub async fn wanted(
            WHERE m.monitored = true
              AND media_visible(m."libraryId", m.type, m."ageRating", $1, $5, $6) AND NOT {sat}
              AND ($2::text IS NULL OR m.type = $2) AND m.type = ANY($4)
-             AND ($3::bool IS NULL OR $3 = (rel.date IS NULL OR rel.date <= (now() AT TIME ZONE 'UTC')::date))"#,
+             AND ($3::bool IS NULL OR $3 = (rel.date IS NULL OR rel.date <= {UTC_TODAY}))"#,
         sat = satisfied_sql()
     );
     let kind = kind.map(MediaKind::as_str);
     let mut rows: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT m.id AS "mediaId", m.type AS "type", m.title, m.year, image_url(m."posterUrl") AS "posterUrl", rel.date AS "releaseDate",
                   w.family, w.language, w.id AS "wantId", w."qualityProfileId",
-                  CASE WHEN m.type = 'album' THEN (SELECT count(*) FROM items ti JOIN track_details td ON td."itemId" = ti.id
-                    WHERE ti."mediaId" = m.id AND ti.monitored AND td."orphanedAt" IS NULL AND track_file(ti.id) IS NULL) END AS "trackCount" {filter}
+                  CASE WHEN m.type = 'album' THEN (SELECT count(*) FROM items ti
+                    WHERE ti."mediaId" = m.id AND ti.monitored AND track_missing(ti.id)) END AS "trackCount" {filter}
            ORDER BY rel.date DESC NULLS LAST, m.id, w.family, w.language NULLS FIRST, w.id OFFSET $7 LIMIT $8"#
     )))
     .bind(&vis.libs)

@@ -148,7 +148,7 @@ SELECT r.*, u.id, u.username, u.avatar, ab.id, ab.username, ab.avatar, m.* -- m:
 FROM requests r
 LEFT JOIN users u ON u.id = r."userId"
 LEFT JOIN users ab ON ab.id = r."approvedById"
-LEFT JOIN media m ON m.id = (SELECT e."mediaId" FROM media_external_ids e WHERE e.kind = r."mediaType" AND e.provider = r.provider AND e.value = r."externalId" ORDER BY e."mediaId" LIMIT 1)
+LEFT JOIN media m ON m.id = COALESCE(r."mediaId" [when readable], (SELECT e."mediaId" FROM media_external_ids e WHERE e.kind = r."mediaType" AND e.provider = r.provider AND e.value = r."externalId" ORDER BY e."mediaId" LIMIT 1))
 WHERE <scope> [AND r.status = $st] [AND r.kind = $k] [AND r.provider = 'tmdb' AND r."externalId" = $t] [AND r."mediaType" = $mt]
 ORDER BY (r.status = 'pending') DESC, r."createdAt" DESC, r.id ASC
 LIMIT $limit OFFSET ($page - 1) * $limit; -- plus a COUNT over the same WHERE

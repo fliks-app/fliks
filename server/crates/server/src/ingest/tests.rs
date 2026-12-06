@@ -6634,7 +6634,7 @@ mod music_ingest {
         assert_eq!(s, 404, "{b}");
         assert_eq!(monitored(&c).await, ["One", "Two"]);
         // A held album that nobody monitors is monitored again by the want.
-        sqlx::query("UPDATE media SET monitored = false")
+        sqlx::query("UPDATE items SET monitored = false")
             .execute(&c.st.db)
             .await
             .unwrap();

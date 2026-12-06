@@ -53,6 +53,8 @@ pub(super) struct Found {
     work: String,
     volume: Option<Volume>,
     new: bool,
+    /// Released since the follow was made: the back catalogue of an `all` follow is left to the sweep.
+    recent: bool,
 }
 
 pub(super) struct Job {
@@ -74,6 +76,7 @@ impl Found {
             work: work.into(),
             volume: None,
             new: true,
+            recent: true,
         }
     }
 }
@@ -245,6 +248,7 @@ async fn discover(
                     work: c.volume.external_id.clone(),
                     volume: Some(c.volume),
                     new: c.new,
+                    recent: c.new,
                 })
                 .collect());
         }
@@ -265,6 +269,7 @@ async fn discover(
                 work,
                 volume: None,
                 new: is_new(release, job.since),
+                recent: is_new(release, job.since),
             })
         })
         .collect())
@@ -300,6 +305,7 @@ async fn discover_albums(
                         work: a.external_id,
                         volume: None,
                         new: job.all || is_new(release, job.since),
+                        recent: is_new(release, job.since),
                     }
                 })
         })
@@ -430,7 +436,7 @@ pub(super) async fn add(st: &AppState, job: &Job, found: &Found) -> Result<bool,
         store_wants(&st.db, &job.source, job.user, &read, &specs).await?;
     }
     if kind == MediaKind::Album {
-        add_album(st, job, &target, work, &specs).await?;
+        add_album(st, job, &target, work, (&specs, found.recent)).await?;
         if let Some(l) = lock {
             l.commit().await?;
         }
@@ -490,7 +496,7 @@ async fn add_album(
     job: &Job,
     target_library: &crate::media::service::Target,
     work: &str,
-    specs: &[fliks_domain::media::wants::WantSpec],
+    (specs, search): (&[fliks_domain::media::wants::WantSpec], bool),
 ) -> Result<(), AppError> {
     let id = create_album_from(
         st,
@@ -516,7 +522,9 @@ async fn add_album(
     .bind(id)
     .execute(&st.db)
     .await?;
-    crate::media::service::search_added(st, id).await;
+    if search {
+        crate::media::service::search_added(st, id).await;
+    }
     Ok(())
 }
 
@@ -562,24 +570,6 @@ async fn stamp(st: &AppState, job: &Job, failed: i32) -> sqlx::Result<()> {
 /// Runs every follow and watch once; a failing one is logged and the rest go on.
 pub async fn run(st: &AppState) -> Result<(), String> {
     let jobs = jobs(st).await.map_err(|e| e.to_string())?;
-    run_jobs(st, &jobs).await
-}
-
-/// Runs the artist follow of `user` on `person` once, as the job does.
-pub async fn run_artist(st: &AppState, user: i32, person_id: i32) -> Result<(), String> {
-    let jobs: Vec<Job> = jobs(st)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .filter(|j| {
-            j.user == user
-                && matches!(j.source, Source::Artist { person, .. } if person == person_id)
-        })
-        .collect();
-    run_jobs(st, &jobs).await
-}
-
-async fn run_jobs(st: &AppState, jobs: &[Job]) -> Result<(), String> {
     if jobs.is_empty() {
         return Ok(());
     }
@@ -590,7 +580,7 @@ async fn run_jobs(st: &AppState, jobs: &[Job]) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     let (mut added, mut failed, mut ran) = (0, 0, 0);
-    for job in jobs {
+    for job in &jobs {
         match allowed(st, job, job.library).await {
             Ok(Some(_)) => {}
             Ok(None) => continue,
@@ -777,13 +767,13 @@ mod artist_tests {
                 .await
                 .unwrap()
         };
-        run_artist(&st, 1, 1).await.unwrap();
+        run(&st).await.unwrap();
         assert_eq!(count().await, 0, "nothing is new after a future since");
         sqlx::query("UPDATE person_follows SET scope = 'all'")
             .execute(&db)
             .await
             .unwrap();
-        run_artist(&st, 1, 1).await.unwrap();
+        run(&st).await.unwrap();
         assert_eq!(count().await, 1, "the back catalogue the profile wants");
         let date: Option<chrono::NaiveDate> =
             sqlx::query_scalar("SELECT album_first_release(id) FROM media WHERE type = 'album'")

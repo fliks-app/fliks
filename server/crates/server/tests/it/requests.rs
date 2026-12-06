@@ -2384,3 +2384,53 @@ async fn title_state_tells_pending_rows_only_and_names_the_requester_to_a_manage
         "{after}"
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn an_album_request_shows_its_media_by_the_link_with_its_monitoring(pool: PgPool) {
+    let c = ctx(pool).await;
+    q(&c.pool(), r#"INSERT INTO media (id, title, type, "libraryId", monitored) VALUES (60, 'Alpha', 'album', 1, true)"#).await;
+    q(
+        &c.pool(),
+        r#"INSERT INTO editions (id, "mediaId", family) VALUES (60, 60, 'audio')"#,
+    )
+    .await;
+    q(&c.pool(), r#"INSERT INTO items (id, "mediaId", "editionId", title, monitored) VALUES (601, 60, 60, 'a', true), (602, 60, 60, 'b', false)"#).await;
+    q(&c.pool(), r#"INSERT INTO track_details ("itemId", "mediaId", position) VALUES (601, 60, 1), (602, 60, 2)"#).await;
+    q(
+        &c.pool(),
+        r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value)
+             VALUES (60, 'album', 'musicbrainz', 'a0000000-0000-4000-8000-0000000000aa')"#,
+    )
+    .await;
+    q(&c.pool(), r#"INSERT INTO requests ("userId", kind, "mediaType", provider, "externalId", title, status, "mediaId", wants)
+             SELECT id, 'add', 'album', 'musicbrainz', 'a0000000-0000-4000-8000-0000000000bb', 'Alpha', 'approved', 60,
+                    '[{"family": "audio"}]'::jsonb
+               FROM users LIMIT 1"#).await;
+    let res = c
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/requests")
+                .header("x-fliks-kinds", "album")
+                .header("authorization", format!("Bearer {}", c.admin))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let s = res.status().as_u16();
+    let list: Value = serde_json::from_slice(
+        &axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(s, 200, "{list}");
+    let m = &list["data"][0]["media"];
+    assert_eq!(
+        (&m["id"], &m["monitoring"]),
+        (&json!(60), &json!("partial")),
+        "{list}"
+    );
+}

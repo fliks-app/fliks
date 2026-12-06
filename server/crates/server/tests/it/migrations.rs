@@ -448,3 +448,41 @@ async fn the_plugin_fk_migration_drops_foreign_keys_into_core(admin: PgPool) {
         "only the FK inside the plugin stays"
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_music_monitoring_migration_derives_albums_from_their_tracks(admin: PgPool) {
+    let pool = empty(&admin).await;
+    MIGRATOR.run_to(1_789_000_001_450, &pool).await.unwrap();
+    sql(
+        &pool,
+        r#"INSERT INTO media (id, title, type, monitored, "updatedAt") VALUES
+             (1, 'off', 'album', false, '2020-01-01'), (2, 'part', 'album', true, '2020-01-01'),
+             (3, 'bare', 'album', true, '2020-01-01'), (4, 'none', 'album', true, '2020-01-01');
+           INSERT INTO album_details ("mediaId", "firstReleaseDate") VALUES (1, NULL), (2, '1999-05-01');
+           INSERT INTO editions (id, "mediaId", family) VALUES (1, 1, 'audio'), (2, 2, 'audio'), (4, 4, 'audio');
+           INSERT INTO items (id, "mediaId", "editionId", title, monitored) VALUES
+             (1, 1, 1, 'a', true), (2, 2, 2, 'b', true), (3, 2, 2, 'c', false), (4, 4, 4, 'd', false);
+           INSERT INTO track_details ("itemId", "mediaId", position) VALUES (1, 1, 1), (2, 2, 1), (3, 2, 2), (4, 4, 1)"#,
+    )
+    .await;
+    fliks_server::db::migrate(&pool).await.unwrap();
+    let got: Vec<(i32, bool, String, bool)> = rows(
+        &pool,
+        r#"SELECT id, monitored, album_monitoring(id), "updatedAt" = '2020-01-01+00' FROM media ORDER BY id"#,
+    )
+    .await;
+    assert_eq!(
+        got,
+        [
+            (1, false, "none".into(), true),
+            (2, true, "partial".into(), true),
+            (3, true, "all".into(), true),
+            (4, false, "none".into(), true)
+        ],
+        "tracks follow an unmonitored album, a bare album keeps its flag, the backfill bumps nothing"
+    );
+    let tracks: Vec<(bool,)> = rows(&pool, "SELECT monitored FROM items WHERE id = 1").await;
+    assert_eq!(tracks, [(false,)]);
+    let date: Vec<(String,)> = rows(&pool, "SELECT album_first_release(2)::text").await;
+    assert_eq!(date, [("1999-05-01".into(),)]);
+}

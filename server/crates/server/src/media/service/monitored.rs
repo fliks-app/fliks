@@ -1,5 +1,6 @@
 //! Monitoring writes (rules 27, 32-33, 38-39): apply in a transaction, announce after the commit.
 use crate::{events::DomainEvent, requests::MediaRef, state::AppState};
+use fliks_domain::media::kind::MediaKind;
 use sqlx::PgConnection;
 
 /// What a monitored write really changed, announced once the transaction has committed.
@@ -18,9 +19,10 @@ impl MonitoredChange {
         for m in self.media {
             st.hub.emit_domain(DomainEvent::MediaMonitoredChanged {
                 media_id: i64::from(m.id),
-                monitored: self.monitored,
+                monitored: m.monitored,
             });
-            lifecycle.on_media_monitor_change(m, !self.monitored).await;
+            let was = !m.monitored;
+            lifecycle.on_media_monitor_change(m, was).await;
         }
         for (id, monitored) in self.flipped {
             st.hub.emit_domain(DomainEvent::MediaMonitoredChanged {
@@ -52,8 +54,9 @@ pub async fn apply_media_monitored(
     monitored: bool,
 ) -> Result<MonitoredChange, sqlx::Error> {
     let before = sqlx::query!(
-        r#"SELECT m.id, m.type AS "media_type!", m.monitored AS was FROM media m
-           WHERE m.id = ANY($1) ORDER BY m.id FOR NO KEY UPDATE"#,
+        r#"SELECT m.id, m.type AS "media_type!", m.monitored AS was,
+                  EXISTS (SELECT 1 FROM track_details td WHERE td."mediaId" = m.id AND td."orphanedAt" IS NULL) AS "tracked!"
+           FROM media m WHERE m.id = ANY($1) ORDER BY m.id FOR NO KEY UPDATE OF m"#,
         ids
     )
     .fetch_all(&mut *c)
@@ -68,9 +71,16 @@ pub async fn apply_media_monitored(
         .filter(|r| r.media_type != "series")
         .map(|r| r.id)
         .collect();
-    let media = before
+    // An album with tracks follows them; one without has nothing to derive from and stands on its flag.
+    let derived: Vec<(i32, bool)> = before
         .iter()
-        .filter(|r| r.was != monitored)
+        .filter(|r| r.media_type == "album" && r.tracked)
+        .map(|r| (r.id, r.was))
+        .collect();
+    let derived_ids: Vec<i32> = derived.iter().map(|(id, _)| *id).collect();
+    let mut media = before
+        .iter()
+        .filter(|r| r.was != monitored && !derived_ids.contains(&r.id))
         .map(|r| {
             Ok(MediaRef {
                 id: r.id,
@@ -81,7 +91,7 @@ pub async fn apply_media_monitored(
         .collect::<Result<Vec<_>, sqlx::Error>>()?;
     let changed: Vec<i32> = media.iter().map(|m| m.id).collect();
     sqlx::query!(
-        "UPDATE media SET monitored = $1 WHERE id = ANY($2) AND NOT (id = ANY($3))",
+        r#"UPDATE media SET monitored = $1, "updatedAt" = now() WHERE id = ANY($2) AND NOT (id = ANY($3))"#,
         monitored,
         &changed,
         &series
@@ -115,15 +125,32 @@ pub async fn apply_media_monitored(
     )
     .execute(&mut *c)
     .await?;
-    sqlx::query!(
+    let touched = sqlx::query_scalar!(
         r#"UPDATE items SET monitored = $1
-           WHERE "mediaId" IN (SELECT id FROM media WHERE id = ANY($2) AND "type" = 'album')
-             AND monitored IS DISTINCT FROM $1"#,
+           WHERE "mediaId" = ANY($2) AND monitored IS DISTINCT FROM $1
+             AND EXISTS (SELECT 1 FROM track_details td WHERE td."itemId" = items.id AND td."orphanedAt" IS NULL)
+           RETURNING "mediaId" AS "media!""#,
         monitored,
-        ids
+        &derived_ids
+    )
+    .fetch_all(&mut *c)
+    .await?;
+    sqlx::query!(
+        r#"UPDATE media SET "updatedAt" = now() WHERE id = ANY($1)"#,
+        &touched
     )
     .execute(&mut *c)
     .await?;
+    for (id, was) in derived {
+        let after = media_flag(&mut *c, id).await?.unwrap_or(was);
+        if after != was {
+            media.push(MediaRef {
+                id,
+                media_type: MediaKind::Album,
+                monitored: after,
+            });
+        }
+    }
     Ok(MonitoredChange {
         monitored,
         media,

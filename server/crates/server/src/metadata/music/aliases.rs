@@ -158,6 +158,10 @@ async fn add_album_alias(c: &mut PgConnection, media: i32, value: &str) -> sqlx:
 /// `from` is folded into `into`: its aliases and its live id (`old`) become `into`'s aliases, then the
 /// generic absorb moves what it owns. The caller `release`s the result once the transaction commits.
 async fn fold(c: &mut PgConnection, from: i32, into: i32, old: Option<&str>) -> sqlx::Result<Refs> {
+    sqlx::query("SELECT 1 FROM media WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE")
+        .bind(&[from, into][..])
+        .execute(&mut *c)
+        .await?;
     sqlx::query(
         r#"UPDATE media_external_id_aliases SET "mediaId" = $2 WHERE "mediaId" = $1 AND kind = 'album'"#,
     )

@@ -73,7 +73,8 @@ pub struct Scope<'a> {
 }
 
 /// The track a recording names, as `(media, item)`: one with a part of its own first, then a monitored album's;
-/// `owned` keeps only the tracks that have a file (their own or a shared one).
+/// `owned` keeps only the tracks that have a file (their own or a shared one); otherwise an orphaned track is no
+/// candidate.
 pub async fn item_of(
     db: &PgPool,
     scope: Scope<'_>,
@@ -90,6 +91,7 @@ pub async fn item_of(
             WHERE td.{column} = $1 AND ($2::int IS NULL OR td."mediaId" = $2)
               AND ($3::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $3, $5, $6))
               AND (NOT $4 OR track_file(td."itemId") IS NOT NULL)
+              AND ($4 OR td."orphanedAt" IS NULL)
             ORDER BY EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = td."itemId") DESC,
                      m.monitored DESC, td."itemId" LIMIT 1"#
     )))

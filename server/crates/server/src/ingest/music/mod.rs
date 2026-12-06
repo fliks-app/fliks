@@ -19,7 +19,8 @@ use crate::lyrics::discover::Embedded;
 use crate::{
     media::{
         field_sources::{Owner, locked_names},
-        items::lock_versions,
+        items::{lock_versions, new_track_item},
+        service::{announce_flip, lock_flag},
     },
     metadata::music::{
         people::{self, Credited},
@@ -618,6 +619,7 @@ async fn lay_out(st: &AppState, media: i32, fresh: &[i32], force: bool) -> Resul
     lock_versions(&mut tx, media)
         .await
         .map_err(|e| e.to_string())?;
+    let was = lock_flag(&mut tx, media).await.map_err(|e| e.to_string())?;
     let rows: Vec<FileRow> = sqlx::query_as::<_, (i32, String, Option<Value>, bool)>(
         r#"SELECT f.id, f."relativePath", f."streamInfo",
                   EXISTS (SELECT 1 FROM item_parts p WHERE p."mediaFileId" = f.id)
@@ -746,14 +748,12 @@ async fn lay_out(st: &AppState, media: i32, fresh: &[i32], force: bool) -> Resul
         let item = match heir {
             Some(item) => item,
             None => {
-                let item: i32 = sqlx::query_scalar(
-                    r#"INSERT INTO items ("mediaId", "editionId", monitored, title) VALUES ($1, $2, true, $3)
-                       RETURNING id"#,
+                let item = new_track_item(
+                    &mut tx,
+                    (media, edition),
+                    t.title.as_deref(),
+                    was.unwrap_or(true),
                 )
-                .bind(media)
-                .bind(edition)
-                .bind(&t.title)
-                .fetch_one(&mut *tx)
                 .await
                 .map_err(|e| e.to_string())?;
                 let position = next.entry(edition).or_default();
@@ -796,7 +796,10 @@ async fn lay_out(st: &AppState, media: i32, fresh: &[i32], force: bool) -> Resul
     album_facts(&mut tx, media, &all, editions)
         .await
         .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())
+    tx.commit().await.map_err(|e| e.to_string())?;
+    announce_flip(st, media, was)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// What the tags give the album and its editions while no provider has spoken: the details row, the album
@@ -1024,5 +1027,93 @@ mod tests {
                 Some("FRABC2400001".into())
             )
         );
+    }
+    async fn album_db(db: &sqlx::PgPool) -> AppState {
+        crate::db::migrate(db).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'M', '["album"]');
+               INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+               INSERT INTO media (id, title, type, "libraryId", "folderName", monitored) VALUES
+                 (1, 'off', 'album', 1, 'a', false), (2, 'on', 'album', 1, 'b', true);
+               INSERT INTO editions (id, "mediaId", family) VALUES (1, 1, 'audio'), (2, 2, 'audio')"#,
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        AppState::new(
+            db.clone(),
+            crate::config::Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        )
+    }
+
+    async fn file(db: &sqlx::PgPool, media: i32, name: &str) -> i32 {
+        sqlx::query_scalar(
+            r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "streamInfo")
+               VALUES ($1, 1, $2, 1, 'flac', '{}') RETURNING id"#,
+        )
+        .bind(media)
+        .bind(name)
+        .fetch_one(db)
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_new_track_is_monitored_as_its_album_is(db: sqlx::PgPool) {
+        let st = album_db(&db).await;
+        for (media, name) in [(1, "01 - One.flac"), (2, "01 - Two.flac")] {
+            let id = file(&db, media, name).await;
+            lay_out(&st, media, &[id], false).await.unwrap();
+        }
+        let got: Vec<(i32, bool)> =
+            sqlx::query_as(r#"SELECT i."mediaId", i.monitored FROM items i ORDER BY i."mediaId""#)
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        assert_eq!(got, [(1, false), (2, true)]);
+        let flags: Vec<bool> = sqlx::query_scalar("SELECT monitored FROM media ORDER BY id")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+        assert_eq!(
+            flags,
+            [false, true],
+            "a file does not monitor an unmonitored album"
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_layout_and_the_monitoring_route_do_not_deadlock(db: sqlx::PgPool) {
+        let st = album_db(&db).await;
+        for n in 1..=12 {
+            sqlx::query(
+                r#"WITH i AS (INSERT INTO items ("mediaId", "editionId", title, monitored)
+                                VALUES (2, 2, $1, true) RETURNING id)
+                   INSERT INTO track_details ("itemId", "mediaId", position, "trackNumber", "discNumber")
+                   SELECT id, 2, $2, $2, 1 FROM i"#,
+            )
+            .bind(format!("Song{n}"))
+            .bind(n)
+            .execute(&db)
+            .await
+            .unwrap();
+            let id = file(&db, 2, &format!("{n:02} - Song{n}.flac")).await;
+            let toggle = async {
+                let mut tx = db.begin().await.unwrap();
+                crate::media::service::apply_items_monitored(&mut tx, 2, None, n % 2 == 0)
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            };
+            let fresh = [id];
+            let (laid, ()) = tokio::join!(lay_out(&st, 2, &fresh, true), toggle);
+            laid.unwrap();
+        }
+        let paired: i64 = sqlx::query_scalar("SELECT count(*) FROM item_parts")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(paired, 12, "each file took the track made for it");
     }
 }

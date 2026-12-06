@@ -40,6 +40,7 @@ async fn ctx(pool: &PgPool) -> (Router, String) {
     let app = fliks_server::media::router()
         .merge(fliks_server::wanted::router())
         .merge(fliks_server::music::router())
+        .merge(fliks_server::persons::router())
         .with_state(st);
     (app, t)
 }
@@ -62,10 +63,12 @@ async fn call(app: &Router, t: &str, method: &str, uri: &str, body: Option<Value
     let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
         .await
         .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+    let body = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    (status, body)
 }
 
 async fn flag(pool: &PgPool, id: i32) -> (String, bool) {
@@ -307,4 +310,137 @@ async fn albums_sort_by_artist_and_release_date(pool: PgPool) {
     )
     .await;
     assert_eq!(order(&v), [10, 11]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_put_reports_the_derived_flag_and_bumps_updated_at(pool: PgPool) {
+    let (app, t) = ctx(&pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media (id, title, type, "libraryId", "folderName", monitored)
+             VALUES (12, 'Bare', 'album', 1, 'c', true);
+           UPDATE media SET "updatedAt" = '2020-01-01' WHERE id IN (11, 12)"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        flag(&pool, 12).await,
+        ("all".into(), true),
+        "no track: the flag stands"
+    );
+    let (s, _) = call(
+        &app,
+        &t,
+        "PUT",
+        "/api/media/12",
+        Some(json!({"monitored": false})),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert_eq!(flag(&pool, 12).await, ("none".into(), false));
+    let (s, _) = call(
+        &app,
+        &t,
+        "PUT",
+        "/api/media/11",
+        Some(json!({"monitored": true})),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert_eq!(flag(&pool, 11).await, ("all".into(), true));
+    let bumped: Vec<(i32, bool)> = sqlx::query_as(
+        r#"SELECT id, "updatedAt" > '2020-01-02' FROM media WHERE id IN (11, 12) ORDER BY id"#,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(bumped, [(11, true), (12, true)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_follow_scope_is_validated_and_a_move_to_all_queues_one_refresh(pool: PgPool) {
+    let (app, t) = ctx(&pool).await;
+    sqlx::query(r#"INSERT INTO person_external_ids ("personId", provider, value) VALUES (1, 'musicbrainz', 'a0000000-0000-4000-8000-0000000000f1')"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let uri = "/api/persons/1/follow";
+    let put = |b: Value| call(&app, &t, "PUT", uri, Some(b));
+    let (s, _) = put(json!({"libraryId": 1, "role": "artist", "scope": "bogus"})).await;
+    assert_eq!(s, 400, "an unknown scope");
+    let (s, _) =
+        put(json!({"libraryId": 1, "role": "artist", "scope": "all", "newReleases": false})).await;
+    assert_eq!(s, 400, "all needs new releases");
+    let (s, _) = put(json!({"libraryId": 1, "role": "author", "scope": "all"})).await;
+    assert_eq!(s, 400, "all is for an artist");
+    let queued = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM tasks WHERE kind = 'FollowRefresh'")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let (s, b) = put(json!({"libraryId": 1, "role": "artist"})).await;
+    assert_eq!((s, &b["follow"]["scope"]), (200, &json!("new")));
+    assert_eq!(queued().await, 0, "nothing to add yet");
+    let (s, b) = put(json!({"libraryId": 1, "role": "artist", "scope": "all"})).await;
+    assert_eq!((s, &b["follow"]["scope"]), (200, &json!("all")));
+    assert_eq!(queued().await, 1);
+    let (s, _) = put(json!({"libraryId": 1, "role": "artist", "scope": "all"})).await;
+    assert_eq!(s, 200);
+    assert_eq!(queued().await, 1, "all again is no move");
+    let (s, _) = put(json!({"libraryId": 1, "role": "artist", "newReleases": false})).await;
+    assert_eq!(s, 400, "the stored all scope needs new releases too");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_discography_of_an_owned_album_carries_its_monitoring(pool: PgPool) {
+    let (app, t) = ctx(&pool).await;
+    let (s, v) = call(&app, &t, "GET", "/api/persons/1/discography", None).await;
+    assert_eq!(s, 200);
+    let a = &v["albums"][0];
+    assert_eq!(
+        (
+            &a["mediaId"],
+            &a["monitoring"],
+            &a["missingMonitored"],
+            &a["trackCount"],
+            &a["ownedTrackCount"],
+            &a["releaseDate"]
+        ),
+        (
+            &json!(10),
+            &json!("partial"),
+            &json!(1),
+            &json!(3),
+            &json!(1),
+            &json!("1973-03-01")
+        )
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_unaired_episode_is_not_missing(pool: PgPool) {
+    let (app, t) = ctx(&pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES (20, 'Show', 'series', 1, 's');
+           INSERT INTO editions (id, "mediaId", family) VALUES (20, 20, 'video');
+           INSERT INTO item_groups (id, "mediaId", "number", monitored) VALUES (1, 20, 1, true);
+           INSERT INTO items (id, "groupId", "mediaId", "editionId", "number", monitored, "airDate") VALUES
+             (21, 1, 20, 20, 1, true, '2000-01-01'), (22, 1, 20, 20, 2, true, '2999-01-01'),
+             (23, 1, 20, 20, 3, true, NULL)"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, v) = call(&app, &t, "GET", "/api/media?type=series", None).await;
+    let show = v["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == 20)
+        .unwrap();
+    assert_eq!(
+        show["episodeStats"],
+        json!({"totalEpisodes": 3, "downloadedEpisodes": 0, "missingMonitored": 1})
+    );
 }

@@ -5,16 +5,23 @@ ON CONFLICT ("mediaId", "editionId", "kind") DO NOTHING;
 ALTER TABLE "album_details" DROP COLUMN "firstReleaseDate";
 
 CREATE FUNCTION album_first_release(media_id integer) RETURNS date LANGUAGE sql STABLE AS $$
-  SELECT "date" FROM media_release_dates WHERE "mediaId" = media_id AND "editionId" IS NULL AND "kind" = 'release'
+  SELECT (SELECT "date" FROM media_release_dates WHERE "mediaId" = media_id AND "editionId" IS NULL AND "kind" = 'release')
 $$;
 
--- An album's monitoring is derived from its non-orphaned tracks: 'none' | 'partial' | 'all'.
+-- An album's monitoring is derived from its non-orphaned tracks: 'none' | 'partial' | 'all'; with none, the flag stands.
 CREATE FUNCTION album_monitoring(media_id integer) RETURNS text LANGUAGE sql STABLE AS $$
-  SELECT CASE WHEN count(*) FILTER (WHERE i.monitored) = 0 THEN 'none'
+  SELECT CASE WHEN count(*) = 0 THEN CASE WHEN (SELECT m.monitored FROM media m WHERE m.id = media_id) THEN 'all' ELSE 'none' END
+              WHEN count(*) FILTER (WHERE i.monitored) = 0 THEN 'none'
               WHEN count(*) FILTER (WHERE NOT i.monitored) = 0 THEN 'all'
               ELSE 'partial' END
     FROM items i JOIN track_details td ON td."itemId" = i.id
    WHERE i."mediaId" = media_id AND td."orphanedAt" IS NULL
+$$;
+
+-- A track still to find: not orphaned, with no file of its own or a shared one.
+CREATE FUNCTION track_missing(item integer) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM track_details td WHERE td."itemId" = item AND td."orphanedAt" IS NULL)
+     AND track_file(item) IS NULL
 $$;
 
 ALTER TABLE "media" DISABLE TRIGGER set_updated_at;
@@ -23,8 +30,7 @@ ALTER TABLE "items" DISABLE TRIGGER set_updated_at;
 UPDATE "items" SET monitored = false
  WHERE monitored AND "mediaId" IN (SELECT id FROM "media" WHERE "type" = 'album' AND NOT monitored);
 UPDATE "media" SET monitored = album_monitoring(id) <> 'none'
- WHERE "type" = 'album' AND monitored IS DISTINCT FROM (album_monitoring(id) <> 'none')
-   AND EXISTS (SELECT 1 FROM track_details td WHERE td."mediaId" = media.id AND td."orphanedAt" IS NULL);
+ WHERE "type" = 'album' AND monitored IS DISTINCT FROM (album_monitoring(id) <> 'none');
 ALTER TABLE "media" ENABLE TRIGGER set_updated_at;
 ALTER TABLE "items" ENABLE TRIGGER set_updated_at;
 
@@ -53,19 +59,37 @@ BEGIN
      AND monitored IS DISTINCT FROM (album_monitoring(id) <> 'none');
 END $$;
 
+-- The triggers sync only what changed, as a series' do; every writer locks the album first (`lock_media`).
 CREATE FUNCTION album_tracks_sync() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM sync_album_monitored((SELECT array_agg(DISTINCT "mediaId") FROM changed WHERE "mediaId" IS NOT NULL));
   RETURN NULL;
 END $$;
+CREATE FUNCTION album_tracks_sync_update() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM sync_album_monitored((SELECT array_agg(DISTINCT x.id) FROM (
+    SELECT n."mediaId" AS id FROM new_rows n JOIN old_rows o USING ("itemId")
+     WHERE (n."orphanedAt" IS NULL) IS DISTINCT FROM (o."orphanedAt" IS NULL) OR n."mediaId" IS DISTINCT FROM o."mediaId"
+    UNION ALL
+    SELECT o."mediaId" FROM new_rows n JOIN old_rows o USING ("itemId") WHERE n."mediaId" IS DISTINCT FROM o."mediaId") x
+    WHERE x.id IS NOT NULL));
+  RETURN NULL;
+END $$;
+CREATE FUNCTION album_items_sync_update() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM sync_album_monitored((SELECT array_agg(DISTINCT n."mediaId") FROM new_rows n JOIN old_rows o USING (id)
+    JOIN media m ON m.id = n."mediaId" AND m."type" = 'album'
+    WHERE n.monitored IS DISTINCT FROM o.monitored OR n."mediaId" IS DISTINCT FROM o."mediaId"));
+  RETURN NULL;
+END $$;
 CREATE TRIGGER album_sync_insert AFTER INSERT ON "track_details"
   REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION album_tracks_sync();
 CREATE TRIGGER album_sync_update AFTER UPDATE ON "track_details"
-  REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION album_tracks_sync();
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION album_tracks_sync_update();
 CREATE TRIGGER album_sync_delete AFTER DELETE ON "track_details"
   REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION album_tracks_sync();
 CREATE TRIGGER album_sync_items AFTER UPDATE ON "items"
-  REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION album_tracks_sync();
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION album_items_sync_update();
 
 -- "new": albums released after the follow; "all": the back catalogue too.
 ALTER TABLE "person_follows" ADD COLUMN "scope" text NOT NULL DEFAULT 'new'

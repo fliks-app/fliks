@@ -33,6 +33,27 @@ pub(crate) async fn lock_media(c: &mut PgConnection, media: i32) -> sqlx::Result
         .map(drop)
 }
 
+/// A track of an album, monitored as the album is (`album_on`, read under its lock) unless the edition has a
+/// track left out on purpose.
+pub(crate) async fn new_track_item(
+    c: &mut PgConnection,
+    (media, edition): (i32, i32),
+    title: Option<&str>,
+    album_on: bool,
+) -> sqlx::Result<i32> {
+    sqlx::query_scalar(
+        r#"INSERT INTO items ("mediaId", "editionId", monitored, title)
+           VALUES ($1, $2, $4 AND NOT EXISTS (SELECT 1 FROM items x WHERE x."editionId" = $2 AND NOT x.monitored), $3)
+           RETURNING id"#,
+    )
+    .bind(media)
+    .bind(edition)
+    .bind(title)
+    .bind(album_on)
+    .fetch_one(c)
+    .await
+}
+
 /// The version that took the place of `version` of `item` when a merge replaced its files, if it
 /// still exists.
 pub(crate) async fn aliased(

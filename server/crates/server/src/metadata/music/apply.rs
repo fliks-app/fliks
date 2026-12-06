@@ -11,8 +11,9 @@ use crate::{
     ingest::record::file_records,
     media::{
         field_sources::{self, Owner, locked_names},
-        items::{edition_of, lock_versions},
+        items::{edition_of, lock_versions, new_track_item},
         service::{
+            announce_flip,
             fields::{Fields, apply, merge_unmatched},
             orphans,
         },
@@ -415,14 +416,16 @@ async fn write_release(
 ) -> Result<usize, AppError> {
     let mut tx = st.db.begin().await?;
     lock_versions(&mut tx, media).await?;
-    let alive: Option<i32> =
-        sqlx::query_scalar(r#"SELECT id FROM media WHERE id = $1 AND type = 'album' FOR UPDATE"#)
-            .bind(media)
-            .fetch_optional(&mut *tx)
-            .await?;
-    if alive.is_none() {
+    // Read before the orphaning below, which can flip the album: new tracks follow what the user left.
+    let alive: Option<bool> = sqlx::query_scalar(
+        r#"SELECT monitored FROM media WHERE id = $1 AND type = 'album' FOR UPDATE"#,
+    )
+    .bind(media)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(album_on) = alive else {
         return Ok(0);
-    }
+    };
     let edition = edition_of(&mut tx, media, Family::Audio).await?;
     let r = &ed.release;
     sqlx::query(
@@ -530,17 +533,12 @@ async fn write_release(
             .filter(|(j, _)| !used.contains(j))
             .map(|(_, t)| t)
         {
-            let item: i32 = sqlx::query_scalar(
-                // Monitored as the album is, unless a track was left out on purpose.
-                r#"INSERT INTO items ("mediaId", "editionId", monitored, title)
-                   VALUES ($1, $2, $4 AND (SELECT monitored FROM media WHERE id = $1) AND NOT EXISTS (
-                     SELECT 1 FROM items x WHERE x."editionId" = $2 AND NOT x.monitored), $3) RETURNING id"#,
+            let item = new_track_item(
+                &mut tx,
+                (media, edition),
+                Some(&t.title),
+                create == Create::AsAlbum && album_on,
             )
-            .bind(media)
-            .bind(edition)
-            .bind(&t.title)
-            .bind(create == Create::AsAlbum)
-            .fetch_one(&mut *tx)
             .await?;
             sqlx::query(
                 r#"INSERT INTO track_details ("itemId", "mediaId", position) VALUES ($1, $2, $3)"#,
@@ -555,6 +553,7 @@ async fn write_release(
         }
     }
     tx.commit().await?;
+    announce_flip(st, media, Some(album_on)).await?;
     Ok(created)
 }
 
@@ -636,4 +635,67 @@ pub async fn refresh(st: &AppState, media: i32, prio: Priority) -> Result<bool, 
     let src = Source { fetched, edition };
     write_album(st, media, ns, &src, &id, &lang, (create, prio)).await?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metadata::music::want::tests::{STD, fake, import, state};
+    use crate::sync::MutexExt;
+    use serde_json::json;
+
+    const OTHER: &str = "a0000000-0000-4000-8000-000000000009";
+
+    #[sqlx::test(migrations = false)]
+    async fn a_release_that_orphans_every_track_keeps_the_album_monitored(db: sqlx::PgPool) {
+        let f = fake();
+        f.editions.lock_clean().insert(
+            OTHER.into(),
+            json!({"externalId": OTHER, "releaseGroupId": crate::metadata::music::tests::GROUP,
+                   "title": "Alpha", "country": "GB", "status": "official", "media": "cd", "trackCount": 2,
+                   "tracks": [
+                     {"title": "Foo", "discNumber": 1, "position": 1, "number": 1, "durationMs": 50000,
+                      "recordingId": "b0000000-0000-4000-8000-0000000000a1"},
+                     {"title": "Bar", "discNumber": 1, "position": 2, "number": 2, "durationMs": 40000,
+                      "recordingId": "b0000000-0000-4000-8000-0000000000a2"}]}),
+        );
+        let st = state(&db, f).await;
+        let media = import(&st, STD).await;
+        let lang = st.metadata.lang.resolve(None).await.unwrap();
+        let edition = crate::metadata::music::fetch_edition(
+            &st,
+            Namespace::MUSICBRAINZ,
+            OTHER,
+            &lang,
+            Priority::Interactive,
+        )
+        .await
+        .unwrap();
+        write_release(&st, media, &edition, Create::AsAlbum)
+            .await
+            .unwrap();
+        let live: Vec<bool> = sqlx::query_scalar(
+            r#"SELECT i.monitored FROM items i JOIN track_details td ON td."itemId" = i.id
+               WHERE i."mediaId" = $1 AND td."orphanedAt" IS NULL"#,
+        )
+        .bind(media)
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        let (orphans, flag): (i64, bool) = sqlx::query_as(
+            r#"SELECT (SELECT count(*) FROM track_details WHERE "mediaId" = $1 AND "orphanedAt" IS NOT NULL),
+                      monitored FROM media WHERE id = $1"#,
+        )
+        .bind(media)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(orphans, 3, "the old tracks are left out");
+        assert_eq!(
+            live,
+            [true, true],
+            "the new tracks follow the album as it was"
+        );
+        assert!(flag);
+    }
 }

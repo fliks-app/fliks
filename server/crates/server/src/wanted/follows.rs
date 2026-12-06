@@ -11,6 +11,7 @@ use crate::{
         wants,
     },
     state::AppState,
+    tasks::{self, Entry, NewTask, Origin},
 };
 use axum::{
     Json,
@@ -215,6 +216,20 @@ pub async fn follow_put(
             "scope all is for an artist follow",
         ]));
     }
+    let (was_scope, was_new): (String, bool) = sqlx::query_as(
+        r#"SELECT scope, "newReleases" FROM person_follows
+           WHERE "userId" = $1 AND "personId" = $2 AND role = $3 FOR UPDATE"#,
+    )
+    .bind(a.user.id)
+    .bind(id)
+    .bind(role)
+    .fetch_optional(&mut *tx)
+    .await?
+    .unwrap_or_else(|| ("new".into(), true));
+    let scope = p.scope.clone().unwrap_or_else(|| was_scope.clone());
+    if scope == "all" && !p.new_releases.unwrap_or(was_new) {
+        return Err(AppError::bad_request(vec!["scope all needs newReleases"]));
+    }
     let wants = p.wants.as_deref().map(|w| wants_json(Some(w), kind));
     sqlx::query(
         r#"INSERT INTO person_follows ("userId", "personId", role, "newReleases", "libraryId", wants, scope)
@@ -236,21 +251,10 @@ pub async fn follow_put(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    if role == "artist" {
-        let scope: String = sqlx::query_scalar(
-            r#"SELECT scope FROM person_follows WHERE "userId" = $1 AND "personId" = $2 AND role = 'artist'"#,
-        )
-        .bind(a.user.id)
-        .bind(id)
-        .fetch_one(&st.db)
-        .await?;
-        if scope == "all" {
-            let (st, user) = (st.clone(), a.user.id);
-            tokio::spawn(async move {
-                if let Err(e) = super::refresh::run_artist(&st, user, id).await {
-                    tracing::warn!("FollowRefresh of artist #{id}: {e}");
-                }
-            });
+    if scope == "all" && was_scope != "all" {
+        let new = NewTask::new("FollowRefresh").origin(Origin::manual(Some(a.user.id)));
+        if let Err(e) = tasks::enqueue_as(&st, new, Entry::Route).await {
+            tracing::warn!("FollowRefresh not queued for artist #{id}: {e}");
         }
     }
     follow_body(&st, a.user.id, id, Some(role)).await
