@@ -6785,8 +6785,11 @@
   "acquisition_queue": {
     "page_title": "Téléchargements",
     "tab_queue": "File d’attente",
-    "queue_subtitle": "Transferts en cours, tous fournisseurs de téléchargement confondus.",
     "tab_history": "Historique",
+    "section_attention": "À traiter",
+    "section_active": "En cours",
+    "section_waiting": "En attente",
+    "action_open_media": "Ouvrir la fiche",
     "history_subtitle": "Transferts terminés, échoués et retirés.",
     "state_queued": "En file d’attente",
     "state_active": "Téléchargement",

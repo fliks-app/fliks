@@ -6785,8 +6785,11 @@
   "acquisition_queue": {
     "page_title": "Downloads",
     "tab_queue": "Warteschlange",
-    "queue_subtitle": "Laufende Übertragungen aller Download-Anbieter.",
     "tab_history": "Verlauf",
+    "section_attention": "Zu erledigen",
+    "section_active": "Läuft",
+    "section_waiting": "Wartet",
+    "action_open_media": "Titel öffnen",
     "history_subtitle": "Abgeschlossene, fehlgeschlagene und entfernte Übertragungen.",
     "state_queued": "In der Warteschlange",
     "state_active": "Wird heruntergeladen",

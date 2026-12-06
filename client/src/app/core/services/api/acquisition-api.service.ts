@@ -66,6 +66,14 @@ export class AcquisitionApiService {
     return firstValueFrom(this.http.post<void>(`/api/acquisition/queue/${queueId}/retry-import`, {}));
   }
 
+  pause(queueId: number): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/api/acquisition/queue/${queueId}/pause`, {}));
+  }
+
+  resume(queueId: number): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/api/acquisition/queue/${queueId}/resume`, {}));
+  }
+
   cancel(queueId: number, blocklist: boolean): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`/api/acquisition/queue/${queueId}`, { params: { blocklist } }));
   }

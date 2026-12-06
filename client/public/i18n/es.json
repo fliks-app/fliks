@@ -6785,8 +6785,11 @@
   "acquisition_queue": {
     "page_title": "Descargas",
     "tab_queue": "Cola",
-    "queue_subtitle": "Transferencias en curso, de todos los proveedores de descarga.",
     "tab_history": "Historial",
+    "section_attention": "Por atender",
+    "section_active": "En curso",
+    "section_waiting": "En espera",
+    "action_open_media": "Abrir la ficha",
     "history_subtitle": "Transferencias terminadas, fallidas y retiradas.",
     "state_queued": "En cola",
     "state_active": "Descargando",

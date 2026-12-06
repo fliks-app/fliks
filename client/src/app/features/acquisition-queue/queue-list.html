@@ -1,0 +1,191 @@
+<ng-template #poster let-r>
+  @if (r.posterUrl) {
+    <img [src]="r.posterUrl | resolveUrl" alt="" loading="lazy" class="w-12 aspect-[2/3] shrink-0 rounded-lg object-cover bg-base-300" />
+  } @else {
+    <div class="w-12 aspect-[2/3] shrink-0 rounded-lg bg-base-300 grid place-items-center text-base-content/40">
+      <svg [lucideIcon]="icons.Film" class="size-5" aria-hidden="true"></svg>
+    </div>
+  }
+</ng-template>
+
+<ng-template #menuButton let-r>
+  <button
+    #trigger
+    type="button"
+    class="btn btn-ghost btn-sm btn-square shrink-0"
+    [attr.aria-label]="'common.actions' | translate"
+    aria-haspopup="menu"
+    (click)="openMenu(r, trigger)"
+  >
+    @if (isBusy(r)) {
+      <span class="loading loading-spinner loading-xs"></span>
+    } @else {
+      <svg [lucideIcon]="icons.EllipsisVertical" class="size-5" aria-hidden="true"></svg>
+    }
+  </button>
+</ng-template>
+
+@if (loading()) {
+  <div class="flex justify-center py-10"><span class="loading loading-spinner"></span></div>
+} @else if (failed()) {
+  <p class="text-sm text-error py-6 text-center">{{ 'acquisition_queue.load_error' | translate }}</p>
+} @else if (!rows().length) {
+  <p class="text-sm text-base-content/60 py-10 text-center">{{ 'acquisition_queue.empty_queue' | translate }}</p>
+} @else {
+  @if (attention().length) {
+    <section class="mb-6" data-testid="queue-attention">
+      <h2 class="flex items-center gap-2 mb-2 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+        <svg [lucideIcon]="icons.TriangleAlert" class="size-4 text-error" aria-hidden="true"></svg>
+        {{ 'acquisition_queue.section_attention' | translate }} · {{ attention().length }}
+      </h2>
+      @for (r of attention(); track r.id) {
+        <article
+          class="rounded-box border p-3 mb-2"
+          [class]="r.state === 'import_failed' ? 'border-error/40 bg-error/5' : 'border-warning/40 bg-warning/5'"
+        >
+          <div class="flex gap-3">
+            <ng-container *ngTemplateOutlet="poster; context: { $implicit: r }" />
+            <div class="min-w-0 flex-1">
+              <button type="button" class="block max-w-full font-semibold truncate text-left hover:underline" (click)="openMedia(r)">{{ r.title }}</button>
+              <p class="m-0 text-sm" [class]="tone(r).text">
+                {{ stateLabels[r.state] | translate }}@if (r.state === 'stalled') { · {{ percent(r) }}}
+              </p>
+              @if (r.statusMessage) {
+                <p class="m-0 text-xs text-base-content/70 line-clamp-2 break-words">{{ r.statusMessage }}</p>
+              }
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mt-3">
+            @if (r.state === 'import_failed') {
+              <button type="button" class="btn btn-sm btn-primary gap-1.5" [disabled]="isBusy(r)" (click)="retryImport(r)">
+                <svg [lucideIcon]="icons.RefreshCw" class="size-4" aria-hidden="true"></svg>
+                {{ 'acquisition_queue.action_retry_import' | translate }}
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost gap-1.5" (click)="importDetail(r, true)">
+                <svg [lucideIcon]="icons.FolderOpen" class="size-4" aria-hidden="true"></svg>
+                {{ 'acquisition.action.manual_import' | translate }}
+              </button>
+            } @else {
+              <button type="button" class="btn btn-sm btn-primary gap-1.5" [disabled]="isBusy(r)" (click)="changeRelease(r)">
+                <svg [lucideIcon]="icons.Ban" class="size-4" aria-hidden="true"></svg>
+                {{ 'acquisition.action.change_release' | translate }}
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost gap-1.5" [disabled]="isBusy(r)" (click)="remove(r)">
+                <svg [lucideIcon]="icons.X" class="size-4" aria-hidden="true"></svg>
+                {{ 'acquisition_queue.action_remove' | translate }}
+              </button>
+            }
+            <span class="flex-1"></span>
+            <ng-container *ngTemplateOutlet="menuButton; context: { $implicit: r }" />
+          </div>
+        </article>
+      }
+    </section>
+  }
+
+  @if (moving().length) {
+    <section class="mb-6" data-testid="queue-moving">
+      <h2 class="flex items-center gap-2 mb-1 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+        <svg [lucideIcon]="icons.ArrowDown" class="size-4 text-info" aria-hidden="true"></svg>
+        {{ 'acquisition_queue.section_active' | translate }} · {{ moving().length }}
+        <span class="flex-1"></span>
+        @if (totalSpeed() > 0) {
+          <span class="normal-case tracking-normal text-info tabular-nums">{{ speed(totalSpeed()) }}</span>
+        }
+      </h2>
+      <ul class="divide-y divide-base-content/10">
+        @for (r of moving(); track r.id) {
+          <li class="flex gap-3 py-3">
+            <ng-container *ngTemplateOutlet="poster; context: { $implicit: r }" />
+            <div class="min-w-0 flex-1">
+              <div class="flex items-start gap-2">
+                <button type="button" class="flex-1 min-w-0 font-semibold truncate text-left hover:underline" (click)="openMedia(r)">{{ r.title }}</button>
+                <ng-container *ngTemplateOutlet="menuButton; context: { $implicit: r }" />
+              </div>
+              <p class="m-0 text-sm text-base-content/60 truncate">{{ meta(r) }}</p>
+              <progress class="progress h-1.5 w-full my-2" [class]="tone(r).bar" [value]="r.progress" max="100"></progress>
+              <div class="flex gap-2 text-xs tabular-nums">
+                <span [class]="tone(r).text">{{ stateLabels[r.state] | translate }}@if (r.state === 'active') { {{ percent(r) }}}</span>
+                <span class="flex-1"></span>
+                <span class="text-base-content/60">{{ pace(r) }}</span>
+              </div>
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (waiting().length) {
+    <section class="mb-6" data-testid="queue-waiting">
+      <h2 class="flex items-center gap-2 mb-1 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+        <svg [lucideIcon]="icons.Clock" class="size-4" aria-hidden="true"></svg>
+        {{ 'acquisition_queue.section_waiting' | translate }} · {{ waiting().length }}
+      </h2>
+      <ul class="divide-y divide-base-content/10">
+        @for (r of waiting(); track r.id) {
+          <li class="flex items-center gap-3 py-2">
+            <span class="size-2 shrink-0 rounded-full" [class]="r.state === 'paused' ? 'bg-base-content/30' : 'bg-base-content/60'"></span>
+            <button type="button" class="flex-1 min-w-0 truncate text-left hover:underline" (click)="openMedia(r)">{{ r.title }}</button>
+            <span class="text-xs text-base-content/60 shrink-0">{{ r.state === 'paused' ? (stateLabels[r.state] | translate) : meta(r) }}</span>
+            <ng-container *ngTemplateOutlet="menuButton; context: { $implicit: r }" />
+          </li>
+        }
+      </ul>
+    </section>
+  }
+}
+
+<app-popover-menu [open]="menuRow() !== null" [anchor]="menuAnchor()" [width]="320" [heading]="menuRow()?.title ?? ''" (closed)="closeMenu()">
+  @if (menuRow(); as r) {
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 py-2 m-0 text-sm" data-testid="queue-row-detail">
+      <dt class="text-base-content/60">{{ 'acquisition_queue.detail_release' | translate }}</dt>
+      <dd class="m-0 break-all">{{ r.sourceTitle }}</dd>
+      @if (r.quality) {
+        <dt class="text-base-content/60">{{ 'acquisition_queue.detail_quality' | translate }}</dt>
+        <dd class="m-0">{{ r.quality }}</dd>
+      }
+      @if (r.size) {
+        <dt class="text-base-content/60">{{ 'acquisition_queue.detail_size' | translate }}</dt>
+        <dd class="m-0">{{ bytes(r.size) }}</dd>
+      }
+      <dt class="text-base-content/60">{{ 'acquisition_queue.detail_source' | translate }}</dt>
+      <dd class="m-0">{{ r.source }} · {{ (methodLabels[r.method] ?? r.method) | translate }} · {{ when(r) }}</dd>
+    </dl>
+    <div class="border-t border-base-content/10 my-1"></div>
+    <button type="button" class="dropdown-item text-white" (click)="openMedia(r)">
+      <svg [lucideIcon]="icons.Film" class="h-5 w-5 shrink-0 opacity-80"></svg>
+      <span class="flex-1">{{ 'acquisition_queue.action_open_media' | translate }}</span>
+    </button>
+    @if (r.infoUrl) {
+      <a class="dropdown-item text-white" [href]="r.infoUrl" target="_blank" rel="noopener noreferrer" (click)="closeMenu()">
+        <svg [lucideIcon]="icons.ExternalLink" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ 'acquisition_queue.detail_link_open' | translate }}</span>
+      </a>
+    }
+    @if (r.state === 'import_failed') {
+      <button type="button" class="dropdown-item text-white" (click)="importDetail(r, false)">
+        <svg [lucideIcon]="icons.Info" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ 'acquisition.action.details' | translate }}</span>
+      </button>
+    }
+    @if (r.state === 'active' || r.state === 'queued' || r.state === 'stalled' || r.state === 'paused') {
+      <button type="button" class="dropdown-item text-white" (click)="pause(r)">
+        <svg [lucideIcon]="r.state === 'paused' ? icons.Play : icons.Pause" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ (r.state === 'paused' ? 'acquisition_queue.action_resume' : 'acquisition_queue.action_pause') | translate }}</span>
+      </button>
+    }
+    @if (r.state === 'active' || r.state === 'import_failed') {
+      <button type="button" class="dropdown-item text-white" (click)="changeRelease(r)">
+        <svg [lucideIcon]="icons.Ban" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ 'acquisition.action.change_release' | translate }}</span>
+      </button>
+    }
+    <button type="button" class="dropdown-item text-error" (click)="remove(r)">
+      <svg [lucideIcon]="icons.X" class="h-5 w-5 shrink-0 opacity-80"></svg>
+      <span class="flex-1">{{ 'acquisition_queue.action_remove' | translate }}</span>
+    </button>
+  }
+</app-popover-menu>
+
+<app-acquisition-modals class="contents" />

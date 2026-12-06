@@ -6785,8 +6785,11 @@
   "acquisition_queue": {
     "page_title": "Download",
     "tab_queue": "Coda",
-    "queue_subtitle": "Trasferimenti in corso, di tutti i fornitori di download.",
     "tab_history": "Cronologia",
+    "section_attention": "Da gestire",
+    "section_active": "In corso",
+    "section_waiting": "In attesa",
+    "action_open_media": "Apri la scheda",
     "history_subtitle": "Trasferimenti completati, falliti e rimossi.",
     "state_queued": "In coda",
     "state_active": "Download in corso",

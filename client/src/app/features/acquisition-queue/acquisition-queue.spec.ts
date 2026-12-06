@@ -8,8 +8,8 @@ import { BehaviorSubject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { By } from '@angular/platform-browser';
 import { SseService } from '../../core/services/sse.service';
-import { DataTableComponent } from '../../shared/components/data-table/data-table';
 import { AcquisitionQueueComponent } from './acquisition-queue';
+import { QueueListComponent } from './queue-list';
 
 function setup(view: 'queue' | 'history', query: Record<string, string> = {}) {
   const navigateByUrl = vi.fn();
@@ -34,12 +34,18 @@ function setup(view: 'queue' | 'history', query: Record<string, string> = {}) {
 }
 
 describe('AcquisitionQueueComponent', () => {
-  it('lists the open rows of the core queue, paged', () => {
-    const { http } = setup('queue');
+  it('groups the open rows: what needs a hand, what moves, what waits', async () => {
+    const { fixture, http } = setup('queue');
     const req = http.expectOne((r) => r.url === '/api/acquisition/queue');
-    expect(req.request.params.get('page')).toBe('1');
-    expect(req.request.params.get('pageSize')).toBe('25');
-    req.flush({ data: [], total: 0, page: 1, pageSize: 25 });
+    expect(req.request.params.get('pageSize')).toBe('100');
+    const row = (id: number, state: string) => ({ id, title: `t${id}`, state, progress: 10 });
+    req.flush({ data: [row(1, 'active'), row(2, 'stalled'), row(3, 'import_failed'), row(4, 'queued'), row(5, 'importing')], total: 5, page: 1, pageSize: 100 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const count = (section: string, item: string) => fixture.nativeElement.querySelectorAll(`[data-testid="${section}"] ${item}`).length;
+    expect(count('queue-attention', 'article')).toBe(2);
+    expect(count('queue-moving', 'li')).toBe(2);
+    expect(count('queue-waiting', 'li')).toBe(1);
     http.verify();
   });
 
@@ -70,9 +76,9 @@ describe('AcquisitionQueueComponent', () => {
     http.expectOne((r) => r.url === '/api/acquisition/history' && !r.params.has('mediaId')).flush({ data: [], total: 0, page: 1, pageSize: 25 });
   });
 
-  it('opens the media page of a row, and nothing without a media type', () => {
-    const { fixture, http, navigateByUrl } = setup('queue');
-    http.expectOne((r) => r.url === '/api/acquisition/queue').flush({ data: [], total: 0, page: 1, pageSize: 25 });
+  it('opens the media page of a history row, and nothing without a media type', () => {
+    const { fixture, http, navigateByUrl } = setup('history');
+    http.expectOne((r) => r.url === '/api/acquisition/history').flush({ data: [], total: 0, page: 1, pageSize: 25 });
     const resolve = (
       fixture.componentInstance as unknown as {
         resolveAction: (id: string, row: Record<string, unknown>) => (() => void) | undefined;
@@ -90,10 +96,10 @@ describe('AcquisitionQueueComponent', () => {
       .expectOne((r) => r.url === '/api/acquisition/queue')
       .flush({ data: [row(1, 10), row(2, 20)], total: 2, page: 1, pageSize: 25 });
     await fixture.whenStable();
-    const table = fixture.debugElement.query(By.directive(DataTableComponent)).componentInstance as DataTableComponent;
+    const list = fixture.debugElement.query(By.directive(QueueListComponent)).componentInstance as QueueListComponent;
     const sse = TestBed.inject(SseService);
     sse.queueEvents.next({ type: 'acquisition.queue', payload: { rows: [row(2, 55)] } });
-    expect(table.rows().map((r) => r['progress'])).toEqual([10, 55]);
+    expect(list['rows']().map((r) => r.progress)).toEqual([10, 55]);
     http.verify();
     sse.queueEvents.next({ type: 'acquisition.queue', payload: { rows: null } });
     http.expectOne((r) => r.url === '/api/acquisition/queue').flush({ data: [], total: 0, page: 1, pageSize: 25 });

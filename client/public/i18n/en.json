@@ -6785,8 +6785,11 @@
   "acquisition_queue": {
     "page_title": "Downloads",
     "tab_queue": "Queue",
-    "queue_subtitle": "Transfers in progress, across every download provider.",
     "tab_history": "History",
+    "section_attention": "Needs attention",
+    "section_active": "In progress",
+    "section_waiting": "Waiting",
+    "action_open_media": "Open the title",
     "history_subtitle": "Finished, failed and removed transfers.",
     "state_queued": "Queued",
     "state_active": "Downloading",

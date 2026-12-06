@@ -11,7 +11,7 @@ const k = (key: string) => `acquisition_queue.${key}`;
 export const QUEUE_URL = '/api/acquisition/queue';
 export const HISTORY_URL = '/api/acquisition/history';
 
-/** Both lists reload when a row joins or leaves; a provider's progress reports patch the queue rows in place. */
+/** Both lists reload when a row joins or leaves. */
 export const REFRESH_ON = ['queue.updated'];
 
 export const STATE_LABELS: Record<string, string> = {
@@ -38,17 +38,7 @@ const STATE_TONES: Record<string, BadgeTone> = {
   removed: 'ghost',
 };
 
-const stateColumn: TableColumn = {
-  key: 'state',
-  labelKey: k('col_state'),
-  labelKeys: STATE_LABELS,
-  badges: STATE_TONES,
-  detailField: 'statusMessage',
-  detailTitleKey: k('detail_reason'),
-  progressField: 'progress',
-};
-
-const METHOD_LABELS = {
+export const METHOD_LABELS: Record<string, string> = {
   auto: k('method_auto'),
   manual: k('method_manual'),
   rss: k('method_rss'),
@@ -68,56 +58,6 @@ const detail: RowAction = {
     { kind: 'link', key: 'infoUrl', labelKey: k('detail_link'), textKey: k('detail_link_open') },
   ],
 };
-
-export const QUEUE_COLUMNS: TableColumn[] = [
-  {
-    key: 'title',
-    labelKey: k('col_title'),
-    linkActionId: 'table.open-media',
-    subValues: [{ key: 'source', badges: { '*': 'neutral' } }],
-  },
-  stateColumn,
-  { key: 'size', labelKey: k('col_size'), format: 'bytes' },
-  { key: 'bytesPerSecond', labelKey: k('col_speed'), format: 'speed' },
-];
-
-export const QUEUE_ACTIONS: RowAction[] = [
-  detail,
-  {
-    kind: 'proxy',
-    labelKey: k('action_pause'),
-    method: 'POST',
-    path: `${QUEUE_URL}/:id/pause`,
-    visibleWhen: { key: 'state', in: ['queued', 'active', 'stalled'] },
-  },
-  {
-    kind: 'proxy',
-    labelKey: k('action_resume'),
-    method: 'POST',
-    path: `${QUEUE_URL}/:id/resume`,
-    visibleWhen: { key: 'state', in: ['paused'] },
-  },
-  {
-    kind: 'proxy',
-    labelKey: k('action_retry_import'),
-    method: 'POST',
-    path: `${QUEUE_URL}/:id/retry-import`,
-    visibleWhen: { key: 'state', in: ['import_failed'] },
-  },
-  {
-    kind: 'proxy',
-    labelKey: k('action_remove'),
-    method: 'DELETE',
-    path: `${QUEUE_URL}/:id`,
-    confirmKey: k('remove_confirm'),
-    confirmToggle: {
-      labelKey: k('remove_blocklist'),
-      hintKey: k('remove_blocklist_hint'),
-      param: 'blocklist',
-    },
-    tone: 'danger',
-  },
-];
 
 export const HISTORY_COLUMNS: TableColumn[] = [
   { key: 'date', labelKey: k('col_date'), format: 'date' },

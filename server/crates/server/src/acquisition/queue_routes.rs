@@ -92,6 +92,8 @@ struct Row {
     media_type: String,
     #[sqlx(rename = "mediaTitle")]
     media_title: String,
+    #[sqlx(rename = "posterUrl")]
+    poster_url: Option<String>,
     season: Option<i32>,
     episode: Option<i32>,
     #[sqlx(rename = "sourceName")]
@@ -115,7 +117,7 @@ struct Row {
 }
 
 const SELECT: &str = r#"SELECT q.id, q."pluginId", q."ref", q."mediaId", m.type AS "mediaType", m.title AS "mediaTitle",
-    q.season, q.episode, q."sourceName", q.title, q.quality, q.method, q."infoUrl", q.state, q.progress, q.size,
+    image_url(m."posterUrl") AS "posterUrl", q.season, q.episode, q."sourceName", q.title, q.quality, q.method, q."infoUrl", q.state, q.progress, q.size,
     q."bytesPerSecond", q.eta, q.error, q."createdAt", q."finishedAt"
   FROM acquisition_queue q JOIN media m ON m.id = q."mediaId""#;
 
@@ -140,6 +142,7 @@ fn wire(r: Row) -> Value {
         "mediaId": r.media_id,
         "mediaType": r.media_type,
         "title": label(&r),
+        "posterUrl": r.poster_url,
         "sourceTitle": r.title,
         "quality": r.quality,
         "source": r.source_name,
