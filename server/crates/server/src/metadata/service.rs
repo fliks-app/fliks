@@ -815,6 +815,19 @@ async fn seasons_of(
     Ok(seasons)
 }
 
+/// The seasons TVDB lists for a media's TVDB id, in its library's language.
+pub async fn tvdb_seasons(
+    st: &AppState,
+    media_id: i32,
+    tvdb_id: i32,
+    prio: Priority,
+) -> Result<Vec<SeasonDetails>, AppError> {
+    let m = load(st, media_id).await?;
+    let lib = library(st, m.library_id).await?;
+    let lang = language(st, lib.as_ref()).await?;
+    read_seasons(st, Namespace::TVDB, &tvdb_id.to_string(), None, &lang, prio).await
+}
+
 /// Rescan and relink entry point: the seasons only, no details.
 pub async fn seasons_for_media(
     st: &AppState,
