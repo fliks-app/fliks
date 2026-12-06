@@ -61,29 +61,38 @@ describe('MetadataImagesComponent', () => {
     const { el } = await setup([poster], answer([cand('a', null)], true));
     expect(el.querySelector('[data-testid="current-image"]')).toBeTruthy();
     expect(el.querySelectorAll('[data-testid="candidate"]')).toHaveLength(1);
-    expect(el.querySelector('[data-testid="candidate"][aria-pressed]')).toBeNull();
+    expect(el.querySelector('[data-testid="candidate"][aria-pressed="true"]')).toBeNull();
   });
 
   it('shows the language filter only when candidates carry languages', async () => {
     const withLang = await setup([poster], answer([cand('a', 'fr'), cand('b', null)]));
     expect(withLang.el.querySelectorAll('[data-testid="candidate"]')).toHaveLength(2);
-    expect(withLang.el.querySelector('[role="group"]')).not.toBeNull();
+    expect(withLang.el.querySelector('[data-testid="image-language"]')).not.toBeNull();
     TestBed.resetTestingModule();
     const without = await setup([poster], answer([cand('a', null)]));
-    expect(without.el.querySelector('[role="group"]')).toBeNull();
+    expect(without.el.querySelector('[data-testid="image-language"]')).toBeNull();
   });
 
-  it('picks a candidate by id, then reloads the list', async () => {
+  it('filters on the media metadata language by default, when a candidate has it', async () => {
+    const { el } = await setup([poster], { ...answer([cand('a', 'fr'), cand('b', 'en'), cand('c', null)]), language: 'fr' });
+    expect((el.querySelector('[data-testid="image-language"]') as HTMLSelectElement).value).toBe('fr');
+    expect(el.querySelectorAll('[data-testid="candidate"]')).toHaveLength(2);
+    TestBed.resetTestingModule();
+    const other = await setup([poster], { ...answer([cand('a', 'en')]), language: 'fr' });
+    expect((other.el.querySelector('[data-testid="image-language"]') as HTMLSelectElement).value).toBe('all');
+  });
+
+  it('stages a picked candidate without saving it, and drops it on a second click', async () => {
     const { fixture, http, el } = await setup([poster], answer([cand('a', null), cand('b', null)]));
-    (el.querySelectorAll('[data-testid="candidate"]')[1] as HTMLButtonElement).click();
-    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/media/7/images/poster');
-    expect(put.request.body).toEqual({ candidateId: 'b' });
-    put.flush({ url: '/api/images/x', locked: true });
-    await fixture.whenStable();
-    http.expectOne('/api/media/7/images/poster/candidates').flush(answer([cand('b', null), cand('a', null)], true));
-    await fixture.whenStable();
+    const b = () => el.querySelectorAll('[data-testid="candidate"]')[1] as HTMLButtonElement;
+    b().click();
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid="image-locked"]')).not.toBeNull();
+    expect([...fixture.componentInstance.picks().values()].map((p) => p.candidate.id)).toEqual(['b']);
+    expect(b().getAttribute('aria-pressed')).toBe('true');
+    http.expectNone((r) => r.method === 'PUT');
+    b().click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.picks().size).toBe(0);
   });
 
   it('unlocks the image by its metadata name', async () => {

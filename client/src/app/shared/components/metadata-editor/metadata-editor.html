@@ -62,7 +62,7 @@
             </div>
           }
           @case ('images') {
-            <app-metadata-images [slots]="m.slots" [noImages]="m.noImages" [names]="names()" (changed)="imagesChanged()" />
+            <app-metadata-images [slots]="m.slots" [noImages]="m.noImages" [names]="names()" [(picks)]="picks" (changed)="imagesChanged()" />
           }
           @case ('credits') {
             @if (creditsSection(); as c) {

@@ -18,7 +18,7 @@ import { EditSection, type CreditEntry } from './metadata-edit-section';
 import { modelOf, type EditorModel } from './metadata-editor-model';
 import { MetadataCreditsComponent } from './metadata-credits';
 import { MetadataFieldComponent } from './metadata-field';
-import { MetadataImagesComponent } from './metadata-images';
+import { type ImagePick, MetadataImagesComponent } from './metadata-images';
 
 type Tab = 'info' | 'images' | 'credits' | 'ids';
 
@@ -54,6 +54,7 @@ export class MetadataEditorComponent {
   protected readonly tab = signal<Tab>('info');
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
+  protected readonly picks = signal<ReadonlyMap<string, ImagePick>>(new Map());
   private target: EditorTarget | null = null;
   /** Something was saved: the page behind reloads when the dialog closes. */
   private touched = false;
@@ -63,7 +64,7 @@ export class MetadataEditorComponent {
   protected readonly tabs = computed<Tab[]>(() => ['info', 'images', ...(this.creditsSection() ? (['credits'] as const) : []), ...(this.model()?.media ? (['ids'] as const) : [])]);
   protected readonly names = computed(() => Object.fromEntries((this.model()?.media?.providers ?? []).map((p) => [p.provider, p.name])));
   protected readonly locked = computed(() => this.sections().reduce((n, s) => n + s.lockedCount(), 0));
-  protected readonly changed = computed(() => this.sections().some((s) => s.changed()));
+  protected readonly changed = computed(() => this.picks().size > 0 || this.sections().some((s) => s.changed()));
   protected readonly subtitle = computed(() => {
     const m = this.model();
     return m ? [this.translate.instant(`metadata_editor.kind.${m.kind}`), m.detail].filter(Boolean).join(' · ') : '';
@@ -112,6 +113,7 @@ export class MetadataEditorComponent {
   protected async open(target: EditorTarget): Promise<void> {
     this.target = target;
     this.touched = false;
+    this.picks.set(new Map());
     this.tab.set('info');
     this.model.set(null);
     this.sections.set([]);
@@ -161,6 +163,11 @@ export class MetadataEditorComponent {
         s.apply(res, res.fieldSources);
         this.touched = true;
       }
+      for (const { slot, candidate } of this.picks().values()) {
+        await this.api.pick(slot.level, slot.id, slot.slot, candidate.id);
+        this.touched = true;
+      }
+      this.picks.set(new Map());
       this.toast.success(this.translate.instant('metadata_editor.saved'));
       this.close();
     } catch {

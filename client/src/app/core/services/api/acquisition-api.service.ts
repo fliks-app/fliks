@@ -12,6 +12,11 @@ export interface AcquisitionQueueRow {
   sourceTitle: string;
   size: number | null;
   statusMessage: string | null;
+  quality: string;
+  source: string;
+  method: string;
+  infoUrl: string | null;
+  date: string;
 }
 
 export interface JournalQuery {

@@ -450,11 +450,10 @@ function build(
   };
   // Only the admin's none_matched title and line say how many releases were rejected.
   const found = state === 'none_matched' && admin ? (search?.found ?? 0) : null;
-  const lineFamily = family === 'season_pack' ? 'pack' : family;
   const title = text(k(family, 'title', admin, variant('title')), params, found);
   const detail = state === 'upcoming' ? null : text(k(family, 'detail', admin, variant('detail')), params);
-  const line = text(k(lineFamily, 'line', admin, variant('line')), params, found);
-  const short = text(k(lineFamily, 'short', admin, variant('short')), params);
+  const line = text(k(family, 'line', admin, variant('line')), params, found);
+  const short = text(k(family, 'short', admin, variant('short')), params);
 
   const chip: AcquisitionChip | null = flight
     ? {

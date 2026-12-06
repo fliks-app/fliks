@@ -7298,10 +7298,10 @@
       "detail": "Nel pacchetto della stagione {{season}}: {{facts}}.",
       "detail_viewer": "Disponibile tra circa {{eta}}, con il resto della stagione.",
       "detail_soon_viewer": "Disponibile a breve, con il resto della stagione.",
-      "line": "Nel pacchetto della stagione{{pct}}",
+      "line": "Nella stagione{{pct}}",
       "line_viewer": "Arriva con la stagione{{pct}}",
       "line_soon_viewer": "Arriva con la stagione{{pct}}",
-      "short": "Pacchetto stagione{{pct}}",
+      "short": "Nella stagione{{pct}}",
       "short_viewer": "Pacchetto stagione{{pct}}",
       "short_soon_viewer": "Pacchetto stagione{{pct}}"
     },
@@ -7310,7 +7310,13 @@
       "title_viewer": "La stagione {{season}} sta arrivando{{pct}}",
       "detail": "{{facts}}",
       "detail_viewer": "Gli episodi saranno disponibili tra circa {{eta}}.",
-      "detail_soon_viewer": "Gli episodi saranno disponibili a breve."
+      "detail_soon_viewer": "Gli episodi saranno disponibili a breve.",
+      "line": "Stagione completa{{pct}}",
+      "short": "Stagione completa{{pct}}",
+      "line_viewer": "La stagione sta arrivando{{pct}}",
+      "line_soon_viewer": "La stagione sta arrivando{{pct}}",
+      "short_viewer": "La stagione sta arrivando{{pct}}",
+      "short_soon_viewer": "La stagione sta arrivando{{pct}}"
     },
     "stalled": {
       "title": "Download bloccato{{pct}}",

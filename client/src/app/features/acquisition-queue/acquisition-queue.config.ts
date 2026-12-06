@@ -5,6 +5,7 @@ import type {
   TableColumn,
   TableFilter,
 } from '../../shared/components/data-table/data-table.types';
+import { METHOD_LABELS } from '../../shared/components/transfer-facts/transfer-facts';
 
 const k = (key: string) => `acquisition_queue.${key}`;
 
@@ -38,11 +39,6 @@ const STATE_TONES: Record<string, BadgeTone> = {
   removed: 'ghost',
 };
 
-export const METHOD_LABELS: Record<string, string> = {
-  auto: k('method_auto'),
-  manual: k('method_manual'),
-  rss: k('method_rss'),
-};
 
 const detail: RowAction = {
   kind: 'detail',

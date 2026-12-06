@@ -4,11 +4,12 @@ import { DownloadProgressService } from '../../../core/services/download-progres
 import { DownloadDetailModalComponent } from '../download-detail-modal/download-detail-modal';
 import { AcquisitionHistoryModalComponent } from './acquisition-history-modal';
 import { AcquisitionImportDetailModalComponent } from './acquisition-import-detail-modal';
+import { AcquisitionTransferModalComponent } from './acquisition-transfer-modal';
 
 /** Hosts the acquisition modals once per detail page; `AcquisitionModalsService` says which one is open. */
 @Component({
   selector: 'app-acquisition-modals',
-  imports: [AcquisitionHistoryModalComponent, AcquisitionImportDetailModalComponent, DownloadDetailModalComponent],
+  imports: [AcquisitionHistoryModalComponent, AcquisitionImportDetailModalComponent, AcquisitionTransferModalComponent, DownloadDetailModalComponent],
   templateUrl: './acquisition-modals.html',
 })
 export class AcquisitionModalsComponent {

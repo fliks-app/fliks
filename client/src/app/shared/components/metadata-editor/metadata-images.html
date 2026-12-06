@@ -32,17 +32,17 @@
             <span>{{ 'metadata_editor.no_provider_images' | translate }}</span>
           </div>
         }
-        <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           @if (filterable()) {
-            <div class="join" role="group" [attr.aria-label]="'metadata_editor.language' | translate">
-              <button type="button" class="btn btn-sm join-item" [class.btn-active]="lang() === 'all'" (click)="lang.set('all')">{{ 'metadata_editor.lang_all' | translate }}</button>
+            <select appTvSelect class="select select-bordered select-sm w-full sm:w-48" [attr.aria-label]="'metadata_editor.language' | translate" data-testid="image-language" (change)="lang.set($any($event.target).value)">
+              <option value="all" [selected]="lang() === 'all'">{{ 'metadata_editor.lang_all' | translate }}</option>
               @for (l of languages(); track l) {
-                <button type="button" class="btn btn-sm join-item uppercase" [class.btn-active]="lang() === l" (click)="lang.set(l)">{{ l }}</button>
+                <option [value]="l" [selected]="lang() === l">{{ langName(l) }}</option>
               }
               @if (hasTextless()) {
-                <button type="button" class="btn btn-sm join-item" [class.btn-active]="lang() === NONE" (click)="lang.set(NONE)">{{ 'metadata_editor.lang_none' | translate }}</button>
+                <option [value]="NONE" [selected]="lang() === NONE">{{ 'metadata_editor.lang_none' | translate }}</option>
               }
-            </div>
+            </select>
           }
           <div class="ms-auto flex flex-wrap items-center gap-2">
             @if (d.current.locked) {
@@ -75,20 +75,21 @@
           <div class="-m-2 grid gap-4 p-2" [class]="cols()" data-testid="candidates">
             @if (d.current.url; as url) {
               <div class="text-left" data-testid="current-image">
-                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg outline-3 outline-primary outline-offset-2" [style.aspect-ratio]="ratio()">
+                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg outline-3 outline-success outline-offset-2" [style.aspect-ratio]="ratio()">
                   <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="url | resolveUrl: 'thumb'" alt="" />
                   @if (currentSource(); as cs) {
-                    <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)]"><span class="truncate">{{ cs }}</span></span>
+                    <span class="absolute left-1.5 top-1.5 max-w-[calc(100%-3.5rem)] truncate rounded-md bg-black/60 px-1.5 text-sm text-white">{{ cs }}</span>
                   }
-                  @if (d.current.locked) {
-                    <span class="badge badge-soft badge-warning absolute right-1.5 top-1.5" [attr.aria-label]="'metadata_editor.source.manual' | translate">
-                      <svg [lucideIcon]="icons.Lock" class="size-3.5"></svg>
+                  <span class="absolute right-1.5 top-1.5 flex items-center gap-1">
+                    @if (d.current.locked) {
+                      <span class="badge badge-warning badge-sm" role="img" [attr.aria-label]="'metadata_editor.source.manual' | translate">
+                        <svg [lucideIcon]="icons.Lock" class="size-3.5"></svg>
+                      </span>
+                    }
+                    <span class="flex size-6 items-center justify-center rounded-full bg-success text-success-content shadow" role="img" [attr.aria-label]="'metadata_editor.current' | translate">
+                      <svg [lucideIcon]="icons.Check" class="size-4" stroke-width="3"></svg>
                     </span>
-                  }
-                </span>
-                <span class="mt-1.5 flex items-center gap-1 text-sm text-primary">
-                  <svg [lucideIcon]="icons.Check" class="size-4"></svg>
-                  {{ 'metadata_editor.current' | translate }}
+                  </span>
                 </span>
               </div>
             }
@@ -97,13 +98,14 @@
                 type="button"
                 class="cand cursor-pointer text-left transition-transform hover:scale-[1.04] focus-visible:scale-[1.04] disabled:cursor-wait"
                 [disabled]="busy()"
+                [attr.aria-pressed]="picked() === c.id"
                 [attr.aria-label]="source(c) + (resolution(c) ? ' ' + resolution(c) : '')"
                 data-testid="candidate"
                 (click)="pick(c)"
               >
-                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg" [style.aspect-ratio]="ratio()">
+                <span class="relative block overflow-hidden rounded-box bg-base-300 shadow-lg outline-offset-2" [class.outline-3]="picked() === c.id" [class.outline-primary]="picked() === c.id" [style.aspect-ratio]="ratio()">
                   <img class="size-full" [class.object-contain]="s.shape === 'logo'" [class.object-cover]="s.shape !== 'logo'" [src]="c.previewUrl | resolveUrl: 'thumb'" alt="" loading="lazy" />
-                  <span class="badge badge-soft badge-neutral absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)]"><span class="truncate">{{ source(c) }}</span></span>
+                  <span class="absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-md bg-black/60 px-1.5 text-sm text-white">{{ source(c) }}</span>
                   @if (resolution(c); as r) {
                     <span class="absolute bottom-1.5 right-1.5 rounded-md bg-black/60 px-1.5 text-sm text-white">{{ r }}</span>
                   }

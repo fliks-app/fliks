@@ -304,7 +304,7 @@
               </div>
 
               @if (awaitsSearch(row) && acquisitionFacts(row); as facts) {
-                <app-acquisition-line [facts]="facts" />
+                <app-acquisition-line [facts]="facts" [besideChip]="true" />
               }
             </div>
 

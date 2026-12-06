@@ -6,6 +6,9 @@
     @case ('import_detail') {
       <app-acquisition-import-detail-modal [ctx]="m.ctx" [queueId]="m.queueId" [row]="m.row" [manual]="m.manual" />
     }
+    @case ('transfer') {
+      <app-acquisition-transfer-modal [row]="m.row" />
+    }
     @case ('download') {
       <app-download-detail-modal [progress]="progress(m.ctx.base.mediaId)" />
     }

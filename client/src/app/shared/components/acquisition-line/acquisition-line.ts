@@ -34,6 +34,8 @@ export class AcquisitionLineComponent {
   readonly variant = input<'line' | 'short'>('line');
   /** Offer the row's search buttons. */
   readonly actions = input(false);
+  /** A status chip beside the line already shows the transfer: say nothing while one is in flight. */
+  readonly besideChip = input(false);
 
   protected readonly view = computed(() => this.views.describe(this.facts()));
   protected readonly runner = acquisitionRunner();
@@ -41,7 +43,7 @@ export class AcquisitionLineComponent {
   /** Nothing for a unit that has its file or reads as available. */
   protected readonly line = computed(() => {
     const v = this.view();
-    return v.state === 'available' || v.compact ? null : this.variant() === 'short' ? v.short : v.line;
+    return v.state === 'available' || v.compact || (this.besideChip() && v.chip) ? null : this.variant() === 'short' ? v.short : v.line;
   });
 
   protected readonly rowActions = computed(() => {
