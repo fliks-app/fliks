@@ -6206,6 +6206,8 @@
     "any_release": "Jedes Erscheinungsdatum",
     "released": "Erschienen",
     "upcoming": "Demnächst",
+    "filter_kind": "Typ",
+    "filter_release": "Erscheinung",
     "load_error": "Die Liste konnte nicht geladen werden.",
     "empty": "Nichts wird gesucht.",
     "more": "Mehr anzeigen"
@@ -7175,6 +7177,16 @@
       "line_searched_next": "Kein Download · gesucht {{when}}, nächste {{next}}",
       "short_searched": "Kein Download"
     },
+    "unprofiled": {
+      "title": "Kein Qualitätsprofil",
+      "title_viewer": "Wartet auf einen Administrator",
+      "detail": "Fliks sucht nicht danach, solange kein Qualitätsprofil gewählt ist.",
+      "detail_viewer": "Ein Administrator muss die Qualität wählen, bevor Fliks danach suchen kann.",
+      "line": "Kein Qualitätsprofil · nicht gesucht",
+      "line_viewer": "Wartet auf einen Administrator",
+      "short": "Kein Qualitätsprofil",
+      "short_viewer": "Wartet auf einen Administrator"
+    },
     "searching": {
       "title": "Suche läuft",
       "title_viewer": "Suche läuft",
@@ -7332,6 +7344,7 @@
       "view_releases_one": "Release ansehen",
       "view_releases_other": "Die {{count}} Releases ansehen",
       "edit_profile": "Profil bearbeiten",
+      "choose_profile": "Profil wählen",
       "request": "Anfragen",
       "notify": "Mich benachrichtigen",
       "details": "Details",

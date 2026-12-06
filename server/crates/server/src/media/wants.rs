@@ -221,6 +221,8 @@ pub struct Wanted {
     pub language: Option<String>,
     #[sqlx(rename = "wantId")]
     pub want_id: i32,
+    #[sqlx(rename = "qualityProfileId")]
+    pub quality_profile_id: Option<i32>,
     #[sqlx(skip)]
     pub last_search: Option<serde_json::Value>,
 }
@@ -247,7 +249,7 @@ pub async fn wanted(
     let kind = kind.map(MediaKind::as_str);
     let mut rows: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT m.id AS "mediaId", m.type AS "type", m.title, m.year, image_url(m."posterUrl") AS "posterUrl", rel.date AS "releaseDate",
-                  w.family, w.language, w.id AS "wantId" {filter}
+                  w.family, w.language, w.id AS "wantId", w."qualityProfileId" {filter}
            ORDER BY rel.date DESC NULLS LAST, m.id, w.family, w.language NULLS FIRST, w.id OFFSET $7 LIMIT $8"#
     )))
     .bind(&vis.libs)

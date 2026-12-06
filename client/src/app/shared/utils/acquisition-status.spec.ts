@@ -202,6 +202,7 @@ describe('describeAcquisition: layout', () => {
   const layout: [AcquisitionState, Partial<Parameters<typeof view>[0]>, number, string][] = [
     ['unmonitored', { monitored: false }, 0, 'idle'],
     ['never', {}, 0, 'idle'],
+    ['unprofiled', { profiled: false }, 0, 'warn'],
     ['found_none', { unit: unit({ lastSearch: search() }) }, 0, 'warn'],
     ['none_matched', { unit: unit({ lastSearch: search({ found: 2 }) }) }, 0, 'warn'],
     ['requested', { request: {} }, 0, 'idle'],
@@ -463,6 +464,17 @@ describe('describeAcquisition: actions', () => {
     expect(ids(view({ ...imp, canGrab: false }))).toEqual(['retry_import', 'manual_import', 'change_release']);
     expect(ids(view({ leaves: [leaf()], canManageQueue: false }))).toEqual(['details']);
     expect(ids(view({ unit: unit({ transfer: transfer('failed') }), canGrab: false }))).toEqual([]);
+  });
+
+  it('no quality profile: never searched, whatever the history, until one is chosen', () => {
+    const v = view({ profiled: false, unit: unit({ lastSearch: search() }) });
+    expect(v).toMatchObject({ state: 'unprofiled', tone: 'warning' });
+    expect(v.actions).toMatchObject([{ id: 'edit_profile', lead: true, labelKey: 'acquisition.action.choose_profile' }]);
+    expect(ids(view({ profiled: false, canEditProfile: false }))).toEqual([]);
+    expect(ids(view({ profiled: false, scope: 'episode' }))).toEqual([]);
+    expect(view({ profiled: false, leaves: [leaf()] }).state).toBe('downloading');
+    expect(view({ profiled: false, monitored: false }).state).toBe('unmonitored');
+    expect(view({ profiled: undefined }).state).toBe('never');
   });
 
   it('a kind without a profile editor never offers edit_profile', () => {

@@ -10,6 +10,7 @@ export type AcquisitionState =
   | 'unmonitored'
   | 'upcoming'
   | 'never'
+  | 'unprofiled'
   | 'searching'
   | 'found_none'
   | 'none_matched'
@@ -150,6 +151,8 @@ export interface AcquisitionInput {
   watching?: boolean;
   /** False where the kind has no wants or profile editor to open (comics). */
   editableProfile?: boolean;
+  /** False when no want carries a quality profile: the sweep never searches it. Unknown reads as profiled. */
+  profiled?: boolean;
   /** Whether the title can be requested (viewer without `media.create`). */
   canRequest?: boolean;
   /** The viewer holds `requests.manage` and the title has a pending request to approve. */
@@ -168,6 +171,7 @@ const LAYOUT: Record<AcquisitionState, { step: AcquisitionView['step']; stepStat
   unmonitored: { step: 0, stepState: 'idle', tone: 'neutral', icon: 'EyeOff' },
   upcoming: { step: 0, stepState: 'idle', tone: 'neutral', icon: 'Calendar' },
   never: { step: 0, stepState: 'idle', tone: 'neutral', icon: 'Clock' },
+  unprofiled: { step: 0, stepState: 'warn', tone: 'warning', icon: 'SlidersHorizontal' },
   searching: { step: 0, stepState: 'active', tone: 'info', icon: 'LoaderCircle', spin: true },
   found_none: { step: 0, stepState: 'warn', tone: 'warning', icon: 'SearchX' },
   none_matched: { step: 0, stepState: 'warn', tone: 'warning', icon: 'Filter' },
@@ -330,6 +334,8 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
   switch (state) {
     case 'unmonitored':
       return [a('monitor', true, 'Eye'), a('manual_search', false, 'List')];
+    case 'unprofiled':
+      return unit ? [] : [a('edit_profile', true, 'SlidersHorizontal', 'acquisition.action.choose_profile')];
     case 'never':
       return [a('search', true, 'Zap', scoped ?? 'acquisition.action.search_now'), a('manual_search', false, 'List')];
     case 'found_none':
@@ -381,6 +387,7 @@ export function describeAcquisition(i: AcquisitionInput, fmt: AcquisitionFormat)
     return build(latest.state, i, fmt, now, { flight: null, viaPack: latest.viaPack, latest });
   }
   if (i.request) return build('requested', i, fmt, now, { flight: null, viaPack: false, latest });
+  if (i.profiled === false && i.monitored) return build('unprofiled', i, fmt, now, { flight: null, viaPack: false, latest: null });
   if (i.airDate && time(i.airDate) > now) return build('upcoming', i, fmt, now, { flight: null, viaPack: false, latest });
   if (!i.monitored) return build('unmonitored', i, fmt, now, { flight: null, viaPack: false, latest });
   if (!latest) return build('never', i, fmt, now, { flight: null, viaPack: false, latest });

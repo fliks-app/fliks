@@ -57,6 +57,25 @@ describe('WantedComponent', () => {
     expect(cells[1].textContent).toContain('none_matched');
   });
 
+  it('tells a row without a quality profile that it is never searched', async () => {
+    const { http, settle, el } = await setup();
+    http.expectOne('/api/wanted?page=1&limit=25').flush({ data: [{ ...row(1, 'Alpha'), qualityProfileId: null }, { ...row(2, 'Beta'), qualityProfileId: 3 }], total: 2 });
+    await settle();
+    const cells = [...el.querySelectorAll('[data-testid="wanted-last-search"]')];
+    expect(cells[0].textContent).toContain('unprofiled');
+    expect(cells[1].textContent).toContain('never');
+  });
+
+  it('filters by release from the phone select', async () => {
+    const { http, settle, el } = await setup();
+    http.expectOne('/api/wanted?page=1&limit=25').flush({ data: [], total: 0 });
+    await settle();
+    const select = el.querySelectorAll<HTMLSelectElement>('[data-testid="wanted-filters"] select')[1];
+    select.value = 'false';
+    select.dispatchEvent(new Event('change'));
+    http.expectOne((r) => r.url === '/api/wanted' && r.params.get('released') === 'false').flush({ data: [], total: 0 });
+  });
+
   it('asks again with the kind filter and shows the empty state', async () => {
     const { http, settle, el } = await setup();
     http.expectOne('/api/wanted?page=1&limit=25').flush({ data: [row(1, 'Alpha')], total: 1 });

@@ -6206,6 +6206,8 @@
     "any_release": "Qualsiasi uscita",
     "released": "Usciti",
     "upcoming": "In arrivo",
+    "filter_kind": "Tipo",
+    "filter_release": "Uscita",
     "load_error": "Impossibile caricare l'elenco.",
     "empty": "Non si cerca nulla.",
     "more": "Mostra altro"
@@ -7175,6 +7177,16 @@
       "line_searched_next": "Nessun download · cercato {{when}}, prossima {{next}}",
       "short_searched": "Nessun download"
     },
+    "unprofiled": {
+      "title": "Nessun profilo di qualità",
+      "title_viewer": "In attesa di un amministratore",
+      "detail": "Fliks non lo cercherà finché non viene scelto un profilo di qualità.",
+      "detail_viewer": "Un amministratore deve sceglierne la qualità prima che Fliks possa cercarlo.",
+      "line": "Nessun profilo di qualità · non cercato",
+      "line_viewer": "In attesa di un amministratore",
+      "short": "Nessun profilo di qualità",
+      "short_viewer": "In attesa di un amministratore"
+    },
     "searching": {
       "title": "Ricerca in corso",
       "title_viewer": "Ricerca in corso",
@@ -7332,6 +7344,7 @@
       "view_releases_one": "Vedi la release",
       "view_releases_other": "Vedi le {{count}} release",
       "edit_profile": "Modifica il profilo",
+      "choose_profile": "Scegli un profilo",
       "request": "Richiedi",
       "notify": "Avvisami",
       "details": "Dettagli",

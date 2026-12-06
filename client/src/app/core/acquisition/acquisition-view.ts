@@ -18,7 +18,7 @@ import { AuthService } from '../services/auth.service';
 import { SERVER_SINCE, ServerVersionService } from '../services/server-version.service';
 import { DownloadProgressService, type DownloadLeaf, type MediaDownloadProgress } from '../services/download-progress.service';
 import { TvService } from '../services/tv.service';
-import type { AcquisitionBase } from './acquisition';
+import { WantsStore, acquirable, type AcquisitionBase } from './acquisition';
 import { AcquisitionFormatService } from './acquisition-format';
 import type { AcquisitionActionContext } from './acquisition-actions.service';
 
@@ -82,6 +82,7 @@ export class AcquisitionViewService {
   private readonly downloads = inject(DownloadProgressService);
   private readonly format = inject(AcquisitionFormatService);
   private readonly translate = inject(TranslateService);
+  private readonly wants = inject(WantsStore);
 
   /** Holds `media.grab`: release names, reasons, searches, releases, history. */
   canGrab(): boolean {
@@ -106,6 +107,17 @@ export class AcquisitionViewService {
     this.translate.currentLang();
     if (!this.serverVersion.supports(SERVER_SINCE.acquisitionStatus)) return HIDDEN_ACQUISITION_VIEW;
     const leaves = acquisitionLeaves(this.downloads.progress().get(facts.mediaId), facts);
-    return describeAcquisition(acquisitionInput(facts, leaves, { canGrab: this.canGrab(), canManageQueue: this.canManageQueue(), canMonitor: this.canMonitor(), canEditProfile: this.canEditProfile() }, !this.tv.isTv()), this.format.format);
+    const profiled = facts.profiled ?? this.profiled(facts);
+    return describeAcquisition(acquisitionInput({ ...facts, profiled }, leaves, { canGrab: this.canGrab(), canManageQueue: this.canManageQueue(), canMonitor: this.canMonitor(), canEditProfile: this.canEditProfile() }, !this.tv.isTv()), this.format.format);
+  }
+
+  /** From the title's wants once loaded (the detail page loads them); a book want reads its own. */
+  private profiled(facts: AcquisitionFacts): boolean | undefined {
+    const wants = this.wants.wantsOf(facts.mediaId);
+    if (!wants.length) return undefined;
+    const own = facts.unit && 'family' in facts.unit ? (facts.unit as WantAcquisition) : null;
+    if (!own) return acquirable(wants);
+    const want = wants.find((w) => w.family === own.family && (w.language ?? null) === (own.language ?? null));
+    return want ? want.qualityProfileId != null : undefined;
   }
 }

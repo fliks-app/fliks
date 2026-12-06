@@ -6206,6 +6206,8 @@
     "any_release": "Any release",
     "released": "Released",
     "upcoming": "Upcoming",
+    "filter_kind": "Type",
+    "filter_release": "Release",
     "load_error": "Unable to load the wanted list.",
     "empty": "Nothing is wanted.",
     "more": "Show more"
@@ -7175,6 +7177,16 @@
       "line_searched_next": "Nothing downloading · searched {{when}}, next {{next}}",
       "short_searched": "Nothing downloading"
     },
+    "unprofiled": {
+      "title": "No quality profile",
+      "title_viewer": "Waiting for an administrator",
+      "detail": "Fliks will not search for it until a quality profile is chosen.",
+      "detail_viewer": "An administrator has to choose its quality before Fliks can search for it.",
+      "line": "No quality profile · not searched",
+      "line_viewer": "Waiting for an administrator",
+      "short": "No quality profile",
+      "short_viewer": "Waiting for an administrator"
+    },
     "searching": {
       "title": "Searching",
       "title_viewer": "Searching",
@@ -7332,6 +7344,7 @@
       "view_releases_one": "View the release",
       "view_releases_other": "View the {{count}} releases",
       "edit_profile": "Edit the profile",
+      "choose_profile": "Choose a profile",
       "request": "Request",
       "notify": "Notify me",
       "details": "Details",
