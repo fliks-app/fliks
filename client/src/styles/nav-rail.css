@@ -214,8 +214,7 @@ body.tv .rail-item {
   display: flex;
   align-items: center;
 }
-.rail-user,
-.rail-user .dropdown {
+.rail-user {
   display: block;
   flex: 1 1 0;
   min-width: 0;

@@ -1,77 +1,83 @@
-<app-dropdown-menu [placement]="placement()">
-  <button
-    trigger
-    type="button"
-    [class]="row() ? 'rail-item' : 'btn btn-ghost btn-circle'"
-    [attr.aria-label]="row() ? null : ('nav.user_menu' | translate)"
-  >
-    @if (auth.user(); as user) {
-      @if (row()) {
-        <span class="rail-icon">
-          <app-user-avatar [username]="user.username" [avatar]="user.avatar" size="w-5 h-5 text-sm border border-primary/40" />
-        </span>
-        <span class="rail-label">{{ user.username }}</span>
-      } @else {
-        <app-user-avatar
-          [username]="user.username"
-          [avatar]="user.avatar"
-          size="w-7 h-7 md:w-9 md:h-9 text-sm border border-primary/40"
-        />
-      }
-    } @else {
-      <svg [lucideIcon]="icons.User" class="h-5 w-5 md:h-6 md:w-6"></svg>
-    }
-  </button>
+<button
+  #trigger
+  type="button"
+  aria-haspopup="menu"
+  [attr.aria-expanded]="open()"
+  (click)="open.set(!open())"
+  [class]="row() ? 'rail-item' : 'btn btn-ghost btn-circle'"
+  [attr.aria-label]="row() ? null : ('nav.user_menu' | translate)"
+>
   @if (auth.user(); as user) {
-    <div class="border-b border-white/10 pb-1 mb-1">
-      <a
-        [routerLink]="tv.isTv() ? ['/account'] : ['/profile', user.id]"
-        class="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-white/5"
-      >
-        <app-user-avatar [username]="user.username" [avatar]="user.avatar" size="w-8 h-8 text-sm" />
-        <div class="min-w-0 flex-1">
-          <p class="font-semibold truncate text-white">{{ user.username }}</p>
-        </div>
+    @if (row()) {
+      <span class="rail-icon">
+        <app-user-avatar [username]="user.username" [avatar]="user.avatar" size="w-5 h-5 text-sm border border-primary/40" />
+      </span>
+      <span class="rail-label">{{ user.username }}</span>
+    } @else {
+      <app-user-avatar
+        [username]="user.username"
+        [avatar]="user.avatar"
+        size="w-7 h-7 md:w-9 md:h-9 text-sm border border-primary/40"
+      />
+    }
+  } @else {
+    <svg [lucideIcon]="icons.User" class="h-5 w-5 md:h-6 md:w-6"></svg>
+  }
+</button>
+<!-- Anchored outside the rail, whose clip would cut a wider panel. -->
+<app-popover-menu [open]="open()" [anchor]="trigger" [placement]="placement()" (closed)="open.set(false)">
+  <div (click)="closeOnItem($event)">
+    @if (auth.user(); as user) {
+      <div class="border-b border-white/10 pb-1 mb-1">
+        <a
+          [routerLink]="tv.isTv() ? ['/account'] : ['/profile', user.id]"
+          class="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-white/5"
+        >
+          <app-user-avatar [username]="user.username" [avatar]="user.avatar" size="w-8 h-8 text-sm" />
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold truncate text-white">{{ user.username }}</p>
+          </div>
+        </a>
+      </div>
+    }
+    <a routerLink="/account" class="dropdown-item text-white">
+      <svg [lucideIcon]="icons.User" class="h-5 w-5 shrink-0 opacity-80"></svg>
+      <span class="flex-1">{{ 'nav.account_settings' | translate }}</span>
+    </a>
+    <!-- The rail shows its own settings button beside the menu. -->
+    @if (!row()) {
+      <a routerLink="/app-settings" class="dropdown-item text-white">
+        <svg [lucideIcon]="icons.Settings" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ 'nav.app_settings' | translate }}</span>
       </a>
-    </div>
-  }
-  <a routerLink="/account" class="dropdown-item text-white">
-    <svg [lucideIcon]="icons.User" class="h-5 w-5 shrink-0 opacity-80"></svg>
-    <span class="flex-1">{{ 'nav.account_settings' | translate }}</span>
-  </a>
-  <!-- The rail shows its own settings button beside the menu. -->
-  @if (!row()) {
-    <a routerLink="/app-settings" class="dropdown-item text-white">
-      <svg [lucideIcon]="icons.Settings" class="h-5 w-5 shrink-0 opacity-80"></svg>
-      <span class="flex-1">{{ 'nav.app_settings' | translate }}</span>
+    }
+    <!-- Its route already refuses a TV, so the entry only led to a dead end. -->
+    @if (auth.canAccessSettings() && !tv.isTv()) {
+      <a routerLink="/admin" class="dropdown-item text-white">
+        <svg [lucideIcon]="icons.Shield" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ 'nav.administration' | translate }}</span>
+        @if (systemAttention() > 0) {
+          <span class="badge badge-xs badge-error" [attr.aria-label]="'nav.system_attention' | translate"></span>
+        }
+      </a>
+    }
+    <a routerLink="/pending-requests" class="dropdown-item text-white">
+      <svg [lucideIcon]="icons.MonitorSmartphone" class="h-5 w-5 shrink-0 opacity-80"></svg>
+      <span class="flex-1">{{ 'pending_requests.menu_entry' | translate }}</span>
     </a>
-  }
-  <!-- Its route already refuses a TV, so the entry only led to a dead end. -->
-  @if (auth.canAccessSettings() && !tv.isTv()) {
-    <a routerLink="/admin" class="dropdown-item text-white">
-      <svg [lucideIcon]="icons.Shield" class="h-5 w-5 shrink-0 opacity-80"></svg>
-      <span class="flex-1">{{ 'nav.administration' | translate }}</span>
-      @if (systemAttention() > 0) {
-        <span class="badge badge-xs badge-error" [attr.aria-label]="'nav.system_attention' | translate"></span>
-      }
-    </a>
-  }
-  <a routerLink="/pending-requests" class="dropdown-item text-white">
-    <svg [lucideIcon]="icons.MonitorSmartphone" class="h-5 w-5 shrink-0 opacity-80"></svg>
-    <span class="flex-1">{{ 'pending_requests.menu_entry' | translate }}</span>
-  </a>
-  <button type="button" (click)="switchUser()" class="dropdown-item text-white">
-    <svg [lucideIcon]="icons.Repeat" class="h-5 w-5 shrink-0 opacity-80"></svg>
-    <span class="flex-1">{{ 'nav.switch_user' | translate }}</span>
-  </button>
-  @if (canChangeServer) {
-    <button type="button" (click)="changeServer()" class="dropdown-item text-white">
-      <svg [lucideIcon]="icons.Server" class="h-5 w-5 shrink-0 opacity-80"></svg>
-      <span class="flex-1">{{ 'nav.change_server' | translate }}</span>
+    <button type="button" (click)="switchUser()" class="dropdown-item text-white">
+      <svg [lucideIcon]="icons.Repeat" class="h-5 w-5 shrink-0 opacity-80"></svg>
+      <span class="flex-1">{{ 'nav.switch_user' | translate }}</span>
     </button>
-  }
-  <button type="button" (click)="logout()" class="dropdown-item text-error">
-    <svg [lucideIcon]="icons.LogOut" class="h-5 w-5 shrink-0"></svg>
-    <span class="flex-1">{{ 'nav.logout' | translate }}</span>
-  </button>
-</app-dropdown-menu>
+    @if (canChangeServer) {
+      <button type="button" (click)="changeServer()" class="dropdown-item text-white">
+        <svg [lucideIcon]="icons.Server" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ 'nav.change_server' | translate }}</span>
+      </button>
+    }
+    <button type="button" (click)="logout()" class="dropdown-item text-error">
+      <svg [lucideIcon]="icons.LogOut" class="h-5 w-5 shrink-0"></svg>
+      <span class="flex-1">{{ 'nav.logout' | translate }}</span>
+    </button>
+  </div>
+</app-popover-menu>

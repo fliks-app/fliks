@@ -143,7 +143,8 @@ export class PopoverMenuComponent {
    * It flips side when the requested one can't fit a usable menu, and its free space caps `maxHeight`. */
   readonly position = computed(() => {
     const p = this.place();
-    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    // Without the scrollbar: a fixed box's `right` is measured from the scrollbar's inner edge.
+    const viewportW = typeof document !== 'undefined' ? document.documentElement.clientWidth : 1280;
     // `width` is a min-width: a right-aligned box is pinned by `right` so wider content grows away from the anchor, up to the gutter.
     if (!p.alignRight) return { ...p, right: null as number | null, maxWidth: viewportW - p.left - 8 };
     return { ...p, left: null as number | null, right: viewportW - p.left - p.width, maxWidth: p.left + p.width - 8 };
@@ -162,7 +163,7 @@ export class PopoverMenuComponent {
     const wantTop = placement.startsWith('top');
     const onEnd = placement.endsWith('end');
     const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const viewportW = typeof document !== 'undefined' ? document.documentElement.clientWidth : 1280;
 
     // Side flyout (submenu): open beside the anchor, top-aligned; flip to the
     // other side when the preferred one can't fit the menu width.
