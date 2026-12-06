@@ -17,6 +17,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 0,
+                "missingMonitored": 1,
                 "totalEpisodes": 1
               },
               "fanartUrl": null,
@@ -87,6 +88,7 @@
               "digitalRelease": null,
               "episodeStats": {
                 "downloadedEpisodes": 2,
+                "missingMonitored": 1,
                 "totalEpisodes": 3
               },
               "fanartUrl": null,
