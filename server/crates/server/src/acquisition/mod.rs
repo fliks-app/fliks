@@ -11,14 +11,15 @@ use fliks_domain::media::kind::MediaKind;
 use fliks_domain::profiles::default_allowed;
 use fliks_domain::release::parsing::quality::{app_quality_by_id, rank_from_quality_string};
 use fliks_domain::release::parsing::season_episode::{
-    ReleaseCoverage, coverage_of, parse_season_episode,
+    ReleaseCoverage, coverage_of, parse_release_season_episode,
 };
 use fliks_domain::release::scoring::{
-    AudioLanguageItem, CustomFormat, ExpectedTitle, Param, QualityProfileItem, ReleaseCandidate,
-    ScoreOptions, SearchMedia, SizeLimits, WhenUnreadable, allowed_audio_language_ids,
-    build_allowed_quality_ids, index_title_expectations, leads_with_expectation,
-    matches_indexed_expectation, max_resolution_from_quality_strings, release_flags,
-    release_lead_tokens, release_title_tokens, resolve_search_titles, score_and_sort_releases,
+    AiredSeason, AiredSpecial, AudioLanguageItem, CustomFormat, ExpectedTitle, Param,
+    QualityProfileItem, ReleaseCandidate, ScoreOptions, SearchMedia, SizeLimits, Special,
+    WhenUnreadable, allowed_audio_language_ids, build_allowed_quality_ids,
+    index_title_expectations, leads_with_expectation, matches_indexed_expectation,
+    max_resolution_from_quality_strings, release_flags, release_lead_tokens, release_title_tokens,
+    resolve_search_titles, score_and_sort_releases,
 };
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
@@ -736,6 +737,124 @@ INSERT INTO library_folders ("libraryId", path) VALUES (1, '/m');
                 .unwrap()
                 .search_units
                 .is_empty()
+        );
+    }
+
+    /// Specials E01 (a Christmas special with an English title, scene S02E04) and E02 after season 2.
+    async fn series_with_specials(db: &PgPool) -> Vec<i32> {
+        series_with_episodes(db).await;
+        let edition = crate::media::items::video_edition(db, 1).await.unwrap();
+        let group: i32 = sqlx::query_scalar(
+            r#"INSERT INTO item_groups ("mediaId", "number", monitored) VALUES (1, 0, true) RETURNING id"#,
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        let mut items = vec![];
+        for (n, title, english, air) in [
+            (1, "Le Bal", Some("The Winter Ball"), "2020-12-25"),
+            (2, "Coulisses", None, "2020-02-01"),
+        ] {
+            items.push(sqlx::query_scalar(
+                r#"INSERT INTO items ("mediaId", "editionId", "groupId", "number", title, "englishTitle", "airDate", monitored)
+                   VALUES (1, $1, $2, $3, $4, $5, $6::date, true) RETURNING id"#,
+            )
+            .bind(edition)
+            .bind(group)
+            .bind(n)
+            .bind(title)
+            .bind(english)
+            .bind(air)
+            .fetch_one(db)
+            .await
+            .unwrap());
+        }
+        let entries = serde_json::json!({"entries": [
+            {"sceneSeason": 2, "sceneEpisode": 4, "season": 0, "episode": 1},
+            {"sceneSeason": 2, "sceneEpisode": 0, "season": 0, "episode": 2},
+        ]});
+        sqlx::query(r#"INSERT INTO scene_mappings ("tvdbId", entries) VALUES (7, $1)"#)
+            .bind(sqlx::types::Json(entries))
+            .execute(db)
+            .await
+            .unwrap();
+        items
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_special_is_searched_by_every_name_release_groups_give_it(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        let items = series_with_specials(&db).await;
+        let st = app_state(&db);
+        let units = |id: i32| {
+            let st = &st;
+            async move {
+                context(st, 1, None, None, None, Some(id as u32))
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .search_units
+                    .into_iter()
+                    .map(|u| (u.group, u.number, u.label))
+                    .collect::<Vec<_>>()
+            }
+        };
+        let label = |l: &str| Some(l.to_owned());
+        assert_eq!(
+            units(items[0]).await,
+            [
+                (Some(0), Some(1.0), None),
+                (Some(0), Some(1.0), label("The Winter Ball")),
+                (Some(2), Some(4.0), None),
+                (Some(0), Some(1.0), label("Christmas")),
+            ]
+        );
+        assert_eq!(units(items[1]).await, [(Some(0), Some(2.0), None)]);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_special_is_scored_by_its_titles_numbers_and_season(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        series_with_specials(&db).await;
+        let st = app_state(&db);
+        let release = |id: &str, title: &str| t::CandidateRelease {
+            id: id.into(),
+            title: title.into(),
+            size: 1_500 * 1_048_576,
+            seeders: 5,
+            leechers: 0,
+            publish_date: "2026-01-01T00:00:00Z".into(),
+            flags: None,
+            freeleech: None,
+            download_volume_factor: None,
+            source_ref: "ix".into(),
+            min_seeders: None,
+            unknown_language_iso_code: None,
+            blocked: false,
+        };
+        let releases = vec![
+            release("title", "Show.The.Winter.Ball.1080p.WEB-DL-GRP"),
+            release("season", "Show.S02.Christmas.Special.720p.HDTV.x264-GRP"),
+            release("scene", "Show.S02E04.720p.HDTV.x264-GRP"),
+            release("year", "Show.2020.Christmas.Special.720p.HDTV.x264-GRP"),
+            release(
+                "other-year",
+                "Show.2019.Christmas.Special.720p.HDTV.x264-GRP",
+            ),
+            release("unnamed", "Show.720p.HDTV.x264-GRP"),
+            release("pack", "Show.S02.720p.HDTV.x264-GRP"),
+        ];
+        let scored = release::score(&st, 1, Some(0), Some(1), releases)
+            .await
+            .unwrap();
+        let mismatched: BTreeSet<&str> = scored
+            .iter()
+            .filter(|r| r.rejections.iter().any(|j| j.code == "EPISODE_MISMATCH"))
+            .map(|r| r.id.as_str())
+            .collect();
+        assert_eq!(
+            mismatched,
+            BTreeSet::from(["other-year", "unnamed", "pack"])
         );
     }
 

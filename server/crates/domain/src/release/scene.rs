@@ -96,6 +96,18 @@ impl SceneMap {
 
     /// A parse of a release or file name in scene numbering, as aired numbering; none when it
     /// covers a scene number the mapping gives two aired targets.
+    /// The scene numbers of special `episode` that name a real scene episode.
+    pub fn special_scene_units(&self, episode: i64) -> Vec<(i64, i64)> {
+        self.entries
+            .iter()
+            .filter(|e| e.season == 0 && e.episode == episode)
+            .filter(|e| e.scene_season > 0 && e.scene_episode > 0)
+            .map(Entry::scene)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+
     pub fn translate(&self, p: &ParsedSeasonEpisode) -> Option<ParsedSeasonEpisode> {
         let Some(season) = p.season.filter(|s| *s > 0) else {
             return Some(p.clone());

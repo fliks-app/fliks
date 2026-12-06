@@ -1,5 +1,6 @@
 //! Why a release is not a perfect match (`computeRejections`, `release-rejection.helper.ts`).
 use super::sizes::{SizeLimits, detect_codec_size_factor};
+use super::special::Special;
 use super::titles::*;
 use crate::js::round;
 use crate::release::parsing::quality::parse_release_quality;
@@ -92,6 +93,9 @@ pub struct RejectionInput {
     /// Video names open with the work title; book and music names open with the creator.
     #[serde(default)]
     pub title_leads: bool,
+    /// The special `expected_episode` names when `expected_season` is 0.
+    #[serde(default)]
+    pub special: Option<Special>,
 }
 
 /// `S04E03`, `S04`, `E03`, `?`; ranges `S01-S03`, `S01E04-E05`.
@@ -265,6 +269,25 @@ fn episode_block(o: &RejectionInput, title: &str, out: &mut Vec<ReleaseRejection
         .coverage
         .clone()
         .unwrap_or_else(|| release_coverage(title));
+    if let (Some(0), Some(n), Some(special)) = (o.expected_season, o.expected_episode, &o.special) {
+        let series = o
+            .expected_title
+            .as_ref()
+            .map_or(&[][..], ExpectedTitle::as_slice);
+        if !special.names(n, title, &cov, series) {
+            out.push(rej(
+                "EPISODE_MISMATCH",
+                vec![
+                    (
+                        "expected",
+                        Param::Str(format_season_episode(Some(0), Some(n), None, None)),
+                    ),
+                    ("actual", Param::Str(format_coverage(&cov))),
+                ],
+            ));
+        }
+        return;
+    }
     let wrong_season =
         matches!((o.expected_season, cov.seasons), (Some(e), Some(s)) if !within(&s, e));
     let wrong_episode =

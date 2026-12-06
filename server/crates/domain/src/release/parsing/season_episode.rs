@@ -135,6 +135,27 @@ pub fn parse_season_episode(title: &str) -> ParsedSeasonEpisode {
     result(None, None, false, None, None)
 }
 
+/// The season of a `S05 Christmas Special` name: one special, not the season's pack.
+pub fn season_special(title: &str) -> Option<i64> {
+    rx!(i r"\b(?:S|Seasons?[\s._-]?|Saisons?[\s._-]?)(\d{1,2})[\s._-]+(?:(?:Christmas|Xmas|No[eëEË]l)[\s._-]+)?Sp[eéEÉ]cials?\b")
+        .captures(title)
+        .map(|m| num(&m[1]))
+}
+
+/// A release title's numbers: a `S05 Christmas Special` names one special, not season 5.
+pub fn parse_release_season_episode(title: &str) -> ParsedSeasonEpisode {
+    let p = parse_season_episode(title);
+    if p.episode.is_none() && season_special(title).is_some() {
+        return ParsedSeasonEpisode {
+            season: None,
+            is_full_season: false,
+            season_end: None,
+            ..p
+        };
+    }
+    p
+}
+
 pub fn coverage_of(p: &ParsedSeasonEpisode) -> ReleaseCoverage {
     ReleaseCoverage {
         seasons: p.season.map(|s| Span {
@@ -150,5 +171,5 @@ pub fn coverage_of(p: &ParsedSeasonEpisode) -> ReleaseCoverage {
 }
 
 pub fn release_coverage(title: &str) -> ReleaseCoverage {
-    coverage_of(&parse_season_episode(title))
+    coverage_of(&parse_release_season_episode(title))
 }

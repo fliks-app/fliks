@@ -145,16 +145,19 @@ pub async fn apply_season(
         .map(|e| e.air_date.clone().filter(|a| !a.is_empty()))
         .collect();
     let runtimes: Vec<Option<i32>> = eps.iter().map(|e| e.runtime).collect();
+    let english: Vec<Option<String>> = eps.iter().map(|e| e.english_title.clone()).collect();
     sqlx::query!(
         r#"UPDATE items e SET
              title = CASE WHEN 'title' = ANY(e."lockedFields") THEN e.title ELSE COALESCE(v.title, e.title) END,
              overview = CASE WHEN 'overview' = ANY(e."lockedFields") THEN e.overview ELSE COALESCE(v.overview, e.overview) END,
              "airDate" = CASE WHEN 'airDate' = ANY(e."lockedFields") THEN e."airDate" ELSE COALESCE(v.air::date, e."airDate") END,
-             runtime = CASE WHEN 'runtime' = ANY(e."lockedFields") THEN e.runtime ELSE COALESCE(v.runtime, e.runtime) END
-           FROM UNNEST($2::int[], $3::text[], $4::text[], $5::text[], $6::int[])
-             AS v(n, title, overview, air, runtime)
+             runtime = CASE WHEN 'runtime' = ANY(e."lockedFields") THEN e.runtime ELSE COALESCE(v.runtime, e.runtime) END,
+             "englishTitle" = COALESCE(v.english, e."englishTitle")
+           FROM UNNEST($2::int[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[])
+             AS v(n, title, overview, air, runtime, english)
            WHERE e."groupId" = $1 AND e."number" = v.n
-             AND (NOT 'title' = ANY(e."lockedFields") AND e.title IS DISTINCT FROM COALESCE(v.title, e.title)
+             AND (e."englishTitle" IS DISTINCT FROM COALESCE(v.english, e."englishTitle")
+               OR NOT 'title' = ANY(e."lockedFields") AND e.title IS DISTINCT FROM COALESCE(v.title, e.title)
                OR NOT 'overview' = ANY(e."lockedFields") AND e.overview IS DISTINCT FROM COALESCE(v.overview, e.overview)
                OR NOT 'airDate' = ANY(e."lockedFields") AND e."airDate" IS DISTINCT FROM COALESCE(v.air::date, e."airDate")
                OR NOT 'runtime' = ANY(e."lockedFields") AND e.runtime IS DISTINCT FROM COALESCE(v.runtime, e.runtime))"#,
@@ -163,7 +166,8 @@ pub async fn apply_season(
         &titles as &[Option<String>],
         &overviews as &[Option<String>],
         &airs as &[Option<String>],
-        &runtimes as &[Option<i32>]
+        &runtimes as &[Option<i32>],
+        &english as &[Option<String>]
     )
     .execute(&mut *c)
     .await?;
@@ -172,10 +176,10 @@ pub async fn apply_season(
         .await?;
     let edition = items::video_edition(&mut *c, media).await?;
     sqlx::query!(
-        r#"INSERT INTO items ("groupId", "mediaId", "editionId", "number", title, overview, "airDate", runtime, monitored)
-           SELECT $1, $7, $8, v.n, v.title, v.overview, v.air::date, v.runtime, g.monitored
-           FROM item_groups g, UNNEST($2::int[], $3::text[], $4::text[], $5::text[], $6::int[])
-             AS v(n, title, overview, air, runtime)
+        r#"INSERT INTO items ("groupId", "mediaId", "editionId", "number", title, overview, "airDate", runtime, monitored, "englishTitle")
+           SELECT $1, $7, $8, v.n, v.title, v.overview, v.air::date, v.runtime, g.monitored, v.english
+           FROM item_groups g, UNNEST($2::int[], $3::text[], $4::text[], $5::text[], $6::int[], $9::text[])
+             AS v(n, title, overview, air, runtime, english)
            WHERE g.id = $1 AND NOT EXISTS (SELECT 1 FROM items e WHERE e."groupId" = $1 AND e."number" = v.n)
            ON CONFLICT ("groupId", "number") DO NOTHING"#,
         sid,
@@ -185,7 +189,8 @@ pub async fn apply_season(
         &airs as &[Option<String>],
         &runtimes as &[Option<i32>],
         media,
-        edition
+        edition,
+        &english as &[Option<String>]
     )
     .execute(&mut *c)
     .await?;
@@ -612,7 +617,8 @@ async fn clear_season_values(c: &mut PgConnection, id: i32) -> Result<(), AppErr
              overview = CASE WHEN 'overview' = ANY("lockedFields") THEN overview END,
              "airDate" = CASE WHEN 'airDate' = ANY("lockedFields") THEN "airDate" END,
              runtime = CASE WHEN 'runtime' = ANY("lockedFields") THEN runtime END,
-             "stillUrl" = CASE WHEN 'stillUrl' = ANY("lockedFields") THEN "stillUrl" END
+             "stillUrl" = CASE WHEN 'stillUrl' = ANY("lockedFields") THEN "stillUrl" END,
+             "englishTitle" = NULL
            WHERE "mediaId" = $1"#,
     )
     .bind(id)

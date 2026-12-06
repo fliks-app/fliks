@@ -46,9 +46,20 @@ pub(super) fn target(m: &MediaRow, d: Option<Decision>, files: &Files) -> Option
     })
 }
 
-/// Sets the unit of a target and the numbers release names use for it.
-pub(super) fn set_scope(tg: &mut t::Target, unit: t::Unit, scene: &Mapping) {
+/// Sets the unit of a target and the numbers release names use for it; a special adds the names
+/// release groups give it (`plugins.md` rule 31).
+pub(super) fn set_scope(
+    tg: &mut t::Target,
+    unit: t::Unit,
+    scene: &Mapping,
+    special: Option<&Special>,
+) {
     let aired = &unit.ref_;
+    if let (Some(sp), Some(0), Some(n)) = (special, aired.group, aired.number) {
+        tg.search_units = special_units(sp, aired, n as i64, scene);
+        tg.scope = vec![unit];
+        return;
+    }
     tg.search_units = match (scene, aired.group) {
         (Mapping::Mapped(map), Some(season)) => map
             .scene_units(i64::from(season), aired.number.map(|n| n as i64))
@@ -64,6 +75,98 @@ pub(super) fn set_scope(tg: &mut t::Target, unit: t::Unit, scene: &Mapping) {
         _ => vec![aired.clone()],
     };
     tg.scope = vec![unit];
+}
+
+/// The special by its stored title, its English title, its scene number, then the season or
+/// Christmas it aired after.
+fn special_units(sp: &Special, aired: &t::UnitRef, n: i64, scene: &Mapping) -> Vec<t::UnitRef> {
+    let labelled = |label: String| t::UnitRef {
+        label: Some(label),
+        ..aired.clone()
+    };
+    let mut out = vec![aired.clone()];
+    let local = sp.titles.first().map(|t| t.to_lowercase());
+    out.extend(
+        sp.titles
+            .iter()
+            .skip(1)
+            .filter(|t| Some(t.to_lowercase()) != local)
+            .map(|t| labelled(t.clone())),
+    );
+    if let Mapping::Mapped(map) = scene {
+        out.extend(
+            map.special_scene_units(n)
+                .into_iter()
+                .map(|(s, e)| t::UnitRef {
+                    group: Some(s as u32),
+                    number: Some(e as f64),
+                    end_number: None,
+                    label: None,
+                    absolute: None,
+                }),
+        );
+    }
+    match (sp.christmas, sp.alone, sp.season) {
+        (true, ..) => out.push(labelled("Christmas".into())),
+        (false, true, Some(s)) => out.push(labelled(format!("S{s:02} Special"))),
+        _ => {}
+    }
+    out
+}
+
+/// The special `number` of a series, placed against its seasons; `None` for an unknown one.
+pub(super) async fn special(
+    db: &PgPool,
+    media_id: i32,
+    number: i64,
+) -> sqlx::Result<Option<Special>> {
+    let (specials, seasons) = aired_specials(db, media_id).await?;
+    Ok(Special::of(number, &specials, &seasons))
+}
+
+pub(super) type AiredSpecials = (Vec<AiredSpecial>, Vec<AiredSeason>);
+
+/// The specials of a series with their titles and air dates, and its regular seasons.
+pub(super) async fn aired_specials(db: &PgPool, media_id: i32) -> sqlx::Result<AiredSpecials> {
+    type Row = (i32, Option<String>, Option<String>, Option<NaiveDate>);
+    let specials: Vec<Row> = sqlx::query_as(
+        r#"SELECT i."number", i.title, i."englishTitle", i."airDate"
+           FROM items i JOIN item_groups g ON g.id = i."groupId"
+           WHERE g."mediaId" = $1 AND g."number" = 0 AND i."number" IS NOT NULL"#,
+    )
+    .bind(media_id)
+    .fetch_all(db)
+    .await?;
+    let seasons: Vec<(i32, Option<NaiveDate>, Option<i32>)> = sqlx::query_as(
+        r#"SELECT g."number", min(i."airDate"), max(i."number")
+           FROM item_groups g JOIN items i ON i."groupId" = g.id
+           WHERE g."mediaId" = $1 AND g."number" > 0 GROUP BY g."number""#,
+    )
+    .bind(media_id)
+    .fetch_all(db)
+    .await?;
+    let specials = specials
+        .into_iter()
+        .map(|(number, title, english, air)| AiredSpecial {
+            number: i64::from(number),
+            titles: [title, english]
+                .into_iter()
+                .flatten()
+                .map(|t| t.trim().to_owned())
+                .filter(|t| !t.is_empty())
+                .collect(),
+            air,
+        })
+        .collect();
+    let seasons = seasons
+        .into_iter()
+        .map(|(number, first, last)| AiredSeason {
+            number: i64::from(number),
+            first,
+            last: i64::from(last.unwrap_or(0)),
+        })
+        .collect();
+    Ok((specials, seasons))
 }
 
 /// A group (a season) as a unit; `count` is its items.
@@ -207,7 +310,11 @@ async fn context_of(
             None => group_unit(sid, number, count),
         };
         let scene = crate::scene::for_media(st, m.id).await?;
-        set_scope(&mut tg, unit, &scene);
+        let sp = match (&episode, number) {
+            (Some(e), 0) => special(db, m.id, i64::from(e.episode_number)).await?,
+            _ => None,
+        };
+        set_scope(&mut tg, unit, &scene, sp.as_ref());
     }
     Ok(Some(tg))
 }
@@ -496,15 +603,24 @@ pub(super) async fn targets_for(
             }
             if let Some(mut tg) = target(m, Some(d), &files) {
                 let unit = group_unit(*sid, group[0].season.1, total);
-                set_scope(&mut tg, unit, &scenes[&m.id]);
+                set_scope(&mut tg, unit, &scenes[&m.id], None);
                 targets.push(tg);
+            }
+        }
+        let mut aired: HashMap<i32, AiredSpecials> = HashMap::new();
+        for e in eps.iter().filter(|e| e.season.1 == 0) {
+            if let std::collections::hash_map::Entry::Vacant(v) = aired.entry(e.media.id) {
+                v.insert(aired_specials(db, e.media.id).await?);
             }
         }
         for e in &eps {
             if let Some(mut tg) = target(&e.media, Some(e.decision), &e.files) {
                 let count = totals.get(&e.season.0).copied().unwrap_or(1);
                 let unit = item_unit(e.season, &e.episode, count);
-                set_scope(&mut tg, unit, &scenes[&e.media.id]);
+                let sp = aired.get(&e.media.id).and_then(|(specials, seasons)| {
+                    Special::of(i64::from(e.episode.episode_number), specials, seasons)
+                });
+                set_scope(&mut tg, unit, &scenes[&e.media.id], sp.as_ref());
                 targets.push(tg);
             }
         }

@@ -25,13 +25,13 @@ fn tokenize(s: &str) -> Vec<String> {
 }
 
 /// Apostrophe removed, then apostrophe as a separator: `X's` and `d'eau` both match.
-fn title_readings(title: &str) -> [Vec<String>; 2] {
+pub(super) fn title_readings(title: &str) -> [Vec<String>; 2] {
     let folded = fold_case(title);
     let glued: String = folded.chars().filter(|c| !"'‘’ʼ".contains(*c)).collect();
     [tokenize(&glued), tokenize(&folded)]
 }
 
-fn significant_tokens(tokens: &[String]) -> Vec<String> {
+pub(super) fn significant_tokens(tokens: &[String]) -> Vec<String> {
     let kept: Vec<String> = tokens
         .iter()
         .filter(|t| t.len() > 1 && !STOPWORDS.contains(&t.as_str()))

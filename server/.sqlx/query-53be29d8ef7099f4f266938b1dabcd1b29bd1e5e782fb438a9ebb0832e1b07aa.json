@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO items (\"groupId\", \"mediaId\", \"editionId\", \"number\", title, overview, \"airDate\", runtime, monitored, \"englishTitle\")\n           SELECT $1, $7, $8, v.n, v.title, v.overview, v.air::date, v.runtime, g.monitored, v.english\n           FROM item_groups g, UNNEST($2::int[], $3::text[], $4::text[], $5::text[], $6::int[], $9::text[])\n             AS v(n, title, overview, air, runtime, english)\n           WHERE g.id = $1 AND NOT EXISTS (SELECT 1 FROM items e WHERE e.\"groupId\" = $1 AND e.\"number\" = v.n)\n           ON CONFLICT (\"groupId\", \"number\") DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "Int4",
+        "Int4",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "53be29d8ef7099f4f266938b1dabcd1b29bd1e5e782fb438a9ebb0832e1b07aa"
+}

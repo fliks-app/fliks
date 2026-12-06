@@ -172,6 +172,7 @@ pub struct SeasonDetails {
 pub struct EpisodeDetails {
     pub episode_number: i32,
     pub title: String,
+    pub english_title: Option<String>,
     pub overview: Option<String>,
     pub air_date: Option<String>,
     pub runtime: Option<i32>,
@@ -202,6 +203,9 @@ impl EpisodeDetails {
         Self {
             episode_number: n(v, "episodeNumber").unwrap_or_default(),
             title: s(v, "title").unwrap_or_default(),
+            english_title: s(v, "englishTitle")
+                .map(|t| t.trim().to_owned())
+                .filter(|t| !t.is_empty()),
             overview: s(v, "overview"),
             air_date: s(v, "airDate"),
             runtime: n(v, "runtime"),
