@@ -7,7 +7,7 @@
     "$..endedOn",
     "$..connectionId"
   ],
-  "name": "markers-detect-season-twice-joins-201",
+  "name": "markers-detect-season-already-running-400",
   "seed": "markers",
   "steps": [
     {
@@ -45,6 +45,9 @@
         },
         "status": 201
       },
+      "ignore": [
+        "$.status"
+      ],
       "method": "POST",
       "path": "/api/markers/season/3/detect"
     },

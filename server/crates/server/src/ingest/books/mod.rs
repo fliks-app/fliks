@@ -475,7 +475,7 @@ pub async fn register_to(
     }
     lay_out(&st.db, media, anchored, &facts, (language, into)).await?;
     if let Some(c) = cover {
-        store_cover(st, media, &c).await;
+        store_cover_over(st, media, &c, true).await;
     }
     for r in &out {
         st.ingest.queue.enqueue(st, r.file_id).await;
