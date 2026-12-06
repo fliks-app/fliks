@@ -21,6 +21,18 @@ use tokio::sync::Notify;
 
 /// The `workerId` of its leases.
 pub const KEY: &str = "server:karaoke";
+
+/// A user's own request runs High, the programme of a party Normal, unattended work Low.
+fn engine_priority(priority: i32) -> JobPriority {
+    if priority >= jobs::USER {
+        JobPriority::High
+    } else if priority >= jobs::ATTENDED {
+        JobPriority::Normal
+    } else {
+        JobPriority::Low
+    }
+}
+
 /// Steps run at once; unattended ones share one of them (`jobs::ATTENDED`).
 const SLOTS: i64 = 2;
 /// Progress reaches the queue and the viewers at most this often.
@@ -107,11 +119,7 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
         attempt: t.attempt,
         file,
         meta,
-        priority: if t.priority >= jobs::ATTENDED {
-            JobPriority::Normal
-        } else {
-            JobPriority::Low
-        },
+        priority: engine_priority(t.priority),
         engine: engine.clone(),
         progress,
     };
@@ -218,5 +226,17 @@ async fn heartbeat(
             }
             Err(e) => tracing::warn!("karaoke job {id} heartbeat failed: {e}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_user_request_runs_high_a_party_programme_normal_and_the_rest_low() {
+        assert_eq!(engine_priority(jobs::USER), JobPriority::High);
+        assert_eq!(engine_priority(jobs::PROGRAMME), JobPriority::Normal);
+        assert_eq!(engine_priority(jobs::BACKGROUND), JobPriority::Low);
     }
 }

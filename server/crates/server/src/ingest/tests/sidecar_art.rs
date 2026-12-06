@@ -253,3 +253,35 @@ async fn a_refresh_of_an_unmatched_movie_reads_its_sidecar_art(pool: PgPool) {
     assert_eq!(s, 201, "{b}");
     assert!(until_poster_and(&c, m, |s| s.0.is_some()).await.0.is_some());
 }
+
+#[sqlx::test(migrations = false)]
+async fn an_attended_frame_capture_is_submitted_high(pool: PgPool) {
+    let mut features = RUNTIME.to_vec();
+    features.push("still");
+    let c = ctx_hello(pool, None, hello_body(&features, "x")).await;
+    let lib = c.dir.join("lib");
+    let l = library(&c, "L", &lib, r#"["movie"]"#).await;
+    let m = movie(&c, &lib, l, "Film").await;
+    sqlx::query(r#"UPDATE media_files SET "streamInfo" = $1 WHERE "mediaId" = $2"#)
+        .bind(probe_ok()["info"].clone())
+        .bind(m)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    c.fake
+        .script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
+    c.fake.script(
+        "GET",
+        "/v1/jobs/j1",
+        vec![ok(json!({"jobId": "j1", "kind": "Still", "mediaFileId": 1, "priority": "high",
+            "state": "done", "pct": 1.0, "createdMs": 1.0,
+            "result": {"type": "Still", "still": {"mime": "image/jpeg", "bytes": 1, "atSeconds": 2.0}}}))],
+    );
+    c.fake.script("GET", "/v1/stills/1", vec![ok(json!({}))]);
+    let uri = format!("/api/media/{m}/images/fanart/still");
+    call(&c, "POST", &uri, &c.admin, json!({"atSeconds": 2})).await;
+    let jobs = c.fake.seen("POST", "/v1/jobs");
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].body["kind"]["type"], "Still");
+    assert_eq!(jobs[0].body["priority"], "high");
+}

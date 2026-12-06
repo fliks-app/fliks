@@ -154,7 +154,7 @@ async fn still(
     let file = slot
         .capture
         .ok_or_else(|| AppError::bad_request("This slot has no frame capture"))?;
-    let frame = capture::frame(st, file, Some(at), JobPriority::Normal)
+    let frame = capture::frame(st, file, Some(at), JobPriority::High)
         .await
         .map_err(unavailable)?;
     let stored = st.images.store_bytes(frame, &slot.target).await;

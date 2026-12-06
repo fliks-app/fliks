@@ -549,7 +549,7 @@ impl Engine {
     }
 
     /// One JPEG frame of a video file at `at_seconds` through the `Still` job. The engine keeps one
-    /// frame per file and a new job overwrites it, so the read follows the job under one lock.
+    /// frame per file and a new job overwrites it, so the read follows the job under that file's lock.
     pub async fn still(
         &self,
         media: MediaRef,
@@ -557,7 +557,8 @@ impl Engine {
         at_seconds: f64,
         priority: JobPriority,
     ) -> Result<Vec<u8>, EngineError> {
-        static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        static PER_FILE: std::sync::LazyLock<crate::ingest::KeyedLocks<u32>> =
+            std::sync::LazyLock::new(Default::default);
         let id = media.media_file_id;
         let req = JobRequest {
             kind: JobKind::Still {
@@ -568,7 +569,7 @@ impl Engine {
             priority: Some(priority),
             force: false,
         };
-        let _one = ONE.lock().await;
+        let _one = PER_FILE.lock(id).await;
         self.run_job(&req, None).await?;
         let (status, body) = self
             .need()?

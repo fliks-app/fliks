@@ -5,13 +5,13 @@ use crate::{
 };
 
 /// One file per minute past the cursor, enqueued for its sprite: the engine answers a cached sheet at once.
-/// Only while nobody watches and the import setting allows generation.
+/// Only while the import setting allows generation.
 pub(super) fn spawn_backfill(st: AppState) {
     tokio::spawn(async move {
         let mut cursor = 0;
         loop {
             tokio::time::sleep(super::BACKFILL_EVERY).await;
-            if st.stream.booted.elapsed() < super::scan::BOOT_DELAY || st.presence.size() > 0 {
+            if st.stream.booted.elapsed() < super::scan::BOOT_DELAY {
                 continue;
             }
             if !crate::ingest::setting_on(&st.db, "sprites_auto_generate_on_import")
