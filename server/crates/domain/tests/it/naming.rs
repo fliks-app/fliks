@@ -225,4 +225,7 @@ fn episode_numbers_of_anime_and_folder_names() {
         "a name stating its season wins over the folder"
     );
     assert!(!is_special_file("Show 1920x0800"));
+    let abs =
+        parse_episode_numbers("[Grp] Show - 49 (1080p)", Some("/tv/Show/Season 3/x.mkv")).unwrap();
+    assert_eq!((abs.season, abs.episode, abs.absolute), (1, 49, true));
 }

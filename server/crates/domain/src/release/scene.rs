@@ -15,6 +15,9 @@ pub struct Entry {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SceneMap {
     pub entries: Vec<Entry>,
+    /// The library's episodes in absolute order (absolute 1 first), for anime names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub absolute: Vec<(i64, i64)>,
 }
 
 /// An episode of an episode list, with its first air date (`YYYY-MM-DD`).
@@ -87,7 +90,16 @@ impl SceneMap {
                 .filter(|(t, _)| !scene.contains(t))
                 .map(|(t, l)| entry(*t, *l)),
         );
-        Some(SceneMap { entries })
+        Some(SceneMap {
+            entries,
+            absolute: self.absolute.clone(),
+        })
+    }
+
+    /// The absolute number of a library episode.
+    pub fn absolute_of(&self, season: i64, episode: i64) -> Option<i64> {
+        let i = self.absolute.iter().position(|e| *e == (season, episode))?;
+        Some(i as i64 + 1)
     }
 
     /// Episodes per aired season, season 0 left out.
@@ -171,6 +183,19 @@ impl SceneMap {
     }
 
     pub fn translate(&self, p: &ParsedSeasonEpisode) -> Option<ParsedSeasonEpisode> {
+        if let (None, Some(n)) = (p.season, p.absolute) {
+            let at = usize::try_from(n - 1)
+                .ok()
+                .and_then(|i| self.absolute.get(i));
+            return Some(match at {
+                Some(&(season, episode)) => ParsedSeasonEpisode {
+                    season: Some(season),
+                    episode: Some(episode),
+                    ..p.clone()
+                },
+                None => p.clone(),
+            });
+        }
         let Some(season) = p.season.filter(|s| *s > 0) else {
             return Some(p.clone());
         };
@@ -182,6 +207,7 @@ impl SceneMap {
                 season_end,
                 episode_end,
                 is_complete_series: p.is_complete_series,
+                absolute: p.absolute,
             })
         };
         if let Some(episode) = p.episode {

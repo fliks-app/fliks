@@ -953,12 +953,11 @@ impl Ctx<'_> {
             }
         };
         let p = ParsedSeasonEpisode {
-            season: Some(n.season),
-            episode: Some(n.episode),
-            is_full_season: false,
-            season_end: None,
-            episode_end: n.episode_end,
-            is_complete_series: false,
+            season: (!n.absolute).then_some(n.season),
+            episode: (!n.absolute).then_some(n.episode),
+            episode_end: n.episode_end.filter(|_| !n.absolute),
+            absolute: n.absolute.then_some(n.episode),
+            ..Default::default()
         };
         let t = map.translate(&p).ok_or_else(|| {
             Refusal::Refused("the scene number is ambiguous in the series' scene mapping".into())
@@ -967,6 +966,7 @@ impl Ctx<'_> {
             season: t.season.unwrap_or(n.season),
             episode: t.episode.unwrap_or(n.episode),
             episode_end: t.episode_end,
+            absolute: false,
         })
     }
 
@@ -1279,6 +1279,7 @@ pub fn caller_nums(
         season: i64::from(season?),
         episode: i64::from(episode?),
         episode_end: end.map(i64::from),
+        absolute: false,
     })
 }
 

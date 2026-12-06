@@ -1,5 +1,5 @@
-//! `unit-ref` on video: a group and an item are whole numbers, with no label or absolute number
-//! (`plugins.md` rule 31).
+//! `unit-ref` on video: a group and an item are whole numbers; an absolute number only rides
+//! along an episode (`plugins.md` rule 31).
 use super::imports::host_err;
 use super::runtime::{HostError, fliks::plugin::types as t};
 
@@ -19,10 +19,10 @@ pub fn video(u: Option<&t::UnitRef>) -> Result<(Option<u32>, Option<u32>), HostE
     let Some(u) = u else {
         return Ok((None, None));
     };
-    if u.absolute.is_some() {
+    if u.absolute.is_some() && (u.group.is_none() || u.number.is_none()) {
         return Err(host_err(
             "ERR_VALIDATION",
-            "absolute unit numbers are not served",
+            "an absolute unit number needs its season and episode",
         ));
     }
     if u.label.is_some() && u.number.is_none() {
@@ -92,6 +92,11 @@ mod tests {
             ..unit(None, None)
         };
         assert_eq!(video(Some(&absolute)).unwrap_err().code, "ERR_VALIDATION");
+        let echoed = t::UnitRef {
+            absolute: Some(49.0),
+            ..unit(Some(3), Some(1.0))
+        };
+        assert_eq!(video(Some(&echoed)).unwrap(), (Some(3), Some(1)));
         let label_only = t::UnitRef {
             label: Some("1A".into()),
             ..unit(Some(1), None)

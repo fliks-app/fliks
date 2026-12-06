@@ -77,3 +77,23 @@ fn ordinal_season_labels_of_anime_releases() {
     );
     assert_eq!(t.title, "Grp Show");
 }
+
+#[test]
+fn an_absolute_number_is_no_sequel() {
+    use fliks_domain::release::scoring::rejection::{RejectionInput, compute_rejections};
+    let codes = |title: &str| {
+        let o: RejectionInput = serde_json::from_value(serde_json::json!({
+            "qualityId": 7, "allowed": [7], "languageIds": [], "allowedLangs": [],
+            "isBlocklisted": false, "sizeBytes": 0.0, "runtimeMinutes": 0.0, "sizeByQuality": {},
+            "seeders": 10, "sourceId": 1, "sourceMinSeeders": {},
+            "releaseTitle": title, "expectedTitle": ["Show"]
+        }))
+        .unwrap();
+        compute_rejections(&o)
+            .into_iter()
+            .map(|r| r.code)
+            .collect::<Vec<_>>()
+    };
+    assert!(!codes("[Grp] Show - 25 (1080p)").contains(&"SEQUEL_MISMATCH".into()));
+    assert!(codes("Show 25 1080p WEB").contains(&"SEQUEL_MISMATCH".into()));
+}

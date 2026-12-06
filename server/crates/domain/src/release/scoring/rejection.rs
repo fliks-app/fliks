@@ -146,7 +146,10 @@ fn title_block(
         out.push(rej("TITLE_MISMATCH", vec![]));
         return;
     }
-    if let Some(n) = appended_sequel_number(title, &index) {
+    let absolute = crate::release::parsing::season_episode::absolute_number(title);
+    if let Some(n) = appended_sequel_number(title, &index)
+        && n.parse::<i64>().ok() != absolute
+    {
         out.push(rej("SEQUEL_MISMATCH", vec![("number", Param::Str(n))]));
     }
     if (o.expected_season.is_none() || o.expected_episode.is_some())

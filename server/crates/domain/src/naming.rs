@@ -408,6 +408,9 @@ pub struct EpisodeNumbers {
     pub episode: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub episode_end: Option<i64>,
+    /// `episode` is the anime absolute number of a `Show - 49` name, `season` a placeholder 1.
+    #[serde(skip)]
+    pub absolute: bool,
 }
 
 fn numbered_special() -> &'static fancy_regex::Regex {
@@ -439,6 +442,9 @@ struct Pattern {
     end: Option<usize>,
     explicit: bool,
 }
+
+/// The cascade index of the anime ` - 49` pattern, an absolute number.
+const ABSOLUTE: usize = 10;
 
 fn cascade() -> &'static [Pattern; 12] {
     static P: std::sync::LazyLock<[Pattern; 12]> = std::sync::LazyLock::new(|| {
@@ -565,13 +571,14 @@ pub fn episode_numbers_explicit(
                 season: 0,
                 episode,
                 episode_end: None,
+                absolute: false,
             };
             return Some((n, false));
         }
     }
     let special = is_special_file(file_path.unwrap_or(source_title));
     let normalized = normalize_separators(source_title);
-    for p in cascade() {
+    for (i, p) in cascade().iter().enumerate() {
         let Some(m) =
             p.re.captures(&normalized)
                 .or_else(|| p.re.captures(source_title))
@@ -593,14 +600,17 @@ pub fn episode_numbers_explicit(
             .and_then(|i| m.get(i))
             .and_then(|g| g.as_str().parse::<i64>().ok())
             .filter(|end| *end > episode);
+        let absolute = i == ABSOLUTE;
         let season = match p.season {
-            Some(i) => m[i].parse().expect("1-2 digits"),
+            Some(g) => m[g].parse().expect("1-2 digits"),
+            None if absolute => 1,
             None => file_path.and_then(folder_season).unwrap_or(1),
         };
         let n = EpisodeNumbers {
             season,
             episode,
             episode_end,
+            absolute,
         };
         return Some((n, p.explicit));
     }

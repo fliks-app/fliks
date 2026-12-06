@@ -15,7 +15,10 @@ fn pairs(p: &[(i64, i64, i64, i64)]) -> SceneMap {
             episode,
         })
         .collect();
-    SceneMap { entries }
+    SceneMap {
+        entries,
+        ..Default::default()
+    }
 }
 
 fn map() -> SceneMap {
@@ -261,4 +264,34 @@ fn air_dates_continue_a_scene_mapping() {
         "scene S02E01 is TVDB S01E03"
     );
     assert_eq!(map.aired(1, 3), Some((1, 3, 3)));
+}
+
+#[test]
+fn absolute_numbers_read_through_the_library_order() {
+    let map = SceneMap {
+        absolute: vec![(1, 1), (1, 2), (2, 1), (2, 2)],
+        ..Default::default()
+    };
+    let read = |t: &str| {
+        let p = map.translate(&parse_season_episode(t)).unwrap();
+        (p.season, p.episode)
+    };
+    assert_eq!(
+        read("[Grp] Show - 03 (1080p) [ABCD1234]"),
+        (Some(2), Some(1))
+    );
+    assert_eq!(read("[Grp] Show - 04v2 [1080p]"), (Some(2), Some(2)));
+    assert_eq!(
+        read("[Grp] Show - 09 (1080p)"),
+        (None, None),
+        "past the order: unread"
+    );
+    assert_eq!(
+        read("[Grp] Show - 01 ~ 04 (1080p)"),
+        (None, None),
+        "a batch is no episode"
+    );
+    assert_eq!(map.absolute_of(2, 1), Some(3));
+    let t = fliks_domain::release::parsing::title::extract_media_title("[Grp] Show - 03 (1080p)");
+    assert_eq!((t.title.as_str(), t.kind), ("Grp Show", "series"));
 }
