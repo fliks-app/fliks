@@ -441,9 +441,37 @@ impl Engine {
     }
 
     /// The job's id; an identical request still queued or running answers the same one.
+    /// A job submitted inside a task body is tracked for it (`lift_task`).
     pub async fn submit_job(&self, req: &JobRequest) -> Result<String, EngineError> {
-        let accepted: JobAccepted = self.post("POST /v1/jobs", "/v1/jobs", req).await?;
+        let task = crate::tasks::current();
+        let req = self.at_task_priority(task, req);
+        let accepted: JobAccepted = self.post("POST /v1/jobs", "/v1/jobs", &*req).await?;
+        if let Some(task) = task {
+            self.track_submitted(task, &accepted.job_id, &req).await;
+        }
         Ok(accepted.job_id)
+    }
+
+    /// `POST /v1/jobs/{id}/priority`: raises a waiting or begun job; `false` when the engine no longer
+    /// has it.
+    pub async fn raise_job(
+        &self,
+        job_id: &str,
+        priority: JobPriority,
+    ) -> Result<bool, EngineError> {
+        let reply = self
+            .need()?
+            .send(
+                Method::POST,
+                &format!("/v1/jobs/{}/priority", enc(job_id)),
+                &fliks_engine_core::api::JobPriorityRequest { priority },
+            )
+            .await?;
+        match reply.status.as_u16() {
+            404 => Ok(false),
+            _ if reply.ok() => Ok(true),
+            _ => Err(EngineError::http("POST job priority", &reply)),
+        }
     }
 
     /// `GET /v1/models`: the manifest with each model's state and what this engine can run.

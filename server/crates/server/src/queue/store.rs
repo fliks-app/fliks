@@ -104,6 +104,8 @@ pub struct Want<'a> {
 
 pub struct Taken {
     pub id: i64,
+    /// The task row behind the job (`id` is the worker wire id).
+    pub task: i64,
     pub attempt: i32,
     pub kind: String,
     pub priority: i32,
@@ -295,6 +297,7 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
     super::watch::changed();
     Ok(Some(Taken {
         id,
+        task,
         attempt,
         kind,
         priority,
@@ -397,6 +400,7 @@ pub async fn take_karaoke(pool: &PgPool, w: &KaraokeWant<'_>) -> sqlx::Result<Op
     super::watch::changed();
     Ok(Some(Taken {
         id: r.get("id"),
+        task: r.get("task"),
         attempt: l.attempt,
         kind: r.get("kind"),
         priority: r.get("priority"),

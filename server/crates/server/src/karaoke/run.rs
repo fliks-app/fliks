@@ -349,8 +349,8 @@ fn pitch_outdated(r: &lstore::Row, want: Option<&Stamp>, vocals: Option<&str>) -
         .is_some_and(|(p, w)| p.stale(w, vocals))
 }
 
-/// The engine job a step runs now, with its request, and whether the heartbeat stopped the step.
-pub(super) type EngineJob = Arc<Mutex<(bool, Option<(String, JobRequest)>)>>;
+/// Whether the heartbeat stopped the step, with the engine job it runs now.
+pub(super) type EngineJob = Arc<Mutex<(bool, Option<String>)>>;
 
 /// A step the server's worker leased.
 pub(super) struct Lease {
@@ -443,7 +443,7 @@ async fn run_job(st: &AppState, lease: &Lease, req: &JobRequest) -> Result<JobRe
     let id = st.engine.submit_job(req).await?;
     let stopped = {
         let mut g = lease.engine.lock_clean();
-        g.1 = Some((id.clone(), req.clone()));
+        g.1 = Some(id.clone());
         g.0
     };
     if stopped {
