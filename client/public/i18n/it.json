@@ -4554,10 +4554,10 @@
         "retention": "Conservazione del cestino (giorni)",
         "retention_hint": "Gli originali più vecchi vengono eliminati.",
         "min_free": "Soglia di spazio libero (GB)",
-        "min_free_hint": "Sotto questo spazio libero vengono eliminati per primi gli originali più vecchi.",
+        "min_free_hint": "Sotto questo spazio libero vengono eliminati per primi gli originali più vecchi. Le ottimizzazioni attendono anche finché la dimensione della sorgente più questa soglia non ci sta.",
         "devices": "Dispositivi",
         "gpu_reserve": "Metti in pausa le ottimizzazioni GPU durante la riproduzione",
-        "gpu_reserve_hint": "La riproduzione dalla libreria di questo server mette sempre in pausa tutte le ottimizzazioni, GPU compresa. Questo numero riguarda solo le riproduzioni che non trattengono la coda.",
+        "gpu_reserve_hint": "La riproduzione su questo server mette in pausa le sue ottimizzazioni, GPU compresa; i worker remoti non vengono messi in pausa. Il numero conta le letture GPU di riproduzione solo per il caso restante.",
         "cpu_weight": "Peso di una codifica software",
         "cpu_weight_hint": "A quante transcodifiche di riproduzione equivale una codifica software nel budget CPU (Avanzate → Motore → Budget CPU di ffmpeg).",
         "devices_hint": "Valori predefiniti di tutti i dispositivi. Ogni dispositivo può avere impostazioni proprie in",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Ottimizzazioni contemporanee",
           "reserve": "Pausa da (riproduzioni)",
           "default": "{{value}} predefinito",
-          "hint": "Vuoto: il valore predefinito. 0 ottimizzazioni tiene il dispositivo fuori dalle codifiche; fa comunque remux e controlli. La soglia di pausa riguarda solo le riproduzioni che non trattengono la coda.",
+          "hint": "Vuoto: il valore predefinito. 0 ottimizzazioni tiene il dispositivo fuori dalle codifiche; fa comunque remux e controlli. La riproduzione su questo motore mette in pausa le sue ottimizzazioni; la soglia di pausa conta le letture GPU solo per il caso restante.",
           "invalid": "I valori devono essere numeri interi, 0 o più."
         },
         "needs_update": "Aggiornare il motore"
@@ -6437,7 +6437,8 @@
           "too_slow": "Il video è stato copiato: la ricodifica avrebbe richiesto troppo tempo."
         },
         "failed_on": "Fallito su",
-        "stderr": "Output del motore"
+        "stderr": "Output del motore",
+        "no_space": "{{need}} necessari, {{free}} liberi"
       },
       "encodes_empty": "Nessuna codifica per ora.",
       "more": "Mostra altro",

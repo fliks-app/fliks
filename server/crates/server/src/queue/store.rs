@@ -95,11 +95,21 @@ async fn fail_lost(pool: &PgPool) -> sqlx::Result<()> {
     .fetch_all(pool)
     .await?;
     for r in rows {
-        let mut error: Value = r.get("error");
-        error["message"] = json!(format!("the worker was lost {LOST_MAX} times in a row"));
+        let id: i64 = r.get("id");
         let mut tx = pool.begin().await?;
-        let ended =
-            worker::end_in(&mut tx, r.get("id"), &Finish::failed(error, None, false)).await?;
+        // Locked and read again: a take since the first read may have leased it.
+        let still = sqlx::query(sqlx::AssertSqlSafe(format!(
+            r#"SELECT t.error FROM {FROM} WHERE w."jobId" = $1 AND t.state = 'queued'
+                 AND t.error ->> 'class' = 'lease_lost'
+                 AND COALESCE((t.error ->> 'repeat')::bigint, 1) >= {LOST_MAX} FOR UPDATE OF t SKIP LOCKED"#
+        )))
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(still) = still else { continue };
+        let mut error: Value = still.get("error");
+        error["message"] = json!(format!("the worker was lost {LOST_MAX} times in a row"));
+        let ended = worker::end_in(&mut tx, id, &Finish::failed(error, None, false)).await?;
         tx.commit().await?;
         worker::defer(ended);
     }
@@ -304,6 +314,8 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
                 let error = json!({
                     "class": "nospace",
                     "message": format!("{need} bytes needed plus {floor} kept free, {space} free on {dir}"),
+                    "need": need,
+                    "free": space,
                 });
                 sqlx::query(
                     r#"UPDATE tasks SET error = $2, "notBefore" = now() + make_interval(secs => $3) WHERE id = $1"#,

@@ -4554,10 +4554,10 @@
         "retention": "Trash retention (days)",
         "retention_hint": "Older originals are purged.",
         "min_free": "Free space threshold (GB)",
-        "min_free_hint": "Below this free space the oldest originals are purged first.",
+        "min_free_hint": "Below this free space the oldest originals are purged first. Optimizations also wait while the source size plus this floor does not fit.",
         "devices": "Devices",
         "gpu_reserve": "Pause GPU optimizations during playback",
-        "gpu_reserve_hint": "Playback from this server's library always pauses every optimization, GPU included. This number only applies to playback that does not hold the queue.",
+        "gpu_reserve_hint": "Playback on this server pauses its own optimizations, GPU included; remote workers are not paused by it. The number only counts GPU playback reads for the remaining case.",
         "cpu_weight": "Weight of a software encode",
         "cpu_weight_hint": "How many playback transcodes a software encode counts for in the CPU budget (Advanced → Engine → ffmpeg CPU budget).",
         "devices_hint": "Defaults for every device. Each device can have its own settings in",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Optimizations at once",
           "reserve": "Pause from (playbacks)",
           "default": "{{value}} by default",
-          "hint": "Empty: the default value. 0 optimizations keeps the device out of encodes; it still remuxes and verifies. The pause threshold only applies to playback that does not hold the queue.",
+          "hint": "Empty: the default value. 0 optimizations keeps the device out of encodes; it still remuxes and verifies. Playback on this engine pauses its optimizations; the pause threshold only counts GPU playback reads for the remaining case.",
           "invalid": "Values must be whole numbers, 0 or more."
         },
         "needs_update": "Engine update needed"
@@ -6439,7 +6439,8 @@
           "too_slow": "The video was copied: re-encoding would have taken too long."
         },
         "failed_on": "Failed on",
-        "stderr": "Engine output"
+        "stderr": "Engine output",
+        "no_space": "{{need}} needed, {{free}} free"
       },
       "no_worker_banner": "No worker is connected: no job can run until one connects or the server's own engine is available.",
       "ends_suspended": "Suspended"

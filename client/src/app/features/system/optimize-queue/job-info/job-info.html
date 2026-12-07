@@ -42,13 +42,18 @@
         } @else {
           {{ e.class }}
         }
-        @if (e.message) {
-          <div class="break-words">{{ e.message }}</div>
+        @if (errorMessage(); as m) {
+          <div class="break-words">{{ m }}</div>
         }
       </dd>
       @if (e.worker || e.device) {
         <dt class="text-base-content/60">{{ 'optimize.queue.info.failed_on' | translate }}</dt>
-        <dd>{{ e.worker }}@if (e.worker && e.device) { / }{{ e.device }}</dd>
+        <dd>
+          @if (e.worker) {
+            {{ workerName() || ('optimize.queue.device.local' | translate) }}
+          }
+          @if (e.worker && e.device) { / }{{ e.device }}
+        </dd>
       }
       @if (e.stderr) {
         <dt class="text-base-content/60">{{ 'optimize.queue.info.stderr' | translate }}</dt>

@@ -48,7 +48,7 @@ describe('OptimizeJobInfoComponent', () => {
           lang: 'en',
           loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
         }),
-        { provide: OptimizeService, useValue: { job: () => Promise.resolve(detail) } },
+        { provide: OptimizeService, useValue: { job: () => Promise.resolve(detail), workerTokens: () => Promise.resolve([{ id: 3, name: 'nas' }]) } },
       ],
     });
     const f = TestBed.createComponent(OptimizeJobInfoComponent);
@@ -90,18 +90,18 @@ describe('OptimizeJobInfoComponent', () => {
           lang: 'en',
           loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
         }),
-        { provide: OptimizeService, useValue: { job: () => Promise.resolve(detail) } },
+        { provide: OptimizeService, useValue: { job: () => Promise.resolve(detail), workerTokens: () => Promise.resolve([{ id: 3, name: 'nas' }]) } },
       ],
     });
     const f = TestBed.createComponent(OptimizeJobInfoComponent);
     f.componentRef.setInput('job', {
       id: 2,
       state: 'queued',
-      error: { class: 'busy', message: 'device busy', stderr: 'tail', worker: 'box', device: 'gpu0' },
+      error: { class: 'busy', message: 'device busy', stderr: 'tail', worker: 't3:abc', device: 'gpu0' },
     } as OptimizeJob);
     await f.whenStable();
-    const text = f.nativeElement.textContent as string;
+    const text = (f.nativeElement.textContent as string).replace(/\s+/g, ' ');
     expect(f.componentInstance.errorKey()).toBe('optimize.queue.error_class.busy');
-    for (const t of ['device busy', 'tail', 'box / gpu0']) expect(text).toContain(t);
+    for (const t of ['device busy', 'tail', 'nas / gpu0']) expect(text).toContain(t);
   });
 });

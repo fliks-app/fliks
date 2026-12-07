@@ -1,7 +1,10 @@
 /** Library optimization: wire types of `server/crates/server/src/optimize` (profile document, preview, difference). */
 
 import type { MediaFileInfo } from '../services/api/media.service';
+import type { TaskText } from './task';
 import type { MediaType } from '../enums/media-type.enum';
+import type { TranslateService } from '@ngx-translate/core';
+import { formatBytes } from '../utils/format-bytes';
 import { episodeLabel } from '../services/download-manager.service';
 
 export type CodecChoice = 'auto' | 'hevc' | 'av1';
@@ -332,9 +335,12 @@ export interface OptimizeJob {
     device?: string;
     /** Consecutive `busy` answers. */
     repeat?: number;
+    /** Bytes a `nospace` job needed and the directory had free. */
+    need?: number;
+    free?: number;
   } | null;
   /** Why a queued job does not start: a translation key and its params. */
-  waitReason?: { key: string; params?: Record<string, unknown> } | null;
+  waitReason?: TaskText | null;
   retryAt?: string | null;
   /** The original can be put back: a backup is kept and no restore ran or was purged. */
   restorable: boolean;
@@ -593,3 +599,15 @@ export const ERROR_CLASSES = [
   'unsupported',
   'verify',
 ] as const;
+
+/** Translation key of an error class, null for an unknown one. */
+export function errorClassKey(c: string | undefined | null): string | null {
+  return c && (ERROR_CLASSES as readonly string[]).includes(c) ? `optimize.queue.error_class.${c}` : null;
+}
+
+/** The message of a job's error; a `nospace` one reads its byte counts, localized. */
+export function errorMessage(e: NonNullable<OptimizeJob['error']>, translate: TranslateService): string | undefined {
+  return e.class === 'nospace' && e.need != null && e.free != null
+    ? translate.instant('optimize.queue.info.no_space', { need: formatBytes(e.need), free: formatBytes(e.free) })
+    : e.message;
+}

@@ -28,7 +28,8 @@ import {
   type OptimizeWorker,
   type WorkerToken,
   type QueueStatus,
-  ERROR_CLASSES,
+  errorClassKey,
+  errorMessage,
   jobDevice,
   jobTitle,
   savedBytes,
@@ -37,6 +38,7 @@ import { mediaDetailLink } from '../../../core/media-kinds';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { formatBytes } from '../../../core/utils/format-bytes';
 import { formatRelativeTime } from '../../../core/utils/relative-time';
+import { TaskTextPipe } from '../activity/task-text.pipe';
 import { formatEta } from '../../../shared/utils/download-format';
 import { ModalComponent } from '../../../shared/components/modal';
 import { OptimizeJobInfoComponent } from './job-info/job-info';
@@ -87,6 +89,7 @@ export interface DeviceRow {
     RouterLink,
     TranslatePipe,
     TranslatePluralPipe,
+    TaskTextPipe,
     ErrorBadgeComponent,
     ModalComponent,
     OptimizeJobInfoComponent,
@@ -184,9 +187,7 @@ export class OptimizeQueueComponent implements OnInit {
           status,
         };
       };
-      return w.devices.length > 0
-        ? w.devices.map((d) => row(d.id, d.name, w.maxJobs[d.id] ?? d.maxJobs))
-        : [row(w.name ?? w.scope, undefined, 0)];
+      return w.devices.map((d) => row(d.id, d.name, w.maxJobs[d.id] ?? d.maxJobs));
     }),
   );
 
@@ -214,6 +215,8 @@ export class OptimizeQueueComponent implements OnInit {
       }));
   });
 
+  readonly errorText = (e: NonNullable<OptimizeJob['error']>) => errorMessage(e, this.translate);
+
   /** Class label of a job's error, else the raw class. */
   errorLabel(j: Pick<OptimizeJob, 'error'>): string {
     const c = j.error?.class ?? '';
@@ -221,15 +224,14 @@ export class OptimizeQueueComponent implements OnInit {
     return key ? this.translate.instant(key) : c;
   }
 
-  readonly errorClass = (c: string) =>
-    (ERROR_CLASSES as readonly string[]).includes(c) ? `optimize.queue.error_class.${c}` : null;
+  readonly errorClass = errorClassKey;
 
   /** Class label, message and stderr tail, one per line, for the error badge. */
   errorDetails(j: Pick<OptimizeJob, 'error'>): string | null {
     const e = j.error;
     if (!e) return null;
     const c = e.class ? this.errorClass(e.class) : null;
-    const lines = [c ? this.translate.instant(c) : e.class, e.message, e.stderr];
+    const lines = [c ? this.translate.instant(c) : e.class, errorMessage(e, this.translate), e.stderr];
     return lines.filter((l) => !!l).join('\n') || null;
   }
 

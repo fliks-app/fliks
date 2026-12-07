@@ -4554,10 +4554,10 @@
         "retention": "Retención de la papelera (días)",
         "retention_hint": "Los originales más antiguos se purgan.",
         "min_free": "Umbral de espacio libre (GB)",
-        "min_free_hint": "Por debajo de este espacio libre se purgan primero los originales más antiguos.",
+        "min_free_hint": "Por debajo de este espacio libre se purgan primero los originales más antiguos. Las optimizaciones también esperan mientras el tamaño de la fuente más este umbral no quepa.",
         "devices": "Dispositivos",
         "gpu_reserve": "Pausar las optimizaciones GPU durante la reproducción",
-        "gpu_reserve_hint": "La reproducción desde la biblioteca de este servidor pausa siempre todas las optimizaciones, GPU incluida. Este número solo afecta a las reproducciones que no retienen la cola.",
+        "gpu_reserve_hint": "La reproducción en este servidor pausa sus propias optimizaciones, GPU incluida; los workers remotos no se pausan por ella. El número solo cuenta lecturas GPU de reproducción para el caso restante.",
         "cpu_weight": "Peso de una codificación por software",
         "cpu_weight_hint": "Cuántas transcodificaciones de reproducción cuenta una codificación por software en el presupuesto de CPU (Avanzado → Motor → Presupuesto de CPU de ffmpeg).",
         "devices_hint": "Valores por defecto de todos los dispositivos. Cada dispositivo puede tener sus propios ajustes en",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Optimizaciones a la vez",
           "reserve": "Pausa a partir de (reproducciones)",
           "default": "{{value}} por defecto",
-          "hint": "Vacío: el valor por defecto. 0 optimizaciones mantiene el dispositivo fuera de las codificaciones; sigue haciendo remux y comprobaciones. El umbral de pausa solo afecta a las reproducciones que no retienen la cola.",
+          "hint": "Vacío: el valor por defecto. 0 optimizaciones mantiene el dispositivo fuera de las codificaciones; sigue haciendo remux y comprobaciones. La reproducción en este motor pausa sus optimizaciones; el umbral de pausa solo cuenta lecturas GPU para el caso restante.",
           "invalid": "Los valores deben ser números enteros, 0 o más."
         },
         "needs_update": "Actualizar el motor"
@@ -6437,7 +6437,8 @@
           "too_slow": "El vídeo se copió: recodificar habría tardado demasiado."
         },
         "failed_on": "Falló en",
-        "stderr": "Salida del motor"
+        "stderr": "Salida del motor",
+        "no_space": "{{need}} necesarios, {{free}} libres"
       },
       "encodes_empty": "Aún no hay codificaciones.",
       "more": "Mostrar más",

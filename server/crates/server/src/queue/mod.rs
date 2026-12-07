@@ -74,7 +74,7 @@ pub struct Shared {
     /// Woken when the optimize settings are saved, so the workers' settings long-polls answer.
     pub settings_changed: Notify,
     /// How long the settings long-poll holds an unchanged answer.
-    pub settings_poll: PollSecs,
+    pub settings_poll: PollWait,
     /// The instance each token belongs to, and the older ones it replaced, by their last refused hello.
     owners: Mutex<HashMap<i32, String>>,
     replaced: Mutex<HashMap<String, Instant>>,
@@ -83,16 +83,16 @@ pub struct Shared {
     ocr_wake: Notify,
 }
 
-/// A long-poll's duration, `LONG_POLL_S` unless a test shortens it.
-pub struct PollSecs(std::sync::atomic::AtomicU64);
+/// A long-poll's duration in milliseconds, `LONG_POLL_S` unless a test shortens it.
+pub struct PollWait(std::sync::atomic::AtomicU64);
 
-impl Default for PollSecs {
+impl Default for PollWait {
     fn default() -> Self {
         Self((u64::from(store::LONG_POLL_S) * 1000).into())
     }
 }
 
-impl PollSecs {
+impl PollWait {
     pub fn get(&self) -> Duration {
         Duration::from_millis(self.0.load(std::sync::atomic::Ordering::Relaxed))
     }

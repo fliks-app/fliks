@@ -130,14 +130,13 @@ pub struct Status {
 #[utoipa::path(get, path = "/api/optimize/queue", responses((status = 200)))]
 pub async fn status(State(st): State<AppState>, a: Authed) -> Result<Json<Status>, AppError> {
     manage(&a)?;
-    let conf = settings::load(&st.db).await.map_err(db)?;
     let counts = super::legacy::counts(&st.db).await?;
     let gate = crate::tasks::view::current_gate(&st).await.map_err(db)?;
     Ok(Json(Status {
-        paused: conf.paused,
+        paused: gate.paused,
         global_pause: gate.global_pause,
         no_worker: gate.no_worker,
-        open: conf.open_now(),
+        open: gate.closed_until.is_none(),
         counts,
         estimate: estimate::remaining(&st, &gate).await.map_err(db)?,
     }))

@@ -3,7 +3,8 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { OptimizeService } from '../../../../core/services/api/optimize.service';
 import {
-  ERROR_CLASSES,
+  errorClassKey,
+  errorMessage,
   groupedChanges,
   jobDevice,
   jobTitle,
@@ -13,6 +14,7 @@ import {
   type EncodeRow,
   type OptimizeJob,
   type OptimizeJobDetail,
+  type WorkerToken,
 } from '../../../../core/models/optimize';
 import type { MediaFileInfo } from '../../../../core/services/api/media.service';
 import { formatBytes, formatPercent } from '../../../../core/utils/format-bytes';
@@ -54,10 +56,18 @@ export class OptimizeJobInfoComponent {
   readonly jobDevice = jobDevice;
   readonly jobTitle = jobTitle;
 
-  /** Label key of the error class, null when the class is unknown. */
-  readonly errorKey = computed(() => {
-    const c = this.job().error?.class;
-    return c && (ERROR_CLASSES as readonly string[]).includes(c) ? `optimize.queue.error_class.${c}` : null;
+  readonly errorKey = computed(() => errorClassKey(this.job().error?.class));
+  readonly errorMessage = computed(() => {
+    const e = this.job().error;
+    return e ? errorMessage(e, this.translate) : null;
+  });
+  readonly tokens = signal<WorkerToken[]>([]);
+  /** Token name of the error's worker (`t<id>:<instance>`); empty for the local engine. */
+  readonly workerName = computed(() => {
+    const w = this.job().error?.worker;
+    if (!w) return null;
+    const m = /^t(\d+):/.exec(w);
+    return m ? (this.tokens().find((t) => t.id === Number(m[1]))?.name ?? w) : '';
   });
   readonly saved = computed(() => {
     const j = this.job();
@@ -95,6 +105,7 @@ export class OptimizeJobInfoComponent {
   readonly after = computed(() => this.side(this.detail()?.output));
 
   constructor() {
+    this.api.workerTokens().then((t) => this.tokens.set(t), () => undefined);
     effect((onCleanup) => {
       const id = this.job().id;
       let live = true;

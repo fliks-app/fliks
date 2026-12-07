@@ -4554,10 +4554,10 @@
         "retention": "Retenção do lixo (dias)",
         "retention_hint": "Os originais mais antigos são purgados.",
         "min_free": "Limiar de espaço livre (GB)",
-        "min_free_hint": "Abaixo deste espaço livre os originais mais antigos são purgados primeiro.",
+        "min_free_hint": "Abaixo deste espaço livre, os originais mais antigos são purgados primeiro. As otimizações também esperam enquanto o tamanho da fonte mais este limite não couber.",
         "devices": "Dispositivos",
         "gpu_reserve": "Pausar as otimizações GPU durante a reprodução",
-        "gpu_reserve_hint": "A reprodução a partir da biblioteca deste servidor pausa sempre todas as otimizações, GPU incluída. Este número só se aplica às reproduções que não retêm a fila.",
+        "gpu_reserve_hint": "A reprodução neste servidor pausa as suas próprias otimizações, GPU incluída; os workers remotos não são pausados por ela. O número só conta leituras GPU de reprodução para o caso restante.",
         "cpu_weight": "Peso de uma codificação por software",
         "cpu_weight_hint": "A quantas transcodificações de reprodução equivale uma codificação por software no orçamento de CPU (Avançado → Motor → Orçamento de CPU do ffmpeg).",
         "devices_hint": "Valores padrão de todos os dispositivos. Cada dispositivo pode ter as suas próprias definições em",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Otimizações em simultâneo",
           "reserve": "Pausa a partir de (reproduções)",
           "default": "{{value}} por padrão",
-          "hint": "Vazio: o valor por omissão. 0 otimizações mantém o dispositivo fora das codificações; continua a fazer remux e verificações. O limite de pausa só se aplica às reproduções que não retêm a fila.",
+          "hint": "Vazio: o valor por omissão. 0 otimizações mantém o dispositivo fora das codificações; continua a fazer remux e verificações. A reprodução neste motor pausa as suas otimizações; o limite de pausa só conta leituras GPU para o caso restante.",
           "invalid": "Os valores devem ser números inteiros, 0 ou mais."
         },
         "needs_update": "Atualizar o motor"
@@ -6437,7 +6437,8 @@
           "too_slow": "O vídeo foi copiado: recodificar demoraria demasiado."
         },
         "failed_on": "Falhou em",
-        "stderr": "Saída do motor"
+        "stderr": "Saída do motor",
+        "no_space": "{{need}} necessários, {{free}} livres"
       },
       "encodes_empty": "Ainda sem codificações.",
       "more": "Mostrar mais",

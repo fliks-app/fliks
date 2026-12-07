@@ -4554,10 +4554,10 @@
         "retention": "Aufbewahrung im Papierkorb (Tage)",
         "retention_hint": "Ältere Originale werden bereinigt.",
         "min_free": "Schwelle für freien Speicher (GB)",
-        "min_free_hint": "Unterhalb dieses freien Speichers werden die ältesten Originale zuerst bereinigt.",
+        "min_free_hint": "Unterhalb dieses freien Speichers werden zuerst die ältesten Originale gelöscht. Optimierungen warten außerdem, solange die Größe der Quelle plus diese Schwelle nicht passt.",
         "devices": "Geräte",
         "gpu_reserve": "GPU-Optimierungen während der Wiedergabe pausieren",
-        "gpu_reserve_hint": "Die Wiedergabe aus der Bibliothek dieses Servers pausiert immer alle Optimierungen, auch auf der GPU. Diese Zahl gilt nur für Wiedergaben, die die Warteschlange nicht anhalten.",
+        "gpu_reserve_hint": "Die Wiedergabe auf diesem Server pausiert seine eigenen Optimierungen, auch auf der GPU; entfernte Worker werden dadurch nicht pausiert. Die Zahl zählt GPU-Lesezugriffe der Wiedergabe nur für den verbleibenden Fall.",
         "cpu_weight": "Gewicht einer Software-Kodierung",
         "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt (Erweitert → Engine → ffmpeg-CPU-Budget).",
         "devices_hint": "Standardwerte für alle Geräte. Jedes Gerät kann eigene Einstellungen haben unter",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Gleichzeitige Optimierungen",
           "reserve": "Pause ab (Wiedergaben)",
           "default": "Standard: {{value}}",
-          "hint": "Leer: der Standardwert. 0 Optimierungen hält das Gerät aus Encodierungen heraus; es führt weiterhin Remux und Prüfungen aus. Die Pausenschwelle gilt nur für Wiedergaben, die die Warteschlange nicht anhalten.",
+          "hint": "Leer: der Standardwert. 0 Optimierungen hält das Gerät aus Encodierungen heraus; es führt weiterhin Remux und Prüfungen aus. Die Wiedergabe auf dieser Engine pausiert ihre Optimierungen; die Pausenschwelle zählt GPU-Lesezugriffe nur für den verbleibenden Fall.",
           "invalid": "Werte müssen ganze Zahlen ab 0 sein."
         },
         "needs_update": "Engine-Update nötig"
@@ -6437,7 +6437,8 @@
           "too_slow": "Das Video wurde kopiert: die Neukodierung hätte zu lange gedauert."
         },
         "failed_on": "Fehlgeschlagen auf",
-        "stderr": "Ausgabe der Engine"
+        "stderr": "Ausgabe der Engine",
+        "no_space": "{{need}} benötigt, {{free}} frei"
       },
       "encodes_empty": "Noch keine Encodes.",
       "more": "Mehr anzeigen",

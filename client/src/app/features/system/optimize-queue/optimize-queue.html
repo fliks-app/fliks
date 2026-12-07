@@ -329,7 +329,7 @@
                     </div>
                     @if (j.waitReason; as w) {
                       <p class="text-sm text-base-content/60 truncate">
-                        {{ w.key | translate: w.params }}
+                        {{ w | taskText }}
                       </p>
                     }
                   </td>
@@ -390,8 +390,8 @@
                       <app-error-badge badgeClass="badge-error" [error]="details" [label]="errorLabel(e)" />
                     }
                   </div>
-                  @if (e.outcome === 'failed' && e.error?.message; as m) {
-                    <p class="text-sm text-base-content/60 max-w-sm truncate">{{ m }}</p>
+                  @if (e.outcome === 'failed' && e.error; as err) {
+                    <p class="text-sm text-base-content/60 max-w-sm truncate">{{ errorText(err) }}</p>
                   }
                 </td>
                 <td class="tabular-nums">{{ e.inSize != null ? formatBytes(e.inSize) : '-' }}</td>
