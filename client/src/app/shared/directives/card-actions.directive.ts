@@ -3,8 +3,18 @@ import { Capacitor } from '@capacitor/core';
 import { CardAction, CardActionsService } from '../../core/services/card-actions.service';
 import { TvService } from '../../core/services/tv.service';
 
+// A touch landing within this window of a scroll is stopping a fling, not pressing a card.
+const SCROLL_SETTLE_MS = 150;
+let lastScrollAt = -Infinity;
+let scrollTracked = false;
+function trackScroll() {
+  if (scrollTracked || typeof document === 'undefined') return;
+  scrollTracked = true;
+  document.addEventListener('scroll', () => (lastScrollAt = performance.now()), { capture: true, passive: true });
+}
+
 /** Put on a card's focusable host to open the contextual actions panel: TV registers actions on focus,
- * native mobile on a 500 ms long-press (cancelled on move/lift); web desktop is a no-op. */
+ * native mobile on a 500 ms long-press (cancelled on move, lift or scroll); web desktop is a no-op. */
 @Directive({
   selector: '[appCardActions]',
 })
@@ -37,6 +47,7 @@ export class CardActionsDirective implements OnDestroy {
       this.attach('focus', this.onFocus);
       this.attach('blur', this.onBlur);
     } else if (this.isMobileNative) {
+      trackScroll();
       this.attach('touchstart', this.onTouchStart, { passive: true });
       this.attach('touchend', this.onTouchEnd);
       this.attach('touchcancel', this.onTouchEnd);
@@ -86,10 +97,14 @@ export class CardActionsDirective implements OnDestroy {
     const actions = this.currentActions();
     if (!actions.length) return;
     this.longPressFired = false;
+    const pressedAt = performance.now();
+    if (pressedAt - lastScrollAt < SCROLL_SETTLE_MS) return;
     const t = e.touches[0];
     this.touchStartX = t?.clientX ?? 0;
     this.touchStartY = t?.clientY ?? 0;
     this.longPressTimer = window.setTimeout(() => {
+      this.longPressTimer = null;
+      if (lastScrollAt > pressedAt) return;
       this.service.register({
         actions,
         anchor: this.host.nativeElement,
@@ -99,7 +114,6 @@ export class CardActionsDirective implements OnDestroy {
         subtitle: this.actionsSubtitle(),
       });
       this.service.show();
-      this.longPressTimer = null;
       this.longPressFired = true;
     }, 500);
   }
