@@ -121,6 +121,7 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
     };
     jobs::announce(st, meta.item, "running", Some(step.kind()), None).await;
     let attended = t.priority >= jobs::ATTENDED;
+    let own = st.engine.own(t.task, lease.priority);
     let hb = tokio::spawn(heartbeat(
         st.clone(),
         (fence, t.task),
@@ -130,11 +131,11 @@ async fn run_leased(st: &AppState, t: queue_store::Taken) {
         engine,
     ));
     let inner = st.clone();
-    let _own = st.engine.own(t.task);
     let ran = tokio::spawn(crate::tasks::within(t.task, async move {
         run::execute(&inner, &lease, step).await
     }))
     .await;
+    drop(own);
     hb.abort();
     let ran = ran.unwrap_or_else(|e| Err(Failure::from(format!("the run stopped: {e}")).into()));
     // A request that joined the chain meanwhile raised the row: its next steps follow.
@@ -250,5 +251,95 @@ async fn heartbeat(
             }
             Err(e) => tracing::warn!("karaoke job {id} heartbeat failed: {e}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::testkit::{FEATURES, Fake, hello_body, ok};
+    use serde_json::json;
+
+    #[sqlx::test(migrations = false)]
+    async fn the_heartbeat_lifts_the_task_row_not_the_worker_wire_id(pool: sqlx::PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
+               INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+               INSERT INTO media (id, title, type) VALUES (1, 'M', 'album');
+               INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality)
+               VALUES (1, 1, 'a.flac', 1, 'FLAC');
+               SELECT setval(pg_get_serial_sequence('worker_jobs', 'jobId'), 5000)"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let fake = Fake::start().await;
+        fake.hello(Some(hello_body(&FEATURES, "x")));
+        fake.script("POST", "/v1/jobs/j1/priority", vec![ok(json!({}))]);
+        let env = [
+            ("FLIKS_ENGINE_URL", fake.url.clone()),
+            ("FLIKS_ENGINE_TOKEN", "tok".into()),
+        ];
+        let cfg = crate::config::Config::from_lookup(|k| {
+            env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
+        });
+        let st = AppState::new(pool.clone(), cfg, "0123456789abcdef0123456789abcdef");
+        st.engine.start_with(Some(pool.clone()), 4849).await;
+        let file: i32 = sqlx::query_scalar("SELECT id FROM media_files LIMIT 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let mut job = crate::tasks::exec::worker::NewWorkerJob::new("align", json!({}), "h");
+        job.media_file_id = Some(file);
+        job.priority = jobs::BACKGROUND;
+        let mut tx = pool.begin().await.unwrap();
+        crate::tasks::exec::worker::enqueue_in(&mut tx, &job)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let want = queue_store::KaraokeWant {
+            key: KEY,
+            slots: 2,
+            attended: jobs::ATTENDED,
+            separate_unattended: true,
+            open: true,
+        };
+        let t = queue_store::take_karaoke(&pool, &want)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(t.id, t.task);
+        let _own = st.engine.own(t.task, JobPriority::Low);
+        st.engine.track_job(t.task, "j1").await;
+        sqlx::query("UPDATE tasks SET priority = $2 WHERE id = $1")
+            .bind(t.task)
+            .bind(jobs::ATTENDED)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let beat = Arc::new(Notify::new());
+        beat.notify_one();
+        let hb = tokio::spawn(heartbeat(
+            st.clone(),
+            ((t.id, KEY, t.attempt), t.task),
+            false,
+            Arc::new(AtomicU64::new(0)),
+            beat,
+            Arc::new(Mutex::new((false, None))),
+        ));
+        let seen = async {
+            while fake.seen("POST", "/v1/jobs/j1/priority").is_empty() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), seen)
+            .await
+            .unwrap();
+        hb.abort();
+        assert_eq!(
+            fake.seen("POST", "/v1/jobs/j1/priority")[0].body["priority"],
+            "high"
+        );
     }
 }

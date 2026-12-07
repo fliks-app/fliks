@@ -464,7 +464,7 @@ impl Engine {
             .send(
                 Method::POST,
                 &format!("/v1/jobs/{}/priority", enc(job_id)),
-                &serde_json::json!({ "priority": priority }),
+                &fliks_engine_core::api::JobPriorityRequest { priority },
             )
             .await?;
         match reply.status.as_u16() {

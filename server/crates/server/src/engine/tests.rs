@@ -1532,7 +1532,7 @@ async fn a_lifted_task_raises_every_job_in_flight_and_submits_the_next_high() {
     script_raises(&fake, &["j1", "j2", "j3"]);
     let e = boot(&fake).await;
     let req = fingerprint_request();
-    let own = e.own(7);
+    let own = e.own(7, JobPriority::Normal);
     crate::tasks::within(7, async {
         e.submit_job(&req).await.unwrap();
         e.submit_job(&req).await.unwrap();
@@ -1571,7 +1571,7 @@ async fn a_lift_to_normal_never_goes_past_normal_and_only_raises() {
     let e = boot(&fake).await;
     let mut low = fingerprint_request();
     low.priority = Some(JobPriority::Low);
-    let _own = e.own(7);
+    let _own = e.own(7, JobPriority::Low);
     crate::tasks::within(7, e.submit_job(&low)).await.unwrap();
     e.lift_task(7, JobPriority::Normal).await;
     assert_eq!(priority_of(&fake, "j1"), [json!("normal")]);
@@ -1588,7 +1588,7 @@ async fn a_job_recorded_after_a_lift_is_raised_unless_it_went_out_at_that_priori
     script_raises(&fake, &["late", "adopted", "high"]);
     let e = boot(&fake).await;
     let mut req = fingerprint_request();
-    let _own = e.own(3);
+    let _own = e.own(3, JobPriority::Normal);
     e.lift_task(3, JobPriority::High).await;
     e.track_submitted(3, "late", &req).await;
     req.priority = Some(JobPriority::High);
@@ -1611,7 +1611,7 @@ async fn an_ended_or_lost_job_leaves_the_registry() {
     fake.hello(Some(hello_body(&FEATURES, "x")));
     script_raises(&fake, &["done", "lost", "live"]);
     let e = boot(&fake).await;
-    let _own = e.own(5);
+    let _own = e.own(5, JobPriority::Normal);
     for j in ["done", "lost", "live"] {
         e.track_job(5, j).await;
     }
@@ -1635,9 +1635,41 @@ async fn a_raise_of_a_job_that_just_ended_is_harmless() {
     fake.hello(Some(hello_body(&FEATURES, "x")));
     let e = boot(&fake).await;
     assert!(!e.raise_job("gone", JobPriority::High).await.unwrap());
-    let _own = e.own(4);
+    let _own = e.own(4, JobPriority::Normal);
     e.track_job(4, "gone").await;
     e.lift_task(4, JobPriority::High).await;
     fake.script("POST", "/v1/jobs/bad/priority", vec![status(500)]);
     assert!(e.raise_job("bad", JobPriority::High).await.is_err());
+}
+
+#[tokio::test]
+async fn a_lift_inside_the_same_engine_priority_raises_nothing() {
+    let fake = Fake::start().await;
+    fake.hello(Some(hello_body(&FEATURES, "x")));
+    script_raises(&fake, &["j1"]);
+    let e = boot(&fake).await;
+    let _own = e.own(2, JobPriority::Normal);
+    e.track_job(2, "j1").await;
+    e.lift_task(2, JobPriority::Normal).await;
+    assert!(priority_of(&fake, "j1").is_empty());
+    e.lift_task(2, JobPriority::High).await;
+    assert_eq!(priority_of(&fake, "j1"), [json!("high")]);
+}
+
+#[tokio::test]
+async fn an_older_guard_dropping_keeps_the_ownership_of_the_newer_run() {
+    let fake = Fake::start().await;
+    fake.hello(Some(hello_body(&FEATURES, "x")));
+    script_raises(&fake, &["j1"]);
+    let e = boot(&fake).await;
+    let older = e.own(6, JobPriority::Normal);
+    let newer = e.own(6, JobPriority::Normal);
+    e.track_job(6, "j1").await;
+    drop(older);
+    e.lift_task(6, JobPriority::High).await;
+    assert_eq!(priority_of(&fake, "j1"), [json!("high")]);
+    drop(newer);
+    e.lift_task(6, JobPriority::Low).await;
+    e.lift_task(6, JobPriority::High).await;
+    assert_eq!(priority_of(&fake, "j1").len(), 1, "the last drop ends it");
 }

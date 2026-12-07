@@ -66,20 +66,25 @@ impl Waiters {
     }
 }
 
-/// What a task owns on the engine: its jobs in flight, and the priority it was lifted to meanwhile.
-#[derive(Default)]
+/// What a run of a task owns on the engine: its jobs in flight, the engine priority it stands at and
+/// the one it was lifted to meanwhile.
 struct Owner {
+    generation: u64,
+    at: JobPriority,
     jobs: HashSet<String>,
     lifted: Option<JobPriority>,
 }
 
 /// The in-flight engine jobs of each running task (or leased step), by task id: what a lift raises.
 #[derive(Default)]
-pub(super) struct Owners(Mutex<HashMap<i64, Owner>>);
+pub(super) struct Owners {
+    runs: Mutex<HashMap<i64, Owner>>,
+    generation: AtomicU64,
+}
 
 impl Owners {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<i64, Owner>> {
-        self.0.lock_clean()
+        self.runs.lock_clean()
     }
 
     fn lifted(&self, task: i64) -> Option<JobPriority> {
@@ -93,15 +98,23 @@ impl Owners {
     }
 }
 
-/// Ends the ownership of a task's engine jobs when dropped.
+/// Ends the ownership of one run's engine jobs when dropped; a newer run of the task keeps its own.
+#[must_use = "the ownership ends when the guard drops"]
 pub struct OwnerGuard {
     engine: Engine,
     task: i64,
+    generation: u64,
 }
 
 impl Drop for OwnerGuard {
     fn drop(&mut self) {
-        self.engine.inner.owners.lock().remove(&self.task);
+        let mut owners = self.engine.inner.owners.lock();
+        if owners
+            .get(&self.task)
+            .is_some_and(|o| o.generation == self.generation)
+        {
+            owners.remove(&self.task);
+        }
     }
 }
 
@@ -194,12 +207,24 @@ impl Engine {
         }
     }
 
-    /// Starts owning engine jobs for `task`; the guard ends it (a panic included).
-    pub fn own(&self, task: i64) -> OwnerGuard {
-        self.inner.owners.lock().insert(task, Owner::default());
+    /// Starts owning engine jobs for a run of `task` at the engine priority of its band; the guard
+    /// ends it (a panic included).
+    #[must_use = "the ownership ends when the guard drops"]
+    pub fn own(&self, task: i64, at: JobPriority) -> OwnerGuard {
+        let generation = self.inner.owners.generation.fetch_add(1, Ordering::Relaxed);
+        self.inner.owners.lock().insert(
+            task,
+            Owner {
+                generation,
+                at,
+                jobs: HashSet::new(),
+                lifted: None,
+            },
+        );
         OwnerGuard {
             engine: self.clone(),
             task,
+            generation,
         }
     }
 
@@ -244,16 +269,18 @@ impl Engine {
     }
 
     /// Lifts an owned task: its jobs in flight are raised to `priority`, and so is every job it
-    /// submits from now on. Raise only; a task that is not owned is left alone.
+    /// submits from now on. Raise only: a task already at that engine priority or a task nobody owns
+    /// is left alone.
     pub async fn lift_task(&self, task: i64, priority: JobPriority) {
         let jobs: Vec<String> = {
             let mut owners = self.inner.owners.lock();
             let Some(o) = owners.get_mut(&task) else {
                 return;
             };
-            if o.lifted.is_some_and(|p| p <= priority) {
+            if priority >= o.at {
                 return;
             }
+            o.at = priority;
             o.lifted = Some(priority);
             o.jobs.iter().cloned().collect()
         };

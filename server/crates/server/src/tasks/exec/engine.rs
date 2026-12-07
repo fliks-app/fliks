@@ -69,6 +69,7 @@ mod tests {
             store,
         },
     };
+    use fliks_engine_core::api::JobPriority;
     use serde_json::json;
     use sqlx::PgPool;
 
@@ -101,7 +102,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let _own = st.engine.own(id);
+        let _own = st.engine.own(id, JobPriority::Normal);
         st.engine.track_job(id, "j1").await;
         let joined = tasks::enqueue(&st, scan(band::USER)).await.unwrap();
         assert!(joined.joined && joined.lifted);
@@ -159,7 +160,7 @@ mod tests {
                 .execute(&pool)
                 .await
                 .unwrap();
-            let own = st.engine.own(id);
+            let own = st.engine.own(id, JobPriority::Normal);
             st.engine.track_job(id, "a").await;
             st.engine.track_job(id, "b").await;
             let joined = tasks::enqueue_as(&st, new(band::USER), entry)
