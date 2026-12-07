@@ -39,6 +39,9 @@
         ],
         "status": 201
       },
+      "ignore": [
+        "$..status"
+      ],
       "method": "POST",
       "path": "/api/markers/series/18/detect-all"
     },

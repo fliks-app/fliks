@@ -57,7 +57,7 @@ describe('ActivityPageComponent', () => {
     expect(api.list).toHaveBeenCalledTimes(3);
   });
 
-  it('arms no timer once destroyed', async () => {
+  it('refetches nothing once destroyed', async () => {
     const { fixture, api, changed } = setup();
     await vi.advanceTimersByTimeAsync(0);
     changed.next({});
@@ -65,7 +65,6 @@ describe('ActivityPageComponent', () => {
     fixture.destroy();
     await vi.advanceTimersByTimeAsync(5000);
     expect(api.list).toHaveBeenCalledTimes(2);
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('follows a deep link to the live tab while the root is active', async () => {

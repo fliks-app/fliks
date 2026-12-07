@@ -168,6 +168,8 @@ async fn the_provider_data_travels_in_the_payload_whatever_the_wait(pool: PgPool
     let details =
         crate::metadata::service::Details::from_value(&json!({"title": "Movie", "cast": []}));
     let tmdb = fliks_domain::external_id::Namespace::TMDB;
+    // The running queue would claim the rows and delete them before this test reads them.
+    tasks::pause::set(&c.st, None).await.unwrap();
     post_import::queue_images(&c.st, m, tmdb, &details, &[]).await;
     post_import::queue_credits(
         &c.st,
