@@ -508,13 +508,15 @@ mod tests {
     #[test]
     fn stream_and_cast_tokens_carry_the_scope() {
         let j = jwt();
+        let before = Utc::now().timestamp();
         let (s, c) = (
             j.sign_stream(1, "a", 2).unwrap(),
             j.sign_cast(1, "a", 2, Some(9)).unwrap(),
         );
+        let after = Utc::now().timestamp();
         assert_eq!(j.verify(&s.token).unwrap().scope, Some(TokenScope::Stream));
         assert_eq!(j.verify(&c.token).unwrap().scope, Some(TokenScope::Stream));
-        assert_eq!(c.exp - Utc::now().timestamp(), CAST_TTL_SECS as i64);
+        assert!((before..=after).contains(&(c.exp - CAST_TTL_SECS as i64)));
         assert_eq!(j.verify(&c.token).unwrap().sid, Some(2));
         assert_eq!(j.verify(&c.token).unwrap().mf, Some(9));
     }
@@ -522,13 +524,15 @@ mod tests {
     #[test]
     fn a_download_token_is_scoped_file_bound_and_lives_days() {
         let j = jwt();
+        let before = Utc::now().timestamp();
         let t = j.sign_download(1, "a", 2, 42).unwrap();
+        let after = Utc::now().timestamp();
         let c = j.verify(&t.token).unwrap();
         assert_eq!(
             (c.scope, c.mf, c.sid),
             (Some(TokenScope::Download), Some(42), Some(2))
         );
-        assert_eq!(t.exp - Utc::now().timestamp(), DOWNLOAD_TTL_SECS as i64);
+        assert!((before..=after).contains(&(t.exp - DOWNLOAD_TTL_SECS as i64)));
         assert!(c.may_travel_in_url("/api/auth/me"));
     }
 
