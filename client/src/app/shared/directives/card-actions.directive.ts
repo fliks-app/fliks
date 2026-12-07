@@ -14,7 +14,7 @@ function trackScroll() {
 }
 
 /** Put on a card's focusable host to open the contextual actions panel: TV registers actions on focus,
- * native mobile on a 500 ms long-press (cancelled on move, lift or scroll); web desktop is a no-op. */
+ * Android on the WebView's own long-press (`contextmenu`), iOS on a 500 ms timer; web desktop is a no-op. */
 @Directive({
   selector: '[appCardActions]',
 })
@@ -24,6 +24,8 @@ export class CardActionsDirective implements OnDestroy {
   private readonly tv = inject(TvService);
   private readonly isNativePlatform = Capacitor.isNativePlatform();
   private readonly isMobileNative = this.isNativePlatform && !this.tv.isTv();
+  // Android's gesture detector honours the system hold delay, touch slop and scroll, and vibrates.
+  private readonly nativeLongPress = this.isMobileNative && Capacitor.getPlatform() === 'android';
 
   /** Resolves the actions when the card becomes active (focus, long-press), so idle cards build no menu. */
   readonly appCardActions = input<() => CardAction[] | null | undefined>(() => []);
@@ -47,13 +49,14 @@ export class CardActionsDirective implements OnDestroy {
       this.attach('focus', this.onFocus);
       this.attach('blur', this.onBlur);
     } else if (this.isMobileNative) {
-      trackScroll();
-      this.attach('touchstart', this.onTouchStart, { passive: true });
       this.attach('touchend', this.onTouchEnd);
       this.attach('touchcancel', this.onTouchEnd);
-      this.attach('touchmove', this.onTouchMove, { passive: true });
-      // Suppress the synthetic context menu Android fires after a long-press
       this.attach('contextmenu', this.onContextMenu);
+      if (!this.nativeLongPress) {
+        trackScroll();
+        this.attach('touchstart', this.onTouchStart, { passive: true });
+        this.attach('touchmove', this.onTouchMove, { passive: true });
+      }
     }
   }
 
@@ -105,17 +108,21 @@ export class CardActionsDirective implements OnDestroy {
     this.longPressTimer = window.setTimeout(() => {
       this.longPressTimer = null;
       if (lastScrollAt > pressedAt) return;
-      this.service.register({
-        actions,
-        anchor: this.host.nativeElement,
-        title: this.actionsTitle(),
-        imageUrl: this.actionsImageUrl(),
-        imageAspect: this.actionsImageAspect(),
-        subtitle: this.actionsSubtitle(),
-      });
-      this.service.show();
-      this.longPressFired = true;
+      this.openPanel(actions);
     }, 500);
+  }
+
+  private openPanel(actions: CardAction[]) {
+    this.service.register({
+      actions,
+      anchor: this.host.nativeElement,
+      title: this.actionsTitle(),
+      imageUrl: this.actionsImageUrl(),
+      imageAspect: this.actionsImageAspect(),
+      subtitle: this.actionsSubtitle(),
+    });
+    this.service.show();
+    this.longPressFired = true;
   }
 
   private onTouchMove(e: TouchEvent) {
@@ -155,8 +162,10 @@ export class CardActionsDirective implements OnDestroy {
   }
 
   private onContextMenu(e: Event) {
-    // Suppress browser long-press menu when our panel is going to show
     e.preventDefault();
+    if (!this.nativeLongPress) return;
+    const actions = this.currentActions();
+    if (actions.length) this.openPanel(actions);
   }
 
   private cancelLongPress() {
