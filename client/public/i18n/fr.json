@@ -6289,12 +6289,16 @@
       "state": {
         "running": "En cours",
         "paused": "En pause",
-        "closed": "Hors de la plage horaire"
+        "closed": "Hors de la plage horaire",
+        "suspended_global": "Suspendu : toute l'activité est en pause",
+        "no_worker": "Aucun worker connecté"
       },
       "state_hint": {
         "running": "Les nouvelles tâches démarrent dès que des appareils sont libres.",
         "paused": "Aucune nouvelle tâche ne démarre, celles en cours se terminent.",
-        "closed": "Aucune nouvelle tâche ne démarre avant l'ouverture de la plage, celles en cours se terminent."
+        "closed": "Aucune nouvelle tâche ne démarre avant l'ouverture de la plage, celles en cours se terminent.",
+        "suspended_global": "Rien ne démarre tant que toute l'activité est en pause, les tâches en cours se terminent.",
+        "no_worker": "Rien ne peut être traité tant qu'un worker n'est pas connecté."
       },
       "counts": "{{running}} en cours, {{waiting}} en attente",
       "ends": "Fin estimée",
@@ -6313,10 +6317,15 @@
         "free": "Libre",
         "busy": "Occupé",
         "paused": "En attente de ressources",
-        "slots_one": "Emplacement utilisé : {{used}}/{{count}}",
-        "slots_other": "Emplacements utilisés : {{used}}/{{count}}",
         "offline": "Hors ligne",
-        "blocked": "Fichiers inaccessibles"
+        "blocked": "Fichiers inaccessibles",
+        "needs_update": "Mise à jour requise",
+        "local": "Ce serveur",
+        "seen": "Vu {{time}}",
+        "cap_zero": "Encodages désactivés, remux et vérifications seulement",
+        "running": "{{used}} en cours / {{count}}",
+        "waiting_one": "{{count}} en attente du CPU",
+        "waiting_other": "{{count}} en attente du CPU"
       },
       "tab": {
         "encodes": "Encodages",
@@ -6386,7 +6395,7 @@
       },
       "error_class": {
         "access": "Accès refusé",
-        "busy": "Fichier utilisé",
+        "busy": "Appareil ou fichier occupé",
         "cancelled": "Annulé",
         "corrupt": "Source corrompue",
         "damaged": "Sortie endommagée",
@@ -6399,7 +6408,8 @@
         "shared": "Fichier partagé",
         "stale": "Fichier modifié",
         "unsupported": "Piste non prise en charge",
-        "verify": "Vérification échouée"
+        "verify": "Vérification échouée",
+        "lease_lost": "Worker perdu"
       },
       "details": "Détails",
       "info": {
@@ -6426,8 +6436,12 @@
           "unsupported_source": "La vidéo a été copiée : l'encodeur ne sait pas lire sa source.",
           "low_savings": "La vidéo a été copiée : le réencodage gagnait trop peu de place.",
           "too_slow": "La vidéo a été copiée : le réencodage aurait pris trop de temps."
-        }
-      }
+        },
+        "failed_on": "Échec sur",
+        "stderr": "Sortie du moteur"
+      },
+      "no_worker_banner": "Aucun worker n'est connecté : aucune tâche ne peut tourner tant qu'un worker ne se connecte pas ou que le moteur du serveur n'est pas disponible.",
+      "ends_suspended": "Suspendue"
     },
     "action": {
       "menu": "Optimiser…",
@@ -7530,7 +7544,8 @@
         "nothing_to_do": "Rien à changer : la vidéo est conservée telle quelle.",
         "ocr_pending": "En attente de la reconnaissance du texte des sous-titres.",
         "shared": "Partagé avec un autre fichier, laissé tel quel.",
-        "unknown": "La tâche a échoué. {{reason}}"
+        "unknown": "La tâche a échoué. {{reason}}",
+        "lease_lost": "Le worker a cessé de répondre pendant qu'il tenait la tâche. {{reason}}"
       }
     },
     "wait": {
@@ -7545,7 +7560,8 @@
       "lane_full": "En file",
       "optimize_paused": "En attente : la file d'optimisation est en pause",
       "outside_window": "En attente : hors de la fenêtre d'optimisation, jusqu'à {{until}}",
-      "no_worker": "En attente d'un appareil de calcul"
+      "no_worker": "En attente d'un appareil de calcul",
+      "no_space": "En attente d'espace disque, nouvel essai à {{at}}"
     },
     "stop_note": {
       "LibraryImport": "Les titres importés restent ({{done}}) ; les restants ({{remaining}}) ne seront pas importés.",

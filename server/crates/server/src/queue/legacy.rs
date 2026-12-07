@@ -3,7 +3,9 @@
 use crate::{
     http::{AppError, json::iso_ms},
     libraries::Visibility,
+    state::AppState,
     tasks::exec::worker::{FROM, LEGACY_STATE},
+    tasks::view,
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -26,7 +28,7 @@ fn active() -> String {
 /// A finished encode keeps no worker, progress or pause: those are the lease's.
 const ENCODES: &str = r#"SELECT e."jobId", e.id, e.kind, e."mediaFileId",
     CASE WHEN e.error ->> 'class' = 'cancelled' THEN 'cancelled' ELSE e.outcome END, e.priority, 0::bigint, e.attempt,
-    e.failures, (CASE WHEN e.outcome = 'done' THEN 1 ELSE 0 END)::real, false, NULL::text, e."deviceId", NULL::text,
+    e.failures, (CASE WHEN e.outcome = 'done' THEN 1 ELSE 0 END)::real, false, e."workerId", e."deviceId", NULL::text,
     e.error, e."inPath", e."inSize", e."outSize", e.payload, e.result, e.diff,
     (e.kind = 'optimize' AND e.outcome = 'done' AND e.result #>> '{journal,backup}' IS NOT NULL
      AND e."trashPurgedAt" IS NULL AND e."restoreJournal" IS NULL),
@@ -99,6 +101,11 @@ pub struct JobRow {
     #[serde(flatten)]
     core: Core,
     state: String,
+    /// Why a queued job waits, as the Activity page words it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wait_reason: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_at: Option<String>,
 }
 
 /// A finished optimize or verify job: `outcome` replaces `state`, `id` is the encode's.
@@ -108,6 +115,8 @@ pub struct EncodeRow {
     #[serde(flatten)]
     core: Core,
     outcome: String,
+    /// The wire job id, the one the retry route takes.
+    job_id: i64,
     #[serde(with = "iso_ms")]
     finished_at: DateTime<Utc>,
 }
@@ -193,7 +202,7 @@ fn core(r: &PgRow, id: i64) -> Core {
 
 /// `GET /api/optimize/jobs`: queued ones in dispatch order, the rest newest first.
 pub async fn list(
-    db: &PgPool,
+    st: &AppState,
     vis: Option<&Visibility>,
     state: Option<String>,
     library: Option<i32>,
@@ -215,13 +224,31 @@ pub async fn list(
         .bind(state)
         .bind(library)
         .bind(limit)
-        .fetch_all(db)
+        .fetch_all(&st.db)
         .await?;
+    let queued: Vec<i64> = rows
+        .iter()
+        .filter(|r| r.get::<String, _>("state") == "queued")
+        .map(|r| r.get("id"))
+        .collect();
+    let mut waits = if queued.is_empty() {
+        Default::default()
+    } else {
+        view::worker_waits(st, &queued).await?
+    };
     Ok(rows
         .iter()
-        .map(|r| JobRow {
-            core: core(r, r.get("id")),
-            state: r.get("state"),
+        .map(|r| {
+            let id = r.get("id");
+            let (wait_reason, retry_at) = waits
+                .remove(&id)
+                .map_or((None, None), |(w, at)| (Some(w), at));
+            JobRow {
+                core: core(r, id),
+                state: r.get("state"),
+                wait_reason,
+                retry_at,
+            }
         })
         .collect())
 }
@@ -262,6 +289,7 @@ pub async fn encodes(
         .map(|r| EncodeRow {
             core: core(r, r.get("encode_id")),
             outcome: r.get("state"),
+            job_id: r.get("id"),
             finished_at: r.get("finishedAt"),
         })
         .collect();

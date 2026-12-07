@@ -81,4 +81,27 @@ describe('OptimizeJobInfoComponent', () => {
     expect(c.videoSize()).toEqual({ real: '+22%', test: '-30%' });
     expect(c.fidelity()).toBe('98.8%');
   });
+
+  it('shows the error class, message, stderr, worker and device', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideTranslateService({
+          lang: 'en',
+          loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
+        }),
+        { provide: OptimizeService, useValue: { job: () => Promise.resolve(detail) } },
+      ],
+    });
+    const f = TestBed.createComponent(OptimizeJobInfoComponent);
+    f.componentRef.setInput('job', {
+      id: 2,
+      state: 'queued',
+      error: { class: 'busy', message: 'device busy', stderr: 'tail', worker: 'box', device: 'gpu0' },
+    } as OptimizeJob);
+    await f.whenStable();
+    const text = f.nativeElement.textContent as string;
+    expect(f.componentInstance.errorKey()).toBe('optimize.queue.error_class.busy');
+    for (const t of ['device busy', 'tail', 'box / gpu0']) expect(text).toContain(t);
+  });
 });

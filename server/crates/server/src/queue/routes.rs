@@ -18,15 +18,16 @@ use axum::{
 use fliks_engine_core::api::{
     JobError, JobErrorClass, JobHeartbeatRequest, JobHeartbeatResponse, JobResultRequest,
     LeaseRequest, LeasedJob, PathMapping, UPLOAD_CHUNK_BYTES, UpdateUnavailable, WorkerHello,
-    WorkerHelloResponse, WorkerSettings, WorkerUpdate, apply_path_mappings,
+    WorkerHelloResponse, WorkerSettings, WorkerSettingsRequest, WorkerUpdate, apply_path_mappings,
 };
 use serde_json::{Value, json};
 use std::{collections::HashSet, time::Duration};
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout_at};
 
 pub fn worker_router() -> Router<AppState> {
     Router::new()
         .route("/engine/workers/hello", post(hello))
+        .route("/engine/workers/settings", post(settings_feed))
         .route("/engine/jobs/lease", post(lease))
         .route("/engine/jobs/{id}/heartbeat", post(heartbeat))
         .route("/engine/jobs/{id}/result", post(result))
@@ -125,20 +126,7 @@ pub async fn hello(
     }
     let (update, update_unavailable) = update_offer(&st, &role, &body).await;
     let conf = settings::load(&st.db).await.map_err(db)?;
-    let reserves = body
-        .devices
-        .iter()
-        .map(|d| (d.id.clone(), conf.gpu_reserve(who, &d.id)))
-        .collect();
-    // A cap of 0 still runs the jobs that encode nothing, on the declared slots.
-    let limits = body
-        .devices
-        .iter()
-        .map(|d| match conf.max_jobs(who, &d.id, d.max_jobs) {
-            0 => (d.id.clone(), d.max_jobs),
-            n => (d.id.clone(), n),
-        })
-        .collect();
+    let settings = worker_settings(&conf, who, &body.devices);
     // A `playback` node only keeps alive: it is never a job worker, so it is not registered.
     if node::leases(&role) {
         let kick = matches!(who, Principal::Token(_))
@@ -162,16 +150,7 @@ pub async fn hello(
         _ => None,
     };
     Ok(Json(WorkerHelloResponse {
-        settings: WorkerSettings {
-            lease_s: store::LEASE_S,
-            heartbeat_s: store::HEARTBEAT_S,
-            long_poll_s: store::LONG_POLL_S,
-            upload_chunk_bytes: UPLOAD_CHUNK_BYTES,
-            cpu_weight: Some(conf.cpu_weight),
-            gpu_playback_before_pause: Some(conf.gpu_playback_before_pause),
-            device_gpu_playback_before_pause: reserves,
-            device_max_jobs: limits,
-        },
+        settings,
         abandon: abandon
             .into_iter()
             .filter_map(|i| u32::try_from(i).ok())
@@ -181,6 +160,62 @@ pub async fn hello(
         update,
         update_unavailable,
     }))
+}
+
+/// The settings a worker applies, equal to a hello answer's: the settings long-poll compares them.
+fn worker_settings(
+    conf: &settings::Settings,
+    who: Principal,
+    devices: &[fliks_engine_core::api::WorkerDevice],
+) -> WorkerSettings {
+    let reserves = devices
+        .iter()
+        .map(|d| (d.id.clone(), conf.gpu_reserve(who, &d.id)))
+        .collect();
+    // A cap of 0 still runs the jobs that encode nothing, on the declared slots.
+    let limits = devices
+        .iter()
+        .map(|d| match conf.max_jobs(who, &d.id, d.max_jobs) {
+            0 => (d.id.clone(), d.max_jobs),
+            n => (d.id.clone(), n),
+        })
+        .collect();
+    WorkerSettings {
+        lease_s: store::LEASE_S,
+        heartbeat_s: store::HEARTBEAT_S,
+        long_poll_s: store::LONG_POLL_S,
+        upload_chunk_bytes: UPLOAD_CHUNK_BYTES,
+        cpu_weight: Some(conf.cpu_weight),
+        gpu_playback_before_pause: Some(conf.gpu_playback_before_pause),
+        device_gpu_playback_before_pause: reserves,
+        device_max_jobs: limits,
+    }
+}
+
+/// Long-poll: 200 with the settings once they differ from the worker's, 204 after `LONG_POLL_S`.
+#[utoipa::path(post, path = "/engine/workers/settings", responses((status = 200), (status = 204)))]
+pub async fn settings_feed(
+    State(st): State<AppState>,
+    WorkerAuth(who): WorkerAuth,
+    ValidJson(req): ValidJson<WorkerSettingsRequest>,
+) -> Result<Response, AppError> {
+    let key = who.owner_key(&req.worker_id);
+    let deadline = Instant::now() + Duration::from_secs(u64::from(store::LONG_POLL_S));
+    loop {
+        let mut changed = std::pin::pin!(st.queue.settings_changed.notified());
+        changed.as_mut().enable();
+        let Some(worker) = st.queue.worker(&key) else {
+            return Err(AppError::not_found("unknown worker: send hello first"));
+        };
+        let conf = settings::load(&st.db).await.map_err(db)?;
+        let now = worker_settings(&conf, who, &worker.devices);
+        if now != req.settings {
+            return Ok(Json(now).into_response());
+        }
+        if timeout_at(deadline, changed).await.is_err() {
+            return Ok(StatusCode::NO_CONTENT.into_response());
+        }
+    }
 }
 
 /// What a node that runs another engine than the front hears: the release to move to, or why none (N8).

@@ -117,6 +117,10 @@ pub(super) async fn require_files(st: &AppState, a: &Authed, ids: &[i32]) -> Res
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     paused: bool,
+    /// The pause of every task holds the queue's work.
+    global_pause: bool,
+    /// No worker is connected.
+    no_worker: bool,
     /// Inside the time window (or no window): new leases may start.
     open: bool,
     counts: BTreeMap<String, i64>,
@@ -128,11 +132,14 @@ pub async fn status(State(st): State<AppState>, a: Authed) -> Result<Json<Status
     manage(&a)?;
     let conf = settings::load(&st.db).await.map_err(db)?;
     let counts = super::legacy::counts(&st.db).await?;
+    let gate = crate::tasks::view::current_gate(&st).await.map_err(db)?;
     Ok(Json(Status {
         paused: conf.paused,
+        global_pause: gate.global_pause,
+        no_worker: gate.no_worker,
         open: conf.open_now(),
         counts,
-        estimate: estimate::remaining(&st).await.map_err(db)?,
+        estimate: estimate::remaining(&st, &gate).await.map_err(db)?,
     }))
 }
 

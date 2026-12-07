@@ -113,6 +113,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         crate::engine::remote::test_remote,
         crate::engine::resolve::resolve,
         crate::queue::routes::hello,
+        crate::queue::routes::settings_feed,
         crate::queue::routes::lease,
         crate::queue::routes::heartbeat,
         crate::queue::routes::result,

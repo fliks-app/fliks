@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { OptimizeService } from '../../../../core/services/api/optimize.service';
 import {
+  ERROR_CLASSES,
   groupedChanges,
   jobDevice,
   jobTitle,
@@ -53,6 +54,11 @@ export class OptimizeJobInfoComponent {
   readonly jobDevice = jobDevice;
   readonly jobTitle = jobTitle;
 
+  /** Label key of the error class, null when the class is unknown. */
+  readonly errorKey = computed(() => {
+    const c = this.job().error?.class;
+    return c && (ERROR_CLASSES as readonly string[]).includes(c) ? `optimize.queue.error_class.${c}` : null;
+  });
   readonly saved = computed(() => {
     const j = this.job();
     const s = savedBytes(j);

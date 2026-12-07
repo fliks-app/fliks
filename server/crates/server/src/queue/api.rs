@@ -19,7 +19,7 @@ use chrono::{DateTime, Utc};
 use fliks_domain::acl::{Action, Subject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub fn router() -> Router<AppState> {
     super::worker_router()
@@ -131,7 +131,7 @@ pub async fn list_jobs(
     manage_jobs(&authed)?;
     let vis = super::control::scope(&st, &authed).await?;
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
-    let rows = legacy::list(&st.db, vis.as_ref(), q.state, q.library_id, limit)
+    let rows = legacy::list(&st, vis.as_ref(), q.state, q.library_id, limit)
         .await
         .map_err(db)?;
     Ok(Json(rows))
@@ -274,7 +274,7 @@ pub async fn put_settings(
     body.paused = settings::load(&st.db).await.map_err(db)?.paused;
     settings::save(&st.db, &body).await.map_err(db)?;
     crate::settings::notify_changed(&st, &[settings::KEY.to_owned()], None).await;
-    st.queue.refresh_workers();
+    st.queue.settings_changed.notify_waiters();
     st.queue.wake.notify_waiters();
     Ok(Json(body))
 }
@@ -282,7 +282,14 @@ pub async fn put_settings(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerRow {
-    instance: String,
+    /// None for a token whose worker has not connected since the server started.
+    instance: Option<String>,
+    /// The token's name; none for the engine beside the server.
+    name: Option<String>,
+    /// Seen within `LIVE`.
+    online: bool,
+    /// Per device id: its leases, those running on it, those paused.
+    load: HashMap<String, store::Load>,
     engine_version: String,
     token_id: Option<i32>,
     devices: Vec<fliks_engine_core::api::WorkerDevice>,
@@ -296,11 +303,11 @@ pub struct WorkerRow {
     blocked: bool,
     /// Its token reads over HTTP but its engine cannot read from the worker URL: leased nothing.
     needs_update: bool,
-    #[serde(with = "iso_ms")]
-    last_seen_at: DateTime<Utc>,
+    #[serde(with = "iso_ms::opt")]
+    last_seen_at: Option<DateTime<Utc>>,
 }
 
-/// The instances seen within the last few minutes.
+/// The known workers: the latest instance of each, and the tokens that have not connected yet.
 #[utoipa::path(get, path = "/api/optimize/workers", responses((status = 200)))]
 pub async fn list_workers(
     State(st): State<AppState>,
@@ -308,23 +315,25 @@ pub async fn list_workers(
 ) -> Result<Json<Vec<WorkerRow>>, AppError> {
     manage_settings(&authed)?;
     let conf = settings::load(&st.db).await.map_err(db)?;
+    let tokens = tokens::list(&st.db).await.map_err(db)?;
     let mut rows = Vec::new();
-    for (key, w, silent) in st.queue.workers() {
-        let needs_update = match w.principal {
-            super::Principal::Token(id) => {
-                !w.features
-                    .iter()
-                    .any(|f| f == super::routes::RELATIVE_INPUT)
-                    && tokens::access(&st.db, id)
-                        .await
-                        .map_err(db)?
-                        .is_some_and(|a| !a.shared)
-            }
-            super::Principal::Local => false,
+    for (key, w, silent) in st.queue.known() {
+        let token = match w.principal {
+            super::Principal::Token(id) => tokens.iter().find(|t| t.id == id),
+            super::Principal::Local => None,
         };
+        let needs_update = token.is_some_and(|t| {
+            !w.features
+                .iter()
+                .any(|f| f == super::routes::RELATIVE_INPUT)
+                && t.path_access != "shared"
+        });
         rows.push(WorkerRow {
             needs_update,
-            last_seen_at: Utc::now() - silent,
+            name: token.map(|t| t.name.clone()),
+            online: silent < super::LIVE,
+            load: store::device_load(&st.db, &key).await.map_err(db)?,
+            last_seen_at: Some(Utc::now() - silent),
             karaoke: crate::karaoke::remote::eligible(&st, &key, &w).await,
             scope: w.principal.scope(),
             max_jobs: w
@@ -333,13 +342,37 @@ pub async fn list_workers(
                 .map(|d| (d.id.clone(), conf.max_jobs(w.principal, &d.id, d.max_jobs)))
                 .collect(),
             blocked: st.queue.blocked(&key),
-            instance: key,
+            instance: Some(key),
             engine_version: w.engine_version,
             token_id: match w.principal {
                 super::Principal::Token(id) => Some(id),
                 super::Principal::Local => None,
             },
             devices: w.devices,
+        });
+    }
+    for t in tokens
+        .iter()
+        .filter(|t| t.enabled && super::node::leases(&t.role))
+    {
+        let scope = super::Principal::Token(t.id).scope();
+        if rows.iter().any(|r| r.scope == scope) {
+            continue;
+        }
+        rows.push(WorkerRow {
+            instance: None,
+            name: Some(t.name.clone()),
+            online: false,
+            load: HashMap::new(),
+            engine_version: String::new(),
+            token_id: Some(t.id),
+            devices: vec![],
+            karaoke: false,
+            scope,
+            max_jobs: BTreeMap::new(),
+            blocked: false,
+            needs_update: false,
+            last_seen_at: t.last_seen_at,
         });
     }
     Ok(Json(rows))

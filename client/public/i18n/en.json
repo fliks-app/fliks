@@ -6289,12 +6289,16 @@
       "state": {
         "running": "Running",
         "paused": "Paused",
-        "closed": "Outside the time window"
+        "closed": "Outside the time window",
+        "suspended_global": "Suspended: all activity is paused",
+        "no_worker": "No worker connected"
       },
       "state_hint": {
         "running": "New jobs start as devices are free.",
         "paused": "No new job starts, the running ones finish.",
-        "closed": "No new job starts until the window opens, the running ones finish."
+        "closed": "No new job starts until the window opens, the running ones finish.",
+        "suspended_global": "Nothing starts while all activity is paused, the running jobs finish.",
+        "no_worker": "Nothing can be processed until a worker connects."
       },
       "counts": "{{running}} running, {{waiting}} waiting",
       "ends": "Estimated end",
@@ -6313,10 +6317,15 @@
         "free": "Free",
         "busy": "Busy",
         "paused": "Waiting for resources",
-        "slots_one": "Slot in use: {{used}}/{{count}}",
-        "slots_other": "Slots in use: {{used}}/{{count}}",
         "offline": "Offline",
-        "blocked": "Cannot open files"
+        "blocked": "Cannot open files",
+        "needs_update": "Update needed",
+        "local": "This server",
+        "seen": "Seen {{time}}",
+        "cap_zero": "Encodes off, remux and checks only",
+        "running": "{{used}} running / {{count}}",
+        "waiting_one": "{{count}} waiting on the CPU",
+        "waiting_other": "{{count}} waiting on the CPU"
       },
       "tab": {
         "encodes": "Encodes",
@@ -6386,7 +6395,7 @@
       },
       "error_class": {
         "access": "Access denied",
-        "busy": "File in use",
+        "busy": "Device or file busy",
         "cancelled": "Cancelled",
         "corrupt": "Corrupt source",
         "damaged": "Damaged output",
@@ -6399,7 +6408,8 @@
         "shared": "Shared file",
         "stale": "File changed",
         "unsupported": "Unsupported track",
-        "verify": "Verification failed"
+        "verify": "Verification failed",
+        "lease_lost": "Worker lost"
       },
       "details": "Details",
       "info": {
@@ -6426,8 +6436,12 @@
           "unsupported_source": "The video was copied: the encoder cannot read its source.",
           "low_savings": "The video was copied: re-encoding saved too little space.",
           "too_slow": "The video was copied: re-encoding would have taken too long."
-        }
-      }
+        },
+        "failed_on": "Failed on",
+        "stderr": "Engine output"
+      },
+      "no_worker_banner": "No worker is connected: no job can run until one connects or the server's own engine is available.",
+      "ends_suspended": "Suspended"
     },
     "action": {
       "menu": "Optimize…",
@@ -7530,7 +7544,8 @@
         "nothing_to_do": "Nothing to change: the video was kept as it is.",
         "ocr_pending": "Waiting for the subtitle text recognition.",
         "shared": "Shared with another file, left as it is.",
-        "unknown": "The job failed. {{reason}}"
+        "unknown": "The job failed. {{reason}}",
+        "lease_lost": "The worker stopped answering while it held the job. {{reason}}"
       }
     },
     "wait": {
@@ -7545,7 +7560,8 @@
       "lane_full": "Queued",
       "optimize_paused": "Waiting: the optimization queue is paused",
       "outside_window": "Waiting: outside the optimization window, until {{until}}",
-      "no_worker": "Waiting for a worker device"
+      "no_worker": "Waiting for a worker device",
+      "no_space": "Waiting for disk space, retry at {{at}}"
     },
     "stop_note": {
       "LibraryImport": "Imported titles stay ({{done}}); the remaining ones ({{remaining}}) will not be imported.",

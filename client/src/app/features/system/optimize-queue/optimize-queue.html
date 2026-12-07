@@ -42,11 +42,20 @@
         <p class="text-sm text-base-content/60">
           {{ 'optimize.queue.state_hint.' + state() | translate }}
         </p>
+        @if (s.noWorker) {
+          <div role="alert" class="alert alert-warning text-sm">
+            {{ 'optimize.queue.no_worker_banner' | translate }}
+          </div>
+        }
 
         <div>
           <p class="font-semibold">
             {{ 'optimize.queue.ends' | translate }}:
-            @if (s.estimate.endsAt) {
+            @if (s.estimate.suspended) {
+              <span class="font-normal text-base-content/60">{{
+                'optimize.queue.ends_suspended' | translate
+              }}</span>
+            } @else if (s.estimate.endsAt) {
               {{ s.estimate.endsAt | date: 'medium' }} ({{ eta(s.estimate.etaSeconds) }})
             } @else {
               <span class="font-normal text-base-content/60">{{
@@ -84,38 +93,35 @@
     <div class="flex flex-col gap-2">
       <h2 class="text-lg font-semibold">{{ 'optimize.queue.devices' | translate }}</h2>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        @for (d of devices(); track d.worker + d.id) {
+        @for (d of devices(); track d.key) {
           <div class="rounded-lg border border-panel-edge bg-panel p-3 flex flex-col gap-1">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-medium truncate">{{ d.id }}</span>
+              <span class="font-medium truncate">{{ d.title }}</span>
               <span
                 class="badge badge-sm"
-                [class.badge-error]="d.offline || d.blocked"
-                [class.badge-warning]="!d.offline && !d.blocked && d.paused"
-                [class.badge-primary]="!d.offline && !d.blocked && !d.paused && d.jobs.length > 0"
-                [class.badge-ghost]="!d.offline && !d.blocked && d.jobs.length === 0"
+                [class.badge-error]="d.status === 'offline' || d.status === 'blocked'"
+                [class.badge-warning]="d.status === 'needs_update' || d.status === 'paused'"
+                [class.badge-primary]="d.status === 'busy'"
+                [class.badge-ghost]="d.status === 'free'"
               >
-                {{
-                  'optimize.queue.device.' +
-                    (d.offline
-                      ? 'offline'
-                      : d.blocked
-                        ? 'blocked'
-                        : d.paused
-                          ? 'paused'
-                          : d.jobs.length > 0
-                            ? 'busy'
-                            : 'free')
-                    | translate
-                }}
+                {{ 'optimize.queue.device.' + d.status | translate }}
               </span>
             </div>
-            <p class="text-sm text-base-content/60 truncate">{{ d.worker }}</p>
-            <p class="text-sm">
-              {{
-                'optimize.queue.device.slots' | translatePlural: d.maxJobs : { used: d.jobs.length }
-              }}
+            <p class="text-sm text-base-content/60 truncate" [attr.title]="d.instance">
+              {{ d.worker ?? ('optimize.queue.device.local' | translate) }}
             </p>
+            @if (d.offline) {
+              <p class="text-sm">{{ 'optimize.queue.device.seen' | translate: { time: d.seen } }}</p>
+            } @else if (d.maxJobs === 0) {
+              <p class="text-sm">{{ 'optimize.queue.device.cap_zero' | translate }}</p>
+            } @else {
+              <p class="text-sm">
+                {{ 'optimize.queue.device.running' | translate: { used: d.running, count: d.maxJobs } }}
+                @if (d.waiting > 0) {
+                  , {{ 'optimize.queue.device.waiting' | translatePlural: d.waiting }}
+                }
+              </p>
+            }
           </div>
         }
       </div>
@@ -300,15 +306,24 @@
                       <a class="truncate link link-hover" [routerLink]="mediaLink(j)">{{
                         jobTitle(j)
                       }}</a>
-                      @if (j.failures > 0 && errorDetails(j); as details) {
+                      @if (errorDetails(j); as details) {
                         <app-error-badge
                           class="shrink-0"
                           badgeClass="badge-warning"
                           [error]="details"
-                          [label]="'optimize.queue.failures_badge' | translatePlural: j.failures"
+                          [label]="
+                            j.failures > 0
+                              ? ('optimize.queue.failures_badge' | translatePlural: j.failures)
+                              : errorLabel(j)
+                          "
                         />
                       }
                     </div>
+                    @if (j.waitReason; as w) {
+                      <p class="text-sm text-base-content/60 truncate">
+                        {{ w.key | translate: w.params }}
+                      </p>
+                    }
                   </td>
                   <td>
                     @if (j.level) {
@@ -363,10 +378,13 @@
                     <span class="badge badge-sm" [class.badge-error]="e.outcome === 'failed'">{{
                       'optimize.queue.job.' + e.outcome | translate
                     }}</span>
-                    @if (e.outcome === 'failed' && e.error?.class; as c) {
-                      <span class="text-sm">{{ errorClass(c) ? (errorClass(c)! | translate) : c }}</span>
+                    @if (e.outcome === 'failed' && errorDetails(e); as details) {
+                      <app-error-badge badgeClass="badge-error" [error]="details" [label]="errorLabel(e)" />
                     }
                   </div>
+                  @if (e.outcome === 'failed' && e.error?.message; as m) {
+                    <p class="text-sm text-base-content/60 max-w-sm truncate">{{ m }}</p>
+                  }
                 </td>
                 <td class="tabular-nums">{{ e.inSize != null ? formatBytes(e.inSize) : '-' }}</td>
                 <td class="tabular-nums">{{ e.outSize != null ? formatBytes(e.outSize) : '-' }}</td>
@@ -382,6 +400,16 @@
                   <button type="button" class="btn btn-ghost btn-xs" (click)="info.set(e)">
                     {{ 'optimize.queue.details' | translate }}
                   </button>
+                  @if (e.outcome === 'failed' && e.jobId != null) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      [disabled]="busy()"
+                      (click)="retry(e)"
+                    >
+                      {{ 'common.retry' | translate }}
+                    </button>
+                  }
                   @if (e.restorable) {
                     <button
                       type="button"

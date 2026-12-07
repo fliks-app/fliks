@@ -6289,12 +6289,16 @@
       "state": {
         "running": "Läuft",
         "paused": "Pausiert",
-        "closed": "Außerhalb des Zeitfensters"
+        "closed": "Außerhalb des Zeitfensters",
+        "suspended_global": "Ausgesetzt: alle Aktivität ist pausiert",
+        "no_worker": "Kein Worker verbunden"
       },
       "state_hint": {
         "running": "Neue Aufträge starten, sobald Geräte frei sind.",
         "paused": "Kein neuer Auftrag startet, laufende werden beendet.",
-        "closed": "Kein neuer Auftrag startet, bis das Zeitfenster öffnet, laufende werden beendet."
+        "closed": "Kein neuer Auftrag startet, bis das Zeitfenster öffnet, laufende werden beendet.",
+        "suspended_global": "Nichts startet, solange alle Aktivität pausiert ist, laufende Aufgaben werden beendet.",
+        "no_worker": "Nichts kann verarbeitet werden, bis ein Worker verbunden ist."
       },
       "counts": "{{running}} laufend, {{waiting}} wartend",
       "ends": "Geschätztes Ende",
@@ -6313,10 +6317,15 @@
         "free": "Frei",
         "busy": "Belegt",
         "paused": "Wartet auf Ressourcen",
-        "slots_one": "Belegter Platz: {{used}}/{{count}}",
-        "slots_other": "Belegte Plätze: {{used}}/{{count}}",
         "offline": "Offline",
-        "blocked": "Dateien nicht lesbar"
+        "blocked": "Dateien nicht lesbar",
+        "needs_update": "Update erforderlich",
+        "local": "Dieser Server",
+        "seen": "Zuletzt gesehen {{time}}",
+        "cap_zero": "Encodierung aus, nur Remux und Prüfungen",
+        "running": "{{used}} laufen / {{count}}",
+        "waiting_one": "{{count}} wartet auf die CPU",
+        "waiting_other": "{{count}} warten auf die CPU"
       },
       "tab": {
         "active": "Laufend und wartend",
@@ -6384,7 +6393,7 @@
       },
       "error_class": {
         "access": "Zugriff verweigert",
-        "busy": "Datei in Benutzung",
+        "busy": "Gerät oder Datei belegt",
         "cancelled": "Abgebrochen",
         "corrupt": "Quelle beschädigt",
         "damaged": "Ausgabe beschädigt",
@@ -6397,7 +6406,8 @@
         "shared": "Geteilte Datei",
         "stale": "Datei geändert",
         "unsupported": "Nicht unterstützte Spur",
-        "verify": "Überprüfung fehlgeschlagen"
+        "verify": "Überprüfung fehlgeschlagen",
+        "lease_lost": "Worker verloren"
       },
       "details": "Details",
       "info": {
@@ -6424,10 +6434,14 @@
           "unsupported_source": "Das Video wurde kopiert: der Encoder kann seine Quelle nicht lesen.",
           "low_savings": "Das Video wurde kopiert: die Neukodierung hätte zu wenig Platz gespart.",
           "too_slow": "Das Video wurde kopiert: die Neukodierung hätte zu lange gedauert."
-        }
+        },
+        "failed_on": "Fehlgeschlagen auf",
+        "stderr": "Ausgabe der Engine"
       },
       "encodes_empty": "Noch keine Encodes.",
-      "more": "Mehr anzeigen"
+      "more": "Mehr anzeigen",
+      "no_worker_banner": "Es ist kein Worker verbunden: Keine Aufgabe kann laufen, bis sich ein Worker verbindet oder die Engine des Servers verfügbar ist.",
+      "ends_suspended": "Ausgesetzt"
     },
     "action": {
       "menu": "Optimieren …",
@@ -7530,7 +7544,8 @@
         "nothing_to_do": "Nichts zu ändern: Das Video wurde unverändert beibehalten.",
         "ocr_pending": "Warten auf die Texterkennung der Untertitel.",
         "shared": "Mit einer anderen Datei geteilt, unverändert belassen.",
-        "unknown": "Der Auftrag ist fehlgeschlagen. {{reason}}"
+        "unknown": "Der Auftrag ist fehlgeschlagen. {{reason}}",
+        "lease_lost": "Der Worker antwortete nicht mehr, während er die Aufgabe hielt. {{reason}}"
       }
     },
     "wait": {
@@ -7545,7 +7560,8 @@
       "lane_full": "In der Warteschlange",
       "optimize_paused": "Wartet: Die Optimierungswarteschlange ist pausiert",
       "outside_window": "Wartet: außerhalb des Optimierungsfensters, bis {{until}}",
-      "no_worker": "Wartet auf ein Worker-Gerät"
+      "no_worker": "Wartet auf ein Worker-Gerät",
+      "no_space": "Wartet auf Speicherplatz, neuer Versuch um {{at}}"
     },
     "stop_note": {
       "LibraryImport": "Importierte Titel bleiben ({{done}}); die übrigen ({{remaining}}) werden nicht importiert.",

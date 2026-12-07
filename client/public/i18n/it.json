@@ -6289,12 +6289,16 @@
       "state": {
         "running": "In corso",
         "paused": "In pausa",
-        "closed": "Fuori dalla fascia oraria"
+        "closed": "Fuori dalla fascia oraria",
+        "suspended_global": "Sospeso: tutta l'attività è in pausa",
+        "no_worker": "Nessun worker connesso"
       },
       "state_hint": {
         "running": "I nuovi lavori partono appena i dispositivi sono liberi.",
         "paused": "Nessun nuovo lavoro parte, quelli in corso terminano.",
-        "closed": "Nessun nuovo lavoro parte finché la fascia non si apre, quelli in corso terminano."
+        "closed": "Nessun nuovo lavoro parte finché la fascia non si apre, quelli in corso terminano.",
+        "suspended_global": "Non parte nulla finché tutta l'attività è in pausa, i processi in corso terminano.",
+        "no_worker": "Non si può elaborare nulla finché non si connette un worker."
       },
       "counts": "{{running}} in corso, {{waiting}} in attesa",
       "ends": "Fine stimata",
@@ -6313,10 +6317,15 @@
         "free": "Libero",
         "busy": "Occupato",
         "paused": "In attesa di risorse",
-        "slots_one": "Slot in uso: {{used}}/{{count}}",
-        "slots_other": "Slot in uso: {{used}}/{{count}}",
         "offline": "Offline",
-        "blocked": "File inaccessibili"
+        "blocked": "File inaccessibili",
+        "needs_update": "Aggiornamento necessario",
+        "local": "Questo server",
+        "seen": "Visto {{time}}",
+        "cap_zero": "Codifica disattivata, solo remux e controlli",
+        "running": "{{used}} in corso / {{count}}",
+        "waiting_one": "{{count}} in attesa della CPU",
+        "waiting_other": "{{count}} in attesa della CPU"
       },
       "tab": {
         "active": "In corso e in attesa",
@@ -6384,7 +6393,7 @@
       },
       "error_class": {
         "access": "Accesso negato",
-        "busy": "File in uso",
+        "busy": "Dispositivo o file occupato",
         "cancelled": "Annullato",
         "corrupt": "Sorgente corrotta",
         "damaged": "Output danneggiato",
@@ -6397,7 +6406,8 @@
         "shared": "File condiviso",
         "stale": "File modificato",
         "unsupported": "Traccia non supportata",
-        "verify": "Verifica non riuscita"
+        "verify": "Verifica non riuscita",
+        "lease_lost": "Worker perso"
       },
       "details": "Dettagli",
       "info": {
@@ -6424,10 +6434,14 @@
           "unsupported_source": "Il video è stato copiato: l'encoder non sa leggere la sorgente.",
           "low_savings": "Il video è stato copiato: la ricodifica risparmiava troppo poco spazio.",
           "too_slow": "Il video è stato copiato: la ricodifica avrebbe richiesto troppo tempo."
-        }
+        },
+        "failed_on": "Fallito su",
+        "stderr": "Output del motore"
       },
       "encodes_empty": "Nessuna codifica per ora.",
-      "more": "Mostra altro"
+      "more": "Mostra altro",
+      "no_worker_banner": "Nessun worker è connesso: nessun processo può girare finché non se ne connette uno o il motore del server non è disponibile.",
+      "ends_suspended": "Sospesa"
     },
     "action": {
       "menu": "Ottimizza…",
@@ -7530,7 +7544,8 @@
         "nothing_to_do": "Niente da cambiare: il video è stato mantenuto così com'è.",
         "ocr_pending": "In attesa del riconoscimento del testo dei sottotitoli.",
         "shared": "Condiviso con un altro file, lasciato così com'è.",
-        "unknown": "Il lavoro non è riuscito. {{reason}}"
+        "unknown": "Il lavoro non è riuscito. {{reason}}",
+        "lease_lost": "Il worker ha smesso di rispondere mentre teneva il processo. {{reason}}"
       }
     },
     "wait": {
@@ -7545,7 +7560,8 @@
       "lane_full": "In coda",
       "optimize_paused": "In attesa: la coda di ottimizzazione è in pausa",
       "outside_window": "In attesa: fuori dalla finestra di ottimizzazione, fino alle {{until}}",
-      "no_worker": "In attesa di un dispositivo di lavoro"
+      "no_worker": "In attesa di un dispositivo di lavoro",
+      "no_space": "In attesa di spazio su disco, nuovo tentativo alle {{at}}"
     },
     "stop_note": {
       "LibraryImport": "I titoli importati restano ({{done}}); i rimanenti ({{remaining}}) non saranno importati.",

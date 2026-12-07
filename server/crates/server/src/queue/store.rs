@@ -6,8 +6,9 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use fliks_engine_core::api::{JobError, JobErrorClass};
+use serde::Serialize;
 use serde_json::{Value, json};
-use sqlx::{PgPool, Postgres, Row, Transaction};
+use sqlx::{PgExecutor, PgPool, Postgres, Row, Transaction};
 use std::{collections::HashMap, path::Path};
 
 pub const LEASE_S: u32 = 60;
@@ -18,6 +19,12 @@ pub const MAX_FAILURES: i32 = 3;
 /// A restart gives each live lease this long to be heartbeated again.
 const BOOT_GRACE_S: i64 = 120;
 const STDERR_MAX: usize = 64 * 1024;
+/// Consecutive `busy` hand-backs of one job before it fails.
+pub const BUSY_MAX: i64 = 24;
+const LOST_SILENT: &str = "the worker stopped answering";
+const LOST_RESTARTED: &str = "the worker restarted without this job";
+/// How long a job that does not fit the disk waits before the queue offers it again.
+const NOSPACE_DELAY_S: i64 = 900;
 
 /// Leases survive a server restart: a restart must not throw away hours of encoding.
 pub async fn boot(pool: &PgPool) -> sqlx::Result<()> {
@@ -31,10 +38,16 @@ pub async fn boot(pool: &PgPool) -> sqlx::Result<()> {
     .map(drop)
 }
 
-/// Back to the queue: the leased jobs matching `cond` (over `t` and `w`), their lease cleared.
-fn requeue_sql(cond: &str) -> sqlx::AssertSqlSafe<String> {
+/// Back to the queue: the leased jobs matching `cond` (over `t` and `w`), their lease cleared. `lost` is
+/// the message of the `lease_lost` error they keep, with the worker and device that held them.
+fn requeue_sql(cond: &str, lost: Option<&str>) -> sqlx::AssertSqlSafe<String> {
+    let error = lost.map_or_else(String::new, |m| {
+        format!(
+            r#", error = jsonb_build_object('class', 'lease_lost', 'message', '{m}', 'worker', w."workerId", 'device', w."deviceId")"#
+        )
+    });
     sqlx::AssertSqlSafe(format!(
-        r#"WITH x AS (UPDATE tasks t SET state = 'queued', phase = NULL FROM worker_jobs w
+        r#"WITH x AS (UPDATE tasks t SET state = 'queued', phase = NULL{error} FROM worker_jobs w
                       WHERE w."taskId" = t.id AND t.state = 'running' AND t.phase = 'leased' AND {cond}
                       RETURNING t.id)
            UPDATE worker_jobs SET "workerId" = NULL, "deviceId" = NULL, "leaseUntil" = NULL, progress = 0
@@ -45,7 +58,7 @@ fn requeue_sql(cond: &str) -> sqlx::AssertSqlSafe<String> {
 /// Takes a leased job back from its worker (by task id): queued again, its lease cleared, so the worker's next
 /// heartbeat and result no longer match. `false` when it is not leased.
 pub async fn release(pool: &PgPool, task_id: i64) -> sqlx::Result<bool> {
-    let n = sqlx::query(requeue_sql("t.id = $1"))
+    let n = sqlx::query(requeue_sql("t.id = $1", None))
         .bind(task_id)
         .execute(pool)
         .await?
@@ -58,7 +71,7 @@ pub async fn release(pool: &PgPool, task_id: i64) -> sqlx::Result<bool> {
 
 /// Expired leases go back to the queue; a lost worker is not a failure.
 pub async fn expire(pool: &PgPool) -> sqlx::Result<u64> {
-    let r = sqlx::query(requeue_sql(r#"w."leaseUntil" < now()"#))
+    let r = sqlx::query(requeue_sql(r#"w."leaseUntil" < now()"#, Some(LOST_SILENT)))
         .execute(pool)
         .await?;
     if r.rows_affected() > 0 {
@@ -69,7 +82,7 @@ pub async fn expire(pool: &PgPool) -> sqlx::Result<u64> {
 
 /// Leases of a revoked token's instances go back at once.
 pub async fn release_token(pool: &PgPool, token_id: i32) -> sqlx::Result<u64> {
-    let r = sqlx::query(requeue_sql(r#"w."workerId" LIKE $1"#))
+    let r = sqlx::query(requeue_sql(r#"w."workerId" LIKE $1"#, None))
         .bind(format!("t{token_id}:%"))
         .execute(pool)
         .await?;
@@ -77,6 +90,43 @@ pub async fn release_token(pool: &PgPool, token_id: i32) -> sqlx::Result<u64> {
         super::watch::changed();
     }
     Ok(r.rows_affected())
+}
+
+/// What one device of a worker holds now: leases it took, those running on it (a lease can run its checks
+/// on the CPU), and those of them paused.
+#[derive(Default, Clone, Copy, Serialize)]
+pub struct Load {
+    pub leased: i64,
+    pub running: i64,
+    pub paused: i64,
+}
+
+/// The load of each device of the instance `key`, from its leases.
+pub async fn device_load<'e>(
+    ex: impl PgExecutor<'e>,
+    key: &str,
+) -> sqlx::Result<HashMap<String, Load>> {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"SELECT w."deviceId" AS device, COALESCE(w."runsOn", w."deviceId") AS runs, w.paused
+           FROM {FROM} WHERE t.state = 'running' AND t.phase = 'leased' AND w."workerId" = $1"#
+    )))
+    .bind(key)
+    .fetch_all(ex)
+    .await?;
+    let mut out: HashMap<String, Load> = HashMap::new();
+    for r in rows {
+        let (device, runs, paused): (Option<String>, Option<String>, bool) =
+            (r.get("device"), r.get("runs"), r.get("paused"));
+        if let Some(d) = device {
+            out.entry(d).or_default().leased += 1;
+        }
+        if let Some(d) = runs {
+            let l = out.entry(d).or_default();
+            l.running += 1;
+            l.paused += i64::from(paused);
+        }
+    }
+    Ok(out)
 }
 
 /// The device id of a worker's CPU lane.
@@ -142,43 +192,6 @@ fn parent_of(path: &str) -> Option<&Path> {
         .filter(|p| !p.as_os_str().is_empty())
 }
 
-/// The filesystem of a path (0 where the OS gives none: everything counts as one).
-fn device_of(path: &Path) -> u64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        std::fs::metadata(path).map_or(0, |m| m.dev())
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-        0
-    }
-}
-
-/// Bytes still held by originals in the trash, per filesystem: `done` encodes whose original sits in the
-/// trash and is not purged yet (written by the commit).
-pub async fn unpurged_trash(pool: &PgPool) -> sqlx::Result<HashMap<u64, i64>> {
-    let rows = sqlx::query(
-        r#"SELECT "trashPath" AS path, "inSize" AS size FROM optimize_encodes
-           WHERE outcome = 'done' AND "trashPath" IS NOT NULL AND "trashPurgedAt" IS NULL"#,
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(tokio::task::spawn_blocking(move || {
-        let mut by_dev: HashMap<u64, i64> = HashMap::new();
-        for r in rows {
-            let path: String = r.get("path");
-            let size: Option<i64> = r.get("size");
-            let dev = Path::new(&path).parent().map_or(0, device_of);
-            *by_dev.entry(dev).or_default() += size.unwrap_or(0);
-        }
-        by_dev
-    })
-    .await
-    .unwrap_or_default())
-}
-
 /// Besides its own conditions a queued job starts when the global pause does not hold it, no root is
 /// paused and its `after` edges are met.
 const STARTABLE: &str = r#"(NOT $PAUSE OR t.exempt)
@@ -187,7 +200,7 @@ const STARTABLE: &str = r#"(NOT $PAUSE OR t.exempt)
                     WHERE d."taskId" = t.id AND p.state IN ('queued', 'running', 'paused'))"#;
 
 /// `FOR UPDATE SKIP LOCKED` on the best queued job this device may run: its codec is encodable, `notBefore`
-/// passed, the target disk has room for the source plus the unpurged trash.
+/// passed, the target disk has room for the source.
 pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
     let paused = crate::tasks::pause::status(pool).await?.active;
     let mut tx = pool.begin().await?;
@@ -196,16 +209,11 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
         .bind(format!("take:{}:{}", w.key, w.device))
         .execute(&mut *tx)
         .await?;
-    let held = sqlx::query(sqlx::AssertSqlSafe(format!(
-        r#"SELECT count(*) FILTER (WHERE COALESCE(w."runsOn", w."deviceId") = $2) AS running,
-                  count(*) FILTER (WHERE w."deviceId" = $2) AS leased
-           FROM {FROM} WHERE t.state = 'running' AND t.phase = 'leased' AND w."workerId" = $1"#
-    )))
-    .bind(w.key)
-    .bind(w.device)
-    .fetch_one(&mut *tx)
-    .await?;
-    let (running, leased): (i64, i64) = (held.get("running"), held.get("leased"));
+    let load = device_load(&mut *tx, w.key)
+        .await?
+        .remove(w.device)
+        .unwrap_or_default();
+    let (running, leased) = (load.running, load.leased);
     // Leases moved to the CPU (checks, a software redo) free the device for one more batch, no more.
     let max = i64::from(w.max_jobs);
     if running >= max || leased >= 2 * max {
@@ -242,8 +250,9 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
     .bind(paused)
     .fetch_all(&mut *tx)
     .await?;
-    let mut trash: Option<HashMap<u64, i64>> = None;
+    let mut free: HashMap<String, Option<i64>> = HashMap::new();
     let mut chosen = None;
+    let mut marked = false;
     for r in rows {
         let (task, id, kind, in_path, priority): (i64, i64, String, Option<String>, i32) = (
             r.get("task"),
@@ -252,23 +261,30 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
             r.get("in_path"),
             r.get("priority"),
         );
-        if kind == "optimize" {
+        if kind == "optimize"
+            && let Some(dir) = in_path.as_deref().and_then(parent_of)
+        {
             let need = r.get::<Option<i64>, _>("in_size").unwrap_or(0);
-            if trash.is_none() {
-                trash = Some(unpurged_trash(pool).await?);
+            let dir = dir.to_string_lossy().into_owned();
+            if !free.contains_key(&dir) {
+                let d = disk(&dir).await;
+                free.insert(dir.clone(), d.accessible.then_some(d.free_space));
             }
-            let dir = in_path.as_deref().and_then(parent_of);
-            if let Some(dir) = dir {
-                let dev = device_of(dir);
-                let held = trash
-                    .as_ref()
-                    .and_then(|t| t.get(&dev))
-                    .copied()
-                    .unwrap_or(0);
-                let d = disk(&dir.to_string_lossy()).await;
-                if d.accessible && d.free_space - held < need {
-                    continue;
-                }
+            if let Some(Some(space)) = free.get(&dir).filter(|s| s.is_some_and(|s| s < need)) {
+                let error = json!({
+                    "class": "nospace",
+                    "message": format!("{need} bytes needed, {space} free on {dir}"),
+                });
+                sqlx::query(
+                    r#"UPDATE tasks SET error = $2, "notBefore" = now() + make_interval(secs => $3) WHERE id = $1"#,
+                )
+                .bind(task)
+                .bind(error)
+                .bind(NOSPACE_DELAY_S as f64)
+                .execute(&mut *tx)
+                .await?;
+                marked = true;
+                continue;
             }
         }
         let file: Option<i32> = r.get("media_file_id");
@@ -276,6 +292,10 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
         break;
     }
     let Some((task, id, kind, in_path, media_file_id, priority)) = chosen else {
+        if marked {
+            tx.commit().await?;
+            super::watch::changed();
+        }
         return Ok(None);
     };
     let row = lease_in(&mut tx, task, w.key, w.device).await?;
@@ -455,7 +475,7 @@ pub async fn hello(pool: &PgPool, key: &str, held: &[(i64, i32)]) -> sqlx::Resul
         .filter(|j| !held.contains(j))
         .map(|j| j.0)
         .collect();
-    sqlx::query(requeue_sql(r#"w."jobId" = ANY($1)"#))
+    sqlx::query(requeue_sql(r#"w."jobId" = ANY($1)"#, Some(LOST_RESTARTED)))
         .bind(&drop_ids)
         .execute(&mut *tx)
         .await?;
@@ -565,7 +585,7 @@ fn class_name(c: JobErrorClass) -> String {
         .unwrap_or_default()
 }
 
-fn error_json(e: &JobError) -> Value {
+fn error_json(e: &JobError, worker: &str, device: Option<&str>) -> Value {
     let mut tail = e.stderr_tail.clone().unwrap_or_default();
     if tail.len() > STDERR_MAX {
         let mut from = tail.len() - STDERR_MAX;
@@ -574,13 +594,19 @@ fn error_json(e: &JobError) -> Value {
         }
         tail = tail.split_off(from);
     }
-    json!({ "class": class_name(e.class), "message": e.message, "stderr": tail })
+    json!({
+        "class": class_name(e.class), "message": e.message, "stderr": tail,
+        "worker": worker, "device": device,
+    })
 }
 
 struct Fenced {
     state: String,
     kind: String,
     failures: i32,
+    device: Option<String>,
+    /// The error the previous attempt left.
+    error: Option<Value>,
 }
 
 /// The row of a leased job, locked, when `(attempt, workerId)` still match; `state` is the wire state.
@@ -591,7 +617,7 @@ async fn lock_fenced(
     attempt: i32,
 ) -> sqlx::Result<Option<Fenced>> {
     let r = sqlx::query(sqlx::AssertSqlSafe(format!(
-        r#"SELECT {LEGACY_STATE} AS state, t.kind, w.failures FROM {FROM}
+        r#"SELECT {LEGACY_STATE} AS state, t.kind, w.failures, w."deviceId" AS device, t.error FROM {FROM}
            WHERE w."jobId" = $1 AND w."workerId" = $2 AND t.attempt = $3 FOR UPDATE OF t, w"#
     )))
     .bind(id)
@@ -603,6 +629,8 @@ async fn lock_fenced(
         state: r.get("state"),
         kind: r.get("kind"),
         failures: r.get("failures"),
+        device: r.get("device"),
+        error: r.get("error"),
     }))
 }
 
@@ -734,8 +762,29 @@ async fn settle(
     if row.state != "leased" {
         return Ok(Settled::Done);
     }
-    let error = error_json(err);
+    let mut error = error_json(err, key, row.device.as_deref());
     let real = matches!(err.class, JobErrorClass::Engine | JobErrorClass::Network);
+    let prev = row.error.as_ref();
+    let same_class = prev.is_some_and(|p| p["class"] == error["class"]);
+    let mut next = next;
+    if next.is_none() {
+        let again = same_class && prev.is_some_and(|p| p["message"] == error["message"]);
+        if err.class == JobErrorClass::Engine && again {
+            next = Some(Next::Fail);
+        } else if err.class == JobErrorClass::Busy {
+            let repeat = prev
+                .filter(|_| same_class)
+                .and_then(|p| p["repeat"].as_i64())
+                .unwrap_or(0)
+                + 1;
+            error["repeat"] = json!(repeat);
+            if repeat >= BUSY_MAX {
+                error["message"] =
+                    json!(format!("busy {BUSY_MAX} times in a row: {}", err.message));
+                next = Some(Next::Fail);
+            }
+        }
+    }
     let ended = match next.unwrap_or_else(|| next_after(err.class, row.failures)) {
         Next::Fail => worker::end_in(&mut tx, id, &Finish::failed(error, result, real)).await?,
         Next::Skip => worker::end_in(&mut tx, id, &Finish::skipped(error, result)).await?,
@@ -880,7 +929,7 @@ pub(super) mod testing {
 
     /// Back to `queued` with the lease cleared.
     pub async fn requeue(pool: &PgPool, id: i64) {
-        sqlx::query(requeue_sql(r#"w."jobId" = $1"#))
+        sqlx::query(requeue_sql(r#"w."jobId" = $1"#, None))
             .bind(id)
             .execute(pool)
             .await

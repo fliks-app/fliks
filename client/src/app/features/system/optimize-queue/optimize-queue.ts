@@ -28,7 +28,6 @@ import {
   type OptimizeWorker,
   type QueueStatus,
   ERROR_CLASSES,
-  WORKER_OFFLINE_MS,
   jobDevice,
   jobTitle,
   savedBytes,
@@ -36,6 +35,7 @@ import {
 import { mediaDetailLink } from '../../../core/media-kinds';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { formatBytes } from '../../../core/utils/format-bytes';
+import { formatRelativeTime } from '../../../core/utils/relative-time';
 import { formatEta } from '../../../shared/utils/download-format';
 import { ModalComponent } from '../../../shared/components/modal';
 import { OptimizeJobInfoComponent } from './job-info/job-info';
@@ -56,15 +56,25 @@ const RELOAD_DEBOUNCE_MS = 400;
 const WORKERS_REFRESH_MS = 30_000;
 
 export interface DeviceRow {
-  worker: string;
-  id: string;
+  key: string;
+  title: string;
+  /** Worker name; null for the server's own engine. */
+  worker: string | null;
+  /** Instance id, for a tooltip. */
+  instance: string | null;
   maxJobs: number;
-  jobs: OptimizeJob[];
+  running: number;
+  /** Leased on the device but run elsewhere: waiting for a CPU place. */
+  waiting: number;
   /** No job of the device progresses: each yields its slot or waits for one. */
   paused: boolean;
   offline: boolean;
   /** The worker could not open a file and takes no job until it restarts. */
   blocked: boolean;
+  needsUpdate: boolean;
+  /** Relative last contact, for an offline worker. */
+  seen: string;
+  status: 'offline' | 'blocked' | 'needs_update' | 'paused' | 'busy' | 'free';
 }
 
 @Component({
@@ -106,8 +116,6 @@ export class OptimizeQueueComponent implements OnInit {
   readonly libraryList = signal<Library[]>([]);
   readonly status = signal<QueueStatus | null>(null);
   readonly workers = signal<OptimizeWorker[]>([]);
-  /** The admin's per-device job caps, which override what a device declares. */
-  readonly now = signal(Date.now());
   readonly jobs = signal<OptimizeJob[]>([]);
   readonly loading = signal(true);
   readonly busy = signal(false);
@@ -122,36 +130,69 @@ export class OptimizeQueueComponent implements OnInit {
   readonly waiting = computed(() => this.jobs().filter((j) => j.state === 'queued'));
   readonly counts = computed(() => this.status()?.counts ?? {});
   readonly runningCount = computed(() => RUNNING.reduce((n, s) => n + (this.counts()[s] ?? 0), 0));
-  readonly state = computed<'paused' | 'closed' | 'running'>(() => {
+  readonly state = computed<'suspended_global' | 'paused' | 'closed' | 'no_worker' | 'running'>(() => {
     const s = this.status();
-    return s?.paused ? 'paused' : s && !s.open ? 'closed' : 'running';
+    if (!s) return 'running';
+    if (s.globalPause) return 'suspended_global';
+    if (s.paused) return 'paused';
+    if (!s.open) return 'closed';
+    return s.noWorker ? 'no_worker' : 'running';
   });
 
-  /** Slots in use: staged and committing jobs have left their device. */
   readonly devices = computed<DeviceRow[]>(() =>
-    this.workers().flatMap((w) =>
-      w.devices.map((d) => {
-        const jobs = this.jobs().filter(
-          (j) => j.state === 'leased' && j.workerId === w.instance && jobDevice(j) === d.id,
-        );
+    this.workers().flatMap((w) => {
+      const lang = this.translate.currentLang() || 'en';
+      const offline = w.online === false;
+      const row = (id: string, name: string | undefined, maxJobs: number): DeviceRow => {
+        const l = w.load?.[id];
+        const running = l?.running ?? 0;
+        const paused = running > 0 && (l?.paused ?? 0) >= running;
+        const busy = running > 0 || (l?.leased ?? 0) > 0;
+        const status = offline
+          ? 'offline'
+          : w.blocked
+            ? 'blocked'
+            : w.needsUpdate
+              ? 'needs_update'
+              : paused
+                ? 'paused'
+                : busy
+                  ? 'busy'
+                  : 'free';
         return {
-          worker: w.instance,
-          id: d.id,
-          maxJobs: w.maxJobs[d.id] ?? d.maxJobs,
-          jobs,
-          paused: jobs.length > 0 && jobs.every((j) => j.paused),
-          offline: this.isOffline(w),
+          key: `${w.instance ?? w.scope}/${id}`,
+          title: name ?? id,
+          worker: w.name ?? null,
+          instance: w.instance,
+          maxJobs,
+          running,
+          waiting: Math.max(0, (l?.leased ?? 0) - running),
+          paused,
+          offline,
           blocked: w.blocked,
+          needsUpdate: !!w.needsUpdate,
+          seen: formatRelativeTime(w.lastSeenAt, lang),
+          status,
         };
-      }),
-    ),
+      };
+      return w.devices.length > 0
+        ? w.devices.map((d) => row(d.id, d.name, w.maxJobs[d.id] ?? d.maxJobs))
+        : [row(w.name ?? w.scope, undefined, 0)];
+    }),
   );
+
+  /** Class label of a job's error, else the raw class. */
+  errorLabel(j: Pick<OptimizeJob, 'error'>): string {
+    const c = j.error?.class ?? '';
+    const key = this.errorClass(c);
+    return key ? this.translate.instant(key) : c;
+  }
 
   readonly errorClass = (c: string) =>
     (ERROR_CLASSES as readonly string[]).includes(c) ? `optimize.queue.error_class.${c}` : null;
 
   /** Class label, message and stderr tail, one per line, for the error badge. */
-  errorDetails(j: OptimizeJob): string | null {
+  errorDetails(j: Pick<OptimizeJob, 'error'>): string | null {
     const e = j.error;
     if (!e) return null;
     const c = e.class ? this.errorClass(e.class) : null;
@@ -159,11 +200,8 @@ export class OptimizeQueueComponent implements OnInit {
     return lines.filter((l) => !!l).join('\n') || null;
   }
 
-  isOffline(w: OptimizeWorker) {
-    return this.now() - new Date(w.lastSeenAt).getTime() > WORKER_OFFLINE_MS;
-  }
-
   private reloadTimer: ReturnType<typeof setTimeout> | null = null;
+  private workersTimer: ReturnType<typeof setTimeout> | null = null;
   /** Bumped per fetch: a late answer of a previous tab or filter is dropped. */
   private seq = 0;
 
@@ -182,13 +220,15 @@ export class OptimizeQueueComponent implements OnInit {
     this.sse.optimizeEvents.pipe(takeUntilDestroyed()).subscribe((e) => {
       if (e.type === 'optimize.job_progress') {
         const id = Number(e['jobId']);
+        const paused = e['paused'] === true;
+        if (this.jobs().some((j) => j.id === id && j.paused !== paused)) this.scheduleWorkers();
         this.jobs.update((l) =>
           l.map((j) =>
             j.id === id
               ? {
                   ...j,
                   progress: Number(e['progress']),
-                  paused: e['paused'] === true,
+                  paused,
                   runsOn: (e['runsOn'] as string | null | undefined) ?? null,
                 }
               : j,
@@ -202,6 +242,7 @@ export class OptimizeQueueComponent implements OnInit {
     this.destroyRef.onDestroy(() => {
       clearInterval(poll);
       if (this.reloadTimer) clearTimeout(this.reloadTimer);
+      if (this.workersTimer) clearTimeout(this.workersTimer);
     });
   }
 
@@ -222,12 +263,19 @@ export class OptimizeQueueComponent implements OnInit {
     }, RELOAD_DEBOUNCE_MS);
   }
 
+  private scheduleWorkers() {
+    if (this.workersTimer) return;
+    this.workersTimer = setTimeout(() => {
+      this.workersTimer = null;
+      void this.api.workers().then((w) => this.workers.set(w), () => undefined);
+    }, RELOAD_DEBOUNCE_MS);
+  }
+
   private async loadStatus() {
     try {
       const [status, workers] = await Promise.all([this.api.queueStatus(), this.api.workers()]);
       this.status.set(status);
       this.workers.set(workers);
-      this.now.set(Date.now());
     } catch {
       // The global interceptor toasts the reason.
     }
@@ -359,8 +407,9 @@ export class OptimizeQueueComponent implements OnInit {
     });
   }
 
-  retry(j: OptimizeJob) {
-    return this.act(() => this.api.retry(j.id), 'optimize.queue.retried');
+  retry(j: OptimizeJob | EncodeRow) {
+    const id = 'outcome' in j ? j.jobId : j.id;
+    return id == null ? undefined : this.act(() => this.api.retry(id), 'optimize.queue.retried');
   }
 
   async restore(j: OptimizeJob) {

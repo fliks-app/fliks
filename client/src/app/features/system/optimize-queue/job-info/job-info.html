@@ -34,6 +34,27 @@
       <dt class="text-base-content/60">{{ 'optimize.queue.col.device' | translate }}</dt>
       <dd>{{ device }}</dd>
     }
+    @if (j.error; as e) {
+      <dt class="text-base-content/60">{{ 'optimize.queue.col.error' | translate }}</dt>
+      <dd data-testid="job-error">
+        @if (errorKey(); as k) {
+          <span class="font-medium">{{ k | translate }}</span>
+        } @else {
+          {{ e.class }}
+        }
+        @if (e.message) {
+          <div class="break-words">{{ e.message }}</div>
+        }
+      </dd>
+      @if (e.worker || e.device) {
+        <dt class="text-base-content/60">{{ 'optimize.queue.info.failed_on' | translate }}</dt>
+        <dd>{{ e.worker }}@if (e.worker && e.device) { / }{{ e.device }}</dd>
+      }
+      @if (e.stderr) {
+        <dt class="text-base-content/60">{{ 'optimize.queue.info.stderr' | translate }}</dt>
+        <dd><code class="text-sm break-all whitespace-pre-wrap">{{ e.stderr }}</code></dd>
+      }
+    }
     <dt class="text-base-content/60">{{ 'optimize.queue.info.queued_at' | translate }}</dt>
     <dd>{{ j.createdAt | date: 'medium' }}</dd>
     @if (detail(); as d) {

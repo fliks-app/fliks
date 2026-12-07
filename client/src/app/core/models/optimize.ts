@@ -283,12 +283,18 @@ export interface QueueEstimate {
   /** Null while a level with jobs has no history yet. */
   etaSeconds: number | null;
   endsAt: string | null;
+  /** Why the queue makes no progress; the ETA is null then. */
+  suspended?: 'paused' | 'global_pause' | 'no_worker';
 }
 
 export interface QueueStatus {
   paused: boolean;
   /** Inside the time window (or none): new leases may start. */
   open: boolean;
+  /** Every task type is paused, not only the optimization. */
+  globalPause?: boolean;
+  /** No worker is connected to take a job. */
+  noWorker?: boolean;
   counts: Record<string, number>;
   estimate: QueueEstimate;
 }
@@ -318,7 +324,18 @@ export interface OptimizeJob {
   deviceId: string | null;
   /** While leased: the device the job runs on when it is not `deviceId` (a GPU encode redone on the CPU). */
   runsOn: string | null;
-  error: { class?: string; message?: string; stderr?: string } | null;
+  error: {
+    class?: string;
+    message?: string;
+    stderr?: string;
+    worker?: string;
+    device?: string;
+    /** Consecutive `busy` answers. */
+    repeat?: number;
+  } | null;
+  /** Why a queued job does not start: a translation key and its params. */
+  waitReason?: { key: string; params?: Record<string, unknown> } | null;
+  retryAt?: string | null;
   /** The original can be put back: a backup is kept and no restore ran or was purged. */
   restorable: boolean;
   inPath: string | null;
@@ -356,7 +373,12 @@ export function jobDevice(j: Pick<OptimizeJob, 'runsOn' | 'deviceId'>): string |
 export type EncodeOutcome = 'done' | 'skipped' | 'failed';
 
 /** `GET /api/optimize/encodes` row: a finished job row, its `state` named `outcome`. */
-export type EncodeRow = Omit<OptimizeJob, 'state'> & { outcome: EncodeOutcome; finishedAt: string };
+export type EncodeRow = Omit<OptimizeJob, 'state'> & {
+  outcome: EncodeOutcome;
+  finishedAt: string;
+  /** The job the encode came from: `id` is the encode's, the retry route takes this one. */
+  jobId?: number;
+};
 
 /** What a job or an encode does to its file (job and encode detail routes). */
 export interface OptimizeJobDetail {
@@ -390,8 +412,20 @@ export interface WorkerDevice {
   maxJobs: number;
 }
 
+export interface DeviceLoad {
+  leased: number;
+  running: number;
+  paused: number;
+}
+
 export interface OptimizeWorker {
-  instance: string;
+  /** Null for a token whose worker is known but never connected since the server started. */
+  instance: string | null;
+  /** Token name; null for the server's own engine. */
+  name?: string | null;
+  online?: boolean;
+  /** Per device id: the counts the queue's cap check reads. */
+  load?: Record<string, DeviceLoad>;
   engineVersion: string;
   tokenId: number | null;
   /** ISO time of the worker's last hello, lease or heartbeat. */
@@ -542,9 +576,6 @@ export function timeToMinutes(t: string): number | null {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
-/** A worker silent for longer than this counts as offline. */
-export const WORKER_OFFLINE_MS = 2 * 60_000;
-
 /** Error classes the server and the engine emit; each has an `optimize.queue.error_class.*` key. */
 export const ERROR_CLASSES = [
   'access',
@@ -554,6 +585,7 @@ export const ERROR_CLASSES = [
   'damaged',
   'engine',
   'io',
+  'lease_lost',
   'model',
   'network',
   'nospace',
