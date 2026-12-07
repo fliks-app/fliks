@@ -6300,8 +6300,9 @@
       "ends": "Estimated end",
       "ends_unknown": "Not known yet, a level has no finished job to measure from",
       "estimate_note": "An estimate from the speed of the last jobs of each device and from the time window.",
-      "level_left_one": "{{level}}: {{count}} left, about {{time}}",
-      "level_left_other": "{{level}}: {{count}} left, about {{time}}",
+      "level_left_one": "{{count}} left",
+      "level_left_other": "{{count}} left",
+      "level_eta": "about {{time}}",
       "level": {
         "metadata": "Metadata only",
         "remux": "Lossless remux",
