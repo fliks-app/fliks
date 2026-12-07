@@ -268,9 +268,8 @@ impl Engine {
         }
     }
 
-    /// Lifts an owned task: its jobs in flight are raised to `priority`, and so is every job it
-    /// submits from now on. Raise only: a task already at that engine priority or a task nobody owns
-    /// is left alone.
+    /// Raises an owned task's jobs in flight and its later submits to `priority`; raise only, an
+    /// unowned task is left alone.
     pub async fn lift_task(&self, task: i64, priority: JobPriority) {
         let jobs: Vec<String> = {
             let mut owners = self.inner.owners.lock();
