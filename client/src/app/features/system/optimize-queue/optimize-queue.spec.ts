@@ -85,6 +85,49 @@ describe('OptimizeQueueComponent: errorDetails', () => {
     expect(c.devices().filter((d) => d.token)).toMatchObject([{ title: 'nas', offline: true, status: 'offline', seen: '' }]);
   });
 
+  const leased = (over: Partial<OptimizeJob>) =>
+    ({ id: 1, kind: 'optimize', state: 'leased', progress: 0.5, paused: false, workerId: 'abc', deviceId: 'gpu0', runsOn: null, ...over }) as OptimizeJob;
+
+  it('shows the pause reason of a job, else the plain paused label', () => {
+    const c = component();
+    expect(c.pauseKey(leased({ paused: true, pauseReason: 'gpu_playback' }))).toBe('tasks.pause_reason.gpu_playback');
+    expect(c.pauseKey(leased({ paused: true }))).toBeNull();
+    expect(c.stateKey(leased({ paused: true }))).toBe('paused');
+  });
+
+  it('renders the reason and the upload stage in the job row', () => {
+    const f = fixture();
+    f.detectChanges();
+    f.componentInstance.loading.set(false);
+    f.componentInstance.jobs.set([
+      leased({ id: 1, paused: true, pauseReason: 'gpu_playback' }),
+      leased({ id: 2, stage: 'upload', uploaded: 0.4, progress: 1 }),
+    ]);
+    f.detectChanges();
+    const t = f.nativeElement.textContent;
+    expect(t).toContain('tasks.pause_reason.gpu_playback');
+    expect(t).toContain('optimize.queue.uploading');
+  });
+
+  it('shows the notReady reason on a device card', () => {
+    const f = fixture();
+    f.componentInstance.workers.set([
+      {
+        instance: 'abc',
+        online: true,
+        lastSeenAt: new Date().toISOString(),
+        devices: [{ id: 'gpu0', name: 'Arc', encoders: [], decoders: [], maxJobs: 2 }],
+        maxJobs: { gpu0: 2 },
+        blocked: false,
+        scope: 't1',
+        notReady: { gpu0: { reason: 'cool_off', since: new Date().toISOString() } },
+      } as unknown as OptimizeWorker,
+    ]);
+    expect(f.componentInstance.devices()[0].reason).toBe('cool_off');
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('tasks.pause_reason.cool_off');
+  });
+
   it('shows no_worker and its banner, the global pause first', () => {
     const f = fixture();
     const c = f.componentInstance;

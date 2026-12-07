@@ -34,10 +34,10 @@ INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", payload, "mediaFileId"
  (9008, 9008, 'optimize', 'optimize', NULL, '{}', 8,
   'cancelled', NULL, 0, 8, 0, 'system', NULL, '2026-11-06 10:00:00+00', NULL, '2026-11-06 10:00:01+00', '2026-11-06 10:00:01+00');
 
-INSERT INTO worker_jobs ("taskId", "jobId", "profileHash", "workerId", "deviceId", "leaseUntil", progress, paused, "runsOn") VALUES
- (9003, 3, 'h1', 'worker-b', 'gpu0', '2099-01-01 00:00:00+00', 0.5, false, 'cpu'),
- (9004, 4, 'h1', NULL, NULL, NULL, 0, false, NULL),
- (9005, 5, 'v1', NULL, NULL, NULL, 0, true, NULL),
- (9008, 8, 'h1', NULL, NULL, NULL, 0, false, NULL);
+INSERT INTO worker_jobs ("taskId", "jobId", "profileHash", "workerId", "deviceId", "leaseUntil", progress, "pauseReason", "runsOn") VALUES
+ (9003, 3, 'h1', 'worker-b', 'gpu0', '2099-01-01 00:00:00+00', 0.5, NULL, 'cpu'),
+ (9004, 4, 'h1', NULL, NULL, NULL, 0, NULL, NULL),
+ (9005, 5, 'v1', NULL, NULL, NULL, 0, 'background', NULL),
+ (9008, 8, 'h1', NULL, NULL, NULL, 0, NULL, NULL);
 
 SELECT setval('"worker_jobs_jobId_seq"', 9);

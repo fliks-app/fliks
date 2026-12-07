@@ -59,7 +59,7 @@ pub async fn speeds(st: &AppState) -> sqlx::Result<Speeds> {
             .filter(|(_, w, _)| w.principal.scope() == scope)
             .flat_map(|(_, w, _)| w.devices.iter().map(|d| (w.principal, d)))
             .filter(|(_, d)| d.id == device)
-            .map(|(who, d)| conf.max_jobs(who, &d.id, d.max_jobs))
+            .map(|(who, d)| conf.max_jobs(who, d))
             .max()
         else {
             continue;

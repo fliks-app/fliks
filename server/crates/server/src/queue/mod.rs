@@ -28,7 +28,7 @@ use crate::{
     state::AppState,
     sync::MutexExt,
 };
-use fliks_engine_core::api::WorkerDevice;
+use fliks_engine_core::api::{PauseReason, WorkerDevice};
 use std::{
     collections::{HashMap, HashSet},
     sync::Mutex,
@@ -71,6 +71,8 @@ pub struct Shared {
     karaoke_blocked: Mutex<HashSet<String>>,
     /// Remote instances that could not open a file, leased nothing until their next hello or a token change.
     blocked: Mutex<HashSet<String>>,
+    /// Why a device with room by its own limit took no lease, by `(instance, device)`, and since when.
+    not_ready: Mutex<HashMap<(String, String), NotReady>>,
     /// Woken when the optimize settings are saved, so the workers' settings long-polls answer.
     pub settings_changed: Notify,
     /// How long the settings long-poll holds an unchanged answer.
@@ -104,6 +106,14 @@ impl PollWait {
     }
 }
 
+/// A device's last `notReady` report: its reason, when it started and when it was last repeated.
+#[derive(Clone, Copy)]
+pub struct NotReady {
+    pub reason: PauseReason,
+    pub since: chrono::DateTime<chrono::Utc>,
+    pub at: Instant,
+}
+
 pub enum Claim {
     Kept,
     /// The previous instance of the token, forgotten.
@@ -134,7 +144,42 @@ impl Shared {
             .insert(key.to_owned(), Instant::now());
     }
 
+    pub fn set_not_ready(&self, key: &str, device: &str, reason: PauseReason) {
+        let mut g = self.not_ready.lock_clean();
+        let id = (key.to_owned(), device.to_owned());
+        let since = g
+            .get(&id)
+            .filter(|n| n.reason == reason && n.at.elapsed() < LIVE)
+            .map_or_else(chrono::Utc::now, |n| n.since);
+        g.insert(
+            id,
+            NotReady {
+                reason,
+                since,
+                at: Instant::now(),
+            },
+        );
+    }
+
+    pub fn clear_not_ready(&self, key: &str, device: &str) {
+        self.not_ready
+            .lock_clean()
+            .remove(&(key.to_owned(), device.to_owned()));
+    }
+
+    /// The reports of the instance's devices, those repeated within `2 x HEARTBEAT_S`.
+    pub fn not_ready(&self, key: &str) -> HashMap<String, NotReady> {
+        let fresh = Duration::from_secs(u64::from(2 * store::HEARTBEAT_S));
+        self.not_ready
+            .lock_clean()
+            .iter()
+            .filter(|((k, _), n)| k == key && n.at.elapsed() < fresh)
+            .map(|((_, d), n)| (d.clone(), *n))
+            .collect()
+    }
+
     pub fn register(&self, key: String, w: Worker) {
+        self.not_ready.lock_clean().retain(|(k, _), _| *k != key);
         self.karaoke_blocked.lock_clean().remove(&key);
         self.blocked.lock_clean().remove(&key);
         self.seen.lock_clean().insert(key.clone(), Instant::now());
@@ -205,6 +250,9 @@ impl Shared {
         self.seen
             .lock_clean()
             .retain(|k, _| !k.starts_with(&prefix));
+        self.not_ready
+            .lock_clean()
+            .retain(|(k, _), _| !k.starts_with(&prefix));
         self.unblock_token(id);
     }
 
@@ -327,22 +375,29 @@ pub(crate) async fn emit_managers(st: &AppState, ev: crate::events::SseEvent) {
     }
 }
 
+/// What a heartbeat says besides the progress.
+#[derive(Default)]
+pub(crate) struct BeatInfo {
+    pub pause_reason: Option<String>,
+    pub runs_on: Option<String>,
+    pub stage: Option<String>,
+    /// Fraction of the output uploaded while `stage` is `upload`.
+    pub uploaded: Option<f64>,
+}
+
 /// A leased job's heartbeat, from a worker or the server's karaoke worker: the tracking page and a
 /// karaoke step's viewers see its progress.
-pub(crate) async fn beat_events(
-    st: &AppState,
-    id: i64,
-    progress: f64,
-    paused: bool,
-    runs_on: Option<String>,
-) {
+pub(crate) async fn beat_events(st: &AppState, id: i64, progress: f64, info: BeatInfo) {
     emit_managers(
         st,
         crate::events::SseEvent::OptimizeJobProgress {
             job_id: id,
             progress: progress.into(),
-            paused,
-            runs_on,
+            paused: info.pause_reason.is_some(),
+            pause_reason: info.pause_reason,
+            runs_on: info.runs_on,
+            stage: info.stage,
+            uploaded: info.uploaded.map(Into::into),
         },
     )
     .await;

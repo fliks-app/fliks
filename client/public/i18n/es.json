@@ -6408,7 +6408,8 @@
         "stale": "Archivo modificado",
         "unsupported": "Pista no compatible",
         "verify": "Verificación fallida",
-        "lease_lost": "Worker perdido"
+        "lease_lost": "Worker perdido",
+        "hardware": "Codificación por GPU fallida, rehecha por software"
       },
       "details": "Detalles",
       "info": {
@@ -6443,7 +6444,8 @@
       "encodes_empty": "Aún no hay codificaciones.",
       "more": "Mostrar más",
       "no_worker_banner": "No hay ningún worker conectado: ninguna tarea puede ejecutarse hasta que se conecte uno o el motor del servidor esté disponible.",
-      "ends_suspended": "Suspendida"
+      "ends_suspended": "Suspendida",
+      "uploading": "Subiendo {{pct}} %"
     },
     "action": {
       "menu": "Optimizar…",
@@ -7547,7 +7549,8 @@
         "ocr_pending": "Esperando el reconocimiento del texto de los subtítulos.",
         "shared": "Compartido con otro archivo, se deja tal cual.",
         "unknown": "El trabajo falló. {{reason}}",
-        "lease_lost": "El worker dejó de responder mientras tenía la tarea. {{reason}}"
+        "lease_lost": "El worker dejó de responder mientras tenía la tarea. {{reason}}",
+        "hardware": "La codificación por GPU falló y se rehízo por software. {{reason}}"
       }
     },
     "wait": {
@@ -7600,6 +7603,16 @@
     "skipped": {
       "incomplete": "El archivo aún no está completo",
       "provider_down": "Los proveedores de metadatos no respondieron, se reintentará"
+    },
+    "pause_reason": {
+      "session": "Se está reproduciendo un vídeo, las tareas en segundo plano esperan",
+      "cooldown": "Esperando tras la reproducción antes de reanudar",
+      "gpu_playback": "La reproducción usa esta GPU",
+      "cpu_playback": "La reproducción usa la CPU",
+      "background": "Una tarea en segundo plano de mayor prioridad retiene la CPU",
+      "device_limit": "El dispositivo ejecuta su máximo de trabajos",
+      "cool_off": "El dispositivo se enfría tras varios fallos",
+      "unknown": "En pausa"
     }
   },
   "activity_page": {

@@ -2,6 +2,7 @@
 use super::Principal;
 use crate::settings;
 use chrono::{Timelike, Utc};
+use fliks_engine_core::api::WorkerDevice;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::collections::BTreeMap;
@@ -106,8 +107,15 @@ impl Settings {
         self.open_at((t.hour() * 60 + t.minute()) as u16)
     }
 
-    pub fn max_jobs(&self, who: Principal, device: &str, declared: u32) -> u32 {
-        scoped(&self.device_max_jobs, who, device).unwrap_or(declared)
+    /// The slots a device runs: the admin's cap, else what it declares; the CPU's default is also
+    /// held under the engine's ffmpeg budget divided by `cpuWeight`.
+    pub fn max_jobs(&self, who: Principal, d: &WorkerDevice) -> u32 {
+        scoped(&self.device_max_jobs, who, &d.id).unwrap_or_else(|| match d.budget {
+            Some(budget) if d.id == "cpu" => {
+                d.max_jobs.min((budget / self.cpu_weight.max(1)).max(1))
+            }
+            _ => d.max_jobs,
+        })
     }
 
     /// Hardware reads that pause the device's GPU jobs.
@@ -162,8 +170,42 @@ mod tests {
         let mut s = Settings::default();
         s.device_max_jobs.insert("gpu0".into(), 2);
         let l = Principal::Local;
-        assert_eq!((s.max_jobs(l, "gpu0", 4), s.max_jobs(l, "gpu0", 1)), (2, 2));
-        assert_eq!(s.max_jobs(l, "cpu", 3), 3);
+        assert_eq!(
+            (
+                s.max_jobs(l, &dev("gpu0", 4)),
+                s.max_jobs(l, &dev("gpu0", 1))
+            ),
+            (2, 2)
+        );
+        assert_eq!(s.max_jobs(l, &dev("cpu", 3)), 3);
+    }
+
+    fn dev(id: &str, max_jobs: u32) -> WorkerDevice {
+        WorkerDevice {
+            id: id.into(),
+            name: None,
+            encoders: vec![],
+            decoders: vec![],
+            max_jobs,
+            pause: fliks_engine_core::api::PauseMode::Suspend,
+            budget: None,
+        }
+    }
+
+    #[test]
+    fn the_cpu_default_follows_the_engine_budget() {
+        let s = Settings::default();
+        let cpu = |budget| WorkerDevice {
+            budget,
+            ..dev("cpu", 8)
+        };
+        let l = Principal::Local;
+        assert_eq!(s.max_jobs(l, &cpu(Some(8))), 4);
+        assert_eq!(s.max_jobs(l, &cpu(Some(1))), 1);
+        assert_eq!(s.max_jobs(l, &cpu(None)), 8);
+        let mut capped = Settings::default();
+        capped.device_max_jobs.insert("cpu".into(), 6);
+        assert_eq!(capped.max_jobs(l, &cpu(Some(8))), 6);
     }
 
     #[test]
@@ -182,8 +224,8 @@ mod tests {
         let mut s = Settings::default();
         s.device_max_jobs.insert("cpu".into(), 2);
         s.device_max_jobs.insert("local/cpu".into(), 0);
-        assert_eq!(s.max_jobs(Principal::Local, "cpu", 3), 0);
-        assert_eq!(s.max_jobs(Principal::Token(4), "cpu", 9), 2);
+        assert_eq!(s.max_jobs(Principal::Local, &dev("cpu", 3)), 0);
+        assert_eq!(s.max_jobs(Principal::Token(4), &dev("cpu", 9)), 2);
         assert!(s.check().is_ok());
     }
 

@@ -164,6 +164,7 @@ async fn pcm_engine() -> String {
                     }),
                     error: None,
                     device: None,
+                    pause_reason: None,
                 };
                 ok(serde_json::to_value(snap).unwrap())
             }
@@ -920,8 +921,6 @@ fn uploaded(job: i64, sha_vocals: Option<&str>) -> JobResultRequest {
         error: None,
         level: None,
         copy_reason: None,
-        cpu_fallback: None,
-        cpu_fallback_reason: None,
         sampled_savings_pct: None,
         savings_pct: None,
         ssim: None,

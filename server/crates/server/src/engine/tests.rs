@@ -1055,6 +1055,7 @@ mod jobs {
                 pct: 50.0,
                 state: BgJobState::Running,
                 device: None,
+                pause_reason: None,
             },
         );
         let result: JobResult = serde_json::from_value(fingerprint_result()).unwrap();

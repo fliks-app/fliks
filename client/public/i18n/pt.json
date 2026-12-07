@@ -6408,7 +6408,8 @@
         "stale": "Ficheiro alterado",
         "unsupported": "Faixa não suportada",
         "verify": "Verificação falhou",
-        "lease_lost": "Worker perdido"
+        "lease_lost": "Worker perdido",
+        "hardware": "Codificação por GPU falhou, refeita por software"
       },
       "details": "Detalhes",
       "info": {
@@ -6443,7 +6444,8 @@
       "encodes_empty": "Ainda sem codificações.",
       "more": "Mostrar mais",
       "no_worker_banner": "Nenhum worker está ligado: nenhuma tarefa pode correr até que um se ligue ou o motor do servidor esteja disponível.",
-      "ends_suspended": "Suspensa"
+      "ends_suspended": "Suspensa",
+      "uploading": "A enviar {{pct}} %"
     },
     "action": {
       "menu": "Otimizar…",
@@ -7547,7 +7549,8 @@
         "ocr_pending": "A aguardar o reconhecimento do texto das legendas.",
         "shared": "Partilhado com outro ficheiro, deixado como está.",
         "unknown": "O trabalho falhou. {{reason}}",
-        "lease_lost": "O worker deixou de responder enquanto tinha a tarefa. {{reason}}"
+        "lease_lost": "O worker deixou de responder enquanto tinha a tarefa. {{reason}}",
+        "hardware": "A codificação por GPU falhou e foi refeita por software. {{reason}}"
       }
     },
     "wait": {
@@ -7600,6 +7603,16 @@
     "skipped": {
       "incomplete": "O ficheiro ainda não está completo",
       "provider_down": "Os provedores de metadados não responderam, será tentado de novo"
+    },
+    "pause_reason": {
+      "session": "Um vídeo está a ser reproduzido, as tarefas em segundo plano aguardam",
+      "cooldown": "A aguardar após a reprodução antes de retomar",
+      "gpu_playback": "A reprodução está a usar esta GPU",
+      "cpu_playback": "A reprodução está a usar o CPU",
+      "background": "Uma tarefa em segundo plano de maior prioridade retém o CPU",
+      "device_limit": "O dispositivo está a executar o máximo de tarefas",
+      "cool_off": "O dispositivo está a arrefecer após falhas",
+      "unknown": "Em pausa"
     }
   },
   "activity_page": {

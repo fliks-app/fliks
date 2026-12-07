@@ -319,7 +319,7 @@ async fn source_audio(
         tokio::select! {
             r = &mut decode => return r.map_err(|e| e.to_string()),
             () = tokio::time::sleep(every) => {
-                let _ = jobs::heartbeat(&st.db, id, key, attempt, 1.0, false, None).await;
+                let _ = jobs::heartbeat(&st.db, id, key, attempt, 1.0, None, None).await;
             }
         }
     }

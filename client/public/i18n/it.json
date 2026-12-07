@@ -6408,7 +6408,8 @@
         "stale": "File modificato",
         "unsupported": "Traccia non supportata",
         "verify": "Verifica non riuscita",
-        "lease_lost": "Worker perso"
+        "lease_lost": "Worker perso",
+        "hardware": "Codifica GPU non riuscita, rifatta in software"
       },
       "details": "Dettagli",
       "info": {
@@ -6443,7 +6444,8 @@
       "encodes_empty": "Nessuna codifica per ora.",
       "more": "Mostra altro",
       "no_worker_banner": "Nessun worker è connesso: nessun processo può girare finché non se ne connette uno o il motore del server non è disponibile.",
-      "ends_suspended": "Sospesa"
+      "ends_suspended": "Sospesa",
+      "uploading": "Caricamento {{pct}} %"
     },
     "action": {
       "menu": "Ottimizza…",
@@ -7547,7 +7549,8 @@
         "ocr_pending": "In attesa del riconoscimento del testo dei sottotitoli.",
         "shared": "Condiviso con un altro file, lasciato così com'è.",
         "unknown": "Il lavoro non è riuscito. {{reason}}",
-        "lease_lost": "Il worker ha smesso di rispondere mentre teneva il processo. {{reason}}"
+        "lease_lost": "Il worker ha smesso di rispondere mentre teneva il processo. {{reason}}",
+        "hardware": "La codifica GPU non è riuscita ed è stata rifatta in software. {{reason}}"
       }
     },
     "wait": {
@@ -7600,6 +7603,16 @@
     "skipped": {
       "incomplete": "Il file non è ancora completo",
       "provider_down": "I provider di metadati non hanno risposto, nuovo tentativo più tardi"
+    },
+    "pause_reason": {
+      "session": "Un video è in riproduzione, le attività in background sono trattenute",
+      "cooldown": "In attesa dopo la riproduzione prima di riprendere",
+      "gpu_playback": "La riproduzione usa questa GPU",
+      "cpu_playback": "La riproduzione usa la CPU",
+      "background": "Un'attività in background con priorità maggiore tiene la CPU",
+      "device_limit": "Il dispositivo esegue il massimo dei job",
+      "cool_off": "Il dispositivo si raffredda dopo degli errori",
+      "unknown": "In pausa"
     }
   },
   "activity_page": {

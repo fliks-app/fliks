@@ -5,7 +5,7 @@ use crate::{
     state::AppState,
     sync::MutexExt,
 };
-use fliks_engine_core::api::{BgJobState, JobDevice};
+use fliks_engine_core::api::{BgJobState, JobDevice, PauseReason};
 use std::{
     collections::HashMap,
     sync::{
@@ -27,6 +27,8 @@ pub struct Counter {
     pub engine_state: Option<BgJobState>,
     /// The device of the engine run now.
     pub device: Option<JobDevice>,
+    /// Why the engine job is paused, when it is.
+    pub pause_reason: Option<PauseReason>,
 }
 
 impl Counter {
@@ -38,6 +40,7 @@ impl Counter {
             step: None,
             engine_state: Some(p.state),
             device: p.device,
+            pause_reason: p.pause_reason,
         }
     }
 }

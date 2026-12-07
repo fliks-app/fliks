@@ -6410,7 +6410,8 @@
         "stale": "Fichier modifié",
         "unsupported": "Piste non prise en charge",
         "verify": "Vérification échouée",
-        "lease_lost": "Worker perdu"
+        "lease_lost": "Worker perdu",
+        "hardware": "Encodage GPU échoué, refait en logiciel"
       },
       "details": "Détails",
       "info": {
@@ -6443,7 +6444,8 @@
         "no_space": "{{need}} nécessaires, {{free}} libres"
       },
       "no_worker_banner": "Aucun worker n'est connecté : aucune tâche ne peut tourner tant qu'un worker ne se connecte pas ou que le moteur du serveur n'est pas disponible.",
-      "ends_suspended": "Suspendue"
+      "ends_suspended": "Suspendue",
+      "uploading": "Envoi {{pct}} %"
     },
     "action": {
       "menu": "Optimiser…",
@@ -7547,7 +7549,8 @@
         "ocr_pending": "En attente de la reconnaissance du texte des sous-titres.",
         "shared": "Partagé avec un autre fichier, laissé tel quel.",
         "unknown": "La tâche a échoué. {{reason}}",
-        "lease_lost": "Le worker a cessé de répondre pendant qu'il tenait la tâche. {{reason}}"
+        "lease_lost": "Le worker a cessé de répondre pendant qu'il tenait la tâche. {{reason}}",
+        "hardware": "L'encodage GPU a échoué et a été refait en logiciel. {{reason}}"
       }
     },
     "wait": {
@@ -7600,6 +7603,16 @@
     "skipped": {
       "incomplete": "Le fichier n'est pas encore complet",
       "provider_down": "Les fournisseurs de métadonnées n'ont pas répondu, nouvel essai plus tard"
+    },
+    "pause_reason": {
+      "session": "Une vidéo est en lecture, les tâches de fond sont retenues",
+      "cooldown": "Attente après la lecture avant de reprendre",
+      "gpu_playback": "La lecture utilise ce GPU",
+      "cpu_playback": "La lecture utilise le CPU",
+      "background": "Une tâche de fond plus prioritaire retient le CPU",
+      "device_limit": "L'appareil exécute son maximum de jobs",
+      "cool_off": "L'appareil se met en retrait après des échecs",
+      "unknown": "En pause"
     }
   },
   "activity_page": {
