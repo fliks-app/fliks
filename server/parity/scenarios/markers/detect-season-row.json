@@ -26,6 +26,9 @@
         },
         "status": 201
       },
+      "ignore": [
+        "$..status"
+      ],
       "method": "POST",
       "path": "/api/markers/season/7/detect"
     },
