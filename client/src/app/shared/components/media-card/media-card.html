@@ -15,6 +15,7 @@
     role="button"
     [attr.aria-label]="_title()"
     [appCardActions]="cardActions"
+    #cardActionsHost="appCardActions"
     [actionsTitle]="_title()"
     [actionsImageUrl]="_img()"
     [actionsImageAspect]="aspect()"
@@ -254,7 +255,7 @@
   <!-- Title below -->
   @if (!hideCaption()) {
   <!-- In a virtual grid, room for two title lines and the year: the grid pitches its rows off the first card. -->
-  <div class="pt-0.5 sm:pt-1.5 in-[cdk-virtual-scroll-viewport]:min-h-[3.8rem] in-[cdk-virtual-scroll-viewport]:sm:min-h-[4.05rem] in-[cdk-virtual-scroll-viewport]:md:min-h-[4.4rem]">
+  <div (contextmenu)="cardActionsHost.onContextMenu($event)" class="pt-0.5 sm:pt-1.5 in-[cdk-virtual-scroll-viewport]:min-h-[3.8rem] in-[cdk-virtual-scroll-viewport]:sm:min-h-[4.05rem] in-[cdk-virtual-scroll-viewport]:md:min-h-[4.4rem]">
     @if (titleLink(); as tl) {
       <a [routerLink]="tl" [state]="titleNavState()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onTitleAnchorPointerdown()" (keydown.enter)="onTitleAnchorPointerdown()" (click)="onAnchorClick()">
         <h3 class="text-sm md:text-base font-medium line-clamp-2 leading-snug">{{ _title() }}</h3>

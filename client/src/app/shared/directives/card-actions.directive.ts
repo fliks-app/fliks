@@ -7,6 +7,7 @@ import { TvService } from '../../core/services/tv.service';
  * native mobile on the platform long-press (`contextmenu`, sent by the iOS shell); web desktop is a no-op. */
 @Directive({
   selector: '[appCardActions]',
+  exportAs: 'appCardActions',
 })
 export class CardActionsDirective implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -26,7 +27,6 @@ export class CardActionsDirective implements OnDestroy {
   /** Optional secondary line under the title in the panel header (e.g. year). */
   readonly actionsSubtitle = input<string>('');
 
-  private longPressFired = false;
   private boundHandlers: { type: string; fn: (e: Event) => void }[] = [];
 
   constructor() {
@@ -34,8 +34,6 @@ export class CardActionsDirective implements OnDestroy {
       this.attach('focus', this.onFocus);
       this.attach('blur', this.onBlur);
     } else if (this.isMobileNative) {
-      this.attach('touchend', this.onTouchEnd);
-      this.attach('touchcancel', this.onTouchEnd);
       this.attach('contextmenu', this.onContextMenu);
     }
   }
@@ -85,15 +83,20 @@ export class CardActionsDirective implements OnDestroy {
       subtitle: this.actionsSubtitle(),
     });
     this.service.show();
-    this.longPressFired = true;
+    this.swallowGestureEnd();
   }
 
-  private onTouchEnd(e: TouchEvent) {
-    if (!this.longPressFired) return;
-    this.longPressFired = false;
-    // WebKit hit-tests the compat click at the release point (the new sheet backdrop) and would dismiss the panel; swallow it.
-    if (e.cancelable) e.preventDefault();
-    this.swallowNextClick();
+  // The lift may land outside the host (a caption forwarding its long-press), so listen on window.
+  private swallowGestureEnd() {
+    const end = (e: Event) => {
+      window.removeEventListener('touchend', end, true);
+      window.removeEventListener('touchcancel', end, true);
+      // WebKit hit-tests the compat click at the release point (the new sheet backdrop) and would dismiss the panel.
+      if (e.cancelable) e.preventDefault();
+      this.swallowNextClick();
+    };
+    window.addEventListener('touchend', end, true);
+    window.addEventListener('touchcancel', end, true);
   }
 
   /** Eat the one click that closes out the long-press gesture. Self-disarms on
@@ -114,7 +117,9 @@ export class CardActionsDirective implements OnDestroy {
     window.addEventListener('click', swallow, { capture: true });
   }
 
-  private onContextMenu(e: Event) {
+  /** Also bound by hosts whose long-press area reaches past this element (a card caption). */
+  onContextMenu(e: Event) {
+    if (!this.isMobileNative) return;
     e.preventDefault();
     const actions = this.currentActions();
     if (actions.length) this.openPanel(actions);
