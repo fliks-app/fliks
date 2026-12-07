@@ -21,6 +21,7 @@ class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         // WKWebView fires no contextmenu on a long-press; send the one Android's WebView does.
         let press = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
         press.cancelsTouchesInView = false
+        press.allowedTouchTypes = [UITouch.TouchType.direct.rawValue as NSNumber]
         press.delegate = self
         webView?.addGestureRecognizer(press)
     }
@@ -29,9 +30,11 @@ class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         guard press.state == .began, let webView else { return }
         let p = press.location(in: webView)
         let js = """
-        (() => { const t = document.elementFromPoint(\(p.x), \(p.y));
+        (() => { const v = window.visualViewport;
+          const x = \(p.x) + (v?.offsetLeft ?? 0), y = \(p.y) + (v?.offsetTop ?? 0);
+          const t = document.elementFromPoint(x, y);
           return !!t && !t.dispatchEvent(new MouseEvent('contextmenu',
-            { bubbles: true, cancelable: true, clientX: \(p.x), clientY: \(p.y) })); })()
+            { bubbles: true, cancelable: true, clientX: x, clientY: y })); })()
         """
         webView.evaluateJavaScript(js) { [weak self] handled, _ in
             if handled as? Bool == true { self?.longPressHaptic.impactOccurred() }
@@ -44,12 +47,12 @@ class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         return !sequence(first: view, next: \.superview).contains { ($0 as? UIScrollView)?.isDecelerating == true }
     }
 
-    // Run beside WebKit's own recognizers, but a scroll pan that starts fails the press.
+    // A drag fails the press through allowableMovement; excluding scroll pans would also kill hold-then-scroll.
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool {
-        !(other is UIPanGestureRecognizer && other.view is UIScrollView)
+        true
     }
 
     // CAPBridgeViewController answers this from a static Info.plist list, so the

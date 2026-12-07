@@ -86,17 +86,18 @@ export class CardActionsDirective implements OnDestroy {
     this.swallowGestureEnd();
   }
 
-  // The lift may land outside the host (a caption forwarding its long-press), so listen on window.
+  // On window: the lift may land outside the host (a forwarding caption). A press with no touch behind it
+  // (mouse) disarms on the next touchstart instead of eating that tap.
   private swallowGestureEnd() {
+    const types = ['touchstart', 'touchend', 'touchcancel'];
     const end = (e: Event) => {
-      window.removeEventListener('touchend', end, true);
-      window.removeEventListener('touchcancel', end, true);
+      for (const t of types) window.removeEventListener(t, end, true);
+      if (e.type === 'touchstart') return;
       // WebKit hit-tests the compat click at the release point (the new sheet backdrop) and would dismiss the panel.
       if (e.cancelable) e.preventDefault();
       this.swallowNextClick();
     };
-    window.addEventListener('touchend', end, true);
-    window.addEventListener('touchcancel', end, true);
+    for (const t of types) window.addEventListener(t, end, true);
   }
 
   /** Eat the one click that closes out the long-press gesture. Self-disarms on
@@ -120,8 +121,10 @@ export class CardActionsDirective implements OnDestroy {
   /** Also bound by hosts whose long-press area reaches past this element (a card caption). */
   onContextMenu(e: Event) {
     if (!this.isMobileNative) return;
-    e.preventDefault();
     const actions = this.currentActions();
-    if (actions.length) this.openPanel(actions);
+    if (!actions.length) return;
+    // Only a handled press is consumed, so the platform haptic means a menu opened.
+    e.preventDefault();
+    this.openPanel(actions);
   }
 }
