@@ -3,18 +3,8 @@ import { Capacitor } from '@capacitor/core';
 import { CardAction, CardActionsService } from '../../core/services/card-actions.service';
 import { TvService } from '../../core/services/tv.service';
 
-// A touch landing within this window of a scroll is stopping a fling, not pressing a card.
-const SCROLL_SETTLE_MS = 150;
-let lastScrollAt = -Infinity;
-let scrollTracked = false;
-function trackScroll() {
-  if (scrollTracked || typeof document === 'undefined') return;
-  scrollTracked = true;
-  document.addEventListener('scroll', () => (lastScrollAt = performance.now()), { capture: true, passive: true });
-}
-
 /** Put on a card's focusable host to open the contextual actions panel: TV registers actions on focus,
- * Android on the WebView's own long-press (`contextmenu`), iOS on a 500 ms timer; web desktop is a no-op. */
+ * native mobile on the platform long-press (`contextmenu`, sent by the iOS shell); web desktop is a no-op. */
 @Directive({
   selector: '[appCardActions]',
 })
@@ -24,8 +14,6 @@ export class CardActionsDirective implements OnDestroy {
   private readonly tv = inject(TvService);
   private readonly isNativePlatform = Capacitor.isNativePlatform();
   private readonly isMobileNative = this.isNativePlatform && !this.tv.isTv();
-  // Android's gesture detector honours the system hold delay, touch slop and scroll, and vibrates.
-  private readonly nativeLongPress = this.isMobileNative && Capacitor.getPlatform() === 'android';
 
   /** Resolves the actions when the card becomes active (focus, long-press), so idle cards build no menu. */
   readonly appCardActions = input<() => CardAction[] | null | undefined>(() => []);
@@ -38,10 +26,7 @@ export class CardActionsDirective implements OnDestroy {
   /** Optional secondary line under the title in the panel header (e.g. year). */
   readonly actionsSubtitle = input<string>('');
 
-  private longPressTimer: number | null = null;
   private longPressFired = false;
-  private touchStartX = 0;
-  private touchStartY = 0;
   private boundHandlers: { type: string; fn: (e: Event) => void }[] = [];
 
   constructor() {
@@ -52,16 +37,10 @@ export class CardActionsDirective implements OnDestroy {
       this.attach('touchend', this.onTouchEnd);
       this.attach('touchcancel', this.onTouchEnd);
       this.attach('contextmenu', this.onContextMenu);
-      if (!this.nativeLongPress) {
-        trackScroll();
-        this.attach('touchstart', this.onTouchStart, { passive: true });
-        this.attach('touchmove', this.onTouchMove, { passive: true });
-      }
     }
   }
 
   ngOnDestroy() {
-    this.cancelLongPress();
     for (const { type, fn } of this.boundHandlers) {
       this.host.nativeElement.removeEventListener(type, fn);
     }
@@ -96,22 +75,6 @@ export class CardActionsDirective implements OnDestroy {
   }
 
   // ── Mobile: long-press ─────────────────────────────────────────────────
-  private onTouchStart(e: TouchEvent) {
-    const actions = this.currentActions();
-    if (!actions.length) return;
-    this.longPressFired = false;
-    const pressedAt = performance.now();
-    if (pressedAt - lastScrollAt < SCROLL_SETTLE_MS) return;
-    const t = e.touches[0];
-    this.touchStartX = t?.clientX ?? 0;
-    this.touchStartY = t?.clientY ?? 0;
-    this.longPressTimer = window.setTimeout(() => {
-      this.longPressTimer = null;
-      if (lastScrollAt > pressedAt) return;
-      this.openPanel(actions);
-    }, 500);
-  }
-
   private openPanel(actions: CardAction[]) {
     this.service.register({
       actions,
@@ -125,17 +88,7 @@ export class CardActionsDirective implements OnDestroy {
     this.longPressFired = true;
   }
 
-  private onTouchMove(e: TouchEvent) {
-    if (this.longPressTimer === null) return;
-    const t = e.touches[0];
-    if (!t) return;
-    if (Math.abs(t.clientX - this.touchStartX) > 10 || Math.abs(t.clientY - this.touchStartY) > 10) {
-      this.cancelLongPress();
-    }
-  }
-
   private onTouchEnd(e: TouchEvent) {
-    this.cancelLongPress();
     if (!this.longPressFired) return;
     this.longPressFired = false;
     // WebKit hit-tests the compat click at the release point (the new sheet backdrop) and would dismiss the panel; swallow it.
@@ -163,15 +116,7 @@ export class CardActionsDirective implements OnDestroy {
 
   private onContextMenu(e: Event) {
     e.preventDefault();
-    if (!this.nativeLongPress) return;
     const actions = this.currentActions();
     if (actions.length) this.openPanel(actions);
-  }
-
-  private cancelLongPress() {
-    if (this.longPressTimer !== null) {
-      clearTimeout(this.longPressTimer);
-      this.longPressTimer = null;
-    }
   }
 }

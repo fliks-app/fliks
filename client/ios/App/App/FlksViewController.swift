@@ -1,10 +1,11 @@
 import UIKit
 import Capacitor
 
-class FlksViewController: CAPBridgeViewController {
+class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
 
     /// While immersive (the player), the first bottom-edge swipe goes to the page (the reaction row), the second to iOS.
     private var deferBottomEdge = false
+    private let longPressHaptic = UIImpactFeedbackGenerator(style: .medium)
 
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
         deferBottomEdge ? .bottom : []
@@ -17,6 +18,38 @@ class FlksViewController: CAPBridgeViewController {
             webView?.isInspectable = true
         }
         #endif
+        // WKWebView fires no contextmenu on a long-press; send the one Android's WebView does.
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
+        press.cancelsTouchesInView = false
+        press.delegate = self
+        webView?.addGestureRecognizer(press)
+    }
+
+    @objc private func longPressed(_ press: UILongPressGestureRecognizer) {
+        guard press.state == .began, let webView else { return }
+        let p = press.location(in: webView)
+        let js = """
+        (() => { const t = document.elementFromPoint(\(p.x), \(p.y));
+          return !!t && !t.dispatchEvent(new MouseEvent('contextmenu',
+            { bubbles: true, cancelable: true, clientX: \(p.x), clientY: \(p.y) })); })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] handled, _ in
+            if handled as? Bool == true { self?.longPressHaptic.impactOccurred() }
+        }
+    }
+
+    // A touch that stops a fling is not a press.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let view = touch.view else { return true }
+        return !sequence(first: view, next: \.superview).contains { ($0 as? UIScrollView)?.isDecelerating == true }
+    }
+
+    // Run beside WebKit's own recognizers, but a scroll pan that starts fails the press.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        !(other is UIPanGestureRecognizer && other.view is UIScrollView)
     }
 
     // CAPBridgeViewController answers this from a static Info.plist list, so the
