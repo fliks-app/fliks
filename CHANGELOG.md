@@ -1,5 +1,46 @@
 # Changelog
 
+## [7.5.2](https://github.com/fliks-app/fliks/compare/v7.5.1...v7.5.2) (2026-12-07)
+
+
+### Features
+
+* **acquisition:** clearer download status on the media page and a grouped downloads queue ([#3385](https://github.com/fliks-app/fliks/issues/3385)) ([c25437b](https://github.com/fliks-app/fliks/commit/c25437b37e9f03c4e6c402d09222d1d20d58d925))
+* **engine:** raise a task's tracked engine jobs by id when it is lifted ([#3402](https://github.com/fliks-app/fliks/issues/3402)) ([2b1d612](https://github.com/fliks-app/fliks/commit/2b1d61248dbb338daaa3be442ce9f493e58b62a0))
+* **engine:** submit attended work at high priority for the playback hold ([#3394](https://github.com/fliks-app/fliks/issues/3394)) ([3f9d07d](https://github.com/fliks-app/fliks/commit/3f9d07dd46f6a1dde73fc08373cc8d463559be65))
+* **history:** split the watch history into video, music and books tabs ([#3393](https://github.com/fliks-app/fliks/issues/3393)) ([bea6a12](https://github.com/fliks-app/fliks/commit/bea6a1250720fa1cbf9b948c17d48e28a6163a87))
+* **metadata:** read series from TVDB first by default ([#3404](https://github.com/fliks-app/fliks/issues/3404)) ([50cb65d](https://github.com/fliks-app/fliks/commit/50cb65dfe3d07732719e18cc3436da486017ff3b))
+* **music:** album and track monitoring like series, music ux pass ([#3391](https://github.com/fliks-app/fliks/issues/3391)) ([8bccacb](https://github.com/fliks-app/fliks/commit/8bccacb65e7ea52dd78a77e66c031e66c949fb94))
+* **search:** show the movie/series badge on library results ([#3387](https://github.com/fliks-app/fliks/issues/3387)) ([60dd614](https://github.com/fliks-app/fliks/commit/60dd6148f72a9561c34b60e1ca78af770aff03b2))
+
+
+### Bug Fixes
+
+* **acquisition:** clearer request rows, season pack wording and transfer details ([#3398](https://github.com/fliks-app/fliks/issues/3398)) ([8727416](https://github.com/fliks-app/fliks/commit/8727416f29d47bf21a934a09cf6275ffcc1d286d))
+* **acquisition:** search and match specials by every name releases give them ([#3386](https://github.com/fliks-app/fliks/issues/3386)) ([bc5947f](https://github.com/fliks-app/fliks/commit/bc5947f9e3c4cabae164ab61577c35947493116b))
+* **card-actions:** open the card menu on the platform long-press ([#3411](https://github.com/fliks-app/fliks/issues/3411)) ([b44d6eb](https://github.com/fliks-app/fliks/commit/b44d6eb2460404449235f28779639a458c89f7f2))
+* **client:** open every native select through the app picker ([#3396](https://github.com/fliks-app/fliks/issues/3396)) ([1d3193b](https://github.com/fliks-app/fliks/commit/1d3193b0b26623088e55edd94934fb3d7ee63c73))
+* **dashboard:** round the top of every stacked bar, whatever segment tops it ([#3392](https://github.com/fliks-app/fliks/issues/3392)) ([f15e398](https://github.com/fliks-app/fliks/commit/f15e398ecfb6594e2a6c13d533bed74adacf9d6d))
+* **engine:** bump the engine to 1.48.1 ([#3408](https://github.com/fliks-app/fliks/issues/3408)) ([d686885](https://github.com/fliks-app/fliks/commit/d686885836e18acd06fcbf89f051973b7e53dcd3))
+* **health:** flag a folder unmounted only after two probe timeouts in a row ([#3400](https://github.com/fliks-app/fliks/issues/3400)) ([5ab39d9](https://github.com/fliks-app/fliks/commit/5ab39d955ad85652615215c6151d047c7d14fc8d))
+* **i18n:** rename the acquisition queue page to activity ([#3390](https://github.com/fliks-app/fliks/issues/3390)) ([1840d95](https://github.com/fliks-app/fliks/commit/1840d95fdeeda5b27f2e5514d31e91d36ba6e59b))
+* **i18n:** reword the dashboard and playback quality strings ([#3399](https://github.com/fliks-app/fliks/issues/3399)) ([9ffad59](https://github.com/fliks-app/fliks/commit/9ffad59bbba97bb611e26625e0598920ba8be88d))
+* **layout:** right-align the update button when no cast picker shows ([#3381](https://github.com/fliks-app/fliks/issues/3381)) ([e9dabd0](https://github.com/fliks-app/fliks/commit/e9dabd0caae9db99788484ca7f30851bf57a8e79))
+* **media-detail:** move the edit row into the metadata submenu ([#3382](https://github.com/fliks-app/fliks/issues/3382)) ([f660238](https://github.com/fliks-app/fliks/commit/f660238d817c07016c3ad1f6b0da9dccbe72a347))
+* **nav-rail:** keep the user menu whole past the rail edge ([#3401](https://github.com/fliks-app/fliks/issues/3401)) ([8ee5cf6](https://github.com/fliks-app/fliks/commit/8ee5cf6b79e100eccb3db8f1078e147c0482cc9c))
+* **optimize:** leave a truncated file alone instead of rewriting its duration ([#3395](https://github.com/fliks-app/fliks/issues/3395)) ([db8d0c2](https://github.com/fliks-app/fliks/commit/db8d0c2ab79c30cc3c2056b9567b0b088ec50581))
+* **optimize:** show queue estimates per level as wrapping tiles ([#3407](https://github.com/fliks-app/fliks/issues/3407)) ([c1b2a76](https://github.com/fliks-app/fliks/commit/c1b2a76ef6f4a0ffe209f4168adcb7ca5946a6fb))
+* **player:** back off a recovery whose fresh session dies, route a lost node through it ([#3384](https://github.com/fliks-app/fliks/issues/3384)) ([c9dca73](https://github.com/fliks-app/fliks/commit/c9dca732b4399b2b1b6b92186dee0ab5feb81fdc))
+* **requests:** confirm a deletion request approval instead of the add dialog ([#3379](https://github.com/fliks-app/fliks/issues/3379)) ([81c2c61](https://github.com/fliks-app/fliks/commit/81c2c614947bbb61ca3670bf824ce461272fb4fa))
+* **scene:** map TVDB and absolute anime numbering onto the library ([#3403](https://github.com/fliks-app/fliks/issues/3403)) ([c0bccc9](https://github.com/fliks-app/fliks/commit/c0bccc9263eac5a3959d57627a5c31111927dff4))
+* **sse:** mint an event ticket on the web so an expired cookie refreshes ([#3405](https://github.com/fliks-app/fliks/issues/3405)) ([e0e2dc7](https://github.com/fliks-app/fliks/commit/e0e2dc7214e177bd102e2ae5acae652a4186cfc0))
+* **wanted:** say a title without a quality profile is never searched ([#3389](https://github.com/fliks-app/fliks/issues/3389)) ([a010221](https://github.com/fliks-app/fliks/commit/a0102214ef93c5f25ad7c98b787605f43e3aeba4))
+
+
+### Miscellaneous Chores
+
+* release 7.5.2 ([#3397](https://github.com/fliks-app/fliks/issues/3397)) ([6631dd3](https://github.com/fliks-app/fliks/commit/6631dd34c4ec6ff0ae2b0821a1c49301e925507f))
+
 ## [7.5.1](https://github.com/fliks-app/fliks/compare/v7.5.0...v7.5.1) (2026-12-04)
 
 
