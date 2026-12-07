@@ -4718,7 +4718,7 @@ mod comic_ingest {
     }
 }
 
-mod scene_import {
+pub(super) mod scene_import {
     use super::*;
     use crate::ingest::{
         library::{self, File, Request},
@@ -4726,7 +4726,7 @@ mod scene_import {
     };
 
     /// A series with `seasons` as (number, episodes), each episode an item with its own number.
-    async fn series(c: &Ctx, tvdb: i32, seasons: &[(i32, i32)]) -> i32 {
+    pub(super) async fn series(c: &Ctx, tvdb: i32, seasons: &[(i32, i32)]) -> i32 {
         let lib = library(c, "S", &c.dir.join("series"), r#"["series"]"#).await;
         let m = media(c, lib, "Show", "series").await;
         let edition = crate::media::items::video_edition(&c.st.db, m)
@@ -4758,7 +4758,7 @@ mod scene_import {
     }
 
     /// A mapping of scene season 4 onto aired season 3, library seasons 1 to 3 holding 10, 7, 8.
-    async fn mapped(c: &Ctx, tvdb: i32) -> i32 {
+    pub(super) async fn mapped(c: &Ctx, tvdb: i32) -> i32 {
         let m = series(c, tvdb, &[(1, 10), (2, 7), (3, 8)]).await;
         let map: fliks_domain::release::scene::SceneMap = serde_json::from_str(include_str!(
             "../../../../fixtures/scene-numbering/map.json"
@@ -7656,5 +7656,190 @@ mod keeps_user_data {
             .await
             .unwrap();
         assert_eq!(kinds, ["outro"], "the manual marker stays");
+    }
+}
+
+mod scene_rescan {
+    use super::scene_import::{mapped, series};
+    use super::*;
+    use crate::metadata::{Call, Credits, MetadataProvider, PersonDetails, Search, Upstream};
+    use fliks_domain::{
+        external_id::Namespace,
+        media::kind::MediaKind,
+        metadata::{
+            language::Resolved,
+            limiter::{Limits, Priority},
+        },
+    };
+
+    /// A TVDB provider that lists the given seasons for any series.
+    struct Seasons(Vec<Value>);
+
+    fn off<T: Send + 'static>() -> Call<'static, T> {
+        Box::pin(async { Err(Upstream::new(Some(404), "stub")) })
+    }
+
+    impl MetadataProvider for Seasons {
+        fn id(&self) -> Namespace {
+            Namespace::TVDB
+        }
+        fn supports(&self, kind: MediaKind) -> bool {
+            kind == MediaKind::Series
+        }
+        fn has_persons(&self) -> bool {
+            false
+        }
+        fn limits(&self) -> Limits {
+            Limits::new(1.0, 1)
+        }
+        fn search<'a>(
+            &'a self,
+            _: &'a Search<'a>,
+            _: &'a Resolved,
+            _: Priority,
+        ) -> Call<'a, Vec<Value>> {
+            off()
+        }
+        fn fetch_work<'a>(
+            &'a self,
+            _: MediaKind,
+            _: &'a str,
+            _: &'a Resolved,
+            _: Priority,
+        ) -> Call<'a, Value> {
+            off()
+        }
+        fn fetch_children<'a>(
+            &'a self,
+            _: MediaKind,
+            _: &'a str,
+            _: Option<u32>,
+            _: &'a Resolved,
+            _: Priority,
+        ) -> Call<'a, Vec<Value>> {
+            let v = self.0.clone();
+            Box::pin(async move { Ok(v) })
+        }
+        fn child_stubs<'a>(
+            &'a self,
+            _: MediaKind,
+            _: &'a str,
+            _: &'a Resolved,
+            _: Priority,
+        ) -> Call<'a, Vec<Value>> {
+            off()
+        }
+        fn find_by<'a>(
+            &'a self,
+            _: Namespace,
+            _: &'a str,
+            _: &'a Resolved,
+            _: Priority,
+        ) -> Call<'a, Option<(String, MediaKind)>> {
+            off()
+        }
+        fn fetch_person<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a Resolved,
+            _: Priority,
+        ) -> Call<'a, PersonDetails> {
+            off()
+        }
+        fn person_credits<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a Resolved,
+            _: Priority,
+        ) -> Call<'a, Credits> {
+            off()
+        }
+    }
+
+    /// A file on disk and its row linked to the item `(season, number)`.
+    async fn linked(c: &Ctx, m: i32, name: &str, at: (i32, i32)) -> i32 {
+        touch(&c.dir.join("series/Show").join(name), b"x");
+        let f = file_row(c, m, name).await;
+        sqlx::query(
+            r#"INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", "version")
+               SELECT i.id, $2, $1, 0 FROM items i JOIN item_groups g ON g.id = i."groupId"
+               WHERE g."mediaId" = $1 AND g."number" = $3 AND i."number" = $4"#,
+        )
+        .bind(m)
+        .bind(f)
+        .bind(at.0)
+        .bind(at.1)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+        f
+    }
+
+    async fn slot_of(c: &Ctx, file: i32) -> (i32, i32) {
+        sqlx::query_as(
+            r#"SELECT g."number", i."number" FROM media_file_items fi
+               JOIN items i ON i.id = fi."itemId" JOIN item_groups g ON g.id = i."groupId"
+               WHERE fi."mediaFileId" = $1"#,
+        )
+        .bind(file)
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_file_on_a_bare_invented_row_moves_and_the_emptied_season_goes(pool: PgPool) {
+        let ep = |n: i32, t: &str| json!({"episodeNumber": n, "title": t});
+        let listed = vec![
+            json!({"seasonNumber": 1, "episodes": [ep(1, "A"), ep(2, "B")]}),
+            json!({"seasonNumber": 2, "episodes": [ep(1, "C")]}),
+        ];
+        let c = ctx_with(pool, Some(std::sync::Arc::new(Seasons(listed)))).await;
+        let m = series(&c, 111, &[(1, 2), (80, 1)]).await;
+        sqlx::query(r#"UPDATE items SET "number" = 720 WHERE "groupId" = (SELECT id FROM item_groups WHERE "mediaId" = $1 AND "number" = 80)"#)
+            .bind(m)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+        let f = linked(&c, m, "Show - S02E01.mkv", (80, 720)).await;
+        let r = rescan(&c, m).await.unwrap();
+        assert!(r.updated >= 1);
+        assert_eq!(slot_of(&c, f).await, (2, 1));
+        let invented = count(
+            &c,
+            r#"SELECT count(*) FROM item_groups WHERE "number" = 80"#,
+        )
+        .await;
+        assert_eq!(invented, 0);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_rescan_links_a_scene_named_file_to_its_aired_episode(pool: PgPool) {
+        let c = ctx(pool).await;
+        let m = mapped(&c, 375921).await;
+        touch(&c.dir.join("series/Show/Show - S04E01.mkv"), b"x");
+        assert_eq!(rescan(&c, m).await.unwrap().added, 1);
+        let f: i32 = sqlx::query_scalar(r#"SELECT id FROM media_files WHERE "mediaId" = $1"#)
+            .bind(m)
+            .fetch_one(&c.st.db)
+            .await
+            .unwrap();
+        assert_eq!(slot_of(&c, f).await, (3, 1));
+        let invented = count(&c, r#"SELECT count(*) FROM item_groups WHERE "number" = 4"#).await;
+        assert_eq!(invented, 0);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_file_on_a_titled_episode_is_never_moved(pool: PgPool) {
+        let c = ctx(pool).await;
+        let m = mapped(&c, 375921).await;
+        sqlx::query(r#"UPDATE items SET title = 'T' WHERE "mediaId" = $1"#)
+            .bind(m)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+        let f = linked(&c, m, "Show - S04E02.mkv", (1, 1)).await;
+        rescan(&c, m).await.unwrap();
+        assert_eq!(slot_of(&c, f).await, (1, 1));
     }
 }

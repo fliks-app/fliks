@@ -394,6 +394,7 @@ async fn refresh_metadata_with(
                 return Err(e);
             }
         };
+        crate::scene::refresh_dates(st, id, found.provider.0, prio).await;
         if inserted > 0 && !defer_kick {
             st.hub.emit_domain(DomainEvent::MediaAcquisitionRequested {
                 media_ids: vec![i64::from(id)],

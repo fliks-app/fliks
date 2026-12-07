@@ -2,7 +2,7 @@
 use crate::js::rx;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParsedSeasonEpisode {
     pub season: Option<i64>,
@@ -11,6 +11,9 @@ pub struct ParsedSeasonEpisode {
     pub season_end: Option<i64>,
     pub episode_end: Option<i64>,
     pub is_complete_series: bool,
+    /// The anime absolute number of a name stating no season (`Show - 49`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub absolute: Option<i64>,
 }
 
 /// Inclusive range.
@@ -59,6 +62,7 @@ pub fn parse_season_episode(title: &str) -> ParsedSeasonEpisode {
         season_end,
         episode_end,
         is_complete_series: season.is_none() && complete_series(title),
+        absolute: None,
     };
     let pack = |m: Option<regex::Captures>| {
         let m = m?;
@@ -119,20 +123,43 @@ pub fn parse_season_episode(title: &str) -> ParsedSeasonEpisode {
         }
     }
     if let Ok(Some(m)) = rx!(fancy i
-        r"\b(?:S|Seasons?[\s._]?|Saisons?[\s._]?)(\d{1,2})[\s._]+-[\s._]+(\d{1,3})(?![.,]\d)(?:-(\d{1,3}))?\b")
+        r"\b(?:(?:S|Seasons?[\s._]?|Saisons?[\s._]?)(\d{1,2})|(\d{1,2})(?:st|nd|rd|th)[\s._-]*Season)(?:[\s._]+-[\s._]+|[\s._]*#)(\d{1,3})(?![.,]\d)(?:-(\d{1,3}))?\b")
     .captures(title)
     {
-        let episode = num(&m[2]);
-        let end = m.get(3).map(|g| num(g.as_str()));
-        return result(Some(num(&m[1])), Some(episode), false, None, up_to(episode, end));
+        let season = num(m.get(1).or(m.get(2)).expect("one season group").as_str());
+        let episode = num(&m[3]);
+        let end = m.get(4).map(|g| num(g.as_str()));
+        return result(Some(season), Some(episode), false, None, up_to(episode, end));
     }
     if let Ok(Some(m)) = rx!(fancy i r"\bS(\d{1,2})(?!E\d)\b").captures(title) {
         return result(Some(num(&m[1])), None, true, None, None);
     }
-    if let Some(m) = rx!(i r"\b(?:Seasons?|Saisons?)[\s._-]?(\d{1,2})\b").captures(title) {
-        return result(Some(num(&m[1])), None, true, None, None);
+    if let Some(m) = rx!(i r"\b(?:(?:Seasons?|Saisons?)[\s._-]?(\d{1,2})|(\d{1,2})(?:st|nd|rd|th)[\s._-]*Season)\b").captures(title) {
+        let n = m.get(1).or(m.get(2)).expect("one season group");
+        return result(Some(num(n.as_str())), None, true, None, None);
     }
-    result(None, None, false, None, None)
+    ParsedSeasonEpisode {
+        absolute: absolute_number(title),
+        ..result(None, None, false, None, None)
+    }
+}
+
+/// `[Grp] Show - 49 (1080p)`: a dash then a number, not a year, a decimal or a batch range.
+pub fn absolute_number(title: &str) -> Option<i64> {
+    absolute_marker(title).map(|(_, n)| n)
+}
+
+/// The byte offset of the dash of an absolute number, and the number; only after a leading
+/// `[Group]` tag, the mark of an anime release.
+pub fn absolute_marker(title: &str) -> Option<(usize, i64)> {
+    if !rx!(r"^\s*\[[^\]]+\]").is_match(title) {
+        return None;
+    }
+    let m = rx!(fancy r"(?<![a-zA-Z0-9])-[\s_]+(\d{1,4})(?:v\d{1,2})?(?![a-zA-Z0-9.,])(?![\s_]*[~-][\s_]*\d)")
+        .captures(title)
+        .ok()??;
+    let n = num(&m[1]);
+    (n >= 1 && !(1900..2100).contains(&n)).then(|| (m.get(0).expect("whole match").start(), n))
 }
 
 /// The season of a `S05 Christmas Special` name: one special, not the season's pack.

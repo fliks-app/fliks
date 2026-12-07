@@ -1,7 +1,11 @@
 //! Scene mappings: storage, refresh and the per-media loader (`docs/spec/scene-numbering.md`). The
 //! mappings come from the scene provider plugin, never from the core.
 use crate::{ingest::KeyedLocks, metadata::MetadataProvider, state::AppState, sync::MutexExt};
-use fliks_domain::{metadata::limiter::Priority, release::scene::SceneMap};
+use fliks_domain::{
+    external_id::Namespace,
+    metadata::limiter::Priority,
+    release::scene::{Dated, SceneMap},
+};
 use sqlx::{PgPool, types::Json};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -41,6 +45,7 @@ async fn fetched(
     // No mapping is an answer: an empty map, stored in place of any earlier one.
     Ok(SceneMap {
         entries: pairs.unwrap_or_default(),
+        ..Default::default()
     })
 }
 
@@ -64,8 +69,66 @@ async fn tvdb_of(db: &PgPool, media_id: i32) -> sqlx::Result<Option<i32>> {
     .await
 }
 
-/// A stored mapping when the library's seasons fit the numbering it targets.
-async fn applied(db: &PgPool, media_id: i32, map: SceneMap) -> sqlx::Result<Mapping> {
+/// The stored TVDB air dates carried onto the library's own, when its seasons are laid out otherwise.
+async fn bridged(
+    db: &PgPool,
+    media_id: i32,
+    tvdb: i32,
+    map: &SceneMap,
+) -> sqlx::Result<Option<SceneMap>> {
+    let stored: Option<(Json<Vec<Dated>>,)> =
+        sqlx::query_as(r#"SELECT episodes FROM tvdb_episode_dates WHERE "tvdbId" = $1"#)
+            .bind(tvdb)
+            .fetch_optional(db)
+            .await?;
+    let Some((Json(tvdb_eps),)) = stored else {
+        return Ok(None);
+    };
+    let library: Vec<(i32, i32, Option<String>)> = sqlx::query_as(
+        r#"SELECT g."number", i."number", i."airDate"::text FROM items i
+           JOIN item_groups g ON g.id = i."groupId" WHERE g."mediaId" = $1"#,
+    )
+    .bind(media_id)
+    .fetch_all(db)
+    .await?;
+    let library: Vec<Dated> = library
+        .into_iter()
+        .map(|(s, e, d)| Dated {
+            season: s.into(),
+            episode: e.into(),
+            air_date: d,
+        })
+        .collect();
+    Ok(map.through_air_dates(&tvdb_eps, &library))
+}
+
+/// A stored mapping when the library's seasons fit the numbering it targets, or bridged into them;
+/// an anime series also carries its absolute order.
+async fn applied(
+    db: &PgPool,
+    media_id: i32,
+    tvdb: Option<i32>,
+    map: SceneMap,
+) -> sqlx::Result<Mapping> {
+    let absolute = absolute_order(db, media_id).await?;
+    let bridged = match tvdb {
+        Some(t) => bridged(db, media_id, t, &map).await?,
+        None => None,
+    };
+    let map = match bridged {
+        Some(b) => b,
+        None if !map.entries.is_empty() && fits(db, media_id, &map).await? => map,
+        None => SceneMap::default(),
+    };
+    let map = SceneMap { absolute, ..map };
+    Ok(if map.entries.is_empty() && map.absolute.is_empty() {
+        Mapping::Unmapped
+    } else {
+        Mapping::Mapped(map)
+    })
+}
+
+async fn fits(db: &PgPool, media_id: i32, map: &SceneMap) -> sqlx::Result<bool> {
     let counts: Vec<(i32, i64)> = sqlx::query_as(
         r#"SELECT g."number", count(i.id) FROM item_groups g
            LEFT JOIN items i ON i."groupId" = g.id
@@ -75,22 +138,41 @@ async fn applied(db: &PgPool, media_id: i32, map: SceneMap) -> sqlx::Result<Mapp
     .fetch_all(db)
     .await?;
     let library: BTreeMap<i64, i64> = counts.into_iter().map(|(s, n)| (s.into(), n)).collect();
-    Ok(if !map.entries.is_empty() && map.fits(&library) {
-        Mapping::Mapped(map)
-    } else {
-        Mapping::Unmapped
-    })
+    Ok(map.fits(&library))
+}
+
+/// The provider-listed episodes of an anime series in season then number order, absolute 1 first.
+// ponytail: anime = original language `ja`; a series type the user sets if donghua or others need it.
+async fn absolute_order(db: &PgPool, media_id: i32) -> sqlx::Result<Vec<(i64, i64)>> {
+    let rows: Vec<(i32, i32)> = sqlx::query_as(
+        r#"SELECT g."number", i."number" FROM items i
+           JOIN item_groups g ON g.id = i."groupId"
+           JOIN series_details d ON d."mediaId" = g."mediaId" AND d."originalLanguage" = 'ja'
+           WHERE g."mediaId" = $1 AND g."number" > 0
+             AND (i.title IS NOT NULL OR i."airDate" IS NOT NULL)
+           ORDER BY g."number", i."number""#,
+    )
+    .bind(media_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(s, e)| (s.into(), e.into()))
+        .collect())
 }
 
 /// The stored state of a series and its tvdb id, with no call to TheXEM.
 async fn lookup(db: &PgPool, media_id: i32) -> sqlx::Result<(Mapping, Option<i32>)> {
     let Some(tvdb) = tvdb_of(db, media_id).await? else {
-        return Ok((Mapping::Unmapped, None));
+        return Ok((
+            applied(db, media_id, None, SceneMap::default()).await?,
+            None,
+        ));
     };
     let state = match stored(db, tvdb).await? {
-        None => Mapping::Unmapped,
+        None => applied(db, media_id, Some(tvdb), SceneMap::default()).await?,
         Some(None) => Mapping::Unknown,
-        Some(Some(map)) => applied(db, media_id, map).await?,
+        Some(Some(map)) => applied(db, media_id, Some(tvdb), map).await?,
     };
     Ok((state, Some(tvdb)))
 }
@@ -114,7 +196,7 @@ pub async fn for_media(st: &AppState, media_id: i32) -> sqlx::Result<Mapping> {
     };
     let _flight = st.xem.flights.lock(tvdb).await;
     if let Some(Some(map)) = stored(db, tvdb).await? {
-        return applied(db, media_id, map).await;
+        return applied(db, media_id, Some(tvdb), map).await;
     }
     let held_off = st
         .xem
@@ -134,7 +216,7 @@ pub async fn for_media(st: &AppState, media_id: i32) -> sqlx::Result<Mapping> {
     }
     st.xem.failed.lock_clean().remove(&tvdb);
     match stored(db, tvdb).await? {
-        Some(Some(map)) => applied(db, media_id, map).await,
+        Some(Some(map)) => applied(db, media_id, Some(tvdb), map).await,
         _ => Ok(Mapping::Unknown),
     }
 }
@@ -154,6 +236,46 @@ async fn keep_or_store(db: &PgPool, tvdb: i32, fetched: Result<SceneMap, String>
     .await;
     if let Err(e) = saved {
         tracing::warn!("scene mapping {tvdb}: cannot store: {e}");
+    }
+}
+
+/// Stores the TVDB episode dates of a series numbered by another provider; a failure keeps the stored ones.
+pub async fn refresh_dates(st: &AppState, media_id: i32, numbering: Namespace, prio: Priority) {
+    if numbering == Namespace::TVDB || !st.metadata.available(Namespace::TVDB) {
+        return;
+    }
+    let tvdb = match tvdb_of(&st.db, media_id).await {
+        Ok(Some(t)) => t,
+        Ok(None) => return,
+        Err(e) => return tracing::warn!("TVDB dates of media #{media_id}: {e}"),
+    };
+    let seasons = match crate::metadata::service::tvdb_seasons(st, media_id, tvdb, prio).await {
+        Ok(s) => s,
+        Err(e) => return tracing::warn!("TVDB dates {tvdb}: keeping the stored ones: {e:?}"),
+    };
+    let episodes: Vec<Dated> = seasons
+        .iter()
+        .flat_map(|s| {
+            s.episodes.iter().map(|e| Dated {
+                season: s.season_number.into(),
+                episode: e.episode_number.into(),
+                air_date: e.air_date.as_deref().map(|d| d.chars().take(10).collect()),
+            })
+        })
+        .collect();
+    if episodes.is_empty() {
+        return;
+    }
+    let saved = sqlx::query(
+        r#"INSERT INTO tvdb_episode_dates ("tvdbId", episodes) VALUES ($1, $2)
+           ON CONFLICT ("tvdbId") DO UPDATE SET episodes = EXCLUDED.episodes, "fetchedAt" = now()"#,
+    )
+    .bind(tvdb)
+    .bind(Json(&episodes))
+    .execute(&st.db)
+    .await;
+    if let Err(e) = saved {
+        tracing::warn!("TVDB dates {tvdb}: cannot store: {e}");
     }
 }
 
@@ -375,6 +497,62 @@ mod tests {
         let st = with_provider(&db, &up);
         assert_eq!(for_media(&st, 1).await.unwrap(), Mapping::Mapped(fixture()));
         assert_eq!(stored(&db, TVDB).await.unwrap(), Some(Some(fixture())));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_library_in_one_long_season_is_bridged_by_air_dates(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        series(&db, &[(1, 4)]).await;
+        sqlx::query(r#"UPDATE items SET "airDate" = DATE '2024-01-01' + "number" * 7"#)
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(stored_mapping(&db, 1).await.unwrap(), Mapping::Unmapped);
+        let tvdb: Vec<Dated> = [(1, 1, 1), (1, 2, 2), (2, 1, 3), (2, 2, 4)]
+            .into_iter()
+            .map(|(s, e, week)| Dated {
+                season: s,
+                episode: e,
+                air_date: Some(
+                    (chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()
+                        + chrono::Days::new(7 * week))
+                    .to_string(),
+                ),
+            })
+            .collect();
+        sqlx::query(r#"INSERT INTO tvdb_episode_dates ("tvdbId", episodes) VALUES ($1, $2)"#)
+            .bind(TVDB)
+            .bind(Json(&tvdb))
+            .execute(&db)
+            .await
+            .unwrap();
+        let Mapping::Mapped(map) = stored_mapping(&db, 1).await.unwrap() else {
+            panic!("bridged without TheXEM");
+        };
+        assert_eq!(map.aired(2, 2), Some((1, 4, 4)));
+        assert_eq!(map.scene_units(1, None), vec![(1, None), (2, None)]);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_anime_series_carries_its_absolute_order(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        series(&db, &[(1, 2), (2, 2)]).await;
+        sqlx::query(r#"UPDATE items SET title = 'T'"#)
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(stored_mapping(&db, 1).await.unwrap(), Mapping::Unmapped);
+        sqlx::query(
+            r#"INSERT INTO series_details ("mediaId", "originalLanguage") VALUES (1, 'ja')"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let Mapping::Mapped(map) = stored_mapping(&db, 1).await.unwrap() else {
+            panic!("an anime series is mapped by its absolute order");
+        };
+        assert_eq!(map.absolute, vec![(1, 1), (1, 2), (2, 1), (2, 2)]);
+        assert_eq!(map.absolute_of(2, 1), Some(3));
     }
 
     #[sqlx::test(migrations = false)]

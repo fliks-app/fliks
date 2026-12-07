@@ -61,17 +61,22 @@ pub(super) fn set_scope(
         return;
     }
     tg.search_units = match (scene, aired.group) {
-        (Mapping::Mapped(map), Some(season)) => map
-            .scene_units(i64::from(season), aired.number.map(|n| n as i64))
-            .into_iter()
-            .map(|(s, e)| t::UnitRef {
-                group: Some(s as u32),
-                number: e.map(|n| n as f64),
-                end_number: None,
-                label: None,
-                absolute: None,
-            })
-            .collect(),
+        (Mapping::Mapped(map), Some(season)) => {
+            let episode = aired.number.map(|n| n as i64);
+            let absolute = episode
+                .and_then(|e| map.absolute_of(i64::from(season), e))
+                .map(|a| a as f64);
+            map.scene_units(i64::from(season), episode)
+                .into_iter()
+                .map(|(s, e)| t::UnitRef {
+                    group: Some(s as u32),
+                    number: e.map(|n| n as f64),
+                    end_number: None,
+                    label: None,
+                    absolute,
+                })
+                .collect()
+        }
         _ => vec![aired.clone()],
     };
     tg.scope = vec![unit];

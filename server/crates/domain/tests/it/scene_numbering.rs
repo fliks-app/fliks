@@ -15,7 +15,10 @@ fn pairs(p: &[(i64, i64, i64, i64)]) -> SceneMap {
             episode,
         })
         .collect();
-    SceneMap { entries }
+    SceneMap {
+        entries,
+        ..Default::default()
+    }
 }
 
 fn map() -> SceneMap {
@@ -191,4 +194,104 @@ fn season_zero_is_left_out_of_a_pack_range() {
     assert_eq!((p.season, p.season_end), (Some(1), Some(2)));
     assert_eq!(m.scene_units(0, None), vec![(0, None)]);
     assert_eq!(m.scene_units(0, Some(1)), vec![(0, Some(1))]);
+}
+
+fn dated(eps: &[(i64, i64, &str)]) -> Vec<fliks_domain::release::scene::Dated> {
+    eps.iter()
+        .map(
+            |&(season, episode, d)| fliks_domain::release::scene::Dated {
+                season,
+                episode,
+                air_date: (!d.is_empty()).then(|| d.to_owned()),
+            },
+        )
+        .collect()
+}
+
+#[test]
+fn air_dates_carry_tvdb_seasons_into_one_library_season() {
+    let tvdb = dated(&[
+        (1, 1, "2023-10-22"),
+        (1, 2, "2023-10-22"),
+        (1, 3, "2023-10-29"),
+        (2, 1, "2025-01-10"),
+        (2, 2, "2025-01-17"),
+        (3, 1, "2026-10-02"),
+        (3, 2, ""),
+    ]);
+    let library = dated(&[
+        (1, 1, "2023-10-22"),
+        (1, 2, "2023-10-22"),
+        (1, 3, "2023-10-29"),
+        (1, 4, "2025-01-10"),
+        (1, 5, "2025-01-17"),
+        (1, 6, "2026-10-02"),
+        (2, 9, ""),
+    ]);
+    let map = SceneMap::default()
+        .through_air_dates(&tvdb, &library)
+        .unwrap();
+    let read = |t: &str| {
+        let p = map.translate(&parse_season_episode(t)).unwrap();
+        (p.season, p.episode, p.episode_end)
+    };
+    assert_eq!(read("Show.S02E02.1080p"), (Some(1), Some(5), None));
+    assert_eq!(read("Show.S03E01.1080p"), (Some(1), Some(6), None));
+    assert_eq!(read("Show.S01E02.1080p"), (Some(1), Some(2), None));
+    assert_eq!(
+        read("Show.S02.1080p"),
+        (Some(1), Some(4), Some(5)),
+        "a scene season is a partial pack"
+    );
+    assert_eq!(
+        map.scene_units(1, None),
+        vec![(1, None), (2, None), (3, None)]
+    );
+    assert_eq!(map.scene_units(1, Some(6)), vec![(3, Some(1))]);
+    let same = SceneMap::default().through_air_dates(&tvdb, &tvdb);
+    assert_eq!(same, None, "a library in TVDB numbering needs no bridge");
+}
+
+#[test]
+fn air_dates_continue_a_scene_mapping() {
+    let xem = pairs(&[(2, 1, 1, 3)]);
+    let tvdb = dated(&[(1, 3, "2024-01-01"), (2, 1, "2024-06-01")]);
+    let library = dated(&[(1, 3, "2024-01-01"), (1, 4, "2024-06-01")]);
+    let map = xem.through_air_dates(&tvdb, &library).unwrap();
+    assert_eq!(
+        map.aired(2, 1),
+        Some((1, 3, 3)),
+        "scene S02E01 is TVDB S01E03"
+    );
+    assert_eq!(map.aired(1, 3), Some((1, 3, 3)));
+}
+
+#[test]
+fn absolute_numbers_read_through_the_library_order() {
+    let map = SceneMap {
+        absolute: vec![(1, 1), (1, 2), (2, 1), (2, 2)],
+        ..Default::default()
+    };
+    let read = |t: &str| {
+        let p = map.translate(&parse_season_episode(t)).unwrap();
+        (p.season, p.episode)
+    };
+    assert_eq!(
+        read("[Grp] Show - 03 (1080p) [ABCD1234]"),
+        (Some(2), Some(1))
+    );
+    assert_eq!(read("[Grp] Show - 04v2 [1080p]"), (Some(2), Some(2)));
+    assert_eq!(
+        read("[Grp] Show - 09 (1080p)"),
+        (None, None),
+        "past the order: unread"
+    );
+    assert_eq!(
+        read("[Grp] Show - 01 ~ 04 (1080p)"),
+        (None, None),
+        "a batch is no episode"
+    );
+    assert_eq!(map.absolute_of(2, 1), Some(3));
+    let t = fliks_domain::release::parsing::title::extract_media_title("[Grp] Show - 03 (1080p)");
+    assert_eq!((t.title.as_str(), t.kind), ("Grp Show", "series"));
 }

@@ -179,9 +179,10 @@ fn decode_name(raw_name: &str) -> String {
 
 /// The work title at the head of a decoded name, with the season marker and year found on the way.
 fn title_slot(decoded: &str) -> (&str, Option<usize>, Option<u32>) {
-    let cut = rx!(i r"\b(?:S\d{1,2}(?:E\d{1,3})?|Season[\s._-]?\d{1,2}|\d{1,2}x\d{1,3}|Complete[\s._-]?(?:Series|S\d{1,2}))\b")
+    let cut = rx!(i r"\b(?:S\d{1,2}(?:E\d{1,3})?|Season[\s._-]?\d{1,2}|\d{1,2}(?:st|nd|rd|th)[\s._-]*Season|\d{1,2}x\d{1,3}|Complete[\s._-]?(?:Series|S\d{1,2}))\b")
         .find(decoded)
-        .map(|m| m.start());
+        .map(|m| m.start())
+        .or_else(|| super::season_episode::absolute_marker(decoded).map(|(at, _)| at));
     let year = match cut {
         Some(c) => years(&decoded[..c]).next(),
         None => years(decoded).next(),
@@ -220,7 +221,7 @@ pub fn extract_media_title(raw_name: &str) -> ExtractedRelease {
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .collect();
-    let kind = if se.season.is_some() {
+    let kind = if se.season.is_some() || se.absolute.is_some() {
         "series"
     } else if year.is_some() && cut.is_none() {
         "movie"

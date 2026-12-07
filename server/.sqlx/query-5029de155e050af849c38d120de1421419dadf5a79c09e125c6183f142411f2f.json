@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id, f.\"folderId\" AS folder_id, f.\"relativePath\" AS rel, f.size, f.\"mtimeMs\" AS mtime_ms,\n                  f.\"probeVersion\" AS probe_version, f.\"streamInfo\" AS info,\n                  (SELECT fi.\"episodeId\" FROM media_file_items fi WHERE fi.\"mediaFileId\" = f.id) AS episode_id\n           FROM media_files f\n           WHERE f.\"mediaId\" = $1 ORDER BY f.id",
+  "query": "SELECT f.id, f.\"folderId\" AS folder_id, f.\"relativePath\" AS rel, f.size, f.\"mtimeMs\" AS mtime_ms,\n                  f.\"probeVersion\" AS probe_version, f.\"streamInfo\" AS info,\n                  (SELECT fi.\"episodeId\" FROM media_file_items fi WHERE fi.\"mediaFileId\" = f.id) AS episode_id,\n                  (SELECT i.title IS NULL AND i.\"airDate\" IS NULL FROM media_file_items fi\n                     JOIN items i ON i.id = fi.\"itemId\" WHERE fi.\"mediaFileId\" = f.id) AS bare\n           FROM media_files f\n           WHERE f.\"mediaId\" = $1 ORDER BY f.id",
   "describe": {
     "columns": [
       {
@@ -85,6 +85,12 @@
         "name": "episode_id",
         "type_info": "Int4",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "bare",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -100,8 +106,9 @@
       true,
       true,
       true,
+      null,
       null
     ]
   },
-  "hash": "0111576c7a92c44217249e0ab05974b1b6440eb99470ea923f3edc524030ef1d"
+  "hash": "5029de155e050af849c38d120de1421419dadf5a79c09e125c6183f142411f2f"
 }

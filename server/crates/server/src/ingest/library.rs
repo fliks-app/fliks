@@ -943,31 +943,15 @@ impl Ctx<'_> {
             .get_or_try_init(|| crate::scene::for_media(self.st, self.media.id))
             .await
             .map_err(|e| e.to_string())?;
-        let map = match scene {
-            Mapping::Unmapped => return Ok(n),
-            Mapping::Mapped(map) => map,
-            Mapping::Unknown => {
-                return Err(Refusal::Retry(
-                    "the scene mapping of this series is not known yet, import it later".into(),
-                ));
-            }
-        };
-        let p = ParsedSeasonEpisode {
-            season: Some(n.season),
-            episode: Some(n.episode),
-            is_full_season: false,
-            season_end: None,
-            episode_end: n.episode_end,
-            is_complete_series: false,
-        };
-        let t = map.translate(&p).ok_or_else(|| {
-            Refusal::Refused("the scene number is ambiguous in the series' scene mapping".into())
-        })?;
-        Ok(EpisodeNumbers {
-            season: t.season.unwrap_or(n.season),
-            episode: t.episode.unwrap_or(n.episode),
-            episode_end: t.episode_end,
-        })
+        match aired_numbers(scene, n) {
+            Aired::Numbers(n) => Ok(n),
+            Aired::Ambiguous => Err(Refusal::Refused(
+                "the scene number is ambiguous in the series' scene mapping".into(),
+            )),
+            Aired::Unknown => Err(Refusal::Retry(
+                "the scene mapping of this series is not known yet, import it later".into(),
+            )),
+        }
     }
 
     /// Rule 20: `(episode, episodeEnd)`; ingest never creates seasons or episodes.
@@ -1279,11 +1263,43 @@ pub fn caller_nums(
         season: i64::from(season?),
         episode: i64::from(episode?),
         episode_end: end.map(i64::from),
+        absolute: false,
     })
 }
 
 pub fn info_json(p: &Probed) -> Value {
     serde_json::to_value(&p.info).unwrap_or(Value::Null)
+}
+
+/// What a name's numbers are in the library's numbering (`scene-numbering.md` rule 9).
+pub(crate) enum Aired {
+    Numbers(EpisodeNumbers),
+    Ambiguous,
+    Unknown,
+}
+
+pub(crate) fn aired_numbers(mapping: &Mapping, n: EpisodeNumbers) -> Aired {
+    let map = match mapping {
+        Mapping::Unmapped => return Aired::Numbers(n),
+        Mapping::Mapped(map) => map,
+        Mapping::Unknown => return Aired::Unknown,
+    };
+    let p = ParsedSeasonEpisode {
+        season: (!n.absolute).then_some(n.season),
+        episode: (!n.absolute).then_some(n.episode),
+        episode_end: n.episode_end.filter(|_| !n.absolute),
+        absolute: n.absolute.then_some(n.episode),
+        ..Default::default()
+    };
+    match map.translate(&p) {
+        Some(t) => Aired::Numbers(EpisodeNumbers {
+            season: t.season.unwrap_or(n.season),
+            episode: t.episode.unwrap_or(n.episode),
+            episode_end: t.episode_end,
+            absolute: false,
+        }),
+        None => Aired::Ambiguous,
+    }
 }
 
 #[cfg(test)]
@@ -1319,5 +1335,29 @@ mod truncation_tests {
     fn a_start_offset_and_a_clock_break_are_not_truncation() {
         assert!(truncated(&info(3600.0, 36000.0), &scan(39600.0, None)).is_none());
         assert!(truncated(&info(4800.0, 0.0), &scan(100.0, Some(100.0))).is_none());
+    }
+}
+
+#[cfg(test)]
+mod aired_tests {
+    use super::*;
+    use fliks_domain::release::scene::SceneMap;
+
+    #[test]
+    fn an_absolute_file_number_reads_through_the_absolute_order() {
+        let map = SceneMap {
+            absolute: vec![(1, 1), (2, 1)],
+            ..Default::default()
+        };
+        let n = EpisodeNumbers {
+            season: 1,
+            episode: 2,
+            episode_end: None,
+            absolute: true,
+        };
+        let Aired::Numbers(a) = aired_numbers(&Mapping::Mapped(map), n) else {
+            panic!("mapped");
+        };
+        assert_eq!((a.season, a.episode, a.absolute), (2, 1, false));
     }
 }

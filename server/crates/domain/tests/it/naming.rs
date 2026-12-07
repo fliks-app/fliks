@@ -185,3 +185,47 @@ fn folder_path_validator() {
         assert!(validate_folder_path(bad).is_err(), "{bad:?}");
     }
 }
+
+#[test]
+fn episode_numbers_of_anime_and_folder_names() {
+    let n = |t: &str, p: Option<&str>| {
+        parse_episode_numbers(t, p).map(|n| (n.season, n.episode, n.episode_end))
+    };
+    assert_eq!(
+        n("[Grp] Show 2nd Season #01 (AT-X 1280x720 HEVC AAC)", None),
+        Some((2, 1, None))
+    );
+    assert_eq!(
+        n("[Grp] Show 3rd Season - 05 (1080p)", None),
+        Some((3, 5, None))
+    );
+    assert_eq!(n("[Grp] Show S2 - 07 [1080p]", None), Some((2, 7, None)));
+    assert_eq!(n("Show Season 2 - 03", None), Some((2, 3, None)));
+    assert_eq!(
+        n("Show 1920x800 x265", None),
+        None,
+        "a resolution is no number"
+    );
+    assert_eq!(n("Show 1440x1080 Episode 04", None), Some((1, 4, None)));
+    assert_eq!(n("Show 3x07 Title", None), Some((3, 7, None)));
+    assert_eq!(
+        n(
+            "Show - Episode 05",
+            Some("/tv/Show/Season 2/Show - Episode 05.mkv")
+        ),
+        Some((2, 5, None))
+    );
+    assert_eq!(
+        n("Show #04", Some("C:\\tv\\Show\\Saison 03\\Show #04.mkv")),
+        Some((3, 4, None))
+    );
+    assert_eq!(
+        n("Show - S01E05", Some("/tv/Show/Season 2/Show - S01E05.mkv")),
+        Some((1, 5, None)),
+        "a name stating its season wins over the folder"
+    );
+    assert!(!is_special_file("Show 1920x0800"));
+    let abs =
+        parse_episode_numbers("[Grp] Show - 49 (1080p)", Some("/tv/Show/Season 3/x.mkv")).unwrap();
+    assert_eq!((abs.season, abs.episode, abs.absolute), (1, 49, true));
+}

@@ -2715,7 +2715,7 @@
 {"input":{"fn":"extractMediaTitle","name":""},"expected":{"searchKey":"","title":"","year":null,"season":null,"episode":null,"isFullSeason":false,"kind":"unknown"}},
 {"input":{"fn":"extractMediaTitle","name":".mkv"},"expected":{"searchKey":"mkv","title":"mkv","year":null,"season":null,"episode":null,"isFullSeason":false,"kind":"unknown"}},
 {"input":{"fn":"extractMediaTitle","name":"..."},"expected":{"searchKey":"","title":"","year":null,"season":null,"episode":null,"isFullSeason":false,"kind":"unknown"}},
-{"input":{"fn":"extractMediaTitle","name":"[Grp] Show - 03 [1080p].mkv"},"expected":{"searchKey":"grpshow03","title":"Grp Show - 03","year":null,"season":null,"episode":null,"isFullSeason":false,"kind":"unknown"}},
+{"expected":{"episode":null,"isFullSeason":false,"kind":"series","searchKey":"grpshow","season":null,"title":"Grp Show","year":null},"input":{"fn":"extractMediaTitle","name":"[Grp] Show - 03 [1080p].mkv"}},
 {"input":{"fn":"extractMediaTitle","name":"1917.2019.1080p"},"expected":{"searchKey":"","title":"","year":1917,"season":null,"episode":null,"isFullSeason":false,"kind":"movie"}},
 {"input":{"fn":"extractMediaTitle","name":"  Spaced  Title  2020  "},"expected":{"searchKey":"spacedtitle","title":"Spaced Title","year":2020,"season":null,"episode":null,"isFullSeason":false,"kind":"movie"}},
 {"input":{"fn":"extractMediaTitle","name":"Name (2010)"},"expected":{"searchKey":"name","title":"Name","year":2010,"season":null,"episode":null,"isFullSeason":false,"kind":"movie"}},
