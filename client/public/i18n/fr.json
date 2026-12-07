@@ -6300,8 +6300,9 @@
       "ends": "Fin estimée",
       "ends_unknown": "Pas encore connue, un niveau n'a aucune tâche terminée pour mesurer",
       "estimate_note": "Une estimation à partir de la vitesse des dernières tâches de chaque appareil et de la plage horaire.",
-      "level_left_one": "{{level}} : {{count}} restant, environ {{time}}",
-      "level_left_other": "{{level}} : {{count}} restants, environ {{time}}",
+      "level_left_one": "{{count}} restant",
+      "level_left_other": "{{count}} restants",
+      "level_eta": "environ {{time}}",
       "level": {
         "metadata": "Métadonnées seules",
         "remux": "Remux sans perte",

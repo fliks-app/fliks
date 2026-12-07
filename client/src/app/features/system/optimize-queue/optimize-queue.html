@@ -59,20 +59,20 @@
           </p>
         </div>
 
-        <div class="flex flex-wrap gap-2">
+        <div class="grid gap-2 sm:grid-cols-3">
           @for (l of levels; track l) {
             @if (s.estimate.perLevel[l]; as lv) {
-              <span class="badge badge-lg badge-ghost">
-                {{
-                  'optimize.queue.level_left'
-                    | translatePlural
-                      : lv.jobs
-                      : {
-                          level: ('optimize.queue.level.' + l | translate),
-                          time: eta(lv.estimateSeconds),
-                        }
-                }}
-              </span>
+              <div class="rounded-lg bg-base-200/60 px-3 py-2 min-w-0">
+                <p class="text-sm text-base-content/60">
+                  {{ 'optimize.queue.level.' + l | translate }}
+                </p>
+                <p class="font-semibold">
+                  {{ 'optimize.queue.level_left' | translatePlural: lv.jobs }}
+                </p>
+                <p class="text-sm text-base-content/70">
+                  {{ 'optimize.queue.level_eta' | translate: { time: eta(lv.estimateSeconds) } }}
+                </p>
+              </div>
             }
           }
         </div>

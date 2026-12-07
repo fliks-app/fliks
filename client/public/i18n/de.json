@@ -6300,8 +6300,9 @@
       "ends": "Geschätztes Ende",
       "ends_unknown": "Noch nicht bekannt, für eine Stufe gibt es noch keinen abgeschlossenen Auftrag zum Messen",
       "estimate_note": "Eine Schätzung anhand der Geschwindigkeit der letzten Aufträge jedes Geräts und des Zeitfensters.",
-      "level_left_one": "{{level}}: noch {{count}}, etwa {{time}}",
-      "level_left_other": "{{level}}: noch {{count}}, etwa {{time}}",
+      "level_left_one": "noch {{count}}",
+      "level_left_other": "noch {{count}}",
+      "level_eta": "etwa {{time}}",
       "level": {
         "metadata": "Nur Metadaten",
         "remux": "Verlustfreier Remux",
