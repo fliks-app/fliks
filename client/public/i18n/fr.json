@@ -4557,7 +4557,7 @@
         "min_free_hint": "Sous cet espace libre, les originaux les plus anciens sont purgés en premier.",
         "devices": "Appareils",
         "gpu_reserve": "Pause des optimisations GPU pendant les lectures",
-        "gpu_reserve_hint": "Nombre de lectures utilisant un GPU à partir duquel ses optimisations se mettent en pause. 0 : jamais.",
+        "gpu_reserve_hint": "La lecture depuis la bibliothèque de ce serveur met toujours toutes les optimisations en pause, GPU compris. Ce nombre ne concerne que les lectures qui ne retiennent pas la file.",
         "cpu_weight": "Poids d'un encodage logiciel",
         "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU (Avancé → Moteur → Budget CPU ffmpeg).",
         "devices_hint": "Valeurs par défaut de tous les appareils. Chaque appareil peut avoir ses propres réglages dans",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Optimisations simultanées",
           "reserve": "Pause dès (lectures)",
           "default": "{{value}} par défaut",
-          "hint": "Vide : la valeur par défaut. 0 optimisation exclut l'appareil des encodages ; il fait encore les remux et les vérifications. La pause compte les lectures qui utilisent ce GPU ; 0 : jamais.",
+          "hint": "Vide : la valeur par défaut. 0 optimisation garde l'appareil hors des encodages ; il fait toujours les remux et les vérifications. Le seuil de pause ne concerne que les lectures qui ne retiennent pas la file.",
           "invalid": "Les valeurs doivent être des nombres entiers, 0 ou plus."
         },
         "needs_update": "Engine à mettre à jour"
@@ -6325,7 +6325,8 @@
         "cap_zero": "Encodages désactivés, remux et vérifications seulement",
         "running": "{{used}} en cours / {{count}}",
         "waiting_one": "{{count}} en attente du CPU",
-        "waiting_other": "{{count}} en attente du CPU"
+        "waiting_other": "{{count}} en attente du CPU",
+        "never": "Jamais connecté"
       },
       "tab": {
         "encodes": "Encodages",

@@ -4557,7 +4557,7 @@
         "min_free_hint": "Por debajo de este espacio libre se purgan primero los originales más antiguos.",
         "devices": "Dispositivos",
         "gpu_reserve": "Pausar las optimizaciones GPU durante la reproducción",
-        "gpu_reserve_hint": "Número de reproducciones que usan una GPU a partir del cual sus optimizaciones se pausan. 0: nunca.",
+        "gpu_reserve_hint": "La reproducción desde la biblioteca de este servidor pausa siempre todas las optimizaciones, GPU incluida. Este número solo afecta a las reproducciones que no retienen la cola.",
         "cpu_weight": "Peso de una codificación por software",
         "cpu_weight_hint": "Cuántas transcodificaciones de reproducción cuenta una codificación por software en el presupuesto de CPU (Avanzado → Motor → Presupuesto de CPU de ffmpeg).",
         "devices_hint": "Valores por defecto de todos los dispositivos. Cada dispositivo puede tener sus propios ajustes en",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Optimizaciones a la vez",
           "reserve": "Pausa a partir de (reproducciones)",
           "default": "{{value}} por defecto",
-          "hint": "Vacío: el valor por defecto. 0 optimizaciones excluye el dispositivo de las codificaciones; sigue haciendo remux y verificaciones. La pausa cuenta las reproducciones que usan esta GPU; 0: nunca.",
+          "hint": "Vacío: el valor por defecto. 0 optimizaciones mantiene el dispositivo fuera de las codificaciones; sigue haciendo remux y comprobaciones. El umbral de pausa solo afecta a las reproducciones que no retienen la cola.",
           "invalid": "Los valores deben ser números enteros, 0 o más."
         },
         "needs_update": "Actualizar el motor"
@@ -6325,7 +6325,8 @@
         "cap_zero": "Codificación desactivada, solo remux y comprobaciones",
         "running": "{{used}} en curso / {{count}}",
         "waiting_one": "{{count}} esperando a la CPU",
-        "waiting_other": "{{count}} esperando a la CPU"
+        "waiting_other": "{{count}} esperando a la CPU",
+        "never": "Nunca conectado"
       },
       "tab": {
         "active": "En curso y en espera",

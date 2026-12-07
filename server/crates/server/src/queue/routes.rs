@@ -109,6 +109,11 @@ pub async fn hello(
             super::Claim::Kept => {}
         }
     }
+    if who == Principal::Local {
+        for old in st.queue.replace_locals(&key) {
+            store::hello(&st.db, &old, &[]).await.map_err(db)?;
+        }
+    }
     let held: Vec<(i64, i32)> = body
         .jobs
         .iter()
@@ -200,7 +205,7 @@ pub async fn settings_feed(
     ValidJson(req): ValidJson<WorkerSettingsRequest>,
 ) -> Result<Response, AppError> {
     let key = who.owner_key(&req.worker_id);
-    let deadline = Instant::now() + Duration::from_secs(u64::from(store::LONG_POLL_S));
+    let deadline = Instant::now() + st.queue.settings_poll.get();
     loop {
         let mut changed = std::pin::pin!(st.queue.settings_changed.notified());
         changed.as_mut().enable();

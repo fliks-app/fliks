@@ -729,3 +729,41 @@ async fn an_expired_lease_keeps_a_lease_lost_error_with_its_worker_and_device(po
         (Some("w1"), Some("cpu"))
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_job_that_keeps_losing_its_worker_fails(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let id = job(&pool, None, "/m/a.mkv").await;
+    for _ in 1..store::LOST_MAX {
+        store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
+        sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+            .execute(&pool)
+            .await
+            .unwrap();
+        store::expire(&pool).await.unwrap();
+        assert_eq!(state(&pool, id).await, "queued");
+    }
+    store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    store::expire(&pool).await.unwrap();
+    assert_eq!(state(&pool, id).await, "failed");
+}
+
+#[test]
+fn a_new_local_instance_replaces_the_old_ones() {
+    let q = super::Shared::default();
+    let w = |p| super::Worker {
+        principal: p,
+        engine_version: "1".into(),
+        devices: vec![],
+        features: vec![],
+    };
+    q.register("old".into(), w(super::Principal::Local));
+    q.register("t1:x".into(), w(super::Principal::Token(1)));
+    q.register("new".into(), w(super::Principal::Local));
+    assert_eq!(q.replace_locals("new"), vec!["old".to_owned()]);
+    assert!(q.worker("old").is_none() && q.worker("new").is_some() && q.worker("t1:x").is_some());
+}

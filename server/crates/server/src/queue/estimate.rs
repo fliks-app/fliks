@@ -213,4 +213,62 @@ mod tests {
         assert_eq!(stretch_from(w, 0, 600.0), 4200.0);
         assert_eq!(stretch_from(w, 70, 600.0), 600.0);
     }
+
+    async fn encode(pool: &sqlx::PgPool, worker: &str) {
+        sqlx::query(
+            r#"INSERT INTO optimize_encodes ("jobId", kind, outcome, payload, "profileHash", "deviceId", "workerId",
+                 "startedAt", "encodedAt")
+               VALUES (nextval('"worker_jobs_jobId_seq"'), 'optimize', 'done',
+                 '{"plan": {"level": "reencode"}, "info": {"durationSeconds": 100}}', 'h', 'gpu0', $1,
+                 now() - interval '10 seconds', now())"#,
+        )
+        .bind(worker)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    fn worker(principal: crate::queue::Principal, slots: u32) -> crate::queue::Worker {
+        let device = serde_json::from_value(serde_json::json!(
+            {"id": "gpu0", "encoders": [], "decoders": [], "maxJobs": slots, "pause": "suspend"}
+        ))
+        .unwrap();
+        crate::queue::Worker {
+            principal,
+            engine_version: "1".into(),
+            devices: vec![device],
+            features: vec![],
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn two_workers_with_the_same_device_id_add_their_own_throughput(pool: sqlx::PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        let st = AppState::new(
+            pool.clone(),
+            crate::config::Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        encode(&pool, "inst").await;
+        encode(&pool, "t1:inst").await;
+        let none = speeds(&st).await.unwrap();
+        let play = PerLevelF {
+            metadata: 0.0,
+            remux: 0.0,
+            reencode: 300.0,
+        };
+        assert!(
+            none.estimate(&play).reencode.is_none(),
+            "no worker, no throughput"
+        );
+        st.queue
+            .register("inst".into(), worker(crate::queue::Principal::Local, 1));
+        st.queue.register(
+            "t1:inst".into(),
+            worker(crate::queue::Principal::Token(1), 2),
+        );
+        // 10 play seconds per wall second per slot: 1 slot + 2 slots.
+        let secs = speeds(&st).await.unwrap().estimate(&play).reencode.unwrap();
+        assert!((secs - 10.0).abs() < 0.01, "{secs}");
+    }
 }

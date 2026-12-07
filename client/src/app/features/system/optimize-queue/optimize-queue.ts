@@ -26,6 +26,7 @@ import {
   type JobState,
   type OptimizeJob,
   type OptimizeWorker,
+  type WorkerToken,
   type QueueStatus,
   ERROR_CLASSES,
   jobDevice,
@@ -62,6 +63,8 @@ export interface DeviceRow {
   worker: string | null;
   /** Instance id, for a tooltip. */
   instance: string | null;
+  /** A token whose worker has not said hello since the server started. */
+  token: boolean;
   maxJobs: number;
   running: number;
   /** Leased on the device but run elsewhere: waiting for a CPU place. */
@@ -116,6 +119,7 @@ export class OptimizeQueueComponent implements OnInit {
   readonly libraryList = signal<Library[]>([]);
   readonly status = signal<QueueStatus | null>(null);
   readonly workers = signal<OptimizeWorker[]>([]);
+  readonly tokens = signal<WorkerToken[]>([]);
   readonly jobs = signal<OptimizeJob[]>([]);
   readonly loading = signal(true);
   readonly busy = signal(false);
@@ -140,6 +144,10 @@ export class OptimizeQueueComponent implements OnInit {
   });
 
   readonly devices = computed<DeviceRow[]>(() =>
+    [...this.workerRows(), ...this.tokenRows()],
+  );
+
+  private readonly workerRows = computed<DeviceRow[]>(() =>
     this.workers().flatMap((w) => {
       const lang = this.translate.currentLang() || 'en';
       const offline = w.online === false;
@@ -160,10 +168,11 @@ export class OptimizeQueueComponent implements OnInit {
                   ? 'busy'
                   : 'free';
         return {
-          key: `${w.instance ?? w.scope}/${id}`,
+          key: `${w.instance}/${id}`,
           title: name ?? id,
           worker: w.name ?? null,
           instance: w.instance,
+          token: false,
           maxJobs,
           running,
           waiting: Math.max(0, (l?.leased ?? 0) - running),
@@ -180,6 +189,30 @@ export class OptimizeQueueComponent implements OnInit {
         : [row(w.name ?? w.scope, undefined, 0)];
     }),
   );
+
+  /** Enabled job tokens with no worker row: known but not connected. */
+  private readonly tokenRows = computed<DeviceRow[]>(() => {
+    const lang = this.translate.currentLang() || 'en';
+    const seen = new Set(this.workers().map((w) => w.tokenId));
+    return this.tokens()
+      .filter((t) => t.enabled && t.role !== 'playback' && !seen.has(t.id))
+      .map((t) => ({
+        key: `t${t.id}`,
+        title: t.name,
+        worker: t.name,
+        instance: null,
+        token: true,
+        maxJobs: 0,
+        running: 0,
+        waiting: 0,
+        paused: false,
+        offline: true,
+        blocked: false,
+        needsUpdate: false,
+        seen: formatRelativeTime(t.lastSeenAt, lang),
+        status: 'offline' as const,
+      }));
+  });
 
   /** Class label of a job's error, else the raw class. */
   errorLabel(j: Pick<OptimizeJob, 'error'>): string {
@@ -273,9 +306,14 @@ export class OptimizeQueueComponent implements OnInit {
 
   private async loadStatus() {
     try {
-      const [status, workers] = await Promise.all([this.api.queueStatus(), this.api.workers()]);
+      const [status, workers, tokens] = await Promise.all([
+        this.api.queueStatus(),
+        this.api.workers(),
+        this.api.workerTokens().catch(() => []),
+      ]);
       this.status.set(status);
       this.workers.set(workers);
+      this.tokens.set(tokens);
     } catch {
       // The global interceptor toasts the reason.
     }

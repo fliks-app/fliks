@@ -4275,7 +4275,7 @@
         "tags": [
           "crate::queue::api"
         ],
-        "summary": "The known workers: the latest instance of each, and the tokens that have not connected yet.",
+        "summary": "The latest instance of each worker that said hello since the server started, live or not.",
         "operationId": "list_workers",
         "responses": {
           "200": {}

@@ -23,6 +23,9 @@ const STDERR_MAX: usize = 64 * 1024;
 pub const BUSY_MAX: i64 = 24;
 const LOST_SILENT: &str = "the worker stopped answering";
 const LOST_RESTARTED: &str = "the worker restarted without this job";
+/// Consecutive `lease_lost` requeues of one job before it fails: a job that kills its worker must end.
+pub const LOST_MAX: i64 = 5;
+const GIB: i64 = 1 << 30;
 /// How long a job that does not fit the disk waits before the queue offers it again.
 const NOSPACE_DELAY_S: i64 = 900;
 
@@ -43,7 +46,8 @@ pub async fn boot(pool: &PgPool) -> sqlx::Result<()> {
 fn requeue_sql(cond: &str, lost: Option<&str>) -> sqlx::AssertSqlSafe<String> {
     let error = lost.map_or_else(String::new, |m| {
         format!(
-            r#", error = jsonb_build_object('class', 'lease_lost', 'message', '{m}', 'worker', w."workerId", 'device', w."deviceId")"#
+            r#", error = jsonb_build_object('class', 'lease_lost', 'message', '{m}', 'worker', w."workerId", 'device', w."deviceId",
+                 'repeat', CASE WHEN t.error ->> 'class' = 'lease_lost' THEN COALESCE((t.error ->> 'repeat')::bigint, 1) + 1 ELSE 1 END)"#
         )
     });
     sqlx::AssertSqlSafe(format!(
@@ -75,9 +79,31 @@ pub async fn expire(pool: &PgPool) -> sqlx::Result<u64> {
         .execute(pool)
         .await?;
     if r.rows_affected() > 0 {
+        fail_lost(pool).await?;
         super::watch::changed();
     }
     Ok(r.rows_affected())
+}
+
+/// Ends the queued jobs whose lease was lost [`LOST_MAX`] times in a row.
+async fn fail_lost(pool: &PgPool) -> sqlx::Result<()> {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"SELECT w."jobId" AS id, t.error FROM {FROM}
+           WHERE t.state = 'queued' AND t.error ->> 'class' = 'lease_lost'
+             AND COALESCE((t.error ->> 'repeat')::bigint, 1) >= {LOST_MAX}"#
+    )))
+    .fetch_all(pool)
+    .await?;
+    for r in rows {
+        let mut error: Value = r.get("error");
+        error["message"] = json!(format!("the worker was lost {LOST_MAX} times in a row"));
+        let mut tx = pool.begin().await?;
+        let ended =
+            worker::end_in(&mut tx, r.get("id"), &Finish::failed(error, None, false)).await?;
+        tx.commit().await?;
+        worker::defer(ended);
+    }
+    Ok(())
 }
 
 /// Leases of a revoked token's instances go back at once.
@@ -250,6 +276,7 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
     .bind(paused)
     .fetch_all(&mut *tx)
     .await?;
+    let floor = i64::from(super::settings::load(pool).await?.trash_min_free_gb) * GIB;
     let mut free: HashMap<String, Option<i64>> = HashMap::new();
     let mut chosen = None;
     let mut marked = false;
@@ -270,10 +297,13 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
                 let d = disk(&dir).await;
                 free.insert(dir.clone(), d.accessible.then_some(d.free_space));
             }
-            if let Some(Some(space)) = free.get(&dir).filter(|s| s.is_some_and(|s| s < need)) {
+            if let Some(Some(space)) = free
+                .get(&dir)
+                .filter(|s| s.is_some_and(|s| s < need + floor))
+            {
                 let error = json!({
                     "class": "nospace",
-                    "message": format!("{need} bytes needed, {space} free on {dir}"),
+                    "message": format!("{need} bytes needed plus {floor} kept free, {space} free on {dir}"),
                 });
                 sqlx::query(
                     r#"UPDATE tasks SET error = $2, "notBefore" = now() + make_interval(secs => $3) WHERE id = $1"#,
@@ -493,6 +523,7 @@ pub async fn hello(pool: &PgPool, key: &str, held: &[(i64, i32)]) -> sqlx::Resul
     .await?;
     tx.commit().await?;
     if !drop_ids.is_empty() {
+        fail_lost(pool).await?;
         super::watch::changed();
     }
     Ok(held
@@ -576,6 +607,17 @@ pub fn next_after(class: JobErrorClass, failures: i32) -> Next {
             delay_s: 60 << failures.clamp(0, 6),
         },
     }
+}
+
+/// A failure message without what changes between two runs of the same crash: addresses and the
+/// attempt's staging file name.
+fn fingerprint(message: Option<&str>) -> String {
+    static NOISE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"0x[0-9a-fA-F]+|\.fliks-opt-\d+-\d+\.tmp").expect("valid regex")
+    });
+    NOISE
+        .replace_all(message.unwrap_or_default(), "~")
+        .into_owned()
 }
 
 fn class_name(c: JobErrorClass) -> String {
@@ -768,7 +810,10 @@ async fn settle(
     let same_class = prev.is_some_and(|p| p["class"] == error["class"]);
     let mut next = next;
     if next.is_none() {
-        let again = same_class && prev.is_some_and(|p| p["message"] == error["message"]);
+        let again = same_class
+            && prev.is_some_and(|p| {
+                fingerprint(p["message"].as_str()) == fingerprint(error["message"].as_str())
+            });
         if err.class == JobErrorClass::Engine && again {
             next = Some(Next::Fail);
         } else if err.class == JobErrorClass::Busy {
@@ -949,6 +994,16 @@ mod tests {
         assert!(!is_staged_of(&p("/m/a/.fliks-opt-7-x.tmp"), 7));
         assert!(!is_staged_of(&p("/m/a/movie.mkv"), 7));
         assert_eq!(staged_name(7, 2), ".fliks-opt-7-2.tmp");
+    }
+
+    #[test]
+    fn a_crash_repeated_with_other_addresses_and_attempt_files_has_one_fingerprint() {
+        let a = "[hevc_vaapi @ 0x55d0c8a1b2c0] Failed to create encode pipeline: -22 (Invalid argument)\n\
+                 Error writing /m/show/.fliks-opt-7-1.tmp";
+        let b = "[hevc_vaapi @ 0x7f3a90004a80] Failed to create encode pipeline: -22 (Invalid argument)\n\
+                 Error writing /m/show/.fliks-opt-7-2.tmp";
+        assert_eq!(fingerprint(Some(a)), fingerprint(Some(b)));
+        assert_ne!(fingerprint(Some(a)), fingerprint(Some("other crash")));
     }
 
     #[test]

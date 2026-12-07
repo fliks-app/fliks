@@ -4557,7 +4557,7 @@
         "min_free_hint": "Sotto questo spazio libero vengono eliminati per primi gli originali più vecchi.",
         "devices": "Dispositivi",
         "gpu_reserve": "Metti in pausa le ottimizzazioni GPU durante la riproduzione",
-        "gpu_reserve_hint": "Numero di riproduzioni che usano una GPU oltre il quale le sue ottimizzazioni vanno in pausa. 0: mai.",
+        "gpu_reserve_hint": "La riproduzione dalla libreria di questo server mette sempre in pausa tutte le ottimizzazioni, GPU compresa. Questo numero riguarda solo le riproduzioni che non trattengono la coda.",
         "cpu_weight": "Peso di una codifica software",
         "cpu_weight_hint": "A quante transcodifiche di riproduzione equivale una codifica software nel budget CPU (Avanzate → Motore → Budget CPU di ffmpeg).",
         "devices_hint": "Valori predefiniti di tutti i dispositivi. Ogni dispositivo può avere impostazioni proprie in",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Ottimizzazioni contemporanee",
           "reserve": "Pausa da (riproduzioni)",
           "default": "{{value}} predefinito",
-          "hint": "Vuoto: il valore predefinito. 0 ottimizzazioni esclude il dispositivo dalle codifiche; esegue ancora remux e verifiche. La pausa conta le riproduzioni che usano questa GPU; 0: mai.",
+          "hint": "Vuoto: il valore predefinito. 0 ottimizzazioni tiene il dispositivo fuori dalle codifiche; fa comunque remux e controlli. La soglia di pausa riguarda solo le riproduzioni che non trattengono la coda.",
           "invalid": "I valori devono essere numeri interi, 0 o più."
         },
         "needs_update": "Aggiornare il motore"
@@ -6325,7 +6325,8 @@
         "cap_zero": "Codifica disattivata, solo remux e controlli",
         "running": "{{used}} in corso / {{count}}",
         "waiting_one": "{{count}} in attesa della CPU",
-        "waiting_other": "{{count}} in attesa della CPU"
+        "waiting_other": "{{count}} in attesa della CPU",
+        "never": "Mai connesso"
       },
       "tab": {
         "active": "In corso e in attesa",

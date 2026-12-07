@@ -441,7 +441,10 @@ async fn the_settings_feed_answers_changed_settings_and_holds_equal_ones(pool: P
         .await
         .unwrap();
     let current: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    let held = tokio::time::timeout(std::time::Duration::from_millis(500), call(current)).await;
-    assert!(held.is_err(), "equal settings keep the poll open");
+    st.queue
+        .settings_poll
+        .set(std::time::Duration::from_millis(300));
+    let held = call(current).await.unwrap();
+    assert_eq!(held.status(), StatusCode::NO_CONTENT);
     let _ = std::fs::remove_dir_all(staged.parent().unwrap());
 }

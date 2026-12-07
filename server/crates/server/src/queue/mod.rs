@@ -73,12 +73,35 @@ pub struct Shared {
     blocked: Mutex<HashSet<String>>,
     /// Woken when the optimize settings are saved, so the workers' settings long-polls answer.
     pub settings_changed: Notify,
+    /// How long the settings long-poll holds an unchanged answer.
+    pub settings_poll: PollSecs,
     /// The instance each token belongs to, and the older ones it replaced, by their last refused hello.
     owners: Mutex<HashMap<i32, String>>,
     replaced: Mutex<HashMap<String, Instant>>,
     /// Files whose OCR just ended; their queueing runs in the queue's own task.
     ocr_ended: Mutex<Vec<i32>>,
     ocr_wake: Notify,
+}
+
+/// A long-poll's duration, `LONG_POLL_S` unless a test shortens it.
+pub struct PollSecs(std::sync::atomic::AtomicU64);
+
+impl Default for PollSecs {
+    fn default() -> Self {
+        Self((u64::from(store::LONG_POLL_S) * 1000).into())
+    }
+}
+
+impl PollSecs {
+    pub fn get(&self) -> Duration {
+        Duration::from_millis(self.0.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    #[cfg(test)]
+    pub fn set(&self, d: Duration) {
+        self.0
+            .store(d.as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 pub enum Claim {
@@ -138,6 +161,24 @@ impl Shared {
         self.blocked.lock_clean().remove(&old);
         self.karaoke_blocked.lock_clean().remove(&old);
         Claim::Replaced(old)
+    }
+
+    /// Forgets the other local instances: the engine beside the server is one, a restart makes a new
+    /// instance and the old one's leases go back at once.
+    pub fn replace_locals(&self, key: &str) -> Vec<String> {
+        let mut workers = self.workers.lock_clean();
+        let old: Vec<String> = workers
+            .iter()
+            .filter(|(k, w)| w.principal == Principal::Local && *k != key)
+            .map(|(k, _)| k.clone())
+            .collect();
+        for k in &old {
+            workers.remove(k);
+            self.seen.lock_clean().remove(k);
+            self.blocked.lock_clean().remove(k);
+            self.karaoke_blocked.lock_clean().remove(k);
+        }
+        old
     }
 
     pub fn block(&self, key: &str) {

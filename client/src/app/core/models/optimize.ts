@@ -419,8 +419,7 @@ export interface DeviceLoad {
 }
 
 export interface OptimizeWorker {
-  /** Null for a token whose worker is known but never connected since the server started. */
-  instance: string | null;
+  instance: string;
   /** Token name; null for the server's own engine. */
   name?: string | null;
   online?: boolean;

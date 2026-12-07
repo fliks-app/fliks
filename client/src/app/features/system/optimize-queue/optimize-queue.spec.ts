@@ -8,7 +8,7 @@ import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { SseService } from '../../../core/services/sse.service';
-import type { OptimizeJob, OptimizeWorker, QueueStatus } from '../../../core/models/optimize';
+import type { OptimizeJob, OptimizeWorker, QueueStatus, WorkerToken } from '../../../core/models/optimize';
 import { sseStub } from '../../../testing/sse.stub';
 import { OptimizeQueueComponent } from './optimize-queue';
 
@@ -73,12 +73,16 @@ describe('OptimizeQueueComponent: errorDetails', () => {
     ]);
   });
 
-  it('keeps an offline known worker without devices', () => {
+  it('lists an enabled job token without a worker as an offline card', () => {
     const c = component();
-    c.workers.set([
-      { instance: null, name: 'nas', online: false, lastSeenAt: '2026-01-01T00:00:00Z', devices: [], maxJobs: {}, blocked: false, scope: 't2' } as unknown as OptimizeWorker,
-    ]);
-    expect(c.devices()).toMatchObject([{ title: 'nas', offline: true, status: 'offline' }]);
+    c.workers.set([{ instance: 'x', tokenId: 1, online: true, lastSeenAt: new Date().toISOString(), devices: [], maxJobs: {}, blocked: false, scope: 't1' } as unknown as OptimizeWorker]);
+    c.tokens.set([
+      { id: 1, name: 'seen', enabled: true, role: 'jobs', lastSeenAt: null },
+      { id: 2, name: 'nas', enabled: true, role: 'both', lastSeenAt: null },
+      { id: 3, name: 'off', enabled: false, role: 'jobs', lastSeenAt: null },
+      { id: 4, name: 'play', enabled: true, role: 'playback', lastSeenAt: null },
+    ] as WorkerToken[]);
+    expect(c.devices().filter((d) => d.token)).toMatchObject([{ title: 'nas', offline: true, status: 'offline', seen: '' }]);
   });
 
   it('shows no_worker and its banner, the global pause first', () => {

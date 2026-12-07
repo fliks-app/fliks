@@ -282,8 +282,7 @@ pub async fn put_settings(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerRow {
-    /// None for a token whose worker has not connected since the server started.
-    instance: Option<String>,
+    instance: String,
     /// The token's name; none for the engine beside the server.
     name: Option<String>,
     /// Seen within `LIVE`.
@@ -303,11 +302,11 @@ pub struct WorkerRow {
     blocked: bool,
     /// Its token reads over HTTP but its engine cannot read from the worker URL: leased nothing.
     needs_update: bool,
-    #[serde(with = "iso_ms::opt")]
-    last_seen_at: Option<DateTime<Utc>>,
+    #[serde(with = "iso_ms")]
+    last_seen_at: DateTime<Utc>,
 }
 
-/// The known workers: the latest instance of each, and the tokens that have not connected yet.
+/// The latest instance of each worker that said hello since the server started, live or not.
 #[utoipa::path(get, path = "/api/optimize/workers", responses((status = 200)))]
 pub async fn list_workers(
     State(st): State<AppState>,
@@ -333,7 +332,7 @@ pub async fn list_workers(
             name: token.map(|t| t.name.clone()),
             online: silent < super::LIVE,
             load: store::device_load(&st.db, &key).await.map_err(db)?,
-            last_seen_at: Some(Utc::now() - silent),
+            last_seen_at: Utc::now() - silent,
             karaoke: crate::karaoke::remote::eligible(&st, &key, &w).await,
             scope: w.principal.scope(),
             max_jobs: w
@@ -342,37 +341,13 @@ pub async fn list_workers(
                 .map(|d| (d.id.clone(), conf.max_jobs(w.principal, &d.id, d.max_jobs)))
                 .collect(),
             blocked: st.queue.blocked(&key),
-            instance: Some(key),
+            instance: key,
             engine_version: w.engine_version,
             token_id: match w.principal {
                 super::Principal::Token(id) => Some(id),
                 super::Principal::Local => None,
             },
             devices: w.devices,
-        });
-    }
-    for t in tokens
-        .iter()
-        .filter(|t| t.enabled && super::node::leases(&t.role))
-    {
-        let scope = super::Principal::Token(t.id).scope();
-        if rows.iter().any(|r| r.scope == scope) {
-            continue;
-        }
-        rows.push(WorkerRow {
-            instance: None,
-            name: Some(t.name.clone()),
-            online: false,
-            load: HashMap::new(),
-            engine_version: String::new(),
-            token_id: Some(t.id),
-            devices: vec![],
-            karaoke: false,
-            scope,
-            max_jobs: BTreeMap::new(),
-            blocked: false,
-            needs_update: false,
-            last_seen_at: t.last_seen_at,
         });
     }
     Ok(Json(rows))

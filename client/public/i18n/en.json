@@ -4557,7 +4557,7 @@
         "min_free_hint": "Below this free space the oldest originals are purged first.",
         "devices": "Devices",
         "gpu_reserve": "Pause GPU optimizations during playback",
-        "gpu_reserve_hint": "Number of playbacks using a GPU from which its optimizations pause. 0: never.",
+        "gpu_reserve_hint": "Playback from this server's library always pauses every optimization, GPU included. This number only applies to playback that does not hold the queue.",
         "cpu_weight": "Weight of a software encode",
         "cpu_weight_hint": "How many playback transcodes a software encode counts for in the CPU budget (Advanced → Engine → ffmpeg CPU budget).",
         "devices_hint": "Defaults for every device. Each device can have its own settings in",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Optimizations at once",
           "reserve": "Pause from (playbacks)",
           "default": "{{value}} by default",
-          "hint": "Empty: the default value. 0 optimizations keeps the device out of encodes; it still remuxes and verifies. The pause counts the playbacks using this GPU; 0: never.",
+          "hint": "Empty: the default value. 0 optimizations keeps the device out of encodes; it still remuxes and verifies. The pause threshold only applies to playback that does not hold the queue.",
           "invalid": "Values must be whole numbers, 0 or more."
         },
         "needs_update": "Engine update needed"
@@ -6325,7 +6325,8 @@
         "cap_zero": "Encodes off, remux and checks only",
         "running": "{{used}} running / {{count}}",
         "waiting_one": "{{count}} waiting on the CPU",
-        "waiting_other": "{{count}} waiting on the CPU"
+        "waiting_other": "{{count}} waiting on the CPU",
+        "never": "Never connected"
       },
       "tab": {
         "encodes": "Encodes",

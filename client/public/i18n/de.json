@@ -4557,7 +4557,7 @@
         "min_free_hint": "Unterhalb dieses freien Speichers werden die ältesten Originale zuerst bereinigt.",
         "devices": "Geräte",
         "gpu_reserve": "GPU-Optimierungen während der Wiedergabe pausieren",
-        "gpu_reserve_hint": "Anzahl der Wiedergaben auf einer GPU, ab der ihre Optimierungen pausieren. 0: nie.",
+        "gpu_reserve_hint": "Die Wiedergabe aus der Bibliothek dieses Servers pausiert immer alle Optimierungen, auch auf der GPU. Diese Zahl gilt nur für Wiedergaben, die die Warteschlange nicht anhalten.",
         "cpu_weight": "Gewicht einer Software-Kodierung",
         "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt (Erweitert → Engine → ffmpeg-CPU-Budget).",
         "devices_hint": "Standardwerte für alle Geräte. Jedes Gerät kann eigene Einstellungen haben unter",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Gleichzeitige Optimierungen",
           "reserve": "Pause ab (Wiedergaben)",
           "default": "Standard: {{value}}",
-          "hint": "Leer: der Standardwert. 0 Optimierungen schließt das Gerät von Kodierungen aus; es remuxt und prüft weiterhin. Die Pause zählt die Wiedergaben auf dieser GPU; 0: nie.",
+          "hint": "Leer: der Standardwert. 0 Optimierungen hält das Gerät aus Encodierungen heraus; es führt weiterhin Remux und Prüfungen aus. Die Pausenschwelle gilt nur für Wiedergaben, die die Warteschlange nicht anhalten.",
           "invalid": "Werte müssen ganze Zahlen ab 0 sein."
         },
         "needs_update": "Engine-Update nötig"
@@ -6325,7 +6325,8 @@
         "cap_zero": "Encodierung aus, nur Remux und Prüfungen",
         "running": "{{used}} laufen / {{count}}",
         "waiting_one": "{{count}} wartet auf die CPU",
-        "waiting_other": "{{count}} warten auf die CPU"
+        "waiting_other": "{{count}} warten auf die CPU",
+        "never": "Nie verbunden"
       },
       "tab": {
         "active": "Laufend und wartend",

@@ -4557,7 +4557,7 @@
         "min_free_hint": "Abaixo deste espaço livre os originais mais antigos são purgados primeiro.",
         "devices": "Dispositivos",
         "gpu_reserve": "Pausar as otimizações GPU durante a reprodução",
-        "gpu_reserve_hint": "Número de reproduções que usam uma GPU a partir do qual as suas otimizações pausam. 0: nunca.",
+        "gpu_reserve_hint": "A reprodução a partir da biblioteca deste servidor pausa sempre todas as otimizações, GPU incluída. Este número só se aplica às reproduções que não retêm a fila.",
         "cpu_weight": "Peso de uma codificação por software",
         "cpu_weight_hint": "A quantas transcodificações de reprodução equivale uma codificação por software no orçamento de CPU (Avançado → Motor → Orçamento de CPU do ffmpeg).",
         "devices_hint": "Valores padrão de todos os dispositivos. Cada dispositivo pode ter as suas próprias definições em",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Otimizações em simultâneo",
           "reserve": "Pausa a partir de (reproduções)",
           "default": "{{value}} por padrão",
-          "hint": "Vazio: o valor padrão. 0 otimizações exclui o dispositivo das codificações; continua a fazer remux e verificações. A pausa conta as reproduções que usam esta GPU; 0: nunca.",
+          "hint": "Vazio: o valor por omissão. 0 otimizações mantém o dispositivo fora das codificações; continua a fazer remux e verificações. O limite de pausa só se aplica às reproduções que não retêm a fila.",
           "invalid": "Os valores devem ser números inteiros, 0 ou mais."
         },
         "needs_update": "Atualizar o motor"
@@ -6325,7 +6325,8 @@
         "cap_zero": "Codificação desativada, apenas remux e verificações",
         "running": "{{used}} em curso / {{count}}",
         "waiting_one": "{{count}} à espera da CPU",
-        "waiting_other": "{{count}} à espera da CPU"
+        "waiting_other": "{{count}} à espera da CPU",
+        "never": "Nunca ligado"
       },
       "tab": {
         "active": "Em curso e em espera",

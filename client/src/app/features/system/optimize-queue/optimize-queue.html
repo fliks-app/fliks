@@ -107,11 +107,19 @@
                 {{ 'optimize.queue.device.' + d.status | translate }}
               </span>
             </div>
-            <p class="text-sm text-base-content/60 truncate" [attr.title]="d.instance">
-              {{ d.worker ?? ('optimize.queue.device.local' | translate) }}
-            </p>
+            @if (!d.token) {
+              <p class="text-sm text-base-content/60 truncate" [attr.title]="d.instance">
+                {{ d.worker ?? ('optimize.queue.device.local' | translate) }}
+              </p>
+            }
             @if (d.offline) {
-              <p class="text-sm">{{ 'optimize.queue.device.seen' | translate: { time: d.seen } }}</p>
+              <p class="text-sm">
+                {{
+                  d.seen
+                    ? ('optimize.queue.device.seen' | translate: { time: d.seen })
+                    : ('optimize.queue.device.never' | translate)
+                }}
+              </p>
             } @else if (d.maxJobs === 0) {
               <p class="text-sm">{{ 'optimize.queue.device.cap_zero' | translate }}</p>
             } @else {
