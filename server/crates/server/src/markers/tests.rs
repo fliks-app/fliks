@@ -535,6 +535,8 @@ async fn an_engine_without_the_feature_fails_the_command_and_releases(pool: PgPo
 #[sqlx::test(migrations = false)]
 async fn a_second_manual_detect_joins_the_season_task(pool: PgPool) {
     let c = ctx(pool, true).await;
+    // Held so the first task is still active when the next requests join it.
+    let _hold = c.fake.pause("POST", "/v1/intro-detect");
     let uri = format!("/api/markers/season/{}/detect", c.season);
     let (s, first) = call(&c, "POST", &uri, &c.admin, None).await;
     assert_eq!(s, 201);
