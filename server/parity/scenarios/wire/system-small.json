@@ -469,13 +469,15 @@
             "etaSeconds": 0.0,
             "perLevel": {}
           },
+          "globalPause": false,
           "open": true,
           "paused": false
         },
         "status": 200
       },
       "ignore": [
-        "$..endsAt"
+        "$..endsAt",
+        "$.noWorker"
       ],
       "method": "GET",
       "path": "/api/optimize/queue"

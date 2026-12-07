@@ -8,10 +8,7 @@
   "steps": [
     {
       "as": "admin",
-      "method": "GET",
-      "path": "/api/optimize/encodes",
       "expect": {
-        "status": 200,
         "body": {
           "data": [
             {
@@ -26,9 +23,11 @@
                 "message": "already optimal"
               },
               "failures": 0,
+              "finishedAt": "2026-11-05T10:00:01.000Z",
               "id": 3,
               "inPath": null,
               "inSize": null,
+              "jobId": 6,
               "kind": "optimize",
               "level": "transcode",
               "libraryId": 1,
@@ -36,6 +35,7 @@
               "mediaId": 6,
               "mediaType": "movie",
               "outSize": null,
+              "outcome": "skipped",
               "paused": false,
               "priority": 0,
               "progress": 0,
@@ -44,9 +44,7 @@
               "seasonNumber": null,
               "title": "Parity Movie 06",
               "updatedAt": "x",
-              "workerId": null,
-              "outcome": "skipped",
-              "finishedAt": "2026-11-05T10:00:01.000Z"
+              "workerId": null
             },
             {
               "attempt": 3,
@@ -60,9 +58,11 @@
                 "message": "encoder exited 1"
               },
               "failures": 3,
+              "finishedAt": "2026-11-02T10:02:00.000Z",
               "id": 2,
               "inPath": null,
               "inSize": null,
+              "jobId": 2,
               "kind": "optimize",
               "level": "remux",
               "libraryId": 1,
@@ -70,6 +70,7 @@
               "mediaId": 2,
               "mediaType": "movie",
               "outSize": null,
+              "outcome": "failed",
               "paused": false,
               "priority": 0,
               "progress": 0,
@@ -78,9 +79,7 @@
               "seasonNumber": null,
               "title": "Parity Movie 02",
               "updatedAt": "x",
-              "workerId": null,
-              "outcome": "failed",
-              "finishedAt": "2026-11-02T10:02:00.000Z"
+              "workerId": null
             },
             {
               "attempt": 1,
@@ -91,9 +90,11 @@
               "episodeNumber": null,
               "error": null,
               "failures": 0,
+              "finishedAt": "2026-11-01T10:06:00.000Z",
               "id": 1,
               "inPath": "/tmp/fliks-parity/Parity Movie 01 (2020).mkv",
               "inSize": 73237,
+              "jobId": 1,
               "kind": "optimize",
               "level": "transcode",
               "libraryId": 1,
@@ -101,6 +102,7 @@
               "mediaId": 1,
               "mediaType": "movie",
               "outSize": 41000,
+              "outcome": "done",
               "paused": false,
               "priority": 0,
               "progress": 1,
@@ -109,21 +111,19 @@
               "seasonNumber": null,
               "title": "Parity Movie 01",
               "updatedAt": "x",
-              "workerId": null,
-              "outcome": "done",
-              "finishedAt": "2026-11-01T10:06:00.000Z"
+              "workerId": null
             }
           ],
           "total": 3
-        }
-      }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/encodes"
     },
     {
       "as": "admin",
-      "method": "GET",
-      "path": "/api/optimize/encodes?page=2&limit=2",
       "expect": {
-        "status": 200,
         "body": {
           "data": [
             {
@@ -135,9 +135,11 @@
               "episodeNumber": null,
               "error": null,
               "failures": 0,
+              "finishedAt": "2026-11-01T10:06:00.000Z",
               "id": 1,
               "inPath": "/tmp/fliks-parity/Parity Movie 01 (2020).mkv",
               "inSize": 73237,
+              "jobId": 1,
               "kind": "optimize",
               "level": "transcode",
               "libraryId": 1,
@@ -145,6 +147,7 @@
               "mediaId": 1,
               "mediaType": "movie",
               "outSize": 41000,
+              "outcome": "done",
               "paused": false,
               "priority": 0,
               "progress": 1,
@@ -153,32 +156,31 @@
               "seasonNumber": null,
               "title": "Parity Movie 01",
               "updatedAt": "x",
-              "workerId": null,
-              "outcome": "done",
-              "finishedAt": "2026-11-01T10:06:00.000Z"
+              "workerId": null
             }
           ],
           "total": 3
-        }
-      }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/optimize/encodes?page=2&limit=2"
     },
     {
       "as": "admin",
-      "method": "GET",
-      "path": "/api/optimize/encodes/99",
       "expect": {
-        "status": 404,
         "body": {
           "error": "Not Found",
           "message": "Encode #99 not found",
           "statusCode": 404
-        }
-      }
+        },
+        "status": 404
+      },
+      "method": "GET",
+      "path": "/api/optimize/encodes/99"
     },
     {
       "as": "admin",
-      "method": "GET",
-      "path": "/api/optimize/encodes/1",
       "expect": {
         "body": {
           "copyReason": null,
@@ -211,7 +213,9 @@
           "startedAt": "2026-11-01T10:01:00.000Z"
         },
         "status": 200
-      }
+      },
+      "method": "GET",
+      "path": "/api/optimize/encodes/1"
     }
   ]
 }

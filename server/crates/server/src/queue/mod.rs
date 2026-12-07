@@ -71,14 +71,37 @@ pub struct Shared {
     karaoke_blocked: Mutex<HashSet<String>>,
     /// Remote instances that could not open a file, leased nothing until their next hello or a token change.
     blocked: Mutex<HashSet<String>>,
-    /// Instances asked to say hello again for new settings; their blocks survive that hello.
-    stale: Mutex<HashSet<String>>,
+    /// Woken when the optimize settings are saved, so the workers' settings long-polls answer.
+    pub settings_changed: Notify,
+    /// How long the settings long-poll holds an unchanged answer.
+    pub settings_poll: PollWait,
     /// The instance each token belongs to, and the older ones it replaced, by their last refused hello.
     owners: Mutex<HashMap<i32, String>>,
     replaced: Mutex<HashMap<String, Instant>>,
     /// Files whose OCR just ended; their queueing runs in the queue's own task.
     ocr_ended: Mutex<Vec<i32>>,
     ocr_wake: Notify,
+}
+
+/// A long-poll's duration in milliseconds, `LONG_POLL_S` unless a test shortens it.
+pub struct PollWait(std::sync::atomic::AtomicU64);
+
+impl Default for PollWait {
+    fn default() -> Self {
+        Self((u64::from(store::LONG_POLL_S) * 1000).into())
+    }
+}
+
+impl PollWait {
+    pub fn get(&self) -> Duration {
+        Duration::from_millis(self.0.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    #[cfg(test)]
+    pub fn set(&self, d: Duration) {
+        self.0
+            .store(d.as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 pub enum Claim {
@@ -97,9 +120,6 @@ pub const LIVE: Duration = Duration::from_secs(180);
 impl Shared {
     /// The registered instance; the call counts as a sign of life.
     pub fn worker(&self, key: &str) -> Option<Worker> {
-        if self.stale.lock_clean().contains(key) {
-            return None;
-        }
         let w = self.workers.lock_clean().get(key).cloned()?;
         self.seen
             .lock_clean()
@@ -115,18 +135,10 @@ impl Shared {
     }
 
     pub fn register(&self, key: String, w: Worker) {
-        if !self.stale.lock_clean().remove(&key) {
-            self.karaoke_blocked.lock_clean().remove(&key);
-            self.blocked.lock_clean().remove(&key);
-        }
+        self.karaoke_blocked.lock_clean().remove(&key);
+        self.blocked.lock_clean().remove(&key);
         self.seen.lock_clean().insert(key.clone(), Instant::now());
         self.workers.lock_clean().insert(key, w);
-    }
-
-    /// Settings only travel in the hello answer: every instance's next lease asks for a new hello.
-    pub fn refresh_workers(&self) {
-        let keys: Vec<String> = self.workers.lock_clean().keys().cloned().collect();
-        self.stale.lock_clean().extend(keys);
     }
 
     /// Makes `key` the token's instance, unless a newer instance already replaced it.
@@ -146,10 +158,27 @@ impl Shared {
         drop(replaced);
         self.workers.lock_clean().remove(&old);
         self.seen.lock_clean().remove(&old);
-        self.stale.lock_clean().remove(&old);
         self.blocked.lock_clean().remove(&old);
         self.karaoke_blocked.lock_clean().remove(&old);
         Claim::Replaced(old)
+    }
+
+    /// Forgets the other local instances: the engine beside the server is one, a restart makes a new
+    /// instance and the old one's leases go back at once.
+    pub fn replace_locals(&self, key: &str) -> Vec<String> {
+        let mut workers = self.workers.lock_clean();
+        let old: Vec<String> = workers
+            .iter()
+            .filter(|(k, w)| w.principal == Principal::Local && *k != key)
+            .map(|(k, _)| k.clone())
+            .collect();
+        for k in &old {
+            workers.remove(k);
+            self.seen.lock_clean().remove(k);
+            self.blocked.lock_clean().remove(k);
+            self.karaoke_blocked.lock_clean().remove(k);
+        }
+        old
     }
 
     pub fn block(&self, key: &str) {
@@ -176,7 +205,6 @@ impl Shared {
         self.seen
             .lock_clean()
             .retain(|k, _| !k.starts_with(&prefix));
-        self.stale.lock_clean().retain(|k| !k.starts_with(&prefix));
         self.unblock_token(id);
     }
 
@@ -248,6 +276,24 @@ impl Shared {
             encodable,
             main_decodes_av1_hw,
         }
+    }
+
+    /// The latest instance of each scope, live or not, for the workers page; a restarted engine is
+    /// one scope's newer instance, not another worker.
+    pub fn known(&self) -> Vec<(String, Worker, Duration)> {
+        let g = self.workers.lock_clean();
+        let seen = self.seen.lock_clean();
+        let mut latest: HashMap<String, (String, Worker, Duration)> = HashMap::new();
+        for (k, w) in g.iter() {
+            let silent = seen.get(k).map_or(LIVE, Instant::elapsed);
+            let scope = w.principal.scope();
+            if latest.get(&scope).is_none_or(|(_, _, s)| silent < *s) {
+                latest.insert(scope, (k.clone(), w.clone(), silent));
+            }
+        }
+        let mut v: Vec<_> = latest.into_values().collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
     }
 
     /// The live instances with the time since their last sign of life; a restarted engine is a new instance.

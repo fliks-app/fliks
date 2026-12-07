@@ -458,3 +458,42 @@ async fn a_title_joined_while_running_is_rerun_with_the_merged_files_when_it_end
     assert_eq!(fresh.len(), 1);
     assert_eq!(fresh[0].as_array().unwrap().len(), 2);
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_queued_worker_job_waits_on_the_global_pause_and_on_a_full_disk(pool: PgPool) {
+    let st = state(&pool).await;
+    st.queue.register(
+        "w".into(),
+        crate::queue::Worker {
+            principal: crate::queue::Principal::Local,
+            engine_version: "1".into(),
+            devices: vec![],
+            features: vec![],
+        },
+    );
+    let payload =
+        json!({"info": {"video": [], "audio": [], "subtitles": []}, "plan": {"level": "remux"}});
+    let mut tx = pool.begin().await.unwrap();
+    let id = enqueue_in(&mut tx, &NewWorkerJob::new("optimize", payload, "h"))
+        .await
+        .unwrap()
+        .job_id;
+    tx.commit().await.unwrap();
+    sqlx::query(
+        r#"UPDATE tasks SET error = '{"class": "nospace", "message": "x"}', "notBefore" = now() + interval '1 hour'"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let key = |w: &std::collections::HashMap<i64, (serde_json::Value, Option<String>)>| {
+        w[&id].0["key"].as_str().unwrap().to_owned()
+    };
+    let waits = super::view::worker_waits(&st, &[id]).await.unwrap();
+    assert_eq!(key(&waits), "tasks.wait.no_space");
+    sqlx::query(r#"UPDATE task_control SET "pausedSince" = now() WHERE id = 1"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let waits = super::view::worker_waits(&st, &[id]).await.unwrap();
+    assert_eq!(key(&waits), "tasks.wait.paused");
+}

@@ -12,6 +12,7 @@ use chrono::Utc;
 use fliks_domain::js::iso;
 use fliks_engine_core::api::BgJobState;
 use serde_json::{Map, Value, json};
+use sqlx::{FromRow, Row};
 use std::collections::{HashMap, HashSet};
 
 /// Children nested in a live root and in a detail.
@@ -29,13 +30,10 @@ fn label(row: &TaskRow) -> Value {
 
 /// What a batch of rows reads besides themselves.
 struct Facts {
-    pause: PauseStatus,
+    wait: WaitFacts,
     names: HashMap<i32, String>,
     stats: HashMap<i64, ChildStats>,
     progress: HashMap<i64, Counter>,
-    roots: HashMap<i64, TaskState>,
-    after: HashMap<i64, String>,
-    lanes: HashMap<String, i64>,
     ahead: HashMap<i64, bool>,
     below: HashMap<i64, bool>,
     restoring: bool,
@@ -44,16 +42,26 @@ struct Facts {
     main: HashMap<i64, MainCounts>,
     /// Roots whose own work is over and whose remaining descendants all wait for a pause to end.
     finalising_held: HashSet<i64>,
+}
+
+/// What a queued task waits on besides its own row: the part of [`Facts`] `worker_wait` reads.
+pub(crate) struct WaitFacts {
+    pause: PauseStatus,
+    roots: HashMap<i64, TaskState>,
+    after: HashMap<i64, String>,
+    lanes: HashMap<String, i64>,
     optimize: OptimizeGate,
 }
 
-/// What holds a queued worker task back, read once per batch.
+/// What holds a queued worker task back, read once per batch; the queue page's state reads it too.
 #[derive(Default)]
-struct OptimizeGate {
-    paused: bool,
+pub(crate) struct OptimizeGate {
+    /// The pause of every task, not the queue's own.
+    pub global_pause: bool,
+    pub paused: bool,
     /// Start of the window while it is closed, `HH:MM` in the server zone.
-    closed_until: Option<String>,
-    no_worker: bool,
+    pub closed_until: Option<String>,
+    pub no_worker: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -103,35 +111,60 @@ async fn finalising_held(
     Ok(rows.into_iter().collect())
 }
 
-async fn optimize_gate(st: &AppState) -> sqlx::Result<OptimizeGate> {
+/// The gate as it stands now.
+pub(crate) async fn current_gate(st: &AppState) -> sqlx::Result<OptimizeGate> {
+    optimize_gate(st, super::pause::status(&st.db).await?.active).await
+}
+
+async fn optimize_gate(st: &AppState, global_pause: bool) -> sqlx::Result<OptimizeGate> {
     let conf = crate::queue::settings::load(&st.db).await?;
     let closed_until = (!conf.open_now())
         .then_some(conf.window)
         .flatten()
         .map(|w| format!("{:02}:{:02}", w.start_min / 60, w.start_min % 60));
     Ok(OptimizeGate {
+        global_pause,
         paused: conf.paused,
         closed_until,
         no_worker: st.queue.workers().is_empty(),
     })
 }
 
-async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
-    let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+async fn wait_facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<WaitFacts> {
     let roots: Vec<i64> = rows.iter().map(|r| r.root_id).collect();
-    let users: Vec<i32> = rows
-        .iter()
-        .flat_map(|r| [r.origin_user_id, r.stopped_by])
-        .flatten()
-        .collect();
     let queued: Vec<&&TaskRow> = rows
         .iter()
         .filter(|r| r.state == TaskState::Queued)
         .collect();
     let queued_ids: Vec<i64> = queued.iter().map(|r| r.id).collect();
     let lanes: Vec<String> = queued.iter().map(|r| r.lane.clone()).collect();
+    let pause = super::pause::status(&st.db).await?;
+    let optimize = if queued
+        .iter()
+        .any(|r| kinds::lookup(&r.kind).is_some_and(|k| k.executor == Executor::Worker))
+    {
+        optimize_gate(st, pause.active).await?
+    } else {
+        OptimizeGate::default()
+    };
+    Ok(WaitFacts {
+        pause,
+        roots: store::states_of(&st.db, &roots).await?,
+        after: store::pending_deps(&st.db, &queued_ids).await?,
+        lanes: store::lane_running(&st.db, &lanes).await?,
+        optimize,
+    })
+}
+
+async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
+    let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+    let users: Vec<i32> = rows
+        .iter()
+        .flat_map(|r| [r.origin_user_id, r.stopped_by])
+        .flatten()
+        .collect();
     let mut ahead = HashMap::new();
-    for r in &queued {
+    for r in rows.iter().filter(|r| r.state == TaskState::Queued) {
         ahead.insert(r.id, store::queued_ahead(&st.db, r).await?);
     }
     let mains: Vec<i64> = rows
@@ -139,14 +172,6 @@ async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
         .filter(|r| r.is_root() && kinds::lookup(&r.kind).is_some_and(|k| k.main_phase.is_some()))
         .map(|r| r.id)
         .collect();
-    let optimize = if queued
-        .iter()
-        .any(|r| kinds::lookup(&r.kind).is_some_and(|k| k.executor == Executor::Worker))
-    {
-        optimize_gate(st).await?
-    } else {
-        OptimizeGate::default()
-    };
     let mut below = HashMap::new();
     for r in rows {
         let pausable = kinds::lookup(&r.kind).is_some_and(|k| k.pausable);
@@ -154,22 +179,18 @@ async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
             below.insert(r.id, store::has_queued_descendants(&st.db, r.id).await?);
         }
     }
-    let pause = super::pause::status(&st.db).await?;
+    let wait = wait_facts(st, rows).await?;
     Ok(Facts {
-        finalising_held: finalising_held(&st.db, &mains, pause.active).await?,
-        pause,
+        finalising_held: finalising_held(&st.db, &mains, wait.pause.active).await?,
+        wait,
         names: store::user_names(&st.db, &users).await?,
         stats: store::child_stats(&st.db, &ids).await?,
         progress: st.tasks.progress().get_many(&ids),
-        roots: store::states_of(&st.db, &roots).await?,
-        after: store::pending_deps(&st.db, &queued_ids).await?,
-        lanes: store::lane_running(&st.db, &lanes).await?,
         ahead,
         below,
         restoring: st.tasks.gate().is_closed(),
         engine_down: st.engine.status() != crate::engine::Status::Up,
         main: main_counts(&st.db, &mains).await?,
-        optimize,
     })
 }
 
@@ -178,7 +199,7 @@ fn key_of(key: &str) -> Value {
 }
 
 /// The error classes of a worker job (`JobErrorClass` and the queue's own) that have a text.
-const WORKER_ERRORS: [&str; 16] = [
+const WORKER_ERRORS: [&str; 17] = [
     "access",
     "io",
     "corrupt",
@@ -195,6 +216,7 @@ const WORKER_ERRORS: [&str; 16] = [
     "nothing_to_do",
     "ocr_pending",
     "shared",
+    "lease_lost",
 ];
 const REASON_MAX: usize = 300;
 
@@ -229,15 +251,10 @@ fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<S
         return None;
     }
     if kind.executor == Executor::Worker {
-        return worker_wait(row, kind, f);
+        return worker_wait(row, kind, &f.wait);
     }
-    let root_paused =
-        row.root_id != row.id && f.roots.get(&row.root_id) == Some(&TaskState::Paused);
-    if root_paused && !row.exempt {
-        return Some((key_of("tasks.wait.parent_paused"), None));
-    }
-    if f.pause.active && !row.exempt {
-        return Some((key_of("tasks.wait.paused"), None));
+    if let Some(r) = held_reason(row, &f.wait) {
+        return Some(r);
     }
     if f.restoring {
         return Some((key_of("tasks.wait.restore"), None));
@@ -252,48 +269,91 @@ fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<S
             Some(at),
         ));
     }
-    if let Some(task) = f.after.get(&row.id) {
+    if let Some(task) = f.wait.after.get(&row.id) {
         return Some((
             json!({ "key": "tasks.wait.after", "params": { "task": task } }),
             None,
         ));
     }
-    let used = f.lanes.get(&row.lane).copied().unwrap_or(0);
+    let used = f.wait.lanes.get(&row.lane).copied().unwrap_or(0);
     (used >= i64::from(kind.limit.cap())).then(|| (key_of("tasks.wait.lane_full"), None))
+}
+
+/// The paused root or the global pause holding a queued task that is not exempt from them.
+fn held_reason(row: &TaskRow, w: &WaitFacts) -> Option<(Value, Option<String>)> {
+    let root_paused =
+        row.root_id != row.id && w.roots.get(&row.root_id) == Some(&TaskState::Paused);
+    if root_paused && !row.exempt {
+        return Some((key_of("tasks.wait.parent_paused"), None));
+    }
+    (w.pause.active && !row.exempt).then(|| (key_of("tasks.wait.paused"), None))
 }
 
 /// A queued worker task waits on the optimize queue's pause and window, a worker, a retry or its predecessor.
 /// A followed karaoke step (user band) skips the queue's pause and window.
-fn worker_wait(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<String>)> {
+fn worker_wait(row: &TaskRow, kind: &Kind, w: &WaitFacts) -> Option<(Value, Option<String>)> {
+    if let Some(r) = held_reason(row, w) {
+        return Some(r);
+    }
     let gated = row.lane == "optimize" || row.priority < band::USER;
-    if gated && f.optimize.paused {
+    if gated && w.optimize.paused {
         return Some((key_of("tasks.wait.optimize_paused"), None));
     }
-    if gated && let Some(until) = &f.optimize.closed_until {
+    if gated && let Some(until) = &w.optimize.closed_until {
         let params = json!({ "until": until });
         return Some((
             json!({ "key": "tasks.wait.outside_window", "params": params }),
             None,
         ));
     }
-    if row.lane == "optimize" && f.optimize.no_worker {
+    if row.lane == "optimize" && w.optimize.no_worker {
         return Some((key_of("tasks.wait.no_worker"), None));
     }
-    if row.attempt > 0 && row.not_before > Utc::now() {
+    if row.error.is_some() && row.not_before > Utc::now() {
         let at = iso(row.not_before);
-        return Some((
-            json!({ "key": "tasks.wait.retry_at", "params": { "at": at } }),
-            Some(at),
-        ));
+        let no_space = row.error.as_ref().is_some_and(|e| e["class"] == "nospace");
+        let key = if no_space {
+            "tasks.wait.no_space"
+        } else {
+            "tasks.wait.retry_at"
+        };
+        return Some((json!({ "key": key, "params": { "at": at } }), Some(at)));
     }
-    if let Some(task) = f.after.get(&row.id) {
+    if let Some(task) = w.after.get(&row.id) {
         return Some((
             json!({ "key": "tasks.wait.after", "params": { "task": task } }),
             None,
         ));
     }
-    let used = f.lanes.get(&row.lane).copied().unwrap_or(0);
+    let used = w.lanes.get(&row.lane).copied().unwrap_or(0);
     (used >= i64::from(kind.limit.cap())).then(|| (key_of("tasks.wait.lane_full"), None))
+}
+
+/// The wait of each queued job of an optimize page, by wire job id; only the facts `worker_wait` reads.
+pub(crate) async fn worker_waits(
+    st: &AppState,
+    job_ids: &[i64],
+) -> sqlx::Result<HashMap<i64, (Value, Option<String>)>> {
+    let pg = sqlx::query(
+        r#"SELECT t.*, w."jobId" AS "wireId" FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
+           WHERE w."jobId" = ANY($1) AND t.state = 'queued'"#,
+    )
+    .bind(job_ids)
+    .fetch_all(&st.db)
+    .await?;
+    let mut tasks = Vec::new();
+    for r in &pg {
+        tasks.push((r.try_get::<i64, _>("wireId")?, TaskRow::from_row(r)?));
+    }
+    let refs: Vec<&TaskRow> = tasks.iter().map(|(_, t)| t).collect();
+    let w = wait_facts(st, &refs).await?;
+    Ok(tasks
+        .iter()
+        .filter_map(|(id, t)| {
+            let kind = kinds::lookup(&t.kind)?;
+            worker_wait(t, kind, &w).map(|x| (*id, x))
+        })
+        .collect())
 }
 
 /// The engine run of a task, with its device once the engine reports one.
@@ -319,8 +379,8 @@ fn held(row: &TaskRow, f: &Facts) -> bool {
         return false;
     }
     let root_paused =
-        row.root_id != row.id && f.roots.get(&row.root_id) == Some(&TaskState::Paused);
-    (root_paused || f.pause.active) && !row.exempt
+        row.root_id != row.id && f.wait.roots.get(&row.root_id) == Some(&TaskState::Paused);
+    (root_paused || f.wait.pause.active) && !row.exempt
 }
 
 fn progress(row: &TaskRow, kind: Option<&Kind>, f: &Facts) -> Option<Value> {
@@ -505,7 +565,7 @@ fn render(row: &TaskRow, f: &Facts) -> Map<String, Value> {
     m.insert("createdAt".into(), json!(iso(row.created_at)));
     let ahead = f.ahead.get(&row.id).copied().unwrap_or(false);
     let below = f.below.get(&row.id).copied().unwrap_or(false);
-    let can = control::can(row, kind, &f.pause, ahead, below);
+    let can = control::can(row, kind, &f.wait.pause, ahead, below);
     m.insert("can".into(), can_json(&can));
     m
 }

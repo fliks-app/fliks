@@ -19,7 +19,7 @@ use chrono::{DateTime, Utc};
 use fliks_domain::acl::{Action, Subject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub fn router() -> Router<AppState> {
     super::worker_router()
@@ -131,7 +131,7 @@ pub async fn list_jobs(
     manage_jobs(&authed)?;
     let vis = super::control::scope(&st, &authed).await?;
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
-    let rows = legacy::list(&st.db, vis.as_ref(), q.state, q.library_id, limit)
+    let rows = legacy::list(&st, vis.as_ref(), q.state, q.library_id, limit)
         .await
         .map_err(db)?;
     Ok(Json(rows))
@@ -274,7 +274,7 @@ pub async fn put_settings(
     body.paused = settings::load(&st.db).await.map_err(db)?.paused;
     settings::save(&st.db, &body).await.map_err(db)?;
     crate::settings::notify_changed(&st, &[settings::KEY.to_owned()], None).await;
-    st.queue.refresh_workers();
+    st.queue.settings_changed.notify_waiters();
     st.queue.wake.notify_waiters();
     Ok(Json(body))
 }
@@ -283,6 +283,12 @@ pub async fn put_settings(
 #[serde(rename_all = "camelCase")]
 pub struct WorkerRow {
     instance: String,
+    /// The token's name; none for the engine beside the server.
+    name: Option<String>,
+    /// Seen within `LIVE`.
+    online: bool,
+    /// Per device id: its leases, those running on it, those paused.
+    load: HashMap<String, store::Load>,
     engine_version: String,
     token_id: Option<i32>,
     devices: Vec<fliks_engine_core::api::WorkerDevice>,
@@ -300,7 +306,7 @@ pub struct WorkerRow {
     last_seen_at: DateTime<Utc>,
 }
 
-/// The instances seen within the last few minutes.
+/// The latest instance of each worker that said hello since the server started, live or not.
 #[utoipa::path(get, path = "/api/optimize/workers", responses((status = 200)))]
 pub async fn list_workers(
     State(st): State<AppState>,
@@ -308,22 +314,24 @@ pub async fn list_workers(
 ) -> Result<Json<Vec<WorkerRow>>, AppError> {
     manage_settings(&authed)?;
     let conf = settings::load(&st.db).await.map_err(db)?;
+    let tokens = tokens::list(&st.db).await.map_err(db)?;
     let mut rows = Vec::new();
-    for (key, w, silent) in st.queue.workers() {
-        let needs_update = match w.principal {
-            super::Principal::Token(id) => {
-                !w.features
-                    .iter()
-                    .any(|f| f == super::routes::RELATIVE_INPUT)
-                    && tokens::access(&st.db, id)
-                        .await
-                        .map_err(db)?
-                        .is_some_and(|a| !a.shared)
-            }
-            super::Principal::Local => false,
+    for (key, w, silent) in st.queue.known() {
+        let token = match w.principal {
+            super::Principal::Token(id) => tokens.iter().find(|t| t.id == id),
+            super::Principal::Local => None,
         };
+        let needs_update = token.is_some_and(|t| {
+            !w.features
+                .iter()
+                .any(|f| f == super::routes::RELATIVE_INPUT)
+                && t.path_access != "shared"
+        });
         rows.push(WorkerRow {
             needs_update,
+            name: token.map(|t| t.name.clone()),
+            online: silent < super::LIVE,
+            load: store::device_load(&st.db, &key).await.map_err(db)?,
             last_seen_at: Utc::now() - silent,
             karaoke: crate::karaoke::remote::eligible(&st, &key, &w).await,
             scope: w.principal.scope(),

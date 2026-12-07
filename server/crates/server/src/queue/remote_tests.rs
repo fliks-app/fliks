@@ -397,3 +397,54 @@ async fn a_revoked_token_ends_a_long_poll_in_flight(pool: PgPool) {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let _ = std::fs::remove_dir_all(staged.parent().unwrap());
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_settings_feed_answers_changed_settings_and_holds_equal_ones(pool: PgPool) {
+    let (st, token, _, staged) = world(&pool).await;
+    let tid: i32 = sqlx::query_scalar("SELECT id FROM worker_tokens")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let device: fliks_engine_core::api::WorkerDevice = serde_json::from_value(
+        json!({"id": "cpu", "encoders": [], "decoders": [], "maxJobs": 1, "pause": "suspend"}),
+    )
+    .unwrap();
+    let call = |settings: serde_json::Value| {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri("/engine/workers/settings")
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({"workerId": "w", "settings": settings}).to_string(),
+            ))
+            .unwrap();
+        worker_router().with_state(st.clone()).oneshot(req)
+    };
+    let stale = json!({"leaseS": 1, "heartbeatS": 1, "longPollS": 1, "uploadChunkBytes": 1});
+    assert_eq!(
+        call(stale.clone()).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    st.queue.register(
+        format!("t{tid}:w"),
+        super::Worker {
+            principal: super::Principal::Token(tid),
+            engine_version: "1".into(),
+            devices: vec![device],
+            features: vec![],
+        },
+    );
+    let res = call(stale).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let current: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    st.queue
+        .settings_poll
+        .set(std::time::Duration::from_millis(300));
+    let held = call(current).await.unwrap();
+    assert_eq!(held.status(), StatusCode::NO_CONTENT);
+    let _ = std::fs::remove_dir_all(staged.parent().unwrap());
+}

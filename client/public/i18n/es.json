@@ -4554,10 +4554,10 @@
         "retention": "Retención de la papelera (días)",
         "retention_hint": "Los originales más antiguos se purgan.",
         "min_free": "Umbral de espacio libre (GB)",
-        "min_free_hint": "Por debajo de este espacio libre se purgan primero los originales más antiguos.",
+        "min_free_hint": "Por debajo de este espacio libre se purgan primero los originales más antiguos. Las optimizaciones también esperan mientras el tamaño de la fuente más este umbral no quepa.",
         "devices": "Dispositivos",
         "gpu_reserve": "Pausar las optimizaciones GPU durante la reproducción",
-        "gpu_reserve_hint": "Número de reproducciones que usan una GPU a partir del cual sus optimizaciones se pausan. 0: nunca.",
+        "gpu_reserve_hint": "La reproducción en este servidor pausa sus propias optimizaciones, GPU incluida; los workers remotos no se pausan por ella. El número solo cuenta lecturas GPU de reproducción para el caso restante.",
         "cpu_weight": "Peso de una codificación por software",
         "cpu_weight_hint": "Cuántas transcodificaciones de reproducción cuenta una codificación por software en el presupuesto de CPU (Avanzado → Motor → Presupuesto de CPU de ffmpeg).",
         "devices_hint": "Valores por defecto de todos los dispositivos. Cada dispositivo puede tener sus propios ajustes en",
@@ -4652,7 +4652,7 @@
           "max_jobs": "Optimizaciones a la vez",
           "reserve": "Pausa a partir de (reproducciones)",
           "default": "{{value}} por defecto",
-          "hint": "Vacío: el valor por defecto. 0 optimizaciones excluye el dispositivo de las codificaciones; sigue haciendo remux y verificaciones. La pausa cuenta las reproducciones que usan esta GPU; 0: nunca.",
+          "hint": "Vacío: el valor por defecto. 0 optimizaciones mantiene el dispositivo fuera de las codificaciones; sigue haciendo remux y comprobaciones. La reproducción en este motor pausa sus optimizaciones; el umbral de pausa solo cuenta lecturas GPU para el caso restante.",
           "invalid": "Los valores deben ser números enteros, 0 o más."
         },
         "needs_update": "Actualizar el motor"
@@ -6289,12 +6289,16 @@
       "state": {
         "running": "En marcha",
         "paused": "En pausa",
-        "closed": "Fuera de la franja horaria"
+        "closed": "Fuera de la franja horaria",
+        "suspended_global": "Suspendido: toda la actividad está en pausa",
+        "no_worker": "Ningún worker conectado"
       },
       "state_hint": {
         "running": "Los trabajos nuevos empiezan en cuanto hay dispositivos libres.",
         "paused": "No empieza ningún trabajo nuevo, los que están en curso terminan.",
-        "closed": "No empieza ningún trabajo nuevo hasta que se abra la franja, los que están en curso terminan."
+        "closed": "No empieza ningún trabajo nuevo hasta que se abra la franja, los que están en curso terminan.",
+        "suspended_global": "No arranca nada mientras toda la actividad esté en pausa, las tareas en curso terminan.",
+        "no_worker": "No se puede procesar nada hasta que se conecte un worker."
       },
       "counts": "{{running}} en curso, {{waiting}} en espera",
       "ends": "Fin estimado",
@@ -6313,10 +6317,16 @@
         "free": "Libre",
         "busy": "Ocupado",
         "paused": "Esperando recursos",
-        "slots_one": "Plaza ocupada: {{used}}/{{count}}",
-        "slots_other": "Plazas ocupadas: {{used}}/{{count}}",
         "offline": "Sin conexión",
-        "blocked": "Archivos inaccesibles"
+        "blocked": "Archivos inaccesibles",
+        "needs_update": "Actualización necesaria",
+        "local": "Este servidor",
+        "seen": "Visto {{time}}",
+        "cap_zero": "Codificación desactivada, solo remux y comprobaciones",
+        "running": "{{used}} en curso / {{count}}",
+        "waiting_one": "{{count}} esperando a la CPU",
+        "waiting_other": "{{count}} esperando a la CPU",
+        "never": "Nunca conectado"
       },
       "tab": {
         "active": "En curso y en espera",
@@ -6384,7 +6394,7 @@
       },
       "error_class": {
         "access": "Acceso denegado",
-        "busy": "Archivo en uso",
+        "busy": "Dispositivo o archivo ocupado",
         "cancelled": "Cancelado",
         "corrupt": "Origen corrupto",
         "damaged": "Salida dañada",
@@ -6397,7 +6407,8 @@
         "shared": "Archivo compartido",
         "stale": "Archivo modificado",
         "unsupported": "Pista no compatible",
-        "verify": "Verificación fallida"
+        "verify": "Verificación fallida",
+        "lease_lost": "Worker perdido"
       },
       "details": "Detalles",
       "info": {
@@ -6424,10 +6435,15 @@
           "unsupported_source": "El vídeo se copió: el codificador no puede leer su origen.",
           "low_savings": "El vídeo se copió: recodificar ahorraba muy poco espacio.",
           "too_slow": "El vídeo se copió: recodificar habría tardado demasiado."
-        }
+        },
+        "failed_on": "Falló en",
+        "stderr": "Salida del motor",
+        "no_space": "{{need}} necesarios, {{free}} libres"
       },
       "encodes_empty": "Aún no hay codificaciones.",
-      "more": "Mostrar más"
+      "more": "Mostrar más",
+      "no_worker_banner": "No hay ningún worker conectado: ninguna tarea puede ejecutarse hasta que se conecte uno o el motor del servidor esté disponible.",
+      "ends_suspended": "Suspendida"
     },
     "action": {
       "menu": "Optimizar…",
@@ -7530,7 +7546,8 @@
         "nothing_to_do": "Nada que cambiar: el vídeo se conservó tal cual.",
         "ocr_pending": "Esperando el reconocimiento del texto de los subtítulos.",
         "shared": "Compartido con otro archivo, se deja tal cual.",
-        "unknown": "El trabajo falló. {{reason}}"
+        "unknown": "El trabajo falló. {{reason}}",
+        "lease_lost": "El worker dejó de responder mientras tenía la tarea. {{reason}}"
       }
     },
     "wait": {
@@ -7545,7 +7562,8 @@
       "lane_full": "En cola",
       "optimize_paused": "En espera: la cola de optimización está en pausa",
       "outside_window": "En espera: fuera de la ventana de optimización, hasta las {{until}}",
-      "no_worker": "Esperando un dispositivo de trabajo"
+      "no_worker": "Esperando un dispositivo de trabajo",
+      "no_space": "Esperando espacio en disco, nuevo intento a las {{at}}"
     },
     "stop_note": {
       "LibraryImport": "Los títulos importados se conservan ({{done}}); los restantes ({{remaining}}) no se importarán.",

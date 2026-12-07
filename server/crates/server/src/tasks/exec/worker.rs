@@ -190,12 +190,12 @@ impl Finish {
 }
 
 const ENCODE_COLS: &str = r#""jobId", kind, outcome, "mediaFileId", payload, "profileHash", priority, attempt, failures,
-    "deviceId", "runsOn", error, result, diff, "inPath", "inSize", "inMtimeMs", "inDev", "inIno", "stagedPath",
+    "deviceId", "workerId", "runsOn", error, result, diff, "inPath", "inSize", "inMtimeMs", "inDev", "inIno", "stagedPath",
     "outSize", "outSha256", "trashPath", "trashPurgedAt", "ocrTrash", "ocrPurgedAt", "restoreJournal", "restoredAt",
     "createdAt", "startedAt", "encodedAt", "finishedAt""#;
 
 const ENCODE_SELECT: &str = r#"w."jobId", t.kind, t.state, t."mediaFileId", t.payload, w."profileHash", t.priority,
-    t.attempt, w.failures, w."deviceId", w."runsOn", t.error,
+    t.attempt, w.failures, w."deviceId", w."workerId", w."runsOn", t.error,
     t.result - 'trashPath' - 'trashPurgedAt' - 'ocrTrash' - 'ocrPurgedAt' - 'restore' - 'restoredAt', w.diff,
     w."inPath", w."inSize", w."inMtimeMs", w."inDev", w."inIno", w."stagedPath", w."outSize", w."outSha256",
     t.result ->> 'trashPath', (t.result ->> 'trashPurgedAt')::timestamptz, t.result -> 'ocrTrash',

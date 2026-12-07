@@ -288,9 +288,11 @@ async fn engine_failures_retry_then_fail_and_busy_does_not_count(pool: PgPool) {
             .await
             .unwrap();
         store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
-        store::fail(&pool, id, "w1", attempt, &err(JobErrorClass::Engine))
-            .await
-            .unwrap();
+        let e = JobError {
+            message: format!("crash {attempt}"),
+            ..err(JobErrorClass::Engine)
+        };
+        store::fail(&pool, id, "w1", attempt, &e).await.unwrap();
     }
     assert_eq!(state(&pool, id).await, "failed");
     let busy = job(&pool, None, "/m/b.mkv").await;
@@ -389,26 +391,6 @@ async fn a_worker_without_the_library_is_not_leased_what_needs_server_paths(pool
         ..want("w", &hevc)
     };
     assert!(store::take(&pool, &local).await.unwrap().is_some());
-}
-
-#[test]
-fn new_settings_ask_every_instance_for_a_hello_that_keeps_its_blocks() {
-    let q = super::Shared::default();
-    let w = super::Worker {
-        principal: super::Principal::Token(1),
-        engine_version: "1".into(),
-        devices: vec![],
-        features: vec![],
-    };
-    q.register("t1:a".into(), w.clone());
-    q.block("t1:a");
-    q.refresh_workers();
-    assert!(
-        q.worker("t1:a").is_none(),
-        "the next lease asks for a hello"
-    );
-    q.register("t1:a".into(), w);
-    assert!(q.worker("t1:a").is_some() && q.blocked("t1:a"));
 }
 
 #[test]
@@ -650,4 +632,138 @@ fn want_karaoke() -> Want<'static> {
         local: true,
         karaoke: false,
     }
+}
+
+async fn fail_again(pool: &PgPool, id: i64, attempt: i32, e: &JobError) {
+    sqlx::query(r#"UPDATE tasks SET "notBefore" = now()"#)
+        .execute(pool)
+        .await
+        .unwrap();
+    store::take(pool, &want("w1", &[])).await.unwrap().unwrap();
+    store::fail(pool, id, "w1", attempt, e).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_job_without_room_is_marked_and_does_not_starve_the_queue(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let dir = std::env::temp_dir().join("fliks-nospace.mkv");
+    let path = dir.to_string_lossy().into_owned();
+    let mut big = Vec::new();
+    for _ in 0..16 {
+        big.push(job(&pool, None, &path).await);
+    }
+    let small = job(&pool, None, &path).await;
+    sqlx::query(r#"UPDATE worker_jobs SET "inSize" = 4611686018427387904 WHERE "jobId" <> $1"#)
+        .bind(small)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        store::take(&pool, &want("w1", &[]))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let error: serde_json::Value = sqlx::query_scalar(
+        r#"SELECT t.error FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id WHERE w."jobId" = $1"#,
+    )
+    .bind(big[0])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(error["class"], "nospace");
+    let t = store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
+    assert_eq!(t.id, small);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_identical_engine_failure_fails_at_once_and_a_different_one_retries(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let same = job(&pool, None, "/m/a.mkv").await;
+    fail_again(&pool, same, 1, &err(JobErrorClass::Engine)).await;
+    assert_eq!(state(&pool, same).await, "queued");
+    fail_again(&pool, same, 2, &err(JobErrorClass::Engine)).await;
+    assert_eq!(state(&pool, same).await, "failed");
+    let other = job(&pool, None, "/m/b.mkv").await;
+    fail_again(&pool, other, 1, &err(JobErrorClass::Engine)).await;
+    let different = JobError {
+        message: "y".into(),
+        ..err(JobErrorClass::Engine)
+    };
+    fail_again(&pool, other, 2, &different).await;
+    assert_eq!(state(&pool, other).await, "queued");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_24th_consecutive_busy_fails_the_job(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let id = job(&pool, None, "/m/a.mkv").await;
+    for attempt in 1..store::BUSY_MAX as i32 {
+        fail_again(&pool, id, attempt, &err(JobErrorClass::Busy)).await;
+        assert_eq!(state(&pool, id).await, "queued");
+    }
+    fail_again(&pool, id, store::BUSY_MAX as i32, &err(JobErrorClass::Busy)).await;
+    assert_eq!(state(&pool, id).await, "failed");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_expired_lease_keeps_a_lease_lost_error_with_its_worker_and_device(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let id = job(&pool, None, "/m/a.mkv").await;
+    store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(store::expire(&pool).await.unwrap(), 1);
+    let error: serde_json::Value = sqlx::query_scalar(
+        r#"SELECT t.error FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id WHERE w."jobId" = $1"#,
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(error["class"], "lease_lost");
+    assert_eq!(
+        (error["worker"].as_str(), error["device"].as_str()),
+        (Some("w1"), Some("cpu"))
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_job_that_keeps_losing_its_worker_fails(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let id = job(&pool, None, "/m/a.mkv").await;
+    for _ in 1..store::LOST_MAX {
+        store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
+        sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+            .execute(&pool)
+            .await
+            .unwrap();
+        store::expire(&pool).await.unwrap();
+        assert_eq!(state(&pool, id).await, "queued");
+    }
+    store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    store::expire(&pool).await.unwrap();
+    assert_eq!(state(&pool, id).await, "failed");
+}
+
+#[test]
+fn a_new_local_instance_replaces_the_old_ones() {
+    let q = super::Shared::default();
+    let w = |p| super::Worker {
+        principal: p,
+        engine_version: "1".into(),
+        devices: vec![],
+        features: vec![],
+    };
+    q.register("old".into(), w(super::Principal::Local));
+    q.register("t1:x".into(), w(super::Principal::Token(1)));
+    q.register("new".into(), w(super::Principal::Local));
+    assert_eq!(q.replace_locals("new"), vec!["old".to_owned()]);
+    assert!(q.worker("old").is_none() && q.worker("new").is_some() && q.worker("t1:x").is_some());
 }
