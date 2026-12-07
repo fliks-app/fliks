@@ -163,11 +163,11 @@ describe('SseService: session change', () => {
   });
 });
 
-describe('SseService: native dial credential', () => {
+describe('SseService: dial credential', () => {
   const urls: string[] = [];
   const sources: { onmessage: (e: { data: string }) => void }[] = [];
 
-  async function dial(ticket: string | null | Error, deviceName = ''): Promise<string> {
+  async function dial(ticket: string | null | Error, deviceName = '', isNative = true): Promise<string> {
     vi.restoreAllMocks();
     urls.length = 0;
     vi.stubGlobal(
@@ -194,7 +194,7 @@ describe('SseService: native dial credential', () => {
           loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
         }),
         { provide: ToastService, useValue: {} },
-        { provide: ServerConfigService, useValue: { isNative: true, resolveUrl: (p: string) => `https://srv${p}` } },
+        { provide: ServerConfigService, useValue: { isNative, resolveUrl: (p: string) => `https://srv${p}` } },
         { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
         {
           provide: AuthService,
@@ -215,7 +215,7 @@ describe('SseService: native dial credential', () => {
       ],
     });
     const sse = TestBed.inject(SseService);
-    (sse as unknown as { deviceIdPromise: Promise<string> }).deviceIdPromise = Promise.resolve('dev');
+    Object.assign(sse, { deviceIdPromise: Promise.resolve('dev'), tabNoncePromise: Promise.resolve('tab') });
     await sse.connect();
     sse.close();
     return urls[0]!;
@@ -253,6 +253,11 @@ describe('SseService: native dial credential', () => {
     const url = await dial(null);
     expect(url).toContain('token=at');
     expect(url).not.toContain('ticket=');
+  });
+
+  it('mints a ticket on the web too, so an expired cookie is refreshed before the dial', async () => {
+    expect(await dial('tk2', '', false)).toMatch(/^\/api\/system\/events\?.*ticket=tk2/);
+    expect(await dial(null, '', false)).not.toContain('token=');
   });
 
   it('opens no stream and keeps the access token out of a URL when the ticket call fails', async () => {
