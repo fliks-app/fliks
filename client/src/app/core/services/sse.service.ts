@@ -445,20 +445,21 @@ export class SseService implements OnDestroy {
         await this.auth.refreshAccessToken();
         if (generation !== this.generation || this.eventSource) return;
       }
-      // A one-time ticket keeps the session token out of proxy logs; only a server without the route (404) still takes `?token=`.
-      let ticket: string | null;
-      try {
-        ticket = await this.auth.mintEventTicket();
-      } catch {
-        if (generation === this.generation && !this.eventSource) this.retryLater();
-        return;
-      }
-      if (generation !== this.generation || this.eventSource) return;
       base = this.serverConfig.resolveUrl(base);
-      const token = this.auth.accessToken;
-      if (ticket) params.set('ticket', ticket);
-      else if (token) params.set('token', token);
     }
+    // EventSource hides a 401, so the ticket's HTTP call is where an expired session gets refreshed, web cookie included.
+    let ticket: string | null;
+    try {
+      ticket = await this.auth.mintEventTicket();
+    } catch {
+      if (generation === this.generation && !this.eventSource) this.retryLater();
+      return;
+    }
+    if (generation !== this.generation || this.eventSource) return;
+    // Only a server without the ticket route (404) still takes `?token=`; web falls back to its cookie.
+    const token = this.serverConfig.isNative ? this.auth.accessToken : null;
+    if (ticket) params.set('ticket', ticket);
+    else if (token) params.set('token', token);
     const url = `${base}?${params.toString()}`;
 
     this.eventSource = new EventSource(url);
