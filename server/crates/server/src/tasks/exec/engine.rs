@@ -17,21 +17,13 @@ impl Executor for Engine {
         };
         let req = request(&ctx.row).map_err(TaskError::Failed)?;
         let engine = &ctx.st.engine;
-        let id = match open_job(&ctx).await {
+        let id = match open_job(&ctx, &req).await {
             Some(id) => id,
             None => {
-                let id = engine
-                    .submit_job(&req)
+                let id = crate::tasks::within(ctx.row.id, engine.submit_job(&req))
                     .await
                     .map_err(|e| TaskError::Failed(e.to_string()))?;
                 store::set_engine_job(&ctx.st.db, ctx.row.id, Some(&id)).await?;
-                // A lift that landed before the id was written found nothing to raise.
-                if store::get(&ctx.st.db, ctx.row.id)
-                    .await?
-                    .is_some_and(|now| now.priority > ctx.row.priority)
-                {
-                    raise(&ctx.st, ctx.row.id).await;
-                }
                 id
             }
         };
@@ -47,42 +39,21 @@ impl Executor for Engine {
     }
 }
 
-/// The engine job a previous run of this task left, when the engine still has it open.
-async fn open_job(ctx: &TaskCtx) -> Option<String> {
+/// The engine job a previous run of this task left, when the engine still has it open; raised when
+/// the row is more urgent than the job (a lift the restart lost).
+async fn open_job(ctx: &TaskCtx, req: &fliks_engine_core::api::JobRequest) -> Option<String> {
     let id = ctx.row.engine_job_id.clone()?;
     match ctx.st.engine.get_job(&id).await {
-        Ok(Some(s)) if !s.state.ended() => Some(id),
-        _ => None,
-    }
-}
-
-/// Resubmits the engine job of a running `engine` task at the priority its row now carries: the engine
-/// raises a begun job on an identical request of a higher priority. An answer naming another job is a
-/// stranger the engine made meanwhile, cancelled.
-pub async fn raise(st: &crate::state::AppState, id: i64) {
-    let Ok(Some(row)) = store::get(&st.db, id).await else {
-        return;
-    };
-    if row.state != crate::tasks::TaskState::Running {
-        return;
-    }
-    let kind = kinds::lookup(&row.kind).filter(|k| k.executor == kinds::Executor::Engine);
-    let (Some(request), Some(tracked)) = (kind.and_then(|k| k.request), row.engine_job_id.clone())
-    else {
-        return;
-    };
-    let req = match request(&row) {
-        Ok(req) => req,
-        Err(e) => return tracing::warn!("engine job of task {id} not raised: {e}"),
-    };
-    match st.engine.submit_job(&req).await {
-        Ok(job) if job != tracked => {
-            if let Err(e) = st.engine.cancel_job(&job).await {
-                tracing::warn!("engine job {job} of task {id} not cancelled: {e}");
+        Ok(Some(s)) if !s.state.ended() => {
+            if let Some(p) = req.priority.filter(|p| *p < s.priority)
+                && let Err(e) = ctx.st.engine.raise_job(&id, p).await
+            {
+                tracing::warn!("engine job {id} not raised: {e}");
             }
+            ctx.st.engine.track_job(ctx.row.id, &id).await;
+            Some(id)
         }
-        Ok(_) => {}
-        Err(e) => tracing::warn!("engine job of task {id} not raised: {e}"),
+        _ => None,
     }
 }
 
@@ -90,7 +61,7 @@ pub async fn raise(st: &crate::state::AppState, id: i64) {
 mod tests {
     use crate::{
         config::Config,
-        engine::testkit::{FEATURES, Fake, hello_body, ok},
+        engine::testkit::{FEATURES, Fake, hello_body, ok, status},
         state::AppState,
         tasks::{
             self,
@@ -108,11 +79,11 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn a_user_request_joining_a_running_task_resubmits_its_engine_job_high(pool: PgPool) {
+    async fn a_user_request_joining_a_running_task_raises_its_engine_job(pool: PgPool) {
         crate::db::migrate(&pool).await.unwrap();
         let fake = Fake::start().await;
         fake.hello(Some(hello_body(&FEATURES, "x")));
-        fake.script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
+        fake.script("POST", "/v1/jobs/j1/priority", vec![ok(json!({}))]);
         let env = [
             ("FLIKS_ENGINE_URL", fake.url.clone()),
             ("FLIKS_ENGINE_TOKEN", "tok".into()),
@@ -130,11 +101,17 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
+        let _own = st.engine.own(id);
+        st.engine.track_job(id, "j1").await;
         let joined = tasks::enqueue(&st, scan(band::USER)).await.unwrap();
         assert!(joined.joined && joined.lifted);
-        let sent = fake.seen("POST", "/v1/jobs");
+        let sent = fake.seen("POST", "/v1/jobs/j1/priority");
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].body["priority"], "high");
+        assert!(
+            fake.seen("POST", "/v1/jobs").is_empty(),
+            "nothing resubmitted"
+        );
         let lifted: i32 = sqlx::query_scalar("SELECT priority FROM tasks WHERE id = $1")
             .bind(id)
             .fetch_one(&pool)
@@ -144,16 +121,12 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn a_raise_answered_by_another_job_cancels_the_stranger(pool: PgPool) {
+    async fn a_user_request_joining_a_server_task_raises_the_jobs_its_body_runs(pool: PgPool) {
         crate::db::migrate(&pool).await.unwrap();
         let fake = Fake::start().await;
         fake.hello(Some(hello_body(&FEATURES, "x")));
-        fake.script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j2"}))]);
-        fake.script(
-            "DELETE",
-            "/v1/jobs/j2",
-            vec![crate::engine::testkit::status(204)],
-        );
+        fake.script("POST", "/v1/jobs/a/priority", vec![ok(json!({}))]);
+        fake.script("POST", "/v1/jobs/b/priority", vec![status(404)]);
         let env = [
             ("FLIKS_ENGINE_URL", fake.url.clone()),
             ("FLIKS_ENGINE_TOKEN", "tok".into()),
@@ -162,27 +135,45 @@ mod tests {
             Config::from_lookup(|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()));
         let st = AppState::new(pool.clone(), cfg, "0123456789abcdef0123456789abcdef");
         st.engine.start_with(Some(pool.clone()), 4849).await;
-        let id = store::insert(&pool, scan(band::USER), store::Entry::Call)
-            .await
-            .unwrap()
-            .id;
-        sqlx::query(r#"UPDATE tasks SET state = 'running', "engineJobId" = 'j1' WHERE id = $1"#)
-            .bind(id)
-            .execute(&pool)
-            .await
-            .unwrap();
-        super::raise(&st, id).await;
-        assert_eq!(fake.seen("DELETE", "/v1/jobs/j2").len(), 1);
-        sqlx::query("UPDATE tasks SET state = 'done' WHERE id = $1")
-            .bind(id)
-            .execute(&pool)
-            .await
-            .unwrap();
-        super::raise(&st, id).await;
+        let cases = [
+            ("SubtitleSync", json!({"subtitleId": 5}), store::Entry::Call),
+            (
+                "SubtitleOcr",
+                json!({"fileId": 1, "stream": 2, "placeholder": 3}),
+                store::Entry::Call,
+            ),
+            (
+                "IntroDetection",
+                json!({"seasonId": 9}),
+                store::Entry::Route,
+            ),
+        ];
+        for (kind, payload, entry) in cases {
+            let new = |p| NewTask::new(kind).payload(payload.clone()).priority(p);
+            let id = store::insert(&pool, new(band::NORMAL), entry)
+                .await
+                .unwrap()
+                .id;
+            sqlx::query("UPDATE tasks SET state = 'running' WHERE id = $1")
+                .bind(id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let own = st.engine.own(id);
+            st.engine.track_job(id, "a").await;
+            st.engine.track_job(id, "b").await;
+            let joined = tasks::enqueue_as(&st, new(band::USER), entry)
+                .await
+                .unwrap();
+            assert!(joined.joined && joined.lifted, "{kind}");
+            drop(own);
+        }
+        assert_eq!(fake.seen("POST", "/v1/jobs/a/priority").len(), 3);
         assert_eq!(
-            fake.seen("POST", "/v1/jobs").len(),
-            1,
-            "an ended task is not raised"
+            fake.seen("POST", "/v1/jobs/b/priority").len(),
+            3,
+            "404 tolerated"
         );
+        assert!(fake.seen("POST", "/v1/jobs").is_empty());
     }
 }

@@ -144,8 +144,10 @@ fn spawn_body(st: AppState, row: TaskRow, kind: &'static Kind, running: gate::Ru
         });
     }
     st.tasks.changed(&st.hub);
+    let owned = st.engine.own(row.id);
     tokio::spawn(async move {
         let _running = running;
+        let _owned = owned;
         let ctx = TaskCtx {
             st: st.clone(),
             row: row.clone(),
@@ -301,5 +303,78 @@ mod tests {
             1,
             "a user task starts past the held ones"
         );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_join_at_user_raises_the_job_of_a_started_task_until_it_ends(pool: PgPool) {
+        use crate::engine::testkit::{FEATURES, Fake, hello_body, ok};
+        use serde_json::json;
+        crate::db::migrate(&pool).await.unwrap();
+        let fake = Fake::start().await;
+        fake.hello(Some(hello_body(&FEATURES, "x")));
+        fake.script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
+        fake.script("POST", "/v1/jobs/j1/priority", vec![ok(json!({}))]);
+        fake.script(
+            "GET",
+            "/v1/jobs/j1",
+            vec![ok(
+                json!({"jobId": "j1", "kind": "SourceScan", "mediaFileId": 7,
+                "priority": "normal", "state": "running", "pct": 0.0, "createdMs": 1.0}),
+            )],
+        );
+        let env = [
+            ("FLIKS_ENGINE_URL", fake.url.clone()),
+            ("FLIKS_ENGINE_TOKEN", "tok".into()),
+        ];
+        let cfg =
+            Config::from_lookup(|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()));
+        let st = AppState::new(pool.clone(), cfg, "0123456789abcdef0123456789abcdef");
+        st.engine.start_with(Some(pool.clone()), 4849).await;
+        let scan = |p| {
+            NewTask::new("SourceScan")
+                .payload(json!({"fileId": 7, "path": "/m/a.mkv", "info": {"video": [], "audio": [], "subtitles": [], "durationSeconds": 2.0}}))
+                .priority(p)
+        };
+        let id = store::insert(&pool, scan(band::NORMAL), store::Entry::Call)
+            .await
+            .unwrap()
+            .id;
+        assert_eq!(pass(&st).await.unwrap(), 1);
+        let tracked = async {
+            loop {
+                let job: Option<String> =
+                    sqlx::query_scalar(r#"SELECT "engineJobId" FROM tasks WHERE id = $1"#)
+                        .bind(id)
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                if job.is_some() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), tracked)
+            .await
+            .unwrap();
+        let joined = crate::tasks::enqueue(&st, scan(band::USER)).await.unwrap();
+        assert!(joined.lifted);
+        let raised = fake.seen("POST", "/v1/jobs/j1/priority");
+        assert_eq!(raised.len(), 1);
+        assert_eq!(raised[0].body["priority"], "high");
+        st.tasks.signal(id);
+        let ended = async {
+            while st.tasks.is_live(id) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), ended)
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        st.engine
+            .lift_task(id, fliks_engine_core::api::JobPriority::High)
+            .await;
+        assert_eq!(fake.seen("POST", "/v1/jobs/j1/priority").len(), 1);
     }
 }

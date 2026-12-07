@@ -607,6 +607,36 @@ async fn the_server_karaoke_worker_keeps_a_slot_for_requests_and_workers_never_l
     assert_eq!(state(&pool, melody).await, "queued");
 }
 
+#[sqlx::test(migrations = false)]
+async fn a_taken_karaoke_step_carries_its_task_row_beside_the_worker_wire_id(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
+           INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+           INSERT INTO media (id, title, type) VALUES (1, 'M', 'album');
+           SELECT setval(pg_get_serial_sequence('worker_jobs', 'jobId'), 5000)"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    karaoke_job(&pool, "align", 1).await;
+    let want = store::KaraokeWant {
+        key: "server:karaoke",
+        slots: 2,
+        attended: 1,
+        separate_unattended: true,
+        open: true,
+    };
+    let t = store::take_karaoke(&pool, &want).await.unwrap().unwrap();
+    let task: i64 = sqlx::query_scalar(r#"SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1"#)
+        .bind(t.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(t.id >= 5000 && t.task < 5000);
+    assert_eq!(t.task, task);
+}
+
 fn want_karaoke() -> Want<'static> {
     Want {
         key: "w",

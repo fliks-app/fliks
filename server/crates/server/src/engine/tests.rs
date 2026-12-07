@@ -1498,3 +1498,146 @@ fn the_fake_and_the_real_timings_agree_on_the_contract_numbers() {
     );
     let _ = testkit::status(200);
 }
+
+fn priority_of(fake: &Fake, job: &str) -> Vec<Value> {
+    fake.seen("POST", &format!("/v1/jobs/{job}/priority"))
+        .into_iter()
+        .map(|s| s.body["priority"].clone())
+        .collect()
+}
+
+fn script_raises(fake: &Fake, jobs: &[&str]) {
+    for j in jobs {
+        fake.script(
+            "POST",
+            &format!("/v1/jobs/{j}/priority"),
+            vec![ok(json!({}))],
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_lifted_task_raises_every_job_in_flight_and_submits_the_next_high() {
+    let fake = Fake::start().await;
+    fake.hello(Some(hello_body(&FEATURES, "x")));
+    fake.script(
+        "POST",
+        "/v1/jobs",
+        vec![
+            ok(json!({"jobId": "j1"})),
+            ok(json!({"jobId": "j2"})),
+            ok(json!({"jobId": "j3"})),
+        ],
+    );
+    script_raises(&fake, &["j1", "j2", "j3"]);
+    let e = boot(&fake).await;
+    let req = fingerprint_request();
+    let own = e.own(7);
+    crate::tasks::within(7, async {
+        e.submit_job(&req).await.unwrap();
+        e.submit_job(&req).await.unwrap();
+    })
+    .await;
+    e.lift_task(7, JobPriority::High).await;
+    assert_eq!(priority_of(&fake, "j1"), [json!("high")]);
+    assert_eq!(priority_of(&fake, "j2"), [json!("high")]);
+    crate::tasks::within(7, e.submit_job(&req)).await.unwrap();
+    let sent = fake.seen("POST", "/v1/jobs");
+    assert_eq!(sent.len(), 3, "no resubmit");
+    assert_eq!(sent[2].body["priority"], "high");
+    assert!(
+        priority_of(&fake, "j3").is_empty(),
+        "submitted High, not raised"
+    );
+    drop(own);
+    e.lift_task(7, JobPriority::High).await;
+    assert_eq!(
+        priority_of(&fake, "j1").len(),
+        1,
+        "a dropped owner is forgotten"
+    );
+}
+
+#[tokio::test]
+async fn a_lift_to_normal_never_goes_past_normal_and_only_raises() {
+    let fake = Fake::start().await;
+    fake.hello(Some(hello_body(&FEATURES, "x")));
+    fake.script(
+        "POST",
+        "/v1/jobs",
+        vec![ok(json!({"jobId": "j1"})), ok(json!({"jobId": "j2"}))],
+    );
+    script_raises(&fake, &["j1", "j2"]);
+    let e = boot(&fake).await;
+    let mut low = fingerprint_request();
+    low.priority = Some(JobPriority::Low);
+    let _own = e.own(7);
+    crate::tasks::within(7, e.submit_job(&low)).await.unwrap();
+    e.lift_task(7, JobPriority::Normal).await;
+    assert_eq!(priority_of(&fake, "j1"), [json!("normal")]);
+    e.lift_task(7, JobPriority::Low).await;
+    assert_eq!(priority_of(&fake, "j1").len(), 1, "a lower lift is ignored");
+    crate::tasks::within(7, e.submit_job(&low)).await.unwrap();
+    assert_eq!(fake.seen("POST", "/v1/jobs")[1].body["priority"], "normal");
+}
+
+#[tokio::test]
+async fn a_job_recorded_after_a_lift_is_raised_unless_it_went_out_at_that_priority() {
+    let fake = Fake::start().await;
+    fake.hello(Some(hello_body(&FEATURES, "x")));
+    script_raises(&fake, &["late", "adopted", "high"]);
+    let e = boot(&fake).await;
+    let mut req = fingerprint_request();
+    let _own = e.own(3);
+    e.lift_task(3, JobPriority::High).await;
+    e.track_submitted(3, "late", &req).await;
+    req.priority = Some(JobPriority::High);
+    e.track_submitted(3, "high", &req).await;
+    e.track_job(3, "adopted").await;
+    assert_eq!(priority_of(&fake, "late"), [json!("high")]);
+    assert!(priority_of(&fake, "high").is_empty());
+    assert_eq!(priority_of(&fake, "adopted"), [json!("high")]);
+    e.lift_task(4, JobPriority::High).await;
+    e.track_job(4, "orphan").await;
+    assert!(
+        priority_of(&fake, "orphan").is_empty(),
+        "an unowned task is ignored"
+    );
+}
+
+#[tokio::test]
+async fn an_ended_or_lost_job_leaves_the_registry() {
+    let fake = Fake::start().await;
+    fake.hello(Some(hello_body(&FEATURES, "x")));
+    script_raises(&fake, &["done", "lost", "live"]);
+    let e = boot(&fake).await;
+    let _own = e.own(5);
+    for j in ["done", "lost", "live"] {
+        e.track_job(5, j).await;
+    }
+    e.job_ended("done", BgJobState::Done, None, None);
+    let waiter = e.clone();
+    tokio::spawn(async move {
+        let _ = waiter
+            .wait_job("lost".into(), &fingerprint_request(), None)
+            .await;
+    });
+    e.check_job("lost").await;
+    e.lift_task(5, JobPriority::High).await;
+    assert!(priority_of(&fake, "done").is_empty());
+    assert!(priority_of(&fake, "lost").is_empty());
+    assert_eq!(priority_of(&fake, "live").len(), 1);
+}
+
+#[tokio::test]
+async fn a_raise_of_a_job_that_just_ended_is_harmless() {
+    let fake = Fake::start().await;
+    fake.hello(Some(hello_body(&FEATURES, "x")));
+    let e = boot(&fake).await;
+    assert!(!e.raise_job("gone", JobPriority::High).await.unwrap());
+    let _own = e.own(4);
+    e.track_job(4, "gone").await;
+    e.lift_task(4, JobPriority::High).await;
+    fake.script("POST", "/v1/jobs/bad/priority", vec![status(500)]);
+    assert!(e.raise_job("bad", JobPriority::High).await.is_err());
+}

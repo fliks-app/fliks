@@ -256,8 +256,12 @@ pub async fn enqueue(st: &AppState, new: NewTask) -> Result<Enqueued, TaskError>
 /// As `enqueue`, for a duplicate policy of a given entry point.
 pub async fn enqueue_as(st: &AppState, new: NewTask, entry: Entry) -> Result<Enqueued, TaskError> {
     let out = store::insert(&st.db, new, entry).await?;
-    if out.lifted {
-        exec::engine::raise(st, out.id).await;
+    if out.lifted
+        && let Ok(Some(row)) = store::get(&st.db, out.id).await
+    {
+        st.engine
+            .lift_task(out.id, model::engine_priority(row.priority))
+            .await;
     }
     if matches!(
         out.outcome,

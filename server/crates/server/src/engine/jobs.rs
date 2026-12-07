@@ -1,9 +1,10 @@
 //! Background-job waiters (`engine-glue.md` section E): `run_job` resolves on `BgJobDone`.
 use super::{Engine, EngineError};
 use crate::sync::MutexExt;
-use fliks_engine_core::api::{BgJobState, JobDevice, JobRequest, JobResult};
+use fliks_engine_core::api::{BgJobState, JobDevice, JobPriority, JobRequest, JobResult};
 use std::{
-    collections::HashMap,
+    borrow::Cow,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -62,6 +63,45 @@ impl Waiters {
             jobs.remove(id);
         }
         empty
+    }
+}
+
+/// What a task owns on the engine: its jobs in flight, and the priority it was lifted to meanwhile.
+#[derive(Default)]
+struct Owner {
+    jobs: HashSet<String>,
+    lifted: Option<JobPriority>,
+}
+
+/// The in-flight engine jobs of each running task (or leased step), by task id: what a lift raises.
+#[derive(Default)]
+pub(super) struct Owners(Mutex<HashMap<i64, Owner>>);
+
+impl Owners {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<i64, Owner>> {
+        self.0.lock_clean()
+    }
+
+    fn lifted(&self, task: i64) -> Option<JobPriority> {
+        self.lock().get(&task).and_then(|o| o.lifted)
+    }
+
+    fn forget_job(&self, id: &str) {
+        self.lock().values_mut().for_each(|o| {
+            o.jobs.remove(id);
+        });
+    }
+}
+
+/// Ends the ownership of a task's engine jobs when dropped.
+pub struct OwnerGuard {
+    engine: Engine,
+    task: i64,
+}
+
+impl Drop for OwnerGuard {
+    fn drop(&mut self) {
+        self.engine.inner.owners.lock().remove(&self.task);
     }
 }
 
@@ -154,6 +194,80 @@ impl Engine {
         }
     }
 
+    /// Starts owning engine jobs for `task`; the guard ends it (a panic included).
+    pub fn own(&self, task: i64) -> OwnerGuard {
+        self.inner.owners.lock().insert(task, Owner::default());
+        OwnerGuard {
+            engine: self.clone(),
+            task,
+        }
+    }
+
+    /// The job at the priority its task was lifted to, when that is more urgent than its own.
+    pub(super) fn at_task_priority<'a>(
+        &self,
+        task: Option<i64>,
+        req: &'a JobRequest,
+    ) -> Cow<'a, JobRequest> {
+        match task.and_then(|t| self.inner.owners.lifted(t)) {
+            Some(p) if p < req.priority.unwrap_or_default() => {
+                let mut lifted = req.clone();
+                lifted.priority = Some(p);
+                Cow::Owned(lifted)
+            }
+            _ => Cow::Borrowed(req),
+        }
+    }
+
+    /// Records `job` as in flight for an owned `task`; the priority it was lifted to, if any.
+    fn record(&self, task: i64, job: &str) -> Option<JobPriority> {
+        let mut owners = self.inner.owners.lock();
+        let o = owners.get_mut(&task)?;
+        o.jobs.insert(job.to_owned());
+        o.lifted
+    }
+
+    /// Tracks a job for `task`; a lifted task has it raised at once.
+    pub(crate) async fn track_job(&self, task: i64, job: &str) {
+        if let Some(p) = self.record(task, job) {
+            self.raise_logged(job, p).await;
+        }
+    }
+
+    /// Tracks a job just submitted at `req`'s priority: raised only when a lift landed after.
+    pub(super) async fn track_submitted(&self, task: i64, job: &str, req: &JobRequest) {
+        if let Some(p) = self.record(task, job)
+            && p < req.priority.unwrap_or_default()
+        {
+            self.raise_logged(job, p).await;
+        }
+    }
+
+    /// Lifts an owned task: its jobs in flight are raised to `priority`, and so is every job it
+    /// submits from now on. Raise only; a task that is not owned is left alone.
+    pub async fn lift_task(&self, task: i64, priority: JobPriority) {
+        let jobs: Vec<String> = {
+            let mut owners = self.inner.owners.lock();
+            let Some(o) = owners.get_mut(&task) else {
+                return;
+            };
+            if o.lifted.is_some_and(|p| p <= priority) {
+                return;
+            }
+            o.lifted = Some(priority);
+            o.jobs.iter().cloned().collect()
+        };
+        for job in jobs {
+            self.raise_logged(&job, priority).await;
+        }
+    }
+
+    async fn raise_logged(&self, job: &str, priority: JobPriority) {
+        if let Err(e) = self.raise_job(job, priority).await {
+            tracing::warn!("engine job {job} not raised: {e}");
+        }
+    }
+
     pub(super) fn job_progress(&self, id: &str, p: JobProgress) {
         let callbacks: Vec<Progress> = self
             .inner
@@ -174,6 +288,7 @@ impl Engine {
         result: Option<JobResult>,
         error: Option<String>,
     ) {
+        self.inner.owners.forget_job(id);
         let waiters = self.inner.jobs.lock().remove(id).unwrap_or_default();
         for w in waiters {
             let _ = w.done.send(Ok(JobEnd {
@@ -239,6 +354,7 @@ impl Engine {
     pub(super) async fn check_job(&self, id: &str) {
         match self.get_job(id).await {
             Ok(None) => {
+                self.inner.owners.forget_job(id);
                 let lost = self.inner.jobs.lock().remove(id).unwrap_or_default();
                 for w in lost {
                     let _ = w

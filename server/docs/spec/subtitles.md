@@ -197,7 +197,7 @@ None is a secret (no `secretsSet` entry). Provider credentials live in `subtitle
 - `SubtitleSchedulerService.tick`: every 6 h at minute 0 (rule 34); runs `searchMissingSubtitles` then `upgradeSubtitles` sequentially when due. It is a `jobs::cron::spawn` timer in `jobs::cron::server_tz()` (it fires every valid local time on DST days), with an in-memory `lastRun` (start 0). Not audited in `commands`; each pass holds its name's `jobs::Running` claim (rule 55). `jobs::runner::spawn` keeps skipping both names (`names::SUBTITLE`), so only this tick fires them on a schedule.
 - `SubtitleSearch`, `SubtitleUpgrade` commands: listed with cron `0 0-23/6 * * *` (`scheduler.md` rule 10), triggerable, dispatched by the scheduler framework (`scheduler.md`), recorded in `commands`, activity rows per file. Both have an arm of `jobs::bodies::run`; the manual path is a queued row plus a `jobs::Running` claim (a command already `queued`/`running` is 409 `Command "<name>" is already running`).
 - Per-file search guard (rule 36): in-memory state, none survives a restart. Sync (rule 47), OCR and transcription (files rule 27) are tasks and resume.
-- Engine jobs (`SubtitleOcr`, `SubtitleSync`): no timeout on the wait (`engine-glue.md` rule 30); the engine bounds them (extract 900 s, OCR tool 1800 s, ffsubsync 900 s: `fliks-engine/docs/spec/subtitle-jobs.md`).
+- Engine jobs (`SubtitleOcr`, `SubtitleSync`): a manual request joining a running automatic task (held by the engine during a playback) lifts it: its engine job in flight is raised to High (`tasks.md`). No timeout on the wait (`engine-glue.md` rule 30); the engine bounds them (extract 900 s, OCR tool 1800 s, ffsubsync 900 s: `fliks-engine/docs/spec/subtitle-jobs.md`).
 
 ## Vectors/parity
 
