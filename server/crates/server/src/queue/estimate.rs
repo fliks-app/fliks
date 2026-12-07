@@ -151,7 +151,9 @@ pub async fn remaining(st: &AppState, gate: &OptimizeGate) -> sqlx::Result<Estim
         );
     }
     debug_assert!(per_level.keys().all(|k| LEVELS.contains(&k.as_str())));
-    let suspended = if gate.paused {
+    let suspended = if per_level.is_empty() {
+        None
+    } else if gate.paused {
         Some("paused")
     } else if gate.global_pause {
         Some("global_pause")
@@ -270,5 +272,22 @@ mod tests {
         // 10 play seconds per wall second per slot: 1 slot + 2 slots.
         let secs = speeds(&st).await.unwrap().estimate(&play).reencode.unwrap();
         assert!((secs - 10.0).abs() < 0.01, "{secs}");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_empty_queue_is_not_suspended_without_a_worker(pool: sqlx::PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        let st = AppState::new(
+            pool.clone(),
+            crate::config::Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        let gate = OptimizeGate {
+            no_worker: true,
+            ..Default::default()
+        };
+        let e = remaining(&st, &gate).await.unwrap();
+        assert_eq!(e.suspended, None);
+        assert_eq!(e.eta_seconds, Some(0.0));
     }
 }

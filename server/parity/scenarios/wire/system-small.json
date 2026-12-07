@@ -466,6 +466,7 @@
         "body": {
           "counts": {},
           "estimate": {
+            "etaSeconds": 0.0,
             "perLevel": {}
           },
           "globalPause": false,
@@ -476,9 +477,7 @@
       },
       "ignore": [
         "$..endsAt",
-        "$.noWorker",
-        "$.estimate.etaSeconds",
-        "$.estimate.suspended"
+        "$.noWorker"
       ],
       "method": "GET",
       "path": "/api/optimize/queue"
