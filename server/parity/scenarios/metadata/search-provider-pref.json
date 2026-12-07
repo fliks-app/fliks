@@ -127,46 +127,44 @@
           {
             "existingMediaId": 18,
             "existingMediaType": "series",
-            "externalId": "2000",
-            "fanartUrl": null,
-            "genreIds": [
-              18
+            "externalId": "81189",
+            "genres": [
+              "Drama"
             ],
-            "genres": [],
+            "imdbId": "tt0903747",
             "mediaType": "series",
-            "originalTitle": "Breaking Bad (orig)",
+            "originalTitle": "Breaking Bad",
             "othersRequestStatus": null,
-            "overview": "Overview of Breaking Bad",
-            "posterUrl": "/api/images/remote/HxHxv_ie48Y03ltiDXdMvg/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIyMDAwLmpwZw",
-            "provider": "tmdb",
-            "rating": 8.1,
+            "overview": "TVDB overview",
+            "posterUrl": "/api/images/remote/CsYV8PXSEXFrc9AROB4K0g/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9wLmpwZw",
+            "provider": "tvdb",
+            "rating": 0,
             "requestStatus": null,
             "state": "owned",
             "title": "Breaking Bad",
-            "tmdbId": 2000,
+            "tmdbId": 1396,
+            "tvdbId": 81189,
             "year": 2008
           },
           {
             "existingMediaId": null,
             "existingMediaType": null,
-            "externalId": "1396",
-            "fanartUrl": null,
-            "genreIds": [
-              18
-            ],
+            "externalId": "999",
             "genres": [],
+            "imdbId": null,
             "mediaType": "series",
-            "originalTitle": "Better Call (orig)",
+            "originalTitle": "Other",
             "othersRequestStatus": null,
-            "overview": "Overview of Better Call",
-            "posterUrl": "/api/images/remote/NQKootPA51CX0_dXto1-1g/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIxMzk2LmpwZw",
-            "provider": "tmdb",
-            "rating": 8.1,
+            "overview": "",
+            "posterUrl": "/api/images/remote/2RcWg0vLHCb90ZAIjOkTcQ/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9vLmpwZw",
+            "provider": "tvdb",
+            "rating": 0,
             "requestStatus": null,
             "state": null,
-            "title": "Better Call",
-            "tmdbId": 1396,
-            "year": 2015
+            "title": "Other",
+            "tmdbId": 0,
+            "tvdbId": 999,
+            "year": null
           }
         ],
         "status": 200
@@ -233,46 +231,44 @@
           {
             "existingMediaId": 18,
             "existingMediaType": "series",
-            "externalId": "2000",
-            "fanartUrl": null,
-            "genreIds": [
-              18
+            "externalId": "81189",
+            "genres": [
+              "Drama"
             ],
-            "genres": [],
+            "imdbId": "tt0903747",
             "mediaType": "series",
-            "originalTitle": "Breaking Bad (orig)",
+            "originalTitle": "Breaking Bad",
             "othersRequestStatus": null,
-            "overview": "Overview of Breaking Bad",
-            "posterUrl": "/api/images/remote/HxHxv_ie48Y03ltiDXdMvg/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIyMDAwLmpwZw",
-            "provider": "tmdb",
-            "rating": 8.1,
+            "overview": "TVDB overview",
+            "posterUrl": "/api/images/remote/CsYV8PXSEXFrc9AROB4K0g/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9wLmpwZw",
+            "provider": "tvdb",
+            "rating": 0,
             "requestStatus": null,
             "state": "owned",
             "title": "Breaking Bad",
-            "tmdbId": 2000,
+            "tmdbId": 1396,
+            "tvdbId": 81189,
             "year": 2008
           },
           {
             "existingMediaId": null,
             "existingMediaType": null,
-            "externalId": "1396",
-            "fanartUrl": null,
-            "genreIds": [
-              18
-            ],
+            "externalId": "999",
             "genres": [],
+            "imdbId": null,
             "mediaType": "series",
-            "originalTitle": "Better Call (orig)",
+            "originalTitle": "Other",
             "othersRequestStatus": null,
-            "overview": "Overview of Better Call",
-            "posterUrl": "/api/images/remote/NQKootPA51CX0_dXto1-1g/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3AvdzUwMC9wb3N0ZXIxMzk2LmpwZw",
-            "provider": "tmdb",
-            "rating": 8.1,
+            "overview": "",
+            "posterUrl": "/api/images/remote/2RcWg0vLHCb90ZAIjOkTcQ/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9vLmpwZw",
+            "provider": "tvdb",
+            "rating": 0,
             "requestStatus": null,
             "state": null,
-            "title": "Better Call",
-            "tmdbId": 1396,
-            "year": 2015
+            "title": "Other",
+            "tmdbId": 0,
+            "tvdbId": 999,
+            "year": null
           }
         ],
         "status": 200

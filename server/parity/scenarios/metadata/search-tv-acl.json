@@ -66,7 +66,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/metadata/search/tv?q=breaking"
+      "path": "/api/metadata/search/tv?q=breaking&provider=tmdb"
     }
   ]
 }

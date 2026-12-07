@@ -14,12 +14,9 @@ import { TvService } from '../../../core/services/tv.service';
 import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
+import { MetadataService } from '../../../core/services/api/metadata.service';
 
 const KINDS = ['movie', 'series', 'book', 'comic', 'album'] as const;
-const DEFAULT_ORDER: Record<string, string[]> = {
-  movie: ['tmdb', 'tvdb'],
-  series: ['tmdb', 'tvdb'],
-};
 const orderKey = (kind: string) => `metadata.provider_order.${kind}`;
 
 interface Row {
@@ -46,11 +43,13 @@ export class MetadataSettingsComponent implements OnInit {
 
   private readonly registry = inject(PluginUiRegistryService);
   private readonly settings = inject(SettingsApiService);
+  private readonly metadata = inject(MetadataService);
   readonly tv = inject(TvService);
 
   readonly kinds = KINDS;
   readonly loading = signal(true);
   private readonly stored = signal<Record<string, string[]>>({});
+  private readonly defaults = signal<Record<string, string[]>>({});
   readonly providers = computed(() =>
     this.registry
       .pluginEntries()
@@ -67,8 +66,13 @@ export class MetadataSettingsComponent implements OnInit {
     try {
       const all = await this.settings.getAll();
       const out: Record<string, string[]> = {};
-      for (const kind of KINDS) out[kind] = parseOrder(all[orderKey(kind)]);
+      const defaults: Record<string, string[]> = {};
+      for (const kind of KINDS) {
+        out[kind] = parseOrder(all[orderKey(kind)]);
+        defaults[kind] = await this.metadata.providerOrder(kind);
+      }
       this.stored.set(out);
+      this.defaults.set(defaults);
     } catch {
       // The global HTTP interceptor toasts the failure.
     } finally {
@@ -78,7 +82,7 @@ export class MetadataSettingsComponent implements OnInit {
 
   private order(kind: string): string[] {
     const stored = this.stored()[kind];
-    return stored?.length ? stored : (DEFAULT_ORDER[kind] ?? []);
+    return stored?.length ? stored : (this.defaults()[kind] ?? []);
   }
 
   /** Stored order first, then the providers it does not name. */

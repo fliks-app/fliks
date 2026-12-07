@@ -233,14 +233,14 @@ async fn the_order_setting_picks_the_providers_of_a_kind() {
     };
     let md = &h.st.metadata;
     let series = MediaKind::Series;
-    assert_eq!(md.order(series), [Ns::TMDB, Ns::TVDB]);
-    h.set(
-        "metadata.provider_order.series",
-        r#"["tvdb","nope","tmdb","tvdb"]"#,
-    )
-    .await;
     assert_eq!(md.order(series), [Ns::TVDB, Ns::TMDB]);
     assert_eq!(md.resolve(None, series), Some(Ns::TMDB), "tvdb has no key");
+    h.set(
+        "metadata.provider_order.series",
+        r#"["tmdb","nope","tvdb","tmdb"]"#,
+    )
+    .await;
+    assert_eq!(md.order(series), [Ns::TMDB, Ns::TVDB]);
     h.set("metadata.provider_order.series", r#"["tvdb"]"#).await;
     assert_eq!(
         md.resolve(None, series),

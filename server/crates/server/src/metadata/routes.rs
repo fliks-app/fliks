@@ -131,13 +131,21 @@ pub(crate) async fn lang(st: &AppState, a: &impl Caller) -> Result<Resolved, App
 }
 
 /// Whether the TMDB provider answers (a client keys a request by `tmdbId` only then), and the available
-/// providers serving each kind, in the admin's order.
+/// providers serving each kind, in the admin's order, and that order with the unavailable ones.
 #[utoipa::path(get, path = "/api/metadata/providers", responses((status = 200)))]
 pub async fn providers(State(st): State<AppState>, a: Authed) -> Res {
     a.require(Action::Read, Subject::Media)?;
     let mut serving = serde_json::Map::new();
+    let mut order = serde_json::Map::new();
     let known = st.namespaces();
     for kind in MediaKind::ALL {
+        let names = st
+            .metadata
+            .order(kind)
+            .iter()
+            .map(|p| json!(p.as_str()))
+            .collect();
+        order.insert(kind.as_str().to_owned(), Value::Array(names));
         let list = match kind {
             MediaKind::Comic => super::comics::routes::serving(&st).await?,
             _ => st
@@ -152,6 +160,7 @@ pub async fn providers(State(st): State<AppState>, a: Authed) -> Res {
     Ok(Json(json!({
         "tmdb": st.metadata.available(Namespace::TMDB),
         "serving": serving,
+        "order": order,
     })))
 }
 

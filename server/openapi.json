@@ -3584,7 +3584,7 @@
         "tags": [
           "metadata"
         ],
-        "summary": "Whether the TMDB provider answers (a client keys a request by `tmdbId` only then), and the available\nproviders serving each kind, in the admin's order.",
+        "summary": "Whether the TMDB provider answers (a client keys a request by `tmdbId` only then), and the available\nproviders serving each kind, in the admin's order, and that order with the unavailable ones.",
         "operationId": "providers",
         "responses": {
           "200": {}
