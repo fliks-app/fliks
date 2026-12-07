@@ -122,7 +122,7 @@
                 "formatBitRate": 108286,
                 "formatName": "matroska,webm",
                 "formatStartSeconds": 0,
-                "schemaVersion": 9,
+                "schemaVersion": 10,
                 "subtitles": [],
                 "video": [
                   {
