@@ -288,9 +288,11 @@ async fn engine_failures_retry_then_fail_and_busy_does_not_count(pool: PgPool) {
             .await
             .unwrap();
         store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
-        store::fail(&pool, id, "w1", attempt, &err(JobErrorClass::Engine))
-            .await
-            .unwrap();
+        let e = JobError {
+            message: format!("crash {attempt}"),
+            ..err(JobErrorClass::Engine)
+        };
+        store::fail(&pool, id, "w1", attempt, &e).await.unwrap();
     }
     assert_eq!(state(&pool, id).await, "failed");
     let busy = job(&pool, None, "/m/b.mkv").await;
