@@ -1,10 +1,11 @@
 import UIKit
 import Capacitor
 
-class FlksViewController: CAPBridgeViewController {
+class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
 
     /// While immersive (the player), the first bottom-edge swipe goes to the page (the reaction row), the second to iOS.
     private var deferBottomEdge = false
+    private let longPressHaptic = UIImpactFeedbackGenerator(style: .medium)
 
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
         deferBottomEdge ? .bottom : []
@@ -17,6 +18,41 @@ class FlksViewController: CAPBridgeViewController {
             webView?.isInspectable = true
         }
         #endif
+        // WKWebView fires no contextmenu on a long-press; send the one Android's WebView does.
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
+        press.cancelsTouchesInView = false
+        press.allowedTouchTypes = [UITouch.TouchType.direct.rawValue as NSNumber]
+        press.delegate = self
+        webView?.addGestureRecognizer(press)
+    }
+
+    @objc private func longPressed(_ press: UILongPressGestureRecognizer) {
+        guard press.state == .began, let webView else { return }
+        let p = press.location(in: webView)
+        let js = """
+        (() => { const v = window.visualViewport;
+          const x = \(p.x) + (v?.offsetLeft ?? 0), y = \(p.y) + (v?.offsetTop ?? 0);
+          const t = document.elementFromPoint(x, y);
+          return !!t && !t.dispatchEvent(new MouseEvent('contextmenu',
+            { bubbles: true, cancelable: true, clientX: x, clientY: y })); })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] handled, _ in
+            if handled as? Bool == true { self?.longPressHaptic.impactOccurred() }
+        }
+    }
+
+    // A touch that stops a fling is not a press.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let view = touch.view else { return true }
+        return !sequence(first: view, next: \.superview).contains { ($0 as? UIScrollView)?.isDecelerating == true }
+    }
+
+    // A drag fails the press through allowableMovement; excluding scroll pans would also kill hold-then-scroll.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 
     // CAPBridgeViewController answers this from a static Info.plist list, so the

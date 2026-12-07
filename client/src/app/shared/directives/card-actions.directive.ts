@@ -4,9 +4,10 @@ import { CardAction, CardActionsService } from '../../core/services/card-actions
 import { TvService } from '../../core/services/tv.service';
 
 /** Put on a card's focusable host to open the contextual actions panel: TV registers actions on focus,
- * native mobile on a 500 ms long-press (cancelled on move/lift); web desktop is a no-op. */
+ * native mobile on the platform long-press (`contextmenu`, sent by the iOS shell); web desktop is a no-op. */
 @Directive({
   selector: '[appCardActions]',
+  exportAs: 'appCardActions',
 })
 export class CardActionsDirective implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -26,10 +27,6 @@ export class CardActionsDirective implements OnDestroy {
   /** Optional secondary line under the title in the panel header (e.g. year). */
   readonly actionsSubtitle = input<string>('');
 
-  private longPressTimer: number | null = null;
-  private longPressFired = false;
-  private touchStartX = 0;
-  private touchStartY = 0;
   private boundHandlers: { type: string; fn: (e: Event) => void }[] = [];
 
   constructor() {
@@ -37,17 +34,11 @@ export class CardActionsDirective implements OnDestroy {
       this.attach('focus', this.onFocus);
       this.attach('blur', this.onBlur);
     } else if (this.isMobileNative) {
-      this.attach('touchstart', this.onTouchStart, { passive: true });
-      this.attach('touchend', this.onTouchEnd);
-      this.attach('touchcancel', this.onTouchEnd);
-      this.attach('touchmove', this.onTouchMove, { passive: true });
-      // Suppress the synthetic context menu Android fires after a long-press
       this.attach('contextmenu', this.onContextMenu);
     }
   }
 
   ngOnDestroy() {
-    this.cancelLongPress();
     for (const { type, fn } of this.boundHandlers) {
       this.host.nativeElement.removeEventListener(type, fn);
     }
@@ -82,44 +73,31 @@ export class CardActionsDirective implements OnDestroy {
   }
 
   // ── Mobile: long-press ─────────────────────────────────────────────────
-  private onTouchStart(e: TouchEvent) {
-    const actions = this.currentActions();
-    if (!actions.length) return;
-    this.longPressFired = false;
-    const t = e.touches[0];
-    this.touchStartX = t?.clientX ?? 0;
-    this.touchStartY = t?.clientY ?? 0;
-    this.longPressTimer = window.setTimeout(() => {
-      this.service.register({
-        actions,
-        anchor: this.host.nativeElement,
-        title: this.actionsTitle(),
-        imageUrl: this.actionsImageUrl(),
-        imageAspect: this.actionsImageAspect(),
-        subtitle: this.actionsSubtitle(),
-      });
-      this.service.show();
-      this.longPressTimer = null;
-      this.longPressFired = true;
-    }, 500);
+  private openPanel(actions: CardAction[]) {
+    this.service.register({
+      actions,
+      anchor: this.host.nativeElement,
+      title: this.actionsTitle(),
+      imageUrl: this.actionsImageUrl(),
+      imageAspect: this.actionsImageAspect(),
+      subtitle: this.actionsSubtitle(),
+    });
+    this.service.show();
+    this.swallowGestureEnd();
   }
 
-  private onTouchMove(e: TouchEvent) {
-    if (this.longPressTimer === null) return;
-    const t = e.touches[0];
-    if (!t) return;
-    if (Math.abs(t.clientX - this.touchStartX) > 10 || Math.abs(t.clientY - this.touchStartY) > 10) {
-      this.cancelLongPress();
-    }
-  }
-
-  private onTouchEnd(e: TouchEvent) {
-    this.cancelLongPress();
-    if (!this.longPressFired) return;
-    this.longPressFired = false;
-    // WebKit hit-tests the compat click at the release point (the new sheet backdrop) and would dismiss the panel; swallow it.
-    if (e.cancelable) e.preventDefault();
-    this.swallowNextClick();
+  // On window: the lift may land outside the host (a forwarding caption). A press with no touch behind it
+  // (mouse) disarms on the next touchstart instead of eating that tap.
+  private swallowGestureEnd() {
+    const types = ['touchstart', 'touchend', 'touchcancel'];
+    const end = (e: Event) => {
+      for (const t of types) window.removeEventListener(t, end, true);
+      if (e.type === 'touchstart') return;
+      // WebKit hit-tests the compat click at the release point (the new sheet backdrop) and would dismiss the panel.
+      if (e.cancelable) e.preventDefault();
+      this.swallowNextClick();
+    };
+    for (const t of types) window.addEventListener(t, end, true);
   }
 
   /** Eat the one click that closes out the long-press gesture. Self-disarms on
@@ -140,15 +118,13 @@ export class CardActionsDirective implements OnDestroy {
     window.addEventListener('click', swallow, { capture: true });
   }
 
-  private onContextMenu(e: Event) {
-    // Suppress browser long-press menu when our panel is going to show
+  /** Also bound by hosts whose long-press area reaches past this element (a card caption). */
+  onContextMenu(e: Event) {
+    if (!this.isMobileNative) return;
+    const actions = this.currentActions();
+    if (!actions.length) return;
+    // Only a handled press is consumed, so the platform haptic means a menu opened.
     e.preventDefault();
-  }
-
-  private cancelLongPress() {
-    if (this.longPressTimer !== null) {
-      clearTimeout(this.longPressTimer);
-      this.longPressTimer = null;
-    }
+    this.openPanel(actions);
   }
 }
