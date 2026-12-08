@@ -495,6 +495,35 @@ async fn a_party_created_now_or_rescheduled_to_the_past_opens_its_lobby_at_once(
 }
 
 #[sqlx::test(migrations = false)]
+async fn going_live_announces_the_start_only_to_guests_outside_the_room(pool: PgPool) {
+    let c = ctx(pool).await;
+    more_media(&c, 1).await;
+    let (alice, a) = c.user("alice", true).await;
+    let (bob, b) = c.user("bob", true).await;
+    let (carol, cr) = c.user("carol", true).await;
+    c.follow(alice, bob).await;
+    c.follow(alice, carol).await;
+    let (mut sb, mut sc) = (c.stream(&b, "db").await, c.stream(&cr, "dc").await);
+    let (_, p) = c
+        .call(
+            "POST",
+            "/api/parties",
+            &a,
+            Some(json!({"name": "now", "mediaId": 1, "inviteeIds": [bob, carol]})),
+        )
+        .await;
+    let url = format!("/api/parties/{}", p["id"].as_i64().unwrap());
+    assert_eq!(events_of(&mut sb, "party.starting").await.len(), 1);
+    assert_eq!(events_of(&mut sc, "party.starting").await.len(), 1);
+    assert_eq!(join(&c, &url, &b, "db").await.0, 200);
+
+    let (s, _) = c.call("POST", &format!("{url}/start"), &a, None).await;
+    assert_eq!(s, 200);
+    assert!(events_of(&mut sb, "party.starting").await.is_empty());
+    assert_eq!(events_of(&mut sc, "party.starting").await.len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn host_switches_gate_reactions_and_chat_and_seed_the_next_party(pool: PgPool) {
     let c = ctx(pool).await;
     more_media(&c, 2).await;

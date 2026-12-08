@@ -109,7 +109,7 @@ To each member connection (`emit_to_connection`):
 
 To users (`emit_to_users`):
 - `party.invited { partyId, name, scheduledAt, host: { userId, username }, item: PartyItem|null }` to explicit invitees only (a link joiner upgraded by an invitation included, never a plain link join).
-- `party.starting { partyId, name }` to every guest 15 min before `scheduledAt` (at once for a party for now) and when a party goes live; also to an invitee added within 15 min of the start (always for "now") or while the party is live.
+- `party.starting { partyId, name }` to every guest 15 min before `scheduledAt` (at once for a party for now) and, when a party goes live, to the guests not already in its room (those learn it from `party.state`); also to an invitee added within 15 min of the start (always for "now") or while the party is live.
 - `party.updated { partyId }` to owner + every guest (to every connected user while the party is `public`, and once more to everyone when it stops being public) on reschedule, cancel, start, end, programme edit, every playback transition (each `party.state`, so a page outside the room shows the live position), and when a guest row is added by a link join or removed by a kick (the kicked user included) or a quit: the home rail refetches `GET /api/parties`.
 
 Clients drop any `party.state|programme|members|settings` whose `rev` is ≤ the last applied one, and refetch `GET /api/parties/{id}` after an SSE reconnect or a `rev` gap.
