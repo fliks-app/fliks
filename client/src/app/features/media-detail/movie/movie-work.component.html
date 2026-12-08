@@ -38,10 +38,8 @@
   (openDownloadDetail)="openDownloadDetailModal()"
   (likeToggled)="like.toggle()"
 >
-  @if (host.requestFlow.canRequest() && host.requestFlow.titleState(); as state) {
-    @if (state.requested) {
-      <app-request-watch heroActions [state]="state" [canManage]="host.requestFlow.canManage()" (changed)="host.requestFlow.onSubmitted()" />
-    }
+  @if (host.requestFlow.canRequest() && !titleFacts().hasFile && host.requestFlow.titleState()?.requested && host.requestFlow.titleState(); as state) {
+    <app-request-watch heroActions [state]="state" [canManage]="host.requestFlow.canManage()" (changed)="host.requestFlow.onSubmitted()" />
   }
   <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
 </app-detail-hero>
