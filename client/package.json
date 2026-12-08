@@ -45,7 +45,7 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/ios": "^8.6.3",
     "@capacitor/keyboard": "^8.0.6",
-    "@capacitor/network": "^8.0.1",
+    "@capacitor/network": "^9.0.2",
     "@capacitor/preferences": "^8.0.1",
     "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.2",
