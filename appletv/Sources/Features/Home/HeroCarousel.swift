@@ -23,7 +23,7 @@ struct HeroCarousel: View {
     @State private var scroll = 0.0
 
     /// The web hero's frame (12% of the screen + 412) under its 74 point top, grown for the larger TV text.
-    private let height: CGFloat = 672
+    private let height: CGFloat = 688
     private var current: Media? { items.isEmpty ? nil : items[index % items.count] }
     private var running: Bool { !reduceMotion && focus == nil && scenePhase == .active && items.count > 1 }
 
@@ -44,13 +44,14 @@ struct HeroCarousel: View {
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .bottomLeading)
         .overlay(alignment: .topLeading) {
             if let library {
-                Label { Text(library.name).foregroundStyle(.secondary) } icon: {
+                HStack(spacing: 10) {
                     Image(systemName: library.symbol).foregroundStyle(library.tint)
+                    Text(library.name).foregroundStyle(.primary)
                 }
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 32, weight: .bold))
                 .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
                 .padding(.leading, 60)
-                .padding(.top, 98)
+                .padding(.top, 60)
             }
         }
         .background {
@@ -85,30 +86,41 @@ struct HeroCarousel: View {
                 CachedAsyncImage(url: ImageURL.build(logo, size: .medium), contentMode: .fit) {
                     Text(m.title).font(.system(size: 64, weight: .bold))
                 }
-                .frame(maxWidth: 560, maxHeight: 100, alignment: .leading)
+                .frame(maxWidth: 480, maxHeight: 96, alignment: .leading)
             } else {
                 Text(m.title).font(.system(size: 52, weight: .bold)).lineLimit(2)
             }
-            HStack(spacing: 16) {
-                ForEach(facts(m), id: \.self) { Text($0) }
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
+            facts(m)
             if let overview = m.overview, !overview.isEmpty {
-                Text(overview).font(.body).lineLimit(2).frame(maxWidth: 900, alignment: .leading).padding(.top, 4)
+                Text(overview).font(.body).foregroundStyle(.primary.opacity(0.9)).lineLimit(2).frame(maxWidth: 900, alignment: .leading).padding(.top, 4)
             }
             actions(m).padding(.top, 12)
         }
-        .shadow(color: .black.opacity(0.4), radius: 8)
+        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
     }
 
-    private func facts(_ m: Media) -> [String] {
+    /// The web's meta row: the rating in the warning colour with its star, year, runtime, two genres and the kind's badge.
+    private func facts(_ m: Media) -> some View {
         var parts: [String] = []
         if let year = m.year { parts.append(String(year)) }
-        if let rating = m.rating, rating > 0 { parts.append(String(format: "%.1f ★", rating)) }
         if let runtime = m.runtime, runtime > 0 { parts.append(tr("media_detail.runtime_minutes", runtime)) }
         if let genres = m.genres, !genres.isEmpty { parts.append(genres.prefix(2).joined(separator: ", ")) }
-        return parts
+        return HStack(spacing: 16) {
+            if let rating = m.rating, rating > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "star.fill").font(.system(size: 22))
+                    Text(String(format: "%.1f", rating)).fontWeight(.semibold)
+                }
+                .foregroundStyle(Color.fliks("warning"))
+            }
+            ForEach(parts, id: \.self) { Text($0).foregroundStyle(.secondary) }
+            if let key = m.type.requestLabelKey {
+                Text(tr(key))
+                    .padding(.horizontal, 14).padding(.vertical, 2)
+                    .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .font(.callout)
     }
 
     /// A series swaps Details for Play once its episode is known; focus stays on the same button.
