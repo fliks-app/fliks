@@ -37,6 +37,7 @@ order, the rest names the scene (`04-movie-detail-big-buck-bunny.jpg`).
 | `ipad` | 2064x2752 portrait | App Store (`APP_IPAD_PRO_3GEN_129`) |
 | `appletv` | 3840x2160 | App Store tvOS |
 | `mac` | 2560x1600 | Mac App Store, the app window |
+| `web` | 1920x1080 | The web client with no browser frame: TrueNAS app catalog, docs |
 
 Every set is captured against a demo server in en-US and fr-FR, with the same scenes (home, movies
 list, genres, Big Buck Bunny detail, player, search) where the device allows. Apple stores take PNG or
@@ -51,6 +52,7 @@ How each set is captured:
 - `appletv`: the tvOS app in the Apple TV 4K simulator, driven by a UI test. No genres view and no trending
   on tvOS, so that set skips those two scenes and its search shot shows a query's results.
 - `mac`: the released desktop client's window at its default 1280x800 on a Retina screen.
+- `web`: the web client in Chromium (kiosk, 1920x1080) on a virtual display.
 
 The player shows no translated text, so each device's `05-player-*` is captured once and the same file
 serves every locale. The capture scripts drive each app against the demo server (sign-in, library names in the capture
