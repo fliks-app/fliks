@@ -4559,7 +4559,7 @@
         "gpu_reserve": "GPU-Optimierungen während der Wiedergabe pausieren",
         "gpu_reserve_hint": "Die Wiedergabe auf diesem Server pausiert seine eigenen Optimierungen, auch auf der GPU; entfernte Worker werden dadurch nicht pausiert. Die Zahl zählt GPU-Lesezugriffe der Wiedergabe nur für den verbleibenden Fall.",
         "cpu_weight": "Gewicht einer Software-Kodierung",
-        "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt (Erweitert → Engine → ffmpeg-CPU-Budget).",
+        "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt (Erweitert → Engine → ffmpeg-CPU-Budget). Software-Optimierungen pausieren, solange auf dieser Engine ein Video abgespielt wird.",
         "devices_hint": "Standardwerte für alle Geräte. Jedes Gerät kann eigene Einstellungen haben unter",
         "saved": "Einstellungen gespeichert",
         "verify": "Überprüfung",
@@ -6409,7 +6409,7 @@
         "unsupported": "Nicht unterstützte Spur",
         "verify": "Überprüfung fehlgeschlagen",
         "lease_lost": "Worker verloren",
-        "hardware": "GPU-Kodierung fehlgeschlagen, in Software wiederholt"
+        "hardware": "GPU-Kodierung fehlgeschlagen"
       },
       "details": "Details",
       "info": {
@@ -7550,7 +7550,7 @@
         "shared": "Mit einer anderen Datei geteilt, unverändert belassen.",
         "unknown": "Der Auftrag ist fehlgeschlagen. {{reason}}",
         "lease_lost": "Der Worker antwortete nicht mehr, während er die Aufgabe hielt. {{reason}}",
-        "hardware": "Die GPU-Kodierung ist fehlgeschlagen und wurde in Software wiederholt. {{reason}}"
+        "hardware": "Die GPU-Kodierung ist fehlgeschlagen. {{reason}}"
       }
     },
     "wait": {

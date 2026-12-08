@@ -107,15 +107,14 @@ impl Settings {
         self.open_at((t.hour() * 60 + t.minute()) as u16)
     }
 
-    /// The slots a device runs: the admin's cap, else what it declares; the CPU's default is also
-    /// held under the engine's ffmpeg budget divided by `cpuWeight`.
+    /// The slots a device runs: the admin's cap, else what it declares; the CPU's is held under the
+    /// engine's ffmpeg budget divided by `cpuWeight` (a cap of 0 stays 0).
     pub fn max_jobs(&self, who: Principal, d: &WorkerDevice) -> u32 {
-        scoped(&self.device_max_jobs, who, &d.id).unwrap_or_else(|| match d.budget {
-            Some(budget) if d.id == "cpu" => {
-                d.max_jobs.min((budget / self.cpu_weight.max(1)).max(1))
-            }
-            _ => d.max_jobs,
-        })
+        let cap = scoped(&self.device_max_jobs, who, &d.id).unwrap_or(d.max_jobs);
+        match d.budget {
+            Some(budget) if d.id == "cpu" => cap.min((budget / self.cpu_weight.max(1)).max(1)),
+            _ => cap,
+        }
     }
 
     /// Hardware reads that pause the device's GPU jobs.
@@ -205,7 +204,9 @@ mod tests {
         assert_eq!(s.max_jobs(l, &cpu(None)), 8);
         let mut capped = Settings::default();
         capped.device_max_jobs.insert("cpu".into(), 6);
-        assert_eq!(capped.max_jobs(l, &cpu(Some(8))), 6);
+        assert_eq!(capped.max_jobs(l, &cpu(Some(8))), 4);
+        capped.device_max_jobs.insert("cpu".into(), 0);
+        assert_eq!(capped.max_jobs(l, &cpu(Some(8))), 0);
     }
 
     #[test]

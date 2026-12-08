@@ -207,25 +207,17 @@
                   <td>{{ jobDevice(j) ?? '-' }}</td>
                   <td>
                     <div class="flex items-center gap-2">
-                      @if (j.stage === 'upload') {
-                        <progress
-                          class="progress progress-primary w-24"
-                          [value]="(j.uploaded ?? 0) * 100"
-                          max="100"
-                          [attr.aria-label]="'optimize.queue.progress_of' | translate: { title: jobTitle(j) }"
-                        ></progress>
-                        <span class="text-sm tabular-nums">{{
-                          'optimize.queue.uploading' | translate: { pct: ((j.uploaded ?? 0) * 100).toFixed(0) }
-                        }}</span>
-                      } @else {
-                        <progress
-                          class="progress progress-primary w-24"
-                          [value]="j.progress * 100"
-                          max="100"
-                          [attr.aria-label]="'optimize.queue.progress_of' | translate: { title: jobTitle(j) }"
-                        ></progress>
-                        <span class="text-sm tabular-nums">{{ (j.progress * 100).toFixed(0) }}%</span>
-                      }
+                      <progress
+                        class="progress progress-primary w-24"
+                        [value]="(j.stage === 'upload' ? (j.uploaded ?? 0) : j.progress) * 100"
+                        max="100"
+                        [attr.aria-label]="'optimize.queue.progress_of' | translate: { title: jobTitle(j) }"
+                      ></progress>
+                      <span class="text-sm tabular-nums">{{
+                        j.stage === 'upload'
+                          ? ('optimize.queue.uploading' | translate: { pct: ((j.uploaded ?? 0) * 100).toFixed(0) })
+                          : (j.progress * 100).toFixed(0) + '%'
+                      }}</span>
                       @if (stateKey(j); as key) {
                         <span class="badge badge-sm" [class.badge-warning]="j.paused">{{
                           (pauseKey(j) ?? 'optimize.queue.job.' + key) | translate

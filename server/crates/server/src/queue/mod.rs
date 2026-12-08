@@ -121,6 +121,11 @@ pub enum Claim {
     Refused,
 }
 
+/// A `notReady` report is repeated every heartbeat: older than two of them, it no longer holds.
+fn not_ready_fresh() -> Duration {
+    Duration::from_secs(u64::from(2 * store::HEARTBEAT_S))
+}
+
 /// A `download` resolve younger than this may be a client still reading the file.
 const DOWNLOAD_HOLD: Duration = Duration::from_secs(600);
 
@@ -149,7 +154,7 @@ impl Shared {
         let id = (key.to_owned(), device.to_owned());
         let since = g
             .get(&id)
-            .filter(|n| n.reason == reason && n.at.elapsed() < LIVE)
+            .filter(|n| n.reason == reason && n.at.elapsed() < not_ready_fresh())
             .map_or_else(chrono::Utc::now, |n| n.since);
         g.insert(
             id,
@@ -167,13 +172,12 @@ impl Shared {
             .remove(&(key.to_owned(), device.to_owned()));
     }
 
-    /// The reports of the instance's devices, those repeated within `2 x HEARTBEAT_S`.
+    /// The reports of the instance's devices; those not repeated within the window are dropped.
     pub fn not_ready(&self, key: &str) -> HashMap<String, NotReady> {
-        let fresh = Duration::from_secs(u64::from(2 * store::HEARTBEAT_S));
-        self.not_ready
-            .lock_clean()
-            .iter()
-            .filter(|((k, _), n)| k == key && n.at.elapsed() < fresh)
+        let mut g = self.not_ready.lock_clean();
+        g.retain(|_, n| n.at.elapsed() < not_ready_fresh());
+        g.iter()
+            .filter(|((k, _), _)| k == key)
             .map(|((_, d), n)| (d.clone(), *n))
             .collect()
     }

@@ -312,14 +312,15 @@ pub struct WorkerRow {
     karaoke: bool,
     /// The prefix of its scoped `deviceMaxJobs` keys.
     scope: String,
-    /// Per device id: the cap its leases apply, 0 = no encode; the `cpu` one is the effective
-    /// concurrency, held under the engine budget.
+    /// Per device id: the cap its leases apply, 0 = no encode; the `cpu` one is also held under
+    /// the engine budget divided by `cpuWeight`.
     max_jobs: BTreeMap<String, u32>,
     /// Per device id: why it has room but takes no lease, while its worker still reports it.
     not_ready: BTreeMap<String, NotReadyRow>,
     /// It could not open a file: leased nothing until it restarts or its token changes.
     blocked: bool,
-    /// Its token reads over HTTP but its engine cannot read from the worker URL: leased nothing.
+    /// Its token reads over HTTP but its engine cannot read from the worker URL, or runs another
+    /// version than the front: leased nothing.
     needs_update: bool,
     #[serde(with = "iso_ms")]
     last_seen_at: DateTime<Utc>,

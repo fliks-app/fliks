@@ -160,7 +160,11 @@ async fn wait_facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<WaitFacts>
         after: store::pending_deps(&st.db, &queued_ids).await?,
         lanes: store::lane_running(&st.db, &lanes).await?,
         optimize,
-        pauses: crate::queue::store::pause_reasons(&st.db, &running_ids).await?,
+        pauses: if running_ids.is_empty() {
+            HashMap::new()
+        } else {
+            crate::queue::store::pause_reasons(&st.db, &running_ids).await?
+        },
     })
 }
 

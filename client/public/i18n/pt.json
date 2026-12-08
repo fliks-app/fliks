@@ -4559,7 +4559,7 @@
         "gpu_reserve": "Pausar as otimizações GPU durante a reprodução",
         "gpu_reserve_hint": "A reprodução neste servidor pausa as suas próprias otimizações, GPU incluída; os workers remotos não são pausados por ela. O número só conta leituras GPU de reprodução para o caso restante.",
         "cpu_weight": "Peso de uma codificação por software",
-        "cpu_weight_hint": "A quantas transcodificações de reprodução equivale uma codificação por software no orçamento de CPU (Avançado → Motor → Orçamento de CPU do ffmpeg).",
+        "cpu_weight_hint": "A quantas transcodificações de reprodução equivale uma codificação por software no orçamento de CPU (Avançado → Motor → Orçamento de CPU do ffmpeg). As otimizações por software pausam enquanto um vídeo é reproduzido nesse motor.",
         "devices_hint": "Valores padrão de todos os dispositivos. Cada dispositivo pode ter as suas próprias definições em",
         "saved": "Definições guardadas",
         "verify": "Verificação",
@@ -6409,7 +6409,7 @@
         "unsupported": "Faixa não suportada",
         "verify": "Verificação falhou",
         "lease_lost": "Worker perdido",
-        "hardware": "Codificação por GPU falhou, refeita por software"
+        "hardware": "Codificação por GPU falhou"
       },
       "details": "Detalhes",
       "info": {
@@ -7550,7 +7550,7 @@
         "shared": "Partilhado com outro ficheiro, deixado como está.",
         "unknown": "O trabalho falhou. {{reason}}",
         "lease_lost": "O worker deixou de responder enquanto tinha a tarefa. {{reason}}",
-        "hardware": "A codificação por GPU falhou e foi refeita por software. {{reason}}"
+        "hardware": "A codificação por GPU falhou. {{reason}}"
       }
     },
     "wait": {

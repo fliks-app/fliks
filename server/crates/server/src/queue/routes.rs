@@ -386,15 +386,39 @@ pub async fn lease(
 /// A token worker leases nothing until it reads from its own worker URL (unless it shares the
 /// library) and runs the front's engine version.
 pub(super) async fn needs_update(st: &AppState, w: &Worker, reach: &Reach) -> bool {
+    let front = st.engine.hello().await.map(|f| f.engine_version);
+    outdated(w, reach, front.as_deref())
+}
+
+pub(super) fn outdated(w: &Worker, reach: &Reach, front: Option<&str>) -> bool {
     if !matches!(w.principal, Principal::Token(_)) {
         return false;
     }
     let old = !matches!(reach, Reach::Path(_)) && !w.features.iter().any(|f| f == RELATIVE_INPUT);
-    old || st
-        .engine
-        .hello()
-        .await
-        .is_some_and(|f| f.engine_version != w.engine_version)
+    old || front.is_some_and(|f| f != w.engine_version)
+}
+
+/// Whether a live CPU device could redo the job's plan in software.
+async fn cpu_can_redo(st: &AppState, id: i64) -> Result<bool, AppError> {
+    let Some(codec) = store::plan_codec(&st.db, id).await.map_err(db)? else {
+        return Ok(true);
+    };
+    let conf = settings::load(&st.db).await.map_err(db)?;
+    for (key, w, _) in st.queue.workers() {
+        let Ok(reach) = reach_of(st, w.principal).await else {
+            continue;
+        };
+        if st.queue.blocked(&key) || needs_update(st, &w, &reach).await {
+            continue;
+        }
+        let cpu = w.devices.iter().find(|d| d.id == store::CPU_DEVICE);
+        if cpu.is_some_and(|d| {
+            conf.max_jobs(w.principal, d) > 0 && codec_split(&d.encoders).1.contains(&codec)
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Codecs an eligible live device encodes in hardware: on every worker, and on the path-reading ones.
@@ -559,6 +583,9 @@ pub async fn result(
         {
             st.queue.block(&key);
             store::hand_back(&st.db, id, &key, attempt, &e).await
+        }
+        Some(e) if e.class == JobErrorClass::Hardware && !cpu_can_redo(&st, id).await? => {
+            store::fail_final(&st.db, id, &key, attempt, &e).await
         }
         Some(e) => store::fail(&st.db, id, &key, attempt, &e).await,
         None => {

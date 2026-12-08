@@ -74,15 +74,12 @@ pub async fn release(pool: &PgPool, task_id: i64) -> sqlx::Result<bool> {
 }
 
 /// A worker cut off for less than this past `leaseUntil` keeps its lease, which lines up with `LIVE`.
-const LEASE_GRACE_S: i64 = 120;
+pub const LEASE_GRACE_S: i64 = 120;
 
 /// The one definition of a live lease (over `w`), for the sweep and the HTTP read grant.
 pub fn lease_alive() -> String {
     format!(r#"w."leaseUntil" >= now() - make_interval(secs => {LEASE_GRACE_S})"#)
 }
-
-/// Seconds a grant or a lease still counts, past `leaseUntil`.
-pub const GRACE_S: f64 = LEASE_GRACE_S as f64;
 
 /// Expired leases go back to the queue; a lost worker is not a failure.
 pub async fn expire(pool: &PgPool) -> sqlx::Result<u64> {
@@ -815,6 +812,28 @@ pub async fn fail_with(
     settle(pool, id, key, attempt, err, result, None).await
 }
 
+/// A hardware failure with no CPU device left to redo it in software: the job ends.
+pub async fn fail_final(
+    pool: &PgPool,
+    id: i64,
+    key: &str,
+    attempt: i32,
+    err: &JobError,
+) -> sqlx::Result<Settled> {
+    settle(pool, id, key, attempt, err, None, Some(Next::Fail)).await
+}
+
+/// The codec a job's plan encodes to.
+pub async fn plan_codec(pool: &PgPool, id: i64) -> sqlx::Result<Option<String>> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT t.payload #>> '{{plan,codec}}' FROM {FROM} WHERE w."jobId" = $1"#
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .flatten())
+}
+
 /// A failure of the worker, not of the job: queued again at once for another worker, not counted.
 pub async fn hand_back(
     pool: &PgPool,
@@ -857,8 +876,9 @@ async fn settle(
     let same_class = prev.is_some_and(|p| p["class"] == error["class"]);
     let mut next = next;
     let mut result = result;
-    let to_software = err.class == JobErrorClass::Hardware && !row.software;
-    if err.class == JobErrorClass::Hardware {
+    let hardware = err.class == JobErrorClass::Hardware && next.is_none();
+    let to_software = hardware && !row.software;
+    if hardware {
         // A hardware failure moves the plan to software once; on a software plan it ends the job.
         next = Some(if to_software {
             Next::Retry { delay_s: 0 }
@@ -895,7 +915,7 @@ async fn settle(
         Next::Skip => worker::end_in(&mut tx, id, &Finish::skipped(error, result)).await?,
         Next::Retry { delay_s } => {
             sqlx::query(
-                r#"UPDATE tasks SET state = 'queued', phase = NULL, error = $2, result = COALESCE($4, result),
+                r#"UPDATE tasks SET state = 'queued', phase = NULL, error = $2, result = CASE WHEN $4::jsonb IS NULL THEN result ELSE COALESCE(result, '{}'::jsonb) || $4::jsonb END,
                      payload = CASE WHEN $5 THEN jsonb_set(payload, '{plan,software}', 'true') ELSE payload END,
                      "notBefore" = now() + make_interval(secs => $3)
                    WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#,

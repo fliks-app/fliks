@@ -459,7 +459,7 @@ export interface OptimizeWorker {
   maxJobs: Record<string, number>;
   /** It could not open a file: takes no job until it restarts or its token changes. */
   blocked: boolean;
-  /** Its token reads over HTTP but its engine predates reading from the worker URL: leased nothing. */
+  /** Its engine cannot read from the worker URL or runs another version than the front: leased nothing. */
   needsUpdate?: boolean;
   /** Per device id: why it takes no new job now. */
   notReady?: Record<string, { reason: PauseReason; since: string }>;

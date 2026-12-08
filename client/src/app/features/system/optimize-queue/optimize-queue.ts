@@ -483,12 +483,12 @@ export class OptimizeQueueComponent implements OnInit {
     return j.mediaId != null && j.mediaType ? mediaDetailLink(j.mediaType, j.mediaId) : null;
   }
 
-  /** Badge of a running job; none while it simply progresses. */
-  /** Text key of why a running job is paused, null when it is not or the server gave no reason. */
+  /** Text key of why a running job is paused; null when it is not or the server gave no reason. */
   pauseKey(j: Pick<OptimizeJob, 'paused' | 'pauseReason'>): string | null {
     return j.paused && j.pauseReason ? `tasks.pause_reason.${j.pauseReason}` : null;
   }
 
+  /** Badge of a running job; none while it simply progresses. */
   stateKey(j: OptimizeJob): string | null {
     if (j.state !== 'leased') return j.state;
     return j.paused ? 'paused' : null;

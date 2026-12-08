@@ -163,7 +163,7 @@ pub async fn grant_answer(
         allow: true,
         path: Some(path.to_string_lossy().into_owned()),
         owner_id: Some("worker".into()),
-        ttl_s: Some((remaining + store::GRACE_S).min(MAX_TTL_S)),
+        ttl_s: Some((remaining + store::LEASE_GRACE_S as f64).min(MAX_TTL_S)),
         ..deny
     }))
 }

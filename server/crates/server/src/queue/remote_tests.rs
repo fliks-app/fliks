@@ -448,3 +448,129 @@ async fn the_settings_feed_answers_changed_settings_and_holds_equal_ones(pool: P
     assert_eq!(held.status(), StatusCode::NO_CONTENT);
     let _ = std::fs::remove_dir_all(staged.parent().unwrap());
 }
+
+fn token_worker(tid: i32, encoders: &[&str]) -> super::Worker {
+    let device: fliks_engine_core::api::WorkerDevice = serde_json::from_value(json!({
+        "id": "cpu", "encoders": encoders, "decoders": [], "maxJobs": 1, "pause": "suspend"
+    }))
+    .unwrap();
+    super::Worker {
+        principal: super::Principal::Token(tid),
+        engine_version: "1".into(),
+        devices: vec![device],
+        features: vec![super::routes::RELATIVE_INPUT.into()],
+    }
+}
+
+async fn post(
+    st: &AppState,
+    token: &str,
+    uri: &str,
+    body: serde_json::Value,
+) -> axum::response::Response {
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    worker_router()
+        .with_state(st.clone())
+        .oneshot(req)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_not_ready_lease_answers_204_at_once_and_is_recorded(pool: PgPool) {
+    let (st, token, _, staged) = world(&pool).await;
+    let tid: i32 = sqlx::query_scalar("SELECT id FROM worker_tokens")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let key = format!("t{tid}:w");
+    st.queue.register(key.clone(), token_worker(tid, &[]));
+    let started = std::time::Instant::now();
+    let res = post(
+        &st,
+        &token,
+        "/engine/jobs/lease",
+        json!({"workerId": "w", "deviceId": "cpu", "notReady": "gpu_playback"}),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    assert_eq!(
+        st.queue.not_ready(&key)["cpu"].reason,
+        fliks_engine_core::api::PauseReason::GpuPlayback
+    );
+    let _ = std::fs::remove_dir_all(staged.parent().unwrap());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hardware_failure_fails_the_job_when_no_cpu_can_redo_it(pool: PgPool) {
+    let (st, token, job, staged) = world(&pool).await;
+    let tid: i32 = sqlx::query_scalar("SELECT id FROM worker_tokens")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE tasks SET payload = jsonb_set(payload, '{plan,codec}', '"hevc"')"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let result = json!({"workerId": "w", "attempt": 1, "ok": false, "outSize": 0,
+        "error": {"class": "hardware", "message": "nvenc failed"}});
+    st.queue
+        .register(format!("t{tid}:w"), token_worker(tid, &["hevc_nvenc"]));
+    let res = post(
+        &st,
+        &token,
+        &format!("/engine/jobs/{job}/result"),
+        result.clone(),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(testing::state(&pool, job).await, "failed");
+    let _ = std::fs::remove_dir_all(staged.parent().unwrap());
+}
+
+#[test]
+fn a_token_worker_on_another_engine_version_needs_an_update() {
+    let w = super::Worker {
+        features: vec![super::routes::RELATIVE_INPUT.into()],
+        ..token_worker(1, &[])
+    };
+    let http = super::routes::Reach::Http;
+    assert!(!super::routes::outdated(&w, &http, Some("1")));
+    assert!(!super::routes::outdated(&w, &http, None));
+    assert!(super::routes::outdated(&w, &http, Some("2")));
+    let local = super::Worker {
+        principal: super::Principal::Local,
+        ..w
+    };
+    assert!(!super::routes::outdated(&local, &http, Some("2")));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hardware_failure_is_redone_when_a_cpu_can_encode_the_codec(pool: PgPool) {
+    let (st, token, job, staged) = world(&pool).await;
+    let tid: i32 = sqlx::query_scalar("SELECT id FROM worker_tokens")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE tasks SET payload = jsonb_set(payload, '{plan,codec}', '"hevc"')"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    st.queue.register(
+        format!("t{tid}:w"),
+        token_worker(tid, &["hevc_nvenc", "libx265"]),
+    );
+    let body = json!({"workerId": "w", "attempt": 1, "ok": false, "outSize": 0,
+        "error": {"class": "hardware", "message": "nvenc failed"}});
+    let res = post(&st, &token, &format!("/engine/jobs/{job}/result"), body).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(testing::state(&pool, job).await, "queued");
+    let _ = std::fs::remove_dir_all(staged.parent().unwrap());
+}

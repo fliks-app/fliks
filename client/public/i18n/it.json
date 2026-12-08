@@ -4559,7 +4559,7 @@
         "gpu_reserve": "Metti in pausa le ottimizzazioni GPU durante la riproduzione",
         "gpu_reserve_hint": "La riproduzione su questo server mette in pausa le sue ottimizzazioni, GPU compresa; i worker remoti non vengono messi in pausa. Il numero conta le letture GPU di riproduzione solo per il caso restante.",
         "cpu_weight": "Peso di una codifica software",
-        "cpu_weight_hint": "A quante transcodifiche di riproduzione equivale una codifica software nel budget CPU (Avanzate → Motore → Budget CPU di ffmpeg).",
+        "cpu_weight_hint": "A quante transcodifiche di riproduzione equivale una codifica software nel budget CPU (Avanzate → Motore → Budget CPU di ffmpeg). Le ottimizzazioni software si mettono in pausa mentre un video è in riproduzione su quel motore.",
         "devices_hint": "Valori predefiniti di tutti i dispositivi. Ogni dispositivo può avere impostazioni proprie in",
         "saved": "Impostazioni salvate",
         "verify": "Verifica",
@@ -6409,7 +6409,7 @@
         "unsupported": "Traccia non supportata",
         "verify": "Verifica non riuscita",
         "lease_lost": "Worker perso",
-        "hardware": "Codifica GPU non riuscita, rifatta in software"
+        "hardware": "Codifica GPU non riuscita"
       },
       "details": "Dettagli",
       "info": {
@@ -7550,7 +7550,7 @@
         "shared": "Condiviso con un altro file, lasciato così com'è.",
         "unknown": "Il lavoro non è riuscito. {{reason}}",
         "lease_lost": "Il worker ha smesso di rispondere mentre teneva il processo. {{reason}}",
-        "hardware": "La codifica GPU non è riuscita ed è stata rifatta in software. {{reason}}"
+        "hardware": "La codifica GPU non è riuscita. {{reason}}"
       }
     },
     "wait": {

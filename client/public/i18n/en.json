@@ -4559,7 +4559,7 @@
         "gpu_reserve": "Pause GPU optimizations during playback",
         "gpu_reserve_hint": "Playback on this server pauses its own optimizations, GPU included; remote workers are not paused by it. The number only counts GPU playback reads for the remaining case.",
         "cpu_weight": "Weight of a software encode",
-        "cpu_weight_hint": "How many playback transcodes a software encode counts for in the CPU budget (Advanced → Engine → ffmpeg CPU budget).",
+        "cpu_weight_hint": "How many playback transcodes a software encode counts for in the CPU budget (Advanced → Engine → ffmpeg CPU budget). Software optimizations pause while a video plays on that engine.",
         "devices_hint": "Defaults for every device. Each device can have its own settings in",
         "saved": "Settings saved",
         "verify": "Verification",
@@ -6411,7 +6411,7 @@
         "unsupported": "Unsupported track",
         "verify": "Verification failed",
         "lease_lost": "Worker lost",
-        "hardware": "GPU encode failed, redone in software"
+        "hardware": "GPU encode failed"
       },
       "details": "Details",
       "info": {
@@ -7550,7 +7550,7 @@
         "shared": "Shared with another file, left as it is.",
         "unknown": "The job failed. {{reason}}",
         "lease_lost": "The worker stopped answering while it held the job. {{reason}}",
-        "hardware": "The GPU encode failed and was redone in software. {{reason}}"
+        "hardware": "The GPU encode failed. {{reason}}"
       }
     },
     "wait": {

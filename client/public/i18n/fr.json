@@ -4559,7 +4559,7 @@
         "gpu_reserve": "Pause des optimisations GPU pendant les lectures",
         "gpu_reserve_hint": "La lecture sur ce serveur met en pause ses propres optimisations, GPU compris ; les workers distants ne sont pas mis en pause par elle. Le nombre ne compte les lectures GPU que pour le cas restant.",
         "cpu_weight": "Poids d'un encodage logiciel",
-        "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU (Avancé → Moteur → Budget CPU ffmpeg).",
+        "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU (Avancé → Moteur → Budget CPU ffmpeg). Les optimisations logicielles se mettent en pause pendant la lecture d'une vidéo sur ce moteur.",
         "devices_hint": "Valeurs par défaut de tous les appareils. Chaque appareil peut avoir ses propres réglages dans",
         "saved": "Réglages enregistrés",
         "verify": "Vérification",
@@ -6411,7 +6411,7 @@
         "unsupported": "Piste non prise en charge",
         "verify": "Vérification échouée",
         "lease_lost": "Worker perdu",
-        "hardware": "Encodage GPU échoué, refait en logiciel"
+        "hardware": "Encodage GPU échoué"
       },
       "details": "Détails",
       "info": {
@@ -7550,7 +7550,7 @@
         "shared": "Partagé avec un autre fichier, laissé tel quel.",
         "unknown": "La tâche a échoué. {{reason}}",
         "lease_lost": "Le worker a cessé de répondre pendant qu'il tenait la tâche. {{reason}}",
-        "hardware": "L'encodage GPU a échoué et a été refait en logiciel. {{reason}}"
+        "hardware": "L'encodage GPU a échoué. {{reason}}"
       }
     },
     "wait": {
