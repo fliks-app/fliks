@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Submits a build uploaded to App Store Connect for App Review, once Apple has processed it.
-Before submitting, syncs the committed store/ screenshots of the platform into the version's localizations.
+Before submitting, syncs the committed store/screenshots of the platform into the version's localizations.
 
 Usage: asc-submit.py <IOS|TV_OS|MAC_OS> <version> <build number>
 Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH (the .p8 key).
@@ -11,13 +11,13 @@ API = "https://api.appstoreconnect.apple.com/v1"
 BUNDLE_ID = "media.fliks.app"
 EDITABLE = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY")
 IN_FLIGHT = "WAITING_FOR_REVIEW,IN_REVIEW,ACCEPTED,PENDING_DEVELOPER_RELEASE,PENDING_APPLE_RELEASE,PROCESSING_FOR_DISTRIBUTION"
-STORE = pathlib.Path(__file__).resolve().parents[2] / "store"
-# Per platform: its screenshots dir, and slot dir ("" for a single slot) -> ScreenshotDisplayType.
+SHOTS = pathlib.Path(__file__).resolve().parents[2] / "store/screenshots"
+# Per platform: the device dirs of store/screenshots/<locale>/ it owns -> ScreenshotDisplayType.
 # The enum has no 6.3" value: APP_IPHONE_61 takes the medium Dynamic Island size (iPhone 14 Pro and later).
 SCREENSHOTS = {
-    "IOS": ("ios", {"iphone-63": "APP_IPHONE_61", "ipad-13": "APP_IPAD_PRO_3GEN_129"}),
-    "TV_OS": ("appletv", {"": "APP_APPLE_TV"}),
-    "MAC_OS": ("macos", {"": "APP_DESKTOP"}),
+    "IOS": {"iphone": "APP_IPHONE_61", "ipad": "APP_IPAD_PRO_3GEN_129"},
+    "TV_OS": {"appletv": "APP_APPLE_TV"},
+    "MAC_OS": {"mac": "APP_DESKTOP"},
 }
 WHATS_NEW = {
     "en": "Bug fixes and performance improvements.",
@@ -65,10 +65,9 @@ def call(method, path, data=None):
 
 
 def local_screenshots(root, platform, locale):
-    """Yields (ScreenshotDisplayType, files in upload order) for each non-empty slot of a locale."""
-    folder, slots = SCREENSHOTS[platform]
-    for slot, display_type in slots.items():
-        files = sorted(f for f in (root / folder / "screenshots" / locale / slot).glob("*.*")
+    """Yields (ScreenshotDisplayType, files in upload order) for each non-empty device dir of a locale."""
+    for device, display_type in SCREENSHOTS[platform].items():
+        files = sorted(f for f in (root / locale / device).glob("*.*")
                        if f.is_file() and f.suffix in (".jpg", ".png"))
         if files:
             yield display_type, files
@@ -105,9 +104,9 @@ def sync_screenshots(platform, version_id):
         locale = loc["attributes"]["locale"]
         sets = {s["attributes"]["screenshotDisplayType"]: s["id"] for s in call(
             "GET", f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets?limit=200")["data"]}
-        if not (STORE / SCREENSHOTS[platform][0] / "screenshots" / locale).is_dir():
+        if not any((SHOTS / locale / d).is_dir() for d in SCREENSHOTS[platform]):
             continue
-        local = dict(local_screenshots(STORE, platform, locale))
+        local = dict(local_screenshots(SHOTS, platform, locale))
         for set_id in stale_sets(sets, local):
             call("DELETE", f"/appScreenshotSets/{set_id}")
         for display_type, files in local.items():

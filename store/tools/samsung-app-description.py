@@ -14,7 +14,7 @@ from pptx.dml.color import RGBColor
 from pptx.util import Emu, Inches, Pt
 
 SAMSUNG = Path(__file__).resolve().parents[1] / 'samsung'
-SHOTS = SAMSUNG.parent / 'android' / 'screenshots' / 'en-US' / 'tv'  # every TV store shares the Android TV set
+SHOTS = SAMSUNG.parent / 'screenshots' / 'en-US' / 'tv'
 OUT = SAMSUNG / 'app-description.pptx'
 
 BG = RGBColor(0x1D, 0x23, 0x2A)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Uploads an app bundle to a Google Play track and sends it for review, unless changes are already in review.
-Syncs the store/android screenshots of each listing language that differ, in the same edit.
+Syncs the store/screenshots of each listing language that differ, in the same edit.
 After a rejection Google takes no review request from the API: the bundle is committed unsent and the run fails.
 
 Usage: play-publish.py <bundle.aab> <track>
@@ -11,7 +11,7 @@ import base64, hashlib, http.client, json, os, pathlib, subprocess, sys, tempfil
 PACKAGE = "media.fliks.app"
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
-SHOTS = pathlib.Path(__file__).resolve().parents[2] / "store/android/screenshots"
+SHOTS = pathlib.Path(__file__).resolve().parents[2] / "store/screenshots"
 SLOTS = {"phone": "phoneScreenshots", "tablet-7": "sevenInchScreenshots", "tablet-10": "tenInchScreenshots",
          "tv": "tvScreenshots"}
 WHATS_NEW = {

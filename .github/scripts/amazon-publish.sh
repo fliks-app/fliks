@@ -56,8 +56,8 @@ notes en-US 'Bug fixes and improvements.'
 notes fr-FR 'Corrections de bugs et améliorations.'
 
 # The images API returns ids only, no checksum: a locale with a listing and a committed folder is replaced whole.
-for dir in "$(dirname "$0")"/../../store/amazon/tv/screenshots/*/; do
-  lang=$(basename "$dir")
+for dir in "$(dirname "$0")"/../../store/screenshots/*/tv/; do
+  lang=$(basename "$(dirname "$dir")")
   url="$APP/edits/$edit/listings/$lang/firetv-screenshots"
   [ -n "$(compgen -G "$dir*.[jp][pn]g")" ] && curl -sf -H "$auth" "$APP/edits/$edit/listings/$lang" > /dev/null || continue
   api -X DELETE -H "If-Match: $(etag "$url")" "$url" > /dev/null

@@ -69,6 +69,10 @@ exec $(command -v curl) "\${args[@]//https:\/\/developer.amazon.com/http://127.0
 SH
 chmod +x "$stub/curl"
 echo apk > "$stub/fliks.apk"
+mkdir -p "$stub/repo/.github/scripts" "$stub/repo/store/screenshots/en-US/tv" "$stub/repo/store/screenshots/fr-FR/tv"
+cp amazon-publish.sh "$stub/repo/.github/scripts/"
+echo a > "$stub/repo/store/screenshots/en-US/tv/01-a.jpg"
+echo b > "$stub/repo/store/screenshots/fr-FR/tv/01-a.jpg"
 n=0
 # case_ <ok|bad> <name> <dispatch> <open edit or ""> <log regex> <log antiregex> [<output regex>]
 case_() {
@@ -76,7 +80,7 @@ case_() {
   rm -f "$stub/edit" "$stub/log"
   [ -z "$open" ] || echo "$open" > "$stub/edit"
   out=$(PATH="$stub:$PATH" AMAZON_DISPATCH=$dispatch AMAZON_TAG=v9.9.9 CLIENT_ID=c CLIENT_SECRET=s \
-    APP=https://developer.amazon.com/api/appstore/v1/applications/app ./amazon-publish.sh "$stub/fliks.apk" 2>&1) || got=1
+    APP=https://developer.amazon.com/api/appstore/v1/applications/app "$stub/repo/.github/scripts/amazon-publish.sh" "$stub/fliks.apk" 2>&1) || got=1
   [[ $want == bad && $got == 1 || $want == ok && $got == 0 ]] \
     && grep -qE "$has" "$stub/log" && ! grep -qE "$hasnt" "$stub/log" && grep -qE "$says" <<<"$out" \
     || { echo "FAIL ($want): $name"; echo "$out"; cat "$stub/log"; n=1; }
