@@ -149,6 +149,7 @@ struct MediaDetailView: View {
             }
             .fixedSize()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
     }
 
