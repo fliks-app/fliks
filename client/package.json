@@ -41,7 +41,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.6.3",
-    "@capacitor/device": "^8.0.3",
+    "@capacitor/device": "^9.0.2",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/ios": "^8.6.3",
     "@capacitor/keyboard": "^8.0.6",
