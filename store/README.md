@@ -47,13 +47,14 @@ How each set is captured:
 
 - `phone`, `tablet-7`, `tablet-10`, `tv`: the debug APK on Android 16 emulators, phone in portrait (landscape
   player), tablets landscape, TV the Android TV image; status bar in demo mode (9:41).
-- `iphone`, `ipad`: the iOS app in the iPhone 17 and iPad Pro 13-inch simulators. The simulator cannot play
-  video, so `ipad` has no player shot and the `iphone` player is an earlier 6.9-inch capture, downscaled.
+- `iphone`, `ipad`: the iOS app in the iPhone 17 and iPad Pro 13-inch simulators. Playback needs the Mac
+  unlocked: a locked session has no audio output, and WebKit's GPU process aborts when the player starts it.
 - `appletv`: the tvOS app in the Apple TV 4K simulator, driven by a UI test. No genres view and no trending
   on tvOS, so that set skips those two scenes and its search shot shows a query's results.
 - `mac`: the released desktop client's window at its default 1280x800 on a Retina screen.
 
-The capture scripts drive each app against the demo server (sign-in, library names in the capture
+The player shows no translated text, so each device's `05-player-*` is captured once and the same file
+serves every locale. The capture scripts drive each app against the demo server (sign-in, library names in the capture
 language) and live outside this repo, next to that server.
 
 ---
