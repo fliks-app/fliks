@@ -1,7 +1,8 @@
 # Store listing assets
 
-Everything a store asks for **around** the app package: listing icons,
-screenshots and the description documents. One directory per store.
+Everything a store asks for **around** the app package: listing icons, banners,
+the description documents and the screenshots. Icons, banners and documents live in one
+directory per store; screenshots are shared by all stores in `screenshots/`.
 
 In-app assets are **not** here — they are build inputs and stay next to the
 code that packages them:
@@ -21,6 +22,66 @@ release asset, because a signature embeds the author certificate).
 
 ---
 
+## screenshots/: shared by every store
+
+One tree, `screenshots/<locale>/<device>/NN-*.jpg`. A device set is stored once and every store that
+takes that device reads it from here, so no image is duplicated between stores. `NN-` is the upload
+order, the rest names the scene (`04-movie-detail-big-buck-bunny.jpg`).
+
+| Device | Size | Used by |
+|---|---|---|
+| `phone` | 1080x2340 | Google Play |
+| `tablet` | 2560x1600 landscape | Google Play, both the 7-inch and 10-inch slots |
+| `tv` | 1920x1080 | Google Play TV, Amazon Fire TV, Samsung, LG (`store/tools/lg-screenshots.py` resizes to 1280x720) |
+| `iphone` | 1206x2622 | App Store; the required size, slot `APP_IPHONE_61` per fastlane's deliver table |
+| `ipad` | 2064x2752 portrait | App Store (`APP_IPAD_PRO_3GEN_129`) |
+| `appletv` | 3840x2160 | App Store tvOS |
+| `mac` | 2560x1600 | Mac App Store, the app window |
+| `web` | 1920x1080 | The web client with no browser frame: TrueNAS app catalog, docs |
+
+Every set is captured against a demo server in en-US and fr-FR, with the same scenes (home, movies
+list, genres, Big Buck Bunny detail, player, search) where the device allows. Apple stores take PNG or
+JPEG without alpha and with exact dimensions; keep files JPEG q92 4:4:4.
+
+How each set is captured:
+
+- `phone`, `tablet`, `tv`: the debug APK on Android 16 emulators, phone in portrait (landscape
+  player), tablet landscape (10-inch), TV the Android TV image; status bar in demo mode (9:41).
+- `iphone`, `ipad`: the iOS app in the iPhone 17 and iPad Pro 13-inch simulators. Playback needs the Mac
+  unlocked: a locked session has no audio output, and WebKit's GPU process aborts when the player starts it.
+- `appletv`: the tvOS app in the Apple TV 4K simulator, driven by a UI test. No genres view and no trending
+  on tvOS, so that set skips those two scenes and its search shot shows a query's results.
+- `mac`: the released desktop client's window at its default 1280x800 on a Retina screen.
+- `web`: the web client in Chromium (kiosk, 1920x1080) on a virtual display.
+
+The player shows no translated text, so each device's `05-player-*` is captured once and the same file
+serves every locale. The capture scripts drive each app against the demo server (sign-in, library names in the capture
+language) and live outside this repo, next to that server.
+
+---
+
+## Pushed at release
+
+A stable release tag pushes these screenshots to the stores that have an API, inside the publish step
+each already runs. A set is only replaced when it differs from the store's (checksums, in order), except on
+Amazon, whose API returns no checksum. A locale the store has no listing for is skipped.
+On App Store Connect the repo is authoritative per platform: for a locale that has any of the platform's
+device dirs, a store set with no local dir is removed at the next release. Only the devices a platform
+owns count (an iOS locale is judged on `iphone` and `ipad` only).
+
+| Store | Script | Devices pushed |
+|---|---|---|
+| Google Play | `.github/scripts/play-publish.py` | `phone`, `tablet` (both tablet slots), `tv` per locale with a listing |
+| App Store (iOS) | `.github/scripts/asc-submit.py` | `iphone`, `ipad` |
+| App Store (tvOS) | `.github/scripts/asc-submit.py` | `appletv` |
+| Mac App Store | `.github/scripts/asc-submit.py` | `mac` |
+| Amazon Appstore | `.github/scripts/amazon-publish.sh` | `tv` (Fire TV) |
+
+Apple only takes screenshot changes while the version is editable, so they are synced just before the
+submission. Samsung and LG have no API: those are uploaded by hand.
+
+---
+
 ## samsung/ — Samsung Apps TV Seller Office
 
 | Slot | File | Requirement |
@@ -28,7 +89,7 @@ release asset, because a signature embeds the author certificate).
 | Logo Asset With Transparency | `icons/logo-1920x1080.png` | 1920×1080, 32-bit PNG (RGBA), ≤ 300 KB |
 | Background Image | `icons/background-1920x1080.jpg` | 1920×1080, 24-bit PNG or JPG, ≤ 300 KB |
 | 512×423 Full Color Asset | `icons/fullcolor-512x423.png` | exactly 512×423 PNG, ≤ 300 KB |
-| Screenshots | `screenshots/*.jpg` | 1920×1080, shown in file-name order |
+| Screenshots | `screenshots/<locale>/tv/` | the shared TV set, 1920×1080, shown in file-name order |
 | App Description | `app-description.pptx` | mandatory document; missing sections get the app rejected |
 
 The 16:9 and 1:1 assets are generated by Seller Office from the logo and the
@@ -61,7 +122,7 @@ since the app is useless without a server to pair with.
 | Slot | Requirement |
 |---|---|
 | Store icon | 400×400 PNG, uploaded in Seller Lounge and auto-resized there |
-| Screenshots | 1 primary + up to 5 secondary; LG recommends 960×540 or 1280×720 |
+| Screenshots | 1 primary + up to 5 secondary; LG recommends 960×540 or 1280×720. Taken from the shared TV set (`screenshots/<locale>/tv/`): `store/tools/lg-screenshots.py <outdir>` writes it at 1280×720 |
 
 LG documents that most rejections come from images at the wrong size, so check
 each one before submitting. The packaged icon (`client/webos/icon.png`) already
@@ -76,43 +137,26 @@ in-package icons — worth revisiting only if LG ever flags it.
 | App icon | `icon-512x512.png` | 512×512, 32-bit PNG, ≤ 1 MB |
 | Feature graphic | `feature-graphic-1024x500.png` | exactly 1024×500, JPG or 24-bit PNG, **no alpha** |
 | TV banner | `banner-tv-1280x720.png` | 1280×720, no alpha — mandatory for the Android TV listing |
-| Screenshots | `screenshots/<locale>/<slot>/NN-*.jpg` | 2 to 8 per slot, 320–3840 px per side, max 2:1 |
+| Screenshots | `screenshots/<locale>/<device>/` | 2 to 8 per device, 320–3840 px per side, max 2:1 |
 
 Android TV submissions get rejected for a missing full-size banner, so it is not
 optional here even though the phone listing does not use it.
-
-### Screenshots
-
-One directory per Play locale, then one per device slot — Play uploads and
-stores them per locale, and a slot left empty falls back to the phone set.
-
-```
-screenshots/en-US/{phone,tablet-7,tablet-10,tv}/
-screenshots/fr-FR/{phone,tablet-7,tablet-10,tv}/
-```
-
-The `NN-` prefix is the upload order, and the rest names the screen
-(`04-movie-detail-wing-it-landscape.jpg`). Tablet slots hold both orientations,
-landscape first. Captured on the emulators — `fliks_tablet7`, `fliks_tablet10`,
-`fliks_androidtv` — except the phone set, which comes from a device.
-
-Tablet and TV captures are JPEG q92 4:4:4: as PNG the set weighed 109 MB, which
-does not belong in git history for assets Play re-encodes anyway. The phone
-files are the original JPEGs, copied untouched rather than re-encoded.
 
 ## ios/ — App Store Connect
 
 | Slot | File | Requirement |
 |---|---|---|
-| iPhone 6.9" screenshots | `screenshots/<locale>/iphone-69/NN-*.jpg` | exactly 1320×2868 or 2868×1320, 1 to 10 |
-| iPhone 6.5" screenshots | `screenshots/<locale>/iphone-65/NN-*.jpg` | exactly 1242×2688 or 2688×1242, 1 to 10 |
-| iPad 13" screenshots | `screenshots/<locale>/ipad-13/NN-*.jpg` | exactly 2064×2752 or 2752×2064, 1 to 10 |
+| iPhone 6.3" screenshots (required) | `screenshots/<locale>/iphone/` | exactly 1206×2622 or 1179×2556 (and landscape), 1 to 10 |
+| iPad 13" screenshots | `screenshots/<locale>/ipad/` | exactly 2064×2752 or 2752×2064, 1 to 10 |
 | Creative asset: Header | `creative-asset-5244x2950.png` | 5244×2950 PNG (universal 16:9), or 3840×1646 |
 
 PNG or JPEG, RGB, **no alpha**, and the pixel dimensions are exact — there is no
-tolerance. 6.9" is the only required iPhone size and Apple scales it down for the
-rest; 6.5" is optional and only worth filling when the framing deserves its own
-capture. No icon here: App Store Connect reads the 1024×1024 marketing icon from
+tolerance. Apple's spec page: "To submit your app, you must provide screenshots for
+the following required display sizes: iPhone: At least one screenshot for iPhone
+with Dynamic Island (medium display)", i.e. 1206×2622 or 1179×2556, so `iphone`
+is the only iPhone set; Apple scales it down for the other sizes. The API has no
+6.3" display type: `iphone` goes to `APP_IPHONE_61`, the 6.1-inch class, which Apple's page lists as
+the medium Dynamic Island size. If Apple rejects it the release fails. No icon here: App Store Connect reads the 1024×1024 marketing icon from
 the app bundle's asset catalog.
 
 The creative asset is the product page header (iOS 27 and later). Apple's
@@ -120,62 +164,6 @@ universal template keeps key art inside a 1402×962 safe area at (1921, 660); th
 rest is cropped per device. It is the brand logo, rendered with headless Chrome,
 over the tvOS App Store icon's background layer. The Search Results slot stays
 empty on purpose: App Store search then shows the screenshots instead.
-
-### Screenshots
-
-Same layout as `android/` — one directory per App Store locale, then one per
-device slot, with the `NN-` prefix carrying the upload order:
-
-```
-screenshots/en-US/{iphone-69,iphone-65,ipad-13}/
-screenshots/fr-FR/{iphone-69,iphone-65,ipad-13}/
-```
-
-Every set shows the same six screens, so the `NN-` order matches across slots and
-locales. The iPhone sets are portrait except the player; the iPad set is landscape
-throughout, which is where the sidebar layout shows. Captured on three simulators
-— the 6.5" one being the last device type of that size still shipping a bootable
-runtime:
-
-```bash
-xcrun simctl create "iPhone 16 Pro Max (6.9in)" \
-  com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max \
-  com.apple.CoreSimulator.SimRuntime.iOS-26-4
-xcrun simctl create "iPhone 11 Pro Max (6.5in)" \
-  com.apple.CoreSimulator.SimDeviceType.iPhone-11-Pro-Max \
-  com.apple.CoreSimulator.SimRuntime.iOS-26-4
-xcrun simctl create "iPad Pro 13-inch (13in)" \
-  com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB \
-  com.apple.CoreSimulator.SimRuntime.iOS-26-4
-```
-
-`⌘S` in the Simulator writes PNGs **with an alpha channel**, which App Store
-Connect rejects — flatten them on the way in (JPEG q92 4:4:4, same recipe as the
-Android tablet set).
-
-## appletv/ — App Store (tvOS)
-
-| Slot | File | Requirement |
-|---|---|---|
-| Screenshots | `screenshots/<locale>/NN-*.jpg` | 1920×1080 or 3840×2160, landscape only, 1 to 10 |
-| App Store icon | — | 1280×768, layered for the parallax effect |
-
-Same locale + `NN-` convention as the other stores, minus the device-slot level
-since tvOS has only one. The tvOS client covers fewer screens than the phone one,
-so the set stops at four: home, movies list, movie detail, player.
-
-Captured on the `Apple TV 4K (3rd generation)` simulator at its native 3840×2160,
-via the workflow the tvOS project already ships:
-
-```bash
-appletv/scripts/remote-build.sh run-sim   # generate, build, install, launch
-```
-
-That script runs on the Mac — `appletv/appletv` is the PC-side wrapper that
-rsyncs and drives it over SSH. Same alpha caveat as iOS: `⌘S` output is flattened
-to JPEG q92 4:4:4 on the way in.
-
-No icon here yet: the layered 1280×768 App Store icon is still to produce.
 
 ---
 
@@ -192,5 +180,5 @@ uv run --with python-pptx python store/tools/samsung-app-description.py
 The TV banner reuses the tvOS App Store icon's background layer, so the two TV
 stores share one gradient — replacing it in `appletv/` reflows into the banner.
 
-The description document embeds the screenshots from `samsung/screenshots/`, so
+The description document embeds the shared TV screenshots (`screenshots/en-US/tv/`), so
 regenerate it after replacing them.

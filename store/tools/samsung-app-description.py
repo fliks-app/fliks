@@ -14,7 +14,7 @@ from pptx.dml.color import RGBColor
 from pptx.util import Emu, Inches, Pt
 
 SAMSUNG = Path(__file__).resolve().parents[1] / 'samsung'
-SHOTS = SAMSUNG / 'screenshots'
+SHOTS = SAMSUNG.parent / 'screenshots' / 'en-US' / 'tv'
 OUT = SAMSUNG / 'app-description.pptx'
 
 BG = RGBColor(0x1D, 0x23, 0x2A)
@@ -220,7 +220,7 @@ para(tf2, 'User:  user-demo        Password:  user-demo', size=14)
 # --------------------------------------------- slides 7-10: menu & function description
 SCREENS = [
     (
-        '1-home.jpg',
+        '01-home.jpg',
         'Home',
         [
             'Libraries the account can see, "Continue watching" with the resume '
@@ -230,7 +230,7 @@ SCREENS = [
         ],
     ),
     (
-        '4-library.jpg',
+        '02-movies-list.jpg',
         'Library and navigation menu',
         [
             'The left menu reaches Home, Search, the libraries, Playlists, Downloads, '
@@ -240,7 +240,7 @@ SCREENS = [
         ],
     ),
     (
-        '2-movie-detail.jpg',
+        '04-movie-detail-big-buck-bunny.jpg',
         'Media detail',
         [
             'Poster, rating, year, runtime, genres and synopsis, plus the audio and '
@@ -250,7 +250,7 @@ SCREENS = [
         ],
     ),
     (
-        '3-playback.jpg',
+        '05-player-big-buck-bunny.jpg',
         'Player',
         [
             'Full-screen playback through the Samsung AVPlay API. The bar shows the '

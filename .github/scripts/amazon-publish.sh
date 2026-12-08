@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: amazon-publish.sh <apk>; sends it to Amazon review. Env: APP (the application API URL), AMAZON_TAG,
+# Usage: amazon-publish.sh <apk>; sends it, with the store/ Fire TV screenshots, to Amazon review. Env: APP (the application API URL), AMAZON_TAG,
 # CLIENT_ID, CLIENT_SECRET, AMAZON_DISPATCH (true when an `amazon_tag` dispatch asked for this upload).
 set -euo pipefail
 apk_file=$1
@@ -54,6 +54,18 @@ notes() {
 }
 notes en-US 'Bug fixes and improvements.'
 notes fr-FR 'Corrections de bugs et améliorations.'
+
+# The images API returns ids only, no checksum: a locale with a listing and a committed folder is replaced whole.
+for dir in "$(dirname "$0")"/../../store/screenshots/*/tv/; do
+  lang=$(basename "$(dirname "$dir")")
+  url="$APP/edits/$edit/listings/$lang/firetv-screenshots"
+  [ -n "$(compgen -G "$dir*.[jp][pn]g")" ] && curl -sf -H "$auth" "$APP/edits/$edit/listings/$lang" > /dev/null || continue
+  api -X DELETE -H "If-Match: $(etag "$url")" "$url" > /dev/null
+  for f in "$dir"*.[jp][pn]g; do
+    api -X POST -H "If-Match: $(etag "$url")" -H 'Content-Type: application/octet-stream' \
+      --data-binary @"$f" "$url/upload" > /dev/null
+  done
+done
 
 api -X POST "$APP/edits/$edit/validate" > /dev/null
 api -X POST -H "If-Match: $(etag "$APP/edits/$edit")" "$APP/edits/$edit/commit" > /dev/null
