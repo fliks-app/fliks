@@ -428,6 +428,37 @@ async fn a_season_override_asks_its_provider_for_that_season_only(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_id_the_preferred_provider_dropped_falls_back(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    sqlx::query(r#"UPDATE libraries SET "preferredProvider" = 'tvdb' WHERE id = 1"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    media(&pool, 6, "series", Some(600), Some(99999), 1).await;
+    c.tvdb.fail("work/series/99999", 404);
+    c.stub.ok(
+        "work/series/600",
+        json!({"tmdbId": 600, "title": "Show", "year": 2020}),
+    );
+    c.stub.ok("children/600", json!([]));
+    let prio = fliks_domain::metadata::limiter::Priority::Interactive;
+    let found = fliks_server::metadata::service::for_media(&c.st, 6, prio)
+        .await
+        .unwrap();
+    assert_eq!(found.provider, (Namespace::TMDB, "600".to_owned()));
+    // a strict media override keeps the 404
+    sqlx::query(r#"UPDATE media SET "preferredProvider" = 'tvdb' WHERE id = 6"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let e = fliks_server::metadata::service::for_media(&c.st, 6, prio)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(e.status().as_u16(), 404);
+}
+
+#[sqlx::test(migrations = false)]
 async fn discover_params_and_language_reach_the_provider(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     c.stub.ok("list/movie/discover", json!([]));
