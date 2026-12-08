@@ -280,6 +280,22 @@ pub async fn put_settings(
 }
 
 #[derive(Serialize)]
+pub struct NotReadyRow {
+    reason: fliks_engine_core::api::PauseReason,
+    #[serde(with = "iso_ms")]
+    since: DateTime<Utc>,
+}
+
+impl From<super::NotReady> for NotReadyRow {
+    fn from(n: super::NotReady) -> Self {
+        Self {
+            reason: n.reason,
+            since: n.since,
+        }
+    }
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerRow {
     instance: String,
@@ -296,11 +312,15 @@ pub struct WorkerRow {
     karaoke: bool,
     /// The prefix of its scoped `deviceMaxJobs` keys.
     scope: String,
-    /// Per device id: the cap its leases apply, 0 = no encode.
+    /// Per device id: the cap its leases apply, 0 = no encode; the `cpu` one is also held under
+    /// the engine budget divided by `cpuWeight`.
     max_jobs: BTreeMap<String, u32>,
+    /// Per device id: why it has room but takes no lease, while its worker still reports it.
+    not_ready: BTreeMap<String, NotReadyRow>,
     /// It could not open a file: leased nothing until it restarts or its token changes.
     blocked: bool,
-    /// Its token reads over HTTP but its engine cannot read from the worker URL: leased nothing.
+    /// Its token reads over HTTP but its engine cannot read from the worker URL, or runs another
+    /// version than the front: leased nothing.
     needs_update: bool,
     #[serde(with = "iso_ms")]
     last_seen_at: DateTime<Utc>,
@@ -321,13 +341,18 @@ pub async fn list_workers(
             super::Principal::Token(id) => tokens.iter().find(|t| t.id == id),
             super::Principal::Local => None,
         };
-        let needs_update = token.is_some_and(|t| {
-            !w.features
-                .iter()
-                .any(|f| f == super::routes::RELATIVE_INPUT)
-                && t.path_access != "shared"
-        });
+        let reach = match token {
+            Some(t) if t.path_access == "shared" => super::routes::Reach::Path(vec![]),
+            _ => super::routes::Reach::Http,
+        };
+        let needs_update = super::routes::needs_update(&st, &w, &reach).await;
         rows.push(WorkerRow {
+            not_ready: st
+                .queue
+                .not_ready(&key)
+                .into_iter()
+                .map(|(d, n)| (d, NotReadyRow::from(n)))
+                .collect(),
             needs_update,
             name: token.map(|t| t.name.clone()),
             online: silent < super::LIVE,
@@ -338,7 +363,7 @@ pub async fn list_workers(
             max_jobs: w
                 .devices
                 .iter()
-                .map(|d| (d.id.clone(), conf.max_jobs(w.principal, &d.id, d.max_jobs)))
+                .map(|d| (d.id.clone(), conf.max_jobs(w.principal, d)))
                 .collect(),
             blocked: st.queue.blocked(&key),
             instance: key,

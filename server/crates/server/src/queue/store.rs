@@ -54,7 +54,7 @@ fn requeue_sql(cond: &str, lost: Option<&str>) -> sqlx::AssertSqlSafe<String> {
         r#"WITH x AS (UPDATE tasks t SET state = 'queued', phase = NULL{error} FROM worker_jobs w
                       WHERE w."taskId" = t.id AND t.state = 'running' AND t.phase = 'leased' AND {cond}
                       RETURNING t.id)
-           UPDATE worker_jobs SET "workerId" = NULL, "deviceId" = NULL, "leaseUntil" = NULL, progress = 0
+           UPDATE worker_jobs SET "workerId" = NULL, "deviceId" = NULL, "leaseUntil" = NULL, progress = 0, "pauseReason" = NULL
            WHERE "taskId" IN (SELECT id FROM x)"#
     ))
 }
@@ -73,11 +73,22 @@ pub async fn release(pool: &PgPool, task_id: i64) -> sqlx::Result<bool> {
     Ok(n > 0)
 }
 
+/// A worker cut off for less than this past `leaseUntil` keeps its lease, which lines up with `LIVE`.
+pub const LEASE_GRACE_S: i64 = 120;
+
+/// The one definition of a live lease (over `w`), for the sweep and the HTTP read grant.
+pub fn lease_alive() -> String {
+    format!(r#"w."leaseUntil" >= now() - make_interval(secs => {LEASE_GRACE_S})"#)
+}
+
 /// Expired leases go back to the queue; a lost worker is not a failure.
 pub async fn expire(pool: &PgPool) -> sqlx::Result<u64> {
-    let r = sqlx::query(requeue_sql(r#"w."leaseUntil" < now()"#, Some(LOST_SILENT)))
-        .execute(pool)
-        .await?;
+    let r = sqlx::query(requeue_sql(
+        &format!("NOT ({})", lease_alive()),
+        Some(LOST_SILENT),
+    ))
+    .execute(pool)
+    .await?;
     if r.rows_affected() > 0 {
         fail_lost(pool).await?;
         super::watch::changed();
@@ -143,7 +154,8 @@ pub async fn device_load<'e>(
     key: &str,
 ) -> sqlx::Result<HashMap<String, Load>> {
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        r#"SELECT w."deviceId" AS device, COALESCE(w."runsOn", w."deviceId") AS runs, w.paused
+        r#"SELECT w."deviceId" AS device, COALESCE(w."runsOn", w."deviceId") AS runs,
+                  w."pauseReason" IS NOT NULL AS paused
            FROM {FROM} WHERE t.state = 'running' AND t.phase = 'leased' AND w."workerId" = $1"#
     )))
     .bind(key)
@@ -163,6 +175,18 @@ pub async fn device_load<'e>(
         }
     }
     Ok(out)
+}
+
+/// The pause reason of each of the leased tasks `ids` that is paused.
+pub async fn pause_reasons(pool: &PgPool, ids: &[i64]) -> sqlx::Result<HashMap<i64, String>> {
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        r#"SELECT "taskId", "pauseReason" FROM worker_jobs
+           WHERE "taskId" = ANY($1) AND "pauseReason" IS NOT NULL"#,
+    )
+    .bind(ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// The device id of a worker's CPU lane.
@@ -267,7 +291,7 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
                        THEN jsonb_array_length(t.payload #> '{{plan,extraSubtitles}}') ELSE 0 END = 0))
              AND (CASE WHEN t.payload #>> '{{plan,codec}}' IS NULL THEN $5
                     WHEN NOT $8 THEN false
-                    WHEN t.payload #>> '{{plan,software}}' = 'true' THEN t.payload #>> '{{plan,codec}}' = ANY($2)
+                    WHEN t.payload #>> '{{plan,software}}' = 'true' THEN $5 AND t.payload #>> '{{plan,codec}}' = ANY($2)
                     ELSE t.payload #>> '{{plan,codec}}' = ANY($1) OR t.payload #>> '{{plan,codec}}' = ANY($3)
                       OR (t.payload #>> '{{plan,codec}}' = ANY($7)
                           AND CASE WHEN jsonb_typeof(t.payload #> '{{plan,extraSubtitles}}') = 'array'
@@ -389,7 +413,7 @@ async fn lease_in(
                 t AS (UPDATE tasks SET state = 'running', phase = 'leased', attempt = attempt + 1,
                         "startedAt" = now() WHERE id = $1 RETURNING attempt, payload),
                 w AS (UPDATE worker_jobs SET "workerId" = $2, "deviceId" = $3, "runsOn" = NULL,
-                        "leaseUntil" = now() + make_interval(secs => $4), progress = 0, paused = false
+                        "leaseUntil" = now() + make_interval(secs => $4), progress = 0, "pauseReason" = NULL
                       WHERE "taskId" = $1)
            SELECT t.attempt, t.payload, (SELECT "stagedPath" FROM old) AS old FROM t"#,
     )
@@ -557,11 +581,11 @@ pub async fn heartbeat(
     key: &str,
     attempt: i32,
     progress: f64,
-    paused: bool,
+    pause_reason: Option<&str>,
     runs_on: Option<&str>,
 ) -> sqlx::Result<Option<Beat>> {
     let row = sqlx::query(
-        r#"UPDATE worker_jobs w SET progress = $4, paused = $5, "runsOn" = $7,
+        r#"UPDATE worker_jobs w SET progress = $4, "pauseReason" = $5, "runsOn" = $7,
              "leaseUntil" = CASE WHEN t.state = 'running' THEN now() + make_interval(secs => $6)
                                  ELSE w."leaseUntil" END
            FROM tasks t
@@ -573,7 +597,7 @@ pub async fn heartbeat(
     .bind(key)
     .bind(attempt)
     .bind(progress.clamp(0.0, 1.0) as f32)
-    .bind(paused)
+    .bind(pause_reason)
     .bind(f64::from(LEASE_S))
     .bind(runs_on)
     .fetch_optional(pool)
@@ -611,6 +635,7 @@ pub fn next_after(class: JobErrorClass, failures: i32) -> Next {
         JobErrorClass::Stale => Next::Skip,
         JobErrorClass::Nospace => Next::Retry { delay_s: 900 },
         JobErrorClass::Busy => Next::Retry { delay_s: 300 },
+        JobErrorClass::Hardware => Next::Retry { delay_s: 0 },
         JobErrorClass::Model => Next::Retry { delay_s: 60 },
         JobErrorClass::Engine | JobErrorClass::Network if failures + 1 >= MAX_FAILURES => {
             Next::Fail
@@ -659,6 +684,8 @@ struct Fenced {
     kind: String,
     failures: i32,
     device: Option<String>,
+    /// The plan already runs in software.
+    software: bool,
     /// The error the previous attempt left.
     error: Option<Value>,
 }
@@ -671,7 +698,8 @@ async fn lock_fenced(
     attempt: i32,
 ) -> sqlx::Result<Option<Fenced>> {
     let r = sqlx::query(sqlx::AssertSqlSafe(format!(
-        r#"SELECT {LEGACY_STATE} AS state, t.kind, w.failures, w."deviceId" AS device, t.error FROM {FROM}
+        r#"SELECT {LEGACY_STATE} AS state, t.kind, w.failures, w."deviceId" AS device, t.error,
+             COALESCE(t.payload #>> '{{plan,software}}' = 'true', false) AS software FROM {FROM}
            WHERE w."jobId" = $1 AND w."workerId" = $2 AND t.attempt = $3 FOR UPDATE OF t, w"#
     )))
     .bind(id)
@@ -684,6 +712,7 @@ async fn lock_fenced(
         kind: r.get("kind"),
         failures: r.get("failures"),
         device: r.get("device"),
+        software: r.get("software"),
         error: r.get("error"),
     }))
 }
@@ -716,7 +745,10 @@ pub async fn succeed(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        r#"UPDATE tasks SET result = $2, phase = CASE WHEN kind = 'verify' THEN phase ELSE 'staged' END
+        r#"UPDATE tasks SET phase = CASE WHEN kind = 'verify' THEN phase ELSE 'staged' END,
+             result = CASE WHEN result ? 'cpuFallback' THEN COALESCE($2, '{}'::jsonb)
+                 || jsonb_build_object('cpuFallback', result -> 'cpuFallback', 'cpuFallbackReason', result -> 'cpuFallbackReason')
+               ELSE $2 END
            WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#,
     )
     .bind(id)
@@ -780,6 +812,28 @@ pub async fn fail_with(
     settle(pool, id, key, attempt, err, result, None).await
 }
 
+/// A hardware failure with no CPU device left to redo it in software: the job ends.
+pub async fn fail_final(
+    pool: &PgPool,
+    id: i64,
+    key: &str,
+    attempt: i32,
+    err: &JobError,
+) -> sqlx::Result<Settled> {
+    settle(pool, id, key, attempt, err, None, Some(Next::Fail)).await
+}
+
+/// The codec a job's plan encodes to.
+pub async fn plan_codec(pool: &PgPool, id: i64) -> sqlx::Result<Option<String>> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT t.payload #>> '{{plan,codec}}' FROM {FROM} WHERE w."jobId" = $1"#
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .flatten())
+}
+
 /// A failure of the worker, not of the job: queued again at once for another worker, not counted.
 pub async fn hand_back(
     pool: &PgPool,
@@ -821,6 +875,20 @@ async fn settle(
     let prev = row.error.as_ref();
     let same_class = prev.is_some_and(|p| p["class"] == error["class"]);
     let mut next = next;
+    let mut result = result;
+    let hardware = err.class == JobErrorClass::Hardware && next.is_none();
+    let to_software = hardware && !row.software;
+    if hardware {
+        // A hardware failure moves the plan to software once; on a software plan it ends the job.
+        next = Some(if to_software {
+            Next::Retry { delay_s: 0 }
+        } else {
+            Next::Fail
+        });
+        if to_software {
+            result = Some(json!({ "cpuFallback": true, "cpuFallbackReason": err.message }));
+        }
+    }
     if next.is_none() {
         let again = same_class
             && prev.is_some_and(|p| {
@@ -847,7 +915,8 @@ async fn settle(
         Next::Skip => worker::end_in(&mut tx, id, &Finish::skipped(error, result)).await?,
         Next::Retry { delay_s } => {
             sqlx::query(
-                r#"UPDATE tasks SET state = 'queued', phase = NULL, error = $2, result = COALESCE($4, result),
+                r#"UPDATE tasks SET state = 'queued', phase = NULL, error = $2, result = CASE WHEN $4::jsonb IS NULL THEN result ELSE COALESCE(result, '{}'::jsonb) || $4::jsonb END,
+                     payload = CASE WHEN $5 THEN jsonb_set(payload, '{plan,software}', 'true') ELSE payload END,
                      "notBefore" = now() + make_interval(secs => $3)
                    WHERE id = (SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1)"#,
             )
@@ -855,11 +924,12 @@ async fn settle(
             .bind(&error)
             .bind(delay_s as f64)
             .bind(&result)
+            .bind(to_software)
             .execute(&mut *tx)
             .await?;
             sqlx::query(
                 r#"UPDATE worker_jobs SET failures = failures + $2, "workerId" = NULL, "deviceId" = NULL,
-                     "leaseUntil" = NULL, progress = 0 WHERE "jobId" = $1"#,
+                     "leaseUntil" = NULL, progress = 0, "pauseReason" = NULL WHERE "jobId" = $1"#,
             )
             .bind(id)
             .bind(i32::from(real))

@@ -141,17 +141,19 @@ pub async fn grant_answer(
     {
         return Ok(Some(deny));
     }
-    let remaining: Option<f64> = sqlx::query_scalar(
+    let remaining: Option<f64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         r#"SELECT extract(epoch FROM w."leaseUntil" - now())::float8 FROM tasks t
            JOIN worker_jobs w ON w."taskId" = t.id
-           WHERE w."jobId" = $1 AND t.attempt = $2 AND t.state = 'running' AND t.phase = 'leased'"#,
-    )
+           WHERE w."jobId" = $1 AND t.attempt = $2 AND t.state = 'running' AND t.phase = 'leased'
+             AND {}"#,
+        store::lease_alive()
+    )))
     .bind(g.job)
     .bind(g.attempt)
     .fetch_optional(&st.db)
     .await?
     .flatten();
-    let Some(remaining) = remaining.filter(|r| *r > 0.0) else {
+    let Some(remaining) = remaining else {
         return Ok(Some(deny));
     };
     let Some(path) = crate::engine::resolve::library_path(st, g.file).await? else {
@@ -161,7 +163,7 @@ pub async fn grant_answer(
         allow: true,
         path: Some(path.to_string_lossy().into_owned()),
         owner_id: Some("worker".into()),
-        ttl_s: Some(remaining.min(MAX_TTL_S)),
+        ttl_s: Some((remaining + store::LEASE_GRACE_S as f64).min(MAX_TTL_S)),
         ..deny
     }))
 }

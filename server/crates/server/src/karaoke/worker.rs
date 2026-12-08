@@ -223,9 +223,9 @@ async fn heartbeat(
         tokio::time::sleep(BEAT_MIN.saturating_sub(last.elapsed())).await;
         last = Instant::now();
         let p = f64::from_bits(pct.load(Ordering::Relaxed)) / 100.0;
-        match queue_store::heartbeat(&st.db, id, key, attempt, p, false, None).await {
+        match queue_store::heartbeat(&st.db, id, key, attempt, p, None, None).await {
             Ok(Some(b)) if !b.cancel => {
-                queue::beat_events(&st, id, p, false, None).await;
+                queue::beat_events(&st, id, p, queue::BeatInfo::default()).await;
                 if !lifted
                     && !attended
                     && current_priority(&st, id)

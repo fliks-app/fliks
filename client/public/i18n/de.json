@@ -4559,7 +4559,7 @@
         "gpu_reserve": "GPU-Optimierungen während der Wiedergabe pausieren",
         "gpu_reserve_hint": "Die Wiedergabe auf diesem Server pausiert seine eigenen Optimierungen, auch auf der GPU; entfernte Worker werden dadurch nicht pausiert. Die Zahl zählt GPU-Lesezugriffe der Wiedergabe nur für den verbleibenden Fall.",
         "cpu_weight": "Gewicht einer Software-Kodierung",
-        "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt (Erweitert → Engine → ffmpeg-CPU-Budget).",
+        "cpu_weight_hint": "Für wie viele Wiedergabe-Transkodierungen eine Software-Kodierung im CPU-Budget zählt (Erweitert → Engine → ffmpeg-CPU-Budget). Software-Optimierungen pausieren, solange auf dieser Engine ein Video abgespielt wird.",
         "devices_hint": "Standardwerte für alle Geräte. Jedes Gerät kann eigene Einstellungen haben unter",
         "saved": "Einstellungen gespeichert",
         "verify": "Überprüfung",
@@ -6408,7 +6408,8 @@
         "stale": "Datei geändert",
         "unsupported": "Nicht unterstützte Spur",
         "verify": "Überprüfung fehlgeschlagen",
-        "lease_lost": "Worker verloren"
+        "lease_lost": "Worker verloren",
+        "hardware": "GPU-Kodierung fehlgeschlagen"
       },
       "details": "Details",
       "info": {
@@ -6443,7 +6444,8 @@
       "encodes_empty": "Noch keine Encodes.",
       "more": "Mehr anzeigen",
       "no_worker_banner": "Es ist kein Worker verbunden: Keine Aufgabe kann laufen, bis sich ein Worker verbindet oder die Engine des Servers verfügbar ist.",
-      "ends_suspended": "Ausgesetzt"
+      "ends_suspended": "Ausgesetzt",
+      "uploading": "Upload {{pct}} %"
     },
     "action": {
       "menu": "Optimieren …",
@@ -7547,7 +7549,8 @@
         "ocr_pending": "Warten auf die Texterkennung der Untertitel.",
         "shared": "Mit einer anderen Datei geteilt, unverändert belassen.",
         "unknown": "Der Auftrag ist fehlgeschlagen. {{reason}}",
-        "lease_lost": "Der Worker antwortete nicht mehr, während er die Aufgabe hielt. {{reason}}"
+        "lease_lost": "Der Worker antwortete nicht mehr, während er die Aufgabe hielt. {{reason}}",
+        "hardware": "Die GPU-Kodierung ist fehlgeschlagen. {{reason}}"
       }
     },
     "wait": {
@@ -7600,6 +7603,16 @@
     "skipped": {
       "incomplete": "Die Datei ist noch nicht vollständig",
       "provider_down": "Die Metadatenanbieter haben nicht geantwortet, es wird erneut versucht"
+    },
+    "pause_reason": {
+      "session": "Ein Video wird abgespielt, Hintergrundaufgaben warten",
+      "cooldown": "Wartet nach der Wiedergabe vor dem Neustart",
+      "gpu_playback": "Die Wiedergabe nutzt diese GPU",
+      "cpu_playback": "Die Wiedergabe nutzt die CPU",
+      "background": "Hintergrundarbeit mit höherer Priorität belegt die CPU",
+      "device_limit": "Das Gerät führt die maximale Zahl an Jobs aus",
+      "cool_off": "Das Gerät pausiert nach Fehlern",
+      "unknown": "Pausiert"
     }
   },
   "activity_page": {

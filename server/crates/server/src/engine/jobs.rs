@@ -1,7 +1,9 @@
 //! Background-job waiters (`engine-glue.md` section E): `run_job` resolves on `BgJobDone`.
 use super::{Engine, EngineError};
 use crate::sync::MutexExt;
-use fliks_engine_core::api::{BgJobState, JobDevice, JobPriority, JobRequest, JobResult};
+use fliks_engine_core::api::{
+    BgJobState, JobDevice, JobPriority, JobRequest, JobResult, PauseReason,
+};
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
@@ -18,6 +20,8 @@ pub struct JobProgress {
     pub pct: f64,
     pub state: BgJobState,
     pub device: Option<JobDevice>,
+    /// Present exactly when `state` is `Paused`.
+    pub pause_reason: Option<PauseReason>,
 }
 
 /// Called at most about once a second, and at once when the state or the device changes.

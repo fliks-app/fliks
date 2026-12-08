@@ -26,6 +26,7 @@ import {
   type JobState,
   type OptimizeJob,
   type OptimizeWorker,
+  type PauseReason,
   type WorkerToken,
   type QueueStatus,
   errorClassKey,
@@ -80,6 +81,8 @@ export interface DeviceRow {
   /** Relative last contact, for an offline worker. */
   seen: string;
   status: 'offline' | 'blocked' | 'needs_update' | 'paused' | 'busy' | 'free';
+  /** Why the device takes no new job now, when the server says. */
+  reason: PauseReason | null;
 }
 
 @Component({
@@ -159,6 +162,11 @@ export class OptimizeQueueComponent implements OnInit {
         const running = l?.running ?? 0;
         const paused = running > 0 && (l?.paused ?? 0) >= running;
         const busy = running > 0 || (l?.leased ?? 0) > 0;
+        const reason =
+          w.notReady?.[id]?.reason ??
+          (paused
+            ? (this.jobs().find((j) => j.workerId === w.instance && jobDevice(j) === id && j.pauseReason)?.pauseReason ?? null)
+            : null);
         const status = offline
           ? 'offline'
           : w.blocked
@@ -185,6 +193,7 @@ export class OptimizeQueueComponent implements OnInit {
           needsUpdate: !!w.needsUpdate,
           seen: formatRelativeTime(w.lastSeenAt, lang),
           status,
+          reason: offline || w.blocked || w.needsUpdate ? null : reason,
         };
       };
       return w.devices.map((d) => row(d.id, d.name, w.maxJobs[d.id] ?? d.maxJobs));
@@ -212,6 +221,7 @@ export class OptimizeQueueComponent implements OnInit {
         needsUpdate: false,
         seen: formatRelativeTime(t.lastSeenAt, lang),
         status: 'offline' as const,
+        reason: null,
       }));
   });
 
@@ -256,7 +266,10 @@ export class OptimizeQueueComponent implements OnInit {
       if (e.type === 'optimize.job_progress') {
         const id = Number(e['jobId']);
         const paused = e['paused'] === true;
-        if (this.jobs().some((j) => j.id === id && j.paused !== paused)) this.scheduleWorkers();
+        const pauseReason = e['pauseReason'] as PauseReason | undefined;
+        const stage = e['stage'] as 'upload' | undefined;
+        const uploaded = e['uploaded'] as number | undefined;
+        if (this.jobs().some((j) => j.id === id && (j.paused !== paused || j.pauseReason !== pauseReason))) this.scheduleWorkers();
         this.jobs.update((l) =>
           l.map((j) =>
             j.id === id
@@ -264,6 +277,9 @@ export class OptimizeQueueComponent implements OnInit {
                   ...j,
                   progress: Number(e['progress']),
                   paused,
+                  pauseReason,
+                  stage,
+                  uploaded,
                   runsOn: (e['runsOn'] as string | null | undefined) ?? null,
                 }
               : j,
@@ -465,6 +481,11 @@ export class OptimizeQueueComponent implements OnInit {
 
   mediaLink(j: Pick<OptimizeJob, 'mediaId' | 'mediaType'>): string[] | null {
     return j.mediaId != null && j.mediaType ? mediaDetailLink(j.mediaType, j.mediaId) : null;
+  }
+
+  /** Text key of why a running job is paused; null when it is not or the server gave no reason. */
+  pauseKey(j: Pick<OptimizeJob, 'paused' | 'pauseReason'>): string | null {
+    return j.paused && j.pauseReason ? `tasks.pause_reason.${j.pauseReason}` : null;
   }
 
   /** Badge of a running job; none while it simply progresses. */

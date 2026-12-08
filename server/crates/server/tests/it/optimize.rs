@@ -36,6 +36,7 @@ async fn ctx(pool: &PgPool) -> Ctx {
                 decoders: vec![],
                 max_jobs: 1,
                 pause: fliks_engine_core::api::PauseMode::Suspend,
+                budget: None,
             }],
             features: vec![],
         },

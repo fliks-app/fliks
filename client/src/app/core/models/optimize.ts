@@ -312,6 +312,16 @@ export type JobState =
   | 'skipped'
   | 'cancelled';
 
+export type PauseReason =
+  | 'session'
+  | 'cooldown'
+  | 'gpu_playback'
+  | 'cpu_playback'
+  | 'background'
+  | 'device_limit'
+  | 'cool_off'
+  | 'unknown';
+
 export interface OptimizeJob {
   id: number;
   kind: string;
@@ -323,6 +333,11 @@ export interface OptimizeJob {
   progress: number;
   /** No run progresses: it yields its slot or waits for one. */
   paused: boolean;
+  /** Why it is paused; absent from an older server. */
+  pauseReason?: PauseReason;
+  /** `upload`: the output is being sent to the server, `uploaded` is the 0-1 fraction done. */
+  stage?: 'upload';
+  uploaded?: number;
   workerId: string | null;
   deviceId: string | null;
   /** While leased: the device the job runs on when it is not `deviceId` (a GPU encode redone on the CPU). */
@@ -444,8 +459,10 @@ export interface OptimizeWorker {
   maxJobs: Record<string, number>;
   /** It could not open a file: takes no job until it restarts or its token changes. */
   blocked: boolean;
-  /** Its token reads over HTTP but its engine predates reading from the worker URL: leased nothing. */
+  /** Its engine cannot read from the worker URL or runs another version than the front: leased nothing. */
   needsUpdate?: boolean;
+  /** Per device id: why it takes no new job now. */
+  notReady?: Record<string, { reason: PauseReason; since: string }>;
 }
 
 export interface PathMapping {
@@ -589,6 +606,7 @@ export const ERROR_CLASSES = [
   'corrupt',
   'damaged',
   'engine',
+  'hardware',
   'io',
   'lease_lost',
   'model',

@@ -379,9 +379,17 @@ pub enum SseEvent {
     OptimizeJobProgress {
         job_id: i64,
         progress: Num,
+        /// `pauseReason` is set; kept for clients that read the flag.
         paused: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pause_reason: Option<String>,
         /// The device the job runs on when it is not its leased one.
         runs_on: Option<String>,
+        /// `upload` while the output goes to the server; `progress` then stays at 1.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stage: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        uploaded: Option<Num>,
     },
     /// A playback node changed state (`library-optimize-workers.md` N11).
     #[serde(rename = "optimize.node_state")]

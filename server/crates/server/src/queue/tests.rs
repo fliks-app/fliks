@@ -46,7 +46,7 @@ async fn a_stale_worker_is_fenced_out_after_its_lease_expired(pool: PgPool) {
         .unwrap()
         .unwrap();
     assert_eq!(first.attempt, 1);
-    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '3 minutes'"#)
         .execute(&pool)
         .await
         .unwrap();
@@ -57,7 +57,7 @@ async fn a_stale_worker_is_fenced_out_after_its_lease_expired(pool: PgPool) {
         .unwrap();
     assert_eq!(second.attempt, 2);
     assert!(
-        store::heartbeat(&pool, id, "w1", 1, 0.5, false, None)
+        store::heartbeat(&pool, id, "w1", 1, 0.5, None, None)
             .await
             .unwrap()
             .is_none()
@@ -69,7 +69,7 @@ async fn a_stale_worker_is_fenced_out_after_its_lease_expired(pool: PgPool) {
         Settled::Stale
     );
     assert!(
-        store::heartbeat(&pool, id, "w2", 2, 0.5, false, None)
+        store::heartbeat(&pool, id, "w2", 2, 0.5, None, None)
             .await
             .unwrap()
             .is_some()
@@ -87,7 +87,7 @@ async fn a_restart_mid_job_keeps_the_lease(pool: PgPool) {
         .unwrap();
     store::boot(&pool).await.unwrap();
     assert_eq!(store::expire(&pool).await.unwrap(), 0);
-    let beat = store::heartbeat(&pool, id, "w1", 1, 0.4, false, None)
+    let beat = store::heartbeat(&pool, id, "w1", 1, 0.4, None, None)
         .await
         .unwrap()
         .unwrap();
@@ -264,7 +264,7 @@ async fn a_job_running_off_its_leased_gpu_counts_on_the_device_it_runs_on(pool: 
         ..want("w1", &[])
     };
     let cpu = want("w1", &hevc);
-    let beat = |id, on| store::heartbeat(&pool, id, "w1", 1, 0.5, false, on);
+    let beat = |id, on| store::heartbeat(&pool, id, "w1", 1, 0.5, None, on);
     assert!(store::take(&pool, &gpu).await.unwrap().is_some());
     assert!(store::take(&pool, &gpu).await.unwrap().is_none());
     // The hardware encode was redone in software: the GPU is free, the CPU slot is taken.
@@ -711,7 +711,7 @@ async fn an_expired_lease_keeps_a_lease_lost_error_with_its_worker_and_device(po
     crate::db::migrate(&pool).await.unwrap();
     let id = job(&pool, None, "/m/a.mkv").await;
     store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
-    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '3 minutes'"#)
         .execute(&pool)
         .await
         .unwrap();
@@ -736,7 +736,7 @@ async fn a_job_that_keeps_losing_its_worker_fails(pool: PgPool) {
     let id = job(&pool, None, "/m/a.mkv").await;
     for _ in 1..store::LOST_MAX {
         store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
-        sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+        sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '3 minutes'"#)
             .execute(&pool)
             .await
             .unwrap();
@@ -744,7 +744,7 @@ async fn a_job_that_keeps_losing_its_worker_fails(pool: PgPool) {
         assert_eq!(state(&pool, id).await, "queued");
     }
     store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
-    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '1 second'"#)
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '3 minutes'"#)
         .execute(&pool)
         .await
         .unwrap();
@@ -766,4 +766,128 @@ fn a_new_local_instance_replaces_the_old_ones() {
     q.register("new".into(), w(super::Principal::Local));
     assert_eq!(q.replace_locals("new"), vec!["old".to_owned()]);
     assert!(q.worker("old").is_none() && q.worker("new").is_some() && q.worker("t1:x").is_some());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hardware_failure_redoes_the_job_in_software_on_the_cpu_only(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let hevc = vec!["hevc".to_string()];
+    let id = job(&pool, Some("hevc"), "/m/a.mkv").await;
+    let gpu = Want {
+        device: "gpu0",
+        hw: &hevc,
+        sw: &[],
+        fallback: &[],
+        ..want("w1", &[])
+    };
+    store::take(&pool, &gpu).await.unwrap().unwrap();
+    store::fail(&pool, id, "w1", 1, &err(JobErrorClass::Hardware))
+        .await
+        .unwrap();
+    let (state, failures, software, fallback): (String, i32, Option<String>, Option<bool>) =
+        sqlx::query_as(
+            r#"SELECT t.state, w.failures, t.payload #>> '{plan,software}',
+                      (t.result ->> 'cpuFallback')::boolean
+               FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id WHERE w."jobId" = $1"#,
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        (state.as_str(), failures, software.as_deref(), fallback),
+        ("queued", 0, Some("true"), Some(true))
+    );
+    // The GPU does not get it back, a CPU device does.
+    let hw_again = Want {
+        hw: &hevc,
+        sw: &hevc,
+        ..gpu
+    };
+    assert!(store::take(&pool, &hw_again).await.unwrap().is_none());
+    store::take(&pool, &want("w2", &hevc))
+        .await
+        .unwrap()
+        .unwrap();
+    store::succeed(
+        &pool,
+        id,
+        "w2",
+        2,
+        9,
+        Some("ab"),
+        Some(json!({ "level": "reencode" })),
+    )
+    .await
+    .unwrap();
+    let kept: Option<String> = sqlx::query_scalar(
+        r#"SELECT result ->> 'cpuFallbackReason' FROM tasks WHERE kind = 'optimize'"#,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept.as_deref(), Some("x"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hardware_failure_of_a_software_plan_fails_the_job(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let hevc = vec!["hevc".to_string()];
+    let id = job(&pool, Some("hevc"), "/m/a.mkv").await;
+    sqlx::query(r#"UPDATE tasks SET payload = jsonb_set(payload, '{plan,software}', 'true')"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    store::take(&pool, &want("w1", &hevc))
+        .await
+        .unwrap()
+        .unwrap();
+    store::fail(&pool, id, "w1", 1, &err(JobErrorClass::Hardware))
+        .await
+        .unwrap();
+    assert_eq!(state(&pool, id).await, "failed");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_lease_inside_the_grace_is_kept_and_a_heartbeat_carries_the_pause_reason(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    let id = job(&pool, None, "/m/a.mkv").await;
+    store::take(&pool, &want("w1", &[])).await.unwrap().unwrap();
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '90 seconds'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(store::expire(&pool).await.unwrap(), 0);
+    store::heartbeat(&pool, id, "w1", 1, 0.5, Some("gpu_playback"), None)
+        .await
+        .unwrap()
+        .unwrap();
+    let load = store::device_load(&pool, "w1").await.unwrap();
+    assert_eq!(load["cpu"].paused, 1);
+    sqlx::query(r#"UPDATE worker_jobs SET "leaseUntil" = now() - interval '3 minutes'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(store::expire(&pool).await.unwrap(), 1);
+}
+
+#[test]
+fn a_not_ready_report_expires_and_a_hello_clears_it() {
+    use fliks_engine_core::api::PauseReason;
+    let q = super::Shared::default();
+    q.set_not_ready("w", "gpu0", PauseReason::GpuPlayback);
+    assert_eq!(q.not_ready("w")["gpu0"].reason, PauseReason::GpuPlayback);
+    q.clear_not_ready("w", "gpu0");
+    assert!(q.not_ready("w").is_empty());
+    q.set_not_ready("w", "gpu0", PauseReason::Session);
+    q.register(
+        "w".into(),
+        super::Worker {
+            principal: super::Principal::Local,
+            engine_version: "1".into(),
+            devices: vec![],
+            features: vec![],
+        },
+    );
+    assert!(q.not_ready("w").is_empty());
 }

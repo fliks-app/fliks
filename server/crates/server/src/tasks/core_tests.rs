@@ -161,7 +161,7 @@ async fn stop_reaches_a_worker_job_where_its_worker_reads_it(pool: PgPool) {
         control::stop(&st, task, None).await.unwrap();
         assert_eq!(row(&pool, task).await.0, "cancelled");
         if phase == Some("leased") {
-            let beat = queue_store::heartbeat(&pool, job_id, "w", 1, 0.5, false, None)
+            let beat = queue_store::heartbeat(&pool, job_id, "w", 1, 0.5, None, None)
                 .await
                 .unwrap()
                 .unwrap();
@@ -201,7 +201,7 @@ async fn interrupting_a_leased_job_fences_its_old_worker_out(pool: PgPool) {
     assert_eq!(row(&pool, task).await, ("queued".into(), None));
     assert!(!queue_store::holds(&pool, job_id, "w", 1).await.unwrap());
     assert!(
-        queue_store::heartbeat(&pool, job_id, "w", 1, 0.5, false, None)
+        queue_store::heartbeat(&pool, job_id, "w", 1, 0.5, None, None)
             .await
             .unwrap()
             .is_none()
@@ -241,7 +241,7 @@ async fn stopping_a_root_cancels_its_leased_worker_children(pool: PgPool) {
         .await
         .unwrap();
     assert!(left.is_none_or(|s| s == "cancelled"));
-    let beat = queue_store::heartbeat(&pool, job_id, "w", 1, 0.5, false, None)
+    let beat = queue_store::heartbeat(&pool, job_id, "w", 1, 0.5, None, None)
         .await
         .unwrap();
     assert!(beat.is_none_or(|b| b.cancel));
@@ -496,4 +496,20 @@ async fn a_queued_worker_job_waits_on_the_global_pause_and_on_a_full_disk(pool: 
         .unwrap();
     let waits = super::view::worker_waits(&st, &[id]).await.unwrap();
     assert_eq!(key(&waits), "tasks.wait.paused");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_paused_leased_task_shows_its_pause_reason(pool: PgPool) {
+    let st = state(&pool).await;
+    let (task, job_id) = job(&st, Some("leased")).await;
+    queue_store::heartbeat(&pool, job_id, "w", 1, 0.5, Some("gpu_playback"), None)
+        .await
+        .unwrap()
+        .unwrap();
+    let row = super::store::get(&pool, task).await.unwrap().unwrap();
+    let out = super::view::rows(&st, &[row], false).await.unwrap();
+    assert_eq!(
+        out[0]["waitReason"]["key"],
+        "tasks.pause_reason.gpu_playback"
+    );
 }

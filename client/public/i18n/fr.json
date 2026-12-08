@@ -4559,7 +4559,7 @@
         "gpu_reserve": "Pause des optimisations GPU pendant les lectures",
         "gpu_reserve_hint": "La lecture sur ce serveur met en pause ses propres optimisations, GPU compris ; les workers distants ne sont pas mis en pause par elle. Le nombre ne compte les lectures GPU que pour le cas restant.",
         "cpu_weight": "Poids d'un encodage logiciel",
-        "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU (Avancé → Moteur → Budget CPU ffmpeg).",
+        "cpu_weight_hint": "Combien de transcodages de lecture compte un encodage logiciel dans le budget CPU (Avancé → Moteur → Budget CPU ffmpeg). Les optimisations logicielles se mettent en pause pendant la lecture d'une vidéo sur ce moteur.",
         "devices_hint": "Valeurs par défaut de tous les appareils. Chaque appareil peut avoir ses propres réglages dans",
         "saved": "Réglages enregistrés",
         "verify": "Vérification",
@@ -6410,7 +6410,8 @@
         "stale": "Fichier modifié",
         "unsupported": "Piste non prise en charge",
         "verify": "Vérification échouée",
-        "lease_lost": "Worker perdu"
+        "lease_lost": "Worker perdu",
+        "hardware": "Encodage GPU échoué"
       },
       "details": "Détails",
       "info": {
@@ -6443,7 +6444,8 @@
         "no_space": "{{need}} nécessaires, {{free}} libres"
       },
       "no_worker_banner": "Aucun worker n'est connecté : aucune tâche ne peut tourner tant qu'un worker ne se connecte pas ou que le moteur du serveur n'est pas disponible.",
-      "ends_suspended": "Suspendue"
+      "ends_suspended": "Suspendue",
+      "uploading": "Envoi {{pct}} %"
     },
     "action": {
       "menu": "Optimiser…",
@@ -7547,7 +7549,8 @@
         "ocr_pending": "En attente de la reconnaissance du texte des sous-titres.",
         "shared": "Partagé avec un autre fichier, laissé tel quel.",
         "unknown": "La tâche a échoué. {{reason}}",
-        "lease_lost": "Le worker a cessé de répondre pendant qu'il tenait la tâche. {{reason}}"
+        "lease_lost": "Le worker a cessé de répondre pendant qu'il tenait la tâche. {{reason}}",
+        "hardware": "L'encodage GPU a échoué. {{reason}}"
       }
     },
     "wait": {
@@ -7600,6 +7603,16 @@
     "skipped": {
       "incomplete": "Le fichier n'est pas encore complet",
       "provider_down": "Les fournisseurs de métadonnées n'ont pas répondu, nouvel essai plus tard"
+    },
+    "pause_reason": {
+      "session": "Une vidéo est en lecture, les tâches de fond sont retenues",
+      "cooldown": "Attente après la lecture avant de reprendre",
+      "gpu_playback": "La lecture utilise ce GPU",
+      "cpu_playback": "La lecture utilise le CPU",
+      "background": "Une tâche de fond plus prioritaire retient le CPU",
+      "device_limit": "L'appareil exécute son maximum de jobs",
+      "cool_off": "L'appareil se met en retrait après des échecs",
+      "unknown": "En pause"
     }
   },
   "activity_page": {

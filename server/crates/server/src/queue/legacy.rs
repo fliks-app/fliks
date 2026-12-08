@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 fn active() -> String {
     format!(
         r#"SELECT w."jobId" AS id, NULL::bigint AS encode_id, t.kind, t."mediaFileId", {LEGACY_STATE} AS state,
-             t.priority, t.position, t.attempt, w.failures, w.progress, w.paused, w."workerId", w."deviceId",
+             t.priority, t.position, t.attempt, w.failures, w.progress, w."pauseReason", w."workerId", w."deviceId",
              CASE WHEN t.state = 'running' AND t.phase = 'leased' THEN w."runsOn" END AS runs_on, t.error,
              w."inPath", w."inSize", w."outSize", t.payload, t.result, w.diff, false AS restorable,
              t."createdAt", t."updatedAt", t."startedAt", w."encodedAt", t."endedAt" AS "finishedAt"
@@ -28,7 +28,7 @@ fn active() -> String {
 /// A finished encode keeps no worker, progress or pause: those are the lease's.
 const ENCODES: &str = r#"SELECT e."jobId", e.id, e.kind, e."mediaFileId",
     CASE WHEN e.error ->> 'class' = 'cancelled' THEN 'cancelled' ELSE e.outcome END, e.priority, 0::bigint, e.attempt,
-    e.failures, (CASE WHEN e.outcome = 'done' THEN 1 ELSE 0 END)::real, false, e."workerId", e."deviceId", NULL::text,
+    e.failures, (CASE WHEN e.outcome = 'done' THEN 1 ELSE 0 END)::real, NULL::text, e."workerId", e."deviceId", NULL::text,
     e.error, e."inPath", e."inSize", e."outSize", e.payload, e.result, e.diff,
     (e.kind = 'optimize' AND e.outcome = 'done' AND e.result #>> '{journal,backup}' IS NOT NULL
      AND e."trashPurgedAt" IS NULL AND e."restoreJournal" IS NULL),
@@ -37,12 +37,12 @@ const ENCODES: &str = r#"SELECT e."jobId", e.id, e.kind, e."mediaFileId",
 
 const KARAOKE: &str = r#"SELECT k."jobId", NULL::bigint, k.kind, k."mediaFileId",
     CASE WHEN k.error ->> 'class' = 'cancelled' THEN 'cancelled' ELSE k.outcome END, k.priority, 0::bigint, k.attempt, k.failures,
-    (CASE WHEN k.outcome = 'done' THEN 1 ELSE 0 END)::real, false, NULL::text, NULL::text, NULL::text, k.error,
+    (CASE WHEN k.outcome = 'done' THEN 1 ELSE 0 END)::real, NULL::text, NULL::text, NULL::text, NULL::text, k.error,
     NULL::text, NULL::bigint, NULL::bigint, k.payload, k.result, NULL::jsonb, false,
     k."createdAt", k."updatedAt", NULL::timestamptz, NULL::timestamptz, k."finishedAt"
   FROM karaoke_steps k"#;
 
-const COLS: &str = r#"id, encode_id, kind, "mediaFileId", state, priority, position, attempt, failures, progress, paused,
+const COLS: &str = r#"id, encode_id, kind, "mediaFileId", state, priority, position, attempt, failures, progress, "pauseReason",
   "workerId", "deviceId", runs_on, error, "inPath", "inSize", "outSize", payload, result, diff, restorable,
   "createdAt", "updatedAt", "startedAt", "encodedAt", "finishedAt""#;
 
@@ -69,6 +69,10 @@ pub struct Core {
     attempt: i32,
     failures: i32,
     progress: f32,
+    /// Why a leased job does not progress, when it does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pause_reason: Option<String>,
+    /// `pauseReason` is set; kept for clients that read the flag.
     paused: bool,
     worker_id: Option<String>,
     device_id: Option<String>,
@@ -151,7 +155,7 @@ pub struct JobDetail {
 
 /// `j` joined to its file and media, the columns of [`Core`] plus `state` and `finishedAt`.
 const ROW: &str = r#"SELECT j.id, j.encode_id, j.kind, j."mediaFileId", j.state, j.priority, j.attempt, j.failures,
-     j.progress, j.paused, j."workerId", j."deviceId", j.runs_on, j.error, j."inPath", j."inSize", j."outSize",
+     j.progress, j."pauseReason", j."workerId", j."deviceId", j.runs_on, j.error, j."inPath", j."inSize", j."outSize",
      j."createdAt", j."updatedAt", j."finishedAt",
      CASE WHEN j.kind IN ('separate', 'align', 'melody') THEN COALESCE((SELECT i.title FROM item_parts ip
        JOIN items i ON i.id = ip."itemId" WHERE ip."mediaFileId" = j."mediaFileId"
@@ -177,7 +181,8 @@ fn core(r: &PgRow, id: i64) -> Core {
         attempt: r.get("attempt"),
         failures: r.get("failures"),
         progress: r.get("progress"),
-        paused: r.get("paused"),
+        paused: r.get::<Option<String>, _>("pauseReason").is_some(),
+        pause_reason: r.get("pauseReason"),
         worker_id: r.get("workerId"),
         device_id: r.get("deviceId"),
         runs_on: r.get("runs_on"),

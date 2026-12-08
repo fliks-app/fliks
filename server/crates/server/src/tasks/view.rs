@@ -10,7 +10,7 @@ use super::{
 use crate::state::AppState;
 use chrono::Utc;
 use fliks_domain::js::iso;
-use fliks_engine_core::api::BgJobState;
+use fliks_engine_core::api::{BgJobState, PauseReason};
 use serde_json::{Map, Value, json};
 use sqlx::{FromRow, Row};
 use std::collections::{HashMap, HashSet};
@@ -51,6 +51,8 @@ pub(crate) struct WaitFacts {
     after: HashMap<i64, String>,
     lanes: HashMap<String, i64>,
     optimize: OptimizeGate,
+    /// The pause reason of each running leased task that is paused.
+    pauses: HashMap<i64, String>,
 }
 
 /// What holds a queued worker task back, read once per batch; the queue page's state reads it too.
@@ -137,6 +139,11 @@ async fn wait_facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<WaitFacts>
         .filter(|r| r.state == TaskState::Queued)
         .collect();
     let queued_ids: Vec<i64> = queued.iter().map(|r| r.id).collect();
+    let running_ids: Vec<i64> = rows
+        .iter()
+        .filter(|r| r.state == TaskState::Running)
+        .map(|r| r.id)
+        .collect();
     let lanes: Vec<String> = queued.iter().map(|r| r.lane.clone()).collect();
     let pause = super::pause::status(&st.db).await?;
     let optimize = if queued
@@ -153,6 +160,11 @@ async fn wait_facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<WaitFacts>
         after: store::pending_deps(&st.db, &queued_ids).await?,
         lanes: store::lane_running(&st.db, &lanes).await?,
         optimize,
+        pauses: if running_ids.is_empty() {
+            HashMap::new()
+        } else {
+            crate::queue::store::pause_reasons(&st.db, &running_ids).await?
+        },
     })
 }
 
@@ -194,12 +206,19 @@ async fn facts(st: &AppState, rows: &[&TaskRow]) -> sqlx::Result<Facts> {
     })
 }
 
+/// The snake_case name of an engine pause reason, as the `tasks.pause_reason.*` keys spell it.
+fn reason_name(r: PauseReason) -> Option<String> {
+    serde_json::to_value(r)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+}
+
 fn key_of(key: &str) -> Value {
     json!({ "key": key })
 }
 
 /// The error classes of a worker job (`JobErrorClass` and the queue's own) that have a text.
-const WORKER_ERRORS: [&str; 17] = [
+const WORKER_ERRORS: [&str; 18] = [
     "access",
     "io",
     "corrupt",
@@ -217,6 +236,7 @@ const WORKER_ERRORS: [&str; 17] = [
     "ocr_pending",
     "shared",
     "lease_lost",
+    "hardware",
 ];
 const REASON_MAX: usize = 300;
 
@@ -241,9 +261,17 @@ fn error_text(e: &Value) -> Value {
 /// The first wait reason that applies, in the closed order of the spec.
 fn wait_reason(row: &TaskRow, kind: &Kind, f: &Facts) -> Option<(Value, Option<String>)> {
     if row.state == TaskState::Running {
-        return match f.progress.get(&row.id)?.engine_state? {
+        if kind.executor == Executor::Worker {
+            let reason = f.wait.pauses.get(&row.id)?;
+            return Some((key_of(&format!("tasks.pause_reason.{reason}")), None));
+        }
+        let c = f.progress.get(&row.id)?;
+        return match c.engine_state? {
             BgJobState::Queued => Some((key_of("tasks.wait.engine_queue"), None)),
-            BgJobState::Paused => Some((key_of("tasks.wait.engine_busy"), None)),
+            BgJobState::Paused => Some(match c.pause_reason.and_then(reason_name) {
+                Some(r) => (key_of(&format!("tasks.pause_reason.{r}")), None),
+                None => (key_of("tasks.wait.engine_busy"), None),
+            }),
             _ => None,
         };
     }

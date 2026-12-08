@@ -148,12 +148,14 @@ impl Engine {
                 pct,
                 state,
                 device,
+                pause_reason,
             } => self.job_progress(
                 job_id,
                 JobProgress {
                     pct: *pct,
                     state: *state,
                     device: *device,
+                    pause_reason: *pause_reason,
                 },
             ),
             EngineEvent::BgJobDone {

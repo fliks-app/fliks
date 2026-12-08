@@ -180,7 +180,7 @@ fn worker_settings(
     // A cap of 0 still runs the jobs that encode nothing, on the declared slots.
     let limits = devices
         .iter()
-        .map(|d| match conf.max_jobs(who, &d.id, d.max_jobs) {
+        .map(|d| match conf.max_jobs(who, d) {
             0 => (d.id.clone(), d.max_jobs),
             n => (d.id.clone(), n),
         })
@@ -243,7 +243,7 @@ async fn update_offer(
 }
 
 /// How a worker reaches the files of a lease.
-enum Reach {
+pub(super) enum Reach {
     /// By path, translated by the mappings of its token (none for the local engine).
     Path(Vec<PathMapping>),
     /// Over HTTP: the data plane at the worker's own URL, and an upload for the output.
@@ -317,6 +317,13 @@ pub async fn lease(
     let Some(device) = worker.devices.iter().find(|d| d.id == req.device_id) else {
         return Err(AppError::not_found("unknown device"));
     };
+    match req.not_ready {
+        Some(reason) => {
+            st.queue.set_not_ready(&key, &device.id, reason);
+            return Ok(StatusCode::NO_CONTENT.into_response());
+        }
+        None => st.queue.clear_not_ready(&key, &device.id),
+    }
     let deadline = Instant::now() + Duration::from_secs(u64::from(store::LONG_POLL_S));
     loop {
         let mut woken = std::pin::pin!(st.queue.wake.notified());
@@ -324,7 +331,11 @@ pub async fn lease(
         let reach = reach_of(&st, who).await?;
         let local = matches!(reach, Reach::Path(_));
         let conf = settings::load(&st.db).await.map_err(db)?;
-        if serves(&reach, &worker) && !conf.paused && conf.open_now() && !st.queue.blocked(&key) {
+        if !needs_update(&st, &worker, &reach).await
+            && !conf.paused
+            && conf.open_now()
+            && !st.queue.blocked(&key)
+        {
             let (hw, sw) = codec_split(&device.encoders);
             let (anywhere, by_path) = hardware_codecs(&st, &conf).await;
             let without = |elsewhere: &HashSet<String>| -> Vec<String> {
@@ -334,7 +345,7 @@ pub async fn lease(
                     .collect()
             };
             let (fallback, path_fallback) = (without(&anywhere), without(&by_path));
-            let cap = conf.max_jobs(who, &device.id, device.max_jobs);
+            let cap = conf.max_jobs(who, device);
             let karaoke = crate::karaoke::remote::eligible(&st, &key, &worker).await;
             let want = store::Want {
                 key: &key,
@@ -372,9 +383,42 @@ pub async fn lease(
     }
 }
 
-/// A worker without the library is served only once it reads from its own worker URL.
-fn serves(reach: &Reach, w: &Worker) -> bool {
-    matches!(reach, Reach::Path(_)) || w.features.iter().any(|f| f == RELATIVE_INPUT)
+/// A token worker leases nothing until it reads from its own worker URL (unless it shares the
+/// library) and runs the front's engine version.
+pub(super) async fn needs_update(st: &AppState, w: &Worker, reach: &Reach) -> bool {
+    let front = st.engine.hello().await.map(|f| f.engine_version);
+    outdated(w, reach, front.as_deref())
+}
+
+pub(super) fn outdated(w: &Worker, reach: &Reach, front: Option<&str>) -> bool {
+    if !matches!(w.principal, Principal::Token(_)) {
+        return false;
+    }
+    let old = !matches!(reach, Reach::Path(_)) && !w.features.iter().any(|f| f == RELATIVE_INPUT);
+    old || front.is_some_and(|f| f != w.engine_version)
+}
+
+/// Whether a live CPU device could redo the job's plan in software.
+async fn cpu_can_redo(st: &AppState, id: i64) -> Result<bool, AppError> {
+    let Some(codec) = store::plan_codec(&st.db, id).await.map_err(db)? else {
+        return Ok(true);
+    };
+    let conf = settings::load(&st.db).await.map_err(db)?;
+    for (key, w, _) in st.queue.workers() {
+        let Ok(reach) = reach_of(st, w.principal).await else {
+            continue;
+        };
+        if st.queue.blocked(&key) || needs_update(st, &w, &reach).await {
+            continue;
+        }
+        let cpu = w.devices.iter().find(|d| d.id == store::CPU_DEVICE);
+        if cpu.is_some_and(|d| {
+            conf.max_jobs(w.principal, d) > 0 && codec_split(&d.encoders).1.contains(&codec)
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Codecs an eligible live device encodes in hardware: on every worker, and on the path-reading ones.
@@ -387,12 +431,12 @@ async fn hardware_codecs(
         let Ok(reach) = reach_of(st, w.principal).await else {
             continue;
         };
-        if !serves(&reach, &w) || st.queue.blocked(&key) {
+        if needs_update(st, &w, &reach).await || st.queue.blocked(&key) {
             continue;
         }
         let path = matches!(reach, Reach::Path(_));
         for d in &w.devices {
-            if conf.max_jobs(w.principal, &d.id, d.max_jobs) == 0 {
+            if conf.max_jobs(w.principal, d) == 0 {
                 continue;
             }
             for c in codec_split(&d.encoders).0 {
@@ -431,8 +475,6 @@ fn result_meta(req: &JobResultRequest) -> serde_json::Map<String, Value> {
     for (k, v) in [
         ("level", json!(req.level)),
         ("copyReason", json!(req.copy_reason)),
-        ("cpuFallback", json!(req.cpu_fallback)),
-        ("cpuFallbackReason", json!(req.cpu_fallback_reason)),
         ("sampledSavingsPct", json!(req.sampled_savings_pct)),
         ("savingsPct", json!(req.savings_pct)),
         ("ssim", json!(req.ssim)),
@@ -444,6 +486,16 @@ fn result_meta(req: &JobResultRequest) -> serde_json::Map<String, Value> {
     meta
 }
 
+/// The reason a heartbeat reports: the engine's own, else `unknown` for a worker that only sends `paused`.
+fn pause_of(req: &JobHeartbeatRequest) -> Option<String> {
+    match req.pause_reason {
+        Some(r) => serde_json::to_value(r)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned)),
+        None => req.paused.then(|| "unknown".to_owned()),
+    }
+}
+
 #[utoipa::path(post, path = "/engine/jobs/{id}/heartbeat", responses((status = 200), (status = 409)))]
 pub async fn heartbeat(
     State(st): State<AppState>,
@@ -453,13 +505,14 @@ pub async fn heartbeat(
 ) -> Result<Json<JobHeartbeatResponse>, AppError> {
     let key = who.owner_key(&req.worker_id);
     st.queue.touch(&key);
+    let pause = pause_of(&req);
     let beat = store::heartbeat(
         &st.db,
         id,
         &key,
         req.attempt as i32,
         req.progress,
-        req.paused,
+        pause.as_deref(),
         req.device_id.as_deref(),
     )
     .await
@@ -468,7 +521,16 @@ pub async fn heartbeat(
         super::remote::sweep(&st).await;
         return Err(conflict());
     };
-    super::beat_events(&st, id, req.progress, req.paused, req.device_id.clone()).await;
+    let info = super::BeatInfo {
+        pause_reason: pause,
+        runs_on: req.device_id.clone(),
+        stage: req
+            .stage
+            .and_then(|s| serde_json::to_value(s).ok())
+            .and_then(|v| v.as_str().map(str::to_owned)),
+        uploaded: req.uploaded,
+    };
+    super::beat_events(&st, id, req.progress, info).await;
     Ok(Json(JobHeartbeatResponse {
         lease_until: beat.lease_until.timestamp_millis() as f64,
         cancel: beat.cancel,
@@ -521,6 +583,9 @@ pub async fn result(
         {
             st.queue.block(&key);
             store::hand_back(&st.db, id, &key, attempt, &e).await
+        }
+        Some(e) if e.class == JobErrorClass::Hardware && !cpu_can_redo(&st, id).await? => {
+            store::fail_final(&st.db, id, &key, attempt, &e).await
         }
         Some(e) => store::fail(&st.db, id, &key, attempt, &e).await,
         None => {
@@ -625,14 +690,12 @@ mod tests {
     #[test]
     fn an_optimize_result_keeps_what_the_engine_measured() {
         let req = serde_json::from_value(json!({ "workerId": "w", "attempt": 1, "ok": true,
-            "outSize": 4, "level": "reencode", "cpuFallback": true,
-            "cpuFallbackReason": "engine: av1_nvenc failed",
+            "outSize": 4, "level": "reencode",
             "sampledSavingsPct": 30.5, "savingsPct": 25.0, "ssim": 0.99 }))
         .unwrap();
         assert_eq!(
             serde_json::Value::Object(result_meta(&req)),
-            json!({ "level": "reencode", "cpuFallback": true,
-                "cpuFallbackReason": "engine: av1_nvenc failed",
+            json!({ "level": "reencode",
                 "sampledSavingsPct": 30.5, "savingsPct": 25.0, "ssim": 0.99 })
         );
     }
