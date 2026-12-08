@@ -13,10 +13,9 @@ EDITABLE = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADAT
 IN_FLIGHT = "WAITING_FOR_REVIEW,IN_REVIEW,ACCEPTED,PENDING_DEVELOPER_RELEASE,PENDING_APPLE_RELEASE,PROCESSING_FOR_DISTRIBUTION"
 STORE = pathlib.Path(__file__).resolve().parents[2] / "store"
 # Per platform: its screenshots dir, and slot dir ("" for a single slot) -> ScreenshotDisplayType.
-# The enum has no 6.9" or 6.3" value: APP_IPHONE_67 takes the large Dynamic Island size, APP_IPHONE_61 the medium.
+# The enum has no 6.3" value: APP_IPHONE_61 takes the medium Dynamic Island size (iPhone 14 Pro and later).
 SCREENSHOTS = {
-    "IOS": ("ios", {"iphone-69": "APP_IPHONE_67", "iphone-65": "APP_IPHONE_65", "iphone-63": "APP_IPHONE_61",
-                    "ipad-13": "APP_IPAD_PRO_3GEN_129"}),
+    "IOS": ("ios", {"iphone-63": "APP_IPHONE_61", "ipad-13": "APP_IPAD_PRO_3GEN_129"}),
     "TV_OS": ("appletv", {"": "APP_APPLE_TV"}),
     "MAC_OS": ("macos", {"": "APP_DESKTOP"}),
 }
@@ -75,6 +74,11 @@ def local_screenshots(root, platform, locale):
             yield display_type, files
 
 
+def stale_sets(sets, local):
+    """The ids of the store's screenshot sets (display type -> id) that no local slot holds."""
+    return [i for display_type, i in sets.items() if display_type not in local]
+
+
 def differs(remote, files):
     """True when the store's checksums (MD5, in order) are not the local files'."""
     return [c and c.lower() for c in remote] != [hashlib.md5(f.read_bytes()).hexdigest() for f in files]
@@ -101,7 +105,12 @@ def sync_screenshots(platform, version_id):
         locale = loc["attributes"]["locale"]
         sets = {s["attributes"]["screenshotDisplayType"]: s["id"] for s in call(
             "GET", f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets?limit=200")["data"]}
-        for display_type, files in local_screenshots(STORE, platform, locale):
+        if not (STORE / SCREENSHOTS[platform][0] / "screenshots" / locale).is_dir():
+            continue
+        local = dict(local_screenshots(STORE, platform, locale))
+        for set_id in stale_sets(sets, local):
+            call("DELETE", f"/appScreenshotSets/{set_id}")
+        for display_type, files in local.items():
             set_id = sets.get(display_type) or call("POST", "/appScreenshotSets", {
                 "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display_type},
                 "relationships": {"appStoreVersionLocalization": {
