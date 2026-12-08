@@ -31,8 +31,7 @@ order, the rest names the scene (`04-movie-detail-big-buck-bunny.jpg`).
 | Device | Size | Used by |
 |---|---|---|
 | `phone` | 1080x2340 | Google Play |
-| `tablet-7` | 1920x1200 landscape | Google Play |
-| `tablet-10` | 2560x1600 landscape | Google Play |
+| `tablet` | 2560x1600 landscape | Google Play, both the 7-inch and 10-inch slots |
 | `tv` | 1920x1080 | Google Play TV, Amazon Fire TV, Samsung, LG (`store/tools/lg-screenshots.py` resizes to 1280x720) |
 | `iphone` | 1206x2622 | App Store; the required size, slot `APP_IPHONE_61` per fastlane's deliver table |
 | `ipad` | 2064x2752 portrait | App Store (`APP_IPAD_PRO_3GEN_129`) |
@@ -45,8 +44,8 @@ JPEG without alpha and with exact dimensions; keep files JPEG q92 4:4:4.
 
 How each set is captured:
 
-- `phone`, `tablet-7`, `tablet-10`, `tv`: the debug APK on Android 16 emulators, phone in portrait (landscape
-  player), tablets landscape, TV the Android TV image; status bar in demo mode (9:41).
+- `phone`, `tablet`, `tv`: the debug APK on Android 16 emulators, phone in portrait (landscape
+  player), tablet landscape (10-inch), TV the Android TV image; status bar in demo mode (9:41).
 - `iphone`, `ipad`: the iOS app in the iPhone 17 and iPad Pro 13-inch simulators. Playback needs the Mac
   unlocked: a locked session has no audio output, and WebKit's GPU process aborts when the player starts it.
 - `appletv`: the tvOS app in the Apple TV 4K simulator, driven by a UI test. No genres view and no trending
@@ -70,7 +69,7 @@ owns count (an iOS locale is judged on `iphone` and `ipad` only).
 
 | Store | Script | Devices pushed |
 |---|---|---|
-| Google Play | `.github/scripts/play-publish.py` | `phone`, `tablet-7`, `tablet-10`, `tv` per locale with a listing |
+| Google Play | `.github/scripts/play-publish.py` | `phone`, `tablet` (both tablet slots), `tv` per locale with a listing |
 | App Store (iOS) | `.github/scripts/asc-submit.py` | `iphone`, `ipad` |
 | App Store (tvOS) | `.github/scripts/asc-submit.py` | `appletv` |
 | Mac App Store | `.github/scripts/asc-submit.py` | `mac` |

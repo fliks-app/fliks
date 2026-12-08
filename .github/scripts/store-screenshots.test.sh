@@ -12,7 +12,7 @@ def load(name):
 
 play, asc = load("play-publish"), load("asc-submit")
 root = pathlib.Path(tempfile.mkdtemp())
-for rel in ("en-US/phone/02-b.jpg", "en-US/phone/01-a.jpg", "en-US/tv/01-a.jpg", "de-DE/phone/01-a.jpg",
+for rel in ("en-US/phone/02-b.jpg", "en-US/phone/01-a.jpg", "en-US/tablet/01-a.jpg", "en-US/tv/01-a.jpg", "de-DE/phone/01-a.jpg",
             "en-US/iphone/01-a.jpg", "en-US/ipad/01-a.jpg", "en-US/appletv/01-a.jpg", "en-US/mac/01-a.jpg",
             "fr-FR/mac/01-a.jpg"):
     f = root / rel
@@ -20,7 +20,8 @@ for rel in ("en-US/phone/02-b.jpg", "en-US/phone/01-a.jpg", "en-US/tv/01-a.jpg",
     f.write_bytes(rel.encode())
 
 got = [(l, t, [f.name for f in fs]) for l, t, fs in play.local_screenshots(root, ["en-US", "fr-FR"])]
-assert got == [("en-US", "phoneScreenshots", ["01-a.jpg", "02-b.jpg"]), ("en-US", "tvScreenshots", ["01-a.jpg"])], got
+assert got == [("en-US", "phoneScreenshots", ["01-a.jpg", "02-b.jpg"]), ("en-US", "sevenInchScreenshots", ["01-a.jpg"]),
+               ("en-US", "tenInchScreenshots", ["01-a.jpg"]), ("en-US", "tvScreenshots", ["01-a.jpg"])], got
 for platform, want in (("IOS", ["APP_IPHONE_61", "APP_IPAD_PRO_3GEN_129"]), ("TV_OS", ["APP_APPLE_TV"]),
                        ("MAC_OS", ["APP_DESKTOP"])):
     assert [t for t, _ in asc.local_screenshots(root, platform, "en-US")] == want, platform

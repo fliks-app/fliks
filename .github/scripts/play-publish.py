@@ -12,8 +12,9 @@ PACKAGE = "media.fliks.app"
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
 SHOTS = pathlib.Path(__file__).resolve().parents[2] / "store/screenshots"
-SLOTS = {"phone": "phoneScreenshots", "tablet-7": "sevenInchScreenshots", "tablet-10": "tenInchScreenshots",
-         "tv": "tvScreenshots"}
+# One tablet set fills both tablet slots.
+SLOTS = [("phone", "phoneScreenshots"), ("tablet", "sevenInchScreenshots"), ("tablet", "tenInchScreenshots"),
+         ("tv", "tvScreenshots")]
 WHATS_NEW = {
     "en": "Bug fixes and performance improvements.",
     "fr": "Corrections de bugs et amélioration des performances.",
@@ -31,7 +32,7 @@ def b64(data):
 def local_screenshots(root, languages):
     """Yields (language, imageType, files in upload order) for each locale dir with a listing, per non-empty slot."""
     for lang in sorted(languages):
-        for slot, image_type in SLOTS.items():
+        for slot, image_type in SLOTS:
             files = sorted(f for f in (root / lang / slot).glob("*.*") if f.suffix in (".jpg", ".png"))
             if files:
                 yield lang, image_type, files
