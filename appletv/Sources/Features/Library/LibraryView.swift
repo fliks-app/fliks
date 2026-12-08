@@ -43,7 +43,7 @@ struct LibraryView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if let library, !featured.isEmpty {
-                            HeroCarousel(items: featured, label: library.name, onPlay: onPlay,
+                            HeroCarousel(items: featured, library: library, onPlay: onPlay,
                                          onDetails: { onSelectMedia($0.id, $0.type) })
                         }
                         VStack(alignment: .leading, spacing: 24) {
@@ -104,7 +104,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var header: some View {
         HStack(spacing: 24) {
-            Text(library?.name ?? "").font(.title.bold())
+            if featured.isEmpty { Text(library?.name ?? "").font(.title.bold()) }
             Spacer()
             if let types = library?.mediaTypes, types.count > 1 {
                 Picker(tr("library.type_filter"), selection: $typeFilter) {

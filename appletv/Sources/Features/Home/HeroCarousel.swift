@@ -4,8 +4,8 @@ import SwiftUI
 /// `app-hero-carousel`. Auto-advances unless focus is inside, the app is inactive or motion is reduced.
 struct HeroCarousel: View {
     let items: [Media]
-    /// Library pages: a shorter frame under the library name.
-    var label: String?
+    /// Library pages: the library's icon and name above the title.
+    var library: Library?
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
     var onDetails: (Media) -> Void
 
@@ -22,8 +22,7 @@ struct HeroCarousel: View {
     @State private var owner = UUID()
     @State private var scroll = 0.0
 
-    private var compact: Bool { label != nil }
-    private var height: CGFloat { compact ? 560 : 740 }
+    private let height: CGFloat = 560
     private var current: Media? { items.isEmpty ? nil : items[index % items.count] }
     private var running: Bool { !reduceMotion && focus == nil && scenePhase == .active && items.count > 1 }
 
@@ -31,7 +30,13 @@ struct HeroCarousel: View {
         ZStack(alignment: .bottomLeading) {
             if let m = current {
                 VStack(alignment: .leading, spacing: 22) {
-                    if let label { Text(label).font(.title3.weight(.semibold)).foregroundStyle(.secondary) }
+                    if let library {
+                        Label { Text(library.name).foregroundStyle(.secondary) } icon: {
+                            Image(systemName: library.symbol).foregroundStyle(library.tint)
+                        }
+                        .font(.title3.weight(.semibold))
+                        .padding(.bottom, 18)
+                    }
                     slide(m)
                         .id(m.id)
                         .transition(reduceMotion ? .opacity : .asymmetric(
@@ -75,9 +80,9 @@ struct HeroCarousel: View {
                 CachedAsyncImage(url: ImageURL.build(logo, size: .medium), contentMode: .fit) {
                     Text(m.title).font(.system(size: 64, weight: .bold))
                 }
-                .frame(maxWidth: 560, maxHeight: compact ? 120 : 160, alignment: .leading)
+                .frame(maxWidth: 560, maxHeight: 120, alignment: .leading)
             } else {
-                Text(m.title).font(.system(size: compact ? 52 : 64, weight: .bold)).lineLimit(2)
+                Text(m.title).font(.system(size: 52, weight: .bold)).lineLimit(2)
             }
             HStack(spacing: 16) {
                 ForEach(facts(m), id: \.self) { Text($0) }
@@ -85,7 +90,7 @@ struct HeroCarousel: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             if let overview = m.overview, !overview.isEmpty {
-                Text(overview).font(.body).lineLimit(compact ? 2 : 3).frame(maxWidth: 900, alignment: .leading)
+                Text(overview).font(.body).lineLimit(2).frame(maxWidth: 900, alignment: .leading)
             }
             actions(m)
         }
