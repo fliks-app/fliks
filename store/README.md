@@ -31,8 +31,8 @@ order, the rest names the scene (`04-movie-detail-big-buck-bunny.jpg`).
 | Device | Size | Used by |
 |---|---|---|
 | `phone` | 1080x2340 | Google Play |
-| `tablet-7` | 1200x1920 / 1920x1200 | Google Play |
-| `tablet-10` | 1600x2560 / 2560x1600 | Google Play |
+| `tablet-7` | 1920x1200 landscape | Google Play |
+| `tablet-10` | 2560x1600 landscape | Google Play |
 | `tv` | 1920x1080 | Google Play TV, Amazon Fire TV, Samsung, LG (`store/tools/lg-screenshots.py` resizes to 1280x720) |
 | `iphone` | 1206x2622 | App Store; the required size, slot `APP_IPHONE_61` per fastlane's deliver table |
 | `ipad` | 2064x2752 portrait | App Store (`APP_IPAD_PRO_3GEN_129`) |
@@ -43,7 +43,18 @@ Every set is captured against a demo server in en-US and fr-FR, with the same sc
 list, genres, Big Buck Bunny detail, player, search) where the device allows. Apple stores take PNG or
 JPEG without alpha and with exact dimensions; keep files JPEG q92 4:4:4.
 
-Capture method per device: TODO.
+How each set is captured:
+
+- `phone`, `tablet-7`, `tablet-10`, `tv`: the debug APK on Android 16 emulators, phone in portrait (landscape
+  player), tablets landscape, TV the Android TV image; status bar in demo mode (9:41).
+- `iphone`, `ipad`: the iOS app in the iPhone 17 and iPad Pro 13-inch simulators. The simulator cannot play
+  video, so `ipad` has no player shot and the `iphone` player is an earlier 6.9-inch capture, downscaled.
+- `appletv`: the tvOS app in the Apple TV 4K simulator, driven by a UI test. No genres view and no trending
+  on tvOS, so that set skips those two scenes and its search shot shows a query's results.
+- `mac`: the released desktop client's window at its default 1280x800 on a Retina screen.
+
+The capture scripts drive each app against the demo server (sign-in, library names in the capture
+language) and live outside this repo, next to that server.
 
 ---
 
