@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Uploads an app bundle to a Google Play track and sends it for review, unless changes are already in review.
+Syncs the store/android screenshots of each listing language that differ, in the same edit.
 After a rejection Google takes no review request from the API: the bundle is committed unsent and the run fails.
 
 Usage: play-publish.py <bundle.aab> <track>
 Env: PLAY_SERVICE_ACCOUNT_JSON (the service account key file contents).
 """
-import base64, hashlib, http.client, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, http.client, json, os, pathlib, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 PACKAGE = "media.fliks.app"
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
+SHOTS = pathlib.Path(__file__).resolve().parents[2] / "store/android/screenshots"
+SLOTS = {"phone": "phoneScreenshots", "tablet-7": "sevenInchScreenshots", "tablet-10": "tenInchScreenshots",
+         "tv": "tvScreenshots"}
 WHATS_NEW = {
     "en": "Bug fixes and performance improvements.",
     "fr": "Corrections de bugs et amélioration des performances.",
@@ -22,6 +26,20 @@ WHATS_NEW = {
 
 def b64(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+
+def local_screenshots(root, languages):
+    """Yields (language, imageType, files in upload order) for each locale dir with a listing, per non-empty slot."""
+    for lang in sorted(languages):
+        for slot, image_type in SLOTS.items():
+            files = sorted(f for f in (root / lang / slot).glob("*.*") if f.suffix in (".jpg", ".png"))
+            if files:
+                yield lang, image_type, files
+
+
+def differs(remote, files):
+    """True when the store's images (their sha256, in order) are not the local files."""
+    return [i["sha256"].lower() for i in remote] != [hashlib.sha256(f.read_bytes()).hexdigest() for f in files]
 
 
 def request(method, url, body=None, headers=None, retry=False):
@@ -106,8 +124,20 @@ def main(bundle_path, track):
     version_code = next(b["versionCode"] for b in api("GET", f"/edits/{edit}/bundles")[1]["bundles"]
                         if b["sha256"].lower() == digest)
 
+    listings = api("GET", f"/edits/{edit}/listings")[1]["listings"]
+    for lang, image_type, files in local_screenshots(SHOTS, [l["language"] for l in listings]):
+        path = f"/edits/{edit}/listings/{lang}/{image_type}"
+        if not differs(api("GET", path)[1].get("images", []), files):
+            continue
+        api("DELETE", path)
+        for f in files:
+            status, _, text = request("POST", f"{UPLOAD}{path}?uploadType=media", f.read_bytes(), {
+                **auth, "Content-Type": "image/jpeg" if f.suffix == ".jpg" else "image/png"}, retry=True)
+            if status != 200:
+                sys.exit(f"screenshot {lang}/{image_type}/{f.name}: {status} {text.decode()}")
+
     notes = [{"language": l["language"], "text": WHATS_NEW.get(l["language"].split("-")[0], WHATS_NEW["en"])}
-             for l in api("GET", f"/edits/{edit}/listings")[1]["listings"]]
+             for l in listings]
     api("PUT", f"/edits/{edit}/tracks/{track}", {"track": track, "releases": [
         {"versionCodes": [str(version_code)], "status": "completed", "releaseNotes": notes}]})
 

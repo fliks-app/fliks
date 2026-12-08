@@ -21,6 +21,25 @@ release asset, because a signature embeds the author certificate).
 
 ---
 
+## Pushed at release
+
+A stable release tag pushes these screenshots to the stores that have an API, inside the publish step
+each already runs. A set is only replaced when it differs from the store's (checksums, in order), except on
+Amazon, whose API returns no checksum. A locale the store has no listing for is skipped.
+
+| Store | Script | Slots pushed |
+|---|---|---|
+| Google Play | `.github/scripts/play-publish.py` | `phone`, `tablet-7`, `tablet-10`, `tv` per locale with a listing |
+| App Store (iOS) | `.github/scripts/asc-submit.py` | `iphone-69`, `iphone-65`, `iphone-63`, `ipad-13` |
+| App Store (tvOS) | `.github/scripts/asc-submit.py` | `appletv/` |
+| Mac App Store | `.github/scripts/asc-submit.py` | `macos/` |
+| Amazon Appstore | `.github/scripts/amazon-publish.sh` | `amazon/tv/` (Fire TV) |
+
+Apple only takes screenshot changes while the version is editable, so they are synced just before the
+submission. Samsung and LG have no API: those are uploaded by hand.
+
+---
+
 ## samsung/ — Samsung Apps TV Seller Office
 
 | Slot | File | Requirement |
@@ -104,15 +123,21 @@ files are the original JPEGs, copied untouched rather than re-encoded.
 
 | Slot | File | Requirement |
 |---|---|---|
+| iPhone 6.3" screenshots | `screenshots/<locale>/iphone-63/NN-*.jpg` | exactly 1206×2622 or 1179×2556 (and landscape), 1 to 10 |
 | iPhone 6.9" screenshots | `screenshots/<locale>/iphone-69/NN-*.jpg` | exactly 1320×2868 or 2868×1320, 1 to 10 |
 | iPhone 6.5" screenshots | `screenshots/<locale>/iphone-65/NN-*.jpg` | exactly 1242×2688 or 2688×1242, 1 to 10 |
 | iPad 13" screenshots | `screenshots/<locale>/ipad-13/NN-*.jpg` | exactly 2064×2752 or 2752×2064, 1 to 10 |
 | Creative asset: Header | `creative-asset-5244x2950.png` | 5244×2950 PNG (universal 16:9), or 3840×1646 |
 
 PNG or JPEG, RGB, **no alpha**, and the pixel dimensions are exact — there is no
-tolerance. 6.9" is the only required iPhone size and Apple scales it down for the
-rest; 6.5" is optional and only worth filling when the framing deserves its own
-capture. No icon here: App Store Connect reads the 1024×1024 marketing icon from
+tolerance. Apple's spec page: "To submit your app, you must provide screenshots for
+the following required display sizes: iPhone: At least one screenshot for iPhone
+with Dynamic Island (medium display)", i.e. 1206×2622 or 1179×2556, so `iphone-63`
+is the required slot (no files yet, the release skips it until they exist). 6.9"
+(Dynamic Island, large) is optional, and 6.5" is "Required if app runs on iPhone
+and screenshots for iPhone with Dynamic Island (large display) aren't provided".
+Apple scales the larger sets down for the other sizes. The API has no 6.9" or 6.3"
+display type: `iphone-69` goes to `APP_IPHONE_67` and `iphone-63` to `APP_IPHONE_61`. No icon here: App Store Connect reads the 1024×1024 marketing icon from
 the app bundle's asset catalog.
 
 The creative asset is the product page header (iOS 27 and later). Apple's
@@ -127,8 +152,8 @@ Same layout as `android/` — one directory per App Store locale, then one per
 device slot, with the `NN-` prefix carrying the upload order:
 
 ```
-screenshots/en-US/{iphone-69,iphone-65,ipad-13}/
-screenshots/fr-FR/{iphone-69,iphone-65,ipad-13}/
+screenshots/en-US/{iphone-69,iphone-65,iphone-63,ipad-13}/
+screenshots/fr-FR/{iphone-69,iphone-65,iphone-63,ipad-13}/
 ```
 
 Every set shows the same six screens, so the `NN-` order matches across slots and
@@ -176,6 +201,14 @@ rsyncs and drives it over SSH. Same alpha caveat as iOS: `⌘S` output is flatte
 to JPEG q92 4:4:4 on the way in.
 
 No icon here yet: the layered 1280×768 App Store icon is still to produce.
+
+## macos/ — Mac App Store
+
+| Slot | File | Requirement |
+|---|---|---|
+| Screenshots | `screenshots/<locale>/NN-*.jpg` | 16:10: 1280×800, 1440×900, 2560×1600 or 2880×1800, 1 to 10 |
+
+Same locale + `NN-` convention as tvOS, no device-slot level. The set is 1440×900, JPEG, no alpha.
 
 ---
 

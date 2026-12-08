@@ -1,15 +1,25 @@
 #!/usr/bin/env python3
 """Submits a build uploaded to App Store Connect for App Review, once Apple has processed it.
+Before submitting, syncs the committed store/ screenshots of the platform into the version's localizations.
 
 Usage: asc-submit.py <IOS|TV_OS|MAC_OS> <version> <build number>
 Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH (the .p8 key).
 """
-import base64, http.client, json, os, subprocess, sys, time, urllib.error, urllib.request
+import base64, hashlib, http.client, json, os, pathlib, subprocess, sys, time, urllib.error, urllib.request
 
 API = "https://api.appstoreconnect.apple.com/v1"
 BUNDLE_ID = "media.fliks.app"
 EDITABLE = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY")
 IN_FLIGHT = "WAITING_FOR_REVIEW,IN_REVIEW,ACCEPTED,PENDING_DEVELOPER_RELEASE,PENDING_APPLE_RELEASE,PROCESSING_FOR_DISTRIBUTION"
+STORE = pathlib.Path(__file__).resolve().parents[2] / "store"
+# Per platform: its screenshots dir, and slot dir ("" for a single slot) -> ScreenshotDisplayType.
+# The enum has no 6.9" or 6.3" value: APP_IPHONE_67 takes the large Dynamic Island size, APP_IPHONE_61 the medium.
+SCREENSHOTS = {
+    "IOS": ("ios", {"iphone-69": "APP_IPHONE_67", "iphone-65": "APP_IPHONE_65", "iphone-63": "APP_IPHONE_61",
+                    "ipad-13": "APP_IPAD_PRO_3GEN_129"}),
+    "TV_OS": ("appletv", {"": "APP_APPLE_TV"}),
+    "MAC_OS": ("macos", {"": "APP_DESKTOP"}),
+}
 WHATS_NEW = {
     "en": "Bug fixes and performance improvements.",
     "fr": "Corrections de bugs et amélioration des performances.",
@@ -53,6 +63,77 @@ def call(method, path, data=None):
             if attempt == 4 or method != "GET":
                 sys.exit(f"{method} {path}: {e}")
         time.sleep(15 * (attempt + 1))
+
+
+def local_screenshots(root, platform, locale):
+    """Yields (ScreenshotDisplayType, files in upload order) for each non-empty slot of a locale."""
+    folder, slots = SCREENSHOTS[platform]
+    for slot, display_type in slots.items():
+        files = sorted(f for f in (root / folder / "screenshots" / locale / slot).glob("*.*")
+                       if f.is_file() and f.suffix in (".jpg", ".png"))
+        if files:
+            yield display_type, files
+
+
+def differs(remote, files):
+    """True when the store's checksums (MD5, in order) are not the local files'."""
+    return [c and c.lower() for c in remote] != [hashlib.md5(f.read_bytes()).hexdigest() for f in files]
+
+
+def upload(shot, data):
+    for op in shot["attributes"]["uploadOperations"]:
+        headers = {h["name"]: h["value"] for h in op["requestHeaders"]}
+        chunk = data[op["offset"]:op["offset"] + op["length"]]
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(op["url"], chunk, headers, method=op["method"]),
+                                            timeout=300):
+                    break
+            except (OSError, http.client.HTTPException) as e:
+                if attempt == 4:
+                    sys.exit(f"upload {shot['attributes']['fileName']}: {e}")
+                time.sleep(5 * (attempt + 1))
+
+
+def sync_screenshots(platform, version_id):
+    """Replaces a locale's screenshot set with the committed files when it differs; waits for Apple to process them."""
+    for loc in call("GET", f"/appStoreVersions/{version_id}/appStoreVersionLocalizations")["data"]:
+        locale = loc["attributes"]["locale"]
+        sets = {s["attributes"]["screenshotDisplayType"]: s["id"] for s in call(
+            "GET", f"/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets?limit=200")["data"]}
+        for display_type, files in local_screenshots(STORE, platform, locale):
+            set_id = sets.get(display_type) or call("POST", "/appScreenshotSets", {
+                "type": "appScreenshotSets", "attributes": {"screenshotDisplayType": display_type},
+                "relationships": {"appStoreVersionLocalization": {
+                    "data": {"type": "appStoreVersionLocalizations", "id": loc["id"]}}}})["data"]["id"]
+            old = call("GET", f"/appScreenshotSets/{set_id}/appScreenshots?limit=50")["data"]
+            if not differs([o["attributes"].get("sourceFileChecksum") for o in old], files):
+                continue
+            for o in old:
+                call("DELETE", f"/appScreenshots/{o['id']}")
+            ids = []
+            for f in files:
+                data = f.read_bytes()
+                shot = call("POST", "/appScreenshots", {
+                    "type": "appScreenshots", "attributes": {"fileName": f.name, "fileSize": len(data)},
+                    "relationships": {"appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": set_id}}}})["data"]
+                upload(shot, data)
+                call("PATCH", f"/appScreenshots/{shot['id']}", {"type": "appScreenshots", "id": shot["id"], "attributes": {
+                    "uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()}})
+                ids.append(shot["id"])
+            call("PATCH", f"/appScreenshotSets/{set_id}/relationships/appScreenshots",
+                 [{"type": "appScreenshots", "id": i} for i in ids])
+            for i in ids:
+                for _ in range(40):
+                    state = call("GET", f"/appScreenshots/{i}")["data"]["attributes"]["assetDeliveryState"]
+                    if state["state"] == "COMPLETE":
+                        break
+                    if state["state"] == "FAILED":
+                        sys.exit(f"{locale} {display_type} screenshot {i}: {state.get('errors')}")
+                    time.sleep(15)
+                else:
+                    sys.exit(f"{locale} {display_type} screenshot {i} still {state['state']} after 10 min")
+            print(f"{platform} {locale} {display_type}: {len(files)} screenshots uploaded")
 
 
 def first(path):
@@ -110,6 +191,8 @@ def main(platform, version, build_number):
                 notes = WHATS_NEW.get(loc["attributes"]["locale"].split("-")[0], WHATS_NEW["en"])
                 call("PATCH", f"/appStoreVersionLocalizations/{loc['id']}",
                      {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {"whatsNew": notes}})
+
+    sync_screenshots(platform, version_id)
 
     # A rejected version is resubmitted through its UNRESOLVED_ISSUES submission, never a new one.
     submission = first(f"/reviewSubmissions?filter[app]={app_id}&filter[platform]={platform}"
