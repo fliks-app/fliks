@@ -22,32 +22,37 @@ struct HeroCarousel: View {
     @State private var owner = UUID()
     @State private var scroll = 0.0
 
-    private let height: CGFloat = 560
+    /// The web hero's frame (12% of the screen + 412) under its 74 point top, grown for the larger TV text.
+    private let height: CGFloat = 672
     private var current: Media? { items.isEmpty ? nil : items[index % items.count] }
     private var running: Bool { !reduceMotion && focus == nil && scenePhase == .active && items.count > 1 }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             if let m = current {
-                VStack(alignment: .leading, spacing: 22) {
-                    if let library {
-                        Label { Text(library.name).foregroundStyle(.secondary) } icon: {
-                            Image(systemName: library.symbol).foregroundStyle(library.tint)
-                        }
-                        .font(.title3.weight(.semibold))
-                        .padding(.bottom, 18)
-                    }
+                VStack(alignment: .leading, spacing: 0) {
                     slide(m)
                         .id(m.id)
                         .transition(reduceMotion ? .opacity : .asymmetric(
                             insertion: .opacity.combined(with: .offset(x: 40)), removal: .opacity))
-                    if items.count > 1 { dots }
+                    if items.count > 1 { dots.padding(.top, 72) }
                 }
                 .padding(.leading, 60)
-                .padding(.bottom, 40)
+                .padding(.bottom, 48)
             }
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .bottomLeading)
+        .overlay(alignment: .topLeading) {
+            if let library {
+                Label { Text(library.name).foregroundStyle(.secondary) } icon: {
+                    Image(systemName: library.symbol).foregroundStyle(library.tint)
+                }
+                .font(.title3.weight(.semibold))
+                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+                .padding(.leading, 60)
+                .padding(.top, 98)
+            }
+        }
         .background {
             GeometryReader { geo in
                 Color.clear.onChange(of: geo.frame(in: .global).minY, initial: true) { _, y in
@@ -75,12 +80,12 @@ struct HeroCarousel: View {
     }
 
     private func slide(_ m: Media) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 12) {
             if let logo = m.logoUrl {
                 CachedAsyncImage(url: ImageURL.build(logo, size: .medium), contentMode: .fit) {
                     Text(m.title).font(.system(size: 64, weight: .bold))
                 }
-                .frame(maxWidth: 560, maxHeight: 120, alignment: .leading)
+                .frame(maxWidth: 560, maxHeight: 100, alignment: .leading)
             } else {
                 Text(m.title).font(.system(size: 52, weight: .bold)).lineLimit(2)
             }
@@ -90,9 +95,9 @@ struct HeroCarousel: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             if let overview = m.overview, !overview.isEmpty {
-                Text(overview).font(.body).lineLimit(2).frame(maxWidth: 900, alignment: .leading)
+                Text(overview).font(.body).lineLimit(2).frame(maxWidth: 900, alignment: .leading).padding(.top, 4)
             }
-            actions(m)
+            actions(m).padding(.top, 12)
         }
         .shadow(color: .black.opacity(0.4), radius: 8)
     }
