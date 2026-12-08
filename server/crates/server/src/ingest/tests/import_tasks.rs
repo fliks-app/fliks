@@ -463,6 +463,21 @@ async fn title_ctx(c: &Ctx, payload_extra: serde_json::Value) -> TaskCtx {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_settle_whose_media_was_deleted_ends_done(pool: PgPool) {
+    let c = ctx(pool).await;
+    let id = tasks::enqueue(&c.st, NewTask::new("Settle").not_before(later()))
+        .await
+        .unwrap()
+        .id;
+    let ctx = TaskCtx {
+        st: c.st.clone(),
+        row: store::get(&c.st.db, id).await.unwrap().unwrap(),
+        cancel: CancellationToken::new(),
+    };
+    assert!(matches!(post_import::settle_task(ctx).await, Ok(None)));
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_batch_title_opens_and_closes_the_banner_and_a_watch_title_never_touches_it(
     pool: PgPool,
 ) {

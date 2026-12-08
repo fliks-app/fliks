@@ -1318,7 +1318,8 @@ async fn go_live(st: &AppState, a: &Authed, id: i32, at: Option<&Item>, position
         .await
         .ok_or_else(not_live)?;
     super::proposals::drop_all(st, &row).await?;
-    let guests = db::guest_ids(&st.db, id).await?;
+    let mut guests = db::guest_ids(&st.db, id).await?;
+    guests.retain(|g| !st.parties.has_user(id, *g));
     st.hub.emit_to_users(
         &guests,
         SseEvent::PartyStarting {

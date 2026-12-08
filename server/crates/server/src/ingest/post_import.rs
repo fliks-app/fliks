@@ -515,10 +515,10 @@ async fn reparent(c: &mut sqlx::PgConnection, id: i64, parent: i64) -> sqlx::Res
 
 /// The `Settle` body: today's settle, its jobs enqueued as children.
 pub async fn settle_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
-    let media_id = ctx
-        .row
-        .media_id
-        .ok_or_else(|| TaskError::Failed("settle without a media".into()))?;
+    // The media was deleted while the task waited: nothing is left to settle.
+    let Some(media_id) = ctx.row.media_id else {
+        return Ok(None);
+    };
     let st = &ctx.st;
     let began: chrono::DateTime<chrono::Utc> =
         sqlx::query_scalar("SELECT now()").fetch_one(&st.db).await?;
