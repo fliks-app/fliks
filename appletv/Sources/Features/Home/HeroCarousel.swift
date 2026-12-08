@@ -24,6 +24,8 @@ struct HeroCarousel: View {
 
     /// The web hero's frame (12% of the screen + 412) under its 74 point top, grown for the larger TV text.
     private let height: CGFloat = 688
+    /// The web hero's `--hc-inset`: its text sits this far in from the page's content edge (60 here).
+    private let heroInset: CGFloat = 40
     private var current: Media? { items.isEmpty ? nil : items[index % items.count] }
     private var running: Bool { !reduceMotion && focus == nil && scenePhase == .active && items.count > 1 }
 
@@ -37,7 +39,7 @@ struct HeroCarousel: View {
                             insertion: .opacity.combined(with: .offset(x: 40)), removal: .opacity))
                     if items.count > 1 { dots.padding(.top, 72) }
                 }
-                .padding(.leading, 60)
+                .padding(.leading, 60 + heroInset)
                 .padding(.bottom, 48)
             }
         }
@@ -50,7 +52,7 @@ struct HeroCarousel: View {
                 }
                 .font(.system(size: 32, weight: .bold))
                 .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
-                .padding(.leading, 60)
+                .padding(.leading, 60 + heroInset)
                 .padding(.top, 60)
             }
         }
