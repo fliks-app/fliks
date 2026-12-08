@@ -60,6 +60,7 @@
             "mediaId": 5,
             "mediaType": "movie",
             "outSize": null,
+            "pauseReason": "background",
             "paused": true,
             "priority": 0,
             "progress": 0,
