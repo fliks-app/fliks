@@ -22,7 +22,7 @@ COPY scripts/precompress-client.mjs /tmp/precompress-client.mjs
 RUN node /tmp/precompress-client.mjs dist/client/browser
 
 # --- Stage 2: Rust toolchain, copied onto the runtime base to build fliks-server ---
-FROM lukemathwalker/cargo-chef:0.1.78-rust-1.100.0-bookworm AS rust-toolchain
+FROM lukemathwalker/cargo-chef:0.1.78-rust-1.100.1-bookworm AS rust-toolchain
 
 # --- Stage 3: Production runtime ---
 # The engine image (ffmpeg, subtitle and OCR tools) plus the PostgreSQL client tools of backup and restore.
