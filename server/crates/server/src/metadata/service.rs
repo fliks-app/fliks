@@ -841,19 +841,49 @@ pub async fn seasons_for_media(
     seasons_of(st, &m, lib.as_ref(), &lang, &media, prio).await
 }
 
+/// The media's provider and its record. An id the library's preferred provider no longer knows
+/// (404) falls back to the resolution without that preference (rule 46).
+async fn source_record(
+    st: &AppState,
+    m: &Row,
+    lib: Option<&Lib>,
+    lang: &Resolved,
+    prio: Priority,
+) -> Result<(Source, Map<String, Value>), AppError> {
+    let media = resolve_provider(st, m, lib, lang, None, prio).await?;
+    match read_record(st, media.0, m.kind, &media.1, lang, prio, true).await {
+        Err(e) if e.status() == axum::http::StatusCode::NOT_FOUND => {
+            let other = resolve_provider(st, m, None, lang, None, prio).await?;
+            if other == media {
+                return Err(e);
+            }
+            tracing::warn!(
+                "refreshMetadata: {} - {} {} not found, falling back to {} {}",
+                m.label(),
+                media.0.as_str(),
+                media.1,
+                other.0.as_str(),
+                other.1
+            );
+            let record = read_record(st, other.0, m.kind, &other.1, lang, prio, true).await?;
+            Ok((other, record))
+        }
+        r => Ok((media, r?)),
+    }
+}
+
 /// `refreshMetadata` reads (rule 53): details from the resolved provider, seasons for a series.
 pub async fn for_media(st: &AppState, media_id: i32, prio: Priority) -> Result<Found, AppError> {
     let m = load(st, media_id).await?;
     let lib = library(st, m.library_id).await?;
     let lang = language(st, lib.as_ref()).await?;
-    let media = resolve_provider(st, &m, lib.as_ref(), &lang, None, prio).await?;
+    let (media, record) = source_record(st, &m, lib.as_ref(), &lang, prio).await?;
     tracing::info!(
         "refreshMetadata: \"{}\" using provider={} externalId={}",
         m.title,
         media.0.as_str(),
         media.1
     );
-    let record = read_record(st, media.0, m.kind, &media.1, &lang, prio, true).await?;
     let locked = locked_fields(&st.db, m.id).await?;
     let mut records = vec![(media.0, record)];
     let files = crate::ingest::record::file_records(st, m.id).await;
@@ -891,8 +921,7 @@ pub async fn certification(
     let m = load(st, media_id).await?;
     let lib = library(st, m.library_id).await?;
     let lang = language(st, lib.as_ref()).await?;
-    let media = resolve_provider(st, &m, lib.as_ref(), &lang, None, prio).await?;
-    let record = read_record(st, media.0, m.kind, &media.1, &lang, prio, true).await?;
+    let (media, record) = source_record(st, &m, lib.as_ref(), &lang, prio).await?;
     let carried = record.contains_key("certifications");
     let rating = Details::from_value(&Value::Object(record))
         .content_rating(&lang.region)

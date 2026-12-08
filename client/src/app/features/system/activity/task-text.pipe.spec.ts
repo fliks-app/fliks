@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { TaskTextPipe } from './task-text.pipe';
 
 const EN = {
+  not_found: { title: 'Page not found' },
   tasks: {
     kind: { Backup: 'Create a backup' },
     wait: { retry_at: 'Retry at {{at}}', after: 'After {{task}}' },
@@ -52,5 +53,9 @@ describe('TaskTextPipe', () => {
     expect(pipe().transform({ key: 'tasks.error.worker.io', params: { reason } })).toBe(
       `A read or write failed during the job. ${reason}`,
     );
+  });
+
+  it('shows a key that names a namespace as the text itself', () => {
+    expect(pipe().transform({ key: 'not_found' })).toBe('not_found');
   });
 });
