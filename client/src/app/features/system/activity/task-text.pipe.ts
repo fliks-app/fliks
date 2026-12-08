@@ -24,8 +24,11 @@ export class TaskTextPipe implements PipeTransform {
         params[name] = value;
       }
     }
-    return typeof params['count'] === 'number'
-      ? translatePlural(this.translate, text.key, params['count'], params)
-      : this.translate.instant(text.key, params);
+    const out: unknown =
+      typeof params['count'] === 'number'
+        ? translatePlural(this.translate, text.key, params['count'], params)
+        : this.translate.instant(text.key, params);
+    // A free-text server error can name a translation namespace (`not_found`): show the text itself.
+    return typeof out === 'string' ? out : text.key;
   }
 }
