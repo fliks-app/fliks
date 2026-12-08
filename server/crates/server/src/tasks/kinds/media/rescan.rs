@@ -32,7 +32,11 @@ async fn rescan_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
             .and_then(|f| i32::try_from(f).ok()),
         add_new: ctx.row.payload["addNew"].as_bool().unwrap_or(true),
     };
-    let user = ctx.row.origin_user_id;
+    // A child of a bulk rescan stays silent: one toast per media would flood the caller.
+    let user = ctx
+        .row
+        .origin_user_id
+        .filter(|_| ctx.row.payload["bulk"] != true);
     let media = load_media(&st.db, id)
         .await?
         .ok_or_else(|| TaskError::Failed(format!("media {id} is gone")))?;
