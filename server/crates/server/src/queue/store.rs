@@ -812,6 +812,14 @@ pub async fn fail_with(
     settle(pool, id, key, attempt, err, result, None).await
 }
 
+/// A manual retry gives the GPU another chance after a hardware hand-back.
+pub fn retry_payload(mut payload: Value, result: Option<&Value>) -> Value {
+    if result.is_some_and(|r| r["cpuFallback"] == true) {
+        payload["plan"]["software"] = false.into();
+    }
+    payload
+}
+
 /// A hardware failure with no CPU device left to redo it in software: the job ends.
 pub async fn fail_final(
     pool: &PgPool,

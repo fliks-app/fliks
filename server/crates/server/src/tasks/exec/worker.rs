@@ -407,7 +407,7 @@ pub async fn retry(
     };
     let mut job = NewWorkerJob::new(
         &row.kind,
-        row.payload.clone(),
+        crate::queue::store::retry_payload(row.payload.clone(), row.result.as_ref()),
         w.get::<String, _>("profileHash"),
     );
     job.media_file_id = row.media_file_id;
