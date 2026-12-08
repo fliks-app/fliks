@@ -4,6 +4,7 @@ use crate::ingest::{
     library::{self, File, Request},
     transfer::Method,
 };
+use crate::tasks;
 
 async fn bring(c: &Ctx, m: i32, src: &Path) -> library::Outcome {
     let guard = c.st.ingest.media.lock(m).await;
@@ -52,6 +53,8 @@ async fn a_same_size_file_with_no_row_is_replaced_not_counted_present(pool: PgPo
     let m = movie(&c).await;
     let src = c.dir.join("dl/movie.mkv");
     touch(&src, b"movie");
+    // Paused, the dispatcher leaves the follow-ups alone: they lock the rows the raw delete cascades to.
+    tasks::pause::set(&c.st, None).await.unwrap();
     let first = bring(&c, m, &src).await;
     sqlx::query(r#"DELETE FROM media_files WHERE "mediaId" = $1"#)
         .bind(m)
