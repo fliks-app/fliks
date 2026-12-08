@@ -90,7 +90,8 @@ impl Sampler {
                 .remote
                 .iter()
                 .map(|(sid, b)| delta(self.sids.get(sid).map_or(0.0, |s| s.0), *b))
-                .sum();
+                // Not `sum()`: an empty f64 sum is -0.0, shown as "-0 Mbps".
+                .fold(0.0, |acc, b| acc + b);
             if self.points.len() == CAPACITY {
                 self.points.pop_front();
             }
@@ -260,6 +261,14 @@ mod tests {
             (0.0, 0.0),
             "a session that left adds nothing"
         );
+    }
+
+    #[test]
+    fn no_remote_session_is_a_positive_zero() {
+        let mut s = Sampler::default();
+        s.record(1.0, reading("a", 1000.0, &[]));
+        s.record(2.0, reading("a", 1500.0, &[]));
+        assert!(s.points[0].wan_bytes.is_sign_positive());
     }
 
     #[test]
