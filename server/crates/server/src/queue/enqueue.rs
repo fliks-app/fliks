@@ -608,7 +608,7 @@ pub(super) async fn insert_job(
 /// is not retryable (or another job of the file is active).
 pub async fn retry(st: &AppState, id: i64) -> sqlx::Result<Option<()>> {
     let row = sqlx::query(
-        r#"SELECT kind, "mediaFileId", payload, "profileHash", priority, diff, "inPath", "inSize", "inMtimeMs"
+        r#"SELECT kind, "mediaFileId", payload, result, "profileHash", priority, diff, "inPath", "inSize", "inMtimeMs"
            FROM optimize_encodes WHERE "jobId" = $1 AND outcome IN ('failed', 'skipped')
              AND "mediaFileId" IS NOT NULL AND COALESCE(error->>'class', '') NOT IN ('shared', 'ocr_pending')"#,
     )
@@ -630,7 +630,10 @@ pub async fn retry(st: &AppState, id: i64) -> sqlx::Result<Option<()>> {
     };
     let mut job = NewWorkerJob::new(
         row.get::<String, _>("kind"),
-        row.get("payload"),
+        super::store::retry_payload(
+            row.get("payload"),
+            row.get::<Option<Value>, _>("result").as_ref(),
+        ),
         row.get::<String, _>("profileHash"),
     );
     job.media_file_id = row.get("mediaFileId");

@@ -891,3 +891,65 @@ fn a_not_ready_report_expires_and_a_hello_clears_it() {
     );
     assert!(q.not_ready("w").is_empty());
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_retry_after_a_hardware_hand_back_plans_the_gpu_again(pool: PgPool) {
+    use crate::{config::Config, state::AppState};
+    crate::db::migrate(&pool).await.unwrap();
+    let dir = std::env::temp_dir().join(format!("fliks-retry-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("a.mkv");
+    std::fs::write(&src, b"x").unwrap();
+    let snap = super::enqueue::snapshot(src.clone()).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
+           INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+           INSERT INTO media (id, title, type) VALUES (1, 'M', 'movie');
+           INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality)
+             VALUES (1, 1, 1, 'a.mkv', 1, 'HD')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let insert = |job: i64, result: serde_json::Value, software: bool| {
+        let payload = json!({ "info": {}, "plan": { "level": "reencode", "codec": "hevc", "software": software } });
+        sqlx::query(
+            r#"INSERT INTO optimize_encodes ("jobId", kind, outcome, "mediaFileId", payload, "profileHash",
+                 result, "inPath", "inSize", "inMtimeMs") VALUES ($1, 'optimize', 'failed', 1, $2, 'h', $3, $4, $5, $6)"#,
+        )
+        .bind(job)
+        .bind(payload)
+        .bind(result)
+        .bind(src.to_string_lossy().into_owned())
+        .bind(snap.size)
+        .bind(snap.mtime_ms)
+        .execute(&pool)
+    };
+    let st = AppState::new(
+        pool.clone(),
+        Config::from_lookup(|_| None),
+        "0123456789abcdef0123456789abcdef",
+    );
+    let software = || async {
+        sqlx::query_scalar::<_, Option<String>>(
+            r#"SELECT payload #>> '{plan,software}' FROM tasks WHERE kind = 'optimize' AND state = 'queued'"#,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    insert(900, json!({ "cpuFallback": true }), true)
+        .await
+        .unwrap();
+    super::enqueue::retry(&st, 900).await.unwrap().unwrap();
+    assert_eq!(software().await.as_deref(), Some("false"));
+    // A profile that prefers software keeps it.
+    sqlx::query("DELETE FROM tasks")
+        .execute(&pool)
+        .await
+        .unwrap();
+    insert(901, json!({}), true).await.unwrap();
+    super::enqueue::retry(&st, 901).await.unwrap().unwrap();
+    assert_eq!(software().await.as_deref(), Some("true"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
