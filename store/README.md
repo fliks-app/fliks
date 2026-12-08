@@ -201,7 +201,10 @@ No icon here yet: the layered 1280×768 App Store icon is still to produce.
 |---|---|---|
 | Screenshots | `screenshots/<locale>/NN-*.jpg` | 16:10: 1280×800, 1440×900, 2560×1600 or 2880×1800, 1 to 10 |
 
-Same locale + `NN-` convention as tvOS, no device-slot level. The set is 1440×900, JPEG, no alpha.
+Same locale + `NN-` convention as tvOS, no device-slot level. The set is the released desktop client's
+window at its default 1280×800 on a Retina screen (2560×1600), title bar included, against a demo server,
+with the same scenes as the iPhone set. The window's rounded corners are flattened onto the app background
+(JPEG q92 4:4:4, no alpha).
 
 ---
 
