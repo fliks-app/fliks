@@ -10,10 +10,12 @@ import UIKit
     private(set) var hero: UUID?
 }
 
-/// The hero's scroll on the page it sits on, from 0 at rest to 1 once scrolled past: each page veils its own backdrop.
+/// Each hero's scroll, from 0 at rest to 1 once scrolled past, by owner: the backdrop veils itself by the hero on screen.
 struct HeroScrollKey: PreferenceKey {
-    static let defaultValue: Double? = nil
-    static func reduce(value: inout Double?, nextValue: () -> Double?) { value = value ?? nextValue() }
+    static let defaultValue: [UUID: Double] = [:]
+    static func reduce(value: inout [UUID: Double], nextValue: () -> [UUID: Double]) {
+        value.merge(nextValue()) { _, new in new }
+    }
 }
 
 extension Backdrop {
@@ -43,7 +45,9 @@ extension Backdrop {
 
 struct BackdropView: View {
     let backdrop: Backdrop
-    var heroScroll: Double?
+    var heroScrolls: [UUID: Double] = [:]
+
+    private var heroScroll: Double? { backdrop.hero.flatMap { heroScrolls[$0] } }
 
     var body: some View {
         // Same stack as the web client's page background: the fanart unblurred
@@ -98,7 +102,7 @@ private struct ShellBackdrop: ViewModifier {
     @Environment(Backdrop.self) private var backdrop
 
     func body(content: Content) -> some View {
-        content.backgroundPreferenceValue(HeroScrollKey.self) { BackdropView(backdrop: backdrop, heroScroll: $0).ignoresSafeArea() }
+        content.backgroundPreferenceValue(HeroScrollKey.self) { BackdropView(backdrop: backdrop, heroScrolls: $0).ignoresSafeArea() }
     }
 }
 

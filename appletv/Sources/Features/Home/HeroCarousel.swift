@@ -38,7 +38,7 @@ struct HeroCarousel: View {
                             insertion: .opacity.combined(with: .offset(x: 40)), removal: .opacity))
                     if items.count > 1 { dots }
                 }
-                .padding(.leading, 120)
+                .padding(.leading, 60)
                 .padding(.bottom, 40)
             }
         }
@@ -54,7 +54,7 @@ struct HeroCarousel: View {
         .onAppear(perform: claim)
         .onChange(of: current?.id) { claim() }
         .onDisappear { backdrop.releaseHero(owner) }
-        .preference(key: HeroScrollKey.self, value: scroll)
+        .preference(key: HeroScrollKey.self, value: [owner: scroll])
         .focusSection()
         .task(id: "\(index)-\(running)") {
             guard running else { return }

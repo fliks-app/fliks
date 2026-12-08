@@ -298,7 +298,7 @@ struct ContentGrid<Item: Identifiable, Card: View>: View {
     }
 
     private var gridColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 30, alignment: .top), count: columns)
+        Array(repeating: GridItem(.flexible(), spacing: 30, alignment: .topLeading), count: columns)
     }
 
     var body: some View {

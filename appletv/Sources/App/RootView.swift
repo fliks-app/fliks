@@ -126,10 +126,10 @@ struct RootView: View {
             .id(locale.lang)
     }
 
-    /// The player and the music screen take the whole screen.
+    /// The player, the music screen and the search (whose system header lays out for the full screen) take the whole screen.
     private var railShown: Bool {
         switch path.last {
-        case .player, .nowPlaying: false
+        case .player, .nowPlaying, .search: false
         default: true
         }
     }
@@ -186,11 +186,6 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // Back on Home shows the rail first, then leaves the app (the system's own Back from the rail).
                     .onExitCommand(perform: railFocus == nil ? { railFocus = "home" } : nil)
-                    // Backdrop as a background (not a ZStack sibling) so a loading/
-                    // changing image can never resize the shell.
-                    .backgroundPreferenceValue(HeroScrollKey.self) {
-                        BackdropView(backdrop: backdrop, heroScroll: $0).ignoresSafeArea()
-                    }
                     .navigationDestination(for: Route.self) { route in
                         Group {
                         switch route {
@@ -261,11 +256,13 @@ struct RootView: View {
                             EmptyView() // onboarding routes never belong in the signed-in stack
                         }
                         }
-                        .shellBackdrop()
                     }
                 }
-                // Added to the system's leading inset, which already covers part of the rail.
-                .safeAreaPadding(.leading, railShown ? NavRail.collapsedWidth - 60 : 0)
+                .padding(.leading, railShown ? NavRail.contentInset : 0)
+                // The ambient backdrop fills the screen behind the rail; only the pages are inset.
+                .backgroundPreferenceValue(HeroScrollKey.self) {
+                    BackdropView(backdrop: backdrop, heroScrolls: $0).ignoresSafeArea()
+                }
                 .focusSection()
                 .overlay {
                     // The open rail dims the page; the page never reflows under it.
