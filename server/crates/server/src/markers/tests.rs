@@ -431,15 +431,13 @@ async fn a_route_run_reports_progress_and_releases_the_season(pool: PgPool) {
     .await;
     assert_eq!(s, 201);
     assert_eq!(
-        (
-            body["name"].clone(),
-            body["status"].clone(),
-            body["trigger"].clone()
-        ),
-        (json!("IntroDetection"), json!("queued"), json!("manual"))
+        (body["name"].clone(), body["trigger"].clone()),
+        (json!("IntroDetection"), json!("manual"))
     );
+    // The dispatcher may claim the task before the handler reads it back.
+    assert!(["queued", "running"].contains(&body["status"].as_str().unwrap()));
     assert_eq!(body["body"]["seasonNumber"], 1);
-    assert!(body["startedOn"].is_null() && body["endedOn"].is_null());
+    assert!(body["endedOn"].is_null());
     let mut names = vec![];
     while names.last().map(String::as_str) != Some("command.completed") {
         let b = tokio::time::timeout(Duration::from_secs(10), rx.recv())
