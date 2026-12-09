@@ -43,6 +43,9 @@ updates:
     directories: [/server, /server/crates/plugin-sdk]
     schedule:
       interval: weekly
+    ignore:
+      # Pinned with the engine image and checksums by scripts/bump-engine.sh.
+      - dependency-name: fliks-engine-core
     groups:
       minor-and-patch:
         update-types: [minor, patch]
