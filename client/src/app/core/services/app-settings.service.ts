@@ -11,11 +11,6 @@ export class AppSettingsService {
   private readonly displaySettings = inject(DisplaySettingsService);
   private readonly translate = inject(TranslateService);
 
-  /** Hide image-based (PGS/VOBSUB) subtitles from pickers and the native player: per-device, since they need burn-in or OCR. */
-  readonly hideBurnInSubtitles = computed(
-    () => this.playerSettings.settings().hideImageSubtitles,
-  );
-
   /** Show the subtitle file format (SRT, VTT, ASS…) in the pickers. */
   readonly showSubtitleFormat = computed(
     () => this.playerSettings.settings().showSubtitleFormat,

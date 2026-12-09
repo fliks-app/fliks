@@ -9,8 +9,7 @@ import type { QoeRecoveryReason } from './api/qoe-api.service';
 import { CastDeviceCapabilities, CastSettingsService } from './cast-settings.service';
 import { StreamingApiService, type PlayMethod } from './api/streaming-api.service';
 import { SubtitlesApiService, type SubtitleFileRow } from './api/subtitles-api.service';
-import { AppSettingsService } from './app-settings.service';
-import { buildSubtitleTracks, burnsIn } from '../utils/subtitle-tracks';
+import { buildSubtitleTracks } from '../utils/subtitle-tracks';
 import { normalizeLangCode } from '../utils/language.utils';
 import { LatestWins } from '../utils/latest-wins';
 import { AuthService } from './auth.service';
@@ -49,7 +48,6 @@ export interface CastSubtitleOption {
   sub?: string;
   language: string;
   languageTag?: string | null;
-  burnIn: boolean;
   forced?: boolean;
   hearingImpaired?: boolean;
   /** Bitmap track (PGS/VOBSUB): the receiver can't draw it, so it is always burned in. */
@@ -137,10 +135,10 @@ export function buildCastQualityOptions(
 }
 
 /** The burn-in a Cast LOAD needs for `activeId`. The receiver can't draw bitmap
- *  subtitles, so every image and styled track is burned in, whatever the local device renders itself. */
+ *  subtitles, so every image track is burned in, whatever the local device renders itself. */
 export function castBurnInId(subtitles: SubtitleOption[], activeId: string | null): number | null {
   const active = subtitles.find((s) => s.id === activeId);
-  return active && burnsIn(active, false) ? (active.subtitleDbId ?? null) : null;
+  return active?.isImage ? (active.subtitleDbId ?? null) : null;
 }
 
 /** Everything {@link CastPlayerService} needs to take a session over again. */
@@ -197,7 +195,6 @@ export class CastPlayerService {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly qoeReporter = inject(QoeReporter);
   private readonly subtitlesApi = inject(SubtitlesApiService);
-  private readonly appSettings = inject(AppSettingsService);
   private readonly authService = inject(AuthService);
   private readonly sse = inject(SseService);
   private readonly images = inject(ImageUrls);
@@ -430,23 +427,19 @@ export class CastPlayerService {
     // The track ids are the positions dispatchLoad gives the tracks it sends, i.e. every
     // non-burn-in one in list order.
     let trackId = 1;
-    this.availableSubtitles.set(opts.subtitles.map(s => {
-      const burnIn = burnsIn(s, false);
-      return {
-        id: s.id,
-        label: s.label,
-        head: s.menuHead,
-        sub: s.menuSub,
-        language: s.language,
-        languageTag: s.languageTag,
-        burnIn,
-        isImage: s.isImage,
-        forced: s.forced,
-        hearingImpaired: s.hearingImpaired,
-        subtitleDbId: s.subtitleDbId,
-        castTrackId: burnIn ? s.subtitleDbId : trackId++,
-      };
-    }));
+    this.availableSubtitles.set(opts.subtitles.map(s => ({
+      id: s.id,
+      label: s.label,
+      head: s.menuHead,
+      sub: s.menuSub,
+      language: s.language,
+      languageTag: s.languageTag,
+      isImage: s.isImage,
+      forced: s.forced,
+      hearingImpaired: s.hearingImpaired,
+      subtitleDbId: s.subtitleDbId,
+      castTrackId: s.isImage ? s.subtitleDbId : trackId++,
+    })));
     this.availableQualities.set(opts.qualities);
     this.availableAudioTracks.set(opts.audioTracks);
     this.hasMedia.set(true);
@@ -770,7 +763,7 @@ export class CastPlayerService {
     // The heartbeat must beat the Cast session, not the paused browser one.
     this.setLiveSession(pi.sessionId ?? null);
 
-    const loaded = this.availableSubtitles().filter(s => !s.burnIn);
+    const loaded = this.availableSubtitles().filter(s => !s.isImage);
     const subtitles = loaded.map(s => ({
       url: s.id.startsWith('ext-')
         ? this.streamingApi.getAbsoluteSubtitleUrl(mfId, s.subtitleDbId!, castToken)
@@ -1003,12 +996,12 @@ export class CastPlayerService {
     }
     this.activeSubtitleId.set(id);
     this.rememberSubtitle(opt);
-    const burnInId = opt?.burnIn ? (opt.subtitleDbId ?? null) : null;
+    const burnInId = opt?.isImage ? (opt.subtitleDbId ?? null) : null;
     // A burn-in change reloads, and the new LOAD already carries the active text track.
     if (burnInId !== this.activeBurnInId) {
       this.activeBurnInId = burnInId;
       await this.reloadCastStream();
-    } else await this.cast.setActiveSubtitle(opt && !opt.burnIn ? (opt.castTrackId ?? 0) : 0);
+    } else await this.cast.setActiveSubtitle(opt && !opt.isImage ? (opt.castTrackId ?? 0) : 0);
     return true;
   }
 
@@ -1098,17 +1091,13 @@ export class CastPlayerService {
 
     // Build subtitle list from the parallel fetch (shared with the player).
     const subtitleInfos: SubtitleOption[] = buildSubtitleTracks(
-      subsResult,
-      opts.mediaFileId,
-      { hideBurnIn: this.appSettings.hideBurnInSubtitles(), streams: streamInfo?.subtitles },
+      subsResult, opts.mediaFileId, streamInfo?.subtitles,
     ).map((t, i) => ({
       id: t.key,
       ...this.trackManager.describeSubtitle(t, i + 1),
       language: t.language,
       languageTag: t.languageTag,
       isImage: t.isImage,
-      styled: t.styled,
-      burnIn: burnsIn(t, false),
       providerType: t.providerType,
       subtitleDbId: t.subtitleId,
       url:

@@ -16,7 +16,7 @@ import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
 import { formatSubtitleLabel, formatSubtitleParts, type SubtitleLabelSource } from '../utils/player.utils';
 import { isImageBasedSubtitleCodec } from '../utils/subtitle-codecs';
-import { buildSubtitleTracks, burnsIn } from '../utils/subtitle-tracks';
+import { buildSubtitleTracks } from '../utils/subtitle-tracks';
 import { normalizeLangCode, normalizeLangTag } from '../utils/language.utils';
 import type { PlaybackEngine, AudioTrack } from './playback-engine/playback-engine';
 
@@ -27,12 +27,8 @@ export interface SubtitleOption {
   language: string;
   /** BCP-47 tag of an embedded track (`pt-PT`): the variant a remembered pick pins down. */
   languageTag?: string | null;
-  /** True for bitmap subs (PGS/VOBSUB), regardless of how they're shown. */
+  /** Bitmap sub (PGS/VOBSUB): burned in server-side unless the engine renders it (see `SubtitleController.burnsIn`). */
   isImage?: boolean;
-  /** True for ASS/SSA the viewer lets burn-in carry (see `burnsIn`). */
-  styled?: boolean;
-  /** Burned in server-side: a bitmap sub unless the engine renders it (decided per playback, see `SubtitleController.burnsIn`), or styled ASS/SSA on a client that can't draw it. */
-  burnIn: boolean;
   /** Database subtitle ID (for burn-in request) */
   subtitleDbId?: number;
   /** The track's online id (`emb-<streamIndex>` / `ext-<id>`) when `id` is a local one (offline copies). */
@@ -174,13 +170,11 @@ export class TrackManagerService {
     if (!mediaId) return [];
 
     try {
-      const hideBurnIn = this.appSettings.hideBurnInSubtitles();
       // The list request does not wait for the media GET, only the streamInfo merge does.
       const [subs, item] = await Promise.all([this.subtitlesApi.getForMedia(mediaId), media]);
       const file = item?.files?.find((f) => f.id === mediaFileId);
       const si = file?.streamInfo as any;
-      const tracks = buildSubtitleTracks(subs, mediaFileId, { hideBurnIn, streams: si?.subtitles });
-      const rendersStyled = !!this.deviceProfile.engineTraits().rendersStyledSubtitles;
+      const tracks = buildSubtitleTracks(subs, mediaFileId, si?.subtitles);
       const options: SubtitleOption[] = tracks.map((t, i) => ({
         id: t.key,
         ...this.describeSubtitle(t, i + 1),
@@ -193,8 +187,6 @@ export class TrackManagerService {
         language: t.language,
         languageTag: t.languageTag,
         isImage: t.isImage,
-        styled: t.styled,
-        burnIn: burnsIn(t, rendersStyled),
         subtitleDbId: t.subtitleId,
         forced: t.forced,
         hearingImpaired: t.hearingImpaired,
@@ -217,7 +209,6 @@ export class TrackManagerService {
             url: streamingApi.getEmbeddedSubtitleUrl(mediaFileId, emb.streamIndex),
             language: normalizeLangCode(emb.language),
             languageTag: emb.languageTag,
-            burnIn: false,
             forced: !!emb.forced || !!emb.trackMarkers?.includes('forced'),
             hearingImpaired: !!emb.hearingImpaired || !!emb.trackMarkers?.includes('hearingImpaired'),
           });

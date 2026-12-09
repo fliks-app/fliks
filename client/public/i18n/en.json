@@ -816,8 +816,6 @@
     "sub_hi_prefer": "Prefer",
     "sub_remember": "Remember subtitle selections",
     "sub_remember_hint": "Subtitle selections will be saved for each video and reapplied if the video is played again.",
-    "sub_hide_image": "Hide image subtitles",
-    "sub_hide_image_hint": "Image subtitles (PGS, VOBSUB…) cannot be displayed as text. When enabled, they are hidden from the selector and the player (on this device).",
     "sub_show_format": "Show the file format",
     "sub_show_format_hint": "Adds the format (SRT, VTT, ASS…) to the subtitle pickers, next to the language and the flags.",
     "sub_clear_saved": "Clear saved track selections",

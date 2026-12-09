@@ -11,7 +11,7 @@ import { ControlsVisibilityService } from './controls/controls-visibility';
 import { SubtitleController } from './subtitle-controller';
 
 const sub = (id: string, language: string, forced = false): SubtitleOption =>
-  ({ id, label: id, url: `/s/${id}`, language, burnIn: false, forced }) as SubtitleOption;
+  ({ id, label: id, url: `/s/${id}`, language, forced }) as SubtitleOption;
 
 function controller(): SubtitleController {
   TestBed.configureTestingModule({

@@ -2798,7 +2798,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.availableAudioTracks(),
       this.activeAudioTrackId(),
       this.mediaFileId,
-      (sub) => this.subs.applySubtitle(this.subs.plainIfStyled(sub)),
+      (sub) => this.subs.applySubtitle(sub),
       this.mediaId,
       this.targetAudioLanguage(),
       picked,
@@ -2813,10 +2813,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const auto: { sub: SubtitleOption | null } = { sub: null };
     await this.trackManager.autoSelectSubtitle(
       await this.itemSubtitles(), [], null, this.mediaFileId,
-      async (sub) => { auto.sub = this.subs.plainIfStyled(sub); },
+      async (sub) => { auto.sub = sub; },
       this.mediaId, this.targetAudioLanguage(), this.launchPick()?.subtitleId,
     );
-    this.subs.needsHlsSubtitles = !!auto.sub && !auto.sub.burnIn;
+    this.subs.needsHlsSubtitles = !!auto.sub && !auto.sub.isImage;
   }
 
   /** Sidecar subtitles for the native MediaItem: external files in direct play (HLS ships them as renditions,
@@ -2825,7 +2825,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (this.isOfflinePlayback) return this.getOfflineSubtitleConfigs();
     if (this.playbackMode() !== 'direct') return [];
     return (await this.itemSubtitles())
-      .filter((s) => !s.burnIn && !!s.url && s.id.startsWith('ext-'))
+      .filter((s) => !s.isImage && !!s.url && s.id.startsWith('ext-'))
       .sort((a, b) => this.subs.manifestRank(a) - this.subs.manifestRank(b))
       .map((s) => ({ url: s.url, language: s.language, label: s.label, forced: !!s.forced }));
   }
@@ -3306,7 +3306,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (picked.subtitleId === undefined) return;
     const sub = this.subs.availableSubtitles().find((s) => s.id === picked.subtitleId);
     this.subs.activeSubtitleId.set(sub?.id ?? null);
-    this.subs.activeBurnInId = sub?.burnIn ? (sub.subtitleDbId ?? null) : null;
+    this.subs.activeBurnInId = sub && this.subs.burnsIn(sub) ? (sub.subtitleDbId ?? null) : null;
   }
 
   /** A reload resets the pipeline to the default rate: re-apply, then read back so an engine that refuses moves
@@ -3505,7 +3505,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       url,
       language: sub.language,
       languageTag: sub.languageTag,
-      burnIn: false,
       forced: sub.forced ?? false,
       hearingImpaired: sub.hearingImpaired,
       providerType: sub.providerType,

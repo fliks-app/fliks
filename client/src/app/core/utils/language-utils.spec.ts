@@ -88,13 +88,12 @@ describe('buildSubtitleTracks language canonicalisation', () => {
     const tracks = buildSubtitleTracks(
       [row(1, 'fre'), row(2, 'fra'), row(3, 'FR'), row(4, 'fr'), row(5, 'chi')],
       1,
-      { hideBurnIn: false },
     );
     expect(tracks.map((t) => t.language)).toEqual(['fr', 'fr', 'fr', 'fr', 'zh']);
   });
 
   it('keeps the placeholder for an untagged track', () => {
-    expect(buildSubtitleTracks([row(1, '')], 1, { hideBurnIn: false })[0].language).toBe('und');
+    expect(buildSubtitleTracks([row(1, '')], 1)[0].language).toBe('und');
   });
 });
 

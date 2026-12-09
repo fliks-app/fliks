@@ -31,7 +31,7 @@ const providers = (getForMedia: () => Promise<SubtitleFileRow[]>) => [
     },
     {
       provide: AppSettingsService,
-      useValue: { hideBurnInSubtitles: () => false, showSubtitleFormat: () => false },
+      useValue: { showSubtitleFormat: () => false },
     },
 ];
 

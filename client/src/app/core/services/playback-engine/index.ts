@@ -1,7 +1,6 @@
 export type {
   PlaybackEngine,
   AudioTrack,
-  EngineSubtitleTrack,
   EngineState,
   EngineEvent,
   EngineEventMap,

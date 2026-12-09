@@ -16,16 +16,6 @@ export interface AudioTrack {
   supported?: boolean;
 }
 
-export interface EngineSubtitleTrack {
-  id: string;
-  label: string;
-  url: string;
-  language: string;
-  burnIn: boolean;
-  subtitleDbId?: number;
-  forced?: boolean;
-}
-
 export type EngineState = 'idle' | 'playing' | 'paused' | 'buffering' | 'ended' | 'error';
 
 /** The paused flag implied by a transport state, or `undefined` to leave it alone.

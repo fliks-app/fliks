@@ -39,7 +39,6 @@ const sub = (over: Partial<SubtitleOption> & { id: string }): SubtitleOption => 
   label: over.id,
   url: '',
   language: 'en',
-  burnIn: false,
   ...over,
 });
 
@@ -139,7 +138,7 @@ function setup(over: { autoSelect?: (subs: SubtitleOption[]) => SubtitleOption |
       { provide: CastSettingsService, useValue: { get: () => ({ maxQuality: 'auto' }), getDeviceCapabilities: () => null } },
       { provide: StreamingApiService, useValue: streamingApi },
       { provide: SubtitlesApiService, useValue: subtitlesApi },
-      { provide: AppSettingsService, useValue: { hideBurnInSubtitles: () => false, showSubtitleFormat: () => true } },
+      { provide: AppSettingsService, useValue: { showSubtitleFormat: () => true } },
       { provide: AuthService, useValue: { ensureStreamToken: async () => 'st', getCastInfo: async () => ({ token: 't', streamBaseUrl: 'b' }), user: () => ({ id: 1 }) } },
       { provide: ServerConfigService, useValue: { resolveUrl: (u: string) => u, serverUrl: () => '' } },
       { provide: PlayerSettingsService, useValue: playerSettings },
@@ -208,7 +207,7 @@ describe('cast session start', () => {
     const { svc } = setup();
     svc.startCast({ ...base, subtitles: [TEXT_FR, PGS_EN, SUP_EN], activeSubtitleId: null });
     const [text, pgs, sup] = svc.availableSubtitles();
-    expect([text.burnIn, pgs.burnIn, sup.burnIn]).toEqual([false, true, true]);
+    expect([!!text.isImage, !!pgs.isImage, !!sup.isImage]).toEqual([false, true, true]);
     expect([pgs.castTrackId, sup.castTrackId]).toEqual([12, 13]);
   });
 

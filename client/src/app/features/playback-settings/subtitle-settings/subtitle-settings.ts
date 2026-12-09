@@ -40,7 +40,6 @@ export class SubtitleSettingsPageComponent {
   readonly subtitleMode = signal(this.initial.subtitleMode);
   readonly subtitleHearingImpaired = signal(this.initial.subtitleHearingImpaired);
   readonly rememberSubtitleSelections = signal(this.initial.rememberSubtitleSelections);
-  readonly hideImageSubtitles = signal(this.initial.hideImageSubtitles);
   readonly showSubtitleFormat = signal(this.initial.showSubtitleFormat);
   readonly subtitleSize = signal(this.initial.subtitleSize);
   readonly subtitleColor = signal(this.initial.subtitleColor);
@@ -56,7 +55,6 @@ export class SubtitleSettingsPageComponent {
         subtitleMode: this.subtitleMode(),
         subtitleHearingImpaired: this.subtitleHearingImpaired(),
         rememberSubtitleSelections: this.rememberSubtitleSelections(),
-        hideImageSubtitles: this.hideImageSubtitles(),
         showSubtitleFormat: this.showSubtitleFormat(),
         subtitleSize: this.subtitleSize(),
         subtitleColor: this.subtitleColor(),

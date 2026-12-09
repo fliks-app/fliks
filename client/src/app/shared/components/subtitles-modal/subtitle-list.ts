@@ -78,14 +78,10 @@ export class SubtitleList {
 
   /** Formatted subtitles for the detail hero dropdown */
   readonly headerSubtitles = computed<DetailHeroSubtitle[]>(() => {
-    const hideBurnIn = this.appSettings.hideBurnInSubtitles();
     // A subtitle only belongs in the header selector once it's a servable
     // file: an OCR run still processing (or one that failed) isn't playable.
     const subs = this.filteredSubtitles().filter(
-      (s) =>
-        s.status !== 'processing' &&
-        s.status !== 'failed' &&
-        !(hideBurnIn && isImageBasedSubtitleCodec(s.codec)),
+      (s) => s.status !== 'processing' && s.status !== 'failed',
     );
     const labelOpts = { showFormat: this.appSettings.showSubtitleFormat() };
     return subs.map((s, i) => {
