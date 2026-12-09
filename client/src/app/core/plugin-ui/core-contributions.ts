@@ -96,7 +96,6 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
       { id: 'core.users', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.users', when: ['hasPermission:users.manage'], action: { kind: 'route', path: '/admin/settings/users' } },
       { id: 'core.roles', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.roles', when: ['hasPermission:roles.manage'], action: { kind: 'route', path: '/admin/settings/roles' } },
       { id: 'core.sso', slot: 'settings.page', weight: 300, labelKey: 'settings.nav.sso', when: ['isAdmin'], action: { kind: 'route', path: '/admin/settings/sso' } },
-      { id: 'core.api_keys', slot: 'settings.page', weight: 400, labelKey: 'settings.nav.api_keys', when: ['hasPermission:manage:all', since('apiKeys')], action: { kind: 'route', path: '/admin/settings/api-keys' } },
     ],
   },
   {
@@ -113,6 +112,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
       { id: 'core.schedulers', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.schedulers', when: [not(since('tasks'))], action: { kind: 'route', path: '/admin/settings/schedulers' } },
       { id: 'core.streaming', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.streaming', action: { kind: 'route', path: '/admin/settings/streaming' } },
       { id: 'core.engine', slot: 'settings.page', weight: 250, labelKey: 'settings.nav.engine', action: { kind: 'route', path: '/admin/settings/engine' } },
+      { id: 'core.api_keys', slot: 'settings.page', weight: 260, labelKey: 'settings.nav.api_keys', when: ['hasPermission:manage:all', since('apiKeys')], action: { kind: 'route', path: '/admin/settings/api-keys' } },
       { id: 'core.backups', slot: 'settings.page', weight: 300, labelKey: 'system.tab_backups', action: { kind: 'route', path: '/admin/backups' } },
       { id: 'core.logs', slot: 'settings.page', weight: 400, labelKey: 'system.tab_logs', action: { kind: 'route', path: '/admin/logs' } },
     ],

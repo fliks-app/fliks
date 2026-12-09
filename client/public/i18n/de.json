@@ -331,10 +331,10 @@
       "revoked": "Gerät abgemeldet.",
       "method_password": "Passwort",
       "method_pairing": "Quick Connect",
-      "method_oidc": "Single Sign-on",
+      "method_oidc": "OAuth-Authentifizierung",
       "last_seen": "Zuletzt aktiv: {{date}}"
     },
-    "sso_title": "Single Sign-on",
+    "sso_title": "OAuth-Authentifizierung",
     "sso_manage": "Dein Konto verwalten",
     "sso_unlink": "Trennen",
     "sso_link": "{{name}} verknüpfen",
@@ -2713,7 +2713,7 @@
       "subtitles_activity": "Untertitel-Aktivität",
       "cleanup": "Bereinigung",
       "email": "E-Mail-Versand",
-      "sso": "Single Sign-on",
+      "sso": "OAuth-Authentifizierung",
       "optimize_profiles": "Profile",
       "optimize": "Einstellungen",
       "optimize_workers": "Worker",
@@ -4140,7 +4140,7 @@
       "test_send": "Test senden"
     },
     "sso": {
-      "title": "Single Sign-on",
+      "title": "OAuth-Authentifizierung",
       "subtitle": "Erlaube Benutzern die Anmeldung über einen OpenID-Connect-Anbieter.",
       "providers": "Anbieter",
       "add": "Anbieter hinzufügen",
@@ -4219,7 +4219,7 @@
       "uri_backchannel": "Back-Channel-Abmelde-URI",
       "uri_logout": "Redirect-URI nach der Abmeldung",
       "copied": "Kopiert",
-      "insecure_context": "Single Sign-on braucht den Zugriff auf den Server über https. Über einfaches http bleiben die Anmeldeschaltflächen verborgen."
+      "insecure_context": "OAuth-Authentifizierung braucht den Zugriff auf den Server über https. Über einfaches http bleiben die Anmeldeschaltflächen verborgen."
     },
     "optimize": {
       "profiles": {
@@ -4707,7 +4707,7 @@
       "notifications": "benachrichtigungen webhook discord telegram push",
       "users": "konten mitglieder passwörter",
       "roles": "berechtigungen zugriff rechte",
-      "sso": "oidc anmeldung openid single sign-on",
+      "sso": "oidc anmeldung openid oauth single sign-on",
       "plugins": "erweiterungen addons anbieter",
       "media_servers": "plex jellyfin emby",
       "data_imports": "import wiedergabeverlauf migrieren seerr",
@@ -6279,7 +6279,7 @@
       "disabled": "Dieses Konto ist deaktiviert.",
       "already_linked": "Diese Identität ist bereits mit einem anderen Konto verknüpft.",
       "pkce": "Dieser Anbieter ist nicht für eine sichere Anmeldung eingerichtet und kann nicht verwendet werden.",
-      "unavailable": "Single Sign-on ist auf diesem Gerät nicht verfügbar."
+      "unavailable": "OAuth-Authentifizierung ist auf diesem Gerät nicht verfügbar."
     },
     "error_last_method": "Das ist deine einzige Anmeldemethode. Lege ein Passwort fest, bevor du die Verknüpfung löst."
   },
