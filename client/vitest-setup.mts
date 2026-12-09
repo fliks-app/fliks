@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
 
 // isolate:false keeps evaluated modules between files, so a spec's vi.mock would leak into the next ones.
 vi.resetModules();
@@ -23,3 +23,8 @@ if (!frameKeepAlive.__frameKeepAlive) {
 const w = window as unknown as Record<string, unknown>;
 w['scrollTo'] ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
+
+// isolate:false shares the global clock: a spec that leaves fake timers installed breaks the next files.
+afterEach(() => {
+  if (vi.isFakeTimers()) throw new Error('fake timers still installed after the test: restore them in afterEach or finally');
+});

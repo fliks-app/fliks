@@ -88,6 +88,8 @@ describe('PlaybackSurface keepalive', () => {
 });
 
 describe('PlaybackSurface keepalive on an older server', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('sends nothing: the route does not exist there', () => {
     vi.useFakeTimers();
     const { connectionId, http } = setup('observer', false, false);
@@ -95,7 +97,6 @@ describe('PlaybackSurface keepalive on an older server', () => {
     TestBed.tick();
     vi.advanceTimersByTime(60_000);
     http.expectNone('/api/system/events/keepalive');
-    vi.useRealTimers();
   });
 });
 

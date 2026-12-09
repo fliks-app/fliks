@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { NavigationEnd, Router } from '@angular/router';
 import type { MediaType } from '../enums/media-type.enum';
@@ -412,6 +412,10 @@ export class RemoteService {
   }
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      for (const t of [this.ackTimer, this.offlineTimer, ...this.coalesceTimers.values()]) clearTimeout(t ?? undefined);
+      clearInterval(this.tickHandle ?? undefined);
+    });
     this.sse.commands.subscribe((cmd) => this.onCommand(cmd));
 
     this.sse.on('remote.targets_changed').subscribe(() => void this.refreshTargets());

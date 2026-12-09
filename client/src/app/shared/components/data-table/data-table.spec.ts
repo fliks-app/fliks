@@ -1332,16 +1332,8 @@ describe('DataTableComponent phone rows', () => {
     },
   ];
 
-  const stubPhone = (matches: boolean) => {
-    window.matchMedia = (() => ({
-      matches,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    })) as unknown as typeof window.matchMedia;
-  };
-  afterEach(() => {
-    delete (window as { matchMedia?: unknown }).matchMedia;
-  });
+  const stubPhone = (matches: boolean) =>
+    vi.stubGlobal('matchMedia', () => ({ matches, addEventListener: () => {}, removeEventListener: () => {} }));
 
   it('renders cards instead of the table below sm', async () => {
     stubPhone(true);

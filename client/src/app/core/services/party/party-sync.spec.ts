@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CastService } from '../cast.service';
 import { CastPlayerService } from '../cast-player.service';
 import { CastPlaybackTarget } from '../cast-playback-target';
@@ -313,6 +313,8 @@ describe('PartySync resume from the URL', () => {
 });
 
 describe('PartySync on a Cast session', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('turns the overlay controls into intents and leaves the receiver alone', () => {
     const { ctl, party, cast } = setup();
     cast.isConnected.set(true);
@@ -347,7 +349,6 @@ describe('PartySync on a Cast session', () => {
     await follow(10_000, 5);
     expect(cast.seek).not.toHaveBeenCalled();
     expect(engine.playbackRate).toBe(1);
-    vi.useRealTimers();
   });
 });
 
