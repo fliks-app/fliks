@@ -1,25 +1,23 @@
 PODS:
-  - Capacitor (8.6.2):
-    - CapacitorCordova
-  - CapacitorApp (8.1.2):
+  - Capacitor (9.1.0)
+  - CapacitorApp (9.0.2):
     - Capacitor
-  - CapacitorBrowser (8.0.5):
+  - CapacitorBrowser (9.0.2):
     - Capacitor
-  - CapacitorCordova (8.6.2)
-  - CapacitorDevice (8.0.3):
+  - CapacitorDevice (9.0.2):
     - Capacitor
-  - CapacitorFilesystem (8.1.5):
+  - CapacitorFilesystem (9.0.0):
     - Capacitor
     - IONFilesystemLib (= 2.0.1)
-  - CapacitorKeyboard (8.0.6):
+  - CapacitorKeyboard (9.0.0):
     - Capacitor
-  - CapacitorNetwork (8.0.1):
+  - CapacitorNetwork (9.0.2):
     - Capacitor
-  - CapacitorPreferences (8.0.1):
+  - CapacitorPreferences (9.0.2):
     - Capacitor
-  - CapacitorShare (8.0.3):
+  - CapacitorShare (9.0.2):
     - Capacitor
-  - CapacitorSplashScreen (8.0.2):
+  - CapacitorSplashScreen (9.0.2):
     - Capacitor
   - google-cast-sdk (4.8.4)
   - IONFilesystemLib (2.0.1)
@@ -28,7 +26,6 @@ DEPENDENCIES:
   - "Capacitor (from `../../node_modules/@capacitor/ios`)"
   - "CapacitorApp (from `../../node_modules/@capacitor/app`)"
   - "CapacitorBrowser (from `../../node_modules/@capacitor/browser`)"
-  - "CapacitorCordova (from `../../node_modules/@capacitor/ios`)"
   - "CapacitorDevice (from `../../node_modules/@capacitor/device`)"
   - "CapacitorFilesystem (from `../../node_modules/@capacitor/filesystem`)"
   - "CapacitorKeyboard (from `../../node_modules/@capacitor/keyboard`)"
@@ -50,8 +47,6 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/app"
   CapacitorBrowser:
     :path: "../../node_modules/@capacitor/browser"
-  CapacitorCordova:
-    :path: "../../node_modules/@capacitor/ios"
   CapacitorDevice:
     :path: "../../node_modules/@capacitor/device"
   CapacitorFilesystem:
@@ -68,20 +63,19 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/splash-screen"
 
 SPEC CHECKSUMS:
-  Capacitor: 0a406b8a50b1ddcfe49fbc5795515918d5294708
-  CapacitorApp: 7b7e43debe505bc61beedb83796aa1368c86078b
-  CapacitorBrowser: f94f92654e92a97981bf346b3681af76527dace0
-  CapacitorCordova: 8e68a712e47128cf5b97e88b9c2b406b9b956b22
-  CapacitorDevice: 708e742b60a61572cd593e44c809592e8f31da14
-  CapacitorFilesystem: e3bc7123acb1554df1b7b099fa5847064b9e1bd4
-  CapacitorKeyboard: f9e85e685082e9f63404de15db4a4291448b0912
-  CapacitorNetwork: 8812ce60d11fb63d8f2e4ba51a49b2e59892ebe2
-  CapacitorPreferences: cca2021f386efb75947c850334447d9ff22b14f1
-  CapacitorShare: 5b5e53347556bee89ae6163ed20b5b3c25fe75f1
-  CapacitorSplashScreen: 7bf61c2001557ff9e195e601c6b87344480d3c65
+  Capacitor: 8452a7a15cf2fedc0c3788745e1136e9b87bce42
+  CapacitorApp: 4b00545c6136b0e07fcee4ed6fb4181c43c441c4
+  CapacitorBrowser: 88c1ed5fc23a6a4955d881e173d05dadfb8d2e89
+  CapacitorDevice: e824b73f7ee1fb58d47840b173bee2aacb0ada47
+  CapacitorFilesystem: 7c6d728f0cbc772160e7403bb48636d188a23e75
+  CapacitorKeyboard: 95efecc28f175b5b9c8133f376dbf960bfc17120
+  CapacitorNetwork: a713bae441f6b3698d56097b0e72fd4e883a74b1
+  CapacitorPreferences: ded43848490f291ba662d04aaf53b848686f6a82
+  CapacitorShare: bcff2a0c71c2f6c231d2f5c54ad1c8f11b12dfd3
+  CapacitorSplashScreen: 793f91232157876d40b77c0fe70e8aa7e0de1beb
   google-cast-sdk: 32f65af50d164e3c475e79ad123db3cc26fbcd37
   IONFilesystemLib: 306469e4c563f61de82d7bca2bbfed9e64d1b2d2
 
-PODFILE CHECKSUM: e44654e2adc58cffb88c0e35f7bff85c48d0903b
+PODFILE CHECKSUM: 8492f9ee2abdc2ba52eb51a8615eba172f1ed9c0
 
 COCOAPODS: 1.16.2
