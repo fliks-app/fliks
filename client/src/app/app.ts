@@ -161,7 +161,7 @@ export class App implements OnInit, OnDestroy {
         // Defer one frame so the rendered template has actually painted before
         // the splash fades out — otherwise the user briefly sees a blank app.
         requestAnimationFrame(() => {
-          void hideSplash(() => SplashScreen.hide({ fadeOutDuration: 200 }));
+          hideSplash(() => SplashScreen.hide({ fadeOutDuration: 200 })).catch((e) => console.warn('splash hide failed', e));
           // Cold start: splash teardown drops the window insets, leaving the status bar opaque; re-assert edge-to-edge after hide() settles
           // (chaining directly on hide() resolves too early).
           if (Capacitor.getPlatform() === 'android') {

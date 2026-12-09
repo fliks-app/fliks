@@ -4,6 +4,9 @@ let markHidden!: () => void;
 export const splashHidden = new Promise<void>((resolve) => (markHidden = resolve));
 
 export async function hideSplash(hide: () => Promise<void>): Promise<void> {
-  await hide();
-  markHidden();
+  try {
+    await hide();
+  } finally {
+    markHidden();
+  }
 }

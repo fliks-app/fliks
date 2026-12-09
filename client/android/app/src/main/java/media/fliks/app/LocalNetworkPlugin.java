@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
@@ -35,11 +36,17 @@ public class LocalNetworkPlugin extends Plugin {
             || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** 100.64.0.0/10 is in AOSP's IPV4_LOCAL_PREFIXES (NetworkStackConstants), so Tailscale addresses count. */
+    private static boolean isCgnat(InetAddress a) {
+        byte[] b = a.getAddress();
+        return b.length == 4 && b[0] == 100 && (b[1] & 0xc0) == 0x40;
+    }
+
     /** Android blocks by destination address: true when `host` resolves to a LAN one. */
     @PluginMethod
     public void needsPermission(PluginCall call) {
         String host = call.getString("host");
-        if (Build.VERSION.SDK_INT < ENFORCED_FROM || host == null) {
+        if (Build.VERSION.SDK_INT < ENFORCED_FROM || host == null || granted(getContext())) {
             reply(call, "needed", false);
             return;
         }
@@ -48,12 +55,17 @@ public class LocalNetworkPlugin extends Plugin {
             try {
                 for (InetAddress a : InetAddress.getAllByName(host)) {
                     byte[] b = a.getAddress();
-                    if (a.isSiteLocalAddress() || a.isLinkLocalAddress() || (a instanceof Inet6Address && (b[0] & 0xfe) == 0xfc)) lan = true;
+                    if (a.isSiteLocalAddress() || a.isLinkLocalAddress() || isCgnat(a) || (a instanceof Inet6Address && (b[0] & 0xfe) == 0xfc)) lan = true;
                 }
             } catch (Exception ignored) {
             }
             reply(call, "needed", lan);
         }).start();
+    }
+
+    @PluginMethod
+    public void checkPermission(PluginCall call) {
+        reply(call, "granted", granted(getContext()));
     }
 
     /** Asks whenever it is not held: the cached Capacitor state records a dismissed dialog as denied. */
@@ -65,7 +77,12 @@ public class LocalNetworkPlugin extends Plugin {
 
     @PermissionCallback
     private void permissionAnswered(PluginCall call) {
-        reply(call, "granted", granted(getContext()));
+        boolean granted = granted(getContext());
+        JSObject r = new JSObject();
+        r.put("granted", granted);
+        // After a denial Android only keeps offering the dialog while it shows a rationale.
+        r.put("blocked", !granted && !ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.ACCESS_LOCAL_NETWORK));
+        call.resolve(r);
     }
 
     private void reply(PluginCall call, String key, boolean value) {

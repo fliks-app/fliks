@@ -120,10 +120,14 @@ export class SetupComponent {
   async useKnown(server: KnownServer) {
     if (this.switchingTo() || this.connecting()) return;
     this.switchingTo.set(server.url);
-    const ok = await this.reachable(server.url).catch(() => false);
+    let denied = false;
+    const ok = await this.reachable(server.url).catch((err) => {
+      denied = err instanceof LocalNetworkDeniedError;
+      return false;
+    });
     this.switchingTo.set(null);
     if (!ok) {
-      this.toast.error(this.translate.instant('setup.test_error'));
+      if (!denied) this.toast.error(this.translate.instant('setup.test_error'));
       return;
     }
     await this.switchTo(server.url);
