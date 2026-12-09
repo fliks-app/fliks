@@ -16,7 +16,7 @@ import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
 import { formatSubtitleLabel, formatSubtitleParts, type SubtitleLabelSource } from '../utils/player.utils';
 import { isImageBasedSubtitleCodec } from '../utils/subtitle-codecs';
-import { buildSubtitleTracks, burnsIn } from '../utils/subtitle-tracks';
+import { buildSubtitleTracks } from '../utils/subtitle-tracks';
 import { normalizeLangCode, normalizeLangTag } from '../utils/language.utils';
 import type { PlaybackEngine, AudioTrack } from './playback-engine/playback-engine';
 
@@ -29,9 +29,7 @@ export interface SubtitleOption {
   languageTag?: string | null;
   /** True for bitmap subs (PGS/VOBSUB), regardless of how they're shown. */
   isImage?: boolean;
-  /** True for ASS/SSA the viewer lets burn-in carry (see `burnsIn`). */
-  styled?: boolean;
-  /** Burned in server-side: a bitmap sub unless the engine renders it (decided per playback, see `SubtitleController.burnsIn`), or styled ASS/SSA on a client that can't draw it. */
+  /** Burned in server-side: a bitmap sub unless the engine renders it (decided per playback, see `SubtitleController.burnsIn`) */
   burnIn: boolean;
   /** Database subtitle ID (for burn-in request) */
   subtitleDbId?: number;
@@ -179,7 +177,6 @@ export class TrackManagerService {
       const file = item?.files?.find((f) => f.id === mediaFileId);
       const si = file?.streamInfo as any;
       const tracks = buildSubtitleTracks(subs, mediaFileId, si?.subtitles);
-      const rendersStyled = !!this.deviceProfile.engineTraits().rendersStyledSubtitles;
       const options: SubtitleOption[] = tracks.map((t, i) => ({
         id: t.key,
         ...this.describeSubtitle(t, i + 1),
@@ -192,8 +189,7 @@ export class TrackManagerService {
         language: t.language,
         languageTag: t.languageTag,
         isImage: t.isImage,
-        styled: t.styled,
-        burnIn: burnsIn(t, rendersStyled),
+        burnIn: t.isImage,
         subtitleDbId: t.subtitleId,
         forced: t.forced,
         hearingImpaired: t.hearingImpaired,
