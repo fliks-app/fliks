@@ -4477,6 +4477,37 @@ mod relink_identified {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn an_imdb_id_finds_the_title_holding_it_then_checks_the_kind(pool: PgPool) {
+        use fliks_domain::media::kind::MediaKind::{Movie, Series};
+        let tmdb = crate::metadata::books::tests::Fake::new(Namespace::TMDB)
+            .serving(&[Series, Movie])
+            .find(Namespace::IMDB, "tt0000079", "79");
+        let c = ctx_with(pool, Some(Arc::new(tmdb))).await;
+        let lib = c.dir.join("movies");
+        let l = library(&c, "M", &lib, r#"["movie"]"#).await;
+        let m = media(&c, l, "Film (2001)", "movie").await;
+        sqlx::query(
+            r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value)
+               VALUES ($1, 'movie', 'imdb', 'tt0000077')"#,
+        )
+        .bind(m)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+        let file = lib.join("Film (2001)/Film (2001).mkv");
+        touch(&file, b"f");
+        let body = |id: &str| {
+            json!({"libraryId": l, "type": "movie", "folderName": "Film (2001)",
+            "provider": "imdb", "externalId": id, "files": [{"filePath": file}]})
+        };
+        let (s, b) = call(&c, "POST", URL, &c.admin, body("tt0000077")).await;
+        assert_eq!((s, b["linked"].clone()), (201, json!(1)), "{b}");
+        let (s, b) = call(&c, "POST", URL, &c.admin, body("tt0000079")).await;
+        assert_eq!(s, 404, "{b}");
+        assert_eq!(count(&c, "SELECT count(*) FROM media").await, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_non_canonical_id_is_refused(pool: PgPool) {
         let c = ctx_with(pool, super::video_provider(Namespace::TMDB)).await;
         let lib = c.dir.join("movies");
