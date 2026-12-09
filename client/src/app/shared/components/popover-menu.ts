@@ -71,11 +71,10 @@ export class PopoverMenuComponent {
     inject(DestroyRef).onDestroy(() => {
       if (this.reparented) this.host.nativeElement.remove();
     });
-    // Cached with its page: a relocated host sits outside the detached DOM and would stay on screen.
+    // Cached with its page, even mid-close: a relocated host sits outside the detached DOM, its sheet's backdrop would stay on screen.
     onParked(() => {
-      if (!this.open()) return;
       if (this.reparented) this.host.nativeElement.remove();
-      this.close();
+      if (this.open()) this.close();
     });
 
     // Programmatic focus: autofocus is unreliable on Capacitor's Android WebView for dynamically added content.
