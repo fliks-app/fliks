@@ -89,12 +89,6 @@ androidComponents {
     beforeVariants(selector().withBuildType('sideload').withFlavor(['variant', 'libre'])) { it.enable = false }
 }
 
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
-}
-
 configurations.all {
     resolutionStrategy {
         force 'org.jetbrains.kotlin:kotlin-stdlib:2.5.0'
@@ -115,7 +109,6 @@ dependencies {
     testImplementation 'org.json:json:20260814'
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
     proprietaryImplementation 'com.google.android.gms:play-services-cast-framework:23.0.0'
     proprietaryImplementation 'androidx.mediarouter:mediarouter:1.9.0'
     // FCM only: no analytics library, auto-init is off in the manifest.
