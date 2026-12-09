@@ -183,8 +183,27 @@ pub fn ass_to_srt(content: &str) -> String {
         if parts.len() < 10 {
             continue;
         }
-        let text = parts[9..].join(",").replace("\\N", "\n");
-        let text = rx!(r"\{\\[^}]*\}").replace_all(&text, "");
+        let raw = parts[9..].join(",");
+        let (mut text, mut last, mut drawing) = (String::new(), 0, false);
+        for m in rx!(r"\{\\[^}]*\}").find_iter(&raw) {
+            if !drawing {
+                text.push_str(&raw[last..m.start()]);
+            }
+            if let Some(p) = rx!(r"\\p([0-9]+)").captures_iter(m.as_str()).last() {
+                drawing = p[1].bytes().any(|d| d != b'0');
+            }
+            last = m.end();
+        }
+        if !drawing {
+            text.push_str(&raw[last..]);
+        }
+        // An empty line would end the SRT block.
+        let text = text.replace("\\N", "\n").replace("\\n", "\n");
+        let text = text
+            .split('\n')
+            .filter(|l| !trim(l).is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
         let text = trim(&text);
         if text.is_empty() {
             continue;

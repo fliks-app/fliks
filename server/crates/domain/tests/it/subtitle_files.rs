@@ -34,7 +34,7 @@ fn request(v: &Value) -> RequestFlags {
 
 #[test]
 fn subtitle_files_reproduce_expected() {
-    replay("subtitle-files", 867, |i| match s(&i["fn"]) {
+    replay("subtitle-files", 868, |i| match s(&i["fn"]) {
         "cleanSubtitle" => json!(clean_subtitle(
             s(&i["content"]),
             &CleanOptions {
