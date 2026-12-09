@@ -516,6 +516,37 @@ fn disk_wants(d: &RelinkDto) -> Option<Vec<WantSpec>> {
     (!wants.is_empty()).then_some(wants)
 }
 
+/// The TMDB, else TVDB, id an IMDb id stands for: IMDb has no records of its own. `None` when
+/// neither provider is available.
+async fn via_imdb(
+    st: &AppState,
+    d: &RelinkDto,
+    imdb: &str,
+) -> Result<Option<(Namespace, String)>, AppError> {
+    let Some(p) = [Namespace::TMDB, Namespace::TVDB]
+        .into_iter()
+        .find(|p| st.metadata.serves(*p, d.media_type) && st.metadata.answers(*p))
+    else {
+        return Ok(None);
+    };
+    let lang = crate::metadata::library_language(st, d.library_id).await?;
+    let found = st
+        .metadata
+        .find_by(p, Namespace::IMDB, imdb, &lang, d.priority)
+        .await
+        .map_err(|e| match e {
+            crate::metadata::MetaError::Upstream(e) => crate::metadata::fail(p, &e, true),
+            crate::metadata::MetaError::Db(e) => e.into(),
+        })?;
+    match found {
+        Some((id, kind)) if kind == d.media_type => Ok(Some((p, id))),
+        _ => Err(AppError::not_found(format!(
+            "No {} has the IMDb id {imdb}",
+            d.media_type.as_str()
+        ))),
+    }
+}
+
 /// `findOrImportIdentified` (rule 78): the media of the pick, created when the library has none.
 pub(super) async fn find_or_import(
     st: &AppState,
@@ -525,14 +556,23 @@ pub(super) async fn find_or_import(
     let raw = d.external_id.clone().unwrap_or_default();
     let name = d.provider.as_deref().unwrap_or(Namespace::TMDB.as_str());
     let unknown = || AppError::bad_request(format!("Unknown provider: {name}"));
+    let not_an_id =
+        || AppError::bad_request(vec!["externalId is not an id of the provider".to_owned()]);
     let known = st.namespaces();
-    let ns = known
-        .parse(name)
-        .filter(|ns| st.metadata.serves(*ns, d.media_type))
-        .ok_or_else(unknown)?;
-    let ext = known.normalize(ns, raw.trim()).ok_or_else(|| {
-        AppError::bad_request(vec!["externalId is not an id of the provider".to_owned()])
-    })?;
+    let (ns, ext) = match known.parse(name) {
+        Some(Namespace::IMDB) if d.media_type.is_video() => {
+            let imdb = known
+                .normalize(Namespace::IMDB, raw.trim())
+                .ok_or_else(not_an_id)?;
+            via_imdb(st, d, &imdb).await?.ok_or_else(unknown)?
+        }
+        parsed => {
+            let ns = parsed
+                .filter(|ns| st.metadata.serves(*ns, d.media_type))
+                .ok_or_else(unknown)?;
+            (ns, known.normalize(ns, raw.trim()).ok_or_else(not_an_id)?)
+        }
+    };
     // An edition provider's id sits on an edition, not on the media.
     let on_edition =
         d.media_type == MediaKind::Book && matches!(ns, Namespace::Core(_)) && !ns.is_unique();
