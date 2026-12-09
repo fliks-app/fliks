@@ -1,5 +1,6 @@
 package media.fliks.app;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -44,6 +45,8 @@ class SubtitleOverlay {
     private final SurfaceView surfaceView;
     private float bottomMargin;
     private float topMargin = 0.05f;
+    private List<Cue> rawCues = Collections.emptyList();
+    private ValueAnimator marginAnim;
 
     SubtitleOverlay(Context ctx, ViewGroup webViewParent, FrameLayout wrapper, SurfaceView surfaceView) {
         this.surfaceView = surfaceView;
@@ -72,15 +75,25 @@ class SubtitleOverlay {
         Cue bitmapCue = null;
         for (Cue c : cueGroup.cues) {
             if (c.bitmap != null) { if (bitmapCue == null) bitmapCue = c; }
-            else textCues.add(placed(c));
+            else textCues.add(c);
         }
-        if (subtitleView != null) subtitleView.setCues(textCues);
+        rawCues = textCues;
+        renderTextCues();
         renderImageCue(bitmapCue);
+    }
+
+    private void renderTextCues() {
+        if (subtitleView == null) return;
+        List<Cue> out = new ArrayList<>(rawCues.size());
+        for (Cue c : rawCues) out.add(placed(c));
+        subtitleView.setBottomPaddingFraction(bottomMargin);
+        subtitleView.setCues(out);
     }
 
     /** Drop any on-screen cue (e.g. before a seek or fresh load). */
     void clear() {
-        if (subtitleView != null) subtitleView.setCues(Collections.emptyList());
+        rawCues = Collections.emptyList();
+        if (subtitleView != null) subtitleView.setCues(rawCues);
         renderImageCue(null);
     }
 
@@ -98,16 +111,28 @@ class SubtitleOverlay {
     private float fontScale = 1f;
 
     /** Bottom padding only moves cues without a `line:`; top cues are re-anchored
-     *  in onCues, so each group keeps its own margin. */
+     *  in placed(), so each group keeps its own margin. */
     void applyStyle(CaptionStyleCompat style, float fontScale, float bottomMarginFraction,
                     float topMarginFraction) {
         if (subtitleView == null) return;
         subtitleView.setStyle(style);
         this.fontScale = fontScale;
-        bottomMargin = bottomMarginFraction;
-        topMargin = topMarginFraction;
         applyTextSize();
-        subtitleView.setBottomPaddingFraction(bottomMargin);
+        animateMargins(bottomMarginFraction, topMarginFraction);
+    }
+
+    /** Glides on-screen cues to the new margins, matching the web cue transition (200ms). */
+    private void animateMargins(float bottom, float top) {
+        if (marginAnim != null) marginAnim.cancel();
+        float b0 = bottomMargin, t0 = topMargin;
+        marginAnim = ValueAnimator.ofFloat(0f, 1f).setDuration(200);
+        marginAnim.addUpdateListener(a -> {
+            float f = a.getAnimatedFraction();
+            bottomMargin = b0 + (bottom - b0) * f;
+            topMargin = t0 + (top - t0) * f;
+            renderTextCues();
+        });
+        marginAnim.start();
     }
 
     /** A decoder that pins bottom cues to a line (SSA, tx3g) bypasses the bottom
@@ -159,6 +184,7 @@ class SubtitleOverlay {
     }
 
     void detach() {
+        if (marginAnim != null) marginAnim.cancel();
         if (subtitleView != null) {
             ViewGroup parent = (ViewGroup) subtitleView.getParent();
             if (parent != null) parent.removeView(subtitleView);
