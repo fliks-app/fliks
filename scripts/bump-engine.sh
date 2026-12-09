@@ -29,6 +29,12 @@ jf_sha="${jf_sha#sha256:}"
     echo "jellyfin_ffmpeg_version=$jf"
     echo "sha256_jellyfin_ffmpeg_noble_amd64=$jf_sha"
 } > engine.lock.new
+if bad="$(grep -vE '^(#.*|version=[0-9.]+|jellyfin_ffmpeg_version=[^ ]+|sha256_[a-z0-9_]+=[0-9a-f]{64})$' engine.lock.new)"; then
+    echo "v$v gave a malformed engine.lock (incomplete release?):" >&2
+    echo "$bad" >&2
+    rm engine.lock.new
+    exit 1
+fi
 mv engine.lock.new engine.lock
 digest="$(docker buildx imagetools inspect "ghcr.io/fliks-app/engine:$v" --format '{{.Manifest.Digest}}')"
 sed -i "s|^ARG ENGINE_IMAGE=.*|ARG ENGINE_IMAGE=ghcr.io/fliks-app/engine:$v@$digest|" Dockerfile

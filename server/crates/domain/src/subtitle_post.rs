@@ -1,5 +1,5 @@
 //! Post-processing actions on subtitle text (`subtitle-post-processor.ts`); each is `&str -> String`.
-use crate::js::{fre, multiline, rx, trim};
+use crate::js::{fre, multiline, rx};
 use crate::subtitle_clean::{CleanOptions, clean_subtitle};
 use fancy_regex::Regex;
 use std::sync::LazyLock;
@@ -166,60 +166,6 @@ pub fn change_frame_rate(content: &str, from_fps: f64, to_fps: f64) -> String {
     }
     let ratio = from_fps / to_fps;
     map_times(content, |ms| crate::js::round(ms as f64 * ratio) as i64)
-}
-
-fn ass_time(t: &str) -> String {
-    match rx!(r"^([0-9]+):([0-9]{2}):([0-9]{2})\.([0-9]{2})$").captures(t) {
-        Some(m) => format!("{:0>2}:{}:{},{}0", &m[1], &m[2], &m[3], &m[4]),
-        None => t.to_owned(),
-    }
-}
-
-/// SRT from the `Dialogue:` lines of an ASS/SSA file; the input unchanged when none is usable.
-pub fn ass_to_srt(content: &str) -> String {
-    let mut out: Vec<String> = vec![];
-    for line in content.split('\n').filter(|l| l.starts_with("Dialogue:")) {
-        let parts: Vec<&str> = line.split(',').collect();
-        if parts.len() < 10 {
-            continue;
-        }
-        let raw = parts[9..].join(",");
-        let (mut text, mut last, mut drawing) = (String::new(), 0, false);
-        for m in rx!(r"\{\\[^}]*\}").find_iter(&raw) {
-            if !drawing {
-                text.push_str(&raw[last..m.start()]);
-            }
-            if let Some(p) = rx!(r"\\p([0-9]+)").captures_iter(m.as_str()).last() {
-                drawing = p[1].bytes().any(|d| d != b'0');
-            }
-            last = m.end();
-        }
-        if !drawing {
-            text.push_str(&raw[last..]);
-        }
-        // An empty line would end the SRT block.
-        let text = text.replace("\\N", "\n").replace("\\n", "\n");
-        let text = text
-            .split('\n')
-            .filter(|l| !trim(l).is_empty())
-            .collect::<Vec<_>>()
-            .join("\n");
-        let text = trim(&text);
-        if text.is_empty() {
-            continue;
-        }
-        out.push(format!(
-            "{}\n{} --> {}\n{text}",
-            out.len() + 1,
-            ass_time(trim(parts[1])),
-            ass_time(trim(parts[2]))
-        ));
-    }
-    if out.is_empty() {
-        content.to_owned()
-    } else {
-        out.join("\n\n") + "\n"
-    }
 }
 
 /// `removeHiTags` of the post-processor: the cleaner with HI removal only.

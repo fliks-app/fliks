@@ -34,7 +34,7 @@ fn request(v: &Value) -> RequestFlags {
 
 #[test]
 fn subtitle_files_reproduce_expected() {
-    replay("subtitle-files", 868, |i| match s(&i["fn"]) {
+    replay("subtitle-files", 852, |i| match s(&i["fn"]) {
         "cleanSubtitle" => json!(clean_subtitle(
             s(&i["content"]),
             &CleanOptions {
@@ -53,7 +53,6 @@ fn subtitle_files_reproduce_expected() {
         "fixOcr" => json!(post::fix_ocr(s(&i["content"]))),
         "fixUppercase" => json!(post::fix_uppercase(s(&i["content"]))),
         "reverseRtl" => json!(post::reverse_rtl(s(&i["content"]))),
-        "assToSrt" => json!(post::ass_to_srt(s(&i["content"]))),
         "commonFixes" => json!(post::common_fixes(s(&i["content"]), i["language"].as_str())),
         "adjustTimes" => json!(post::adjust_times(
             s(&i["content"]),
