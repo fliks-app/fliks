@@ -17,7 +17,7 @@
   </header>
 
   <!-- KPIs -->
-  <section class="grid grid-cols-2 gap-3" [class]="dash() ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-4'" [attr.aria-label]="'dashboard.kpis' | translate">
+  <section class="grid grid-cols-2 gap-3" [class]="dash() ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-3'" [attr.aria-label]="'dashboard.kpis' | translate">
     <a routerLink="/admin/streams" class="card bg-panel border border-panel-edge hover:border-primary transition-colors">
       <div class="card-body py-4 px-5 gap-1">
         <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_playing' | translate }}</p>
@@ -95,13 +95,6 @@
         </div>
       </div>
     }
-    <div class="card bg-panel border" [class.border-warning]="attentionTotal() > 0" [class.border-panel-edge]="attentionTotal() === 0">
-      <div class="card-body py-4 px-5 gap-1">
-        <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_attention' | translate }}</p>
-        <p class="text-3xl font-bold tabular-nums" [class.text-warning]="attentionTotal() > 0">{{ attentionTotal() }}</p>
-        <p class="text-sm text-base-content/60">{{ 'dashboard.kpi_attention_unit' | translate }}</p>
-      </div>
-    </div>
   </section>
 
   <!-- Now playing + attention -->

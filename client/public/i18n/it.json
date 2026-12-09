@@ -931,8 +931,6 @@
     "kpi_storage": "Archiviazione",
     "kpi_storage_full": "Pieno tra circa {{days}} giorni",
     "kpi_storage_free": "{{free}} liberi",
-    "kpi_attention": "Da gestire",
-    "kpi_attention_unit": "punti",
     "now_playing": "In riproduzione",
     "all_activity": "Tutta l'attività",
     "now_empty": "Nulla è in riproduzione.",

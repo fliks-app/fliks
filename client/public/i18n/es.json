@@ -931,8 +931,6 @@
     "kpi_storage": "Almacenamiento",
     "kpi_storage_full": "Lleno en unos {{days}} días",
     "kpi_storage_free": "{{free}} libres",
-    "kpi_attention": "Por atender",
-    "kpi_attention_unit": "puntos",
     "now_playing": "Reproduciendo",
     "all_activity": "Toda la actividad",
     "now_empty": "No se está reproduciendo nada.",

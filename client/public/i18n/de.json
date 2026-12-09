@@ -931,8 +931,6 @@
     "kpi_storage": "Speicher",
     "kpi_storage_full": "In etwa {{days}} Tagen voll",
     "kpi_storage_free": "{{free}} frei",
-    "kpi_attention": "Zu erledigen",
-    "kpi_attention_unit": "Punkte",
     "now_playing": "Wiedergabe läuft",
     "all_activity": "Gesamte Aktivität",
     "now_empty": "Es läuft nichts.",

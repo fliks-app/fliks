@@ -16,7 +16,6 @@ import { StreamingApiService } from '../../core/services/api/streaming-api.servi
 import { StreamsApiService, type ActiveStream } from '../../core/services/api/streams-api.service';
 import { SubtitlesApiService, type SubtitleStats } from '../../core/services/api/subtitles-api.service';
 import { SystemApiService, type EgressReport, type EngineReport, type HealthReport, type StatsReport } from '../../core/services/api/system-api.service';
-import { SystemChecksApiService } from '../../core/services/api/system-checks-api.service';
 import { TasksApiService } from '../../core/services/api/tasks-api.service';
 import type { QueueStatus } from '../../core/models/optimize';
 import type { TaskRow, TaskSummary } from '../../core/models/task';
@@ -73,7 +72,6 @@ export class DashboardComponent implements OnInit {
   private readonly mediaApi = inject(MediaService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly sse = inject(SseService);
-  private readonly checksApi = inject(SystemChecksApiService);
   private readonly confirmation = inject(ConfirmationService);
   protected readonly serverBoot = inject(ServerBootService);
 
@@ -148,7 +146,6 @@ export class DashboardComponent implements OnInit {
       { key: 'subtitles', count: failed, link: '/admin/settings/subtitles' },
     ].filter((i) => i.count > 0);
   });
-  readonly attentionTotal = computed(() => (this.checksApi.report()?.checks.length ?? 0) + this.contentItems().length);
 
   readonly bars = computed(() => {
     const h = this.history();

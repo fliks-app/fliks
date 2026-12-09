@@ -931,8 +931,6 @@
     "kpi_storage": "Storage",
     "kpi_storage_full": "Full in about {{days}} days",
     "kpi_storage_free": "{{free}} free",
-    "kpi_attention": "Needs attention",
-    "kpi_attention_unit": "items",
     "now_playing": "Now playing",
     "all_activity": "All activity",
     "now_empty": "Nothing is playing.",
