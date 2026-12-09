@@ -1,0 +1,12 @@
+<div role="alert" class="alert alert-warning flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" data-testid="cast-access">
+  <svg [lucideIcon]="icons.TriangleAlert" class="h-5 w-5 shrink-0"></svg>
+  <p class="min-w-0 flex-1 basis-32 text-left font-semibold">{{ (cast.discoveryRefused() ? 'remote.cast_warn_refused' : 'remote.cast_warn_needed') | translate }}</p>
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="button" class="btn btn-sm h-auto min-h-8 py-1 whitespace-normal" data-keep-open (click)="cast.enableDiscovery()">
+      {{ (cast.discoveryRefused() ? 'remote.cast_open_settings' : 'remote.cast_enable') | translate }}
+    </button>
+    @if (cast.discoveryRefused() && hideable()) {
+      <button type="button" class="btn btn-ghost btn-sm" data-keep-open (click)="cast.hideDiscoveryWarning()">{{ 'remote.cast_hide' | translate }}</button>
+    }
+  </div>
+</div>

@@ -220,3 +220,36 @@ describe('BottomSheetComponent: page scroll lock', () => {
     expect(document.body.style.overflow).toBe('');
   });
 });
+
+describe('BottomSheetComponent: toast offset', () => {
+  async function host(dock: boolean) {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: TvService, useValue: { isTv: () => false } },
+        { provide: DismissableStackService, useValue: { push: () => {}, remove: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(SheetHost);
+    fixture.componentInstance.dock.set(dock);
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture;
+  }
+  const sheetTop = () => document.documentElement.style.getPropertyValue('--sheet-top');
+
+  it('publishes the panel height while open and clears it on destroy', async () => {
+    const fixture = await host(false);
+    expect(sheetTop()).toBe('calc(0px)');
+    fixture.destroy();
+    expect(sheetTop()).toBe('');
+  });
+
+  it('adds the dock for a sheet resting on it', async () => {
+    const fixture = await host(true);
+    expect(sheetTop()).toBe('calc(var(--dock-h, 0px) + 0px)');
+    fixture.destroy();
+  });
+});

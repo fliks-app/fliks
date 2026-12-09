@@ -5,7 +5,7 @@ import UIKit
 /// Backs the player's in-app orientation lock. `lock()` narrows the supported
 /// orientations to the one currently on screen (frozen independently of the
 /// Control Center rotation lock); `unlock()` restores free rotation. The mask is
-/// stored on the AppDelegate and surfaced by FlksViewController.
+/// stored on FlksViewController.
 @objc(OrientationPlugin)
 public class OrientationPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "OrientationPlugin"
@@ -50,10 +50,8 @@ public class OrientationPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func apply(_ mask: UIInterfaceOrientationMask) {
-        guard let delegate = UIApplication.shared.delegate as? AppDelegate else { return }
-        guard delegate.orientationLock != mask else { return }
-        delegate.orientationLock = mask
-        guard let vc = bridge?.viewController else { return }
+        guard let vc = bridge?.viewController as? FlksViewController, vc.orientationLock != mask else { return }
+        vc.orientationLock = mask
         if #available(iOS 16.0, *) {
             vc.setNeedsUpdateOfSupportedInterfaceOrientations()
             windowScene()?.requestGeometryUpdate(.iOS(interfaceOrientations: mask))

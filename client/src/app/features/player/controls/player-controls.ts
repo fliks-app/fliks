@@ -14,6 +14,7 @@ import {
   output,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { DeviceService } from '../../../core/services/device.service';
 import { TvService } from '../../../core/services/tv.service';
@@ -294,15 +295,10 @@ export class PlayerControlsComponent {
   readonly pipAvailable = input(true);
   readonly canLockOrientation = input(false);
   readonly orientationLocked = input(false);
-  /** A destination can be picked: a Cast receiver is reachable, or a remote
-   *  target is online. Same gate as the top bar's picker. */
   protected readonly playingDevice = inject(PlaybackDevice);
-  readonly canPickDevice = input(false);
   readonly castConnected = input(false);
   /** The output playback is on: when it keeps its own subtitle style, the appearance panel edits that. */
   readonly styleOutput = input<PlaybackOutput | null>(null);
-  /** Audio or video goes to an AirPlay receiver: tints the device button. */
-  readonly airPlayConnected = input(false);
   readonly castConnecting = input(false);
   readonly spriteUrl = input<string | null>(null);
   readonly spriteMetadata = input<SpriteMetadata | null>(null);
@@ -527,6 +523,7 @@ export class PlayerControlsComponent {
   readonly activeSheet = signal<PanelName | null>(null);
 
   readonly seekbar = viewChild(SeekbarComponent);
+  private readonly deviceLists = viewChildren(RemotePickerListComponent);
   private readonly bottomBar = viewChild.required<ElementRef<HTMLElement>>('bottomBar');
   private readonly destroyRef = inject(DestroyRef);
   protected readonly barHeight = signal<number | null>(null);
@@ -564,6 +561,7 @@ export class PlayerControlsComponent {
     if (sheet === 'settings') this.settingsPanel.set('main');
     if (sheet === 'subtitles') this.subtitlesPanel.set('tracks');
     this.activeSheet.set(sheet);
+    if (sheet === 'devices') this.deviceLists().forEach((l) => l.browse());
   }
 
   closeSheet() {
@@ -573,7 +571,8 @@ export class PlayerControlsComponent {
 
   /** As app-dropdown-menu does: any button pressed in the device list closes it, whether or not the list delegated the row here. */
   protected onDeviceListPress(e: Event): void {
-    if (!(e.target as Element | null)?.closest('button')) return;
+    const target = e.target as Element | null;
+    if (!target?.closest('button') || target.closest('[data-keep-open]')) return;
     if (this.activeSheet() === 'devices') this.closeSheet();
     else this.closeDropdown();
   }
@@ -619,6 +618,7 @@ export class PlayerControlsComponent {
     if (name === 'subtitles') this.subtitlesPanel.set('tracks');
     const next = this.openDropdown() === name ? null : name;
     this.openDropdown.set(next);
+    if (next === 'devices') this.deviceLists().forEach((l) => l.browse());
     if (next) {
       // Remember the trigger so Back/Escape can refocus it after closing.
       this.dropdownTrigger = (event?.currentTarget as HTMLElement) ?? null;

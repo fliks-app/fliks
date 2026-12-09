@@ -85,6 +85,8 @@ export class MusicCastOutput {
   private readonly pending = signal<MusicCastState | null>(null);
   /** The receiver ids of the last LOAD or advance, which the resume state carries. */
   private readonly loaded = signal<Pick<MusicCastState, 'mediaId' | 'mediaFileId' | 'itemId' | 'sid'> | null>(null);
+  /** The receiver ids of the track it plays. */
+  readonly current = this.loaded.asReadonly();
   readonly isConnected = this.cast.isConnected;
   readonly deviceName = this.cast.deviceName;
   /** This device's music plays on the receiver. */

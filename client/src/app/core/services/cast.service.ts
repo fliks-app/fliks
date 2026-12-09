@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { TranslateService } from '@ngx-translate/core';
 import { environment } from '../../../environments/environment';
 import { CastSettingsService, CastSubtitleStyle } from './cast-settings.service';
+import { LocalNetworkService } from './local-network.service';
 import { ToastService } from './toast.service';
 import { CAST_SUBTITLE_SIZE_SCALE } from '../utils/subtitle-presets';
 import { Subject } from 'rxjs';
@@ -125,6 +126,8 @@ export interface CastTextTrackStyle {
 interface NativeCastPlugin {
   /** `connected` + `resume` when a session outlived the WebView or app process; a later resume arrives on `castStateChanged`. */
   initialize(opts: { appId: string }): Promise<{
+    /** False where the sender cannot start (no Play Services): absent from a bridge that always can. */
+    supported?: boolean;
     available: boolean;
     connected?: boolean;
     resume?: unknown;
@@ -224,9 +227,11 @@ export class CastService implements OnDestroy {
   private readonly replaced = signal(false);
   /** Resolves once a native or desktop bridge has reported a session that outlived the renderer. */
   readonly settled: Promise<void> = Promise.resolve();
-  /** Write only via {@link beginConnecting} / {@link endConnecting}: the trigger is disabled while set, so a lost outcome would wedge the picker. */
+  /** Write only via {@link beginConnecting} / {@link endConnecting}: a lost outcome would leave the spinner up. */
   readonly connecting = signal(false);
   private connectTimeout: ReturnType<typeof setTimeout> | null = null;
+  /** The user gave up a connect that may still land: the session that connects next is ended. */
+  private cancelled = false;
   readonly currentTime = signal(0);
   readonly duration = signal(0);
   readonly isPaused = signal(true);
@@ -279,8 +284,19 @@ export class CastService implements OnDestroy {
 
   /** True when the sender lists devices itself, else the picker offers the single row opening the browser's Cast dialog. */
   readonly enumerates = this.hasCastBridge;
+  /** Cast exists in this build: the native sender initialised (not libre, not a build without it). */
+  private readonly castInBuild = signal(false);
+  /** Android 17 hides every receiver until the local network permission is held. */
+  readonly discoveryBlocked = computed(() => this.castInBuild() && !this.localNetwork.granted());
+  /** The picker warns about blocked discovery until the user hides it. */
+  readonly discoveryWarning = computed(() => this.discoveryBlocked() && !this.localNetwork.warningHidden());
+  /** The permission is refused for good: only the app settings give it back. */
+  readonly discoveryRefused = computed(() => this.localNetwork.refused());
+  /** A session can be requested: a native sender, or the web SDK once loaded. */
+  readonly canRequestSession = computed(() => this.hasCastBridge || this.webCastReady());
   private readonly castSettings = inject(CastSettingsService);
   private readonly toast = inject(ToastService);
+  private readonly localNetwork = inject(LocalNetworkService);
   private readonly translate = inject(TranslateService);
   /** Tracks which session id we already attached the error listener to
    *  so a reconnect to the same session doesn't double-listen. */
@@ -289,7 +305,7 @@ export class CastService implements OnDestroy {
   readonly receiverQoe = signal<{ sample: QoeSample; receivedAt: number; sid?: string } | null>(null);
 
   // Web-only
-  private webCastReady = false;
+  private readonly webCastReady = signal(false);
   private session: any = null;
   private remotePlayer: any = null;
   private remotePlayerController: any = null;
@@ -359,7 +375,8 @@ export class CastService implements OnDestroy {
 
   private async initNative() {
     try {
-      const { available, connected, resume, device } = await this.bridge.initialize({ appId: CAST_APP_ID });
+      const { supported, available, connected, resume, device } = await this.bridge.initialize({ appId: CAST_APP_ID });
+      this.castInBuild.set(supported !== false);
       this.isAvailable.set(available || !!connected);
       if (connected) this.isConnected.set(true);
       if (resume) this.resumed(resume);
@@ -369,6 +386,7 @@ export class CastService implements OnDestroy {
       // Listen for native Cast events
       window.addEventListener('castStateChanged', ((e: CustomEvent) => {
         const connected = e.detail?.connected ?? false;
+        if (connected && this.endIfCancelled()) return;
         if (e.detail?.resume) this.resumed(e.detail.resume);
         this.isConnected.set(connected);
         if (connected) this.endConnecting();
@@ -444,7 +462,7 @@ export class CastService implements OnDestroy {
   }
 
   private initWebCast() {
-    if (this.webCastReady) return;
+    if (this.webCastReady()) return;
     try {
       const context = cast.framework.CastContext.getInstance();
       context.setOptions({
@@ -501,7 +519,7 @@ export class CastService implements OnDestroy {
         cast.framework.RemotePlayerEventType.IS_MUTED_CHANGED,
         () => this.muted.set(this.remotePlayer.isMuted ?? false),
       );
-      this.webCastReady = true;
+      this.webCastReady.set(true);
       this.applyWebCastState(context.getCastState());
     } catch (e) {
       console.warn('Cast framework init failed', e);
@@ -519,6 +537,7 @@ export class CastService implements OnDestroy {
 
   private onWebConnectionChanged() {
     const connected = this.remotePlayer?.isConnected ?? false;
+    if (connected && this.endIfCancelled()) return;
     this.isConnected.set(connected);
     this.endConnecting();
     if (!connected) this.buffering.set(false);
@@ -634,6 +653,7 @@ export class CastService implements OnDestroy {
   // ---- Public API ----
 
   requestSession() {
+    if (!this.canRequestSession()) return;
     this.beginConnecting();
     if (this.hasCastBridge) {
       // The plugin resolves immediately; castStateChanged fires on connect OR dismiss.
@@ -646,6 +666,7 @@ export class CastService implements OnDestroy {
   /** A connect attempt whose outcome is an event, not the call's own return: the
    *  deadline is the last resort for one that never reports either way. */
   private beginConnecting(): void {
+    this.cancelled = false;
     this.connecting.set(true);
     if (this.connectTimeout) clearTimeout(this.connectTimeout);
     this.connectTimeout = setTimeout(() => {
@@ -662,11 +683,12 @@ export class CastService implements OnDestroy {
     this.connecting.set(false);
   }
 
-  /** Web has no enumeration API, so this resolves empty and the picker falls back to `requestSession()`. */
+  /** Web has no enumeration API, so this resolves empty and the picker falls back to `requestSession()`.
+   *  `browse`: scan actively for a while, for a picker the user just opened. */
   async getCastDevices(opts?: { browse?: boolean }): Promise<CastDevice[]> {
     if (!this.hasCastBridge) return [];
     try {
-      const { devices } = await this.bridge.getCastDevices(opts);
+      const { devices } = await this.bridge.getCastDevices({ browse: opts?.browse });
       this.castDevices.set(devices);
       return devices;
     } catch (err) {
@@ -945,6 +967,31 @@ export class CastService implements OnDestroy {
   stop() {
     if (this.hasCastBridge) { this.bridge.stop(); return; }
     this.remotePlayerController?.stop();
+  }
+
+  hideDiscoveryWarning(): void {
+    this.localNetwork.hideWarning();
+  }
+
+  /** Asks for the local network access discovery needs, then scans; once refused for good, opens the app settings. Un-hides the warning. */
+  async enableDiscovery(): Promise<void> {
+    this.localNetwork.showWarning();
+    if (this.localNetwork.refused()) return this.localNetwork.openSettings();
+    if (await this.localNetwork.ensure()) await this.getCastDevices({ browse: true });
+  }
+
+  /** Gives up the connect attempt in flight. */
+  cancelConnecting(): void {
+    this.cancelled = this.connecting();
+    this.disconnect();
+    this.endConnecting();
+  }
+
+  private endIfCancelled(): boolean {
+    if (!this.cancelled) return false;
+    this.cancelled = false;
+    this.disconnect();
+    return true;
   }
 
   disconnect() {

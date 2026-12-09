@@ -15,10 +15,11 @@ import { SessionSyncService } from '../../core/services/session-sync.service';
 import { PlaybackSurface } from '../../core/services/playback/playback-surface';
 import { formatTime } from '../../core/utils/player.utils';
 import { DeviceService } from '../../core/services/device.service';
-import { parseDeviceLabel } from '../../core/utils/format-device-label';
+import { deviceLabelText } from '../../core/utils/format-device-label';
 import { PlaybackDevice } from '../../core/services/playback-device.service';
 import { deviceIconFor, type DeviceIcon } from '../../core/utils/device-icon';
 import { DeviceIconComponent } from '../device-chip/device-icon';
+import { CastAccessComponent } from '../cast-access/cast-access';
 
 const LAST_USED_KEY = 'fliks.remote.lastUsedPickerRow';
 
@@ -40,6 +41,7 @@ export interface PickerRow {
 @Component({
   selector: 'app-remote-picker-list',
   imports: [
+    CastAccessComponent,
     TranslatePipe,
     DeviceIconComponent,
     RouterLink, LucideDynamicIcon,
@@ -76,7 +78,7 @@ export class RemotePickerListComponent {
   private readonly lastUsedId = signal<string | null>(this.readLastUsed());
 
   protected readonly castSearching = computed(
-    () => this.enumerates && this.castService.isAvailable() && this.castService.castDevices().length === 0,
+    () => this.enumerates && !this.castService.discoveryBlocked() && this.castService.isAvailable() && this.castService.castDevices().length === 0,
   );
 
   /** The account session another device plays, offered above the rows; null once this device owns it. */
@@ -139,7 +141,7 @@ export class RemotePickerListComponent {
   protected readonly pickerRows: Signal<PickerRow[]> = computed(() => {
     const rows: PickerRow[] = [];
     if (!this.takeHere()) rows.push(this.localRow());
-    if (!this.enumerates) {
+    if (!this.enumerates && this.castService.canRequestSession()) {
       const connected = this.castService.isConnected();
       rows.push({
         kind: 'cast-web',
@@ -166,7 +168,7 @@ export class RemotePickerListComponent {
     }
     if (this.airPlay.available()) {
       const name = this.airPlay.deviceName();
-      const active = this.airPlay.routeActive() || this.airPlay.videoActive();
+      const active = this.playing.airPlayActive();
       rows.push({
         kind: 'airplay',
         id: 'airplay',
@@ -213,16 +215,19 @@ export class RemotePickerListComponent {
     this.castTarget.disconnect();
   }
 
-  /** The sheet branch mounts the list only while it is open, so this covers
-   *  every open there; a host that keeps it mounted calls `refresh()` itself. */
+  /** Lists are created eagerly with their host, open or not: only a passive read here. */
   constructor() {
-    this.refresh();
+    void this.read(false);
   }
 
-  /** Re-read both sources. Neither pushes a full listing on its own. */
-  refresh(): void {
+  /** The user opened the picker: re-read both sources, which push no full listing, and scan for Cast devices. */
+  browse(): void {
+    void this.read(true);
+  }
+
+  private read(browse: boolean): void {
     void this.remote.refreshTargets();
-    if (this.enumerates) void this.castService.getCastDevices({ browse: true });
+    if (this.enumerates) void this.castService.getCastDevices({ browse });
   }
 
   /** Another device of the account can take the session over, unless it already plays it. */
@@ -302,8 +307,7 @@ export class RemotePickerListComponent {
   }
 
   deviceLabel(t: RemoteTarget): string {
-    const label = parseDeviceLabel(t.userAgent, t.systemName, t.deviceName);
-    return label ? this.translate.instant(label.key, label.params) : t.targetId;
+    return deviceLabelText(this.translate, t.userAgent, t.systemName, t.deviceName) ?? t.targetId;
   }
 
   private readLastUsed(): string | null {

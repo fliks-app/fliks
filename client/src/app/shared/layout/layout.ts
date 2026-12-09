@@ -29,13 +29,10 @@ import { CountsApiService, SidebarCounts } from '../../core/services/api/counts-
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { SseEvent, SseService, requestActivity } from '../../core/services/sse.service';
 import { ToastService } from '../../core/services/toast.service';
-import { CastService } from '../../core/services/cast.service';
-import { AirPlayService } from '../../core/services/airplay.service';
 import { RemoteService } from '../../core/services/remote.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { TvService } from '../../core/services/tv.service';
 import { DeviceService } from '../../core/services/device.service';
-import { CastPlayerService } from '../../core/services/cast-player.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
 import { NetworkService } from '../../core/services/network.service';
@@ -79,7 +76,7 @@ import { BottomSheetComponent } from '../components/bottom-sheet';
 import { CachedSrcDirective } from '../directives/cached-src.directive';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { RemotePickerComponent } from '../remote-picker/remote-picker';
-import { parseDeviceLabel } from '../../core/utils/format-device-label';
+import { PlaybackDevice } from '../../core/services/playback-device.service';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../icons';
 import { viewTransitionRunning } from '../utils/view-transition';
@@ -163,20 +160,22 @@ export class LayoutComponent implements OnInit, OnDestroy {
   });
   private readonly pageScroller = inject(PageScrollerService);
   readonly networkService = inject(NetworkService);
-  readonly castService = inject(CastService);
-  readonly airPlay = inject(AirPlayService);
   readonly remote = inject(RemoteService);
   readonly navbar = inject(NavbarService);
   readonly background = inject(BackgroundService);
   private readonly searchState = inject(SearchStateService);
   readonly tv = inject(TvService);
   readonly device = inject(DeviceService);
-  readonly castPlayer = inject(CastPlayerService);
   private readonly session = inject(PlaybackSession);
   private readonly surface = inject(PlaybackSurface);
-  /** The controlled device plays something to open; an idle one only offers the picker. */
-  protected readonly hasRemotePlayer = computed(() => !!this.session.playing());
-  protected readonly nowPlayingTitle = computed(() => this.session.nowPlaying()?.title ?? '');
+  private readonly playingDevice = inject(PlaybackDevice);
+  /** What plays on another device, when there is something to open; an idle device only offers the picker. */
+  protected readonly chip = computed(() => {
+    if (!this.session.playingAway()) return null;
+    const title = this.session.kind() === 'cast' ? this.session.nowPlaying()?.title : null;
+    return title || this.playingDevice.name();
+  });
+  protected readonly pickerLabel = computed(() => (this.session.kind() === 'remote' ? (this.playingDevice.name() ?? '') : ''));
   readonly appUpdate = inject(AppUpdateService);
   private readonly updateModal = viewChild<AppUpdateModalComponent>('updateModal');
   protected readonly updateModalRequested = signal(false);
@@ -603,14 +602,5 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** The chip of a cast or an already selected remote target opens the player on it, not the device picker. */
   openCastPlayer() {
     this.session.openPlayer();
-  }
-
-  formatDevice(
-    ua: string | null | undefined,
-    systemName?: string | null,
-    deviceName?: string | null,
-  ): string {
-    const label = parseDeviceLabel(ua ?? null, systemName, deviceName);
-    return label ? this.translate.instant(label.key, label.params) : '';
   }
 }

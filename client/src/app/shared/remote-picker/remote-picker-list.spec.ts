@@ -17,7 +17,7 @@ import { PlaybackSurface } from '../../core/services/playback/playback-surface';
 import { RemotePickerListComponent } from './remote-picker-list';
 
 function setup(
-  over: { name?: string | null; card?: boolean; transferOnly?: boolean; sync?: object; remote?: object; session?: object } = {},
+  over: { name?: string | null; card?: boolean; transferOnly?: boolean; sync?: object; remote?: object; session?: object; cast?: object } = {},
 ) {
   const playing = {
     name: signal(over.name === undefined ? 'Living room' : over.name),
@@ -30,7 +30,7 @@ function setup(
       provideRouter([]),
       { provide: PlaybackDevice, useValue: playing },
       { provide: RemoteService, useValue: { targets: signal([]), selectedTargetId: signal(null), observedTargetId: signal(null), observedTarget: signal(null), refreshTargets: vi.fn(), canLoad: vi.fn(() => true), watchable: () => false, ...over.remote } },
-      { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), castDevices: signal([]), getCastDevices: vi.fn() } },
+      { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), connecting: signal(false), discoveryBlocked: signal(false), discoveryWarning: signal(false), discoveryRefused: signal(false), canRequestSession: signal(true), castDevices: signal([]), getCastDevices: vi.fn(), enableDiscovery: vi.fn(), ...over.cast } },
       { provide: AirPlayService, useValue: { available: signal(false) } },
       { provide: CastPlaybackTarget, useValue: {} },
       { provide: PlaybackSession, useValue: { isLocal: signal(false), kind: () => 'remote', observing: () => false, nowPlaying: signal({ title: 'Film' }), transfersTo: () => false, moveTo: vi.fn(), openPlayer: vi.fn(), ...over.session } },
@@ -236,5 +236,57 @@ describe('RemotePickerListComponent transfer sheet', () => {
     expect(el.textContent).not.toContain('session.current');
     const remotes = component['pickerRows']().filter((r: { kind: string }) => r.kind === 'remote');
     expect(remotes.map((r: { id: string }) => r.id)).toEqual(['tv#2']);
+  });
+
+  it('reads passively when created and scans only when the picker opens', () => {
+    const refreshTargets = vi.fn();
+    const getCastDevices = vi.fn(() => new Promise(() => {}));
+    const { component } = setup({ remote: { refreshTargets }, cast: { enumerates: true, getCastDevices } });
+    expect(getCastDevices).toHaveBeenLastCalledWith({ browse: false });
+    refreshTargets.mockClear();
+    component.browse();
+    expect(refreshTargets).toHaveBeenCalledTimes(1);
+    expect(getCastDevices).toHaveBeenLastCalledWith({ browse: true });
+  });
+});
+
+describe('RemotePickerListComponent cast access', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const blocked = (refused: boolean, enableDiscovery = vi.fn(), hideDiscoveryWarning = vi.fn()) =>
+    setup({ cast: { enumerates: true, isAvailable: signal(true), discoveryBlocked: signal(true), discoveryWarning: signal(true), discoveryRefused: signal(refused), enableDiscovery, hideDiscoveryWarning } });
+
+  it('warns with one enable action instead of the searching spinner while askable', () => {
+    const enableDiscovery = vi.fn();
+    const { el } = blocked(false, enableDiscovery);
+    expect(el.textContent).toContain('remote.cast_enable');
+    expect(el.textContent).not.toContain('remote.searching');
+    expect(el.textContent).not.toContain('remote.cast_open_settings');
+    expect(el.textContent).not.toContain('remote.cast_hide');
+    el.querySelector<HTMLButtonElement>('[data-keep-open]')!.click();
+    expect(enableDiscovery).toHaveBeenCalled();
+  });
+
+  it('offers the settings and Hide once refused, and Hide hides the warning', () => {
+    const hideDiscoveryWarning = vi.fn();
+    const { el } = blocked(true, vi.fn(), hideDiscoveryWarning);
+    expect(el.textContent).toContain('remote.cast_warn_refused');
+    expect(el.textContent).toContain('remote.cast_open_settings');
+    const buttons = el.querySelectorAll<HTMLButtonElement>('[data-testid="cast-access"] button');
+    buttons[1].click();
+    expect(hideDiscoveryWarning).toHaveBeenCalled();
+  });
+
+  it('shows no warning once hidden', () => {
+    const { el } = setup({ cast: { enumerates: true, isAvailable: signal(true), discoveryBlocked: signal(true), discoveryRefused: signal(true), discoveryWarning: signal(false) } });
+    expect(el.querySelector('[data-testid="cast-access"]')).toBeNull();
+  });
+
+  it('offers no browser Chromecast row without the web SDK', () => {
+    const rows = (canRequestSession: boolean) =>
+      setup({ cast: { canRequestSession: signal(canRequestSession) } }).component['pickerRows']().filter((r: { kind: string }) => r.kind === 'cast-web');
+    expect(rows(true)).toHaveLength(1);
+    TestBed.resetTestingModule();
+    expect(rows(false)).toHaveLength(0);
   });
 });

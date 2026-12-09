@@ -49,6 +49,14 @@
   </div>
 }
 
+@if (castService.connecting()) {
+  <button type="button" class="dropdown-item w-full text-white" (click)="castService.cancelConnecting()">{{ 'remote.cancel_connecting' | translate }}</button>
+}
+
+@if (castService.discoveryWarning()) {
+  <div class="px-1 pb-2"><app-cast-access [hideable]="true" /></div>
+}
+
 @if (castSearching()) {
   <div class="flex items-center gap-3 text-sm opacity-70 px-3 py-2">
     <span class="loading loading-spinner loading-xs"></span>
@@ -56,7 +64,7 @@
   </div>
 }
 
-@if (pickerRows().length === 0 && !castSearching()) {
+@if (pickerRows().length === 0 && !castSearching() && !castService.discoveryWarning()) {
   <p class="text-sm opacity-70 px-3 py-4 text-center">{{ 'remote.empty_state' | translate }}</p>
 }
 

@@ -174,8 +174,8 @@ full list of what it runs on.
 |---|---|---|---|
 | **Web / PWA** | your browser, at the server URL | any current browser | installable to the home screen |
 | **iOS · iPadOS** | App Store | iOS 16.6 | |
-| **Android** | Play Store | Android 7 (API 24) | phone + tablet |
-| **Android TV** | Play Store | Android 7 | |
+| **Android** | Play Store | Android 8 (API 26) | phone + tablet |
+| **Android TV** | Play Store | Android 8 (API 26) | |
 | **Samsung TV (Tizen)** | sideload for now | Tizen 6.5 | works fully, not yet on Samsung Apps |
 | **LG TV (webOS)** | LG Content Store | webOS 7.0 | approved, on the store |
 | **Desktop** | [Mac App Store](https://apps.apple.com/app/fliks/id6771854507), [release assets](https://github.com/fliks-app/fliks/releases/latest), APT or Snap Store on Linux | macOS 13, Apple Silicon | Windows `.exe`, macOS App Store or `.dmg`, Linux `.deb` / AppImage; [download page](https://docs.fliks.media/clients/desktop) |

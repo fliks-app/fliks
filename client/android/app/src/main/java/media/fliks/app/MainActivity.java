@@ -63,6 +63,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CalendarPlugin.class);
         registerPlugin(WebAuthPlugin.class);
         registerPlugin(PushPlugin.class);
+        registerPlugin(LocalNetworkPlugin.class);
         registerPlugins(Flavor.PLUGINS);
         registerPlugins(SelfUpdate.PLUGINS);
         super.onCreate(savedInstanceState);

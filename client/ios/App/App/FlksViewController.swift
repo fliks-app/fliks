@@ -5,6 +5,8 @@ class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
 
     /// While immersive (the player), the first bottom-edge swipe goes to the page (the reaction row), the second to iOS.
     private var deferBottomEdge = false
+    /// Set by OrientationPlugin; AppDelegate reaches it through ApplicationDelegateProxy.
+    var orientationLock: UIInterfaceOrientationMask = .allButUpsideDown
     private let longPressHaptic = UIImpactFeedbackGenerator(style: .medium)
 
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
@@ -55,13 +57,7 @@ class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         true
     }
 
-    // CAPBridgeViewController answers this from a static Info.plist list, so the
-    // OrientationPlugin's dynamic mask would be ignored. Read the mask here — the
-    // view-controller level is the orientation authority iOS re-queries on
-    // setNeedsUpdateOfSupportedInterfaceOrientations.
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        return (UIApplication.shared.delegate as? AppDelegate)?.orientationLock ?? .allButUpsideDown
-    }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { orientationLock }
 
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(NativePlayerPlugin())

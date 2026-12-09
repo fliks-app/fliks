@@ -75,22 +75,13 @@
             </div>
           </button>
         }
-        @if (castPlayer.hasMedia()) {
+        @if (chip(); as title) {
           <button class="btn btn-ghost btn-sm gap-1" (click)="openCastPlayer()">
             <svg [lucideIcon]="icons.Cast" class="h-5 w-5 text-info"></svg>
-            <span class="text-sm font-medium truncate max-w-24">{{ nowPlayingTitle() }}</span>
+            <span class="text-sm font-medium truncate max-w-24">{{ title }}</span>
           </button>
-        } @else if (remote.selectedTarget(); as target) {
-          @if (hasRemotePlayer()) {
-            <button class="btn btn-ghost btn-sm gap-1" (click)="openCastPlayer()">
-              <svg [lucideIcon]="icons.Cast" class="h-5 w-5 text-info"></svg>
-              <span class="text-sm font-medium truncate max-w-24">{{ formatDevice(target.userAgent, target.systemName, target.deviceName) }}</span>
-            </button>
-          } @else {
-            <app-remote-picker [label]="formatDevice(target.userAgent, target.systemName, target.deviceName)" />
-          }
-        } @else if (castService.isAvailable() || airPlay.available() || remote.targets().length > 0) {
-          <app-remote-picker />
+        } @else {
+          <app-remote-picker [label]="pickerLabel()" />
         }
         @if (navbar.heroMenu(); as openMenu) {
           <button #heroMore type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'common.more' | translate" (click)="openMenu(heroMore)">
@@ -135,25 +126,13 @@
             </div>
           </button>
         }
-        @if (castPlayer.hasMedia()) {
+        @if (chip(); as title) {
           <button class="btn btn-ghost btn-sm gap-2" (click)="openCastPlayer()">
             <svg [lucideIcon]="icons.Cast" class="h-5 w-5 text-info"></svg>
-            <span class="text-sm font-medium truncate max-w-32">{{ nowPlayingTitle() }}</span>
+            <span class="text-sm font-medium truncate max-w-32">{{ title }}</span>
           </button>
-        } @else if (remote.selectedTarget(); as target) {
-          @if (hasRemotePlayer()) {
-            <button class="btn btn-ghost btn-sm gap-2" (click)="openCastPlayer()">
-              <svg [lucideIcon]="icons.Cast" class="h-5 w-5 text-info"></svg>
-              <span class="text-sm font-medium truncate max-w-32">{{ formatDevice(target.userAgent, target.systemName, target.deviceName) }}</span>
-            </button>
-          } @else {
-            <app-remote-picker [label]="formatDevice(target.userAgent, target.systemName, target.deviceName)" />
-          }
-        } @else if (!device.isTv() && (castService.isAvailable() || airPlay.available() || remote.targets().length > 0)) {
-          <app-remote-picker />
-        } @else if (!device.isTv() && !appUpdate.available()) {
-          <!-- Cast/AirPlay availability lands late (Safari): hold the bar's height so the page doesn't shift. -->
-          <span class="btn btn-ghost btn-circle invisible pointer-events-none" aria-hidden="true"></span>
+        } @else {
+          <app-remote-picker [label]="pickerLabel()" [reserve]="!appUpdate.available()" />
         }
       </div>
     </div>

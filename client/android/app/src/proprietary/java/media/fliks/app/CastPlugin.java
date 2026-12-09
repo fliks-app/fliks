@@ -338,8 +338,7 @@ public class CastPlugin extends Plugin {
         );
     }
 
-    /** Whether any receiver is reachable right now. Drives the Cast entry
-     *  points, which stay hidden while nothing can be cast to. */
+    /** Whether any receiver is reachable right now. */
     private boolean hasCastRoute() {
         MediaRouteSelector selector = buildCastSelector();
         for (MediaRouter.RouteInfo route : router().getRoutes()) {
@@ -429,7 +428,7 @@ public class CastPlugin extends Plugin {
     public void initialize(PluginCall call) {
         runOnMainThread(() -> {
             if (!setUpCast()) {
-                call.resolve(new JSObject().put("available", false));
+                call.resolve(new JSObject().put("supported", false).put("available", false));
                 return;
             }
             // A session outlives the WebView (Back, reopening from the Cast
@@ -438,7 +437,7 @@ public class CastPlugin extends Plugin {
             if (castSession != null) listenReceiver(castSession);
             // Discovery has only just started, so this is usually false; the
             // route callback raises it as soon as a receiver answers.
-            JSObject result = new JSObject().put("available", hasCastRoute());
+            JSObject result = new JSObject().put("supported", true).put("available", hasCastRoute());
             RemoteMediaClient client = castSession != null && castSession.isConnected()
                 ? castSession.getRemoteMediaClient() : null;
             if (client != null) {
@@ -554,6 +553,7 @@ public class CastPlugin extends Plugin {
      *  and getRoutes() holds only the default route. */
     private void startRouteDiscovery() {
         if (routeDiscoveryActive) return;
+        scannedBlocked = !LocalNetworkPlugin.granted(getContext());
         addRouteCallback();
         routeDiscoveryActive = true;
     }
@@ -569,6 +569,23 @@ public class CastPlugin extends Plugin {
         if (hunting == on) return;
         hunting = on;
         if (routeDiscoveryActive) addRouteCallback();
+    }
+
+    /** Discovery started before the local network grant stays deaf after it: the resume that follows the grant starts it over. */
+    private boolean scannedBlocked = false;
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        runOnMainThread(() -> {
+            if (!routeDiscoveryActive || !scannedBlocked || !LocalNetworkPlugin.granted(getContext())) return;
+            scannedBlocked = false;
+            // The router coalesces discovery requests: re-adding in the same turn would leave it stopped.
+            router().removeCallback(routeCallback);
+            mainHandler.post(() -> {
+                if (routeDiscoveryActive) addRouteCallback();
+            });
+        });
     }
 
     private void browse() {

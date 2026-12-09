@@ -23,6 +23,7 @@ import { SseService, type SseEvent } from '../../core/services/sse.service';
 import { CastService } from '../../core/services/cast.service';
 import { RemoteService } from '../../core/services/remote.service';
 import { PlaybackSurface } from '../../core/services/playback/playback-surface';
+import { PlaybackDevice } from '../../core/services/playback-device.service';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { NavbarService } from '../../core/services/navbar.service';
 import { TvService } from '../../core/services/tv.service';
@@ -51,6 +52,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => nativeState.value, getPlatform: () => (nativeState.value ? 'android' : 'web') },
   registerPlugin: () => ({ setLightStatusBar: () => Promise.resolve() }),
 }));
+vi.mock('@capacitor/app', () => ({ App: { addListener: () => {} } }));
 vi.mock('@capacitor/keyboard', () => ({
   Keyboard: { addListener: () => {}, removeAllListeners: () => {} },
 }));
@@ -230,7 +232,8 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
         provide: CastPlayerService,
         useValue: { hasMedia: () => false, mediaTitle: () => '' },
       },
-      { provide: PlaybackSession, useValue: { isLocal: () => !f.away, output: () => (f.idleOutput ? { isIdle: () => true } : null), openPlayer: () => {} } },
+      { provide: PlaybackSession, useValue: { isLocal: () => !f.away, output: () => (f.idleOutput ? { isIdle: () => true } : null), openPlayer: () => {}, playing: () => null, playingAway: () => false, kind: () => 'local' } },
+      { provide: PlaybackDevice, useValue: { canPick: () => false, name: () => null, airPlayActive: () => false, connected: () => false } },
       { provide: PlaybackSurface, useValue: { bar: () => null, outputBar: () => !!f.away && !f.idleOutput, aboveAudio: () => !!f.audio || !!f.parked } },
       { provide: AppUpdateService, useValue: { available: () => false } },
       {

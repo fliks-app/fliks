@@ -49,6 +49,7 @@ import { PushService } from './core/services/push.service';
 import { BrandingService } from './core/services/branding.service';
 import { ShellLanguageService } from './core/services/shell-language.service';
 import { ServerConfigService } from './core/services/server-config.service';
+import { LocalNetworkService } from './core/services/local-network.service';
 import { SessionStoreService } from './core/services/session-store.service';
 import { translateBrowserLoaderFactory } from './utils/translate-loader';
 import { PluginUiRegistryService } from './core/plugin-ui/plugin-ui-registry.service';
@@ -94,7 +95,9 @@ export function loadPersistedState(): Promise<unknown> {
   const pluginI18n = inject(PluginI18nService);
   const imageCache = inject(ImageCacheService);
   const libraries = inject(MyLibrariesService);
+  const localNetwork = inject(LocalNetworkService);
   return Promise.all([serverConfig.load(), sessions.load(), imageCache.warm(), libraries.restore()])
+    .then(() => localNetwork.ensureFor(serverConfig.serverUrl()))
     .then(() => void auth.loadPersistedSession())
     .then(() => pluginUi.boot())
     .then(() => pluginI18n.init())

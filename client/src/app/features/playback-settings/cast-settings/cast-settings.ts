@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { TranslatePipe } from '@ngx-translate/core';
 import { CastSettingsService } from '../../../core/services/cast-settings.service';
+import { CastService } from '../../../core/services/cast.service';
+import { CastAccessComponent } from '../../../shared/cast-access/cast-access';
 import { persistOnChange } from '../../../core/utils/persist-on-change';
 import { SubtitleAppearanceComponent } from '../../../shared/components/subtitle-appearance/subtitle-appearance';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
@@ -10,11 +12,12 @@ import { QUALITY_OPTIONS, AUDIO_CHANNEL_OPTIONS, BOTTOM_MARGIN_OPTIONS } from '.
 
 @Component({
   selector: 'app-cast-settings',
-  imports: [TvSelectDirective, FormsModule, TranslatePipe, SubtitleAppearanceComponent, ToggleFieldComponent],
+  imports: [CastAccessComponent, TvSelectDirective, FormsModule, TranslatePipe, SubtitleAppearanceComponent, ToggleFieldComponent],
   templateUrl: './cast-settings.html',
 })
 export class CastSettingsPageComponent {
   private readonly castSettings = inject(CastSettingsService);
+  protected readonly cast = inject(CastService);
   readonly qualityOptions = QUALITY_OPTIONS;
   readonly audioOptions = AUDIO_CHANNEL_OPTIONS;
   readonly bottomMarginOptions = BOTTOM_MARGIN_OPTIONS;

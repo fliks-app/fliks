@@ -4,6 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CAST_BRIDGE, CastService } from './cast.service';
 import { CastSettingsService } from './cast-settings.service';
+import { LocalNetworkService } from './local-network.service';
 import { ToastService } from './toast.service';
 
 vi.mock('@capacitor/core', async () => ({
@@ -455,5 +456,63 @@ describe('CastService resume state', () => {
     expect(setResumeState).not.toHaveBeenCalled();
     svc.clearResumeState('music');
     expect(setResumeState).toHaveBeenCalledWith({ state: null });
+  });
+});
+
+describe('CastService web session request', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('refuses without the Cast SDK instead of waiting out the connect deadline', () => {
+    const svc = make(null);
+    expect(svc.canRequestSession()).toBe(false);
+    svc.requestSession();
+    expect(svc.connecting()).toBe(false);
+  });
+
+  it('reports no blocked discovery where Cast is not native', () => {
+    expect(make(null).discoveryBlocked()).toBe(false);
+  });
+});
+
+describe('CastService discovery warning', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('hides on request and comes back when discovery is enabled again', async () => {
+    const svc = make(null);
+    const net = TestBed.inject(LocalNetworkService);
+    svc.hideDiscoveryWarning();
+    expect(net.warningHidden()).toBe(true);
+    await svc.enableDiscovery();
+    expect(net.warningHidden()).toBe(false);
+    expect(localStorage.getItem('fliks.localNetwork.warningHidden')).toBeNull();
+  });
+});
+
+describe('CastService cancelled connect', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('ends a session that lands after the attempt was cancelled, once', async () => {
+    const svc = make(null);
+    vi.stubGlobal('chrome', { cast: {} });
+    const internals = svc as unknown as {
+      hasCastBridge: boolean;
+      bridge: { disconnect: () => void };
+      initNative(): Promise<void>;
+      beginConnecting(): void;
+    };
+    internals.hasCastBridge = true;
+    const disconnect = vi.fn();
+    internals.bridge.disconnect = disconnect;
+    await internals.initNative();
+    internals.beginConnecting();
+    svc.cancelConnecting();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    const connect = () => window.dispatchEvent(new CustomEvent('castStateChanged', { detail: { connected: true } }));
+    connect();
+    expect(svc.isConnected()).toBe(false);
+    expect(disconnect).toHaveBeenCalledTimes(2);
+    connect();
+    expect(svc.isConnected()).toBe(true);
+    expect(disconnect).toHaveBeenCalledTimes(2);
   });
 });

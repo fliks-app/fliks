@@ -15,7 +15,7 @@ import { NowPlayingMetadataService } from './now-playing-metadata.service';
 import type { Media } from '../api/media.service';
 import { SessionSyncService } from '../session-sync.service';
 import { RemotePlaybackTarget } from '../remote-playback-target';
-import { parseDeviceLabel } from '../../utils/format-device-label';
+import { deviceLabelText } from '../../utils/format-device-label';
 import { isMediaKind, playsInAudioPlayer, videoKindOf } from '../../media-kinds';
 import { sameTarget } from '../remote-target-id';
 import { launchPickFor, type LaunchTracks } from '../track-manager.service';
@@ -144,6 +144,9 @@ export class PlaybackSession {
   readonly nowPlaying = inject(NowPlayingMetadataService).track(() => {
     const observing = this.observing();
     if (this.kind() === 'local' && !observing) return null;
+    const music = this.musicCast();
+    const playing = !observing && music.active() ? music.current() : null;
+    if (playing) return { mediaId: playing.mediaId, itemId: playing.itemId };
     const { mediaId, episodeId, itemId } = (observing ? this.injector.get(RemotePlaybackTarget) : this.output()!).item();
     return mediaId ? { mediaId, episodeId, itemId } : null;
   });
@@ -159,8 +162,7 @@ export class PlaybackSession {
     const cast = this.remoteSvc().observedCast();
     if (cast) return cast;
     const t = this.remoteSvc().observedTarget();
-    const label = t && parseDeviceLabel(t.userAgent, t.systemName, t.deviceName);
-    return label ? translate.instant(label.key, label.params) : null;
+    return t ? deviceLabelText(translate, t.userAgent, t.systemName, t.deviceName) : null;
   });
 
   constructor() {
@@ -414,6 +416,9 @@ export class PlaybackSession {
     const fileId = kind === 'cast' ? this.castPlayer().mediaFileId() : (this.remoteSvc().targetState()?.mediaFileId || observed);
     return fileId && mediaId ? { fileId, mediaId, episodeId } : null;
   });
+
+  /** Video or music plays on another output; `playing` is the video route's. */
+  readonly playingAway = computed(() => !!this.playing() || (this.kind() === 'cast' && this.musicCast().active()));
 
   private activeLocal(): LocalOutput | AudioPlayerService {
     return this.local() ?? this.audio();

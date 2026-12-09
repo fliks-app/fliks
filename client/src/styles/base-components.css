@@ -877,3 +877,38 @@ app-hero-carousel .hc-dot:focus-visible::before {
   width: 2.25rem;
   height: 0.75rem;
 }
+
+/* Buttons inside warning and error alerts: white on #b45309 (5.0:1) and #b91c1c (6.5:1). */
+.alert-warning .btn {
+  background-color: #b45309;
+  border-color: #b45309;
+  color: #fff;
+}
+.alert-warning .btn:hover,
+.alert-warning .btn:active {
+  background-color: #92400e;
+  border-color: #92400e;
+}
+.alert-error .btn {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+}
+.alert-error .btn:hover,
+.alert-error .btn:active {
+  background-color: #991b1b;
+  border-color: #991b1b;
+}
+.alert-warning .btn-ghost,
+.alert-error .btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: #1a1a1a;
+}
+.alert-warning .btn-ghost:hover,
+.alert-warning .btn-ghost:active,
+.alert-error .btn-ghost:hover,
+.alert-error .btn-ghost:active {
+  background-color: rgb(26 26 26 / 0.12);
+  border-color: transparent;
+}
