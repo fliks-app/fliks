@@ -1,5 +1,5 @@
-# One open PR bundles the latest catalog release of every bundled provider; later releases are
-# committed onto it, so it gathers every upgrade until merged.
+# One open PR bundles the latest catalog release of every bundled provider. Each run computes the lock
+# from main and rebuilds the PR branch on main, keeping the PR's own commits (e.g. parity expects).
 name: Bundled providers bump
 
 on:
@@ -23,42 +23,62 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           fetch-depth: 0
 
-      - name: Commit the latest releases onto the bump branch
-        id: bump
+      - name: Rebuild the bump branch and open or refresh its PR
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          # Build on the open PR, keeping its commits; a branch left by a closed PR restarts from main.
-          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')" ]; then
-            git switch -c "$BRANCH" "origin/$BRANCH"
-          else
-            git switch -c "$BRANCH"
-          fi
           scripts/bump-providers.sh >/dev/null
-          if git diff --quiet server/providers.lock; then echo "Already on the latest releases"; exit 0; fi
-          changes=$(join <(git show HEAD:server/providers.lock | grep -v '^#' | cut -d' ' -f1,2 | sort) \
-            <(grep -v '^#' server/providers.lock | cut -d' ' -f1,2 | sort) | awk '$2 != $3 {print $1, $2, "->", $3}')
-          git commit -qam 'fix(providers): bundle the latest provider releases' -m "$changes"
-          git push -q --force-with-lease origin "$BRANCH"
-          echo pushed=1 >> "$GITHUB_OUTPUT"
+          cp server/providers.lock "$RUNNER_TEMP/lock"
+          git checkout -q -- server/providers.lock
+          hash=$(sha256sum "$RUNNER_TEMP/lock" | cut -c1-16)
+          prs=$(gh pr list --head "$BRANCH" --state all --limit 1 \
+            --json number,state,body,headRepositoryOwner --jq "[.[] | select(.headRepositoryOwner.login == \"${GITHUB_REPOSITORY%/*}\")][0]")
+          open=$(jq -r 'select(.state == "OPEN") | .number' <<< "$prs")
+          if [ -z "$open" ]; then
+            cmp -s "$RUNNER_TEMP/lock" server/providers.lock && { echo "main is on the latest releases"; exit 0; }
+            # A PR closed unmerged on this exact lock means those versions were turned down.
+            jq -e --arg h "$hash" 'select(.state == "CLOSED") | .body | contains("lock:" + $h)' <<< "$prs" >/dev/null \
+              && { echo "PR for this lock was closed unmerged"; exit 0; }
+          fi
 
-      - name: Open the PR or refresh its table
-        if: steps.bump.outputs.pushed
-        run: |
+          # The lease is the branch as read now (empty when absent): a push made meanwhile is never lost.
+          lease=$(git rev-parse -q --verify "origin/$BRANCH" || true)
+          git switch -q -c "$BRANCH" origin/main
+          if [ -n "$open" ]; then
+            if git merge-base --is-ancestor origin/main "origin/$BRANCH" && \
+               git show "origin/$BRANCH:server/providers.lock" | cmp -s - "$RUNNER_TEMP/lock"; then
+              exit 0
+            fi
+            # Replay the PR's own commits; a conflict fails the run so someone resolves it.
+            for c in $(git log --reverse --format=%H --perl-regexp --author='^(?!github-actions\[bot\])' "origin/main..origin/$BRANCH"); do
+              git cherry-pick "$c"
+            done
+          fi
+          cp "$RUNNER_TEMP/lock" server/providers.lock
+          table() {
+            join -a 2 -e none -o 0,1.2,2.2 <(git show origin/main:server/providers.lock | grep -v '^#' | cut -d' ' -f1,2 | sort) \
+              <(grep -v '^#' server/providers.lock | cut -d' ' -f1,2 | sort) | awk '$2 != $3'
+          }
+          if ! git diff --quiet server/providers.lock; then
+            git commit -qam 'fix(providers): bundle the latest provider releases' -m "$(table | awk '{print $1, $2, "->", $3}')"
+          fi
+          git push -q --force-with-lease="$BRANCH:$lease" origin "$BRANCH"
+
           {
-            echo 'Bundles the latest signed catalog release of each provider in `server/providers.lock` (`scripts/bump-providers.sh`). Later releases are committed onto this PR. Parity changes in the provider output need their `expect`s updated here.'
+            echo 'Bundles the latest signed catalog release of each provider in `server/providers.lock` (`scripts/bump-providers.sh`). The bot rebuilds this branch on main every six hours and keeps the commits added here, e.g. parity `expect` updates. Close it to turn these versions down; a newer release reopens one.'
             echo
             echo '| Plugin | main | This PR |'
             echo '|---|---|---|'
-            join <(git show origin/main:server/providers.lock | grep -v '^#' | cut -d' ' -f1,2 | sort) \
-              <(grep -v '^#' server/providers.lock | cut -d' ' -f1,2 | sort) | awk '$2 != $3 {print "| " $1 " | " $2 " | " $3 " |"}'
-          } > body.md
-          n=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
-          if [ -n "$n" ]; then
-            jq -n --rawfile body body.md '{body: $body}' | gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$n" --input - >/dev/null
+            table | awk '{print "| " $1 " | " $2 " | " $3 " |"}'
+            echo
+            echo "<!-- lock:$hash -->"
+          } > "$RUNNER_TEMP/body.md"
+          if [ -n "$open" ]; then
+            jq -n --rawfile body "$RUNNER_TEMP/body.md" '{body: $body}' | gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$open" --input - >/dev/null
           else
-            gh pr create --head "$BRANCH" --title 'fix(providers): bundle the latest provider releases' --body-file body.md --label parity
+            gh pr create --head "$BRANCH" --title 'fix(providers): bundle the latest provider releases' --body-file "$RUNNER_TEMP/body.md" --label parity
           fi
