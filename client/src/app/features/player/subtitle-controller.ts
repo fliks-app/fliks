@@ -53,7 +53,7 @@ export class SubtitleController {
   readonly syncSubtitle = computed(
     () => this.availableSubtitles().find((s) => s.id === this.activeSubtitleId()) ?? null,
   );
-  readonly syncTextTracks = computed(() => this.availableSubtitles().filter((s) => !s.isImage && !s.burnIn));
+  readonly syncTextTracks = computed(() => this.availableSubtitles().filter((s) => !s.isImage));
   readonly subtitleTime = () => this.host.engine()?.currentTime ?? 0;
 
   attach(host: SubtitleHost): void {
@@ -79,7 +79,6 @@ export class SubtitleController {
       .filter(
         (s) =>
           !s.isImage &&
-          !s.burnIn &&
           s.language === sub.language &&
           !!s.forced === !!sub.forced,
       )
@@ -139,9 +138,6 @@ export class SubtitleController {
       return request === this.subtitleRequest;
     }
 
-    // Options carry the burn-in state the pick resolved to, for restore and the pickers.
-    this.availableSubtitles.update((l) => l.map((s) => (s.id === sub.id && s.burnIn !== sub.burnIn ? { ...s, burnIn: sub.burnIn } : s)));
-
     // A bitmap sub the engine can't render from this playback is burned in: the
     // reload re-negotiates with it, and the server answers with a transcode.
     if (this.burnsIn(sub) && sub.subtitleDbId) {
@@ -157,7 +153,7 @@ export class SubtitleController {
 
     const previousNeedsHls = this.needsHlsSubtitles;
     try {
-      this.needsHlsSubtitles = !sub.burnIn && this.textNeedsHls();
+      this.needsHlsSubtitles = !sub.isImage && this.textNeedsHls();
       // A text sub on an engine that can't sideload it into a raw file needs the
       // HLS master's renditions: renegotiate once, before the track is selected.
       const leavesDirectPlay =
@@ -246,9 +242,8 @@ export class SubtitleController {
 
   /** Whether `sub` is burned into the video: a bitmap sub is engine-rendered only when it can be and the
    *  playback carries the track, which only a DirectPlay container does. */
-  private burnsIn(sub: SubtitleOption): boolean {
-    if (!sub.burnIn) return false;
-    if (!sub.isImage) return true;
+  burnsIn(sub: SubtitleOption): boolean {
+    if (!sub.isImage) return false;
     const rendersFromContainer =
       this.deviceProfileService.engineTraits().supportsImageSubtitles === true &&
       this.host.playbackMode() === 'direct' &&

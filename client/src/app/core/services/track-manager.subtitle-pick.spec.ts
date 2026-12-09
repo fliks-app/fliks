@@ -9,7 +9,7 @@ import { AppSettingsService } from './app-settings.service';
 import { TranslateService } from '@ngx-translate/core';
 
 function sub(id: string, language: string, extra: Partial<SubtitleOption> = {}): SubtitleOption {
-  return { id, label: id, url: `/${id}`, language, burnIn: false, ...extra };
+  return { id, label: id, url: `/${id}`, language, ...extra };
 }
 
 /** Auto-selection used to rank `!forced` first at every level, so a forced track
@@ -278,7 +278,7 @@ describe('TrackManagerService.loadSubtitles: bitmap delivery', () => {
       row(5, 'subrip', { streamIndex: 4 }),
     ]);
 
-    expect(options.map((o) => [o.id, o.burnIn])).toEqual([
+    expect(options.map((o) => [o.id, !!o.isImage])).toEqual([
       ['emb-3', true],
       ['ext-2', true],
       ['ext-3', true],

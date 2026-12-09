@@ -280,7 +280,7 @@ export class PlayerControlsComponent {
    *  button which is otherwise hidden for native (mobile/TV) engines. */
   readonly isDesktop = input(false);
   readonly fullscreen = input(false);
-  readonly availableSubtitles = input<{ id: string; label: string; language?: string; menuHead?: string; menuSub?: string; burnIn?: boolean; isImage?: boolean }[]>([]);
+  readonly availableSubtitles = input<{ id: string; label: string; language?: string; menuHead?: string; menuSub?: string; isImage?: boolean }[]>([]);
   readonly availableQualities = input<{ id: string; label: string; lowBandwidth?: boolean }[]>([]);
   readonly activeSubtitleId = input<string | null>(null);
   readonly activeQualityId = input('auto');
@@ -463,7 +463,7 @@ export class PlayerControlsComponent {
   /** Resync needs the manage permission and a text track; opening it selects one if none is active. */
   readonly canSyncSubtitle = computed(
     () =>
-      this.availableSubtitles().some((s) => !s.isImage && !s.burnIn) &&
+      this.availableSubtitles().some((s) => !s.isImage) &&
       !this.castConnected() &&
       this.auth.hasPermission('subtitles.manage'),
   );

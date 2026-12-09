@@ -39,7 +39,6 @@ const sub = (over: Partial<SubtitleOption> & { id: string }): SubtitleOption => 
   label: over.id,
   url: '',
   language: 'en',
-  burnIn: false,
   ...over,
 });
 
@@ -208,7 +207,7 @@ describe('cast session start', () => {
     const { svc } = setup();
     svc.startCast({ ...base, subtitles: [TEXT_FR, PGS_EN, SUP_EN], activeSubtitleId: null });
     const [text, pgs, sup] = svc.availableSubtitles();
-    expect([text.burnIn, pgs.burnIn, sup.burnIn]).toEqual([false, true, true]);
+    expect([!!text.isImage, !!pgs.isImage, !!sup.isImage]).toEqual([false, true, true]);
     expect([pgs.castTrackId, sup.castTrackId]).toEqual([12, 13]);
   });
 

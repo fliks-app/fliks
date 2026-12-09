@@ -27,10 +27,8 @@ export interface SubtitleOption {
   language: string;
   /** BCP-47 tag of an embedded track (`pt-PT`): the variant a remembered pick pins down. */
   languageTag?: string | null;
-  /** True for bitmap subs (PGS/VOBSUB), regardless of how they're shown. */
+  /** Bitmap sub (PGS/VOBSUB): burned in server-side unless the engine renders it (see `SubtitleController.burnsIn`). */
   isImage?: boolean;
-  /** Burned in server-side: a bitmap sub unless the engine renders it (decided per playback, see `SubtitleController.burnsIn`) */
-  burnIn: boolean;
   /** Database subtitle ID (for burn-in request) */
   subtitleDbId?: number;
   /** The track's online id (`emb-<streamIndex>` / `ext-<id>`) when `id` is a local one (offline copies). */
@@ -189,7 +187,6 @@ export class TrackManagerService {
         language: t.language,
         languageTag: t.languageTag,
         isImage: t.isImage,
-        burnIn: t.isImage,
         subtitleDbId: t.subtitleId,
         forced: t.forced,
         hearingImpaired: t.hearingImpaired,
@@ -212,7 +209,6 @@ export class TrackManagerService {
             url: streamingApi.getEmbeddedSubtitleUrl(mediaFileId, emb.streamIndex),
             language: normalizeLangCode(emb.language),
             languageTag: emb.languageTag,
-            burnIn: false,
             forced: !!emb.forced || !!emb.trackMarkers?.includes('forced'),
             hearingImpaired: !!emb.hearingImpaired || !!emb.trackMarkers?.includes('hearingImpaired'),
           });

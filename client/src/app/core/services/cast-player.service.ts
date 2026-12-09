@@ -48,7 +48,6 @@ export interface CastSubtitleOption {
   sub?: string;
   language: string;
   languageTag?: string | null;
-  burnIn: boolean;
   forced?: boolean;
   hearingImpaired?: boolean;
   /** Bitmap track (PGS/VOBSUB): the receiver can't draw it, so it is always burned in. */
@@ -428,23 +427,19 @@ export class CastPlayerService {
     // The track ids are the positions dispatchLoad gives the tracks it sends, i.e. every
     // non-burn-in one in list order.
     let trackId = 1;
-    this.availableSubtitles.set(opts.subtitles.map(s => {
-      const burnIn = !!s.isImage;
-      return {
-        id: s.id,
-        label: s.label,
-        head: s.menuHead,
-        sub: s.menuSub,
-        language: s.language,
-        languageTag: s.languageTag,
-        burnIn,
-        isImage: s.isImage,
-        forced: s.forced,
-        hearingImpaired: s.hearingImpaired,
-        subtitleDbId: s.subtitleDbId,
-        castTrackId: burnIn ? s.subtitleDbId : trackId++,
-      };
-    }));
+    this.availableSubtitles.set(opts.subtitles.map(s => ({
+      id: s.id,
+      label: s.label,
+      head: s.menuHead,
+      sub: s.menuSub,
+      language: s.language,
+      languageTag: s.languageTag,
+      isImage: s.isImage,
+      forced: s.forced,
+      hearingImpaired: s.hearingImpaired,
+      subtitleDbId: s.subtitleDbId,
+      castTrackId: s.isImage ? s.subtitleDbId : trackId++,
+    })));
     this.availableQualities.set(opts.qualities);
     this.availableAudioTracks.set(opts.audioTracks);
     this.hasMedia.set(true);
@@ -768,7 +763,7 @@ export class CastPlayerService {
     // The heartbeat must beat the Cast session, not the paused browser one.
     this.setLiveSession(pi.sessionId ?? null);
 
-    const loaded = this.availableSubtitles().filter(s => !s.burnIn);
+    const loaded = this.availableSubtitles().filter(s => !s.isImage);
     const subtitles = loaded.map(s => ({
       url: s.id.startsWith('ext-')
         ? this.streamingApi.getAbsoluteSubtitleUrl(mfId, s.subtitleDbId!, castToken)
@@ -1001,12 +996,12 @@ export class CastPlayerService {
     }
     this.activeSubtitleId.set(id);
     this.rememberSubtitle(opt);
-    const burnInId = opt?.burnIn ? (opt.subtitleDbId ?? null) : null;
+    const burnInId = opt?.isImage ? (opt.subtitleDbId ?? null) : null;
     // A burn-in change reloads, and the new LOAD already carries the active text track.
     if (burnInId !== this.activeBurnInId) {
       this.activeBurnInId = burnInId;
       await this.reloadCastStream();
-    } else await this.cast.setActiveSubtitle(opt && !opt.burnIn ? (opt.castTrackId ?? 0) : 0);
+    } else await this.cast.setActiveSubtitle(opt && !opt.isImage ? (opt.castTrackId ?? 0) : 0);
     return true;
   }
 
@@ -1103,7 +1098,6 @@ export class CastPlayerService {
       language: t.language,
       languageTag: t.languageTag,
       isImage: t.isImage,
-      burnIn: t.isImage,
       providerType: t.providerType,
       subtitleDbId: t.subtitleId,
       url:

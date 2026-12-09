@@ -1220,7 +1220,7 @@ describe('PlayerComponent remux fallback (rejectCopy)', () => {
     // Stale crop from before the fallback: replaced, never stacked on a server-side crop.
     h.component.webCrop.videoCropStyle.set({ transform: 'stale' } as any);
     h.component.subs.availableSubtitles.set([
-      { id: 'sub-1', label: 'English', url: '/subs/1.vtt', language: 'en', burnIn: false },
+      { id: 'sub-1', label: 'English', url: '/subs/1.vtt', language: 'en' },
     ]);
     h.component.subs.activeSubtitleId.set('sub-1');
     h.engine.addTextTrack.mockResolvedValueOnce({ id: 'sub-1' } as any);
@@ -1333,8 +1333,8 @@ describe('PlayerComponent selectSubtitle Cast guard', () => {
     h.component.subs.activeBurnInId = 'burn-1';
 
     await h.component.subs.selectSubtitle({
-      id: 'sub-1', label: 'English', url: '/subs/1.vtt', language: 'en',
-      burnIn: true, subtitleDbId: 1,
+      id: 'sub-1', label: 'English', url: '', language: 'en',
+      isImage: true, subtitleDbId: 1,
     } as any);
 
     expect(h.engine.setTextVisibility).not.toHaveBeenCalled();
@@ -1873,7 +1873,7 @@ describe('PlayerComponent reload QoE event', () => {
   it('flags a burn-in switch with its language, and its removal without one', async () => {
     const { h, spy } = await spied();
     h.component.subs.availableSubtitles.set([
-      subOption('emb-9', 'fr', { burnIn: true, subtitleDbId: 9, isImage: true }),
+      subOption('emb-9', 'fr', { subtitleDbId: 9, isImage: true }),
     ]);
 
     await h.component.subs.selectSubtitle(h.component.subs.availableSubtitles()[0]);
@@ -2582,7 +2582,7 @@ const TWO_EPISODES: Media = {
 };
 
 const subOption = (id: string, language: string, extra: Record<string, unknown> = {}) =>
-  ({ id, label: id, url: `/${id}`, language, burnIn: false, ...extra }) as any;
+  ({ id, label: id, url: `/${id}`, language, ...extra }) as any;
 
 /** An engine the player sees as a NativeEngine (Android/iOS), without the Capacitor plugin. */
 function nativeStub() {
@@ -2745,6 +2745,9 @@ describe('PlayerComponent subtitle selection', () => {
     ['refreshSidAndReload', (c: any) => refresh(c, 10, { preservePause: false, unmute: false })],
   ])('%s restores the active subtitle with its ordinal, embedded index and image flag', async (_name, reload) => {
     const { h } = await subtitleHarness();
+    // An engine that draws the bitmap from the DirectPlay container: the image track stays soft.
+    (TestBed.inject(BrowserDeviceProfileService) as any).engineTraits = () => ENGINE_TRAITS[EngineKind.ANDROID];
+    h.state.playbackMode.set('direct');
     h.engine.currentTime = 10;
     h.component.subs.availableSubtitles.set([
       ext(1, 'en'),
@@ -2791,7 +2794,7 @@ describe('PlayerComponent subtitle selection', () => {
 
   it('restores nothing while Off, and leaves a burn-in to the server', async () => {
     const { h } = await subtitleHarness();
-    h.component.subs.availableSubtitles.set([ext(1, 'en', { burnIn: true })]);
+    h.component.subs.availableSubtitles.set([ext(1, 'en', { isImage: true })]);
     await h.component.reloadStream();
     h.component.subs.activeSubtitleId.set('ext-1');
     await h.component.reloadStream();
@@ -2801,7 +2804,7 @@ describe('PlayerComponent subtitle selection', () => {
 
   it('turns the soft subtitle off before a burn-in reload, and does not bring it back', async () => {
     const { h } = await subtitleHarness();
-    h.component.subs.availableSubtitles.set([ext(1, 'en'), subOption('emb-9', 'en', { burnIn: true, subtitleDbId: 9, isImage: true })]);
+    h.component.subs.availableSubtitles.set([ext(1, 'en'), subOption('emb-9', 'en', { subtitleDbId: 9, isImage: true })]);
     await h.component.subs.selectSubtitle(h.component.subs.availableSubtitles()[0]);
     h.engine.setTextVisibility.mockClear();
     h.engine.addTextTrack.mockClear();
@@ -2896,7 +2899,7 @@ describe('PlayerComponent cast session picks', () => {
   });
 
   const castSub = (id: string, over: Record<string, unknown> = {}) => ({
-    id, label: id, url: '', language: 'en', burnIn: false, subtitleDbId: Number(id.replace(/\D/g, '')), ...over,
+    id, label: id, url: '', language: 'en', subtitleDbId: Number(id.replace(/\D/g, '')), ...over,
   });
 
   async function casting() {
@@ -2971,7 +2974,7 @@ describe('PlayerComponent cast session picks', () => {
     it('reloads on the audio and the burn-in picked on the receiver', async () => {
       const r = await resumeWith(
         { subtitleId: 'emb-4', audioStreamIndex: 2 },
-        [castSub('ext-1'), castSub('emb-4', { burnIn: true, isImage: true })],
+        [castSub('ext-1'), castSub('emb-4', { isImage: true })],
       );
       await r.run();
       expect(r.seen()).toEqual({ audio: 2, burnIn: 4, subtitle: 'emb-4' });
@@ -3025,8 +3028,10 @@ describe('PlayerComponent cast session picks', () => {
     it('shows a bitmap pick the local engine renders itself without burning it in', async () => {
       const r = await resumeWith(
         { subtitleId: 'emb-4', audioStreamIndex: 0 },
-        [castSub('emb-4', { burnIn: false, isImage: true })],
+        [castSub('emb-4', { isImage: true })],
       );
+      (TestBed.inject(BrowserDeviceProfileService) as any).engineTraits = () => ENGINE_TRAITS[EngineKind.ANDROID];
+      r.h.state.playbackMode.set('direct');
       await r.run();
       expect(r.seen()).toEqual({ audio: 0, burnIn: null, subtitle: 'emb-4' });
     });
@@ -3074,7 +3079,7 @@ describe('PlayerComponent subtitle delivery', () => {
 
   const dbSub = (id: string, language: string, extra: Record<string, unknown> = {}) =>
     subOption(id, language, { subtitleDbId: Number(id.slice(4)), ...extra });
-  const pgs = (id: string) => dbSub(id, 'en', { burnIn: true, isImage: true, url: '' });
+  const pgs = (id: string) => dbSub(id, 'en', { isImage: true, url: '' });
 
   async function deliveryHarness(kind: EngineKind, opts: { serverFeature?: boolean } = {}) {
     const h = await createHarness();
@@ -4104,7 +4109,7 @@ describe('PlayerComponent: every load goes through the loader', () => {
 
   it('a burn-in restored after a reload runs as a reload of its own once the first ended', async () => {
     const h = await createHarness();
-    h.component.subs.availableSubtitles.set([subOption('emb-9', 'en', { subtitleDbId: 9, burnIn: true, isImage: true, url: '' })]);
+    h.component.subs.availableSubtitles.set([subOption('emb-9', 'en', { subtitleDbId: 9, isImage: true, url: '' })]);
     h.component.subs.activeSubtitleId.set('emb-9');
 
     expect(await h.component.reloadStream()).toBe('done');
