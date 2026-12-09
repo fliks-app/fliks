@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { TranslateService } from '@ngx-translate/core';
 import { environment } from '../../../environments/environment';
 import { CastSettingsService, CastSubtitleStyle } from './cast-settings.service';
+import { LocalNetworkService } from './local-network.service';
 import { ToastService } from './toast.service';
 import { CAST_SUBTITLE_SIZE_SCALE } from '../utils/subtitle-presets';
 import { Subject } from 'rxjs';
@@ -281,6 +282,7 @@ export class CastService implements OnDestroy {
   readonly enumerates = this.hasCastBridge;
   private readonly castSettings = inject(CastSettingsService);
   private readonly toast = inject(ToastService);
+  private readonly localNetwork = inject(LocalNetworkService);
   private readonly translate = inject(TranslateService);
   /** Tracks which session id we already attached the error listener to
    *  so a reconnect to the same session doesn't double-listen. */
@@ -637,7 +639,8 @@ export class CastService implements OnDestroy {
     this.beginConnecting();
     if (this.hasCastBridge) {
       // The plugin resolves immediately; castStateChanged fires on connect OR dismiss.
-      this.bridge.requestSession().catch(() => this.endConnecting());
+      // Cast discovery is local network traffic: Android 17 asks before the chooser.
+      void this.localNetwork.ensure().then((ok) => (ok ? this.bridge.requestSession() : this.endConnecting())).catch(() => this.endConnecting());
     } else {
       cast.framework.CastContext.getInstance().requestSession().catch(() => this.endConnecting());
     }

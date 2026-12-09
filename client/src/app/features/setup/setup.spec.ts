@@ -7,6 +7,7 @@ import { SetupComponent } from './setup';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
+import { LocalNetworkDeniedError, LocalNetworkService } from '../../core/services/local-network.service';
 
 /** Reachable over https only — mirrors a host whose http port 301s to https. */
 const httpsOnly = {
@@ -16,7 +17,7 @@ const httpsOnly = {
       : throwError(() => ({ status: 0 })),
 } as unknown as HttpClient;
 
-async function createComponent(http: HttpClient, activeUrl = '') {
+async function createComponent(http: HttpClient, activeUrl = '', localNetwork?: Partial<LocalNetworkService>) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -25,6 +26,7 @@ async function createComponent(http: HttpClient, activeUrl = '') {
         loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
       }),
       { provide: HttpClient, useValue: http },
+      ...(localNetwork ? [{ provide: LocalNetworkService, useValue: localNetwork }] : []),
       {
         provide: ServerConfigService,
         useValue: {
@@ -75,6 +77,21 @@ describe('SetupComponent: connect', () => {
     const { c, auth } = await connectTo(dead, 'http://nope.example.com');
 
     expect(auth.switchToServer).not.toHaveBeenCalled();
+    expect(c.failed()).toBe(true);
+    expect(c.connecting()).toBe(false);
+  });
+});
+
+describe('SetupComponent: local network refused', () => {
+  it('fails at once without the https retry or a request', async () => {
+    const http = { get: vi.fn() } as unknown as HttpClient;
+    const guard = vi.fn().mockRejectedValue(new LocalNetworkDeniedError());
+    const c = await createComponent(http, '', { guard } as unknown as Partial<LocalNetworkService>);
+    c.url.set('http://nas.lan:3001');
+    await c.connect();
+
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(http.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/auth/me'), expect.anything());
     expect(c.failed()).toBe(true);
     expect(c.connecting()).toBe(false);
   });

@@ -1,63 +1,93 @@
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LocalNetworkService, isLocalNetworkHost } from './local-network.service';
+import { DeviceService } from './device.service';
+import { LocalNetworkDeniedError, LocalNetworkService } from './local-network.service';
 import { ToastService } from './toast.service';
 
-const { plugin } = vi.hoisted(() => ({ plugin: { status: vi.fn(), requestPermission: vi.fn(), openSettings: vi.fn() } }));
+const { plugin } = vi.hoisted(() => ({ plugin: { needsPermission: vi.fn(), requestPermission: vi.fn(), openSettings: vi.fn() } }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android' }, registerPlugin: () => plugin }));
-
-describe('isLocalNetworkHost', () => {
-  it.each(['http://192.168.1.10:4848', 'http://10.0.0.2', 'http://172.20.1.1', 'http://169.254.1.1', 'https://nas.local', 'http://nas:4848', 'http://[fd00::1]:80'])(
-    '%s is on the LAN',
-    (url) => expect(isLocalNetworkHost(url)).toBe(true),
-  );
-  it.each(['https://fliks.example.com', 'http://172.32.0.1', 'http://8.8.8.8', 'http://localhost:4200', 'not a url'])('%s is not', (url) =>
-    expect(isLocalNetworkHost(url)).toBe(false),
-  );
-});
 
 describe('LocalNetworkService', () => {
   const warning = vi.fn();
+  const notify = vi.fn();
+  let tv = false;
   let service: LocalNetworkService;
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    tv = false;
     TestBed.configureTestingModule({
       providers: [
-        { provide: ToastService, useValue: { warning } },
+        { provide: ToastService, useValue: { warning, notify } },
         { provide: TranslateService, useValue: { get: (k: string) => of(k) } },
+        { provide: Router, useValue: { navigated: true } },
+        { provide: DeviceService, useValue: { isTv: () => tv } },
       ],
     });
     service = TestBed.inject(LocalNetworkService);
   });
 
-  it('never prompts for a public server', async () => {
-    await service.ensureFor('https://fliks.example.com');
-    expect(plugin.status).not.toHaveBeenCalled();
+  const denied = async () => {
+    await vi.advanceTimersByTimeAsync(600);
+  };
+
+  it('resolves the host natively and never prompts for a public one', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: false });
+    expect(await service.ensureFor('https://fliks.example.com/')).toBe(true);
+    expect(plugin.needsPermission).toHaveBeenCalledWith({ host: 'fliks.example.com' });
+    expect(plugin.requestPermission).not.toHaveBeenCalled();
   });
 
-  it('asks once for a LAN server and accepts the grant', async () => {
-    plugin.status.mockResolvedValue({ permission: 'prompt' });
-    plugin.requestPermission.mockResolvedValue({ permission: 'granted' });
-    expect(await service.ensureFor('http://192.168.1.10:4848')).toBe(true);
+  it('strips the brackets of an IPv6 literal', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: false });
+    await service.ensureFor('http://[fd00::1]:80');
+    expect(plugin.needsPermission).toHaveBeenCalledWith({ host: 'fd00::1' });
+  });
+
+  it('asks for a LAN host and accepts the grant', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: true });
+    plugin.requestPermission.mockResolvedValue({ granted: true });
+    expect(await service.ensureFor('http://nas.lan:4848')).toBe(true);
     expect(plugin.requestPermission).toHaveBeenCalledTimes(1);
+    await denied();
     expect(warning).not.toHaveBeenCalled();
   });
 
-  it('explains how to give the permission back when it is denied', async () => {
-    plugin.status.mockResolvedValue({ permission: 'prompt' });
-    plugin.requestPermission.mockResolvedValue({ permission: 'denied' });
+  it('explains how to give the permission back once the splash is gone', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: true });
+    plugin.requestPermission.mockResolvedValue({ granted: false });
     expect(await service.ensureFor('http://192.168.1.10:4848')).toBe(false);
-    await vi.waitFor(() => expect(warning).toHaveBeenCalledWith('local_network.denied', 10_000, expect.objectContaining({ label: 'local_network.open_settings' })));
+    expect(warning).not.toHaveBeenCalled();
+    await denied();
+    expect(warning).toHaveBeenCalledWith('local_network.denied', 10_000, expect.objectContaining({ label: 'local_network.open_settings' }));
   });
 
-  it('asks after a blocked-looking failure of a name not recognised as local', async () => {
-    plugin.status.mockResolvedValue({ permission: 'prompt' });
-    plugin.requestPermission.mockResolvedValue({ permission: 'granted' });
-    const request = vi.fn().mockRejectedValueOnce({ status: 0 }).mockResolvedValueOnce('ok');
-    expect(await service.guard('https://media.example.com', request)).toBe('ok');
-    expect(request).toHaveBeenCalledTimes(2);
+  it('shows a button-less notification on TV', async () => {
+    tv = true;
+    plugin.needsPermission.mockResolvedValue({ needed: true });
+    plugin.requestPermission.mockResolvedValue({ granted: false });
+    await service.ensureFor('http://192.168.1.10:4848');
+    await denied();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ body: 'local_network.denied', tv: true, actions: [] }));
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('fails a guarded request at once on refusal, without sending it', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: true });
+    plugin.requestPermission.mockResolvedValue({ granted: false });
+    const request = vi.fn();
+    await expect(service.guard('http://nas.lan', request)).rejects.toBeInstanceOf(LocalNetworkDeniedError);
+    expect(request).not.toHaveBeenCalled();
+    expect(plugin.requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs a guarded request to a public server without asking', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: false });
+    expect(await service.guard('https://media.example.com', () => Promise.resolve('ok'))).toBe('ok');
+    expect(plugin.requestPermission).not.toHaveBeenCalled();
   });
 });

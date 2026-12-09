@@ -16,7 +16,7 @@ import { ServerConfigService, KnownServer } from '../../core/services/server-con
 import { AuthService } from '../../core/services/auth.service';
 import { SessionStoreService } from '../../core/services/session-store.service';
 import { ToastService } from '../../core/services/toast.service';
-import { LocalNetworkService } from '../../core/services/local-network.service';
+import { LocalNetworkDeniedError, LocalNetworkService } from '../../core/services/local-network.service';
 import { ModalComponent } from '../../shared/components/modal';
 
 /** Probe https directly: an http host that 301s to https is unreachable from the native app, as the redirect lacks CORS headers. */
@@ -89,12 +89,15 @@ export class SetupComponent {
         }
       }
       this.failed.set(true);
+    } catch (err: unknown) {
+      if (!(err instanceof LocalNetworkDeniedError)) throw err;
+      if (run === this.connectRun) this.failed.set(true);
     } finally {
       if (run === this.connectRun) this.connecting.set(false);
     }
   }
 
-  /** 401 counts as reachable: the server answered, we're just not logged in. */
+  /** 401 counts as reachable: the server answered, we're just not logged in; a refused permission throws. */
   private async reachable(base: string, cancel$: Observable<void> = NEVER): Promise<boolean> {
     try {
       await this.localNetwork.guard(base, () =>
@@ -108,6 +111,7 @@ export class SetupComponent {
       );
       return true;
     } catch (err: unknown) {
+      if (err instanceof LocalNetworkDeniedError) throw err;
       return (err as { status?: number })?.status === 401;
     }
   }
@@ -116,7 +120,7 @@ export class SetupComponent {
   async useKnown(server: KnownServer) {
     if (this.switchingTo() || this.connecting()) return;
     this.switchingTo.set(server.url);
-    const ok = await this.reachable(server.url);
+    const ok = await this.reachable(server.url).catch(() => false);
     this.switchingTo.set(null);
     if (!ok) {
       this.toast.error(this.translate.instant('setup.test_error'));
