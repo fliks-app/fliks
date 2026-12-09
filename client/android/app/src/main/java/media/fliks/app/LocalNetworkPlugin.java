@@ -1,6 +1,7 @@
 package media.fliks.app;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -29,9 +30,9 @@ public class LocalNetworkPlugin extends Plugin {
     private static final int ENFORCED_FROM = 37;
 
     /** Before Android 17 the INTERNET permission already covers the LAN. */
-    private boolean granted() {
+    static boolean granted(Context context) {
         return Build.VERSION.SDK_INT < ENFORCED_FROM
-            || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED;
+            || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED;
     }
 
     /** Android blocks by destination address: true when `host` resolves to a LAN one. */
@@ -58,13 +59,13 @@ public class LocalNetworkPlugin extends Plugin {
     /** Asks whenever it is not held: the cached Capacitor state records a dismissed dialog as denied. */
     @PluginMethod
     public void requestPermission(PluginCall call) {
-        if (granted()) reply(call, "granted", true);
+        if (granted(getContext())) reply(call, "granted", true);
         else requestPermissionForAlias("localNetwork", call, "permissionAnswered");
     }
 
     @PermissionCallback
     private void permissionAnswered(PluginCall call) {
-        reply(call, "granted", granted());
+        reply(call, "granted", granted(getContext()));
     }
 
     private void reply(PluginCall call, String key, boolean value) {

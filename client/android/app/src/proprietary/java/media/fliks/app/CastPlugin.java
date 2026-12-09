@@ -338,9 +338,10 @@ public class CastPlugin extends Plugin {
         );
     }
 
-    /** Whether any receiver is reachable right now. Drives the Cast entry
-     *  points, which stay hidden while nothing can be cast to. */
+    /** Whether any receiver is reachable right now. Drives the Cast entry points, which stay hidden while
+     *  nothing can be cast to, unless Android 17 blocks discovery: opening the picker then asks for it. */
     private boolean hasCastRoute() {
+        if (!LocalNetworkPlugin.granted(getContext())) return true;
         MediaRouteSelector selector = buildCastSelector();
         for (MediaRouter.RouteInfo route : router().getRoutes()) {
             if (!route.isDefaultOrBluetooth() && route.matchesSelector(selector)) return true;
