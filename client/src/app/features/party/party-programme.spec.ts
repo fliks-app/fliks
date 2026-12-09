@@ -36,6 +36,7 @@ describe('PartyProgrammeComponent', () => {
   const flush = () => new Promise((r) => setTimeout(r));
 
   beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     api.queue.mockReset().mockResolvedValue([A, B, C]);
     api.programme.mockReset().mockResolvedValue({ id: 9 });
   });

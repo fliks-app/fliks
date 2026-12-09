@@ -74,7 +74,10 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
 
 describe('KaraokeStageComponent mix bar', () => {
   beforeEach(() => localStorage.removeItem('fliks.karaoke.mix'));
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
 
   it('plays the original mix on Original and the stems on the other presets', () => {
     const { el, audio } = create();
@@ -145,7 +148,6 @@ describe('KaraokeStageComponent mix bar', () => {
     vi.advanceTimersByTime(1000);
     expect(audio.setPitch).toHaveBeenCalledTimes(1);
     expect(audio.setPitch).toHaveBeenCalledWith(2);
-    vi.useRealTimers();
   });
 
   it('disables the key with its reason on an output that cannot shift it', () => {
@@ -181,7 +183,6 @@ describe('KaraokeStageComponent mix bar', () => {
     el.querySelector<HTMLButtonElement>('[aria-label="karaoke.key_up"]')!.click();
     f.detectChanges();
     expect(el.querySelector('[data-testid="karaoke-range-fit"]')!.textContent).toContain('karaoke.range_outside');
-    vi.useRealTimers();
   });
 
   it('shows nothing of the analysis when the server sent none', () => {

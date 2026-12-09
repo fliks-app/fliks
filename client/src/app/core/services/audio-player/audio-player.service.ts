@@ -1,4 +1,4 @@
-import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
 import { BrowserDeviceProfileService, type DeviceProfile } from '../browser-device-profile.service';
@@ -288,9 +288,19 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   constructor() {
     if (typeof window === 'undefined') return;
-    window.addEventListener('pagehide', (e) => this.beatOnExit(e.persisted));
-    if (this.tv.isTizen() || this.tv.isWebOs()) document.addEventListener('visibilitychange', () => this.onTvHidden());
-    window.addEventListener('keydown', (e) => this.onMediaKey(e));
+    const onPageHide = (e: PageTransitionEvent) => this.beatOnExit(e.persisted);
+    const onVisibility = () => this.onTvHidden();
+    const onKeyDown = (e: KeyboardEvent) => this.onMediaKey(e);
+    window.addEventListener('pagehide', onPageHide);
+    if (this.tv.isTizen() || this.tv.isWebOs()) document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('keydown', onKeyDown);
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('keydown', onKeyDown);
+      for (const t of [this.startingTimer, this.settleBeat]) clearTimeout(t);
+      for (const t of [this.beatTimer, this.sleepTimer, this.fade?.timer]) clearInterval(t);
+    });
     this.castOut.attach({
       current: () => (this._track() ? this.mq.current : null),
       karaoke: () => ({ mode: this._stemMode(), level: this._vocalLevel() }),

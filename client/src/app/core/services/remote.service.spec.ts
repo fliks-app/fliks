@@ -577,6 +577,21 @@ describe('RemoteService stop handling', () => {
     expect(service.interpolatedPosition()).toBeGreaterThanOrEqual(91);
   });
 
+  it('leaves no timer running once it is destroyed', () => {
+    vi.useFakeTimers();
+    try {
+      const { service, remoteState } = setup();
+      remoteState.set(frame({ state: 'playing' }));
+      service.ingestState();
+      service.sendCoalesced('tv#1', { action: 'seek', positionSeconds: 5 });
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      TestBed.resetTestingModule();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('advances the position between reports, and holds it when paused', () => {
     vi.useFakeTimers();
     try {
