@@ -300,9 +300,11 @@ interface host {
   /// `library-ingest` for a podcast: the file pairs to the episode `item-id` of the show, else by file name and title.
   /// Since fliks 7.4.0.
   library-ingest-episode: func(request: ingest-request, item-id: u32) -> result<ingest-result, host-error>;
-  /// `library-ingest` that names where the import comes from. Since fliks 7.5.0.
+  /// `library-ingest` that names where the import comes from.
+  /// Since fliks 7.5.0.
   library-ingest-from: func(request: ingest-request, origin: ingest-origin) -> result<ingest-result, host-error>;
-  /// `library-ingest-episode` that names where the import comes from. Since fliks 7.5.0.
+  /// `library-ingest-episode` that names where the import comes from.
+  /// Since fliks 7.5.0.
   library-ingest-episode-from: func(
     request: ingest-request, item-id: u32, origin: ingest-origin,
   ) -> result<ingest-result, host-error>;
@@ -540,8 +542,9 @@ interface kind-finder {
   use metadata-provider.{provider-error, lang};
 
   /// The id this provider knows the work of `kind` that `source` (a namespace of `findBy`) names by; none when it
-  /// knows no work of that kind for it, even when it knows one of another kind. Since fliks 7.6.0.
-  find-by-kind: func(source: external-id, kind: kind, lang: lang) -> result<option<external-id>, provider-error>;
+  /// knows no work of that kind for it, even when it knows one of another kind.
+  /// Since fliks 7.6.0.
+  find-by-kind: func(kind: kind, source: external-id, lang: lang) -> result<option<external-id>, provider-error>;
 }
 
 world plugin {

@@ -362,18 +362,18 @@ async fn find_by_kind_asks_the_export_only_under_a_declared_kind() {
         Some("4")
     );
     assert_eq!(
-        by("tt4", MediaKind::Series).await.unwrap(),
+        by("tt3", MediaKind::Movie).await.unwrap(),
         None,
-        "undeclared under series: find-by answers nothing for tt4"
+        "an id of another namespace than the key"
     );
     assert_eq!(
         by("tt1", MediaKind::Series).await.unwrap().as_deref(),
         Some("1")
     );
     assert_eq!(
-        by("tt1", MediaKind::Movie).await.unwrap(),
+        by("tt4", MediaKind::Series).await.unwrap(),
         None,
-        "a series, not a movie"
+        "undeclared under series: find-by answers nothing for tt4"
     );
     assert_eq!(
         p.find_by_kind(Ns::ISBN, "tt4", MediaKind::Movie, &lang, GO)

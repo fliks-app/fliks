@@ -706,7 +706,7 @@ impl MetadataProvider for PluginProvider {
                 .call(false, p, move |i| {
                     Box::pin(async move {
                         let (g, s) = i.kind_finder();
-                        g.call_find_by_kind(s, &source, &wanted, &lang).await
+                        g.call_find_by_kind(s, &wanted, &source, &lang).await
                     })
                 })
                 .await?;

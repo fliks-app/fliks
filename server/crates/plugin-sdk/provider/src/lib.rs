@@ -181,14 +181,14 @@ pub trait MetadataProvider {
     fn fetch_image(_reference: String) -> Result<Vec<u8>, ProviderError> {
         Err(ProviderError::Unsupported)
     }
-    /// The id this provider knows the work of `kind` that `source` names by. Called only for a manifest that
-    /// declares `findByKind` under `kind`; the default keeps the answer of `find_by` when it is of that kind.
+    /// The id this provider knows the work of `kind` that `source` names by, none when it knows no work of that
+    /// kind for it. Called only for a manifest that declares `findByKind` under `kind`.
     fn find_by_kind(
-        source: fliks_plugin_sdk::ExternalId,
-        kind: String,
-        lang: Lang,
+        _kind: String,
+        _source: fliks_plugin_sdk::ExternalId,
+        _lang: Lang,
     ) -> Result<Option<fliks_plugin_sdk::ExternalId>, ProviderError> {
-        Ok(Self::find_by(source, lang)?.and_then(|(id, k)| (k == kind).then_some(id)))
+        Err(ProviderError::Unsupported)
     }
 }
 
@@ -309,11 +309,11 @@ macro_rules! export_provider {
         }
         impl $crate::bindings::exports::fliks::plugin::kind_finder::Guest for __FliksProvider {
             fn find_by_kind(
-                source: $crate::sdk::ExternalId,
                 kind: String,
+                source: $crate::sdk::ExternalId,
                 lang: $crate::Lang,
             ) -> Result<Option<$crate::sdk::ExternalId>, $crate::ProviderError> {
-                <$t as $crate::MetadataProvider>::find_by_kind(source, kind, lang)
+                <$t as $crate::MetadataProvider>::find_by_kind(kind, source, lang)
             }
         }
         // Native builds (unit tests, clippy) cannot link the component export names.
