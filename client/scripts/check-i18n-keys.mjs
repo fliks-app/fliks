@@ -1,4 +1,4 @@
-// Fails when the locale files disagree on keys, or a key is referenced nowhere.
+// Fails when the locale files disagree on keys, a key is referenced nowhere, or French punctuation can wrap.
 // References are searched in the client, the server (error ids, QoE reasons) and the native shells (push text).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -67,6 +67,11 @@ const unused = [...locales.en.keys()].filter((key) => {
 });
 for (const k of unused) console.error(`unused: ${k}`);
 if (unused.length) failed = true;
+
+// French puts a non-breaking space before : ; ? ! » and after «, so the sign never starts a line.
+const loose = [...locales.fr].filter(([, v]) => typeof v === 'string' && /( [:;?!»]|« )/.test(v));
+for (const [k] of loose) console.error(`fr: breakable space around punctuation in ${k}`);
+if (loose.length) failed = true;
 
 console.log(`${locales.en.size} keys, ${unused.length} unused`);
 process.exit(failed ? 1 : 0);
