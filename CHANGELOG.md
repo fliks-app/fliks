@@ -1,5 +1,34 @@
 # Changelog
 
+## [7.6.0](https://github.com/fliks-app/fliks/compare/v7.5.2...v7.6.0) (2026-12-09)
+
+
+### Features
+
+* **appletv:** connect to a server in one step from the setup screen ([#3462](https://github.com/fliks-app/fliks/issues/3462)) ([1c9ac78](https://github.com/fliks-app/fliks/commit/1c9ac7891d29b1e5c55ac4881ce714dd048b0e7e))
+* **optimize-queue:** engine 1.49 pause reasons, hardware hand-back, not-ready ([#3417](https://github.com/fliks-app/fliks/issues/3417)) ([d276dea](https://github.com/fliks-app/fliks/commit/d276deaee0d1d5cda02977fd0b7e2957aca5966c))
+* **plugins:** let a provider find the work of a given kind ([#3458](https://github.com/fliks-app/fliks/issues/3458)) ([cca2e7e](https://github.com/fliks-app/fliks/commit/cca2e7efa9d2a47594eccb348a0b3b744e09a962))
+
+
+### Bug Fixes
+
+* **activity:** keep an open history group's rows during a refresh ([#3441](https://github.com/fliks-app/fliks/issues/3441)) ([82f148a](https://github.com/fliks-app/fliks/commit/82f148abdddc3d42eaf1a9a2de886d321e6ed249))
+* **android:** slide on-screen subtitles when the player controls toggle ([#3465](https://github.com/fliks-app/fliks/issues/3465)) ([f865b3e](https://github.com/fliks-app/fliks/commit/f865b3e09072c6ce9bdfa3878a7200aaa2a73a64))
+* **appletv:** lay the media detail and the pages out beside the navigation rail ([#3420](https://github.com/fliks-app/fliks/issues/3420)) ([8fbc8f4](https://github.com/fliks-app/fliks/commit/8fbc8f48adb0173f449f02b3abfd1d004884e75a))
+* **books:** accept the isbn a scan names as a relink id ([#3443](https://github.com/fliks-app/fliks/issues/3443)) ([f55b435](https://github.com/fliks-app/fliks/commit/f55b43511922465d50bce4698bf22a0e99eff4e0)), closes [#3440](https://github.com/fliks-app/fliks/issues/3440)
+* bulk task feedback and dropped provider ids ([#3423](https://github.com/fliks-app/fliks/issues/3423)) ([c9251c3](https://github.com/fliks-app/fliks/commit/c9251c3a790b5a5aaceeb917ecf337788e2360c1))
+* **deps:** flaky subtitle sync test and grouped capacitor updates ([#3442](https://github.com/fliks-app/fliks/issues/3442)) ([227df9a](https://github.com/fliks-app/fliks/commit/227df9aa3c1cb23c16ebe69cce5ada7696083ff1))
+* **i18n:** keep french punctuation off the start of a line ([#3460](https://github.com/fliks-app/fliks/issues/3460)) ([8836840](https://github.com/fliks-app/fliks/commit/88368407280fed715c9e669b10a0798eb09e6e28))
+* **ingest:** relink a video by the imdb id its scan names ([#3452](https://github.com/fliks-app/fliks/issues/3452)) ([df8e30e](https://github.com/fliks-app/fliks/commit/df8e30e20dc4c9907b179e364ce9a225b3efd323))
+* **media-detail:** place the request controls in the hero and hide them once available ([#3424](https://github.com/fliks-app/fliks/issues/3424)) ([0928dbe](https://github.com/fliks-app/fliks/commit/0928dbefcf4c6f344472dfdc22bd93f81a672f58))
+* **optimize-queue:** keep workers alive, surface waits and failures, fix the ETA ([#3415](https://github.com/fliks-app/fliks/issues/3415)) ([17544fa](https://github.com/fliks-app/fliks/commit/17544fa016712737ccc0868f9bc208393893d38c))
+* **optimize-queue:** let a manual retry plan the GPU again after a hand-back ([#3421](https://github.com/fliks-app/fliks/issues/3421)) ([41bdd59](https://github.com/fliks-app/fliks/commit/41bdd59742cf28f848d8ba3f325ea546e49ab195))
+* **popover-menu:** remove a closing sheet when its page is cached ([#3455](https://github.com/fliks-app/fliks/issues/3455)) ([f00fccf](https://github.com/fliks-app/fliks/commit/f00fccfd9cecd6bd55f22f5b5a69cf6aaeb76b17))
+* **server:** egress -0, party start notice in the room, settle after a delete ([#3418](https://github.com/fliks-app/fliks/issues/3418)) ([6c6743b](https://github.com/fliks-app/fliks/commit/6c6743b71645852a84b71788583b5a00172a2b26))
+* **store:** retake the web screenshots edge to edge and in french ([#3457](https://github.com/fliks-app/fliks/issues/3457)) ([62e0edb](https://github.com/fliks-app/fliks/commit/62e0edb471f077ca025311bb5954291fb63beb57))
+* **subtitles:** convert ass to srt with the engine's parser ([#3464](https://github.com/fliks-app/fliks/issues/3464)) ([184603c](https://github.com/fliks-app/fliks/commit/184603c2d4b8be3f6f88ac2e1d5afca3bf2d0e6a))
+* **subtitles:** keep converted cues free of empty lines and ass drawings ([#3461](https://github.com/fliks-app/fliks/issues/3461)) ([6c9fcc6](https://github.com/fliks-app/fliks/commit/6c9fcc67fb291ae926df8b14e38ae395ca726191)), closes [#3459](https://github.com/fliks-app/fliks/issues/3459)
+
 ## [7.5.2](https://github.com/fliks-app/fliks/compare/v7.5.1...v7.5.2) (2026-12-07)
 
 
