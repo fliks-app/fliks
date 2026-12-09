@@ -46,10 +46,10 @@ pub(super) async fn with_group(
         let found = st
             .metadata
             .of(Namespace::MUSICBRAINZ)
-            .find_by(ns, &value, &lang, Priority::Background)
+            .find_by_kind(ns, &value, MediaKind::Album, &lang, Priority::Background)
             .await
             .map_err(|e| host_err("unavailable", format!("{e:?}")))?;
-        if let Some((group, MediaKind::Album)) = found {
+        if let Some(group) = found {
             out.push(t::ExternalId {
                 provider: "musicbrainz".into(),
                 value: group,

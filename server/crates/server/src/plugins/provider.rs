@@ -674,6 +674,51 @@ impl MetadataProvider for PluginProvider {
         .boxed()
     }
 
+    fn find_by_kind<'a>(
+        &'a self,
+        source: Namespace,
+        id: &'a str,
+        kind: MediaKind,
+        lang: &'a Resolved,
+        p: Priority,
+    ) -> Call<'a, Option<String>> {
+        async move {
+            if !self.declares(Some(kind), "findByKind") {
+                return Ok(self
+                    .find_by(source, id, lang, p)
+                    .await?
+                    .and_then(|(id, k)| (k == kind).then_some(id)));
+            }
+            if !self
+                .block
+                .find_by
+                .iter()
+                .any(|n| n.as_str() == source.as_str())
+            {
+                return Ok(None);
+            }
+            let source = ExternalId {
+                provider: source.as_str().to_owned(),
+                value: id.to_owned(),
+            };
+            let (lang, wanted) = (lang_of(lang), kind.as_str().to_owned());
+            let (found, _) = self
+                .call(false, p, move |i| {
+                    Box::pin(async move {
+                        let (g, s) = i.kind_finder();
+                        g.call_find_by_kind(s, &wanted, &source, &lang).await
+                    })
+                })
+                .await?;
+            Ok(found.and_then(|id| {
+                (id.provider == self.key.as_str())
+                    .then(|| provider::answered_id(&self.known.get(), self.key, &id.value))
+                    .flatten()
+            }))
+        }
+        .boxed()
+    }
+
     fn fetch_person<'a>(
         &'a self,
         id: &'a str,

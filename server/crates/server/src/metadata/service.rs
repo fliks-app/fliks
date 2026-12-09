@@ -362,6 +362,7 @@ async fn read_seasons(
 async fn cross_reference_id(
     st: &AppState,
     target: Namespace,
+    kind: MediaKind,
     d: &Details,
     lang: &Resolved,
     prio: Priority,
@@ -377,10 +378,10 @@ async fn cross_reference_id(
     let found = st
         .metadata
         .of(target)
-        .find_by(Namespace::IMDB, imdb, lang, prio)
+        .find_by_kind(Namespace::IMDB, imdb, kind, lang, prio)
         .await
         .map_err(|e| fail(target, e, false))?;
-    Ok(found.map(|(id, _)| id))
+    Ok(found)
 }
 
 /// The details and provenance of `records` merged in the order of `first`.
@@ -431,7 +432,7 @@ async fn read_for_library(
             return Ok(keep(record));
         }
     };
-    let Some(target_id) = cross_reference_id(st, target, &details, lang, prio).await? else {
+    let Some(target_id) = cross_reference_id(st, target, kind, &details, lang, prio).await? else {
         tracing::warn!(
             "import: no {pref} id for \"{}\" (cross-reference failed) - importing from {}",
             details.title,
@@ -485,10 +486,10 @@ pub async fn import(st: &AppState, l: Lookup, prio: Priority) -> Result<Found, A
         let cross = st
             .metadata
             .of(Namespace::TMDB)
-            .find_by(Namespace::TVDB, &tvdb.to_string(), &lang, prio)
+            .find_by_kind(Namespace::TVDB, &tvdb.to_string(), kind, &lang, prio)
             .await
             .map_err(|e| fail(Namespace::TMDB, e, false))?;
-        if let Some((tmdb, _)) = cross {
+        if let Some(tmdb) = cross {
             details.tmdb_id = tmdb.parse().ok();
         }
     }
@@ -597,7 +598,7 @@ async fn external_id_for(
     let found = async |via: Namespace, source: Namespace, id: &str| {
         st.metadata
             .of(via)
-            .find_by(source, id, lang, prio)
+            .find_by_kind(source, id, m.kind, lang, prio)
             .await
             .map_err(|e| fail(via, e, false))
     };
@@ -605,7 +606,7 @@ async fn external_id_for(
     match p {
         Namespace::TVDB => {
             if let Some(imdb) = imdb
-                && let Some((id, _)) = found(Namespace::TVDB, Namespace::IMDB, imdb).await?
+                && let Some(id) = found(Namespace::TVDB, Namespace::IMDB, imdb).await?
                 && let Ok(n) = id.parse()
             {
                 tracing::info!("crossRef: {label} - found tvdbId={id} via IMDB");
@@ -627,7 +628,7 @@ async fn external_id_for(
         }
         Namespace::TMDB => {
             if let Some(imdb) = imdb
-                && let Some((id, _)) = found(Namespace::TMDB, Namespace::IMDB, imdb).await?
+                && let Some(id) = found(Namespace::TMDB, Namespace::IMDB, imdb).await?
                 && let Ok(n) = id.parse()
             {
                 tracing::info!("crossRef: {label} - found tmdbId={id} via IMDB");
@@ -635,8 +636,7 @@ async fn external_id_for(
                 return Ok(Some(id));
             }
             if let Some(tvdb) = m.tvdb_id.filter(|t| *t != 0)
-                && let Some((id, _)) =
-                    found(Namespace::TMDB, Namespace::TVDB, &tvdb.to_string()).await?
+                && let Some(id) = found(Namespace::TMDB, Namespace::TVDB, &tvdb.to_string()).await?
                 && let Ok(n) = id.parse()
             {
                 tracing::info!("crossRef: {label} - found tmdbId={id} via TVDB");

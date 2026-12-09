@@ -540,12 +540,12 @@ async fn via_imdb(
     let found = st
         .metadata
         .of(p)
-        .find_by(Namespace::IMDB, imdb, &lang, d.priority)
+        .find_by_kind(Namespace::IMDB, imdb, d.media_type, &lang, d.priority)
         .await
         .map_err(|e| crate::metadata::fail(p, &e, true))?;
     match found {
-        Some((id, kind)) if kind == d.media_type => Ok(Some((p, id))),
-        _ => Err(AppError::not_found(format!(
+        Some(id) => Ok(Some((p, id))),
+        None => Err(AppError::not_found(format!(
             "No {} has the IMDb id {imdb}",
             d.media_type.as_str()
         ))),

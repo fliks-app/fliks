@@ -205,6 +205,23 @@ pub trait MetadataProvider: Send + Sync {
         lang: &'a Resolved,
         p: Priority,
     ) -> Call<'a, Option<(String, MediaKind)>>;
+    /// The id this provider knows the work of `kind` that `source`'s `id` names by; by default the
+    /// answer of `find_by` when it is of that kind.
+    fn find_by_kind<'a>(
+        &'a self,
+        source: Namespace,
+        id: &'a str,
+        kind: MediaKind,
+        lang: &'a Resolved,
+        p: Priority,
+    ) -> Call<'a, Option<String>> {
+        Box::pin(async move {
+            Ok(self
+                .find_by(source, id, lang, p)
+                .await?
+                .and_then(|(id, k)| (k == kind).then_some(id)))
+        })
+    }
     fn fetch_person<'a>(
         &'a self,
         id: &'a str,

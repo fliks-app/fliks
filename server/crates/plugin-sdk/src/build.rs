@@ -218,8 +218,28 @@ pub fn verify(archive: &[u8], extra_keys: trust::Keys, budget: usize) -> Result<
         ));
     }
     check_world(wasm, i.manifest.get("provider").is_some())?;
-    check_floor(wasm, i.manifest["fliks"].as_str().unwrap_or_default())?;
+    let range = i.manifest["fliks"].as_str().unwrap_or_default();
+    check_floor(wasm, range)?;
+    check_capability_floor(&i.manifest, range)?;
     Ok(i)
+}
+
+/// A core before 7.6.0 refuses a manifest declaring `findByKind`: the range starts at 7.6.0.
+pub fn check_capability_floor(manifest: &serde_json::Value, range: &str) -> Result<(), Error> {
+    let declared = manifest["provider"]["kinds"]
+        .as_object()
+        .into_iter()
+        .flat_map(|k| k.values())
+        .filter_map(|c| c.as_array())
+        .flatten()
+        .any(|c| c == "findByKind");
+    let min = fliks_plugin_manifest::manifest::min_fliks_version(range);
+    if !declared || min.as_deref().and_then(release) >= Some((7, 6, 0)) {
+        return Ok(());
+    }
+    Err(format!(
+        "the fliks range {range:?} starts below 7.6.0, the first core that reads findByKind"
+    ))
 }
 
 /// The SDK's WIT and its `plugin` world.
@@ -340,7 +360,7 @@ pub fn check_world(wasm: &[u8], provider: bool) -> Result<(), Error> {
     }
     want.sort_unstable();
     // A provider built from the `scene-provider` world also exports `scene`, one from `full-provider` `lyrics-provider`,
-    // `image-provider` and `image-source` too.
+    // `image-provider`, `image-source` and, built against 7.6.0 or later, `kind-finder` too.
     let mut with_scene = want.clone();
     with_scene.push("fliks:plugin/scene@3.0.0");
     with_scene.sort_unstable();
@@ -353,10 +373,19 @@ pub fn check_world(wasm: &[u8], provider: bool) -> Result<(), Error> {
     let mut with_bytes = with_images.clone();
     with_bytes.push("fliks:plugin/image-source@3.0.0");
     with_bytes.sort_unstable();
+    let mut with_kind_finder = with_bytes.clone();
+    with_kind_finder.push("fliks:plugin/kind-finder@3.0.0");
+    with_kind_finder.sort_unstable();
     let extended = provider
-        && [&with_scene, &with_lyrics, &with_images, &with_bytes]
-            .iter()
-            .any(|w| exports.iter().eq(w.iter()));
+        && [
+            &with_scene,
+            &with_lyrics,
+            &with_images,
+            &with_bytes,
+            &with_kind_finder,
+        ]
+        .iter()
+        .any(|w| exports.iter().eq(w.iter()));
     if exports.iter().ne(want.iter()) && !extended {
         return Err(format!(
             "exports {} instead of {}",
@@ -448,8 +477,19 @@ mod tests {
         assert_eq!(at("watched", "watched-set"), Some((7, 4, 0)));
         assert_eq!(at("host", "library-ingest"), Some((7, 2, 0)));
         assert_eq!(at("host", "releases-score"), Some((7, 2, 0)));
+        assert_eq!(at("host", "library-ingest-from"), Some((7, 5, 0)));
+        assert_eq!(at("host", "library-ingest-episode-from"), Some((7, 5, 0)));
         assert_eq!(at("host", "config-get"), None);
         assert_eq!(release("7.2.0-rc.1"), Some((7, 2, 0)));
+    }
+
+    #[test]
+    fn find_by_kind_needs_a_range_from_7_6_0() {
+        let m = serde_json::json!({"provider": {"kinds": {"movie": ["findBy", "findByKind"]}}});
+        assert!(check_capability_floor(&m, ">=7.4.0 <8.0.0").is_err());
+        assert!(check_capability_floor(&m, ">=7.6.0 <8.0.0").is_ok());
+        let without = serde_json::json!({"provider": {"kinds": {"movie": ["findBy"]}}});
+        assert!(check_capability_floor(&without, ">=7.4.0 <8.0.0").is_ok());
     }
 
     /// Declarations per block (`interface`, `world`, the file itself), comments, whitespace and `use` lines dropped.

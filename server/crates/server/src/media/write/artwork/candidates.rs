@@ -142,8 +142,9 @@ async fn from_providers(st: &AppState, slot: &Slot) -> Result<Vec<Cand>, AppErro
                 let (known, lang) = (&known, &lang);
                 Some(async move {
                     for (source, value) in known {
-                        if let Ok(Some((id, _))) =
-                            p.find_by(*source, value, lang, Priority::Interactive).await
+                        if let Ok(Some(id)) = p
+                            .find_by_kind(*source, value, slot.kind, lang, Priority::Interactive)
+                            .await
                         {
                             return Some(Held {
                                 ns: *ns,
