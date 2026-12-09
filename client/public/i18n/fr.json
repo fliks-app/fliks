@@ -931,8 +931,6 @@
     "kpi_storage": "Stockage",
     "kpi_storage_full": "Plein dans environ {{days}} jours",
     "kpi_storage_free": "{{free}} libres",
-    "kpi_attention": "À traiter",
-    "kpi_attention_unit": "points",
     "now_playing": "En cours de lecture",
     "all_activity": "Toute l'activité",
     "now_empty": "Aucune lecture en cours.",

@@ -931,8 +931,6 @@
     "kpi_storage": "Armazenamento",
     "kpi_storage_full": "Cheio em cerca de {{days}} dias",
     "kpi_storage_free": "{{free}} livres",
-    "kpi_attention": "A tratar",
-    "kpi_attention_unit": "pontos",
     "now_playing": "A reproduzir",
     "all_activity": "Toda a atividade",
     "now_empty": "Nada está a ser reproduzido.",
