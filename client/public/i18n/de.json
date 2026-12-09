@@ -4969,7 +4969,7 @@
     "empty_state": "Keine Geräte im Netzwerk gefunden.",
     "searching": "Geräte werden gesucht…",
     "chromecast_row": "Chromecast…",
-    "cast_warn_needed": "Suche im lokalen Netzwerk aus",
+    "cast_warn_needed": "Die Suche im lokalen Netzwerk ist ausgeschaltet",
     "cast_warn_refused": "Lokales Netzwerk gesperrt",
     "cast_enable": "Erlauben",
     "cast_open_settings": "Einstellungen öffnen",

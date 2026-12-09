@@ -4969,7 +4969,7 @@
     "empty_state": "No devices found on your network.",
     "searching": "Searching for devices…",
     "chromecast_row": "Chromecast…",
-    "cast_warn_needed": "Local network search is off",
+    "cast_warn_needed": "Local network search is turned off",
     "cast_warn_refused": "Local network blocked",
     "cast_enable": "Allow",
     "cast_open_settings": "Open settings",

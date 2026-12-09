@@ -4969,7 +4969,7 @@
     "empty_state": "No se encontraron dispositivos en tu red.",
     "searching": "Buscando dispositivos…",
     "chromecast_row": "Chromecast…",
-    "cast_warn_needed": "Búsqueda en red local desactivada",
+    "cast_warn_needed": "La búsqueda en la red local está desactivada",
     "cast_warn_refused": "Red local bloqueada",
     "cast_enable": "Permitir",
     "cast_open_settings": "Abrir ajustes",

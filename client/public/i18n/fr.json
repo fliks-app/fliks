@@ -4969,7 +4969,7 @@
     "empty_state": "Aucun appareil trouvé sur votre réseau.",
     "searching": "Recherche d'appareils…",
     "chromecast_row": "Chromecast…",
-    "cast_warn_needed": "Recherche réseau local désactivée",
+    "cast_warn_needed": "La recherche sur le réseau local est désactivée",
     "cast_warn_refused": "Réseau local bloqué",
     "cast_enable": "Autoriser",
     "cast_open_settings": "Ouvrir les paramètres",
