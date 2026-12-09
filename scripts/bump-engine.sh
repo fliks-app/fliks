@@ -29,8 +29,8 @@ jf_sha="${jf_sha#sha256:}"
     echo "jellyfin_ffmpeg_version=$jf"
     echo "sha256_jellyfin_ffmpeg_noble_amd64=$jf_sha"
 } > engine.lock.new
-if bad="$(grep -E '^sha256_' engine.lock.new | grep -vE '=[0-9a-f]{64}$')"; then
-    echo "v$v is missing checksums (incomplete release?):" >&2
+if bad="$(grep -vE '^(#.*|version=[0-9.]+|jellyfin_ffmpeg_version=[^ ]+|sha256_[a-z0-9_]+=[0-9a-f]{64})$' engine.lock.new)"; then
+    echo "v$v gave a malformed engine.lock (incomplete release?):" >&2
     echo "$bad" >&2
     rm engine.lock.new
     exit 1
