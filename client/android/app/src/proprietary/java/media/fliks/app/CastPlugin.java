@@ -328,6 +328,8 @@ public class CastPlugin extends Plugin {
         );
     }
 
+    private boolean grantedOnPause = true;
+
     private void notifyRoutesChanged() {
         boolean available = hasCastRoute();
         String js = "window.dispatchEvent(new CustomEvent('castDevicesChanged'));"
@@ -592,6 +594,22 @@ public class CastPlugin extends Plugin {
     protected void handleOnStart() {
         super.handleOnStart();
         if (castContext != null) runOnMainThread(this::startRouteDiscovery);
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        grantedOnPause = LocalNetworkPlugin.granted(getContext());
+    }
+
+    /** Re-evaluates availability after a grant. The resume that ends the permission dialog is skipped:
+     *  discovery has found nothing yet and would hide the button under the open picker. */
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (castContext != null && grantedOnPause == LocalNetworkPlugin.granted(getContext())) {
+            runOnMainThread(this::notifyRoutesChanged);
+        }
     }
 
     @Override
