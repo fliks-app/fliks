@@ -159,8 +159,11 @@ export class ActivityHistoryComponent {
       this.counts.set(res.counts);
       const ids = new Set(res.data.map((r) => r.id));
       this.expanded.update((s) => new Set([...s].filter((id) => ids.has(id))));
-      this.children.set(new Map());
-      await Promise.all([...this.expanded()].map((id) => this.loadChildren(id)));
+      // The open groups keep their rows until the new ones arrive: refreshes come every second.
+      const open = [...this.expanded()];
+      const lists = await Promise.all(open.map((id) => this.api.children(id, 1, CHILDREN_LIMIT)));
+      if (seq !== this.seq) return;
+      this.children.set(new Map(open.map((id, i) => [id, lists[i].data])));
     } finally {
       if (seq === this.seq) {
         this.loading.set(false);
