@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: amazon-publish.sh <apk>; sends it, with the store/ Fire TV screenshots, to Amazon review. Env: APP (the application API URL), AMAZON_TAG,
+# Usage: amazon-publish.sh <apk>; sends it, with the store/ icons and screenshots, to Amazon review. Env: APP (the application API URL), AMAZON_TAG,
 # CLIENT_ID, CLIENT_SECRET, AMAZON_DISPATCH (true when an `amazon_tag` dispatch asked for this upload).
 set -euo pipefail
 apk_file=$1
@@ -55,16 +55,27 @@ notes() {
 notes en-US 'Bug fixes and improvements.'
 notes fr-FR 'Corrections de bugs et améliorations.'
 
-# The images API returns ids only, no checksum: a locale with a listing and a committed folder is replaced whole.
-for dir in "$(dirname "$0")"/../../store/screenshots/*/tv/; do
-  lang=$(basename "$(dirname "$dir")")
-  url="$APP/edits/$edit/listings/$lang/firetv-screenshots"
-  [ -n "$(compgen -G "$dir*.[jp][pn]g")" ] && curl -sf -H "$auth" "$APP/edits/$edit/listings/$lang" > /dev/null || continue
+# store/ holds every Amazon image; the images API returns ids only, no checksum, so each set of a
+# locale with a listing is replaced whole.
+store="$(dirname "$0")/../../store"
+replace() {
+  local url="$APP/edits/$edit/listings/$1/$2" f
+  shift 2
   api -X DELETE -H "If-Match: $(etag "$url")" "$url" > /dev/null
-  for f in "$dir"*.[jp][pn]g; do
+  for f in "$@"; do
     api -X POST -H "If-Match: $(etag "$url")" -H 'Content-Type: application/octet-stream' \
       --data-binary @"$f" "$url/upload" > /dev/null
   done
+}
+for dir in "$store"/screenshots/*/; do
+  lang=$(basename "$dir")
+  curl -sf -H "$auth" "$APP/edits/$edit/listings/$lang" > /dev/null || continue
+  replace "$lang" small-icons "$store/amazon/icon-114x114.png"
+  replace "$lang" large-icons "$store/amazon/icon-512x512.png"
+  replace "$lang" screenshots "$dir"tablet/*.[jp][pn]g
+  replace "$lang" firetv-icons "$store/amazon/tv/icon-tv-1280x720.png"
+  replace "$lang" firetv-backgrounds "$store/amazon/tv/background-1920x1080.png"
+  replace "$lang" firetv-screenshots "$dir"tv/*.[jp][pn]g
 done
 
 api -X POST "$APP/edits/$edit/validate" > /dev/null
