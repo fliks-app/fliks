@@ -5,7 +5,6 @@ import { PlaybackSession } from './playback/playback-session';
 import { RemoteService } from './remote.service';
 import { AirPlayService } from './airplay.service';
 import { CastService } from './cast.service';
-import { LocalNetworkService } from './local-network.service';
 import { deviceIconFor, type DeviceIcon } from '../utils/device-icon';
 
 /** Where the playback sounds: this device, or the Cast / remote device it is sent to or observed on. */
@@ -17,7 +16,6 @@ export class PlaybackDevice {
   private readonly translate = inject(TranslateService);
   private readonly cast = inject(CastService);
   private readonly airPlay = inject(AirPlayService);
-  private readonly localNetwork = inject(LocalNetworkService);
 
   readonly elsewhere = computed(() => !this.session.isLocal() || this.session.observing());
 
@@ -45,7 +43,7 @@ export class PlaybackDevice {
       !this.device.isTv() &&
       (this.connected() ||
         this.cast.isAvailable() ||
-        (this.cast.discoveryBlocked() && !this.localNetwork.refused()) ||
+        this.cast.discoveryWarning() ||
         this.airPlay.available() ||
         this.remote.targets().some((t) => !delegate || this.session.canMoveTo('remote', t.targetId)))
     );

@@ -4,7 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { NEVER, of, throwError } from 'rxjs';
 import { SetupComponent } from './setup';
-import { ServerConfigService } from '../../core/services/server-config.service';
+import { KnownServer, ServerConfigService } from '../../core/services/server-config.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { LocalNetworkDeniedError, LocalNetworkService } from '../../core/services/local-network.service';
@@ -94,6 +94,16 @@ describe('SetupComponent: local network refused', () => {
     expect(http.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/auth/me'), expect.anything());
     expect(c.failed()).toBe(true);
     expect(c.connecting()).toBe(false);
+  });
+});
+
+describe('SetupComponent: known server refused', () => {
+  it('shows the connection error like any unreachable server', async () => {
+    const guard = vi.fn().mockRejectedValue(new LocalNetworkDeniedError());
+    const c = await createComponent({ get: vi.fn() } as unknown as HttpClient, '', { guard } as unknown as Partial<LocalNetworkService>);
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    await c.useKnown({ url: 'http://nas.lan:3001' } as KnownServer);
+    expect(error).toHaveBeenCalledWith('setup.test_error');
   });
 });
 

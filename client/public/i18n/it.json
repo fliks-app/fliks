@@ -1033,10 +1033,6 @@
     "kpi_outbound_stale": "Nessun dato recente",
     "egress_error": "Impossibile caricare il traffico multimediale."
   },
-  "local_network": {
-    "denied": "Rete locale bloccata",
-    "open_settings": "Apri impostazioni"
-  },
   "setup": {
     "subtitle": "L'indirizzo del tuo server",
     "server_url": "Indirizzo del server",
@@ -4973,12 +4969,13 @@
     "empty_state": "Nessun dispositivo trovato sulla rete.",
     "searching": "Ricerca dispositivi…",
     "chromecast_row": "Chromecast…",
-    "cast_find": "Cerca Chromecast",
-    "cast_access_off": "Rete locale bloccata",
-    "cast_access_off_hint": "Consenti nelle Impostazioni",
+    "cast_warn_needed": "Ricerca sulla rete locale disattivata",
+    "cast_warn_refused": "Rete locale bloccata",
+    "cast_enable": "Consenti",
+    "cast_open_settings": "Apri impostazioni",
+    "cast_hide": "Nascondi",
     "cancel_connecting": "Annulla la connessione",
     "cast_title": "Cast",
-    "cast_blocked_hint": "Consenti la rete locale",
     "airplay_row": "AirPlay",
     "airplay_connected": "Connesso",
     "open_player": "Apri il lettore",

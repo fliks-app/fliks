@@ -10,6 +10,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../../core/services/auth.service';
+import { CastAccessComponent } from '../../../shared/cast-access/cast-access';
 import { CastService } from '../../../core/services/cast.service';
 import { CastSettingsService } from '../../../core/services/cast-settings.service';
 import {
@@ -25,7 +26,7 @@ import { formatTime } from '../../../core/utils/player.utils';
 /** Which accounts may control this device and vice versa; consent is a code read off the granting device's screen, so being in front of it is the proof. */
 @Component({
   selector: 'app-remote-settings',
-  imports: [DatePipe, FormsModule, TranslatePipe, ToggleFieldComponent],
+  imports: [CastAccessComponent, DatePipe, FormsModule, TranslatePipe, ToggleFieldComponent],
   templateUrl: './remote-settings.html',
 })
 export class RemoteSettingsPageComponent implements OnInit, OnDestroy {

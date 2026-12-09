@@ -1033,10 +1033,6 @@
     "kpi_outbound_stale": "Keine aktuellen Daten",
     "egress_error": "Der Medienverkehr konnte nicht geladen werden."
   },
-  "local_network": {
-    "denied": "Lokales Netzwerk gesperrt",
-    "open_settings": "Einstellungen öffnen"
-  },
   "setup": {
     "subtitle": "Die Adresse Ihres Servers",
     "server_url": "Serveradresse",
@@ -4973,12 +4969,13 @@
     "empty_state": "Keine Geräte im Netzwerk gefunden.",
     "searching": "Geräte werden gesucht…",
     "chromecast_row": "Chromecast…",
-    "cast_find": "Chromecasts suchen",
-    "cast_access_off": "Lokales Netzwerk gesperrt",
-    "cast_access_off_hint": "In den Einstellungen erlauben",
+    "cast_warn_needed": "Suche im lokalen Netzwerk aus",
+    "cast_warn_refused": "Lokales Netzwerk gesperrt",
+    "cast_enable": "Erlauben",
+    "cast_open_settings": "Einstellungen öffnen",
+    "cast_hide": "Ausblenden",
     "cancel_connecting": "Verbindung abbrechen",
     "cast_title": "Cast",
-    "cast_blocked_hint": "Lokales Netzwerk erlauben",
     "airplay_row": "AirPlay",
     "airplay_connected": "Verbunden",
     "open_player": "Player öffnen",

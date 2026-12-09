@@ -1033,10 +1033,6 @@
     "kpi_outbound_stale": "No recent data",
     "egress_error": "Media traffic could not be loaded."
   },
-  "local_network": {
-    "denied": "Local network blocked",
-    "open_settings": "Open settings"
-  },
   "setup": {
     "subtitle": "The address of your server",
     "server_url": "Server address",
@@ -4973,12 +4969,13 @@
     "empty_state": "No devices found on your network.",
     "searching": "Searching for devices…",
     "chromecast_row": "Chromecast…",
-    "cast_find": "Find Chromecasts",
-    "cast_access_off": "Local network blocked",
-    "cast_access_off_hint": "Allow in Settings",
+    "cast_warn_needed": "Local network search is off",
+    "cast_warn_refused": "Local network blocked",
+    "cast_enable": "Allow",
+    "cast_open_settings": "Open settings",
+    "cast_hide": "Hide",
     "cancel_connecting": "Cancel connection",
     "cast_title": "Cast",
-    "cast_blocked_hint": "Allow local network access",
     "airplay_row": "AirPlay",
     "airplay_connected": "Connected",
     "open_player": "Open the player",

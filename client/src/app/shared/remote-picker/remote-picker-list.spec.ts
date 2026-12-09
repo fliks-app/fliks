@@ -30,7 +30,7 @@ function setup(
       provideRouter([]),
       { provide: PlaybackDevice, useValue: playing },
       { provide: RemoteService, useValue: { targets: signal([]), selectedTargetId: signal(null), observedTargetId: signal(null), observedTarget: signal(null), refreshTargets: vi.fn(), canLoad: vi.fn(() => true), watchable: () => false, ...over.remote } },
-      { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), connecting: signal(false), discoveryBlocked: signal(false), discoveryRefused: signal(false), canRequestSession: signal(true), castDevices: signal([]), getCastDevices: vi.fn(), enableDiscovery: vi.fn(), ...over.cast } },
+      { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), connecting: signal(false), discoveryBlocked: signal(false), discoveryWarning: signal(false), discoveryRefused: signal(false), canRequestSession: signal(true), castDevices: signal([]), getCastDevices: vi.fn(), enableDiscovery: vi.fn(), ...over.cast } },
       { provide: AirPlayService, useValue: { available: signal(false) } },
       { provide: CastPlaybackTarget, useValue: {} },
       { provide: PlaybackSession, useValue: { isLocal: signal(false), kind: () => 'remote', observing: () => false, nowPlaying: signal({ title: 'Film' }), transfersTo: () => false, moveTo: vi.fn(), openPlayer: vi.fn(), ...over.session } },
@@ -253,22 +253,33 @@ describe('RemotePickerListComponent transfer sheet', () => {
 describe('RemotePickerListComponent cast access', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  const blocked = (refused: boolean, enableDiscovery = vi.fn()) =>
-    setup({ cast: { enumerates: true, isAvailable: signal(true), discoveryBlocked: signal(true), discoveryRefused: signal(refused), enableDiscovery } });
+  const blocked = (refused: boolean, enableDiscovery = vi.fn(), hideDiscoveryWarning = vi.fn()) =>
+    setup({ cast: { enumerates: true, isAvailable: signal(true), discoveryBlocked: signal(true), discoveryWarning: signal(true), discoveryRefused: signal(refused), enableDiscovery, hideDiscoveryWarning } });
 
-  it('offers the find row instead of the searching spinner while discovery is blocked', () => {
-    const { el } = blocked(false);
-    expect(el.textContent).toContain('remote.cast_find');
-    expect(el.textContent).not.toContain('remote.searching');
-    expect(el.querySelector('[data-keep-open]')).not.toBeNull();
-  });
-
-  it('presses through to enableDiscovery and says access is off once refused', () => {
+  it('warns with one enable action instead of the searching spinner while askable', () => {
     const enableDiscovery = vi.fn();
-    const { el } = blocked(true, enableDiscovery);
-    expect(el.textContent).toContain('remote.cast_access_off');
+    const { el } = blocked(false, enableDiscovery);
+    expect(el.textContent).toContain('remote.cast_enable');
+    expect(el.textContent).not.toContain('remote.searching');
+    expect(el.textContent).not.toContain('remote.cast_open_settings');
+    expect(el.textContent).not.toContain('remote.cast_hide');
     el.querySelector<HTMLButtonElement>('[data-keep-open]')!.click();
     expect(enableDiscovery).toHaveBeenCalled();
+  });
+
+  it('offers the settings and Hide once refused, and Hide hides the warning', () => {
+    const hideDiscoveryWarning = vi.fn();
+    const { el } = blocked(true, vi.fn(), hideDiscoveryWarning);
+    expect(el.textContent).toContain('remote.cast_warn_refused');
+    expect(el.textContent).toContain('remote.cast_open_settings');
+    const buttons = el.querySelectorAll<HTMLButtonElement>('[data-testid="cast-access"] button');
+    buttons[1].click();
+    expect(hideDiscoveryWarning).toHaveBeenCalled();
+  });
+
+  it('shows no warning once hidden', () => {
+    const { el } = setup({ cast: { enumerates: true, isAvailable: signal(true), discoveryBlocked: signal(true), discoveryRefused: signal(true), discoveryWarning: signal(false) } });
+    expect(el.querySelector('[data-testid="cast-access"]')).toBeNull();
   });
 
   it('offers no browser Chromecast row without the web SDK', () => {

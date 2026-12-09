@@ -288,6 +288,8 @@ export class CastService implements OnDestroy {
   private readonly castInBuild = signal(false);
   /** Android 17 hides every receiver until the local network permission is held. */
   readonly discoveryBlocked = computed(() => this.castInBuild() && !this.localNetwork.granted());
+  /** The picker warns about blocked discovery until the user hides it. */
+  readonly discoveryWarning = computed(() => this.discoveryBlocked() && !this.localNetwork.warningHidden());
   /** The permission is refused for good: only the app settings give it back. */
   readonly discoveryRefused = computed(() => this.localNetwork.refused());
   /** A session can be requested: a native sender, or the web SDK once loaded. */
@@ -967,8 +969,13 @@ export class CastService implements OnDestroy {
     this.remotePlayerController?.stop();
   }
 
-  /** Asks for the local network access discovery needs, then scans; once refused for good, opens the app settings. */
+  hideDiscoveryWarning(): void {
+    this.localNetwork.hideWarning();
+  }
+
+  /** Asks for the local network access discovery needs, then scans; once refused for good, opens the app settings. Un-hides the warning. */
   async enableDiscovery(): Promise<void> {
+    this.localNetwork.showWarning();
     if (this.localNetwork.refused()) return this.localNetwork.openSettings();
     if (await this.localNetwork.ensure()) await this.getCastDevices({ browse: true });
   }

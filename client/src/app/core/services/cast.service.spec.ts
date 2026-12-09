@@ -4,6 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CAST_BRIDGE, CastService } from './cast.service';
 import { CastSettingsService } from './cast-settings.service';
+import { LocalNetworkService } from './local-network.service';
 import { ToastService } from './toast.service';
 
 vi.mock('@capacitor/core', async () => ({
@@ -470,6 +471,20 @@ describe('CastService web session request', () => {
 
   it('reports no blocked discovery where Cast is not native', () => {
     expect(make(null).discoveryBlocked()).toBe(false);
+  });
+});
+
+describe('CastService discovery warning', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('hides on request and comes back when discovery is enabled again', async () => {
+    const svc = make(null);
+    const net = TestBed.inject(LocalNetworkService);
+    svc.hideDiscoveryWarning();
+    expect(net.warningHidden()).toBe(true);
+    await svc.enableDiscovery();
+    expect(net.warningHidden()).toBe(false);
+    expect(localStorage.getItem('fliks.localNetwork.warningHidden')).toBeNull();
   });
 });
 

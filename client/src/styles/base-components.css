@@ -877,3 +877,31 @@ app-hero-carousel .hc-dot:focus-visible::before {
   width: 2.25rem;
   height: 0.75rem;
 }
+
+/* Buttons inside a warning alert: one variant, colours set here only. */
+.alert-warning {
+  --alert-btn-bg: var(--color-warning-content);
+  --alert-btn-bg-hover: var(--color-warning-content);
+  --alert-btn-fg: var(--color-warning);
+  --alert-btn-ghost-fg: var(--color-warning-content);
+}
+.alert-warning .btn {
+  background-color: var(--alert-btn-bg);
+  border-color: var(--alert-btn-bg);
+  color: var(--alert-btn-fg);
+}
+.alert-warning .btn:hover,
+.alert-warning .btn:active {
+  background-color: var(--alert-btn-bg-hover);
+  border-color: var(--alert-btn-bg-hover);
+}
+.alert-warning .btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--alert-btn-ghost-fg);
+}
+.alert-warning .btn-ghost:hover,
+.alert-warning .btn-ghost:active {
+  background-color: rgb(26 26 26 / 0.12);
+  border-color: transparent;
+}

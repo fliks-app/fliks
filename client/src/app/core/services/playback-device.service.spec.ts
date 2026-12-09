@@ -5,19 +5,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AirPlayService } from './airplay.service';
 import { CastService } from './cast.service';
 import { DeviceService } from './device.service';
-import { LocalNetworkService } from './local-network.service';
 import { PlaybackDevice } from './playback-device.service';
 import { PlaybackSession } from './playback/playback-session';
 import { RemoteService } from './remote.service';
 
-function setup(o: { tv?: boolean; castAvailable?: boolean; blocked?: boolean; refused?: boolean; airplay?: boolean; airplayActive?: boolean; targets?: string[]; movable?: boolean; away?: boolean } = {}) {
+function setup(o: { tv?: boolean; castAvailable?: boolean; blocked?: boolean; hidden?: boolean; airplay?: boolean; airplayActive?: boolean; targets?: string[]; movable?: boolean; away?: boolean } = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
       provideTranslateService(),
       { provide: DeviceService, useValue: { isTv: () => !!o.tv, isTouch: () => false } },
-      { provide: CastService, useValue: { isAvailable: signal(!!o.castAvailable), discoveryBlocked: signal(!!o.blocked) } },
-      { provide: LocalNetworkService, useValue: { refused: signal(!!o.refused) } },
+      { provide: CastService, useValue: { isAvailable: signal(!!o.castAvailable), discoveryBlocked: signal(!!o.blocked), discoveryWarning: signal(!!o.blocked && !o.hidden) } },
       { provide: AirPlayService, useValue: { available: signal(!!o.airplay), routeActive: signal(!!o.airplayActive), videoActive: signal(false) } },
       { provide: RemoteService, useValue: { targets: signal((o.targets ?? []).map((targetId) => ({ targetId }))), observedCast: () => null, observedTarget: () => null } },
       { provide: PlaybackSession, useValue: { isLocal: () => !o.away, observing: () => false, kind: () => 'local', deviceName: () => null, canMoveTo: () => o.movable ?? true } },
@@ -62,10 +60,10 @@ describe('PlaybackDevice.canPick', () => {
     expect(setup().connected()).toBe(false);
   });
 
-  it('offers the unblock entry until the permission is refused for good', () => {
+  it('offers the unblock entry until the warning is hidden', () => {
     expect(setup({ blocked: true }).canPick()).toBe(true);
     TestBed.resetTestingModule();
-    expect(setup({ blocked: true, refused: true }).canPick()).toBe(false);
+    expect(setup({ blocked: true, hidden: true }).canPick()).toBe(false);
   });
 
   it('counts an AirPlay route as a connected device', () => {

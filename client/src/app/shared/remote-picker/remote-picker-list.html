@@ -53,6 +53,10 @@
   <button type="button" class="dropdown-item w-full text-white" (click)="castService.cancelConnecting()">{{ 'remote.cancel_connecting' | translate }}</button>
 }
 
+@if (castService.discoveryWarning()) {
+  <div class="px-1 pb-2"><app-cast-access [hideable]="true" /></div>
+}
+
 @if (castSearching()) {
   <div class="flex items-center gap-3 text-sm opacity-70 px-3 py-2">
     <span class="loading loading-spinner loading-xs"></span>
@@ -60,7 +64,7 @@
   </div>
 }
 
-@if (pickerRows().length === 0 && !castSearching()) {
+@if (pickerRows().length === 0 && !castSearching() && !castService.discoveryWarning()) {
   <p class="text-sm opacity-70 px-3 py-4 text-center">{{ 'remote.empty_state' | translate }}</p>
 }
 
@@ -68,7 +72,7 @@
   <!-- Accented only for the device in use: on every row it read as a state the list does not have. -->
   @let iconClass = row.connected ? 'h-5 w-5 shrink-0 text-info' : 'h-5 w-5 shrink-0';
   <div class="flex items-center gap-1">
-    <button type="button" class="dropdown-item min-w-0 flex-1 text-white disabled:opacity-50 disabled:cursor-default" [disabled]="!pressable(row)" [attr.data-keep-open]="row.kind === 'cast-access' ? '' : null" (click)="selectRow(row)">
+    <button type="button" class="dropdown-item min-w-0 flex-1 text-white disabled:opacity-50 disabled:cursor-default" [disabled]="!pressable(row)" (click)="selectRow(row)">
       <app-device-icon [icon]="row.icon" [iconClass]="iconClass" />
       <span class="flex flex-col items-start min-w-0 flex-1">
         <span class="flex w-full min-w-0 gap-1 text-left">

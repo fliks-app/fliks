@@ -19,11 +19,12 @@ import { deviceLabelText } from '../../core/utils/format-device-label';
 import { PlaybackDevice } from '../../core/services/playback-device.service';
 import { deviceIconFor, type DeviceIcon } from '../../core/utils/device-icon';
 import { DeviceIconComponent } from '../device-chip/device-icon';
+import { CastAccessComponent } from '../cast-access/cast-access';
 
 const LAST_USED_KEY = 'fliks.remote.lastUsedPickerRow';
 
 export interface PickerRow {
-  kind: 'local' | 'remote' | 'cast' | 'cast-web' | 'cast-access' | 'airplay';
+  kind: 'local' | 'remote' | 'cast' | 'cast-web' | 'airplay';
   id: string;
   icon: DeviceIcon;
   label: string;
@@ -40,6 +41,7 @@ export interface PickerRow {
 @Component({
   selector: 'app-remote-picker-list',
   imports: [
+    CastAccessComponent,
     TranslatePipe,
     DeviceIconComponent,
     RouterLink, LucideDynamicIcon,
@@ -139,16 +141,6 @@ export class RemotePickerListComponent {
   protected readonly pickerRows: Signal<PickerRow[]> = computed(() => {
     const rows: PickerRow[] = [];
     if (!this.takeHere()) rows.push(this.localRow());
-    if (this.castService.discoveryBlocked()) {
-      const off = this.castService.discoveryRefused();
-      rows.push({
-        kind: 'cast-access',
-        id: 'cast-access',
-        icon: 'cast',
-        label: this.translate.instant(off ? 'remote.cast_access_off' : 'remote.cast_find'),
-        subtitle: off ? this.translate.instant('remote.cast_access_off_hint') : null,
-      });
-    }
     if (!this.enumerates && this.castService.canRequestSession()) {
       const connected = this.castService.isConnected();
       rows.push({
@@ -250,10 +242,6 @@ export class RemotePickerListComponent {
   }
 
   selectRow(row: PickerRow): void {
-    if (row.kind === 'cast-access') {
-      void this.castService.enableDiscovery();
-      return;
-    }
     // The system picker is also where AirPlay is left, so `connected` changes
     // nothing here.
     if (row.kind === 'airplay') {
