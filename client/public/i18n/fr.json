@@ -1033,6 +1033,10 @@
     "kpi_outbound_stale": "Aucune donnée récente",
     "egress_error": "Impossible de charger le trafic média."
   },
+  "local_network": {
+    "denied": "L'accès au réseau local est désactivé : Fliks ne peut pas joindre les serveurs et appareils de votre réseau. Autorisez les appareils à proximité dans les réglages de l'application.",
+    "open_settings": "Ouvrir les réglages"
+  },
   "setup": {
     "subtitle": "L'adresse de votre serveur",
     "server_url": "Adresse du serveur",

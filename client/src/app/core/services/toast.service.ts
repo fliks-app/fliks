@@ -49,8 +49,8 @@ export class ToastService {
     this.add(message, 'error', duration);
   }
 
-  warning(message: string, duration = 5000) {
-    this.add(message, 'warning', duration);
+  warning(message: string, duration = 5000, ...actions: ToastAction[]) {
+    this.add(message, 'warning', duration, actions);
   }
 
   info(message: string, duration = 4000, ...actions: ToastAction[]) {

@@ -1033,6 +1033,10 @@
     "kpi_outbound_stale": "No recent data",
     "egress_error": "Media traffic could not be loaded."
   },
+  "local_network": {
+    "denied": "Local network access is off, so Fliks cannot reach servers and devices on your network. Allow Nearby devices in the app settings.",
+    "open_settings": "Open settings"
+  },
   "setup": {
     "subtitle": "The address of your server",
     "server_url": "Server address",

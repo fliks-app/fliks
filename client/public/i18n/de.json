@@ -1033,6 +1033,10 @@
     "kpi_outbound_stale": "Keine aktuellen Daten",
     "egress_error": "Der Medienverkehr konnte nicht geladen werden."
   },
+  "local_network": {
+    "denied": "Der Zugriff auf das lokale Netzwerk ist aus, daher erreicht Fliks keine Server und Geräte in Ihrem Netzwerk. Erlauben Sie Geräte in der Nähe in den App-Einstellungen.",
+    "open_settings": "Einstellungen öffnen"
+  },
   "setup": {
     "subtitle": "Die Adresse Ihres Servers",
     "server_url": "Serveradresse",

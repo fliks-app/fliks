@@ -16,6 +16,7 @@ import { ServerConfigService, KnownServer } from '../../core/services/server-con
 import { AuthService } from '../../core/services/auth.service';
 import { SessionStoreService } from '../../core/services/session-store.service';
 import { ToastService } from '../../core/services/toast.service';
+import { LocalNetworkService } from '../../core/services/local-network.service';
 import { ModalComponent } from '../../shared/components/modal';
 
 /** Probe https directly: an http host that 301s to https is unreachable from the native app, as the redirect lacks CORS headers. */
@@ -40,6 +41,7 @@ export class SetupComponent {
   private readonly http = inject(HttpClient);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
+  private readonly localNetwork = inject(LocalNetworkService);
 
   readonly url = signal(this.serverConfig.serverUrl() || 'http://');
   /** Probe-then-switch of the typed address in flight. */
@@ -95,11 +97,13 @@ export class SetupComponent {
   /** 401 counts as reachable: the server answered, we're just not logged in. */
   private async reachable(base: string, cancel$: Observable<void> = NEVER): Promise<boolean> {
     try {
-      await this.serverConfig.probe(base, () =>
-        firstValueFrom(
-          this.http
-            .get(`${base}/api/auth/me`, { responseType: 'json' })
-            .pipe(timeout(PROBE_TIMEOUT_MS), takeUntil(cancel$)),
+      await this.localNetwork.guard(base, () =>
+        this.serverConfig.probe(base, () =>
+          firstValueFrom(
+            this.http
+              .get(`${base}/api/auth/me`, { responseType: 'json' })
+              .pipe(timeout(PROBE_TIMEOUT_MS), takeUntil(cancel$)),
+          ),
         ),
       );
       return true;
