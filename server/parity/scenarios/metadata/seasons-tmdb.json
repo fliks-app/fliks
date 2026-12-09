@@ -25,6 +25,7 @@
               {
                 "airDate": "2008-01-20",
                 "episodeNumber": 1,
+                "externalIds": [],
                 "overview": null,
                 "runtime": 47,
                 "stillUrl": "/api/images/remote/T7WvUEXgPlZzzEOaEKFz8Q/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avdzc4MC9zdGlsbDAuanBn",
@@ -42,6 +43,7 @@
               {
                 "airDate": "2008-01-20",
                 "episodeNumber": 1,
+                "externalIds": [],
                 "overview": null,
                 "runtime": 47,
                 "stillUrl": "/api/images/remote/T7WvUEXgPlZzzEOaEKFz8Q/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avdzc4MC9zdGlsbDAuanBn",
@@ -50,6 +52,7 @@
               {
                 "airDate": "2008-01-20",
                 "episodeNumber": 2,
+                "externalIds": [],
                 "overview": null,
                 "runtime": 47,
                 "stillUrl": null,

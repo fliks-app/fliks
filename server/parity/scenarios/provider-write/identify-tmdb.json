@@ -151,7 +151,7 @@
           "collection": null,
           "contentRating": null,
           "digitalRelease": "1999-09-21",
-          "fanartUrl": "/api/images/remote/4Itjviq1chcnLKh0KhZfLw/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmFjazEwMDIuanBn",
+          "fanartUrl": "/api/images/remote/B8Z2iWr-QV-VTGKSaqqY7A/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYjMuanBn",
           "fieldSources": {
             "alternativeTitles": {
               "locked": false,
@@ -261,7 +261,7 @@
               "Warner Bros."
             ],
             "productionCountries": [
-              "United States of America"
+              "US"
             ],
             "revenue": "2000",
             "tagline": "Welcome to the Real World.",

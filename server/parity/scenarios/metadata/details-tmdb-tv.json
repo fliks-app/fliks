@@ -18,9 +18,7 @@
       "as": "readonly",
       "expect": {
         "body": {
-          "additionalFanartUrls": [
-            "/api/images/remote/eFIqOpspUXU3kmfrikuD0w/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmIyLmpwZw"
-          ],
+          "additionalFanartUrls": [],
           "alternativeTitles": [
             "Breaking Bad (US)"
           ],
@@ -34,10 +32,11 @@
               "order": 0
             }
           ],
+          "certifications": [],
           "crew": [],
           "digitalRelease": null,
           "episodeCount": 5,
-          "fanartUrl": null,
+          "fanartUrl": "/api/images/remote/eFIqOpspUXU3kmfrikuD0w/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvYmIyLmpwZw",
           "genreIds": [
             18
           ],

@@ -37,7 +37,8 @@
           "ageRating": null,
           "alternativeTitles": [
             "BB",
-            "breaking bad"
+            "breaking bad",
+            "Better Call (fr)"
           ],
           "contentRating": null,
           "digitalRelease": null,
@@ -141,7 +142,8 @@
           "ageRating": null,
           "alternativeTitles": [
             "BB",
-            "breaking bad"
+            "breaking bad",
+            "Better Call (fr)"
           ],
           "collection": null,
           "contentRating": null,
@@ -241,14 +243,14 @@
             "keywords": [
               "crime"
             ],
-            "originalLanguage": "eng",
+            "originalLanguage": "en",
             "popularity": null,
             "productionCompanies": [
               "AMC",
               "Gran Via"
             ],
             "productionCountries": [
-              "usa"
+              "US"
             ],
             "revenue": null,
             "tagline": null,
