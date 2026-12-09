@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// First-run / "change server" screen. Test hits the candidate URL directly
-/// (not yet saved, so not through `APIClient`/`ServerStore`) — a 401 means the
-/// server is reachable but not authenticated, which is the expected state.
+/// First-run / "change server" screen. Connect probes the typed URL directly
+/// (not yet saved, so not through `APIClient`) and only saves a server that answers.
 struct ServerSetupView: View {
     @Environment(ServerStore.self) private var server
     @Environment(AuthService.self) private var auth
 
     @State private var url: String
-    @State private var testing = false
-    @State private var testOk: Bool?
+    @State private var connectTask: Task<Void, Never>?
+    @State private var failed = false
 
     init() {
         let current = ServerStore.shared.url
@@ -18,30 +17,38 @@ struct ServerSetupView: View {
 
     var body: some View {
         VStack(spacing: 28) {
+            Image("FliksLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 120)
+                .padding(.bottom, 12)
+
             Text(tr("setup.title")).font(.system(size: 44, weight: .bold))
 
             TextField(tr("setup.url_placeholder"), text: $url)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
                 .frame(maxWidth: 700)
-                .onSubmit { Task { await test() } }
-                .onChange(of: url) { _, _ in testOk = nil }
-
-            HStack(spacing: 20) {
-                Button(tr("setup.test")) { Task { await test() } }
-                    .disabled(testing)
-                if testOk == true {
-                    Button(tr("setup.save")) { save() }
-                        .buttonStyle(.borderedProminent)
+                .onSubmit(connect)
+                .onChange(of: url) { _, _ in
+                    connectTask?.cancel()
+                    connectTask = nil
+                    failed = false
                 }
-            }
 
-            if testing {
-                ProgressView()
-            } else if let testOk {
-                Text(testOk ? tr("setup.test_success") : tr("setup.test_error"))
-                    .foregroundStyle(testOk ? .green : .red)
+            // Stays enabled while busy: disabling the focused button would throw focus elsewhere.
+            Button(action: connect) {
+                HStack(spacing: 16) {
+                    if connectTask != nil { ProgressView() }
+                    Text(tr("setup.connect"))
+                }
+                .frame(minWidth: 400)
             }
+            .buttonStyle(.borderedProminent)
+
+            Text(tr("setup.test_error"))
+                .foregroundStyle(.red)
+                .opacity(failed ? 1 : 0)
 
             if !server.knownServers.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
@@ -66,32 +73,46 @@ struct ServerSetupView: View {
             }
         }
         .padding(60)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            RadialGradient(colors: [Color.fliks("primary").opacity(0.35), .black],
+                           center: .top, startRadius: 0, endRadius: 1400)
+                .ignoresSafeArea()
+        )
+        // The logo's wordmark is white: this screen stays dark whatever the system appearance.
+        .environment(\.colorScheme, .dark)
     }
 
-    private func test() async {
-        let trimmed = trimSlashes(url)
-        guard let u = URL(string: trimmed + "/api/auth/me") else {
-            testOk = false
-            return
+    private func connect() {
+        let base = trimSlashes(url)
+        guard connectTask == nil, URL(string: base)?.host?.isEmpty == false else { return }
+        failed = false
+        connectTask = Task {
+            let ok = await reachable(base)
+            guard !Task.isCancelled else { return }
+            connectTask = nil
+            if ok {
+                server.save(base)
+                auth.resetForServerSwitch()
+            } else {
+                failed = true
+            }
         }
-        testing = true
-        testOk = nil
+    }
+
+    /// 401 counts as reachable: the server answered, we're just not signed in.
+    private func reachable(_ base: String) async -> Bool {
+        guard let u = URL(string: base + "/api/auth/me") else { return false }
         do {
-            let (_, response) = try await URLSession.shared.data(from: u)
+            let (_, response) = try await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 10))
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            testOk = status == 401 || (200..<300).contains(status)
+            return status == 401 || (200..<300).contains(status)
         } catch {
-            testOk = false
+            return false
         }
-        testing = false
     }
 
-    private func save() {
-        server.save(trimSlashes(url))
-        auth.resetForServerSwitch()
-    }
-
-    /// One-tap "use this server" — already known, skip the test step.
+    /// One-tap "use this server": already known, no probe.
     private func useKnown(_ known: KnownServer) {
         server.save(known.url)
         auth.resetForServerSwitch()
