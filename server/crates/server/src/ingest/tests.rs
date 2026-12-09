@@ -4393,6 +4393,60 @@ mod relink_identified {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn the_isbn_a_scan_names_is_a_pickable_edition_id(pool: PgPool) {
+        let ol = anchor().find(Namespace::ISBN, ISBN, "OL1W").edition(
+            Namespace::ISBN,
+            ISBN,
+            json!({"externalId": "OL1M", "title": "Alpha", "isbn13": [ISBN]}),
+        );
+        let c = ctx_with(pool, Some(Arc::new(ol))).await;
+        let l = shelf(&c).await;
+        let file = c.dir.join("books/Alpha/Alpha.epub");
+        touch(&file, b"a");
+        for _ in 0..2 {
+            let (s, b) = call(
+                &c,
+                "POST",
+                URL,
+                &c.admin,
+                pick(l, "Alpha", &file, "isbn", ISBN),
+            )
+            .await;
+            assert_eq!(s, 201, "{b}");
+        }
+        let m: i32 = sqlx::query_scalar("SELECT id FROM media WHERE type = 'book'")
+            .fetch_one(&c.st.db)
+            .await
+            .unwrap();
+        assert_eq!(work_of(&c, m).await.as_deref(), Some("OL1W"));
+        let held = format!(
+            "SELECT count(*) FROM edition_external_ids WHERE provider = 'isbn' AND value = '{ISBN}'"
+        );
+        assert_eq!(count(&c, &held).await, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_isbn_needs_a_provider_that_reads_isbn_editions(pool: PgPool) {
+        let c = ctx_with(pool, Some(Arc::new(Books::new(Namespace::AUDIBLE)))).await;
+        let l = shelf(&c).await;
+        let file = c.dir.join("books/Alpha/Alpha.epub");
+        touch(&file, b"a");
+        let (s, b) = call(
+            &c,
+            "POST",
+            URL,
+            &c.admin,
+            pick(l, "Alpha", &file, "isbn", ISBN),
+        )
+        .await;
+        assert_eq!(
+            (s, b["message"].clone()),
+            (400, json!("Unknown provider: isbn")),
+            "{b}"
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_non_canonical_id_is_refused(pool: PgPool) {
         let c = ctx_with(pool, super::video_provider(Namespace::TMDB)).await;
         let lib = c.dir.join("movies");

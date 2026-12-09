@@ -222,10 +222,16 @@ impl Metadata {
         self.pick(name, self.order(kind), |p| p.supports(kind))
     }
 
-    /// The providers whose answers carry ids of `ns` (an ASIN is Audible's and Audnexus's).
+    /// The providers that answer ids of `ns`: an ASIN is Audible's and Audnexus's, an ISBN the
+    /// edition read of the book providers whose manifests declare it.
     fn owners(ns: Namespace) -> Vec<Namespace> {
         match ns {
             Namespace::ASIN => vec![Namespace::AUDIBLE, Namespace::AUDNEXUS],
+            Namespace::ISBN => vec![
+                Namespace::OPENLIBRARY,
+                Namespace::BNF,
+                Namespace::GOOGLEBOOKS,
+            ],
             ns => vec![ns],
         }
     }
