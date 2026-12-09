@@ -15,15 +15,11 @@
 		47D909B6CD1B2D1CBFEBE82D /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C32A8CCD7F66FC8195E8912 /* NotificationService.swift */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
-		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		5A45E877D61253F627EFBAD2 /* StoredSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F07ADB48AD724D32DB8BC0 /* StoredSessions.swift */; };
 		5E38BE1275ECAEDC374D9745 /* PushStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E824DE4C0A219E49AA346A /* PushStore.swift */; };
-		C1C0000000000000000A0001 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C0000000000000000F0001 /* Keychain.swift */; };
-		C1C0000000000000000A0002 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C0000000000000000F0001 /* Keychain.swift */; };
-		C1C0000000000000000A0003 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C0000000000000000F0001 /* Keychain.swift */; };
 		5E5C0000000000000000A001 /* SessionVaultPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5C0000000000000000F001 /* SessionVaultPlugin.swift */; };
 		689E5DECE5EF205C751EA55D /* PushPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADBE5B03FDE104FA76BA77D /* PushPipeline.swift */; };
 		6CA7EC26B1C17E4E06EF7BCE /* PushCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EEBEAD61E0136F360B56051 /* PushCrypto.swift */; };
@@ -33,17 +29,21 @@
 		8EC13A645AB0A3781521BCA1 /* PushRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEFBB3FB5003BF8A113A43BF /* PushRelay.swift */; };
 		9C2BCC01916B819D1E233AEE /* PushRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEFBB3FB5003BF8A113A43BF /* PushRelay.swift */; };
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
+		A1B2C3D4E5F60718293A4B5C /* StoredSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F07ADB48AD724D32DB8BC0 /* StoredSessions.swift */; };
 		A46AF8B6F4774791753BFA31 /* PushPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADBE5B03FDE104FA76BA77D /* PushPipeline.swift */; };
 		A5BFFD74DD3ACBEA9EFFE03C /* DownloadLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CFB5B9999E3F369F363538 /* DownloadLiveActivity.swift */; };
 		AD064E5A97801D880D5616B1 /* PushStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E824DE4C0A219E49AA346A /* PushStore.swift */; };
 		AED749C707FF4EA235095A4D /* FliksNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8CF0FCA4483F5E6E515EF794 /* FliksNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AF804DDB1004FCAAF656A79F /* PushCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EEBEAD61E0136F360B56051 /* PushCrypto.swift */; };
 		B4FAD3CDE59AEC83E483F43E /* PushPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADBE5B03FDE104FA76BA77D /* PushPipeline.swift */; };
-		A1B2C3D4E5F60718293A4B5C /* StoredSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F07ADB48AD724D32DB8BC0 /* StoredSessions.swift */; };
 		B587692189D7023F78DC7069 /* PushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384895F3430BEB1FEED8793A /* PushTests.swift */; };
+		C1C0000000000000000A0001 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C0000000000000000F0001 /* Keychain.swift */; };
+		C1C0000000000000000A0002 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C0000000000000000F0001 /* Keychain.swift */; };
+		C1C0000000000000000A0003 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C0000000000000000F0001 /* Keychain.swift */; };
 		C7DE5EC0740E18AE7F2C32B8 /* PushPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EAB82DEF990FC867EB3A259 /* PushPlugin.swift */; };
 		D8CF1F0AE41B7CE25C014719 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 202EEC1969DA16E6AB79EA32 /* PushNotifications.swift */; };
 		DDA1A6BB527B466CBB92C6F9 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F95214B133B7B5140D7D297 /* Foundation.framework */; };
+		DFF3BCB3A2B4F8B24CB89B95 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07942ED5C199A687191A184 /* App.swift */; };
 		E767D512577E33EDD09F137D /* DownloadActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8546BB7ADC2E5B59E726E7ED /* DownloadActivityAttributes.swift */; };
 		EE4237B786C819AED7B10DF6 /* PushRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEFBB3FB5003BF8A113A43BF /* PushRelay.swift */; };
 		F1000001AAAA000000000001 /* FlksViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000011 /* FlksViewController.swift */; };
@@ -63,13 +63,14 @@
 		F1000001AAAA0000000000E1 /* NowPlayingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA0000000000D1 /* NowPlayingController.swift */; };
 		F1000001AAAA0000000000E2 /* AirPlayPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA0000000000D2 /* AirPlayPlugin.swift */; };
 		F1000001AAAA0000000000F2 /* SaveFilePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA0000000000F1 /* SaveFilePlugin.swift */; };
-		F1000001AAAA000000000F02 /* FileDownloadPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000F01 /* FileDownloadPlugin.swift */; };
 		F1000001AAAA0000000000FA /* KaraokeMicPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA0000000000FB /* KaraokeMicPlugin.swift */; };
 		F1000001AAAA000000000A02 /* WebAuthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000A01 /* WebAuthPlugin.swift */; };
 		F1000001AAAA000000000A12 /* NativePlayerTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000A11 /* NativePlayerTypes.swift */; };
 		F1000001AAAA000000000A22 /* NativePlayerObservers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000A21 /* NativePlayerObservers.swift */; };
 		F1000001AAAA000000000B02 /* AudioPlayerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000B01 /* AudioPlayerPlugin.swift */; };
 		F1000001AAAA000000000B12 /* CastPluginListeners.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000B11 /* CastPluginListeners.swift */; };
+		F1000001AAAA000000000F02 /* FileDownloadPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000F01 /* FileDownloadPlugin.swift */; };
+		F1B0E95D608FBD26E92BDF8F /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5289895C6285A8FD6DFCC0F4 /* CapacitorView.swift */; };
 		F6AA9C117BDF6A4608AA1039 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F95214B133B7B5140D7D297 /* Foundation.framework */; };
 		F954F4DC03C3615047B0AABF /* DownloadActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8546BB7ADC2E5B59E726E7ED /* DownloadActivityAttributes.swift */; };
 		F9A0000200000000000000A1 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A0000100000000000000A1 /* SceneDelegate.swift */; };
@@ -132,12 +133,13 @@
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		504EC30C1FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		504EC30E1FED79650016851F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		5289895C6285A8FD6DFCC0F4 /* CapacitorView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		5C32A8CCD7F66FC8195E8912 /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		5E5C0000000000000000F001 /* SessionVaultPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionVaultPlugin.swift; sourceTree = "<group>"; };
 		5EEBEAD61E0136F360B56051 /* PushCrypto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushCrypto.swift; sourceTree = "<group>"; };
 		6EAB82DEF990FC867EB3A259 /* PushPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushPlugin.swift; sourceTree = "<group>"; };
 		6F95214B133B7B5140D7D297 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -149,9 +151,11 @@
 		AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.release.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"; sourceTree = "<group>"; };
 		B1CFB5B9999E3F369F363538 /* DownloadLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DownloadLiveActivity.swift; sourceTree = "<group>"; };
 		BC99CC4CB53DBB4F24A90E57 /* it */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C1C0000000000000000F0001 /* Keychain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		C8C44AE1EF39FC107144FD0F /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
 		CA429D65792601203ADADF19 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D1D7E931CF4068654562550B /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Localizable.strings; sourceTree = "<group>"; };
+		E07942ED5C199A687191A184 /* App.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		E602C63295CCFAA90DB4CE13 /* BundledText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BundledText.swift; sourceTree = "<group>"; };
 		F1000001AAAA000000000011 /* FlksViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlksViewController.swift; sourceTree = "<group>"; };
 		F1000001AAAA000000000012 /* HdrPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HdrPlugin.swift; sourceTree = "<group>"; };
@@ -170,7 +174,6 @@
 		F1000001AAAA0000000000D1 /* NowPlayingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingController.swift; sourceTree = "<group>"; };
 		F1000001AAAA0000000000D2 /* AirPlayPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayPlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA0000000000F1 /* SaveFilePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveFilePlugin.swift; sourceTree = "<group>"; };
-		F1000001AAAA000000000F01 /* FileDownloadPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDownloadPlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA0000000000FB /* KaraokeMicPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KaraokeMicPlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA000000000A01 /* WebAuthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthPlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA000000000A11 /* NativePlayerTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePlayerTypes.swift; sourceTree = "<group>"; };
@@ -178,8 +181,7 @@
 		F1000001AAAA000000000B01 /* AudioPlayerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPlayerPlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA000000000B11 /* CastPluginListeners.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastPluginListeners.swift; sourceTree = "<group>"; };
 		F1000001AAAA000000000C01 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
-		C1C0000000000000000F0001 /* Keychain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
-		5E5C0000000000000000F001 /* SessionVaultPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionVaultPlugin.swift; sourceTree = "<group>"; };
+		F1000001AAAA000000000F01 /* FileDownloadPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDownloadPlugin.swift; sourceTree = "<group>"; };
 		F1E824DE4C0A219E49AA346A /* PushStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushStore.swift; sourceTree = "<group>"; };
 		F9A0000100000000000000A1 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		F9B000010000000000000001 /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySceneDelegate.swift; sourceTree = "<group>"; };
@@ -307,7 +309,6 @@
 				F1000001AAAA0000000000C1 /* CalendarPlugin.swift */,
 				F1000001AAAA0000000000A91 /* RemoteNotificationPlugin.swift */,
 				F1000001AAAA000000000B01 /* AudioPlayerPlugin.swift */,
-				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
@@ -319,6 +320,8 @@
 				93F07ADB48AD724D32DB8BC0 /* StoredSessions.swift */,
 				5E5C0000000000000000F001 /* SessionVaultPlugin.swift */,
 				B7D38D4C0C960DAD1D945B5A /* Localizable.strings */,
+				E07942ED5C199A687191A184 /* App.swift */,
+				5289895C6285A8FD6DFCC0F4 /* CapacitorView.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -509,7 +512,6 @@
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
-				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				71341FA2F278CDBBCBA36D97 /* Localizable.strings in Resources */,
 			);
@@ -641,6 +643,8 @@
 				5E38BE1275ECAEDC374D9745 /* PushStore.swift in Sources */,
 				C1C0000000000000000A0002 /* Keychain.swift in Sources */,
 				5E5C0000000000000000A001 /* SessionVaultPlugin.swift in Sources */,
+				DFF3BCB3A2B4F8B24CB89B95 /* App.swift in Sources */,
+				F1B0E95D608FBD26E92BDF8F /* CapacitorView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -691,14 +695,6 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
-		504EC30B1FED79650016851F /* Main.storyboard */ = {
-			isa = PBXVariantGroup;
-			children = (
-				504EC30C1FED79650016851F /* Base */,
-			);
-			name = Main.storyboard;
-			sourceTree = "<group>";
-		};
 		504EC3101FED79650016851F /* LaunchScreen.storyboard */ = {
 			isa = PBXVariantGroup;
 			children = (
@@ -755,7 +751,7 @@
 				INFOPLIST_FILE = FliksNotificationService/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				MARKETING_VERSION = 7.5.2; /* x-release-please-version */
+				MARKETING_VERSION = 7.5.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(FLIKS_APP_ID).NotificationService";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -827,8 +823,6 @@
 		504EC3151FED79650016851F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				FLIKS_APP_ID = media.fliks.app;
-				FLIKS_APP_NAME = Fliks;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
@@ -860,6 +854,8 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				FLIKS_APP_ID = media.fliks.app;
+				FLIKS_APP_NAME = Fliks;
 				FLIKS_CAST_APP_ID = 66BF4DAE;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -890,7 +886,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 7.5.2; /* x-release-please-version */
+				MARKETING_VERSION = 7.5.2;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(FLIKS_APP_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -913,7 +909,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 7.5.2; /* x-release-please-version */
+				MARKETING_VERSION = 7.5.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(FLIKS_APP_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -933,7 +929,7 @@
 				INFOPLIST_FILE = FliksDownloadWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				MARKETING_VERSION = 7.5.2; /* x-release-please-version */
+				MARKETING_VERSION = 7.5.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(FLIKS_APP_ID).DownloadWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -955,7 +951,7 @@
 				INFOPLIST_FILE = FliksNotificationService/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				MARKETING_VERSION = 7.5.2; /* x-release-please-version */
+				MARKETING_VERSION = 7.5.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(FLIKS_APP_ID).NotificationService";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -978,7 +974,7 @@
 				INFOPLIST_FILE = FliksDownloadWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				MARKETING_VERSION = 7.5.2; /* x-release-please-version */
+				MARKETING_VERSION = 7.5.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(FLIKS_APP_ID).DownloadWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
