@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, take } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
 import { Immersive } from './core/plugins/immersive.plugin';
+import { hideSplash } from './core/utils/splash';
 import { App as CapApp } from '@capacitor/app';
 import { hasPending } from './core/services/oidc';
 import { SplashScreen } from '@capacitor/splash-screen';
@@ -160,7 +161,7 @@ export class App implements OnInit, OnDestroy {
         // Defer one frame so the rendered template has actually painted before
         // the splash fades out — otherwise the user briefly sees a blank app.
         requestAnimationFrame(() => {
-          void SplashScreen.hide({ fadeOutDuration: 200 });
+          void hideSplash(() => SplashScreen.hide({ fadeOutDuration: 200 }));
           // Cold start: splash teardown drops the window insets, leaving the status bar opaque; re-assert edge-to-edge after hide() settles
           // (chaining directly on hide() resolves too early).
           if (Capacitor.getPlatform() === 'android') {

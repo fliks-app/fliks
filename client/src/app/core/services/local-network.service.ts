@@ -1,9 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { NavigationEnd, Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { TranslateService } from '@ngx-translate/core';
-import { filter, firstValueFrom } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { LocalNetwork } from '../plugins/local-network.plugin';
+import { splashHidden } from '../utils/splash';
 import { DeviceService } from './device.service';
 import { ToastService } from './toast.service';
 
@@ -14,14 +14,11 @@ export class LocalNetworkDeniedError extends Error {
   }
 }
 
-const SPLASH_FADE_MS = 500;
-
 /** Asks Android 17 for the local network permission when the app is about to reach a LAN address; never otherwise. */
 @Injectable({ providedIn: 'root' })
 export class LocalNetworkService {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly router = inject(Router);
   private readonly device = inject(DeviceService);
   private readonly enabled = Capacitor.getPlatform() === 'android';
   private pending: Promise<boolean> | null = null;
@@ -62,8 +59,7 @@ export class LocalNetworkService {
     const [message, label] = await Promise.all(
       ['local_network.denied', 'local_network.open_settings'].map((key) => firstValueFrom(this.translate.get(key))),
     );
-    if (!this.router.navigated) await firstValueFrom(this.router.events.pipe(filter((e) => e instanceof NavigationEnd)));
-    await new Promise((resolve) => setTimeout(resolve, SPLASH_FADE_MS));
+    await splashHidden;
     if (this.device.isTv()) this.toast.notify({ title: 'Fliks', body: message, tv: true, actions: [] });
     else this.toast.warning(message, 10_000, { label, run: () => void LocalNetwork.openSettings() });
   }
