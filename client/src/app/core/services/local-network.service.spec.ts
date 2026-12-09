@@ -7,7 +7,8 @@ import { LocalNetworkDeniedError, LocalNetworkService } from './local-network.se
 import { ToastService } from './toast.service';
 import { hideSplash } from '../utils/splash';
 
-const { plugin } = vi.hoisted(() => ({ plugin: { needsPermission: vi.fn(), requestPermission: vi.fn(), openSettings: vi.fn() } }));
+const { plugin } = vi.hoisted(() => ({ plugin: { needsPermission: vi.fn(), requestPermission: vi.fn(), checkPermission: vi.fn(), openSettings: vi.fn() } }));
+vi.mock('@capacitor/app', () => ({ App: { addListener: vi.fn() } }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android' }, registerPlugin: () => plugin }));
 
 void hideSplash(async () => {});
@@ -97,5 +98,17 @@ describe('LocalNetworkService', () => {
     plugin.needsPermission.mockResolvedValue({ needed: false });
     expect(await service.guard('https://media.example.com', () => Promise.resolve('ok'))).toBe('ok');
     expect(plugin.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('tracks the grant and a refusal for good, cleared once granted', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: true });
+    plugin.requestPermission.mockResolvedValue({ granted: false, blocked: true });
+    await service.ensure();
+    expect(service.granted()).toBe(false);
+    expect(service.refused()).toBe(true);
+    plugin.requestPermission.mockResolvedValue({ granted: true, blocked: false });
+    await service.ensure();
+    expect(service.granted()).toBe(true);
+    expect(service.refused()).toBe(false);
   });
 });

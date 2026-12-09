@@ -280,6 +280,14 @@ export class CastService implements OnDestroy {
 
   /** True when the sender lists devices itself, else the picker offers the single row opening the browser's Cast dialog. */
   readonly enumerates = this.hasCastBridge;
+  /** Cast exists in this build: the native sender initialised (not libre, not a build without it). */
+  private readonly castInBuild = signal(false);
+  /** Android 17 hides every receiver until the local network permission is held. */
+  readonly discoveryBlocked = computed(() => this.castInBuild() && !this.localNetwork.granted());
+  /** The permission is refused for good: only the app settings give it back. */
+  readonly discoveryRefused = computed(() => this.localNetwork.refused());
+  /** A session can be requested: a native sender, or the web SDK once loaded. */
+  readonly canRequestSession = computed(() => this.hasCastBridge || this.webCastReady());
   private readonly castSettings = inject(CastSettingsService);
   private readonly toast = inject(ToastService);
   private readonly localNetwork = inject(LocalNetworkService);
@@ -291,7 +299,7 @@ export class CastService implements OnDestroy {
   readonly receiverQoe = signal<{ sample: QoeSample; receivedAt: number; sid?: string } | null>(null);
 
   // Web-only
-  private webCastReady = false;
+  private readonly webCastReady = signal(false);
   private session: any = null;
   private remotePlayer: any = null;
   private remotePlayerController: any = null;
@@ -362,6 +370,7 @@ export class CastService implements OnDestroy {
   private async initNative() {
     try {
       const { available, connected, resume, device } = await this.bridge.initialize({ appId: CAST_APP_ID });
+      this.castInBuild.set(true);
       this.isAvailable.set(available || !!connected);
       if (connected) this.isConnected.set(true);
       if (resume) this.resumed(resume);
@@ -446,7 +455,7 @@ export class CastService implements OnDestroy {
   }
 
   private initWebCast() {
-    if (this.webCastReady) return;
+    if (this.webCastReady()) return;
     try {
       const context = cast.framework.CastContext.getInstance();
       context.setOptions({
@@ -503,7 +512,7 @@ export class CastService implements OnDestroy {
         cast.framework.RemotePlayerEventType.IS_MUTED_CHANGED,
         () => this.muted.set(this.remotePlayer.isMuted ?? false),
       );
-      this.webCastReady = true;
+      this.webCastReady.set(true);
       this.applyWebCastState(context.getCastState());
     } catch (e) {
       console.warn('Cast framework init failed', e);
@@ -636,11 +645,11 @@ export class CastService implements OnDestroy {
   // ---- Public API ----
 
   requestSession() {
+    if (!this.canRequestSession()) return;
     this.beginConnecting();
     if (this.hasCastBridge) {
       // The plugin resolves immediately; castStateChanged fires on connect OR dismiss.
-      // Cast discovery is local network traffic: Android 17 asks before the chooser.
-      void this.localNetwork.ensure().then((ok) => (ok ? this.bridge.requestSession() : this.endConnecting())).catch(() => this.endConnecting());
+      this.bridge.requestSession().catch(() => this.endConnecting());
     } else {
       cast.framework.CastContext.getInstance().requestSession().catch(() => this.endConnecting());
     }
@@ -666,10 +675,9 @@ export class CastService implements OnDestroy {
   }
 
   /** Web has no enumeration API, so this resolves empty and the picker falls back to `requestSession()`.
-   *  `ask`: the user opened a picker, so Android 17 may ask for the local network access discovery needs. */
-  async getCastDevices(opts?: { browse?: boolean; ask?: boolean }): Promise<CastDevice[]> {
+   *  `browse`: scan actively for a while, for a picker the user just opened. */
+  async getCastDevices(opts?: { browse?: boolean }): Promise<CastDevice[]> {
     if (!this.hasCastBridge) return [];
-    if (opts?.ask) await this.localNetwork.ensure();
     try {
       const { devices } = await this.bridge.getCastDevices({ browse: opts?.browse });
       this.castDevices.set(devices);
@@ -950,6 +958,18 @@ export class CastService implements OnDestroy {
   stop() {
     if (this.hasCastBridge) { this.bridge.stop(); return; }
     this.remotePlayerController?.stop();
+  }
+
+  /** Asks for the local network access discovery needs, then scans; once refused for good, opens the app settings. */
+  async enableDiscovery(): Promise<void> {
+    if (this.localNetwork.refused()) return this.localNetwork.openSettings();
+    if (await this.localNetwork.ensure()) await this.getCastDevices({ browse: true });
+  }
+
+  /** Gives up the connect attempt in flight. */
+  cancelConnecting(): void {
+    this.disconnect();
+    this.endConnecting();
   }
 
   disconnect() {

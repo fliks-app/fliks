@@ -73,6 +73,22 @@
     </div>
   </div>
 
+  @if (cast.discoveryBlocked() && !isTv()) {
+  <div class="card bg-panel border border-panel-edge">
+    <div class="card-body gap-4">
+      <div>
+        <h2 class="text-lg font-semibold">{{ 'remote.cast_title' | translate }}</h2>
+        <p class="text-base-content/60 mt-1">{{ (cast.discoveryRefused() ? 'remote.cast_access_off_hint' : 'remote.cast_blocked_hint') | translate }}</p>
+      </div>
+      <div>
+        <button class="btn btn-sm btn-primary" (click)="cast.enableDiscovery()">
+          {{ (cast.discoveryRefused() ? 'remote.cast_access_off' : 'remote.cast_find') | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+
   @if (!isTv()) {
   <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">

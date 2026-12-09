@@ -1,3 +1,4 @@
+import type { TranslateService } from '@ngx-translate/core';
 import { detectBrowser, detectDeviceModel, detectOs, isElectronUa } from './ua-parser';
 
 /** Turns a raw User-Agent into a translation key plus params; browser/OS names are proper nouns passed as params.
@@ -62,4 +63,15 @@ export function parseDeviceLabel(
 
   if (!os) return { key: 'system.device_browser_only', params: { browser } };
   return { key: 'system.device_browser_on_os', params: { browser, os } };
+}
+
+/** The translated label of a device, or null when nothing identifies it. */
+export function deviceLabelText(
+  translate: TranslateService,
+  ua: string | null | undefined,
+  systemName?: string | null,
+  deviceName?: string | null,
+): string | null {
+  const label = parseDeviceLabel(ua, systemName, deviceName);
+  return label ? translate.instant(label.key, label.params) : null;
 }

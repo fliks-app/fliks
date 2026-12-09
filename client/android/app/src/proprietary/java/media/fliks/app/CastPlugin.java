@@ -328,8 +328,6 @@ public class CastPlugin extends Plugin {
         );
     }
 
-    private boolean grantedOnPause = true;
-
     private void notifyRoutesChanged() {
         boolean available = hasCastRoute();
         String js = "window.dispatchEvent(new CustomEvent('castDevicesChanged'));"
@@ -340,10 +338,8 @@ public class CastPlugin extends Plugin {
         );
     }
 
-    /** Whether any receiver is reachable right now. Drives the Cast entry points, which stay hidden while
-     *  nothing can be cast to, unless Android 17 blocks discovery: opening the picker then asks for it. */
+    /** Whether any receiver is reachable right now. */
     private boolean hasCastRoute() {
-        if (!LocalNetworkPlugin.granted(getContext())) return true;
         MediaRouteSelector selector = buildCastSelector();
         for (MediaRouter.RouteInfo route : router().getRoutes()) {
             if (!route.isDefaultOrBluetooth() && route.matchesSelector(selector)) return true;
@@ -557,6 +553,7 @@ public class CastPlugin extends Plugin {
      *  and getRoutes() holds only the default route. */
     private void startRouteDiscovery() {
         if (routeDiscoveryActive) return;
+        scannedBlocked = !LocalNetworkPlugin.granted(getContext());
         addRouteCallback();
         routeDiscoveryActive = true;
     }
@@ -574,7 +571,15 @@ public class CastPlugin extends Plugin {
         if (routeDiscoveryActive) addRouteCallback();
     }
 
+    /** Discovery started before the local network grant stays deaf after it: a browse starts it over. */
+    private boolean scannedBlocked = false;
+
     private void browse() {
+        if (routeDiscoveryActive && scannedBlocked && LocalNetworkPlugin.granted(getContext())) {
+            router().removeCallback(routeCallback);
+            scannedBlocked = false;
+            addRouteCallback();
+        }
         mainHandler.removeCallbacks(endBrowse);
         mainHandler.postDelayed(endBrowse, BROWSE_MS);
         if (browsing) return;
@@ -594,22 +599,6 @@ public class CastPlugin extends Plugin {
     protected void handleOnStart() {
         super.handleOnStart();
         if (castContext != null) runOnMainThread(this::startRouteDiscovery);
-    }
-
-    @Override
-    protected void handleOnPause() {
-        super.handleOnPause();
-        grantedOnPause = LocalNetworkPlugin.granted(getContext());
-    }
-
-    /** Re-evaluates availability after a grant. The resume that ends the permission dialog is skipped:
-     *  discovery has found nothing yet and would hide the button under the open picker. */
-    @Override
-    protected void handleOnResume() {
-        super.handleOnResume();
-        if (castContext != null && grantedOnPause == LocalNetworkPlugin.granted(getContext())) {
-            runOnMainThread(this::notifyRoutesChanged);
-        }
     }
 
     @Override

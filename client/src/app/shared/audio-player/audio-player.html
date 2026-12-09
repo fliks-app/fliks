@@ -461,8 +461,8 @@
       </div>
       </div>
       <div class="flex items-center gap-1" [class.col-start-3]="isTv()" [class.justify-self-end]="isTv()" appTvRow>
-        @if (!isTv()) {
-          <app-dropdown-menu placement="top-start">
+        @if (!isTv() && (playingOn.canPick() || deviceMenu()?.shown())) {
+          <app-dropdown-menu #deviceMenu placement="top-start">
             <app-device-chip trigger (click)="refreshDevices()" />
             <app-remote-picker-list class="max-w-sm" [card]="true" [transferOnly]="true" />
           </app-dropdown-menu>

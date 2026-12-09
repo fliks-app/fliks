@@ -38,6 +38,9 @@ export class DropdownMenuComponent {
 
   readonly useDropdown = computed(() => !this.tv.isTv() && !this.device.isTouch());
   protected readonly open = signal(false);
+  private readonly toggle = viewChild(DropdownToggleDirective);
+  /** The menu is open, in either variant: a host keeps it mounted while so. */
+  readonly shown = computed(() => this.open() || !!this.toggle()?.isOpen());
 
   /** The <app-bottom-sheet> (touch/TV), reparented under <html> so its `position: fixed` escapes the drawer's stacking context. */
   private readonly sheet = viewChild('sheet', { read: ElementRef });
@@ -93,7 +96,7 @@ export class DropdownMenuComponent {
   /** Closes on a click on an `<a>` / `<button>` inside the sheet, as the desktop directive does; padding clicks are ignored. */
   protected onItemsClick(event: Event) {
     const target = event.target as HTMLElement | null;
-    if (target?.closest('a, button')) {
+    if (target?.closest('a, button') && !target.closest('[data-keep-open]')) {
       this.open.set(false);
     }
   }

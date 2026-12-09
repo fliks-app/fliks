@@ -74,12 +74,12 @@
       }
       <!-- Play on another device: the same unified list as the top bar, in the
            player's own dropdown / sheet so it survives fullscreen. -->
-      @if (canPickDevice()) {
+      @if (playingDevice.canPick() || openDropdown() === 'devices' || activeSheet() === 'devices') {
         <div class="dropdown dropdown-end" [class.dropdown-open]="openDropdown() === 'devices'">
           @if (playingDevice.name()) {
             <app-device-chip (click)="isMobileTouch() ? openSheet('devices') : toggleDropdown('devices', $event)" />
           } @else {
-            <button type="button" class="btn btn-ghost btn-circle btn-md" [class.text-info]="castConnected() || airPlayConnected()" [class.text-white]="!castConnected() && !airPlayConnected() && !castConnecting()" [disabled]="castConnecting()" [attr.aria-label]="'remote.picker_title' | translate" (click)="isMobileTouch() ? openSheet('devices') : toggleDropdown('devices', $event)">
+            <button type="button" class="btn btn-ghost btn-circle btn-md" [class.text-info]="castConnected() || playingDevice.airPlayActive()" [class.text-white]="!castConnected() && !playingDevice.airPlayActive() && !castConnecting()" [attr.aria-label]="'remote.picker_title' | translate" (click)="isMobileTouch() ? openSheet('devices') : toggleDropdown('devices', $event)">
               @if (castConnecting()) {
                 <span class="loading loading-spinner loading-md"></span>
               } @else {

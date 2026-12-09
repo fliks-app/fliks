@@ -231,9 +231,10 @@ export class AudioPlayerComponent {
   protected readonly isTouch = this.device.isTouch;
   protected readonly isTv = this.device.isTv;
   private readonly deviceList = viewChild(RemotePickerListComponent);
+  protected readonly deviceMenu = viewChild<DropdownMenuComponent>('deviceMenu');
 
   protected refreshDevices(): void {
-    this.deviceList()?.refresh(true);
+    this.deviceList()?.browse();
   }
   protected readonly asSheet = computed(() => this.device.isTouch() || this.device.isTv());
 

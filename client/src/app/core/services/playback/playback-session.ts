@@ -15,7 +15,7 @@ import { NowPlayingMetadataService } from './now-playing-metadata.service';
 import type { Media } from '../api/media.service';
 import { SessionSyncService } from '../session-sync.service';
 import { RemotePlaybackTarget } from '../remote-playback-target';
-import { parseDeviceLabel } from '../../utils/format-device-label';
+import { deviceLabelText } from '../../utils/format-device-label';
 import { isMediaKind, playsInAudioPlayer, videoKindOf } from '../../media-kinds';
 import { sameTarget } from '../remote-target-id';
 import { launchPickFor, type LaunchTracks } from '../track-manager.service';
@@ -159,8 +159,7 @@ export class PlaybackSession {
     const cast = this.remoteSvc().observedCast();
     if (cast) return cast;
     const t = this.remoteSvc().observedTarget();
-    const label = t && parseDeviceLabel(t.userAgent, t.systemName, t.deviceName);
-    return label ? translate.instant(label.key, label.params) : null;
+    return t ? deviceLabelText(translate, t.userAgent, t.systemName, t.deviceName) : null;
   });
 
   constructor() {

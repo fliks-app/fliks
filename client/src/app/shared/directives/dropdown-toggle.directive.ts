@@ -1,4 +1,4 @@
-import { Directive, ElementRef, inject, OnDestroy } from '@angular/core';
+import { Directive, ElementRef, inject, OnDestroy, signal } from '@angular/core';
 import { DismissableStackService } from '../../core/services/dismissable-stack.service';
 import {
   TABBABLE_SELECTOR,
@@ -21,6 +21,7 @@ export class DropdownToggleDirective implements OnDestroy {
   /** Close handler of the open dropdown: opening another closes it first, since the trigger's `stopPropagation` blocks outside-click handlers. */
   private static openClose: (() => void) | null = null;
 
+  readonly isOpen = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dismissStack = inject(DismissableStackService);
   private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
@@ -62,6 +63,7 @@ export class DropdownToggleDirective implements OnDestroy {
     DropdownToggleDirective.openClose?.();
 
     dropdown.classList.add('dropdown-open');
+    this.isOpen.set(true);
     const content = dropdown.querySelector<HTMLElement>('.dropdown-content');
     // Focus into the menu so arrows step between items (spatial-nav scopes to `.dropdown-open .dropdown-content`), per the ARIA menu pattern.
     queueMicrotask(() => {
@@ -77,7 +79,7 @@ export class DropdownToggleDirective implements OnDestroy {
     this.dismissStack.push(close);
     this.outsideClickHandler = (e: MouseEvent) => {
       // Close on any click except the trigger (handled by its own toggle): outside, or a picked item inside the content.
-      if (this.host.nativeElement.contains(e.target as Node)) return;
+      if (this.host.nativeElement.contains(e.target as Node) || (e.target as Element).closest('[data-keep-open]')) return;
       close();
     };
     // Tab trap: Tab uses the native focus order and would walk out of the menu; wrap it at the boundaries until dismissed.
@@ -118,6 +120,7 @@ export class DropdownToggleDirective implements OnDestroy {
   }
 
   private cleanup() {
+    this.isOpen.set(false);
     if (this.outsideClickHandler) {
       document.removeEventListener('click', this.outsideClickHandler);
       this.outsideClickHandler = null;

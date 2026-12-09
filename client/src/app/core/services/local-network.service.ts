@@ -1,4 +1,5 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -23,6 +24,26 @@ export class LocalNetworkService {
   private readonly enabled = Capacitor.getPlatform() === 'android';
   private pending: Promise<boolean> | null = null;
   private explained = false;
+
+  /** Android 17 permission held; always true elsewhere. */
+  readonly granted = signal(true);
+  /** Refused for good: only the app settings give it back. */
+  readonly refused = signal(false);
+
+  constructor() {
+    if (!this.enabled) return;
+    void this.refresh();
+    void App.addListener('resume', () => void this.refresh());
+  }
+
+  private async refresh(): Promise<void> {
+    try {
+      const { granted } = await LocalNetwork.checkPermission();
+      this.granted.set(granted);
+      if (granted) this.refused.set(false);
+    } catch { /* plugin missing: stays granted */ }
+  }
+
 
   /** Resolves true when the permission is held, after the system dialog; false shows how to give it back. */
   ensure(): Promise<boolean> {
@@ -49,8 +70,15 @@ export class LocalNetworkService {
     return request();
   }
 
+  openSettings(): Promise<void> {
+    return LocalNetwork.openSettings();
+  }
+
   private async ask(): Promise<boolean> {
-    if ((await LocalNetwork.requestPermission()).granted) return true;
+    const { granted, blocked } = await LocalNetwork.requestPermission();
+    this.granted.set(granted);
+    this.refused.set(!granted && blocked);
+    if (granted) return true;
     if (!this.explained) {
       this.explained = true;
       void this.explainDenied();
@@ -65,6 +93,6 @@ export class LocalNetworkService {
     );
     await splashHidden;
     if (this.device.isTv()) this.toast.notify({ title: 'Fliks', body: message, tv: true, actions: [] });
-    else this.toast.warning(message, 10_000, { label, run: () => void LocalNetwork.openSettings() });
+    else this.toast.warning(message, 10_000, { label, run: () => void this.openSettings() });
   }
 }

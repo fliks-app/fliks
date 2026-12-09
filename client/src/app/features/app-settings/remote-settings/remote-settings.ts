@@ -10,6 +10,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../../core/services/auth.service';
+import { CastService } from '../../../core/services/cast.service';
 import { CastSettingsService } from '../../../core/services/cast-settings.service';
 import {
   RemoteGrant,
@@ -30,6 +31,7 @@ import { formatTime } from '../../../core/utils/player.utils';
 export class RemoteSettingsPageComponent implements OnInit, OnDestroy {
   private readonly grantsApi = inject(RemoteGrantsApiService);
   private readonly castSettings = inject(CastSettingsService);
+  protected readonly cast = inject(CastService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);

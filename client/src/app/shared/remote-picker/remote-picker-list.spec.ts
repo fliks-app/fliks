@@ -30,7 +30,7 @@ function setup(
       provideRouter([]),
       { provide: PlaybackDevice, useValue: playing },
       { provide: RemoteService, useValue: { targets: signal([]), selectedTargetId: signal(null), observedTargetId: signal(null), observedTarget: signal(null), refreshTargets: vi.fn(), canLoad: vi.fn(() => true), watchable: () => false, ...over.remote } },
-      { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), castDevices: signal([]), getCastDevices: vi.fn(), ...over.cast } },
+      { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), connecting: signal(false), discoveryBlocked: signal(false), discoveryRefused: signal(false), canRequestSession: signal(true), castDevices: signal([]), getCastDevices: vi.fn(), enableDiscovery: vi.fn(), ...over.cast } },
       { provide: AirPlayService, useValue: { available: signal(false) } },
       { provide: CastPlaybackTarget, useValue: {} },
       { provide: PlaybackSession, useValue: { isLocal: signal(false), kind: () => 'remote', observing: () => false, nowPlaying: signal({ title: 'Film' }), transfersTo: () => false, moveTo: vi.fn(), openPlayer: vi.fn(), ...over.session } },
@@ -238,13 +238,44 @@ describe('RemotePickerListComponent transfer sheet', () => {
     expect(remotes.map((r: { id: string }) => r.id)).toEqual(['tv#2']);
   });
 
-  it('refreshes the Fliks devices without waiting for the local network answer', () => {
+  it('reads passively when created and scans only when the picker opens', () => {
     const refreshTargets = vi.fn();
     const getCastDevices = vi.fn(() => new Promise(() => {}));
     const { component } = setup({ remote: { refreshTargets }, cast: { enumerates: true, getCastDevices } });
+    expect(getCastDevices).toHaveBeenLastCalledWith({ browse: false });
     refreshTargets.mockClear();
-    component.refresh(true);
+    component.browse();
     expect(refreshTargets).toHaveBeenCalledTimes(1);
-    expect(getCastDevices).toHaveBeenLastCalledWith({ browse: true, ask: true });
+    expect(getCastDevices).toHaveBeenLastCalledWith({ browse: true });
+  });
+});
+
+describe('RemotePickerListComponent cast access', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const blocked = (refused: boolean, enableDiscovery = vi.fn()) =>
+    setup({ cast: { enumerates: true, isAvailable: signal(true), discoveryBlocked: signal(true), discoveryRefused: signal(refused), enableDiscovery } });
+
+  it('offers the find row instead of the searching spinner while discovery is blocked', () => {
+    const { el } = blocked(false);
+    expect(el.textContent).toContain('remote.cast_find');
+    expect(el.textContent).not.toContain('remote.searching');
+    expect(el.querySelector('[data-keep-open]')).not.toBeNull();
+  });
+
+  it('presses through to enableDiscovery and says access is off once refused', () => {
+    const enableDiscovery = vi.fn();
+    const { el } = blocked(true, enableDiscovery);
+    expect(el.textContent).toContain('remote.cast_access_off');
+    el.querySelector<HTMLButtonElement>('[data-keep-open]')!.click();
+    expect(enableDiscovery).toHaveBeenCalled();
+  });
+
+  it('offers no browser Chromecast row without the web SDK', () => {
+    const rows = (canRequestSession: boolean) =>
+      setup({ cast: { canRequestSession: signal(canRequestSession) } }).component['pickerRows']().filter((r: { kind: string }) => r.kind === 'cast-web');
+    expect(rows(true)).toHaveLength(1);
+    TestBed.resetTestingModule();
+    expect(rows(false)).toHaveLength(0);
   });
 });

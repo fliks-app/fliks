@@ -457,3 +457,18 @@ describe('CastService resume state', () => {
     expect(setResumeState).toHaveBeenCalledWith({ state: null });
   });
 });
+
+describe('CastService web session request', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('refuses without the Cast SDK instead of waiting out the connect deadline', () => {
+    const svc = make(null);
+    expect(svc.canRequestSession()).toBe(false);
+    svc.requestSession();
+    expect(svc.connecting()).toBe(false);
+  });
+
+  it('reports no blocked discovery where Cast is not native', () => {
+    expect(make(null).discoveryBlocked()).toBe(false);
+  });
+});
