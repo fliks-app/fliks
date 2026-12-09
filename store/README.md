@@ -75,7 +75,7 @@ owns count (an iOS locale is judged on `iphone` and `ipad` only).
 | App Store (iOS) | `.github/scripts/asc-submit.py` | `iphone`, `ipad` |
 | App Store (tvOS) | `.github/scripts/asc-submit.py` | `appletv` |
 | Mac App Store | `.github/scripts/asc-submit.py` | `mac` |
-| Amazon Appstore | `.github/scripts/amazon-publish.sh` | `tv` (Fire TV) |
+| Amazon Appstore | `.github/scripts/amazon-publish.sh` | `tablet`, `tv` (Fire TV), and the `store/amazon/` icons and Fire TV background, per locale with a listing |
 
 Apple only takes screenshot changes while the version is editable, so they are synced just before the
 submission. Samsung and LG have no API: those are uploaded by hand.

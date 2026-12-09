@@ -46,7 +46,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
             return self.reply(404)
         if rest == "/commit":
             open(edit_file, "w").write(f"{current[0]} SUBMITTED")
-        if rest in ("", "/apks/a1", "/listings/en-US/firetv-screenshots", "/listings/en-US/firetv-screenshots/upload", "/apks/a1/replace", "/listings/en-US", "/validate", "/commit"):
+        images = ("small-icons", "large-icons", "screenshots", "firetv-icons", "firetv-backgrounds", "firetv-screenshots")
+        if rest.removeprefix("/listings/en-US/").removesuffix("/upload") in images:
+            return self.reply(200, {})
+        if rest in ("", "/apks/a1", "/apks/a1/replace", "/listings/en-US", "/validate", "/commit"):
             return self.reply(200, {"language": "en-US"} if rest == "/listings/en-US" else {})
         self.reply(404)
 
@@ -69,10 +72,11 @@ exec $(command -v curl) "\${args[@]//https:\/\/developer.amazon.com/http://127.0
 SH
 chmod +x "$stub/curl"
 echo apk > "$stub/fliks.apk"
-mkdir -p "$stub/repo/.github/scripts" "$stub/repo/store/screenshots/en-US/tv" "$stub/repo/store/screenshots/fr-FR/tv"
+r="$stub/repo/store"
+mkdir -p "$stub/repo/.github/scripts" "$r/amazon/tv" "$r/screenshots/en-US/"{tv,tablet} "$r/screenshots/fr-FR/"{tv,tablet}
 cp amazon-publish.sh "$stub/repo/.github/scripts/"
-echo a > "$stub/repo/store/screenshots/en-US/tv/01-a.jpg"
-echo b > "$stub/repo/store/screenshots/fr-FR/tv/01-a.jpg"
+for f in amazon/icon-114x114.png amazon/icon-512x512.png amazon/tv/icon-tv-1280x720.png amazon/tv/background-1920x1080.png \
+  screenshots/{en-US,fr-FR}/{tv,tablet}/01-a.jpg; do echo x > "$r/$f"; done
 n=0
 # case_ <ok|bad> <name> <dispatch> <open edit or ""> <log regex> <log antiregex> [<output regex>]
 case_() {
@@ -88,6 +92,10 @@ case_() {
 case_ ok "no open edit: creates and commits one" false "" '^POST /edits/new/commit$' '^POST /edits/e1'
 case_ ok "screenshots: replaces the set of a locale with a listing" false "" '^DELETE /edits/new/listings/en-US/firetv-screenshots$' '^$'
 case_ ok "screenshots: uploads each file" false "" '^POST /edits/new/listings/en-US/firetv-screenshots/upload$' '^(DELETE|POST) /edits/new/listings/fr-FR'
+for t in small-icons large-icons screenshots firetv-icons firetv-backgrounds; do
+  case_ ok "images: replaces the $t of a locale with a listing" false "" "^DELETE /edits/new/listings/en-US/$t\$" '^$'
+  case_ ok "images: uploads the $t" false "" "^POST /edits/new/listings/en-US/$t/upload\$" '^$'
+done
 case_ ok "edit left in progress: reuses it" false "e1 IN_PROGRESS" '^POST /edits/e1/commit$' '^POST /edits$'
 case_ ok "tag during review: skipped" false "e1 SUBMITTED" '^GET /edits$' '^(PUT|POST) /edits'
 case_ bad "dispatch during review: fails" true "e1 SUBMITTED" '^GET /edits$' '^(PUT|POST) /edits' '::error::v9.9.9 not sent'
