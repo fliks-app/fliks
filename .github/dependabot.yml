@@ -27,8 +27,10 @@ updates:
       # Capacitor's core, CLI, platforms and plugins only install together across a major.
       capacitor:
         patterns: ["@capacitor/*"]
+      # Dependabot ranks this group as more specific, so it must exclude Capacitor explicitly.
       minor-and-patch:
         update-types: [minor, patch]
+        exclude-patterns: ["@capacitor/*"]
     commit-message:
       prefix: "chore"
       include: scope
