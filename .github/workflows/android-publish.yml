@@ -230,6 +230,7 @@ jobs:
         with:
           sparse-checkout: |
             .github/scripts
+            store/amazon
             store/screenshots
       - name: Download the signed APK from the release
         run: gh release download "$AMAZON_TAG" -R "$GITHUB_REPOSITORY" -p 'Fliks-*.apk' -O fliks.apk
