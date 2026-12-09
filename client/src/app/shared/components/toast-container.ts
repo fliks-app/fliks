@@ -25,13 +25,16 @@ import { icons } from '../icons';
         pointer-events: none;
         --toast-from: translateY(-0.75rem);
       }
-      /* Phones: centred above the dock and the mini-bars (layout publishes --chrome-bottom-total). */
+      /* Phones: centred above the dock and the mini-bars (layout publishes --chrome-bottom-total) and an open sheet (--sheet-top). */
       @media (max-width: 767px) {
         .toast {
           top: auto;
           right: 0;
           left: 0;
-          bottom: var(--chrome-bottom-total, calc(env(safe-area-inset-bottom, 0px) + 1rem));
+          bottom: max(
+            var(--chrome-bottom-total, calc(env(safe-area-inset-bottom, 0px) + 1rem)),
+            calc(var(--sheet-top, 0px) + 0.75rem)
+          );
           margin-inline: auto;
           align-items: center;
           --toast-from: translateY(0.75rem);

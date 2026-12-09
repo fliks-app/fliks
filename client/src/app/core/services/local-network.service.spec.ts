@@ -66,6 +66,15 @@ describe('LocalNetworkService', () => {
     expect(warning).toHaveBeenCalledWith('local_network.denied', 10_000, expect.objectContaining({ label: 'local_network.open_settings' }));
   });
 
+  it('explains a refusal once per session', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: true });
+    plugin.requestPermission.mockResolvedValue({ granted: false });
+    expect(await service.ensure()).toBe(false);
+    expect(await service.ensure()).toBe(false);
+    await denied();
+    expect(warning).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a button-less notification on TV', async () => {
     tv = true;
     plugin.needsPermission.mockResolvedValue({ needed: true });

@@ -22,6 +22,7 @@ export class LocalNetworkService {
   private readonly device = inject(DeviceService);
   private readonly enabled = Capacitor.getPlatform() === 'android';
   private pending: Promise<boolean> | null = null;
+  private explained = false;
 
   /** Resolves true when the permission is held, after the system dialog; false shows how to give it back. */
   ensure(): Promise<boolean> {
@@ -50,7 +51,10 @@ export class LocalNetworkService {
 
   private async ask(): Promise<boolean> {
     if ((await LocalNetwork.requestPermission()).granted) return true;
-    void this.explainDenied();
+    if (!this.explained) {
+      this.explained = true;
+      void this.explainDenied();
+    }
     return false;
   }
 

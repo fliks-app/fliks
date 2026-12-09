@@ -17,7 +17,7 @@ import { PlaybackSurface } from '../../core/services/playback/playback-surface';
 import { RemotePickerListComponent } from './remote-picker-list';
 
 function setup(
-  over: { name?: string | null; card?: boolean; transferOnly?: boolean; sync?: object; remote?: object; session?: object } = {},
+  over: { name?: string | null; card?: boolean; transferOnly?: boolean; sync?: object; remote?: object; session?: object; cast?: object } = {},
 ) {
   const playing = {
     name: signal(over.name === undefined ? 'Living room' : over.name),
@@ -30,7 +30,7 @@ function setup(
       provideRouter([]),
       { provide: PlaybackDevice, useValue: playing },
       { provide: RemoteService, useValue: { targets: signal([]), selectedTargetId: signal(null), observedTargetId: signal(null), observedTarget: signal(null), refreshTargets: vi.fn(), canLoad: vi.fn(() => true), watchable: () => false, ...over.remote } },
-      { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), castDevices: signal([]), getCastDevices: vi.fn() } },
+      { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), castDevices: signal([]), getCastDevices: vi.fn(), ...over.cast } },
       { provide: AirPlayService, useValue: { available: signal(false) } },
       { provide: CastPlaybackTarget, useValue: {} },
       { provide: PlaybackSession, useValue: { isLocal: signal(false), kind: () => 'remote', observing: () => false, nowPlaying: signal({ title: 'Film' }), transfersTo: () => false, moveTo: vi.fn(), openPlayer: vi.fn(), ...over.session } },
@@ -236,5 +236,15 @@ describe('RemotePickerListComponent transfer sheet', () => {
     expect(el.textContent).not.toContain('session.current');
     const remotes = component['pickerRows']().filter((r: { kind: string }) => r.kind === 'remote');
     expect(remotes.map((r: { id: string }) => r.id)).toEqual(['tv#2']);
+  });
+
+  it('refreshes the Fliks devices without waiting for the local network answer', () => {
+    const refreshTargets = vi.fn();
+    const getCastDevices = vi.fn(() => new Promise(() => {}));
+    const { component } = setup({ remote: { refreshTargets }, cast: { enumerates: true, getCastDevices } });
+    refreshTargets.mockClear();
+    component.refresh(true);
+    expect(refreshTargets).toHaveBeenCalledTimes(1);
+    expect(getCastDevices).toHaveBeenLastCalledWith({ browse: true, ask: true });
   });
 });

@@ -78,6 +78,7 @@ export class BottomSheetComponent {
   private coversPage = false;
   /** Element focused when the sheet opened — restored on close. */
   private prevFocused: HTMLElement | null = null;
+  private sheetObserver?: ResizeObserver;
 
   /** TV-only focus trap: at the last item, spatial nav targets the background and the browser scrolls it into view even with `overflow: hidden`.
    *  Bouncing `focusin` back inside prevents that. */
@@ -142,6 +143,11 @@ export class BottomSheetComponent {
       });
     });
 
+    effect(() => {
+      const el = this.sheet()?.nativeElement;
+      untracked(() => this.watchSheet(el));
+    });
+
     // A detached tree runs no change detection, so an exit left to the timer would never land.
     onParked(() => this.closeNow());
 
@@ -152,8 +158,27 @@ export class BottomSheetComponent {
         clearTimeout(this.exitTimer);
         this.exitTimer = null;
       }
+      this.watchSheet(undefined);
       this.releaseOpenState();
     });
+  }
+
+  /** Publishes the panel's height from the viewport bottom so toasts sit above it. */
+  private watchSheet(el: HTMLElement | undefined) {
+    this.sheetObserver?.disconnect();
+    this.sheetObserver = undefined;
+    if (!el || this.fullHeight()) {
+      sheetTops.delete(this);
+      publishSheetTop();
+      return;
+    }
+    const update = () => {
+      sheetTops.set(this, `calc(${this.aboveDock() ? 'var(--dock-h, 0px) + ' : ''}${el.offsetHeight}px)`);
+      publishSheetTop();
+    };
+    update();
+    this.sheetObserver = new ResizeObserver(update);
+    this.sheetObserver.observe(el);
   }
 
   private settleAfterSlide() {
@@ -248,6 +273,16 @@ export class BottomSheetComponent {
 /** Shared by every open sheet: nested sheets release out of order (a child torn down after its parent closed), so only the last one restores. */
 let scrollLocks = 0;
 let savedOverflow: { body: string; html: string; gutter: string } | null = null;
+
+/** Open sheets in opening order; the last one sets `--sheet-top`, the offset toasts clear. */
+const sheetTops = new Map<BottomSheetComponent, string>();
+
+function publishSheetTop(): void {
+  const top = [...sheetTops.values()].pop();
+  const root = document.documentElement.style;
+  if (top) root.setProperty('--sheet-top', top);
+  else root.removeProperty('--sheet-top');
+}
 
 let pageCovers = 0;
 
