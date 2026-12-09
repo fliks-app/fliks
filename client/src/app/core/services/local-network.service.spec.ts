@@ -20,7 +20,6 @@ describe('LocalNetworkService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.useFakeTimers({ toFake: ['setTimeout'] });
     tv = false;
     TestBed.configureTestingModule({
       providers: [
@@ -33,7 +32,7 @@ describe('LocalNetworkService', () => {
   });
 
   const denied = async () => {
-    await vi.advanceTimersByTimeAsync(0);
+    await new Promise((resolve) => setTimeout(resolve));
   };
 
   it('resolves the host natively and never prompts for a public one', async () => {
