@@ -158,12 +158,14 @@
             "comic": [],
             "movie": [
               "tmdb",
-              "tvdb"
+              "tvdb",
+              "fanarttv"
             ],
             "podcast": [],
             "series": [
               "tvdb",
-              "tmdb"
+              "tmdb",
+              "fanarttv"
             ]
           },
           "serving": {
@@ -187,10 +189,6 @@
                 "provider": "bnf"
               },
               {
-                "label": "Google Books",
-                "provider": "googlebooks"
-              },
-              {
                 "label": "Audible",
                 "provider": "audible"
               },
@@ -208,6 +206,10 @@
               {
                 "label": "TVDB",
                 "provider": "tvdb"
+              },
+              {
+                "label": "Fanart.tv",
+                "provider": "fanarttv"
               }
             ],
             "podcast": [],
@@ -219,6 +221,10 @@
               {
                 "label": "TMDB",
                 "provider": "tmdb"
+              },
+              {
+                "label": "Fanart.tv",
+                "provider": "fanarttv"
               }
             ]
           },

@@ -186,7 +186,9 @@
             "pluginId": "fliks.fanarttv",
             "provider": {
               "kinds": [
-                "album"
+                "album",
+                "movie",
+                "series"
               ],
               "lyrics": false,
               "namespaces": [
@@ -195,23 +197,61 @@
             }
           },
           {
-            "configPages": [],
-            "contributions": [],
+            "configPages": [
+              {
+                "fields": [
+                  {
+                    "hasDefault": false,
+                    "hint": "googlebooks.config.apiKey_hint",
+                    "key": "apiKey",
+                    "labelKey": "googlebooks.config.apiKey",
+                    "requiredByProvider": true,
+                    "secret": true,
+                    "type": "text"
+                  }
+                ],
+                "id": "general",
+                "labelKey": "googlebooks.config.title",
+                "subtitleKey": "googlebooks.config.subtitle"
+              }
+            ],
+            "contributions": [
+              {
+                "action": {
+                  "kind": "route",
+                  "path": "/admin/settings/plugins/fliks.googlebooks/general"
+                },
+                "id": "fliks-googlebooks.settings.general",
+                "labelKey": "googlebooks.config.title",
+                "slot": "settings.page",
+                "weight": 100
+              }
+            ],
             "i18n": {
               "de": {
-                "googlebooks.description": "Buch-Metadaten von Google Books: Suche und Ausgaben nach ISBN oder Band-ID."
+                "googlebooks.description": "Buch-Metadaten von Google Books: Suche und Ausgaben nach ISBN oder Band-ID. Erfordert einen Google-Cloud-API-Schlüssel."
+              },
+              "en": {
+                "googlebooks.config.apiKey": "API key",
+                "googlebooks.config.apiKey_hint": "A Google Cloud API key with the Books API enabled. Google refuses requests without one.",
+                "googlebooks.config.subtitle": "Book metadata from Google Books.",
+                "googlebooks.config.title": "Google Books"
               },
               "es": {
-                "googlebooks.description": "Metadatos de libros de Google Books: búsqueda y ediciones por ISBN o identificador de volumen."
+                "googlebooks.description": "Metadatos de libros de Google Books: búsqueda y ediciones por ISBN o identificador de volumen. Requiere una clave de API de Google Cloud."
               },
               "fr": {
-                "googlebooks.description": "Métadonnées de livres depuis Google Books : recherche et éditions par ISBN ou identifiant de volume."
+                "googlebooks.config.apiKey": "Clé d'API",
+                "googlebooks.config.apiKey_hint": "Une clé d'API Google Cloud avec l'API Books activée. Google refuse les requêtes sans clé.",
+                "googlebooks.config.subtitle": "Métadonnées de livres depuis Google Books.",
+                "googlebooks.config.title": "Google Books",
+                "googlebooks.description": "Métadonnées de livres depuis Google Books : recherche et éditions par ISBN ou identifiant de volume. Nécessite une clé d'API Google Cloud."
               },
               "it": {
-                "googlebooks.description": "Metadati di libri da Google Books: ricerca ed edizioni per ISBN o identificativo del volume."
+                "googlebooks.description": "Metadati di libri da Google Books: ricerca ed edizioni per ISBN o identificativo del volume. Richiede una chiave API di Google Cloud."
               },
               "pt": {
-                "googlebooks.description": "Metadados de livros do Google Books: pesquisa e edições por ISBN ou identificador de volume."
+                "googlebooks.description": "Metadados de livros do Google Books: pesquisa e edições por ISBN ou identificador de volume. Requer uma chave de API do Google Cloud."
               }
             },
             "name": "Google Books",
@@ -766,7 +806,9 @@
             "pluginId": "fliks.fanarttv",
             "provider": {
               "kinds": [
-                "album"
+                "album",
+                "movie",
+                "series"
               ],
               "lyrics": false,
               "namespaces": [
@@ -779,19 +821,29 @@
             "contributions": [],
             "i18n": {
               "de": {
-                "googlebooks.description": "Buch-Metadaten von Google Books: Suche und Ausgaben nach ISBN oder Band-ID."
+                "googlebooks.description": "Buch-Metadaten von Google Books: Suche und Ausgaben nach ISBN oder Band-ID. Erfordert einen Google-Cloud-API-Schlüssel."
+              },
+              "en": {
+                "googlebooks.config.apiKey": "API key",
+                "googlebooks.config.apiKey_hint": "A Google Cloud API key with the Books API enabled. Google refuses requests without one.",
+                "googlebooks.config.subtitle": "Book metadata from Google Books.",
+                "googlebooks.config.title": "Google Books"
               },
               "es": {
-                "googlebooks.description": "Metadatos de libros de Google Books: búsqueda y ediciones por ISBN o identificador de volumen."
+                "googlebooks.description": "Metadatos de libros de Google Books: búsqueda y ediciones por ISBN o identificador de volumen. Requiere una clave de API de Google Cloud."
               },
               "fr": {
-                "googlebooks.description": "Métadonnées de livres depuis Google Books : recherche et éditions par ISBN ou identifiant de volume."
+                "googlebooks.config.apiKey": "Clé d'API",
+                "googlebooks.config.apiKey_hint": "Une clé d'API Google Cloud avec l'API Books activée. Google refuse les requêtes sans clé.",
+                "googlebooks.config.subtitle": "Métadonnées de livres depuis Google Books.",
+                "googlebooks.config.title": "Google Books",
+                "googlebooks.description": "Métadonnées de livres depuis Google Books : recherche et éditions par ISBN ou identifiant de volume. Nécessite une clé d'API Google Cloud."
               },
               "it": {
-                "googlebooks.description": "Metadati di libri da Google Books: ricerca ed edizioni per ISBN o identificativo del volume."
+                "googlebooks.description": "Metadati di libri da Google Books: ricerca ed edizioni per ISBN o identificativo del volume. Richiede una chiave API di Google Cloud."
               },
               "pt": {
-                "googlebooks.description": "Metadados de livros do Google Books: pesquisa e edições por ISBN ou identificador de volume."
+                "googlebooks.description": "Metadados de livros do Google Books: pesquisa e edições por ISBN ou identificador de volume. Requer uma chave de API do Google Cloud."
               }
             },
             "name": "Google Books",

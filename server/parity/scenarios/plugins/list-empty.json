@@ -130,16 +130,18 @@
           {
             "author": "Fliks",
             "capabilities": [
+              "ui:settings.page",
+              "config:general",
               "namespace:googlebooks",
               "provider:googlebooks:book"
             ],
-            "description": "Book metadata from Google Books: search and editions by ISBN or volume id.",
+            "description": "Book metadata from Google Books: search and editions by ISBN or volume id. Needs a Google Cloud API key.",
             "descriptions": {
-              "de": "Buch-Metadaten von Google Books: Suche und Ausgaben nach ISBN oder Band-ID.",
-              "es": "Metadatos de libros de Google Books: búsqueda y ediciones por ISBN o identificador de volumen.",
-              "fr": "Métadonnées de livres depuis Google Books : recherche et éditions par ISBN ou identifiant de volume.",
-              "it": "Metadati di libri da Google Books: ricerca ed edizioni per ISBN o identificativo del volume.",
-              "pt": "Metadados de livros do Google Books: pesquisa e edições por ISBN ou identificador de volume."
+              "de": "Buch-Metadaten von Google Books: Suche und Ausgaben nach ISBN oder Band-ID. Erfordert einen Google-Cloud-API-Schlüssel.",
+              "es": "Metadatos de libros de Google Books: búsqueda y ediciones por ISBN o identificador de volumen. Requiere una clave de API de Google Cloud.",
+              "fr": "Métadonnées de livres depuis Google Books : recherche et éditions par ISBN ou identifiant de volume. Nécessite une clé d'API Google Cloud.",
+              "it": "Metadati di libri da Google Books: ricerca ed edizioni per ISBN o identificativo del volume. Richiede una chiave API di Google Cloud.",
+              "pt": "Metadados de livros do Google Books: pesquisa e edições por ISBN ou identificador de volume. Requer uma chave de API do Google Cloud."
             },
             "enabled": true,
             "homepage": null,
@@ -278,9 +280,11 @@
               "ui:settings.page",
               "config:general",
               "namespace:fanarttv",
-              "provider:fanarttv:album"
+              "provider:fanarttv:album",
+              "provider:fanarttv:movie",
+              "provider:fanarttv:series"
             ],
-            "description": "Artist images and album covers from Fanart.tv, keyed by MusicBrainz ids.",
+            "description": "Artist images and album covers from Fanart.tv by MusicBrainz id, movie and show artwork by TMDB and TVDB id.",
             "descriptions": {
               "de": "Künstlerbilder und Albumcover von Fanart.tv, anhand von MusicBrainz-IDs.",
               "es": "Imágenes de artistas y portadas de álbumes de Fanart.tv, por identificadores de MusicBrainz.",
