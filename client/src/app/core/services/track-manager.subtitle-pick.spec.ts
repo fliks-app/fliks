@@ -250,7 +250,7 @@ describe('TrackManagerService.loadSubtitles: bitmap delivery', () => {
         provideZonelessChangeDetection(),
         { provide: PlayerSettingsService, useValue: {} },
         { provide: SubtitlesApiService, useValue: { getForMedia } },
-        { provide: AppSettingsService, useValue: { hideBurnInSubtitles: () => false, showSubtitleFormat: () => false } },
+        { provide: AppSettingsService, useValue: { showSubtitleFormat: () => false } },
         { provide: TranslateService, useValue: { instant: (k: string) => k, currentLang: () => 'en' } },
       ],
     });

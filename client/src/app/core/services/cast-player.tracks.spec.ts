@@ -139,7 +139,7 @@ function setup(over: { autoSelect?: (subs: SubtitleOption[]) => SubtitleOption |
       { provide: CastSettingsService, useValue: { get: () => ({ maxQuality: 'auto' }), getDeviceCapabilities: () => null } },
       { provide: StreamingApiService, useValue: streamingApi },
       { provide: SubtitlesApiService, useValue: subtitlesApi },
-      { provide: AppSettingsService, useValue: { hideBurnInSubtitles: () => false, showSubtitleFormat: () => true } },
+      { provide: AppSettingsService, useValue: { showSubtitleFormat: () => true } },
       { provide: AuthService, useValue: { ensureStreamToken: async () => 'st', getCastInfo: async () => ({ token: 't', streamBaseUrl: 'b' }), user: () => ({ id: 1 }) } },
       { provide: ServerConfigService, useValue: { resolveUrl: (u: string) => u, serverUrl: () => '' } },
       { provide: PlayerSettingsService, useValue: playerSettings },

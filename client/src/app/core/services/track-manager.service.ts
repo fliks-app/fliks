@@ -174,12 +174,11 @@ export class TrackManagerService {
     if (!mediaId) return [];
 
     try {
-      const hideBurnIn = this.appSettings.hideBurnInSubtitles();
       // The list request does not wait for the media GET, only the streamInfo merge does.
       const [subs, item] = await Promise.all([this.subtitlesApi.getForMedia(mediaId), media]);
       const file = item?.files?.find((f) => f.id === mediaFileId);
       const si = file?.streamInfo as any;
-      const tracks = buildSubtitleTracks(subs, mediaFileId, { hideBurnIn, streams: si?.subtitles });
+      const tracks = buildSubtitleTracks(subs, mediaFileId, si?.subtitles);
       const rendersStyled = !!this.deviceProfile.engineTraits().rendersStyledSubtitles;
       const options: SubtitleOption[] = tracks.map((t, i) => ({
         id: t.key,

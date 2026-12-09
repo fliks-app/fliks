@@ -816,8 +816,6 @@
     "sub_hi_prefer": "Preferir",
     "sub_remember": "Recordar las selecciones de subtítulos",
     "sub_remember_hint": "Las selecciones de subtítulos se guardarán para cada vídeo y se volverán a aplicar si el vídeo se reproduce de nuevo.",
-    "sub_hide_image": "Ocultar los subtítulos de imagen",
-    "sub_hide_image_hint": "Los subtítulos de imagen (PGS, VOBSUB…) no pueden mostrarse como texto. Cuando está activado, se ocultan del selector y del reproductor (en este dispositivo).",
     "sub_show_format": "Mostrar el formato del archivo",
     "sub_show_format_hint": "Añade el formato (SRT, VTT, ASS…) a los selectores de subtítulos, junto al idioma y los indicadores.",
     "sub_clear_saved": "Vaciar las selecciones de pista guardadas",

@@ -100,7 +100,7 @@ describe('language tag plumbing', () => {
   });
 
   it('carries the tag onto the built tracks without touching the language', () => {
-    const tracks = buildSubtitleTracks([row(1, 10), row(2, 11)], 1, { hideBurnIn: false, streams });
+    const tracks = buildSubtitleTracks([row(1, 10), row(2, 11)], 1, streams);
     expect(tracks.map((t) => [t.key, t.language, t.languageTag])).toEqual([
       ['emb-10', 'es', 'es-419'],
       ['emb-11', 'es', null],

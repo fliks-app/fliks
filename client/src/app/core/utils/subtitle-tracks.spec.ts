@@ -32,7 +32,7 @@ describe('embedded subtitle titles', () => {
   });
 
   it('carries the title onto the built tracks', () => {
-    const tracks = buildSubtitleTracks([row(1, 10), row(2, 11)], 1, { hideBurnIn: false, streams });
+    const tracks = buildSubtitleTracks([row(1, 10), row(2, 11)], 1, streams);
     expect(tracks.map((t) => [t.key, t.title])).toEqual([['emb-10', 'Latin American'], ['emb-11', null]]);
   });
 });
@@ -43,12 +43,8 @@ describe('burn-in rule', () => {
   const sidecarAss = { id: 3, mediaFileId: 1, language: 'en', relativePath: 'a.ssa' };
 
   it('marks embedded and sidecar ASS/SSA as styled, not SRT', () => {
-    const t = buildSubtitleTracks([ass, srt, sidecarAss], 1, { hideBurnIn: false });
+    const t = buildSubtitleTracks([ass, srt, sidecarAss], 1);
     expect(t.map((x) => x.styled)).toEqual([true, false, true]);
-  });
-
-  it('hideBurnIn keeps ASS as plain text', () => {
-    expect(buildSubtitleTracks([ass], 1, { hideBurnIn: true })[0].styled).toBe(false);
   });
 
   it('burns styled tracks only on a client that cannot render them; bitmaps always', () => {

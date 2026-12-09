@@ -9,7 +9,6 @@ import type { QoeRecoveryReason } from './api/qoe-api.service';
 import { CastDeviceCapabilities, CastSettingsService } from './cast-settings.service';
 import { StreamingApiService, type PlayMethod } from './api/streaming-api.service';
 import { SubtitlesApiService, type SubtitleFileRow } from './api/subtitles-api.service';
-import { AppSettingsService } from './app-settings.service';
 import { buildSubtitleTracks, burnsIn } from '../utils/subtitle-tracks';
 import { normalizeLangCode } from '../utils/language.utils';
 import { LatestWins } from '../utils/latest-wins';
@@ -197,7 +196,6 @@ export class CastPlayerService {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly qoeReporter = inject(QoeReporter);
   private readonly subtitlesApi = inject(SubtitlesApiService);
-  private readonly appSettings = inject(AppSettingsService);
   private readonly authService = inject(AuthService);
   private readonly sse = inject(SseService);
   private readonly images = inject(ImageUrls);
@@ -1098,9 +1096,7 @@ export class CastPlayerService {
 
     // Build subtitle list from the parallel fetch (shared with the player).
     const subtitleInfos: SubtitleOption[] = buildSubtitleTracks(
-      subsResult,
-      opts.mediaFileId,
-      { hideBurnIn: this.appSettings.hideBurnInSubtitles(), streams: streamInfo?.subtitles },
+      subsResult, opts.mediaFileId, streamInfo?.subtitles,
     ).map((t, i) => ({
       id: t.key,
       ...this.trackManager.describeSubtitle(t, i + 1),

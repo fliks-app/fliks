@@ -89,26 +89,23 @@ export function subtitleManifestRank(key: string): number {
 }
 
 /** Single source of truth for a file's selectable subtitles, shared by player and cast pickers; languages are canonical ISO 639-1.
- * Drops burn-required tracks on `hideBurnIn`, dedupes external by id and embedded by stream index; `streams` supplies embedded titles/tags. */
+ * Dedupes external by id and embedded by stream index; `streams` supplies embedded titles/tags. */
 export function buildSubtitleTracks(
   subs: SubtitleRowLike[],
   mediaFileId: number,
-  opts: { hideBurnIn: boolean; streams?: SubtitleStreams },
+  streams?: SubtitleStreams,
 ): SubtitleTrack[] {
   const out: SubtitleTrack[] = [];
   const seen = new Set<string>();
   for (const sub of subs) {
     if (sub.mediaFileId !== mediaFileId) continue;
-    const isImage = isImageBasedSubtitleCodec(sub.codec);
-    if (opts.hideBurnIn && isImage) continue;
-
     const identity = subtitleTrackKey(sub);
     if (!identity) continue;
     const { key, kind } = identity;
     if (seen.has(key)) continue;
     seen.add(key);
 
-    const markers = embeddedStream(sub, opts.streams)?.trackMarkers ?? [];
+    const markers = embeddedStream(sub, streams)?.trackMarkers ?? [];
     out.push({
       key,
       subtitleId: sub.id,
@@ -118,13 +115,13 @@ export function buildSubtitleTracks(
       hearingImpaired: !!sub.hearingImpaired || markers.includes('hearingImpaired'),
       relativePath: sub.relativePath ?? null,
       streamIndex: sub.streamIndex ?? null,
-      title: embeddedSubtitleTitle(sub, opts.streams),
-      languageTag: embeddedSubtitleTag(sub, opts.streams),
+      title: embeddedSubtitleTitle(sub, streams),
+      languageTag: embeddedSubtitleTag(sub, streams),
       trackMarkers: markers,
       kind,
       providerType: sub.providerType ?? null,
-      isImage,
-      styled: !opts.hideBurnIn && isAssSubtitle(sub),
+      isImage: isImageBasedSubtitleCodec(sub.codec),
+      styled: isAssSubtitle(sub),
     });
   }
   return out;
