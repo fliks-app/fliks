@@ -111,7 +111,7 @@ class SubtitleOverlay {
     private float fontScale = 1f;
 
     /** Bottom padding only moves cues without a `line:`; top cues are re-anchored
-     *  in onCues, so each group keeps its own margin. */
+     *  in placed(), so each group keeps its own margin. */
     void applyStyle(CaptionStyleCompat style, float fontScale, float bottomMarginFraction,
                     float topMarginFraction) {
         if (subtitleView == null) return;
