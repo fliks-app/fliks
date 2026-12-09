@@ -1,5 +1,5 @@
 //! Provider plugins: the `full-provider` world, which adds `metadata-provider`, `scene`, `lyrics-provider`,
-//! `image-provider` and `image-source` to the `plugin` world (a provider without those capabilities is also a valid `provider` world).
+//! `image-provider`, `image-source` and `kind-finder` to the `plugin` world (a provider without those capabilities is also a valid `provider` world).
 //! Its imports are those of `fliks_plugin_sdk::bindings`; only the new exports are generated here.
 
 pub mod bindings {
@@ -181,6 +181,15 @@ pub trait MetadataProvider {
     fn fetch_image(_reference: String) -> Result<Vec<u8>, ProviderError> {
         Err(ProviderError::Unsupported)
     }
+    /// The id this provider knows the work of `kind` that `source` names by. Called only for a manifest that
+    /// declares `findByKind` under `kind`; the default keeps the answer of `find_by` when it is of that kind.
+    fn find_by_kind(
+        source: fliks_plugin_sdk::ExternalId,
+        kind: String,
+        lang: Lang,
+    ) -> Result<Option<fliks_plugin_sdk::ExternalId>, ProviderError> {
+        Ok(Self::find_by(source, lang)?.and_then(|(id, k)| (k == kind).then_some(id)))
+    }
 }
 
 /// Exports a type that is both a [`Plugin`](fliks_plugin_sdk::Plugin) and a [`MetadataProvider`].
@@ -298,6 +307,15 @@ macro_rules! export_provider {
                 <$t as $crate::MetadataProvider>::fetch_image(reference)
             }
         }
+        impl $crate::bindings::exports::fliks::plugin::kind_finder::Guest for __FliksProvider {
+            fn find_by_kind(
+                source: $crate::sdk::ExternalId,
+                kind: String,
+                lang: $crate::Lang,
+            ) -> Result<Option<$crate::sdk::ExternalId>, $crate::ProviderError> {
+                <$t as $crate::MetadataProvider>::find_by_kind(source, kind, lang)
+            }
+        }
         // Native builds (unit tests, clippy) cannot link the component export names.
         #[cfg(target_arch = "wasm32")]
         $crate::bindings::__export_provider_world!(
@@ -310,6 +328,7 @@ macro_rules! export_provider {
             use $crate::bindings::exports::fliks::plugin::metadata_provider::Guest as P;
             use $crate::bindings::exports::fliks::plugin::image_provider::Guest as I;
             use $crate::bindings::exports::fliks::plugin::image_source::Guest as B;
+            use $crate::bindings::exports::fliks::plugin::kind_finder::Guest as K;
             use $crate::bindings::exports::fliks::plugin::lyrics_provider::Guest as L;
             use $crate::bindings::exports::fliks::plugin::scene::Guest as S;
             let _ = (
@@ -338,6 +357,7 @@ macro_rules! export_provider {
                 <__FliksProvider as L>::fetch_lyrics,
                 <__FliksProvider as I>::fetch_images,
                 <__FliksProvider as B>::fetch_image,
+                <__FliksProvider as K>::find_by_kind,
             );
         };
     };

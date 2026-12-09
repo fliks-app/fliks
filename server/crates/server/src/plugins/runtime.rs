@@ -37,8 +37,8 @@ wasmtime::component::bindgen!({
     require_store_data_send: true,
 });
 
-/// The `full-provider` world, for the `metadata-provider`, `scene`, `lyrics-provider`, `image-provider` and `image-source`
-/// exports only: its other interfaces are the `plugin` world's.
+/// The `full-provider` world, for the `metadata-provider`, `scene`, `lyrics-provider`, `image-provider`, `image-source`
+/// and `kind-finder` exports only: its other interfaces are the `plugin` world's.
 mod provider_world {
     wasmtime::component::bindgen!({
         path: "../plugin-sdk/wit",
@@ -69,8 +69,8 @@ pub use fliks::plugin::types::{
     HealthReport, HostError, HttpRequest, HttpResponse, ManifestCheck, Principal,
 };
 pub use provider_world::exports::fliks::plugin::{
-    image_provider as wit_images, image_source as wit_bytes, lyrics_provider as wit_lyrics,
-    metadata_provider as wit_provider, scene as wit_scene,
+    image_provider as wit_images, image_source as wit_bytes, kind_finder as wit_kind_finder,
+    lyrics_provider as wit_lyrics, metadata_provider as wit_provider, scene as wit_scene,
 };
 
 /// Whether the manifest's `provider` block declares `cap` under any kind.
@@ -417,6 +417,8 @@ pub struct Inst {
     images: Option<wit_images::Guest>,
     /// The optional `image-source` export, of a provider that declares `imageBytes`.
     bytes: Option<wit_bytes::Guest>,
+    /// The optional `kind-finder` export, of a provider that declares `findByKind`.
+    kind_finder: Option<wit_kind_finder::Guest>,
     cfg_gen: u64,
 }
 
@@ -444,6 +446,11 @@ impl Inst {
     pub fn image_source(&mut self) -> (&wit_bytes::Guest, &mut Store<Ctx>) {
         let bytes = self.bytes.as_ref().expect("an image source instance");
         (bytes, &mut self.store)
+    }
+
+    pub fn kind_finder(&mut self) -> (&wit_kind_finder::Guest, &mut Store<Ctx>) {
+        let finder = self.kind_finder.as_ref().expect("a kind finder instance");
+        (finder, &mut self.store)
     }
 }
 
@@ -551,6 +558,7 @@ pub struct PluginRt {
     lyrics_idx: Option<wit_lyrics::GuestIndices>,
     images_idx: Option<wit_images::GuestIndices>,
     bytes_idx: Option<wit_bytes::GuestIndices>,
+    kind_finder_idx: Option<wit_kind_finder::GuestIndices>,
     pub jobs: HashMap<String, Lane>,
     sup: Mutex<Sup>,
     state: watch::Sender<State>,
@@ -605,6 +613,7 @@ pub struct Linked {
     lyrics_idx: Option<wit_lyrics::GuestIndices>,
     images_idx: Option<wit_images::GuestIndices>,
     bytes_idx: Option<wit_bytes::GuestIndices>,
+    kind_finder_idx: Option<wit_kind_finder::GuestIndices>,
 }
 
 impl Linked {
@@ -626,6 +635,9 @@ impl Linked {
         let bytes_idx = (provider && declares(manifest, "imageBytes"))
             .then(|| wit_bytes::GuestIndices::new(&instance_pre))
             .transpose()?;
+        let kind_finder_idx = (provider && declares(manifest, "findByKind"))
+            .then(|| wit_kind_finder::GuestIndices::new(&instance_pre))
+            .transpose()?;
         Ok(Linked {
             pre: PluginPre::new(instance_pre)?,
             provider_idx,
@@ -633,6 +645,7 @@ impl Linked {
             lyrics_idx,
             images_idx,
             bytes_idx,
+            kind_finder_idx,
         })
     }
 }
@@ -652,6 +665,7 @@ impl PluginRt {
             lyrics_idx,
             images_idx,
             bytes_idx,
+            kind_finder_idx,
         } = linked;
         let jobs = manifest["jobs"]
             .as_array()
@@ -678,6 +692,7 @@ impl PluginRt {
             lyrics_idx,
             images_idx,
             bytes_idx,
+            kind_finder_idx,
             jobs,
             sup: Mutex::new(Sup {
                 crashes: VecDeque::new(),
@@ -822,12 +837,14 @@ impl PluginRt {
             });
         let fail = |e: String| SpawnError::Failed(e);
         let work = async {
-            let (guest, prov, scene, lyrics, images, bytes) = match &self.provider_idx {
+            let (guest, prov, scene, lyrics, images, bytes, kind_finder) = match &self.provider_idx
+            {
                 None => (
                     self.pre
                         .instantiate_async(&mut store)
                         .await
                         .map_err(|e| fail(format!("{e:?}")))?,
+                    None,
                     None,
                     None,
                     None,
@@ -870,7 +887,13 @@ impl PluginRt {
                         .map(|i| i.load(&mut store, &instance))
                         .transpose()
                         .map_err(|e| fail(format!("{e:?}")))?;
-                    (guest, Some(prov), scene, lyrics, images, bytes)
+                    let kind_finder = self
+                        .kind_finder_idx
+                        .as_ref()
+                        .map(|i| i.load(&mut store, &instance))
+                        .transpose()
+                        .map_err(|e| fail(format!("{e:?}")))?;
+                    (guest, Some(prov), scene, lyrics, images, bytes, kind_finder)
                 }
             };
             let check = guest
@@ -879,9 +902,18 @@ impl PluginRt {
                 .await
                 .map_err(|e| fail(format!("{e:?}")))?
                 .map_err(fail)?;
-            Ok::<_, SpawnError>((guest, prov, scene, lyrics, images, bytes, check))
+            Ok::<_, SpawnError>((
+                guest,
+                prov,
+                scene,
+                lyrics,
+                images,
+                bytes,
+                kind_finder,
+                check,
+            ))
         };
-        let (guest, prov, scene, lyrics, images, bytes, check) =
+        let (guest, prov, scene, lyrics, images, bytes, kind_finder, check) =
             match tokio::time::timeout(hello, work).await {
                 Ok(Ok(r)) => r,
                 Ok(Err(SpawnError::Failed(m))) if store.data().budget_refused => {
@@ -912,6 +944,7 @@ impl PluginRt {
             lyrics,
             images,
             bytes,
+            kind_finder,
             cfg_gen: self.cfg_gen.load(Ordering::SeqCst),
         })
     }

@@ -13,7 +13,7 @@ pub const EXPORT: &str = "fliks:plugin/metadata-provider@3.0.0";
 /// The kinds of work a provider may serve (the documented set of the WIT `kind`).
 pub const KINDS: [&str; 6] = ["movie", "series", "book", "comic", "album", "podcast"];
 /// The capabilities a kind lists, one per `metadata-provider` function family.
-pub const CAPABILITIES: [&str; 17] = [
+pub const CAPABILITIES: [&str; 18] = [
     "search",
     "work",
     "children",
@@ -23,6 +23,7 @@ pub const CAPABILITIES: [&str; 17] = [
     "person",
     "credits",
     "findBy",
+    "findByKind",
     "lists",
     "scene",
     "lyrics",
@@ -290,6 +291,14 @@ pub fn validate_block(b: &Value) -> Result<(), &'static str> {
         return Err(
             "provider.kinds: podcast takes search, work, children, images and imageBytes only",
         );
+    }
+    // `find-by-kind` takes the sources of `findBy`.
+    if o.get("kinds").and_then(Value::as_object).is_some_and(|k| {
+        k.values().filter_map(Value::as_array).any(|caps| {
+            caps.iter().any(|c| c == "findByKind") && !caps.iter().any(|c| c == "findBy")
+        })
+    }) {
+        return Err("provider.kinds: findByKind goes with findBy under the same kind");
     }
     let scene = o.get("kinds").and_then(Value::as_object).is_some_and(|k| {
         k.values()

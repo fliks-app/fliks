@@ -207,6 +207,20 @@ impl MetadataProvider for Fixture {
             )
         }))
     }
+    fn find_by_kind(
+        source: ExternalId,
+        kind: String,
+        lang: Lang,
+    ) -> Result<Option<ExternalId>, ProviderError> {
+        if source.value != "tt4" {
+            return Ok(Self::find_by(source, lang)?.and_then(|(id, k)| (k == kind).then_some(id)));
+        }
+        let value = if kind == "movie" { "4" } else { "5" };
+        Ok(Some(ExternalId {
+            provider: "tmdb".into(),
+            value: value.into(),
+        }))
+    }
 }
 
 export_provider!(Fixture);

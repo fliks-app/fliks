@@ -760,6 +760,16 @@ interface image-source {
   fetch-image: func(reference: string) -> result<list<u8>, provider-error>;
 }
 
+/// An optional export of a provider that declares the `findByKind` capability under a kind.
+interface kind-finder {
+  use types.{kind, external-id};
+  use metadata-provider.{provider-error, lang};
+
+  /// The id this provider knows the work of `kind` that `source` (a namespace of `findBy`) names by; none when it
+  /// knows no work of that kind for it, even when it knows one of another kind. Since fliks 7.6.0.
+  find-by-kind: func(source: external-id, kind: kind, lang: lang) -> result<option<external-id>, provider-error>;
+}
+
 world plugin {
   include wasi:cli/imports@0.2.12;
   import wasi:http/types@0.2.12;
@@ -783,12 +793,14 @@ world scene-provider {
 }
 
 /// The world a provider built with the SDK exports: `metadata-provider`, `scene`, `lyrics-provider`,
-/// `image-provider` and `image-source`; the host reads the last four only for a manifest that declares the capability.
+/// `image-provider`, `image-source` and `kind-finder`; the host reads the last five only for a manifest that declares
+/// the capability.
 world full-provider {
   include scene-provider;
   export lyrics-provider;
   export image-provider;
   export image-source;
+  export kind-finder;
 }
 ```
 

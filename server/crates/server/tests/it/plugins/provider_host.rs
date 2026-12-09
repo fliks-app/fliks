@@ -344,6 +344,48 @@ async fn an_undeclared_find_by_answers_none() {
     s.finish().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn find_by_kind_asks_the_export_only_under_a_declared_kind() {
+    let edit = |m: &mut Value| {
+        m["provider"]["kinds"] = json!({
+            "series": ["search", "work", "findBy"],
+            "movie": ["search", "work", "findBy", "findByKind"],
+        })
+    };
+    let Some((s, h, lang)) = up("pvbykind", |_| {}, edit).await else {
+        return;
+    };
+    let p = h.st.metadata.of(Ns::TMDB);
+    let by = |id, kind| p.find_by_kind(Ns::IMDB, id, kind, &lang, GO);
+    assert_eq!(
+        by("tt4", MediaKind::Movie).await.unwrap().as_deref(),
+        Some("4")
+    );
+    assert_eq!(
+        by("tt4", MediaKind::Series).await.unwrap(),
+        None,
+        "undeclared under series: find-by answers nothing for tt4"
+    );
+    assert_eq!(
+        by("tt1", MediaKind::Series).await.unwrap().as_deref(),
+        Some("1")
+    );
+    assert_eq!(
+        by("tt1", MediaKind::Movie).await.unwrap(),
+        None,
+        "a series, not a movie"
+    );
+    assert_eq!(
+        p.find_by_kind(Ns::ISBN, "tt4", MediaKind::Movie, &lang, GO)
+            .await
+            .unwrap(),
+        None,
+        "not a declared input"
+    );
+    h.finish().await;
+    s.finish().await;
+}
+
 const ALBUM_CAPS: [&str; 2] = ["search", "recordingReleases"];
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
