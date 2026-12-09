@@ -14,6 +14,7 @@ import {
   output,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { DeviceService } from '../../../core/services/device.service';
 import { TvService } from '../../../core/services/tv.service';
@@ -527,6 +528,7 @@ export class PlayerControlsComponent {
   readonly activeSheet = signal<PanelName | null>(null);
 
   readonly seekbar = viewChild(SeekbarComponent);
+  private readonly deviceLists = viewChildren(RemotePickerListComponent);
   private readonly bottomBar = viewChild.required<ElementRef<HTMLElement>>('bottomBar');
   private readonly destroyRef = inject(DestroyRef);
   protected readonly barHeight = signal<number | null>(null);
@@ -564,6 +566,7 @@ export class PlayerControlsComponent {
     if (sheet === 'settings') this.settingsPanel.set('main');
     if (sheet === 'subtitles') this.subtitlesPanel.set('tracks');
     this.activeSheet.set(sheet);
+    if (sheet === 'devices') this.deviceLists().forEach((l) => l.refresh(true));
   }
 
   closeSheet() {
@@ -619,6 +622,7 @@ export class PlayerControlsComponent {
     if (name === 'subtitles') this.subtitlesPanel.set('tracks');
     const next = this.openDropdown() === name ? null : name;
     this.openDropdown.set(next);
+    if (next === 'devices') this.deviceLists().forEach((l) => l.refresh(true));
     if (next) {
       // Remember the trigger so Back/Escape can refocus it after closing.
       this.dropdownTrigger = (event?.currentTarget as HTMLElement) ?? null;

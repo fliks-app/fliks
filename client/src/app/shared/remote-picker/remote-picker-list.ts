@@ -219,10 +219,10 @@ export class RemotePickerListComponent {
     this.refresh();
   }
 
-  /** Re-read both sources. Neither pushes a full listing on its own. */
-  refresh(): void {
+  /** Re-read both sources. Neither pushes a full listing on its own. `opened`: the user opened the picker. */
+  refresh(opened = false): void {
     void this.remote.refreshTargets();
-    if (this.enumerates) void this.castService.getCastDevices({ browse: true });
+    if (this.enumerates) void this.castService.getCastDevices({ browse: true, ask: opened });
   }
 
   /** Another device of the account can take the session over, unless it already plays it. */

@@ -24,6 +24,6 @@ export class RemotePickerComponent {
 
   /** The dropdown exposes no "just opened" signal, so refresh on every press; a redundant GET on close is harmless. */
   protected onTriggerPress(): void {
-    this.list()?.refresh();
+    this.list()?.refresh(true);
   }
 }

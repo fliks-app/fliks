@@ -666,10 +666,12 @@ export class CastService implements OnDestroy {
   }
 
   /** Web has no enumeration API, so this resolves empty and the picker falls back to `requestSession()`. */
-  async getCastDevices(opts?: { browse?: boolean }): Promise<CastDevice[]> {
+  /** `ask`: the user opened a picker, so Android 17 may ask for the local network access discovery needs. */
+  async getCastDevices(opts?: { browse?: boolean; ask?: boolean }): Promise<CastDevice[]> {
     if (!this.hasCastBridge) return [];
+    if (opts?.ask) await this.localNetwork.ensure();
     try {
-      const { devices } = await this.bridge.getCastDevices(opts);
+      const { devices } = await this.bridge.getCastDevices({ browse: opts?.browse });
       this.castDevices.set(devices);
       return devices;
     } catch (err) {

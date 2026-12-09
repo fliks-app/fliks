@@ -233,7 +233,7 @@ export class AudioPlayerComponent {
   private readonly deviceList = viewChild(RemotePickerListComponent);
 
   protected refreshDevices(): void {
-    this.deviceList()?.refresh();
+    this.deviceList()?.refresh(true);
   }
   protected readonly asSheet = computed(() => this.device.isTouch() || this.device.isTv());
 
