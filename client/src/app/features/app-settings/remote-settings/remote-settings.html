@@ -73,15 +73,6 @@
     </div>
   </div>
 
-  @if (cast.discoveryBlocked() && !isTv()) {
-  <div class="card bg-panel border border-panel-edge">
-    <div class="card-body gap-4">
-      <h2 class="text-lg font-semibold">{{ 'remote.cast_title' | translate }}</h2>
-      <app-cast-access />
-    </div>
-  </div>
-  }
-
   @if (!isTv()) {
   <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
