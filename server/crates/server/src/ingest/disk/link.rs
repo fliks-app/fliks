@@ -516,6 +516,42 @@ fn disk_wants(d: &RelinkDto) -> Option<Vec<WantSpec>> {
     (!wants.is_empty()).then_some(wants)
 }
 
+/// The id the first available of TMDB, then TVDB, finds for an IMDb id: IMDb has no records of
+/// its own. `None` when neither serves the kind.
+async fn via_imdb(
+    st: &AppState,
+    d: &RelinkDto,
+    imdb: &str,
+) -> Result<Option<(Namespace, String)>, AppError> {
+    let serving: Vec<_> = [Namespace::TMDB, Namespace::TVDB]
+        .into_iter()
+        .filter(|p| st.metadata.serves(*p, d.media_type))
+        .collect();
+    let Some(first) = serving.first() else {
+        return Ok(None);
+    };
+    let Some(p) = serving.iter().copied().find(|p| st.metadata.answers(*p)) else {
+        return Err(AppError::with_message(
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            format!("The {} provider is not available", first.as_str()),
+        ));
+    };
+    let lang = crate::metadata::library_language(st, d.library_id).await?;
+    let found = st
+        .metadata
+        .of(p)
+        .find_by(Namespace::IMDB, imdb, &lang, d.priority)
+        .await
+        .map_err(|e| crate::metadata::fail(p, &e, true))?;
+    match found {
+        Some((id, kind)) if kind == d.media_type => Ok(Some((p, id))),
+        _ => Err(AppError::not_found(format!(
+            "No {} has the IMDb id {imdb}",
+            d.media_type.as_str()
+        ))),
+    }
+}
+
 /// `findOrImportIdentified` (rule 78): the media of the pick, created when the library has none.
 pub(super) async fn find_or_import(
     st: &AppState,
@@ -525,35 +561,25 @@ pub(super) async fn find_or_import(
     let raw = d.external_id.clone().unwrap_or_default();
     let name = d.provider.as_deref().unwrap_or(Namespace::TMDB.as_str());
     let unknown = || AppError::bad_request(format!("Unknown provider: {name}"));
+    let not_an_id =
+        || AppError::bad_request(vec!["externalId is not an id of the provider".to_owned()]);
     let known = st.namespaces();
-    let ns = known
-        .parse(name)
-        .filter(|ns| st.metadata.serves(*ns, d.media_type))
-        .ok_or_else(unknown)?;
-    let ext = known.normalize(ns, raw.trim()).ok_or_else(|| {
-        AppError::bad_request(vec!["externalId is not an id of the provider".to_owned()])
-    })?;
     // An edition provider's id sits on an edition, not on the media.
-    let on_edition =
-        d.media_type == MediaKind::Book && matches!(ns, Namespace::Core(_)) && !ns.is_unique();
+    let on_edition = |ns: Namespace| {
+        d.media_type == MediaKind::Book && matches!(ns, Namespace::Core(_)) && !ns.is_unique()
+    };
     let vis = crate::libraries::visibility(&st.db, a).await?;
-    let lookup = async || -> Result<Option<MediaRow>, AppError> {
-        let id = if on_edition {
-            match held(&st.db, ns, &ext, &[], None).await? {
+    let lookup = async |ns: Namespace, ext: &str| -> Result<Option<MediaRow>, AppError> {
+        let id = if on_edition(ns) {
+            match held(&st.db, ns, ext, &[], None).await? {
                 Some(h) => h.readable_in(&st.db, &vis).await?.map(|h| h.media),
                 None => None,
             }
         } else if ns.is_unique() {
-            crate::media::external_ids::find(&st.db, d.media_type, ns, &ext).await?
+            crate::media::external_ids::find(&st.db, d.media_type, ns, ext).await?
         } else {
-            crate::media::external_ids::find_in_library(
-                &st.db,
-                d.media_type,
-                ns,
-                &ext,
-                d.library_id,
-            )
-            .await?
+            crate::media::external_ids::find_in_library(&st.db, d.media_type, ns, ext, d.library_id)
+                .await?
         };
         let Some(m) = (match id {
             Some(id) => load_media(&st.db, id).await?,
@@ -569,7 +595,24 @@ pub(super) async fn find_or_import(
             .allows(m.library_id, m.media_type.as_str(), age)
             .then_some(m))
     };
-    if let Some(m) = lookup().await? {
+    let (ns, ext) = match known.parse(name) {
+        Some(Namespace::IMDB) if d.media_type.is_video() => {
+            let imdb = known
+                .normalize(Namespace::IMDB, raw.trim())
+                .ok_or_else(not_an_id)?;
+            if let Some(m) = lookup(Namespace::IMDB, &imdb).await? {
+                return Ok((m, false));
+            }
+            via_imdb(st, d, &imdb).await?.ok_or_else(unknown)?
+        }
+        parsed => {
+            let ns = parsed
+                .filter(|ns| st.metadata.serves(*ns, d.media_type))
+                .ok_or_else(unknown)?;
+            (ns, known.normalize(ns, raw.trim()).ok_or_else(not_an_id)?)
+        }
+    };
+    if let Some(m) = lookup(ns, &ext).await? {
         return Ok((m, false));
     }
     let wants = disk_wants(d);
@@ -589,7 +632,7 @@ pub(super) async fn find_or_import(
             prio: d.priority,
         };
         match d.media_type {
-            _ if on_edition => book_or_held(st, &creation, &vis).await,
+            _ if on_edition(ns) => book_or_held(st, &creation, &vis).await,
             // A group or merged id names the release the library's album may already hold.
             MediaKind::Album => create_album_or_held(st, &creation, true)
                 .await
@@ -610,7 +653,7 @@ pub(super) async fn find_or_import(
                 .ok_or_else(|| AppError::bad_request("Media not found after import"))?,
             created,
         )),
-        Err(e) => match lookup().await? {
+        Err(e) => match lookup(ns, &ext).await? {
             Some(m) => Ok((m, false)),
             None => Err(e),
         },

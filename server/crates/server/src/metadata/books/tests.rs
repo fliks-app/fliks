@@ -194,10 +194,12 @@ impl MetadataProvider for Fake {
         if let Some(status) = self.find_fails {
             return Box::pin(async move { Err(Upstream::new(Some(status), "refused")) });
         }
-        let r = self
-            .finds
-            .get(&(s, id.to_owned()))
-            .map(|w| (w.clone(), MediaKind::Book));
+        let r = self.finds.get(&(s, id.to_owned())).map(|w| {
+            (
+                w.clone(),
+                self.kinds.first().copied().unwrap_or(MediaKind::Book),
+            )
+        });
         Box::pin(async move { Ok(r) })
     }
     fn fetch_person<'a>(
