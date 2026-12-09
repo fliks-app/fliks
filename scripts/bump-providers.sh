@@ -91,6 +91,13 @@ declare -A old
         fi
         line="$(entry "$id" "${want[$id]:-}" | sort -V | tail -n1)"
         [ -n "$line" ] || fail "$id${want[$id]:+@${want[$id]}}: no installable version for pluginApi $api in the signed catalog"
+        # Unpinned, a release only a later fliks accepts falls back to the newest one this fliks takes.
+        if [ -z "${want[$id]:-}" ]; then
+            while ! (check_range "$id" "${line%% *}") 2>/dev/null; do
+                line="$(entry "$id" "" | sort -V | awk -v v="${line%% *}" '$1 == v {exit} {print}' | tail -n1)"
+                [ -n "$line" ] || fail "$id: no version in the signed catalog accepts this fliks"
+            done
+        fi
         check_range "$id" "${line%% *}"
         echo "$id $line"
     done
