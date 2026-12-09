@@ -331,10 +331,10 @@
       "revoked": "Dispositivo disconnesso.",
       "method_password": "Password",
       "method_pairing": "Quick Connect",
-      "method_oidc": "Single sign-on",
+      "method_oidc": "Autenticazione OAuth",
       "last_seen": "Ultima attività: {{date}}"
     },
-    "sso_title": "Single sign-on",
+    "sso_title": "Autenticazione OAuth",
     "sso_manage": "Gestisci il tuo account",
     "sso_unlink": "Scollega",
     "sso_link": "Collega {{name}}",
@@ -2713,7 +2713,7 @@
       "subtitles_activity": "Attività sottotitoli",
       "cleanup": "Pulizia",
       "email": "Posta in uscita",
-      "sso": "Single sign-on",
+      "sso": "Autenticazione OAuth",
       "optimize_profiles": "Profili",
       "optimize": "Impostazioni",
       "optimize_workers": "Worker",
@@ -4140,7 +4140,7 @@
       "test_send": "Invia prova"
     },
     "sso": {
-      "title": "Single sign-on",
+      "title": "Autenticazione OAuth",
       "subtitle": "Consenti agli utenti di accedere con un provider OpenID Connect.",
       "providers": "Provider",
       "add": "Aggiungi un provider",
@@ -4219,7 +4219,7 @@
       "uri_backchannel": "URI di disconnessione back-channel",
       "uri_logout": "URI di reindirizzamento dopo la disconnessione",
       "copied": "Copiato",
-      "insecure_context": "Il single sign-on richiede di raggiungere il server in https. Con http semplice i pulsanti di accesso restano nascosti."
+      "insecure_context": "L'autenticazione OAuth richiede di raggiungere il server in https. Con http semplice i pulsanti di accesso restano nascosti."
     },
     "optimize": {
       "profiles": {
@@ -4707,7 +4707,7 @@
       "notifications": "avvisi allarmi webhook discord telegram push",
       "users": "account membri password",
       "roles": "permessi accesso diritti",
-      "sso": "oidc accesso openid single sign-on",
+      "sso": "oidc accesso openid oauth single sign-on",
       "plugins": "estensioni componenti aggiuntivi fornitori",
       "media_servers": "plex jellyfin emby",
       "data_imports": "importare cronologia di visione migrare seerr",
@@ -6279,7 +6279,7 @@
       "disabled": "Questo account è disattivato.",
       "already_linked": "Questa identità è già collegata a un altro account.",
       "pkce": "Questo provider non è configurato per un accesso sicuro e non può essere usato.",
-      "unavailable": "Il single sign-on non è disponibile su questo dispositivo."
+      "unavailable": "L'autenticazione OAuth non è disponibile su questo dispositivo."
     },
     "error_last_method": "È l'unico modo per accedere. Imposta una password prima di scollegarlo."
   },

@@ -331,10 +331,10 @@
       "revoked": "Device signed out.",
       "method_password": "Password",
       "method_pairing": "Quick Connect",
-      "method_oidc": "Single sign-on",
+      "method_oidc": "OAuth authentication",
       "last_seen": "Last active {{date}}"
     },
-    "sso_title": "Single sign-on",
+    "sso_title": "OAuth authentication",
     "sso_manage": "Manage your account",
     "sso_unlink": "Unlink",
     "sso_link": "Link {{name}}",
@@ -2713,7 +2713,7 @@
       "cleanup": "Cleanup",
       "metadata": "Metadata",
       "email": "Outgoing mail",
-      "sso": "Single sign-on",
+      "sso": "OAuth authentication",
       "optimize_profiles": "Profiles",
       "optimize": "Settings",
       "optimize_workers": "Workers",
@@ -4140,7 +4140,7 @@
       "test_send": "Send test"
     },
     "sso": {
-      "title": "Single sign-on",
+      "title": "OAuth authentication",
       "subtitle": "Let users sign in with an OpenID Connect provider.",
       "providers": "Providers",
       "add": "Add a provider",
@@ -4219,7 +4219,7 @@
       "uri_backchannel": "Back-channel logout URI",
       "uri_logout": "Post-logout redirect URI",
       "copied": "Copied",
-      "insecure_context": "Single sign-on needs the server to be reached over https. Over plain http the sign-in buttons stay hidden."
+      "insecure_context": "OAuth authentication needs the server to be reached over https. Over plain http the sign-in buttons stay hidden."
     },
     "optimize": {
       "profiles": {
@@ -4707,7 +4707,7 @@
       "notifications": "alerts webhook discord telegram push",
       "users": "accounts members passwords",
       "roles": "permissions access rights",
-      "sso": "oidc login openid single sign-on",
+      "sso": "oidc login openid oauth single sign-on",
       "plugins": "extensions addons providers",
       "media_servers": "plex jellyfin emby",
       "data_imports": "import watch history migrate seerr",
@@ -6279,7 +6279,7 @@
       "disabled": "This account is disabled.",
       "already_linked": "This identity is already linked to another account.",
       "pkce": "This provider is not set up for a safe sign-in, so it cannot be used.",
-      "unavailable": "Single sign-on is not available on this device."
+      "unavailable": "OAuth authentication is not available on this device."
     },
     "error_last_method": "This is your only way to sign in. Set a password before unlinking it."
   },

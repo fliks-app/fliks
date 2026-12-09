@@ -331,10 +331,10 @@
       "revoked": "Appareil déconnecté.",
       "method_password": "Mot de passe",
       "method_pairing": "Quick Connect",
-      "method_oidc": "Authentification unique",
+      "method_oidc": "Authentification OAuth",
       "last_seen": "Dernière activité : {{date}}"
     },
-    "sso_title": "Authentification unique",
+    "sso_title": "Authentification OAuth",
     "sso_manage": "Gérer votre compte",
     "sso_unlink": "Délier",
     "sso_link": "Lier {{name}}",
@@ -2713,7 +2713,7 @@
       "subtitles_activity": "Activité des sous-titres",
       "cleanup": "Nettoyage",
       "email": "Envoi d'e-mails",
-      "sso": "Authentification unique",
+      "sso": "Authentification OAuth",
       "optimize_profiles": "Profils",
       "optimize": "Réglages",
       "optimize_workers": "Workers",
@@ -4140,7 +4140,7 @@
       "test_send": "Envoyer le test"
     },
     "sso": {
-      "title": "Authentification unique",
+      "title": "Authentification OAuth",
       "subtitle": "Permettez aux utilisateurs de se connecter avec un fournisseur OpenID Connect.",
       "providers": "Fournisseurs",
       "add": "Ajouter un fournisseur",
@@ -4219,7 +4219,7 @@
       "uri_backchannel": "URI de déconnexion back-channel",
       "uri_logout": "URI de redirection après déconnexion",
       "copied": "Copié",
-      "insecure_context": "L'authentification unique demande d'accéder au serveur en https. En http simple, les boutons de connexion restent masqués."
+      "insecure_context": "L'authentification OAuth demande d'accéder au serveur en https. En http simple, les boutons de connexion restent masqués."
     },
     "optimize": {
       "profiles": {
@@ -4707,7 +4707,7 @@
       "notifications": "alertes webhook discord telegram push",
       "users": "comptes membres mots de passe",
       "roles": "permissions accès droits",
-      "sso": "oidc connexion openid authentification unique",
+      "sso": "oidc connexion openid oauth authentification unique",
       "plugins": "extensions modules fournisseurs",
       "media_servers": "plex jellyfin emby",
       "data_imports": "import historique de lecture migrer seerr",
@@ -6279,7 +6279,7 @@
       "disabled": "Ce compte est désactivé.",
       "already_linked": "Cette identité est déjà liée à un autre compte.",
       "pkce": "Ce fournisseur n'est pas configuré pour une connexion sûre, il ne peut pas être utilisé.",
-      "unavailable": "L'authentification unique n'est pas disponible sur cet appareil."
+      "unavailable": "L'authentification OAuth n'est pas disponible sur cet appareil."
     },
     "error_last_method": "C'est votre seul moyen de connexion. Définissez un mot de passe avant de le délier."
   },

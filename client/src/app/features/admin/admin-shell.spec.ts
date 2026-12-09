@@ -154,18 +154,17 @@ describe('AdminShellComponent — sidebar characterisation', () => {
   });
 
   it('adds Single sign-on and API keys, and only those, for an admin', () => {
-    const expected = BASELINE_SIDEBAR.map((s) =>
-      s.label === 'admin.section_users'
-        ? {
-            ...s,
-            links: [
-              ...s.links,
-              { label: 'settings.nav.sso', href: '/admin/settings/sso' },
-              { label: 'settings.nav.api_keys', href: '/admin/settings/api-keys' },
-            ],
-          }
-        : s,
-    );
+    const expected = BASELINE_SIDEBAR.map((s) => {
+      if (s.label === 'admin.section_users') {
+        return { ...s, links: [...s.links, { label: 'settings.nav.sso', href: '/admin/settings/sso' }] };
+      }
+      if (s.label === 'admin.section_advanced') {
+        const links = [...s.links];
+        links.splice(2, 0, { label: 'settings.nav.api_keys', href: '/admin/settings/api-keys' });
+        return { ...s, links };
+      }
+      return s;
+    });
     expect(readSidebar(createFixture({ isAdmin: true, permissions: ALL_PERMISSIONS }))).toEqual(expected);
   });
 
