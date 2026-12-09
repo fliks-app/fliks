@@ -69,7 +69,7 @@ for (const k of unused) console.error(`unused: ${k}`);
 if (unused.length) failed = true;
 
 // French puts a non-breaking space before : ; ? ! » and after «, so the sign never starts a line.
-const loose = [...locales.fr].filter(([, v]) => typeof v === 'string' && /( [:;?!»]|« )/.test(v));
+const loose = [...locales.fr].filter(([, v]) => typeof v === 'string' && / [:;?!»](?![\w/])|« /.test(v));
 for (const [k] of loose) console.error(`fr: breakable space around punctuation in ${k}`);
 if (loose.length) failed = true;
 

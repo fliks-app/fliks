@@ -4159,7 +4159,7 @@
       "password_login_hint": "Les administrateurs gardent toujours la connexion par mot de passe. Les autres utilisateurs passent par le SSO ou Quick Connect ; les anciennes applications ne peuvent plus utiliser de mot de passe.",
       "auto_launch": "Lancement automatique",
       "auto_launch_none": "Aucun",
-      "auto_launch_hint": "La page de connexion ouvre ce fournisseur aussitôt et replie le formulaire de mot de passe administrateur. Une adresse terminée par ?autoLaunch=0 l'évite.",
+      "auto_launch_hint": "La page de connexion ouvre ce fournisseur aussitôt et replie le formulaire de mot de passe administrateur. Une adresse terminée par ?autoLaunch=0 l'évite.",
       "editor_create": "Ajouter un fournisseur",
       "editor_edit": "Modifier le fournisseur",
       "field_name": "Nom",
