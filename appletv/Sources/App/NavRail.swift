@@ -3,7 +3,12 @@ import SwiftUI
 /// The left navigation rail, the tvOS side of the client's `app-nav-rail`: icons at rest over the page,
 /// labels while focus is inside. Entries switch the page under it; its focus lives in RootView.
 struct NavRail: View {
-    static let collapsedWidth: CGFloat = 140
+    /// The icons' distance from the screen edge (rail 30 + row 20) and their column's width.
+    private static let iconMargin: CGFloat = 50
+    private static let iconColumn: CGFloat = 40
+    static let collapsedWidth: CGFloat = 2 * iconMargin + iconColumn
+    /// Pages start 1.5 icon margins right of the icons: what the system's 80 point inset and the pages' own 60 don't cover.
+    static let contentInset: CGFloat = 2.5 * iconMargin + iconColumn - 80 - 60
     private static let expandedWidth: CGFloat = 440
     private static let shownLibraries = 3
 

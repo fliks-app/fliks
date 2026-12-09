@@ -59,6 +59,18 @@ enum MediaKind: Hashable, Codable {
         }
     }
 
+    /// i18n key of the badge the web client shows on a hero; none for a kind it has no badge for.
+    var requestLabelKey: String? {
+        switch self {
+        case .movie: "requests.type_movie"
+        case .series: "requests.type_series"
+        case .book: "kinds.book"
+        case .comic: "kinds.comic"
+        case .album: "kinds.album"
+        case .unknown: nil
+        }
+    }
+
     /// i18n key of the type-filter label.
     var labelKey: String {
         switch self {

@@ -4,8 +4,8 @@ import SwiftUI
 /// `app-hero-carousel`. Auto-advances unless focus is inside, the app is inactive or motion is reduced.
 struct HeroCarousel: View {
     let items: [Media]
-    /// Library pages: a shorter frame under the library name.
-    var label: String?
+    /// Library pages: the library's icon and name above the title.
+    var library: Library?
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
     var onDetails: (Media) -> Void
 
@@ -22,27 +22,40 @@ struct HeroCarousel: View {
     @State private var owner = UUID()
     @State private var scroll = 0.0
 
-    private var compact: Bool { label != nil }
-    private var height: CGFloat { compact ? 560 : 740 }
+    /// The web hero's frame (12% of the screen + 412) under its 74 point top, grown for the larger TV text.
+    private let height: CGFloat = 688
+    /// The web hero's `--hc-inset`: its text sits this far in from the page's content edge (60 here).
+    private let heroInset: CGFloat = 40
     private var current: Media? { items.isEmpty ? nil : items[index % items.count] }
     private var running: Bool { !reduceMotion && focus == nil && scenePhase == .active && items.count > 1 }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             if let m = current {
-                VStack(alignment: .leading, spacing: 22) {
-                    if let label { Text(label).font(.title3.weight(.semibold)).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 0) {
                     slide(m)
                         .id(m.id)
                         .transition(reduceMotion ? .opacity : .asymmetric(
                             insertion: .opacity.combined(with: .offset(x: 40)), removal: .opacity))
-                    if items.count > 1 { dots }
+                    if items.count > 1 { dots.padding(.top, 72) }
                 }
-                .padding(.leading, 120)
-                .padding(.bottom, 40)
+                .padding(.leading, 60 + heroInset)
+                .padding(.bottom, 48)
             }
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .bottomLeading)
+        .overlay(alignment: .topLeading) {
+            if let library {
+                HStack(spacing: 10) {
+                    Image(systemName: library.symbol).foregroundStyle(library.tint)
+                    Text(library.name).foregroundStyle(.primary)
+                }
+                .font(.system(size: 32, weight: .bold))
+                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+                .padding(.leading, 60 + heroInset)
+                .padding(.top, 60)
+            }
+        }
         .background {
             GeometryReader { geo in
                 Color.clear.onChange(of: geo.frame(in: .global).minY, initial: true) { _, y in
@@ -54,7 +67,7 @@ struct HeroCarousel: View {
         .onAppear(perform: claim)
         .onChange(of: current?.id) { claim() }
         .onDisappear { backdrop.releaseHero(owner) }
-        .preference(key: HeroScrollKey.self, value: scroll)
+        .preference(key: HeroScrollKey.self, value: [owner: scroll])
         .focusSection()
         .task(id: "\(index)-\(running)") {
             guard running else { return }
@@ -70,35 +83,46 @@ struct HeroCarousel: View {
     }
 
     private func slide(_ m: Media) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 12) {
             if let logo = m.logoUrl {
                 CachedAsyncImage(url: ImageURL.build(logo, size: .medium), contentMode: .fit) {
                     Text(m.title).font(.system(size: 64, weight: .bold))
                 }
-                .frame(maxWidth: 560, maxHeight: compact ? 120 : 160, alignment: .leading)
+                .frame(maxWidth: 480, maxHeight: 96, alignment: .leading)
             } else {
-                Text(m.title).font(.system(size: compact ? 52 : 64, weight: .bold)).lineLimit(2)
+                Text(m.title).font(.system(size: 52, weight: .bold)).lineLimit(2)
             }
-            HStack(spacing: 16) {
-                ForEach(facts(m), id: \.self) { Text($0) }
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
+            facts(m)
             if let overview = m.overview, !overview.isEmpty {
-                Text(overview).font(.body).lineLimit(compact ? 2 : 3).frame(maxWidth: 900, alignment: .leading)
+                Text(overview).font(.body).foregroundStyle(.primary.opacity(0.9)).lineLimit(2).frame(maxWidth: 900, alignment: .leading).padding(.top, 4)
             }
-            actions(m)
+            actions(m).padding(.top, 12)
         }
-        .shadow(color: .black.opacity(0.4), radius: 8)
+        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
     }
 
-    private func facts(_ m: Media) -> [String] {
+    /// The web's meta row: the rating in the warning colour with its star, year, runtime, two genres and the kind's badge.
+    private func facts(_ m: Media) -> some View {
         var parts: [String] = []
         if let year = m.year { parts.append(String(year)) }
-        if let rating = m.rating, rating > 0 { parts.append(String(format: "%.1f ★", rating)) }
         if let runtime = m.runtime, runtime > 0 { parts.append(tr("media_detail.runtime_minutes", runtime)) }
         if let genres = m.genres, !genres.isEmpty { parts.append(genres.prefix(2).joined(separator: ", ")) }
-        return parts
+        return HStack(spacing: 16) {
+            if let rating = m.rating, rating > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "star.fill").font(.system(size: 22))
+                    Text(String(format: "%.1f", rating)).fontWeight(.semibold)
+                }
+                .foregroundStyle(Color.fliks("warning"))
+            }
+            ForEach(parts, id: \.self) { Text($0).foregroundStyle(.secondary) }
+            if let key = m.type.requestLabelKey {
+                Text(tr(key))
+                    .padding(.horizontal, 14).padding(.vertical, 2)
+                    .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .font(.callout)
     }
 
     /// A series swaps Details for Play once its episode is known; focus stays on the same button.
