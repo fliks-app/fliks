@@ -22,7 +22,8 @@
             "/api/images/remote/RyK1kt2e3hZhm94pXeEaCw/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9iZzIuanBn"
           ],
           "alternativeTitles": [
-            "BB"
+            "BB",
+            "Breaking Bad (fr)"
           ],
           "budget": null,
           "cast": [
@@ -34,6 +35,7 @@
               "order": 1
             }
           ],
+          "certifications": [],
           "crew": [
             {
               "avatarUrl": null,
@@ -56,7 +58,7 @@
           ],
           "logoUrl": "/api/images/remote/OPSGJAAoulwvrTPOGg5AiA/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9sb2dvLnBuZw",
           "mediaType": "series",
-          "originalLanguage": "eng",
+          "originalLanguage": "en",
           "originalTitle": "Breaking Bad",
           "overview": "",
           "physicalRelease": null,
@@ -67,7 +69,7 @@
             "Gran Via"
           ],
           "productionCountries": [
-            "usa"
+            "US"
           ],
           "provider": "tvdb",
           "rating": 0,

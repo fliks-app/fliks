@@ -24,7 +24,14 @@
             "episodes": [
               {
                 "airDate": null,
+                "englishTitle": "Special",
                 "episodeNumber": 1,
+                "externalIds": [
+                  {
+                    "provider": "tvdb",
+                    "value": "3"
+                  }
+                ],
                 "overview": null,
                 "runtime": null,
                 "stillUrl": null,
@@ -41,7 +48,14 @@
             "episodes": [
               {
                 "airDate": "2008-01-20",
+                "englishTitle": "Pilot",
                 "episodeNumber": 1,
+                "externalIds": [
+                  {
+                    "provider": "tvdb",
+                    "value": "1"
+                  }
+                ],
                 "overview": "Pilot overview",
                 "runtime": 58,
                 "stillUrl": "/api/images/remote/d2gZ07VrVLCrEQ0vWEH5NA/aHR0cHM6Ly9hcnR3b3Jrcy50aGV0dmRiLmNvbS9lMS5qcGc",
@@ -49,7 +63,14 @@
               },
               {
                 "airDate": "2008-01-27",
+                "englishTitle": "Cat's in the Bag",
                 "episodeNumber": 2,
+                "externalIds": [
+                  {
+                    "provider": "tvdb",
+                    "value": "2"
+                  }
+                ],
                 "overview": null,
                 "runtime": 48,
                 "stillUrl": null,

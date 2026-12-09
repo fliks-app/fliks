@@ -44,6 +44,7 @@
               "order": 1
             }
           ],
+          "certifications": [],
           "crew": [
             {
               "avatarUrl": null,
@@ -82,7 +83,7 @@
             "Warner Bros."
           ],
           "productionCountries": [
-            "United States of America"
+            "US"
           ],
           "provider": "tmdb",
           "rating": 7.5,
