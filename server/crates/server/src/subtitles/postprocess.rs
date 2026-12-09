@@ -99,11 +99,10 @@ pub async fn apply(
         "reverseRtl" => (post::reverse_rtl(&content), false),
         "adjustTimes" => (post::adjust_times(&content, offset), false),
         "changeFrameRate" => (post::change_frame_rate(&content, from, to), false),
-        _ => {
-            let c = post::ass_to_srt(&content);
-            let changed = c != content;
-            (c, changed)
-        }
+        _ => match fliks_engine_core::jobs::subtitles::ass_to_srt(&content) {
+            srt if srt.is_empty() => (content.clone(), false),
+            srt => (srt, true),
+        },
     };
     let name = abs
         .file_name()

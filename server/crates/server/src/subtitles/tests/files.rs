@@ -738,10 +738,9 @@ async fn post_processing_refuses_image_formats_and_a_convert_onto_an_existing_sr
     )
     .await;
     assert_eq!(s, 201, "{v}");
-    assert!(
-        c.dir
-            .join("Movie.2020.1080p.BluRay.x264-GRP.fr.srt")
-            .exists()
+    assert_eq!(
+        std::fs::read_to_string(c.dir.join("Movie.2020.1080p.BluRay.x264-GRP.fr.srt")).unwrap(),
+        "1\n00:00:01,000 --> 00:00:02,000\nHello there.\n"
     );
     // An `.srt` target is its own source: no clash check, the rewrite goes through.
     let (s, _) = call(
