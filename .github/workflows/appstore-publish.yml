@@ -39,7 +39,8 @@ jobs:
   build-and-publish:
     # Pre-releases never go to a store, and App Store Connect refuses a suffixed version.
     if: ${{ !(startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) }}
-    runs-on: xcode-27
+    # APPLE_RUNNER (repo variable) moves it to the self-hosted `macmini`.
+    runs-on: ${{ vars.APPLE_RUNNER || 'xcode-27' }}
     defaults:
       run:
         working-directory: client
@@ -59,7 +60,9 @@ jobs:
 
       # App Store Connect requires the iOS 27 SDK from April 2027 (ITMS-90994).
       # Pinned to the major so a runner image bump can't change the SDK.
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+      # Needs sudo; the self-hosted Mac runs its default Xcode.
+      - if: runner.environment == 'github-hosted'
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: '27'
 
@@ -193,6 +196,15 @@ jobs:
             --apiKey "$KEY_ID" \
             --apiIssuer "$ISSUER_ID"
         working-directory: ${{ github.workspace }}
+
+      # A self-hosted Mac keeps the home folder and keychain search list between jobs.
+      - name: Remove the signing material
+        if: always() && runner.environment == 'self-hosted'
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
+          rm -f ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
 
   # Waits for Apple's processing on a cheap runner, then submits; "Re-run failed jobs" retries it.
   submit-for-review:
