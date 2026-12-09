@@ -6,7 +6,8 @@ export interface LocalNetworkPlugin {
   needsPermission(options: { host: string }): Promise<{ needed: boolean }>;
   /** Shows the system dialog unless Android answers at once; `blocked`: refused for good, only the settings page gives it back. */
   requestPermission(): Promise<{ granted: boolean; blocked: boolean }>;
-  checkPermission(): Promise<{ granted: boolean }>;
+  /** `blocked` as for {@link requestPermission}, so a refusal from an earlier run is known at start. */
+  checkPermission(): Promise<{ granted: boolean; blocked: boolean }>;
   /** The app's system settings page, where a refused permission is given back. */
   openSettings(): Promise<void>;
 }

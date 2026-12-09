@@ -3,6 +3,7 @@ package media.fliks.app;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -65,7 +66,24 @@ public class LocalNetworkPlugin extends Plugin {
 
     @PluginMethod
     public void checkPermission(PluginCall call) {
-        reply(call, "granted", granted(getContext()));
+        call.resolve(state());
+    }
+
+    private SharedPreferences prefs() {
+        return getContext().getSharedPreferences("fliks_local_network", Context.MODE_PRIVATE);
+    }
+
+    /** `blocked` needs a recorded refusal: a dismissed first dialog also leaves no rationale to show. */
+    private JSObject state() {
+        boolean granted = granted(getContext());
+        boolean rationale = getActivity() != null
+            && ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.ACCESS_LOCAL_NETWORK);
+        if (granted) prefs().edit().remove("deniedOnce").apply();
+        else if (rationale) prefs().edit().putBoolean("deniedOnce", true).apply();
+        JSObject r = new JSObject();
+        r.put("granted", granted);
+        r.put("blocked", !granted && !rationale && prefs().getBoolean("deniedOnce", false));
+        return r;
     }
 
     /** Asks whenever it is not held: the cached Capacitor state records a dismissed dialog as denied. */
@@ -77,12 +95,7 @@ public class LocalNetworkPlugin extends Plugin {
 
     @PermissionCallback
     private void permissionAnswered(PluginCall call) {
-        boolean granted = granted(getContext());
-        JSObject r = new JSObject();
-        r.put("granted", granted);
-        // After a denial Android only keeps offering the dialog while it shows a rationale.
-        r.put("blocked", !granted && !ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.ACCESS_LOCAL_NETWORK));
-        call.resolve(r);
+        call.resolve(state());
     }
 
     private void reply(PluginCall call, String key, boolean value) {

@@ -1034,7 +1034,7 @@
     "egress_error": "Der Medienverkehr konnte nicht geladen werden."
   },
   "local_network": {
-    "denied": "Der Zugriff auf das lokale Netzwerk ist aus, daher erreicht Fliks keine Server und Geräte in Ihrem Netzwerk. Erlauben Sie Geräte in der Nähe in den App-Einstellungen.",
+    "denied": "Lokales Netzwerk gesperrt",
     "open_settings": "Einstellungen öffnen"
   },
   "setup": {
@@ -4973,12 +4973,12 @@
     "empty_state": "Keine Geräte im Netzwerk gefunden.",
     "searching": "Geräte werden gesucht…",
     "chromecast_row": "Chromecast…",
-    "cast_find": "Cast-Geräte in diesem Netzwerk suchen",
-    "cast_access_off": "Zugriff auf das lokale Netzwerk ist aus",
-    "cast_access_off_hint": "Öffne die App-Einstellungen, um ihn zu erlauben und Cast-Geräte zu finden.",
+    "cast_find": "Chromecasts suchen",
+    "cast_access_off": "Lokales Netzwerk gesperrt",
+    "cast_access_off_hint": "In den Einstellungen erlauben",
     "cancel_connecting": "Verbindung abbrechen",
     "cast_title": "Cast",
-    "cast_blocked_hint": "Erlaube den Zugriff auf das lokale Netzwerk, um Cast-Geräte in diesem Netzwerk zu finden.",
+    "cast_blocked_hint": "Lokales Netzwerk erlauben",
     "airplay_row": "AirPlay",
     "airplay_connected": "Verbunden",
     "open_player": "Player öffnen",

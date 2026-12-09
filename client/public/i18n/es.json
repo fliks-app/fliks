@@ -1034,7 +1034,7 @@
     "egress_error": "No se pudo cargar el tráfico multimedia."
   },
   "local_network": {
-    "denied": "El acceso a la red local está desactivado, así que Fliks no puede llegar a los servidores y dispositivos de tu red. Permite Dispositivos cercanos en los ajustes de la aplicación.",
+    "denied": "Red local bloqueada",
     "open_settings": "Abrir ajustes"
   },
   "setup": {
@@ -4973,12 +4973,12 @@
     "empty_state": "No se encontraron dispositivos en tu red.",
     "searching": "Buscando dispositivos…",
     "chromecast_row": "Chromecast…",
-    "cast_find": "Buscar dispositivos Cast en esta red",
-    "cast_access_off": "El acceso a la red local está desactivado",
-    "cast_access_off_hint": "Abre los ajustes de la aplicación para permitirlo y encontrar dispositivos Cast.",
+    "cast_find": "Buscar Chromecasts",
+    "cast_access_off": "Red local bloqueada",
+    "cast_access_off_hint": "Permitir en Ajustes",
     "cancel_connecting": "Cancelar la conexión",
     "cast_title": "Cast",
-    "cast_blocked_hint": "Permite el acceso a la red local para encontrar dispositivos Cast en esta red.",
+    "cast_blocked_hint": "Permitir la red local",
     "airplay_row": "AirPlay",
     "airplay_connected": "Conectado",
     "open_player": "Abrir el reproductor",

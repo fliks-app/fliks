@@ -132,7 +132,7 @@ function setup() {
     holds: vi.fn(() => false), release: vi.fn(async (): Promise<unknown> => null), stepAside: vi.fn(), resume: vi.fn(async (_s: MusicSnapshot) => {}),
     loadFromRemote: vi.fn(async (_cmd: object) => true),
   };
-  const musicCast = { hasMedia: signal(false), active: signal(false), snapshot: vi.fn((): MusicSnapshot | null => null), start: vi.fn(async (_h: unknown) => {}), adopt: vi.fn() };
+  const musicCast = { hasMedia: signal(false), active: signal(false), current: signal<{ mediaId: number; itemId: number } | null>(null), snapshot: vi.fn((): MusicSnapshot | null => null), start: vi.fn(async (_h: unknown) => {}), adopt: vi.fn() };
   const router = { navigate: vi.fn(async () => true), navigateByUrl: vi.fn(async () => true), url: '/' };
   const streaming = { stopSession: vi.fn(async () => {}) };
   const media = { id: 3, title: 'Show', logoUrl: '/logo.png', fanartUrl: '/f.jpg', seasons: [{ seasonNumber: 1, episodes: [{ id: 9, episodeNumber: 2, title: 'Pilot' }] }] };
@@ -193,6 +193,17 @@ describe('PlaybackSession', () => {
     cast.isConnected.set(true);
     TestBed.tick();
     await vi.waitFor(() => expect(session.nowPlaying()).toMatchObject({ title: 'Show', episodeLabel: 'S1:E2 - Pilot', logoUrl: '/logo.png' }));
+  });
+
+  it('counts a music cast as playing away and names its track', async () => {
+    const { session, cast, musicCast } = setup();
+    cast.isConnected.set(true);
+    expect(session.playingAway()).toBe(false);
+    musicCast.active.set(true);
+    musicCast.current.set({ mediaId: 3, itemId: 7 });
+    TestBed.tick();
+    expect(session.playingAway()).toBe(true);
+    await vi.waitFor(() => expect(session.nowPlaying()).toMatchObject({ title: 'Show' }));
   });
 
   it('detaches a local output only through its own disposer', () => {

@@ -79,7 +79,7 @@
           @if (playingDevice.name()) {
             <app-device-chip (click)="isMobileTouch() ? openSheet('devices') : toggleDropdown('devices', $event)" />
           } @else {
-            <button type="button" class="btn btn-ghost btn-circle btn-md" [class.text-info]="castConnected() || playingDevice.airPlayActive()" [class.text-white]="!castConnected() && !playingDevice.airPlayActive() && !castConnecting()" [attr.aria-label]="'remote.picker_title' | translate" (click)="isMobileTouch() ? openSheet('devices') : toggleDropdown('devices', $event)">
+            <button type="button" class="btn btn-ghost btn-circle btn-md" [class.text-info]="playingDevice.connected()" [class.text-white]="!playingDevice.connected() && !castConnecting()" [attr.aria-label]="'remote.picker_title' | translate" (click)="isMobileTouch() ? openSheet('devices') : toggleDropdown('devices', $event)">
               @if (castConnecting()) {
                 <span class="loading loading-spinner loading-md"></span>
               } @else {

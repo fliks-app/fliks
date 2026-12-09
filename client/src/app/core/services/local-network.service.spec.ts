@@ -111,4 +111,29 @@ describe('LocalNetworkService', () => {
     expect(service.granted()).toBe(true);
     expect(service.refused()).toBe(false);
   });
+
+  it('knows a refusal for good from an earlier run at start', async () => {
+    TestBed.resetTestingModule();
+    plugin.checkPermission.mockResolvedValue({ granted: false, blocked: true });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ToastService, useValue: { warning, notify } },
+        { provide: TranslateService, useValue: { get: (k: string) => of(k) } },
+        { provide: DeviceService, useValue: { isTv: () => tv } },
+      ],
+    });
+    const fresh = TestBed.inject(LocalNetworkService);
+    await vi.waitFor(() => expect(fresh.refused()).toBe(true));
+    expect(fresh.granted()).toBe(false);
+  });
+
+  it('answers an explicit guarded request again after the first explanation', async () => {
+    plugin.needsPermission.mockResolvedValue({ needed: true });
+    plugin.requestPermission.mockResolvedValue({ granted: false, blocked: false });
+    await expect(service.guard('http://10.0.0.1', async () => 1)).rejects.toBeInstanceOf(LocalNetworkDeniedError);
+    await denied();
+    await expect(service.guard('http://10.0.0.1', async () => 1)).rejects.toBeInstanceOf(LocalNetworkDeniedError);
+    await denied();
+    expect(warning).toHaveBeenCalledTimes(2);
+  });
 });

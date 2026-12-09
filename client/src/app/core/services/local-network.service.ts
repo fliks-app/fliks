@@ -38,12 +38,11 @@ export class LocalNetworkService {
 
   private async refresh(): Promise<void> {
     try {
-      const { granted } = await LocalNetwork.checkPermission();
+      const { granted, blocked } = await LocalNetwork.checkPermission();
       this.granted.set(granted);
-      if (granted) this.refused.set(false);
+      this.refused.set(!granted && blocked);
     } catch { /* plugin missing: stays granted */ }
   }
-
 
   /** Resolves true when the permission is held, after the system dialog; false shows how to give it back. */
   ensure(): Promise<boolean> {
@@ -66,7 +65,12 @@ export class LocalNetworkService {
   /** Runs a request to `url` once the permission is settled; a refusal fails it at once. */
   async guard<T>(url: string, request: () => Promise<T>): Promise<T> {
     if (!this.enabled) return request();
-    if (!(await this.ensureFor(url))) throw new LocalNetworkDeniedError();
+    const explained = this.explained;
+    if (!(await this.ensureFor(url))) {
+      // An explicit action always answers; the first refusal was explained by the ask itself.
+      if (explained) void this.explainDenied();
+      throw new LocalNetworkDeniedError();
+    }
     return request();
   }
 
@@ -87,7 +91,7 @@ export class LocalNetworkService {
   }
 
   /** Waits for the first page: the splash would hide the toast. */
-  private async explainDenied(): Promise<void> {
+  async explainDenied(): Promise<void> {
     const [message, label] = await Promise.all(
       ['local_network.denied', 'local_network.open_settings'].map((key) => firstValueFrom(this.translate.get(key))),
     );

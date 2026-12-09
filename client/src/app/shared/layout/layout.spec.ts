@@ -232,8 +232,8 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
         provide: CastPlayerService,
         useValue: { hasMedia: () => false, mediaTitle: () => '' },
       },
-      { provide: PlaybackSession, useValue: { isLocal: () => !f.away, output: () => (f.idleOutput ? { isIdle: () => true } : null), openPlayer: () => {}, playing: () => null, kind: () => 'local' } },
-      { provide: PlaybackDevice, useValue: { canPick: () => false, name: () => null, airPlayActive: () => false } },
+      { provide: PlaybackSession, useValue: { isLocal: () => !f.away, output: () => (f.idleOutput ? { isIdle: () => true } : null), openPlayer: () => {}, playing: () => null, playingAway: () => false, kind: () => 'local' } },
+      { provide: PlaybackDevice, useValue: { canPick: () => false, name: () => null, airPlayActive: () => false, connected: () => false } },
       { provide: PlaybackSurface, useValue: { bar: () => null, outputBar: () => !!f.away && !f.idleOutput, aboveAudio: () => !!f.audio || !!f.parked } },
       { provide: AppUpdateService, useValue: { available: () => false } },
       {

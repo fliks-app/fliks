@@ -28,7 +28,7 @@ export class RemotePickerComponent {
   private readonly menu = viewChild(DropdownMenuComponent);
 
   /** Stays mounted while open, so a visibility flip never destroys the picker in use. */
-  protected readonly shown = computed(() => !!this.label() || this.playing.canPick() || !!this.menu()?.shown());
+  protected readonly shown = computed(() => !!this.label() || this.playing.canPick(false) || !!this.menu()?.shown());
   protected readonly placeholder = computed(() => this.reserve() && !this.device.isTv());
 
   /** The dropdown exposes no "just opened" signal, so scan on every press; a redundant GET on close is harmless. */

@@ -472,3 +472,32 @@ describe('CastService web session request', () => {
     expect(make(null).discoveryBlocked()).toBe(false);
   });
 });
+
+describe('CastService cancelled connect', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('ends a session that lands after the attempt was cancelled, once', async () => {
+    const svc = make(null);
+    vi.stubGlobal('chrome', { cast: {} });
+    const internals = svc as unknown as {
+      hasCastBridge: boolean;
+      bridge: { disconnect: () => void };
+      initNative(): Promise<void>;
+      beginConnecting(): void;
+    };
+    internals.hasCastBridge = true;
+    const disconnect = vi.fn();
+    internals.bridge.disconnect = disconnect;
+    await internals.initNative();
+    internals.beginConnecting();
+    svc.cancelConnecting();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    const connect = () => window.dispatchEvent(new CustomEvent('castStateChanged', { detail: { connected: true } }));
+    connect();
+    expect(svc.isConnected()).toBe(false);
+    expect(disconnect).toHaveBeenCalledTimes(2);
+    connect();
+    expect(svc.isConnected()).toBe(true);
+    expect(disconnect).toHaveBeenCalledTimes(2);
+  });
+});

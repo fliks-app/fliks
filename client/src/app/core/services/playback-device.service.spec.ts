@@ -10,7 +10,7 @@ import { PlaybackDevice } from './playback-device.service';
 import { PlaybackSession } from './playback/playback-session';
 import { RemoteService } from './remote.service';
 
-function setup(o: { tv?: boolean; castAvailable?: boolean; blocked?: boolean; refused?: boolean; airplay?: boolean; airplayActive?: boolean; targets?: string[]; movable?: boolean } = {}) {
+function setup(o: { tv?: boolean; castAvailable?: boolean; blocked?: boolean; refused?: boolean; airplay?: boolean; airplayActive?: boolean; targets?: string[]; movable?: boolean; away?: boolean } = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -20,7 +20,7 @@ function setup(o: { tv?: boolean; castAvailable?: boolean; blocked?: boolean; re
       { provide: LocalNetworkService, useValue: { refused: signal(!!o.refused) } },
       { provide: AirPlayService, useValue: { available: signal(!!o.airplay), routeActive: signal(!!o.airplayActive), videoActive: signal(false) } },
       { provide: RemoteService, useValue: { targets: signal((o.targets ?? []).map((targetId) => ({ targetId }))), observedCast: () => null, observedTarget: () => null } },
-      { provide: PlaybackSession, useValue: { isLocal: () => true, observing: () => false, kind: () => 'local', deviceName: () => null, canMoveTo: () => o.movable ?? true } },
+      { provide: PlaybackSession, useValue: { isLocal: () => !o.away, observing: () => false, kind: () => 'local', deviceName: () => null, canMoveTo: () => o.movable ?? true } },
     ],
   });
   return TestBed.inject(PlaybackDevice);
@@ -44,6 +44,22 @@ describe('PlaybackDevice.canPick', () => {
 
   it('ignores remote devices it cannot move to', () => {
     expect(setup({ targets: ['a#1'], movable: false }).canPick()).toBe(false);
+  });
+
+  it('keeps the entry while playback is on another device, with nothing else to pick', () => {
+    const device = setup({ away: true });
+    expect(device.canPick()).toBe(true);
+    expect(device.connected()).toBe(true);
+  });
+
+  it('counts any remote device in the top bar, which selects rather than moves', () => {
+    const device = setup({ targets: ['a#1'], movable: false });
+    expect(device.canPick(false)).toBe(true);
+    expect(device.canPick()).toBe(false);
+  });
+
+  it('tints only when playback is elsewhere or on AirPlay', () => {
+    expect(setup().connected()).toBe(false);
   });
 
   it('offers the unblock entry until the permission is refused for good', () => {

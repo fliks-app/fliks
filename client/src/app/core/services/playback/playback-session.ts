@@ -144,6 +144,9 @@ export class PlaybackSession {
   readonly nowPlaying = inject(NowPlayingMetadataService).track(() => {
     const observing = this.observing();
     if (this.kind() === 'local' && !observing) return null;
+    const music = this.musicCast();
+    const playing = !observing && music.active() ? music.current() : null;
+    if (playing) return { mediaId: playing.mediaId, itemId: playing.itemId };
     const { mediaId, episodeId, itemId } = (observing ? this.injector.get(RemotePlaybackTarget) : this.output()!).item();
     return mediaId ? { mediaId, episodeId, itemId } : null;
   });
@@ -413,6 +416,9 @@ export class PlaybackSession {
     const fileId = kind === 'cast' ? this.castPlayer().mediaFileId() : (this.remoteSvc().targetState()?.mediaFileId || observed);
     return fileId && mediaId ? { fileId, mediaId, episodeId } : null;
   });
+
+  /** Video or music plays on another output; `playing` is the video route's. */
+  readonly playingAway = computed(() => !!this.playing() || (this.kind() === 'cast' && this.musicCast().active()));
 
   private activeLocal(): LocalOutput | AudioPlayerService {
     return this.local() ?? this.audio();

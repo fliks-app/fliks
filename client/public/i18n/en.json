@@ -1034,7 +1034,7 @@
     "egress_error": "Media traffic could not be loaded."
   },
   "local_network": {
-    "denied": "Local network access is off, so Fliks cannot reach servers and devices on your network. Allow Nearby devices in the app settings.",
+    "denied": "Local network blocked",
     "open_settings": "Open settings"
   },
   "setup": {
@@ -4973,12 +4973,12 @@
     "empty_state": "No devices found on your network.",
     "searching": "Searching for devices…",
     "chromecast_row": "Chromecast…",
-    "cast_find": "Find Cast devices on this network",
-    "cast_access_off": "Local network access is off",
-    "cast_access_off_hint": "Open the app settings to allow it and find Cast devices.",
+    "cast_find": "Find Chromecasts",
+    "cast_access_off": "Local network blocked",
+    "cast_access_off_hint": "Allow in Settings",
     "cancel_connecting": "Cancel connection",
     "cast_title": "Cast",
-    "cast_blocked_hint": "Allow local network access to find Cast devices on this network.",
+    "cast_blocked_hint": "Allow local network access",
     "airplay_row": "AirPlay",
     "airplay_connected": "Connected",
     "open_player": "Open the player",

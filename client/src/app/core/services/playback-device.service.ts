@@ -38,13 +38,16 @@ export class PlaybackDevice {
   /** The device button tints: playback sits on another device or an AirPlay receiver. */
   readonly connected = computed(() => this.elsewhere() || this.airPlayActive());
 
-  /** The one visibility of every "play on another device" button: something there can be picked or unblocked. */
-  readonly canPick = computed(
-    () =>
+  /** The one visibility of every "play on another device" button: playback is elsewhere, or something there can be picked or unblocked.
+   *  `delegate`: the host moves a running session, so a remote device it cannot take it to is no target. */
+  canPick(delegate = true): boolean {
+    return (
       !this.device.isTv() &&
-      (this.cast.isAvailable() ||
+      (this.connected() ||
+        this.cast.isAvailable() ||
         (this.cast.discoveryBlocked() && !this.localNetwork.refused()) ||
         this.airPlay.available() ||
-        this.remote.targets().some((t) => this.session.canMoveTo('remote', t.targetId))),
-  );
+        this.remote.targets().some((t) => !delegate || this.session.canMoveTo('remote', t.targetId)))
+    );
+  }
 }

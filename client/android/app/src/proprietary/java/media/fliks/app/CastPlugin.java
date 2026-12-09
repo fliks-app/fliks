@@ -428,7 +428,7 @@ public class CastPlugin extends Plugin {
     public void initialize(PluginCall call) {
         runOnMainThread(() -> {
             if (!setUpCast()) {
-                call.resolve(new JSObject().put("available", false));
+                call.resolve(new JSObject().put("supported", false).put("available", false));
                 return;
             }
             // A session outlives the WebView (Back, reopening from the Cast
@@ -437,7 +437,7 @@ public class CastPlugin extends Plugin {
             if (castSession != null) listenReceiver(castSession);
             // Discovery has only just started, so this is usually false; the
             // route callback raises it as soon as a receiver answers.
-            JSObject result = new JSObject().put("available", hasCastRoute());
+            JSObject result = new JSObject().put("supported", true).put("available", hasCastRoute());
             RemoteMediaClient client = castSession != null && castSession.isConnected()
                 ? castSession.getRemoteMediaClient() : null;
             if (client != null) {
@@ -571,15 +571,24 @@ public class CastPlugin extends Plugin {
         if (routeDiscoveryActive) addRouteCallback();
     }
 
-    /** Discovery started before the local network grant stays deaf after it: a browse starts it over. */
+    /** Discovery started before the local network grant stays deaf after it: the resume that follows the grant starts it over. */
     private boolean scannedBlocked = false;
 
-    private void browse() {
-        if (routeDiscoveryActive && scannedBlocked && LocalNetworkPlugin.granted(getContext())) {
-            router().removeCallback(routeCallback);
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        runOnMainThread(() -> {
+            if (!routeDiscoveryActive || !scannedBlocked || !LocalNetworkPlugin.granted(getContext())) return;
             scannedBlocked = false;
-            addRouteCallback();
-        }
+            // The router coalesces discovery requests: re-adding in the same turn would leave it stopped.
+            router().removeCallback(routeCallback);
+            mainHandler.post(() -> {
+                if (routeDiscoveryActive) addRouteCallback();
+            });
+        });
+    }
+
+    private void browse() {
         mainHandler.removeCallbacks(endBrowse);
         mainHandler.postDelayed(endBrowse, BROWSE_MS);
         if (browsing) return;

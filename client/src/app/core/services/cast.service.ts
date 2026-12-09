@@ -126,6 +126,8 @@ export interface CastTextTrackStyle {
 interface NativeCastPlugin {
   /** `connected` + `resume` when a session outlived the WebView or app process; a later resume arrives on `castStateChanged`. */
   initialize(opts: { appId: string }): Promise<{
+    /** False where the sender cannot start (no Play Services): absent from a bridge that always can. */
+    supported?: boolean;
     available: boolean;
     connected?: boolean;
     resume?: unknown;
@@ -225,9 +227,11 @@ export class CastService implements OnDestroy {
   private readonly replaced = signal(false);
   /** Resolves once a native or desktop bridge has reported a session that outlived the renderer. */
   readonly settled: Promise<void> = Promise.resolve();
-  /** Write only via {@link beginConnecting} / {@link endConnecting}: the trigger is disabled while set, so a lost outcome would wedge the picker. */
+  /** Write only via {@link beginConnecting} / {@link endConnecting}: a lost outcome would leave the spinner up. */
   readonly connecting = signal(false);
   private connectTimeout: ReturnType<typeof setTimeout> | null = null;
+  /** The user gave up a connect that may still land: the session that connects next is ended. */
+  private cancelled = false;
   readonly currentTime = signal(0);
   readonly duration = signal(0);
   readonly isPaused = signal(true);
@@ -369,8 +373,8 @@ export class CastService implements OnDestroy {
 
   private async initNative() {
     try {
-      const { available, connected, resume, device } = await this.bridge.initialize({ appId: CAST_APP_ID });
-      this.castInBuild.set(true);
+      const { supported, available, connected, resume, device } = await this.bridge.initialize({ appId: CAST_APP_ID });
+      this.castInBuild.set(supported !== false);
       this.isAvailable.set(available || !!connected);
       if (connected) this.isConnected.set(true);
       if (resume) this.resumed(resume);
@@ -380,6 +384,7 @@ export class CastService implements OnDestroy {
       // Listen for native Cast events
       window.addEventListener('castStateChanged', ((e: CustomEvent) => {
         const connected = e.detail?.connected ?? false;
+        if (connected && this.endIfCancelled()) return;
         if (e.detail?.resume) this.resumed(e.detail.resume);
         this.isConnected.set(connected);
         if (connected) this.endConnecting();
@@ -530,6 +535,7 @@ export class CastService implements OnDestroy {
 
   private onWebConnectionChanged() {
     const connected = this.remotePlayer?.isConnected ?? false;
+    if (connected && this.endIfCancelled()) return;
     this.isConnected.set(connected);
     this.endConnecting();
     if (!connected) this.buffering.set(false);
@@ -658,6 +664,7 @@ export class CastService implements OnDestroy {
   /** A connect attempt whose outcome is an event, not the call's own return: the
    *  deadline is the last resort for one that never reports either way. */
   private beginConnecting(): void {
+    this.cancelled = false;
     this.connecting.set(true);
     if (this.connectTimeout) clearTimeout(this.connectTimeout);
     this.connectTimeout = setTimeout(() => {
@@ -968,8 +975,16 @@ export class CastService implements OnDestroy {
 
   /** Gives up the connect attempt in flight. */
   cancelConnecting(): void {
+    this.cancelled = this.connecting();
     this.disconnect();
     this.endConnecting();
+  }
+
+  private endIfCancelled(): boolean {
+    if (!this.cancelled) return false;
+    this.cancelled = false;
+    this.disconnect();
+    return true;
   }
 
   disconnect() {

@@ -176,7 +176,7 @@ export class RemotePickerListComponent {
     }
     if (this.airPlay.available()) {
       const name = this.airPlay.deviceName();
-      const active = this.airPlay.routeActive() || this.airPlay.videoActive();
+      const active = this.playing.airPlayActive();
       rows.push({
         kind: 'airplay',
         id: 'airplay',

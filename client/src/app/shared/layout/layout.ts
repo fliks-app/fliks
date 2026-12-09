@@ -171,7 +171,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   private readonly playingDevice = inject(PlaybackDevice);
   /** What plays on another device, when there is something to open; an idle device only offers the picker. */
   protected readonly chip = computed(() => {
-    if (!this.session.playing()) return null;
+    if (!this.session.playingAway()) return null;
     const title = this.session.kind() === 'cast' ? this.session.nowPlaying()?.title : null;
     return title || this.playingDevice.name();
   });
