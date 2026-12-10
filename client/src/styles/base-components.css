@@ -5,6 +5,51 @@
     scroll-margin: 0.5rem;
   }
 }
+/* A text field's own edge marks it: the ring's page-coloured gap would read as a second, dark border around it. */
+input.input:focus-visible { box-shadow: 0 0 0 2px var(--color-primary); }
+/* The view tabs of a media page: large titles, the active one underlined in the page's accent. */
+.media-tabs { position: relative; display: flex; align-items: center; gap: 2rem; }
+.media-tab {
+  padding: 0.25rem 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+  transition: color 200ms;
+  cursor: pointer;
+}
+.media-tab:hover, .media-tab[aria-selected="true"] { color: var(--color-base-content); }
+/* One bar per row, placed on the selected tab by `MediaTabsDirective`. */
+.media-tabs::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--tab-w, 0px);
+  height: 3px;
+  border-radius: 3px;
+  background: var(--tab-accent, var(--color-primary));
+  transform: translateX(var(--tab-x, 0px));
+  pointer-events: none;
+}
+/* Fades the side where tabs are cut off. */
+.media-tabs[data-fade-end] { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+.media-tabs[data-fade-start] { mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); }
+.media-tabs[data-fade-start][data-fade-end] { mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
+.media-tabs-ready::after { transition: transform 250ms cubic-bezier(0.2, 0, 0, 1), width 250ms cubic-bezier(0.2, 0, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .media-tabs-ready::after { transition: none; } }
+.search-box { position: relative; flex: 0 0 2rem; min-width: 0; transition: flex 250ms cubic-bezier(0.2, 0, 0, 1); }
+.search-box.search-open { flex: 1 1 0; }
+@media (width >= 48rem) { .search-box.search-open { flex-basis: 16rem; flex-grow: 0; } }
+.search-box > input { opacity: 0; visibility: hidden; transition: opacity 150ms, visibility 0s 250ms; }
+.search-box.search-open > input { opacity: 1; visibility: visible; transition: opacity 200ms 50ms; }
+@keyframes tab-enter { from { opacity: 0; transform: translateY(0.375rem); } }
+.tab-enter { animation: tab-enter 220ms cubic-bezier(0.2, 0, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .search-box, .search-box > input { transition: none; } .tab-enter { animation: none; } }
+@media (width < 40rem) {
+  .media-tabs { gap: 1.25rem; }
+  .media-tab { font-size: 1rem; }
+}
 /* Centres a badge's label on its cap height: the font's ascent otherwise sets it a pixel low. */
 .badge > span {
   text-box: trim-both cap alphabetic;
@@ -56,9 +101,11 @@ app-player-controls .btn-ghost[aria-pressed='true']:not(:focus-visible) {
   --btn-border: #0000;
 }
 /* daisyUI paints a pressed ghost button grey; on touch `:active` outlives the click, so the grey lingers over the new state. */
-.btn-ghost:active {
-  --btn-bg: #0000;
-  --btn-border: #0000;
+@media (hover: none) {
+  .btn-ghost:active {
+    --btn-bg: #0000;
+    --btn-border: #0000;
+  }
 }
 /* Gentle scale on keyboard / D-pad focus so the card lifts off the grid; bigger on TV. */
 app-media-card figure:focus-visible,

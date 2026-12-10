@@ -13,6 +13,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
 import { LiveTvGroupLabelPipe } from '../../core/pipes/live-tv-group-label.pipe';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
+import { MediaTabsDirective } from '../../shared/directives/media-tabs.directive';
 import { TvSectionDirective } from '../../shared/directives/tv-section.directive';
 import { TvRowDirective } from '../../shared/directives/tv-row.directive';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
@@ -34,7 +35,7 @@ const QUERY_DEBOUNCE_MS = 350;
 
 @Component({
   selector: 'app-live-tv',
-  imports: [TvSelectDirective, 
+  imports: [MediaTabsDirective, TvSelectDirective, 
     NgTemplateOutlet,
     RouterLink,
     FormsModule,

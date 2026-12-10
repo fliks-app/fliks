@@ -61,7 +61,7 @@
 
 /* The space under the carousel is its own: 20px under the phone dots, less the part of their touch row (below) under them. */
 :host(.hc-phone) { margin-bottom: 1.25rem; }
-:host(.hc-desktop) { margin-bottom: 2rem; }
+:host(.hc-desktop) { margin-bottom: var(--hc-after, 1rem); }
 @media (pointer: coarse) { :host(.hc-phone) { margin-bottom: 0.25rem; } }
 
 /* Phone: the text sits centred on the bottom fade of the full-width picture, the dots under it. A scrim from the page
@@ -91,15 +91,15 @@
 
 /* Desktop and TV, in the title page's sizes. A fixed height from the viewport, so a slide's logo or overview
    never moves the rows below; the text sits a fixed gap above the dots and a taller slide only reaches higher. */
-:host(.hc-desktop) { --hc-inset: 1.5rem; --hc-dots-gap: 3.5rem; }
+:host(.hc-desktop) { --hc-dots-gap: 1.75rem; }
 /* Under a phone's top bar (a hero page, whose main keeps only 1rem on top) the frame grows by the bar, so the text clears it. */
 :host-context(body.hero-page) { --hc-bar: calc(var(--chrome-top, 0px) - 1rem); }
 :host(.hc-desktop) .hc-frame {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  height: calc(12vh + 24.75rem + var(--hc-bar, 0px));
-  padding: var(--hc-bar, 0px) 0 2.5rem var(--hc-inset);
+  height: calc(9vh + 23rem + var(--hc-bar, 0px));
+  padding: var(--hc-bar, 0px) 0 2.5rem;
 }
 /* Room for the focus ring and lift: `overflow-clip-margin` only applies when both axes clip. */
 :host(.hc-desktop) .hc-body { padding: 0 1rem; margin: 0 -1rem; }
@@ -112,20 +112,18 @@
 :host(.hc-desktop) .hc-icon { width: 1rem; height: 1rem; }
 :host(.hc-desktop) .hc-dots { margin-top: var(--hc-dots-gap); }
 /* The page's name on the picture (a library page), top left. */
-:host(.hc-desktop) .hc-label { position: absolute; top: 1.5rem; left: var(--hc-inset); filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.8)); }
-/* The title page's gap between its poster and text, so the block breathes from the rail. */
+:host(.hc-desktop) .hc-label { position: absolute; top: 1.5rem; left: 0; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.8)); }
 @media (min-width: 64rem) {
-  :host(.hc-desktop) { --hc-inset: 2.5rem; }
   :host(.hc-desktop) .hc-logo { max-height: 6rem; max-width: 24rem; }
   :host(.hc-desktop) .hc-title { font-size: 2.25rem; }
 }
 @media (min-height: 64rem) {
-  :host(.hc-desktop) { --hc-dots-gap: 4.5rem; }
-  :host(.hc-desktop) .hc-frame { height: calc(12vh + 25.75rem + var(--hc-bar, 0px)); }
+  :host(.hc-desktop) { --hc-dots-gap: 2.25rem; }
+  :host(.hc-desktop) .hc-frame { height: calc(9vh + 23.5rem + var(--hc-bar, 0px)); }
 }
 /* A short viewport trims the overview and the logo rather than push the first row down. */
 @media (max-height: 56rem) {
-  :host(.hc-desktop) .hc-frame { height: calc(12vh + 22rem + var(--hc-bar, 0px)); }
+  :host(.hc-desktop) .hc-frame { height: calc(9vh + 20.25rem + var(--hc-bar, 0px)); }
   :host(.hc-desktop) .hc-overview { -webkit-line-clamp: 2; }
   :host(.hc-desktop) .hc-logo { max-height: 5rem; }
 }

@@ -101,7 +101,9 @@ export class HeroCarouselComponent {
   });
   protected readonly chips = computed<HeroChip[]>(() => {
     const m = this.current();
-    return m && this.desktop() ? [{ label: kindOf(m.type).requestLabelKey, cls: 'badge badge-ghost' }] : [];
+    // The kind only tells something when the slides mix kinds (home), not on a one-kind library.
+    const mixed = new Set(this.items().map((i) => i.type)).size > 1;
+    return m && mixed && this.desktop() ? [{ label: kindOf(m.type).requestLabelKey, cls: 'badge badge-ghost' }] : [];
   });
 
   /** The episode a series slide plays, resolved once per series while the page is on screen; null when none is on disk. */

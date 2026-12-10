@@ -4,23 +4,21 @@
     <h1 class="page-title">{{ 'liveTv.title' | translate }}</h1>
   </div>
 
-  <nav appTvRow role="tablist" class="flex items-center gap-1 overflow-x-auto py-2 -my-2 px-2 -mx-2">
+  <nav appTvRow role="tablist" class="media-tabs overflow-x-auto py-2 -my-2 px-2 -mx-2">
     <button
       type="button"
-      class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors whitespace-nowrap"
-      [class.bg-base-300]="tab() === 'on-now'"
-      [class.text-base-content/70]="tab() !== 'on-now'"
-      [class.hover:bg-base-200]="tab() !== 'on-now'"
+      role="tab"
+      class="media-tab"
+      [attr.aria-selected]="tab() === 'on-now'"
       (click)="tab.set('on-now')"
     >
       {{ 'liveTv.tab_on_now' | translate }}
     </button>
     <button
       type="button"
-      class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors whitespace-nowrap"
-      [class.bg-base-300]="tab() === 'guide'"
-      [class.text-base-content/70]="tab() !== 'guide'"
-      [class.hover:bg-base-200]="tab() !== 'guide'"
+      role="tab"
+      class="media-tab"
+      [attr.aria-selected]="tab() === 'guide'"
       (click)="tab.set('guide')"
     >
       {{ 'liveTv.tab_guide' | translate }}

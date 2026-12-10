@@ -19,6 +19,8 @@ import {
   OnDestroy,
   ElementRef,
   ViewChild,
+  afterNextRender,
+  viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -42,6 +44,8 @@ import { ProfilesService, QualityProfile } from '../../core/services/api/profile
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
+import { MediaTabsDirective } from '../../shared/directives/media-tabs.directive';
+import { ScrollHoldDirective } from '../../shared/directives/scroll-hold.directive';
 import { HorizontalScrollerComponent } from '../../shared/components/horizontal-scroller';
 import type {
   ContinueWatchingItem,
@@ -59,6 +63,7 @@ import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { InfiniteScrollList, VirtualGrid } from '../../shared/utils/infinite-scroll-list';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
+import { PopoverMenuComponent } from '../../shared/components/popover-menu';
 import { MosaicCardComponent } from '../../shared/components/mosaic-card/mosaic-card';
 import { CardSkeletonComponent } from '../../shared/components/card-skeleton';
 import { ImportProgressBannerComponent } from '../../shared/components/import-progress-banner/import-progress-banner';
@@ -178,7 +183,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
 
 @Component({
   selector: 'app-library',
-  imports: [
+  imports: [MediaTabsDirective, ScrollHoldDirective, PopoverMenuComponent, 
     LucideIconComponent,
     EmptyStateComponent,
     MediaLinkPipe,
@@ -367,9 +372,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly tabs = computed(() => {
     const books = this.hasBooks();
     const bookOnly = this.bookOnly();
-    const tab = (mode: LibraryViewMode, labelKey: string | null) => ({ mode, labelKey });
+    const tab = (mode: LibraryViewMode, labelKey: string) => ({ mode, labelKey });
     return [
-      tab('all', bookOnly ? 'books_library.tab_books' : null),
+      tab('all', bookOnly ? 'books_library.tab_books' : 'library.view_all'),
       ...(bookOnly ? [] : [tab('suggestions', 'library.view_suggestions')]),
       ...(books ? [tab('series', 'books_library.tab_series'), tab('authors', 'books_library.tab_authors')] : []),
       ...(this.hasMusic()
@@ -830,6 +835,27 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     }, SEARCH_DEBOUNCE_MS);
   }
 
+  protected readonly sortOpen = signal(false);
+  protected readonly sortLabelKey = computed(() => this.sortOptions().find((o) => o.value === this.sortBy())?.labelKey ?? '');
+  protected readonly sortOrders = [
+    { value: 'ASC', labelKey: 'library.order_asc', icon: icons.ArrowUp },
+    { value: 'DESC', labelKey: 'library.order_desc', icon: icons.ArrowDown },
+  ] as const;
+
+  /** The search field shows once asked for, and stays while it holds a query. */
+  private readonly searchOpen = signal(false);
+  protected readonly searchShown = computed(() => this.searchOpen() || !!this.searchQuery());
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+
+  protected openSearch(): void {
+    this.searchOpen.set(true);
+    afterNextRender(() => this.searchInput()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected closeSearchIfEmpty(): void {
+    if (!this.searchQuery()) this.searchOpen.set(false);
+  }
+
   dismissKeyboard(input: HTMLInputElement) {
     input.blur();
     // Capacitor's WebView can keep the soft keyboard up after a JS blur.
@@ -844,11 +870,13 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   }
 
   toggleSortOrder() {
+    this.sortOpen.set(false);
     this.sortOrder.update((o) => (o === 'ASC' ? 'DESC' : 'ASC'));
     this.onFilterChange();
   }
 
   onSortByChange(field: string) {
+    this.sortOpen.set(false);
     this.sortBy.set(field);
     // Snap to the field's natural order; the arrow button still flips it.
     this.sortOrder.set(NATURAL_ORDER_BY_SORT[field] ?? 'ASC');
