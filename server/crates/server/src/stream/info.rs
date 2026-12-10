@@ -461,7 +461,6 @@ async fn run(
                     .as_ref()
                     .and(q.burn_in_subtitle_id)
                     .and_then(|n| u32::try_from(n).ok()),
-                burn_in_is_text: Some(burn_in.as_ref().is_some_and(|b| b.is_text)),
                 requested_quality: q.start_quality.clone(),
                 audio_stream_index: audio_index(q.audio_stream_index.as_deref(), audio_count),
                 pitch_semitones: q.pitch_semitones.map(f64::from),
@@ -473,7 +472,7 @@ async fn run(
         tags: tags.clone(),
         start_at_s: Some(position),
         pinned: q.download,
-        burn_in: burn_in.map(|b| b.spec),
+        burn_in,
         source_version: held.version.clone(),
         subtitle_renditions: renditions,
         replaces: q.replaces,
