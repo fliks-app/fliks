@@ -9,7 +9,7 @@ struct SubtitleTrack: Equatable {
     let hearingImpaired: Bool
     /// Translated or OCR'd: reads worse than a real track, so it loses every tie.
     let machineMade: Bool
-    /// Database id of a bitmap track, which only a server burn-in can show.
+    /// Database id to burn in: always set on a bitmap track, on a text one the server burns in.
     var burnInId: Int? = nil
     /// BCP-47 tag of an embedded track (`pt-PT`): the variant a remembered pick pins down.
     var languageTag: String? = nil
@@ -17,10 +17,18 @@ struct SubtitleTrack: Equatable {
 
 /// The subtitle the settings put on screen for one item.
 enum SubtitlePick: Equatable {
-    /// Position in `TrackSelection.subtitleTracks`, i.e. in the HLS `subs` group.
-    case text(Int)
+    /// Position in `TrackSelection.subtitleTracks`, i.e. in the HLS `subs` group; `burnIn` is the
+    /// row id when the server burns that text track into the video instead.
+    case text(Int, burnIn: Int?)
     /// Database id of the bitmap track to burn into the video.
     case burnIn(Int)
+
+    var burnInId: Int? {
+        switch self {
+        case .text(_, let id): return id
+        case .burnIn(let id): return id
+        }
+    }
 }
 
 /// Audio and subtitle choice rules, ported from the web client's
@@ -109,13 +117,17 @@ enum TrackSelection {
     /// The HLS `subs` group in rendition order: text embedded tracks in source order,
     /// then sidecar files by id (backend `listTextSubtitleRenditions`).
     static func subtitleTracks(embedded: [SubtitleStreamInfo], external: [SubtitleFileRow]) -> [SubtitleTrack] {
-        let inContainer = embedded.filter { !isImageBasedSubtitleCodec($0.codec) }.map {
-            SubtitleTrack(id: "emb-\($0.streamIndex)", language: canonicalLanguage($0.language),
-                          forced: $0.forced, hearingImpaired: $0.hearingImpaired, machineMade: false,
-                          languageTag: $0.languageTag)
+        let inContainer = embedded.filter { !isImageBasedSubtitleCodec($0.codec) }.map { stream in
+            let row = external.first { ($0.relativePath ?? "").isEmpty && $0.streamIndex == stream.streamIndex }
+            return SubtitleTrack(id: "emb-\(stream.streamIndex)", language: canonicalLanguage(stream.language),
+                                 forced: stream.forced, hearingImpaired: stream.hearingImpaired, machineMade: false,
+                                 burnInId: row?.burnIn == true ? row?.id : nil, languageTag: stream.languageTag)
         }
-        let sidecars = external.filter(isRenderableTextSidecar).sorted { $0.id < $1.id }
-            .map { track($0, id: "ext-\($0.id)") }
+        let sidecars = external.filter(isRenderableTextSidecar).sorted { $0.id < $1.id }.map { row -> SubtitleTrack in
+            var sidecar = track(row, id: "ext-\(row.id)")
+            if row.burnIn == true { sidecar.burnInId = row.id }
+            return sidecar
+        }
         return inContainer + sidecars
     }
 
@@ -176,11 +188,15 @@ enum TrackSelection {
                              remembered: String? = nil) -> SubtitlePick? {
         if let remembered {
             if remembered == "off" { return nil }
-            if let index = rememberedSubtitleIndex(remembered, in: text) { return .text(index) }
+            if let index = rememberedSubtitleIndex(remembered, in: text) {
+                return .text(index, burnIn: text[index].burnInId)
+            }
         }
         guard mode != "off", let wanted = canonicalLanguage(preferredLanguage) else { return nil }
         let forcedOnly = mode == "intelligent" && wanted == audioLanguage
-        if let index = pickSubtitle(text, language: wanted, forcedOnly: forcedOnly) { return .text(index) }
+        if let index = pickSubtitle(text, language: wanted, forcedOnly: forcedOnly) {
+            return .text(index, burnIn: text[index].burnInId)
+        }
         return pickSubtitle(bitmap, language: wanted, forcedOnly: forcedOnly)
             .flatMap { bitmap[$0].burnInId }
             .map(SubtitlePick.burnIn)

@@ -237,6 +237,8 @@ struct SubtitleFileRow: Decodable {
     let relativePath: String?
     /// Position in the container; set for embedded rows only.
     let streamIndex: Int?
+    /// The server's decision to burn this track into the video.
+    let burnIn: Bool?
 }
 
 struct Chapter: Codable, Hashable {
@@ -669,6 +671,8 @@ struct PlaybackInfoResponse: Codable {
     let profileHash: String?
     /// Where the server opened the session: the saved position when the request named none.
     let startAtSeconds: Double?
+    /// Subtitle id of a burn-in the server refused; the session plays without it.
+    let burnInDropped: Int?
 }
 
 /// Skip/mute range from a sidecar EDL. `action` is "cut" | "mute" | "commercial";

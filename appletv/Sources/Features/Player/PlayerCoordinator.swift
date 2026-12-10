@@ -870,6 +870,7 @@ import UIKit
             guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
                   player.currentItem === item else { return }
             legibleGroup = group
+            defer { hideRenditionIfBurnedIn(item) }
             switch restoring {
             case .off?:
                 item.select(nil, in: group)
@@ -889,7 +890,7 @@ import UIKit
                 lastLegible = currentLegibleChoice()
                 return
             }
-            if case .text(let index)? = playback.subtitlePick, group.options.indices.contains(index) {
+            if case .text(let index, _)? = playback.subtitlePick, group.options.indices.contains(index) {
                 item.select(group.options[index], in: group)
                 lastLegible = .option(index)
             } else {
@@ -897,6 +898,28 @@ import UIKit
                 lastLegible = .off
             }
         }
+    }
+
+    /// The burned-in track stays selected so AVKit's menu checks it, but its WebVTT rendition must not
+    /// be drawn over the picture.
+    private func hideRenditionIfBurnedIn(_ item: AVPlayerItem) {
+        guard case .text(let index, _?)? = playback.subtitlePick, currentSubtitleTrackIndex() == index
+        else { return }
+        let output = AVPlayerItemLegibleOutput(mediaSubtypesForNativeRepresentation: [])
+        output.suppressesPlayerRendering = true
+        item.add(output)
+    }
+
+    /// A viewer's change in AVKit's menu (or a remote command) re-negotiates when it flips the burn-in.
+    private func applySubtitlePick(_ choice: LegibleChoice) {
+        var pick: SubtitlePick?
+        if case .option(let index) = choice {
+            guard let group = legibleGroup, case let tracks = subtitleTracks(in: group), tracks.indices.contains(index)
+            else { return }
+            pick = .text(index, burnIn: tracks[index].burnInId)
+        }
+        let position = player?.currentTime().seconds ?? 0
+        playback.selectSubtitle(pick, position: position.isFinite ? position : 0)
     }
 
     /// Remembers a change the app didn't make itself: the viewer's pick in AVKit's menus, or a remote
@@ -907,7 +930,10 @@ import UIKit
         if let audio, let lastAudio, audio != lastAudio { rememberAudio(audio) }
         if audio != nil { lastAudio = audio }
         let legible = currentLegibleChoice()
-        if let legible, let lastLegible, legible != lastLegible { rememberSubtitle(legible) }
+        if let legible, let lastLegible, legible != lastLegible {
+            rememberSubtitle(legible)
+            applySubtitlePick(legible)
+        }
         if legible != nil { lastLegible = legible }
     }
 

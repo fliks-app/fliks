@@ -183,6 +183,29 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         Task { await recover(position: position, countAsRecovery: false) }
     }
 
+    /// A viewer's subtitle pick whose burn-in differs from the current one: re-negotiates with it.
+    /// Any other change only records the pick, as AVKit already shows the track.
+    func selectSubtitle(_ pick: SubtitlePick?, position: Double) {
+        let changed = pick?.burnInId != subtitlePick?.burnInId
+        subtitlePick = pick
+        guard changed, !destroyed, !recoveringGuard else { return }
+        recoverAttempts = 0
+        Task { await recover(position: position, countAsRecovery: false) }
+    }
+
+    /// The server refused the burn-in: the fresh rows decide. A track it no longer burns in stays
+    /// picked as text; one it still claims, or that is gone, is cleared (the web player's rule).
+    private func settleDroppedBurnIn(_ id: Int) async {
+        guard subtitlePick?.burnInId == id else { return }
+        let fresh: [SubtitleFileRow]? = try? await api.get("/api/media/\(mediaId)/subtitles")
+        let row = fresh?.first { $0.id == id }
+        if case .text(let index, _)? = subtitlePick, let row, row.burnIn != true {
+            subtitlePick = .text(index, burnIn: nil)
+        } else {
+            subtitlePick = nil
+        }
+    }
+
     // MARK: - Playback-info + play URL
 
     private func requestPlaybackInfo(startAt: Double?, generation gen: Int) async throws -> (url: URL, startAt: Double) {
@@ -194,11 +217,8 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         if let audioStreamIndex { query.append(("audioStreamIndex", String(audioStreamIndex))) }
         if qualityId != "auto" { query.append(("startQuality", qualityId)) }
         var needsHlsSubtitles = false
-        switch subtitlePick {
-        case .burnIn(let id)?: query.append(("burnInSubtitleId", String(id)))
-        case .text?: needsHlsSubtitles = AuthService.shared.hasServerFeature("hlsSubtitleRequest")
-        case nil: break
-        }
+        if let id = subtitlePick?.burnInId { query.append(("burnInSubtitleId", String(id))) }
+        if case .text? = subtitlePick { needsHlsSubtitles = AuthService.shared.hasServerFeature("hlsSubtitleRequest") }
         let path = withQuery("/api/stream/\(mediaFileId)/playback-info", query)
         let response: PlaybackInfoResponse = try await api.post(
             path,
@@ -215,6 +235,7 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         }
         info = response
         sessionId = response.sessionId
+        if let dropped = response.burnInDropped { await settleDroppedBurnIn(dropped) }
         if let quality = response.quality { qualityId = quality }
         let resolved = resolveStart(startAt, server: response.startAtSeconds)
         return (try buildStreamUrl(response, token: token, startAt: resolved), resolved)
