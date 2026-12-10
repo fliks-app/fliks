@@ -1,21 +1,12 @@
-//! Subtitle burn-in resolution and the text renditions of the master (spec rules 42-45); the engine
-//! builds the filter from the source this sends (`BurnInSpec.text`).
+//! Image subtitle burn-in resolution and the text renditions of the master (spec rules 42-45).
 use super::file::ResolvedFile;
 use crate::{engine::resolve::lexical_resolve, http::AppError, state::AppState};
 use fliks_domain::burn_in::{
     EmbeddedSubtitle, ExternalSubtitle, RenditionKind, is_image_based_codec,
     text_subtitle_renditions,
 };
-use fliks_engine_core::api::{
-    BurnInKind, BurnInSpec, BurnInText, SubtitleTrack, SubtitleTrackKind,
-};
+use fliks_engine_core::api::{BurnInSpec, SubtitleTrack, SubtitleTrackKind};
 use std::path::Path;
-
-/// What a request burns in; an image is overlaid from `stream_index` (embedded) or `path` (sidecar).
-pub struct Resolved {
-    pub spec: BurnInSpec,
-    pub is_text: bool,
-}
 
 /// What the engine opens for a bitmap sidecar: the `.sup`, or the `.idx` next to a VobSub `.sub`.
 fn image_sidecar(real: &Path) -> Option<String> {
@@ -36,12 +27,12 @@ fn not_found(msg: &str) -> AppError {
     AppError::not_found(msg.to_owned())
 }
 
-/// The subtitle's source for the engine; a 404 means the subtitle is gone (playback-info drops the burn-in and reports it).
+/// The image overlay for a subtitle; a 404 (gone, or a text track) drops the burn-in and playback-info reports it.
 pub async fn resolve(
     st: &AppState,
     subtitle_id: i32,
     file: &ResolvedFile,
-) -> Result<Resolved, AppError> {
+) -> Result<BurnInSpec, AppError> {
     let sub = sqlx::query!(
         r#"SELECT "mediaFileId" AS media_file_id, "filePath" AS file_path, "streamIndex" AS stream_index,
                   codec
@@ -52,22 +43,10 @@ pub async fn resolve(
     .await?
     .filter(|s| s.media_file_id == Some(file.id))
     .ok_or_else(|| AppError::not_found(format!("Subtitle #{subtitle_id} not found")))?;
-    let image = is_image_based_codec(sub.codec.as_deref());
-    let info = file.info.as_ref();
-    let cue_offset = info.and_then(|i| {
-        i.format_start_seconds
-            .or_else(|| i.video.first().and_then(|v| v.start_time_seconds))
-    });
-    let kind = if image {
-        BurnInKind::Image
-    } else {
-        BurnInKind::Text
-    };
-    let mut stream_index = None;
-    let mut image_path = None;
-    let (subtitle_path, ordinal, cue) = if let Some(stored) =
-        sub.file_path.as_deref().filter(|p| !p.is_empty())
-    {
+    if !is_image_based_codec(sub.codec.as_deref()) {
+        return Err(not_found("Only image subtitles are burned in"));
+    }
+    if let Some(stored) = sub.file_path.as_deref().filter(|p| !p.is_empty()) {
         let trimmed = stored.trim();
         let absolute = lexical_resolve(&file.root, trimmed);
         let missing = || not_found("Subtitle file not found on disk");
@@ -75,45 +54,18 @@ pub async fn resolve(
             return Err(missing());
         }
         let real = dunce::canonicalize(&absolute).map_err(|_| missing())?;
-        if image {
-            image_path = Some(image_sidecar(&real).ok_or_else(missing)?);
-        }
-        (
-            Some(real.to_string_lossy().into_owned()),
-            None,
-            Some(cue_offset.unwrap_or(0.0)),
-        )
-    } else if let Some(idx) = sub.stream_index {
-        stream_index = u32::try_from(idx).ok();
-        if image {
-            (None, None, None)
-        } else {
-            let ordinal = info
-                .and_then(|i| {
-                    i.subtitles
-                        .iter()
-                        .position(|s| i64::from(s.stream_index) == i64::from(idx))
-                })
-                .ok_or_else(|| not_found("Embedded subtitle not found in the probed streams"))?;
-            (None, Some(ordinal as u32), None)
-        }
-    } else {
-        return Err(not_found("Subtitle has no file path or stream index"));
-    };
-    Ok(Resolved {
-        is_text: !image,
-        spec: BurnInSpec {
-            kind,
-            filter: None,
-            stream_index,
-            path: image_path,
-            text: (!image).then_some(BurnInText {
-                path: subtitle_path,
-                ordinal,
-                cue_offset_s: cue,
-            }),
-        },
-    })
+        return Ok(BurnInSpec {
+            stream_index: None,
+            path: Some(image_sidecar(&real).ok_or_else(missing)?),
+        });
+    }
+    match sub.stream_index {
+        Some(idx) => Ok(BurnInSpec {
+            stream_index: u32::try_from(idx).ok(),
+            path: None,
+        }),
+        None => Err(not_found("Subtitle has no file path or stream index")),
+    }
 }
 
 /// Text tracks of the HLS master (rule 45): embedded streams then the renderable sidecars.
