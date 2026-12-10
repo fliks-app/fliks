@@ -263,8 +263,17 @@ export class SubtitleController {
     const inContainer = embedded && mode === 'direct';
     return burnsInTrack(sub, {
       image: traits.supportsImageSubtitles === true && inContainer,
-      styled: traits.rendersStyledSubtitles === true && (!embedded || inContainer),
+      styled: traits.rendersStyledSubtitles === true && (!embedded || this.drawnFromContainer(sub, mode)),
     });
+  }
+
+  /** Whether the engine draws this embedded text track from the container instead of a sidecar. */
+  private drawnFromContainer(sub: SubtitleOption, mode: PlaybackMode): boolean {
+    return (
+      this.deviceProfileService.engineTraits().readsContainerSubtitles === true &&
+      sub.id.startsWith('emb-') &&
+      mode === 'direct'
+    );
   }
 
   /** Loads `sub` into the engine and selects it unless a newer request took over;
@@ -272,11 +281,8 @@ export class SubtitleController {
   private async showSoftSubtitle(sub: SubtitleOption, request: number): Promise<boolean> {
     const engine = this.host.engine();
     if (!engine) return false;
-    // An engine that draws a styled embedded track from the container takes no sidecar copy.
-    const fromContainer =
-      !!sub.styled && sub.id.startsWith('emb-') && this.host.playbackMode() === 'direct';
     const track = await engine.addTextTrack(
-      fromContainer ? '' : sub.url, sub.language, sub.label, sub.forced, this.subtitleOrdinal(sub),
+      this.drawnFromContainer(sub, this.host.playbackMode()) ? '' : sub.url, sub.language, sub.label, sub.forced, this.subtitleOrdinal(sub),
     );
     if (request !== this.subtitleRequest || engine !== this.host.engine()) return false;
     // Keep the engine track's own id: Shaka matches the rendition by it; the
@@ -285,6 +291,7 @@ export class SubtitleController {
       ...track,
       embIndex: sub.id.startsWith('emb-') ? Number(sub.id.slice(4)) : null,
       image: sub.isImage,
+      styled: !!sub.styled,
     });
     // The resync panel previews the cues itself, so the engine stays hidden meanwhile.
     if (this.subtitleSyncOpen()) this.hideSoftSubtitle();

@@ -42,7 +42,9 @@ export function registerPlayerIpc(
   handle(IPC.getAudioTracks, none, async () => (await host.player()).getAudioTracks());
   handle1(IPC.selectAudioTrack, (v) => str(v, 64), async (id) => (await host.player()).selectAudioTrack(id));
   handle(IPC.getSubtitleTracks, none, async () => (await host.player()).getSubtitleTracks());
-  handle1(IPC.selectSubtitleTrack, parseTrackId, async (id) => (await host.player()).selectSubtitleTrack(id));
+  handle(IPC.selectSubtitleTrack, (a) => [parseTrackId(a[0]), a[1] === true] as [string | null, boolean], async (id, keepAssStyle) =>
+    (await host.player()).selectSubtitleTrack(id, keepAssStyle),
+  );
   handle(IPC.subAdd, (a) => [str(a[0], 8192), str(a[1], 512), str(a[2], 64)] as [string, string, string], async (url, label, language) =>
     (await host.player()).subAdd(url, label, language),
   );

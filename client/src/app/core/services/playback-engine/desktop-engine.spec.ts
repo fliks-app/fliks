@@ -142,6 +142,12 @@ describe('DesktopEngine subtitle selection', () => {
     expect(lastSelected()).toBe(container.id);
   });
 
+  it.each([true, false])('tells the player whether the pick keeps its ASS styling (styled=%s)', (styled) => {
+    tracksChanged([embedded({ language: 'en', ffIndex: 2 })]);
+    engine.selectTextTrack({ language: 'en', forced: false, embIndex: 2, image: false, styled });
+    expect(bridge.selectSubtitleTrack.mock.lastCall?.[1]).toBe(styled);
+  });
+
   it('selects an image subtitle by stream index', () => {
     const text = embedded({ language: 'en', ffIndex: 2 });
     const pgs = embedded({ language: 'en', ffIndex: 4, image: true });

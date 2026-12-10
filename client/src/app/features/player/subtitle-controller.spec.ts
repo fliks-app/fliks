@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../core/services/auth.service';
 import { BrowserDeviceProfileService } from '../../core/services/browser-device-profile.service';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
@@ -13,17 +13,17 @@ import { SubtitleController } from './subtitle-controller';
 const sub = (id: string, language: string, forced = false): SubtitleOption =>
   ({ id, label: id, url: `/s/${id}`, language, forced }) as SubtitleOption;
 
-function controller(): SubtitleController {
+function controller(traits: object = {}, mode = 'direct'): SubtitleController {
   TestBed.configureTestingModule({
     providers: [
       SubtitleController,
-      { provide: BrowserDeviceProfileService, useValue: { engineTraits: () => ({}) } },
+      { provide: BrowserDeviceProfileService, useValue: { engineTraits: () => traits } },
       ...[PlaybackSession, AuthService, TrackManagerService, ToastService, TranslateService, ControlsVisibilityService]
         .map((provide) => ({ provide, useValue: {} })),
     ],
   });
   const ctl = TestBed.inject(SubtitleController);
-  ctl.attach({ playbackMode: () => 'direct' } as never);
+  ctl.attach({ playbackMode: () => mode } as never);
   return ctl;
 }
 
@@ -45,5 +45,42 @@ describe('SubtitleController.replaceAvailable', () => {
     ctl.activeSubtitleId.set('ext-2');
     ctl.replaceAvailable([sub('ext-1', 'en')]);
     expect(ctl.activeSubtitleId()).toBeNull();
+  });
+});
+
+describe('SubtitleController container subtitles', () => {
+  async function load(id: string, traits: object, mode: string, styled = false) {
+    const addTextTrack = vi.fn().mockResolvedValue({ language: 'en', forced: false, index: 0, source: null });
+    const selectTextTrack = vi.fn();
+    const engine = { addTextTrack, selectTextTrack, setTextVisibility: vi.fn() };
+    const ctl = controller(traits, mode);
+    ctl.attach({ playbackMode: () => mode, engine: () => engine } as never);
+    await (ctl as never as { showSoftSubtitle(s: SubtitleOption, r: number): Promise<boolean> }).showSoftSubtitle(
+      { ...sub(id, 'en'), styled } as SubtitleOption,
+      ctl.subtitleRequest,
+    );
+    return { addTextTrack, selectTextTrack };
+  }
+  const desktop = { readsContainerSubtitles: true };
+
+  it.each([false, true])('desktop direct play selects the container track (styled=%s)', async (styled) => {
+    const { addTextTrack, selectTextTrack } = await load('emb-3', desktop, 'direct', styled);
+    expect(addTextTrack.mock.calls[0][0]).toBe('');
+    expect(selectTextTrack.mock.calls[0][0].embIndex).toBe(3);
+  });
+
+  it('desktop remux keeps the sidecar', async () => {
+    const { addTextTrack } = await load('emb-3', desktop, 'remux');
+    expect(addTextTrack.mock.calls[0][0]).toBe('/s/emb-3');
+  });
+
+  it('desktop external subtitle keeps the sidecar', async () => {
+    const { addTextTrack } = await load('ext-3', desktop, 'direct');
+    expect(addTextTrack.mock.calls[0][0]).toBe('/s/ext-3');
+  });
+
+  it('other engines keep the sidecar in direct play', async () => {
+    const { addTextTrack } = await load('emb-3', {}, 'direct', true);
+    expect(addTextTrack.mock.calls[0][0]).toBe('/s/emb-3');
   });
 });

@@ -46,7 +46,8 @@ const api: FliksDesktopApi = {
   getAudioTracks: () => ipcRenderer.invoke(IPC.getAudioTracks),
   selectAudioTrack: (id: string) => ipcRenderer.invoke(IPC.selectAudioTrack, id),
   getSubtitleTracks: () => ipcRenderer.invoke(IPC.getSubtitleTracks),
-  selectSubtitleTrack: (id: string | null) => ipcRenderer.invoke(IPC.selectSubtitleTrack, id),
+  selectSubtitleTrack: (id: string | null, keepAssStyle?: boolean) =>
+    ipcRenderer.invoke(IPC.selectSubtitleTrack, id, keepAssStyle),
   subAdd: (url: string, label: string, language: string) =>
     ipcRenderer.invoke(IPC.subAdd, url, label, language),
   setSubtitleStyle: (style: DesktopSubtitleStyle) =>

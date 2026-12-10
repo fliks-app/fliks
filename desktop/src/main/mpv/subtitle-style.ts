@@ -5,15 +5,17 @@ import type { DesktopSubtitleStyle } from '../../shared/contract';
 // around a typical caption height once mpv scales it to the window.
 export const MPV_BASE_SUB_FONT_SIZE = 26;
 
+/** The `sub-ass-override` for a pick: `force` lets the app style win over a track's ASS/SSA styling (as on
+ *  mobile), `scale` keeps the original styling of a styled track, the app's size and colours don't apply. */
+export const assOverride = (keepAssStyle: boolean): string => (keepAssStyle ? 'scale' : 'force');
+
 /** Translate the app's subtitle style presets to mpv `sub-*` property pairs.
  *  Shared by every playback backend (the Linux compositor and the embed
  *  subprocess) so subtitles render identically — same font scale, colours and
  *  edge effect — regardless of platform.
  *
  *  Both the app and mpv use #AARRGGBB with 00 = transparent / FF = opaque, so
- *  colours pass through unchanged. `sub-ass-override=force` lets the app style
- *  win over a subtitle track's embedded ASS/SSA styling, matching the mobile
- *  native player. `background-box` draws the configured backdrop behind the
+ *  colours pass through unchanged. `background-box` draws the configured backdrop behind the
  *  text; with no backdrop we fall back to outline-and-shadow so the edge effect
  *  is what's visible. Property values are strings so they suit both libmpv's
  *  setProperty and the subprocess JSON-IPC set_property. */
@@ -22,7 +24,6 @@ export function mpvSubtitleProps(s: DesktopSubtitleStyle): Array<[string, string
   const bottom = Math.max(0, Math.min(100, s.bottomMarginPercent || 0));
   const top = Math.max(0, Math.min(45, s.topMarginPercent || 0));
   const props: Array<[string, string]> = [
-    ['sub-ass-override', 'force'],
     ['sub-font-size', String(Math.round(MPV_BASE_SUB_FONT_SIZE * (s.fontScale || 1)))],
     ['sub-color', s.foregroundColor || '#FFFFFF'],
     ['sub-border-style', hasBox ? 'background-box' : 'outline-and-shadow'],

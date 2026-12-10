@@ -39,6 +39,7 @@ const EXPECTED: Record<EngineKind, EngineTraits> = {
     useTsOnSingleAudio: false,
     supportsHlsSubtitles: false,
     rendersStyledSubtitles: true,
+    readsContainerSubtitles: true,
     supportsImageSubtitles: true,
     sideloadsDirectPlaySubtitles: true,
     probesSegZero: true,

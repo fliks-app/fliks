@@ -411,7 +411,7 @@ export interface FliksDesktopApi {
   getAudioTracks(): Promise<DesktopAudioTrack[]>;
   selectAudioTrack(id: string): Promise<void>;
   getSubtitleTracks(): Promise<DesktopSubtitleTrack[]>;
-  selectSubtitleTrack(id: string | null): Promise<void>;
+  selectSubtitleTrack(id: string | null, keepAssStyle?: boolean): Promise<void>;
   /** Load a sidecar subtitle file (mpv `sub-add`). Idempotent per URL: mpv
    *  reuses an already-loaded track for the same URL instead of duplicating. */
   subAdd(url: string, label: string, language: string): Promise<void>;
