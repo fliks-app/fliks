@@ -227,6 +227,47 @@ describe('cast session start', () => {
     expect(castBurnInId([TEXT_FR, ass], 'ext-11')).toBeNull();
   });
 
+  describe('a burn-in the server dropped', () => {
+    const ass = sub({ id: 'ext-14', styled: true, subtitleDbId: 14 });
+    const row = (id: number, burnIn: boolean) => ({
+      id, mediaFileId: MEDIA_FILE_ID, language: 'en', relativePath: `s${id}.ass`, codec: 'ass', burnIn,
+    });
+
+    async function dropped(rows: () => Promise<unknown[]>) {
+      const t = setup();
+      t.svc.startCast({ ...base, subtitles: [TEXT_FR, ass], activeSubtitleId: 'ext-14' });
+      t.streamingApi.getPlaybackInfo.mockImplementation(async (..._a: unknown[]) => ({
+        playMethod: 'Transcode', playUrl: '', sessionId: 'sid', qualities: [], burnInDropped: 14,
+      }));
+      t.subtitlesApi.getForMedia.mockImplementation(() => rows() as never);
+      await priv(t.svc).reloadCastStream();
+      return t;
+    }
+
+    it('stays picked as a text track of the LOAD when the fresh list no longer burns it in', async () => {
+      const { svc, cast } = await dropped(async () => [row(11, false), row(14, false)]);
+
+      expect(cast.loadMedia).toHaveBeenCalledTimes(1);
+      const load = cast.loadMedia.mock.calls[0][0] as { subtitles: { url: string }[]; activeSubtitleTrackId: number };
+      expect(load.subtitles.map((s) => s.url)).toEqual(['ext/7/11', 'ext/7/14']);
+      expect(load.activeSubtitleTrackId).toBe(2);
+      expect(svc.activeSubtitleId()).toBe('ext-14');
+      expect(priv(svc).activeBurnInId).toBeNull();
+    });
+
+    it.each([
+      ['still claims the burn-in', async () => [row(14, true)]],
+      ['is gone', async () => [row(11, false)]],
+      ['fails', async (): Promise<unknown[]> => { throw new Error('offline'); }],
+    ])('clears the pick when the fresh list %s, with no reload loop', async (_why, rows) => {
+      const { svc, cast } = await dropped(rows);
+
+      expect(cast.loadMedia).toHaveBeenCalledTimes(1);
+      expect(svc.activeSubtitleId()).toBeNull();
+      expect(priv(svc).activeBurnInId).toBeNull();
+    });
+  });
+
   it('keeps the flags a later pick is remembered with', () => {
     const { svc } = setup();
     const forced = sub({ id: 'emb-2', forced: true, hearingImpaired: true });

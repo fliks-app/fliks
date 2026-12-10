@@ -9,8 +9,7 @@ import type { QoeRecoveryReason } from './api/qoe-api.service';
 import { CastDeviceCapabilities, CastSettingsService } from './cast-settings.service';
 import { StreamingApiService, type PlayMethod } from './api/streaming-api.service';
 import { SubtitlesApiService, type SubtitleFileRow } from './api/subtitles-api.service';
-import { buildSubtitleTracks, burnsInTrack } from '../utils/subtitle-tracks';
-import { isImageBasedSubtitleCodec } from '../utils/subtitle-codecs';
+import { buildSubtitleTracks, burnsInTrack, dropClearsPick } from '../utils/subtitle-tracks';
 import { normalizeLangCode } from '../utils/language.utils';
 import { LatestWins } from '../utils/latest-wins';
 import { AuthService } from './auth.service';
@@ -1013,16 +1012,20 @@ export class CastPlayerService {
     return true;
   }
 
-  /** The server dropped a burn-in: a track the fresh list no longer burns in stays picked, as a text track of the LOAD. */
+  /** The server dropped a burn-in: the fresh list decides, and the options are renumbered from it so the LOAD
+   *  carries the track as text. False (the pick goes) when it still burns in, is gone, or the re-read failed. */
   private async keepDroppedAsText(subtitleDbId: number): Promise<boolean> {
     const rows = await this.subtitlesApi.getForMedia(this.mediaId(), { force: true }).catch(() => null);
-    const row = rows?.find((r) => r.id === subtitleDbId);
-    if (!row || row.burnIn || isImageBasedSubtitleCodec(row.codec)) return false;
+    if (!rows) return false;
+    const fresh = new Map(buildSubtitleTracks(rows, this.mediaFileId()).map((t) => [t.key, t]));
+    if (dropClearsPick([...fresh.values()].find((t) => t.subtitleId === subtitleDbId))) return false;
     let trackId = 1;
-    this.availableSubtitles.update((list) => {
-      const text = list.map((s) => (s.subtitleDbId === subtitleDbId ? { ...s, styled: false } : s));
-      return text.map((s) => ({ ...s, castTrackId: castBurnsIn(s) ? s.subtitleDbId : trackId++ }));
-    });
+    this.availableSubtitles.update((list) =>
+      list.map((s) => {
+        const option = { ...s, styled: fresh.get(s.id)?.styled ?? s.styled };
+        return { ...option, castTrackId: castBurnsIn(option) ? option.subtitleDbId : trackId++ };
+      }),
+    );
     return true;
   }
 

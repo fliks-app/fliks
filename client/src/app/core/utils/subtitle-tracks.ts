@@ -77,6 +77,11 @@ export function burnsInTrack(
   return t.isImage ? !draws.image : !!t.styled && !draws.styled;
 }
 
+/** After the server dropped a burn-in: whether the fresh row still claims one (or is gone), so the pick must go. */
+export function dropClearsPick(fresh: { isImage?: boolean; styled?: boolean } | undefined): boolean {
+  return !fresh || !!fresh.isImage || !!fresh.styled;
+}
+
 /** The stable id of a subtitle row, or null when it is neither a sidecar file nor in-container. */
 export function subtitleTrackKey(
   sub: Pick<SubtitleRowLike, 'id' | 'relativePath' | 'streamIndex'>,

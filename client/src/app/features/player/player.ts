@@ -77,7 +77,7 @@ import type { NativeSidecarSubtitle } from '../../core/plugins/native-player.plu
 import { PlayerScreen } from './player-screen';
 import { ImageSize, ImageUrls } from '../../core/pipes/resolve-url.pipe';
 import { PlayerStateService } from '../../core/services/player-state.service';
-import { subtitleManifestRank } from '../../core/utils/subtitle-tracks';
+import { dropClearsPick, subtitleManifestRank } from '../../core/utils/subtitle-tracks';
 import { TrackManagerService, SubtitleOption, type LaunchTracks, launchPickFor, streamIndexForTrack, trackForStreamIndex } from '../../core/services/track-manager.service';
 import { BEST_QUALITY_ID, QualityManagerService } from '../../core/services/quality-manager.service';
 import { SpeedTestService } from '../../core/services/speed-test.service';
@@ -2763,7 +2763,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const fresh = await this.readFreshSubtitles();
     const row = fresh?.find((s) => s.subtitleDbId === subtitleDbId);
     if (fresh && this.subs.availableSubtitles().length) this.subs.replaceAvailable(fresh);
-    if (!row || row.isImage || row.styled) {
+    if (dropClearsPick(row)) {
       this.subs.activeSubtitleId.set(null);
       this.subs.activeBurnInId = null;
     }
