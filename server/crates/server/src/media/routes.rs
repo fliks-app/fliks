@@ -288,9 +288,9 @@ pub async fn similar_media(
     Query(q): Pairs,
 ) -> Result<Json<Vec<Value>>, AppError> {
     let (id, vis) = gate(&st, &a, id).await?;
-    Ok(Json(
-        related::similar(&st.db, id, similar_limit(&q), &vis).await?,
-    ))
+    let mut items = related::similar(&st.db, id, similar_limit(&q), &vis).await?;
+    hydrate::with_card_acquisition(&st.db, &mut items).await?;
+    Ok(Json(items))
 }
 
 #[utoipa::path(get, path = "/api/media/{id}/collection", responses((status = 200)))]
@@ -301,7 +301,12 @@ pub async fn media_collection(
 ) -> Result<Response, AppError> {
     let (id, vis) = gate(&st, &a, id).await?;
     Ok(match related::collection(&st.db, id, &vis).await? {
-        Some(c) => Json(c).into_response(),
+        Some(mut c) => {
+            if let Some(items) = c.get_mut("items").and_then(Value::as_array_mut) {
+                hydrate::with_card_acquisition(&st.db, items).await?;
+            }
+            Json(c).into_response()
+        }
         None => StatusCode::OK.into_response(),
     })
 }

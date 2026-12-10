@@ -130,20 +130,22 @@ pub async fn following_popular(
                 additional_fanart_urls: r.additional_fanart_urls,
                 genres: r.genres.map(|g| g.0).unwrap_or_default(),
                 available: true,
+                acquisition: serde_json::Map::new(),
             },
         )
     })
     .collect();
-    Ok(Json(
-        ids.iter()
-            .filter_map(|id| media.remove(id))
-            .map(|media| RecommendationItem {
-                media,
-                because_title: String::new(),
-                score: 0.0,
-            })
-            .collect(),
-    ))
+    let mut items: Vec<RecommendationItem> = ids
+        .iter()
+        .filter_map(|id| media.remove(id))
+        .map(|media| RecommendationItem {
+            media,
+            because_title: String::new(),
+            score: 0.0,
+        })
+        .collect();
+    crate::media::hydrate::recommended_card_acquisition(&st.db, &mut items).await?;
+    Ok(Json(items))
 }
 
 #[derive(Deserialize)]

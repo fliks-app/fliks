@@ -4,7 +4,7 @@ use fliks_domain::{
     media::{kind::MediaKind, path::media_path},
     track_markers,
 };
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sqlx::PgPool;
 use std::collections::HashMap;
 
@@ -19,6 +19,79 @@ struct Row {
 /// `MLI` for `ids`, in that order; `sizeOnDisk` and `episodeStats` included, `watched`/`progressPercent` not.
 pub async fn items(db: &PgPool, ids: &[i32], see_paths: bool) -> Result<Vec<Value>, sqlx::Error> {
     items_view(db, ids, see_paths, false).await
+}
+
+/// The keys of the card shape a card needs to draw its acquisition state (`media-query.md` rule 55a), by media id.
+pub async fn card_acquisition(
+    db: &PgPool,
+    ids: &[i32],
+) -> Result<HashMap<i32, Map<String, Value>>, sqlx::Error> {
+    const KEYS: [&str; 9] = [
+        "type",
+        "monitored",
+        "acquisition",
+        "qualityProfile",
+        "episodeStats",
+        "releaseDate",
+        "inCinemas",
+        "digitalRelease",
+        "physicalRelease",
+    ];
+    Ok(items_view(db, ids, false, true)
+        .await?
+        .into_iter()
+        .filter_map(|v| {
+            let Value::Object(mut o) = v else { return None };
+            let id = i32::try_from(o.get("id")?.as_i64()?).ok()?;
+            Some((
+                id,
+                KEYS.iter()
+                    .filter_map(|k| Some(((*k).to_owned(), o.remove(*k)?)))
+                    .collect(),
+            ))
+        })
+        .collect())
+}
+
+/// Adds `card_acquisition` to each item of `items` (objects with an `id`).
+pub async fn with_card_acquisition(db: &PgPool, items: &mut [Value]) -> Result<(), sqlx::Error> {
+    let ids: Vec<i32> = items
+        .iter()
+        .filter_map(|i| i.get("id")?.as_i64()?.try_into().ok())
+        .collect();
+    let mut cards = card_acquisition(db, &ids).await?;
+    for item in items {
+        let id = item
+            .get("id")
+            .and_then(Value::as_i64)
+            .and_then(|i| i32::try_from(i).ok());
+        if let (Some(obj), Some(card)) = (item.as_object_mut(), id.and_then(|i| cards.remove(&i))) {
+            obj.extend(card);
+        }
+    }
+    Ok(())
+}
+
+/// `card_acquisition` on recommended media, whose `type` is already a field.
+pub async fn recommended_card_acquisition(
+    db: &PgPool,
+    items: &mut [fliks_domain::recommend::RecommendationItem],
+) -> Result<(), sqlx::Error> {
+    let ids: Vec<i32> = items
+        .iter()
+        .filter_map(|i| i32::try_from(i.media.id).ok())
+        .collect();
+    let mut cards = card_acquisition(db, &ids).await?;
+    for item in items {
+        if let Some(mut card) = i32::try_from(item.media.id)
+            .ok()
+            .and_then(|id| cards.remove(&id))
+        {
+            card.remove("type");
+            item.media.acquisition = card;
+        }
+    }
+    Ok(())
 }
 
 /// `items`, or with `grid` the card shape (`media-query.md` rule 14a): first file only (five keys, no `streamInfo`)
@@ -134,6 +207,7 @@ WHERE media.id = ANY($1)"#
         .fetch_all(db)
         .await?;
     let mut by_id: HashMap<i32, _> = rows.into_iter().map(|r| (r.id, r)).collect();
+    let mut acquisition = crate::acquisition::journal::acquisition_of(db, ids).await?;
     Ok(ids
         .iter()
         .filter_map(|id| by_id.remove(id))
@@ -142,6 +216,10 @@ WHERE media.id = ANY($1)"#
             let Some(obj) = v.as_object_mut() else {
                 return v;
             };
+            obj.insert(
+                "acquisition".into(),
+                acquisition.remove(&r.id).unwrap_or_default(),
+            );
             if grid {
                 obj.remove("alternativeTitles");
             } else {

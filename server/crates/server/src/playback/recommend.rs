@@ -135,5 +135,7 @@ pub async fn recommendations(
     .into_iter()
     .map(i64::from)
     .collect();
-    Ok(taste.items(top, &available))
+    let mut items = taste.items(top, &available);
+    crate::media::hydrate::recommended_card_acquisition(db, &mut items).await?;
+    Ok(items)
 }

@@ -60,6 +60,9 @@ pub struct RecommendedMedia {
     pub additional_fanart_urls: Vec<String>,
     pub genres: Vec<String>,
     pub available: bool,
+    /// The card's acquisition keys, filled by the server.
+    #[serde(flatten)]
+    pub acquisition: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -189,6 +192,7 @@ impl Taste {
                         fanart_url: m.fanart_url,
                         additional_fanart_urls: m.additional_fanart_urls.unwrap_or_default(),
                         genres: m.genres.unwrap_or_default(),
+                        acquisition: serde_json::Map::new(),
                     },
                 }
             })
