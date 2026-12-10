@@ -1,4 +1,4 @@
-import type { AcquisitionFacts } from '../../core/acquisition/acquisition-view';
+import { videoProfiled, type AcquisitionFacts } from '../../core/acquisition/acquisition-view';
 import type { Media } from '../../core/services/api/media.service';
 
 /** The facts of each season and episode of a series, built once for the summary, the season markers, the pack banner and the episode rows. */
@@ -22,7 +22,7 @@ export function seriesAcquisition(m: Media, viewer: SeriesViewer): SeriesAcquisi
   const missing: AcquisitionFacts[] = [];
   for (const s of m.seasons ?? []) {
     const request = viewer.pendingSeasons.includes(s.seasonNumber) ? { at: null } : null;
-    const common = { mediaId: m.id, mediaType: m.type, groupId: s.id, seasonNumber: s.seasonNumber, request, canRequest: viewer.canRequest, watching: viewer.watching };
+    const common = { mediaId: m.id, mediaType: m.type, groupId: s.id, seasonNumber: s.seasonNumber, request, canRequest: viewer.canRequest, watching: viewer.watching, profiled: videoProfiled(m) };
     const season: AcquisitionFacts = {
       ...common,
       scope: 'season',

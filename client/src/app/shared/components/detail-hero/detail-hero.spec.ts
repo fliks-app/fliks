@@ -165,6 +165,7 @@ async function createFixture(
           isPhone: () => false,
           isTv: () => !!media.isTv,
           isTouch: () => false,
+          input: () => 'mouse',
         },
       },
       {
@@ -299,7 +300,14 @@ function menuActions(fixture: ComponentFixture<DetailHeroComponent>): CardAction
  *  can reach and under what gate, not about how they are grouped. The grouping
  *  has its own test. */
 function flatActions(fixture: ComponentFixture<DetailHeroComponent>): CardAction[] {
-  return menuActions(fixture).flatMap((a) => a.children ?? [a]);
+  const leaves = (a: CardAction): CardAction[] => (a.children ? a.children.flatMap(leaves) : [a]);
+  return menuActions(fixture).flatMap(leaves);
+}
+
+/** Every row, submenus included, at any depth. */
+function allRows(fixture: ComponentFixture<DetailHeroComponent>): CardAction[] {
+  const walk = (a: CardAction): CardAction[] => [a, ...(a.children ?? []).flatMap(walk)];
+  return menuActions(fixture).flatMap(walk);
 }
 
 function menuItems(fixture: ComponentFixture<DetailHeroComponent>): CapturedItem[] {
@@ -347,8 +355,8 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
       'media_detail.identify',
       'media_detail.refresh_metadata',
       'tracking.menu_item',
-      'media_detail.unmonitor',
       'acquisition.history.title',
+      'media_detail.unmonitor',
       'media_detail.analyze',
       'media_detail.edit_profiles',
       'media_detail.edit_library',
@@ -367,10 +375,10 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
       'media_detail.identify',
       'media_detail.refresh_metadata',
       'tracking.menu_item',
+      'acquisition.history.title',
       'media_detail.monitor_series_all',
       'media_detail.monitor_series_future',
       'media_detail.monitor_series_none',
-      'acquisition.history.title',
       'media_detail.analyze',
       'media_detail.edit_profiles',
       'media_detail.edit_library',
@@ -527,7 +535,7 @@ describe('DetailHeroComponent - destructive-item styling and ephemeral guards', 
     // The entries the page binds per episode still show.
     expect(shown).toContain('media_detail.refresh_metadata');
     expect(shown).toContain('media_detail.analyze');
-    expect(shown).toContain('media_detail.unmonitor_episode');
+    expect(shown).toContain('media_detail.unmonitor');
     expect(shown).not.toContain('media_detail.monitor_series_all');
   });
 
@@ -1166,7 +1174,7 @@ describe('detail hero: series monitoring', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
   function presetRows(fixture: ComponentFixture<DetailHeroComponent>) {
-    const group = menuActions(fixture).find((a) => a.children?.some((c) => c.labelKey === 'media_detail.monitor_series_all'));
+    const group = allRows(fixture).find((a) => a.children?.some((c) => c.labelKey === 'media_detail.monitor_series_all'));
     return { label: group?.labelKey, checked: group?.children?.filter((c) => c.icon === 'check').map((c) => c.labelKey) };
   }
 
@@ -1191,7 +1199,7 @@ describe('detail hero: series monitoring', () => {
 
   it('shows the partial chip on a desktop layout', async () => {
     const fixture = await createFixture(OWNER, { ...base, monitoring: 'partial' });
-    expect((fixture.componentInstance as unknown as { chips(): { label: string }[] }).chips().map((c) => c.label)).toContain('media_detail.monitored_partial');
+    expect((fixture.componentInstance as unknown as { chips(): { label: string }[] }).chips().map((c) => c.label)).toContain('media_detail.monitored_partial_f');
   });
 });
 
@@ -1200,7 +1208,7 @@ describe('detail hero: album monitoring', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
   function presetRows(fixture: ComponentFixture<DetailHeroComponent>) {
-    const group = menuActions(fixture).find((a) => a.children?.some((c) => c.labelKey === 'media_detail.monitor_album_all'));
+    const group = allRows(fixture).find((a) => a.children?.some((c) => c.labelKey === 'media_detail.monitor_album_all'));
     return { label: group?.labelKey, checked: group?.children?.filter((c) => c.icon === 'check').map((c) => c.labelKey) };
   }
 

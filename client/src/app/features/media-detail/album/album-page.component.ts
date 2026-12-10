@@ -100,6 +100,7 @@ export class AlbumPageComponent {
     (this.album()?.tracks ?? [])
       .map((t) => ({ ...t, ...this.overrides().get(t.itemId) })),
   );
+  protected readonly someUnmonitored = computed(() => this.tracks().some((t) => !t.monitored));
   private readonly cardActions = inject(CardActionsService);
   private readonly translate = inject(TranslateService);
   private readonly activeTrack = signal<Track | null>(null);
@@ -421,7 +422,7 @@ export class AlbumPageComponent {
         : []),
       ...(this.desktop() ? [] : [trackAction(t.favourite ? 'music.unfavourite' : 'music.favourite', 'heart', () => void this.toggleFavourite(t))]),
       ...(this.creditGroups(t).length ? [trackAction('music.credits', 'users', () => this.openCredits(t))] : []),
-      ...(this.canMonitor() ? [trackAction(t.monitored ? 'media_detail.unmonitor_track' : 'media_detail.monitor_track', t.monitored ? 'eye-off' : 'eye', () => void this.setMonitored([t.itemId], !t.monitored))] : []),
+      ...(this.canMonitor() ? [trackAction(t.monitored ? 'media_detail.unmonitor' : 'media_detail.monitor', t.monitored ? 'bookmark-off' : 'bookmark', () => void this.setMonitored([t.itemId], !t.monitored))] : []),
       ...(this.editor.canEdit() ? [trackAction('media_detail.edit_details', 'pencil', () => this.editor.open({ kind: 'track', media: this.media(), track: t }))] : []),
       ...this.trackActions.rows().map((r) => toCardAction(r)),
     ];
@@ -435,8 +436,8 @@ export class AlbumPageComponent {
     const all = d.disc.tracks.every((t) => t.monitored);
     this.cardActions.register({
       actions: [{
-        label: this.translate.instant(all ? 'media_detail.unmonitor_disc' : 'media_detail.monitor_disc'),
-        icon: all ? 'eye-off' : 'eye',
+        label: this.translate.instant(all ? 'media_detail.unmonitor' : 'media_detail.monitor'),
+        icon: all ? 'bookmark-off' : 'bookmark',
         run: () => void this.setMonitored(ids, !all),
         section: 'track',
       }],

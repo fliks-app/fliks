@@ -49,6 +49,7 @@ import { libraryFilterParams } from '../../shared/components/search-filters/sear
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
+import { CardAcquisitionPipe } from '../../core/pipes/card-acquisition.pipe';
 import { InViewDirective } from '../../shared/directives/in-view.directive';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
 import { Capacitor } from '@capacitor/core';
@@ -81,7 +82,7 @@ const discoveryKind = (s: SearchScope): 'all' | MediaType | null =>
 
 @Component({
   selector: 'app-search',
-  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, HitStateComponent, ResolveUrlPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
+  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, HitStateComponent, ResolveUrlPipe, CardAcquisitionPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
   templateUrl: './search.html',
   providers: [{ provide: SEARCH_CARD_CONTEXT, useValue: true }],
 })

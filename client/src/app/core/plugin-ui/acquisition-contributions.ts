@@ -10,7 +10,7 @@ const SLOT = { work: 'media.actions', group: 'media.group.actions', item: 'media
 const ACQUIRE: WhenPredicate[] = ['hasPermission:media.grab', 'hasQualityProfile', 'hasAcquisitionProvider'];
 
 /** Core's "Files" submenu of a level, just above "Advanced": the release search and grab once a provider has a source serving the
- *  kind at that level, and the tracking status of a monitored target. */
+ *  kind at that level, the tracking status of a monitored target and the title's acquisition history. */
 function groupOf(level: AcquisitionLevel): UiContribution {
   const row = (id: string, weight: number, labelKey: string, icon: string, actionId: string, when: UiContribution['when']): UiContribution => ({
     id: `${id}_${level}`,
@@ -33,6 +33,9 @@ function groupOf(level: AcquisitionLevel): UiContribution {
       row('core.grab_best', 20, 'media_detail.grab_best', 'zap', 'grab-best', [...ACQUIRE, `server:${SERVER_SINCE.grabBest}`]),
       // The server tracks the video kinds only (`media/tracking.rs`).
       row('core.tracking', 30, 'tracking.menu_item', 'list-checks', 'open-tracking', ['isMonitored', '!mediaType:book', '!mediaType:comic', '!mediaType:album']),
+      ...(level === 'work'
+        ? [row('core.acquisition_history', 40, 'acquisition.history.title', 'history', 'acquisition-history', ['hasPermission:media.grab', '!isTv', 'surface:detail', `server:${SERVER_SINCE.acquisitionStatus}`])]
+        : []),
     ],
   };
 }

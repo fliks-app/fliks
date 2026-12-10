@@ -160,9 +160,10 @@
           }
         }
       </span>
-      @if (canMonitor()) {
-        <button type="button" class="hidden size-10 shrink-0 cursor-pointer items-center justify-center md:flex" [class.text-primary]="t.monitored" [disabled]="monitorBusy()" [attr.aria-label]="(t.monitored ? 'media_detail.unmonitor_track' : 'media_detail.monitor_track') | translate" [attr.aria-pressed]="t.monitored" (click)="setMonitored([t.itemId], !t.monitored)" data-testid="track-monitor">
-          <svg [lucideIcon]="t.monitored ? icons.Eye : icons.EyeOff" class="size-5"></svg>
+      @if (canMonitor() && someUnmonitored()) {
+        <!-- Only an unmonitored track shows it; the column stays so the rows line up. -->
+        <button type="button" class="hidden size-10 shrink-0 cursor-pointer items-center justify-center md:flex" [class.invisible]="t.monitored" [disabled]="monitorBusy()" [attr.aria-label]="'media_detail.monitor' | translate" (click)="setMonitored([t.itemId], true)" data-testid="track-monitor">
+          <svg [lucideIcon]="icons.BookmarkOff" class="size-5"></svg>
         </button>
       }
       <button type="button" class="hidden size-10 shrink-0 cursor-pointer items-center justify-center md:flex" [class.text-error]="t.favourite" [attr.aria-label]="(t.favourite ? 'music.unfavourite' : 'music.favourite') | translate" [attr.aria-pressed]="t.favourite" (click)="toggleFavourite(t)" data-testid="heart">

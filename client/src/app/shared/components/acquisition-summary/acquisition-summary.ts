@@ -25,7 +25,8 @@ export interface AcquisitionSummarySelection {
 }
 
 interface SummaryRow extends AcquisitionRow {
-  select: AcquisitionSummarySelection;
+  /** Null on the title's row: it leads nowhere. */
+  select: AcquisitionSummarySelection | null;
 }
 
 /** "5–10, 12": runs of consecutive numbers. */
@@ -89,10 +90,15 @@ export class AcquisitionSummaryComponent {
         }
       }
     }
-    for (const { view, episodes } of failing.values()) out.push(this.failing(view, episodes, seasons.get(episodes[0].groupId), missing));
+    // The profile is the title's: one row and its button stand for every season it holds back.
+    const blocked = [...failing.values()].find((g) => g.view.state === 'unprofiled')?.episodes[0];
+    for (const { view, episodes } of failing.values()) {
+      if (view.state !== 'unprofiled') out.push(this.failing(view, episodes, seasons.get(episodes[0].groupId), missing));
+    }
     // Season order, the specials last.
     const order = (r: SummaryRow) => r.target.seasonNumber || Number.MAX_SAFE_INTEGER;
-    return out.sort((a, b) => order(a) - order(b));
+    out.sort((a, b) => order(a) - order(b));
+    return blocked ? [this.titleRow(blocked, fmt), ...out] : out;
   });
 
   protected readonly shown = computed(() => (this.expanded() ? this.rows() : this.rows().slice(0, MAX_ROWS)));
@@ -101,6 +107,13 @@ export class AcquisitionSummaryComponent {
   private unit(f: AcquisitionFacts, view: AcquisitionView, label: string, fmt: AcquisitionFormat): SummaryRow {
     const row = unitRow(`${f.groupId}:${f.itemId ?? ''}`, label, this.line(view), view, f, fmt);
     return { ...row, actions: row.actions.filter((a) => a.id !== 'view_season'), select: { seasonId: f.groupId!, episodeId: f.itemId ?? null } };
+  }
+
+  private titleRow(episode: AcquisitionFacts, fmt: AcquisitionFormat): SummaryRow {
+    const target: AcquisitionFacts = { ...episode, scope: 'title', groupId: null, itemId: null, seasonNumber: undefined, episodeNumber: undefined, unit: null, parent: null };
+    const view = this.views.describe(target);
+    const detail = view.detail ? renderAcquisitionText(this.translate, view.detail) : '';
+    return { ...unitRow('title', renderAcquisitionText(this.translate, view.title), detail, view, target, fmt), select: null };
   }
 
   /** A season's episodes failing alike: the bar is the share of the season on disk. One keeps its own buttons, several are searched as their season. */

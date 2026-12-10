@@ -2,13 +2,14 @@ import { Component, afterNextRender, booleanAttribute, DestroyRef, ElementRef, I
 import { Router, RouterLink } from '@angular/router';
 import { NgClass, DecimalPipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { LucideDynamicIcon, type LucideIconData } from '@lucide/angular';
+import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { ResolveUrlPipe, ImageUrls } from '../../../core/pipes/resolve-url.pipe';
 import { MediaType } from '../../../core/enums/media-type.enum';
 import { Media } from '../../../core/services/api/media.service';
 import type { BookListInfo } from '../../../core/services/api/books.models';
-import { computeMediaBarStatus } from '../../utils/media-status.util';
+import { mediaAcquisitionFacts, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
+import { AcquisitionLineComponent } from '../acquisition-line/acquisition-line';
 import { MediaService } from '../../../core/services/api/media.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -53,17 +54,9 @@ const FOCUS_WARM_MS = 400;
 
 export type MediaCardAspect = 'portrait' | 'landscape';
 
-export type BarStatus =
-  | 'downloaded-monitored'
-  | 'downloaded-unmonitored'
-  | 'missing-monitored'
-  | 'missing-unmonitored'
-  | 'unreleased'
-  | 'queued';
-
 /** `library` owned, `wanted` and `missing` held without a file (chips), `pending` and `declined` a request, `added` just added. */
 export type CardBadge = 'library' | 'wanted' | 'missing' | 'absent' | 'pending' | 'declined' | 'added' | null;
-export type CardStatus = 'watched' | 'missing' | null;
+export type CardStatus = 'watched' | null;
 
 /** What the device holds for the card's title: shown as a glyph when ready, a ring while in flight. */
 export interface CardDownloadState {
@@ -75,7 +68,7 @@ export interface CardDownloadState {
   selector: 'app-media-card',
   imports: [
     CachedSrcDirective, PosterMosaicComponent,RouterLink, NgClass, DecimalPipe, ResolveUrlPipe, TranslatePipe,
-    CardActionsDirective, SpoilerDirective, LucideDynamicIcon],
+    CardActionsDirective, SpoilerDirective, LucideDynamicIcon, AcquisitionLineComponent],
   templateUrl: './media-card.html',
   // Stable card identity for focus memory (`focusIdAttr`); the focused figure wraps the link, so `href` can't serve.
   host: {
@@ -205,6 +198,8 @@ export class MediaCardComponent {
 
   /** Suppress the media-derived status badge (top-left of the poster). */
   readonly hideStatusBar = input(false);
+  /** The acquisition of a card with no `media`, such as an episode. */
+  readonly acquisition = input<AcquisitionFacts | null>(null);
   /** Drop the title / subtitle block, for callers that render the caption
    *  themselves beside the tile rather than under it. */
   readonly hideCaption = input(false);
@@ -511,10 +506,11 @@ export class MediaCardComponent {
     return this.localeDate.transform(date, { dateStyle: 'long' }) || (this._subtitle() ?? undefined);
   }
 
-  protected readonly _barStatus = computed((): BarStatus | null => {
-    if (this.hideStatusBar() || this.bookInfo()) return null;
+  /** Drawn as the top-left icon, as on the title's own page. */
+  protected readonly _acquisition = computed((): AcquisitionFacts | null => {
+    if (this.hideStatusBar() || this.bookInfo() || this.badge()) return null;
     const m = this.media();
-    return m ? computeMediaBarStatus(m) : null;
+    return this.acquisition() ?? (m ? mediaAcquisitionFacts(m, (m.files?.length ?? 0) > 0) : null);
   });
 
   protected onCardClick() {
@@ -705,17 +701,6 @@ export class MediaCardComponent {
     return actions;
   });
 
-  /** Falls back to an auto-detected 'missing' marker when the library item has no playable files yet. */
-  protected readonly _resolvedStatus = computed((): CardStatus => {
-    if (this.status()) return this.status();
-    if (this.badge()) return null;
-    const m = this.media();
-    if (!m || this.bookInfo()) return null;
-    const s = computeMediaBarStatus(m);
-    if (s === 'missing-monitored' || s === 'missing-unmonitored') return 'missing';
-    return null;
-  });
-
   /** Status badge shown in the top-left corner of the poster. */
   /** Blue for a movie, pink for a series: `info` and `secondary` are the theme's
    *  blue and pink hues. */
@@ -751,33 +736,6 @@ export class MediaCardComponent {
         return { text: this.translate.instant('media_card.chip_missing'), class: 'badge-warning' };
       case 'absent':
         return { text: this.translate.instant('media_card.chip_not_in_library'), class: 'badge-ghost' };
-      default:
-        return null;
-    }
-  });
-
-  /** The library state a title without its file is in, drawn as an icon beside the year. */
-  protected readonly statusIcon = computed((): { text: string; icon: LucideIconData; class: string } | null => {
-    const s = this._barStatus();
-    if (!s) return null;
-    switch (s) {
-      case 'downloaded-monitored':
-      case 'downloaded-unmonitored':
-        return (this.media()?.episodeStats?.missingMonitored ?? 0) > 0
-          ? { text: this.translate.instant('media_card.partial'), icon: icons.CircleDashed, class: 'text-warning' }
-          : null;
-      case 'missing-monitored':
-        return {
-          text: this.translate.instant(this.media()?.monitoring === 'partial' ? 'media_detail.monitored_partial' : 'media_card.monitored'),
-          icon: icons.Eye,
-          class: 'text-warning',
-        };
-      case 'missing-unmonitored':
-        return { text: this.translate.instant('media_card.unmonitored'), icon: icons.EyeOff, class: 'text-error' };
-      case 'unreleased':
-        return { text: this.translate.instant('media_card.unreleased'), icon: icons.Clock, class: 'text-info' };
-      case 'queued':
-        return { text: this.translate.instant('media_card.queued'), icon: icons.Hourglass, class: 'text-secondary' };
       default:
         return null;
     }

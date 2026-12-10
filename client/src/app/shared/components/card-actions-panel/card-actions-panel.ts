@@ -83,40 +83,43 @@ export class CardActionsPanelComponent {
     this.service.close();
   }
 
-  /** The one open submenu, with the row it hangs off. Only one at a time: a
-   *  second panel beside the first would overlap it. */
-  private readonly openSubmenu = signal<CardAction | null>(null);
-  protected readonly subAnchor = signal<HTMLElement | null>(null);
+  /** The open submenus, outermost first, each with the row it hangs off. */
+  private readonly path = signal<{ action: CardAction; anchor: HTMLElement }[]>([]);
+  protected readonly depth = computed(() => this.path().length);
 
   /** Which way the sheet panel last moved, so the incoming list slides in
    *  from the matching side. */
   protected readonly slide = signal<'' | 'back'>('');
 
   /** Submenu shown in place of the root list (sheet only). */
-  protected readonly sheetSub = computed(() => (this.sheet() ? this.openSubmenu() : null));
+  protected readonly sheetSub = computed(() => (this.sheet() ? (this.path().at(-1)?.action ?? null) : null));
 
   isOpen(a: CardAction): boolean {
-    return this.openSubmenu() === a;
+    return this.path().some((p) => p.action === a);
   }
 
-  openSub(a: CardAction, anchor: HTMLElement) {
-    if (this.isOpen(a)) return this.closeSub();
-    this.subAnchor.set(anchor);
-    this.openSubmenu.set(a);
+  protected anchorOf(a: CardAction): HTMLElement | null {
+    return this.path().find((p) => p.action === a)?.anchor ?? null;
   }
 
-  /** Sheet back row: same as closing the submenu, but the root list slides
-   *  back in from the left. */
-  backToRoot() {
+  openSub(a: CardAction, anchor: HTMLElement, depth: number) {
+    const outer = this.path().slice(0, depth);
+    this.path.set(this.isOpen(a) ? outer : [...outer, { action: a, anchor }]);
+  }
+
+  /** Sheet back row: one level up, the list sliding back in from the left. */
+  back() {
     this.slide.set('back');
-    this.closeSub();
+    this.closeFrom(this.path().length - 1);
+  }
+
+  /** Dropped with the anchors: this panel is a singleton, and an element from a destroyed page would still position the next flyout. */
+  closeFrom(depth: number) {
+    this.path.update((p) => p.slice(0, Math.max(0, depth)));
   }
 
   closeSub() {
-    this.openSubmenu.set(null);
-    // Dropped too: this panel is a singleton, and an element from a page that
-    // has since been destroyed still positions the next flyout.
-    this.subAnchor.set(null);
+    this.closeFrom(0);
   }
 
   /** A link row navigates on its own; the panel just gets out of the way. */

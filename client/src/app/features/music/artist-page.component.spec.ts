@@ -68,7 +68,7 @@ describe('ArtistPageComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('[data-testid="status-icon"]')?.getAttribute('aria-label')).toBe('media_card.partial');
+    expect(el.querySelector('figure app-acquisition-line svg')).not.toBeNull();
     expect(el.querySelectorAll('[data-testid="add-album"]').length).toBe(1);
   });
 

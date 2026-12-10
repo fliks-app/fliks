@@ -168,10 +168,10 @@ const TRANSFER_STATE: Partial<Record<Transfer['kind'], AcquisitionState>> = {
 
 const LAYOUT: Record<AcquisitionState, { step: AcquisitionView['step']; stepState: StepState; tone: AcquisitionTone; icon: string; spin?: boolean }> = {
   available: { step: 3, stepState: 'done', tone: 'success', icon: 'CircleCheck' },
-  unmonitored: { step: 0, stepState: 'idle', tone: 'neutral', icon: 'EyeOff' },
+  unmonitored: { step: 0, stepState: 'idle', tone: 'neutral', icon: 'BookmarkOff' },
   upcoming: { step: 0, stepState: 'idle', tone: 'neutral', icon: 'Calendar' },
   never: { step: 0, stepState: 'idle', tone: 'neutral', icon: 'Clock' },
-  unprofiled: { step: 0, stepState: 'warn', tone: 'warning', icon: 'SlidersHorizontal' },
+  unprofiled: { step: 0, stepState: 'warn', tone: 'warning', icon: 'Gem' },
   searching: { step: 0, stepState: 'active', tone: 'info', icon: 'LoaderCircle', spin: true },
   found_none: { step: 0, stepState: 'warn', tone: 'warning', icon: 'SearchX' },
   none_matched: { step: 0, stepState: 'warn', tone: 'warning', icon: 'Filter' },
@@ -333,15 +333,15 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
   function adminActions(): AcquisitionAction[] {
   switch (state) {
     case 'unmonitored':
-      return [a('monitor', true, 'Eye'), a('manual_search', false, 'List')];
+      return [a('monitor', true, 'Bookmark'), a('manual_search', false, 'List')];
     case 'unprofiled':
-      return unit ? [] : [a('edit_profile', true, 'SlidersHorizontal', 'acquisition.action.choose_profile')];
+      return unit ? [] : [a('edit_profile', true, 'Gem', 'acquisition.action.choose_profile')];
     case 'never':
       return [a('search', true, 'Zap', scoped ?? 'acquisition.action.search_now'), a('manual_search', false, 'List')];
     case 'found_none':
-      return [search, a('manual_search', false, 'List'), ...(unit ? [] : [a('edit_profile', false, 'SlidersHorizontal')])];
+      return [search, a('manual_search', false, 'List')];
     case 'none_matched':
-      return [a('view_releases', true, 'List', 'acquisition.action.view_releases', { count: ctx.found }), ...(unit ? [] : [a('edit_profile', false, 'SlidersHorizontal')])];
+      return [a('view_releases', true, 'List', 'acquisition.action.view_releases', { count: ctx.found }), ...(unit ? [] : [a('edit_profile', false, 'Gem')])];
     case 'queued':
     case 'downloading': {
       const pack = a('cancel_pack', false, 'CircleX', 'acquisition.action.cancel_pack', { count: i.seasonEpisodeCount ?? 0 });

@@ -1,13 +1,9 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { TranslateService } from '@ngx-translate/core';
-import { acquisitionRunner } from '../../../core/acquisition/acquisition-actions.service';
-import { acquisitionIcon, renderAcquisitionAction, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
-import { TvRowDirective } from '../../directives/tv-row.directive';
-import { DeviceService } from '../../../core/services/device.service';
-import { TvService } from '../../../core/services/tv.service';
+import { acquisitionIcon, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
 import { TONE_PROGRESS, TONE_TEXT, type AcquisitionAction, type AcquisitionActionId, type AcquisitionFormat, type AcquisitionView } from '../../utils/acquisition-status';
+import { AcquisitionActionsComponent } from '../acquisition-actions/acquisition-actions';
 
 /** One line of an acquisition card: a title, a season or an episode, or a season's failing episodes together. */
 export interface AcquisitionRow {
@@ -32,7 +28,7 @@ export function unitRow(key: string, label: string, text: string, view: Acquisit
 
 @Component({
   selector: 'app-acquisition-row',
-  imports: [LucideDynamicIcon, NgTemplateOutlet, TvRowDirective],
+  imports: [AcquisitionActionsComponent, LucideDynamicIcon, NgTemplateOutlet],
   templateUrl: './acquisition-row.html',
   host: { class: 'block' },
 })
@@ -40,7 +36,6 @@ export class AcquisitionRowComponent {
   protected readonly toneText = TONE_TEXT;
   protected readonly toneProgress = TONE_PROGRESS;
   protected readonly icon = acquisitionIcon;
-  private readonly translate = inject(TranslateService);
 
   readonly row = input.required<AcquisitionRow>();
   /** The label leads to the unit (a series' season or episode). */
@@ -49,14 +44,5 @@ export class AcquisitionRowComponent {
   /** A button the page runs itself. */
   readonly act = output<{ id: AcquisitionActionId }>();
 
-  protected readonly runner = acquisitionRunner((id) => this.act.emit({ id }));
-  /** No hover tooltip on touch or TV: the buttons carry their label. */
-  private readonly device = inject(DeviceService);
-  private readonly tv = inject(TvService);
-  protected readonly labelled = computed(() => this.device.isTouch() || this.tv.isTv());
 
-  protected label(a: AcquisitionAction): string {
-    this.translate.currentLang();
-    return renderAcquisitionAction(this.translate, a);
-  }
 }

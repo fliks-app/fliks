@@ -51,6 +51,7 @@ import { SpoilerService } from '../../../../core/services/spoiler.service';
 import { DeviceService } from '../../../../core/services/device.service';
 import { DisplaySettingsService } from '../../../../core/services/display-settings.service';
 import { LocaleDatePipe } from '../../../../core/pipes/locale-date.pipe';
+import { TranslatePluralPipe } from '../../../../core/pipes/translate-plural.pipe';
 import { SeasonLabelPipe } from '../../../../core/pipes/season-label.pipe';
 import { ResolveUrlPipe } from '../../../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../../../../shared/directives/cached-src.directive';
@@ -81,7 +82,7 @@ function readEpisodeViewFromStorage(): EpisodeView {
 
 @Component({
   selector: 'app-media-detail-seasons',
-  imports: [TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, AcquisitionStatusComponent],
+  imports: [TranslatePluralPipe, TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, AcquisitionStatusComponent],
   templateUrl: './media-detail-seasons.component.html',
 })
 export class MediaDetailSeasonsComponent {

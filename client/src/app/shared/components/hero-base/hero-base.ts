@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import type { MediaType } from '../../../core/enums/media-type.enum';
@@ -43,6 +43,9 @@ export class HeroBaseComponent {
   /** Landscape art for the mobile hero; without it the mobile hero is the blurred cover with the poster over it. */
   readonly fanartUrl = input<string | null>(null);
   readonly posterMode = input<'poster' | 'still'>('poster');
+  /** Offers play on the picture when set, labelled with it. */
+  readonly posterPlayLabel = input<string | null>(null);
+  readonly posterPlay = output<void>();
   /** Anti-spoiler: blur the hero and the still until clicked. */
   readonly spoilerImage = input(false);
   readonly viewTransitionName = input<string | null>(null);

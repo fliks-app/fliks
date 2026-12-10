@@ -7,6 +7,8 @@
   [posterUrl]="posterUrl()"
   [fanartUrl]="fanartUrl()"
   [posterMode]="posterMode()"
+  [posterPlayLabel]="selectedFileId() || resumeMediaFileId() ? (resumeLabel() ? ('player.resume_at' | translate: { time: resumeLabel() }) : ('player.play' | translate)) : null"
+  (posterPlay)="play(false)"
   [spoilerImage]="spoilerImage()"
   [viewTransitionName]="viewTransitionName()"
   [rating]="rating()"
@@ -201,7 +203,11 @@
 
   </ng-container>
 
-  <ng-container ngProjectAs="[heroFooter]"><ng-content select="[heroAcquisition]" /></ng-container>
+  <ng-container ngProjectAs="[heroFooter]">
+    @if (detailHost?.fullLoaded() ?? true) {
+      <ng-content select="[heroAcquisition]" />
+    }
+  </ng-container>
   <ng-content />
 </app-hero-base>
 

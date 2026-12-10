@@ -90,7 +90,9 @@ export class AcquisitionActionsService {
         return this.grabs?.grabBest(base, wants(), row?.id);
       case 'manual_search':
       case 'view_releases':
-        return this.grabs?.search(base, wants(), row?.id);
+        // The modal shows its own loading: the button is free again once it is open.
+        void this.grabs?.search(base, wants(), row?.id);
+        return;
       case 'history':
         return this.modals.openHistory(ctx);
       case 'details': {

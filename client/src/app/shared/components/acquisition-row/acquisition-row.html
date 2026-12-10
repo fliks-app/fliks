@@ -10,42 +10,17 @@
     </span>
   </ng-template>
   @if (selectable()) {
-    <button type="button" class="flex items-start gap-3 text-left min-w-0 basis-full sm:basis-72 cursor-pointer hover:underline" (click)="selected.emit()">
+    <button type="button" class="flex items-start gap-3 text-left min-w-0 basis-full sm:basis-72 cursor-pointer hover:underline" [class.sm:flex-1]="r.bar === null" (click)="selected.emit()">
       <ng-container [ngTemplateOutlet]="who" />
     </button>
   } @else {
-    <div class="flex items-start gap-3 min-w-0 basis-full sm:basis-72"><ng-container [ngTemplateOutlet]="who" /></div>
+    <div class="flex items-start gap-3 min-w-0 basis-full sm:basis-72" [class.sm:flex-1]="r.bar === null"><ng-container [ngTemplateOutlet]="who" /></div>
   }
   @if (r.bar !== null) {
     <progress class="progress flex-1 min-w-32" [class]="toneProgress[r.view.tone]" [value]="r.bar" max="100"></progress>
     <span class="w-16 text-right text-sm font-semibold tabular-nums" [class]="toneText[r.view.tone]">{{ r.value }}</span>
-  } @else {
-    <span class="flex-1"></span>
   }
   @if (r.actions.length) {
-    <div appTvRow class="flex flex-wrap gap-1 ms-auto">
-      @for (a of r.actions; track a.id) {
-        <button
-          type="button"
-          class="btn btn-sm btn-ghost"
-          [class.btn-square]="!labelled()"
-          [class.gap-1.5]="labelled()"
-          [class.tooltip]="!labelled()"
-          [attr.data-tip]="labelled() ? null : label(a)"
-          [attr.aria-label]="labelled() ? null : label(a)"
-          [disabled]="runner.busy(a, r.target)"
-          (click)="runner.run(a, r.target)"
-        >
-          @if (runner.busy(a, r.target)) {
-            <span class="loading loading-spinner loading-xs"></span>
-          } @else {
-            <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
-          }
-          @if (labelled()) {
-            {{ label(a) }}
-          }
-        </button>
-      }
-    </div>
+    <app-acquisition-actions [actions]="r.actions" [target]="r.target" (act)="act.emit($event)" />
   }
 </div>

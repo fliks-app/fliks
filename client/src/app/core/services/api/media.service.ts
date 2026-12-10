@@ -11,6 +11,7 @@ import { abortable } from '../../utils/abortable';
 import { saveFile } from '../../plugins/save-file.plugin';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import type { UnitAcquisition } from './acquisition.model';
+import type { CardAcquisition } from '../../acquisition/acquisition-view';
 
 export interface QualityProfileBrief {
   id: number;
@@ -168,7 +169,7 @@ export interface Media {
   metadata?: MediaMetadataBrief | null;
   /** Set only while the media is flagged for cleanup with a date. */
   deleteAt?: string | null;
-  /** Latest search and transfer of the title, on the detail only. */
+  /** Latest search and transfer: of the title on the detail, over all its units on a list item. */
   acquisition?: UnitAcquisition;
   /** Null until the first metadata pass; absent from a server before `SERVER_SINCE.bookSeries`. */
   metadataRefreshedAt?: string | null;
@@ -222,7 +223,7 @@ export interface MediaCastEntry {
 }
 
 /** Movie from the same library, related to the one being viewed. */
-export interface RelatedMedia {
+export interface RelatedMedia extends Partial<Omit<CardAcquisition, 'id'>> {
   id: number;
   title: string;
   year: number;

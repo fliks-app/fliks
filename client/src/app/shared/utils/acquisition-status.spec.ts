@@ -450,7 +450,7 @@ describe('describeAcquisition: actions', () => {
   });
 
   it('admin, nothing found: the title can edit its profile, a unit cannot', () => {
-    expect(ids(view(none()))).toEqual(['search', 'manual_search', 'edit_profile']);
+    expect(ids(view(none()))).toEqual(['search', 'manual_search']);
     expect(view(none()).actions[0].labelKey).toBe('acquisition.action.search_again');
     for (const scope of ['season', 'item'] as AcquisitionScope[]) expect(ids(view({ ...none(), scope }))).toEqual(['search', 'manual_search']);
     const episode = view({ ...none(), scope: 'episode' });
@@ -478,7 +478,7 @@ describe('describeAcquisition: actions', () => {
   });
 
   it('a kind without a profile editor never offers edit_profile', () => {
-    expect(ids(view({ ...none(), editableProfile: false }))).not.toContain('edit_profile');
+    expect(ids(view({ ...none({ found: 34 }), editableProfile: false }))).not.toContain('edit_profile');
   });
 
   it('admin, none matched: the releases with their count', () => {

@@ -8,7 +8,7 @@
       [title]="item.title"
       [subtitle]="item.year ? '' + item.year : ''"
       [rating]="item.rating ?? 0"
-      [status]="item.hasFile ? null : 'missing'"
+      [acquisition]="item | cardAcquisition: item.hasFile"
       [highlighted]="item.id === activeId()"
       [link]="['/' + route(), '' + item.id]"
     />

@@ -22,7 +22,7 @@ describe('AcquisitionSummaryComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         provideTranslateService(),
-        { provide: AcquisitionViewService, useValue: { describe: (f: AcquisitionFacts) => views.get(f)! } },
+        { provide: AcquisitionViewService, useValue: { describe: (f: AcquisitionFacts) => views.get(f) ?? view('unprofiled', false) } },
         { provide: AcquisitionFormatService, useValue: { format: { percent: (n: number) => `${n}%` } } },
       ],
     });
@@ -42,5 +42,13 @@ describe('AcquisitionSummaryComponent', () => {
     const [e1, e2] = [episode(1), episode(2)];
     const rows = rowsFor(new Map([[season, view('downloading', false)], [e1, view('downloading', true)], [e2, view('downloading', true)]]));
     expect(rows.map((r) => r.key)).toEqual(['7:']);
+  });
+
+  it('stands for every season held back by a missing profile with one title row', () => {
+    const other = { ...season, groupId: 8, seasonNumber: 4 };
+    const e2 = { ...other, scope: 'episode', itemId: 80, episodeNumber: 1 } as AcquisitionFacts;
+    const rows = rowsFor(new Map([[season, view('never', false)], [episode(1), view('unprofiled', false)], [other, view('never', false)], [e2, view('unprofiled', false)]]));
+    expect(rows.map((r) => r.key)).toEqual(['title']);
+    expect(rows[0].target.scope).toBe('title');
   });
 });

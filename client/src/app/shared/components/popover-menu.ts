@@ -258,6 +258,9 @@ export class PopoverMenuComponent {
     if (!this.submenu()) return;
     const next = e.relatedTarget as Node | null;
     if (next && this.host.nativeElement.contains(next)) return;
+    // Focus moving into a flyout opened from this one keeps it open.
+    const opener = (next instanceof Element ? next.closest('[data-tv-submenu]') : null) as { __tvOpener?: HTMLElement | null } | null;
+    if (opener?.__tvOpener && this.host.nativeElement.contains(opener.__tvOpener)) return;
     this.close();
   }
 }

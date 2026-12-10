@@ -15,6 +15,7 @@ import { SseService } from '../sse.service';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import type { MediaType } from '../../enums/media-type.enum';
 import type { Media } from './media.service';
+import type { CardAcquisition } from '../../acquisition/acquisition-view';
 import type { EdlRange } from '../../utils/edl-policy';
 import type { PreRollItem } from '@fliks/plugin-ui';
 import type { QoeSample } from '../playback-engine/playback-engine';
@@ -250,9 +251,9 @@ export interface RecommendationItem {
     /** Extra fanarts variants — same role as on {@link Media}. */
     additionalFanartUrls: string[];
     genres: string[];
-    /** False when requested but not yet downloaded; drives the missing-files overlay on the recommendations row. */
+    /** False when requested but not yet downloaded. */
     available: boolean;
-  };
+  } & Partial<Omit<CardAcquisition, 'id' | 'type'>>;
   becauseTitle: string;
   score: number;
 }

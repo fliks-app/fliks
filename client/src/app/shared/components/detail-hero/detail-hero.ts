@@ -39,6 +39,7 @@ import {
 } from '../../../core/utils/player.utils';
 import { hasProviderId } from '../../../core/utils/media-identity';
 import { loadPlayer } from '../../../features/player/load-player';
+import { MEDIA_DETAIL_HOST } from '../../../features/media-detail/media-detail-host';
 import { KIND_REGISTRY, kindOf } from '../../../core/media-kinds';
 import type { MediaType } from '../../../core/enums/media-type.enum';
 import type { CoreMediaActionId, MediaActionHandlers } from '../../../core/plugin-ui/media-action-registry';
@@ -135,6 +136,8 @@ export class DetailHeroComponent {
 
   protected readonly kinds = KIND_REGISTRY;
   private readonly translate = inject(TranslateService);
+  /** The acquisition block waits for the full detail: a list handover lacks the files and wants it reads. */
+  protected readonly detailHost = inject(MEDIA_DETAIL_HOST, { optional: true });
   private readonly router = inject(Router);
   private readonly deviceProfile = inject(BrowserDeviceProfileService);
   private readonly optimizeModal = inject(OptimizeModalService);
@@ -208,7 +211,6 @@ export class DetailHeroComponent {
   readonly followNewSeasons = input<boolean | null | undefined>(undefined);
   readonly libraryName = input<string | null>(null);
   readonly qualityProfileName = input<string | null>(null);
-  readonly languageProfileName = input<string | null>(null);
   /** Profiles are admin vocabulary: members see neither. */
   protected readonly canSeeProfiles = computed(() => this.auth.hasPermission('requests.manage') || this.auth.hasPermission('media.edit'));
   /** Title's original language, keeps the preselected audio label in step with the player's `original` mode. */
@@ -666,15 +668,16 @@ export class DetailHeroComponent {
     const desktop = this.desktopLayout();
     const chips: HeroChip[] = [];
     if (this.contentRating()) chips.push({ label: this.contentRating()!, cls: 'badge badge-outline' });
+    // French agrees with the noun: a series is feminine.
+    const fem = this.mediaType() === 'series' && !this.episodeId() ? '_f' : '';
     if (this.monitoring() === 'partial') {
-      chips.push({ label: 'media_detail.monitored_partial', cls: 'badge badge-warning badge-outline' });
+      chips.push({ label: `media_detail.monitored_partial${fem}`, cls: 'badge badge-ghost', icon: icons.Bookmark });
     } else if (!this.monitored()) {
-      chips.push({ label: 'media_detail.unmonitored', cls: 'badge badge-ghost' });
+      chips.push({ label: `media_detail.unmonitored${fem}`, cls: 'badge badge-ghost', icon: icons.BookmarkOff });
     }
     if (desktop && this.canSeeProfiles()) {
-      for (const name of [this.qualityProfileName(), this.languageProfileName()]) {
-        if (name) chips.push({ label: name, cls: 'hidden lg:inline-flex badge badge-ghost' });
-      }
+      const name = this.qualityProfileName();
+      if (name) chips.push({ label: name, cls: 'hidden lg:inline-flex badge badge-ghost' });
     }
     if (this.libraryName()) chips.push({ label: this.libraryName()!, cls: 'badge badge-primary badge-outline' });
     if (this.leavingLabel()) chips.push({ label: this.leavingLabel()!, cls: 'badge badge-warning' });
@@ -810,7 +813,6 @@ export class DetailHeroComponent {
       return this.watched() ? 'media_detail.mark_series_unwatched' : 'media_detail.mark_series_watched';
     }
     if (item.actionId === 'media.toggle-monitored') {
-      if (this.episodeId()) return this.monitored() ? 'media_detail.unmonitor_episode' : 'media_detail.monitor_episode';
       return this.monitored() ? 'media_detail.unmonitor' : 'media_detail.monitor';
     }
     if (item.id === 'core.monitoring_group' && !this.seriesPreset()) return 'media_detail.monitoring_custom';
@@ -833,7 +835,7 @@ export class DetailHeroComponent {
     if (keep !== null) return keep === (this.autoDownload.seriesKeep(this.mediaId()) ?? 0) ? 'check' : item.icon;
     const preset = item.actionId?.match(/^media\.monitor-(series|album)-(\w+)$/);
     if (preset) return preset[2] === (preset[1] === 'album' ? this.monitoring() : this.seriesPreset()) ? 'check' : item.icon;
-    if (item.actionId === 'media.toggle-monitored') return this.monitored() ? 'eye-off' : 'eye';
+    if (item.actionId === 'media.toggle-monitored') return this.monitored() ? 'bookmark-off' : 'bookmark';
     if (item.actionId === 'media.toggle-watched') {
       return this.watched() ? 'eye-off' : 'eye';
     }

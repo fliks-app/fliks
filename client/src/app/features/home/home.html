@@ -164,7 +164,7 @@
                 [playlistMediaId]="rec.media.id"
                 [liked]="isLiked(rec.media.id)"
                 (likeToggled)="toggleLike(mediaLike(rec.media), $event)"
-                [status]="rec.media.available ? null : 'missing'"
+                [acquisition]="rec.media | cardAcquisition: rec.media.available"
                 [playable]="rec.media.available"
                 [dismissable]="true"
                 [extraActions]="recommendationActions(rec)"

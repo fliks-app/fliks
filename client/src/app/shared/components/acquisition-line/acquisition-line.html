@@ -1,7 +1,9 @@
 @if (line()) {
   @let v = view();
   @let t = text();
-  @if (variant() === 'short') {
+  @if (variant() === 'icon') {
+    <svg [lucideIcon]="icon(v.icon)" class="size-5.5 drop-shadow" [class]="toneText[v.tone]" [class.animate-spin]="v.spin" role="img" [attr.aria-label]="t"></svg>
+  } @else if (variant() === 'short') {
     <p class="m-0 flex items-center gap-1.5 text-sm" [class]="toneText[v.tone]" [attr.title]="t">
       <svg [lucideIcon]="icon(v.icon)" [class]="v.spin ? 'size-4 shrink-0 animate-spin' : 'size-4 shrink-0'" aria-hidden="true"></svg>
       <span class="truncate">{{ t }}</span>
@@ -13,17 +15,6 @@
     </p>
   }
   @if (rowActions().length) {
-    <div appTvRow class="flex flex-wrap gap-1 mt-1">
-      @for (a of rowActions(); track a.id) {
-        <button type="button" class="btn btn-sm btn-ghost gap-1.5 px-2" [disabled]="runner.busy(a, facts())" (click)="runner.run(a, facts())">
-          @if (runner.busy(a, facts())) {
-            <span class="loading loading-spinner loading-xs"></span>
-          } @else {
-            <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
-          }
-          {{ label(a) }}
-        </button>
-      }
-    </div>
+    <app-acquisition-actions class="block mt-1" [actions]="rowActions()" [target]="facts()" />
   }
 }

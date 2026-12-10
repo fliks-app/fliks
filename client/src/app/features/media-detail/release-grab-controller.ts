@@ -67,9 +67,10 @@ export class ReleaseGrabController {
   /** Opens the modal on the first want; the selector switches between the rest. */
   async search(base: AcquisitionBase, wants: readonly Want[], replace?: number): Promise<void> {
     if (!wants.length) return;
+    this.modal()?.showModal();
+    if (this.isSearching(base)) return;
     this.wants.set(wants);
     this.replacing.set(replace ?? null);
-    this.modal()?.showModal();
     await this.run(targetFor(base, wants[0]));
   }
 
