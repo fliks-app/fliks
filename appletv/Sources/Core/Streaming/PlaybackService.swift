@@ -201,10 +201,11 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
     /// Records the viewer's pick and renegotiates when its burn-in is not the live session's.
     /// Called on every tick with AVKit's selection, so a pick made during a reload is not lost.
     func selectSubtitle(_ pick: SubtitlePick?, position: Double) {
+        let previous = subtitlePick
         subtitlePick = pick
-        guard !destroyed, !recoveringGuard,
+        guard !destroyed, !failed, !recovering,
               TrackSelection.needsRenegotiation(wanted: pick, negotiated: negotiatedBurnIn) else { return }
-        recoverAttempts = 0
+        if pick?.burnInId != previous?.burnInId { recoverAttempts = 0 }
         Task { await recover(position: position, countAsRecovery: false) }
     }
 

@@ -873,23 +873,21 @@ import UIKit
             }
             lastLegible = currentLegibleChoice()
             subtitleApplied = true
+            syncBurnInRendering(item)
         }
     }
 
     /// The burned-in track stays selected so AVKit's menu checks it, but its WebVTT rendition is not drawn.
+    /// Every burn-in flip replaces the item, so the output is never removed.
     private func syncBurnInRendering(_ item: AVPlayerItem) {
         let tracks = legibleGroup.map(subtitleTracks(in:)) ?? []
         let selected = currentSubtitleTrackIndex().flatMap { tracks.indices.contains($0) ? tracks[$0].burnInId : nil }
         let hide = playback.negotiatedBurnIn != nil && selected == playback.negotiatedBurnIn
-        if hide, burnInOutput == nil {
-            let output = AVPlayerItemLegibleOutput()
-            output.suppressesPlayerRendering = true
-            item.add(output)
-            burnInOutput = output
-        } else if !hide, let output = burnInOutput {
-            item.remove(output)
-            burnInOutput = nil
-        }
+        guard hide, burnInOutput == nil else { return }
+        let output = AVPlayerItemLegibleOutput()
+        output.suppressesPlayerRendering = true
+        item.add(output)
+        burnInOutput = output
     }
 
     /// The menu's selection is the viewer's pick; a different burn-in renegotiates the session.
