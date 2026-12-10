@@ -47,6 +47,8 @@ class SubtitleOverlay {
     private float topMargin = 0.05f;
     private List<Cue> rawCues = Collections.emptyList();
     private ValueAnimator marginAnim;
+    private final View.OnLayoutChangeListener pictureListener =
+            (v, l, t, r, b, ol, ot, or_, ob) -> renderTextCues();
 
     SubtitleOverlay(Context ctx, ViewGroup webViewParent, FrameLayout wrapper, SurfaceView surfaceView) {
         this.surfaceView = surfaceView;
@@ -58,7 +60,9 @@ class SubtitleOverlay {
                 ViewGroup.LayoutParams.MATCH_PARENT));
         subtitleView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or_, ob) -> {
             applyTextSize();
+            renderTextCues();
         });
+        if (surfaceView != null) surfaceView.addOnLayoutChangeListener(pictureListener);
         // Added to `wrapper` (a FrameLayout we own) so the gravity-bearing
         // FrameLayout.LayoutParams cast stays valid regardless of the host
         // WebView parent's layout type.
@@ -82,10 +86,17 @@ class SubtitleOverlay {
         renderImageCue(bitmapCue);
     }
 
+    /** The picture's share of the subtitle view's width, in (0, 1]: the view spans the
+     *  container, the picture can be pillarboxed inside it. */
+    float pictureWidth() {
+        if (subtitleView == null || surfaceView == null) return 1f;
+        int view = subtitleView.getWidth(), picture = surfaceView.getWidth();
+        return view > 0 && picture > 0 ? Math.min(1f, (float) picture / view) : 1f;
+    }
+
     private void renderTextCues() {
         if (subtitleView == null) return;
-        List<Cue> out = new ArrayList<>(rawCues.size());
-        for (Cue c : rawCues) out.add(placed(c));
+        List<Cue> out = SubtitleCueLayout.place(rawCues, topMargin, bottomMargin, pictureWidth());
         subtitleView.setBottomPaddingFraction(bottomMargin);
         subtitleView.setCues(out);
     }
@@ -111,7 +122,7 @@ class SubtitleOverlay {
     private float fontScale = 1f;
 
     /** Bottom padding only moves cues without a `line:`; top cues are re-anchored
-     *  in placed(), so each group keeps its own margin. */
+     *  in SubtitleCueLayout, so each group keeps its own margin. */
     void applyStyle(CaptionStyleCompat style, float fontScale, float bottomMarginFraction,
                     float topMarginFraction) {
         if (subtitleView == null) return;
@@ -133,27 +144,6 @@ class SubtitleOverlay {
             renderTextCues();
         });
         marginAnim.start();
-    }
-
-    /** A decoder that pins bottom cues to a line (SSA, tx3g) bypasses the bottom
-     *  padding, so those are re-anchored against the margin too. */
-    private Cue placed(Cue c) {
-        if (isTopCue(c)) {
-            return c.buildUpon().setLine(topMargin, Cue.LINE_TYPE_FRACTION)
-                    .setLineAnchor(Cue.ANCHOR_TYPE_START).build();
-        }
-        boolean pinnedBottom = c.line != Cue.DIMEN_UNSET
-                && (c.lineType == Cue.LINE_TYPE_FRACTION ? c.line > 0.6f : c.line < 0);
-        if (!pinnedBottom) return c;
-        return c.buildUpon()
-                .setLine(1f - bottomMargin,
-                        Cue.LINE_TYPE_FRACTION)
-                .setLineAnchor(Cue.ANCHOR_TYPE_END).build();
-    }
-
-    private static boolean isTopCue(Cue c) {
-        if (c.line == Cue.DIMEN_UNSET) return false;
-        return c.lineType == Cue.LINE_TYPE_FRACTION ? c.line < 0.4f : c.line >= 0;
     }
 
     private void applyTextSize() {
@@ -184,6 +174,7 @@ class SubtitleOverlay {
     }
 
     void detach() {
+        if (surfaceView != null) surfaceView.removeOnLayoutChangeListener(pictureListener);
         if (marginAnim != null) marginAnim.cancel();
         if (subtitleView != null) {
             ViewGroup parent = (ViewGroup) subtitleView.getParent();
