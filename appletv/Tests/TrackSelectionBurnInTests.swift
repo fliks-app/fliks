@@ -41,4 +41,13 @@ final class TrackSelectionBurnInTests: XCTestCase {
                                                      text: text, bitmap: [], remembered: "eng:embedded")
         XCTAssertEqual(remembered, .text(0, burnIn: 7))
     }
+
+    func testLaunchPickResolvesByTrackId() throws {
+        let list = try rows(#"[{"id":7,"mediaFileId":1,"language":"eng","codec":"ass","streamIndex":3,"burnIn":true}]"#)
+        let text = TrackSelection.subtitleTracks(embedded: try embedded(stream), external: list)
+        XCTAssertEqual(TrackSelection.launchSubtitle("emb-3", text: text, bitmap: []), .some(.text(0, burnIn: 7)))
+        XCTAssertEqual(TrackSelection.launchSubtitle(.some(nil), text: text, bitmap: []), .some(nil))
+        XCTAssertNil(TrackSelection.launchSubtitle(nil, text: text, bitmap: []))
+        XCTAssertNil(TrackSelection.launchSubtitle("emb-9", text: text, bitmap: []))
+    }
 }

@@ -180,6 +180,15 @@ enum TrackSelection {
         return withVariant ?? find { _ in true }
     }
 
+    /// A remote handoff's pick by track id: `.some(nil)` is an explicit Off. Nil when the sender
+    /// made no pick or named a track the item doesn't have.
+    static func launchSubtitle(_ id: String??, text: [SubtitleTrack], bitmap: [SubtitleTrack]) -> SubtitlePick?? {
+        guard let id else { return nil }
+        guard let id else { return .some(nil) }
+        if let index = text.firstIndex(where: { $0.id == id }) { return .some(.text(index, burnIn: text[index].burnInId)) }
+        return bitmap.first { $0.id == id }?.burnInId.map { .some(.burnIn($0)) }
+    }
+
     /// What the settings select for an item: nil shows none, never another language.
     /// A remembered pick (`off`, or a track of its language) comes first; then a text track
     /// wins over a bitmap one. `audioLanguage` is canonical, nil when unknown.

@@ -151,7 +151,8 @@ import UIKit
 
         let (url, start) = try await playback.start(
             mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId,
-            startAt: startAt, streamInfo: currentFileInfo, subtitleRows: externalSubtitles
+            startAt: startAt, streamInfo: currentFileInfo, subtitleRows: externalSubtitles,
+            launchSubtitle: launchTracks.flatMap { l -> String?? in l.subtitleSent ? .some(l.subtitleId) : nil }
         )
         let item = Self.makeItem(url: url)
         playback.qoeItem = item
@@ -884,11 +885,6 @@ import UIKit
                 return
             case nil:
                 break
-            }
-            if let launch = launchTracks, launch.subtitleSent {
-                item.select(launch.subtitleId.flatMap { matchOption($0, in: group) }, in: group)
-                lastLegible = currentLegibleChoice()
-                return
             }
             if case .text(let index, _)? = playback.subtitlePick, group.options.indices.contains(index) {
                 item.select(group.options[index], in: group)
