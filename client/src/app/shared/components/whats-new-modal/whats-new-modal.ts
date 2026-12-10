@@ -148,9 +148,12 @@ export class WhatsNewModalComponent {
   /** True when the PWA is about to reload into a newer version: its own notes will show then. */
   private async updatePending(): Promise<boolean> {
     if (!this.swUpdate?.isEnabled) return false;
+    // Answers once the new version is installed, however long the download takes.
+    const check = this.swUpdate.checkForUpdate().catch(() => false);
+    if (navigator.serviceWorker.controller) return check;
     // A page with no controlling worker yet waits for one: give up after a few seconds.
     const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000));
-    return Promise.race([this.swUpdate.checkForUpdate().catch(() => false), timeout]);
+    return Promise.race([check, timeout]);
   }
 
   /** True on the first slide of a version after another one: the dots leave a gap there. */
