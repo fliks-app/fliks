@@ -56,7 +56,8 @@ export interface PlayerBackend extends TypedEmitter<PlayerBackendEvents> {
   getAudioTracks(): Promise<DesktopAudioTrack[]>;
   selectAudioTrack(id: string): Promise<void>;
   getSubtitleTracks(): Promise<DesktopSubtitleTrack[]>;
-  selectSubtitleTrack(id: string | null): Promise<void>;
+  /** `keepAssStyle`: draw a styled ASS track with its own styling; sticky, so every pick restates it. */
+  selectSubtitleTrack(id: string | null, keepAssStyle?: boolean): Promise<void>;
   subAdd(url: string, label: string, language: string): Promise<void>;
   setSubtitleStyle(style: DesktopSubtitleStyle): Promise<void>;
   /** Crop the video to fill the window instead of letterboxing it. Implemented

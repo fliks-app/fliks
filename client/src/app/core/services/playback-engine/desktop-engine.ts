@@ -35,6 +35,8 @@ interface DesiredSubtitle {
   /** URL the sidecar was added from; null when nothing was loaded (bitmap subs). */
   source: string | null;
   embIndex: number | null;
+  /** The track keeps its own ASS styling instead of the app's. */
+  styled: boolean;
 }
 
 type SubtitleHandle = Pick<DesiredSubtitle, 'language' | 'forced' | 'index' | 'source'>;
@@ -268,6 +270,7 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
             index: Number(track.index) || 0,
             source: track.source ?? null,
             embIndex: track.embIndex ?? null,
+            styled: !!track.styled,
           }
         : null;
     this.resolveSubtitle();
@@ -282,8 +285,9 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
 
   /** Apply the desired subtitle; nothing desired or unresolvable asserts off, since mpv auto-selects on its own. */
   private resolveSubtitle(): void {
-    const match = this._desiredSubtitle ? this.findSubtitle(this._desiredSubtitle) : undefined;
-    this.bridge.selectSubtitleTrack(match?.id ?? null).catch(() => {});
+    const want = this._desiredSubtitle;
+    const match = want ? this.findSubtitle(want) : undefined;
+    this.bridge.selectSubtitleTrack(match?.id ?? null, !!match && want!.styled).catch(() => {});
   }
 
   /** Identity order: sidecar URL, then embedded stream index; the (language, forced, image) ordinal only for picks carrying neither. */

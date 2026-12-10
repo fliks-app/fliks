@@ -22,7 +22,7 @@ import { mpvStreamOptions } from './stream-options';
 import { muteFilterCommands } from './edl-filter';
 import { FirstFrameGate } from './first-frame-gate';
 import { mpvLoadFileOptions } from './load-options';
-import { mpvSubtitleProps } from './subtitle-style';
+import { assOverride, mpvSubtitleProps } from './subtitle-style';
 import { mapTrackList, type MpvTrack } from './tracks';
 import { QoeReader } from './qoe';
 import { MpvErrorLog } from './error-log';
@@ -572,8 +572,9 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
     return mapTrackList((await this.get<MpvTrack[]>('track-list')) ?? []).subtitleTracks;
   }
 
-  selectSubtitleTrack(id: string | null): Promise<void> {
-    return this.set('sid', id == null ? 'no' : id);
+  async selectSubtitleTrack(id: string | null, keepAssStyle = false): Promise<void> {
+    await this.set('sub-ass-override', assOverride(keepAssStyle));
+    await this.set('sid', id == null ? 'no' : id);
   }
 
   /** Load a sidecar subtitle (mpv sub-add). `cached` makes mpv reuse an

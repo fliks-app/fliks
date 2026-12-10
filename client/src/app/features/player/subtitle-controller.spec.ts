@@ -69,8 +69,8 @@ describe('SubtitleController container subtitles', () => {
     expect(selectTextTrack.mock.calls[0][0].embIndex).toBe(3);
   });
 
-  it('desktop HLS keeps the sidecar', async () => {
-    const { addTextTrack } = await load('emb-3', desktop, 'hls');
+  it('desktop remux keeps the sidecar', async () => {
+    const { addTextTrack } = await load('emb-3', desktop, 'remux');
     expect(addTextTrack.mock.calls[0][0]).toBe('/s/emb-3');
   });
 

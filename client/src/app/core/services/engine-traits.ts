@@ -30,7 +30,7 @@ export interface EngineTraits {
   supportsIFrameTrickPlay?: boolean;
   /** Engine renders bitmap (PGS/VOBSUB) subtitles from the container, so only DirectPlay carries them; otherwise burned in server-side. */
   supportsImageSubtitles?: boolean;
-  /** Engine draws ASS/SSA with its styling (libass); otherwise such a track is burned in server-side. Client-only. */
+  /** Engine draws a styled ASS/SSA track with its original styling (libass); otherwise it is burned in server-side. Client-only. */
   rendersStyledSubtitles?: boolean;
   /** Engine reads text subtitles from the container in DirectPlay (libass/mpv), so no sidecar copy. Client-only. */
   readsContainerSubtitles?: boolean;

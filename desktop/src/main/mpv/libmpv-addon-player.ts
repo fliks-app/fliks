@@ -13,7 +13,7 @@ import { mpvStreamOptions } from './stream-options';
 import { muteFilterCommands } from './edl-filter';
 import { FirstFrameGate } from './first-frame-gate';
 import { mpvLoadRequest, type MpvLoadRequest } from './load-options';
-import { mpvSubtitleProps } from './subtitle-style';
+import { assOverride, mpvSubtitleProps } from './subtitle-style';
 import { mapTrackList, parseTracks, type MpvTrack } from './tracks';
 import { QoeReader } from './qoe';
 import { MpvErrorLog } from './error-log';
@@ -209,7 +209,8 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
     return parseTracks(this.addon.getProperty('track-list')).subtitleTracks;
   }
 
-  async selectSubtitleTrack(id: string | null): Promise<void> {
+  async selectSubtitleTrack(id: string | null, keepAssStyle = false): Promise<void> {
+    this.addon.setProperty('sub-ass-override', assOverride(keepAssStyle));
     this.addon.setProperty('sid', id ?? 'no');
     this.addon.setProperty('sub-visibility', id == null ? 'no' : 'yes');
   }

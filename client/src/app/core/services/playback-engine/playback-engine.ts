@@ -113,6 +113,8 @@ export interface TextTrackPick {
   source?: string | null;
   embIndex?: number | null;
   image?: boolean;
+  /** Draw the track with its own ASS styling (desktop mpv). */
+  styled?: boolean;
 }
 
 interface RetryParameters {
