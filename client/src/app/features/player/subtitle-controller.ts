@@ -272,9 +272,10 @@ export class SubtitleController {
   private async showSoftSubtitle(sub: SubtitleOption, request: number): Promise<boolean> {
     const engine = this.host.engine();
     if (!engine) return false;
-    // An engine that draws a styled embedded track from the container takes no sidecar copy.
     const fromContainer =
-      !!sub.styled && sub.id.startsWith('emb-') && this.host.playbackMode() === 'direct';
+      this.deviceProfileService.engineTraits().readsContainerSubtitles === true &&
+      sub.id.startsWith('emb-') &&
+      this.host.playbackMode() === 'direct';
     const track = await engine.addTextTrack(
       fromContainer ? '' : sub.url, sub.language, sub.label, sub.forced, this.subtitleOrdinal(sub),
     );

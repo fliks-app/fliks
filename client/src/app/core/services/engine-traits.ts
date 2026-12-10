@@ -32,6 +32,8 @@ export interface EngineTraits {
   supportsImageSubtitles?: boolean;
   /** Engine draws ASS/SSA with its styling (libass); otherwise such a track is burned in server-side. Client-only. */
   rendersStyledSubtitles?: boolean;
+  /** Engine reads text subtitles from the container in DirectPlay (libass/mpv), so no sidecar copy. Client-only. */
+  readsContainerSubtitles?: boolean;
   /** Engine can attach a text subtitle to a raw DirectPlay file; else it needs an HLS `SUBTITLES` rendition. Client-only (absent on CAST). */
   sideloadsDirectPlaySubtitles?: boolean;
   /** Engine fetches seg-0 on a load-then-seek (web/Shaka + Cast receiver). */
@@ -86,6 +88,7 @@ export const ENGINE_TRAITS: Record<EngineKind, EngineTraits> = {
     useTsOnSingleAudio: false,
     supportsHlsSubtitles: false,
     rendersStyledSubtitles: true,
+    readsContainerSubtitles: true,
     supportsImageSubtitles: true,
     sideloadsDirectPlaySubtitles: true,
     probesSegZero: true,
