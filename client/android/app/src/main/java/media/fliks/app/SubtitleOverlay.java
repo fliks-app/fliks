@@ -5,9 +5,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.Build;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.SurfaceView;
@@ -26,7 +23,6 @@ import androidx.media3.ui.SubtitleView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * Owns the two on-screen subtitle layers for the native player:
@@ -78,69 +74,35 @@ class SubtitleOverlay {
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
     }
 
-    /** An SSA vector drawing: the parser drops its override block and leaves the path commands as text. */
-    private static final Pattern DRAWING = Pattern.compile("\\s*m(\\s+(-?\\d+(\\.\\d+)?|[mnlbspc]))+\\s*");
-
-    static boolean isDrawing(CharSequence text) {
-        return text != null && DRAWING.matcher(text).matches();
-    }
-
-    /** A dark SSA colour is meant for a light box drawn under the text, and that box is a drawing:
-     *  without it the text falls back to the viewer's colour. */
-    private static Cue readable(Cue c) {
-        if (!(c.text instanceof Spanned)) return c;
-        Spanned text = (Spanned) c.text;
-        SpannableString out = null;
-        for (ForegroundColorSpan span : text.getSpans(0, text.length(), ForegroundColorSpan.class)) {
-            if (!isDark(span.getForegroundColor())) continue;
-            if (out == null) out = new SpannableString(text);
-            out.removeSpan(span);
-        }
-        return out == null ? c : c.buildUpon().setText(out).build();
-    }
-
-    static boolean isDark(int argb) {
-        int r = (argb >> 16) & 0xff, g = (argb >> 8) & 0xff, b = argb & 0xff;
-        return 0.299f * r + 0.587f * g + 0.114f * b < 64f;
-    }
-
     void onCues(CueGroup cueGroup) {
         List<Cue> textCues = new ArrayList<>();
         Cue bitmapCue = null;
         for (Cue c : cueGroup.cues) {
             if (c.bitmap != null) { if (bitmapCue == null) bitmapCue = c; }
-            else if (!isDrawing(c.text)) textCues.add(readable(c));
+            else textCues.add(c);
         }
         rawCues = textCues;
         renderTextCues();
         renderImageCue(bitmapCue);
     }
 
-    /** The picture's share of the subtitle view's width, in (0, 1]: the view spans the
-     *  container, the picture can be pillarboxed inside it. */
-    float pictureWidth() {
-        if (subtitleView == null || surfaceView == null) return 1f;
-        int view = subtitleView.getWidth(), picture = surfaceView.getWidth();
-        return view > 0 && picture > 0 ? Math.min(1f, (float) picture / view) : 1f;
+    /** The video surface inside the subtitle view, as shares of the view. */
+    private SubtitleCueLayout.Picture picture() {
+        if (subtitleView == null || surfaceView == null) return SubtitleCueLayout.Picture.FULL;
+        int vw = subtitleView.getWidth(), vh = subtitleView.getHeight();
+        if (vw <= 0 || vh <= 0) return SubtitleCueLayout.Picture.FULL;
+        int[] v = new int[2], s = new int[2];
+        subtitleView.getLocationInWindow(v);
+        surfaceView.getLocationInWindow(s);
+        return SubtitleCueLayout.Picture.of((float) (s[0] - v[0]) / vw, (float) (s[1] - v[1]) / vh,
+                (float) surfaceView.getWidth() / vw, (float) surfaceView.getHeight() / vh);
     }
 
     private void renderTextCues() {
         if (subtitleView == null) return;
-        List<Cue> sized = new ArrayList<>(rawCues.size());
-        for (Cue c : rawCues) sized.add(sized(c));
-        List<Cue> out = SubtitleCueLayout.place(sized, topMargin, bottomMargin, pictureWidth());
+        List<Cue> out = SubtitleCueLayout.place(rawCues, topMargin, bottomMargin, picture(), fontScale);
         subtitleView.setBottomPaddingFraction(bottomMargin);
         subtitleView.setCues(out);
-    }
-
-    /** An embedded size (SSA) is a share of the picture's height, which SubtitleView resolves against its own:
-     *  the whole screen, taller than a letterboxed picture. It also bypasses the fixed size, so the user's scale goes here. */
-    private Cue sized(Cue c) {
-        if (c.textSize == Cue.DIMEN_UNSET || c.textSizeType == Cue.TEXT_SIZE_TYPE_ABSOLUTE) return c;
-        int viewH = subtitleView != null ? subtitleView.getHeight() : 0;
-        int videoH = surfaceView != null ? surfaceView.getHeight() : 0;
-        float picture = viewH > 0 && videoH > 0 ? Math.min(1f, (float) videoH / viewH) : 1f;
-        return c.buildUpon().setTextSize(c.textSize * picture * fontScale, c.textSizeType).build();
     }
 
     /** Drop any on-screen cue (e.g. before a seek or fresh load). */
