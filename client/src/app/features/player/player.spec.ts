@@ -3311,6 +3311,27 @@ describe('PlayerComponent subtitle delivery', () => {
         expect(negotiations(h).map((c) => c[2])).toEqual([9]);
       });
 
+      it('drops a re-read that finishes after the item changed', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        let release!: (l: unknown[]) => void;
+        const tracks = TestBed.inject(TrackManagerService) as any;
+        tracks.loadSubtitles = vi.fn(() => new Promise((r) => (release = r)));
+        const current = dbSub('ext-1', 'en');
+        h.component.subs.availableSubtitles.set([current]);
+
+        const run = h.component.reloadStream();
+        await vi.waitFor(() => expect(tracks.loadSubtitles).toHaveBeenCalled());
+        h.component.setItem({ fileId: 99 });
+        h.component.subs.activeBurnInId = 5;
+        release([dbSub('ext-2', 'fr')]);
+        await run;
+
+        expect(h.component.subs.availableSubtitles()).toEqual([current]);
+        expect((h.component as any).subtitleFetch?.fileId).not.toBe(99);
+        expect(h.component.subs.activeBurnInId).toBe(5);
+      });
+
       it('moves the burn-in with a successor that replaces the burned track', async () => {
         const h = await deliveryHarness(EngineKind.WEB);
         h.component.subs.availableSubtitles.set([styled('ext-1')]);

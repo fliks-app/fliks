@@ -657,6 +657,24 @@ describe('cast quick start', () => {
     expect(priv(h.svc).activeBurnInId).toBe(21);
   });
 
+  it('settles a burn-in the server dropped at the first start, like at a reload', async () => {
+    const h = setup({ autoSelect: (subs) => subs[0] });
+    const row = (burnIn: boolean) => ({
+      id: 14, mediaFileId: MEDIA_FILE_ID, language: 'en', codec: 'ass', relativePath: 'a.ass', burnIn,
+    });
+    h.subtitlesApi.getForMedia.mockResolvedValueOnce([row(true)] as never).mockResolvedValue([row(false)] as never);
+    h.streamingApi.getPlaybackInfo.mockImplementation(async (..._a: unknown[]) => ({
+      playMethod: 'Transcode', playUrl: '', sessionId: 'sid', qualities: [], burnInDropped: 14,
+    }));
+
+    await h.svc.quickStart({ mediaFileId: MEDIA_FILE_ID, mediaId: MEDIA_ID, streamInfo: { audio: [] }, startTime: 0 });
+
+    const load = h.cast.loadMedia.mock.calls[0][0] as { subtitles: unknown[]; activeSubtitleTrackId: number };
+    expect([load.subtitles.length, load.activeSubtitleTrackId]).toEqual([1, 1]);
+    expect(h.svc.activeSubtitleId()).toBe('ext-14');
+    expect(priv(h.svc).activeBurnInId).toBeNull();
+  });
+
   it('sends the media title, episode label and artwork read from the media, whatever the caller passed', async () => {
     const h = setup();
     h.mediaService.getOne.mockResolvedValue({

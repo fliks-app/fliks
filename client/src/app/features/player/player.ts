@@ -2736,7 +2736,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       undefined,
       opts,
     );
-    // The server opened the session without a burn-in it could not apply (a rescan removed it): the pick goes.
+    // The server opened the session without a burn-in it could not apply: the fresh list decides the pick.
     if (onScreen && info.burnInDropped != null && info.burnInDropped === request.burnInId) {
       await this.settleDroppedBurnIn(info.burnInDropped);
     }
@@ -2745,11 +2745,13 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** A forced re-read of the item's list; null when it fails, so the list the player has stays. */
   private async readFreshSubtitles(): Promise<SubtitleOption[] | null> {
+    const fileId = this.mediaFileId;
     try {
       const list = await this.trackManager.loadSubtitles(
-        this.mediaId, this.mediaFileId, this.streamingApi, this.media, { force: true },
+        this.mediaId, fileId, this.streamingApi, this.media, { force: true },
       );
-      this.subtitleFetch = { fileId: this.mediaFileId, list: Promise.resolve(list) };
+      if (fileId !== this.mediaFileId) return null;
+      this.subtitleFetch = { fileId, list: Promise.resolve(list) };
       return list;
     } catch {
       return null;
@@ -2759,8 +2761,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** The server dropped a burn-in: the fresh list decides. A track it no longer burns in stays picked as text;
    *  one it still claims, or that is gone, is cleared. */
   private async settleDroppedBurnIn(subtitleDbId: number): Promise<void> {
+    const fileId = this.mediaFileId;
     this.subs.activeBurnInId = null;
     const fresh = await this.readFreshSubtitles();
+    if (fileId !== this.mediaFileId) return;
     const row = fresh?.find((s) => s.subtitleDbId === subtitleDbId);
     if (fresh && this.subs.availableSubtitles().length) this.subs.replaceAvailable(fresh);
     if (dropClearsPick(row)) {

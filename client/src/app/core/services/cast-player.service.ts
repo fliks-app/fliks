@@ -711,10 +711,7 @@ export class CastPlayerService {
       return 'superseded';
     }
 
-    if (pi.burnInDropped != null && pi.burnInDropped === this.activeBurnInId) {
-      this.activeBurnInId = null;
-      if (!(await this.keepDroppedAsText(pi.burnInDropped))) this.activeSubtitleId.set(null);
-    }
+    await this.settleDroppedBurnIn(pi.burnInDropped);
 
     if (snapQualityId) {
       const qualities = buildCastQualityOptions(pi.qualities, this.castSettings.get().maxQuality);
@@ -1012,6 +1009,12 @@ export class CastPlayerService {
     return true;
   }
 
+  private async settleDroppedBurnIn(dropped: number | undefined): Promise<void> {
+    if (dropped == null || dropped !== this.activeBurnInId) return;
+    this.activeBurnInId = null;
+    if (!(await this.keepDroppedAsText(dropped))) this.activeSubtitleId.set(null);
+  }
+
   /** The server dropped a burn-in: the fresh list decides, and the options are renumbered from it so the LOAD
    *  carries the track as text. False (the pick goes) when it still burns in, is gone, or the re-read failed. */
   private async keepDroppedAsText(subtitleDbId: number): Promise<boolean> {
@@ -1167,6 +1170,8 @@ export class CastPlayerService {
       activeSubtitleId: startSubtitle?.id ?? null,
       activeAudioStreamIndex: audioIndex,
     });
+
+    await this.settleDroppedBurnIn(pi.burnInDropped);
 
     if (!(await this.dispatchLoad(opts.mediaFileId, pi, startTime, activeQualityId, castInfo, opts.autoplay ?? true))) {
       // Nothing is playing: drop the dead overlay (and its transcode) so a new cast starts clean.
