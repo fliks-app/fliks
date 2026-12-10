@@ -6,7 +6,7 @@ import type { DesktopSubtitleStyle } from '../../shared/contract';
 export const MPV_BASE_SUB_FONT_SIZE = 26;
 
 /** The `sub-ass-override` for a pick: `force` lets the app style win over a track's ASS/SSA styling (as on
- *  mobile), `scale` keeps the original styling of a styled track and still applies the app's size scale. */
+ *  mobile), `scale` keeps the original styling of a styled track, the app's size and colours don't apply. */
 export const assOverride = (keepAssStyle: boolean): string => (keepAssStyle ? 'scale' : 'force');
 
 /** Translate the app's subtitle style presets to mpv `sub-*` property pairs.
