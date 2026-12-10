@@ -9,7 +9,7 @@ import type { QoeRecoveryReason } from './api/qoe-api.service';
 import { CastDeviceCapabilities, CastSettingsService } from './cast-settings.service';
 import { StreamingApiService, type PlayMethod } from './api/streaming-api.service';
 import { SubtitlesApiService, type SubtitleFileRow } from './api/subtitles-api.service';
-import { buildSubtitleTracks } from '../utils/subtitle-tracks';
+import { buildSubtitleTracks, burnsInTrack } from '../utils/subtitle-tracks';
 import { normalizeLangCode } from '../utils/language.utils';
 import { LatestWins } from '../utils/latest-wins';
 import { AuthService } from './auth.service';
@@ -50,8 +50,9 @@ export interface CastSubtitleOption {
   languageTag?: string | null;
   forced?: boolean;
   hearingImpaired?: boolean;
-  /** Bitmap track (PGS/VOBSUB): the receiver can't draw it, so it is always burned in. */
   isImage?: boolean;
+  /** ASS/SSA the server lets burn-in carry. */
+  styled?: boolean;
   /** Burn-in: the subtitle's DB id. Otherwise its 1-based position in the LOAD's track list. */
   castTrackId?: number;
   subtitleDbId?: number;
@@ -134,11 +135,15 @@ export function buildCastQualityOptions(
     .map(q => ({ id: q.id, label: q.label, lowBandwidth: q.lowBandwidth }));
 }
 
-/** The burn-in a Cast LOAD needs for `activeId`. The receiver can't draw bitmap
- *  subtitles, so every image track is burned in, whatever the local device renders itself. */
+/** The receiver draws neither bitmap nor styled subtitles: both burn in, whatever the local device renders. */
+export function castBurnsIn(s: { isImage?: boolean; styled?: boolean }): boolean {
+  return burnsInTrack(s, { image: false, styled: false });
+}
+
+/** The burn-in a Cast LOAD needs for `activeId`. */
 export function castBurnInId(subtitles: SubtitleOption[], activeId: string | null): number | null {
   const active = subtitles.find((s) => s.id === activeId);
-  return active?.isImage ? (active.subtitleDbId ?? null) : null;
+  return active && castBurnsIn(active) ? (active.subtitleDbId ?? null) : null;
 }
 
 /** Everything {@link CastPlayerService} needs to take a session over again. */
@@ -435,10 +440,11 @@ export class CastPlayerService {
       language: s.language,
       languageTag: s.languageTag,
       isImage: s.isImage,
+      styled: s.styled,
       forced: s.forced,
       hearingImpaired: s.hearingImpaired,
       subtitleDbId: s.subtitleDbId,
-      castTrackId: s.isImage ? s.subtitleDbId : trackId++,
+      castTrackId: castBurnsIn(s) ? s.subtitleDbId : trackId++,
     })));
     this.availableQualities.set(opts.qualities);
     this.availableAudioTracks.set(opts.audioTracks);
@@ -763,7 +769,7 @@ export class CastPlayerService {
     // The heartbeat must beat the Cast session, not the paused browser one.
     this.setLiveSession(pi.sessionId ?? null);
 
-    const loaded = this.availableSubtitles().filter(s => !s.isImage);
+    const loaded = this.availableSubtitles().filter(s => !castBurnsIn(s));
     const subtitles = loaded.map(s => ({
       url: s.id.startsWith('ext-')
         ? this.streamingApi.getAbsoluteSubtitleUrl(mfId, s.subtitleDbId!, castToken)
@@ -996,12 +1002,12 @@ export class CastPlayerService {
     }
     this.activeSubtitleId.set(id);
     this.rememberSubtitle(opt);
-    const burnInId = opt?.isImage ? (opt.subtitleDbId ?? null) : null;
+    const burnInId = opt && castBurnsIn(opt) ? (opt.subtitleDbId ?? null) : null;
     // A burn-in change reloads, and the new LOAD already carries the active text track.
     if (burnInId !== this.activeBurnInId) {
       this.activeBurnInId = burnInId;
       await this.reloadCastStream();
-    } else await this.cast.setActiveSubtitle(opt && !opt.isImage ? (opt.castTrackId ?? 0) : 0);
+    } else await this.cast.setActiveSubtitle(opt && !castBurnsIn(opt) ? (opt.castTrackId ?? 0) : 0);
     return true;
   }
 
@@ -1098,6 +1104,7 @@ export class CastPlayerService {
       language: t.language,
       languageTag: t.languageTag,
       isImage: t.isImage,
+      styled: t.styled,
       providerType: t.providerType,
       subtitleDbId: t.subtitleId,
       url:

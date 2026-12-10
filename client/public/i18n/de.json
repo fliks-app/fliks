@@ -2789,6 +2789,8 @@
       "throttle_threshold_help": "Wie viele Sekunden der Encoder der Wiedergabe voraus sein darf, bevor er pausiert (mindestens 60, Standard 90). Setzt bei der Hälfte dieses Werts fort.",
       "auto_crop": "Transkodierung zum Entfernen schwarzer Balken erlauben",
       "auto_crop_help": "Player, die selbst zuschneiden, erhalten den Originalstream, die anderen eine neu kodierte Version. Um die Balken dauerhaft aus der Datei zu entfernen, verwenden Sie ein Optimierungsprofil.",
+      "burn_in_styled": "Gestaltete Untertitel (ASS) einbrennen",
+      "burn_in_styled_help": "Behält Schriften und Positionen. Geräte, die sie nicht darstellen können, erhalten eine Transkodierung.",
       "qsv_preset": "Encoding-Voreinstellung (Intel QSV, CPU HEVC/AV1)",
       "qsv_preset_help": "Von veryfast bis veryslow: Tempo gegen Qualität bei Wiedergabe-Transkodierungen. CPU-H.264 nutzt immer veryfast; ohne Wirkung auf VAAPI und NVENC.",
       "tonemap_algo": "Tone-Mapping-Algorithmus HDR → SDR",

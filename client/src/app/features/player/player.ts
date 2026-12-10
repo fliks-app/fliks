@@ -2805,18 +2805,21 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     );
   }
 
-  /** Settles before the negotiation whether the automatic selection will pick a text
-   *  subtitle this engine can't sideload, so the first load is already HLS. */
+  /** Settles before the negotiation what the automatic selection will pick: a text subtitle this engine
+   *  can't sideload makes the first load HLS, a burned-in one is negotiated with it, so no reload follows. */
   private async planSubtitleDelivery(): Promise<void> {
     this.subs.needsHlsSubtitles = false;
-    if (!this.subs.textNeedsHls()) return;
+    this.subs.activeBurnInId = null;
     const auto: { sub: SubtitleOption | null } = { sub: null };
     await this.trackManager.autoSelectSubtitle(
       await this.itemSubtitles(), [], null, this.mediaFileId,
       async (sub) => { auto.sub = sub; },
       this.mediaId, this.targetAudioLanguage(), this.launchPick()?.subtitleId,
     );
-    this.subs.needsHlsSubtitles = !!auto.sub && !auto.sub.isImage;
+    const picked = auto.sub;
+    const burned = !!picked && this.subs.burnsIn(picked);
+    this.subs.activeBurnInId = burned ? (picked.subtitleDbId ?? null) : null;
+    this.subs.needsHlsSubtitles = !!picked && !picked.isImage && !burned && this.subs.textNeedsHls();
   }
 
   /** Sidecar subtitles for the native MediaItem: external files in direct play (HLS ships them as renditions,

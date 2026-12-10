@@ -2789,6 +2789,8 @@
       "throttle_threshold_help": "Avance maximale de l'encodeur sur la lecture avant la mise en pause, en secondes (60 minimum, 90 par défaut). Reprend à la moitié de cette valeur.",
       "auto_crop": "Autoriser le transcodage pour retirer les barres noires",
       "auto_crop_help": "Les lecteurs qui recadrent eux-mêmes reçoivent le flux d'origine, les autres une version réencodée. Pour retirer les barres du fichier définitivement, utilisez un profil d'optimisation.",
+      "burn_in_styled": "Incruster les sous-titres stylés (ASS)",
+      "burn_in_styled_help": "Garde polices et positions. Les appareils qui ne savent pas les afficher passent en transcodage.",
       "qsv_preset": "Préréglage d'encodage (Intel QSV, CPU HEVC/AV1)",
       "qsv_preset_help": "De veryfast à veryslow : vitesse contre qualité des transcodages de lecture. Le H.264 CPU reste en veryfast ; sans effet sur VAAPI et NVENC.",
       "tonemap_algo": "Algorithme de tone-mapping HDR → SDR",

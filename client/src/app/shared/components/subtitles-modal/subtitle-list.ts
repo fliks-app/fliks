@@ -96,7 +96,7 @@ export class SubtitleList {
         languageTag: this.withStreamInfo(s).languageTag,
         forced: s.forced,
         hearingImpaired: s.hearingImpaired,
-        image: isImageBasedSubtitleCodec(s.codec),
+        isImage: isImageBasedSubtitleCodec(s.codec),
       };
     });
   });

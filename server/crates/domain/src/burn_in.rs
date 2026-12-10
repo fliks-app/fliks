@@ -18,6 +18,17 @@ pub fn is_image_based_codec(codec: Option<&str>) -> bool {
     codec.is_some_and(|c| IMAGE_CODECS.contains(&c))
 }
 
+/// ASS/SSA by codec or, for a sidecar, by extension: the styled text the engine can burn in.
+pub fn is_styled_text(codec: Option<&str>, path: Option<&str>) -> bool {
+    matches!(codec, Some("ass" | "ssa"))
+        || path.is_some_and(|p| matches!(extname(p).as_str(), ".ass" | ".ssa"))
+}
+
+/// Whether the player shows the track burned into the video: an image, or styled text when allowed.
+pub fn burns_in(codec: Option<&str>, path: Option<&str>, styled_allowed: bool) -> bool {
+    is_image_based_codec(codec) || (styled_allowed && is_styled_text(codec, path))
+}
+
 /// A stream probed in the container.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,4 +122,25 @@ pub fn text_subtitle_renditions(
             forced: s.forced,
         });
     embedded.chain(external).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn styled_text_is_ass_by_codec_or_extension() {
+        assert!(is_styled_text(Some("ssa"), None));
+        assert!(is_styled_text(None, Some("A/clip.EN.ASS")));
+        assert!(!is_styled_text(Some("subrip"), Some("clip.srt")));
+        assert!(!is_styled_text(None, None));
+    }
+
+    #[test]
+    fn burns_in_an_image_always_and_styled_text_only_when_allowed() {
+        assert!(burns_in(Some("hdmv_pgs_subtitle"), None, false));
+        assert!(burns_in(Some("ass"), None, true));
+        assert!(!burns_in(Some("ass"), None, false));
+        assert!(!burns_in(Some("subrip"), None, true));
+    }
 }

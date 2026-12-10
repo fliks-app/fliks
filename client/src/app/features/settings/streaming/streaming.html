@@ -59,6 +59,12 @@
       [hint]="'settings.streaming.auto_crop_help' | translate"
     />
 
+    <app-toggle-field
+      [(value)]="burnInStyledSubtitles"
+      [label]="'settings.streaming.burn_in_styled' | translate"
+      [hint]="'settings.streaming.burn_in_styled_help' | translate"
+    />
+
     <!-- Throttle follows the viewer's playhead (pause ahead, resume on catch-up); disabled when ffmpeg can't pause a run (Windows without the key). -->
     <app-toggle-field
       [(value)]="throttleEnabled"

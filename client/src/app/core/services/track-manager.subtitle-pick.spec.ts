@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TrackManagerService, pickSubtitle } from './track-manager.service';
+import { TrackManagerService, matchRememberedSubtitle, pickSubtitle } from './track-manager.service';
 import type { SubtitleOption } from './track-manager.service';
 import { PlayerSettingsService } from './player-settings.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
@@ -50,6 +50,21 @@ describe('pickSubtitle', () => {
 
   it('never crosses languages', () => {
     expect(pickSubtitle([sub('eng', 'eng')], 'fra', { forced: false, hi: 'any' })).toBeUndefined();
+  });
+});
+
+describe('matchRememberedSubtitle', () => {
+  const pgs = sub('emb-3', 'en', { isImage: true });
+  const srt = sub('ext-4', 'en');
+
+  it('restores a bitmap track only for a bitmap pick', () => {
+    expect(matchRememberedSubtitle([pgs], 'en')).toBeUndefined();
+    expect(matchRememberedSubtitle([pgs, srt], 'en')?.id).toBe('ext-4');
+    expect(matchRememberedSubtitle([srt, pgs], 'en:image')?.id).toBe('emb-3');
+  });
+
+  it('never crosses forced-ness', () => {
+    expect(matchRememberedSubtitle([srt], 'en:forced')).toBeUndefined();
   });
 });
 

@@ -49,6 +49,8 @@ export class StreamingSettingsComponent implements OnInit {
   /** When off, detected black bars are kept instead of cropped — avoids a
    *  forced re-encode on low-power servers. Default on. */
   readonly autoCropEnabled = signal(true);
+  /** ASS/SSA tracks are burned in, keeping their styling, on devices that can't draw them. Default off. */
+  readonly burnInStyledSubtitles = signal(false);
   /** Pauses a streaming run once it gets too far ahead of the viewer, and
    *  resumes it as the viewer catches up. Default on. */
   readonly throttleEnabled = signal(true);
@@ -86,6 +88,7 @@ export class StreamingSettingsComponent implements OnInit {
       this.segmentDuration.set(all['streaming_segment_duration'] ?? '3');
       this.qsvPreset.set(all['streaming_qsv_preset'] ?? 'faster');
       this.autoCropEnabled.set(all['streaming_auto_crop_enabled'] !== 'false');
+      this.burnInStyledSubtitles.set(all['streaming_burn_in_styled_subtitles'] === 'true');
       this.throttleEnabled.set(all['streaming_throttle_enabled'] !== 'false');
       this.throttleThresholdSeconds.set(all['streaming_throttle_threshold_seconds'] ?? '90');
       this.autoQualityMode.set(
@@ -128,6 +131,7 @@ export class StreamingSettingsComponent implements OnInit {
         streaming_auto_quality_mode: this.autoQualityMode(),
         streaming_nodes_policy: this.nodesPolicy(),
         streaming_auto_crop_enabled: String(this.autoCropEnabled()),
+        streaming_burn_in_styled_subtitles: String(this.burnInStyledSubtitles()),
         streaming_throttle_enabled: String(this.throttleEnabled()),
         streaming_throttle_threshold_seconds: this.throttleThresholdSeconds(),
         streaming_max_sessions_per_user: this.maxSessionsPerUser(),

@@ -49,6 +49,7 @@
       "expect": {
         "body": [
           {
+            "burnIn": false,
             "codec": "subrip",
             "episodeId": null,
             "errorMessage": null,
@@ -77,6 +78,7 @@
             "translationProviderName": null
           },
           {
+            "burnIn": false,
             "codec": "subrip",
             "episodeId": null,
             "errorMessage": null,
@@ -105,6 +107,7 @@
             "translationProviderName": null
           },
           {
+            "burnIn": true,
             "codec": "dvb_subtitle",
             "episodeId": null,
             "errorMessage": null,
@@ -133,6 +136,7 @@
             "translationProviderName": null
           },
           {
+            "burnIn": true,
             "codec": "hdmv_pgs_subtitle",
             "episodeId": null,
             "errorMessage": null,
@@ -161,6 +165,7 @@
             "translationProviderName": null
           },
           {
+            "burnIn": false,
             "codec": null,
             "episodeId": null,
             "errorMessage": null,
@@ -189,6 +194,7 @@
             "translationProviderName": null
           },
           {
+            "burnIn": false,
             "codec": "subrip",
             "episodeId": null,
             "errorMessage": "activity.subtitle_error_interrupted",
@@ -217,6 +223,7 @@
             "translationProviderName": null
           },
           {
+            "burnIn": true,
             "codec": "hdmv_pgs_subtitle",
             "episodeId": null,
             "errorMessage": null,

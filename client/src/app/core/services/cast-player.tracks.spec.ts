@@ -15,7 +15,7 @@ import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { PlaybackHeartbeat } from './playback/playback-heartbeat';
 import { RemoteService } from './remote.service';
 import { CastSettingsService } from './cast-settings.service';
-import { buildCastAudioOptions, CastPlayerService } from './cast-player.service';
+import { buildCastAudioOptions, castBurnInId, CastPlayerService } from './cast-player.service';
 import { PlaybackSession } from './playback/playback-session';
 import { PlayerSettingsService } from './player-settings.service';
 import { ServerConfigService } from './server-config.service';
@@ -215,6 +215,16 @@ describe('cast session start', () => {
     const { svc } = setup();
     svc.startCast({ ...base, subtitles: [PGS_EN], activeSubtitleId: 'emb-4' });
     expect(priv(svc).activeBurnInId).toBe(12);
+  });
+
+  it('burns in a styled track like a bitmap one: the receiver draws neither', () => {
+    const { svc } = setup();
+    const ass = sub({ id: 'ext-14', styled: true, subtitleDbId: 14 });
+    svc.startCast({ ...base, subtitles: [TEXT_FR, ass, PGS_EN], activeSubtitleId: 'ext-14' });
+    const [text, styled, pgs] = svc.availableSubtitles();
+    expect([text.castTrackId, styled.castTrackId, pgs.castTrackId]).toEqual([1, 14, 12]);
+    expect(priv(svc).activeBurnInId).toBe(14);
+    expect(castBurnInId([TEXT_FR, ass], 'ext-11')).toBeNull();
   });
 
   it('keeps the flags a later pick is remembered with', () => {

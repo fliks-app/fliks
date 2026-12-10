@@ -228,6 +228,7 @@
     [orientationLocked]="screen.locked()"
     (toggleOrientationLock)="screen.toggleLock()"
     [availableSubtitles]="view().subtitles"
+    [syncAvailable]="subs.canSync()"
     [availableQualities]="view().qualities"
     [activeSubtitleId]="view().activeSubtitleId"
     [activeQualityId]="view().activeQualityId"

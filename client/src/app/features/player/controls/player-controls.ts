@@ -460,10 +460,12 @@ export class PlayerControlsComponent {
     this.styled() ? this.allAppearanceRows.filter((r) => r.styleKey) : this.allAppearanceRows,
   );
 
-  /** Resync needs the manage permission and a text track; opening it selects one if none is active. */
+  /** The player offers resync: a soft text track exists and the one on screen is not burned in. */
+  readonly syncAvailable = input(false);
+  /** Resync needs the manage permission; opening it selects a track if none is active. */
   readonly canSyncSubtitle = computed(
     () =>
-      this.availableSubtitles().some((s) => !s.isImage) &&
+      this.syncAvailable() &&
       !this.castConnected() &&
       this.auth.hasPermission('subtitles.manage'),
   );

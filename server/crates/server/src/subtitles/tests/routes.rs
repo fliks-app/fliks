@@ -977,3 +977,42 @@ async fn missing_lists_uncovered_languages_and_activity_follows_library_access(p
         401
     );
 }
+
+#[sqlx::test]
+async fn the_list_marks_the_tracks_the_player_burns_in(pool: PgPool) {
+    let c = ctx(pool).await;
+    sqlx::query(r#"INSERT INTO subtitle_files ("mediaId", "mediaFileId", language, "providerType", status, score, codec, "filePath", "streamIndex") VALUES
+        ($1, $2, 'en', 'embedded', 'embedded', 100, 'hdmv_pgs_subtitle', NULL, 1),
+        ($1, $2, 'en', 'embedded', 'embedded', 100, 'ass', NULL, 2),
+        ($1, $2, 'en', 'disk', 'downloaded', 100, NULL, 'a.ass', NULL),
+        ($1, $2, 'en', 'disk', 'downloaded', 100, 'subrip', 'a.srt', NULL)"#)
+        .bind(c.media)
+        .bind(c.file)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let uri = format!("/api/media/{}/subtitles", c.media);
+    let burn_in = |v: &Value| -> Vec<bool> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["burnIn"].as_bool().unwrap())
+            .collect()
+    };
+    let (_, v) = call(&c, "GET", &uri, &c.admin, None).await;
+    assert_eq!(
+        burn_in(&v),
+        [true, false, false, false],
+        "setting off: images only"
+    );
+    sqlx::query(r#"INSERT INTO app_settings ("key", "value") VALUES ('streaming_burn_in_styled_subtitles', 'true')"#)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let (_, v) = call(&c, "GET", &uri, &c.admin, None).await;
+    assert_eq!(
+        burn_in(&v),
+        [true, true, true, false],
+        "setting on: ASS too, never SRT"
+    );
+}

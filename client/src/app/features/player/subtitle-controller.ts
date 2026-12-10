@@ -3,7 +3,7 @@ import { TranslateService } from '@ngx-translate/core';
 import type { ReloadWhy } from './player-qoe';
 import type { PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { PlaybackMode } from '../../core/utils/player.utils';
-import { subtitleManifestRank } from '../../core/utils/subtitle-tracks';
+import { burnsInTrack, subtitleManifestRank } from '../../core/utils/subtitle-tracks';
 import { AuthService } from '../../core/services/auth.service';
 import { BrowserDeviceProfileService } from '../../core/services/browser-device-profile.service';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
@@ -53,7 +53,13 @@ export class SubtitleController {
   readonly syncSubtitle = computed(
     () => this.availableSubtitles().find((s) => s.id === this.activeSubtitleId()) ?? null,
   );
-  readonly syncTextTracks = computed(() => this.availableSubtitles().filter((s) => !s.isImage));
+  /** Tracks shown as soft text on this device: the only ones the resync panel can shift. */
+  readonly syncTextTracks = computed(() => this.availableSubtitles().filter((s) => !s.isImage && !this.burnsIn(s)));
+  /** The resync control is on offer: a soft text track exists and the one on screen is not burned in. */
+  readonly canSync = computed(() => {
+    const active = this.syncSubtitle();
+    return this.syncTextTracks().length > 0 && !(active && this.burnsIn(active));
+  });
   readonly subtitleTime = () => this.host.engine()?.currentTime ?? 0;
 
   attach(host: SubtitleHost): void {
@@ -73,7 +79,8 @@ export class SubtitleController {
     return subtitleManifestRank(s.trackKey ?? s.id);
   }
 
-  /** 0-based ordinal of a soft subtitle among tracks sharing its (language, forced); the engines pick the Nth. */
+  /** 0-based ordinal of a text track among every text track sharing its (language, forced), burned in or not:
+   *  the HLS master lists them all as renditions, and the engines pick the Nth. */
   subtitleOrdinal(sub: SubtitleOption): number {
     const peers = this.availableSubtitles()
       .filter(
@@ -138,16 +145,18 @@ export class SubtitleController {
       return request === this.subtitleRequest;
     }
 
-    // A bitmap sub the engine can't render from this playback is burned in: the
-    // reload re-negotiates with it, and the server answers with a transcode.
+    // A track the engine can't draw from this playback is burned in: the reload re-negotiates with it,
+    // and the server answers with a transcode. A stream already negotiated with it needs no reload.
     if (this.burnsIn(sub) && sub.subtitleDbId) {
       // The reload doesn't touch the engine's own selection: without this the
       // soft track would show under the burned-in one.
       this.hideSoftSubtitle();
       this.needsHlsSubtitles = false;
-      this.activeBurnInId = sub.subtitleDbId;
       this.activeSubtitleId.set(sub.id);
-      await this.host.reloadStream(undefined, { reason: 'subtitles', to: sub.language });
+      if (this.activeBurnInId !== sub.subtitleDbId) {
+        this.activeBurnInId = sub.subtitleDbId;
+        await this.host.reloadStream(undefined, { reason: 'subtitles', to: sub.language });
+      }
       return request === this.subtitleRequest;
     }
 
@@ -192,7 +201,8 @@ export class SubtitleController {
   }
 
   /** Re-selects the active subtitle after a reload (engines drop it across load()); a reload that changed the
-   *  play mode can change how a bitmap sub is shown: engine-rendered in DirectPlay, burned in on HLS. */
+   *  play mode can change how a bitmap sub is shown: engine-rendered in DirectPlay, burned in on HLS. A styled
+   *  track's burn-in does not depend on the mode, so it never reloads here. */
   async restoreSubtitle(position: number): Promise<void> {
     const id = this.activeSubtitleId();
     const sub = id ? this.availableSubtitles().find((s) => s.id === id) : undefined;
@@ -216,11 +226,12 @@ export class SubtitleController {
   }
 
   onOpenSubtitleSync(opener: HTMLElement | null) {
+    if (!this.canSync()) return;
     this.subtitleSyncOpener = opener;
     this.subtitleSyncOpen.set(true);
     this.hideSoftSubtitle();
     const tracks = this.syncTextTracks();
-    if (!tracks.some((s) => s.id === this.activeSubtitleId()) && tracks.length) void this.selectById(tracks[0].id);
+    if (this.activeSubtitleId() === null && tracks.length) void this.selectById(tracks[0].id);
   }
 
   onCloseSubtitleSync() {
@@ -240,15 +251,17 @@ export class SubtitleController {
     if (this.host.readsSubtitlesAtLoad()) void this.host.reloadStream(undefined, { reason: 'other' });
   }
 
-  /** Whether `sub` is burned into the video: a bitmap sub is engine-rendered only when it can be and the
-   *  playback carries the track, which only a DirectPlay container does. */
+  /** Whether `sub` is burned into the video: the single rule every consumer asks. A bitmap sub is engine-rendered
+   *  only when it can be and the playback carries the track, which only a DirectPlay container does. */
   burnsIn(sub: SubtitleOption): boolean {
-    if (!sub.isImage) return false;
-    const rendersFromContainer =
-      this.deviceProfileService.engineTraits().supportsImageSubtitles === true &&
-      this.host.playbackMode() === 'direct' &&
-      sub.id.startsWith('emb-');
-    return !rendersFromContainer;
+    const traits = this.deviceProfileService.engineTraits();
+    return burnsInTrack(sub, {
+      image:
+        traits.supportsImageSubtitles === true &&
+        this.host.playbackMode() === 'direct' &&
+        sub.id.startsWith('emb-'),
+      styled: traits.rendersStyledSubtitles === true,
+    });
   }
 
   /** Loads `sub` into the engine and selects it unless a newer request took over;

@@ -1,6 +1,6 @@
 //! Playback control plane (`docs/spec/playback-info.md`): playback-info, `info/*`, EDL, session stop,
 //! source scans, host hardware and the admin streams and cache routes.
-mod burn_in;
+pub(crate) mod burn_in;
 mod db;
 mod edl;
 mod file;

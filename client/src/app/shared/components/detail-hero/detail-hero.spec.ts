@@ -126,7 +126,7 @@ interface MediaFixture {
   download?: { status: 'ready' | 'downloading'; progress: number } | null;
   play?: (ctx: unknown, fromStart: boolean) => Promise<void>;
   remembered?: string;
-  subtitles?: { id: string; label: string; language: string; languageTag?: string }[];
+  subtitles?: { id: string; label: string; language: string; languageTag?: string; isImage?: boolean }[];
   playbackStates?: Record<number, { positionSeconds: number; durationSeconds: number; completed: boolean; mediaFileId: number } | undefined>;
 }
 
@@ -982,7 +982,7 @@ describe('DetailHeroComponent - remembered subtitle variant', () => {
     { id: 'emb-2', label: 'pt-PT', language: 'pt', languageTag: 'pt-PT' },
   ];
 
-  async function resolved(remembered: string, subs = subtitles) {
+  async function resolved(remembered: string, subs: NonNullable<MediaFixture['subtitles']> = subtitles) {
     const f = await createFixture(READER, {
       mediaType: 'movie', selectedFileId: 7, monitored: true, qualityProfileName: null,
       files: [{ id: 7, streamInfo: {} }], subtitles: subs, remembered,
@@ -992,6 +992,14 @@ describe('DetailHeroComponent - remembered subtitle variant', () => {
 
   it('preselects the remembered variant over the first track of the language', async () => {
     expect(await resolved('pt:embedded:pt-PT')).toBe('emb-2');
+  });
+
+  it('never preselects a bitmap track the player would not pick for a text pick', async () => {
+    const pgs = { id: 'emb-3', label: 'en', language: 'en', isImage: true };
+    const srt = { id: 'ext-4', label: 'en', language: 'en' };
+    expect(await resolved('en', [pgs])).toBeNull();
+    expect(await resolved('en', [pgs, srt])).toBe('ext-4');
+    expect(await resolved('en:image', [srt, pgs])).toBe('emb-3');
   });
 
   it('falls back to the language when the variant is gone, or the value has none', async () => {

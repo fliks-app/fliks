@@ -205,6 +205,7 @@
       "expect": {
         "body": [
           {
+            "burnIn": false,
             "codec": null,
             "episodeId": null,
             "errorMessage": null,
@@ -299,6 +300,7 @@
       "expect": {
         "body": [
           {
+            "burnIn": false,
             "codec": null,
             "episodeId": null,
             "errorMessage": null,
