@@ -30,8 +30,12 @@ fn not_found(msg: &str) -> AppError {
     AppError::not_found(msg.to_owned())
 }
 
-/// Admin opt-in: ASS/SSA tracks burn in (and the player is told to) instead of reaching it as plain text.
-pub const STYLED_KEY: &str = "streaming_burn_in_styled_subtitles";
+const STYLED_KEY: &str = "streaming_burn_in_styled_subtitles";
+
+/// The admin opt-in to burn in ASS/SSA tracks.
+pub async fn styled_enabled(db: &sqlx::PgPool) -> sqlx::Result<bool> {
+    crate::settings::try_flag(db, STYLED_KEY, false).await
+}
 
 /// What a request burns in; an image is overlaid from `stream_index` (embedded) or `path` (sidecar).
 pub struct Resolved {
@@ -39,8 +43,7 @@ pub struct Resolved {
     pub is_text: bool,
 }
 
-/// The subtitle's source for the engine; a 404 (gone, or a track that is not burned in) drops the
-/// burn-in and playback-info reports it.
+/// The engine source of a burn-in; a 404 (gone, or not burned in) drops it and playback-info reports it.
 pub async fn resolve(
     st: &AppState,
     subtitle_id: i32,
@@ -58,10 +61,7 @@ pub async fn resolve(
     .ok_or_else(|| AppError::not_found(format!("Subtitle #{subtitle_id} not found")))?;
     let stored = sub.file_path.as_deref().filter(|p| !p.is_empty());
     let image = is_image_based_codec(sub.codec.as_deref());
-    if !image
-        && !(is_styled_text(sub.codec.as_deref(), stored)
-            && crate::settings::try_flag(&st.db, STYLED_KEY, false).await?)
-    {
+    if !image && !(is_styled_text(sub.codec.as_deref(), stored) && styled_enabled(&st.db).await?) {
         return Err(not_found("Only image and styled subtitles are burned in"));
     }
     let info = file.info.as_ref();

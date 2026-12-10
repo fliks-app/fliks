@@ -1275,7 +1275,7 @@ async fn a_burn_in_sends_its_source_and_never_a_filter(pool: PgPool) {
         let pool = c.pool.clone();
         async move {
             sqlx::query(r#"INSERT INTO app_settings ("key", "value") VALUES ($1, $2) ON CONFLICT ("key") DO UPDATE SET "value" = $2"#)
-                .bind(super::burn_in::STYLED_KEY)
+                .bind("streaming_burn_in_styled_subtitles")
                 .bind(on)
                 .execute(&pool)
                 .await

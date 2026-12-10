@@ -55,10 +55,11 @@ export class SubtitleController {
   );
   /** Tracks shown as soft text on this device: the only ones the resync panel can shift. */
   readonly syncTextTracks = computed(() => this.availableSubtitles().filter((s) => !s.isImage && !this.burnsIn(s)));
-  /** The resync control is on offer: a soft text track exists and the one on screen is not burned in. */
+  /** The resync control is on offer: a soft text track exists and the one on screen is one of them. */
   readonly canSync = computed(() => {
+    const tracks = this.syncTextTracks();
     const active = this.syncSubtitle();
-    return this.syncTextTracks().length > 0 && !(active && this.burnsIn(active));
+    return tracks.length > 0 && (!active || tracks.includes(active));
   });
   readonly subtitleTime = () => this.host.engine()?.currentTime ?? 0;
 
@@ -194,15 +195,18 @@ export class SubtitleController {
     const id = this.activeSubtitleId();
     const old = id ? this.availableSubtitles().find((s) => s.id === id) : undefined;
     this.availableSubtitles.set(list);
-    if (!old || list.some((s) => s.id === id)) return;
-    const kind = (s: SubtitleOption) => s.id.split('-')[0];
-    const next = list.find((s) => kind(s) === kind(old) && s.language === old.language && !!s.forced === !!old.forced);
-    this.activeSubtitleId.set(next?.id ?? null);
+    if (old && !list.some((s) => s.id === id)) {
+      const kind = (s: SubtitleOption) => s.id.split('-')[0];
+      const next = list.find((s) => kind(s) === kind(old) && s.language === old.language && !!s.forced === !!old.forced);
+      this.activeSubtitleId.set(next?.id ?? null);
+    }
+    // The reload that re-read the list negotiates from the active track as the list now describes it.
+    const active = list.find((s) => s.id === this.activeSubtitleId());
+    this.activeBurnInId = active && this.burnsIn(active) ? (active.subtitleDbId ?? null) : null;
   }
 
-  /** Re-selects the active subtitle after a reload (engines drop it across load()); a reload that changed the
-   *  play mode can change how a bitmap sub is shown: engine-rendered in DirectPlay, burned in on HLS. A styled
-   *  track's burn-in does not depend on the mode, so it never reloads here. */
+  /** Re-selects the active subtitle after a reload (engines drop it across load()); a bitmap sub can flip
+   *  between engine-rendered (DirectPlay) and burned in (HLS) with the new mode. */
   async restoreSubtitle(position: number): Promise<void> {
     const id = this.activeSubtitleId();
     const sub = id ? this.availableSubtitles().find((s) => s.id === id) : undefined;
@@ -253,15 +257,20 @@ export class SubtitleController {
 
   /** Whether `sub` is burned into the video: the single rule every consumer asks. A bitmap sub is engine-rendered
    *  only when it can be and the playback carries the track, which only a DirectPlay container does. */
-  burnsIn(sub: SubtitleOption): boolean {
+  burnsIn(sub: SubtitleOption, mode: PlaybackMode = this.host.playbackMode()): boolean {
     const traits = this.deviceProfileService.engineTraits();
+    const embedded = sub.id.startsWith('emb-');
+    const inContainer = embedded && mode === 'direct';
     return burnsInTrack(sub, {
-      image:
-        traits.supportsImageSubtitles === true &&
-        this.host.playbackMode() === 'direct' &&
-        sub.id.startsWith('emb-'),
-      styled: traits.rendersStyledSubtitles === true,
+      image: traits.supportsImageSubtitles === true && inContainer,
+      styled: traits.rendersStyledSubtitles === true && (!embedded || inContainer),
     });
+  }
+
+  /** Whether a launch plan can matter: only an engine that draws every kind itself and sideloads text can skip it. */
+  mayBurnInAtLaunch(): boolean {
+    const traits = this.deviceProfileService.engineTraits();
+    return !(traits.rendersStyledSubtitles && traits.supportsImageSubtitles && !this.textNeedsHls());
   }
 
   /** Loads `sub` into the engine and selects it unless a newer request took over;
@@ -269,8 +278,11 @@ export class SubtitleController {
   private async showSoftSubtitle(sub: SubtitleOption, request: number): Promise<boolean> {
     const engine = this.host.engine();
     if (!engine) return false;
+    // An engine that draws a styled embedded track from the container takes no sidecar copy.
+    const fromContainer =
+      !!sub.styled && sub.id.startsWith('emb-') && this.host.playbackMode() === 'direct';
     const track = await engine.addTextTrack(
-      sub.url, sub.language, sub.label, sub.forced, this.subtitleOrdinal(sub),
+      fromContainer ? '' : sub.url, sub.language, sub.label, sub.forced, this.subtitleOrdinal(sub),
     );
     if (request !== this.subtitleRequest || engine !== this.host.engine()) return false;
     // Keep the engine track's own id: Shaka matches the rendition by it; the

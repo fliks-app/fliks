@@ -279,7 +279,7 @@ describe('TrackManagerService.loadSubtitles: bitmap delivery', () => {
   it('asks for the list before the media resolves, then merges its streamInfo tracks', async () => {
     let resolveMedia!: (m: { files: { id: number; streamInfo: unknown }[] }) => void;
     const options = load([], new Promise((r) => (resolveMedia = r)));
-    expect(getForMedia).toHaveBeenCalledWith(1);
+    expect(getForMedia).toHaveBeenCalledWith(1, {});
     resolveMedia({ files: [{ id: 1, streamInfo: { subtitles: [{ streamIndex: 2, codec: 'subrip', language: 'eng' }] } }] });
     expect((await options).map((o) => o.id)).toEqual(['emb-2']);
   });

@@ -16,6 +16,7 @@ import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
 import { formatSubtitleLabel, formatSubtitleParts, type SubtitleLabelSource } from '../utils/player.utils';
 import { isImageBasedSubtitleCodec } from '../utils/subtitle-codecs';
+import type { CacheRead } from '../interceptors/cache.interceptor';
 import { buildSubtitleTracks } from '../utils/subtitle-tracks';
 import { normalizeLangCode, normalizeLangTag } from '../utils/language.utils';
 import type { PlaybackEngine, AudioTrack } from './playback-engine/playback-engine';
@@ -168,12 +169,13 @@ export class TrackManagerService {
     mediaFileId: number,
     streamingApi: StreamingApiService,
     media: MediaFiles | null | Promise<MediaFiles | null>,
+    read: CacheRead = {},
   ): Promise<SubtitleOption[]> {
     if (!mediaId) return [];
 
     try {
       // The list request does not wait for the media GET, only the streamInfo merge does.
-      const [subs, item] = await Promise.all([this.subtitlesApi.getForMedia(mediaId), media]);
+      const [subs, item] = await Promise.all([this.subtitlesApi.getForMedia(mediaId, read), media]);
       const file = item?.files?.find((f) => f.id === mediaFileId);
       const si = file?.streamInfo as any;
       const tracks = buildSubtitleTracks(subs, mediaFileId, si?.subtitles);
@@ -225,7 +227,7 @@ export class TrackManagerService {
     }
   }
 
-  /** Auto-select a subtitle per mode (off/intelligent/always); burn-in subs excluded to avoid a stream reload during init.
+  /** Auto-select a subtitle per mode (off/intelligent/always).
    *  `audioLanguage` (known before engines list tracks) wins over `audioTracks`; `picked` (null = Off) beats any rule. */
   async autoSelectSubtitle(
     subtitles: SubtitleOption[],
@@ -304,10 +306,8 @@ export class TrackManagerService {
   }
 }
 
-/** The track a remembered pick (`language[:forced][:embedded][:image][:hi]`, never `off`) restores: the best
- *  match on language, forced-ness, image-ness, hearing-impaired and origin. Forced-ness is never relaxed: a full
- *  track doesn't stand in for a forced one (it translates dialogue the viewer follows), nor the reverse.
- *  A bitmap track is restored only for a bitmap pick; every other pick stays on text. */
+/** The track a remembered pick (`language[:forced][:embedded][:image][:hi]`) restores; forced-ness is never
+ *  relaxed, and a bitmap track is restored only for a bitmap pick. */
 export function matchRememberedSubtitle<
   T extends Pick<SubtitleOption, 'id' | 'language' | 'languageTag' | 'forced' | 'hearingImpaired' | 'isImage'>,
 >(subtitles: T[], saved: string): T | undefined {

@@ -237,6 +237,8 @@ struct SubtitleFileRow: Decodable {
     let relativePath: String?
     /// Position in the container; set for embedded rows only.
     let streamIndex: Int?
+    /// The server shows this track burned into the video (an image, or styled text when allowed).
+    let burnIn: Bool?
 }
 
 struct Chapter: Codable, Hashable {

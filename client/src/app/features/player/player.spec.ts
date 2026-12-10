@@ -3230,6 +3230,70 @@ describe('PlayerComponent subtitle delivery', () => {
       expect([ass, srt].map((s) => h.component.subs.subtitleOrdinal(s))).toEqual([0, 1]);
     });
 
+    it('burns an embedded track in off DirectPlay on desktop, and draws it from the container in DirectPlay', async () => {
+      const h = await deliveryHarness(EngineKind.DESKTOP);
+      const emb = styled('emb-4');
+      expect(h.component.subs.burnsIn(emb, 'direct')).toBe(false);
+      expect(h.component.subs.burnsIn(emb, 'remux')).toBe(true);
+      expect(h.component.subs.burnsIn(styled('ext-4'), 'remux')).toBe(false);
+
+      h.state.playbackMode.set('direct');
+      h.component.subs.availableSubtitles.set([emb]);
+      await h.component.subs.selectSubtitle(emb);
+
+      expect(h.engine.addTextTrack.mock.calls[0][0]).toBe('');
+    });
+
+    describe('a list that changed under the player', () => {
+      const reloadWith = async (h: Harness, fresh: unknown[]) => {
+        (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn(async () => fresh);
+        await h.component.reloadStream();
+      };
+
+      it('carries a burn-in the setting turned on in the same reload', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        h.component.subs.availableSubtitles.set([dbSub('ext-9', 'en')]);
+        h.component.subs.activeSubtitleId.set('ext-9');
+
+        await reloadWith(h, [styled('ext-9')]);
+
+        expect(negotiations(h).map((c) => c[2])).toEqual([9]);
+        expect(h.component.subs.activeBurnInId).toBe(9);
+      });
+
+      it('keeps the pick as text when the server no longer burns it in, with no reload loop', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        (h.streamingApi.getPlaybackInfo as any).mockImplementation(async (id: number, _p: any, burnIn?: number) =>
+          buildPi(id, burnIn ? { burnInDropped: burnIn } : {}),
+        );
+        const stale = styled('ext-9');
+        (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn(async () => [stale]);
+        h.component.subs.availableSubtitles.set([stale]);
+        h.component.subs.activeSubtitleId.set('ext-9');
+        h.component.subs.activeBurnInId = 9;
+
+        await h.component.reloadStream();
+        await vi.waitFor(() => expect(h.engine.addTextTrack).toHaveBeenCalled());
+
+        expect(negotiations(h)).toHaveLength(1);
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+        expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+
+      it('moves the burn-in with a successor that replaces the burned track', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        h.component.subs.availableSubtitles.set([styled('ext-1')]);
+        h.component.subs.activeSubtitleId.set('ext-1');
+        h.component.subs.activeBurnInId = 1;
+
+        h.component.subs.replaceAvailable([dbSub('ext-2', 'en')]);
+
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-2');
+        expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+    });
+
     describe('resync', () => {
       const open = async (kind: EngineKind, active: string | null) => {
         const h = await deliveryHarness(kind);
@@ -3259,6 +3323,15 @@ describe('PlayerComponent subtitle delivery', () => {
         expect(h.component.subs.subtitleSyncOpen()).toBe(false);
         expect(h.component.subs.activeSubtitleId()).toBe('ext-1');
         expect(negotiations(h)).toHaveLength(0);
+      });
+
+      it('is not offered for an embedded bitmap the engine draws itself in DirectPlay', async () => {
+        const h = await open(EngineKind.ANDROID, 'emb-9');
+        h.state.playbackMode.set('direct');
+
+        expect(h.component.subs.canSync()).toBe(false);
+        h.component.subs.onOpenSubtitleSync(null);
+        expect(h.component.subs.subtitleSyncOpen()).toBe(false);
       });
 
       it('opens on a soft track and picks the first one only when nothing is active', async () => {
@@ -3394,6 +3467,44 @@ describe('PlayerComponent subtitle delivery', () => {
         expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
       });
 
+      it('does not plan a burn-in from the previous item\'s mode: an embedded bitmap is judged as DirectPlay', async () => {
+        const h = await deliveryHarness(EngineKind.ANDROID);
+        h.state.playbackMode.set('transcode');
+        withAutoPick(h, pgs('emb-9'));
+
+        await h.component.planSubtitleDelivery();
+        await h.component.negotiatePlayback();
+
+        expect(negotiations(h)[0][2]).toBeUndefined();
+        expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+
+      it('does not even fetch the list on an engine that draws every kind and sideloads text', async () => {
+        const h = await deliveryHarness(EngineKind.DESKTOP);
+        const tracks = withAutoPick(h, text());
+
+        await h.component.planSubtitleDelivery();
+
+        expect(tracks.loadSubtitles).not.toHaveBeenCalled();
+      });
+
+      it('applies the planned pick after load instead of deciding again', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        const styled = dbSub('ext-9', 'en', { styled: true });
+        const tracks = withAutoPick(h, styled, [styled]);
+        await h.component.planSubtitleDelivery();
+        await h.component.negotiatePlayback();
+        h.component.subs.availableSubtitles.set([styled]);
+        tracks.autoSelectSubtitle.mockClear();
+
+        await h.component.autoSelectSubtitle();
+
+        expect(tracks.autoSelectSubtitle).not.toHaveBeenCalled();
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+        expect(negotiations(h)).toHaveLength(1);
+      });
+
       it('leaves an automatic styled pick as text on an engine that draws it', async () => {
         const h = await deliveryHarness(EngineKind.DESKTOP);
         withAutoPick(h, dbSub('ext-9', 'en', { styled: true }));
@@ -3452,6 +3563,20 @@ describe('PlayerComponent launch picks', () => {
     await h.component.autoSelectSubtitle();
 
     expect(tracks.autoSelectSubtitle.mock.calls.map((c: unknown[]) => c[7])).toEqual([null, undefined]);
+  });
+
+  it('adopts a handed-over pick against the item\'s own list, not the menu the receiver emptied', async () => {
+    const h = await createHarness();
+    (TestBed.inject(BrowserDeviceProfileService) as any).engineTraits = () => ENGINE_TRAITS[EngineKind.WEB];
+    (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn(async () => [
+      subOption('ext-9', 'en', { subtitleDbId: 9, styled: true }),
+    ]);
+    h.component.subs.availableSubtitles.set([]);
+
+    await h.component.adoptTracks({ fileId: MAIN_FILE_ID, subtitleId: 'ext-9' });
+
+    expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+    expect(h.component.subs.activeBurnInId).toBe(9);
   });
 
   it('plans the HLS subtitle delivery for the picked subtitle', async () => {
@@ -4233,16 +4358,16 @@ describe('PlayerComponent: every load goes through the loader', () => {
     expect(recover).toHaveBeenCalledWith('other');
   });
 
-  it('a burn-in restored after a reload runs as a reload of its own once the first ended', async () => {
+  it('a burn-in the refreshed list requires is carried by the reload itself, not by a second one', async () => {
     const h = await createHarness();
     h.component.subs.availableSubtitles.set([subOption('emb-9', 'en', { subtitleDbId: 9, isImage: true, url: '' })]);
     h.component.subs.activeSubtitleId.set('emb-9');
 
     expect(await h.component.reloadStream()).toBe('done');
 
-    await vi.waitFor(() => expect(h.engine.load).toHaveBeenCalledTimes(2));
-    expect(h.component.subs.activeBurnInId).toBe(9);
-    expect(optsOf(h, 1)).toMatchObject({ replaces: await sidOf(h, 0) });
     await vi.waitFor(() => expect(h.component.loader.busy()).toBe(false));
+    expect(h.engine.load).toHaveBeenCalledTimes(1);
+    expect(h.component.subs.activeBurnInId).toBe(9);
+    expect((h.streamingApi.getPlaybackInfo as any).mock.calls[0][2]).toBe(9);
   });
 });

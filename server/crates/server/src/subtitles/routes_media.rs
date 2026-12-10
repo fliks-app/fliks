@@ -87,8 +87,7 @@ pub async fn list(State(st): State<AppState>, a: Authed, id: One) -> Res<Json<Ve
     let PathParams(id) = id?;
     gate_media(&st, &a, id).await?;
     let rows = model::of_media(&st.db, id).await?;
-    let styled =
-        crate::settings::try_flag(&st.db, crate::stream::burn_in::STYLED_KEY, false).await?;
+    let styled = crate::stream::styled_enabled(&st.db).await?;
     Ok(Json(
         rows.iter()
             .map(|r| {

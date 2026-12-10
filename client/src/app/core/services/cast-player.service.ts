@@ -135,9 +135,10 @@ export function buildCastQualityOptions(
     .map(q => ({ id: q.id, label: q.label, lowBandwidth: q.lowBandwidth }));
 }
 
-/** The receiver draws neither bitmap nor styled subtitles: both burn in, whatever the local device renders. */
+/** What the receiver draws is the CAST traits row, whatever the local device renders. */
 export function castBurnsIn(s: { isImage?: boolean; styled?: boolean }): boolean {
-  return burnsInTrack(s, { image: false, styled: false });
+  const traits = ENGINE_TRAITS[EngineKind.CAST];
+  return burnsInTrack(s, { image: !!traits.supportsImageSubtitles, styled: !!traits.rendersStyledSubtitles });
 }
 
 /** The burn-in a Cast LOAD needs for `activeId`. */

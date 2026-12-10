@@ -76,7 +76,7 @@ describe('SubtitleList.filteredSubtitles', () => {
 describe('SubtitleList auto-load', () => {
   it('fetches the list once with no modal built, and feeds the header', async () => {
     fileId.set(1);
-    const getForMedia = vi.fn().mockResolvedValue([row({ id: 1 })]);
+    const getForMedia = vi.fn().mockResolvedValue([row({ id: 1, relativePath: 'a.srt' })]);
     TestBed.configureTestingModule({ providers: providers(getForMedia) });
     const l = list();
 
@@ -87,5 +87,32 @@ describe('SubtitleList auto-load', () => {
 
     expect(l.headerSubtitles().length).toBe(1);
     expect(getForMedia).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SubtitleList.headerSubtitles', () => {
+  it('shares the player\'s track list: same ids, normalized language, marker flags', () => {
+    fileId.set(1);
+    TestBed.configureTestingModule({ providers: providers(() => new Promise(() => {})) });
+    const l = TestBed.runInInjectionContext(
+      () =>
+        new SubtitleList({
+          mediaId: () => 1,
+          fileId,
+          streams: () => [{ streamIndex: 3, trackMarkers: ['forced'] }] as never,
+          audio: () => null,
+          parked: () => false,
+        }),
+    );
+    l.subtitles.set([
+      row({ id: 1, language: 'eng', streamIndex: 3, relativePath: null, codec: 'subrip' }),
+      row({ id: 2, language: 'eng', relativePath: 'a.srt', status: 'processing' }),
+      row({ id: 3, language: 'eng', relativePath: 'b.srt', codec: 'hdmv_pgs_subtitle' }),
+    ]);
+
+    expect(l.headerSubtitles().map((s) => [s.id, s.language, s.forced, s.isImage])).toEqual([
+      ['emb-3', 'en', true, false],
+      ['ext-3', 'en', false, true],
+    ]);
   });
 });
