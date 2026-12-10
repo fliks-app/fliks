@@ -18,9 +18,14 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
     /// Position in the source's audio list of the track the session plays: the one
     /// requested at start, then whatever the viewer switched to. Nil when unknown.
     private(set) var audioStreamIndex: Int?
-    /// The subtitle the settings select for the item: decided before the first playback-info call,
-    /// which carries it (burn-in id, HLS renditions), and kept by every recovery reload.
+    /// The subtitle the viewer wants: the settings' choice at start, then AVKit's menu.
     private(set) var subtitlePick: SubtitlePick?
+    /// The burn-in the live session was negotiated with; a different `subtitlePick` renegotiates.
+    private(set) var negotiatedBurnIn: Int?
+    /// The item's subtitle rows, replaced by a fresh read when a burn-in is refused.
+    private(set) var subtitleRows: [SubtitleFileRow] = []
+    /// Set once a text track was picked: later picks (Off included) keep asking for the HLS group.
+    private var wantsHlsSubtitles = false
     /// Active rung: the persisted pick at start, then whatever the backend reports for the session.
     private(set) var qualityId = "auto"
 
@@ -111,7 +116,7 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
     /// the master playlist's DEFAULT rendition, and with `subtitleRows` the subtitle to show.
     func start(
         mediaFileId: Int, mediaId: Int, episodeId: Int?, startAt: Double?,
-        streamInfo: MediaFileInfo?, subtitleRows: [SubtitleFileRow], launchSubtitle: String?? = nil
+        streamInfo: MediaFileInfo?, subtitleRows: [SubtitleFileRow], launch: LaunchTracks? = nil
     ) async throws -> (url: URL, startAt: Double) {
         self.mediaFileId = mediaFileId
         self.mediaId = mediaId
@@ -131,15 +136,24 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             in: audio, preferredLanguage: settings.preferredAudioLanguage,
             useDefault: settings.useDefaultAudioStream, remembered: settings.rememberedAudio(for: mediaId)
         )
+        self.subtitleRows = subtitleRows
+        wantsHlsSubtitles = false
+        negotiatedBurnIn = nil
         let rows = subtitleRows.filter { $0.mediaFileId == mediaFileId }
         let text = TrackSelection.subtitleTracks(embedded: streamInfo?.subtitles ?? [], external: rows)
         let bitmap = TrackSelection.bitmapSubtitleTracks(rows)
-        subtitlePick = TrackSelection.launchSubtitle(launchSubtitle, text: text, bitmap: bitmap)
-            ?? TrackSelection.autoSubtitle(
+        let handoff = launch.flatMap { $0.subtitleSent ? $0 : nil }
+        if let handoff, handoff.subtitleId == nil {
+            subtitlePick = nil
+        } else if let id = handoff?.subtitleId, let named = TrackSelection.pick(forId: id, text: text, bitmap: bitmap) {
+            subtitlePick = named
+        } else {
+            subtitlePick = TrackSelection.autoSubtitle(
                 mode: settings.subtitleMode, preferredLanguage: settings.preferredSubtitleLanguage,
                 audioLanguage: audioStreamIndex.flatMap { TrackSelection.canonicalLanguage(audio[$0].language) },
                 text: text, bitmap: bitmap, remembered: settings.rememberedSubtitle(for: mediaId)
             )
+        }
         let started = try await requestPlaybackInfo(startAt: startAt, generation: generation)
         lastProgressPos = started.startAt
         lastProgressAt = Date()
@@ -184,27 +198,21 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         Task { await recover(position: position, countAsRecovery: false) }
     }
 
-    /// A viewer's subtitle pick whose burn-in differs from the current one: re-negotiates with it.
-    /// Any other change only records the pick, as AVKit already shows the track.
+    /// Records the viewer's pick and renegotiates when its burn-in is not the live session's.
+    /// Called on every tick with AVKit's selection, so a pick made during a reload is not lost.
     func selectSubtitle(_ pick: SubtitlePick?, position: Double) {
-        let changed = pick?.burnInId != subtitlePick?.burnInId
         subtitlePick = pick
-        guard changed, !destroyed, !recoveringGuard else { return }
+        guard !destroyed, !recoveringGuard,
+              TrackSelection.needsRenegotiation(wanted: pick, negotiated: negotiatedBurnIn) else { return }
         recoverAttempts = 0
         Task { await recover(position: position, countAsRecovery: false) }
     }
 
-    /// The server refused the burn-in: the fresh rows decide. A track it no longer burns in stays
-    /// picked as text; one it still claims, or that is gone, is cleared (the web player's rule).
-    private func settleDroppedBurnIn(_ id: Int) async {
-        guard subtitlePick?.burnInId == id else { return }
+    private func settleDroppedBurnIn(_ id: Int, generation gen: Int) async {
         let fresh: [SubtitleFileRow]? = try? await api.get("/api/media/\(mediaId)/subtitles")
-        let row = fresh?.first { $0.id == id }
-        if case .text(let index, _)? = subtitlePick, let row, row.burnIn != true {
-            subtitlePick = .text(index, burnIn: nil)
-        } else {
-            subtitlePick = nil
-        }
+        guard gen == generation else { return }
+        if let fresh { subtitleRows = fresh }
+        subtitlePick = TrackSelection.pickAfterDroppedBurnIn(subtitlePick, id: id, fresh: fresh)
     }
 
     // MARK: - Playback-info + play URL
@@ -217,9 +225,10 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         if let startAt { query.append(("startAt", String(Int(startAt)))) }
         if let audioStreamIndex { query.append(("audioStreamIndex", String(audioStreamIndex))) }
         if qualityId != "auto" { query.append(("startQuality", qualityId)) }
-        var needsHlsSubtitles = false
-        if let id = subtitlePick?.burnInId { query.append(("burnInSubtitleId", String(id))) }
-        if case .text? = subtitlePick { needsHlsSubtitles = AuthService.shared.hasServerFeature("hlsSubtitleRequest") }
+        let sentBurnIn = subtitlePick?.burnInId
+        if let sentBurnIn { query.append(("burnInSubtitleId", String(sentBurnIn))) }
+        if case .text? = subtitlePick { wantsHlsSubtitles = true }
+        let needsHlsSubtitles = wantsHlsSubtitles && AuthService.shared.hasServerFeature("hlsSubtitleRequest")
         let path = withQuery("/api/stream/\(mediaFileId)/playback-info", query)
         let response: PlaybackInfoResponse = try await api.post(
             path,
@@ -236,7 +245,8 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         }
         info = response
         sessionId = response.sessionId
-        if let dropped = response.burnInDropped { await settleDroppedBurnIn(dropped) }
+        negotiatedBurnIn = response.burnInDropped == nil ? sentBurnIn : nil
+        if let dropped = response.burnInDropped { await settleDroppedBurnIn(dropped, generation: gen) }
         if let quality = response.quality { qualityId = quality }
         let resolved = resolveStart(startAt, server: response.startAtSeconds)
         return (try buildStreamUrl(response, token: token, startAt: resolved), resolved)

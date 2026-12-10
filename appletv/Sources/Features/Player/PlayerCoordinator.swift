@@ -45,8 +45,9 @@ import UIKit
     /// Cached once per item so remote commands and the heartbeat read the selection synchronously.
     private var audibleGroup: AVMediaSelectionGroup?
     private var legibleGroup: AVMediaSelectionGroup?
-    /// Sidecar subtitle rows of `media`; their ids aren't in the playback info.
-    private var externalSubtitles: [SubtitleFileRow] = []
+    /// The AVKit selection has been set from the pick, so the menu can be read back as the viewer's.
+    private var subtitleApplied = false
+    private var burnInOutput: AVPlayerItemLegibleOutput?
 
     private var autoSkippedIntro = false
     private var autoAdvancedNext = false
@@ -89,7 +90,7 @@ import UIKit
     init() {
         playback.audioLevel = { [weak self] in (Double(self?.player?.volume ?? 1), self?.userMuted ?? false) }
         playback.onReload = { [weak self] url, position in
-            Task { @MainActor in self?.reload(url: url, position: position, keepingSubtitle: true) }
+            Task { @MainActor in self?.reload(url: url, position: position) }
         }
         playback.onRecoveryStart = { [weak self] reason in
             guard let self else { return nil }
@@ -144,15 +145,14 @@ import UIKit
         // Every child is awaited before a media failure propagates, so no async let is left unawaited.
         var mediaError: Error?
         do { media = try await mediaFetch } catch { mediaError = error }
-        externalSubtitles = await subtitleFetch
+        let subtitleRows = await subtitleFetch
         _ = await tokenFetch
         if let mediaError { throw mediaError }
         resolveNextEpisode()
 
         let (url, start) = try await playback.start(
             mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId,
-            startAt: startAt, streamInfo: currentFileInfo, subtitleRows: externalSubtitles,
-            launchSubtitle: launchTracks.flatMap { l -> String?? in l.subtitleSent ? .some(l.subtitleId) : nil }
+            startAt: startAt, streamInfo: currentFileInfo, subtitleRows: subtitleRows, launch: launchTracks
         )
         let item = Self.makeItem(url: url)
         playback.qoeItem = item
@@ -167,17 +167,14 @@ import UIKit
         RemoteControlService.shared.activeCoordinator = self
     }
 
-    /// `keepingSubtitle` carries the viewer's pick over a recovery reload of the same file.
     /// The server re-placed the session (`stream.reload`): reopen it at the playhead.
     func reloadStream(sessionId: String) {
         let position = player?.currentTime().seconds ?? 0
         playback.reloadStream(sessionId: sessionId, position: position.isFinite ? position : 0)
     }
 
-    private func reload(url: URL, position: Double, keepingSubtitle: Bool = false, forcePlay: Bool = false,
-                        holdPaused: Bool = false) {
+    private func reload(url: URL, position: Double, forcePlay: Bool = false, holdPaused: Bool = false) {
         guard let player else { return }
-        let subtitleChoice = keepingSubtitle ? currentLegibleChoice() : nil
         let wasPaused = !forcePlay && (resumeAfterRecovery.map { !$0 } ?? (player.timeControlStatus == .paused))
         resumeAfterRecovery = nil
         let item = Self.makeItem(url: url)
@@ -194,7 +191,7 @@ import UIKit
         }
         attachItemObservers(item)
         armEdl()
-        applyPreferredSubtitle(to: item, player: player, restoring: subtitleChoice)
+        applyPreferredSubtitle(to: item, player: player)
         if !wasPaused, !holdPaused { player.play() }
     }
 
@@ -414,6 +411,7 @@ import UIKit
         skippedCommercials = []
         audibleGroup = nil
         legibleGroup = nil
+        var subtitleRows = playback.subtitleRows
         if newMediaId != mediaId {
             mediaId = newMediaId
             async let mediaFetch = Self.fetchMedia(newMediaId)
@@ -424,14 +422,14 @@ import UIKit
             guard player != nil else { return .superseded }
             guard let fetched else { return .failed }
             media = fetched
-            externalSubtitles = subtitles
+            subtitleRows = subtitles
         }
         resolveNextEpisode()
         let started: (url: URL, startAt: Double)
         do {
             started = try await playback.start(
                 mediaFileId: mediaFileId, mediaId: newMediaId, episodeId: episodeId,
-                startAt: 0, streamInfo: currentFileInfo, subtitleRows: externalSubtitles
+                startAt: 0, streamInfo: currentFileInfo, subtitleRows: subtitleRows
             )
         } catch is CancellationError {
             return .superseded
@@ -492,6 +490,8 @@ import UIKit
         audibleGroup = nil
         legibleGroup = nil
         trackingSelection = false
+        subtitleApplied = false
+        burnInOutput = nil
         lastAudio = nil
         lastLegible = nil
         if let selectionObserver { NotificationCenter.default.removeObserver(selectionObserver) }
@@ -846,7 +846,7 @@ import UIKit
 
     // MARK: - Subtitle preference
 
-    /// The viewer's legible pick, kept over a recovery reload.
+    /// What AVKit's menu shows, to tell the viewer's change from the app's own.
     private enum LegibleChoice: Equatable {
         case off
         case option(Int)
@@ -859,63 +859,47 @@ import UIKit
         return .option(index)
     }
 
-    /// Selects the session's planned text track in the HLS `SUBTITLES` group, else none
-    /// (burn-in is in the picture); `restoring` replays an earlier pick.
-    private func applyPreferredSubtitle(to item: AVPlayerItem, player: AVPlayer, restoring: LegibleChoice? = nil) {
-        let settings = AppSettingsStore.shared
-        let mode = settings.subtitleMode
-        player.appliesMediaSelectionCriteriaAutomatically = mode != "off" && restoring == nil
-            && launchTracks?.subtitleSent != true
-
+    /// Puts the viewer's pick on the new item: its text rendition in the HLS `SUBTITLES` group, else none.
+    private func applyPreferredSubtitle(to item: AVPlayerItem, player: AVPlayer) {
+        player.appliesMediaSelectionCriteriaAutomatically = false
         Task {
             guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
                   player.currentItem === item else { return }
             legibleGroup = group
-            defer { hideRenditionIfBurnedIn(item) }
-            switch restoring {
-            case .off?:
-                item.select(nil, in: group)
-                lastLegible = .off
-                return
-            case .option(let index)?:
-                if group.options.indices.contains(index) {
-                    item.select(group.options[index], in: group)
-                    lastLegible = .option(index)
-                }
-                return
-            case nil:
-                break
-            }
             if case .text(let index, _)? = playback.subtitlePick, group.options.indices.contains(index) {
                 item.select(group.options[index], in: group)
-                lastLegible = .option(index)
             } else {
                 item.select(nil, in: group)
-                lastLegible = .off
             }
+            lastLegible = currentLegibleChoice()
+            subtitleApplied = true
         }
     }
 
-    /// The burned-in track stays selected so AVKit's menu checks it, but its WebVTT rendition must not
-    /// be drawn over the picture.
-    private func hideRenditionIfBurnedIn(_ item: AVPlayerItem) {
-        guard case .text(let index, _?)? = playback.subtitlePick, currentSubtitleTrackIndex() == index
-        else { return }
-        let output = AVPlayerItemLegibleOutput(mediaSubtypesForNativeRepresentation: [])
-        output.suppressesPlayerRendering = true
-        item.add(output)
+    /// The burned-in track stays selected so AVKit's menu checks it, but its WebVTT rendition is not drawn.
+    private func syncBurnInRendering(_ item: AVPlayerItem) {
+        let tracks = legibleGroup.map(subtitleTracks(in:)) ?? []
+        let selected = currentSubtitleTrackIndex().flatMap { tracks.indices.contains($0) ? tracks[$0].burnInId : nil }
+        let hide = playback.negotiatedBurnIn != nil && selected == playback.negotiatedBurnIn
+        if hide, burnInOutput == nil {
+            let output = AVPlayerItemLegibleOutput()
+            output.suppressesPlayerRendering = true
+            item.add(output)
+            burnInOutput = output
+        } else if !hide, let output = burnInOutput {
+            item.remove(output)
+            burnInOutput = nil
+        }
     }
 
-    /// A viewer's change in AVKit's menu (or a remote command) re-negotiates when it flips the burn-in.
-    private func applySubtitlePick(_ choice: LegibleChoice) {
-        var pick: SubtitlePick?
-        if case .option(let index) = choice {
-            guard let group = legibleGroup, case let tracks = subtitleTracks(in: group), tracks.indices.contains(index)
-            else { return }
-            pick = .text(index, burnIn: tracks[index].burnInId)
-        }
+    /// The menu's selection is the viewer's pick; a different burn-in renegotiates the session.
+    private func syncSubtitlePick() {
+        guard subtitleApplied, let group = legibleGroup, let item = player?.currentItem else { return }
+        let pick = TrackSelection.menuPick(selected: currentSubtitleTrackIndex(), tracks: subtitleTracks(in: group),
+                                           current: playback.subtitlePick)
         let position = player?.currentTime().seconds ?? 0
         playback.selectSubtitle(pick, position: position.isFinite ? position : 0)
+        syncBurnInRendering(item)
     }
 
     /// Remembers a change the app didn't make itself: the viewer's pick in AVKit's menus, or a remote
@@ -926,11 +910,9 @@ import UIKit
         if let audio, let lastAudio, audio != lastAudio { rememberAudio(audio) }
         if audio != nil { lastAudio = audio }
         let legible = currentLegibleChoice()
-        if let legible, let lastLegible, legible != lastLegible {
-            rememberSubtitle(legible)
-            applySubtitlePick(legible)
-        }
+        if let legible, let lastLegible, legible != lastLegible { rememberSubtitle(legible) }
         if legible != nil { lastLegible = legible }
+        syncSubtitlePick()
     }
 
     private func rememberAudio(_ index: Int) {
@@ -960,7 +942,7 @@ import UIKit
     private func subtitleTracks(in group: AVMediaSelectionGroup) -> [SubtitleTrack] {
         let tracks = TrackSelection.subtitleTracks(
             embedded: currentFileInfo?.subtitles ?? [],
-            external: externalSubtitles.filter { $0.mediaFileId == mediaFileId }
+            external: playback.subtitleRows.filter { $0.mediaFileId == mediaFileId }
         )
         return Array(tracks.prefix(group.options.count))
     }

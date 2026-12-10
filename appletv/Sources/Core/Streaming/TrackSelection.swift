@@ -15,7 +15,7 @@ struct SubtitleTrack: Equatable {
     var languageTag: String? = nil
 }
 
-/// The subtitle the settings put on screen for one item.
+/// The subtitle the viewer wants on screen: the settings' choice at start, then AVKit's menu.
 enum SubtitlePick: Equatable {
     /// Position in `TrackSelection.subtitleTracks`, i.e. in the HLS `subs` group; `burnIn` is the
     /// row id when the server burns that text track into the video instead.
@@ -180,13 +180,35 @@ enum TrackSelection {
         return withVariant ?? find { _ in true }
     }
 
-    /// A remote handoff's pick by track id: `.some(nil)` is an explicit Off. Nil when the sender
-    /// made no pick or named a track the item doesn't have.
-    static func launchSubtitle(_ id: String??, text: [SubtitleTrack], bitmap: [SubtitleTrack]) -> SubtitlePick?? {
-        guard let id else { return nil }
-        guard let id else { return .some(nil) }
-        if let index = text.firstIndex(where: { $0.id == id }) { return .some(.text(index, burnIn: text[index].burnInId)) }
-        return bitmap.first { $0.id == id }?.burnInId.map { .some(.burnIn($0)) }
+    /// The track a remote handoff names by id (`emb-3`, `ext-9`); nil when the item has none.
+    static func pick(forId id: String, text: [SubtitleTrack], bitmap: [SubtitleTrack]) -> SubtitlePick? {
+        if let index = text.firstIndex(where: { $0.id == id }) { return .text(index, burnIn: text[index].burnInId) }
+        return bitmap.first { $0.id == id }?.burnInId.map(SubtitlePick.burnIn)
+    }
+
+    /// The AVKit menu's selection (`selected`, an index in the `subs` group) as a pick. A burned bitmap has
+    /// no menu entry, so Off keeps it; a text track past the known rows is soft.
+    static func menuPick(selected: Int?, tracks: [SubtitleTrack], current: SubtitlePick?) -> SubtitlePick? {
+        guard let selected else {
+            if case .burnIn? = current { return current }
+            return nil
+        }
+        return .text(selected, burnIn: tracks.indices.contains(selected) ? tracks[selected].burnInId : nil)
+    }
+
+    /// The session burns in `negotiated` (nil: nothing); a pick with another burn-in id needs a new one.
+    static func needsRenegotiation(wanted: SubtitlePick?, negotiated: Int?) -> Bool {
+        wanted?.burnInId != negotiated
+    }
+
+    /// The pick once the server refused the burn-in of `id` (the web player's rule): a text track the fresh
+    /// rows no longer burn in stays picked as soft text; one they still claim, or that is gone, is cleared.
+    static func pickAfterDroppedBurnIn(_ pick: SubtitlePick?, id: Int, fresh: [SubtitleFileRow]?) -> SubtitlePick? {
+        guard pick?.burnInId == id else { return pick }
+        if case .text(let index, _)? = pick, let row = fresh?.first(where: { $0.id == id }), row.burnIn != true {
+            return .text(index, burnIn: nil)
+        }
+        return nil
     }
 
     /// What the settings select for an item: nil shows none, never another language.
