@@ -3262,23 +3262,53 @@ describe('PlayerComponent subtitle delivery', () => {
         expect(h.component.subs.activeBurnInId).toBe(9);
       });
 
-      it('keeps the pick as text when the server no longer burns it in, with no reload loop', async () => {
+      const dropped = async (fresh: unknown) => {
         const h = await deliveryHarness(EngineKind.WEB);
         (h.streamingApi.getPlaybackInfo as any).mockImplementation(async (id: number, _p: any, burnIn?: number) =>
           buildPi(id, burnIn ? { burnInDropped: burnIn } : {}),
         );
         const stale = styled('ext-9');
-        (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn(async () => [stale]);
+        const reads = vi.fn().mockResolvedValueOnce([stale]).mockResolvedValue(fresh);
+        (TestBed.inject(TrackManagerService) as any).loadSubtitles = reads;
         h.component.subs.availableSubtitles.set([stale]);
         h.component.subs.activeSubtitleId.set('ext-9');
         h.component.subs.activeBurnInId = 9;
-
         await h.component.reloadStream();
+        return h;
+      };
+
+      it('keeps the pick as text when the fresh list no longer burns it in, with no reload loop', async () => {
+        const h = await dropped([dbSub('ext-9', 'en')]);
         await vi.waitFor(() => expect(h.engine.addTextTrack).toHaveBeenCalled());
 
         expect(negotiations(h)).toHaveLength(1);
         expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
         expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+
+      it('clears the pick when the fresh list still claims the burn-in', async () => {
+        const h = await dropped([styled('ext-9')]);
+
+        expect(negotiations(h)).toHaveLength(1);
+        expect(h.component.subs.activeSubtitleId()).toBeNull();
+        expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+
+      it('keeps the list, the pick and the burn-in when the re-read fails', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        const burned = styled('ext-9');
+        (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn().mockRejectedValue(new Error('offline'));
+        h.component.subs.availableSubtitles.set([burned]);
+        h.component.subs.activeSubtitleId.set('ext-9');
+        h.component.subs.activeBurnInId = 9;
+
+        await h.component.reloadStream();
+
+        expect(h.component.subs.availableSubtitles()).toEqual([burned]);
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+        expect(h.component.subs.activeBurnInId).toBe(9);
+        expect(negotiations(h).map((c) => c[2])).toEqual([9]);
       });
 
       it('moves the burn-in with a successor that replaces the burned track', async () => {
@@ -3477,15 +3507,6 @@ describe('PlayerComponent subtitle delivery', () => {
 
         expect(negotiations(h)[0][2]).toBeUndefined();
         expect(h.component.subs.activeBurnInId).toBeNull();
-      });
-
-      it('does not even fetch the list on an engine that draws every kind and sideloads text', async () => {
-        const h = await deliveryHarness(EngineKind.DESKTOP);
-        const tracks = withAutoPick(h, text());
-
-        await h.component.planSubtitleDelivery();
-
-        expect(tracks.loadSubtitles).not.toHaveBeenCalled();
       });
 
       it('applies the planned pick after load instead of deciding again', async () => {

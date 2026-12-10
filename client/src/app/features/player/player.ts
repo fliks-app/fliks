@@ -2738,23 +2738,35 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     );
     // The server opened the session without a burn-in it could not apply (a rescan removed it): the pick goes.
     if (onScreen && info.burnInDropped != null && info.burnInDropped === request.burnInId) {
-      this.subs.activeBurnInId = null;
-      if (!(await this.showDroppedAsText(info.burnInDropped))) this.subs.activeSubtitleId.set(null);
+      await this.settleDroppedBurnIn(info.burnInDropped);
     }
     return info;
   }
 
-  /** A styled track the server no longer burns in (setting turned off) stays picked, shown as soft text;
-   *  false for any other track, whose pick goes. */
-  private async showDroppedAsText(subtitleDbId: number): Promise<boolean> {
-    const list = await this.itemSubtitles();
-    const track = list.find((s) => s.subtitleDbId === subtitleDbId);
-    if (!track || track.isImage) return false;
-    const unstyle = (l: SubtitleOption[]) =>
-      l.map((s) => (s.subtitleDbId === subtitleDbId ? { ...s, styled: false } : s));
-    this.subs.availableSubtitles.update(unstyle);
-    this.subtitleFetch = { fileId: this.mediaFileId, list: Promise.resolve(unstyle(list)) };
-    return true;
+  /** A forced re-read of the item's list; null when it fails, so the list the player has stays. */
+  private async readFreshSubtitles(): Promise<SubtitleOption[] | null> {
+    try {
+      const list = await this.trackManager.loadSubtitles(
+        this.mediaId, this.mediaFileId, this.streamingApi, this.media, { force: true },
+      );
+      this.subtitleFetch = { fileId: this.mediaFileId, list: Promise.resolve(list) };
+      return list;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The server dropped a burn-in: the fresh list decides. A track it no longer burns in stays picked as text;
+   *  one it still claims, or that is gone, is cleared. */
+  private async settleDroppedBurnIn(subtitleDbId: number): Promise<void> {
+    this.subs.activeBurnInId = null;
+    const fresh = await this.readFreshSubtitles();
+    const row = fresh?.find((s) => s.subtitleDbId === subtitleDbId);
+    if (fresh && this.subs.availableSubtitles().length) this.subs.replaceAvailable(fresh);
+    if (!row || row.isImage || row.styled) {
+      this.subs.activeSubtitleId.set(null);
+      this.subs.activeBurnInId = null;
+    }
   }
 
   private readonly muteRangesByFile = new Map<number, Promise<boolean>>();
@@ -2783,14 +2795,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   /** The subtitle list of the file on screen, fetched on first use. */
-  private itemSubtitles(
-    media: Media | null | Promise<Media> = this.media,
-    read?: { force: boolean },
-  ): Promise<SubtitleOption[]> {
+  private itemSubtitles(media: Media | null | Promise<Media> = this.media): Promise<SubtitleOption[]> {
     if (this.subtitleFetch?.fileId !== this.mediaFileId) {
       this.subtitleFetch = {
         fileId: this.mediaFileId,
-        list: this.trackManager.loadSubtitles(this.mediaId, this.mediaFileId, this.streamingApi, media, read),
+        list: this.trackManager.loadSubtitles(this.mediaId, this.mediaFileId, this.streamingApi, media),
       };
     }
     return this.subtitleFetch.list;
@@ -2800,8 +2809,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  the list, so no load ships a file that is gone. */
   private async refreshItemSubtitles(): Promise<void> {
     if (this.isOfflinePlayback || !this.subs.availableSubtitles().length) return;
-    this.subtitleFetch = null;
-    this.subs.replaceAvailable(await this.itemSubtitles(this.media, { force: true }));
+    const fresh = await this.readFreshSubtitles();
+    if (fresh) this.subs.replaceAvailable(fresh);
   }
 
   /** The subtitle the item opens on, once its list and audio are known. This is the one use
@@ -2833,7 +2842,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private async planSubtitleDelivery(): Promise<void> {
     this.subs.needsHlsSubtitles = false;
     this.subs.activeBurnInId = null;
-    if (!this.subs.mayBurnInAtLaunch()) return;
     const auto: { sub: SubtitleOption | null } = { sub: null };
     await this.trackManager.autoSelectSubtitle(
       await this.itemSubtitles(), [], null, this.mediaFileId,

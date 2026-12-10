@@ -267,12 +267,6 @@ export class SubtitleController {
     });
   }
 
-  /** Whether a launch plan can matter: only an engine that draws every kind itself and sideloads text can skip it. */
-  mayBurnInAtLaunch(): boolean {
-    const traits = this.deviceProfileService.engineTraits();
-    return !(traits.rendersStyledSubtitles && traits.supportsImageSubtitles && !this.textNeedsHls());
-  }
-
   /** Loads `sub` into the engine and selects it unless a newer request took over;
    *  every engine gets the same descriptor (ordinal, embedded index, image flag). */
   private async showSoftSubtitle(sub: SubtitleOption, request: number): Promise<boolean> {

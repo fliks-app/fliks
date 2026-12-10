@@ -276,6 +276,16 @@ describe('TrackManagerService.loadSubtitles: bitmap delivery', () => {
     return TestBed.inject(TrackManagerService).loadSubtitles(1, 1, streamingApi as never, media);
   }
 
+  it('reports a failed forced read and swallows an ordinary one', async () => {
+    await load([]);
+    getForMedia.mockRejectedValue(new Error('offline'));
+    const tm = TestBed.inject(TrackManagerService);
+    const read = (opts: object) => tm.loadSubtitles(1, 1, {} as never, null, opts);
+
+    await expect(read({ force: true })).rejects.toThrow('offline');
+    expect(await read({})).toEqual([]);
+  });
+
   it('asks for the list before the media resolves, then merges its streamInfo tracks', async () => {
     let resolveMedia!: (m: { files: { id: number; streamInfo: unknown }[] }) => void;
     const options = load([], new Promise((r) => (resolveMedia = r)));

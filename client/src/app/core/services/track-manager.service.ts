@@ -221,8 +221,9 @@ export class TrackManagerService {
       }
 
       return options;
-    } catch {
-      // Ignore subtitle loading errors
+    } catch (e) {
+      // A forced re-read reports failure so the caller keeps the list it has.
+      if (read.force) throw e;
       return [];
     }
   }

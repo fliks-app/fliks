@@ -10,6 +10,7 @@ import { CastDeviceCapabilities, CastSettingsService } from './cast-settings.ser
 import { StreamingApiService, type PlayMethod } from './api/streaming-api.service';
 import { SubtitlesApiService, type SubtitleFileRow } from './api/subtitles-api.service';
 import { buildSubtitleTracks, burnsInTrack } from '../utils/subtitle-tracks';
+import { isImageBasedSubtitleCodec } from '../utils/subtitle-codecs';
 import { normalizeLangCode } from '../utils/language.utils';
 import { LatestWins } from '../utils/latest-wins';
 import { AuthService } from './auth.service';
@@ -713,7 +714,7 @@ export class CastPlayerService {
 
     if (pi.burnInDropped != null && pi.burnInDropped === this.activeBurnInId) {
       this.activeBurnInId = null;
-      this.activeSubtitleId.set(null);
+      if (!(await this.keepDroppedAsText(pi.burnInDropped))) this.activeSubtitleId.set(null);
     }
 
     if (snapQualityId) {
@@ -1009,6 +1010,19 @@ export class CastPlayerService {
       this.activeBurnInId = burnInId;
       await this.reloadCastStream();
     } else await this.cast.setActiveSubtitle(opt && !castBurnsIn(opt) ? (opt.castTrackId ?? 0) : 0);
+    return true;
+  }
+
+  /** The server dropped a burn-in: a track the fresh list no longer burns in stays picked, as a text track of the LOAD. */
+  private async keepDroppedAsText(subtitleDbId: number): Promise<boolean> {
+    const rows = await this.subtitlesApi.getForMedia(this.mediaId(), { force: true }).catch(() => null);
+    const row = rows?.find((r) => r.id === subtitleDbId);
+    if (!row || row.burnIn || isImageBasedSubtitleCodec(row.codec)) return false;
+    let trackId = 1;
+    this.availableSubtitles.update((list) => {
+      const text = list.map((s) => (s.subtitleDbId === subtitleDbId ? { ...s, styled: false } : s));
+      return text.map((s) => ({ ...s, castTrackId: castBurnsIn(s) ? s.subtitleDbId : trackId++ }));
+    });
     return true;
   }
 
