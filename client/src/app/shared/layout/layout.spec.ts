@@ -655,6 +655,14 @@ describe('LayoutComponent — chrome clearance', () => {
     expect(hero).toBe(plain);
   });
 
+  it('clears the bottom system bar where no dock does it', async () => {
+    const phone = (await createFixture(NATIVE_PHONE)).componentInstance;
+    expect(phone.chromeBottom()).toBe('calc(calc(4rem + env(safe-area-inset-bottom, 0px)) + 1rem)');
+    TestBed.resetTestingModule();
+    const tablet = (await createFixture({ ...NATIVE_PHONE, device: { isPhone: false, isTouch: true } })).componentInstance;
+    expect(tablet.chromeBottom()).toBe('calc(env(safe-area-inset-bottom, 0px) + 1rem)');
+  });
+
   it('adds the cast mini-bar to the bottom clearance only while playback is away', async () => {
     const here = (await createFixture(NATIVE_PHONE)).componentInstance;
     expect(here.chromeBottomTotal()).toBe(here.chromeBottom());
