@@ -15,8 +15,8 @@
     @for (n of pages(); track n) {
       <div
         class="pdf-page bg-white shadow"
-        [class.pdf-page-dark]="isDark()"
-        [class.pdf-page-sepia]="settings().theme === 'sepia'"
+        [class.pdf-page-dark]="darkened(n)"
+        [class.pdf-page-sepia]="settings().theme === 'sepia' && !imagePages().has(n)"
         [attr.data-page]="n"
         [style.width.px]="pageWidth()"
         [style.aspect-ratio]="1 / ratio()"

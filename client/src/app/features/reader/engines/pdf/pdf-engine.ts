@@ -67,6 +67,9 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
   private resizer: ResizeObserver | null = null;
   private readonly tasks = new Map<number, RenderTask>();
   private readonly pageProxies = new Map<number, PDFPageProxy>();
+  /** Pages that paint a raster image, found once per page: artwork is never darkened. */
+  protected readonly imagePages = signal<ReadonlySet<number>>(new Set());
+  private readonly scanned = new Set<number>();
   private destroyed = false;
   private raf = 0;
 
@@ -239,6 +242,7 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
     try {
       const page = await this.doc.getPage(n);
       this.pageProxies.set(n, page);
+      await this.scanImages(n, page);
       const unit = page.getViewport({ scale: 1 });
       const wanted = (css / unit.width) * (window.devicePixelRatio || 1);
       const cap = Math.sqrt(MAX_CANVAS_PIXELS / (unit.width * unit.height));
@@ -256,6 +260,20 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
     } catch {
       // A draw cancelled by a zoom change, or a page that does not draw, leaves its blank slot.
     }
+  }
+
+  private async scanImages(n: number, page: PDFPageProxy): Promise<void> {
+    if (this.scanned.has(n)) return;
+    const { OPS } = await import('pdfjs-dist');
+    const raster = new Set([
+      OPS.paintImageXObject,
+      OPS.paintInlineImageXObject,
+      OPS.paintInlineImageXObjectGroup,
+      OPS.paintImageXObjectRepeat,
+    ]);
+    const { fnArray } = await page.getOperatorList();
+    this.scanned.add(n);
+    if (fnArray.some((op) => raster.has(op))) this.imagePages.update((s) => new Set(s).add(n));
   }
 
   protected onScroll(): void {
@@ -285,8 +303,8 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
     afterNextRender(() => this.scrollToPage(n), { injector: this.injector });
   }
 
-  protected isDark(): boolean {
-    return isDarkTheme(this.settings().theme);
+  protected darkened(n: number): boolean {
+    return isDarkTheme(this.settings().theme) && !this.imagePages().has(n);
   }
 
   /** A tap on the pages shows or hides the bars. */
