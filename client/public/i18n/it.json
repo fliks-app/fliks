@@ -2789,6 +2789,8 @@
       "throttle_threshold_help": "Quanti secondi l'encoder può anticipare la riproduzione prima di mettersi in pausa (minimo 60, 90 predefinito). Riprende a metà di questo valore.",
       "auto_crop": "Consenti la transcodifica per rimuovere le bande nere",
       "auto_crop_help": "I lettori che ritagliano da soli ricevono il flusso originale, gli altri una versione ricodificata. Per rimuovere le bande dal file in modo definitivo, usa un profilo di ottimizzazione.",
+      "burn_in_styled": "Incorpora i sottotitoli con stile (ASS)",
+      "burn_in_styled_help": "Mantiene caratteri e posizioni. I dispositivi che non possono mostrarli ricevono una transcodifica.",
       "qsv_preset": "Preset di codifica (Intel QSV, CPU HEVC/AV1)",
       "qsv_preset_help": "Da veryfast a veryslow: velocità contro qualità nelle transcodifiche di riproduzione. H.264 su CPU usa sempre veryfast; nessun effetto su VAAPI e NVENC.",
       "tonemap_algo": "Algoritmo di tone-mapping HDR → SDR",

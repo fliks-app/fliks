@@ -9,7 +9,7 @@ import type { QoeRecoveryReason } from './api/qoe-api.service';
 import { CastDeviceCapabilities, CastSettingsService } from './cast-settings.service';
 import { StreamingApiService, type PlayMethod } from './api/streaming-api.service';
 import { SubtitlesApiService, type SubtitleFileRow } from './api/subtitles-api.service';
-import { buildSubtitleTracks } from '../utils/subtitle-tracks';
+import { buildSubtitleTracks, burnsInTrack, dropClearsPick } from '../utils/subtitle-tracks';
 import { normalizeLangCode } from '../utils/language.utils';
 import { LatestWins } from '../utils/latest-wins';
 import { AuthService } from './auth.service';
@@ -50,8 +50,9 @@ export interface CastSubtitleOption {
   languageTag?: string | null;
   forced?: boolean;
   hearingImpaired?: boolean;
-  /** Bitmap track (PGS/VOBSUB): the receiver can't draw it, so it is always burned in. */
   isImage?: boolean;
+  /** ASS/SSA the server lets burn-in carry. */
+  styled?: boolean;
   /** Burn-in: the subtitle's DB id. Otherwise its 1-based position in the LOAD's track list. */
   castTrackId?: number;
   subtitleDbId?: number;
@@ -134,11 +135,16 @@ export function buildCastQualityOptions(
     .map(q => ({ id: q.id, label: q.label, lowBandwidth: q.lowBandwidth }));
 }
 
-/** The burn-in a Cast LOAD needs for `activeId`. The receiver can't draw bitmap
- *  subtitles, so every image track is burned in, whatever the local device renders itself. */
+/** What the receiver draws is the CAST traits row, whatever the local device renders. */
+export function castBurnsIn(s: { isImage?: boolean; styled?: boolean }): boolean {
+  const traits = ENGINE_TRAITS[EngineKind.CAST];
+  return burnsInTrack(s, { image: !!traits.supportsImageSubtitles, styled: !!traits.rendersStyledSubtitles });
+}
+
+/** The burn-in a Cast LOAD needs for `activeId`. */
 export function castBurnInId(subtitles: SubtitleOption[], activeId: string | null): number | null {
   const active = subtitles.find((s) => s.id === activeId);
-  return active?.isImage ? (active.subtitleDbId ?? null) : null;
+  return active && castBurnsIn(active) ? (active.subtitleDbId ?? null) : null;
 }
 
 /** Everything {@link CastPlayerService} needs to take a session over again. */
@@ -435,10 +441,11 @@ export class CastPlayerService {
       language: s.language,
       languageTag: s.languageTag,
       isImage: s.isImage,
+      styled: s.styled,
       forced: s.forced,
       hearingImpaired: s.hearingImpaired,
       subtitleDbId: s.subtitleDbId,
-      castTrackId: s.isImage ? s.subtitleDbId : trackId++,
+      castTrackId: castBurnsIn(s) ? s.subtitleDbId : trackId++,
     })));
     this.availableQualities.set(opts.qualities);
     this.availableAudioTracks.set(opts.audioTracks);
@@ -704,10 +711,7 @@ export class CastPlayerService {
       return 'superseded';
     }
 
-    if (pi.burnInDropped != null && pi.burnInDropped === this.activeBurnInId) {
-      this.activeBurnInId = null;
-      this.activeSubtitleId.set(null);
-    }
+    await this.settleDroppedBurnIn(pi.burnInDropped);
 
     if (snapQualityId) {
       const qualities = buildCastQualityOptions(pi.qualities, this.castSettings.get().maxQuality);
@@ -763,7 +767,7 @@ export class CastPlayerService {
     // The heartbeat must beat the Cast session, not the paused browser one.
     this.setLiveSession(pi.sessionId ?? null);
 
-    const loaded = this.availableSubtitles().filter(s => !s.isImage);
+    const loaded = this.availableSubtitles().filter(s => !castBurnsIn(s));
     const subtitles = loaded.map(s => ({
       url: s.id.startsWith('ext-')
         ? this.streamingApi.getAbsoluteSubtitleUrl(mfId, s.subtitleDbId!, castToken)
@@ -996,12 +1000,35 @@ export class CastPlayerService {
     }
     this.activeSubtitleId.set(id);
     this.rememberSubtitle(opt);
-    const burnInId = opt?.isImage ? (opt.subtitleDbId ?? null) : null;
+    const burnInId = opt && castBurnsIn(opt) ? (opt.subtitleDbId ?? null) : null;
     // A burn-in change reloads, and the new LOAD already carries the active text track.
     if (burnInId !== this.activeBurnInId) {
       this.activeBurnInId = burnInId;
       await this.reloadCastStream();
-    } else await this.cast.setActiveSubtitle(opt && !opt.isImage ? (opt.castTrackId ?? 0) : 0);
+    } else await this.cast.setActiveSubtitle(opt && !castBurnsIn(opt) ? (opt.castTrackId ?? 0) : 0);
+    return true;
+  }
+
+  private async settleDroppedBurnIn(dropped: number | undefined): Promise<void> {
+    if (dropped == null || dropped !== this.activeBurnInId) return;
+    this.activeBurnInId = null;
+    if (!(await this.keepDroppedAsText(dropped))) this.activeSubtitleId.set(null);
+  }
+
+  /** The server dropped a burn-in: the fresh list decides, and the options are renumbered from it so the LOAD
+   *  carries the track as text. False (the pick goes) when it still burns in, is gone, or the re-read failed. */
+  private async keepDroppedAsText(subtitleDbId: number): Promise<boolean> {
+    const rows = await this.subtitlesApi.getForMedia(this.mediaId(), { force: true }).catch(() => null);
+    if (!rows) return false;
+    const fresh = new Map(buildSubtitleTracks(rows, this.mediaFileId()).map((t) => [t.key, t]));
+    if (dropClearsPick([...fresh.values()].find((t) => t.subtitleId === subtitleDbId))) return false;
+    let trackId = 1;
+    this.availableSubtitles.update((list) =>
+      list.map((s) => {
+        const option = { ...s, styled: fresh.get(s.id)?.styled ?? s.styled };
+        return { ...option, castTrackId: castBurnsIn(option) ? option.subtitleDbId : trackId++ };
+      }),
+    );
     return true;
   }
 
@@ -1098,6 +1125,7 @@ export class CastPlayerService {
       language: t.language,
       languageTag: t.languageTag,
       isImage: t.isImage,
+      styled: t.styled,
       providerType: t.providerType,
       subtitleDbId: t.subtitleId,
       url:
@@ -1142,6 +1170,8 @@ export class CastPlayerService {
       activeSubtitleId: startSubtitle?.id ?? null,
       activeAudioStreamIndex: audioIndex,
     });
+
+    await this.settleDroppedBurnIn(pi.burnInDropped);
 
     if (!(await this.dispatchLoad(opts.mediaFileId, pi, startTime, activeQualityId, castInfo, opts.autoplay ?? true))) {
       // Nothing is playing: drop the dead overlay (and its transcode) so a new cast starts clean.

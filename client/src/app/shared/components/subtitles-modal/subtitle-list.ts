@@ -2,9 +2,8 @@ import { DestroyRef, computed, effect, inject, untracked, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
 import { formatSubtitleParts } from '../../../core/utils/player.utils';
-import { embeddedSubtitleTag, embeddedSubtitleTitle } from '../../../core/utils/subtitle-tracks';
+import { buildSubtitleTracks, embeddedSubtitleTag, embeddedSubtitleTitle } from '../../../core/utils/subtitle-tracks';
 import { localizeLanguage } from '../../../core/utils/language.utils';
-import { isImageBasedSubtitleCodec } from '../../../core/utils/subtitle-codecs';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import type { AudioStreamInfo, SubtitleStreamInfo } from '../../../core/services/api/media.service';
 import { SubtitleFileRow, SubtitlesApiService } from '../../../core/services/api/subtitles-api.service';
@@ -84,19 +83,19 @@ export class SubtitleList {
       (s) => s.status !== 'processing' && s.status !== 'failed',
     );
     const labelOpts = { showFormat: this.appSettings.showSubtitleFormat() };
-    return subs.map((s, i) => {
-      const id = s.streamIndex != null ? `emb-${s.streamIndex}` : `ext-${s.id}`;
-      const parts = formatSubtitleParts(this.withStreamInfo(s), this.translate, i + 1, labelOpts);
+    const rows = new Map(subs.map((s) => [s.id, s]));
+    return buildSubtitleTracks(subs, this.src.fileId() ?? 0, this.src.streams()).map((t, i) => {
+      const parts = formatSubtitleParts(this.withStreamInfo(rows.get(t.subtitleId)!), this.translate, i + 1, labelOpts);
       return {
-        id,
+        id: t.key,
         label: parts.sub ? `${parts.head} - ${parts.sub}` : parts.head,
         head: parts.head,
         sub: parts.sub,
-        language: s.language,
-        languageTag: this.withStreamInfo(s).languageTag,
-        forced: s.forced,
-        hearingImpaired: s.hearingImpaired,
-        image: isImageBasedSubtitleCodec(s.codec),
+        language: t.language,
+        languageTag: t.languageTag,
+        forced: t.forced,
+        hearingImpaired: t.hearingImpaired,
+        isImage: t.isImage,
       };
     });
   });

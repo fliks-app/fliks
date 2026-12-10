@@ -79,6 +79,7 @@ export class SubtitleSyncPanelComponent {
   protected readonly phone = inject(DeviceService).isPhone;
 
   readonly subtitle = input.required<SubtitleOption>();
+  /** The tracks the panel can shift: the player passes only soft text. */
   readonly subtitles = input<SubtitleOption[]>([]);
   readonly mediaId = input.required<number>();
   readonly mediaFileId = input.required<number>();
@@ -99,7 +100,6 @@ export class SubtitleSyncPanelComponent {
   protected readonly scale = PX_PER_SEC;
   protected readonly boxTop = boxTop;
 
-  protected readonly textTracks = computed(() => this.subtitles().filter((s) => !s.isImage));
   protected readonly editable = computed(() => !!this.subtitle().subtitleDbId && !this.subtitle().id.startsWith('emb-'));
   protected readonly cues = signal<VttCue[]>([]);
   /** Offset applied to the preview; `base` is the one the list is laid out with. */

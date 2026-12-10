@@ -16,6 +16,7 @@ import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
 import { formatSubtitleLabel, formatSubtitleParts, type SubtitleLabelSource } from '../utils/player.utils';
 import { isImageBasedSubtitleCodec } from '../utils/subtitle-codecs';
+import type { CacheRead } from '../interceptors/cache.interceptor';
 import { buildSubtitleTracks } from '../utils/subtitle-tracks';
 import { normalizeLangCode, normalizeLangTag } from '../utils/language.utils';
 import type { PlaybackEngine, AudioTrack } from './playback-engine/playback-engine';
@@ -29,6 +30,8 @@ export interface SubtitleOption {
   languageTag?: string | null;
   /** Bitmap sub (PGS/VOBSUB): burned in server-side unless the engine renders it (see `SubtitleController.burnsIn`). */
   isImage?: boolean;
+  /** ASS/SSA the server lets burn-in carry; see `SubtitleController.burnsIn`. */
+  styled?: boolean;
   /** Database subtitle ID (for burn-in request) */
   subtitleDbId?: number;
   /** The track's online id (`emb-<streamIndex>` / `ext-<id>`) when `id` is a local one (offline copies). */
@@ -166,12 +169,13 @@ export class TrackManagerService {
     mediaFileId: number,
     streamingApi: StreamingApiService,
     media: MediaFiles | null | Promise<MediaFiles | null>,
+    read: CacheRead = {},
   ): Promise<SubtitleOption[]> {
     if (!mediaId) return [];
 
     try {
       // The list request does not wait for the media GET, only the streamInfo merge does.
-      const [subs, item] = await Promise.all([this.subtitlesApi.getForMedia(mediaId), media]);
+      const [subs, item] = await Promise.all([this.subtitlesApi.getForMedia(mediaId, read), media]);
       const file = item?.files?.find((f) => f.id === mediaFileId);
       const si = file?.streamInfo as any;
       const tracks = buildSubtitleTracks(subs, mediaFileId, si?.subtitles);
@@ -187,6 +191,7 @@ export class TrackManagerService {
         language: t.language,
         languageTag: t.languageTag,
         isImage: t.isImage,
+        styled: t.styled,
         subtitleDbId: t.subtitleId,
         forced: t.forced,
         hearingImpaired: t.hearingImpaired,
@@ -216,13 +221,14 @@ export class TrackManagerService {
       }
 
       return options;
-    } catch {
-      // Ignore subtitle loading errors
+    } catch (e) {
+      // A forced re-read reports failure so the caller keeps the list it has.
+      if (read.force) throw e;
       return [];
     }
   }
 
-  /** Auto-select a subtitle per mode (off/intelligent/always); burn-in subs excluded to avoid a stream reload during init.
+  /** Auto-select a subtitle per mode (off/intelligent/always).
    *  `audioLanguage` (known before engines list tracks) wins over `audioTracks`; `picked` (null = Off) beats any rule. */
   async autoSelectSubtitle(
     subtitles: SubtitleOption[],
@@ -242,7 +248,7 @@ export class TrackManagerService {
       return;
     }
 
-    // Burn-in subs are excluded: selecting one reloads the stream and would spawn a 3rd ffmpeg during init (Shaka error 1003); still manual-pickable.
+    // Bitmap subs are never an automatic pick on their own: only a remembered bitmap pick restores one.
     const subs = subtitles.filter((s) => !s.isImage);
     if (!subs.length && !subtitles.length) return;
 
@@ -251,27 +257,7 @@ export class TrackManagerService {
       const saved = this.playerSettings.getRememberedSubtitleTrack(mediaId);
       if (saved === 'off') return; // User explicitly disabled subtitles
       if (saved) {
-        const {
-          language: savedLang, forced: wantForced, embedded: wantEmbedded, image: wantImage,
-          hearingImpaired: wantHi, variant,
-        } = parseRememberedSubtitle(saved);
-        const isEmbedded = (s: SubtitleOption) => s.id.startsWith('emb-');
-        const sameImage = (s: SubtitleOption) => !!s.isImage === wantImage;
-        const sameHi = (s: SubtitleOption) => !!s.hearingImpaired === wantHi;
-        // Forced-ness is never relaxed: a full track doesn't stand in for a forced
-        // one (it translates dialogue the viewer follows), nor the reverse.
-        const sameKind = (s: SubtitleOption) => s.language === savedLang && !!s.forced === wantForced;
-        // Restore image picks too — selectSubtitle renders them natively
-        // (direct play) or burns them in (web / transcode).
-        const pool = wantImage ? subtitles : subs;
-        // Best match: language + forced + image-ness + hearing-impaired + type (embedded/external).
-        const find = (ok: (s: SubtitleOption) => boolean) =>
-          pool.find((s) => ok(s) && sameKind(s) && sameImage(s) && sameHi(s) && isEmbedded(s) === wantEmbedded)
-          ?? pool.find((s) => ok(s) && sameKind(s) && sameImage(s) && sameHi(s))
-          ?? pool.find((s) => ok(s) && sameKind(s) && sameImage(s))
-          ?? subs.find((s) => ok(s) && sameKind(s));
-        // The remembered variant wins; another track of the language stands in when it is gone.
-        const match = (variant ? find((s) => normalizeLangTag(s.languageTag) === variant) : undefined) ?? find(() => true);
+        const match = matchRememberedSubtitle(subtitles, saved);
         if (match) { await onSelect(match); return; }
       }
     }
@@ -319,6 +305,30 @@ export class TrackManagerService {
       if (match) await onSelect(match);
     }
   }
+}
+
+/** The track a remembered pick (`language[:forced][:embedded][:image][:hi]`) restores; forced-ness is never
+ *  relaxed, and a bitmap track is restored only for a bitmap pick. */
+export function matchRememberedSubtitle<
+  T extends Pick<SubtitleOption, 'id' | 'language' | 'languageTag' | 'forced' | 'hearingImpaired' | 'isImage'>,
+>(subtitles: T[], saved: string): T | undefined {
+  const {
+    language: savedLang, forced: wantForced, embedded: wantEmbedded, image: wantImage,
+    hearingImpaired: wantHi, variant,
+  } = parseRememberedSubtitle(saved);
+  const text = subtitles.filter((s) => !s.isImage);
+  const isEmbedded = (s: T) => s.id.startsWith('emb-');
+  const sameImage = (s: T) => !!s.isImage === wantImage;
+  const sameHi = (s: T) => !!s.hearingImpaired === wantHi;
+  const sameKind = (s: T) => s.language === savedLang && !!s.forced === wantForced;
+  const pool = wantImage ? subtitles : text;
+  const find = (ok: (s: T) => boolean) =>
+    pool.find((s) => ok(s) && sameKind(s) && sameImage(s) && sameHi(s) && isEmbedded(s) === wantEmbedded)
+    ?? pool.find((s) => ok(s) && sameKind(s) && sameImage(s) && sameHi(s))
+    ?? pool.find((s) => ok(s) && sameKind(s) && sameImage(s))
+    ?? text.find((s) => ok(s) && sameKind(s));
+  // The remembered variant wins; another track of the language stands in when it is gone.
+  return (variant ? find((s) => normalizeLangTag(s.languageTag) === variant) : undefined) ?? find(() => true);
 }
 
 /** Maps a `streams`-order index to its engine track: by language when it is unique on both sides (webOS lists the

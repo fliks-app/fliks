@@ -15,7 +15,7 @@ import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { PlaybackHeartbeat } from './playback/playback-heartbeat';
 import { RemoteService } from './remote.service';
 import { CastSettingsService } from './cast-settings.service';
-import { buildCastAudioOptions, CastPlayerService } from './cast-player.service';
+import { buildCastAudioOptions, castBurnInId, CastPlayerService } from './cast-player.service';
 import { PlaybackSession } from './playback/playback-session';
 import { PlayerSettingsService } from './player-settings.service';
 import { ServerConfigService } from './server-config.service';
@@ -215,6 +215,57 @@ describe('cast session start', () => {
     const { svc } = setup();
     svc.startCast({ ...base, subtitles: [PGS_EN], activeSubtitleId: 'emb-4' });
     expect(priv(svc).activeBurnInId).toBe(12);
+  });
+
+  it('burns in a styled track like a bitmap one: the receiver draws neither', () => {
+    const { svc } = setup();
+    const ass = sub({ id: 'ext-14', styled: true, subtitleDbId: 14 });
+    svc.startCast({ ...base, subtitles: [TEXT_FR, ass, PGS_EN], activeSubtitleId: 'ext-14' });
+    const [text, styled, pgs] = svc.availableSubtitles();
+    expect([text.castTrackId, styled.castTrackId, pgs.castTrackId]).toEqual([1, 14, 12]);
+    expect(priv(svc).activeBurnInId).toBe(14);
+    expect(castBurnInId([TEXT_FR, ass], 'ext-11')).toBeNull();
+  });
+
+  describe('a burn-in the server dropped', () => {
+    const ass = sub({ id: 'ext-14', styled: true, subtitleDbId: 14 });
+    const row = (id: number, burnIn: boolean) => ({
+      id, mediaFileId: MEDIA_FILE_ID, language: 'en', relativePath: `s${id}.ass`, codec: 'ass', burnIn,
+    });
+
+    async function dropped(rows: () => Promise<unknown[]>) {
+      const t = setup();
+      t.svc.startCast({ ...base, subtitles: [TEXT_FR, ass], activeSubtitleId: 'ext-14' });
+      t.streamingApi.getPlaybackInfo.mockImplementation(async (..._a: unknown[]) => ({
+        playMethod: 'Transcode', playUrl: '', sessionId: 'sid', qualities: [], burnInDropped: 14,
+      }));
+      t.subtitlesApi.getForMedia.mockImplementation(() => rows() as never);
+      await priv(t.svc).reloadCastStream();
+      return t;
+    }
+
+    it('stays picked as a text track of the LOAD when the fresh list no longer burns it in', async () => {
+      const { svc, cast } = await dropped(async () => [row(11, false), row(14, false)]);
+
+      expect(cast.loadMedia).toHaveBeenCalledTimes(1);
+      const load = cast.loadMedia.mock.calls[0][0] as { subtitles: { url: string }[]; activeSubtitleTrackId: number };
+      expect(load.subtitles.map((s) => s.url)).toEqual(['ext/7/11', 'ext/7/14']);
+      expect(load.activeSubtitleTrackId).toBe(2);
+      expect(svc.activeSubtitleId()).toBe('ext-14');
+      expect(priv(svc).activeBurnInId).toBeNull();
+    });
+
+    it.each([
+      ['still claims the burn-in', async () => [row(14, true)]],
+      ['is gone', async () => [row(11, false)]],
+      ['fails', async (): Promise<unknown[]> => { throw new Error('offline'); }],
+    ])('clears the pick when the fresh list %s, with no reload loop', async (_why, rows) => {
+      const { svc, cast } = await dropped(rows);
+
+      expect(cast.loadMedia).toHaveBeenCalledTimes(1);
+      expect(svc.activeSubtitleId()).toBeNull();
+      expect(priv(svc).activeBurnInId).toBeNull();
+    });
   });
 
   it('keeps the flags a later pick is remembered with', () => {
@@ -604,6 +655,24 @@ describe('cast quick start', () => {
     expect(startCast.mock.calls[0][0]).toMatchObject({ activeSubtitleId: 'ext-21', activeAudioStreamIndex: 1 });
     expect(h.streamingApi.getPlaybackInfo.mock.calls[0][2]).toBe(21);
     expect(priv(h.svc).activeBurnInId).toBe(21);
+  });
+
+  it('settles a burn-in the server dropped at the first start, like at a reload', async () => {
+    const h = setup({ autoSelect: (subs) => subs[0] });
+    const row = (burnIn: boolean) => ({
+      id: 14, mediaFileId: MEDIA_FILE_ID, language: 'en', codec: 'ass', relativePath: 'a.ass', burnIn,
+    });
+    h.subtitlesApi.getForMedia.mockResolvedValueOnce([row(true)] as never).mockResolvedValue([row(false)] as never);
+    h.streamingApi.getPlaybackInfo.mockImplementation(async (..._a: unknown[]) => ({
+      playMethod: 'Transcode', playUrl: '', sessionId: 'sid', qualities: [], burnInDropped: 14,
+    }));
+
+    await h.svc.quickStart({ mediaFileId: MEDIA_FILE_ID, mediaId: MEDIA_ID, streamInfo: { audio: [] }, startTime: 0 });
+
+    const load = h.cast.loadMedia.mock.calls[0][0] as { subtitles: unknown[]; activeSubtitleTrackId: number };
+    expect([load.subtitles.length, load.activeSubtitleTrackId]).toEqual([1, 1]);
+    expect(h.svc.activeSubtitleId()).toBe('ext-14');
+    expect(priv(h.svc).activeBurnInId).toBeNull();
   });
 
   it('sends the media title, episode label and artwork read from the media, whatever the caller passed', async () => {

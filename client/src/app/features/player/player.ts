@@ -77,7 +77,7 @@ import type { NativeSidecarSubtitle } from '../../core/plugins/native-player.plu
 import { PlayerScreen } from './player-screen';
 import { ImageSize, ImageUrls } from '../../core/pipes/resolve-url.pipe';
 import { PlayerStateService } from '../../core/services/player-state.service';
-import { subtitleManifestRank } from '../../core/utils/subtitle-tracks';
+import { dropClearsPick, subtitleManifestRank } from '../../core/utils/subtitle-tracks';
 import { TrackManagerService, SubtitleOption, type LaunchTracks, launchPickFor, streamIndexForTrack, trackForStreamIndex } from '../../core/services/track-manager.service';
 import { BEST_QUALITY_ID, QualityManagerService } from '../../core/services/quality-manager.service';
 import { SpeedTestService } from '../../core/services/speed-test.service';
@@ -2736,12 +2736,41 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       undefined,
       opts,
     );
-    // The server opened the session without a burn-in it could not apply (a rescan removed it): the pick goes.
+    // The server opened the session without a burn-in it could not apply: the fresh list decides the pick.
     if (onScreen && info.burnInDropped != null && info.burnInDropped === request.burnInId) {
-      this.subs.activeBurnInId = null;
-      this.subs.activeSubtitleId.set(null);
+      await this.settleDroppedBurnIn(info.burnInDropped);
     }
     return info;
+  }
+
+  /** A forced re-read of the item's list; null when it fails, so the list the player has stays. */
+  private async readFreshSubtitles(): Promise<SubtitleOption[] | null> {
+    const fileId = this.mediaFileId;
+    try {
+      const list = await this.trackManager.loadSubtitles(
+        this.mediaId, fileId, this.streamingApi, this.media, { force: true },
+      );
+      if (fileId !== this.mediaFileId) return null;
+      this.subtitleFetch = { fileId, list: Promise.resolve(list) };
+      return list;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The server dropped a burn-in: the fresh list decides. A track it no longer burns in stays picked as text;
+   *  one it still claims, or that is gone, is cleared. */
+  private async settleDroppedBurnIn(subtitleDbId: number): Promise<void> {
+    const fileId = this.mediaFileId;
+    this.subs.activeBurnInId = null;
+    const fresh = await this.readFreshSubtitles();
+    if (fileId !== this.mediaFileId) return;
+    const row = fresh?.find((s) => s.subtitleDbId === subtitleDbId);
+    if (fresh && this.subs.availableSubtitles().length) this.subs.replaceAvailable(fresh);
+    if (dropClearsPick(row)) {
+      this.subs.activeSubtitleId.set(null);
+      this.subs.activeBurnInId = null;
+    }
   }
 
   private readonly muteRangesByFile = new Map<number, Promise<boolean>>();
@@ -2784,8 +2813,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  the list, so no load ships a file that is gone. */
   private async refreshItemSubtitles(): Promise<void> {
     if (this.isOfflinePlayback || !this.subs.availableSubtitles().length) return;
-    this.subtitleFetch = null;
-    this.subs.replaceAvailable(await this.itemSubtitles());
+    const fresh = await this.readFreshSubtitles();
+    if (fresh) this.subs.replaceAvailable(fresh);
   }
 
   /** The subtitle the item opens on, once its list and audio are known. This is the one use
@@ -2793,6 +2822,13 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private async autoSelectSubtitle(): Promise<void> {
     const picked = this.launchPick()?.subtitleId;
     if (this.launchPick()) this.launchTracks = null;
+    const planned = this.subs.activeBurnInId;
+    const plannedSub = planned == null ? undefined : this.subs.availableSubtitles().find((s) => s.subtitleDbId === planned);
+    // The plan already decided a burn-in: the stream carries it, so the pick is that one.
+    if (plannedSub) {
+      await this.subs.applySubtitle(plannedSub);
+      return;
+    }
     await this.trackManager.autoSelectSubtitle(
       this.subs.availableSubtitles(),
       this.availableAudioTracks(),
@@ -2805,18 +2841,22 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     );
   }
 
-  /** Settles before the negotiation whether the automatic selection will pick a text
-   *  subtitle this engine can't sideload, so the first load is already HLS. */
+  /** Settles before the negotiation what the automatic selection will pick: a text subtitle this engine
+   *  can't sideload makes the first load HLS, a burned-in one is negotiated with it, so no reload follows. */
   private async planSubtitleDelivery(): Promise<void> {
     this.subs.needsHlsSubtitles = false;
-    if (!this.subs.textNeedsHls()) return;
+    this.subs.activeBurnInId = null;
     const auto: { sub: SubtitleOption | null } = { sub: null };
     await this.trackManager.autoSelectSubtitle(
       await this.itemSubtitles(), [], null, this.mediaFileId,
       async (sub) => { auto.sub = sub; },
       this.mediaId, this.targetAudioLanguage(), this.launchPick()?.subtitleId,
     );
-    this.subs.needsHlsSubtitles = !!auto.sub && !auto.sub.isImage;
+    const picked = auto.sub;
+    // The mode is unknown before the negotiation: plan as DirectPlay, so only mode-independent burn-ins are carried.
+    const burned = !!picked && this.subs.burnsIn(picked, 'direct');
+    this.subs.activeBurnInId = burned ? (picked.subtitleDbId ?? null) : null;
+    this.subs.needsHlsSubtitles = !!picked && !picked.isImage && !burned && this.subs.textNeedsHls();
   }
 
   /** Sidecar subtitles for the native MediaItem: external files in direct play (HLS ships them as renditions,
@@ -3219,7 +3259,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.launchTracks = tracks;
         return await this.startLocal(position, how);
       }
-      this.adoptTracks(tracks);
+      await this.adoptTracks(tracks);
       const reloaded = await this.loader.run(
         'resume',
         (op) => this.refreshSidAndReload(op, position ?? 0, { preservePause: false, unmute: true, paused }),
@@ -3299,12 +3339,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** A reload negotiates from the player's own picks, so the ones made on the other output are moved over
    *  first, mapped to what this device can do with them. */
-  private adoptTracks(tracks: LaunchTracks | null): void {
+  private async adoptTracks(tracks: LaunchTracks | null): Promise<void> {
     const picked = launchPickFor(tracks, this.mediaFileId);
     if (!picked) return;
     if (picked.audioStreamIndex != null) this.activeAudioStreamIndex = picked.audioStreamIndex;
     if (picked.subtitleId === undefined) return;
-    const sub = this.subs.availableSubtitles().find((s) => s.id === picked.subtitleId);
+    const sub = (await this.itemSubtitles()).find((s) => s.id === picked.subtitleId);
     this.subs.activeSubtitleId.set(sub?.id ?? null);
     this.subs.activeBurnInId = sub && this.subs.burnsIn(sub) ? (sub.subtitleDbId ?? null) : null;
   }

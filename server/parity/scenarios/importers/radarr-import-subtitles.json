@@ -48,6 +48,7 @@
       "expect": {
         "body": [
           {
+            "burnIn": false,
             "codec": null,
             "episodeId": null,
             "errorMessage": null,
@@ -76,6 +77,7 @@
             "translationProviderName": null
           },
           {
+            "burnIn": false,
             "codec": null,
             "episodeId": null,
             "errorMessage": null,

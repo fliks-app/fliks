@@ -2789,6 +2789,8 @@
       "throttle_threshold_help": "Quantos segundos o codificador pode ficar à frente da reprodução antes de pausar (mínimo 60, 90 por predefinição). Retoma a metade desse valor.",
       "auto_crop": "Permitir a transcodificação para remover as barras pretas",
       "auto_crop_help": "Os leitores que recortam por si recebem o fluxo original, os outros uma versão recodificada. Para remover as barras do ficheiro de forma definitiva, use um perfil de otimização.",
+      "burn_in_styled": "Incorporar legendas com estilo (ASS)",
+      "burn_in_styled_help": "Mantém tipos de letra e posições. Os dispositivos que não as conseguem mostrar recebem uma transcodificação.",
       "qsv_preset": "Predefinição de codificação (Intel QSV, CPU HEVC/AV1)",
       "qsv_preset_help": "De veryfast a veryslow: velocidade contra qualidade nas transcodificações de reprodução. O H.264 por CPU usa sempre veryfast; sem efeito em VAAPI e NVENC.",
       "tonemap_algo": "Algoritmo de tone-mapping HDR → SDR",

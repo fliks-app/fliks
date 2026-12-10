@@ -17,11 +17,14 @@ function controller(): SubtitleController {
   TestBed.configureTestingModule({
     providers: [
       SubtitleController,
-      ...[PlaybackSession, AuthService, BrowserDeviceProfileService, TrackManagerService, ToastService, TranslateService, ControlsVisibilityService]
+      { provide: BrowserDeviceProfileService, useValue: { engineTraits: () => ({}) } },
+      ...[PlaybackSession, AuthService, TrackManagerService, ToastService, TranslateService, ControlsVisibilityService]
         .map((provide) => ({ provide, useValue: {} })),
     ],
   });
-  return TestBed.inject(SubtitleController);
+  const ctl = TestBed.inject(SubtitleController);
+  ctl.attach({ playbackMode: () => 'direct' } as never);
+  return ctl;
 }
 
 describe('SubtitleController.replaceAvailable', () => {

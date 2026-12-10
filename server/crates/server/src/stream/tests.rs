@@ -280,6 +280,7 @@ async fn the_recorded_engine_answer_gives_the_recorded_body(pool: PgPool) {
     assert_eq!(req["decide"]["media"]["contentType"], "video/x-matroska");
     assert_eq!(req["decide"]["selection"]["tokenParam"], "?token=tok");
     assert_eq!(req["decide"]["selection"]["requestedQuality"], "360p");
+    assert_eq!(req["decide"]["selection"]["burnInIsText"], false);
     assert!(req["decide"]["device"].get("futureField").is_none());
     assert_eq!(
         (
@@ -1265,10 +1266,22 @@ async fn an_unresolvable_burn_in_pick_is_dropped_and_reported(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_burn_in_overlays_an_image_track_and_drops_a_text_one(pool: PgPool) {
+async fn a_burn_in_sends_its_source_and_never_a_filter(pool: PgPool) {
     let c = ctx(pool, true).await;
     fs::write(c.dir.join("clip.srt"), b"x").unwrap();
+    fs::write(c.dir.join("clip.ass"), b"x").unwrap();
     fs::write(c.dir.join("clip.sup"), b"x").unwrap();
+    let set_styled = |on: &'static str| {
+        let pool = c.pool.clone();
+        async move {
+            sqlx::query(r#"INSERT INTO app_settings ("key", "value") VALUES ($1, $2) ON CONFLICT ("key") DO UPDATE SET "value" = $2"#)
+                .bind("streaming_burn_in_styled_subtitles")
+                .bind(on)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
     let add = |path: Option<&'static str>, index: Option<i32>, codec: &'static str| {
         let (pool, media, file) = (c.pool.clone(), c.media, c.file);
         async move {
@@ -1298,23 +1311,69 @@ async fn a_burn_in_overlays_an_image_track_and_drops_a_text_one(pool: PgPool) {
                 .unwrap()
                 .body
                 .clone();
-            (body["burnInDropped"].clone(), req["burnIn"].clone())
+            (
+                body["burnInDropped"].clone(),
+                req["burnIn"].clone(),
+                req["decide"]["selection"]["burnInIsText"].clone(),
+            )
         }
     };
-    for (path, index) in [(Some("clip.srt"), None), (None, Some(3))] {
-        let id = add(path, index, "subrip").await;
-        assert_eq!(burn_in(id).await, (json!(id), Value::Null));
+
+    let (dropped, embedded, is_text) = burn_in(add(None, Some(4), "hdmv_pgs_subtitle").await).await;
+    assert_eq!(
+        (dropped, embedded, is_text),
+        (
+            Value::Null,
+            json!({"type": "image", "streamIndex": 4}),
+            json!(false)
+        )
+    );
+    let (_, sidecar, _) = burn_in(add(Some("clip.sup"), None, "hdmv_pgs_subtitle").await).await;
+    assert_eq!(sidecar["type"], "image");
+    assert!(sidecar["path"].as_str().unwrap().ends_with("clip.sup"));
+    assert!(sidecar.get("text").is_none() && sidecar.get("filter").is_none());
+
+    let styled_sidecar = add(Some("clip.ass"), None, "ass").await;
+    let styled_embedded = add(None, Some(3), "ass").await;
+    let srt_sidecar = add(Some("clip.srt"), None, "subrip").await;
+    let srt_embedded = add(None, Some(3), "subrip").await;
+    for id in [styled_sidecar, styled_embedded, srt_sidecar, srt_embedded] {
+        assert_eq!(
+            burn_in(id).await,
+            (json!(id), Value::Null, json!(false)),
+            "off: {id}"
+        );
     }
 
-    let (dropped, embedded) = burn_in(add(None, Some(4), "hdmv_pgs_subtitle").await).await;
-    assert_eq!(
-        (dropped, embedded),
-        (Value::Null, json!({"streamIndex": 4}))
+    set_styled("true").await;
+    for id in [srt_sidecar, srt_embedded] {
+        assert_eq!(
+            burn_in(id).await,
+            (json!(id), Value::Null, json!(false)),
+            "srt: {id}"
+        );
+    }
+    let (dropped, sidecar, is_text) = burn_in(styled_sidecar).await;
+    assert_eq!((dropped, is_text), (Value::Null, json!(true)));
+    assert_eq!(sidecar["type"], "text");
+    assert!(sidecar.get("filter").is_none() && sidecar.get("path").is_none());
+    assert!(
+        sidecar["text"]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("clip.ass")
     );
+    assert_eq!(sidecar["text"]["cueOffsetS"], 0.0);
+    assert!(sidecar["text"].get("ordinal").is_none());
 
-    let (_, sidecar) = burn_in(add(Some("clip.sup"), None, "hdmv_pgs_subtitle").await).await;
-    assert_eq!(sidecar.as_object().unwrap().len(), 1);
-    assert!(sidecar["path"].as_str().unwrap().ends_with("clip.sup"));
+    let (_, embedded, is_text) = burn_in(styled_embedded).await;
+    assert_eq!(
+        (embedded, is_text),
+        (
+            json!({"type": "text", "streamIndex": 3, "text": {"ordinal": 0}}),
+            json!(true)
+        )
+    );
 }
 
 #[sqlx::test(migrations = false)]

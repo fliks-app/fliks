@@ -20,6 +20,7 @@ use axum::{
 };
 use fliks_domain::{
     acl::{Action, Subject},
+    burn_in::burns_in,
     subtitle_score::Candidate,
 };
 use serde::Deserialize;
@@ -86,10 +87,12 @@ pub async fn list(State(st): State<AppState>, a: Authed, id: One) -> Res<Json<Ve
     let PathParams(id) = id?;
     gate_media(&st, &a, id).await?;
     let rows = model::of_media(&st.db, id).await?;
+    let styled = crate::stream::styled_enabled(&st.db).await?;
     Ok(Json(
         rows.iter()
             .map(|r| {
                 let mut v = r.json();
+                v["burnIn"] = json!(burns_in(r.codec.as_deref(), r.file_path.as_deref(), styled));
                 if let Some(p) = st.subtitles.translation_progress(r.id) {
                     v["translationProgress"] = json!(p);
                 }

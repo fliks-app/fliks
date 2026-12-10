@@ -26,6 +26,8 @@ export interface SubtitleFileRow {
   syncOffset?: number;
   streamIndex?: number | null;
   codec?: string | null;
+  /** The server shows this track burned in: an image, or ASS/SSA when the admin opted in. */
+  burnIn?: boolean;
   /** Percentage of a translation the server is running right now. Absent once
    *  the run ends, or when no process is translating this row. */
   translationProgress?: number | null;

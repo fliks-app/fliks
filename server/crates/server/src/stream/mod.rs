@@ -1,6 +1,7 @@
 //! Playback control plane (`docs/spec/playback-info.md`): playback-info, `info/*`, EDL, session stop,
 //! source scans, host hardware and the admin streams and cache routes.
 mod burn_in;
+pub(crate) use burn_in::styled_enabled;
 mod db;
 mod edl;
 mod file;

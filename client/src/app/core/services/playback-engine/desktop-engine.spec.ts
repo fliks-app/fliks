@@ -132,6 +132,16 @@ describe('DesktopEngine subtitle selection', () => {
     expect(lastSelected()).toBe(second.id);
   });
 
+  it('draws an embedded track from the container when the player passes no sidecar', async () => {
+    const container = embedded({ language: 'en', ffIndex: 2 });
+    bridge.getSubtitleTracks.mockResolvedValue([container]);
+    const handle = await engine.addTextTrack('', 'en', '', false, 0);
+    tracksChanged([container]);
+    engine.selectTextTrack({ ...handle, embIndex: 2, image: false });
+    expect(bridge.subAdd).not.toHaveBeenCalled();
+    expect(lastSelected()).toBe(container.id);
+  });
+
   it('selects an image subtitle by stream index', () => {
     const text = embedded({ language: 'en', ffIndex: 2 });
     const pgs = embedded({ language: 'en', ffIndex: 4, image: true });

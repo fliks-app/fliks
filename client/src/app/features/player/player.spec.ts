@@ -2685,6 +2685,21 @@ describe('PlayerComponent native sidecar subtitles', () => {
     ]);
   });
 
+  it('lists a styled external file too: burn-in is a delivery choice, the track stays a text sidecar', async () => {
+    const { h, engine } = await sidecarHarness({
+      [EP1_FILE_ID]: [
+        subOption('ext-1', 'en', { subtitleDbId: 1, styled: true }),
+        subOption('ext-2', 'en', { subtitleDbId: 2, isImage: true, url: '' }),
+      ],
+    });
+
+    await h.component.prepareLoad();
+
+    expect(engine.setPreloadedSubtitles).toHaveBeenCalledWith([
+      { url: '/ext-1', language: 'en', label: 'ext-1', forced: false },
+    ]);
+  });
+
   it('hands each load the sidecars of the file and mode it is about to play', async () => {
     const { h, engine } = await sidecarHarness({
       [EP1_FILE_ID]: [subOption('ext-1', 'en', { subtitleDbId: 1 })],
@@ -3179,6 +3194,209 @@ describe('PlayerComponent subtitle delivery', () => {
     });
   });
 
+  describe('styled subtitles', () => {
+    const styled = (id: string, language = 'en') => dbSub(id, language, { styled: true });
+
+    it.each([EngineKind.WEB, EngineKind.IOS, EngineKind.ANDROID, EngineKind.ANDROID_TV, EngineKind.TIZEN, EngineKind.WEBOS])(
+      'are burned in on %s',
+      async (kind) => {
+        const h = await deliveryHarness(kind);
+        answerLikeServer(h);
+        h.component.subs.availableSubtitles.set([styled('ext-9')]);
+
+        await h.component.subs.selectSubtitle(h.component.subs.availableSubtitles()[0]);
+
+        expect(negotiations(h).at(-1)![2]).toBe(9);
+        expect(h.engine.addTextTrack).not.toHaveBeenCalled();
+      },
+    );
+
+    it('are drawn as text by an engine that renders them', async () => {
+      const h = await deliveryHarness(EngineKind.DESKTOP);
+      h.component.subs.availableSubtitles.set([styled('ext-9')]);
+
+      await h.component.subs.selectSubtitle(h.component.subs.availableSubtitles()[0]);
+
+      expect(negotiations(h)).toHaveLength(0);
+      expect(h.engine.addTextTrack).toHaveBeenCalled();
+    });
+
+    it('stay text renditions for the Nth-pick ordinal: an SRT next to an ASS of the same language is the 2nd', async () => {
+      const h = await deliveryHarness(EngineKind.WEB);
+      const ass = styled('ext-1');
+      const srt = dbSub('ext-2', 'en');
+      h.component.subs.availableSubtitles.set([ass, srt]);
+
+      expect([ass, srt].map((s) => h.component.subs.subtitleOrdinal(s))).toEqual([0, 1]);
+    });
+
+    it('burns an embedded track in off DirectPlay on desktop, and draws it from the container in DirectPlay', async () => {
+      const h = await deliveryHarness(EngineKind.DESKTOP);
+      const emb = styled('emb-4');
+      expect(h.component.subs.burnsIn(emb, 'direct')).toBe(false);
+      expect(h.component.subs.burnsIn(emb, 'remux')).toBe(true);
+      expect(h.component.subs.burnsIn(styled('ext-4'), 'remux')).toBe(false);
+
+      h.state.playbackMode.set('direct');
+      h.component.subs.availableSubtitles.set([emb]);
+      await h.component.subs.selectSubtitle(emb);
+
+      expect(h.engine.addTextTrack.mock.calls[0][0]).toBe('');
+    });
+
+    describe('a list that changed under the player', () => {
+      const reloadWith = async (h: Harness, fresh: unknown[]) => {
+        (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn(async () => fresh);
+        await h.component.reloadStream();
+      };
+
+      it('carries a burn-in the setting turned on in the same reload', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        h.component.subs.availableSubtitles.set([dbSub('ext-9', 'en')]);
+        h.component.subs.activeSubtitleId.set('ext-9');
+
+        await reloadWith(h, [styled('ext-9')]);
+
+        expect(negotiations(h).map((c) => c[2])).toEqual([9]);
+        expect(h.component.subs.activeBurnInId).toBe(9);
+      });
+
+      const dropped = async (fresh: unknown) => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        (h.streamingApi.getPlaybackInfo as any).mockImplementation(async (id: number, _p: any, burnIn?: number) =>
+          buildPi(id, burnIn ? { burnInDropped: burnIn } : {}),
+        );
+        const stale = styled('ext-9');
+        const reads = vi.fn().mockResolvedValueOnce([stale]).mockResolvedValue(fresh);
+        (TestBed.inject(TrackManagerService) as any).loadSubtitles = reads;
+        h.component.subs.availableSubtitles.set([stale]);
+        h.component.subs.activeSubtitleId.set('ext-9');
+        h.component.subs.activeBurnInId = 9;
+        await h.component.reloadStream();
+        return h;
+      };
+
+      it('keeps the pick as text when the fresh list no longer burns it in, with no reload loop', async () => {
+        const h = await dropped([dbSub('ext-9', 'en')]);
+        await vi.waitFor(() => expect(h.engine.addTextTrack).toHaveBeenCalled());
+
+        expect(negotiations(h)).toHaveLength(1);
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+        expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+
+      it('clears the pick when the fresh list still claims the burn-in', async () => {
+        const h = await dropped([styled('ext-9')]);
+
+        expect(negotiations(h)).toHaveLength(1);
+        expect(h.component.subs.activeSubtitleId()).toBeNull();
+        expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+
+      it('keeps the list, the pick and the burn-in when the re-read fails', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        const burned = styled('ext-9');
+        (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn().mockRejectedValue(new Error('offline'));
+        h.component.subs.availableSubtitles.set([burned]);
+        h.component.subs.activeSubtitleId.set('ext-9');
+        h.component.subs.activeBurnInId = 9;
+
+        await h.component.reloadStream();
+
+        expect(h.component.subs.availableSubtitles()).toEqual([burned]);
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+        expect(h.component.subs.activeBurnInId).toBe(9);
+        expect(negotiations(h).map((c) => c[2])).toEqual([9]);
+      });
+
+      it('drops a re-read that finishes after the item changed', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        let release!: (l: unknown[]) => void;
+        const tracks = TestBed.inject(TrackManagerService) as any;
+        tracks.loadSubtitles = vi.fn(() => new Promise((r) => (release = r)));
+        const current = dbSub('ext-1', 'en');
+        h.component.subs.availableSubtitles.set([current]);
+
+        const run = h.component.reloadStream();
+        await vi.waitFor(() => expect(tracks.loadSubtitles).toHaveBeenCalled());
+        h.component.setItem({ fileId: 99 });
+        h.component.subs.activeBurnInId = 5;
+        release([dbSub('ext-2', 'fr')]);
+        await run;
+
+        expect(h.component.subs.availableSubtitles()).toEqual([current]);
+        expect((h.component as any).subtitleFetch?.fileId).not.toBe(99);
+        expect(h.component.subs.activeBurnInId).toBe(5);
+      });
+
+      it('moves the burn-in with a successor that replaces the burned track', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        h.component.subs.availableSubtitles.set([styled('ext-1')]);
+        h.component.subs.activeSubtitleId.set('ext-1');
+        h.component.subs.activeBurnInId = 1;
+
+        h.component.subs.replaceAvailable([dbSub('ext-2', 'en')]);
+
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-2');
+        expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+    });
+
+    describe('resync', () => {
+      const open = async (kind: EngineKind, active: string | null) => {
+        const h = await deliveryHarness(kind);
+        answerLikeServer(h);
+        const tracks = [styled('ext-1'), dbSub('ext-2', 'fr'), pgs('emb-9')];
+        h.component.subs.availableSubtitles.set(tracks);
+        h.component.subs.activeSubtitleId.set(active);
+        return h;
+      };
+
+      it('is offered for soft text only: not a burned-in or bitmap track', async () => {
+        const h = await open(EngineKind.WEB, null);
+        expect(h.component.subs.syncTextTracks().map((s: { id: string }) => s.id)).toEqual(['ext-2']);
+      });
+
+      it('includes a styled track an engine draws itself', async () => {
+        const h = await open(EngineKind.DESKTOP, null);
+        expect(h.component.subs.syncTextTracks().map((s: { id: string }) => s.id)).toEqual(['ext-1', 'ext-2']);
+      });
+
+      it('is not offered while the active track is burned in, and opening it switches nothing', async () => {
+        const h = await open(EngineKind.WEB, 'ext-1');
+        expect(h.component.subs.canSync()).toBe(false);
+
+        h.component.subs.onOpenSubtitleSync(null);
+
+        expect(h.component.subs.subtitleSyncOpen()).toBe(false);
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-1');
+        expect(negotiations(h)).toHaveLength(0);
+      });
+
+      it('is not offered for an embedded bitmap the engine draws itself in DirectPlay', async () => {
+        const h = await open(EngineKind.ANDROID, 'emb-9');
+        h.state.playbackMode.set('direct');
+
+        expect(h.component.subs.canSync()).toBe(false);
+        h.component.subs.onOpenSubtitleSync(null);
+        expect(h.component.subs.subtitleSyncOpen()).toBe(false);
+      });
+
+      it('opens on a soft track and picks the first one only when nothing is active', async () => {
+        const h = await open(EngineKind.WEB, null);
+        expect(h.component.subs.canSync()).toBe(true);
+
+        h.component.subs.onOpenSubtitleSync(null);
+
+        expect(h.component.subs.subtitleSyncOpen()).toBe(true);
+        await vi.waitFor(() => expect(h.component.subs.activeSubtitleId()).toBe('ext-2'));
+      });
+    });
+  });
+
   describe('text subtitles on an engine that cannot sideload them in DirectPlay', () => {
     const text = () => dbSub('ext-1', 'en');
 
@@ -3234,9 +3452,9 @@ describe('PlayerComponent subtitle delivery', () => {
     });
 
     describe('before the first negotiation', () => {
-      const withAutoPick = (h: Harness, pick: unknown) => {
+      const withAutoPick = (h: Harness, pick: unknown, list: unknown[] = [text(), pgs('emb-9')]) => {
         const tracks = TestBed.inject(TrackManagerService) as any;
-        tracks.loadSubtitles = vi.fn(async () => [text(), pgs('emb-9')]);
+        tracks.loadSubtitles = vi.fn(async () => list);
         tracks.autoSelectSubtitle = vi.fn(async (_s: unknown, _a: unknown, _i: unknown, _f: unknown, onSelect: (s: unknown) => Promise<unknown>) => {
           await onSelect(pick);
         });
@@ -3269,13 +3487,74 @@ describe('PlayerComponent subtitle delivery', () => {
         expect(negotiations(h)[0][1].needsHlsSubtitles).toBeUndefined();
       });
 
-      it('does not even fetch the list for an engine that sideloads', async () => {
+      it('fetches the list on any engine: a burned-in pick belongs in the first negotiation', async () => {
         const h = await deliveryHarness(EngineKind.WEB);
         const tracks = withAutoPick(h, text());
 
         await h.component.planSubtitleDelivery();
 
-        expect(tracks.loadSubtitles).not.toHaveBeenCalled();
+        expect(tracks.loadSubtitles).toHaveBeenCalledTimes(1);
+      });
+
+      it('negotiates an automatic styled pick burned in, then neither the pick nor a reload renegotiates it', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        const styled = dbSub('ext-9', 'en', { styled: true });
+        withAutoPick(h, styled, [styled]);
+
+        await h.component.planSubtitleDelivery();
+        await h.component.negotiatePlayback();
+        expect(negotiations(h)[0][2]).toBe(9);
+        expect(h.component.subs.needsHlsSubtitles).toBe(false);
+
+        h.component.subs.availableSubtitles.set([styled]);
+        await h.component.subs.applySubtitle(styled);
+        expect(negotiations(h)).toHaveLength(1);
+        expect(h.engine.addTextTrack).not.toHaveBeenCalled();
+
+        await h.component.reloadStream();
+        expect(negotiations(h).map((c) => c[2])).toEqual([9, 9]);
+        expect(h.component.subs.activeBurnInId).toBe(9);
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+      });
+
+      it('does not plan a burn-in from the previous item\'s mode: an embedded bitmap is judged as DirectPlay', async () => {
+        const h = await deliveryHarness(EngineKind.ANDROID);
+        h.state.playbackMode.set('transcode');
+        withAutoPick(h, pgs('emb-9'));
+
+        await h.component.planSubtitleDelivery();
+        await h.component.negotiatePlayback();
+
+        expect(negotiations(h)[0][2]).toBeUndefined();
+        expect(h.component.subs.activeBurnInId).toBeNull();
+      });
+
+      it('applies the planned pick after load instead of deciding again', async () => {
+        const h = await deliveryHarness(EngineKind.WEB);
+        answerLikeServer(h);
+        const styled = dbSub('ext-9', 'en', { styled: true });
+        const tracks = withAutoPick(h, styled, [styled]);
+        await h.component.planSubtitleDelivery();
+        await h.component.negotiatePlayback();
+        h.component.subs.availableSubtitles.set([styled]);
+        tracks.autoSelectSubtitle.mockClear();
+
+        await h.component.autoSelectSubtitle();
+
+        expect(tracks.autoSelectSubtitle).not.toHaveBeenCalled();
+        expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+        expect(negotiations(h)).toHaveLength(1);
+      });
+
+      it('leaves an automatic styled pick as text on an engine that draws it', async () => {
+        const h = await deliveryHarness(EngineKind.DESKTOP);
+        withAutoPick(h, dbSub('ext-9', 'en', { styled: true }));
+
+        await h.component.planSubtitleDelivery();
+        await h.component.negotiatePlayback();
+
+        expect(negotiations(h)[0][2]).toBeUndefined();
       });
 
       it('applies to the next episode\'s first negotiation too', async () => {
@@ -3326,6 +3605,20 @@ describe('PlayerComponent launch picks', () => {
     await h.component.autoSelectSubtitle();
 
     expect(tracks.autoSelectSubtitle.mock.calls.map((c: unknown[]) => c[7])).toEqual([null, undefined]);
+  });
+
+  it('adopts a handed-over pick against the item\'s own list, not the menu the receiver emptied', async () => {
+    const h = await createHarness();
+    (TestBed.inject(BrowserDeviceProfileService) as any).engineTraits = () => ENGINE_TRAITS[EngineKind.WEB];
+    (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn(async () => [
+      subOption('ext-9', 'en', { subtitleDbId: 9, styled: true }),
+    ]);
+    h.component.subs.availableSubtitles.set([]);
+
+    await h.component.adoptTracks({ fileId: MAIN_FILE_ID, subtitleId: 'ext-9' });
+
+    expect(h.component.subs.activeSubtitleId()).toBe('ext-9');
+    expect(h.component.subs.activeBurnInId).toBe(9);
   });
 
   it('plans the HLS subtitle delivery for the picked subtitle', async () => {
@@ -4107,16 +4400,16 @@ describe('PlayerComponent: every load goes through the loader', () => {
     expect(recover).toHaveBeenCalledWith('other');
   });
 
-  it('a burn-in restored after a reload runs as a reload of its own once the first ended', async () => {
+  it('a burn-in the refreshed list requires is carried by the reload itself, not by a second one', async () => {
     const h = await createHarness();
     h.component.subs.availableSubtitles.set([subOption('emb-9', 'en', { subtitleDbId: 9, isImage: true, url: '' })]);
     h.component.subs.activeSubtitleId.set('emb-9');
 
     expect(await h.component.reloadStream()).toBe('done');
 
-    await vi.waitFor(() => expect(h.engine.load).toHaveBeenCalledTimes(2));
-    expect(h.component.subs.activeBurnInId).toBe(9);
-    expect(optsOf(h, 1)).toMatchObject({ replaces: await sidOf(h, 0) });
     await vi.waitFor(() => expect(h.component.loader.busy()).toBe(false));
+    expect(h.engine.load).toHaveBeenCalledTimes(1);
+    expect(h.component.subs.activeBurnInId).toBe(9);
+    expect((h.streamingApi.getPlaybackInfo as any).mock.calls[0][2]).toBe(9);
   });
 });

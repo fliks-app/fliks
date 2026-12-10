@@ -18,10 +18,9 @@ import { StreamingApiService, type PlaybackState } from '../../../core/services/
 import { OfflinePlaybackSyncService } from '../../../core/services/offline-playback-sync.service';
 import {
   PlayerSettingsService,
-  parseRememberedSubtitle,
   type AudioStreamChoice,
 } from '../../../core/services/player-settings.service';
-import { TrackManagerService, type LaunchTracks } from '../../../core/services/track-manager.service';
+import { TrackManagerService, matchRememberedSubtitle, type LaunchTracks } from '../../../core/services/track-manager.service';
 import { TvService } from '../../../core/services/tv.service';
 import type { DownloadStatus } from '../../../core/services/download-status';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
@@ -38,7 +37,6 @@ import {
   remainingLabel,
   resolutionFromQualityName,
 } from '../../../core/utils/player.utils';
-import { normalizeLangTag } from '../../../core/utils/language.utils';
 import { hasProviderId } from '../../../core/utils/media-identity';
 import { loadPlayer } from '../../../features/player/load-player';
 import { KIND_REGISTRY, kindOf } from '../../../core/media-kinds';
@@ -88,7 +86,7 @@ export interface DetailHeroSubtitle {
   forced?: boolean;
   hearingImpaired?: boolean;
   /** Bitmap (PGS/VOBSUB) track. */
-  image?: boolean;
+  isImage?: boolean;
 }
 
 export interface DetailHeroBadge {
@@ -453,15 +451,7 @@ export class DetailHeroComponent {
 
     const saved = this.playerSettings.getRememberedSubtitleTrack(mediaId);
     if (saved && saved !== 'off') {
-      const { language: lang, forced: wantForced, image: wantImage, hearingImpaired: wantHi, variant } =
-        parseRememberedSubtitle(saved);
-      const subs = this.subtitles();
-      const find = (ok: (s: DetailHeroSubtitle) => boolean) =>
-        subs.find(s => ok(s) && s.language === lang && !!s.image === wantImage && !!s.forced === wantForced && !!s.hearingImpaired === wantHi)
-        ?? subs.find(s => ok(s) && s.language === lang && !!s.image === wantImage && !!s.forced === wantForced)
-        ?? subs.find(s => ok(s) && s.language === lang && !!s.image === wantImage)
-        ?? subs.find(s => ok(s) && s.language === lang && !s.forced);
-      const match = (variant ? find(s => normalizeLangTag(s.languageTag) === variant) : undefined) ?? find(() => true);
+      const match = matchRememberedSubtitle(this.subtitles(), saved);
       this.selectedSubtitleId.set(match?.id ?? null);
     } else {
       this.selectedSubtitleId.set(null);
@@ -573,7 +563,7 @@ export class DetailHeroComponent {
       this.trackManager.saveSubtitleSelection(mediaId, null);
     } else {
       const sub = this.subtitles().find(s => s.id === id);
-      if (sub) this.trackManager.saveSubtitleSelection(mediaId, sub.language, sub.forced, sub.id.startsWith('emb-'), sub.image, sub.hearingImpaired, sub.languageTag);
+      if (sub) this.trackManager.saveSubtitleSelection(mediaId, sub.language, sub.forced, sub.id.startsWith('emb-'), sub.isImage, sub.hearingImpaired, sub.languageTag);
     }
   }
 

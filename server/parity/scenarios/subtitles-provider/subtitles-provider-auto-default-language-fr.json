@@ -86,6 +86,7 @@
       "expect": {
         "body": [
           {
+            "burnIn": false,
             "codec": null,
             "episodeId": null,
             "errorMessage": null,

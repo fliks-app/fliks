@@ -2789,6 +2789,8 @@
       "throttle_threshold_help": "How far ahead of playback the encoder may get before it pauses, in seconds (at least 60, default 90). Resumes at half this value.",
       "auto_crop": "Allow transcoding to remove black bars",
       "auto_crop_help": "Players that crop by themselves receive the original stream, the others a re-encoded version. To remove the bars from the file for good, use an optimization profile.",
+      "burn_in_styled": "Burn in styled subtitles (ASS)",
+      "burn_in_styled_help": "Keeps fonts and positions. Devices that can't draw them get a transcode.",
       "qsv_preset": "Encoding preset (Intel QSV, CPU HEVC/AV1)",
       "qsv_preset_help": "From veryfast to veryslow: speed against quality for playback transcodes. CPU H.264 always uses veryfast; no effect on VAAPI or NVENC.",
       "tonemap_algo": "HDR → SDR tone-mapping algorithm",

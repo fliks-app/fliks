@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TrackManagerService, pickSubtitle } from './track-manager.service';
+import { TrackManagerService, matchRememberedSubtitle, pickSubtitle } from './track-manager.service';
 import type { SubtitleOption } from './track-manager.service';
 import { PlayerSettingsService } from './player-settings.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
@@ -50,6 +50,21 @@ describe('pickSubtitle', () => {
 
   it('never crosses languages', () => {
     expect(pickSubtitle([sub('eng', 'eng')], 'fra', { forced: false, hi: 'any' })).toBeUndefined();
+  });
+});
+
+describe('matchRememberedSubtitle', () => {
+  const pgs = sub('emb-3', 'en', { isImage: true });
+  const srt = sub('ext-4', 'en');
+
+  it('restores a bitmap track only for a bitmap pick', () => {
+    expect(matchRememberedSubtitle([pgs], 'en')).toBeUndefined();
+    expect(matchRememberedSubtitle([pgs, srt], 'en')?.id).toBe('ext-4');
+    expect(matchRememberedSubtitle([srt, pgs], 'en:image')?.id).toBe('emb-3');
+  });
+
+  it('never crosses forced-ness', () => {
+    expect(matchRememberedSubtitle([srt], 'en:forced')).toBeUndefined();
   });
 });
 
@@ -261,10 +276,20 @@ describe('TrackManagerService.loadSubtitles: bitmap delivery', () => {
     return TestBed.inject(TrackManagerService).loadSubtitles(1, 1, streamingApi as never, media);
   }
 
+  it('reports a failed forced read and swallows an ordinary one', async () => {
+    await load([]);
+    getForMedia.mockRejectedValue(new Error('offline'));
+    const tm = TestBed.inject(TrackManagerService);
+    const read = (opts: object) => tm.loadSubtitles(1, 1, {} as never, null, opts);
+
+    await expect(read({ force: true })).rejects.toThrow('offline');
+    expect(await read({})).toEqual([]);
+  });
+
   it('asks for the list before the media resolves, then merges its streamInfo tracks', async () => {
     let resolveMedia!: (m: { files: { id: number; streamInfo: unknown }[] }) => void;
     const options = load([], new Promise((r) => (resolveMedia = r)));
-    expect(getForMedia).toHaveBeenCalledWith(1);
+    expect(getForMedia).toHaveBeenCalledWith(1, {});
     resolveMedia({ files: [{ id: 1, streamInfo: { subtitles: [{ streamIndex: 2, codec: 'subrip', language: 'eng' }] } }] });
     expect((await options).map((o) => o.id)).toEqual(['emb-2']);
   });

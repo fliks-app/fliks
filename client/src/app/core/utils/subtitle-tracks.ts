@@ -12,6 +12,7 @@ export interface SubtitleRowLike {
   relativePath?: string | null;
   streamIndex?: number | null;
   providerType?: string | null;
+  burnIn?: boolean;
 }
 
 /** Embedded subtitle streams as `streamInfo.subtitles` lists them. */
@@ -63,6 +64,22 @@ export interface SubtitleTrack {
   providerType: string | null;
   /** Bitmap track (PGS/VOBSUB…) that can't be served as text — burn-in only. */
   isImage: boolean;
+  /** ASS/SSA the admin lets burn-in carry: a client that can't draw the styling burns it in. */
+  styled: boolean;
+}
+
+/** The one rule for burn-in by track type: an image unless the engine draws it from this playback,
+ *  styled ASS/SSA unless the engine draws it. */
+export function burnsInTrack(
+  t: { isImage?: boolean; styled?: boolean },
+  draws: { image: boolean; styled: boolean },
+): boolean {
+  return t.isImage ? !draws.image : !!t.styled && !draws.styled;
+}
+
+/** After the server dropped a burn-in: whether the fresh row still claims one (or is gone), so the pick must go. */
+export function dropClearsPick(fresh: { isImage?: boolean; styled?: boolean } | undefined): boolean {
+  return !fresh || !!fresh.isImage || !!fresh.styled;
 }
 
 /** The stable id of a subtitle row, or null when it is neither a sidecar file nor in-container. */
@@ -99,6 +116,7 @@ export function buildSubtitleTracks(
     seen.add(key);
 
     const markers = embeddedStream(sub, streams)?.trackMarkers ?? [];
+    const isImage = isImageBasedSubtitleCodec(sub.codec);
     out.push({
       key,
       subtitleId: sub.id,
@@ -113,7 +131,8 @@ export function buildSubtitleTracks(
       trackMarkers: markers,
       kind,
       providerType: sub.providerType ?? null,
-      isImage: isImageBasedSubtitleCodec(sub.codec),
+      isImage,
+      styled: !!sub.burnIn && !isImage,
     });
   }
   return out;

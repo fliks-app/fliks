@@ -14,7 +14,7 @@
       [disabled]="syncing()"
       (ngModelChange)="changeTrack($event)"
     >
-      @for (sub of textTracks(); track sub.id) {
+      @for (sub of subtitles(); track sub.id) {
         <option [value]="sub.id">{{ sub.menuHead || sub.label }}{{ sub.menuSub ? ' - ' + sub.menuSub : '' }}</option>
       }
     </select>
