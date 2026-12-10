@@ -78,15 +78,8 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
   });
   readonly atStart = signal(true);
   readonly atEnd = signal(false);
-  /** Arrows show only within {@link EDGE_ZONE_PX} of an edge, so they don't cover the middle cards. */
-  readonly showLeft = signal(false);
-  readonly showRight = signal(false);
-  private static readonly EDGE_ZONE_PX = 80;
 
   private readonly scrollerEl = viewChild<ElementRef<HTMLElement>>('scroller');
-  private readonly wrapEl = viewChild<ElementRef<HTMLElement>>('wrap');
-  /** Read once per hover: a layout read per mousemove would cost more than the arrows it drives. */
-  private wrapRect: DOMRect | null = null;
   private resizeObserver?: ResizeObserver;
   /** Offset per page: a detached subtree loses its scroll, and one instance can span pages (an episode page across its param). */
   private readonly parked = new Map<string, number>();
@@ -100,25 +93,16 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
         if (el) untracked(() => this.grow(el));
       },
     });
-    // Plain passive listeners: a template binding would run change detection on every scroll and mousemove.
+    // Plain passive listener: a template binding would run change detection on every scroll.
     afterNextRender(() => {
       const scroller = this.scrollerEl()?.nativeElement;
-      const wrap = this.wrapEl()?.nativeElement;
-      if (!scroller || !wrap) return;
+      if (!scroller) return;
       const onScroll = () => {
         this.updateArrows();
         this.grow(scroller);
       };
-      const onMove = (e: MouseEvent) => this.onPointerMove(e);
-      const onLeave = () => this.onPointerLeave();
       scroller.addEventListener('scroll', onScroll, { passive: true });
-      wrap.addEventListener('mousemove', onMove, { passive: true });
-      wrap.addEventListener('mouseleave', onLeave, { passive: true });
-      this.destroyRef.onDestroy(() => {
-        scroller.removeEventListener('scroll', onScroll);
-        wrap.removeEventListener('mousemove', onMove);
-        wrap.removeEventListener('mouseleave', onLeave);
-      });
+      this.destroyRef.onDestroy(() => scroller.removeEventListener('scroll', onScroll));
     });
   }
 
@@ -141,10 +125,6 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
     this.reuse.attached$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        // The cursor isn't necessarily over the row on return — drop any
-        // stale proximity state, then recompute the scroll extents.
-        this.showLeft.set(false);
-        this.showRight.set(false);
         // Synchronously, before the frame that would dispatch the reset's own
         // scroll event and overwrite the parked offset.
         this.restoreScroll();
@@ -217,22 +197,5 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
   scrollRight() {
     const el = this.scrollerEl()?.nativeElement;
     if (el) el.scrollBy({ left: el.clientWidth * 0.8, behavior: 'smooth' });
-  }
-
-  /** Signals are written only on change so high-frequency mousemove doesn't thrash change detection. */
-  onPointerMove(event: MouseEvent) {
-    const rect = (this.wrapRect ??= (event.currentTarget as HTMLElement).getBoundingClientRect());
-    const x = event.clientX - rect.left;
-    const zone = HorizontalScrollerComponent.EDGE_ZONE_PX;
-    const left = x <= zone;
-    const right = x >= rect.width - zone;
-    if (this.showLeft() !== left) this.showLeft.set(left);
-    if (this.showRight() !== right) this.showRight.set(right);
-  }
-
-  onPointerLeave() {
-    this.wrapRect = null;
-    if (this.showLeft()) this.showLeft.set(false);
-    if (this.showRight()) this.showRight.set(false);
   }
 }
