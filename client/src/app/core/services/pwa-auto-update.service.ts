@@ -7,16 +7,17 @@ import { SwUpdate } from '@angular/service-worker';
 export class PwaAutoUpdateService {
   private readonly swUpdate = inject(SwUpdate);
   private readonly destroyRef = inject(DestroyRef);
-  /** True while the new version downloads, until the reload. */
+  /** True once the reload is under way. */
   readonly installing = signal(false);
 
   init(): void {
     if (!this.swUpdate.isEnabled) return;
 
+    // Only VERSION_READY reloads: a detected version can still fail or already be the one this tab runs.
     const sub = this.swUpdate.versionUpdates.subscribe((evt) => {
-      if (evt.type === 'VERSION_DETECTED') this.installing.set(true);
-      else if (evt.type === 'VERSION_INSTALLATION_FAILED') this.installing.set(false);
-      else if (evt.type === 'VERSION_READY') document.location.reload();
+      if (evt.type !== 'VERSION_READY') return;
+      this.installing.set(true);
+      document.location.reload();
     });
 
     this.destroyRef.onDestroy(() => sub.unsubscribe());
