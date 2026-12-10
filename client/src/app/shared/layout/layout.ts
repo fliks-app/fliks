@@ -229,7 +229,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
   readonly chromeTop = computed(() => `calc(${this.navbarSpacerHeight()} + ${this.contentGapTop()})`);
   /** The native phone dock is daisyUI's 4rem plus the bottom safe area it pads itself with. */
   readonly dockHeight = computed(() => (this.dockShown() ? 'calc(4rem + env(safe-area-inset-bottom, 0px))' : '0px'));
-  readonly chromeBottom = computed(() => `calc(${this.dockHeight()} + 1rem)`);
+  /** Without the dock nothing else clears the bottom system bar (a tablet's gesture pill, a foldable's taskbar). */
+  readonly chromeBottom = computed(() => `calc(${this.dockShown() ? this.dockHeight() : 'env(safe-area-inset-bottom, 0px)'} + 1rem)`);
   /** `chromeBottom` plus the cast and audio mini-bars (3.5rem, borders, 0.5rem gap each) while they float over the page. Bars docked in the rail count for nothing. */
   readonly barsBottom = computed(() => {
     // The bar of another device's session and the audio mini-player share one slot.
