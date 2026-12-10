@@ -81,6 +81,13 @@ pub async fn start_for(
         source_stream_index: Some(stream),
         ..New::default()
     };
+    let key = json!({"fileId": file_id, "stream": stream});
+    if tasks::is_active(st, "SubtitleOcr", &key)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?
+    {
+        return Err(AppError::conflict("errors.already_running"));
+    }
     let inserted = insert_placeholder(st, "ocr", &new, stream).await?;
     events::list_changed(st, media_id).await;
     let payload = json!({

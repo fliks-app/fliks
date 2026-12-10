@@ -78,6 +78,13 @@ pub async fn start(
         source_stream_index: Some(audio_index),
         ..New::default()
     };
+    let key = json!({"fileId": file_id, "audioIndex": audio_index});
+    if tasks::is_active(st, "SubtitleTranscribe", &key)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?
+    {
+        return Err(AppError::conflict("errors.already_running"));
+    }
     let inserted = ocr::insert_placeholder(st, "whisper", &new, audio_index).await?;
     events::list_changed(st, file.media_id).await;
     let payload = json!({

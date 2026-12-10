@@ -584,6 +584,13 @@ async fn an_ocr_job_runs_end_to_end_and_a_failed_run_stays_failed(pool: PgPool) 
         (json!(2), json!("fr"))
     );
     // A failed run keeps its FAILED row with the error.
+    let key = json!({"fileId": c.file, "stream": 2});
+    until("ocr task ended", || async {
+        !crate::tasks::is_active(&c.st, "SubtitleOcr", &key)
+            .await
+            .unwrap()
+    })
+    .await;
     script_job(
         &c,
         "o2",
