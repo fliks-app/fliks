@@ -669,7 +669,7 @@ export class DetailHeroComponent {
     const chips: HeroChip[] = [];
     if (this.contentRating()) chips.push({ label: this.contentRating()!, cls: 'badge badge-outline' });
     // French agrees with the noun: a series is feminine.
-    const fem = this.mediaType() === 'series' && !this.episodeId() ? '_f' : '';
+    const fem = kindOf(this.mediaType()).hasSeasons && !this.episodeId() ? '_f' : '';
     if (this.monitoring() === 'partial') {
       chips.push({ label: `media_detail.monitored_partial${fem}`, cls: 'badge badge-ghost', icon: icons.Bookmark });
     } else if (!this.monitored()) {
