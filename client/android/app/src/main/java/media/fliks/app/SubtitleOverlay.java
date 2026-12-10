@@ -86,17 +86,21 @@ class SubtitleOverlay {
         renderImageCue(bitmapCue);
     }
 
-    /** The picture's share of the subtitle view's width, in (0, 1]: the view spans the
-     *  container, the picture can be pillarboxed inside it. */
-    float pictureWidth() {
-        if (subtitleView == null || surfaceView == null) return 1f;
-        int view = subtitleView.getWidth(), picture = surfaceView.getWidth();
-        return view > 0 && picture > 0 ? Math.min(1f, (float) picture / view) : 1f;
+    /** The video surface inside the subtitle view, as shares of the view. */
+    private SubtitleCueLayout.Picture picture() {
+        if (subtitleView == null || surfaceView == null) return SubtitleCueLayout.Picture.FULL;
+        int vw = subtitleView.getWidth(), vh = subtitleView.getHeight();
+        if (vw <= 0 || vh <= 0) return SubtitleCueLayout.Picture.FULL;
+        int[] v = new int[2], s = new int[2];
+        subtitleView.getLocationInWindow(v);
+        surfaceView.getLocationInWindow(s);
+        return SubtitleCueLayout.Picture.of((float) (s[0] - v[0]) / vw, (float) (s[1] - v[1]) / vh,
+                (float) surfaceView.getWidth() / vw, (float) surfaceView.getHeight() / vh);
     }
 
     private void renderTextCues() {
         if (subtitleView == null) return;
-        List<Cue> out = SubtitleCueLayout.place(rawCues, topMargin, bottomMargin, pictureWidth());
+        List<Cue> out = SubtitleCueLayout.place(rawCues, topMargin, bottomMargin, picture(), fontScale);
         subtitleView.setBottomPaddingFraction(bottomMargin);
         subtitleView.setCues(out);
     }

@@ -24,7 +24,7 @@ public class SubtitleCueLayoutTest {
     }
 
     private static List<Cue> place(Cue... cues) {
-        return SubtitleCueLayout.place(Arrays.asList(cues), 0.05f, 0.1f, 1f);
+        return SubtitleCueLayout.place(Arrays.asList(cues), 0.05f, 0.1f, SubtitleCueLayout.Picture.FULL, 1f);
     }
 
     @Test
@@ -86,5 +86,73 @@ public class SubtitleCueLayoutTest {
         assertEquals(1, place(cue("a", 0.1f), cue("a", 0.1f)).size());
         assertFalse(SubtitleCueLayout.isTop(cue("x", 0.5f)));
         assertTrue(SubtitleCueLayout.stack(Collections.emptyList()).isEmpty());
+    }
+
+    private static final SubtitleCueLayout.Picture LETTERBOX = SubtitleCueLayout.Picture.of(0f, 0.2f, 1f, 0.6f);
+    private static final SubtitleCueLayout.Picture PILLARBOX = SubtitleCueLayout.Picture.of(0.25f, 0f, 0.5f, 1f);
+
+    private static List<Cue> placeIn(SubtitleCueLayout.Picture pic, float fontScale, Cue... cues) {
+        return SubtitleCueLayout.place(Arrays.asList(cues), 0.05f, 0.1f, pic, fontScale);
+    }
+
+    private static Cue sized(String text, float size, int sizeType) {
+        return new Cue.Builder().setText(text).setTextSize(size, sizeType).build();
+    }
+
+    @Test
+    public void place_scalesEmbeddedSizeByPictureHeightAndFontScale() {
+        Cue out = placeIn(LETTERBOX, 1.5f, sized("a", 0.1f, Cue.TEXT_SIZE_TYPE_FRACTIONAL)).get(0);
+        assertEquals(0.1f * 0.6f * 1.5f, out.textSize, 1e-6f);
+        assertEquals(Cue.TEXT_SIZE_TYPE_FRACTIONAL, out.textSizeType);
+    }
+
+    @Test
+    public void place_leavesAbsoluteAndUnsetSizesAlone() {
+        assertEquals(20f, placeIn(LETTERBOX, 2f, sized("a", 20f, Cue.TEXT_SIZE_TYPE_ABSOLUTE)).get(0).textSize, 0f);
+        assertEquals(Cue.DIMEN_UNSET, placeIn(LETTERBOX, 2f, new Cue.Builder().setText("a").build()).get(0).textSize, 0f);
+    }
+
+    @Test
+    public void place_dropsDrawingCues() {
+        assertTrue(place(new Cue.Builder().setText("m 0 0 l 525 0 525 110 0 110").build()).isEmpty());
+        assertEquals(1, place(new Cue.Builder().setText("Level 2").build()).size());
+    }
+
+    @Test
+    public void place_mapsPositionedCueIntoLetterbox() {
+        Cue c = new Cue.Builder().setText("n").setLine(0.5f, Cue.LINE_TYPE_FRACTION)
+                .setPosition(0.4f).setSize(0.5f).build();
+        Cue out = placeIn(LETTERBOX, 1f, c).get(0);
+        assertEquals(0.2f + 0.5f * 0.6f, out.line, 1e-6f);
+        assertEquals(0.4f, out.position, 1e-6f);
+        assertEquals(0.5f, out.size, 1e-6f);
+    }
+
+    @Test
+    public void place_mapsPositionAndSizeIntoPillarbox() {
+        Cue c = new Cue.Builder().setText("n").setLine(0.5f, Cue.LINE_TYPE_FRACTION)
+                .setPosition(0.2f).setSize(0.4f).build();
+        Cue out = placeIn(PILLARBOX, 1f, c).get(0);
+        assertEquals(0.25f + 0.2f * 0.5f, out.position, 1e-6f);
+        assertEquals(0.4f * 0.5f, out.size, 1e-6f);
+        assertEquals(0.5f, out.line, 1e-6f);
+    }
+
+    @Test
+    public void place_loneTopNoteStaysInsidePicture() {
+        Cue out = placeIn(LETTERBOX, 1f, new Cue.Builder().setText("n")
+                .setLine(0.02f, Cue.LINE_TYPE_FRACTION).setPosition(0.03f).setSize(0.3f).build()).get(0);
+        assertEquals(0.2f + 0.05f * 0.6f, out.line, 1e-6f);
+        assertEquals(0.03f, out.position, 1e-6f);
+        assertEquals(0.3f, out.size, 1e-6f);
+    }
+
+    @Test
+    public void picture_clampsAndFallsBackToFull() {
+        assertSame(SubtitleCueLayout.Picture.FULL, SubtitleCueLayout.Picture.of(0f, 0f, 0f, 1f));
+        SubtitleCueLayout.Picture p = SubtitleCueLayout.Picture.of(-0.5f, 0.9f, 1.4f, 0.5f);
+        assertEquals(0f, p.x, 0f);
+        assertEquals(1f, p.w, 0f);
+        assertEquals(0.5f, p.y, 1e-6f);
     }
 }
