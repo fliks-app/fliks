@@ -8,17 +8,16 @@
 }
 
 <!-- Edge affordances fade in on hover. Padding with matching negative margin makes room for the focus ring and card scale-up, which overflow-x:auto would otherwise clip. -->
-<div #wrap class="relative scroll-wrap">
+<div class="relative scroll-wrap">
   @if (!atStart()) {
     <button
       type="button"
       tabindex="-1"
       aria-hidden="true"
       class="scroll-edge scroll-edge--left"
-      [class.is-visible]="showLeft()"
       (click)="scrollLeft()"
     >
-      <svg [lucideIcon]="icons.ChevronLeft" class="h-8 w-8"></svg>
+      <svg [lucideIcon]="icons.ChevronLeft" class="h-9 w-9"></svg>
     </button>
   }
 
@@ -47,10 +46,9 @@
       tabindex="-1"
       aria-hidden="true"
       class="scroll-edge scroll-edge--right"
-      [class.is-visible]="showRight()"
       (click)="scrollRight()"
     >
-      <svg [lucideIcon]="icons.ChevronRight" class="h-8 w-8"></svg>
+      <svg [lucideIcon]="icons.ChevronRight" class="h-9 w-9"></svg>
     </button>
   }
 </div>
