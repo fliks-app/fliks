@@ -14,7 +14,7 @@ import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
 import { TvRowDirective } from '../../directives/tv-row.directive';
 import { TvSectionDirective } from '../../directives/tv-section.directive';
 import { heroDesktopLayout } from '../hero-base/hero-base';
-import { HeroMetaRowComponent, type HeroChip } from '../hero-base/hero-meta-row';
+import { HeroMetaRowComponent } from '../hero-base/hero-meta-row';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { MobileFanartHeroComponent } from '../mobile-fanart-hero';
@@ -98,12 +98,6 @@ export class HeroCarouselComponent {
     if (!m) return [];
     const runtime = this.desktop() && m.runtime ? `${m.runtime}min` : '';
     return [m.year ? String(m.year) : '', runtime, (m.genres ?? []).slice(0, 2).join(', ')].filter(Boolean);
-  });
-  protected readonly chips = computed<HeroChip[]>(() => {
-    const m = this.current();
-    // The kind only tells something when the slides mix kinds (home), not on a one-kind library.
-    const mixed = new Set(this.items().map((i) => i.type)).size > 1;
-    return m && mixed && this.desktop() ? [{ label: kindOf(m.type).requestLabelKey, cls: 'badge badge-ghost' }] : [];
   });
 
   /** The episode a series slide plays, resolved once per series while the page is on screen; null when none is on disk. */

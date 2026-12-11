@@ -19,7 +19,7 @@
               }
             </div>
             <div class="hc-item" style="--i: 1">
-              <app-hero-meta-row [rating]="desktop() ? s.rating || null : null" [parts]="parts()" [chips]="chips()" [desktop]="desktop()" [centered]="!desktop()" [onPicture]="!desktop()" />
+              <app-hero-meta-row [rating]="desktop() ? s.rating || null : null" [parts]="parts()" [desktop]="desktop()" [centered]="!desktop()" [onPicture]="!desktop()" />
             </div>
             @if (s.overview) {
               <p class="hc-item hc-overview" style="--i: 2">{{ s.overview }}</p>

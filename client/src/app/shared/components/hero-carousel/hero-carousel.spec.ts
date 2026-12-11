@@ -198,13 +198,13 @@ describe('HeroCarouselComponent', () => {
     expect(start.start).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the add-to-playlist modal for the slide from the plus button, with the kind badge and facts in the line', () => {
+  it('opens the add-to-playlist modal for the slide from the plus button, with the facts and no kind badge in the line', () => {
     const { el } = setup();
     el.querySelector<HTMLButtonElement>('.btn-square')!.click();
     expect(TestBed.inject(AddToPlaylistService).request()?.target).toEqual({ mediaId: 1 });
     const meta = el.querySelector('.hc-slide:not(.hc-out) app-hero-meta-row')!;
     expect(meta.textContent).toContain('2020');
-    expect(meta.querySelector('.badge')?.textContent).toContain('requests.type_movie');
+    expect(meta.querySelector('.badge')).toBeNull();
   });
 
   it('keeps one primary button that opens the detail page while a series has nothing to play', async () => {
