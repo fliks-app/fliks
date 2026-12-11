@@ -213,32 +213,14 @@
         <span class="flex-1">{{ 'media_detail.episodes_available_only' | translate }}</span>
       </label>
       @if (selSeason) {
-        <button
-          type="button"
-          class="dropdown-item text-white"
-          (click)="addSeasonToPlaylist(selSeason)"
-        >
-          <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
-          <span class="flex-1">{{ 'playlists.add_season' | translate }}</span>
-        </button>
-        @if (!tv.isTv() && hasFiles(selSeason)) {
+        @if (!tv.isTv() && !auth.sharingDisabled()) {
           <button
             type="button"
             class="dropdown-item text-white"
-            (click)="downloadSeason.emit(selSeason)"
+            (click)="recommendSeason.emit(selSeason.id)"
           >
-            <svg [lucideIcon]="icons.Download" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'downloads.download_season' | translate }}</span>
-          </button>
-        }
-        @if (isAdmin() && hasFiles(selSeason)) {
-          <button
-            type="button"
-            class="dropdown-item text-white"
-            (click)="optimizeSeason.emit(selSeason)"
-          >
-            <svg [lucideIcon]="icons.Zap" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'optimize.action.menu' | translate }}</span>
+            <svg [lucideIcon]="icons.UserPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'recommend.menu_item_season' | translate }}</span>
           </button>
         }
         <button
@@ -256,22 +238,24 @@
             (isSeasonLiked(selSeason.id) ? 'likes.unlike_season' : 'likes.like_season') | translate
           }}</span>
         </button>
-        @if (editor.canEdit()) {
-          <button type="button" class="dropdown-item text-white" data-testid="edit-season" (click)="editSeason(selSeason)">
-            <svg [lucideIcon]="icons.Pencil" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'media_detail.edit_details' | translate }}</span>
-          </button>
-        }
-        @if (!tv.isTv() && !auth.sharingDisabled()) {
+        @if (!tv.isTv() && hasFiles(selSeason)) {
           <button
             type="button"
             class="dropdown-item text-white"
-            (click)="recommendSeason.emit(selSeason.id)"
+            (click)="downloadSeason.emit(selSeason)"
           >
-            <svg [lucideIcon]="icons.UserPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'recommend.menu_item_season' | translate }}</span>
+            <svg [lucideIcon]="icons.Download" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'downloads.download_season' | translate }}</span>
           </button>
         }
+        <button
+          type="button"
+          class="dropdown-item text-white"
+          (click)="addSeasonToPlaylist(selSeason)"
+        >
+          <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
+          <span class="flex-1">{{ 'playlists.add_season' | translate }}</span>
+        </button>
         <button
           type="button"
           [disabled]="seasonWatchedBusyId() === selSeason.id"
@@ -285,7 +269,28 @@
           }
           <span class="flex-1">{{ (seasonFullyWatched(selSeason) ? 'media_detail.mark_season_unwatched' : 'media_detail.mark_season_watched') | translate }}</span>
         </button>
+        @if (editor.canEdit()) {
+        <div class="border-t border-base-content/10 my-1"></div>
+          <button type="button" class="dropdown-item text-white" data-testid="edit-season" (click)="editSeason(selSeason)">
+            <svg [lucideIcon]="icons.Pencil" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'media_detail.edit_details' | translate }}</span>
+          </button>
+        }
+        @if (isAdmin() && hasFiles(selSeason)) {
+        <div class="border-t border-base-content/10 my-1"></div>
+          <button
+            type="button"
+            class="dropdown-item text-white"
+            (click)="optimizeSeason.emit(selSeason)"
+          >
+            <svg [lucideIcon]="icons.Zap" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'optimize.action.menu' | translate }}</span>
+          </button>
+        }
         @if (isSeasonTabVisible(selSeason) && !episodesHasFileOnly()) {
+          @if (seasonActionItems().length) {
+            <div class="border-t border-base-content/10 my-1"></div>
+          }
           @if (canRequest() && seasonHasMissingEpisodes(selSeason) && !seasonAlreadyRequested(selSeason)) {
             <button
               type="button"
