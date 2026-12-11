@@ -24,9 +24,10 @@ export interface RequestFlowDeps {
   translate: TranslateService;
 }
 
-/** The key a library title is requested by: its TMDB id, else a plugin id, else its TVDB id. */
+/** The key a library title is requested by: its TMDB id, else a plugin id, else its TVDB id.
+ *  Comics and podcasts can't be requested, so they have none. */
 export function mediaTitleKey(m: Media | null): TitleKey | null {
-  if (!m) return null;
+  if (!m || m.type === 'comic' || m.type === 'podcast') return null;
   if (m.tmdbId != null) return { tmdbId: m.tmdbId };
   const pin = m.externalIds?.find((e) => e.provider === m.preferredProvider) ?? m.externalIds?.[0];
   if (pin) return { provider: pin.provider, externalId: pin.value };

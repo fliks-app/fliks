@@ -728,8 +728,11 @@ pub fn title_state(known: &Namespaces, q: &[(String, String)]) -> Res<super::Tit
     let video = one("mediaType")
         .and_then(MediaKind::parse)
         .filter(|m| m.is_video());
-    let bad_type =
-        || AppError::bad_request(vec![format!("mediaType {}", MediaKind::one_of_message())]);
+    let bad_type = || {
+        AppError::bad_request(vec![
+            "mediaType must be one of the following values: movie, series, book, album",
+        ])
+    };
     if let (Some(p), Some(e)) = (one("provider"), one("externalId")) {
         if one("tmdbId").is_some() {
             return Err(AppError::bad_request(vec![
@@ -1182,6 +1185,17 @@ mod tests {
                 &q(&[("tmdbId", "9"), ("mediaType", "x")])
             )
             .is_err()
+        );
+        assert_eq!(
+            msgs(title_state(
+                &Namespaces::default(),
+                &q(&[
+                    ("mediaType", "comic"),
+                    ("provider", "tmdb"),
+                    ("externalId", "9")
+                ])
+            )),
+            json!(["mediaType must be one of the following values: movie, series, book, album"])
         );
     }
 }
