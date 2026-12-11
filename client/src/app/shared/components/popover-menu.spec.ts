@@ -10,13 +10,14 @@ import { DismissableStackService } from '../../core/services/dismissable-stack.s
   imports: [PopoverMenuComponent],
   template: `
     <button #trigger type="button">open</button>
-    <app-popover-menu [open]="open()" [anchor]="anchorEl()">
+    <app-popover-menu [open]="open()" [anchor]="anchorEl()" [placement]="placement()">
       <button type="button" class="dropdown-item">an item</button>
     </app-popover-menu>
   `,
 })
 class HostComponent {
   readonly open = signal(false);
+  readonly placement = signal<'bottom-end' | 'right-start'>('bottom-end');
   readonly trigger = viewChild.required<ElementRef<HTMLElement>>('trigger');
   anchorEl(): HTMLElement {
     return this.trigger().nativeElement;
@@ -103,5 +104,18 @@ describe('PopoverMenuComponent: following its anchor', () => {
     trigger.getBoundingClientRect = () => rectAt(600);
     await nextFrames(fixture);
     expect(panel()).toBeNull();
+  });
+
+  it('slides a flyout up to show all its content near the bottom of the screen', async () => {
+    const trigger = fixture.componentInstance.trigger().nativeElement;
+    trigger.getBoundingClientRect = () => rectAt(window.innerHeight - 40);
+    fixture.componentInstance.placement.set('right-start');
+    fixture.componentInstance.open.set(true);
+    await settle(fixture);
+    Object.defineProperty(panel()!, 'scrollHeight', { value: 300 });
+    await nextFrames(fixture);
+
+    expect(panel()!.style.top).toBe(`${window.innerHeight - 300 - 8}px`);
+    expect(panel()!.style.maxHeight).toBe('300px');
   });
 });

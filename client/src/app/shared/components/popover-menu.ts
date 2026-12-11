@@ -9,6 +9,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { BottomSheetComponent } from './bottom-sheet';
@@ -61,6 +62,7 @@ export class PopoverMenuComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dismissStack = inject(DismissableStackService);
 
+  private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   /** Ticked on scroll/resize while open so `position()` re-reads the anchor rect. */
   private readonly viewportTick = signal(0);
   /** True once the host has been moved out of its Angular-owned position. */
@@ -121,10 +123,11 @@ export class PopoverMenuComponent {
       // The tick bumps only when the rect changed, so an idle menu schedules no change detection.
       if (typeof window === 'undefined' || !this.useDropdown()) return;
       let previous = '';
+      const boxOf = () => untracked(() => this.box()?.nativeElement);
       let frame = requestAnimationFrame(function follow(this: void) {
         const a = anchorOf();
         const r = a?.getBoundingClientRect();
-        const current = r ? `${r.top}|${r.left}|${r.width}|${r.height}` : '';
+        const current = r ? `${r.top}|${r.left}|${r.width}|${r.height}|${boxOf()?.scrollHeight}` : '';
         if (current !== previous) {
           previous = current;
           bump();
@@ -163,6 +166,13 @@ export class PopoverMenuComponent {
     const onEnd = placement.endsWith('end');
     const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
     const viewportW = typeof document !== 'undefined' ? document.documentElement.clientWidth : 1280;
+    // Top-anchored boxes slide up to show their whole content before falling back to a scrollbar.
+    const contentH = Math.min(
+      Math.max(MIN_HEIGHT, this.box()?.nativeElement.scrollHeight ?? 0),
+      viewportH - GUTTER * 2,
+    );
+    const fitTop = (want: number) =>
+      Math.min(Math.max(GUTTER, want), Math.max(GUTTER, viewportH - contentH - GUTTER));
 
     // Side flyout (submenu): open beside the anchor, top-aligned; flip to the
     // other side when the preferred one can't fit the menu width.
@@ -183,10 +193,7 @@ export class PopoverMenuComponent {
         Math.max(GUTTER, left),
         Math.max(GUTTER, viewportW - WIDTH - GUTTER),
       );
-      const top = Math.min(
-        Math.max(GUTTER, r.top),
-        Math.max(GUTTER, viewportH - MIN_HEIGHT - GUTTER),
-      );
+      const top = fitTop(r.top);
       return {
         top,
         bottom: null as number | null,
@@ -201,10 +208,7 @@ export class PopoverMenuComponent {
     // so a trigger low in the anchor still opens the menu from its top.
     if (placement === 'start-end') {
       const INSET = 10;
-      const top = Math.min(
-        Math.max(GUTTER, r.top + INSET),
-        Math.max(GUTTER, viewportH - MIN_HEIGHT - GUTTER),
-      );
+      const top = fitTop(r.top + INSET);
       const left = Math.min(
         Math.max(GUTTER, r.right - WIDTH),
         Math.max(GUTTER, viewportW - WIDTH - GUTTER),
