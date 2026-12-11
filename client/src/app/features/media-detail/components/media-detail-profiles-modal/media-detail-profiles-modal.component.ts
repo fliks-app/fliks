@@ -30,7 +30,6 @@ export class MediaDetailProfilesModalComponent {
   readonly draftLanguageProfileId = input<number | null>(null);
   readonly qualityProfileOptions = input<{ id: number; name: string }[]>([]);
   readonly languageProfileOptions = input<{ id: number; name: string }[]>([]);
-  readonly profilesOk = input('');
   readonly profilesErr = input('');
   readonly profilesSaveLoading = input(false);
 

@@ -36,9 +36,6 @@
           }
         </select>
       </label>
-      @if (profilesOk()) {
-        <div role="alert" class="alert alert-success text-sm py-2">{{ profilesOk() }}</div>
-      }
       @if (profilesErr()) {
         <div role="alert" class="alert alert-error text-sm py-2">{{ profilesErr() }}</div>
       }

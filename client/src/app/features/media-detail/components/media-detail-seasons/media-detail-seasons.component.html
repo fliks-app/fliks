@@ -19,7 +19,7 @@
             <span class="flex items-center gap-1.5">
               <span class="truncate font-semibold" [class.text-base-content/70]="!active">{{ season.seasonNumber | seasonLabel }}</span>
               @if (showUnmonitored(season)) {
-                <svg [lucideIcon]="icons.EyeOff" class="h-3.5 w-3.5 shrink-0 opacity-60" [attr.aria-label]="'media_detail.unmonitored' | translate"></svg>
+                <svg [lucideIcon]="icons.BookmarkOff" class="h-3.5 w-3.5 shrink-0 opacity-60" [attr.aria-label]="'media_detail.unmonitored_f' | translate"></svg>
               }
             </span>
             @if (season.episodes.length > 0) {
@@ -73,7 +73,7 @@
                   class="progress progress-primary h-1 flex-1"
                   [value]="seasonWatchedCount(selSeason)"
                   [max]="selSeason.episodes.length"
-                  [attr.aria-label]="'media_detail.season_watched_count' | translate:{ count: seasonWatchedCount(selSeason) }"
+                  [attr.aria-label]="'media_detail.season_watched_count' | translatePlural: seasonWatchedCount(selSeason)"
                 ></progress>
                 <span class="tabular-nums">{{ seasonWatchedCount(selSeason) }}/{{ selSeason.episodes.length }}</span>
               </span>
@@ -108,7 +108,7 @@
         <div class="flex items-center gap-2">
           <h3 class="truncate text-xl font-bold">{{ selSeason.seasonNumber | seasonLabel }}</h3>
           @if (!selSeason.monitored && !episodesHasFileOnly()) {
-            <span class="badge badge-ghost shrink-0">{{ 'media_detail.unmonitored' | translate }}</span>
+            <span class="badge badge-ghost shrink-0"><svg [lucideIcon]="icons.BookmarkOff" class="size-3.5" aria-hidden="true"></svg><span>{{ 'media_detail.unmonitored_f' | translate }}</span></span>
           }
         </div>
         <span class="truncate text-sm text-base-content/60">
@@ -123,14 +123,14 @@
         {{ (tabEpisodeCount(selSeason) <= 1 ? 'media_detail.episode_count_one' : 'media_detail.episode_count_other') | translate:{ count: tabEpisodeCount(selSeason) } }}
         @if (seasonWatchedCount(selSeason) > 0) {
           <span aria-hidden="true">·</span>
-          {{ 'media_detail.season_watched_count' | translate:{ count: seasonWatchedCount(selSeason) } }}
+          {{ 'media_detail.season_watched_count' | translatePlural: seasonWatchedCount(selSeason) }}
         }
         </span>
       </div>
     }
     @if (selSeason && isSeasonTabVisible(selSeason) && !episodesHasFileOnly()) {
       @if (!selSeason.monitored) {
-        <span class="badge badge-ghost shrink-0" [class]="seasonColumn ? 'lg:hidden' : ''">{{ 'media_detail.unmonitored' | translate }}</span>
+        <span class="badge badge-ghost shrink-0" [class]="seasonColumn ? 'lg:hidden' : ''"><svg [lucideIcon]="icons.BookmarkOff" class="size-3.5" aria-hidden="true"></svg><span>{{ 'media_detail.unmonitored_f' | translate }}</span></span>
       }
       @if (selSeason.preferredProvider) {
         <span class="badge badge-primary badge-sm shrink-0">{{ selSeason.preferredProvider | uppercase }}</span>
@@ -213,32 +213,14 @@
         <span class="flex-1">{{ 'media_detail.episodes_available_only' | translate }}</span>
       </label>
       @if (selSeason) {
-        <button
-          type="button"
-          class="dropdown-item text-white"
-          (click)="addSeasonToPlaylist(selSeason)"
-        >
-          <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
-          <span class="flex-1">{{ 'playlists.add_season' | translate }}</span>
-        </button>
-        @if (!tv.isTv() && hasFiles(selSeason)) {
+        @if (!tv.isTv() && !auth.sharingDisabled()) {
           <button
             type="button"
             class="dropdown-item text-white"
-            (click)="downloadSeason.emit(selSeason)"
+            (click)="recommendSeason.emit(selSeason.id)"
           >
-            <svg [lucideIcon]="icons.Download" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'downloads.download_season' | translate }}</span>
-          </button>
-        }
-        @if (isAdmin() && hasFiles(selSeason)) {
-          <button
-            type="button"
-            class="dropdown-item text-white"
-            (click)="optimizeSeason.emit(selSeason)"
-          >
-            <svg [lucideIcon]="icons.Zap" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'optimize.action.menu' | translate }}</span>
+            <svg [lucideIcon]="icons.UserPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'recommend.menu_item_season' | translate }}</span>
           </button>
         }
         <button
@@ -256,22 +238,24 @@
             (isSeasonLiked(selSeason.id) ? 'likes.unlike_season' : 'likes.like_season') | translate
           }}</span>
         </button>
-        @if (editor.canEdit()) {
-          <button type="button" class="dropdown-item text-white" data-testid="edit-season" (click)="editSeason(selSeason)">
-            <svg [lucideIcon]="icons.Pencil" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'media_detail.edit_details' | translate }}</span>
-          </button>
-        }
-        @if (!tv.isTv() && !auth.sharingDisabled()) {
+        @if (!tv.isTv() && hasFiles(selSeason)) {
           <button
             type="button"
             class="dropdown-item text-white"
-            (click)="recommendSeason.emit(selSeason.id)"
+            (click)="downloadSeason.emit(selSeason)"
           >
-            <svg [lucideIcon]="icons.UserPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'recommend.menu_item_season' | translate }}</span>
+            <svg [lucideIcon]="icons.Download" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'downloads.download_season' | translate }}</span>
           </button>
         }
+        <button
+          type="button"
+          class="dropdown-item text-white"
+          (click)="addSeasonToPlaylist(selSeason)"
+        >
+          <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
+          <span class="flex-1">{{ 'playlists.add_season' | translate }}</span>
+        </button>
         <button
           type="button"
           [disabled]="seasonWatchedBusyId() === selSeason.id"
@@ -285,7 +269,28 @@
           }
           <span class="flex-1">{{ (seasonFullyWatched(selSeason) ? 'media_detail.mark_season_unwatched' : 'media_detail.mark_season_watched') | translate }}</span>
         </button>
+        @if (editor.canEdit()) {
+        <div class="border-t border-base-content/10 my-1"></div>
+          <button type="button" class="dropdown-item text-white" data-testid="edit-season" (click)="editSeason(selSeason)">
+            <svg [lucideIcon]="icons.Pencil" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'media_detail.edit_details' | translate }}</span>
+          </button>
+        }
+        @if (isAdmin() && hasFiles(selSeason)) {
+        <div class="border-t border-base-content/10 my-1"></div>
+          <button
+            type="button"
+            class="dropdown-item text-white"
+            (click)="optimizeSeason.emit(selSeason)"
+          >
+            <svg [lucideIcon]="icons.Zap" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'optimize.action.menu' | translate }}</span>
+          </button>
+        }
         @if (isSeasonTabVisible(selSeason) && !episodesHasFileOnly()) {
+          @if (seasonActionItems().length) {
+            <div class="border-t border-base-content/10 my-1"></div>
+          }
           @if (canRequest() && seasonHasMissingEpisodes(selSeason) && !seasonAlreadyRequested(selSeason)) {
             <button
               type="button"
@@ -337,7 +342,7 @@
               @if (seasonBusyId() === selSeason.id) {
                 <span class="loading loading-spinner loading-sm shrink-0"></span>
               } @else {
-                <svg [lucideIcon]="selSeason.monitored ? icons.EyeOff : icons.Eye" class="h-5 w-5 shrink-0 opacity-80"></svg>
+                <svg [lucideIcon]="selSeason.monitored ? icons.BookmarkOff : icons.Bookmark" class="h-5 w-5 shrink-0 opacity-80"></svg>
               }
               <span class="flex-1">{{ (selSeason.monitored ? 'media_detail.unmonitor' : 'media_detail.monitor') | translate }}</span>
             </button>
@@ -502,7 +507,6 @@
         <app-horizontal-scroller [items]="filteredEpisodes()" [trackBy]="episodeKey" [anchorIndex]="centerIndex()">
         <ng-template let-ep>
           <app-media-card [aspect]="'landscape'"
-            [widthClass]="hideControls() ? 'shrink-0 w-40 sm:w-56' : null"
             [posterMorph]="episodeMorph()"
             [id]="'episode-' + ep.id"
             [imageUrl]="ep.stillUrl ?? null"
@@ -514,6 +518,7 @@
             [progressPercent]="episodeProgress()[ep.id]"
             [transferPercent]="episodeTransferPercent(ep)"
             [downloadState]="downloadStateOf(ep)"
+            [acquisition]="episodeFacts(ep)"
             [link]="episodeRoute(ep)"
             [playlistMediaId]="m.id"
             [playlistEpisodeId]="ep.id"
@@ -528,11 +533,7 @@
             [highlighted]="ep.id === activeEpisodeId()"
             (played)="playEpisode(ep)"
             (watchedToggled)="toggleEpisodeWatched.emit({ episode: ep, watched: $event })"
-          >
-            @if (episodeFacts(ep); as facts) {
-              <app-acquisition-line cardCaption variant="short" [facts]="facts" />
-            }
-          </app-media-card>
+          />
         </ng-template>
         </app-horizontal-scroller>
       </ng-template>

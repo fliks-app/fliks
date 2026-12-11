@@ -94,7 +94,7 @@
             @if (state.discoverLoading()) {
               <ng-container *ngTemplateOutlet="skeletonGrid" />
             } @else if (state.discoverResults().length) {
-              <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+              <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
                 @for (row of state.discoverResults(); track row.mediaType + ':' + resultKey(row)) {
                   <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                 }
@@ -107,7 +107,7 @@
             @if (state.localLoading()) {
               <ng-container *ngTemplateOutlet="skeletonGrid" />
             } @else if (state.localResults().length) {
-              <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+              <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
                 @for (media of state.localResults(); track media.id) {
                   <app-media-card
                     [media]="media"
@@ -164,7 +164,7 @@
             @if (state.discoveryRecommendations().length) {
               <app-horizontal-scroller [title]="'search.discover_suggestions' | translate" class="block">
                 @for (rec of state.discoveryRecommendations(); track rec.media.id) {
-                  <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="rec.media.posterUrl" [title]="rec.media.title" [subtitle]="'' + (rec.media.year ?? '')" [link]="recLink(rec)" [status]="rec.media.available ? null : 'missing'" [playable]="rec.media.available" />
+                  <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="rec.media.posterUrl" [title]="rec.media.title" [subtitle]="'' + (rec.media.year ?? '')" [link]="recLink(rec)" [acquisition]="rec.media | cardAcquisition: rec.media.available" [playable]="rec.media.available" />
                 }
               </app-horizontal-scroller>
             } @else {
@@ -256,7 +256,7 @@
 
           @if (state.externalEnabled()) {
             @if (videoToAdd().length) {
-              <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+              <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
                 @for (row of videoToAdd(); track row.mediaType + ':' + resultKey(row)) {
                   <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating ?? 0" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                 }
@@ -269,7 +269,7 @@
             @if (booksToAdd().length) {
               <div>
                 <h3 class="text-lg font-semibold mb-3">{{ 'books_search.section_books' | translate }}</h3>
-                <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+                <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
                   @for (row of visible(booksToAdd(), 'books'); track row.provider + ':' + row.externalId) {
                     <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="(row.authors ?? []).join(', ')" [badge]="cardStatus(row)" [link]="externalLink(row)" [extraActions]="hitActions(row)" />
                   }
@@ -456,7 +456,7 @@
 </ng-template>
 
 <ng-template #skeletonGrid>
-  <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8" aria-hidden="true">
+  <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8" aria-hidden="true">
     @for (i of placeholders; track i) {
       <div class="aspect-2/3 rounded-lg bg-base-300/40 animate-pulse"></div>
     }
@@ -484,7 +484,7 @@
 
 <ng-template #libGrid>
   @if (libraryMedia().length || videoHeld().length || booksHeld().length) {
-    <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+    <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
       @for (media of libraryMedia(); track media.id) {
         <app-media-card
           [media]="media"

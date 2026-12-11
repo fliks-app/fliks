@@ -15,6 +15,12 @@ export class SelectPickerComponent {
   protected readonly picker = inject(SelectPickerService);
   private readonly tv = inject(TvService);
 
+  /** A select in the right half of the screen opens its menu flush with its right edge. */
+  protected readonly placement = computed(() => {
+    const r = this.picker.anchor()?.getBoundingClientRect();
+    return r && r.left + r.width / 2 > document.documentElement.clientWidth / 2 ? 'bottom-end' : 'bottom-start';
+  });
+
   protected readonly query = signal('');
   /** No filter on TV: a D-pad can't type. */
   protected readonly showFilter = computed(

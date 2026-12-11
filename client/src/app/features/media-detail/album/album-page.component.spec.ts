@@ -141,11 +141,11 @@ describe('AlbumPageComponent', () => {
     const { el } = setup([track(1), track(2, { discNumber: 2 })], ['media.edit']);
     (el.querySelectorAll('[data-testid="track-menu"]')[0] as HTMLButtonElement).click();
     const panel = TestBed.inject(CardActionsService);
-    expect(panel.actions()!.some((a) => a.icon === 'eye-off')).toBe(true);
+    expect(panel.actions()!.some((a) => a.icon === 'bookmark-off')).toBe(true);
     const discs = el.querySelectorAll('[data-testid="disc-menu"]');
     expect(discs).toHaveLength(2);
     (discs[0] as HTMLButtonElement).click();
-    expect(panel.actions()!.map((a) => a.icon)).toEqual(['eye-off']);
+    expect(panel.actions()!.map((a) => a.icon)).toEqual(['bookmark-off']);
   });
 
   it('plays the album from a clicked track with the album facts', () => {

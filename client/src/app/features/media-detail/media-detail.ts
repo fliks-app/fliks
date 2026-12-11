@@ -285,7 +285,6 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   readonly draftQualityProfileId = signal<number | null>(null);
   readonly draftLanguageProfileId = signal<number | null>(null);
   readonly profilesSaveLoading = signal(false);
-  readonly profilesOk = signal('');
   readonly profilesErr = signal('');
 
   readonly libraries = signal<LibrarySummary[]>([]);
@@ -467,7 +466,6 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
     const m = this.media();
     if (!m) return;
     this.profilesSaveLoading.set(true);
-    this.profilesOk.set('');
     this.profilesErr.set('');
     try {
       const updated = await this.mediaService.patchProfiles(m.id, {
@@ -477,7 +475,8 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
       this.media.set(updated);
       this.draftQualityProfileId.set(updated.qualityProfile?.id ?? null);
       this.draftLanguageProfileId.set(updated.languageProfile?.id ?? null);
-      this.profilesOk.set(this.translate.instant('media_detail.profiles_saved'));
+      this.profilesModal()?.close();
+      this.toast.success(this.translate.instant('media_detail.profiles_saved'));
     } catch (err: unknown) {
       this.profilesErr.set(serverMessage(err, this.translate, 'media_detail.profiles_save_error'));
     } finally {
@@ -518,7 +517,6 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   }
 
   openProfiles() {
-    this.profilesOk.set('');
     this.profilesErr.set('');
     this.profilesOpener.open((m) => m.showModal());
   }

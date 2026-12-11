@@ -1,0 +1,12 @@
+<div appTvRow class="flex flex-wrap justify-end gap-2">
+  @for (a of actions(); track a.id) {
+    <button type="button" class="btn btn-sm gap-1.5" [class.btn-primary]="a.lead" [disabled]="runner.busy(a, target())" (click)="runner.run(a, target())">
+      @if (runner.busy(a, target())) {
+        <span class="loading loading-spinner loading-xs"></span>
+      } @else {
+        <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
+      }
+      {{ label(a) }}
+    </button>
+  }
+</div>

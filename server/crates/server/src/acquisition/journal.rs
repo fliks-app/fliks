@@ -417,6 +417,14 @@ struct Row {
 
 /// The `lastSearch` wire object: times, counts and rejection codes only, the same for every viewer.
 /// `failed` stays `[]` for the 7.3 apps.
+fn transfer_wire(r: &Row) -> Value {
+    json!({"kind": r.kind, "at": iso(r.last_at), "queueId": r.queue_id})
+}
+
+fn unit_wire(search: Option<Value>, transfer: Option<Value>) -> Value {
+    json!({"lastSearch": search, "transfer": transfer})
+}
+
 fn search_wire(r: &Row) -> Value {
     let d = &r.data.0;
     json!({
@@ -430,20 +438,49 @@ fn search_wire(r: &Row) -> Value {
     })
 }
 
-const SELECT: &str = r#"SELECT "mediaId", "groupId", "itemId", family, language, "lastAt", kind, "queueId", data
-    FROM acquisition_events"#;
+const COLS: &str =
+    r#""mediaId", "groupId", "itemId", family, language, "lastAt", kind, "queueId", data"#;
 
 /// The latest search of each of these media, whatever its unit or family.
 pub async fn latest_of(db: &PgPool, media: &[i32]) -> sqlx::Result<HashMap<i32, Value>> {
+    Ok(latest_by_media(db, media)
+        .await?
+        .into_iter()
+        .filter_map(|(m, (search, _))| search.map(|s| (m, s)))
+        .collect())
+}
+
+/// `{lastSearch, transfer}` of each of these media over all its units, for its card.
+pub async fn acquisition_of(db: &PgPool, media: &[i32]) -> sqlx::Result<HashMap<i32, Value>> {
+    let mut latest = latest_by_media(db, media).await?;
+    Ok(media
+        .iter()
+        .map(|m| {
+            let (search, transfer) = latest.remove(m).unwrap_or_default();
+            (*m, unit_wire(search, transfer))
+        })
+        .collect())
+}
+
+async fn latest_by_media(
+    db: &PgPool,
+    media: &[i32],
+) -> sqlx::Result<HashMap<i32, (Option<Value>, Option<Value>)>> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"{SELECT} WHERE kind = 'search' AND "mediaId" = ANY($1) ORDER BY "mediaId", "lastAt" DESC, id DESC"#
+        r#"SELECT DISTINCT ON ("mediaId", kind = 'search') {COLS} FROM acquisition_events
+           WHERE "mediaId" = ANY($1) ORDER BY "mediaId", kind = 'search', "lastAt" DESC, id DESC"#
     )))
     .bind(media)
     .fetch_all(db)
     .await?;
-    let mut out = HashMap::new();
+    let mut out: HashMap<i32, (Option<Value>, Option<Value>)> = HashMap::new();
     for r in &rows {
-        out.entry(r.media_id).or_insert_with(|| search_wire(r));
+        let e = out.entry(r.media_id).or_default();
+        if r.kind == "search" {
+            e.0 = Some(search_wire(r));
+        } else {
+            e.1 = Some(transfer_wire(r));
+        }
     }
     Ok(out)
 }
@@ -454,7 +491,7 @@ pub async fn of_wants(
     media: &[i32],
 ) -> sqlx::Result<HashMap<(i32, String, String), Value>> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"{SELECT} WHERE kind = 'search' AND "mediaId" = ANY($1) AND family IS NOT NULL
+        r#"SELECT {COLS} FROM acquisition_events WHERE kind = 'search' AND "mediaId" = ANY($1) AND family IS NOT NULL
            ORDER BY "mediaId", "lastAt" DESC, id DESC"#
     )))
     .bind(media)
@@ -483,7 +520,7 @@ impl Status {
     /// `{lastSearch, transfer}` of a unit, both null when it was never acquired.
     pub fn unit(&self, group: Option<i32>, item: Option<i32>) -> Value {
         let (search, transfer) = self.units.get(&(group, item)).cloned().unwrap_or_default();
-        json!({"lastSearch": search, "transfer": transfer})
+        unit_wire(search, transfer)
     }
 
     /// A book's want: its latest search and latest transfer.
@@ -493,13 +530,13 @@ impl Status {
             .get(&(family.to_owned(), language.to_owned()))
             .cloned()
             .unwrap_or_default();
-        json!({"lastSearch": search, "transfer": transfer})
+        unit_wire(search, transfer)
     }
 }
 
 pub async fn status(db: &PgPool, media: i32) -> sqlx::Result<Status> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"{SELECT} WHERE "mediaId" = $1 ORDER BY "lastAt" DESC, id DESC"#
+        r#"SELECT {COLS} FROM acquisition_events WHERE "mediaId" = $1 ORDER BY "lastAt" DESC, id DESC"#
     )))
     .bind(media)
     .fetch_all(db)
@@ -511,7 +548,7 @@ pub async fn status(db: &PgPool, media: i32) -> sqlx::Result<Status> {
             if search {
                 search_wire(r)
             } else {
-                json!({"kind": r.kind, "at": iso(r.last_at), "queueId": r.queue_id})
+                transfer_wire(r)
             }
         };
         let slot = |e: &mut (Option<Value>, Option<Value>)| {

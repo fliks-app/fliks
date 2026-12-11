@@ -61,13 +61,14 @@ import { itemArtwork } from '../../shared/utils/media-artwork.util';
 import { armPageSlide } from '../../shared/utils/page-slide';
 import { CacheRead } from '../../core/interceptors/cache.interceptor';
 import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
+import { CardAcquisitionPipe } from '../../core/pipes/card-acquisition.pipe';
 import { canMarkWatched, mediaDetailLink, kindOf } from '../../core/media-kinds';
 import type { MediaType } from '../../core/enums/media-type.enum';
 
 /** Home page: horizontal sections for libraries, continue watching, coming soon, recently added and recommendations. */
 @Component({
   selector: 'app-home',
-  imports: [
+  imports: [CardAcquisitionPipe, 
     RecentlyPlayedRowComponent,
     MediaLinkPipe,
     HeroCarouselComponent,

@@ -6,7 +6,7 @@ import { Component } from '@angular/core';
   templateUrl: './media-grid.html',
   host: {
     class:
-      'grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8',
+      'grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8',
   },
 })
 export class MediaGridComponent {}

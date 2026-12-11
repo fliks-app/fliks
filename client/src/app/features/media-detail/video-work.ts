@@ -11,7 +11,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { DownloadManagerService, episodeLabel, type DownloadTarget } from '../../core/services/download-manager.service';
-import type { AcquisitionFacts } from '../../core/acquisition/acquisition-view';
+import { videoProfiled, type AcquisitionFacts } from '../../core/acquisition/acquisition-view';
 import { isActive, nothingStartedKey } from '../../core/services/download-status';
 import type { MediaActionHandlers } from '../../core/plugin-ui/media-action-registry';
 import { hasProviderId } from '../../core/utils/media-identity';
@@ -361,6 +361,7 @@ export abstract class VideoWorkBase {
       hasFile,
       monitored: m.monitored,
       unit: m.acquisition,
+      profiled: videoProfiled(m),
       request: pendingRequest(state),
       canRequest: this.host.requestFlow.canRequest(),
       canApprove: this.host.requestFlow.canApprove(),

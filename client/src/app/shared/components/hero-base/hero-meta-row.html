@@ -7,6 +7,6 @@
       </span>
     }
     @for (part of parts(); track $index) { <span>{{ part | translate }}</span> }
-    @for (chip of chips(); track chip.label) { <span [class]="chip.cls">{{ chip.label | translate }}</span> }
+    @for (chip of chips(); track chip.label) { <span [class]="chip.cls">@if (chip.icon) {<svg [lucideIcon]="chip.icon" class="size-3.5" aria-hidden="true"></svg>}<span>{{ chip.label | translate }}</span></span> }
   </div>
 }

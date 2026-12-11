@@ -1,4 +1,4 @@
-import { Component, computed, input, linkedSignal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, viewChild } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
@@ -9,6 +9,7 @@ import { CachedSrcDirective } from '../../directives/cached-src.directive';
 import { ImgFadeInDirective } from '../../directives/img-fade-in.directive';
 import { SpoilerDirective } from '../../directives/spoiler.directive';
 import { PosterMosaicComponent } from '../poster-mosaic/poster-mosaic';
+import { DeviceService } from '../../../core/services/device.service';
 
 /** Desktop hero cover (poster or episode still) carrying the view-transition name of its card. */
 @Component({
@@ -27,6 +28,14 @@ export class HeroPosterComponent {
   readonly alt = input('');
   readonly mode = input<'poster' | 'still'>('poster');
   readonly spoiler = input(false);
+  /** Set when the title can start: hovering the picture offers play, labelled with this. */
+  readonly playLabel = input<string | null>(null);
+  readonly play = output<void>();
+  private readonly spoilerMask = viewChild(SpoilerDirective);
+  protected readonly masked = computed(() => this.spoilerMask()?.masked() ?? false);
+  private readonly device = inject(DeviceService);
+  /** Mouse only, like the cards: touch and the D-pad use the play button. */
+  protected readonly offerPlay = computed(() => !!this.playLabel() && !this.masked() && this.device.input() === 'mouse');
   protected readonly square = computed(() => kindOf(this.kind()).squareCover);
   protected readonly bookLike = computed(() => this.kind() === 'book' || this.kind() === 'comic');
   readonly viewTransitionName = input<string | null>(null);

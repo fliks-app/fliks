@@ -13,6 +13,8 @@ import {
 import { collectScopedLeaves } from '../../shared/utils/download-format';
 import type { MediaType } from '../enums/media-type.enum';
 import type { WantAcquisition } from '../services/api/acquisition.model';
+import type { Media } from '../services/api/media.service';
+import { kindOf } from '../media-kinds';
 import { translatePlural } from '../pipes/translate-plural.pipe';
 import { AuthService } from '../services/auth.service';
 import { SERVER_SINCE, ServerVersionService } from '../services/server-version.service';
@@ -31,6 +33,30 @@ export type AcquisitionFacts = Omit<AcquisitionInput, 'canGrab' | 'canManageQueu
   /** `items.id` of the episode, track or issue. */
   itemId?: number | null;
 };
+
+/** The keys a list item, a similar title or a recommendation carries for its card's acquisition icon. */
+export type CardAcquisition = Pick<Media, 'id' | 'type' | 'monitored' | 'acquisition' | 'releaseDate' | 'inCinemas' | 'digitalRelease' | 'physicalRelease' | 'qualityProfile' | 'episodeStats'>;
+
+/** What a card knows of a title: a series has its file once no monitored episode is missing. */
+export function mediaAcquisitionFacts(m: CardAcquisition, anyFile: boolean): AcquisitionFacts {
+  const stats = m.episodeStats;
+  const dates = [m.releaseDate, m.inCinemas, m.digitalRelease, m.physicalRelease].filter((d) => !!d).sort();
+  return {
+    scope: 'title',
+    mediaId: m.id,
+    mediaType: m.type,
+    hasFile: stats ? stats.downloadedEpisodes > 0 && !stats.missingMonitored : anyFile,
+    monitored: m.monitored,
+    unit: m.acquisition,
+    airDate: dates[0] ?? null,
+    profiled: videoProfiled(m),
+  };
+}
+
+/** A video title carries its want's profile, known before its wants load; other kinds read their wants. */
+export function videoProfiled(m: Pick<Media, 'type' | 'qualityProfile'>): boolean | undefined {
+  return kindOf(m.type).families.includes('video') && m.qualityProfile !== undefined ? m.qualityProfile !== null : undefined;
+}
 
 /** The buttons the hosting page runs itself; every other one goes through `AcquisitionActionsService`. */
 export const PAGE_ACQUISITION_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['monitor', 'request', 'notify', 'approve', 'view_season', 'edit_profile']);

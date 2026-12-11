@@ -1,7 +1,7 @@
 @if (rows().length) {
   <div class="mt-5 acquisition-card px-4">
     @for (r of shown(); track r.key; let first = $first) {
-      <app-acquisition-row [class.border-t]="!first" class="border-base-content/10" [row]="r" [selectable]="true" (selected)="selected.emit(r.select)" (act)="act.emit($event)" />
+      <app-acquisition-row [class.border-t]="!first" class="border-base-content/10" [row]="r" [selectable]="!!r.select" (selected)="selected.emit(r.select!)" (act)="act.emit($event)" />
     }
     @if (hidden() > 0) {
       <div class="flex justify-center py-2 border-t border-base-content/10">

@@ -119,10 +119,10 @@
       </div>
     }
 
-    <!-- Top-left: missing-files indicator (auto), media type, state chip, episode number -->
-    @if (_resolvedStatus() === 'missing' || _topLeftBadge() || typeBadge() || stateChip()) {
+    <!-- Top-left: acquisition state, media type, state chip, episode number -->
+    @if (_acquisition() || _topLeftBadge() || typeBadge() || stateChip()) {
       <div class="absolute top-2 inset-x-2 z-10 leading-none *:align-top *:mr-1 *:mb-1">
-        @if ((badge() && !stateChip()) || interactiveWatched() || _resolvedStatus() === 'watched') {
+        @if ((badge() && !stateChip()) || interactiveWatched() || status() === 'watched') {
           <!-- Keeps the first line clear of the top-right icon; later lines use the full width -->
           <span class="float-right w-6 h-6 mr-0!"></span>
         }
@@ -131,13 +131,8 @@
             typeBadge()!.text
           }}</span>
         }
-        @if (_resolvedStatus() === 'missing') {
-          <svg
-            [lucideIcon]="icons.CircleX"
-            class="inline h-5 w-5 text-error drop-shadow"
-            [attr.aria-label]="'media_card.missing_files' | translate"
-            [attr.title]="'media_card.missing_files' | translate"
-          ></svg>
+        @if (_acquisition(); as facts) {
+          <app-acquisition-line variant="icon" [facts]="facts" />
         }
         @if (stateChip()) {
           <span class="badge badge-sm" [ngClass]="stateChip()!.class" data-testid="state-chip">{{ stateChip()!.text }}</span>
@@ -155,23 +150,23 @@
       <div class="absolute top-1.5 right-1.5 z-10">
         @switch (badge()) {
           @case ('library') {
-            <div class="w-5 h-5 rounded-full bg-success flex items-center justify-center shadow">
-              <svg [lucideIcon]="icons.Check" class="h-3 w-3 text-success-content"></svg>
+            <div class="size-5.5 rounded-full bg-success flex items-center justify-center shadow">
+              <svg [lucideIcon]="icons.Check" class="size-3.5 text-success-content"></svg>
             </div>
           }
           @case ('pending') {
-            <div class="w-5 h-5 rounded-full bg-info flex items-center justify-center shadow">
-              <svg [lucideIcon]="icons.Clock" class="h-3 w-3 text-info-content"></svg>
+            <div class="size-5.5 rounded-full bg-info flex items-center justify-center shadow">
+              <svg [lucideIcon]="icons.Clock" class="size-3.5 text-info-content"></svg>
             </div>
           }
           @case ('added') {
-            <div class="w-5 h-5 rounded-full bg-primary flex items-center justify-center shadow">
-              <svg [lucideIcon]="icons.Check" class="h-3 w-3 text-primary-content"></svg>
+            <div class="size-5.5 rounded-full bg-primary flex items-center justify-center shadow">
+              <svg [lucideIcon]="icons.Check" class="size-3.5 text-primary-content"></svg>
             </div>
           }
           @case ('declined') {
-            <div class="w-5 h-5 rounded-full bg-error flex items-center justify-center shadow">
-              <svg [lucideIcon]="icons.X" class="h-3 w-3 text-error-content"></svg>
+            <div class="size-5.5 rounded-full bg-error flex items-center justify-center shadow">
+              <svg [lucideIcon]="icons.X" class="size-3.5 text-error-content"></svg>
             </div>
           }
         }
@@ -179,7 +174,7 @@
     } @else if (interactiveWatched()) {
       <button
         type="button"
-        class="absolute top-2 right-2 z-10 btn btn-circle btn-xs size-5 min-h-0 border-0 transition-colors pointer-events-auto"
+        class="absolute top-2 right-2 z-10 btn btn-circle btn-xs size-5.5 min-h-0 border-0 transition-colors pointer-events-auto"
         [class.bg-success]="status() === 'watched'"
         [class.hover:bg-success/80]="status() === 'watched'"
         [class.text-success-content]="status() === 'watched'"
@@ -189,12 +184,12 @@
         (click)="onWatchedClick($event)"
         [attr.aria-label]="(status() === 'watched' ? 'media_card.mark_unwatched' : 'media_card.mark_watched') | translate"
       >
-        <svg [lucideIcon]="icons.Check" class="h-3 w-3" [strokeWidth]="2"></svg>
+        <svg [lucideIcon]="icons.Check" class="size-3.5" [strokeWidth]="2"></svg>
       </button>
-    } @else if (_resolvedStatus() === 'watched') {
+    } @else if (status() === 'watched') {
       <div class="absolute top-1.5 right-1.5 z-10">
-        <div class="w-5 h-5 rounded-full bg-success flex items-center justify-center shadow">
-          <svg [lucideIcon]="icons.Check" class="h-3 w-3 text-success-content"></svg>
+        <div class="size-5.5 rounded-full bg-success flex items-center justify-center shadow">
+          <svg [lucideIcon]="icons.Check" class="size-3.5 text-success-content"></svg>
         </div>
       </div>
     }
@@ -267,20 +262,12 @@
     } @else {
       <h3 class="text-sm md:text-base font-medium line-clamp-2 leading-snug">{{ _title() }}</h3>
     }
-    @if (_subtitle() || statusIcon()) {
-      <div class="flex items-center gap-1.5">
-        @if (_subtitle() && _link()) {
-          <a [routerLink]="_link()" [state]="navState()" [replaceUrl]="replaceUrl()" class="hover:underline min-w-0" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
-            <p class="text-sm text-base-content/60 line-clamp-1">{{ _subtitle() }}</p>
-          </a>
-        } @else if (_subtitle()) {
-          <p class="text-sm text-base-content/60 line-clamp-1 min-w-0">{{ _subtitle() }}</p>
-        }
-        @if (statusIcon(); as st) {
-          <span class="ml-auto flex shrink-0" [ngClass]="st.class" data-testid="status-icon"
-                role="img" [attr.aria-label]="st.text" [attr.title]="st.text"><svg [lucideIcon]="st.icon" class="h-4 w-4"></svg></span>
-        }
-      </div>
+    @if (_subtitle() && _link()) {
+      <a [routerLink]="_link()" [state]="navState()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
+        <p class="text-sm text-base-content/60 line-clamp-1">{{ _subtitle() }}</p>
+      </a>
+    } @else if (_subtitle()) {
+      <p class="text-sm text-base-content/60 line-clamp-1">{{ _subtitle() }}</p>
     }
     <ng-content select="[cardCaption]" />
   </div>

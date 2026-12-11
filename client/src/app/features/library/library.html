@@ -6,7 +6,7 @@
 >
   <!-- The page's name sits on the carousel when there is one; the mobile top bar shows it otherwise. -->
   @if (showCarousel()) {
-    <app-hero-carousel data-library-focus="hero" [items]="featured()">
+    <app-hero-carousel data-library-focus="hero" [items]="featured()" style="--hc-after: -1rem">
       @if (!navbar.mobileNavbarVisible()) {
         <h1 heroLabel class="flex items-center gap-2 text-2xl font-bold">
           @if (library(); as lib) {
@@ -18,623 +18,623 @@
     </app-hero-carousel>
   }
 
-  <!-- The carousel sets the space under it; the page's own blocks keep their gap.
-       Under a carousel, at least a screen tall, so a shorter view never clamps the scroll and drags the tabs down. -->
-  <div class="flex flex-col gap-4"
-       [style.min-height]="showCarousel() ? 'calc(100dvh - var(--chrome-top, 0px) - var(--chrome-bottom-total, 0px))' : null">
+  <!-- The carousel sets the space under it; the page's own blocks keep their gap. The hold keeps the tabs put when a view gets shorter. -->
+  <div class="flex flex-col gap-4" appScrollHold>
   @if (!showCarousel() && !navbar.mobileNavbarVisible()) {
     <h1 class="text-2xl font-bold">{{ libraryName() }}</h1>
   }
 
-  <!-- View tabs: a spatial-nav row so `↑` from below lands on them instead of bridging to the fixed topbar. -->
-  <nav #viewTabs appTvRow role="tablist" class="flex items-center gap-1 overflow-x-auto py-2 -my-2 px-2 -mx-2 scroll-mt-[var(--chrome-top,0px)]">
-    @for (t of tabs(); track t.mode) {
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="viewMode() === t.mode"
-        class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors whitespace-nowrap"
-        [class.bg-base-300]="viewMode() === t.mode"
-        [class.text-base-content/70]="viewMode() !== t.mode"
-        [class.hover:bg-base-200]="viewMode() !== t.mode"
-        (click)="setViewMode(t.mode)"
-      >
-        {{ t.labelKey ? (t.labelKey | translate) : libraryName() }}
-      </button>
-    }
-  </nav>
-
-  <app-import-progress-banner />
-
-  @if (viewMode() === 'all') {
-    <!-- Toolbar: from md it carries the grid's right padding so the filter aligns with the cards; a phone gives the search row the full width. -->
-    <div
-      class="flex flex-wrap items-center gap-2 tv:pr-4"
-      [class.md:pr-8]="sortBy() === 'title' && sortOrder() === 'ASC'"
-      [class.md:pr-2]="sortBy() !== 'title' || sortOrder() !== 'ASC'"
-    >
-      @if (canAddPodcast()) {
-        <button type="button" class="btn btn-sm btn-primary" (click)="addPodcastOpen.set(true)" data-testid="add-podcast">
-          <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>{{ 'podcast.add_title' | translate }}
-        </button>
-      }
-      <span class="text-sm text-base-content/70 mr-1">
-        {{ (list.total() <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate:{ count: list.total() } }}
-      </span>
-
-      @if (selectedGenre()) {
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/15 text-primary text-sm">
-          <span class="font-medium">{{ selectedGenre() }}</span>
-          <button
-            type="button"
-            class="hover:bg-primary/20 rounded-full p-0.5"
-            [attr.aria-label]="'library.clear_genre' | translate"
-            (click)="clearSelectedGenre()"
-          >
-            <svg [lucideIcon]="icons.X" class="h-3 w-3"></svg>
-          </button>
-        </span>
-      }
-      @if (selectedCollectionId()) {
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/15 text-primary text-sm">
-          <span class="font-medium">{{ collectionsList().find(c => c.id === selectedCollectionId())?.name ?? ('library.collection' | translate) }}</span>
-          <button
-            type="button"
-            class="hover:bg-primary/20 rounded-full p-0.5"
-            [attr.aria-label]="'library.clear_collection' | translate"
-            (click)="clearSelectedCollection()"
-          >
-            <svg [lucideIcon]="icons.X" class="h-3 w-3"></svg>
-          </button>
-        </span>
-      }
-
-      <div class="flex items-center gap-1">
-        <select
-          appTvSelect
-          class="select select-bordered select-sm w-fit"
-          [ngModel]="sortBy()"
-          (ngModelChange)="onSortByChange($event)"
-        >
-          @for (o of sortOptions(); track o.value) {
-            <option [value]="o.value">{{ o.labelKey | translate }}</option>
-          }
-        </select>
+  <!-- Tabs and tools share one row: tabs scroll on touch, the tools move above them with a mouse; a phone gives the tools a line. -->
+  <div
+    class="mb-2 flex flex-wrap items-end gap-x-6 md:pointer-coarse:flex-nowrap md:pointer-fine:flex-wrap-reverse md:pointer-fine:items-start md:border-b md:border-base-content/10 tv:pr-4"
+    [class.md:pr-8]="viewMode() === 'all' && sortBy() === 'title' && sortOrder() === 'ASC'"
+    [class.md:pr-2]="viewMode() === 'all' && (sortBy() !== 'title' || sortOrder() !== 'ASC')"
+  >
+    <!-- View tabs: a spatial-nav row so `↑` from below lands on them instead of bridging to the fixed topbar. -->
+    <nav #viewTabs appTvRow role="tablist" class="media-tabs min-w-0 md:pointer-coarse:flex-1 md:pointer-fine:shrink-0 overflow-x-auto scrollbar-none px-2 -mx-2 pt-2 -mt-2 pb-2 max-md:basis-full max-md:border-b max-md:border-base-content/10 scroll-mt-[var(--chrome-top,0px)]" [style.--tab-accent]="library() ? libraryColor(library()!) : null">
+      @for (t of tabs(); track t.mode) {
         <button
           type="button"
-          class="btn btn-sm btn-square btn-ghost"
-          [attr.aria-label]="(sortOrder() === 'ASC' ? 'library.order_asc' : 'library.order_desc') | translate"
-          (click)="toggleSortOrder()"
+          role="tab"
+          [attr.aria-selected]="viewMode() === t.mode"
+          class="media-tab"
+          (click)="setViewMode(t.mode)"
         >
-          @if (sortOrder() === 'ASC') {
-            <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
-          } @else {
-            <svg [lucideIcon]="icons.ArrowDown" class="h-4 w-4"></svg>
-          }
+          {{ t.labelKey | translate }}
         </button>
-      </div>
+      }
+    </nav>
 
-      <!-- Search keeps its own wrapper so it wraps as one block on narrow viewports. -->
-      <div class="flex items-center gap-2 ml-auto flex-1 min-w-40 md:max-w-md">
-        <!-- A form so the virtual keyboard's Enter key submits and dismisses it. -->
-        <form class="relative flex-1" (ngSubmit)="dismissKeyboard(searchInput)">
-          <span class="absolute left-3 top-0 bottom-0 flex items-center pointer-events-none z-10">
-            <svg [lucideIcon]="icons.Search" class="block h-4 w-4 text-base-content/40"></svg>
+    @if (viewMode() === 'all') {
+      <div class="ml-auto flex flex-wrap md:flex-nowrap md:flex-none items-center justify-end gap-1 pb-1.5 max-md:basis-full max-md:pt-2" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave">
+        @if (canAddPodcast()) {
+          <button type="button" class="btn btn-sm btn-primary" (click)="addPodcastOpen.set(true)" data-testid="add-podcast">
+            <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>{{ 'podcast.add_title' | translate }}
+          </button>
+        }
+        @if (selectedGenre()) {
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/15 text-primary text-sm" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave">
+            <span class="font-medium">{{ selectedGenre() }}</span>
+            <button
+              type="button"
+              class="hover:bg-primary/20 rounded-full p-0.5"
+              [attr.aria-label]="'library.clear_genre' | translate"
+              (click)="clearSelectedGenre()"
+            >
+              <svg [lucideIcon]="icons.X" class="h-3 w-3"></svg>
+            </button>
           </span>
+        }
+        @if (selectedCollectionId()) {
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/15 text-primary text-sm" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave">
+            <span class="font-medium">{{ collectionsList().find(c => c.id === selectedCollectionId())?.name ?? ('library.collection' | translate) }}</span>
+            <button
+              type="button"
+              class="hover:bg-primary/20 rounded-full p-0.5"
+              [attr.aria-label]="'library.clear_collection' | translate"
+              (click)="clearSelectedCollection()"
+            >
+              <svg [lucideIcon]="icons.X" class="h-3 w-3"></svg>
+            </button>
+          </span>
+        }
+
+        <button
+          #sortButton
+          type="button"
+          class="btn btn-sm btn-ghost rounded-full gap-1.5 px-3 font-medium text-base-content/70"
+          [class.max-md:hidden]="searchShown()"
+          [attr.aria-label]="'playlists.sort_by' | translate"
+          [attr.aria-expanded]="sortOpen()"
+          (click)="sortOpen.set(!sortOpen())"
+        >
+          <svg [lucideIcon]="icons.ArrowUpDown" class="h-4 w-4"></svg>{{ sortLabelKey() | translate }}
+        </button>
+        <app-popover-menu [open]="sortOpen()" [anchor]="sortButton" placement="bottom-end" [heading]="'playlists.sort_by' | translate" (closed)="sortOpen.set(false)">
+          @for (o of sortOptions(); track o.value) {
+            <button type="button" class="dropdown-item" [class.text-primary]="o.value === sortBy()" [class.text-white]="o.value !== sortBy()" (click)="onSortByChange(o.value)">
+              <span class="flex-1">{{ o.labelKey | translate }}</span>
+              @if (o.value === sortBy()) {
+                <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+              }
+            </button>
+          }
+          <div class="border-t border-base-content/10 my-1"></div>
+          @for (order of sortOrders; track order.value) {
+            <button type="button" class="dropdown-item" [class.text-primary]="order.value === sortOrder()" [class.text-white]="order.value !== sortOrder()" (click)="order.value !== sortOrder() ? toggleSortOrder() : sortOpen.set(false)">
+              <svg [lucideIcon]="order.icon" class="h-5 w-5 shrink-0 opacity-80"></svg>
+              <span class="flex-1">{{ order.labelKey | translate }}</span>
+              @if (order.value === sortOrder()) {
+                <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+              }
+            </button>
+          }
+        </app-popover-menu>
+        <!-- One element that widens, so opening and closing both animate. -->
+        <form class="search-box" [class.search-open]="searchShown()" (ngSubmit)="dismissKeyboard(searchInput)">
           <input
             #searchInput
             type="text"
             enterkeyhint="search"
             [placeholder]="'common.search' | translate"
-            class="input input-bordered input-sm w-full pl-9"
+            class="input input-sm w-full rounded-full border-base-content/30 bg-transparent pl-8"
             [ngModel]="searchQuery()"
             (ngModelChange)="onSearch($event)"
+            (blur)="closeSearchIfEmpty()"
+            (keydown.escape)="closeSearchIfEmpty()"
             [ngModelOptions]="{ standalone: true }"
           />
+          <button
+            type="button"
+            class="btn btn-sm btn-circle btn-ghost absolute inset-y-0 left-0 z-10 my-auto text-base-content/70"
+            [attr.aria-label]="'common.search' | translate"
+            [attr.tabindex]="searchShown() ? -1 : null"
+            (mousedown)="$event.preventDefault()"
+            (click)="openSearch()"
+          >
+            <svg [lucideIcon]="icons.Search" class="h-4 w-4"></svg>
+          </button>
         </form>
         <button
           type="button"
-          class="btn btn-sm btn-square btn-ghost relative"
+          class="btn btn-sm btn-circle btn-ghost relative text-base-content/70"
           [class.btn-active]="filtersShown()"
           [attr.aria-label]="'library.filter_button' | translate"
           [attr.aria-expanded]="filtersShown()"
           (click)="toggleFilters()"
         >
-          <svg [lucideIcon]="icons.SlidersHorizontal" class="h-5 w-5"></svg>
+          <svg [lucideIcon]="icons.Filter" class="h-4 w-4"></svg>
           @if (hasActiveFilters()) {
             <span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave"></span>
           }
         </button>
       </div>
-    </div>
-
-    @if (filtersShown()) {
-    <!-- A one-row grid so the row's height can animate from 0fr. -->
-    <div class="grid grid-rows-[1fr]" animate.enter="filter-row-in" animate.leave="filter-row-out">
-    <app-library-filter-panel
-      class="min-h-0"
-      [libraryId]="library()?.id"
-      [bookOnly]="bookOnly()"
-      [hasVideo]="hasVideo()"
-      [canMonitoring]="canFilterMonitoring()"
-      [canAdvanced]="canFilterAdvanced()"
-      [values]="filterValues()"
-      [advanced]="advancedFilters()"
-      [authors]="authorsList()"
-      [narrators]="narratorsList()"
-      [hasActive]="hasActiveFilters()"
-      (valueChange)="setFilter($event.key, $event.value)"
-      (advancedChange)="applyAdvancedFilters($event)"
-      (cleared)="clearFilters()"
-    />
-    </div>
     }
+  </div>
 
-    @if (loading()) {
-      <!-- Same grid as the real one below, so the cards land where the
-           placeholders sat instead of replacing a centred spinner. -->
-      <div class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8 pt-2 tv:pr-4"
-        [class.pr-8]="sortBy() === 'title' && sortOrder() === 'ASC'"
-        [class.pr-2]="sortBy() !== 'title' || sortOrder() !== 'ASC'">
-        @for (i of skeletonCards; track i) {
-          <app-card-skeleton class="animate-pulse" [aspect]="'portrait'" />
-        }
+  <app-import-progress-banner />
+
+  @for (mode of [viewMode()]; track mode) {
+  <div class="flex flex-col gap-4" animate.enter="tab-enter">
+    @if (viewMode() === 'all') {
+      @if (filtersShown()) {
+      <!-- A one-row grid so the row's height can animate from 0fr. -->
+      <div class="grid grid-rows-[1fr]" animate.enter="filter-row-in" animate.leave="filter-row-out">
+      <app-library-filter-panel
+        class="min-h-0"
+        [libraryId]="library()?.id"
+        [bookOnly]="bookOnly()"
+        [hasVideo]="hasVideo()"
+        [canMonitoring]="canFilterMonitoring()"
+        [canAdvanced]="canFilterAdvanced()"
+        [values]="filterValues()"
+        [advanced]="advancedFilters()"
+        [authors]="authorsList()"
+        [narrators]="narratorsList()"
+        [hasActive]="hasActiveFilters()"
+        (valueChange)="setFilter($event.key, $event.value)"
+        (advancedChange)="applyAdvancedFilters($event)"
+        (cleared)="clearFilters()"
+      />
       </div>
-    } @else if (list.all().length === 0) {
-      @if (noMatch()) {
-        <app-empty-state icon="search"
-          [title]="(searchQuery() ? 'library.no_match' : 'library.no_match_filters') | translate: { query: searchQuery() }">
-          <button type="button" class="btn btn-ghost" (click)="clearSearchAndFilters()">{{ 'library.clear_filters' | translate }}</button>
-        </app-empty-state>
-      } @else {
-        <app-empty-state [icon]="emptyIcon()" [title]="'library.empty_title' | translate" [hint]="canAdminLibrary() ? emptyFolder() : null">
-          @if (canAddPodcast()) {
-            <button type="button" class="btn btn-primary" (click)="addPodcastOpen.set(true)">{{ 'podcast.add_title' | translate }}</button>
-          }
-          @if (canAdminLibrary() && !isTv() && library(); as lib) {
-            <a [routerLink]="['/admin', 'settings', 'libraries', lib.id, 'media']" class="btn btn-primary">{{ 'library.import_existing' | translate }}</a>
-            <a [routerLink]="['/admin', 'settings', 'libraries', lib.id]" class="btn btn-ghost">{{ 'library.library_settings' | translate }}</a>
-          }
-        </app-empty-state>
       }
-    } @else {
-      @if (bulkMode()) {
-        <div class="flex items-center gap-2 text-sm">
-          <button class="btn btn-xs btn-ghost" (click)="selectAll()">{{ 'library.bulk_select_all' | translate }}</button>
-          <button class="btn btn-xs btn-ghost" (click)="deselectAll()">{{ 'library.bulk_deselect' | translate }}</button>
+
+      @if (loading()) {
+        <!-- Same grid as the real one below, so the cards land where the
+             placeholders sat instead of replacing a centred spinner. -->
+        <div class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8 pt-2 tv:pr-4"
+          [class.pr-8]="sortBy() === 'title' && sortOrder() === 'ASC'"
+          [class.pr-2]="sortBy() !== 'title' || sortOrder() !== 'ASC'">
+          @for (i of skeletonCards; track i) {
+            <app-card-skeleton class="animate-pulse" [aspect]="'portrait'" />
+          }
         </div>
-      }
-      <!-- One cell definition, rendered by both grids below. -->
-      <ng-template #cardCell let-item>
-            @if (bulkMode()) {
-              <div
-                class="relative cursor-pointer cv-auto"
-                [id]="'media-' + item.id"
-                (click)="toggleSelect(item.id)"
-              >
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-primary checkbox-sm absolute top-2 left-2 z-10"
-                  [checked]="selectedIds().has(item.id)"
-                  (click)="$event.stopPropagation()"
-                  (change)="toggleSelect(item.id)"
-                />
-                <app-media-card
-                  [media]="item"
-                  [mediaTypeBadge]="mixedLibrary() ? item.type : null"
-                  [status]="item.watched ? 'watched' : null"
-                  [progressPercent]="item.progressPercent ?? 0"
-                  [interactiveWatched]="canMarkMediaWatched(item)"
-                  (watchedToggled)="toggleMediaWatched(item, $event)"
-                  [liked]="isLiked(item.id)"
-                  (likeToggled)="toggleLike(item, $event)"
-                />
-              </div>
-            } @else {
-              <div [id]="'media-' + item.id" [attr.data-library-focus]="'media:' + item.id">
-                <app-media-card
-                  [media]="item"
-                  [mediaTypeBadge]="mixedLibrary() ? item.type : null"
-                  [status]="item.watched ? 'watched' : null"
-                  [progressPercent]="item.progressPercent ?? 0"
-                  [interactiveWatched]="canMarkMediaWatched(item)"
-                  (watchedToggled)="toggleMediaWatched(item, $event)"
-                  [liked]="isLiked(item.id)"
-                  (likeToggled)="toggleLike(item, $event)"
-                />
-              </div>
+      } @else if (list.all().length === 0) {
+        @if (noMatch()) {
+          <app-empty-state icon="search"
+            [title]="(searchQuery() ? 'library.no_match' : 'library.no_match_filters') | translate: { query: searchQuery() }">
+            <button type="button" class="btn btn-ghost" (click)="clearSearchAndFilters()">{{ 'library.clear_filters' | translate }}</button>
+          </app-empty-state>
+        } @else {
+          <app-empty-state [icon]="emptyIcon()" [title]="'library.empty_title' | translate" [hint]="canAdminLibrary() ? emptyFolder() : null">
+            @if (canAddPodcast()) {
+              <button type="button" class="btn btn-primary" (click)="addPodcastOpen.set(true)">{{ 'podcast.add_title' | translate }}</button>
             }
-      </ng-template>
-
-      <!-- One row definition, rendered by both viewports below. -->
-      <ng-template #rowCells let-row>
-        @for (item of row.items; track item.id) {
-          <ng-container [ngTemplateOutlet]="cardCell" [ngTemplateOutletContext]="{ $implicit: item }" />
+            @if (canAdminLibrary() && !isTv() && library(); as lib) {
+              <a [routerLink]="['/admin', 'settings', 'libraries', lib.id, 'media']" class="btn btn-primary">{{ 'library.import_existing' | translate }}</a>
+              <a [routerLink]="['/admin', 'settings', 'libraries', lib.id]" class="btn btn-ghost">{{ 'library.library_settings' | translate }}</a>
+            }
+          </app-empty-state>
         }
-      </ng-template>
-
-      <div class="flex gap-1 pt-2">
-        <cdk-virtual-scroll-viewport
-          #allViewport
-          [pageScrollWindow]="gridFrozen"
-          data-tv-zone
-          [itemSize]="grid.rowHeight()"
-          [minBufferPx]="grid.rowHeight() * 2"
-          [maxBufferPx]="grid.rowHeight() * 4"
-          class="flex-1 min-w-0 library-viewport">
-          <div *cdkVirtualFor="let row of grid.rows(); trackBy: grid.trackRow"
-               #cardRow
-               class="pr-2 grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8 tv:pr-4"
-               [style.height.px]="grid.rowHeight()">
-            <ng-container [ngTemplateOutlet]="rowCells" [ngTemplateOutletContext]="{ $implicit: row }" />
+      } @else {
+        @if (bulkMode()) {
+          <div class="flex items-center gap-2 text-sm">
+            <button class="btn btn-xs btn-ghost" (click)="selectAll()">{{ 'library.bulk_select_all' | translate }}</button>
+            <button class="btn btn-xs btn-ghost" (click)="deselectAll()">{{ 'library.bulk_deselect' | translate }}</button>
           </div>
-        </cdk-virtual-scroll-viewport>
-        <!-- Alphabet beside the grid (sort=title ASC only), so it never rises above the first cards; sticky, it follows the scroll
-             centred in the screen. The column keeps the letters' own height, so a grid shorter than the screen still holds them. -->
-        @if (sortBy() === 'title' && sortOrder() === 'ASC') {
-          <aside class="relative flex-none w-5 min-h-[33.75rem]">
-            <!-- Out of flow, so the screen-tall nav never stretches a short grid's row. -->
-            <div class="absolute inset-0">
-            <nav data-alpha-index class="sticky top-[var(--chrome-top,0px)] h-[calc(100vh-var(--chrome-top,0px)-var(--chrome-bottom-total,0px))] max-h-full flex flex-col items-center justify-center select-none">
-              @for (letter of alphabet; track letter) {
-                <button
-                  type="button"
-                  class="text-sm font-medium w-5 h-5 flex items-center justify-center rounded transition-colors"
-                  [class.bg-primary]="list.activeLetter() === letter"
-                  [class.text-primary-content]="list.activeLetter() === letter"
-                  [class.text-base-content/60]="list.activeLetter() !== letter && list.availableLetters().has(letter)"
-                  [class.text-base-content/15]="!list.availableLetters().has(letter)"
-                  [class.hover:bg-primary/20]="list.activeLetter() !== letter && list.availableLetters().has(letter)"
-                  [disabled]="loading() || !list.availableLetters().has(letter)"
-                  (click)="scrollToLetter(letter)"
-                >
-                  {{ letter }}
-                </button>
-              }
-            </nav>
-            </div>
-          </aside>
         }
-      </div>
+        <!-- One cell definition, rendered by both grids below. -->
+        <ng-template #cardCell let-item>
+              @if (bulkMode()) {
+                <div
+                  class="relative cursor-pointer cv-auto"
+                  [id]="'media-' + item.id"
+                  (click)="toggleSelect(item.id)"
+                >
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-primary checkbox-sm absolute top-2 left-2 z-10"
+                    [checked]="selectedIds().has(item.id)"
+                    (click)="$event.stopPropagation()"
+                    (change)="toggleSelect(item.id)"
+                  />
+                  <app-media-card
+                    [media]="item"
+                    [mediaTypeBadge]="mixedLibrary() ? item.type : null"
+                    [status]="item.watched ? 'watched' : null"
+                    [progressPercent]="item.progressPercent ?? 0"
+                    [interactiveWatched]="canMarkMediaWatched(item)"
+                    (watchedToggled)="toggleMediaWatched(item, $event)"
+                    [liked]="isLiked(item.id)"
+                    (likeToggled)="toggleLike(item, $event)"
+                  />
+                </div>
+              } @else {
+                <div [id]="'media-' + item.id" [attr.data-library-focus]="'media:' + item.id">
+                  <app-media-card
+                    [media]="item"
+                    [mediaTypeBadge]="mixedLibrary() ? item.type : null"
+                    [status]="item.watched ? 'watched' : null"
+                    [progressPercent]="item.progressPercent ?? 0"
+                    [interactiveWatched]="canMarkMediaWatched(item)"
+                    (watchedToggled)="toggleMediaWatched(item, $event)"
+                    [liked]="isLiked(item.id)"
+                    (likeToggled)="toggleLike(item, $event)"
+                  />
+                </div>
+              }
+        </ng-template>
 
-    }
+        <!-- One row definition, rendered by both viewports below. -->
+        <ng-template #rowCells let-row>
+          @for (item of row.items; track item.id) {
+            <ng-container [ngTemplateOutlet]="cardCell" [ngTemplateOutletContext]="{ $implicit: item }" />
+          }
+        </ng-template>
 
-    @if (bulkMode() && selectedIds().size > 0) {
-      <div class="sticky bottom-[var(--chrome-bottom-total,0px)] z-20 bg-base-200 border border-base-300 px-4 py-3 flex flex-wrap items-center gap-3 shadow-lg rounded-lg">
-        <span class="font-semibold text-sm">{{ (selectedIds().size === 1 ? 'bulk.selected_one' : 'bulk.selected_other') | translate: { count: selectedIds().size } }}</span>
-        @if (hasVideo()) {
+        <div class="flex gap-1 pt-2">
+          <cdk-virtual-scroll-viewport
+            #allViewport
+            [pageScrollWindow]="gridFrozen"
+            data-tv-zone
+            [itemSize]="grid.rowHeight()"
+            [minBufferPx]="grid.rowHeight() * 2"
+            [maxBufferPx]="grid.rowHeight() * 4"
+            class="flex-1 min-w-0 library-viewport">
+            <div *cdkVirtualFor="let row of grid.rows(); trackBy: grid.trackRow"
+                 #cardRow
+                 class="pr-2 grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8 tv:pr-4"
+                 [style.height.px]="grid.rowHeight()">
+              <ng-container [ngTemplateOutlet]="rowCells" [ngTemplateOutletContext]="{ $implicit: row }" />
+            </div>
+          </cdk-virtual-scroll-viewport>
+          <!-- Alphabet beside the grid (sort=title ASC only), so it never rises above the first cards; sticky, it follows the scroll
+               centred in the screen. The column keeps the letters' own height, so a grid shorter than the screen still holds them. -->
+          @if (sortBy() === 'title' && sortOrder() === 'ASC') {
+            <aside class="relative flex-none w-5 min-h-[33.75rem]">
+              <!-- Out of flow, so the screen-tall nav never stretches a short grid's row. -->
+              <div class="absolute inset-0">
+              <!-- Out of the way while searching; it comes back once the keyboard has closed and the screen settled. -->
+              <nav data-alpha-index class="sticky top-[var(--chrome-top,0px)] h-[calc(100vh-var(--chrome-top,0px)-var(--chrome-bottom-total,0px))] max-h-full flex flex-col items-center justify-center select-none transition-opacity duration-200" [class]="searchShown() ? 'opacity-0 pointer-events-none' : 'delay-300'">
+                @for (letter of alphabet; track letter) {
+                  <button
+                    type="button"
+                    class="text-sm font-medium w-5 h-5 flex items-center justify-center rounded transition-colors"
+                    [class.bg-primary]="list.activeLetter() === letter"
+                    [class.text-primary-content]="list.activeLetter() === letter"
+                    [class.text-base-content/60]="list.activeLetter() !== letter && list.availableLetters().has(letter)"
+                    [class.text-base-content/15]="!list.availableLetters().has(letter)"
+                    [class.hover:bg-primary/20]="list.activeLetter() !== letter && list.availableLetters().has(letter)"
+                    [disabled]="loading() || !list.availableLetters().has(letter)"
+                    (click)="scrollToLetter(letter)"
+                  >
+                    {{ letter }}
+                  </button>
+                }
+              </nav>
+              </div>
+            </aside>
+          }
+        </div>
+
+      }
+
+      @if (bulkMode() && selectedIds().size > 0) {
+        <div class="sticky bottom-[var(--chrome-bottom-total,0px)] z-20 bg-base-200 border border-base-300 px-4 py-3 flex flex-wrap items-center gap-3 shadow-lg rounded-lg">
+          <span class="font-semibold text-sm">{{ (selectedIds().size === 1 ? 'bulk.selected_one' : 'bulk.selected_other') | translate: { count: selectedIds().size } }}</span>
+          @if (hasVideo()) {
+            <select
+              appTvSelect
+              class="select select-bordered select-sm"
+              [ngModel]="bulkQualityProfileId()"
+              (ngModelChange)="bulkQualityProfileId.set($event)"
+            >
+              <option [ngValue]="null">{{ 'library.bulk_quality_profile' | translate }}</option>
+              @for (profile of qualityProfiles(); track profile.id) {
+                <option [ngValue]="profile.id">{{ profile.name }}</option>
+              }
+            </select>
+          }
           <select
             appTvSelect
             class="select select-bordered select-sm"
-            [ngModel]="bulkQualityProfileId()"
-            (ngModelChange)="bulkQualityProfileId.set($event)"
+            [ngModel]="bulkMonitored()"
+            (ngModelChange)="bulkMonitored.set($event)"
           >
-            <option [ngValue]="null">{{ 'library.bulk_quality_profile' | translate }}</option>
-            @for (profile of qualityProfiles(); track profile.id) {
-              <option [ngValue]="profile.id">{{ profile.name }}</option>
-            }
+            <option value="">{{ 'library.bulk_monitored' | translate }}</option>
+            <option value="true">{{ 'library.filter_monitored' | translate }}</option>
+            <option value="false">{{ 'library.filter_unmonitored' | translate }}</option>
           </select>
-        }
-        <select
-          appTvSelect
-          class="select select-bordered select-sm"
-          [ngModel]="bulkMonitored()"
-          (ngModelChange)="bulkMonitored.set($event)"
-        >
-          <option value="">{{ 'library.bulk_monitored' | translate }}</option>
-          <option value="true">{{ 'library.filter_monitored' | translate }}</option>
-          <option value="false">{{ 'library.filter_unmonitored' | translate }}</option>
-        </select>
-        <button class="btn btn-sm btn-primary" (click)="applyBulk()" [disabled]="bulkSaving()">
-          @if (bulkSaving()) {
-            <span class="loading loading-spinner loading-xs"></span>
-          }
-          {{ 'library.bulk_apply' | translate }}
-        </button>
-        <button class="btn btn-sm btn-ghost" (click)="toggleBulkMode()">
-          {{ 'library.bulk_cancel' | translate }}
-        </button>
-      </div>
-    }
+          <button class="btn btn-sm btn-primary" (click)="applyBulk()" [disabled]="bulkSaving()">
+            @if (bulkSaving()) {
+              <span class="loading loading-spinner loading-xs"></span>
+            }
+            {{ 'library.bulk_apply' | translate }}
+          </button>
+          <button class="btn btn-sm btn-ghost" (click)="toggleBulkMode()">
+            {{ 'library.bulk_cancel' | translate }}
+          </button>
+        </div>
+      }
 
-    @if (list.all().length > 0) {
-      <div class="flex flex-wrap items-center justify-end gap-x-8 gap-y-1 mt-6 px-2 py-3 border-t border-base-200 text-sm text-base-content/70">
-        <div><span class="font-semibold">{{ 'legend.total' | translate }}</span> {{ list.total() }}</div>
-        @for (s of kindStats(); track s.labelKey) {
-          <div><span class="font-semibold">{{ s.labelKey | translate }}</span> {{ s.done }}@if (s.total !== null) { / {{ s.total }}}</div>
-        }
-        @if (!bookOnly()) {
-          <div><span class="font-semibold">{{ 'legend.monitored' | translate }}</span> {{ monitoredCount() }}</div>
-          <div><span class="font-semibold">{{ 'legend.unmonitored' | translate }}</span> {{ list.total() - monitoredCount() }}</div>
-        }
-      </div>
-    }
-  } @else if (viewMode() === 'suggestions') {
-    @if (suggestionsLoading()) {
-      <!-- The tab opens on a scroller row above the recommendations grid;
-           stand in for both rather than guess which sections have data. -->
-      <div class="flex flex-col gap-8 animate-pulse">
-        <div class="flex flex-col gap-3">
-          <div class="h-6 w-48 bg-base-300/40 rounded"></div>
-          <div class="flex gap-2 lg:gap-4 overflow-hidden">
-            @for (i of skeletonRow; track i) {
-              <app-card-skeleton class="shrink-0 w-48 sm:w-56 lg:w-72" [aspect]="'landscape'" />
-            }
+      @if (list.all().length > 0) {
+        <div class="flex flex-wrap items-center justify-end gap-x-8 gap-y-1 mt-6 px-2 py-3 border-t border-base-200 text-sm text-base-content/70">
+          <div><span class="font-semibold">{{ 'legend.total' | translate }}</span> {{ list.total() }}</div>
+          @for (s of kindStats(); track s.labelKey) {
+            <div><span class="font-semibold">{{ s.labelKey | translate }}</span> {{ s.done }}@if (s.total !== null) { / {{ s.total }}}</div>
+          }
+          @if (!bookOnly()) {
+            <div><span class="font-semibold">{{ 'legend.monitored' | translate }}</span> {{ monitoredCount() }}</div>
+            <div><span class="font-semibold">{{ 'legend.unmonitored' | translate }}</span> {{ list.total() - monitoredCount() }}</div>
+          }
+        </div>
+      }
+    } @else if (viewMode() === 'suggestions') {
+      @if (suggestionsLoading()) {
+        <!-- The tab opens on a scroller row above the recommendations grid;
+             stand in for both rather than guess which sections have data. -->
+        <div class="flex flex-col gap-8 animate-pulse">
+          <div class="flex flex-col gap-3">
+            <div class="h-6 w-48 bg-base-300/40 rounded"></div>
+            <div class="flex gap-2 lg:gap-4 overflow-hidden">
+              @for (i of skeletonRow; track i) {
+                <app-card-skeleton class="shrink-0 w-48 sm:w-56 lg:w-72" [aspect]="'landscape'" />
+              }
+            </div>
+          </div>
+          <div class="flex flex-col gap-3">
+            <div class="h-6 w-48 bg-base-300/40 rounded"></div>
+            <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8">
+              @for (i of skeletonCards; track i) {
+                <app-card-skeleton [aspect]="'portrait'" />
+              }
+            </div>
           </div>
         </div>
-        <div class="flex flex-col gap-3">
-          <div class="h-6 w-48 bg-base-300/40 rounded"></div>
-          <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8">
-            @for (i of skeletonCards; track i) {
-              <app-card-skeleton [aspect]="'portrait'" />
+      } @else {
+        <!-- Recommended by other members (personal inbox, not library-scoped). -->
+        @if (recommendedForYou().length) {
+          <app-horizontal-scroller [title]="'recommend.for_you' | translate">
+            @for (item of recommendedForYou(); track item.id) {
+              <app-media-card
+                [aspect]="'landscape'"
+                [imageUrl]="itemArtwork(item)"
+                [fanartUrl]="item.fanartUrl"
+                [title]="item.title"
+                [subtitle]="item.label ?? ('recommend.received_by' | translate: { username: item.sender.username })"
+                [mediaTypeBadge]="item.mediaType"
+                [link]="contentLink(item.mediaType, item.mediaId, item.episodeId)"
+              />
+            }
+          </app-horizontal-scroller>
+        }
+
+        <!-- Continue watching (horizontal scroller). Hidden when nothing
+             in-progress in this library so we don't render an empty row. -->
+        @if (suggestionsContinue().length) {
+          <app-horizontal-scroller [title]="'home.continue_watching' | translate">
+            @for (item of suggestionsContinue(); track item.mediaId + '-' + (item.episodeId ?? '')) {
+              <app-media-card
+                [aspect]="'landscape'"
+                [imageUrl]="itemArtwork(item)"
+                [fanartUrl]="item.fanartUrl"
+                [title]="item.mediaTitle"
+                [subtitle]="item.episodeLabel ?? undefined"
+                [progressPercent]="item.progressPercent"
+                [link]="contentLink(item.mediaType, item.mediaId, item.episodeId)"
+                [titleLink]="item.episodeId ? (item.mediaType | mediaLink: item.mediaId) : null"
+                [titlePosterUrl]="item.posterUrl"
+                [playlistMediaId]="item.mediaId"
+                [playlistEpisodeId]="item.episodeId"
+                [playable]="true"
+                [clickIntent]="'play'"
+                (clicked)="playContinueWatching(item)"
+              />
+            }
+          </app-horizontal-scroller>
+        }
+
+        <!-- Popular among the members the user follows. -->
+        @if (suggestionsFromFollowing().length) {
+          <app-horizontal-scroller [title]="'library.suggestions_following' | translate">
+            @for (rec of suggestionsFromFollowing(); track rec.media.id) {
+              <app-media-card
+                class="shrink-0 w-28 sm:w-32 lg:w-40"
+                [imageUrl]="rec.media.posterUrl"
+                [fanartUrl]="rec.media.fanartUrl"
+                [title]="rec.media.title"
+                [subtitle]="rec.media.year ? '' + rec.media.year : undefined"
+                [mediaTypeBadge]="mixedLibrary() ? rec.media.type : null"
+                [link]="(rec.media.type | mediaLink: rec.media.id)"
+              />
+            }
+          </app-horizontal-scroller>
+        }
+
+        <!-- Recommendations grid: same column rhythm as the `all` grid. -->
+        @if (suggestionsRecommendations().length) {
+          <h2 class="text-lg font-semibold mt-2">{{ 'home.recommendations' | translate }}</h2>
+          <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8">
+            @for (rec of suggestionsRecommendations(); track rec.media.id) {
+              <app-media-card
+                [imageUrl]="rec.media.posterUrl"
+                [fanartUrl]="rec.media.fanartUrl"
+                [title]="rec.media.title"
+                [subtitle]="rec.media.year ? '' + rec.media.year : undefined"
+                [mediaTypeBadge]="mixedLibrary() ? rec.media.type : null"
+                [link]="(rec.media.type | mediaLink: rec.media.id)"
+              />
             }
           </div>
+        } @else if (!suggestionsContinue().length && !suggestionsFromFollowing().length && !recommendedForYou().length) {
+          <div class="text-center py-24 text-base-content/60">
+            <p class="text-lg">{{ 'library.suggestions_empty' | translate }}</p>
+            <p class="text-sm mt-2">{{ 'library.suggestions_empty_hint' | translate }}</p>
+          </div>
+        }
+      }
+    } @else if (viewMode() === 'genres') {
+      @if (genresLoading() && !genresList().length) {
+        <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8 animate-pulse">
+          @for (i of skeletonCards; track i) {
+            <app-card-skeleton [aspect]="'square'" />
+          }
         </div>
-      </div>
-    } @else {
-      <!-- Recommended by other members (personal inbox, not library-scoped). -->
-      @if (recommendedForYou().length) {
-        <app-horizontal-scroller [title]="'recommend.for_you' | translate">
-          @for (item of recommendedForYou(); track item.id) {
+      } @else if (!genresList().length) {
+        <div class="text-center py-24 text-base-content/60">
+          <p class="text-lg">{{ 'library.genres_empty' | translate }}</p>
+        </div>
+      } @else {
+        <!-- Genre grid: 4-poster mosaic (or folder icon) per genre; click pivots to `all` with the genre filter. -->
+        <cdk-virtual-scroll-viewport
+          [pageScrollWindow]="gridFrozen"
+          [itemSize]="genreGrid.rowHeight()"
+          [minBufferPx]="genreGrid.rowHeight() * 2"
+          [maxBufferPx]="genreGrid.rowHeight() * 4"
+          class="library-viewport">
+          <div *cdkVirtualFor="let row of genreGrid.rows(); trackBy: genreGrid.trackRow"
+               #tabRow
+               class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
+               [style.height.px]="genreGrid.rowHeight()">
+            @for (g of row.items; track g.genre) {
+              <app-mosaic-card
+                [posters]="g.posters"
+                [label]="g.genre"
+                [subtitle]="(g.count <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate: { count: g.count }"
+                (clicked)="pickGenre(g.genre)"
+              />
+            }
+          </div>
+        </cdk-virtual-scroll-viewport>
+      }
+    } @else if (viewMode() === 'collections') {
+      @if (collectionsLoading() && !collectionsList().length) {
+        <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8 animate-pulse">
+          @for (i of skeletonCards; track i) {
+            <app-card-skeleton [aspect]="'square'" />
+          }
+        </div>
+      } @else if (!collectionsList().length) {
+        <div class="flex flex-col items-center justify-center py-16 gap-3 text-base-content/60">
+          <svg [lucideIcon]="icons.Film" class="w-12 h-12" [strokeWidth]="1.5"></svg>
+          <p class="text-lg">{{ 'library.collections_empty' | translate }}</p>
+        </div>
+      } @else {
+        <cdk-virtual-scroll-viewport
+          [pageScrollWindow]="gridFrozen"
+          [itemSize]="collectionGrid.rowHeight()"
+          [minBufferPx]="collectionGrid.rowHeight() * 2"
+          [maxBufferPx]="collectionGrid.rowHeight() * 4"
+          class="library-viewport">
+          <div *cdkVirtualFor="let row of collectionGrid.rows(); trackBy: collectionGrid.trackRow"
+               #tabRow
+               class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
+               [style.height.px]="collectionGrid.rowHeight()">
+            @for (c of row.items; track c.id) {
+              <app-mosaic-card
+                [posters]="c.posters"
+                [label]="c.name"
+                [subtitle]="(c.count <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate: { count: c.count }"
+                (clicked)="pickCollection(c.id)"
+              />
+            }
+          </div>
+        </cdk-virtual-scroll-viewport>
+      }
+    } @else if (viewMode() === 'series') {
+      @if (seriesLoading() && !seriesList().length) {
+        <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8 animate-pulse">
+          @for (i of skeletonCards; track i) {
+            <app-card-skeleton [aspect]="'square'" />
+          }
+        </div>
+      } @else if (!seriesList().length) {
+        <div class="text-center py-24 text-base-content/60">
+          <p class="text-lg">{{ 'books_library.series_empty' | translate }}</p>
+        </div>
+      } @else {
+        <cdk-virtual-scroll-viewport
+          [pageScrollWindow]="gridFrozen"
+          [itemSize]="seriesGrid.rowHeight()"
+          [minBufferPx]="seriesGrid.rowHeight() * 2"
+          [maxBufferPx]="seriesGrid.rowHeight() * 4"
+          class="library-viewport">
+          <div *cdkVirtualFor="let row of seriesGrid.rows(); trackBy: seriesGrid.trackRow"
+               #tabRow
+               class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
+               [style.height.px]="seriesGrid.rowHeight()">
+            @for (c of row.items; track c.id) {
+              <app-mosaic-card
+                [posters]="c.posters"
+                [label]="c.name"
+                [subtitle]="c.maxPosition && c.maxPosition > c.count ? ('books_library.series_progress' | translate: { count: c.count, max: c.maxPosition }) : ('books_library.books_count' | translatePlural: c.count)"
+                (clicked)="openSeries(c.id)"
+              />
+            }
+          </div>
+        </cdk-virtual-scroll-viewport>
+      }
+    } @else if (viewMode() === 'authors') {
+      <p class="text-sm text-base-content/60 mb-4 flex items-center gap-3">
+        <a routerLink="/persons" [queryParams]="{ role: 'author' }" class="link link-hover">{{ 'books_library.authors_all' | translate }}</a>
+      </p>
+      @if (authorsLoading() && !authorsList().length) {
+        <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-3 sm:gap-4 animate-pulse">
+          @for (i of skeletonCards; track i) {
+            <app-card-skeleton [aspect]="'square'" />
+          }
+        </div>
+      } @else if (!authorsList().length) {
+        <div class="text-center py-24 text-base-content/60">
+          <p class="text-lg">{{ 'books_library.authors_empty' | translate }}</p>
+        </div>
+      } @else {
+        <cdk-virtual-scroll-viewport
+          [pageScrollWindow]="gridFrozen"
+          [itemSize]="authorGrid.rowHeight()"
+          [minBufferPx]="authorGrid.rowHeight() * 2"
+          [maxBufferPx]="authorGrid.rowHeight() * 4"
+          class="library-viewport">
+          <div *cdkVirtualFor="let row of authorGrid.rows(); trackBy: authorGrid.trackRow"
+               #tabRow
+               class="grid content-start grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-3 sm:gap-4 tv:gap-8 px-1"
+               [style.height.px]="authorGrid.rowHeight()">
+            @for (p of row.items; track p.id) {
+              <app-person-avatar-card
+                [link]="['/persons', p.id]"
+                [queryParams]="{ role: 'author' }"
+                [name]="p.name"
+                [avatarUrl]="p.avatarUrl"
+                [subtitle]="'books_library.books_count' | translatePlural: p.workCount"
+              />
+            }
+          </div>
+        </cdk-virtual-scroll-viewport>
+      }
+    } @else if (viewMode() === 'artists') {
+      <app-music-people role="artist" [libraryId]="library()?.id" [detached]="detached" />
+    } @else if (viewMode() === 'composers') {
+      <app-music-people role="composer" [libraryId]="library()?.id" [detached]="detached" />
+    } @else if (viewMode() === 'tracks') {
+      <app-music-tracks [libraryId]="library()?.id" />
+    } @else if (viewMode() === 'likes') {
+      @if (likesLoading() && !likesList().length) {
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 3xl:grid-cols-8 tv:grid-cols-5 gap-3 sm:gap-4 tv:gap-8 animate-pulse">
+          @for (i of skeletonCards; track i) {
+            <app-card-skeleton [aspect]="'landscape'" />
+          }
+        </div>
+      } @else if (!likesList().length) {
+        <div class="text-center py-24 text-base-content/60">
+          <p class="text-lg">{{ 'likes.empty' | translate }}</p>
+        </div>
+      } @else {
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 3xl:grid-cols-8 tv:grid-cols-5 gap-3 sm:gap-4 tv:gap-8">
+          @for (item of likesList(); track item.mediaId + '-' + (item.seasonId ?? '') + '-' + (item.episodeId ?? '')) {
             <app-media-card
               [aspect]="'landscape'"
               [imageUrl]="itemArtwork(item)"
               [fanartUrl]="item.fanartUrl"
               [title]="item.title"
-              [subtitle]="item.label ?? ('recommend.received_by' | translate: { username: item.sender.username })"
-              [mediaTypeBadge]="item.mediaType"
+              [subtitle]="item.label ?? undefined"
+              [mediaTypeBadge]="mixedLibrary() ? item.mediaType : null"
               [link]="contentLink(item.mediaType, item.mediaId, item.episodeId)"
             />
           }
-        </app-horizontal-scroller>
-      }
-
-      <!-- Continue watching (horizontal scroller). Hidden when nothing
-           in-progress in this library so we don't render an empty row. -->
-      @if (suggestionsContinue().length) {
-        <app-horizontal-scroller [title]="'home.continue_watching' | translate">
-          @for (item of suggestionsContinue(); track item.mediaId + '-' + (item.episodeId ?? '')) {
-            <app-media-card
-              [aspect]="'landscape'"
-              [imageUrl]="itemArtwork(item)"
-              [fanartUrl]="item.fanartUrl"
-              [title]="item.mediaTitle"
-              [subtitle]="item.episodeLabel ?? undefined"
-              [progressPercent]="item.progressPercent"
-              [link]="contentLink(item.mediaType, item.mediaId, item.episodeId)"
-              [titleLink]="item.episodeId ? (item.mediaType | mediaLink: item.mediaId) : null"
-              [titlePosterUrl]="item.posterUrl"
-              [playlistMediaId]="item.mediaId"
-              [playlistEpisodeId]="item.episodeId"
-              [playable]="true"
-              [clickIntent]="'play'"
-              (clicked)="playContinueWatching(item)"
-            />
-          }
-        </app-horizontal-scroller>
-      }
-
-      <!-- Popular among the members the user follows. -->
-      @if (suggestionsFromFollowing().length) {
-        <app-horizontal-scroller [title]="'library.suggestions_following' | translate">
-          @for (rec of suggestionsFromFollowing(); track rec.media.id) {
-            <app-media-card
-              class="shrink-0 w-28 sm:w-32 lg:w-40"
-              [imageUrl]="rec.media.posterUrl"
-              [fanartUrl]="rec.media.fanartUrl"
-              [title]="rec.media.title"
-              [subtitle]="rec.media.year ? '' + rec.media.year : undefined"
-              [mediaTypeBadge]="mixedLibrary() ? rec.media.type : null"
-              [link]="(rec.media.type | mediaLink: rec.media.id)"
-            />
-          }
-        </app-horizontal-scroller>
-      }
-
-      <!-- Recommendations grid: same column rhythm as the `all` grid. -->
-      @if (suggestionsRecommendations().length) {
-        <h2 class="text-lg font-semibold mt-2">{{ 'home.recommendations' | translate }}</h2>
-        <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8">
-          @for (rec of suggestionsRecommendations(); track rec.media.id) {
-            <app-media-card
-              [imageUrl]="rec.media.posterUrl"
-              [fanartUrl]="rec.media.fanartUrl"
-              [title]="rec.media.title"
-              [subtitle]="rec.media.year ? '' + rec.media.year : undefined"
-              [mediaTypeBadge]="mixedLibrary() ? rec.media.type : null"
-              [link]="(rec.media.type | mediaLink: rec.media.id)"
-            />
-          }
-        </div>
-      } @else if (!suggestionsContinue().length && !suggestionsFromFollowing().length && !recommendedForYou().length) {
-        <div class="text-center py-24 text-base-content/60">
-          <p class="text-lg">{{ 'library.suggestions_empty' | translate }}</p>
-          <p class="text-sm mt-2">{{ 'library.suggestions_empty_hint' | translate }}</p>
         </div>
       }
     }
-  } @else if (viewMode() === 'genres') {
-    <div class="flex items-center gap-3">
-      <span class="text-sm text-base-content/70">
-        {{ (genresList().length <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate:{ count: genresList().length } }}
-      </span>
-    </div>
-    @if (genresLoading() && !genresList().length) {
-      <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8 animate-pulse">
-        @for (i of skeletonCards; track i) {
-          <app-card-skeleton [aspect]="'square'" />
-        }
-      </div>
-    } @else if (!genresList().length) {
-      <div class="text-center py-24 text-base-content/60">
-        <p class="text-lg">{{ 'library.genres_empty' | translate }}</p>
-      </div>
-    } @else {
-      <!-- Genre grid: 4-poster mosaic (or folder icon) per genre; click pivots to `all` with the genre filter. -->
-      <cdk-virtual-scroll-viewport
-        [pageScrollWindow]="gridFrozen"
-        [itemSize]="genreGrid.rowHeight()"
-        [minBufferPx]="genreGrid.rowHeight() * 2"
-        [maxBufferPx]="genreGrid.rowHeight() * 4"
-        class="library-viewport">
-        <div *cdkVirtualFor="let row of genreGrid.rows(); trackBy: genreGrid.trackRow"
-             #tabRow
-             class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
-             [style.height.px]="genreGrid.rowHeight()">
-          @for (g of row.items; track g.genre) {
-            <app-mosaic-card
-              [posters]="g.posters"
-              [label]="g.genre"
-              [subtitle]="(g.count <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate: { count: g.count }"
-              (clicked)="pickGenre(g.genre)"
-            />
-          }
-        </div>
-      </cdk-virtual-scroll-viewport>
-    }
-  } @else if (viewMode() === 'collections') {
-    <p class="text-sm text-base-content/60 mb-4">
-      {{ 'library.collections_count' | translatePlural: collectionsList().length }}
-    </p>
-    @if (collectionsLoading() && !collectionsList().length) {
-      <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8 animate-pulse">
-        @for (i of skeletonCards; track i) {
-          <app-card-skeleton [aspect]="'square'" />
-        }
-      </div>
-    } @else if (!collectionsList().length) {
-      <div class="flex flex-col items-center justify-center py-16 gap-3 text-base-content/60">
-        <svg [lucideIcon]="icons.Film" class="w-12 h-12" [strokeWidth]="1.5"></svg>
-        <p class="text-lg">{{ 'library.collections_empty' | translate }}</p>
-      </div>
-    } @else {
-      <cdk-virtual-scroll-viewport
-        [pageScrollWindow]="gridFrozen"
-        [itemSize]="collectionGrid.rowHeight()"
-        [minBufferPx]="collectionGrid.rowHeight() * 2"
-        [maxBufferPx]="collectionGrid.rowHeight() * 4"
-        class="library-viewport">
-        <div *cdkVirtualFor="let row of collectionGrid.rows(); trackBy: collectionGrid.trackRow"
-             #tabRow
-             class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
-             [style.height.px]="collectionGrid.rowHeight()">
-          @for (c of row.items; track c.id) {
-            <app-mosaic-card
-              [posters]="c.posters"
-              [label]="c.name"
-              [subtitle]="(c.count <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate: { count: c.count }"
-              (clicked)="pickCollection(c.id)"
-            />
-          }
-        </div>
-      </cdk-virtual-scroll-viewport>
-    }
-  } @else if (viewMode() === 'series') {
-    <p class="text-sm text-base-content/60 mb-4">
-      {{ (seriesList().length <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate:{ count: seriesList().length } }}
-    </p>
-    @if (seriesLoading() && !seriesList().length) {
-      <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8 animate-pulse">
-        @for (i of skeletonCards; track i) {
-          <app-card-skeleton [aspect]="'square'" />
-        }
-      </div>
-    } @else if (!seriesList().length) {
-      <div class="text-center py-24 text-base-content/60">
-        <p class="text-lg">{{ 'books_library.series_empty' | translate }}</p>
-      </div>
-    } @else {
-      <cdk-virtual-scroll-viewport
-        [pageScrollWindow]="gridFrozen"
-        [itemSize]="seriesGrid.rowHeight()"
-        [minBufferPx]="seriesGrid.rowHeight() * 2"
-        [maxBufferPx]="seriesGrid.rowHeight() * 4"
-        class="library-viewport">
-        <div *cdkVirtualFor="let row of seriesGrid.rows(); trackBy: seriesGrid.trackRow"
-             #tabRow
-             class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-10 4xl:grid-cols-14 5xl:grid-cols-18 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
-             [style.height.px]="seriesGrid.rowHeight()">
-          @for (c of row.items; track c.id) {
-            <app-mosaic-card
-              [posters]="c.posters"
-              [label]="c.name"
-              [subtitle]="c.maxPosition && c.maxPosition > c.count ? ('books_library.series_progress' | translate: { count: c.count, max: c.maxPosition }) : ('books_library.books_count' | translatePlural: c.count)"
-              (clicked)="openSeries(c.id)"
-            />
-          }
-        </div>
-      </cdk-virtual-scroll-viewport>
-    }
-  } @else if (viewMode() === 'authors') {
-    <p class="text-sm text-base-content/60 mb-4 flex items-center gap-3">
-      <span>{{ (authorsList().length <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate:{ count: authorsList().length } }}</span>
-      <a routerLink="/persons" [queryParams]="{ role: 'author' }" class="link link-hover">{{ 'books_library.authors_all' | translate }}</a>
-    </p>
-    @if (authorsLoading() && !authorsList().length) {
-      <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-3 sm:gap-4 animate-pulse">
-        @for (i of skeletonCards; track i) {
-          <app-card-skeleton [aspect]="'square'" />
-        }
-      </div>
-    } @else if (!authorsList().length) {
-      <div class="text-center py-24 text-base-content/60">
-        <p class="text-lg">{{ 'books_library.authors_empty' | translate }}</p>
-      </div>
-    } @else {
-      <cdk-virtual-scroll-viewport
-        [pageScrollWindow]="gridFrozen"
-        [itemSize]="authorGrid.rowHeight()"
-        [minBufferPx]="authorGrid.rowHeight() * 2"
-        [maxBufferPx]="authorGrid.rowHeight() * 4"
-        class="library-viewport">
-        <div *cdkVirtualFor="let row of authorGrid.rows(); trackBy: authorGrid.trackRow"
-             #tabRow
-             class="grid content-start grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-3 sm:gap-4 tv:gap-8 px-1"
-             [style.height.px]="authorGrid.rowHeight()">
-          @for (p of row.items; track p.id) {
-            <app-person-avatar-card
-              [link]="['/persons', p.id]"
-              [queryParams]="{ role: 'author' }"
-              [name]="p.name"
-              [avatarUrl]="p.avatarUrl"
-              [subtitle]="'books_library.books_count' | translatePlural: p.workCount"
-            />
-          }
-        </div>
-      </cdk-virtual-scroll-viewport>
-    }
-  } @else if (viewMode() === 'artists') {
-    <app-music-people role="artist" [libraryId]="library()?.id" [detached]="detached" />
-  } @else if (viewMode() === 'composers') {
-    <app-music-people role="composer" [libraryId]="library()?.id" [detached]="detached" />
-  } @else if (viewMode() === 'tracks') {
-    <app-music-tracks [libraryId]="library()?.id" />
-  } @else if (viewMode() === 'likes') {
-    @if (likesLoading() && !likesList().length) {
-      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 3xl:grid-cols-8 tv:grid-cols-5 gap-3 sm:gap-4 tv:gap-8 animate-pulse">
-        @for (i of skeletonCards; track i) {
-          <app-card-skeleton [aspect]="'landscape'" />
-        }
-      </div>
-    } @else if (!likesList().length) {
-      <div class="text-center py-24 text-base-content/60">
-        <p class="text-lg">{{ 'likes.empty' | translate }}</p>
-      </div>
-    } @else {
-      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 3xl:grid-cols-8 tv:grid-cols-5 gap-3 sm:gap-4 tv:gap-8">
-        @for (item of likesList(); track item.mediaId + '-' + (item.seasonId ?? '') + '-' + (item.episodeId ?? '')) {
-          <app-media-card
-            [aspect]="'landscape'"
-            [imageUrl]="itemArtwork(item)"
-            [fanartUrl]="item.fanartUrl"
-            [title]="item.title"
-            [subtitle]="item.label ?? undefined"
-            [mediaTypeBadge]="mixedLibrary() ? item.mediaType : null"
-            [link]="contentLink(item.mediaType, item.mediaId, item.episodeId)"
-          />
-        }
-      </div>
-    }
+  </div>
   }
   </div>
   @if (addPodcastOpen()) {

@@ -7,12 +7,12 @@
 >
   @if (sheetSub(); as sub) {
     <div class="panel-slide-fwd">
-      <button type="button" class="dropdown-item mb-1" (click)="backToRoot()">
+      <button type="button" class="dropdown-item mb-1" (click)="back()">
         <svg [lucideIcon]="icons.ArrowLeft" class="h-4 w-4 shrink-0 opacity-60"></svg>
         <span class="flex-1 truncate text-left font-medium">{{ sub.labelKey ? (sub.labelKey | translate) : sub.label }}</span>
       </button>
       <div class="h-px bg-base-content/10 my-1" role="separator"></div>
-      <ng-container *ngTemplateOutlet="rows; context: { $implicit: sub.children! }" />
+      <ng-container *ngTemplateOutlet="rows; context: { $implicit: sub.children!, depth: depth() }" />
     </div>
   } @else {
     <div [class.panel-slide-back]="slide() === 'back'">
@@ -39,29 +39,7 @@
           <div class="h-px bg-base-content/10 my-1" role="separator"></div>
         }
         @if (a.children?.length) {
-          <button
-            #subTrigger
-            type="button"
-            class="dropdown-item"
-            [attr.aria-expanded]="isOpen(a)"
-            (click)="openSub(a, subTrigger)"
-          >
-            <ng-container *ngTemplateOutlet="icon; context: { $implicit: a }" />
-            <span class="flex-1 truncate text-left">{{ a.labelKey ? (a.labelKey | translate) : a.label }}</span>
-            <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 opacity-60"></svg>
-          </button>
-          <!-- Desktop only: in sheet mode the group takes over the panel above
-               instead, since a second sheet would stack on top of this one. -->
-          <app-popover-menu
-            [open]="isOpen(a)"
-            [anchor]="subAnchor()"
-            placement="right-start"
-            [submenu]="true"
-            [width]="width()"
-            (closed)="closeSub()"
-          >
-            <ng-container *ngTemplateOutlet="rows; context: { $implicit: a.children! }" />
-          </app-popover-menu>
+          <ng-container *ngTemplateOutlet="group; context: { $implicit: a, depth: 0 }" />
         } @else {
           <ng-container *ngTemplateOutlet="row; context: { $implicit: a }" />
         }
@@ -70,10 +48,39 @@
   }
 </app-popover-menu>
 
-<ng-template #rows let-list>
+<ng-template #rows let-list let-depth="depth">
   @for (a of list; track $index) {
-    <ng-container *ngTemplateOutlet="row; context: { $implicit: a }" />
+    @if (a.children?.length) {
+      <ng-container *ngTemplateOutlet="group; context: { $implicit: a, depth }" />
+    } @else {
+      <ng-container *ngTemplateOutlet="row; context: { $implicit: a }" />
+    }
   }
+</ng-template>
+
+<!-- A submenu row and its flyout. On a sheet the group takes over the panel above instead: a second sheet would stack on this one. -->
+<ng-template #group let-a let-depth="depth">
+  <button
+    #subTrigger
+    type="button"
+    class="dropdown-item"
+    [attr.aria-expanded]="isOpen(a)"
+    (click)="openSub(a, subTrigger, depth)"
+  >
+    <ng-container *ngTemplateOutlet="icon; context: { $implicit: a }" />
+    <span class="flex-1 truncate text-left">{{ a.labelKey ? (a.labelKey | translate) : a.label }}</span>
+    <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 opacity-60"></svg>
+  </button>
+  <app-popover-menu
+    [open]="isOpen(a)"
+    [anchor]="anchorOf(a)"
+    placement="right-start"
+    [submenu]="true"
+    [width]="width()"
+    (closed)="closeFrom(depth)"
+  >
+    <ng-container *ngTemplateOutlet="rows; context: { $implicit: a.children!, depth: depth + 1 }" />
+  </app-popover-menu>
 </ng-template>
 
 <!-- One leaf row, rendered as a download link, a router link or a button. -->
