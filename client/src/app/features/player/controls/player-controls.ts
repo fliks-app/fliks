@@ -228,6 +228,8 @@ export class PlayerControlsComponent {
   readonly isMobileTouch = computed(() => this.playerLayout() === 'mobile');
 
   readonly visible = input(true);
+  /** Below the hinge of a half-folded screen: the rows stack in that half instead of overlaying the picture. */
+  readonly tabletop = input(false);
   /** The reaction row alone is up (ArrowDown): the strip shows without the bar. */
   readonly reactionsOnly = input(false);
   /** Reduced bar: only the seekbar and the time row. Raised by an arrow-key
