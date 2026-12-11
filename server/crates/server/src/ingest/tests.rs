@@ -4822,6 +4822,173 @@ mod comic_ingest {
         assert_eq!(d, (s("Pub"), Some(2016), None));
     }
 
+    /// An EPUB of `pages` full-page images, one XHTML each; `meta` is extra OPF metadata and `text`
+    /// adds a chapter of prose.
+    fn epub(path: &Path, pages: usize, meta: &str, text: bool) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut w = ZipWriter::new(fs::File::create(path).unwrap());
+        let o = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        let mut put = |n: &str, b: &[u8]| {
+            w.start_file(n, o).unwrap();
+            w.write_all(b).unwrap();
+        };
+        put(
+            "META-INF/container.xml",
+            br#"<container><rootfiles><rootfile full-path="OPS/c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#,
+        );
+        let mut items = String::new();
+        let mut refs = String::new();
+        for i in 0..pages {
+            items += &format!(
+                r#"<item id="p{i}" href="p{i}.xhtml" media-type="application/xhtml+xml"/>"#
+            );
+            refs += &format!(r#"<itemref idref="p{i}"/>"#);
+            put(
+                &format!("OPS/p{i}.xhtml"),
+                format!(r#"<html><body><img src="i{i}.png"/></body></html>"#).as_bytes(),
+            );
+            put(&format!("OPS/i{i}.png"), &png(8, 12));
+        }
+        if text {
+            items += r#"<item id="t" href="t.xhtml" media-type="application/xhtml+xml"/>"#;
+            refs += r#"<itemref idref="t"/>"#;
+            put(
+                "OPS/t.xhtml",
+                format!("<html><body><p>{}</p></body></html>", "word ".repeat(100)).as_bytes(),
+            );
+        }
+        let opf = format!(
+            r#"<package><metadata xmlns:dc="d">{meta}</metadata><manifest>{items}</manifest><spine>{refs}</spine></package>"#
+        );
+        put("OPS/c.opf", opf.as_bytes());
+        w.finish().unwrap();
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_epub_and_a_cbz_of_one_number_are_two_versions_of_one_issue(pool: PgPool) {
+        let c = ctx(pool).await;
+        let m = comic(&c, "Moon Tales").await;
+        let d = c.dir.join("comics/Moon Tales");
+        cbz(&d.join("Moon Tales 01.cbz"), 2);
+        epub(&d.join("Moon Tales 01.epub"), 3, "", false);
+        let refs = [
+            "Moon Tales/Moon Tales 01.cbz",
+            "Moon Tales/Moon Tales 01.epub",
+        ];
+        comics::register(&c.st, m, &placed(&c, &refs))
+            .await
+            .unwrap();
+        assert_eq!(
+            issues(&c, m).await,
+            [("1".to_owned(), "issue".to_owned(), Some(3), 2)]
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_epub_package_fills_the_issue_like_a_comic_info(pool: PgPool) {
+        let c = ctx(pool).await;
+        let m = comic(&c, "Moon Tales").await;
+        let d = c.dir.join("comics/Moon Tales");
+        epub(
+            &d.join("Volume.epub"),
+            2,
+            r#"<dc:title>Four</dc:title><dc:publisher>Pub</dc:publisher><dc:date>2018-04-02</dc:date>
+               <dc:description>Sum</dc:description><meta name="calibre:series" content="Moon Tales"/>
+               <meta name="calibre:series_index" content="4.0"/>"#,
+            false,
+        );
+        comics::register(&c.st, m, &placed(&c, &["Moon Tales/Volume.epub"]))
+            .await
+            .unwrap();
+        let got: (String, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+            r#"SELECT ci.label, i.title, i.overview, i."airDate"::text FROM comic_issues ci
+               JOIN items i ON i.id = ci."itemId" WHERE ci."mediaId" = $1"#,
+        )
+        .bind(m)
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+        let s = |v: &str| Some(v.to_owned());
+        assert_eq!(got, ("4".to_owned(), s("Four"), s("Sum"), s("2018-04-02")));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_epub_with_text_is_refused_at_registration(pool: PgPool) {
+        let c = ctx(pool).await;
+        let m = comic(&c, "Moon Tales").await;
+        epub(
+            &c.dir.join("comics/Moon Tales/Moon Tales 01.epub"),
+            2,
+            "",
+            true,
+        );
+        let done = comics::register(&c.st, m, &placed(&c, &["Moon Tales/Moon Tales 01.epub"]))
+            .await
+            .unwrap();
+        assert_eq!((done.files.len(), done.conflicts.len()), (0, 1));
+        assert!(issues(&c, m).await.is_empty());
+        assert_eq!(count(&c, "SELECT count(*) FROM media_files").await, 0);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_orphan_scan_reports_the_comic_files_it_skips(pool: PgPool) {
+        let c = ctx(pool).await;
+        let l = library(&c, "C", &c.dir.join("comics"), r#"["comic"]"#).await;
+        let d = c.dir.join("comics/Moon Tales");
+        cbz(&d.join("Moon Tales 01.cbz"), 1);
+        epub(&d.join("Moon Tales 02.epub"), 2, "", false);
+        epub(&d.join("Notes.epub"), 1, "", true);
+        for n in [
+            "Moon Tales 03.MOBI",
+            "Moon Tales 04.cbt",
+            ".hidden.mobi",
+            "cover.jpg",
+        ] {
+            touch(&d.join(n), b"x");
+        }
+        let (s, b) = call(
+            &c,
+            "POST",
+            &format!("/api/imports/library/{l}/orphans/scan"),
+            &c.admin,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(s, 201, "{b}");
+        let files: Vec<&str> = b["groups"][0]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["filename"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            files,
+            [
+                "Moon Tales 01.cbz",
+                "Moon Tales 02.epub",
+                "Moon Tales 04.cbt"
+            ]
+        );
+        let skipped: Vec<(&str, &str)> = b["skipped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                (
+                    f["filename"].as_str().unwrap(),
+                    f["reason"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            skipped,
+            [
+                ("Moon Tales 03.MOBI", "unsupported_format"),
+                ("Notes.epub", "text_epub")
+            ]
+        );
+    }
+
     #[sqlx::test(migrations = false)]
     async fn a_locked_field_is_not_filled_by_a_new_version(pool: PgPool) {
         let c = ctx(pool).await;

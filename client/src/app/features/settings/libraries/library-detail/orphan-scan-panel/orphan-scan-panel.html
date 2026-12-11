@@ -25,6 +25,19 @@
       {{ (deferLink() || transfer() ? 'settings.libraries.scan_found_count' : 'settings.libraries.scan_orphan_count')
         | translatePlural: orphanCount() }}
     </p>
+    @if (skipped().length > 0) {
+      <details class="text-sm text-base-content/60 mt-1">
+        <summary class="cursor-pointer w-fit">{{ 'settings.libraries.scan_skipped' | translatePlural: skipped().length }}</summary>
+        <ul class="mt-1 flex flex-col gap-0.5 px-1">
+          @for (f of skipped(); track f.filePath) {
+            <li class="font-mono break-all">
+              {{ f.filename }}
+              <span class="font-sans text-base-content/50">{{ 'settings.libraries.scan_skipped_' + f.reason | translate }}</span>
+            </li>
+          }
+        </ul>
+      </details>
+    }
   }
 
   <div class="flex-1 overflow-y-auto mt-4 scroll-ring-safe">

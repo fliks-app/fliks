@@ -1,6 +1,8 @@
 //! `ComicInfo.xml` (the Anansi schema, v2.0/2.1) and how it combines with a file name
 //! (`docs/spec/comics.md`, rules 32-34). Hostile input: a DTD is refused, no entity is expanded.
 use super::name::{ComicName, number};
+use crate::books::opf::OpfMetadata;
+use crate::js::rx;
 use crate::livetv::xmltv as text;
 use quick_xml::{Reader, events::Event};
 use serde::Serialize;
@@ -135,6 +137,40 @@ impl ComicInfo {
     }
 }
 
+/// The `ComicInfo` an EPUB's package metadata amounts to (`docs/spec/comics.md`, rule 49).
+pub fn from_opf(m: &OpfMetadata) -> ComicInfo {
+    let cut = |t: &String| t.chars().take(MAX_FIELD).collect::<String>();
+    let date = m.date.as_deref().and_then(|d| {
+        let c = rx!(r"^\s*(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?").captures(d)?;
+        let n = |i| c.get(i).and_then(|v| v.as_str().parse::<i32>().ok());
+        Some((
+            n(1)?,
+            n(2).filter(|v| (1..=12).contains(v)),
+            n(3).filter(|v| (1..=31).contains(v)),
+        ))
+    });
+    ComicInfo {
+        series: m.series.as_ref().map(|s| cut(&s.name)),
+        number: m
+            .series
+            .as_ref()
+            .and_then(|s| s.position)
+            .filter(|p| p.is_finite())
+            .map(|p| p.to_string()),
+        volume: None,
+        year: date
+            .map(|d| d.0)
+            .or(m.year)
+            .filter(|y| (1..=9999).contains(y)),
+        month: date.and_then(|d| d.1),
+        day: date.and_then(|d| d.2),
+        title: m.title.as_ref().map(cut),
+        summary: m.description.as_ref().map(cut),
+        publisher: m.publisher.as_ref().map(cut),
+        format: None,
+    }
+}
+
 /// `ComicInfo.xml` first, the file name for what it leaves out. A `Volume` of four digits is the
 /// year the run started (the Mylar convention), else the volume number.
 pub fn resolve(name: &ComicName, info: Option<&ComicInfo>) -> Resolved {
@@ -173,6 +209,22 @@ mod tests {
         assert!(parse(b"<Other><Series>A</Series></Other>").is_err());
         assert!(parse(b"<ComicInfo><A></B></ComicInfo>").is_err());
         assert!(parse(b"\xff\xfe not xml").is_err());
+    }
+
+    #[test]
+    fn an_opf_gives_the_same_fields() {
+        let m = crate::books::opf::parse(
+            br#"<package><metadata xmlns:dc="d"><dc:title>Some Title</dc:title><dc:publisher>Pub</dc:publisher>
+            <dc:date>2019-05-07T00:00:00+00:00</dc:date><dc:description>Sum</dc:description>
+            <meta name="calibre:series" content="Some Series"/><meta name="calibre:series_index" content="3.0"/></metadata></package>"#,
+        );
+        let i = from_opf(&m);
+        assert_eq!(i.series.as_deref(), Some("Some Series"));
+        assert_eq!(i.number.as_deref(), Some("3"));
+        assert_eq!((i.year, i.month, i.day), (Some(2019), Some(5), Some(7)));
+        assert_eq!(i.title.as_deref(), Some("Some Title"));
+        assert_eq!(i.publisher.as_deref(), Some("Pub"));
+        assert_eq!(i.summary.as_deref(), Some("Sum"));
     }
 
     #[test]

@@ -16,7 +16,7 @@ export interface ComicIssue {
   /** Null: the issue is known but has no file. */
   mediaFileId: number | null;
   /** Archive format of the file; a PDF opens the PDF reader. */
-  format: 'cbz' | 'cb7' | 'cbr' | 'pdf' | null;
+  format: 'cbz' | 'cb7' | 'cbr' | 'cbt' | 'epub' | 'pdf' | null;
   number: string;
   sort: number;
   /** Where the issue is listed: `annual` is true for anything but a plain issue. */

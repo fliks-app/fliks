@@ -212,13 +212,13 @@ fn fill(path: &Path, key: Key) -> Result<Arc<Entry>, Failed> {
 }
 
 /// A solid archive is decoded once and kept (`cache.rs`), or, over the cache cap, read in one pass
-/// per page; the others read the one entry.
+/// per page; an EPUB reads its entry by position; the others read the one entry.
 fn read_page(path: &Path, key: Key, index: usize) -> Result<Vec<u8>, Failed> {
     let missing = || Failed::App(AppError::not_found("Page not found"));
     if let Some(s) = cache::solid(key) {
         return s.get(index).cloned().ok_or_else(missing);
     }
-    if archive::is_solid(path)? {
+    if archive::by_position(path)? {
         let entry = match cache::list(key) {
             Some(e) => e,
             None => fill(path, key)?,

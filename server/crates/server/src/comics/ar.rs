@@ -1,5 +1,5 @@
-//! A minimal read-only libarchive reader for 7z and RAR (`docs/spec/comics.md`, rule 22): the only
-//! `unsafe` of the comic code. Formats are limited to 7zip, rar and rar5, with no filter and so no
+//! A minimal read-only libarchive reader for 7z, RAR and tar (`docs/spec/comics.md`, rule 22): the only
+//! `unsafe` of the comic code. Formats are limited to 7zip, rar, rar5 and tar, with no filter and so no
 //! external program; nothing is extracted, entries are read through `read`.
 use libarchive2_sys as sys;
 use std::{
@@ -162,6 +162,7 @@ impl Reader {
             ok(sys::archive_read_support_format_7zip(raw))
                 && ok(sys::archive_read_support_format_rar(raw))
                 && ok(sys::archive_read_support_format_rar5(raw))
+                && ok(sys::archive_read_support_format_tar(raw))
                 && match &c {
                     Some(c) => ok(sys::archive_read_open_filename(raw, c.as_ptr(), 64 * 1024)),
                     None => ok(sys::archive_read_open_fd(raw, fd, 64 * 1024)),

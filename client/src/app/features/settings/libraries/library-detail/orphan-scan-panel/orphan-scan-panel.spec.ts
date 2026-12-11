@@ -9,6 +9,7 @@ import {
   OrphanFileId,
   OrphanGroup,
   OrphanScanResult,
+  OrphanSkipped,
   RelinkOrphansBody,
 } from '../../../../../core/services/api/imports-api.service';
 import {
@@ -42,6 +43,7 @@ const scanResult = (
   folders: string[],
   fileIds: OrphanFileId[] = [],
   mediaType: OrphanGroup['mediaType'] = 'movie',
+  skipped: OrphanSkipped[] = [],
 ): OrphanScanResult => ({
   libraryPath: '/medias',
   groups: folders.map((folderName) => ({
@@ -68,6 +70,7 @@ const scanResult = (
   })),
   scannedFiles: folders.length,
   orphanCount: folders.length,
+  skipped,
 });
 
 function setup(
@@ -75,11 +78,12 @@ function setup(
   metadataOverrides: Record<string, unknown> = {},
   fileIds: OrphanFileId[] = [],
   mediaType: OrphanGroup['mediaType'] = 'movie',
+  skipped: OrphanSkipped[] = [],
 ) {
   const relinked: RelinkOrphansBody[] = [];
   const linked: RelinkOrphansBody[] = [];
   const importsApi = {
-    previewOrphans: () => Promise.resolve(scanResult(folders, fileIds, mediaType)),
+    previewOrphans: () => Promise.resolve(scanResult(folders, fileIds, mediaType, skipped)),
     relinkOrphansBatch: (items: RelinkOrphansBody[]) => {
       relinked.push(...items);
       return Promise.resolve({ queued: items.length });
@@ -123,6 +127,32 @@ const withSearchByKind = (m: KindSearch) =>
         opts?.author as never,
       ),
   }) as unknown as MetadataService;
+
+describe('OrphanScanPanelComponent skipped files', () => {
+  it('lists the files the scan skipped under a collapsed summary', async () => {
+    const skipped: OrphanSkipped[] = [
+      { filePath: '/c/a.mobi', filename: 'a.mobi', reason: 'unsupported_format' },
+      { filePath: '/c/b.epub', filename: 'b.epub', reason: 'text_epub' },
+    ];
+    const { panel, fixture } = setup(['F'], {}, [], 'comic', skipped);
+    await panel.scanPath('/c', ['comic'], null);
+    fixture.detectChanges();
+    const details = fixture.nativeElement.querySelector('details') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    const rows = [...details.querySelectorAll('li')].map((li) => li.textContent ?? '');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('a.mobi');
+    expect(rows[1]).toContain('b.epub');
+    expect(panel.skipped()).toEqual(skipped);
+  });
+
+  it('shows nothing when no file was skipped', async () => {
+    const { panel, fixture } = setup(['F']);
+    await panel.scanPath('/c', ['movie'], null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('details')).toBeNull();
+  });
+});
 
 describe('OrphanScanPanelComponent.importAll', () => {
   it('queues every detected group without searching, the server picking the match', async () => {
