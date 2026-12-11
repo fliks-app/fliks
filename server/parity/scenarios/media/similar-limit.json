@@ -7,25 +7,47 @@
       "expect": {
         "body": [
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [],
             "hasFile": true,
             "id": 5,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": "/api/images/media/5/poster/yDJd9g7WO19_UnPr26VkdQ",
+            "qualityProfile": null,
             "rating": null,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 05",
+            "type": "movie",
             "year": null
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Action"
             ],
             "hasFile": true,
             "id": 13,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": null,
+            "qualityProfile": null,
             "rating": 7.5,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 13",
+            "type": "movie",
             "year": null
           }
         ],

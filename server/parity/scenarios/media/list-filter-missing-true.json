@@ -8,6 +8,10 @@
         "body": {
           "data": [
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "addedById": null,
               "additionalFanartUrls": [],
               "ageRating": null,
@@ -84,6 +88,10 @@
               "year": 2025
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "addedById": null,
               "additionalFanartUrls": [],
               "ageRating": null,
@@ -150,6 +158,10 @@
               "year": 2020
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "addedById": null,
               "additionalFanartUrls": [],
               "ageRating": null,
@@ -254,6 +266,10 @@
               "year": 2023
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "addedById": null,
               "additionalFanartUrls": [],
               "ageRating": null,
@@ -325,6 +341,10 @@
               "year": 2019
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "addedById": null,
               "additionalFanartUrls": [],
               "ageRating": null,

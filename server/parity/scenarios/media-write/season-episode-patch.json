@@ -19,6 +19,10 @@
           "fieldSources": {},
           "id": 101,
           "media": {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
             "addedById": null,
             "ageRating": null,
             "alternativeTitles": [],

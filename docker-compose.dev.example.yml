@@ -64,7 +64,7 @@ services:
     # root-owned: `docker compose down -v` once.
     user: '${FLIKS_UID:-1000}:${FLIKS_GID:-1000}'
     # Reseeded on every run: a pull that changes server/Cargo.lock needs no restart.
-    command: cargo watch -w . -w /engine/crates/core -s 'cp Cargo.lock /tmp/Cargo.lock && cargo run -p fliks-server'
+    command: cargo watch -w . -w /engine/crates/core -i 'parity/**' -s 'cp Cargo.lock /tmp/Cargo.lock && cargo run -p fliks-server'
     configs:
       - source: engine-patch
         target: /usr/local/cargo/config.toml

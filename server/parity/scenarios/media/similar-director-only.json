@@ -7,15 +7,26 @@
       "expect": {
         "body": [
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Thriller"
             ],
             "hasFile": true,
             "id": 11,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": null,
+            "qualityProfile": null,
             "rating": 7.5,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 11",
+            "type": "movie",
             "year": 2021
           }
         ],

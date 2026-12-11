@@ -36,7 +36,7 @@
         <button
           type="button"
           role="tab"
-          [attr.aria-selected]="viewMode() === t.mode"
+          [attr.aria-selected]="activeTab() === t.mode"
           class="media-tab"
           (click)="setViewMode(t.mode)"
         >
@@ -51,32 +51,6 @@
           <button type="button" class="btn btn-sm btn-primary" (click)="addPodcastOpen.set(true)" data-testid="add-podcast">
             <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>{{ 'podcast.add_title' | translate }}
           </button>
-        }
-        @if (selectedGenre()) {
-          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/15 text-primary text-sm" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave">
-            <span class="font-medium">{{ selectedGenre() }}</span>
-            <button
-              type="button"
-              class="hover:bg-primary/20 rounded-full p-0.5"
-              [attr.aria-label]="'library.clear_genre' | translate"
-              (click)="clearSelectedGenre()"
-            >
-              <svg [lucideIcon]="icons.X" class="h-3 w-3"></svg>
-            </button>
-          </span>
-        }
-        @if (selectedCollectionId()) {
-          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/15 text-primary text-sm" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave">
-            <span class="font-medium">{{ collectionsList().find(c => c.id === selectedCollectionId())?.name ?? ('library.collection' | translate) }}</span>
-            <button
-              type="button"
-              class="hover:bg-primary/20 rounded-full p-0.5"
-              [attr.aria-label]="'library.clear_collection' | translate"
-              (click)="clearSelectedCollection()"
-            >
-              <svg [lucideIcon]="icons.X" class="h-3 w-3"></svg>
-            </button>
-          </span>
         }
 
         <button
@@ -157,6 +131,17 @@
   @for (mode of [viewMode()]; track mode) {
   <div class="flex flex-col gap-4" animate.enter="tab-enter">
     @if (viewMode() === 'all') {
+      @if (pickedFrom(); as from) {
+        <!-- A genre or collection opened from its tab: the path back to that tab's list. -->
+        <div class="flex min-w-0 items-center gap-2">
+          <button type="button" class="-ml-1 flex shrink-0 cursor-pointer items-center gap-1 rounded-full pr-1 text-2xl font-bold text-base-content/60 transition-colors duration-200 hover:text-base-content" (click)="setViewMode(from)">
+            <svg [lucideIcon]="icons.ChevronLeft" class="h-5 w-5"></svg>
+            {{ (from === 'genres' ? 'library.view_genres' : 'library.view_collections') | translate }}
+          </button>
+          <span class="text-2xl text-base-content/40" aria-hidden="true">/</span>
+          <h2 class="truncate text-2xl font-bold">{{ selectedGenre() || selectedCollectionName() }}</h2>
+        </div>
+      }
       @if (filtersShown()) {
       <!-- A one-row grid so the row's height can animate from 0fr. -->
       <div class="grid grid-rows-[1fr]" animate.enter="filter-row-in" animate.leave="filter-row-out">

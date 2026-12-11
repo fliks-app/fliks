@@ -10,18 +10,34 @@
           "id": 500,
           "items": [
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
+              "digitalRelease": null,
               "fanartUrl": null,
               "genres": [
                 "Drama"
               ],
               "hasFile": true,
               "id": 32,
+              "inCinemas": null,
+              "monitored": true,
+              "physicalRelease": null,
               "posterUrl": "/api/images/media/32/poster/wKl-E3nYj-IhKAclFIk8bw",
+              "qualityProfile": null,
               "rating": 7,
+              "releaseDate": "2010-05-01",
               "title": "Collection Alpha 1",
+              "type": "movie",
               "year": 2010
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
+              "digitalRelease": null,
               "fanartUrl": null,
               "genres": [
                 "Drama",
@@ -29,9 +45,15 @@
               ],
               "hasFile": true,
               "id": 33,
+              "inCinemas": null,
+              "monitored": true,
+              "physicalRelease": null,
               "posterUrl": "/api/images/media/33/poster/REssK97zwcDRSfyHLwSqww",
+              "qualityProfile": null,
               "rating": 7.2,
+              "releaseDate": "2012-06-01",
               "title": "Collection Alpha 2",
+              "type": "movie",
               "year": 2012
             }
           ],

@@ -7,54 +7,103 @@
       "expect": {
         "body": [
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Drama"
             ],
             "hasFile": true,
             "id": 6,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": "/api/images/media/6/poster/aBm-Of03-I0g3ikhD64GOg",
+            "qualityProfile": null,
             "rating": 9,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 06",
+            "type": "movie",
             "year": 2017
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Drama"
             ],
             "hasFile": true,
             "id": 10,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": null,
+            "qualityProfile": null,
             "rating": 8,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 10",
+            "type": "movie",
             "year": 2019
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Drama"
             ],
             "hasFile": true,
             "id": 1,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": "/api/images/media/1/poster/da5Z7egGT4iBEvaDzGIjAw",
+            "qualityProfile": null,
             "rating": 7.5,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 01",
+            "type": "movie",
             "year": 2020
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Drama"
             ],
             "hasFile": true,
             "id": 22,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": "/api/images/media/22/poster/9kzU2PNhRdqWiiE99aj9ig",
+            "qualityProfile": null,
             "rating": 9,
+            "releaseDate": null,
             "title": "12 Angry Men",
+            "type": "movie",
             "year": 1957
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Drama",
@@ -62,12 +111,23 @@
             ],
             "hasFile": true,
             "id": 24,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": "/api/images/media/24/poster/5sF5HEqD9Dg28OU978IZcw",
+            "qualityProfile": null,
             "rating": 7.6,
+            "releaseDate": null,
             "title": "L'Impossible",
+            "type": "movie",
             "year": 2012
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Comedy",
@@ -75,12 +135,23 @@
             ],
             "hasFile": true,
             "id": 8,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": "/api/images/media/8/poster/lBD9UFegkS6zyASQK8QimA",
+            "qualityProfile": null,
             "rating": 6,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 08",
+            "type": "movie",
             "year": 2016
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": "/api/images/media/2/fanart/b-YkhYv4_GCH1FoBmcEHhA",
             "genres": [
               "Action",
@@ -88,12 +159,23 @@
             ],
             "hasFile": true,
             "id": 2,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": "/api/images/media/2/poster/b-YkhYv4_GCH1FoBmcEHhA",
+            "qualityProfile": null,
             "rating": 8,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 02",
+            "type": "movie",
             "year": 2019
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Comedy",
@@ -101,12 +183,23 @@
             ],
             "hasFile": true,
             "id": 27,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": null,
+            "qualityProfile": null,
             "rating": 6.5,
+            "releaseDate": null,
             "title": "Unidentified Movie",
+            "type": "movie",
             "year": 2019
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Action",
@@ -114,12 +207,23 @@
             ],
             "hasFile": true,
             "id": 17,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": null,
+            "qualityProfile": null,
             "rating": 7.5,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 17",
+            "type": "movie",
             "year": 2020
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Drama",
@@ -127,12 +231,23 @@
             ],
             "hasFile": true,
             "id": 15,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": null,
+            "qualityProfile": null,
             "rating": 9,
+            "releaseDate": "2020-01-01",
             "title": "Parity Movie 15",
+            "type": "movie",
             "year": 2022
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
+            "digitalRelease": null,
             "fanartUrl": null,
             "genres": [
               "Drama",
@@ -140,9 +255,15 @@
             ],
             "hasFile": true,
             "id": 25,
+            "inCinemas": null,
+            "monitored": true,
+            "physicalRelease": null,
             "posterUrl": null,
+            "qualityProfile": null,
             "rating": 8.7,
+            "releaseDate": null,
             "title": "Les Évadés",
+            "type": "movie",
             "year": 1994
           }
         ],
