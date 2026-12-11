@@ -122,7 +122,7 @@
 @if (isMobileTouch() && videoStarted() && !seekOsd()) {
   <div
     class="player-controls-reveal [--reveal-from:0px] inset-0 z-50 flex items-center justify-center pointer-events-none transition-opacity duration-200"
-    [class]="tabletop() ? 'relative flex-1' : 'absolute'"
+    [class]="tabletop() ? 'relative flex-1 min-h-0' : 'absolute'"
     [class.opacity-0]="!visible()"
   >
     <div class="flex items-center gap-6">
