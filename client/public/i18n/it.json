@@ -2434,6 +2434,10 @@
   },
   "playlists": {
     "title": "Playlist",
+    "create_short": "Crea",
+    "create_list": "Playlist",
+    "create_smart": "Playlist intelligente",
+    "create_m3u": "Da M3U",
     "create": "Crea una playlist",
     "empty": "Nessuna playlist",
     "no_items": "Questa playlist è vuota",

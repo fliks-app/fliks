@@ -12,11 +12,11 @@
       />
     }
 
-    <label class="flex items-center gap-2">
+    <label class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
       <span class="text-sm">{{ 'playlists.match_label' | translate }}</span>
       <select
         appTvSelect
-        class="select select-bordered select-sm"
+        class="select select-bordered select-sm w-full sm:w-auto"
         [ngModel]="rules().match"
         (ngModelChange)="patch({ match: $event })"
       >
@@ -153,12 +153,12 @@
       </button>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3">
-      <label class="flex items-center gap-2 text-sm">
+    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+      <label class="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
         {{ 'playlists.sort_by' | translate }}
         <select
           appTvSelect
-          class="select select-bordered select-sm"
+          class="select select-bordered select-sm w-full sm:w-auto"
           [ngModel]="rules().sort.by"
           (ngModelChange)="setSort($event, rules().sort.descending)"
         >
@@ -176,7 +176,7 @@
         />
         {{ 'playlists.sort_desc' | translate }}
       </label>
-      <label class="flex items-center gap-2 text-sm">
+      <label class="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
         {{ 'playlists.limit' | translate }}
         <input
           #lim
@@ -184,7 +184,7 @@
           min="1"
           max="5000"
           step="1"
-          class="input input-bordered input-sm w-28"
+          class="input input-bordered input-sm w-full sm:w-40"
           [placeholder]="'playlists.limit_none' | translate"
           [value]="rules().limit ?? ''"
           (input)="setLimit(lim.value)"

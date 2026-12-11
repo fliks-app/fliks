@@ -7,9 +7,6 @@
       @for (ar of a.artists; track ar.id; let last = $last) {
         <span><a class="link link-hover font-medium" [routerLink]="['/artists', ar.id]">{{ ar.creditedName ?? ar.name }}</a>@if (!last) {{{ ar.joinPhrase ?? ', ' }}}</span>
       }
-      @if (a.primaryType) {
-        <span class="badge badge-outline badge-sm">{{ a.primaryType }}</span>
-      }
       @if (versionLabel(); as v) {
         <span class="badge badge-primary badge-soft badge-sm" data-testid="version">{{ v }}</span>
       }
@@ -43,19 +40,19 @@
       <ng-container *ngTemplateOutlet="addAll; context: { compact: false }" />
     } @else {
       <div class="flex w-full items-center gap-1">
-        <button type="button" class="flex size-11 shrink-0 cursor-pointer items-center justify-center" [class.text-error]="like.focusedLiked()" [attr.aria-label]="'likes.like' | translate" [attr.aria-pressed]="like.focusedLiked()" (click)="like.toggle()" data-testid="like">
+        <button type="button" class="hero-icon-action" [class.text-error]="like.focusedLiked()" [attr.aria-label]="'likes.like' | translate" [attr.aria-pressed]="like.focusedLiked()" (click)="like.toggle()" data-testid="like">
           <svg [lucideIcon]="icons.Heart" class="size-6" [attr.fill]="like.focusedLiked() ? 'currentColor' : 'none'"></svg>
         </button>
-        <button type="button" class="flex size-11 shrink-0 cursor-pointer items-center justify-center" [attr.aria-label]="'playlists.add_to_playlist' | translate" (click)="addAlbumToPlaylist()" data-testid="add-playlist">
+        <button type="button" class="hero-icon-action" [attr.aria-label]="'playlists.add_to_playlist' | translate" (click)="addAlbumToPlaylist()" data-testid="add-playlist">
           <svg [lucideIcon]="icons.ListPlus" class="size-6"></svg>
         </button>
         @if (playable().length) {
-          <app-music-download-button [tracks]="albumSource" [itemIds]="playableIds()" buttonClass="flex size-11 shrink-0 cursor-pointer items-center justify-center" iconClass="size-6" />
+          <app-music-download-button [tracks]="albumSource" [itemIds]="playableIds()" buttonClass="hero-icon-action" iconClass="size-6" />
         }
         <ng-container *ngTemplateOutlet="addAll; context: { compact: true }" />
         <span class="flex-1"></span>
         @if (playable().length) {
-          <button type="button" class="flex size-11 shrink-0 cursor-pointer items-center justify-center" [class.text-primary]="player.shuffle()" [attr.aria-label]="'music.shuffle' | translate" [attr.aria-pressed]="player.shuffle()" (click)="player.setShuffle(!player.shuffle())" data-testid="shuffle">
+          <button type="button" class="hero-icon-action" [class.text-primary]="player.shuffle()" [attr.aria-label]="'music.shuffle' | translate" [attr.aria-pressed]="player.shuffle()" (click)="player.setShuffle(!player.shuffle())" data-testid="shuffle">
             <svg [lucideIcon]="icons.Shuffle" class="size-6"></svg>
           </button>
           <button type="button" class="btn btn-primary btn-circle size-14" [attr.aria-label]="(albumPlaying() ? 'audio_player.pause' : 'music.play') | translate" (click)="togglePlay()" data-testid="play">
@@ -74,7 +71,7 @@
 
 <ng-template #addAll let-compact="compact">
   @if (canAddAll() && hasUnwanted()) {
-    <button type="button" [class]="compact ? 'flex size-11 shrink-0 cursor-pointer items-center justify-center' : 'btn btn-outline'" [disabled]="!unwantedCount() || monitorBusy()" [attr.aria-label]="addAllLabel() | translate" (click)="addOrRequestAll()" data-testid="want-all">
+    <button type="button" [class]="compact ? 'hero-icon-action' : 'btn btn-outline'" [disabled]="!unwantedCount() || monitorBusy()" [attr.aria-label]="addAllLabel() | translate" (click)="addOrRequestAll()" data-testid="want-all">
       <svg [lucideIcon]="icons.Plus" [class]="compact ? 'size-6' : 'size-4'"></svg>
       @if (!compact) {
         {{ addAllLabel() | translate }}
