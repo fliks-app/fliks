@@ -1,6 +1,5 @@
 import {
   Component,
-  DestroyRef,
   ElementRef,
   computed,
   effect,
@@ -35,7 +34,7 @@ import { PartyService } from '../../../core/services/party/party.service';
 import { PartyApiService } from '../../../core/services/api/party-api.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
-import { NavbarService } from '../../../core/services/navbar.service';
+import { HeroPage } from '../../../core/services/navbar.service';
 import { MediaStartService } from '../../../core/services/media-start.service';
 import { QueueItem } from '../../../core/services/playback-queue.service';
 import {
@@ -97,7 +96,7 @@ type PlaylistGroupedEntry =
   ],
   templateUrl: './playlist-detail.html',
 })
-export class PlaylistDetailComponent {
+export class PlaylistDetailComponent implements HeroPage {
   protected readonly icons = icons;
 
   private readonly route = inject(ActivatedRoute);
@@ -108,7 +107,6 @@ export class PlaylistDetailComponent {
   private readonly confirmation = inject(ConfirmationService);
   private readonly translate = inject(TranslateService);
   readonly tv = inject(TvService);
-  readonly navbar = inject(NavbarService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly autoDownload = inject(AutoDownloadService);
   private readonly mediaStart = inject(MediaStartService);
@@ -118,7 +116,6 @@ export class PlaylistDetailComponent {
   protected readonly musicDownloads = inject(MusicDownloadsService);
   protected readonly partyApi = inject(PartyApiService);
   private readonly auth = inject(AuthService);
-  private readonly destroyRef = inject(DestroyRef);
 
   /** The signed-in user's id — a member can't edit their own role. */
   readonly myUserId = computed(() => this.auth.user()?.id ?? 0);
@@ -134,6 +131,8 @@ export class PlaylistDetailComponent {
 
   readonly loading = signal(true);
   readonly playlist = signal<Playlist | null>(null);
+  private readonly heroHost: Element = inject(ElementRef).nativeElement;
+  readonly heroChrome = computed(() => ({ host: this.heroHost, title: this.playlist()?.name ?? '' }));
   readonly items = signal<PlaylistItem[]>([]);
   readonly renameValue = signal('');
   readonly renaming = signal(false);
@@ -401,12 +400,6 @@ export class PlaylistDetailComponent {
     effect(() => {
       const id = this.playlistId();
       if (Number.isFinite(id) && id > 0) void this.load(id);
-    });
-    // Reuse the layout's desktop back button (no hero styling, so mobile keeps
-    // its normal top padding).
-    this.navbar.showBackButton.set(true);
-    this.destroyRef.onDestroy(() => {
-      this.navbar.showBackButton.set(false);
     });
   }
 
