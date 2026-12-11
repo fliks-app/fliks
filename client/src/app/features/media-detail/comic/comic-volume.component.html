@@ -54,6 +54,11 @@
 </ng-template>
 
 <ng-template #row let-i let-kind="kind">
+  <span class="relative aspect-[2/3] w-10 shrink-0 overflow-hidden rounded bg-base-300" data-testid="issue-cover">
+    @if (i.coverUrl) {
+      <img [cachedSrc]="i.coverUrl | resolveUrl: 'thumb'" alt="" loading="lazy" class="absolute inset-0 size-full object-cover object-top" (error)="$any($event.target).hidden = true" />
+    }
+  </span>
   <span class="w-24 shrink-0 font-medium tabular-nums">
     {{ ('comic.' + kind + '_number') | translate: { n: i.number } }}
   </span>

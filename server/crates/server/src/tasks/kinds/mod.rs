@@ -12,6 +12,7 @@ use serde_json::Value;
 use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
 mod books;
+mod comics;
 mod email;
 mod import;
 mod importers;
@@ -250,6 +251,7 @@ fn registry() -> &'static Registry {
             importers::kinds(),
             worker::kinds(),
             books::kinds(),
+            comics::kinds(),
             email::kinds(),
             lyrics::kinds(),
             subtitles::kinds(),

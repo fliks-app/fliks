@@ -67,6 +67,7 @@ pub(crate) async fn detail(
       'format', CASE WHEN lower(pf.ext) IN ('cbz', 'cb7', 'cbr', 'pdf') THEN lower(pf.ext) END,
       'number', ci.label, 'sort', ci."sortNumber"::float8, 'annual', ci.kind <> 'issue', 'kind', ci.kind,
       'title', i.title, 'overview', i.overview, 'releaseDate', i."airDate"::text, 'pageCount', ci."pageCount",
+      'coverUrl', image_url(i."stillUrl"),
       'fieldSources', locked_sources(i."lockedFields"),
       'progression', CASE WHEN ps.id IS NULL THEN NULL
           WHEN ps.completed THEN 1.0::float8

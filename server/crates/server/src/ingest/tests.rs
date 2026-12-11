@@ -4635,6 +4635,45 @@ mod comic_ingest {
             1
         );
         assert_eq!(count(&c, "SELECT count(*) FROM items").await, 4);
+        comics::covers_pass(&c.st, &Default::default()).await;
+        // every archive issue has a cover and every issue is stamped, the pdf included
+        assert_eq!(
+            count(
+                &c,
+                r#"SELECT count(*) FROM items WHERE "stillUrl" IS NOT NULL"#
+            )
+            .await,
+            3
+        );
+        assert_eq!(
+            count(
+                &c,
+                r#"SELECT count(*) FROM comic_issues WHERE "coverFileId" IS NOT NULL"#
+            )
+            .await,
+            4
+        );
+        // a locked still is never replaced, even after the file changed
+        sqlx::query(
+            r#"UPDATE items SET "stillUrl" = NULL, "lockedFields" = ARRAY['stillUrl']
+               WHERE id = (SELECT "itemId" FROM comic_issues WHERE label = '2')"#,
+        )
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+        sqlx::query(r#"UPDATE comic_issues SET "coverFileId" = NULL"#)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+        comics::covers_pass(&c.st, &Default::default()).await;
+        assert_eq!(
+            count(
+                &c,
+                r#"SELECT count(*) FROM items WHERE "stillUrl" IS NOT NULL"#
+            )
+            .await,
+            2
+        );
         let poster: Option<String> =
             sqlx::query_scalar(r#"SELECT "posterUrl" FROM media WHERE id = $1"#)
                 .bind(m)

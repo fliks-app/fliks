@@ -290,6 +290,7 @@ async fn boot(
     }
     state.plugins.boot().await;
     ingest::books::wake_drain(&state);
+    ingest::comics::wake_covers(&state, tasks::Origin::boot());
     Ok((state, app))
 }
 

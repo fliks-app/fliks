@@ -27,6 +27,8 @@ import { heroAcquisitionChip } from '../acquisition-hero';
 import { MEDIA_DETAIL_HOST } from '../media-detail-host';
 import { heroDesktopLayout } from '../../../shared/components/hero-base/hero-base';
 import { pendingRequest } from '../../../core/services/api/requests.service';
+import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
+import { CachedSrcDirective } from '../../../shared/directives/cached-src.directive';
 
 /** The page of a comic volume, rendered by the media detail page for the `comic` kind. */
 @Component({
@@ -42,6 +44,8 @@ import { pendingRequest } from '../../../core/services/api/requests.service';
     DetailSectionComponent,
     ProviderAttributionComponent,
     LucideDynamicIcon,
+    ResolveUrlPipe,
+    CachedSrcDirective,
   ],
   templateUrl: './comic-volume.component.html',
   host: { class: 'block' },
