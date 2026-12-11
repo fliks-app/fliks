@@ -89,7 +89,8 @@
           ],
           "libraryPath": "/tmp/fliks-parity/s5-ingest/work/movies",
           "orphanCount": 1,
-          "scannedFiles": 3
+          "scannedFiles": 3,
+          "skipped": []
         },
         "status": 201
       },
@@ -132,7 +133,8 @@
           ],
           "libraryPath": "/tmp/fliks-parity/s5-ingest/work/series",
           "orphanCount": 1,
-          "scannedFiles": 2
+          "scannedFiles": 2,
+          "skipped": []
         },
         "status": 201
       },

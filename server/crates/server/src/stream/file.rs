@@ -53,6 +53,7 @@ pub fn book_format(ext: &str) -> Option<&'static str> {
         ".cbz" => "application/vnd.comicbook+zip",
         ".cb7" => "application/x-cb7",
         ".cbr" => "application/vnd.comicbook-rar",
+        ".cbt" => "application/x-cbt",
         _ => return None,
     })
 }

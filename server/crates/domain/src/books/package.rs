@@ -1,6 +1,6 @@
 //! The reading structure of an EPUB package (`docs/spec/books-reader.md` rules 3-4): manifest, spine and
 //! table of contents, over the same tolerant tree as `opf::parse`. Nothing is rejected.
-use super::opf::{El, collect, decode_xml, parse_tree};
+use super::opf::{El, Node, collect, decode_xml, parse_tree};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -81,6 +81,45 @@ pub fn parse(bytes: &[u8]) -> Package {
         m.attr("property") == Some("rendition:layout")
             && m.text().eq_ignore_ascii_case("pre-paginated")
     });
+    out
+}
+
+/// What one XHTML spine document shows: the images it references, in document order, and how much
+/// text it carries (`docs/spec/comics.md`, rules 47-48).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Page {
+    /// `img src` and SVG `image href` as written, relative to the document.
+    pub images: Vec<String>,
+    /// Non-whitespace characters of the body text; scripts, styles and SVG titles excluded.
+    pub text_chars: usize,
+}
+
+fn scan(e: &El, out: &mut Page) {
+    for n in &e.nodes {
+        match n {
+            Node::Text(t) => out.text_chars += t.chars().filter(|c| !c.is_whitespace()).count(),
+            Node::El(k) if matches!(k.name.as_str(), "script" | "style" | "title" | "desc") => {}
+            Node::El(k) => {
+                let src = match k.name.as_str() {
+                    "img" => k.attr("src"),
+                    "image" => k.attr("href"),
+                    _ => None,
+                };
+                out.images.extend(
+                    src.map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned),
+                );
+                scan(k, out);
+            }
+        }
+    }
+}
+
+pub fn page(bytes: &[u8]) -> Page {
+    let root = parse_tree(&decode_xml(bytes));
+    let mut out = Page::default();
+    scan(root.find("body").unwrap_or(&root), &mut out);
     out
 }
 
@@ -171,6 +210,17 @@ mod tests {
             p.spine.iter().map(|s| s.linear).collect::<Vec<_>>(),
             [true, false]
         );
+    }
+
+    #[test]
+    fn a_page_lists_its_images_and_counts_its_text() {
+        let p = page(
+            br#"<html xmlns:xlink="x"><head><title>Some long title here</title></head><body>
+            <div><img src="a.jpg" alt="long alternative text"/></div>
+            <svg><title>t t t</title><image xlink:href=" b.png "/></svg><p>Hi  there</p><script>var x = 1;</script></body></html>"#,
+        );
+        assert_eq!(p.images, ["a.jpg", "b.png"]);
+        assert_eq!(p.text_chars, 7);
     }
 
     #[test]

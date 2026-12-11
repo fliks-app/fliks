@@ -28,6 +28,7 @@ import {
   OrphanFileId,
   OrphanGroup,
   OrphanScanResult,
+  OrphanSkipped,
   RelinkOrphansBody,
   TransferMethod,
 } from '../../../../../core/services/api/imports-api.service';
@@ -138,6 +139,7 @@ export class OrphanScanPanelComponent {
   readonly scanError = signal('');
   readonly scannedFiles = signal(0);
   readonly orphanCount = signal(0);
+  readonly skipped = signal<OrphanSkipped[]>([]);
   readonly groups = signal<GroupVM[]>([]);
 
   /** Live file counter pushed by the server walk, so a multi-minute scan of a
@@ -215,6 +217,7 @@ export class OrphanScanPanelComponent {
     this.groups.set([]);
     this.scannedFiles.set(0);
     this.orphanCount.set(0);
+    this.skipped.set([]);
 
     this.page.set(1);
 
@@ -224,6 +227,7 @@ export class OrphanScanPanelComponent {
       if (generation !== this.scanGeneration) return;
       this.scannedFiles.set(res.scannedFiles);
       this.orphanCount.set(res.orphanCount);
+      this.skipped.set(res.skipped ?? []);
       this.groups.set(
         res.groups.map((group) => ({
           group,

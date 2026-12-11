@@ -85,7 +85,8 @@
           ],
           "libraryPath": "/tmp/fliks-parity/s5-ingest/work/dl",
           "orphanCount": 1,
-          "scannedFiles": 1
+          "scannedFiles": 1,
+          "skipped": []
         },
         "status": 201
       },
@@ -156,7 +157,8 @@
           "groups": [],
           "libraryPath": "/tmp/fliks-parity/s5-ingest/work/dl",
           "orphanCount": 0,
-          "scannedFiles": 1
+          "scannedFiles": 1,
+          "skipped": []
         },
         "status": 201
       },

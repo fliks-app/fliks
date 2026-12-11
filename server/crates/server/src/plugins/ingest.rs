@@ -828,7 +828,7 @@ mod tests {
                 .unwrap();
         assert_eq!(all, 1);
         assert!(wanted().await);
-        let mut book = request(&s, t::Family::Image, None, "dl.epub");
+        let mut book = request(&s, t::Family::Image, None, "dl.mobi");
         book.media_id = 2;
         let refused = run(&s.st, "p", &s.runtime, book, None).await;
         assert_eq!(refused.unwrap_err().code, "ERR_VALIDATION");
@@ -946,7 +946,7 @@ mod tests {
             code(run(&s.st, "p", &s.runtime, bad, None).await),
             "ERR_VALIDATION"
         );
-        let image = request(&s, t::Family::Image, None, "e.epub");
+        let image = request(&s, t::Family::Image, None, "e.mobi");
         assert_eq!(
             code(run(&s.st, "p", &s.runtime, image, None).await),
             "ERR_VALIDATION"

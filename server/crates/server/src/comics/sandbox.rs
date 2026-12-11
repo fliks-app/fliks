@@ -377,6 +377,7 @@ pub fn probe(path: &Path, first: bool) -> Result<Probe, Error> {
         Ok(Probe {
             pages: pages as usize,
             info,
+            opf: None,
             first,
         })
     })

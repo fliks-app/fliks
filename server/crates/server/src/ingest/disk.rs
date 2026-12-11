@@ -202,6 +202,37 @@ pub struct Listing {
     pub dirs: Vec<PathBuf>,
     /// The directories below the root that hold no entry at all: an unmounted share leaves one.
     pub empty_dirs: Vec<PathBuf>,
+    /// Files of a format a comic-only library cannot read (`ingest.md` rule 108).
+    pub skipped: Vec<PathBuf>,
+}
+
+/// Ebook and archive formats a comic library does not take, reported by the scan.
+const UNSUPPORTED: [&str; 10] = [
+    "mobi", "azw", "azw3", "kfx", "fb2", "djvu", "zip", "rar", "7z", "tar",
+];
+
+fn is_unsupported(name: &str) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(_, e)| UNSUPPORTED.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// A file the scan left out and why (`ingest.md` rule 108).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Skipped {
+    file_path: String,
+    filename: String,
+    reason: &'static str,
+}
+
+impl Skipped {
+    fn new(p: &Path, reason: &'static str) -> Self {
+        Self {
+            file_path: p.to_string_lossy().into_owned(),
+            filename: file_name(p),
+            reason,
+        }
+    }
 }
 
 /// Rule 62: Fliks's own temporaries, AppleDouble files, rsync temporaries and system folders never count.
@@ -311,6 +342,8 @@ fn walk_dir(
             if kind.is_file() {
                 out.push(e.path());
             }
+        } else if comic && !book && kind.is_file() && is_unsupported(&name) {
+            listing.skipped.push(e.path());
         } else if depth <= 3 && is_video(&name) && !is_sample_file(&name) {
             match fs::metadata(e.path()) {
                 Ok(m) if m.is_file() => out.push(e.path()),
@@ -342,6 +375,7 @@ fn progress(ctx: &TaskCtx, root: &str, current: usize, total: usize) {
 /// What one folder walk found.
 pub struct Scanned {
     groups: Vec<Group>,
+    skipped: Vec<Skipped>,
     scanned_files: usize,
     orphan_count: usize,
 }
@@ -432,16 +466,19 @@ async fn scan_under(
     let podcast = types.contains(&MediaKind::Podcast);
     let kinds = types.to_vec();
     // A burst names its files: nothing is walked again (rule 72b).
-    let all: Vec<PathBuf> = match only {
-        Some(files) => files
-            .iter()
-            .filter(|p| is_video(&file_name(p)) && !is_sample_file(&file_name(p)))
-            .cloned()
-            .collect(),
+    let (all, unsupported): (Vec<PathBuf>, Vec<PathBuf>) = match only {
+        Some(files) => (
+            files
+                .iter()
+                .filter(|p| is_video(&file_name(p)) && !is_sample_file(&file_name(p)))
+                .cloned()
+                .collect(),
+            vec![],
+        ),
         None => tokio::task::spawn_blocking(move || {
             let mut out = vec![];
-            collect(&r, 0, &kinds, &mut out);
-            out
+            let listing = collect_checked(&r, 0, &kinds, &mut out);
+            (out, listing.skipped)
         })
         .await
         .unwrap_or_default(),
@@ -453,6 +490,22 @@ async fn scan_under(
     let (comic_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
         .into_iter()
         .partition(|p| comic && comics::is_comic_file(&file_name(p)));
+    let mut skipped: Vec<Skipped> = unsupported
+        .iter()
+        .map(|p| Skipped::new(p, "unsupported_format"))
+        .collect();
+    let mut comic_kept = vec![];
+    for p in comic_files {
+        let text = file_name(p).to_ascii_lowercase().ends_with(".epub")
+            && !is_linked(linked, p)
+            && comics::is_text_epub(p).await;
+        if text {
+            skipped.push(Skipped::new(p, "text_epub"));
+        } else {
+            comic_kept.push(p);
+        }
+    }
+    let comic_files = comic_kept;
     let (music_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
         .into_iter()
         .partition(|p| music && music::is_music_file(&file_name(p)));
@@ -599,6 +652,7 @@ async fn scan_under(
     progress(ctx, root, total, total);
     Scanned {
         groups,
+        skipped,
         scanned_files: all.len(),
         orphan_count,
     }
@@ -918,6 +972,7 @@ fn scanned_json(
         "groups": groups,
         "scannedFiles": scanned_files,
         "orphanCount": orphan_count,
+        "skipped": s.iter().flat_map(|f| &f.skipped).collect::<Vec<_>>(),
     });
     if let (Some(f), Some(o)) = (folders, v.as_object_mut()) {
         o.insert(

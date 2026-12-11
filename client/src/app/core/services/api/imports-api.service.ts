@@ -35,11 +35,19 @@ export interface OrphanGroup {
   files: OrphanFileEntry[];
 }
 
+/** A file a comic library leaves out, and why. */
+export interface OrphanSkipped {
+  filePath: string;
+  filename: string;
+  reason: 'unsupported_format' | 'text_epub';
+}
+
 export interface OrphanScanResult {
   libraryPath: string;
   groups: OrphanGroup[];
   scannedFiles: number;
   orphanCount: number;
+  skipped?: OrphanSkipped[];
 }
 
 export interface PreviewOrphansBody {

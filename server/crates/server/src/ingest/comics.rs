@@ -6,7 +6,7 @@ use super::{
     library::file_name,
 };
 use crate::{
-    comics::archive,
+    comics::archive::{self, Error as ArchiveError},
     images::paths::Target,
     media::items::{edition_of, lock_versions},
     state::AppState,
@@ -24,8 +24,8 @@ use sqlx::PgPool;
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
-const FORMATS: [&str; 4] = ["cbz", "cb7", "cbr", "pdf"];
-/// The format of a comic file name: its extension when it is one of the four.
+const FORMATS: [&str; 6] = ["cbz", "cb7", "cbr", "cbt", "epub", "pdf"];
+/// The format of a comic file name: its extension when it is one of `FORMATS`.
 pub fn format_of(name: &str) -> Option<&'static str> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     FORMATS.into_iter().find(|f| *f == ext)
@@ -54,14 +54,33 @@ fn parse_info(abs: &Path, xml: &[u8]) -> Option<ComicInfo> {
         .ok()
 }
 
+/// The `ComicInfo.xml` of an archive, else what an EPUB's package amounts to (`comics.md` rule 49).
+fn info_of(abs: &Path, xml: Option<&[u8]>, opf: Option<&[u8]>) -> Option<ComicInfo> {
+    xml.and_then(|x| parse_info(abs, x))
+        .or_else(|| opf.map(|o| info::from_opf(&fliks_domain::books::opf::parse(o))))
+}
+
+/// Whether `abs` is an EPUB that carries text, which is no comic (`comics.md` rule 48).
+pub(crate) async fn is_text_epub(abs: &Path) -> bool {
+    let p = abs.to_path_buf();
+    matches!(
+        crate::comics::blocking_ingest(move || archive::page_count(&p)).await,
+        Some(Err(ArchiveError::Unsupported("text epub")))
+    )
+}
+
 /// The `ComicInfo.xml` of an archive: one bounded read, ignored with a log when absent or unusable.
 pub(crate) async fn read_info(abs: &Path, format: &str) -> Option<ComicInfo> {
     if format == "pdf" {
         return None;
     }
     let p = abs.to_path_buf();
-    match crate::comics::blocking_ingest(move || archive::info(&p)).await? {
-        Ok(xml) => parse_info(abs, &xml?),
+    let read = crate::comics::blocking_ingest(move || {
+        Ok::<_, ArchiveError>((archive::info(&p)?, archive::opf(&p)?))
+    })
+    .await?;
+    match read {
+        Ok((xml, opf)) => info_of(abs, xml.as_deref(), opf.as_deref()),
         Err(e) => {
             tracing::warn!(file = %abs.display(), "ComicInfo.xml ignored: {e:?}");
             None
@@ -69,30 +88,29 @@ pub(crate) async fn read_info(abs: &Path, format: &str) -> Option<ComicInfo> {
     }
 }
 
+type Probed = (Option<i32>, Option<ComicInfo>, Option<Vec<u8>>);
+
 /// An archive's page count and `ComicInfo.xml`, and its first page when `first` asks, from one read;
-/// nothing for a PDF or an archive that cannot be read.
-async fn probe(
-    abs: &Path,
-    format: &str,
-    first: bool,
-) -> (Option<i32>, Option<ComicInfo>, Option<Vec<u8>>) {
+/// nothing for a PDF or an archive that cannot be read. `Err` is a text EPUB, which is no comic.
+async fn probe(abs: &Path, format: &str, first: bool) -> Result<Probed, ()> {
     if format == "pdf" {
-        return (None, None, None);
+        return Ok((None, None, None));
     }
     let p = abs.to_path_buf();
     let read = match crate::comics::blocking_ingest(move || archive::probe(&p, first)).await {
         Some(Ok(read)) => read,
+        Some(Err(ArchiveError::Unsupported("text epub"))) => return Err(()),
         Some(Err(e)) => {
             tracing::warn!(file = %abs.display(), "archive unreadable: {e:?}");
-            return (None, None, None);
+            return Ok((None, None, None));
         }
-        None => return (None, None, None),
+        None => return Ok((None, None, None)),
     };
-    (
+    Ok((
         i32::try_from(read.pages).ok(),
-        read.info.and_then(|xml| parse_info(abs, &xml)),
+        info_of(abs, read.info.as_deref(), read.opf.as_deref()),
         read.first,
-    )
+    ))
 }
 
 struct Row {
@@ -121,6 +139,16 @@ pub async fn register(st: &AppState, media: i32, files: &[Placed]) -> Result<Reg
                 continue;
             }
         };
+        let key = name::parse_path(&n)
+            .sort
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(f64::MAX);
+        // Only a file that can beat the poster so far is read for its first page.
+        let wants = wants_poster && poster.as_ref().is_none_or(|p| key < p.0);
+        let Ok((pages, info, first)) = probe(&f.abs, format, wants).await else {
+            conflicts.push(Turned::new(&n, "text EPUB, not a comic"));
+            continue;
+        };
         let Some(file) = sqlx::query_scalar!(
             r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "mtimeMs")
                VALUES ($1, $2, $3, $4, $5, $6)
@@ -142,13 +170,6 @@ pub async fn register(st: &AppState, media: i32, files: &[Placed]) -> Result<Reg
             conflicts.push(Turned::new(&n, "file already linked to another media"));
             continue;
         };
-        let key = name::parse_path(&n)
-            .sort
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(f64::MAX);
-        // Only a file that can beat the poster so far is read for its first page.
-        let wants = wants_poster && poster.as_ref().is_none_or(|p| key < p.0);
-        let (pages, info, first) = probe(&f.abs, format, wants).await;
         if let Some(first) = first
             && let Some(jpeg) =
                 crate::comics::blocking_ingest(move || crate::comics::poster_of(&first))
@@ -451,10 +472,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn four_formats() {
+    fn six_formats() {
         assert_eq!(format_of("A 1.CBR"), Some("cbr"));
         assert_eq!(format_of("a.cb7"), Some("cb7"));
-        assert_eq!(format_of("a.epub"), None);
+        assert_eq!(format_of("a.cbt"), Some("cbt"));
+        assert_eq!(format_of("a.EPUB"), Some("epub"));
+        assert_eq!(format_of("a.mobi"), None);
         assert_eq!(format_of("cbz"), None);
     }
 }

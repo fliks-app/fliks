@@ -64,7 +64,7 @@ pub(crate) async fn detail(
   'issues', COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'itemId', i.id,
       'mediaFileId', pf.id,
-      'format', CASE WHEN lower(pf.ext) IN ('cbz', 'cb7', 'cbr', 'pdf') THEN lower(pf.ext) END,
+      'format', CASE WHEN lower(pf.ext) IN ('cbz', 'cb7', 'cbr', 'cbt', 'epub', 'pdf') THEN lower(pf.ext) END,
       'number', ci.label, 'sort', ci."sortNumber"::float8, 'annual', ci.kind <> 'issue', 'kind', ci.kind,
       'title', i.title, 'overview', i.overview, 'releaseDate', i."airDate"::text, 'pageCount', ci."pageCount",
       'coverUrl', image_url(i."stillUrl"),
