@@ -900,8 +900,23 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     void this.router.navigate(['/collections', id]);
   }
 
+  /** The tab a picked genre or collection belongs to: its grid shows under that tab, not under "All". */
+  protected readonly pickedFrom = computed<LibraryViewMode | null>(() =>
+    this.viewMode() !== 'all' ? null : this.selectedGenre() ? 'genres' : this.selectedCollectionId() ? 'collections' : null,
+  );
+  protected readonly activeTab = computed(() => this.pickedFrom() ?? this.viewMode());
+  protected readonly selectedCollectionName = computed(
+    () => this.collectionsList().find((c) => c.id === this.selectedCollectionId())?.name ?? '',
+  );
+
   setViewMode(mode: LibraryViewMode) {
-    if (this.viewMode() === mode) return;
+    if (this.viewMode() === mode && !this.pickedFrom()) return;
+    if (this.pickedFrom()) {
+      this.selectedGenre.set('');
+      this.selectedCollectionId.set(null);
+      // The grid drops the pick at once, whichever tab shows next.
+      void this.load(this.library()?.id);
+    }
     this.viewMode.set(mode);
     this.scrollToViewStart();
     // Tab switches stay on one history entry so back returns to the previous page, not through every tab.
@@ -928,22 +943,10 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     void this.load(this.library()?.id);
   }
 
-  clearSelectedGenre() {
-    this.selectedGenre.set('');
-    this.syncQueryParams();
-    void this.load(this.library()?.id);
-  }
-
   pickCollection(id: number) {
     this.selectedCollectionId.set(id);
     this.viewMode.set('all');
     this.syncQueryParams(false);
-    void this.load(this.library()?.id);
-  }
-
-  clearSelectedCollection() {
-    this.selectedCollectionId.set(null);
-    this.syncQueryParams();
     void this.load(this.library()?.id);
   }
 
