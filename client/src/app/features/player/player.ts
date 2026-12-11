@@ -1248,7 +1248,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   async ngAfterViewInit() {
     void this.audioPlayer.close();
     this.session.beginRoute();
-    this.keyboardOverlay.enter();
+    void this.keyboardOverlay.enter();
     this.state.reset();
     this.qoe.reset();
     this.recovery.clearEpisode();

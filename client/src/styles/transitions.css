@@ -148,7 +148,7 @@ html.vt-slide [data-poster-stamped] {
 }
 /* Scrim as a mask on the picture, not an overlay element: a view transition would leave the gradient behind or duplicate the image. */
 .hero-fanart-fade {
-  mask-image: linear-gradient(to top, transparent 0, #000 38%);
+  mask-image: linear-gradient(to top, transparent 0, #000 var(--fanart-fade, 38%));
 }
 /* An animation, not a transition: the layer is inserted and flagged in one navigation, so a transition has no start value. */
 @keyframes hero-swap-out {

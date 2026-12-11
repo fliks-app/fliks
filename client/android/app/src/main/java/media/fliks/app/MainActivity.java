@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
     private BroadcastReceiver pipActionReceiver;
     private boolean imeVisible = false;
     private boolean keyboardOverlay = false;
+    private int softInputMode;
     private int imeOverlap = 0;
 
     @Override
@@ -279,23 +280,26 @@ public class MainActivity extends BridgeActivity {
 
     /** Called by ImmersivePlugin: the keyboard covers the WebView instead of shrinking it. */
     public void setKeyboardOverlay(boolean enabled) {
+        if (enabled == keyboardOverlay) return;
         keyboardOverlay = enabled;
+        // Capacitor's SystemBars stops padding the WebView for the IME under adjustNothing.
+        android.view.WindowManager.LayoutParams a = getWindow().getAttributes();
+        if (enabled) softInputMode = a.softInputMode;
+        getWindow().setSoftInputMode(enabled
+            ? (softInputMode & ~android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+                | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            : softInputMode);
         getWindow().getDecorView().requestApplyInsets();
     }
 
-    /** Sits above Capacitor's SystemBars listener (on the WebView's parent) and hides the IME from
-     *  it while the overlay is on, so the WebView is never padded; the Keyboard plugin reads root insets. */
     private void watchIme() {
         android.webkit.WebView webView = getBridge().getWebView();
         android.view.View above = (android.view.View) webView.getParent().getParent();
         ViewCompat.setOnApplyWindowInsetsListener(above, (v, insets) -> {
-            // The WebView doesn't relayout while the keyboard overlays it, so report from here too.
-            reportIme(above, insets);
-            if (!keyboardOverlay) return ViewCompat.onApplyWindowInsets(v, insets);
-            return ViewCompat.onApplyWindowInsets(v, new WindowInsetsCompat.Builder(insets)
-                .setInsets(WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.NONE)
-                .setVisible(WindowInsetsCompat.Type.ime(), false)
-                .build());
+            // Root insets: SystemBars hides the IME from the tree while it overlays the WebView.
+            WindowInsetsCompat root = ViewCompat.getRootWindowInsets(v);
+            reportIme(above, root != null ? root : insets);
+            return ViewCompat.onApplyWindowInsets(v, insets);
         });
         // The settled state: the Keyboard plugin only reads insets animations, and a cancelled back
         // gesture brings the keyboard back without one.

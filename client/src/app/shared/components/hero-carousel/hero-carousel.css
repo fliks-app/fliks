@@ -76,17 +76,19 @@
   pointer-events: none;
   /* A light tint over the whole picture does most of the work, so the fade into the page stays short and unnoticed. */
   background:
-    linear-gradient(to top, var(--color-base-100) 3%, color-mix(in oklab, var(--color-base-100) 45%, transparent) 20%, transparent 42%),
+    linear-gradient(to top, var(--color-base-100) 2%, color-mix(in oklab, var(--color-base-100) 60%, transparent) 22%, transparent 50%),
     rgb(0 0 0 / 0.22);
 }
-:host(.hc-phone) .hc-body { position: absolute; left: 0; right: 0; bottom: 2.5rem; padding: 0 1rem; }
-:host(.hc-phone) .hc-slide { align-items: center; text-align: center; }
-:host(.hc-phone) .hc-title { font-size: 1.875rem; text-shadow: var(--hero-text-shadow); }
+:host(.hc-phone) { --fanart-h: 40svh; --fanart-min-h: 300px; --fanart-fade: 14%; }
+:host(.hc-phone) .hc-body { position: absolute; left: 0; right: 0; bottom: 3.5rem; padding: 0 1rem; }
+:host(.hc-phone) .hc-slide { align-items: flex-start; text-align: start; }
+:host(.hc-phone) .hc-title { font-size: 1.5rem; line-height: 1.1; text-shadow: var(--hero-text-shadow); }
 :host(.hc-phone) .hc-overview, :host(.hc-phone) .hc-add { display: none; }
-:host(.hc-phone) .hc-actions { margin-top: 0.75rem; justify-content: center; }
-:host(.hc-phone) .btn { height: 2.5rem; min-height: 2.5rem; padding-inline: 1.1rem; font-size: 0.9rem; }
-:host(.hc-phone) .hc-icon { width: 1.25rem; height: 1.25rem; }
-:host(.hc-phone) .hc-dots { position: absolute; left: 0; right: 0; bottom: 0; justify-content: center; }
+:host(.hc-phone) .hc-actions { margin-top: 0.5rem; }
+:host(.hc-phone) .btn { height: 2.125rem; min-height: 2.125rem; padding-inline: 0.9rem; font-size: 0.8125rem; }
+:host(.hc-phone) .hc-icon { width: 1rem; height: 1rem; }
+:host(.hc-phone) .hc-dots { position: absolute; left: 0.75rem; bottom: 1rem; }
+@media (pointer: coarse) { :host-context(body:not(.tv)):host(.hc-phone) .hc-dot { height: 1.75rem; } }
 :host(.hc-phone) .hc-label { position: absolute; top: 1rem; left: 1rem; }
 
 /* Desktop and TV, in the title page's sizes. A fixed height from the viewport, so a slide's logo or overview

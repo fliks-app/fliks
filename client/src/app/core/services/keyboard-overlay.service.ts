@@ -12,27 +12,28 @@ export class KeyboardOverlayService {
   private handles: Promise<PluginListenerHandle>[] = [];
   private previousResize: KeyboardResize | null = null;
 
-  enter(): void {
-    if (!Capacitor.isNativePlatform() || this.users++ > 0) return;
+  /** Resolves once the keyboard will overlay: focus a field after it, or the WebView still resizes. */
+  enter(): Promise<void> {
+    if (!Capacitor.isNativePlatform() || this.users++ > 0) return Promise.resolve();
     if (Capacitor.getPlatform() === 'ios') {
-      void Keyboard.getResizeMode()
+      const applied = Keyboard.getResizeMode()
         .then((r) => {
           if (this.users === 0) return;
           this.previousResize = r.mode;
           return Keyboard.setResizeMode({ mode: KeyboardResize.None });
         })
-        .catch(() => {});
+        .then(() => undefined, () => undefined);
       const show = (info: { keyboardHeight: number }) => this.height.set(info.keyboardHeight);
       this.handles = [
         Keyboard.addListener('keyboardWillShow', show),
         Keyboard.addListener('keyboardDidShow', show),
         Keyboard.addListener('keyboardWillHide', () => this.height.set(0)),
       ];
-    } else {
-      // The plugin's height counts insets outside the WebView; MainActivity measures the overlap itself.
-      addEventListener('ime', this.onIme);
-      Immersive.setKeyboardOverlay({ enabled: true }).catch(() => {});
+      return applied;
     }
+    // The plugin's height counts insets outside the WebView; MainActivity measures the overlap itself.
+    addEventListener('ime', this.onIme);
+    return Immersive.setKeyboardOverlay({ enabled: true }).then(() => undefined, () => undefined);
   }
 
   private readonly onIme = (e: Event) => this.height.set((e as CustomEvent<{ height: number }>).detail.height);
