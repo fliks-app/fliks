@@ -6,6 +6,7 @@
 >
   <!-- The page's name sits on the carousel when there is one; the mobile top bar shows it otherwise. -->
   @if (showCarousel()) {
+    <div [class.hero-fold]="navbar.mobileNavbarVisible()" [class.hero-folded]="!heroShown()" [inert]="!heroShown()">
     <app-hero-carousel data-library-focus="hero" [items]="featured()" style="--hc-after: -1rem">
       @if (!navbar.mobileNavbarVisible()) {
         <h1 heroLabel class="flex items-center gap-2 text-2xl font-bold">
@@ -16,6 +17,7 @@
         </h1>
       }
     </app-hero-carousel>
+    </div>
   }
 
   <!-- The carousel sets the space under it; the page's own blocks keep their gap. The hold keeps the tabs put when a view gets shorter. -->
@@ -24,14 +26,14 @@
     <h1 class="text-2xl font-bold">{{ libraryName() }}</h1>
   }
 
-  <!-- Tabs and tools share one row: tabs scroll on touch, the tools move above them with a mouse; a phone gives the tools a line. -->
+  <!-- Tabs and tools share one row: tabs scroll on touch, the tools move above them with a mouse. -->
   <div
-    class="mb-2 flex flex-wrap items-end gap-x-6 md:pointer-coarse:flex-nowrap md:pointer-fine:flex-wrap-reverse md:pointer-fine:items-start md:border-b md:border-base-content/10 tv:pr-4"
-    [class.md:pr-8]="viewMode() === 'all' && sortBy() === 'title' && sortOrder() === 'ASC'"
-    [class.md:pr-2]="viewMode() === 'all' && (sortBy() !== 'title' || sortOrder() !== 'ASC')"
+    class="mb-2 flex max-md:flex-nowrap flex-wrap items-end gap-x-2 md:gap-x-6 md:pointer-coarse:flex-nowrap md:pointer-fine:flex-wrap-reverse md:pointer-fine:items-start border-b border-base-content/10 tv:pr-4"
+    [class.md:pr-8]="viewMode() === 'all' && alphaShown()"
+    [class.md:pr-2]="viewMode() === 'all' && !alphaShown()"
   >
     <!-- View tabs: a spatial-nav row so `↑` from below lands on them instead of bridging to the fixed topbar. -->
-    <nav #viewTabs appTvRow role="tablist" class="media-tabs min-w-0 md:pointer-coarse:flex-1 md:pointer-fine:shrink-0 overflow-x-auto scrollbar-none px-2 -mx-2 pt-2 -mt-2 pb-2 max-md:basis-full max-md:border-b max-md:border-base-content/10 scroll-mt-[var(--chrome-top,0px)]" [style.--tab-accent]="library() ? libraryColor(library()!) : null">
+    <nav #viewTabs appTvRow role="tablist" class="media-tabs min-w-0 max-md:flex-1 md:pointer-coarse:flex-1 md:pointer-fine:shrink-0 overflow-x-auto scrollbar-none px-2 -mx-2 pt-2 -mt-2 pb-2 scroll-mt-[var(--chrome-top,0px)] max-md:animate-fade-enter" [style.display]="searchTakeover() ? 'none' : null" [style.--tab-accent]="library() ? libraryColor(library()!) : null">
       @for (t of tabs(); track t.mode) {
         <button
           type="button"
@@ -46,7 +48,12 @@
     </nav>
 
     @if (viewMode() === 'all') {
-      <div class="ml-auto flex flex-wrap md:flex-nowrap md:flex-none items-center justify-end gap-1 pb-1.5 max-md:basis-full max-md:pt-2" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave">
+      <div class="ml-auto flex max-md:flex-nowrap flex-wrap md:flex-nowrap flex-none items-center justify-end gap-1 pb-1.5" [class.max-md:flex-1]="searchShown()" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave">
+        @if (searchTakeover()) {
+          <button type="button" class="btn btn-sm btn-circle btn-ghost" [attr.aria-label]="'common.back' | translate" (mousedown)="$event.preventDefault()" (click)="closeSearch()">
+            <svg [lucideIcon]="icons.ArrowLeft" class="h-5 w-5"></svg>
+          </button>
+        }
         @if (canAddPodcast()) {
           <button type="button" class="btn btn-sm btn-primary" (click)="addPodcastOpen.set(true)" data-testid="add-podcast">
             <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>{{ 'podcast.add_title' | translate }}
@@ -56,13 +63,13 @@
         <button
           #sortButton
           type="button"
-          class="btn btn-sm btn-ghost rounded-full gap-1.5 px-3 font-medium text-base-content/70"
+          class="btn btn-sm btn-ghost rounded-full gap-1.5 px-3 max-md:px-2 font-medium text-base-content/70"
           [class.max-md:hidden]="searchShown()"
           [attr.aria-label]="'playlists.sort_by' | translate"
           [attr.aria-expanded]="sortOpen()"
           (click)="sortOpen.set(!sortOpen())"
         >
-          <svg [lucideIcon]="icons.ArrowUpDown" class="h-4 w-4"></svg>{{ sortLabelKey() | translate }}
+          <svg [lucideIcon]="icons.ArrowUpDown" class="h-4 w-4"></svg><span class="max-md:hidden">{{ sortLabelKey() | translate }}</span>
         </button>
         <app-popover-menu [open]="sortOpen()" [anchor]="sortButton" placement="bottom-end" [heading]="'playlists.sort_by' | translate" (closed)="sortOpen.set(false)">
           @for (o of sortOptions(); track o.value) {
@@ -85,7 +92,7 @@
           }
         </app-popover-menu>
         <!-- One element that widens, so opening and closing both animate. -->
-        <form class="search-box" [class.search-open]="searchShown()" (ngSubmit)="dismissKeyboard(searchInput)">
+        <form class="search-box" [style.transition]="navbar.mobileNavbarVisible() ? 'none' : null" [class.search-open]="searchShown()" (ngSubmit)="dismissKeyboard(searchInput)">
           <input
             #searchInput
             type="text"
@@ -168,8 +175,8 @@
         <!-- Same grid as the real one below, so the cards land where the
              placeholders sat instead of replacing a centred spinner. -->
         <div class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8 pt-2 tv:pr-4"
-          [class.pr-8]="sortBy() === 'title' && sortOrder() === 'ASC'"
-          [class.pr-2]="sortBy() !== 'title' || sortOrder() !== 'ASC'">
+          [class.pr-8]="alphaShown()"
+          [class.pr-2]="!alphaShown()">
           @for (i of skeletonCards; track i) {
             <app-card-skeleton class="animate-pulse" [aspect]="'portrait'" />
           }
@@ -267,12 +274,11 @@
           </cdk-virtual-scroll-viewport>
           <!-- Alphabet beside the grid (sort=title ASC only), so it never rises above the first cards; sticky, it follows the scroll
                centred in the screen. The column keeps the letters' own height, so a grid shorter than the screen still holds them. -->
-          @if (sortBy() === 'title' && sortOrder() === 'ASC') {
+          @if (alphaShown()) {
             <aside class="relative flex-none w-5 min-h-[33.75rem]">
               <!-- Out of flow, so the screen-tall nav never stretches a short grid's row. -->
               <div class="absolute inset-0">
-              <!-- Out of the way while searching; it comes back once the keyboard has closed and the screen settled. -->
-              <nav data-alpha-index class="sticky top-[var(--chrome-top,0px)] h-[calc(100vh-var(--chrome-top,0px)-var(--chrome-bottom-total,0px))] max-h-full flex flex-col items-center justify-center select-none transition-opacity duration-200" [class]="searchShown() ? 'opacity-0 pointer-events-none' : 'delay-300'">
+              <nav data-alpha-index class="sticky top-[var(--chrome-top,0px)] h-[calc(100vh-var(--chrome-top,0px)-var(--chrome-bottom-total,0px))] max-h-full flex flex-col items-center justify-center select-none">
                 @for (letter of alphabet; track letter) {
                   <button
                     type="button"

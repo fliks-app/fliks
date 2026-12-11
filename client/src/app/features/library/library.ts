@@ -1,6 +1,9 @@
 import { MusicPeopleComponent } from '../music/music-people.component';
 import { AuthService } from '../../core/services/auth.service';
 import { TvService } from '../../core/services/tv.service';
+import { DismissableStackService } from '../../core/services/dismissable-stack.service';
+import { SoftKeyboardService } from '../../core/services/soft-keyboard.service';
+import { KeyboardOverlayService } from '../../core/services/keyboard-overlay.service';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state';
 import { MusicTracksComponent } from '../music/music-tracks.component';
 import { AddPodcastDialogComponent } from '../media-detail/podcast/add-podcast-dialog.component';
@@ -847,13 +850,65 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   protected readonly searchShown = computed(() => this.searchOpen() || !!this.searchQuery());
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
+  /** On a phone an open search takes the page: no hero, no tabs. */
+  protected readonly searchTakeover = computed(() => this.searchShown() && this.navbar.mobileNavbarVisible());
+  protected readonly heroShown = computed(() => this.showCarousel() && !this.searchTakeover());
+  /** The alphabet goes with a title sort, and leaves its column to the grid while searching. */
+  protected readonly alphaShown = computed(() => this.sortBy() === 'title' && this.sortOrder() === 'ASC' && !this.searchShown());
+
   protected openSearch(): void {
+    const takeover = this.navbar.mobileNavbarVisible();
+    const overlay = takeover && !this.overlayHeld ? ((this.overlayHeld = true), this.keyboardOverlay.enter()) : null;
+    afterNextRender(() => {
+      const focus = () => this.searchInput()?.nativeElement.focus();
+      if (overlay) void overlay.then(focus);
+      else focus();
+    }, { injector: this.injector });
     this.searchOpen.set(true);
-    afterNextRender(() => this.searchInput()?.nativeElement.focus(), { injector: this.injector });
+    if (takeover) window.scrollTo({ top: 0 });
   }
 
+  protected closeSearch(): void {
+    const input = this.searchInput()?.nativeElement;
+    if (input) this.dismissKeyboard(input);
+    this.endSearch(true);
+  }
+
+  private readonly keyboardOpen = inject(SoftKeyboardService).open;
+  /** The page comes back once the keyboard is gone: laid out over it, the hero would jump as it closes. */
+  private readonly pendingEnd = signal<{ clear: boolean } | null>(null);
+  private endSearch(clear: boolean): void {
+    this.pendingEnd.set({ clear: clear || !!this.pendingEnd()?.clear });
+  }
+  private readonly endAfterKeyboard = effect(() => {
+    const end = this.pendingEnd();
+    if (!end || this.keyboardOpen()) return;
+    untracked(() => {
+      this.pendingEnd.set(null);
+      if (end.clear) this.onSearch('');
+      this.searchOpen.set(false);
+    });
+  });
+
+  /** While the search holds the page, back closes it and the keyboard covers the page instead of resizing it. */
+  private readonly dismissStack = inject(DismissableStackService);
+  private readonly keyboardOverlay = inject(KeyboardOverlayService);
+  private readonly searchLayer = () => this.closeSearch();
+  /** Taken in openSearch, before the field's focus brings the keyboard up. */
+  private overlayHeld = false;
+  private readonly searchTakeoverEffects = effect((onCleanup) => {
+    if (!this.searchTakeover()) return;
+    this.dismissStack.push(this.searchLayer);
+    onCleanup(() => {
+      this.dismissStack.remove(this.searchLayer);
+      if (!this.overlayHeld) return;
+      this.overlayHeld = false;
+      this.keyboardOverlay.leave();
+    });
+  });
+
   protected closeSearchIfEmpty(): void {
-    if (!this.searchQuery()) this.searchOpen.set(false);
+    if (!this.searchQuery()) this.endSearch(false);
   }
 
   dismissKeyboard(input: HTMLInputElement) {

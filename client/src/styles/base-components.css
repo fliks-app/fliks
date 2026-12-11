@@ -974,3 +974,14 @@ app-hero-carousel .hc-dot:focus-visible::before {
   background-color: rgb(26 26 26 / 0.12);
   border-color: transparent;
 }
+
+/* The phone hero folds up under the bar while the page searches; the padding holds its bleed inside the clip. */
+.hero-fold {
+  margin: -1rem -1rem 0;
+  padding: 1rem 1rem 0;
+  overflow: hidden;
+  max-height: calc(max(40svh, 300px) + 2rem);
+  transition: max-height 300ms cubic-bezier(0.2, 0, 0, 1), opacity 300ms;
+}
+.hero-fold.hero-folded { max-height: var(--chrome-top, 0px); opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .hero-fold { transition: none; } }
