@@ -15,6 +15,7 @@ describe('mediaTitleKey', () => {
       externalId: '7',
     });
     expect(mediaTitleKey(media({ tmdbId: null }))).toBeNull();
+    expect(mediaTitleKey(media({ type: 'comic', externalIds: [{ provider: 'org.x:cv', value: '4' }] }))).toBeNull();
   });
 });
 
