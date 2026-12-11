@@ -1,5 +1,44 @@
 # Changelog
 
+## [7.7.0](https://github.com/fliks-app/fliks/compare/v7.6.0...v7.7.0) (2026-12-11)
+
+
+### Features
+
+* **admin:** move api keys under advanced and rename sso to oauth ([#3474](https://github.com/fliks-app/fliks/issues/3474)) ([94fae20](https://github.com/fliks-app/fliks/commit/94fae207992e2bfab3a418dd255bd6f40eced0e0))
+* **appletv:** burn in styled subtitles when the server decides to ([#3479](https://github.com/fliks-app/fliks/issues/3479)) ([ac1dbf8](https://github.com/fliks-app/fliks/commit/ac1dbf81e9214a8f08aa69f244132fc59086cffd))
+* **comics:** read cbt and image-only epub as comic issues ([#3500](https://github.com/fliks-app/fliks/issues/3500)) ([0ee49cc](https://github.com/fliks-app/fliks/commit/0ee49cc1447e2ae151dc0b935f28702b72810a25)), closes [#3492](https://github.com/fliks-app/fliks/issues/3492)
+* **comics:** show a cover per issue on the volume page ([#3496](https://github.com/fliks-app/fliks/issues/3496)) ([4b21fe9](https://github.com/fliks-app/fliks/commit/4b21fe9338e9bc2fa96d579726c12ab3e972ac5a))
+* **library:** breadcrumb for picked genres and collections ([#3494](https://github.com/fliks-app/fliks/issues/3494)) ([3c12545](https://github.com/fliks-app/fliks/commit/3c125452fe158c9ea071b7b3ad816577c461ee7d))
+* **library:** fold the hero into a full-page search on phones ([#3503](https://github.com/fliks-app/fliks/issues/3503)) ([d877b76](https://github.com/fliks-app/fliks/commit/d877b76042a77f9a6dc5cb50e7a7ef1d15ed1f5c))
+* **library:** hide the rating badge on library cards ([#3502](https://github.com/fliks-app/fliks/issues/3502)) ([f6f00b7](https://github.com/fliks-app/fliks/commit/f6f00b779995c655d44b96fe81e488f981b7943f))
+* one acquisition state across pages and a unified library header ([#3493](https://github.com/fliks-app/fliks/issues/3493)) ([3d4a97f](https://github.com/fliks-app/fliks/commit/3d4a97ffc9332ddd352632071d61714b98825244))
+* **player:** split video and controls across a half-folded screen ([#3498](https://github.com/fliks-app/fliks/issues/3498)) ([37fd521](https://github.com/fliks-app/fliks/commit/37fd5215750f2f1ae593ebec0ab3a9eb2b4c743b))
+* **playlists:** match the playlist pages to the album page ([#3499](https://github.com/fliks-app/fliks/issues/3499)) ([a7c802f](https://github.com/fliks-app/fliks/commit/a7c802f3663d38424d884a2f54b90aba62bf1722))
+* **scroller:** show row arrows on hover anywhere over the row ([#3487](https://github.com/fliks-app/fliks/issues/3487)) ([859e185](https://github.com/fliks-app/fliks/commit/859e1855094ce0d444d3a37d456079bde75c6578))
+* **streaming:** opt-in burn-in of styled subtitles ([#3477](https://github.com/fliks-app/fliks/issues/3477)) ([2311017](https://github.com/fliks-app/fliks/commit/231101753221a839899fa39bb2065471e455ef98))
+
+
+### Bug Fixes
+
+* **android:** size embedded ASS cues to the picture and drop drawing events ([#3483](https://github.com/fliks-app/fliks/issues/3483)) ([1cfdea2](https://github.com/fliks-app/fliks/commit/1cfdea28ac12e8d09fce9d4f26af87e5fd6ea0d9))
+* **android:** stack top and bottom subtitles in one wrapped block ([#3482](https://github.com/fliks-app/fliks/issues/3482)) ([7e61eb8](https://github.com/fliks-app/fliks/commit/7e61eb81e1854c20f96537e0ed6cbc03abd32b60))
+* **ci:** check out the amazon store images in the amazon job ([#3468](https://github.com/fliks-app/fliks/issues/3468)) ([e2bf0ad](https://github.com/fliks-app/fliks/commit/e2bf0ad660bee0d7e594a3fbe581193c62e14712))
+* **dashboard:** drop the needs-attention kpi card ([#3472](https://github.com/fliks-app/fliks/issues/3472)) ([ac70853](https://github.com/fliks-app/fliks/commit/ac70853dd4e01c94960956a4fd4131ad4b090259))
+* **desktop:** draw embedded subtitles from the container in direct play ([#3478](https://github.com/fliks-app/fliks/issues/3478)) ([225fa29](https://github.com/fliks-app/fliks/commit/225fa29ccc7e893b5a69561be8f5ce90770efcef))
+* **hero-carousel:** align the phone hero with the title page ([#3504](https://github.com/fliks-app/fliks/issues/3504)) ([d78f06e](https://github.com/fliks-app/fliks/commit/d78f06ed37e74495ea2bdbb80ee5826ba6c1822c))
+* **layout:** keep the rail footer and page ends above the bottom system bar ([#3484](https://github.com/fliks-app/fliks/issues/3484)) ([a5e3118](https://github.com/fliks-app/fliks/commit/a5e3118dfa8f2a1519bfaf9cb77390f2730e18d8))
+* **popover-menu:** fit a flyout's whole content on screen ([#3497](https://github.com/fliks-app/fliks/issues/3497)) ([55f7b3c](https://github.com/fliks-app/fliks/commit/55f7b3c2f5775d8ca391b651ea349035af79026b))
+* **providers:** bundle the latest book, music, artwork and mapping providers ([#3471](https://github.com/fliks-app/fliks/issues/3471)) ([94d5622](https://github.com/fliks-app/fliks/commit/94d5622b9517d6170666e812a21bb499e59be7db))
+* **providers:** bundle tmdb 1.8.0 and tvdb 1.7.0 ([#3470](https://github.com/fliks-app/fliks/issues/3470)) ([f1c84bb](https://github.com/fliks-app/fliks/commit/f1c84bb6ebe461b60e2ef7aefe4d2c7c5675741c))
+* **pwa:** show the update overlay only when a reload follows ([#3485](https://github.com/fliks-app/fliks/issues/3485)) ([a5d9caa](https://github.com/fliks-app/fliks/commit/a5d9caa0ca67bf57d11d658d4d716df0e4002207))
+* **reader:** keep image pages of a pdf out of the dark theme ([#3488](https://github.com/fliks-app/fliks/issues/3488)) ([3a91330](https://github.com/fliks-app/fliks/commit/3a91330daa9051c983f301398be22b4e9d7fc1f3))
+* **requests:** stop asking title-state about comics and podcasts ([#3495](https://github.com/fliks-app/fliks/issues/3495)) ([3d06e80](https://github.com/fliks-app/fliks/commit/3d06e80d5c797ac272ecd3a1e557e9c14ef8c228)), closes [#3490](https://github.com/fliks-app/fliks/issues/3490)
+* **store:** push every amazon listing image from store/ ([#3466](https://github.com/fliks-app/fliks/issues/3466)) ([dc7cbf8](https://github.com/fliks-app/fliks/commit/dc7cbf8aa0687b60cacbeaad18471ac596da07e8))
+* **streaming:** keep surround as e-ac3 on tvs that take only stereo opus ([#3501](https://github.com/fliks-app/fliks/issues/3501)) ([50c9cf3](https://github.com/fliks-app/fliks/commit/50c9cf32d51146b65d2ac73812fda8350409e401))
+* **subtitles:** refuse an ocr run while its task is still active ([#3489](https://github.com/fliks-app/fliks/issues/3489)) ([5287fdf](https://github.com/fliks-app/fliks/commit/5287fdfe061198726117a5a6443eb58c7e3ff0d7))
+* **whats-new:** wait for the pending update while a worker controls the page ([#3486](https://github.com/fliks-app/fliks/issues/3486)) ([4c58cf1](https://github.com/fliks-app/fliks/commit/4c58cf1603ed382b4212d527ea4cc7f31ad3d15e))
+
 ## [7.6.0](https://github.com/fliks-app/fliks/compare/v7.5.2...v7.6.0) (2026-12-09)
 
 
