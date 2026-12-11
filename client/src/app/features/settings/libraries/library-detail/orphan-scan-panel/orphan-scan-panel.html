@@ -32,7 +32,7 @@
           @for (f of skipped(); track f.filePath) {
             <li class="font-mono break-all">
               {{ f.filename }}
-              <span class="font-sans text-base-content/50">{{ 'settings.libraries.scan_skipped_' + f.reason | translate }}</span>
+              <span class="font-sans">{{ 'settings.libraries.scan_skipped_' + f.reason | translate }}</span>
             </li>
           }
         </ul>
