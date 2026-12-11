@@ -1,253 +1,195 @@
 @if (loading() && !playlist()) {
   <app-row-skeleton [rows]="3" [tall]="true" />
 } @else if (playlist(); as pl) {
-  <app-hero-base [title]="pl.name" mediaType="album" [posterUrl]="pl.posters[0] ?? null" [posters]="pl.posters">
+  <app-hero-base [title]="pl.name" mediaType="album" [posterUrl]="pl.posters[0] ?? null" [posters]="pl.posters" [viewTransitionName]="'playlist-poster-' + pl.id">
     <div heroMeta class="text-base-content/70">
       <p>
         {{
           (items().length <= 1 ? 'common.item_count_one' : 'common.item_count_other')
             | translate: { count: items().length }
         }}
+        @if (totalDuration()) {
+          · {{ totalDuration() }}
+        }
       </p>
       @if (pl.rules) {
         <p class="text-sm text-base-content/60">{{ rulesSummary() }}</p>
+        <p class="text-sm text-base-content/60">{{ 'playlists.smart_readonly_hint' | translate }}</p>
       }
     </div>
     <ng-container ngProjectAs="[heroActions]">
-      @if (items().length) {
-        <button type="button" class="btn btn-primary" (click)="playAll()">
-          <svg [lucideIcon]="icons.Play" class="size-4" fill="currentColor"></svg>
-          {{ 'player.play' | translate }}
-        </button>
-        @if (hasTracks()) {
-          <button type="button" [class]="actionClass()" [attr.aria-label]="'music.shuffle' | translate" (click)="shuffleAll()">
-            <svg [lucideIcon]="icons.Shuffle" class="size-4"></svg>
-            @if (desktop()) {
+      @if (desktop()) {
+        @if (items().length) {
+          <button type="button" class="btn btn-primary" (click)="playAll()">
+            <svg [lucideIcon]="icons.Play" class="size-4" fill="currentColor"></svg>
+            {{ 'player.play' | translate }}
+          </button>
+          @if (hasTracks()) {
+            <button type="button" class="btn btn-outline" (click)="shuffleAll()">
+              <svg [lucideIcon]="icons.Shuffle" class="size-4"></svg>
               {{ 'music.shuffle' | translate }}
-            }
-          </button>
-          <app-music-download-button [tracks]="tracksSource" [itemIds]="trackIds()" [showLabel]="desktop()" [buttonClass]="actionClass()" iconClass="size-4" />
-        }
-        @if (m3uSupported()) {
-          <button type="button" [class]="actionClass()" [attr.aria-label]="'playlists.export_m3u' | translate" [title]="'playlists.export_m3u' | translate" (click)="exportM3u()">
-            <svg [lucideIcon]="icons.Download" class="size-4"></svg>
-            @if (desktop()) {
-              {{ 'playlists.export_m3u' | translate }}
-            }
-          </button>
-        }
-        @if (partyApi.canCreate()) {
-          <button type="button" [class]="actionClass()" [attr.aria-label]="'party.watch_together' | translate" (click)="watchTogether()">
-            <svg [lucideIcon]="icons.UserPlus" class="size-4"></svg>
-            @if (desktop()) {
+            </button>
+            <app-music-download-button [tracks]="tracksSource" [itemIds]="trackIds()" [showLabel]="true" buttonClass="btn btn-outline" iconClass="size-4" />
+          }
+          @if (partyApi.canCreate()) {
+            <button type="button" class="btn btn-outline" (click)="watchTogether()">
+              <svg [lucideIcon]="icons.UserPlus" class="size-4"></svg>
               {{ 'party.watch_together' | translate }}
+            </button>
+          }
+        }
+        @if (pl.rules && canManage()) {
+          <button type="button" class="btn btn-outline" (click)="rulesEditor.open()">
+            <svg [lucideIcon]="icons.Pencil" class="size-4"></svg>
+            {{ 'playlists.smart_edit' | translate }}
+          </button>
+        }
+        @if (!isOwner() && !sharingDisabled()) {
+          <button type="button" class="btn" [class.btn-outline]="!pl.saved" [class.btn-primary]="pl.saved" [disabled]="savingBookmark()" (click)="toggleSave()">
+            @if (pl.saved) {
+              <svg [lucideIcon]="icons.BookmarkCheck" class="size-4"></svg>
+              {{ 'playlists.saved_label' | translate }}
+            } @else {
+              <svg [lucideIcon]="icons.Bookmark" class="size-4"></svg>
+              {{ 'playlists.save' | translate }}
             }
           </button>
         }
-      }
-      @if (pl.rules && canManage()) {
-        <button type="button" [class]="actionClass()" [attr.aria-label]="'playlists.smart_edit' | translate" (click)="rulesEditor.open()">
-          <svg [lucideIcon]="icons.Pencil" class="size-4"></svg>
-          @if (desktop()) {
-            {{ 'playlists.smart_edit' | translate }}
-          }
-        </button>
-      }
-      @if (!isOwner() && !sharingDisabled()) {
-        <button
-          type="button"
-          class="btn"
-          [class.btn-outline]="!pl.saved"
-          [class.btn-primary]="pl.saved"
-          [disabled]="savingBookmark()"
-          (click)="toggleSave()"
-        >
-          @if (pl.saved) {
-            <svg [lucideIcon]="icons.BookmarkCheck" class="size-4"></svg>
-            {{ 'playlists.saved_label' | translate }}
-          } @else {
-            <svg [lucideIcon]="icons.Bookmark" class="size-4"></svg>
-            {{ 'playlists.save' | translate }}
-          }
-        </button>
-      }
-      @if (canManage() || isOwner()) {
-        <app-dropdown-menu placement="bottom-end">
-          <div
-            trigger
-            tabindex="0"
-            role="button"
-            class="btn btn-outline btn-square"
-            [attr.aria-label]="'common.more' | translate"
-          >
+        @if (menuActions().length) {
+          <button #moreDesktop type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'common.more' | translate" (click)="openMenu(moreDesktop)">
             <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
-          </div>
-          @if (canManage()) {
-            @if (!sharingDisabled()) {
-              <button type="button" class="dropdown-item text-white" (click)="openMembers()">
-                <svg [lucideIcon]="icons.Users" class="h-4 w-4"></svg>
-                {{ 'playlists.members' | translate }}
+          </button>
+        }
+      } @else {
+        <div class="flex w-full items-center gap-1">
+          @if (hasTracks()) {
+            <app-music-download-button [tracks]="tracksSource" [itemIds]="trackIds()" buttonClass="hero-icon-action" iconClass="size-6" />
+          }
+          @if (items().length && partyApi.canCreate()) {
+            <button type="button" class="hero-icon-action" [attr.aria-label]="'party.watch_together' | translate" (click)="watchTogether()">
+              <svg [lucideIcon]="icons.UserPlus" class="size-6"></svg>
+            </button>
+          }
+          @if (pl.rules && canManage()) {
+            <button type="button" class="hero-icon-action" [attr.aria-label]="'playlists.smart_edit' | translate" (click)="rulesEditor.open()">
+              <svg [lucideIcon]="icons.Pencil" class="size-6"></svg>
+            </button>
+          }
+          @if (!isOwner() && !sharingDisabled()) {
+            <button type="button" class="hero-icon-action" [class.text-primary]="pl.saved" [attr.aria-label]="(pl.saved ? 'playlists.saved_label' : 'playlists.save') | translate" [attr.aria-pressed]="pl.saved" [disabled]="savingBookmark()" (click)="toggleSave()">
+              <svg [lucideIcon]="pl.saved ? icons.BookmarkCheck : icons.Bookmark" class="size-6"></svg>
+            </button>
+          }
+          <span class="flex-1"></span>
+          @if (items().length) {
+            @if (hasTracks()) {
+              <button type="button" class="hero-icon-action" [attr.aria-label]="'music.shuffle' | translate" (click)="shuffleAll()">
+                <svg [lucideIcon]="icons.Shuffle" class="size-6"></svg>
               </button>
             }
-            <button type="button" class="dropdown-item text-white" (click)="openSettings()">
-              <svg [lucideIcon]="icons.Settings" class="h-4 w-4"></svg>
-              {{ 'playlists.settings' | translate }}
-            </button>
-            <button type="button" class="dropdown-item text-white" (click)="openRename()">
-              <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
-              {{ 'playlists.rename' | translate }}
+            <button type="button" class="btn btn-primary btn-circle size-14" [attr.aria-label]="'player.play' | translate" (click)="playAll()">
+              <svg [lucideIcon]="icons.Play" class="size-6" fill="currentColor"></svg>
             </button>
           }
-          @if (isOwner()) {
-            <button type="button" class="dropdown-item text-error" (click)="deletePlaylist()">
-              <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-              {{ 'common.delete' | translate }}
-            </button>
-          }
-        </app-dropdown-menu>
+        </div>
       }
     </ng-container>
   </app-hero-base>
 
-  @if (pl.rules) {
-    <p class="mb-3 text-sm text-base-content/60">{{ 'playlists.smart_readonly_hint' | translate }}</p>
-  }
   <app-smart-playlist-editor #rulesEditor [playlist]="pl" (saved)="onRulesSaved()" />
 
   @if (!items().length) {
-    <div class="text-center py-12 text-base-content/60">
-      <p class="text-lg">{{ 'playlists.no_items' | translate }}</p>
-    </div>
+    <app-empty-state class="relative block" icon="list-music" [title]="'playlists.no_items' | translate" />
   } @else {
-    <div cdkDropList (cdkDropListDropped)="dropGroup($event)" class="flex flex-col gap-1">
+    <div cdkDropList (cdkDropListDropped)="dropGroup($event)" class="relative flex flex-col gap-1">
       @for (
         entry of groupedEntries();
         track entry.kind === 'movie' ? 'm' + entry.item.itemId : 's' + entry.group.seriesId;
         let i = $index
       ) {
-        <div cdkDrag [cdkDragDisabled]="!canEditItems() || tv.isTv()">
-          @if (entry.kind === 'movie') {
-            <div class="flex items-center gap-2 rounded-lg p-1.5 hover:bg-base-200">
-              @if (canEditItems()) {
-                @if (!tv.isTv()) {
+        <div cdkDrag class="drag-empty-slot" [cdkDragDisabled]="!canEditItems() || tv.isTv()">
+          <!-- Declared inside cdkDrag: a handle finds its drag through the injector of where it is declared. -->
+          <ng-template #reorder let-i="i">
+            @if (canEditItems()) {
+              @if (!tv.isTv()) {
+                <button
+                  type="button"
+                  cdkDragHandle
+                  class="btn btn-ghost btn-xs h-12 md:h-14 min-h-0 w-5 shrink-0 cursor-grab p-0"
+                  (click)="$event.stopPropagation()"
+                  [attr.aria-label]="'playlists.drag' | translate"
+                >
+                  <svg [lucideIcon]="icons.GripVertical" class="size-4"></svg>
+                </button>
+              } @else {
+                <div class="flex shrink-0 flex-col">
                   <button
                     type="button"
-                    cdkDragHandle
-                    class="btn btn-ghost btn-xs btn-square cursor-grab shrink-0"
-                    [attr.aria-label]="'playlists.drag' | translate"
+                    class="btn btn-ghost btn-xs btn-square"
+                    [disabled]="i === 0"
+                    (click)="$event.stopPropagation(); moveGroup(i, -1)"
+                    [attr.aria-label]="'playlists.move_up' | translate"
                   >
-                    <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
+                    <svg [lucideIcon]="icons.ArrowUp" class="size-4"></svg>
                   </button>
-                } @else {
-                  <div class="flex flex-col shrink-0">
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-xs btn-square"
-                      [disabled]="i === 0"
-                      (click)="moveGroup(i, -1)"
-                      [attr.aria-label]="'playlists.move_up' | translate"
-                    >
-                      <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-xs btn-square"
-                      [disabled]="i === groupedEntries().length - 1"
-                      (click)="moveGroup(i, 1)"
-                      [attr.aria-label]="'playlists.move_down' | translate"
-                    >
-                      <svg [lucideIcon]="icons.ArrowDown" class="h-4 w-4"></svg>
-                    </button>
-                  </div>
-                }
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs btn-square"
+                    [disabled]="i === groupedEntries().length - 1"
+                    (click)="$event.stopPropagation(); moveGroup(i, 1)"
+                    [attr.aria-label]="'playlists.move_down' | translate"
+                  >
+                    <svg [lucideIcon]="icons.ArrowDown" class="size-4"></svg>
+                  </button>
+                </div>
               }
+            }
+          </ng-template>
+          @if (entry.kind === 'movie') {
+            <div class="flex items-center gap-1 rounded-lg hover:bg-base-200 md:px-1.5">
+              <ng-container [ngTemplateOutlet]="reorder" [ngTemplateOutletContext]="{ i: i }"></ng-container>
               <ng-container
                 [ngTemplateOutlet]="itemRow"
                 [ngTemplateOutletContext]="{ $implicit: entry.item }"
               ></ng-container>
             </div>
           } @else {
-            <div
-              class="collapse collapse-arrow rounded-lg"
-              [class.collapse-open]="expandedSeries().has(entry.group.seriesId)"
-            >
+            <div class="rounded-lg">
               <div
-                class="collapse-title flex items-center gap-2 min-h-0 p-1.5 pr-10 cursor-pointer hover:bg-base-200"
+                class="flex cursor-pointer items-center gap-1 rounded-lg hover:bg-base-200 md:px-1.5"
                 (click)="toggleSeries(entry.group.seriesId)"
               >
-                @if (canEditItems()) {
-                  @if (!tv.isTv()) {
-                    <button
-                      type="button"
-                      cdkDragHandle
-                      class="btn btn-ghost btn-xs btn-square cursor-grab shrink-0"
-                      (click)="$event.stopPropagation()"
-                      [attr.aria-label]="'playlists.drag' | translate"
-                    >
-                      <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
-                    </button>
-                  } @else {
-                    <div class="flex flex-col shrink-0">
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-xs btn-square"
-                        [disabled]="i === 0"
-                        (click)="$event.stopPropagation(); moveGroup(i, -1)"
-                        [attr.aria-label]="'playlists.move_up' | translate"
-                      >
-                        <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-xs btn-square"
-                        [disabled]="i === groupedEntries().length - 1"
-                        (click)="$event.stopPropagation(); moveGroup(i, 1)"
-                        [attr.aria-label]="'playlists.move_down' | translate"
-                      >
-                        <svg [lucideIcon]="icons.ArrowDown" class="h-4 w-4"></svg>
-                      </button>
-                    </div>
-                  }
-                }
-                <div
-                  class="relative w-24 sm:w-44 aspect-video shrink-0 overflow-hidden rounded bg-base-300"
-                >
-                  <img
-                    [cachedSrc]="
-                      entry.group.media.fanartUrl ?? entry.group.media.posterUrl
-                        | resolveUrl: 'thumb'
-                    "
-                    alt=""
-                    class="h-full w-full object-cover"
-                    loading="lazy"
-                  />
+                <ng-container [ngTemplateOutlet]="reorder" [ngTemplateOutletContext]="{ i: i }"></ng-container>
+                <div class="flex min-w-0 flex-1 items-center gap-3">
+                  <div class="relative aspect-video h-12 md:h-14 shrink-0 overflow-hidden rounded bg-base-300">
+                    <img
+                      [cachedSrc]="
+                        entry.group.media.fanartUrl ?? entry.group.media.posterUrl
+                          | resolveUrl: 'thumb'
+                      "
+                      alt=""
+                      class="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate font-medium">{{ entry.group.media.title }}</p>
+                    <p class="truncate text-sm text-base-content/60">
+                      {{
+                        'playlists.episodes_count' | translate: { count: entry.group.episodes.length }
+                      }}
+                    </p>
+                  </div>
                 </div>
-                <div class="min-w-0 flex-1">
-                  <p class="font-medium line-clamp-2">{{ entry.group.media.title }}</p>
-                  <p class="text-sm text-base-content/60">
-                    {{
-                      'playlists.episodes_count' | translate: { count: entry.group.episodes.length }
-                    }}
-                  </p>
-                </div>
-                @if (canEditItems()) {
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm btn-square text-error shrink-0"
-                    (click)="$event.stopPropagation(); removeSeries(entry.group)"
-                    [attr.aria-label]="'playlists.remove_series_title' | translate"
-                  >
-                    <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-                  </button>
-                }
+                <button #seriesMore type="button" class="flex size-10 shrink-0 cursor-pointer items-center justify-center" [attr.aria-label]="'common.more' | translate" (click)="$event.stopPropagation(); openSeriesMenu(entry.group, seriesMore)">
+                  <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
+                </button>
               </div>
-              <div class="collapse-content !px-0 !pb-0">
-                <div class="flex flex-col gap-1 mt-1">
+              <app-collapse [open]="expandedSeries().has(entry.group.seriesId)">
+                <div class="mt-1 flex flex-col gap-1">
                   @for (item of entry.group.episodes; track item.itemId) {
                     <div
-                      class="flex items-center gap-2 rounded-lg p-1.5 hover:bg-base-200"
-                      [class.pl-4]="!canEditItems()"
-                      [class.sm:pl-10]="!canEditItems()"
+                      class="flex items-center gap-1 rounded-lg pl-2 hover:bg-base-200 md:px-1.5 md:pl-10"
                     >
                       <ng-container
                         [ngTemplateOutlet]="itemRow"
@@ -256,7 +198,7 @@
                     </div>
                   }
                 </div>
-              </div>
+              </app-collapse>
             </div>
           }
         </div>
@@ -265,39 +207,22 @@
   }
 }
 
-<!-- One playlist row (movie or episode): the body plays the item (queueing the
-     rest of the playlist); secondary actions live in the kebab dropdown. -->
+<!-- One playlist row: the body plays the item (queueing the rest); the kebab opens the actions panel. -->
 <ng-template #itemRow let-item>
   <button
     type="button"
     (click)="playFrom(item)"
-    class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+    class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
   >
-    @if (item.track; as t) {
-      <div class="relative size-12 sm:size-14 shrink-0 overflow-hidden rounded bg-base-300">
-        @if (t.posterUrl) {
-          <img [cachedSrc]="t.posterUrl | resolveUrl: 'thumb'" alt="" class="h-full w-full object-cover" loading="lazy" />
-        }
-      </div>
-      <div class="min-w-0 flex-1">
-        <p class="font-medium truncate">{{ t.title }}</p>
-        <p class="flex items-center gap-1.5 text-sm text-base-content/60">
-          <app-track-download-glyph [itemId]="t.itemId" />
-          <span class="truncate">{{ t.artists.join(', ') }} · {{ t.albumTitle }}</span>
-        </p>
-      </div>
-      <span class="shrink-0 text-sm text-base-content/60 tabular-nums">{{ formatDuration(t.durationSeconds) }}</span>
-    } @else {
-    <div class="relative w-24 sm:w-44 aspect-video shrink-0 overflow-hidden rounded bg-base-300">
-      @if (itemThumb(item); as thumb) {
-        <img
-          [cachedSrc]="thumb | resolveUrl: 'thumb'"
-          alt=""
-          class="h-full w-full object-cover"
-          loading="lazy"
-        />
+    <div
+      class="relative h-12 md:h-14 shrink-0 overflow-hidden rounded bg-base-300"
+      [class.aspect-square]="item.track"
+      [class.aspect-video]="!item.track"
+    >
+      @if (item.track?.posterUrl ?? itemThumb(item); as thumb) {
+        <img [cachedSrc]="thumb | resolveUrl: 'thumb'" alt="" class="h-full w-full object-cover" loading="lazy" />
       }
-      @if (item.watched || item.progressPercent > 0) {
+      @if (!item.track && (item.watched || item.progressPercent > 0)) {
         <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
           <div
             class="h-full"
@@ -308,61 +233,22 @@
         </div>
       }
     </div>
-    <div class="min-w-0">
-      @if (item.episode; as ep) {
-        <p class="font-medium line-clamp-2">{{ episodeLabel(ep) }}</p>
-        @if (ep.runtime) {
-          <p class="text-sm text-base-content/60 truncate">
-            {{ ep.runtime }} {{ 'common.min' | translate }}
-          </p>
+    <div class="min-w-0 flex-1">
+      <p class="truncate font-medium">{{ itemTitle(item) }}</p>
+      <p class="flex items-center gap-1.5 text-sm text-base-content/60">
+        @if (item.track) {
+          <app-track-download-glyph [itemId]="item.track.itemId" />
         }
-      } @else {
-        <p class="font-medium line-clamp-2">{{ item.media.title }}</p>
-        @if (item.media.runtime) {
-          <p class="text-sm text-base-content/60 truncate">
-            {{ item.media.runtime }} {{ 'common.min' | translate }}
-          </p>
-        }
-      }
+        <span class="truncate">{{ itemSubtitle(item) }}</span>
+      </p>
     </div>
+    @if (item.track) {
+      <span class="shrink-0 text-right text-sm tabular-nums text-base-content/60">{{ formatDuration(item.track.durationSeconds) }}</span>
     }
   </button>
-  <!-- Secondary actions: view details + watched + remove, in one dropdown. -->
-  <div class="shrink-0 self-center">
-    <app-dropdown-menu placement="bottom-end">
-      <div
-        trigger
-        tabindex="0"
-        role="button"
-        class="btn btn-ghost btn-sm btn-circle"
-        [attr.aria-label]="'common.more' | translate"
-      >
-        <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
-      </div>
-      <a class="dropdown-item text-white" [routerLink]="itemLink(item)">
-        <svg [lucideIcon]="icons.Info" class="h-4 w-4"></svg>
-        {{ 'playlists.view_details' | translate }}
-      </a>
-      @if (item.track && musicDownloads.available()) {
-        <button type="button" class="dropdown-item text-white" (click)="toggleTrackDownload(item)">
-          <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>
-          {{ (musicDownloads.itemIds().has(item.track.itemId) ? 'downloads.remove_from_device' : 'downloads.download') | translate }}
-        </button>
-      }
-      @if (!item.track) {
-        <button type="button" class="dropdown-item text-white" (click)="toggleItemWatched(item)">
-          <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
-          {{ (item.watched ? 'media_card.mark_unwatched' : 'media_card.mark_watched') | translate }}
-        </button>
-      }
-      @if (canEditItems()) {
-        <button type="button" class="dropdown-item text-error" (click)="removeItem(item)">
-          <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-          {{ 'common.delete' | translate }}
-        </button>
-      }
-    </app-dropdown-menu>
-  </div>
+  <button #more type="button" class="flex size-10 shrink-0 cursor-pointer items-center justify-center" [attr.aria-label]="'common.more' | translate" (click)="openItemMenu(item, more)">
+    <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
+  </button>
 </ng-template>
 
 <dialog #renameDialog appModal boxClass="max-w-md">

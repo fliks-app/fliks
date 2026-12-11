@@ -1,6 +1,5 @@
 import {
   Component,
-  DestroyRef,
   ElementRef,
   computed,
   effect,
@@ -14,7 +13,7 @@ import { MusicDownloadButtonComponent } from '../../../shared/components/music-d
 import { TrackDownloadGlyphComponent } from '../../../shared/components/track-download-glyph/track-download-glyph';
 import { MusicDownloadsService } from '../../../core/services/music-downloads.service';
 import { NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
@@ -28,14 +27,16 @@ import { DropListSettleDirective } from '../../../shared/directives/drop-list-se
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
-import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
+import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state';
 import { ModalHeaderComponent } from '../../../shared/components/modal-header';
 import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
 import { PartyService } from '../../../core/services/party/party.service';
 import { PartyApiService } from '../../../core/services/api/party-api.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
-import { NavbarService } from '../../../core/services/navbar.service';
+import { CardAction, CardActionsService } from '../../../core/services/card-actions.service';
+import { CollapseComponent } from '../../../shared/components/collapse/collapse';
+import { HeroPage } from '../../../core/services/navbar.service';
 import { MediaStartService } from '../../../core/services/media-start.service';
 import { QueueItem } from '../../../core/services/playback-queue.service';
 import {
@@ -83,13 +84,13 @@ type PlaylistGroupedEntry =
     TranslatePipe,
     FormsModule,
     NgTemplateOutlet,
-    RouterLink,
     CdkDropList,
     DropListSettleDirective,
     CdkDrag,
     CdkDragHandle,
     ToggleFieldComponent,
-    DropdownMenuComponent,
+    EmptyStateComponent,
+    CollapseComponent,
     ModalHeaderComponent,
     ResolveUrlPipe,
     HeroBaseComponent,
@@ -97,7 +98,7 @@ type PlaylistGroupedEntry =
   ],
   templateUrl: './playlist-detail.html',
 })
-export class PlaylistDetailComponent {
+export class PlaylistDetailComponent implements HeroPage {
   protected readonly icons = icons;
 
   private readonly route = inject(ActivatedRoute);
@@ -108,7 +109,6 @@ export class PlaylistDetailComponent {
   private readonly confirmation = inject(ConfirmationService);
   private readonly translate = inject(TranslateService);
   readonly tv = inject(TvService);
-  readonly navbar = inject(NavbarService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly autoDownload = inject(AutoDownloadService);
   private readonly mediaStart = inject(MediaStartService);
@@ -118,7 +118,7 @@ export class PlaylistDetailComponent {
   protected readonly musicDownloads = inject(MusicDownloadsService);
   protected readonly partyApi = inject(PartyApiService);
   private readonly auth = inject(AuthService);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly cardActions = inject(CardActionsService);
 
   /** The signed-in user's id — a member can't edit their own role. */
   readonly myUserId = computed(() => this.auth.user()?.id ?? 0);
@@ -134,6 +134,12 @@ export class PlaylistDetailComponent {
 
   readonly loading = signal(true);
   readonly playlist = signal<Playlist | null>(null);
+  private readonly heroHost: Element = inject(ElementRef).nativeElement;
+  readonly heroChrome = computed(() => ({
+    host: this.heroHost,
+    title: this.playlist()?.name ?? '',
+    menu: this.desktop() || !this.menuActions().length ? null : (anchor: HTMLElement) => this.openMenu(anchor),
+  }));
   readonly items = signal<PlaylistItem[]>([]);
   readonly renameValue = signal('');
   readonly renaming = signal(false);
@@ -166,8 +172,30 @@ export class PlaylistDetailComponent {
     return r === 'owner' || r === 'administrator';
   });
   protected readonly desktop = heroDesktopLayout();
-  protected readonly actionClass = computed(() => (this.desktop() ? 'btn btn-outline' : 'btn btn-outline btn-square'));
   readonly isOwner = computed(() => this.playlist()?.role === 'owner');
+
+  /** Rows of the ⋮ panel, shared by the phone topbar and the desktop button. */
+  protected readonly menuActions = computed<CardAction[]>(() => {
+    const rows: CardAction[] = [];
+    if (this.canManage()) {
+      if (!this.sharingDisabled()) rows.push({ labelKey: 'playlists.members', icon: 'users', run: () => void this.openMembers() });
+      rows.push(
+        { labelKey: 'playlists.settings', icon: 'settings', run: () => this.openSettings() },
+        { labelKey: 'playlists.rename', icon: 'pencil', run: () => this.openRename() },
+      );
+    }
+    // The server exports music tracks only.
+    if (this.hasTracks() && this.m3uSupported()) rows.push({ labelKey: 'playlists.export_m3u', icon: 'download', run: () => void this.exportM3u() });
+    if (this.isOwner()) rows.push({ labelKey: 'common.delete', icon: 'trash-2', tone: 'danger', section: 'danger', run: () => void this.deletePlaylist() });
+    return rows;
+  });
+
+  protected openMenu(anchor: HTMLElement): void {
+    const pl = this.playlist();
+    if (!pl) return;
+    this.cardActions.register({ actions: this.menuActions(), anchor, placement: 'button', title: pl.name, imageUrl: pl.posters[0] ?? null, imageAspect: 'square' });
+    this.cardActions.show();
+  }
 
   /** One line naming the match mode, rule count, sort and limit. */
   readonly rulesSummary = computed(() => {
@@ -235,14 +263,64 @@ export class PlaylistDetailComponent {
     return entries;
   });
 
-  episodeLabel(ep: NonNullable<PlaylistItem['episode']>): string {
+  private episodeCode(ep: NonNullable<PlaylistItem['episode']>): string {
     const s = ep.season?.seasonNumber;
     const end =
       ep.endEpisodeNumber && ep.endEpisodeNumber !== ep.episodeNumber
         ? `-${ep.endEpisodeNumber}`
         : '';
-    const code = s != null ? `S${s}E${ep.episodeNumber}${end}` : `E${ep.episodeNumber}${end}`;
+    return s != null ? `S${s}E${ep.episodeNumber}${end}` : `E${ep.episodeNumber}${end}`;
+  }
+
+  episodeLabel(ep: NonNullable<PlaylistItem['episode']>): string {
+    const code = this.episodeCode(ep);
     return ep.title ? `${code} · ${ep.title}` : code;
+  }
+
+  protected itemTitle(it: PlaylistItem): string {
+    return it.track?.title ?? (it.episode?.title || it.media.title);
+  }
+
+  protected itemSubtitle(it: PlaylistItem): string {
+    if (it.track) return `${it.track.artists.join(', ')} · ${it.track.albumTitle}`;
+    const min = it.episode ? it.episode.runtime : it.media.runtime;
+    const runtime = min ? `${min} ${this.translate.instant('common.min')}` : null;
+    const lead = it.episode ? [this.episodeCode(it.episode), it.media.title] : [it.media.year ? String(it.media.year) : null];
+    return [...lead, runtime].filter(Boolean).join(' · ');
+  }
+
+  private itemSeconds(it: PlaylistItem): number | null {
+    if (it.track) return it.track.durationSeconds;
+    const min = it.episode ? it.episode.runtime : it.media.runtime;
+    return min ? min * 60 : null;
+  }
+
+  protected readonly totalDuration = computed(() =>
+    formatDuration(this.items().reduce((sum, i) => sum + (this.itemSeconds(i) ?? 0), 0) || null),
+  );
+
+  protected openItemMenu(item: PlaylistItem, anchor: HTMLElement): void {
+    const actions: CardAction[] = [
+      { labelKey: 'playlists.view_details', icon: 'info', route: this.itemLink(item).join('/'), run: () => undefined },
+      ...(item.track && this.musicDownloads.available()
+        ? [{ labelKey: this.musicDownloads.itemIds().has(item.track.itemId) ? 'downloads.remove_from_device' : 'downloads.download', icon: 'download', run: () => this.toggleTrackDownload(item) }]
+        : []),
+      ...(item.track ? [] : [{ labelKey: item.watched ? 'media_card.mark_unwatched' : 'media_card.mark_watched', icon: 'check', run: () => void this.toggleItemWatched(item) }]),
+      ...(this.canEditItems() ? [{ labelKey: 'common.delete', icon: 'trash-2', tone: 'danger' as const, section: 'danger', run: () => void this.removeItem(item) }] : []),
+    ];
+    const thumb = item.track?.posterUrl ?? this.itemThumb(item);
+    this.cardActions.register({ actions, anchor, placement: 'button', title: this.itemTitle(item), subtitle: this.itemSubtitle(item), imageUrl: thumb, imageAspect: item.track ? 'square' : 'landscape' });
+    this.cardActions.show();
+  }
+
+  protected openSeriesMenu(group: PlaylistSeriesGroup, anchor: HTMLElement): void {
+    const actions: CardAction[] = [
+      { labelKey: 'playlists.view_details', icon: 'info', route: mediaDetailLink(group.media.type, group.seriesId).join('/'), run: () => undefined },
+      ...(this.canEditItems() ? [{ labelKey: 'common.delete', icon: 'trash-2', tone: 'danger' as const, section: 'danger', run: () => void this.removeSeries(group) }] : []),
+    ];
+    const subtitle = this.translate.instant('playlists.episodes_count', { count: group.episodes.length });
+    this.cardActions.register({ actions, anchor, placement: 'button', title: group.media.title, subtitle, imageUrl: group.media.fanartUrl ?? group.media.posterUrl, imageAspect: 'landscape' });
+    this.cardActions.show();
   }
 
   episodeLink(it: PlaylistItem): string[] {
@@ -401,12 +479,6 @@ export class PlaylistDetailComponent {
     effect(() => {
       const id = this.playlistId();
       if (Number.isFinite(id) && id > 0) void this.load(id);
-    });
-    // Reuse the layout's desktop back button (no hero styling, so mobile keeps
-    // its normal top padding).
-    this.navbar.showBackButton.set(true);
-    this.destroyRef.onDestroy(() => {
-      this.navbar.showBackButton.set(false);
     });
   }
 

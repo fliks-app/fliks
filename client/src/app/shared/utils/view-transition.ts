@@ -126,6 +126,7 @@ const POSTER_ROUTES = new Set<string | undefined>([
   'add/movie/:tmdbId',
   'add/tv/:tmdbId',
   'parties/:id',
+  'playlists/:id',
   'artists/:id',
   'composers/:id',
   'plugins/:pluginId',

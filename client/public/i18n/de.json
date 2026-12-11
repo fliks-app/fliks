@@ -2434,6 +2434,10 @@
   },
   "playlists": {
     "title": "Wiedergabelisten",
+    "create_short": "Erstellen",
+    "create_list": "Liste",
+    "create_smart": "Intelligente Liste",
+    "create_m3u": "Aus M3U",
     "create": "Liste erstellen",
     "empty": "Keine Wiedergabeliste",
     "no_items": "Diese Liste ist leer",

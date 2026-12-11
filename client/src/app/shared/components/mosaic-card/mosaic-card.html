@@ -2,9 +2,9 @@
   type="button"
   data-no-focus-ring
   class="group flex flex-col items-stretch gap-2 text-left focus:outline-none min-w-0 w-full cursor-pointer"
-  (click)="clicked.emit()"
+  (click)="stamp(); clicked.emit()"
 >
-  <div class="mosaic-art relative aspect-square rounded-xl overflow-hidden bg-base-300 shadow-md group-hover:shadow-xl transition-shadow">
+  <div #art class="mosaic-art relative aspect-square rounded-xl overflow-hidden bg-base-300 shadow-md group-hover:shadow-xl transition-shadow">
     <app-poster-mosaic [posters]="posters()">
       <div class="w-full h-full flex items-center justify-center text-base-content/60">
         <svg [lucideIcon]="icons.Folder" class="w-12 h-12" [strokeWidth]="1.5"></svg>

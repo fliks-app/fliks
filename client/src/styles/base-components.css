@@ -60,6 +60,11 @@ input.input:focus-visible { box-shadow: 0 0 0 2px var(--color-primary); }
   z-index: 50;
 }
 
+/* A bare icon button of a phone hero's action row. */
+.hero-icon-action {
+  @apply flex size-11 shrink-0 cursor-pointer items-center justify-center;
+}
+
 /* A scroll container clips at its padding box, cutting the focus ring off full-width focusables; reserve 4px and pull it back out.
    Vertical is padding only (negative margin would bleed over the element above); `scroll-py` keeps D-pad scrolling from hiding the ring. */
 .scroll-ring-safe {
@@ -729,11 +734,13 @@ html.tv-host .toggle-primary[aria-checked='true'] {
 /* The dragged copy leaves its card for <body>: an opaque surface keeps it readable over the page. */
 .cdk-drag-preview {
   background-color: var(--color-base-200);
+  border-radius: var(--radius-box);
+  overflow: hidden;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
 
-/* The drop slot keeps the row's exact height, so the bottom sheet does not grow while dragging. */
-.queue-row.cdk-drag-placeholder {
+/* An empty drop slot at the row's exact height, whatever the row holds. */
+.drag-empty-slot.cdk-drag-placeholder {
   opacity: 0;
 }
 

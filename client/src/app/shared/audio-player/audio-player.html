@@ -56,7 +56,7 @@
   <ol cdkDropList [cdkDropListSortPredicate]="sortAllowed" (cdkDropListDropped)="onQueueDrop($event)" class="flex flex-col">
     @for (q of upcoming(); track q; let r = $index) {
       @let i = r + queueStart();
-      <li cdkDrag [cdkDragData]="i" [cdkDragDisabled]="isTv() || queueLocked() || i === audio.queueIndex()" class="queue-row relative rounded-lg" [class.overflow-hidden]="isTouch()" [class]="i === audio.queueIndex() ? 'mb-1 border-b border-base-content/10 rounded-b-none' : ''" appTvRow>
+      <li cdkDrag [cdkDragData]="i" [cdkDragDisabled]="isTv() || queueLocked() || i === audio.queueIndex()" class="queue-row drag-empty-slot relative rounded-lg" [class.overflow-hidden]="isTouch()" [class]="i === audio.queueIndex() ? 'mb-1 border-b border-base-content/10 rounded-b-none' : ''" appTvRow>
         <div class="absolute inset-0 flex items-center justify-end bg-error pr-5 text-error-content opacity-[var(--swipe,0)]" aria-hidden="true">
           <svg [lucideIcon]="icons.Trash2" class="h-5 w-5"></svg>
         </div>

@@ -20,6 +20,7 @@ import { ModalFooterComponent } from '../../shared/components/modal-footer';
 import { SmartPlaylistEditorComponent } from './smart-playlist-editor/smart-playlist-editor';
 import { CardSkeletonComponent } from '../../shared/components/card-skeleton';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state';
+import { CardActionsService } from '../../core/services/card-actions.service';
 import { ModalComponent } from '../../shared/components/modal';
 
 @Component({
@@ -42,6 +43,7 @@ export class PlaylistsComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly cardActions = inject(CardActionsService);
 
   private readonly importDialog = viewChild<string, ElementRef<HTMLDialogElement>>('importDialog', { read: ElementRef });
   private readonly createDialog = viewChild<string, ElementRef<HTMLDialogElement>>('createDialog', { read: ElementRef });
@@ -100,6 +102,22 @@ export class PlaylistsComponent implements OnInit {
     } finally {
       this.creating.set(false);
     }
+  }
+
+  openNewMenu(e: Event, editor: SmartPlaylistEditorComponent, m3u: HTMLInputElement) {
+    this.cardActions.register({
+      anchor: e.currentTarget as HTMLElement,
+      placement: 'button',
+      title: this.translate.instant('playlists.create_short'),
+      actions: [
+        { labelKey: 'playlists.create_list', icon: 'list-plus', run: () => this.openCreate() },
+        { labelKey: 'playlists.create_smart', icon: 'sparkles', run: () => this.openSmart(editor) },
+        ...(this.m3uSupported()
+          ? [{ labelKey: 'playlists.create_m3u', icon: 'upload', disabled: this.importing(), run: () => m3u.click() }]
+          : []),
+      ],
+    });
+    this.cardActions.show();
   }
 
   openSmart(editor: SmartPlaylistEditorComponent) {
