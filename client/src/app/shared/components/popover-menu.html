@@ -9,6 +9,7 @@
     (click)="close()"
   ></div>
   <div
+    #box
     data-tv-modal
     [attr.data-tv-submenu]="submenu() ? '' : null"
     (focusout)="onSubmenuFocusOut($event)"
