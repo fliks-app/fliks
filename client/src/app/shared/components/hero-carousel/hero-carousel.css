@@ -64,7 +64,7 @@
 :host(.hc-desktop) { margin-bottom: var(--hc-after, 1rem); }
 @media (pointer: coarse) { :host(.hc-phone) { margin-bottom: 0.25rem; } }
 
-/* Phone: the text sits centred on the bottom fade of the full-width picture, the dots under it. A scrim from the page
+/* Phone: the text sits on the bottom fade of the full-width picture, the dots under it. A scrim from the page
    colour holds white text on a white frame; it spans the picture's bleed past the frame. */
 :host(.hc-phone) .hc-frame::after {
   content: '';
@@ -74,10 +74,8 @@
   bottom: 0;
   height: 100%;
   pointer-events: none;
-  /* A light tint over the whole picture does most of the work, so the fade into the page stays short and unnoticed. */
-  background:
-    linear-gradient(to top, var(--color-base-100) 2%, color-mix(in oklab, var(--color-base-100) 60%, transparent) 22%, transparent 50%),
-    rgb(0 0 0 / 0.22);
+  /* No tint over the whole picture, as on the title page: the fade alone rises high enough to hold the text. */
+  background: linear-gradient(to top, var(--color-base-100) 2%, color-mix(in oklab, var(--color-base-100) 65%, transparent) 25%, transparent 58%);
 }
 :host(.hc-phone) { --fanart-h: 40svh; --fanart-min-h: 300px; --fanart-fade: 14%; }
 :host(.hc-phone) .hc-body { position: absolute; left: 0; right: 0; bottom: 3.5rem; padding: 0 1rem; }
