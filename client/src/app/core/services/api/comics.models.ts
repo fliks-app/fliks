@@ -26,6 +26,8 @@ export interface ComicIssue {
   overview: string | null;
   releaseDate: string | null;
   pageCount: number | null;
+  /** The issue's cover; null until its file has been read. */
+  coverUrl?: string | null;
   /** The caller's 0..1; null when never opened. */
   progression: number | null;
   finished: boolean;

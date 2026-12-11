@@ -7,8 +7,10 @@ use super::{
 };
 use crate::{
     comics::archive,
+    images::paths::Target,
     media::items::{edition_of, lock_versions},
     state::AppState,
+    tasks::{self, NewTask, Origin, TaskCtx, TaskError},
 };
 use fliks_domain::{
     comics::{
@@ -17,8 +19,10 @@ use fliks_domain::{
     },
     media::family::Family,
 };
+use serde_json::Value;
 use sqlx::PgPool;
 use std::path::Path;
+use tokio_util::sync::CancellationToken;
 
 const FORMATS: [&str; 4] = ["cbz", "cb7", "cbr", "pdf"];
 /// The format of a comic file name: its extension when it is one of the four.
@@ -168,6 +172,7 @@ pub async fn register(st: &AppState, media: i32, files: &[Placed]) -> Result<Reg
         if let Some((_, jpeg)) = poster {
             super::books::store_cover(st, media, &jpeg).await;
         }
+        wake_covers(st, Origin::system());
     }
     Ok(Registration {
         files: rows
@@ -319,7 +324,7 @@ pub async fn refresh(
         if let Some(format) = format_of(&file_name(&abs)) {
             let pages = count_pages(&abs, format).await;
             sqlx::query(
-                r#"UPDATE comic_issues SET "pageCount" = $2
+                r#"UPDATE comic_issues SET "pageCount" = $2, "coverFileId" = NULL
                    WHERE "itemId" IN (SELECT p."itemId" FROM item_parts p WHERE p."mediaFileId" = $1
                      AND p.version = (SELECT max(version) FROM item_parts WHERE "itemId" = p."itemId"))"#,
             )
@@ -331,7 +336,114 @@ pub async fn refresh(
         }
         updated += 1;
     }
+    if updated > 0 {
+        wake_covers(st, Origin::system());
+    }
     Ok(updated)
+}
+
+/// Asks for a cover pass; one already queued joins it and a request during a pass queues one more.
+pub fn wake_covers(st: &AppState, origin: Origin) {
+    let st = st.clone();
+    tokio::spawn(async move {
+        let new = NewTask::new("ComicCovers").origin(origin);
+        if let Err(e) = tasks::enqueue(&st, new).await {
+            tracing::warn!("ComicCovers: {e}");
+        }
+    });
+}
+
+/// The `ComicCovers` body (`comics.md` rule 46).
+pub async fn covers_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
+    covers_pass(&ctx.st, &ctx.cancel).await;
+    Ok(None)
+}
+
+/// Page 0 of the issue's file as a JPEG; `None` for a PDF, a missing file or an unreadable archive.
+async fn read_cover(st: &AppState, file: i32) -> Option<Vec<u8>> {
+    let f = crate::stream::resolve_file(st, None, i64::from(file))
+        .await
+        .ok()?;
+    if f.ext == ".pdf" {
+        return None;
+    }
+    crate::comics::blocking_ingest(move || crate::comics::first_page_cover(&f.absolute))
+        .await
+        .flatten()
+}
+
+/// One pass over the issues whose current file was never read for a cover, a volume at a time.
+pub async fn covers_pass(st: &AppState, cancel: &CancellationToken) {
+    let rows: Vec<(i32, i32, i32, bool)> = sqlx::query_as(
+        r#"SELECT ci."itemId", ci."mediaId", comic_part(ci."itemId", NULL),
+                  'stillUrl' = ANY(i."lockedFields")
+           FROM comic_issues ci JOIN items i ON i.id = ci."itemId"
+           WHERE comic_part(ci."itemId", NULL) IS DISTINCT FROM ci."coverFileId"
+             AND comic_part(ci."itemId", NULL) IS NOT NULL
+           ORDER BY ci."mediaId", ci."itemId""#,
+    )
+    .fetch_all(&st.db)
+    .await
+    .unwrap_or_else(|e| {
+        tracing::warn!("ComicCovers: {e}");
+        vec![]
+    });
+    let mut volume = None;
+    for (item, media, file, locked) in rows {
+        if cancel.is_cancelled() {
+            break;
+        }
+        if volume.is_some_and(|v| v != media) {
+            announce(st, volume.take().unwrap_or_default()).await;
+        }
+        volume = Some(media);
+        if !locked
+            && let Some(jpeg) = read_cover(st, file).await
+            && let Some(url) = st.images.store_bytes(jpeg, &Target::episode(item)).await
+            && let Err(e) = sqlx::query(
+                r#"UPDATE items SET "stillUrl" = $2 WHERE id = $1 AND NOT 'stillUrl' = ANY("lockedFields")"#,
+            )
+            .bind(item)
+            .bind(url)
+            .execute(&st.db)
+            .await
+        {
+            tracing::warn!("ComicCovers[issue #{item}]: {e}");
+            continue;
+        }
+        if let Err(e) =
+            sqlx::query(r#"UPDATE comic_issues SET "coverFileId" = $2 WHERE "itemId" = $1"#)
+                .bind(item)
+                .bind(file)
+                .execute(&st.db)
+                .await
+        {
+            tracing::warn!("ComicCovers[issue #{item}]: {e}");
+        }
+    }
+    if let Some(v) = volume {
+        announce(st, v).await;
+    }
+}
+
+/// The clients of a volume whose covers changed reload.
+async fn announce(st: &AppState, media: i32) {
+    let title: Option<String> = sqlx::query_scalar("SELECT title FROM media WHERE id = $1")
+        .bind(media)
+        .fetch_optional(&st.db)
+        .await
+        .ok()
+        .flatten();
+    if let Some(title) = title {
+        st.hub.emit_scoped(
+            crate::events::Scope::Media(media),
+            crate::events::SseEvent::MetadataRefreshed {
+                media_id: i64::from(media),
+                title,
+                manual: false,
+            },
+        );
+    }
 }
 
 #[cfg(test)]

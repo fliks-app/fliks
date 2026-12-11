@@ -34,6 +34,16 @@ describe('ComicVolumeComponent', () => {
     expect(el.querySelector('[data-testid="issue"]')).toBeNull();
   });
 
+  it('shows a cover where an issue has one and an empty box where it has none', () => {
+    const el = setup({
+      comic: { publisher: null, startYear: null, volume: null, issues: [issue(1, { coverUrl: '/api/images/episode/1' }), issue(2)] },
+    } as unknown as Partial<Media>);
+    const boxes = el.querySelectorAll('[data-testid="issue-cover"]');
+    expect(boxes.length).toBe(2);
+    expect(boxes[0].querySelector('img')).not.toBeNull();
+    expect(boxes[1].querySelector('img')).toBeNull();
+  });
+
   it('shows the read button and the read ratio as progress, on a TV too, without the edit button', () => {
     const el = setup(
       { comic: { publisher: null, startYear: null, volume: null, issues: [issue(1, { finished: true }), issue(2)] } } as unknown as Partial<Media>,

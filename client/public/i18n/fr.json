@@ -7476,6 +7476,7 @@
       "UpdatePlugins": "Mettre à jour les plugins",
       "BookMerge": "Fusion de l'audiolivre en m4b",
       "BookDrain": "Identification des livres",
+      "ComicCovers": "Lecture des couvertures de bandes dessinées",
       "BookSend": "Envoi d'un livre vers un appareil",
       "LyricsFetch": "Recherche des paroles",
       "SubtitleSync": "Synchronisation de sous-titres",
