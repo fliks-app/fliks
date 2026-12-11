@@ -448,11 +448,18 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
   private viewport = '';
 
   /** The native surface sits behind the WebView: it is kept on the container's rectangle, so a layout that
-   *  shrinks the player (a side panel) moves the picture with the controls. A full-viewport container sends -1. */
+   *  shrinks the player (a side panel, the tabletop posture) moves the picture with it. A full-viewport
+   *  container sends -1. */
   private followContainer(container: HTMLElement): void {
     const sync = () => {
       // The layout box, transforms excluded: the open animation scales the container and no observer fires when it ends.
-      const { offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height } = container;
+      let x = 0;
+      let y = 0;
+      for (let el: Element | null = container; el instanceof HTMLElement; el = el.offsetParent) {
+        x += el.offsetLeft;
+        y += el.offsetTop;
+      }
+      const { offsetWidth: width, offsetHeight: height } = container;
       const full = x <= 0 && y <= 0 && x + width >= innerWidth && y + height >= innerHeight;
       const rect = full ? { x: 0, y: 0, width: -1, height: -1 } : { x, y, width, height };
       const key = `${rect.x},${rect.y},${rect.width},${rect.height}`;

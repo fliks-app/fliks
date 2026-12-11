@@ -16,9 +16,15 @@
   [class.player-hide-cursor]="!chrome.visible() && !elsewhere()"
   [class.native-player]="!!nativeEngine"
   [class.avoid-notch]="avoidNotch"
+  [class.tabletop]="!!tabletop()"
+  [style.--hinge-top.px]="tabletop()?.top"
+  [style.--hinge-bottom.px]="tabletop()?.bottom"
   (wheel)="chrome.wakeFromPointerGesture()"
   (click)="chrome.wakeFromPointerGesture()"
 >
+  <!-- The native surface follows this box; the layers that belong to the picture share its class. -->
+  <div #stage class="player-stage absolute inset-0 pointer-events-none"></div>
+
   <!-- Backdrop until video renders its first frame. Rendered for both
        web (Shaka) and native (ExoPlayer) — on native the WebView is
        transparent so the HTML backdrop covers the ExoPlayer surface
@@ -30,7 +36,7 @@
        back to the same image at both layers for remote / non-`/api/
        images/...` URLs. -->
   @if (!videoStarted()) {
-    <div class="absolute inset-0 z-1 bg-black">
+    <div class="player-stage absolute inset-0 z-1 bg-black">
       @if (fanartThumbUrl()) {
         <img
           [src]="fanartThumbUrl()!"
@@ -69,7 +75,7 @@
 
   <!-- The screen behind the controls stays black while a receiver plays. -->
   @if (airPlay.videoActive()) {
-    <div class="absolute inset-0 z-1 bg-black flex flex-col items-center justify-center gap-3 pointer-events-none">
+    <div class="player-stage absolute inset-0 z-1 bg-black flex flex-col items-center justify-center gap-3 pointer-events-none">
       @if (fanartUrl()) {
         <img [src]="fanartUrl()!" alt="" class="absolute inset-0 w-full h-full object-cover opacity-30" />
       }
@@ -86,7 +92,7 @@
 
   <!-- Playback is on another device: dimmed poster, where it plays and the way to stop it, above the controls' tap zone. -->
   @if (elsewhere(); as o) {
-    <div class="absolute inset-0 z-1 bg-black pointer-events-none">
+    <div class="player-stage absolute inset-0 z-1 bg-black pointer-events-none">
       <!-- The route's own backdrop when it loaded; a remote device reports a server-relative poster path. -->
       @let backdrop = backdropUrl();
       @if (backdrop) {
@@ -96,7 +102,7 @@
       }
     </div>
     <!-- The middle row leaves the center controls' height free: the status sits above them, the play-here button below. -->
-    <div class="absolute inset-0 z-[45] grid grid-rows-[1fr_auto_1fr] justify-items-center px-6 text-center text-white/80 pointer-events-none">
+    <div class="player-stage absolute inset-0 z-[45] grid grid-rows-[1fr_auto_1fr] justify-items-center px-6 text-center text-white/80 pointer-events-none">
       <div class="self-end flex flex-col items-center gap-3 pb-2 landscape:gap-2 landscape:pb-0">
         <svg [lucideIcon]="icons.Cast" class="h-12 w-12 landscape:h-10 landscape:w-10"></svg>
         <p class="text-base">{{ 'player.playing_on' | translate: { name: session.deviceName() } }}</p>
@@ -133,7 +139,7 @@
   />
 
   @if (view().spinner) {
-    <div class="loading-overlay absolute inset-0 flex flex-col items-center justify-center gap-3 z-50 pointer-events-none">
+    <div class="loading-overlay player-stage absolute inset-0 flex flex-col items-center justify-center gap-3 z-50 pointer-events-none">
       <span class="loading loading-spinner loading-lg text-white"></span>
     </div>
   }
@@ -189,6 +195,7 @@
   @if (!inPipMode()) {
   <app-player-controls
     (interacted)="chrome.onInteraction()"
+    [tabletop]="!!tabletop()"
     [visible]="!!elsewhere() || (chrome.visible() && !subs.syncHidesControls())"
     [reactionsOnly]="chrome.reactionsOnly()"
     [seekOsd]="chrome.seekOsd()"

@@ -235,6 +235,20 @@ describe('NativeEngine surface placement', () => {
     expect(plugin.resize).toHaveBeenCalledTimes(2);
     await engine.destroy();
   });
+
+  it('places a stage nested in the container in viewport coordinates', async () => {
+    const define = (el: HTMLElement, props: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(props)) Object.defineProperty(el, key, { get: () => value });
+    };
+    const container = document.createElement('div');
+    define(container, { offsetLeft: 0, offsetTop: 24, offsetParent: null });
+    const stage = document.createElement('div');
+    define(stage, { offsetLeft: 0, offsetTop: 0, offsetWidth: innerWidth, offsetHeight: 300, offsetParent: container });
+    const engine = new NativeEngine();
+    await engine.init(stage);
+    expect(plugin.resize).toHaveBeenLastCalledWith({ x: 0, y: 24, width: innerWidth, height: 300 });
+    await engine.destroy();
+  });
 });
 
 describe('NativeEngine.configure', () => {

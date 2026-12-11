@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import type { PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixtureAutoDetect, TestBed } from '@angular/core/testing';
+import { PostureService } from '../../core/services/posture.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideTranslateService, TranslateLoader } from '@ngx-translate/core';
 import { Capacitor } from '@capacitor/core';
@@ -891,6 +892,29 @@ describe('PlayerComponent seek OSD', () => {
     expect(h.component.nativeSubtitleBottomBump()).toBe(5);
 
     h.component.chrome.show();
+    expect(h.component.nativeSubtitleBottomBump()).toBe(10);
+  });
+});
+
+describe('PlayerComponent tabletop posture', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it('keeps cues flush with the bar below the hinge, toggles it on a tap, and drops the layout in PiP', async () => {
+    const h = await createHarness();
+    TestBed.inject(PostureService).hinge.set({ top: 336, bottom: 336 });
+    h.component.chrome.show();
+
+    expect(h.component.tabletop()).toEqual({ top: 336, bottom: 336 });
+    expect(h.component.nativeSubtitleBottomBump()).toBe(0);
+    h.component.onTapOverlay();
+    expect(h.component.chrome.visible()).toBe(false);
+    h.component.onTapOverlay();
+    expect(h.component.chrome.visible()).toBe(true);
+
+    h.component.inPipMode.set(true);
+    expect(h.component.tabletop()).toBeNull();
     expect(h.component.nativeSubtitleBottomBump()).toBe(10);
   });
 });

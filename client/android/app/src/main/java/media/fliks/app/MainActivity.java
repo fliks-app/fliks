@@ -51,6 +51,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OrientationPlugin.class);
         registerPlugin(KaraokeMicPlugin.class);
         registerPlugin(PipPlugin.class);
+        registerPlugin(PosturePlugin.class);
         registerPlugin(HdrPlugin.class);
         registerPlugin(AudioCapabilitiesPlugin.class);
         registerPlugin(VideoCapabilitiesPlugin.class);

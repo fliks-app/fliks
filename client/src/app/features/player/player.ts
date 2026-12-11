@@ -126,6 +126,7 @@ import { QueueController } from './queue-controller';
 import { RemoteController } from './remote-controller';
 import { PartySync } from '../../core/services/party/party-sync';
 import { KeyboardOverlayService } from '../../core/services/keyboard-overlay.service';
+import { PostureService } from '../../core/services/posture.service';
 import { PartyService } from '../../core/services/party/party.service';
 import { PartyApiService } from '../../core/services/api/party-api.service';
 import { PartyInviteComponent } from '../party/party-invite';
@@ -193,6 +194,7 @@ import type { MediaType } from '../../core/enums/media-type.enum';
       inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
       height: auto;
       box-shadow: 0 0 0 100vmax #000;
+      --inset-top: env(safe-area-inset-top, 0px);
       --safe-top: 0px;
       --safe-right: 0px;
       --safe-bottom: 0px;
@@ -256,6 +258,22 @@ import type { MediaType } from '../../core/enums/media-type.enum';
     .party-shell[data-party-dock='bottom'] > .player-container {
       bottom: auto;
       height: 56.25vw;
+    }
+    /* Tabletop: the picture above the hinge, the controls below it. --hinge-* are viewport offsets. */
+    .player-container.tabletop .player-stage {
+      bottom: auto;
+      height: calc(var(--hinge-top) - var(--inset-top, 0px));
+    }
+    .player-container.tabletop > app-player-controls {
+      position: absolute;
+      inset: auto 0 0;
+      top: calc(var(--hinge-bottom) - var(--inset-top, 0px));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      /* Clear of the crease. */
+      padding-top: 0.5rem;
+      --safe-top: 0px;
     }
     .player-container.native-player > .player-video {
       display: none !important;
@@ -364,6 +382,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   private readonly videoEl = viewChild<ElementRef<HTMLVideoElement>>('videoElement');
   private readonly containerEl = viewChild<ElementRef<HTMLDivElement>>('playerContainer');
+  /** Where the picture goes: the whole container, or the half above the hinge in the tabletop posture. */
+  private readonly stageEl = viewChild<ElementRef<HTMLDivElement>>('stage');
   private readonly controls = viewChild(PlayerControlsComponent);
   private readonly shellEl = viewChild<ElementRef<HTMLDivElement>>('partyShell');
 
@@ -606,6 +626,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   readonly edlMuted = computed(() => isMutedAt(this.edl.muteRanges(), this.currentTime()));
   private readonly _webCropAttach = (this.webCrop.attach(this), null);
   readonly inPipMode = signal(false);
+  private readonly posture = inject(PostureService);
+  /** Half-folded like a laptop: the picture above the hinge, the controls below it, shown on the fold. */
+  protected readonly tabletop = computed(() => (this.inPipMode() ? null : this.posture.hinge()));
+  private readonly tabletopEffect = effect(() => {
+    if (this.tabletop()) untracked(() => this.chrome.show());
+  });
   /** The party dialog to show; mounting it opens it, so its code loads only when asked for. */
   protected readonly partyDialog = signal<'party' | 'reactions' | null>(null);
   protected readonly partyPanelShown = computed(() => this.partyCtl.active() && this.party.panelOpen() && !this.inPipMode());
@@ -1786,7 +1812,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const surface = await op.engine(this.surfaceFactory({
       kind,
       video: this.videoEl()!.nativeElement,
-      container: this.containerEl()?.nativeElement,
+      container: this.stageEl()?.nativeElement,
     }));
     this.edl.attach(surface.engine);
     this.keyframeGrid.attach(surface.engine);
@@ -1924,13 +1950,13 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Extra bottom margin (vh) keeping native-renderer cues clear of the bar —
    *  halved for the seek OSD, which is a fraction of the full bar's height. */
   private nativeSubtitleBottomBump(): number {
-    if (!this.chrome.visible()) return 0;
+    if (!this.chrome.visible() || this.tabletop()) return 0;
     return this.chrome.seekOsd() ? 5 : 10;
   }
 
   /** Clears the top bar, which the seek OSD hides. */
   private nativeSubtitleTopBump(): number {
-    return this.chrome.visible() && !this.chrome.seekOsd() ? 10 : 0;
+    return this.chrome.visible() && !this.chrome.seekOsd() && !this.tabletop() ? 10 : 0;
   }
 
   // ── Player actions ──
