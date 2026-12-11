@@ -161,6 +161,7 @@ export class MediaCardComponent {
   // Text (override media.title / media.rating)
   readonly title = input('');
   readonly subtitle = input<string | undefined>(undefined);
+  readonly showRating = input(true);
   readonly rating = input(0);
   /** Series to hand an episode link, for a card that shows episode text and so
    *  can't be given `[media]` without changing what it displays. */
