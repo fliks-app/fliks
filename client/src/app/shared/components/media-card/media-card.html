@@ -80,7 +80,7 @@
     <div #cardOverlay data-card-overlay class="absolute inset-0 z-10 pointer-events-none">
 
     <!-- Rating badge (bottom-left, portrait only) -->
-    @if (_rating() > 0 && aspect() === 'portrait' && !bookInfo()) {
+    @if (showRating() && _rating() > 0 && aspect() === 'portrait' && !bookInfo()) {
       <div class="absolute bottom-1.5 left-1.5 z-10 flex items-center gap-0.5 bg-black/60 rounded-md px-1.5 py-0.5">
         <svg [lucideIcon]="icons.Star" class="h-3 w-3 text-yellow-400 fill-yellow-400"></svg>
         <span class="text-sm text-white font-semibold tabular-nums">{{ _rating() | number:'1.1-1' }}</span>

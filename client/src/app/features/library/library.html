@@ -214,6 +214,7 @@
                     (change)="toggleSelect(item.id)"
                   />
                   <app-media-card
+                    [showRating]="false"
                     [media]="item"
                     [mediaTypeBadge]="mixedLibrary() ? item.type : null"
                     [status]="item.watched ? 'watched' : null"
@@ -227,6 +228,7 @@
               } @else {
                 <div [id]="'media-' + item.id" [attr.data-library-focus]="'media:' + item.id">
                   <app-media-card
+                    [showRating]="false"
                     [media]="item"
                     [mediaTypeBadge]="mixedLibrary() ? item.type : null"
                     [status]="item.watched ? 'watched' : null"
@@ -372,6 +374,7 @@
           <app-horizontal-scroller [title]="'recommend.for_you' | translate">
             @for (item of recommendedForYou(); track item.id) {
               <app-media-card
+                [showRating]="false"
                 [aspect]="'landscape'"
                 [imageUrl]="itemArtwork(item)"
                 [fanartUrl]="item.fanartUrl"
@@ -390,6 +393,7 @@
           <app-horizontal-scroller [title]="'home.continue_watching' | translate">
             @for (item of suggestionsContinue(); track item.mediaId + '-' + (item.episodeId ?? '')) {
               <app-media-card
+                [showRating]="false"
                 [aspect]="'landscape'"
                 [imageUrl]="itemArtwork(item)"
                 [fanartUrl]="item.fanartUrl"
@@ -414,6 +418,7 @@
           <app-horizontal-scroller [title]="'library.suggestions_following' | translate">
             @for (rec of suggestionsFromFollowing(); track rec.media.id) {
               <app-media-card
+                [showRating]="false"
                 class="shrink-0 w-28 sm:w-32 lg:w-40"
                 [imageUrl]="rec.media.posterUrl"
                 [fanartUrl]="rec.media.fanartUrl"
@@ -432,6 +437,7 @@
           <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-x-1.5 gap-y-4 sm:gap-4 tv:gap-8">
             @for (rec of suggestionsRecommendations(); track rec.media.id) {
               <app-media-card
+                [showRating]="false"
                 [imageUrl]="rec.media.posterUrl"
                 [fanartUrl]="rec.media.fanartUrl"
                 [title]="rec.media.title"
@@ -607,6 +613,7 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 3xl:grid-cols-8 tv:grid-cols-5 gap-3 sm:gap-4 tv:gap-8">
           @for (item of likesList(); track item.mediaId + '-' + (item.seasonId ?? '') + '-' + (item.episodeId ?? '')) {
             <app-media-card
+              [showRating]="false"
               [aspect]="'landscape'"
               [imageUrl]="itemArtwork(item)"
               [fanartUrl]="item.fanartUrl"
