@@ -9,14 +9,24 @@
           {
             "becauseTitle": "Parity Movie 02",
             "media": {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "additionalFanartUrls": [],
               "available": true,
+              "digitalRelease": null,
               "fanartUrl": null,
               "genres": [
                 "Drama"
               ],
               "id": 3,
+              "inCinemas": null,
+              "monitored": true,
+              "physicalRelease": null,
               "posterUrl": null,
+              "qualityProfile": null,
+              "releaseDate": "2020-01-01",
               "title": "Parity Movie 03",
               "type": "movie",
               "year": 2020
@@ -26,14 +36,24 @@
           {
             "becauseTitle": "Parity Movie 02",
             "media": {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "additionalFanartUrls": [],
               "available": true,
+              "digitalRelease": null,
               "fanartUrl": null,
               "genres": [
                 "Drama"
               ],
               "id": 4,
+              "inCinemas": null,
+              "monitored": true,
+              "physicalRelease": null,
               "posterUrl": null,
+              "qualityProfile": null,
+              "releaseDate": "2020-01-01",
               "title": "Parity Movie 04",
               "type": "movie",
               "year": 2020
@@ -43,14 +63,24 @@
           {
             "becauseTitle": "Parity Movie 02",
             "media": {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "additionalFanartUrls": [],
               "available": true,
+              "digitalRelease": null,
               "fanartUrl": null,
               "genres": [
                 "Drama"
               ],
               "id": 5,
+              "inCinemas": null,
+              "monitored": true,
+              "physicalRelease": null,
               "posterUrl": null,
+              "qualityProfile": null,
+              "releaseDate": "2020-01-01",
               "title": "Parity Movie 05",
               "type": "movie",
               "year": 2020

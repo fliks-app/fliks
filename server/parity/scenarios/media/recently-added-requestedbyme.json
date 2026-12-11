@@ -7,6 +7,10 @@
       "expect": {
         "body": [
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
             "addedById": 2,
             "additionalFanartUrls": [],
             "ageRating": null,
@@ -69,6 +73,10 @@
             "year": 2015
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
             "addedById": 2,
             "additionalFanartUrls": [],
             "ageRating": null,
@@ -133,6 +141,10 @@
             "year": 2026
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
             "addedById": 2,
             "additionalFanartUrls": [],
             "ageRating": null,
@@ -190,6 +202,10 @@
             "year": 2026
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
             "addedById": 2,
             "additionalFanartUrls": [],
             "ageRating": null,
@@ -249,6 +265,10 @@
             "year": 1957
           },
           {
+            "acquisition": {
+              "lastSearch": null,
+              "transfer": null
+            },
             "addedById": 2,
             "additionalFanartUrls": [],
             "ageRating": null,

@@ -8,6 +8,10 @@
         "body": {
           "data": [
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "addedById": null,
               "additionalFanartUrls": [],
               "ageRating": null,
@@ -95,6 +99,10 @@
               "year": 2010
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "addedById": null,
               "additionalFanartUrls": [],
               "ageRating": null,
@@ -179,6 +187,10 @@
               "year": 2012
             },
             {
+              "acquisition": {
+                "lastSearch": null,
+                "transfer": null
+              },
               "addedById": null,
               "additionalFanartUrls": [],
               "ageRating": null,
