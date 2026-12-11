@@ -18,7 +18,12 @@ export class PostureService {
     if (!inject(DeviceService).isAndroidNative()) return;
     const apply = (s: PostureState) =>
       this.hinge.set(s.tabletop && s.hingeTop != null && s.hingeBottom != null ? { top: s.hingeTop, bottom: s.hingeBottom } : null);
-    Posture.addListener('change', apply).catch(() => {});
-    Posture.get().then(apply).catch(() => {});
+    // A change event is newer than a get() reply still in flight.
+    let changed = false;
+    Posture.addListener('change', (s) => {
+      changed = true;
+      apply(s);
+    }).catch(() => {});
+    Posture.get().then((s) => { if (!changed) apply(s); }).catch(() => {});
   }
 }

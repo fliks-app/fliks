@@ -32,7 +32,8 @@ public class PosturePlugin extends Plugin {
     private final ViewTreeObserver.OnGlobalLayoutListener onWebViewLayout = () -> {
         if (fold != null) publish();
     };
-    private JSObject state = flat();
+    // Read by get() on the plugin thread.
+    private volatile JSObject state = flat();
 
     @Override
     public void load() {

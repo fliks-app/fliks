@@ -264,15 +264,14 @@ import type { MediaType } from '../../core/enums/media-type.enum';
       bottom: auto;
       height: calc(var(--hinge-top) - var(--inset-top, 0px));
     }
+    /* The host spans the container so its tap zone covers the picture; the rows stack below the crease. */
     .player-container.tabletop > app-player-controls {
       position: absolute;
-      inset: auto 0 0;
-      top: calc(var(--hinge-bottom) - var(--inset-top, 0px));
+      inset: 0;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      /* Clear of the crease. */
-      padding-top: 0.5rem;
+      padding-top: calc(var(--hinge-bottom) - var(--inset-top, 0px) + 0.5rem);
       --safe-top: 0px;
     }
     .player-container.native-player > .player-video {
@@ -627,10 +626,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly _webCropAttach = (this.webCrop.attach(this), null);
   readonly inPipMode = signal(false);
   private readonly posture = inject(PostureService);
-  /** Half-folded like a laptop: the picture above the hinge, the controls below it, shown on the fold. */
-  protected readonly tabletop = computed(() => (this.inPipMode() ? null : this.posture.hinge()));
+  /** Half-folded like a laptop: the picture above the hinge, the controls below it, shown on the fold.
+   *  The party panel docked below the player already takes that lower half. */
+  protected readonly tabletop = computed(() =>
+    this.inPipMode() || (this.partyPanelShown() && this.party.dock() === 'bottom') ? null : this.posture.hinge(),
+  );
+  private readonly folded = computed(() => !!this.tabletop());
   private readonly tabletopEffect = effect(() => {
-    if (this.tabletop()) untracked(() => this.chrome.show());
+    if (this.folded()) untracked(() => this.chrome.show());
   });
   /** The party dialog to show; mounting it opens it, so its code loads only when asked for. */
   protected readonly partyDialog = signal<'party' | 'reactions' | null>(null);
