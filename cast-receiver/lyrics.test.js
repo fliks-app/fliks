@@ -1,7 +1,7 @@
 // Run: node --test cast-receiver/lyrics.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { createAssembler, activeIndex, segments, createClock, claim, owns } = require('./lyrics.js');
+const { upNextText, createAssembler, activeIndex, segments, createClock, claim, owns } = require('./lyrics.js');
 
 test('joins parts, ignores an older seq', () => {
   const add = createAssembler();
@@ -49,4 +49,11 @@ test('parts cut inside a multi-byte text join back', () => {
   assert.equal(add({ seq: 1, part: 0, parts: 2, data: cut }), null);
   const doc = add({ seq: 1, part: 1, parts: 2, data: json.slice(cut.length) });
   assert.equal(doc.rows[0].text, '\u{1F3A4} caf\u00e9');
+});
+
+test('up next entry: singer, request progress or ellipsis', () => {
+  assert.equal(upNextText({ title: 'A', singer: '' }), 'A');
+  assert.equal(upNextText({ title: 'A', singer: 'Bo' }), 'A · Bo');
+  assert.equal(upNextText({ title: 'A', singer: 'Bo', state: 'downloading', progress: 40.4 }), 'A · Bo · 40%');
+  assert.equal(upNextText({ title: 'A', singer: '', state: 'searching' }), 'A · …');
 });

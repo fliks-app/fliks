@@ -250,6 +250,7 @@ enum PartyEvent {
     case starting(partyId: Int, name: String)
     case updated(partyId: Int)
     case proposals(partyId: Int, proposals: [PartyProposal])
+    case karaokeRequest(KaraokeRequest)
 
     private struct Head: Decodable { let type: String }
     private struct Programme: Decodable { let partyId: Int; let rev: Int; let item: PartyItem? }
@@ -267,8 +268,10 @@ enum PartyEvent {
     /// Nil for any event that is not a party one, or that does not parse.
     static func decode(_ data: Data) -> PartyEvent? {
         let d = JSONDecoder.fliks
-        guard let head = try? d.decode(Head.self, from: data), head.type.hasPrefix("party.") else { return nil }
+        guard let head = try? d.decode(Head.self, from: data), head.type.hasPrefix("party.") || head.type == "karaoke.request_changed" else { return nil }
         switch head.type {
+        case "karaoke.request_changed":
+            return (try? d.decode(KaraokeRequest.self, from: data)).map { .karaokeRequest($0) }
         case "party.state":
             return (try? d.decode(PartyStateEvent.self, from: data)).map { .state($0) }
         case "party.programme":

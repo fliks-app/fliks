@@ -18,7 +18,6 @@ import { SURE_KEY, SURE_TEMPO, fitsVoice, keyName, noteName } from '../../../cor
 import { TOLERANCE, foldedDistance, type Difficulty } from '../../../core/services/karaoke/karaoke-score';
 import { GOLD, SINGER_COLOURS, singerStyle } from '../../../core/services/karaoke/singer-style';
 import { PartyService } from '../../../core/services/party/party.service';
-import { sameItem } from '../../../core/services/party/party-item';
 import { qrDataUrl } from '../../../core/utils/qr';
 import { TvSectionDirective } from '../../directives/tv-section.directive';
 import { CdgCanvasComponent } from '../cdg/cdg-canvas';
@@ -30,7 +29,6 @@ const RESULTS_MS = 500;
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 /** Taps on the key buttons gather this long before the track reopens in the new key. */
 const KEY_SETTLE_MS = 600;
-const UP_NEXT = 3;
 const OFFSET_STEP_MS = 100;
 const MAX_OFFSET_MS = 60000;
 
@@ -123,23 +121,7 @@ export class KaraokeStageComponent {
   });
   protected readonly hasLines = computed(() => this.doc().line.length > 0);
   protected readonly lineSeek = computed(() => this.seekable() && !this.party.active());
-  /** The next programme rows on the party's display, then the requests still on their way, with their singers. */
-  protected readonly upNext = computed(() => {
-    const queued: { title: string; singer: string; request?: KaraokeRequest }[] = [];
-    if (this.party.active() && this.party.isHost()) {
-      const rows = this.party.programme();
-      const now = this.party.item();
-      const at = now ? rows.findIndex((r) => sameItem(r, now)) : -1;
-      queued.push(
-        ...rows
-          .slice(at + 1)
-          .filter((r) => !r.hidden)
-          .slice(0, UP_NEXT)
-          .map((r) => ({ title: r.title, singer: this.party.userName(r.addedBy) })),
-      );
-    }
-    return [...queued, ...this.requests.pending().map((r) => ({ title: r.title, singer: this.party.active() ? r.by.username : '', request: r }))];
-  });
+  protected readonly upNext = this.requests.upNext;
   /** The party's invite link as a QR code, on the TV display where guests scan it to add songs. */
   protected readonly inviteQr = computed(() => {
     const link = this.tv() && this.party.active() ? this.party.inviteLink(this.party.party()?.inviteToken ?? null) : '';

@@ -6,12 +6,14 @@ import { MusicApiService } from '../api/music-api.service';
 import { RequestsService } from '../api/requests.service';
 import { AudioPlayerService } from '../audio-player/audio-player.service';
 import { AuthService } from '../auth.service';
+import { sameItem } from '../party/party-item';
 import { PartyService } from '../party/party.service';
 import { SseService } from '../sse.service';
 import { ToastService } from '../toast.service';
 import { KaraokeService } from './karaoke.service';
 
 const LOCAL_KEY = 'karaoke.requests.local';
+const UP_NEXT = 3;
 const ACTIVE = new Set<KaraokeRequest['state']>(['searching', 'approval', 'downloading', 'preparing']);
 
 /** Sing requests of the signed-in user, or of the joined party: one gesture adds a song and queues it once ready. */
@@ -35,6 +37,23 @@ export class KaraokeRequestsService {
   readonly partyId = computed(() => (this.party.active() ? (this.party.party()?.id ?? null) : null));
   /** Requests of this scope still on their way to the queue. */
   readonly pending = computed(() => this.list().filter((r) => ACTIVE.has(r.state) && r.partyId === this.partyId()));
+  /** The next programme rows on the party's display, then the requests still on their way, with their singers. */
+  readonly upNext = computed(() => {
+    const queued: { title: string; singer: string; request?: KaraokeRequest }[] = [];
+    if (this.party.active() && this.party.isHost()) {
+      const rows = this.party.programme();
+      const now = this.party.item();
+      const at = now ? rows.findIndex((r) => sameItem(r, now)) : -1;
+      queued.push(
+        ...rows
+          .slice(at + 1)
+          .filter((r) => !r.hidden)
+          .slice(0, UP_NEXT)
+          .map((r) => ({ title: r.title, singer: this.party.userName(r.addedBy) })),
+      );
+    }
+    return [...queued, ...this.pending().map((r) => ({ title: r.title, singer: this.party.active() ? r.by.username : '', request: r }))];
+  });
   readonly canApprove = computed(() => this.auth.hasPermission('requests.manage'));
   private loaded = false;
 

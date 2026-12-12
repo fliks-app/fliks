@@ -99,6 +99,9 @@ import os
         proposals.filter { p in !queue.contains { $0.sameEntry(as: p.item) } }
     }
     /// The rows after the playing one, at most the next three: what the karaoke stage lists with their singers.
+    /// Requests of this party; the pending ones show under the karaoke stage.
+    private(set) var karaokeRequests: [KaraokeRequest] = []
+    var pendingRequests: [KaraokeRequest] { karaokeRequests.filter(\.isPending) }
     var upNext: [PartyItem] {
         PartyItem.upNext(after: live?.item, in: queue)
     }
@@ -533,6 +536,7 @@ import os
             let dto: Party = try await APIClient.shared.post("/api/parties/\(id)/join", body: Body(deviceId: deviceId))
             // A restarted server counts revisions and messages from scratch.
             lastRev = 0
+            Task { await loadKaraokeRequests() }
             messages = []
             applySnapshot(dto)
             onRejoined?()
@@ -582,6 +586,13 @@ import os
         Task { await loadQueue(id) }
     }
 
+    func loadKaraokeRequests() async {
+        guard let id = party?.id else { return }
+        guard let page: KaraokeRequest.Page = try? await APIClient.shared.get("/api/karaoke/requests", query: ["partyId": String(id)]),
+              party?.id == id else { return }
+        karaokeRequests = page.data
+    }
+
     private func loadQueue(_ id: Int) async {
         let items: [PartyItem]? = try? await APIClient.shared.get("/api/parties/\(id)/queue")
         if party?.id == id { queue = items ?? [] }
@@ -597,6 +608,9 @@ import os
             if partyId == party?.id, lobby { Task { await refetch() } }
         case .invited:
             break
+        case let .karaokeRequest(row):
+            guard row.partyId == party?.id else { return }
+            karaokeRequests = KaraokeRequest.merging(karaokeRequests, row)
         case let .state(e):
             guard e.partyId == party?.id else { return }
             // The host's start is not announced to members: the first event after it reveals it.
