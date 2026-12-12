@@ -25,10 +25,10 @@ export class CastLyricsRelayService {
       const karaoke = this.karaoke.stage();
       untracked(() => void this.push(itemId, karaoke));
     });
-    // The receiver's strip under the lyrics; empty rows clear it.
+    // The receiver's strip under the lyrics, only while the karaoke stage is up; empty rows clear it.
     effect(() => {
       const connected = this.cast.isConnected();
-      const rows = this.requests.upNext().map(({ title, singer, request }) => ({
+      const rows = !this.karaoke.stage() ? [] : this.requests.upNext().map(({ title, singer, request }) => ({
         title,
         singer,
         ...(request ? { state: request.state, ...(request.progress !== null ? { progress: request.progress } : {}) } : {}),

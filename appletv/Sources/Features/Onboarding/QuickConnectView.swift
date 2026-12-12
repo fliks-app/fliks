@@ -1,8 +1,6 @@
 import SwiftUI
 import os
 import UIKit
-import CoreImage
-import CoreImage.CIFilterBuiltins
 
 /// Quick-connect pairing: the user types the code shown here on a signed-in device.
 /// Polls every 2s until the server flips the pairing to approved/denied/expired.

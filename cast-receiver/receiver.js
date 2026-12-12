@@ -973,11 +973,21 @@ context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, (e
 
 // The sender's `up_next` rows (programme and sing requests) form a strip under the lyrics; empty rows clear it.
 const upNextEl = document.getElementById('up-next');
+const upNextState = { sender: null };
+function setUpNext(rows) {
+  upNextEl.replaceChildren(...rows.slice(0, 6).map((row) => Object.assign(document.createElement('div'), { textContent: upNextText(row) })));
+  upNextEl.classList.toggle('show', rows.length > 0);
+}
 context.addCustomMessageListener(FLIKS_NAMESPACE, (event) => {
   const msg = event.data;
-  if (!msg || msg.kind !== 'up_next' || !Array.isArray(msg.rows)) return;
-  upNextEl.replaceChildren(...msg.rows.slice(0, 3).map((row) => Object.assign(document.createElement('div'), { textContent: upNextText(row) })));
-  upNextEl.classList.toggle('show', msg.rows.length > 0);
+  if (!msg || msg.kind !== 'up_next' || !Array.isArray(msg.rows) || !owns(upNextState, event.senderId)) return;
+  upNextState.sender = event.senderId;
+  setUpNext(msg.rows);
+});
+context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, (event) => {
+  if (event.senderId !== upNextState.sender) return;
+  upNextState.sender = null;
+  setUpNext([]);
 });
 
 // --- Up next ----------------------------------------------------------------

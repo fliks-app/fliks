@@ -84,8 +84,9 @@
 
   /** One strip entry: `title · singer`, then the percent of a request on its way, or an ellipsis while it waits. */
   function upNextText(row) {
-    const head = row.singer ? `${row.title} · ${row.singer}` : String(row.title);
-    if (!row.state) return head;
+    const title = row?.title ?? '';
+    const head = row?.singer ? `${title} · ${row.singer}` : String(title);
+    if (!row?.state) return head;
     return `${head} · ${typeof row.progress === 'number' ? `${Math.round(row.progress)}%` : '…'}`;
   }
 
