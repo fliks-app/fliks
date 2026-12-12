@@ -5,6 +5,7 @@ import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KaraokeApiService } from '../api/karaoke-api.service';
 import type { KaraokeRequest } from '../api/karaoke.models';
+import { LibrariesApiService } from '../api/libraries-api.service';
 import { MusicApiService } from '../api/music-api.service';
 import { RequestsService } from '../api/requests.service';
 import { AudioPlayerService } from '../audio-player/audio-player.service';
@@ -20,11 +21,11 @@ const row = (over: Partial<KaraokeRequest> = {}): KaraokeRequest => ({
   error: null, warning: null, approvalId: null, source: { provider: 'deezer', externalId: 'x', title: 'Song' }, createdAt: '2026-12-12T10:00:00Z', ...over,
 });
 
-function setup(party: { id: number } | null = null, programme: object = {}) {
+function setup(party: { id: number } | null = null, programme: object = {}, rows: KaraokeRequest[] = []) {
   const events = new Subject<{ type: string }>();
   const api = {
     createRequest: vi.fn(async (b: object) => row({ ...b } as Partial<KaraokeRequest>)),
-    requests: vi.fn(async (_p?: number) => [] as KaraokeRequest[]),
+    requests: vi.fn(async (_p?: number) => rows),
     cancelRequest: vi.fn(async () => undefined),
   };
   const player = { enqueueTracks: vi.fn() };
@@ -35,13 +36,14 @@ function setup(party: { id: number } | null = null, programme: object = {}) {
     providers: [
       { provide: KaraokeApiService, useValue: api },
       { provide: MusicApiService, useValue: music },
+      { provide: LibrariesApiService, useValue: { listMine: vi.fn(async () => [{ id: 2, mediaTypes: ['album'], name: 'Music' }]) } },
       { provide: RequestsService, useValue: { approve } },
       { provide: AudioPlayerService, useValue: player },
       { provide: AuthService, useValue: { user: signal({ id: 1 }), hasPermission: () => true } },
       { provide: PartyService, useValue: { active: () => !!party, party: () => party, ...programme } },
       { provide: SseService, useValue: { karaokeEvents: events } },
       { provide: ToastService, useValue: toast },
-      { provide: TranslateService, useValue: { instant: (k: string, p?: { title: string }) => (k.startsWith('karaoke.request.error.no_source') ? 'No source' : `${k}${p?.title ?? ''}`) } },
+      { provide: TranslateService, useValue: { instant: (k: string, p?: { title: string }) => (k.startsWith('karaoke.request.error.no_source') ? 'No source' : k.startsWith('karaoke.request.warning.') ? 'No lyrics' : `${k}${p?.title ?? ''}`) } },
       { provide: KaraokeService, useValue: { status: signal({ enabled: true }) } },
     ],
   });
@@ -67,9 +69,9 @@ describe('KaraokeRequestsService', () => {
 
   it('sends the request with the party and lists it as pending', async () => {
     const { svc, api } = setup({ id: 7 });
-    await svc.request({ itemId: 5 }, 2);
+    await svc.request({ itemId: 5 });
     svc.list.update((l) => l.map((r) => ({ ...r, itemId: 5, source: { itemId: 5 } })));
-    expect(api.createRequest).toHaveBeenCalledWith({ itemId: 5, partyId: 7, libraryId: 2 });
+    expect(api.createRequest).toHaveBeenCalledWith({ itemId: 5, partyId: 7, libraryId: undefined });
     expect(svc.pending()).toHaveLength(1);
     expect(svc.activeFor({ itemId: 5 })).toBeDefined();
   });
@@ -116,13 +118,47 @@ describe('KaraokeRequestsService', () => {
     events.next({ type: 'karaoke.request_changed', ...failed } as never);
     expect(toast.warning).toHaveBeenCalledWith('Song: No source', 8000, expect.objectContaining({ run: expect.any(Function) }));
     toast.warning.mock.calls[0][2].run();
-    await vi.waitFor(() => expect(api.createRequest).toHaveBeenCalledWith(expect.objectContaining({ provider: 'deezer', externalId: 'x' })));
+    await vi.waitFor(() => expect(api.createRequest).toHaveBeenCalledWith(expect.objectContaining({ provider: 'deezer', externalId: 'x', libraryId: 2 })));
   });
 
   it('stays quiet about another user\'s request', () => {
     const { events, toast } = setup();
     events.next({ type: 'karaoke.request_changed', ...row({ state: 'ready', by: { userId: 2, username: 'Bo' } }) } as never);
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('queues a stored solo request that got ready while offline, after a reload', async () => {
+    sessionStorage.setItem('karaoke.requests.local', '[1]');
+    const { player } = setup(null, {}, [row({ state: 'ready', itemId: 9 })]);
+    await vi.waitFor(() => expect(player.enqueueTracks).toHaveBeenCalledWith([{ itemId: 9 }], 'last'));
+  });
+
+  it('does not queue on a device that did not create the request', async () => {
+    const { svc, player } = setup(null, {}, [row({ state: 'ready', itemId: 9 })]);
+    await svc.refresh();
+    expect(player.enqueueTracks).not.toHaveBeenCalled();
+  });
+
+  it('keeps an ended row over an older answer', async () => {
+    const { svc, events } = setup();
+    await svc.request({ provider: 'deezer', externalId: 'x', title: 'Song' });
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'ready', itemId: 9 }) } as never);
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'preparing' }) } as never);
+    expect(svc.list()[0].state).toBe('ready');
+  });
+
+  it('warns about a missing part when ready', () => {
+    const { events, toast } = setup();
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'ready', warning: 'no_lyrics' }) } as never);
+    expect(toast.warning).toHaveBeenCalledWith('karaoke.request.readySong No lyrics');
+  });
+
+  it('shows a percentage only when known, and cancels only its own requests', () => {
+    const { svc } = setup();
+    expect(svc.stateLabel(row({ state: 'downloading', progress: null }))).toBe('karaoke.request.state.downloading');
+    expect(svc.stateLabel(row({ state: 'downloading', progress: 40 }))).toBe('karaoke.request.state.downloading 40 %');
+    expect(svc.canCancel(row())).toBe(true);
+    expect(svc.canCancel(row({ by: { userId: 2, username: 'Bo' } }))).toBe(false);
   });
 
   it('cancels and approves through their endpoints', async () => {

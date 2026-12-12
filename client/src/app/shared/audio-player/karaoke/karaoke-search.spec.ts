@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LibrariesApiService } from '../../../core/services/api/libraries-api.service';
 import { MusicApiService } from '../../../core/services/api/music-api.service';
 import { DeviceService } from '../../../core/services/device.service';
 import { KaraokeRequestsService } from '../../../core/services/karaoke/karaoke-requests.service';
@@ -32,9 +31,8 @@ function setup() {
     providers: [
       provideZonelessChangeDetection(),
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
-      { provide: KaraokeRequestsService, useValue: { searchOpen, request, activeFor: () => undefined } },
+      { provide: KaraokeRequestsService, useValue: { searchOpen, request, activeFor: () => undefined, stateLabel: () => '' } },
       { provide: MusicApiService, useValue: { search } },
-      { provide: LibrariesApiService, useValue: { listMine: async () => [{ id: 3, mediaTypes: ['album'] }] } },
       { provide: DeviceService, useValue: { isTouch: () => false } },
     ],
   });
@@ -70,8 +68,8 @@ describe('KaraokeSearchComponent', () => {
     const rows = el.querySelectorAll<HTMLButtonElement>('[data-testid=karaoke-search-row]');
     expect(rows[0].textContent).toContain('karaoke.request.prepared');
     rows[0].click();
-    await vi.waitFor(() => expect(request).toHaveBeenCalledWith({ itemId: 4 }, undefined));
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith({ itemId: 4 }));
     rows[1].click();
-    await vi.waitFor(() => expect(request).toHaveBeenLastCalledWith({ provider: 'deezer', externalId: 'r1', albumExternalId: 'a1', releaseId: undefined, title: 'Catalog', artist: 'Bo' }, 3));
+    await vi.waitFor(() => expect(request).toHaveBeenLastCalledWith({ provider: 'deezer', externalId: 'r1', albumExternalId: 'a1', releaseId: undefined, title: 'Catalog', artist: 'Bo' }));
   });
 });

@@ -48,7 +48,12 @@
         <span class="flex max-w-full items-center gap-1">
           <span class="truncate">{{ r.title }}@if (r.singer) { <span class="text-base-content"> · {{ r.singer }}</span> }</span>
           @if (r.request; as q) {
-            <span class="badge badge-ghost tabular-nums" data-testid="karaoke-request-state">{{ 'karaoke.request.state.' + q.state | translate: { pct: q.progress ?? 0 } }}</span>
+            <span class="badge badge-ghost tabular-nums" data-testid="karaoke-request-state">{{ requests.stateLabel(q) }}</span>
+            @if (!tv() && requests.canCancel(q)) {
+              <button type="button" class="btn btn-ghost btn-circle btn-xs" (click)="requests.cancel(q)" [attr.aria-label]="'karaoke.request.cancel' | translate" [attr.title]="'karaoke.request.cancel' | translate" data-testid="karaoke-request-cancel">
+                <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+              </button>
+            }
             @if (!tv() && q.state === 'approval' && requests.canApprove()) {
               <button type="button" class="btn btn-xs" (click)="requests.approve(q)" data-testid="karaoke-request-approve">{{ 'karaoke.request.approve' | translate }}</button>
             }
@@ -57,7 +62,7 @@
       }
       @if (inviteQr(); as qr) {
         <span class="flex items-center gap-2" data-testid="karaoke-invite-qr">
-          <img [src]="qr" alt="" class="h-20 w-20 rounded bg-white" />
+          <img [src]="qr" alt="" class="h-20 w-20 rounded bg-white tv:h-32 tv:w-32" />
           <span>{{ 'karaoke.request.scan' | translate }}</span>
         </span>
       }

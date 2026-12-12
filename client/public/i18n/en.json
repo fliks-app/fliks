@@ -6782,7 +6782,8 @@
       "storage_full": "The karaoke storage is full.",
       "unavailable": "This server cannot prepare karaoke tracks.",
       "disabled": "Karaoke is turned off.",
-      "realign_running": "A re-sync is already running."
+      "realign_running": "A re-sync is already running.",
+      "request_busy": "Another track is already being prepared."
     },
     "retry": "Prepare again",
     "stage_separate": "Separating the voice · {{pct}} %",
@@ -6794,7 +6795,7 @@
     "remove_message": "The separated voice and the generated lyrics of this track are deleted, and a preparation under way stops.",
     "up_next": "Up next",
     "request": {
-      "title": "Add a song",
+      "title": "Sing a song",
       "placeholder": "Song or artist",
       "empty": "No songs found",
       "prepared": "Ready",
@@ -6806,8 +6807,8 @@
       "state": {
         "searching": "Searching",
         "approval": "Awaiting approval",
-        "downloading": "Downloading {{pct}} %",
-        "preparing": "Preparing {{pct}} %",
+        "downloading": "Downloading",
+        "preparing": "Preparing",
         "ready": "Ready",
         "failed": "Failed",
         "cancelled": "Cancelled"
@@ -6823,7 +6824,8 @@
       "warning": {
         "no_lyrics": "No lyrics",
         "no_stems": "Plays the original"
-      }
+      },
+      "cancel": "Cancel request"
     },
     "play_original": "Play original",
     "upcoming_ready": "Karaoke ready",

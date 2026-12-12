@@ -1,12 +1,10 @@
 import { Component, ElementRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { LibrariesApiService } from '../../../core/services/api/libraries-api.service';
 import { MusicApiService, type MusicSearchResult } from '../../../core/services/api/music-api.service';
 import type { KaraokeRequestSource } from '../../../core/services/api/karaoke.models';
 import { DeviceService } from '../../../core/services/device.service';
 import { KaraokeRequestsService } from '../../../core/services/karaoke/karaoke-requests.service';
-import { preselect } from '../../components/add-dialog/add-plan';
 import { musicItems, type MusicItem } from '../../../features/search/music-rows';
 import { icons } from '../../icons';
 
@@ -24,7 +22,6 @@ export class KaraokeSearchComponent {
   protected readonly icons = icons;
   protected readonly requests = inject(KaraokeRequestsService);
   private readonly music = inject(MusicApiService);
-  private readonly libraries = inject(LibrariesApiService);
   private readonly translate = inject(TranslateService);
   protected readonly bottom = inject(DeviceService).isTouch;
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -87,7 +84,7 @@ export class KaraokeSearchComponent {
   protected chip(i: MusicItem): string {
     const src = this.source(i);
     const active = src ? this.requests.activeFor(src) : undefined;
-    if (active) return this.translate.instant(`karaoke.request.state.${active.state}`, { pct: active.progress ?? 0 }) as string;
+    if (active) return this.requests.stateLabel(active);
     if (i.itemId === null) return '';
     const tag = this.result()?.library.tracks.find((t) => t.itemId === i.itemId)?.karaoke;
     return this.translate.instant(tag?.state === 'ready' ? 'karaoke.request.prepared' : 'karaoke.request.not_prepared') as string;
@@ -103,8 +100,7 @@ export class KaraokeSearchComponent {
     if (!src || this.busy(i)) return;
     this.sending.update((s) => new Set(s).add(i.key));
     try {
-      const libraryId = 'itemId' in src ? undefined : preselect(await this.libraries.listMine(), 'album')?.id;
-      await this.requests.request(src, libraryId);
+      await this.requests.request(src);
     } catch {
       /* the interceptor toasted the refusal */
     } finally {

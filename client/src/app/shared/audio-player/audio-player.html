@@ -48,7 +48,7 @@
       <svg [lucideIcon]="icons.ListMusic" class="h-4 w-4"></svg>
       {{ 'music_player.queue' | translate }}
       @if (canAddSong()) {
-        <button type="button" class="btn btn-ghost btn-circle btn-xs ml-auto" (click)="requests.openSearch()" [attr.aria-label]="'karaoke.request.title' | translate" data-testid="queue-add-song">
+        <button type="button" class="btn btn-ghost btn-circle btn-xs ml-auto" (click)="requests.openSearch()" [attr.aria-label]="'karaoke.request.title' | translate" [attr.title]="'karaoke.request.title' | translate" data-testid="queue-add-song">
         <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5"></svg>
       </button>
       }
@@ -624,7 +624,7 @@
           <h3 animate.enter="fade-up-in" class="text-xl font-bold">{{ 'music_player.queue' | translate }}</h3>
           <span class="flex items-center gap-1">
             @if (canAddSong()) {
-              <button animate.enter="fade-up-in" type="button" class="btn btn-ghost btn-circle btn-sm" (click)="requests.openSearch()" [attr.aria-label]="'karaoke.request.title' | translate" data-testid="queue-add-song">
+              <button animate.enter="fade-up-in" type="button" class="btn btn-ghost btn-circle btn-sm" (click)="requests.openSearch()" [attr.aria-label]="'karaoke.request.title' | translate" [attr.title]="'karaoke.request.title' | translate" data-testid="queue-add-song">
                 <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5"></svg>
               </button>
             }

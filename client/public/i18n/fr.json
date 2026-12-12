@@ -6782,7 +6782,8 @@
       "storage_full": "L'espace du karaoké est plein.",
       "unavailable": "Ce serveur ne peut pas préparer de karaoké.",
       "disabled": "Le karaoké est désactivé.",
-      "realign_running": "Une resynchronisation est déjà en cours."
+      "realign_running": "Une resynchronisation est déjà en cours.",
+      "request_busy": "Un autre titre est déjà en préparation."
     },
     "retry": "Préparer à nouveau",
     "stage_separate": "Séparation de la voix · {{pct}} %",
@@ -6794,7 +6795,7 @@
     "remove_message": "La voix séparée et les paroles générées de ce titre sont supprimées, et une préparation en cours s'arrête.",
     "up_next": "À suivre",
     "request": {
-      "title": "Ajouter un titre",
+      "title": "Chanter un titre",
       "placeholder": "Titre ou artiste",
       "empty": "Aucun titre trouvé",
       "prepared": "Prêt",
@@ -6806,8 +6807,8 @@
       "state": {
         "searching": "Recherche",
         "approval": "En attente d'approbation",
-        "downloading": "Téléchargement {{pct}} %",
-        "preparing": "Préparation {{pct}} %",
+        "downloading": "Téléchargement",
+        "preparing": "Préparation",
         "ready": "Prêt",
         "failed": "Échec",
         "cancelled": "Annulé"
@@ -6823,7 +6824,8 @@
       "warning": {
         "no_lyrics": "Pas de paroles",
         "no_stems": "Joue l'original"
-      }
+      },
+      "cancel": "Annuler la demande"
     },
     "play_original": "Écouter l'original",
     "upcoming_ready": "Karaoké prêt",
