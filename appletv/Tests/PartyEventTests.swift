@@ -141,6 +141,7 @@ final class PartyEventTests: XCTestCase {
         XCTAssertEqual(r.by.username, "a")
         XCTAssertTrue(r.isPending)
         XCTAssertEqual(r.progress, 40)
+        XCTAssertEqual(r.state, "downloading")
     }
 
     func testRequestsMergeById() {

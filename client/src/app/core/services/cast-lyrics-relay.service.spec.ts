@@ -77,6 +77,30 @@ describe('CastLyricsRelayService', () => {
 
   it('sends the up next rows with the request state, and an empty list to clear', async () => {
     const upNext = signal<unknown[]>([{ title: 'A', singer: 'Bo', request: { state: 'downloading', progress: 40 } }, { title: 'B', singer: '' }]);
+    const stage = signal(true);
+    const sent: Array<{ kind: string; rows?: unknown[] }> = [];
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: LyricsApiService, useValue: { get: async () => ({ structuredLyrics: [] }) } },
+        { provide: AudioPlayerService, useValue: { musicMode: signal(true), track: signal({ itemId: 7 }) } },
+        { provide: CastService, useValue: { isConnected: signal(true), sendFliks: (m: never) => sent.push(m) } },
+        { provide: KaraokeRequestsService, useValue: { upNext } },
+        { provide: KaraokeService, useValue: { stage, prepared: new Subject<number>() } },
+      ],
+    });
+    TestBed.inject(CastLyricsRelayService);
+    TestBed.tick();
+    expect(sent.find((m) => m.kind === 'up_next')?.rows).toEqual([
+      { title: 'A', singer: 'Bo', state: 'downloading', progress: 40 },
+      { title: 'B', singer: '' },
+    ]);
+    stage.set(false);
+    TestBed.tick();
+    expect(sent.filter((m) => m.kind === 'up_next').at(-1)?.rows).toEqual([]);
+  });
+
+  it('sends no up next rows while the karaoke stage is down', async () => {
+    const upNext = signal<unknown[]>([{ title: 'A', singer: 'Bo', request: { state: 'downloading', progress: 40 } }, { title: 'B', singer: '' }]);
     const sent: Array<{ kind: string; rows?: unknown[] }> = [];
     TestBed.configureTestingModule({
       providers: [
@@ -89,12 +113,6 @@ describe('CastLyricsRelayService', () => {
     });
     TestBed.inject(CastLyricsRelayService);
     TestBed.tick();
-    expect(sent.find((m) => m.kind === 'up_next')?.rows).toEqual([
-      { title: 'A', singer: 'Bo', state: 'downloading', progress: 40 },
-      { title: 'B', singer: '' },
-    ]);
-    upNext.set([]);
-    TestBed.tick();
-    expect(sent.filter((m) => m.kind === 'up_next').at(-1)?.rows).toEqual([]);
+    expect(sent.find((m) => m.kind === 'up_next')?.rows).toEqual([]);
   });
 });

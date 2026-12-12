@@ -41,11 +41,11 @@ struct KaraokeQueueView: View {
                 if let qr {
                     VStack(spacing: 6) {
                         qr.interpolation(.none).resizable().frame(width: 120, height: 120)
+                            .padding(8).background(Color.white)
                         Text(tr("karaoke.request.scan")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-            .task(id: party.party?.id) { await party.loadKaraokeRequests() }
         }
     }
 }

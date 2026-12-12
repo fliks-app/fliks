@@ -56,4 +56,15 @@ test('up next entry: singer, request progress or ellipsis', () => {
   assert.equal(upNextText({ title: 'A', singer: 'Bo' }), 'A · Bo');
   assert.equal(upNextText({ title: 'A', singer: 'Bo', state: 'downloading', progress: 40.4 }), 'A · Bo · 40%');
   assert.equal(upNextText({ title: 'A', singer: '', state: 'searching' }), 'A · …');
+  assert.equal(upNextText(null), '');
+  assert.equal(upNextText({ singer: 'Bo' }), ' · Bo');
+});
+
+test('the strip belongs to its first sender until it disconnects', () => {
+  const state = { sender: null };
+  assert.equal(owns(state, 'a'), true);
+  state.sender = 'a';
+  assert.equal(owns(state, 'b'), false);
+  state.sender = null;
+  assert.equal(owns(state, 'b'), true);
 });
